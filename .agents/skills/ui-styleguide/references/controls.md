@@ -1,7 +1,7 @@
 # Controls
 
 Every control an app shows is a kit element (`ui-button`, `ui-toggle`, `ui-check`, `ui-segmented`, `ui-picker`,
-`ui-text-field`, `ui-text-area`, `ui-meter`, `ui-icon`); the shell uses its atoms and molecules (`Button`,
+`ui-text-field`, `ui-text-area`, `ui-date-field`, `ui-meter`, `ui-icon`); the shell uses its atoms and molecules (`Button`,
 `IconButton`, `Toggle`, `SegmentedControl`, `Slider`, `IconSlider`, `Icon`, `ContextMenu`). They already have the
 iPadOS look, the pressed and disabled states, the 44 pt hit area (`hit`, or automatically in a `ui-row`), the
 keyboard behaviour and the accessible role. When a control is missing (a stepper, a slider in the kit, a pull-down
@@ -19,6 +19,7 @@ violation even when it looks right.
 | One of 2 to 5 short choices, all visible | `ui-segmented` |
 | One of many, or of a changing set | `ui-picker` (a pop-up button) |
 | One of many, long, or with explanations | a pushed list with a checkmark on the chosen row |
+| A date | `ui-date-field` (the compact date picker: a gray capsule that opens the system's chooser; `variant="bare"` in a row), never a native `input type=date` |
 | Several actions behind one button | a pull-down (More `ellipsis.circle`, Add, Sort) |
 | A value in a continuous range | a slider (shell `Slider`; the kit has none yet) |
 | A small integer step | a stepper next to the value (none yet) |

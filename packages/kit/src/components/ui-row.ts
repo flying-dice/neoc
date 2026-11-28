@@ -261,7 +261,16 @@ export class UiRow extends LitElement {
          controls, at most half of the 8 px gap each (so their boxes meet and never overlap); the whole extra only on an
          outer edge, where the neighbour is the row's padding or its text, not a control. */
       ::slotted(
-        :is(ui-button, ui-toggle, ui-check, ui-segmented, ui-text-field, ui-text-area, ui-picker)
+        :is(
+          ui-button,
+          ui-toggle,
+          ui-check,
+          ui-segmented,
+          ui-text-field,
+          ui-text-area,
+          ui-picker,
+          ui-date-field
+        )
       ) {
         --ui-hit: 44px;
       }
@@ -284,6 +293,12 @@ export class UiRow extends LitElement {
          opens the menu */
       ::slotted(ui-picker[variant='bare']) {
         margin-block: -11px;
+      }
+      /* a date field is a 34 pt capsule in the row's text line, level with the label before it: its 44 pt is the row's
+         whole padding, as a bare field's is */
+      ::slotted(ui-date-field) {
+        margin-block: -11px;
+        align-self: center;
       }
       /* a text area in a row is as high as its lines: it takes nothing back */
       ::slotted(ui-text-area) {

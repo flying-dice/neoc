@@ -28,6 +28,7 @@ test('the kit runs in a sandboxed frame under the frame policy and answers the k
       'ui-banner',
       'ui-button',
       'ui-check',
+      'ui-date-field',
       'ui-empty-state',
       'ui-icon',
       'ui-list',
