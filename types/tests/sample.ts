@@ -66,7 +66,7 @@ const preview: AppPreview = {
   origins: []
 }
 const catalog: Catalog = { apps: [preview], errors: [] }
-const devices: DeviceList = { devices: [{ id: 'd1', name: 'Safari on iPad', createdAt: 1, lastSeenAt: 2, current: true }] }
+const devices: DeviceList = { devices: [{ id: 'd1', name: 'Safari on iPad', createdAt: 1, lastSeenAt: 2, current: true, member: 'm1' }] }
 const agents: AgentList = {
   agents: [
     {
