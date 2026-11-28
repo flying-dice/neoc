@@ -2617,7 +2617,8 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     if (!nm) add('A11Y-03', 'error', i, '', `an interactive ${roleOf(i) || i.localName} with no accessible name`)
     const vt = visibleText(i)
     const field = i.matches('input, textarea, select, ui-text-field, ui-text-area, ui-picker, [contenteditable]') || /^(textbox|combobox|searchbox|spinbutton|slider)$/.test(roleOf(i))
-    if (vt && nm && !field) {
+    // a scrollable region is named for what it is (`Code`, `Log`), not by its own text, which is the content it holds
+    if (vt && nm && !field && roleOf(i) !== 'region') {
       const norm = (x: string): string => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
       if (!norm(nm).includes(norm(vt))) add('A11Y-05', 'error', i, nm, `the name “${clip80(nm)}” does not contain the visible label “${clip80(vt)}”`)
     }

@@ -174,7 +174,8 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     border-radius: var(--radius-sm);
-    background: var(--fill-quaternary);
+    /* an output can be large (a diff, a log): --bg-secondary, not a fill (COLOR-13) */
+    background: var(--bg-secondary);
     color: var(--label);
     font-family: var(--font-mono);
   }
