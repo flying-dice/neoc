@@ -1,7 +1,7 @@
 <!-- @organism OverviewPane — the machine as a whole: each core's load, memory and swap, the disks and what they read and write, the network interfaces, and what the machine is -->
 <script lang="ts">
   type Overview = VosApp.Processes.Overview
-  import { bytes, duration, percent, rate, share, whole } from '../lib/format'
+  import { bytes, duration, rate, share, twoDecimals, whole } from '../lib/format'
 
   interface Props {
     overview: Overview
@@ -24,18 +24,18 @@
 
 <!-- the pane scrolls and has nothing to focus: the keyboard scrolls it -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<section class="overview" aria-label="Overview" tabindex="0" data-testid="processes-overview">
-  <header class="bar">
-    {#if back}
+<div class="overview" role="region" aria-label="Overview" tabindex="0" data-testid="processes-overview">
+  {#if back}
+    <div class="bar">
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to Monitor" onclick={onback} data-testid="processes-overview-back">
+      <ui-button variant="plain" bar size="small" hit label="Back to Monitor" onclick={onback} data-testid="processes-overview-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Monitor
       </ui-button>
-    {/if}
-    <h1 class="ios-large-title">Overview</h1>
-  </header>
+    </div>
+  {/if}
+  <h1 class="ios-large-title">Overview</h1>
   <div class="grid">
     <ui-list variant="insetGrouped" label="CPU">
       <ui-section header="CPU" footer={cpu.sampled ? 'Load of each core since the last refresh.' : 'CPU needs two readings. It appears after the next refresh.'}>
@@ -60,7 +60,7 @@
         {#if cpu.loadAverage}
           <ui-row
             heading="Load Average"
-            value="{cpu.loadAverage.one.toFixed(2)} · {cpu.loadAverage.five.toFixed(2)} · {cpu.loadAverage.fifteen.toFixed(2)}"
+            value="{twoDecimals(cpu.loadAverage.one)} · {twoDecimals(cpu.loadAverage.five)} · {twoDecimals(cpu.loadAverage.fifteen)}"
             data-testid="processes-overview-load"
           ></ui-row>
         {/if}
@@ -137,7 +137,7 @@
       </ui-section>
     </ui-list>
   </div>
-</section>
+</div>
 
 <style>
   .overview {
@@ -152,10 +152,15 @@
   }
   .bar {
     flex: none;
+    padding: 0 8px;
+  }
+  h1 {
+    margin: 0;
     padding: 4px 16px 4px 28px;
   }
-  .bar h1 {
-    margin: 0;
+  .overview:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
   .grid {
     display: grid;

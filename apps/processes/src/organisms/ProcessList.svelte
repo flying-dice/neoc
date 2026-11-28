@@ -40,17 +40,17 @@
 </script>
 
 <section class="list" aria-label="Processes">
-  <header class="bar">
-    {#if back}
+  {#if back}
+    <div class="bar">
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to Monitor" onclick={onback} data-testid="processes-back">
+      <ui-button variant="plain" bar size="small" hit label="Back to Monitor" onclick={onback} data-testid="processes-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Monitor
       </ui-button>
-    {/if}
-    <h1 class="ios-large-title" data-testid="processes-title">Processes</h1>
-  </header>
+    </div>
+  {/if}
+  <h1 class="ios-large-title" data-testid="processes-title">Processes</h1>
   <div class="scroll">
     {@render tiles?.()}
     <div class="controls">
@@ -90,7 +90,7 @@
     {:else}
       <ui-empty-state
         icon="magnifyingglass"
-        heading={total === 0 ? 'No Processes' : 'No Matching Processes'}
+        heading={total === 0 ? 'No Processes' : 'No Results'}
         message={total === 0 ? 'This machine did not report any.' : `Nothing matches “${query.trim()}”. Check the name or PID.`}
         data-testid="processes-empty"
       ></ui-empty-state>
@@ -111,10 +111,11 @@
   }
   .bar {
     flex: none;
-    padding: 4px 16px 8px 20px;
+    padding: 0 8px;
   }
-  .bar h1 {
+  h1 {
     margin: 0;
+    padding: 4px 16px 8px 20px;
   }
   .scroll {
     flex: 1;
