@@ -6,7 +6,7 @@ use crate::common;
 use common::{agent_ctx, db, id, load, package, try_load};
 use serde_json::{json, Value};
 use std::sync::Arc;
-use vos_domain::Notification;
+use vos_domain::{MemberId, Notification};
 use vos_lua::{AppVm, Effect, VmConfig, VmError, MAX_QUEUED_NOTIFICATIONS};
 
 /// The first line of every source here, so the line numbers the tests name are the body's plus one.
@@ -299,19 +299,30 @@ async fn notify_send_notification_and_open_window_become_effects_for_the_host() 
     let src = r#"
         app.notify { title = "Reminder", body = "Call mum" }
         app.notify { title = "No body" }
+        app.notify { title = "For Ada", to = "7f3a9c0e5b2d4a61" }
+        app.notify { title = "For nobody", to = "no such member" }
         RPC.send_notification("notes.changed", { id = 12 })
         app.open_window({ noteId = 12 })
         RPC.on_request("_ping", function() end)
     "#;
     let vm = AppVm::load(&id("probe"), package(src, &[]), db(), VmConfig::default()).await.unwrap();
-    let n = |title: &str, body: Option<&str>| {
-        Effect::Notify(Notification { app: id("probe"), title: title.into(), body: body.map(Into::into) })
+    let to = |title: &str, body: Option<&str>, to: Option<&str>| {
+        Effect::Notify(Notification {
+            app: id("probe"),
+            title: title.into(),
+            body: body.map(Into::into),
+            to: to.map(|member| MemberId(member.into())),
+        })
     };
+    let n = |title: &str, body: Option<&str>| to(title, body, None);
     assert_eq!(
         vm.take_effects(),
         vec![
             n("Reminder", Some("Call mum")),
             n("No body", None),
+            // the member it is for travels with it; whether that is anyone is the host's to say, not a raise
+            to("For Ada", None, Some("7f3a9c0e5b2d4a61")),
+            to("For nobody", None, Some("no such member")),
             Effect::Publish { name: "notes.changed".into(), params: json!({"id": 12}) },
             Effect::OpenWindow { name: "main".into(), params: json!({"noteId": 12}) },
             // serving a method on the bus: the host re-lists the app's agent tools
@@ -333,6 +344,9 @@ async fn notify_and_send_notification_are_validated() {
         ("app.notify { title = string.rep('t', 201) }", "1 to 200"),
         ("app.notify { title = 5 }", "title: expected a string, got 5"),
         ("app.notify { title = 't', body = false }", "body: expected a string"),
+        ("app.notify { title = 't', to = '' }", "app.notify: `to` is a member's id, not empty"),
+        ("app.notify { title = 't', to = 5 }", "to: expected a string, got 5"),
+        ("app.notify { title = 't', to = { id = 'x' } }", "to: expected a string"),
         (
             "app.notify { title = 't', body = string.rep('b', 2001) }",
             "app.notify: `body` must be at most 2000 characters",

@@ -153,8 +153,9 @@ wire! {
     }
 
     /// `notification.deliver`: an app asked to tell the person something (`app.notify`). Sent to every connected
-    /// client; one that is not connected never gets it (nothing is queued). `app` is the sender's id, set by the
-    /// host, never by the app, so a client can name the sender from its own app list.
+    /// client, or, when the app named a member (`to`), only to the clients on that person's paired devices; one
+    /// that is not connected never gets it (nothing is queued). `app` is the sender's id, set by the host, never by
+    /// the app, so a client can name the sender from its own app list.
     ///
     /// `title` and `body` are plain text written by the app (or an agent through one): show them as text, never as
     /// markup. The host enforces their limits in `app.notify` before it sends, so a client can rely on them.

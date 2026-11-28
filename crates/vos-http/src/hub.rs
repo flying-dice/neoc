@@ -446,22 +446,41 @@ impl RpcHub {
     /// crowd of clients never holds up a connect or a disconnect). A client that has more than `skip_above` bytes waiting is
     /// passed over for this one (see [`EVENT_QUEUE_BYTES`]); peers whose socket is gone are forgotten.
     fn deliver(&self, method: &str, params: &Value, skip_above: Option<usize>) {
-        let Ok(message) = PreparedNotification::new(method, params.clone()) else { return };
-        let peers: Vec<RpcPeer> = self.peers.lock().clone();
-        let mut gone = Vec::new();
-        for peer in &peers {
-            if skip_above.is_some_and(|limit| peer.queued_bytes() > limit) {
+        self.deliver_if(method, params, |peer| {
+            let behind = skip_above.is_some_and(|limit| peer.queued_bytes() > limit);
+            if behind {
                 tracing::debug!(
                     connection = peer.connection_id(),
                     method,
                     "not sent: this client is behind on what it has"
                 );
-                continue;
             }
-            if peer.send_prepared(&message).is_err() {
-                gone.push(peer.connection_id());
-            }
+            !behind
+        });
+    }
+
+    /// Send one notification to the clients on `member`'s paired devices, while that member is an active person.
+    /// Anyone else (an agent, someone deactivated, an id that is no member) has no client that gets it.
+    fn deliver_to(&self, member: &MemberId, method: &str, params: &Value) {
+        let active =
+            self.members.get().and_then(|members| members.user(member)).is_some_and(|m| m.is_active());
+        if !active {
+            tracing::debug!(%member, method, "not sent: it is for no active person");
+            return;
         }
+        self.deliver_if(method, params, |peer| peer.device().is_some_and(|device| device.member == *member));
+    }
+
+    /// Send one notification, serialised once, to the connected clients `to` picks; peers whose socket is gone are
+    /// forgotten.
+    fn deliver_if(&self, method: &str, params: &Value, to: impl Fn(&RpcPeer) -> bool) {
+        let Ok(message) = PreparedNotification::new(method, params.clone()) else { return };
+        let peers: Vec<RpcPeer> = self.peers.lock().clone();
+        let gone: Vec<u64> = peers
+            .iter()
+            .filter(|peer| to(peer) && peer.send_prepared(&message).is_err())
+            .map(RpcPeer::connection_id)
+            .collect();
         if !gone.is_empty() {
             self.peers.lock().retain(|p| !gone.contains(&p.connection_id()));
         }
@@ -914,14 +933,17 @@ impl EventSink for RpcHub {
                     body: n.body,
                 });
                 let (method, params) = note.to_rpc();
-                self.broadcast(method, &params);
+                match n.to {
+                    None => self.broadcast(method, &params),
+                    Some(member) => self.deliver_to(&member, method, &params),
+                }
             }
             ServerEvent::MemberChanged(id) => self.broadcast("host.members.changed", &json!({ "id": id })),
         }
     }
 }
 
-/// What apps ask of the shell: opening a window and a notification both go to every connected client.
+/// What apps ask of the shell: opening a window goes to every connected client.
 #[async_trait]
 impl Shell for RpcHub {
     async fn open_window(&self, app: &AppId, window: &str, params: Map<String, Value>) {
@@ -1338,6 +1360,56 @@ mod tests {
             assert!(who.contains(&(kind.into(), id.into(), name.into())), "a span for {id}'s call: {who:?}");
         }
         assert_eq!(who.len(), 3, "one span each: {who:?}");
+    }
+
+    /// `app.notify { to }`: only the clients on that person's paired devices get it, and while they are active;
+    /// one for an agent or an id that is no member reaches nobody. Without `to`, everyone.
+    #[tokio::test]
+    async fn a_notification_for_one_member_reaches_only_their_devices() {
+        let (hub, devices, owner) = hub_with_members().await;
+        let code = devices.issue_pairing_code().await.unwrap();
+        let (ada, mut ada_rx, _) = signed_in(&hub, &devices, &code.code, 1).await;
+        let invited = ask(&hub, &ada, "host.members.invite", json!({ "name": "Grace" })).await.unwrap();
+        let grace_id = MemberId(invited["member"]["id"].as_str().unwrap().to_owned());
+        let (grace, mut phone_rx, phone) =
+            signed_in(&hub, &devices, invited["code"].as_str().unwrap(), 2).await;
+        let laptop = ask(&hub, &grace, "host.members.code", json!({})).await.unwrap();
+        let (_laptop, mut laptop_rx, _) =
+            signed_in(&hub, &devices, laptop["code"].as_str().unwrap(), 3).await;
+        let (unpaired, mut unpaired_rx) = test_peer(4);
+        hub.connected(unpaired).await;
+        drain(&mut ada_rx);
+
+        let note = |title: &str, to: Option<&MemberId>| Notification {
+            app: AppId::parse("notes").unwrap(),
+            title: title.into(),
+            body: None,
+            to: to.cloned(),
+        };
+        let titles = |rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>| -> Vec<String> {
+            drain(rx)
+                .iter()
+                .filter(|m| m["method"] == "notification.deliver")
+                .map(|m| m["params"]["title"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        hub.notify(note("for Grace", Some(&grace_id))).await.unwrap();
+        hub.notify(note("for Ada", Some(&owner.id))).await.unwrap();
+        hub.notify(note("for nobody", Some(&MemberId("no such member".into())))).await.unwrap();
+        hub.notify(note("for an agent", Some(&MemberId("agents:scout".into())))).await.unwrap();
+        hub.notify(note("for everyone", None)).await.unwrap();
+        assert_eq!(titles(&mut phone_rx), ["for Grace", "for everyone"]);
+        assert_eq!(titles(&mut laptop_rx), ["for Grace", "for everyone"], "every device of hers");
+        assert_eq!(titles(&mut ada_rx), ["for Ada", "for everyone"]);
+        assert_eq!(titles(&mut unpaired_rx), ["for everyone"], "a connection that is nobody's");
+
+        // deactivated, she gets nothing, even on a connection of hers that is somehow still open
+        ask(&hub, &ada, "host.members.deactivate", json!({ "id": grace_id.0 })).await.unwrap();
+        let (still_open, mut still_open_rx) = test_peer_on(5, Some(phone));
+        hub.peers.lock().push(still_open);
+        hub.notify(note("for Grace again", Some(&grace_id))).await.unwrap();
+        hub.notify(note("for everyone again", None)).await.unwrap();
+        assert_eq!(titles(&mut still_open_rx), ["for everyone again"]);
     }
 
     #[tokio::test]

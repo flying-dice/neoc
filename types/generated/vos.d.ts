@@ -10319,12 +10319,21 @@ type vos_app_MemberKind = "user" | "agent"
  */
 type vos_app_MemberState = "active" | "deactivated"
 
-/** A notification: a title and an optional body, and no other key. The host adds which app sent it. */
+/**
+ * A notification: a title, an optional body and an optional member it is for, and no other key. The host adds
+ * which app sent it.
+ */
 interface vos_app_Notification {
   /** 1 to 200 characters, not blank. */
   title: string
   /** Up to 2000 characters. */
   body?: string
+  /**
+   * A member's id (`app.members.list()`): only the clients on that person's paired devices get it. Without
+   * it, every client does. An agent, a deactivated person, or an id that is no member reaches no client,
+   * and that does not raise.
+   */
+  to?: string
 }
 
 /** How `remove` treats a directory. */
@@ -10449,21 +10458,22 @@ declare module "vos:app" {
    */
   export function open_window(this: void, params?: { [key: string]: unknown }): void
   /**
-   * `app.notify { title, body }`: tell the person something now. It reaches the clients connected now; one that
-   * is not connected never gets it (nothing is kept for later). The host sends the app's id with it, never text
-   * from the app, and each shell client draws it as a banner above its windows with the app's name and icon
-   * from its own app list: not on a client where one of the app's windows is in front, on every other client,
-   * with or without a window open. A page with no shell (the app opened on its own) draws none. The title is
-   * shown on one line (line breaks and control characters become spaces; direction overrides and characters
-   * that draw nothing are removed, but not the joiners and variation selectors that make an emoji or a word)
-   * and both are text, never markup.
+   * `app.notify { title, body, to }`: tell the person something now. It reaches the clients connected now; one
+   * that is not connected never gets it (nothing is kept for later). With `to`, a member's id, only the clients
+   * on that person's paired devices get it. The host sends the app's id with it, never text from the app, and
+   * each shell client draws it as a banner above its windows with the app's name and icon from its own app
+   * list: not on a client where one of the app's windows is in front, on every other client, with or without a
+   * window open. A page with no shell (the app opened on its own) draws none. The title is shown on one line
+   * (line breaks and control characters become spaces; direction overrides and characters that draw nothing are
+   * removed, but not the joiners and variation selectors that make an emoji or a word) and both are text, never
+   * markup.
    *
-   * Raises: a key other than `title` and `body`, no title, a title that is blank or over 200 characters, a body
-   * over 2000, a value that is not a string, a call inside a read-only call, and a 65th while 64 from the same
-   * call are still waiting. The host delivers waiting notifications whenever a call of the app ends, and when a
-   * call waits (`task.wait`, a request, a task or request handler pausing, or a tool that has notified and then
-   * works on), so a tool that notifies half way is heard then, not when it returns. The limit guards against a
-   * runaway loop; it is not a quota to plan around.
+   * Raises: a key other than `title`, `body` and `to`, no title, a title that is blank or over 200 characters, a
+   * body over 2000, an empty `to`, a value that is not a string, a call inside a read-only call, and a 65th while
+   * 64 from the same call are still waiting. The host delivers waiting notifications whenever a call of the app
+   * ends, and when a call waits (`task.wait`, a request, a task or request handler pausing, or a tool that has
+   * notified and then works on), so a tool that notifies half way is heard then, not when it returns. The limit
+   * guards against a runaway loop; it is not a quota to plan around.
    */
   export function notify(this: void, notification: vos_app_Notification): void
   /** Write a line to the host's log, with the app's id. */

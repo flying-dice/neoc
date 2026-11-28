@@ -43,7 +43,7 @@ async fn connect(addr: std::net::SocketAddr) -> Ws {
 }
 
 fn note(title: &str) -> Notification {
-    Notification { app: AppId::parse("notes").unwrap(), title: title.into(), body: None }
+    Notification { app: AppId::parse("notes").unwrap(), title: title.into(), body: None, to: None }
 }
 
 async fn delivered_title(ws: &mut Ws) -> String {
@@ -71,10 +71,15 @@ async fn an_app_notification_reaches_every_client_as_notification_deliver() {
     let (mut first, mut second) = (connect(addr).await, connect(addr).await);
 
     let notes = AppId::parse("notes").unwrap();
-    hub.notify(Notification { app: notes.clone(), title: "Reminder".into(), body: Some("Call mum".into()) })
-        .await
-        .unwrap();
-    hub.notify(Notification { app: notes, title: "Done".into(), body: None }).await.unwrap();
+    hub.notify(Notification {
+        app: notes.clone(),
+        title: "Reminder".into(),
+        body: Some("Call mum".into()),
+        to: None,
+    })
+    .await
+    .unwrap();
+    hub.notify(Notification { app: notes, title: "Done".into(), body: None, to: None }).await.unwrap();
 
     for ws in [&mut first, &mut second] {
         let mut got = Vec::new();

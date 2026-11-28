@@ -48,7 +48,8 @@ pub(super) fn open_window(sh: &Shared, params: Option<WindowParams>) -> mlua::Re
     sh.push_effect(Effect::OpenWindow { name: Shared::WINDOW.to_owned(), params })
 }
 
-/// A notification: a title and an optional body, and no other key. The host adds which app sent it.
+/// A notification: a title, an optional body and an optional member it is for, and no other key. The host adds
+/// which app sent it.
 #[derive(Clone, Debug, Serialize, Deserialize, Shape)]
 #[serde(deny_unknown_fields)]
 #[shape(module = "vos:app")]
@@ -57,6 +58,10 @@ pub struct Notification {
     pub title: String,
     /// Up to 2000 characters.
     pub body: Option<String>,
+    /// A member's id (`app.members.list()`): only the clients on that person's paired devices get it. Without
+    /// it, every client does. An agent, a deactivated person, or an id that is no member reaches no client,
+    /// and that does not raise.
+    pub to: Option<String>,
 }
 
 /// The longest title a notification takes, in characters.
@@ -66,7 +71,7 @@ const MAX_BODY: usize = 2000;
 
 pub(super) fn notify(sh: &Shared, notification: Notification) -> mlua::Result<()> {
     sh.writable("app.notify")?;
-    let Notification { title, body } = notification;
+    let Notification { title, body, to } = notification;
     if title.chars().count() > MAX_TITLE || title.trim().is_empty() {
         return Err(mlua::Error::runtime(format!(
             "app.notify: `title` must be 1 to {MAX_TITLE} characters, not blank"
@@ -77,7 +82,11 @@ pub(super) fn notify(sh: &Shared, notification: Notification) -> mlua::Result<()
             "app.notify: `body` must be at most {MAX_BODY} characters"
         )));
     }
-    sh.push_notification(vos_domain::Notification { app: sh.app.clone(), title, body })
+    if to.as_ref().is_some_and(String::is_empty) {
+        return Err(mlua::Error::runtime("app.notify: `to` is a member's id, not empty"));
+    }
+    let to = to.map(vos_domain::MemberId);
+    sh.push_notification(vos_domain::Notification { app: sh.app.clone(), title, body, to })
 }
 
 #[cfg(test)]

@@ -9,7 +9,7 @@
 //! app.files.documents:read(path)  the app's managed files (documents, cache, temp)
 //! app.tools.all() / .call(...)    the tools of every running app, for an agent of the app's own
 //! app.tools.lease(agent, opts?)   an MCP bearer token for that agent, to call them over `/mcp` (.release(token))
-//! app.notify { ... }              a notification
+//! app.notify { ... }              a notification, to everyone or to one member
 //! app.open_window(params?)         the app's window, opened or brought forward
 //! app.members.list() / .get(id)   the people and agents of the host
 //! app.members.provide(agents)     this app's own agents, as members of the host
@@ -107,21 +107,22 @@ pub mod app {
         misc::open_window(&*super::shared(lua)?, params)
     }
 
-    /// `app.notify { title, body }`: tell the person something now. It reaches the clients connected now; one that
-    /// is not connected never gets it (nothing is kept for later). The host sends the app's id with it, never text
-    /// from the app, and each shell client draws it as a banner above its windows with the app's name and icon
-    /// from its own app list: not on a client where one of the app's windows is in front, on every other client,
-    /// with or without a window open. A page with no shell (the app opened on its own) draws none. The title is
-    /// shown on one line (line breaks and control characters become spaces; direction overrides and characters
-    /// that draw nothing are removed, but not the joiners and variation selectors that make an emoji or a word)
-    /// and both are text, never markup.
+    /// `app.notify { title, body, to }`: tell the person something now. It reaches the clients connected now; one
+    /// that is not connected never gets it (nothing is kept for later). With `to`, a member's id, only the clients
+    /// on that person's paired devices get it. The host sends the app's id with it, never text from the app, and
+    /// each shell client draws it as a banner above its windows with the app's name and icon from its own app
+    /// list: not on a client where one of the app's windows is in front, on every other client, with or without a
+    /// window open. A page with no shell (the app opened on its own) draws none. The title is shown on one line
+    /// (line breaks and control characters become spaces; direction overrides and characters that draw nothing are
+    /// removed, but not the joiners and variation selectors that make an emoji or a word) and both are text, never
+    /// markup.
     ///
-    /// Raises: a key other than `title` and `body`, no title, a title that is blank or over 200 characters, a body
-    /// over 2000, a value that is not a string, a call inside a read-only call, and a 65th while 64 from the same
-    /// call are still waiting. The host delivers waiting notifications whenever a call of the app ends, and when a
-    /// call waits (`task.wait`, a request, a task or request handler pausing, or a tool that has notified and then
-    /// works on), so a tool that notifies half way is heard then, not when it returns. The limit guards against a
-    /// runaway loop; it is not a quota to plan around.
+    /// Raises: a key other than `title`, `body` and `to`, no title, a title that is blank or over 200 characters, a
+    /// body over 2000, an empty `to`, a value that is not a string, a call inside a read-only call, and a 65th while
+    /// 64 from the same call are still waiting. The host delivers waiting notifications whenever a call of the app
+    /// ends, and when a call waits (`task.wait`, a request, a task or request handler pausing, or a tool that has
+    /// notified and then works on), so a tool that notifies half way is heard then, not when it returns. The limit
+    /// guards against a runaway loop; it is not a quota to plan around.
     pub fn notify(lua: &Lua, notification: Notification) -> mlua::Result<()> {
         misc::notify(&*super::shared(lua)?, notification)
     }
