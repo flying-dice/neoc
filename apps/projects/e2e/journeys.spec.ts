@@ -15,6 +15,8 @@ const frame = (page: Page): FrameLocator => frameOf(page, ID)
 const part = (page: Page, name: string): Locator => frame(page).getByTestId(`${ID}-${name}`)
 // the kit's text field holds the real input in its shadow tree
 const field = (page: Page, name: string): Locator => part(page, name).locator('input')
+// and the kit's picker its select
+const picker = (page: Page, name: string): Locator => part(page, name).locator('select')
 
 let serial = 0
 const unique = (what: string): string => `${what} ${Date.now().toString(36)}-${++serial}`
@@ -253,5 +255,61 @@ test.describe('Projects journeys', () => {
     await part(page, 'back').click()
     await expect(projectRow(page, key)).toBeVisible()
     await expect(part(page, 'title')).toBeHidden()
+  })
+
+  test('PJ9: assign an issue; the card says who reported it, who it is for and who changed it last', async ({ page }) => {
+    const key = uniqueKey()
+    await openProjects(page)
+    await addProject(page, unique('People'), key)
+    const issue = `${key}-1`
+    await addIssue(page, unique('Who is on it'), issue)
+    // the person who added it reported it, and changed it last; nobody is assigned yet
+    await expect(card(page, issue, 'reporter')).toContainText('Reported by')
+    // (the name is the card's own text; the avatar's initials are in its shadow tree, which toHaveText reads too)
+    const me = (await card(page, issue, 'reporter').textContent())!.replace('Reported by', '').trim()
+    await expect(card(page, issue, 'changed-by')).toContainText(me)
+    await expect(card(page, issue, 'assignee')).toHaveCount(0)
+    // assigned in the issue, from the people and the agents of the host
+    await card(page, issue, 'open').click()
+    await expect(part(page, 'issue-reporter')).toHaveJSProperty('heading', me)
+    await picker(page, 'issue-assignee').selectOption({ label: me })
+    await expect(part(page, 'issue-assignee')).not.toHaveJSProperty('value', '')
+    await part(page, 'issue-back').click()
+    await expect(card(page, issue, 'assignee')).toContainText('Assigned to')
+    await expect(card(page, issue, 'assignee')).toContainText(me)
+    // and unassigned again
+    await card(page, issue, 'open').click()
+    await picker(page, 'issue-assignee').selectOption('')
+    await expect(part(page, 'issue-assignee')).toHaveJSProperty('value', '')
+    await part(page, 'issue-back').click()
+    await expect(card(page, issue, 'assignee')).toHaveCount(0)
+  })
+
+  test('PJ10: an agent finds who can be assigned, takes an issue and gives it back; the open window follows', async ({ page }) => {
+    const key = uniqueKey()
+    const title = unique('For an agent')
+    await openProjects(page)
+    await addProject(page, unique('Assigning'), key)
+    type Member = { id: string; name: string; kind: 'user' | 'agent' }
+    const listed = JSON.parse(await callTool(`${ID}__list_members`, {})) as { you?: string; members: Member[] }
+    const you = listed.members.find((m) => m.id === listed.you)
+    expect(you?.kind).toBe('agent')
+    const agent = you!
+    // it raises an issue for itself: it reported it, and it is on it
+    const added = JSON.parse(await callTool(`${ID}__add_issue`, { project: key, title, assignee: agent.id })) as { key: string }
+    await expect(card(page, added.key, 'reporter')).toContainText(agent.name)
+    await expect(card(page, added.key, 'assignee')).toContainText(`${agent.name}, an agent`)
+    const issues = JSON.parse(await callTool(`${ID}__list_issues`, { project: key })) as { issues: Record<string, unknown>[] }
+    expect(issues.issues[0]).toMatchObject({
+      key: added.key,
+      reporter: { id: agent.id, name: agent.name, kind: 'agent', state: 'active' },
+      assignee: { id: agent.id, name: agent.name, kind: 'agent', state: 'active' },
+      updated_by: { id: agent.id }
+    })
+    // it gives the issue back
+    await callTool(`${ID}__assign_issue`, { key: added.key })
+    await expect(card(page, added.key, 'assignee')).toHaveCount(0)
+    // an id that names nobody is refused, in words
+    await expect(callTool(`${ID}__assign_issue`, { key: added.key, assignee: 'nobody' })).rejects.toThrow('There is no member with the id nobody.')
   })
 })
