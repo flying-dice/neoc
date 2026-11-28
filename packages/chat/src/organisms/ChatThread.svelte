@@ -1,4 +1,4 @@
-<!-- @organism ChatThread — one chat: its title and who it is with, what was said and done in it (kept scrolled to the newest, each run of the agent's steps one row), what the agent is at while its turn runs, and the composer under it -->
+<!-- @organism ChatThread — one chat: its title and who it is with, what was said and done in it (who said a person's message over it, when the app says), (kept scrolled to the newest, each run of the agent's steps one row), what the agent is at while its turn runs, and the composer under it -->
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { Conversation, Item } from '../types'
@@ -17,6 +17,8 @@
     partner: string
     /** What the bar shows before that name (the agent's picture); nothing without it. */
     badge?: Snippet
+    /** What a person's message shows over it: who said it (Agents draws their avatar and name); nothing without it. */
+    sender?: Snippet<[Item]>
     /** What is typed so far. */
     draft: string
     /** Why the last call failed, shown over the composer. */
@@ -36,7 +38,7 @@
     testid: string
   }
 
-  let { conversation, partner, badge, draft, failure = null, back = false, ondraft, onsend, onstop, onanswer, onremove, onback, onlink, testid }: Props = $props()
+  let { conversation, partner, badge, sender, draft, failure = null, back = false, ondraft, onsend, onstop, onanswer, onremove, onback, onlink, testid }: Props = $props()
 
   // a run of steps between the agent's words is one row
   const entries = $derived(entriesOf(conversation.items))
@@ -85,6 +87,9 @@
       {:else}
         {@const item = entry.item}
         {#if item.kind === 'user' || item.kind === 'assistant'}
+          {#if item.kind === 'user' && sender}
+            <p class="sender" data-testid="{testid}-message-{item.id}-sender">{@render sender(item)}</p>
+          {/if}
           <MessageBubble {item} {onlink} {testid} />
         {:else if item.kind === 'plan'}
           <PlanSteps {item} {testid} />
@@ -152,6 +157,20 @@
     flex-direction: column;
     gap: 12px;
     padding: 16px;
+  }
+  /* who said a person's message, over its bubble on the right; nothing when the app has no one to name */
+  .sender {
+    align-self: flex-end;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: min(85%, 60ch);
+    margin: 0 8px -8px;
+    font: var(--type-caption1);
+    color: var(--label-secondary);
+  }
+  .sender:empty {
+    display: none;
   }
   /* steps one after another (tools, thoughts, a plan) stack as one list */
   .thread > :global(.step + .step) {

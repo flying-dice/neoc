@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Agents, type AgentsEvents, type AgentsRpc } from './lib/agents.svelte'
+  import { Agents, type AgentsEvents, type AgentsMembers, type AgentsRpc } from './lib/agents.svelte'
   import AgentsPage from './pages/AgentsPage.svelte'
 
   // The composition root: the one place the state meets the real backend (the app's private methods on the bus, the
-  // global `RPC`) and the host's events.
+  // global `RPC`), the host's events and its members.
   const rpc: AgentsRpc = {
     agents: () => RPC.send_request('agents', '_agents'),
     addAgent: (params) => RPC.send_request('agents', '_add_agent', params),
@@ -39,7 +39,11 @@
       }
     }
   }
-  const agents = new Agents(rpc, events)
+  const members: AgentsMembers = {
+    list: () => vos.members.list(),
+    onChange: (fn) => vos.members.on_change(() => fn())
+  }
+  const agents = new Agents(rpc, events, members)
 </script>
 
 <AgentsPage {agents} onlink={(url) => void vos.host.open_link(url).catch(() => {})} />

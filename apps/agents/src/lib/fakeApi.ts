@@ -4,7 +4,8 @@
  * `hello` is answered `Hi there`, `slow` says one piece and then goes on until it is stopped (so a story can show an
  * answer on its way without racing it), `tool` thinks, plans and changes a file, `ask` asks for a permission and goes
  * on with the answer, and anything else is echoed, a piece at a time. Agents of every type answer the same way; Docker,
- * its images, the Skills app's skills and the keychain's items are lists the backend is given.
+ * its images, the Skills app's skills and the keychain's items are lists the backend is given. It is the host's
+ * directory of members too: a chat it starts and a message it is sent name the member the calls are made as (`me`).
  */
 type Agent = VosApp.Agents.Agent
 type Chat = VosApp.Agents.Chat
@@ -15,7 +16,8 @@ type Kind = VosApp.Agents.Kind
 type Secret = VosApp.Agents.Secret
 type SkillSummary = VosApp.Agents.SkillSummary
 import { ASKING, OPTIONS, PLAN, TOOL, itemOf, type Said } from '@vos/chat/samples'
-import type { AgentsEvents, AgentsRpc } from './agents.svelte'
+import type { AgentsEvents, AgentsMembers, AgentsRpc } from './agents.svelte'
+import { lookUp, type Who } from './members'
 
 /** What an agent of a type that does not take them has of the other types' fields: nothing. */
 const BLANK = { url: '', token: false, command: [], image: '', skills_dir: '', skills: [], env: [], mcp: [] } satisfies Partial<Agent>
@@ -87,6 +89,9 @@ const FOLDERS = ['/', '/home/ada', '/home/ada/project', '/srv/writing']
 export interface FakeBackend {
   readonly rpc: AgentsRpc
   readonly events: AgentsEvents
+  readonly members: AgentsMembers
+  /** Change the host's members, as the host does when someone is added, renamed or deactivated: the window hears it. */
+  changeMembers(members: readonly VosMember[]): void
   /** Send an event to the window, as the host does (`host:reconnected`). */
   emit(name: string, data?: unknown): void
 }
@@ -103,7 +108,29 @@ export interface FakeOptions {
   secrets?: readonly Secret[] | null
   /** The Skills app's skills; null for a Skills app that is not there. */
   skills?: readonly SkillSummary[] | null
+  /** The host's members: the people first, then the agents. */
+  members?: readonly VosMember[]
+  /** The id of the member the calls are made as; nobody when left out. */
+  me?: string
 }
+
+/** A member for a story's or a test's directory: a person, active, who joined at the same moment as everyone. */
+export function member(id: string, name: string, given: Partial<Omit<VosMember, 'id' | 'name'>> = {}): VosMember {
+  return { id, kind: 'user', name, role: '', state: 'active', owner: false, createdAt: Date.UTC(2026, 5, 1, 9, 0), ...given }
+}
+
+/** The person who set the host up. */
+export const ADA = member('u-ada', 'Ada Lovelace', { owner: true, avatar: 'indigo' })
+export const GRACE = member('u-grace', 'Grace Hopper')
+/** A person who can no longer sign in. */
+export const LINUS = member('u-linus', 'Linus Torvalds', { state: 'deactivated' })
+/** The scripted agent as the app gives it to the host's members. */
+export const SCRIPTED_MEMBER = member(`agents:${SCRIPTED.id}`, SCRIPTED.name, { kind: 'agent', provider: 'agents' })
+/** The id of a member that names nobody now. */
+export const GONE = 'u-gone'
+export const MEMBERS: readonly VosMember[] = [ADA, GRACE, LINUS, SCRIPTED_MEMBER]
+/** The sample members as a chat shows them, by id, for a story of a part that is handed them. */
+export const who = (id: string | undefined): Who | undefined => lookUp(new Map(MEMBERS.map((m) => [m.id, m])), id)
 
 /** A failure the backend answers a call with (`ctx:fail`). */
 class Refused extends Error {}
@@ -155,6 +182,9 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   // the turn in progress in each chat: how to stop it, and how it goes on after a pause
   const running = new Map<string, { stop: () => void; resume: (steps: Step[]) => void }>()
   const listeners = new Map<string, Set<(data: unknown) => void>>()
+  let members: VosMember[] = (options.members ?? []).map((m) => ({ ...m }))
+  const me = options.me
+  const memberListeners = new Set<() => void>()
   let nextChat = chats.length + 1
   let nextAgent = 1
   let nextItem = 1 + Math.max(0, ...chats.flatMap((c) => c.items.map((item) => item.id)))
@@ -311,11 +341,12 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         const who = agents.find((a) => a.id === agent)
         if (!who) throw new Refused('There is no such agent.')
         chat = `chat-${nextChat++}`
-        chats = [{ chat: { id: chat, title: 'New chat', agent: who.name, agent_id: who.id, updated: new Date().toISOString() }, items: [] }, ...chats]
+        const started = me !== undefined ? { started_by: me } : {}
+        chats = [{ chat: { id: chat, title: 'New chat', agent: who.name, agent_id: who.id, updated: new Date().toISOString(), ...started }, items: [] }, ...chats]
       }
       const found = find(chat)
       if (running.has(chat)) throw new Refused('The agent is still answering.')
-      found.items.push(itemOf(chat, nextItem++, { kind: 'user', text: text.trim() }))
+      found.items.push(itemOf(chat, nextItem++, { kind: 'user', text: text.trim(), ...(me !== undefined ? { sender: me } : {}) }))
       if (found.chat.title === 'New chat') found.chat.title = titleOf(text)
       found.chat.updated = new Date().toISOString()
       chats = [found, ...chats.filter((c) => c !== found)]
@@ -361,7 +392,22 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     }
   }
 
-  return { rpc, events, emit }
+  return {
+    rpc,
+    events,
+    members: {
+      list: async () => members.map((m) => ({ ...m })),
+      onChange(fn) {
+        memberListeners.add(fn)
+        return () => memberListeners.delete(fn)
+      }
+    },
+    changeMembers(next) {
+      members = next.map((m) => ({ ...m }))
+      memberListeners.forEach((fn) => fn())
+    },
+    emit
+  }
 }
 
 /** A backend that cannot be reached: every call is refused with `message`, as the host or a lost connection would. */
@@ -387,6 +433,8 @@ export function createFailingBackend(message: string): FakeBackend {
       removeChat: refuse
     },
     events: { on: () => () => {} },
+    members: { list: refuse, onChange: () => () => {} },
+    changeMembers: () => {},
     emit: () => {}
   }
 }

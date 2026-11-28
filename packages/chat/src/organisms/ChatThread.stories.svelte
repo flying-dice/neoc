@@ -106,6 +106,14 @@
   </div>
 {/snippet}
 
+{#snippet shared(args: Args)}
+  <div style="width:520px;height:460px;background:var(--bg);color:var(--label);font:var(--type-body)">
+    <ChatThread {...args} testid="chat">
+      {#snippet sender(item: Item)}{#if item.sender}<span data-testid="chat-sender">{item.sender === 'u-ada' ? 'Ada Lovelace' : 'Grace Hopper'}</span>{/if}{/snippet}
+    </ChatThread>
+  </div>
+{/snippet}
+
 {#snippet phone(args: Args)}
   <div style="width:390px;height:844px;background:var(--bg);color:var(--label);font:var(--type-body)">
     <ChatThread {...args} testid="chat" />
@@ -129,6 +137,27 @@
   template={badged}
   play={async ({ canvas }) => {
     await expect(canvas.getByTestId('chat-badge')).toBeVisible()
+  }}
+/>
+
+<!-- A chat the people of a host share: each person's message says who said it over its bubble (Agents draws their avatar
+     and name); a message from before people were kept says nothing. -->
+<Story
+  name="Said by several people"
+  template={shared}
+  args={{
+    conversation: conversation('s', 'What is 12 times 7?', [
+      { kind: 'user', text: 'What is 12 times 7?', sender: 'u-ada' },
+      ['assistant', '12 times 7 is 84.'],
+      { kind: 'user', text: 'And divided by 4?', sender: 'u-grace' },
+      ['assistant', 'It is 21.'],
+      ['user', 'Thanks!']
+    ])
+  }}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('chat-message-1-sender')).toHaveTextContent('Ada Lovelace')
+    await expect(canvas.getByTestId('chat-message-3-sender')).toHaveTextContent('Grace Hopper')
+    await expect(canvas.getByTestId('chat-message-5-sender')).not.toBeVisible()
   }}
 />
 

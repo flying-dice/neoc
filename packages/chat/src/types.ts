@@ -13,6 +13,8 @@ export interface Item {
   name: string
   data: string
   done: boolean
+  /** `user`: the member id of who said it, in a chat the people of a host share; absent when nobody is known. */
+  sender?: string
 }
 
 /** A chat as the thread shows it: its title, what was said and done in it, and whether the agent is answering or waits for an answer. */

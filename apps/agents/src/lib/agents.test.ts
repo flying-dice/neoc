@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { Agents } from './agents.svelte'
 import {
+  ADA,
   CODER,
+  GONE,
+  GRACE,
+  LINUS,
+  MEMBERS,
   ECHO,
   IMAGES,
   NO_KEYCHAIN,
@@ -20,7 +25,7 @@ import {
 
 /** A window on a fake backend, loaded and listening. */
 async function opened(backend: FakeBackend = createFakeBackend({ pace: 1 })): Promise<Agents> {
-  const agents = new Agents(backend.rpc, backend.events)
+  const agents = new Agents(backend.rpc, backend.events, backend.members)
   agents.listen()
   await agents.load()
   return agents
@@ -143,6 +148,59 @@ describe('a chat', () => {
     agents.back()
     expect(agents.open).toBeNull()
     expect(agents.chats).toHaveLength(1)
+  })
+})
+
+describe('who said what in a chat', () => {
+  /** A chat the people of the host share: the calls are made as Ada. */
+  const shared = (): FakeBackend =>
+    createFakeBackend({
+      pace: 1,
+      chats: [
+        conversation('c', 'Plans', [
+          { kind: 'user', text: 'What is on today?', sender: GRACE.id },
+          ['assistant', 'The review at ten.'],
+          { kind: 'user', text: 'Move it to eleven.', sender: LINUS.id },
+          { kind: 'user', text: 'And lunch?', sender: GONE },
+          ['user', 'From before people were kept']
+        ])
+      ],
+      members: MEMBERS,
+      me: ADA.id
+    })
+  const senders = (agents: Agents): (string | undefined)[] =>
+    agents.open?.items.filter((i) => i.kind === 'user').map((i) => agents.who(i.sender)?.name) ?? []
+
+  test("each person's message names who said it, as they are now; one from before names nobody", async () => {
+    const agents = await opened(shared())
+    await agents.openChat(agents.chats[0]!)
+    expect(senders(agents)).toEqual(['Grace Hopper', 'Linus Torvalds', 'Unknown member', undefined])
+    expect(agents.who(LINUS.id)?.state).toBe('deactivated')
+  })
+
+  test('is nobody until the members have been read, never unknown', () => {
+    const backend = shared()
+    const agents = new Agents(backend.rpc, backend.events, backend.members)
+    expect(agents.who(GRACE.id)).toBeUndefined()
+  })
+
+  test('follows the members as they change', async () => {
+    const backend = shared()
+    const agents = await opened(backend)
+    backend.changeMembers(MEMBERS.map((m) => (m.id === GRACE.id ? { ...m, name: 'Grace Brewster Hopper' } : m)))
+    await until(() => agents.who(GRACE.id)?.name === 'Grace Brewster Hopper')
+  })
+
+  test('what the person sends is theirs, and a chat they start is started by them', async () => {
+    const agents = await opened(shared())
+    agents.startChat(SCRIPTED)
+    agents.draft = 'hello'
+    await agents.send()
+    expect(agents.open?.chat.started_by).toBe(ADA.id)
+    expect(agents.open?.items[0]).toMatchObject({ kind: 'user', sender: ADA.id })
+    await until(() => agents.open?.busy === false)
+    // the agent's answer is the agent's
+    expect(agents.open?.items.find((i) => i.kind === 'assistant')?.sender).toBeUndefined()
   })
 })
 
@@ -488,7 +546,7 @@ describe('an item too large to be sent', () => {
         return { id: item, chat: 'big', kind: 'assistant' as const, text: text.now, name: '', data: '', done: true }
       }
     }
-    const agents = new Agents(rpc, backend.events)
+    const agents = new Agents(rpc, backend.events, backend.members)
     agents.listen()
     await agents.load()
     await agents.openChat(agents.chats[0]!)
@@ -562,7 +620,7 @@ describe('an item too large to be sent', () => {
           })
         )
     }
-    const agents = new Agents(rpc, backend.events)
+    const agents = new Agents(rpc, backend.events, backend.members)
     agents.listen()
     await agents.load()
     await agents.openChat(agents.chats[0]!)
@@ -624,7 +682,7 @@ describe('an item too large to be sent', () => {
     const backend = createFakeBackend({ pace: 1, chats: [conversation('big', 'Big', [['user', 'Go'], ['assistant', 'a']])] })
     const failures: ((e: Error) => void)[] = []
     const rpc = { ...backend.rpc, readItem: () => new Promise<VosApp.Agents.Item>((_, reject) => failures.push(reject)) }
-    const agents = new Agents(rpc, backend.events)
+    const agents = new Agents(rpc, backend.events, backend.members)
     agents.listen()
     await agents.load()
     await agents.openChat(agents.chats[0]!)
@@ -638,7 +696,7 @@ describe('an item too large to be sent', () => {
 
   test('that the backend cannot give is said, when its chat is still open', async () => {
     const backend = createFakeBackend({ pace: 1, chats: [conversation('big', 'Big', [['user', 'Go']])] })
-    const agents = new Agents(backend.rpc, backend.events)
+    const agents = new Agents(backend.rpc, backend.events, backend.members)
     agents.listen()
     await agents.load()
     await agents.openChat(agents.chats[0]!)
@@ -664,7 +722,7 @@ describe('the host connection', () => {
 
   test('after `listen` is stopped, events are not heard', async () => {
     const backend = createFakeBackend({ pace: 1 })
-    const agents = new Agents(backend.rpc, backend.events)
+    const agents = new Agents(backend.rpc, backend.events, backend.members)
     const stop = agents.listen()
     await agents.load()
     agents.startChat(SCRIPTED)
@@ -686,7 +744,7 @@ describe('a backend that cannot be reached', () => {
   test('a message that could not be sent is back in the field, with the reason', async () => {
     const backend = createFakeBackend({ pace: 1 })
     const agents = await opened(backend)
-    const failing = new Agents({ ...backend.rpc, send: () => Promise.reject(new Error('Connection lost')) }, backend.events)
+    const failing = new Agents({ ...backend.rpc, send: () => Promise.reject(new Error('Connection lost')) }, backend.events, backend.members)
     await failing.load()
     failing.startChat(SCRIPTED)
     failing.draft = 'hello'
@@ -699,7 +757,7 @@ describe('a backend that cannot be reached', () => {
 
   test('a rejection that is not an Error is shown as text', async () => {
     const backend = createFakeBackend()
-    const agents = new Agents({ ...backend.rpc, agents: () => Promise.reject('offline') }, backend.events)
+    const agents = new Agents({ ...backend.rpc, agents: () => Promise.reject('offline') }, backend.events, backend.members)
     await agents.load()
     expect(agents.failure).toBe('offline')
   })

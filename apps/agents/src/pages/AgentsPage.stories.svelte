@@ -6,7 +6,7 @@
   import pkg from '../../package.json'
   import AgentsPage from './AgentsPage.svelte'
   import { Agents } from '../lib/agents.svelte'
-  import { CODER, ECHO, SCRIPTED, UNREACHABLE, conversation, createFailingBackend, createFakeBackend, type FakeBackend } from '../lib/fakeApi'
+  import { ADA, CODER, ECHO, GRACE, MEMBERS, SCRIPTED, UNREACHABLE, conversation, createFailingBackend, createFakeBackend, type FakeBackend } from '../lib/fakeApi'
 
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
@@ -23,6 +23,20 @@
     ['assistant', '12 times 7 is 84.']
   ])
   const withChats = (): FakeBackend => createFakeBackend({ chats: [TALK, conversation('b', 'Plan the week', [['user', 'Plan the week']])] })
+  /** A chat the people of the host share: each says who they are over what they said. The calls are made as Ada. */
+  const shared = (): FakeBackend =>
+    createFakeBackend({
+      chats: [
+        conversation('s', 'What is 12 times 7?', [
+          { kind: 'user', text: 'What is 12 times 7?', sender: ADA.id },
+          ['assistant', '12 times 7 is 84.'],
+          { kind: 'user', text: 'And divided by 4?', sender: GRACE.id },
+          ['assistant', 'It is 21.']
+        ])
+      ],
+      members: MEMBERS,
+      me: ADA.id
+    })
 
   /** The Agents app in its window, on a fake backend: every state a person can bring it to. */
   const { Story } = defineMeta({
@@ -62,7 +76,7 @@
 {#snippet template(args: Args)}
   <!-- one state per story, as each window has one -->
   {@const backend = args.backend()}
-  {@const agents = new Agents(backend.rpc, backend.events)}
+  {@const agents = new Agents(backend.rpc, backend.events, backend.members)}
   <AppWindow
     title={app.title}
     width={args.width}
@@ -190,6 +204,22 @@
     await expect(canvas.getByTestId('agents-title')).toHaveTextContent('What is 12 times 7?')
     // an agent without a picture: its initials beside its name in the chat's bar
     await expect(canvas.getByTestId('agents-avatar-thread').querySelector('[role="img"]')).toHaveAttribute('data-initials', 'SA')
+  }}
+/>
+
+<!-- A chat the people of the host share: over each person's message, their avatar and name. What Ada sends now is hers. -->
+<Story
+  name="A chat several people are in"
+  args={{ backend: shared }}
+  play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'agents-chat-s')
+    await userEvent.click(canvas.getByTestId('agents-chat-s'))
+    await said(canvas, 'It is 21.')
+    await waitFor(() => expect(canvas.getByTestId('agents-message-1-sender')).toHaveTextContent('Ada Lovelace'))
+    await expect(canvas.getByTestId('agents-message-3-sender')).toHaveTextContent('Grace Hopper')
+    await say(canvas, userEvent, 'hello')
+    await said(canvas, 'Hi there')
+    await expect(canvas.getByTestId('agents-message-5-sender')).toHaveTextContent('Ada Lovelace')
   }}
 />
 

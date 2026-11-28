@@ -582,6 +582,31 @@ test.describe('Agents journeys', () => {
     await item(page, 'tool').locator('summary').click()
     await expect(item(page, 'tool')).toContainText('L30000')
   })
+
+  test("AG21: what a person says in a chat says who said it, and the chat who started it; the agent's answer is its own", async ({ page }) => {
+    const name = await chatting(page)
+    await say(page, 'hello')
+    await expect(thread(page)).toContainText('Hi there')
+    await turnOver(page)
+    type Member = { id: string; name: string }
+    type Shared = { chat: { id: string; started_by?: string }; items: { kind: string; sender?: string }[] }
+    const me = await part(page, 'app').evaluate(() => (globalThis as unknown as { vos: { members: { me(): Promise<Member> } } }).vos.members.me())
+    // over the person's message, their name (and avatar); nothing over the agent's
+    const senders = frame(page).getByTestId(/^agents-message-\d+-sender$/)
+    await expect(senders).toHaveCount(1)
+    await expect(senders).toContainText(me.name)
+    // kept by id: the chat says who started it, the message who said it
+    const open = await part(page, 'app').evaluate(async (_app, agentName) => {
+      const rpc = (globalThis as unknown as { RPC: { send_request(app: string, method: string, params?: unknown): Promise<unknown> } }).RPC
+      const chats = (await rpc.send_request('agents', '_chats')) as { id: string; agent: string }[]
+      const chat = chats.find((c) => c.agent === agentName)!
+      return rpc.send_request('agents', '_open', { chat: chat.id })
+    }, name)
+    const shared = open as Shared
+    expect(shared.chat.started_by).toBe(me.id)
+    expect(shared.items.filter((i) => i.kind === 'user').map((i) => i.sender)).toEqual([me.id])
+    expect(shared.items.filter((i) => i.kind === 'assistant').every((i) => i.sender === undefined)).toBe(true)
+  })
 })
 
 /** A chat's row in the list, by its agent's name. */

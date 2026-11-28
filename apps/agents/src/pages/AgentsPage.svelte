@@ -1,8 +1,9 @@
-<!-- @page AgentsPage — the whole app: the agents and chats beside the open chat, an agent's form or the type picker, or one of the two in a narrow window; what to do when Docker cannot be reached and a container agent needs it; driven by one window's Agents state -->
+<!-- @page AgentsPage — the whole app: the agents and chats beside the open chat (each person's message saying who said it), an agent's form or the type picker, or one of the two in a narrow window; what to do when Docker cannot be reached and a container agent needs it; driven by one window's Agents state -->
 <script lang="ts">
   import { ChatThread } from '@vos/chat'
   import { EngineDown } from '@vos/docker'
   import Avatar from '../atoms/Avatar.svelte'
+  import Member from '../atoms/Member.svelte'
   import TypePicker from '../molecules/TypePicker.svelte'
   import AgentForm from '../organisms/AgentForm.svelte'
   import ChatSidebar from '../organisms/ChatSidebar.svelte'
@@ -84,6 +85,10 @@
           {onlink}
           testid="agents"
         >
+          {#snippet sender(item)}
+            {@const said = agents.who(item.sender)}
+            {#if said}<Member who={said} />{/if}
+          {/snippet}
           {#snippet badge()}
             <span data-testid="agents-avatar-thread"
               ><Avatar id={open.chat.agent_id} name={open.chat.agent} picture={agents.avatarOf(open.chat)} size={24} /></span

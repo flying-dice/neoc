@@ -1,5 +1,6 @@
 import { addParamsOf, agentDraftOf, savable, updateParamsOf, type AgentDraft } from './form'
 import { needsDocker, type Kind } from './kinds'
+import { lookUp, type Who } from './members'
 
 type Agent = VosApp.Agents.Agent
 type Chat = VosApp.Agents.Chat
@@ -36,6 +37,13 @@ export interface AgentsRpc {
  * Where the window hears the backend's notifications (`item`, `piece`, `item_changed`, `turn`: `App.svelte` wires them
  * to the bus) and the host's events (`host:reconnected`).
  */
+/** The people and agents of the host, who a chat names by id (`vos.members`: `App.svelte` reads it). */
+export interface AgentsMembers {
+  /** Every member, deactivated ones too: the people first, then the agents. */
+  list(): Promise<readonly VosMember[]>
+  /** Hear that a member was added or changed; returns a function that stops listening. */
+  onChange(fn: () => void): () => void
+}
 export interface AgentsEvents {
   on(name: string, fn: (data: unknown) => void): () => void
 }
@@ -79,6 +87,9 @@ const none = <T>(): Choices<T> => ({ items: [], problem: null })
  */
 export class Agents {
   #agents = $state.raw<Agent[]>([])
+  // the host's members, who a chat names by id; null until they have been read
+  #members = $state.raw<readonly VosMember[] | null>(null)
+  #byId = $derived(new Map((this.#members ?? []).map((m) => [m.id, m])))
   #chats = $state.raw<Chat[]>([])
   // the chat that is open: replaced whole by each answer of the backend, and changed by its events in between
   #open = $state.raw<Conversation | null>(null)
@@ -102,14 +113,16 @@ export class Agents {
 
   readonly #rpc: AgentsRpc
   readonly #events: AgentsEvents
+  readonly #directory: AgentsMembers
   // the items being read, by chat and id: `again` says the item changed since the read began, so it is read once more
   readonly #reading = new Map<string, { again: boolean }>()
   // how many whole conversations have been installed (an answer of the backend, not a change of the one shown)
   #installed = 0
 
-  constructor(rpc: AgentsRpc, events: AgentsEvents) {
+  constructor(rpc: AgentsRpc, events: AgentsEvents, directory: AgentsMembers) {
     this.#rpc = rpc
     this.#events = events
+    this.#directory = directory
   }
 
   get agents(): readonly Agent[] {
@@ -157,6 +170,14 @@ export class Agents {
     return this.form !== null && savable(this.form)
   }
 
+  /**
+   * The member a chat names by `id` (who said a person's message), as they are now: undefined for nobody, and until the
+   * members have been read (so nobody is called unknown while they are on their way).
+   */
+  who(id: string | undefined): Who | undefined {
+    return this.#members === null ? undefined : lookUp(this.#byId, id)
+  }
+
   /** The agent with that id, while it is there. */
   agentOf(id: string): Agent | null {
     return this.#agents.find((a) => a.id === id) ?? null
@@ -196,7 +217,19 @@ export class Agents {
     }
   }
 
-  /** Read the agents, the chats and Docker, and the open chat again (it may have moved on while nobody was listening). */
+  /** Read the members: the window then shows each one as they are now. */
+  async #readMembers(): Promise<void> {
+    try {
+      this.#members = await this.#directory.list()
+    } catch (e) {
+      this.#failure = messageOf(e)
+    }
+  }
+
+  /**
+   * Read the agents, the chats, the members and Docker, and the open chat again (it may have moved on while nobody was
+   * listening).
+   */
   async load(): Promise<void> {
     try {
       ;[this.#agents, this.#chats] = await Promise.all([this.#rpc.agents(), this.#rpc.chats()])
@@ -208,6 +241,7 @@ export class Agents {
       this.#failure = messageOf(e)
       return
     }
+    await this.#readMembers()
     await this.#readEngine()
   }
 
@@ -235,7 +269,8 @@ export class Agents {
 
   /**
    * Hear the backend while the window is open: what the agent says and does, the end of a turn, and the host
-   * connection coming back. Returns a function that stops listening.
+   * connection coming back; and hear the host when a member is added or changed. Returns a function that stops
+   * listening.
    */
   listen(): () => void {
     const stops = [
@@ -249,7 +284,8 @@ export class Agents {
         if (this.#open?.chat.id === chat) void this.#show(this.#rpc.open({ chat }))
       }),
       // events sent while the connection was away reached nobody
-      this.#events.on('host:reconnected', () => void this.load())
+      this.#events.on('host:reconnected', () => void this.load()),
+      this.#directory.onChange(() => void this.#readMembers())
     ]
     return () => stops.forEach((stop) => stop())
   }
