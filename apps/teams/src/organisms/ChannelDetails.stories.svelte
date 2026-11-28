@@ -19,6 +19,8 @@
 </script>
 
 {#snippet template(args: Args)}
+  <!-- the window the sheet is over -->
+  <div style="width:560px;height:660px;background:var(--bg)">
   <ChannelDetails
     name="general"
     people={[who(ADA.id), who(GRACE.id), who(LINUS.id)]}
@@ -32,6 +34,7 @@
     onremoveagent={fn()}
     onclose={fn()}
   />
+  </div>
 {/snippet}
 
 <Story

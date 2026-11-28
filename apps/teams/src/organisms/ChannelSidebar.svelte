@@ -17,11 +17,11 @@
 
   let { active, archived, selected, showArchived, onselect, onnew, ontogglearchived }: Props = $props()
 
-  /** A row's name, as it reads: the channel, and what is new in it for you. */
+  /** A row's name, as it reads: the channel, and what is new in it for you, in the order the row shows it. */
   function labelOf(channel: Channel): string {
     const parts = [channel.name]
-    if (channel.unread > 0) parts.push(`${channel.unread} unread`)
     if (channel.mentions > 0) parts.push(channel.mentions === 1 ? '1 mention of you' : `${channel.mentions} mentions of you`)
+    if (channel.unread > 0) parts.push(`${channel.unread} unread`)
     if (channel.archived) parts.push('archived')
     return parts.join(', ')
   }

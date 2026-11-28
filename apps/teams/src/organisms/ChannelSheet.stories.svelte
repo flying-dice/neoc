@@ -22,7 +22,10 @@
 </script>
 
 {#snippet template(args: Args)}
-  <ChannelSheet {...args} onname={fn()} onsave={fn()} oncancel={fn()} />
+  <!-- the window the sheet is over -->
+  <div style="width:560px;height:640px;background:var(--bg)">
+    <ChannelSheet {...args} onname={fn()} onsave={fn()} oncancel={fn()} />
+  </div>
 {/snippet}
 
 <Story name="A new channel" />

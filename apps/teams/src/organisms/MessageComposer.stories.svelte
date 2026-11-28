@@ -49,8 +49,11 @@
   name="Mentioning"
   args={{ draft: '@' }}
   play={async ({ canvas, userEvent }) => {
-    const field = canvas.getByTestId('teams-composer-input')
+    const field = canvas.getByTestId('teams-composer-input') as HTMLTextAreaElement
     await userEvent.click(field)
+    // the caret after the @: where a mention is being typed
+    field.setSelectionRange(1, 1)
+    await userEvent.keyboard('{ArrowRight}')
     await waitFor(() => expect(canvas.getByTestId('teams-mentions')).toBeVisible())
     await expect(canvas.getByTestId('teams-mentions')).toHaveTextContent('Not in this channel')
     await expect(canvas.getByTestId(`teams-mention-${CODER.id}`)).toBeVisible()

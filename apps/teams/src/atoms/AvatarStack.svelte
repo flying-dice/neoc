@@ -13,9 +13,9 @@
   const shown = $derived(people.slice(0, most))
 </script>
 
-<!-- the button around it is named with the count: the pictures say nothing more to a screen reader -->
-<span class="stack" aria-hidden="true">
-  <span class="avatars">
+<!-- the count is read; the pictures say nothing more to a screen reader -->
+<span class="stack">
+  <span class="avatars" aria-hidden="true">
     {#each shown as person (person.id)}
       <ui-avatar name={person.name} avatar={person.avatar} size={22}></ui-avatar>
     {/each}

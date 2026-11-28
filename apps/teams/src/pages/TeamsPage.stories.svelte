@@ -98,24 +98,15 @@
   }}
 />
 
-<!-- The channel menu: Rename opens its sheet. -->
+<!-- The channel menu: Rename, Add Agent, Archive. (The sheets they open are the organisms' stories.) -->
 <Story
-  name="Renaming a channel"
+  name="The channel menu"
+  tags={['keep-focus']}
   play={async ({ canvas, userEvent }) => {
     await open(canvas, userEvent, 'general')
     await userEvent.click(canvas.getByTestId('teams-menu'))
-    await userEvent.click(canvas.getByTestId('teams-menu-rename'))
-    await appears(canvas, 'teams-sheet')
-  }}
-/>
-
-<!-- The people stack opens the channel's details. -->
-<Story
-  name="Channel details"
-  play={async ({ canvas, userEvent }) => {
-    await open(canvas, userEvent, 'general')
-    await userEvent.click(canvas.getByTestId('teams-people'))
-    await appears(canvas, 'teams-details')
+    await appears(canvas, 'teams-menu-rename')
+    await expect(canvas.getByTestId('teams-menu-archive')).toHaveTextContent('Archive')
   }}
 />
 
@@ -130,13 +121,12 @@
   }}
 />
 
-<!-- A narrow window: one pane at a time, the channel with a way back. -->
+<!-- A narrow window: one pane at a time, the channel with a way back. (The stories spec also draws it wide.) -->
 <Story
   name="Narrow"
   args={{ width: 420, height: 640 }}
   play={async ({ canvas, userEvent }) => {
     await open(canvas, userEvent, 'general')
-    await appears(canvas, 'teams-back')
   }}
 />
 

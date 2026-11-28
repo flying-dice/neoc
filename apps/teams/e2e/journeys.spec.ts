@@ -198,11 +198,11 @@ test.describe('Teams journeys', () => {
     await other.getByTestId('pairing-submit').click()
     await expect(other.getByTestId('dock')).toBeVisible()
 
-    await expect(part(page, 'people')).toHaveJSProperty('label', '1 person: channel details')
+    await expect(part(page, 'people').getByRole('button')).toHaveAccessibleName('1 person: channel details')
     await mention(page, name, 'can you look?')
     const said = messageSaying(page, 'can you look?')
     await expect(said.locator('.mention')).toHaveText(`@${name}`)
-    await expect(part(page, 'people')).toHaveJSProperty('label', '2 people: channel details')
+    await expect(part(page, 'people').getByRole('button')).toHaveAccessibleName('2 people: channel details')
     await part(page, 'people').click()
     await expect(part(page, `details-person-${invited.member.id}`)).toContainText(name)
     await part(page, 'details-done').click()

@@ -26,7 +26,7 @@
     {#if back}
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to the channels" onclick={onback} data-testid="teams-back">
+      <ui-button variant="plain" size="small" hit label="Back to Teams" onclick={onback} data-testid="teams-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Teams
       </ui-button>
@@ -44,15 +44,9 @@
     {/if}
     <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <ui-button
-      variant="plain"
-      size="small"
-      hit
-      label="{people.length === 1 ? '1 person' : `${people.length} people`}: channel details"
-      onclick={ondetails}
-      data-testid="teams-people"
-    >
-      <AvatarStack {people} />
+    <!-- named by what it shows, the count of people, and what it opens -->
+    <ui-button variant="plain" size="small" hit onclick={ondetails} data-testid="teams-people">
+      <AvatarStack {people} /><span class="unseen">{people.length === 1 ? ' person' : ' people'}: channel details</span>
     </ui-button>
     <ChannelMenu archived={channel.archived} {onrename} {onaddagent} {onarchive} />
   </div>
@@ -111,5 +105,13 @@
   }
   .agents li {
     display: flex;
+  }
+  .unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 </style>
