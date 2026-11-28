@@ -29,10 +29,10 @@ const ROUNDS = 240
 const LIMIT = 400
 
 /**
- * Place the notes in a box `width` by `height`, clear of its edges by `margin`. Notes push each other apart, a link
+ * Place the notes in a box `width` by `height`, clear of its sides by `margin` and of its top and bottom by `marginY`. Notes push each other apart, a link
  * pulls its two ends together, and everything is drawn towards the middle, so notes without links stay in sight.
  */
-export function layout(nodes: readonly GraphNode[], links: readonly GraphLink[], width: number, height: number, margin = 40): Graph {
+export function layout(nodes: readonly GraphNode[], links: readonly GraphLink[], width: number, height: number, margin = 40, marginY = margin): Graph {
   const count = nodes.length
   // start on a ring, in the order given: the golden angle keeps neighbours in the list apart
   const at = nodes.map((_, i) => {
@@ -107,7 +107,7 @@ export function layout(nodes: readonly GraphNode[], links: readonly GraphLink[],
   const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
   const scale = Math.min(
     Math.max(width - 2 * margin, 0) / Math.max(maxX - minX, 0.0001),
-    Math.max(height - 2 * margin, 0) / Math.max(maxY - minY, 0.0001)
+    Math.max(height - 2 * marginY, 0) / Math.max(maxY - minY, 0.0001)
   )
   const fit = (value: number, min: number, max: number, room: number): number =>
     max - min < 0.0001 ? room / 2 : room / 2 + (value - (min + max) / 2) * scale

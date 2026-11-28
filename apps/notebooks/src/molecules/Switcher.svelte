@@ -18,8 +18,11 @@
 
   const SHOWN = 8
 
+  /** A kit field: the text it holds, and the promise that its input is drawn. */
+  type Field = HTMLElement & { value: string; updateComplete: Promise<boolean> }
+
   let dialog = $state<HTMLDialogElement>()
-  let field = $state<HTMLInputElement>()
+  let field = $state<Field>()
   let typed = $state('')
   // which row is marked, counted through the notes and then the row that makes one
   let marked = $state(0)
@@ -29,10 +32,24 @@
   const creatable = $derived(typed.trim() !== '' && named(notes, notes[0]?.notebook ?? null, typed) === undefined)
   const rows = $derived(found.length + (creatable ? 1 : 0))
 
+  /** The element with the focus, through every shadow root on the way to it. */
+  function focused(): HTMLElement | null {
+    let at: Element | null = document.activeElement
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement
+    return at instanceof HTMLElement ? at : null
+  }
+
   $effect(() => {
+    // what had the focus when the switcher opened has it again when it closes: a dialog that is taken out of the page
+    // gives none back
+    const opener = focused()
     dialog?.showModal()
-    field?.focus()
-    return () => dialog?.close()
+    // the kit's field holds its input in a shadow tree, and has no focus() of its own
+    void field?.updateComplete.then(() => field?.shadowRoot?.querySelector('input')?.focus())
+    return () => {
+      dialog?.close()
+      if (opener?.isConnected && opener !== document.body) opener.focus()
+    }
   })
 
   function choose(row: number): void {
@@ -71,60 +88,56 @@
   data-testid={testid}
 >
   <div class="box">
-    <!-- the dialog gives its first field the focus as it opens: `autofocus` is refused in an app's frame -->
-    <input
-      bind:this={field}
-      type="text"
-      role="combobox"
-      aria-label="Note name"
-      aria-expanded="true"
-      aria-controls="{testid}-rows"
-      aria-activedescendant={rows > 0 ? `${testid}-row-${marked}` : undefined}
-      placeholder="Find or make a note…"
-      autocomplete="off"
-      maxlength={120}
-      value={typed}
-      oninput={(e) => {
-        typed = e.currentTarget.value
-        marked = 0
-      }}
-      onkeydown={keyed}
-      data-testid="{testid}-input"
-    />
-    <ul id="{testid}-rows" role="listbox" aria-label="Notes">
-      {#each found as note, row (note.id)}
+    <div class="field">
+      <!-- the keys are the field's, a kit element that is an input -->
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <ui-text-field
+        bind:this={field}
+        type="search"
+        label="Note Name"
+        placeholder="Find or make a note"
+        autocomplete="off"
+        enterkeyhint="go"
+        maxlength={120}
+        value={typed}
+        oninput={(e) => {
+          typed = (e.currentTarget as unknown as Field).value
+          marked = 0
+        }}
+        onkeydown={keyed}
+        data-testid="{testid}-input"
+      ></ui-text-field>
+    </div>
+    <div class="rows">
+      {#if rows > 0}
         <!-- the keys are the field's: a row is pressed, or chosen from the field with Return -->
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <li
-          id="{testid}-row-{row}"
-          role="option"
-          aria-selected={row === marked}
-          class:marked={row === marked}
-          onclick={() => choose(row)}
-          data-testid="{testid}-note-{note.id}"
-        >
-          <span class="name">{note.title}</span>
-          {#if note.excerpt}<span class="about">{note.excerpt}</span>{/if}
-        </li>
-      {/each}
-      {#if creatable}
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <li
-          id="{testid}-row-{found.length}"
-          role="option"
-          aria-selected={marked === found.length}
-          class:marked={marked === found.length}
-          onclick={() => choose(found.length)}
-          data-testid="{testid}-create"
-        >
-          <span class="name">Make “{typed.trim()}”</span>
-          <span class="about">A new note</span>
-        </li>
+        <ui-list variant="plain" selection="single" label="Notes">
+          <ui-section>
+            {#each found as note, row (note.id)}
+              <ui-row
+                heading={note.title}
+                subheading={note.excerpt || undefined}
+                selected={row === marked}
+                onpress={() => choose(row)}
+                data-testid="{testid}-note-{note.id}"
+              ></ui-row>
+            {/each}
+            {#if creatable}
+              <ui-row
+                action
+                heading="Make “{typed.trim()}”"
+                subheading="A new note"
+                selected={marked === found.length}
+                onpress={() => choose(found.length)}
+                data-testid="{testid}-create"
+              ></ui-row>
+            {/if}
+          </ui-section>
+        </ui-list>
+      {:else}
+        <ui-empty-state icon="doc" heading="No Notes" message="Type a name to make one."></ui-empty-state>
       {/if}
-      {#if rows === 0}
-        <li class="none" role="option" aria-selected="false" aria-disabled="true">No notes yet</li>
-      {/if}
-    </ul>
+    </div>
   </div>
 </dialog>
 
@@ -150,59 +163,18 @@
     flex-direction: column;
     height: 100%;
   }
-  input {
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 48px;
-    padding: 0 16px;
-    border: 0;
-    border-bottom: 1px solid var(--separator);
-    background: none;
-    color: var(--label);
-    font: var(--type-body);
-    outline: none;
+  .field {
+    padding: 8px 16px 4px;
   }
-  input::placeholder {
-    color: var(--label-secondary);
+  ui-text-field {
+    display: block;
   }
-  /* the field always has the focus while the switcher is open: the ring is on the box it fills */
-  .switcher:focus-within {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
-  }
-  ul {
-    margin: 0;
-    padding: 8px;
-    list-style: none;
+  .rows {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
   }
-  li {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    min-height: 44px;
-    padding: 4px 12px;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-  }
-  li.marked {
-    background: var(--fill-secondary);
-  }
-  .name,
-  .about {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .name {
-    font: var(--type-body);
-  }
-  .about,
-  .none {
-    font: var(--type-footnote);
-    color: var(--label-secondary);
-  }
-  .none {
-    cursor: default;
+  ui-section {
+    margin-bottom: 0;
   }
 </style>

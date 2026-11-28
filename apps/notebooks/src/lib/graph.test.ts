@@ -20,6 +20,15 @@ test('every note is placed inside the box, clear of its edges', () => {
   }
 })
 
+test('the sides and the top and bottom can be kept clear by different margins', () => {
+  for (const node of layout(NODES, LINKS, 600, 400, 80, 20).nodes) {
+    expect(node.x).toBeGreaterThanOrEqual(80)
+    expect(node.x).toBeLessThanOrEqual(520)
+    expect(node.y).toBeGreaterThanOrEqual(20)
+    expect(node.y).toBeLessThanOrEqual(380)
+  }
+})
+
 test('the same notes and links are laid out the same way each time', () => {
   expect(layout(NODES, LINKS, 600, 400)).toEqual(layout(NODES, LINKS, 600, 400))
 })
