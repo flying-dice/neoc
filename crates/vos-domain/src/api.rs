@@ -242,6 +242,7 @@ wire! {
         pub id: String,
         pub kind: crate::MemberKind,
         pub name: String,
+        /// An icon name or a colour, or a picture (a PNG, JPEG or WebP `data:` URL).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "codegen", ts(optional))]
         pub avatar: Option<String>,

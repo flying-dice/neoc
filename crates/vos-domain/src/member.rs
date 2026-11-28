@@ -44,7 +44,8 @@ pub struct Member {
     pub id: MemberId,
     pub kind: MemberKind,
     pub name: String,
-    /// An icon name or a colour, as an agent contact's.
+    /// An icon name or a colour, as an agent contact's, or a picture: a PNG, JPEG or WebP image as a
+    /// `data:image/...;base64,` URL.
     pub avatar: Option<String>,
     /// What they do here, in their own words.
     pub role: String,
@@ -59,8 +60,40 @@ pub struct Member {
 pub const MAX_NAME_CHARS: usize = 60;
 /// The longest role, in characters.
 pub const MAX_ROLE_CHARS: usize = 200;
-/// The longest avatar (an icon name or a colour), in characters.
+/// The longest avatar that is an icon name or a colour, in characters.
 pub const MAX_AVATAR_CHARS: usize = 64;
+/// The longest avatar that is a picture (a `data:` URL), in characters: the Agents app's limit for its agents'
+/// pictures. A 256-pixel square is a few tens of thousands.
+pub const MAX_PICTURE_CHARS: usize = 200_000;
+/// The pictures an avatar may be: what a browser shows in an `img`, and never SVG (a picture that can hold a
+/// script).
+const PICTURE_PREFIXES: [&str; 3] =
+    ["data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,"];
+
+/// What is wrong with an avatar, in words a person reads; `None` when nothing is. It is an icon name or a colour
+/// of at most [`MAX_AVATAR_CHARS`], or a picture: a PNG, JPEG or WebP `data:` URL in base64 of at most
+/// [`MAX_PICTURE_CHARS`].
+#[must_use]
+pub fn avatar_problem(avatar: &str) -> Option<String> {
+    if !avatar.starts_with("data:") {
+        return (avatar.chars().count() > MAX_AVATAR_CHARS).then(|| {
+            format!("avatar must be at most {MAX_AVATAR_CHARS} characters (an icon name or a colour), or a picture")
+        });
+    }
+    if avatar.len() > MAX_PICTURE_CHARS {
+        return Some(format!(
+            "the picture must be at most {MAX_PICTURE_CHARS} characters: choose a smaller one"
+        ));
+    }
+    let base64 = PICTURE_PREFIXES.iter().find_map(|prefix| avatar.strip_prefix(prefix));
+    let valid = base64.is_some_and(|data| {
+        let body = data.trim_end_matches('=');
+        !body.is_empty()
+            && data.len() - body.len() <= 2
+            && body.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
+    });
+    (!valid).then(|| "the picture must be a PNG, JPEG or WebP image, as a base64 `data:` URL".to_owned())
+}
 
 /// What is wrong with a profile (a name, a role and an avatar), in words a person reads; `None` when nothing
 /// is. Members and agent contacts share these limits.
@@ -72,12 +105,7 @@ pub fn profile_problem(name: &str, role: &str, avatar: Option<&str>) -> Option<S
     if role.chars().count() > MAX_ROLE_CHARS {
         return Some(format!("role must be at most {MAX_ROLE_CHARS} characters"));
     }
-    if avatar.is_some_and(|a| a.chars().count() > MAX_AVATAR_CHARS) {
-        return Some(format!(
-            "avatar must be at most {MAX_AVATAR_CHARS} characters (an icon name or a colour)"
-        ));
-    }
-    None
+    avatar.and_then(avatar_problem)
 }
 
 impl Member {
@@ -169,6 +197,36 @@ mod tests {
         let mut m = ada();
         m.avatar = Some("a".repeat(MAX_AVATAR_CHARS + 1));
         assert!(m.validate().is_err());
+    }
+
+    #[test]
+    fn an_avatar_is_an_icon_a_colour_or_a_picture() {
+        let with = |avatar: String| Member { avatar: Some(avatar), ..ada() };
+        assert!(with("rocket".into()).validate().is_ok());
+        assert!(with("#ff8800".into()).validate().is_ok());
+        for prefix in PICTURE_PREFIXES {
+            assert!(with(format!("{prefix}iVBORw0KGgo=")).validate().is_ok(), "{prefix}");
+        }
+        let longest = "data:image/png;base64,".len();
+        assert!(with(format!("data:image/png;base64,{}", "A".repeat(MAX_PICTURE_CHARS - longest)))
+            .validate()
+            .is_ok());
+        let too_big = with(format!("data:image/png;base64,{}", "A".repeat(MAX_PICTURE_CHARS)));
+        assert!(
+            matches!(too_big.validate(), Err(DomainError::InvalidMember(why)) if why.contains("smaller"))
+        );
+        for refused in [
+            "data:image/svg+xml;base64,PHN2Zz4=",
+            "data:image/png;base64,",
+            "data:image/png;base64,not base64!",
+            "data:image/png;base64,AAAA===",
+            "data:text/html,<script>",
+        ] {
+            assert!(
+                matches!(with(refused.into()).validate(), Err(DomainError::InvalidMember(why)) if why.contains("PNG")),
+                "{refused}"
+            );
+        }
     }
 
     #[test]
