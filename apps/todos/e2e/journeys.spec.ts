@@ -21,10 +21,15 @@ const unique = (what: string): string => `${what} ${Date.now().toString(36)}-${+
 /** A todo's row, found by its title: the check is named after it (`Complete: Buy milk`). */
 const row = (page: Page, title: string): Locator =>
   frame(page)
-    .locator('li')
+    .locator('ui-row')
     .filter({ has: frame(page).getByRole('checkbox', { name: `: ${title}` }) })
 const check = (page: Page, title: string): Locator => row(page, title).getByRole('checkbox')
-const within = (page: Page, title: string, name: string): Locator => row(page, title).getByTestId(new RegExp(`^todos-item-\\d+-${name}$`))
+/** The parts of a todo's details are rows under its own, and only one todo's details are open: they are found in the whole list. */
+const DETAILS = new Set(['notes', 'due', 'no-due', 'flag', 'remove'])
+const within = (page: Page, title: string, name: string): Locator => {
+  const id = new RegExp(`^todos-item-\\d+-${name}$`)
+  return DETAILS.has(name) ? frame(page).getByTestId(id) : row(page, title).getByTestId(id)
+}
 /** A list of the person's own in the sidebar, found by its name. */
 const listRow = (page: Page, name: string): Locator => frame(page).locator('ui-row[data-testid^="todos-list-"]').filter({ hasText: name })
 
@@ -96,12 +101,13 @@ test.describe('Todos journeys', () => {
     await show(page, 'all')
     await add(page, title)
     await within(page, title, 'details').click()
-    await within(page, title, 'due').fill(await today(page))
+    await within(page, title, 'due').locator('input').fill(await today(page))
     await expect(within(page, title, 'due-label')).toHaveText('Today')
     await within(page, title, 'notes').locator('input').fill('Ask for a morning')
     await within(page, title, 'notes').locator('input').press('Tab')
     await within(page, title, 'flag').click()
-    await expect(within(page, title, 'flag')).toHaveAttribute('pressed', '')
+    await expect(within(page, title, 'flag')).toHaveAttribute('checked', '')
+    await expect(within(page, title, 'flagged-label')).toHaveText('Flagged')
     await show(page, 'today')
     await expect(row(page, title)).toBeVisible()
     await expect(within(page, title, 'notes-label')).toHaveText('Ask for a morning')
@@ -156,7 +162,7 @@ test.describe('Todos journeys', () => {
     const added = JSON.parse(await callTool(`${ID}__add_todo`, { title, notes: 'Said the agent', flagged: true })) as { id: number; list: string }
     expect(added.list).toBe('Reminders')
     await expect(row(page, title)).toBeVisible()
-    await expect(within(page, title, 'flag')).toHaveAttribute('pressed', '')
+    await expect(within(page, title, 'flagged-label')).toBeVisible()
     expect(await callTool(`${ID}__list_todos`, {})).toContain(title)
     await callTool(`${ID}__complete_todo`, { id: added.id })
     await expect(row(page, title)).toHaveCount(0)

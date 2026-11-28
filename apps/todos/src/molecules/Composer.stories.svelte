@@ -6,6 +6,7 @@
   interface Args {
     draft: string
     label: string
+    hint: string
     action: string
     testid: string
     ondraft: (text: string) => void
@@ -24,7 +25,7 @@
     title: 'Molecules/Composer',
     component: Composer,
     tags: ['autodocs'],
-    args: { draft: '', label: 'New Todo', action: 'Add the todo', testid: 'todos-new', ondraft, onadd },
+    args: { draft: '', label: 'Todo Name', hint: 'New Todo', action: 'Add the todo', testid: 'todos-new', ondraft, onadd },
     beforeEach: () => {
       ondraft.mockClear()
       onadd.mockClear()
@@ -57,7 +58,7 @@
 />
 
 <!-- The same field names a new list. -->
-<Story name="For a list" args={{ label: 'New List', action: 'Add the list', testid: 'todos-new-list' }} />
+<Story name="For a list" args={{ label: 'List Name', hint: 'New List', action: 'Add the list', testid: 'todos-new-list' }} />
 
 <Story
   name="Typing and adding"
