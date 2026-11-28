@@ -41,12 +41,13 @@ use axum::{middleware::from_fn_with_state, Router};
 use std::{net::IpAddr, path::PathBuf, sync::Arc};
 use tokio_util::sync::CancellationToken;
 use vos_application::{
+    ensure_owner, owner_name,
     ports::{
-        AgentDirectory, AppRuntime, AppTools, Clock, DataStore, DeviceRegistry, EventSink, Fetcher,
-        InstalledAppStore, RandomSource, ToolRegistry,
+        AgentDirectory, AgentStore, AppRuntime, AppTools, Clock, DataStore, DeviceRegistry, EventSink,
+        Fetcher, InstalledAppStore, MemberStore, RandomSource, ToolRegistry,
     },
-    AgentService, AppService, DeviceService, FileStore, FilesService, HostFiles, McpEndpoint, PairingPolicy,
-    Ports,
+    AgentService, AppService, DeviceService, FileStore, FilesService, HostFiles, McpEndpoint, MemberService,
+    PairingPolicy, Ports,
 };
 use vos_domain::{limits, Agent};
 use vos_fetch::UrlFetcher;
@@ -87,6 +88,9 @@ pub struct HostConfig {
     /// Agents to add to the roster at start if they are not there yet, each with a fixed persistent MCP
     /// bearer token (tests; the binary seeds from `vos.toml` and mints tokens at runtime).
     pub agents: Vec<(String, Agent)>,
+    /// What the owner is called when this start makes them (a new host, or one from before members); a host
+    /// that has an owner keeps theirs.
+    pub owner_name: String,
     pub pairing: PairingPolicy,
     pub clock: Arc<dyn Clock>,
     pub random: Arc<dyn RandomSource>,
@@ -117,6 +121,7 @@ impl HostConfig {
             home: None,
             registries: vec![],
             agents: vec![],
+            owner_name: owner_name(platform::account_name().as_deref()),
             pairing: PairingPolicy::default(),
             clock: Arc::new(platform::SystemClock),
             random: Arc::new(platform::OsRandom),
@@ -130,25 +135,54 @@ pub struct Host {
     pub devices: Arc<DeviceService>,
     /// The agent roster (contacts, grants, tokens).
     pub agents: Arc<AgentService>,
+    /// The directory of people and agents.
+    pub members: Arc<MemberService>,
     pub shutdown: CancellationToken,
 }
 
-/// The device service alone, over the system database in `data_dir` (or in memory). The `pair` command
-/// uses this to issue a code for a running host without starting a second one.
-pub fn open_devices(
+/// The device service alone, over the system database in `data_dir` (or in memory). The `pair` command uses
+/// this to issue a code for a running host without starting a second one. A host that has no owner yet (it
+/// has not started since members came) gets one called `owner_name` first, as a start would, so the code is
+/// the owner's.
+pub async fn open_devices(
     data_dir: Option<&std::path::Path>,
     clock: Arc<dyn Clock>,
     random: Arc<dyn RandomSource>,
     policy: PairingPolicy,
+    owner_name: &str,
 ) -> anyhow::Result<Arc<DeviceService>> {
-    let registry: Arc<dyn DeviceRegistry> = open_system(data_dir)?;
-    Ok(Arc::new(DeviceService::new(registry, clock, random, policy)))
+    let system = open_system(data_dir)?;
+    ensure_owner(&*system, &*clock, &*random, owner_name).await?;
+    let registry: Arc<dyn DeviceRegistry> = system.clone();
+    Ok(Arc::new(DeviceService::new(registry, system, clock, random, policy)))
 }
 
 /// The system database (`<data>/system.db`): paired devices and the installed apps. In memory when
 /// there is no data directory.
 pub fn open_system(data_dir: Option<&std::path::Path>) -> anyhow::Result<Arc<SqliteSystemDb>> {
     Ok(Arc::new(SqliteSystemDb::open(data_dir.map(|d| d.join("system.db")).as_deref())?))
+}
+
+/// The paired devices and the directory of people and agents, over the system database. The directory's first
+/// load makes the owner, called `owner_name`, when there is none (a new host, or one from before members) and
+/// gives them the devices paired before.
+async fn open_people(
+    system: Arc<SqliteSystemDb>,
+    events: Arc<dyn EventSink>,
+    clock: Arc<dyn Clock>,
+    random: Arc<dyn RandomSource>,
+    pairing: PairingPolicy,
+    owner_name: &str,
+) -> anyhow::Result<(Arc<DeviceService>, Arc<MemberService>)> {
+    let registry: Arc<dyn DeviceRegistry> = system.clone();
+    let people: Arc<dyn MemberStore> = system.clone();
+    let devices =
+        Arc::new(DeviceService::new(registry, people.clone(), clock.clone(), random.clone(), pairing));
+    let contacts: Arc<dyn AgentStore> = system;
+    let members = Arc::new(MemberService::new(people, contacts, devices.clone(), events, clock, random));
+    let owner = members.load(owner_name).await?;
+    tracing::debug!(owner = %owner.id, "the host's owner");
+    Ok((devices, members))
 }
 
 pub async fn build(cfg: HostConfig) -> anyhow::Result<Host> {
@@ -186,8 +220,9 @@ pub async fn build(cfg: HostConfig) -> anyhow::Result<Host> {
     let tools: Arc<dyn ToolRegistry> = mcp_state.clone();
     let events: Arc<dyn EventSink> = hub.clone();
     let installed: Arc<dyn InstalledAppStore> = system.clone();
-    let registry: Arc<dyn DeviceRegistry> = system;
-    let devices = Arc::new(DeviceService::new(registry, cfg.clock.clone(), random.clone(), cfg.pairing));
+    let (devices, members) =
+        open_people(system, hub.clone(), cfg.clock.clone(), random.clone(), cfg.pairing, &cfg.owner_name)
+            .await?;
 
     // application
     let service = Arc::new(AppService::new(Ports {
@@ -215,6 +250,7 @@ pub async fn build(cfg: HostConfig) -> anyhow::Result<Host> {
     service.bind_pages(Arc::downgrade(&pages));
     hub.bind(service.clone(), devices.clone());
     hub.bind_agents(contacts.clone());
+    hub.bind_members(members.clone());
     // the Files page: every installed app's Documents, and this machine's own file system
     let installed_apps = service.clone();
     let browsable = Arc::new(FilesService::new(files, move |app| installed_apps.is_installed(app), computer));
@@ -232,7 +268,11 @@ pub async fn build(cfg: HostConfig) -> anyhow::Result<Host> {
 
     // driving adapters. Everything a client may call is in `protected`; the few public routes are
     // listed below it, and /mcp has its own per-agent bearer authentication.
-    let session = SessionConfig { devices: devices.clone(), secure_cookies: cfg.secure_cookies };
+    let session = SessionConfig {
+        devices: devices.clone(),
+        members: members.clone(),
+        secure_cookies: cfg.secure_cookies,
+    };
     let apps = app_routes(service.clone(), session.clone());
     let protected = rpc_router(hub)
         .merge(files_router(browsable))
@@ -249,5 +289,5 @@ pub async fn build(cfg: HostConfig) -> anyhow::Result<Host> {
     }
     let router = router.layer(from_fn_with_state(Arc::new(guard), origin_guard));
 
-    Ok(Host { router, service, devices, agents: contacts, shutdown })
+    Ok(Host { router, service, devices, agents: contacts, members, shutdown })
 }

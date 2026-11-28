@@ -1,4 +1,5 @@
-//! The operating-system implementations of the small infrastructure ports: wall clock and secure randomness.
+//! The operating-system implementations of the small infrastructure ports: wall clock and secure randomness;
+//! and the name of the account the host runs as.
 
 use std::{
     future::Future,
@@ -28,6 +29,13 @@ impl RandomSource for OsRandom {
             std::process::abort();
         }
     }
+}
+
+/// The name of the operating-system account the host runs as (`USERNAME` on Windows, `USER` elsewhere): what
+/// the owner is called when the host makes them. `None` when neither is set.
+#[must_use]
+pub fn account_name() -> Option<String> {
+    ["USERNAME", "USER"].iter().find_map(|key| std::env::var(key).ok().filter(|v| !v.trim().is_empty()))
 }
 
 /// Run `work` (a background task, or one step of one of the host's loops); a panic in it is logged at error level

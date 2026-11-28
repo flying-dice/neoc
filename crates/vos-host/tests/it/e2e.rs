@@ -115,7 +115,7 @@ async fn install_over_rpc_then_use_from_mcp_and_ui_and_uninstall() {
     assert_eq!(open["result"]["body"], "from the agent\n- buy oat milk", "{open}");
     assert_eq!((&open["result"]["rev"], &open["result"]["author"]), (&json!(1), &json!("Claude")));
 
-    // --- the person edits the note in the page: the handler runs as them, and may write
+    // --- the person (the owner, Ada) edits the note in the page: the handler runs as them, and may write
     let saved = rpc(
         &mut ws,
         7,
@@ -125,7 +125,7 @@ async fn install_over_rpc_then_use_from_mcp_and_ui_and_uninstall() {
     .await;
     assert_eq!(
         saved["result"],
-        json!({"body": "From the agent\n- buy oat milk", "rev": 2, "author": "You"}),
+        json!({"body": "From the agent\n- buy oat milk", "rev": 2, "author": "Ada"}),
         "{saved}"
     );
     // a handler's own failure is the app's error (-32010), with the message it gave

@@ -11,6 +11,7 @@ mod cli;
 mod common;
 mod e2e;
 mod files;
+mod members;
 mod pairing;
 mod rpc_params;
 mod stack;

@@ -1,0 +1,141 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // integration-test helpers
+//! Members through the real wiring: the host's code signs in as the owner, an invited person pairs as
+//! themself, deactivating them signs them out, and a host from before members gives its devices to the owner
+//! at start.
+
+use crate::common;
+
+use common::{connect_rpc, next_json, pair, start, Running};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{json, Value};
+use std::time::Duration;
+use tokio_tungstenite::tungstenite::Message;
+
+async fn session(r: &Running, cookie: &str) -> Value {
+    let res = reqwest::Client::new().get(r.url("/session")).header("cookie", cookie).send().await.unwrap();
+    res.json().await.unwrap()
+}
+
+async fn rpc(ws: &mut common::Socket, id: i64, method: &str, params: Value) -> Value {
+    ws.send(Message::text(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}).to_string()))
+        .await
+        .unwrap();
+    loop {
+        let m = next_json(ws).await;
+        if m["id"] == id {
+            return m;
+        }
+    }
+}
+
+/// Exchange `code` over HTTP; the session cookie.
+async fn pair_with(r: &Running, code: &str) -> reqwest::Response {
+    reqwest::Client::new()
+        .post(r.url("/pair"))
+        .json(&json!({ "code": code, "deviceName": "Phone" }))
+        .send()
+        .await
+        .unwrap()
+}
+
+fn cookie_of(res: &reqwest::Response) -> String {
+    let set = res.headers().get("set-cookie").unwrap().to_str().unwrap();
+    set.split(';').next().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn the_hosts_code_signs_in_as_the_owner() {
+    let r = start(|_| {}).await;
+    let cookie = pair(&r, "Mac").await;
+    let who = session(&r, &cookie).await;
+    let owner = r.host.members.owner().unwrap();
+    assert_eq!(who["paired"], true);
+    assert_eq!(who["member"]["id"], owner.id.0.as_str());
+    assert_eq!((&who["member"]["name"], &who["member"]["owner"]), (&json!("Ada"), &json!(true)));
+    assert_eq!(who["device"]["member"], owner.id.0.as_str());
+
+    let mut ws = connect_rpc(r.addr, Some(&cookie), None).await.unwrap();
+    let devices = rpc(&mut ws, 1, "host.devices.list", json!({})).await;
+    assert_eq!(devices["result"]["devices"][0]["member"], owner.id.0.as_str());
+    r.stop().await;
+}
+
+#[tokio::test]
+async fn an_invited_person_pairs_as_themself_and_deactivating_them_signs_them_out() {
+    let r = start(|_| {}).await;
+    let ada = pair(&r, "Mac").await;
+    let mut ada_ws = connect_rpc(r.addr, Some(&ada), None).await.unwrap();
+    let invited = rpc(&mut ada_ws, 1, "host.members.invite", json!({ "name": "Grace" })).await;
+    let grace_id = invited["result"]["member"]["id"].as_str().unwrap().to_owned();
+    let code = invited["result"]["code"].as_str().unwrap().to_owned();
+
+    let res = pair_with(&r, &code).await;
+    assert_eq!(res.status(), 200);
+    let grace = cookie_of(&res);
+    assert_eq!(session(&r, &grace).await["member"]["id"], grace_id.as_str());
+    let mut grace_ws = connect_rpc(r.addr, Some(&grace), None).await.unwrap();
+    let me = rpc(&mut grace_ws, 1, "host.members.me", json!({})).await;
+    assert_eq!(me["result"]["member"]["name"], "Grace");
+    let spare = rpc(&mut grace_ws, 2, "host.members.code", json!({})).await["result"]["code"].clone();
+
+    let gone = rpc(&mut ada_ws, 2, "host.members.deactivate", json!({ "id": grace_id })).await;
+    assert_eq!(gone["result"]["member"]["state"], "deactivated", "{gone}");
+    let hung_up = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match grace_ws.next().await {
+                None | Some(Err(_) | Ok(Message::Close(_))) => return,
+                Some(Ok(_)) => {}
+            }
+        }
+    })
+    .await;
+    assert!(hung_up.is_ok(), "her socket was hung up on");
+    assert_eq!(session(&r, &grace).await, json!({ "paired": false }));
+    assert_eq!(
+        pair_with(&r, spare.as_str().unwrap()).await.status(),
+        401,
+        "her outstanding code pairs nothing"
+    );
+    let listed = rpc(&mut ada_ws, 3, "host.members.list", json!({})).await;
+    assert!(listed["result"]["members"].as_array().unwrap().iter().any(|m| m["id"] == grace_id.as_str()));
+    r.stop().await;
+}
+
+/// A host from before members: a device paired, no person. The first start makes the owner and gives them the
+/// device.
+#[tokio::test]
+async fn a_host_from_before_members_gives_its_paired_devices_to_the_owner_at_start() {
+    let tmp = common::temp("members-upgrade");
+    let data = tmp.join("data");
+    vos_host::startup::prepare_data_dir(&data).unwrap();
+    drop(vos_sqlite::SqliteSystemDb::open(Some(&data.join("system.db"))).unwrap());
+    let raw = vos_sqlite::AppDb::open_system(Some(&data.join("system.db")), &[]).unwrap();
+    raw.exec(
+        "INSERT INTO sessions(id, token_hash, name, created_at, last_seen) VALUES('old', ?1, 'Old iPad', 1, 1)"
+            .into(),
+        vec![json!(vos_domain::hash_token("old-token"))],
+    )
+    .await
+    .unwrap();
+    drop(raw);
+
+    let r = start(|c| {
+        c.data_dir = Some(data.clone());
+        c.owner_name = "Jo".into();
+    })
+    .await;
+    let who = session(&r, "vos_session=old-token").await;
+    assert_eq!(who["paired"], true, "{who}");
+    assert_eq!((&who["member"]["name"], &who["member"]["owner"]), (&json!("Jo"), &json!(true)));
+    r.stop().await;
+
+    // a later start keeps the owner, whatever the account is called now
+    let r = start(|c| {
+        c.data_dir = Some(data.clone());
+        c.owner_name = "Someone Else".into();
+    })
+    .await;
+    assert_eq!(session(&r, "vos_session=old-token").await["member"]["name"], "Jo");
+    r.stop().await;
+    let _ = std::fs::remove_dir_all(tmp);
+}

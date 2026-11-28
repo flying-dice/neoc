@@ -14,7 +14,7 @@ use std::{
     sync::Arc,
 };
 use tracing_subscriber::EnvFilter;
-use vos_application::{mint_agent_token, PairingPolicy};
+use vos_application::{mint_agent_token, owner_name, PairingPolicy};
 use vos_domain::{Agent, AgentId, Grants};
 use vos_host::{
     build,
@@ -22,7 +22,7 @@ use vos_host::{
     migrate::{migrate_if_default, reject_legacy_env, Migration},
     net::{local_url, reachable_urls},
     open_devices,
-    platform::{OsRandom, SystemClock},
+    platform::{account_name, OsRandom, SystemClock},
     serve::{serve, termination_signal},
     startup::{prepare_data_dir, start_apps, watch_for_reload, write_mcp_json},
     HostConfig,
@@ -126,7 +126,7 @@ async fn run_cli() -> anyhow::Result<()> {
     }
 }
 
-/// Issue a code into the system database; a running host reads the same file.
+/// Issue a code for the owner into the system database; a running host reads the same file.
 async fn pair(settings: &Settings) -> anyhow::Result<()> {
     prepare_data_dir(&settings.data_dir)?;
     let devices = open_devices(
@@ -134,7 +134,9 @@ async fn pair(settings: &Settings) -> anyhow::Result<()> {
         Arc::new(SystemClock),
         Arc::new(OsRandom),
         PairingPolicy::default(),
-    )?;
+        &owner_name(account_name().as_deref()),
+    )
+    .await?;
     let code = devices.issue_pairing_code().await?;
     print_code(&code.code, &settings.data_dir);
     print_urls(settings, settings.port);

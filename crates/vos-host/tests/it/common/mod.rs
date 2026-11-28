@@ -68,6 +68,8 @@ pub async fn start_with_tls(
     let clock = Arc::new(ManualClock::new(now_ms()));
     let mut cfg = HostConfig::new(addr.port());
     cfg.clock = clock.clone() as Arc<dyn Clock>;
+    // the owner a new host makes, whatever the account running the tests is called
+    cfg.owner_name = "Ada".into();
     configure(&mut cfg);
     let host = build(cfg).await.unwrap();
     let shutdown = host.shutdown.clone();
