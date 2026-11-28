@@ -82,7 +82,7 @@ function timeline.items(chat: string): { agents_Item }
   local list: { agents_Item } = {}
   for _, r in
     db:all(
-      [[select id, key, kind, name, done, whole,
+      [[select id, key, kind, name, done, sender, whole,
           case when whole then text else '' end as text,
           case when whole then data else '' end as data
         from (select *, id in (select value from json_each(:whole)) as whole from items where thread_id = :c)
