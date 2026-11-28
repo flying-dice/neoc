@@ -1,6 +1,6 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
-  import { expect, fn } from 'storybook/test'
+  import { expect, fn, waitFor } from 'storybook/test'
   import type { Conversation, Item } from '../types'
   import type { PermissionOption } from '../lib/items'
   import ChatThread from './ChatThread.svelte'
@@ -198,7 +198,8 @@
   play={async ({ canvas }) => {
     const thread = canvas.getByTestId('chat-thread')
     await expect(thread.scrollHeight).toBeGreaterThan(thread.clientHeight)
-    await expect(Math.ceil(thread.scrollTop + thread.clientHeight)).toBeGreaterThanOrEqual(thread.scrollHeight - 1)
+    // the lines settle when the fonts arrive: the newest one is in view once they have
+    await waitFor(() => expect(Math.ceil(thread.scrollTop + thread.clientHeight)).toBeGreaterThanOrEqual(thread.scrollHeight - 1))
   }}
 />
 

@@ -1,7 +1,10 @@
 --!strict
 -- What was said and done in a chat, in order: the items. Each change is written to the database and sent to the open
 -- window: a whole item as an `item` notification, a piece of text added to one as a `piece` notification (an answer arrives in
--- hundreds of pieces, and the item is not sent again for each).
+-- hundreds of pieces, and the item is not sent again for each). A notification is a hint that the chat changed, and the
+-- host takes at most 64 KiB of one: what does not fit (a tool's result, say) is sent as an `item_changed` notification,
+-- which names the item, and the window reads it (`_read_item`).
+local codec = require("./codec")
 local db = app.db
 
 export type Kind = "user" | "assistant" | "reasoning" | "tool" | "plan" | "permission" | "note" | "error"
@@ -9,6 +12,13 @@ export type Kind = "user" | "assistant" | "reasoning" | "tool" | "plan" | "permi
 -- id), by which a later update finds it.
 export type Row = { id: number, key: string, kind: Kind, text: string, name: string, data: string, done: boolean }
 export type Fields = { key: string?, text: string?, name: string?, data: string?, done: boolean? }
+
+-- The most bytes of JSON one notification of ours takes. The host refuses more than 64 KiB; the rest is left for what
+-- the host adds, and for the difference between the two encoders.
+local MAX_NOTIFICATION = 60 * 1024
+-- The most bytes of text and data a conversation carries whole. The host takes at most 4 MiB of text in one answer;
+-- the rest is left for the names and the other fields of the items.
+local MAX_CONVERSATION = 2 * 1024 * 1024
 
 local timeline = {}
 
@@ -22,18 +32,40 @@ end
 
 local COLUMNS = "id, key, kind, text, name, data, done"
 
-function timeline.rows(chat: string): { Row }
-  local list: { Row } = {}
-  for _, r in db:all(`select {COLUMNS} from items where thread_id = :c order by id`, { c = chat }) do
-    table.insert(list, rowOf(r))
-  end
-  return list
-end
-
+-- The items of a chat as a conversation sends them. The host takes at most 4 MiB of text in one answer, and a long chat
+-- holds more (one turn may bring 8 MiB): the items go whole, newest first, while their text and data fit in
+-- MAX_CONVERSATION, and the rest go `partial`, without their text and data. The window reads those (`_read_item`).
 function timeline.items(chat: string): { agents_Item }
+  local whole: { number } = {}
+  local left = MAX_CONVERSATION
+  for _, r in
+    db:all(
+      "select id, length(cast(text as blob)) + length(cast(data as blob)) as size from items where thread_id = :c"
+        .. " order by id desc",
+      { c = chat }
+    )
+  do
+    if r.size <= left then
+      table.insert(whole, r.id)
+      left -= r.size
+    end
+  end
   local list: { agents_Item } = {}
-  for _, row in timeline.rows(chat) do
-    table.insert(list, itemOf(chat, row))
+  for _, r in
+    db:all(
+      [[select id, key, kind, name, done, whole,
+          case when whole then text else '' end as text,
+          case when whole then data else '' end as data
+        from (select *, id in (select value from json_each(:whole)) as whole from items where thread_id = :c)
+        order by id]],
+      { c = chat, whole = codec.encode(whole) }
+    )
+  do
+    local item = itemOf(chat, rowOf(r))
+    if r.whole == 0 then
+      item.partial = true
+    end
+    table.insert(list, item)
   end
   return list
 end
@@ -41,6 +73,12 @@ end
 function timeline.get(chat: string, id: number): Row?
   local r = db:one(`select {COLUMNS} from items where thread_id = :c and id = :id`, { c = chat, id = id })
   return if r then rowOf(r) else nil
+end
+
+-- an item as the window has it
+function timeline.item(chat: string, id: number): agents_Item?
+  local row = timeline.get(chat, id)
+  return if row then itemOf(chat, row) else nil
 end
 
 -- The item of that kind the agent named `key`, in this chat. With `after`, only an item added after the item of that
@@ -60,10 +98,27 @@ function timeline.last(chat: string): number
   return if r then r.id else 0
 end
 
+-- Whether the host takes `params` as a notification's: it refuses more than 64 KiB of JSON.
+local function fits(params: { [string]: any }): boolean
+  return #codec.encode(params) <= MAX_NOTIFICATION
+end
+
+-- Tell the window the item `id` of `chat` changed, and was too large to send: it reads the item.
+local function changed(chat: string, id: number)
+  RPC.send_notification("_item_changed", { chat = chat, item = id })
+end
+
 local function announce(chat: string, id: number)
   local row = timeline.get(chat, id)
-  if row then
-    RPC.send_notification("_item", { chat = chat, item = itemOf(chat, row) })
+  if not row then
+    return
+  end
+  -- an item whose text and data alone are over the limit does not fit: no need to encode it to learn that
+  local params = { chat = chat, item = itemOf(chat, row) }
+  if #row.text + #row.data <= MAX_NOTIFICATION and fits(params) then
+    RPC.send_notification("_item", params)
+  else
+    changed(chat, id)
   end
 end
 
@@ -119,7 +174,12 @@ function timeline.append(chat: string, id: number, piece: string)
     return
   end
   db:exec("update items set text = text || :p where thread_id = :c and id = :id", { p = piece, c = chat, id = id })
-  RPC.send_notification("_piece", { chat = chat, item = id, text = piece })
+  local params = { chat = chat, item = id, text = piece }
+  if fits(params) then
+    RPC.send_notification("_piece", params)
+  else
+    changed(chat, id)
+  end
 end
 
 -- Nothing in the chat is still coming: a turn that ended, however it ended, leaves no spinner behind, and no

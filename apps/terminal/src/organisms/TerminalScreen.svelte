@@ -75,14 +75,20 @@
       xterm.onBinary((binary) => onbinary(Uint8Array.from(binary, (char) => char.charCodeAt(0)))),
       xterm.onResize(({ rows, cols }) => onresize(rows, cols))
     ]
-    // the window's size is the terminal's: fit again whenever the element changes
-    const observer = new ResizeObserver(() => fit.fit())
+    // the window's size is the terminal's: fit again whenever the element changes, in the next frame, so the
+    // terminal's own new size is not a change inside the observer's callback (a "ResizeObserver loop" error)
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => fit.fit())
+    })
     observer.observe(element)
 
     onready({ write: (bytes, drawn) => xterm.write(bytes, drawn), reset: () => xterm.reset() }, xterm.rows, xterm.cols)
     if (document.hasFocus()) xterm.focus()
 
     return () => {
+      cancelAnimationFrame(frame)
       observer.disconnect()
       subscriptions.forEach((subscription) => subscription.dispose())
       xterm.dispose()

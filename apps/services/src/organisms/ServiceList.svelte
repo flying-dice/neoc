@@ -21,13 +21,12 @@
     /** The manager can register a service. */
     canRegister?: boolean
     onopen: (service: Service) => void
-    ontoggle: (service: Service) => void
     onquery: (query: string) => void
     onregister: () => void
     onback?: () => void
   }
 
-  let { title, services, selected, query, filtered = false, busy, back = false, canRegister = true, onopen, ontoggle, onquery, onregister, onback }: Props = $props()
+  let { title, services, selected, query, filtered = false, busy, back = false, canRegister = true, onopen, onquery, onregister, onback }: Props = $props()
 </script>
 
 <section class="list" aria-label={title}>
@@ -71,7 +70,6 @@
             selected={selected === service.label}
             busy={busy(service)}
             onopen={() => onopen(service)}
-            ontoggle={() => ontoggle(service)}
           />
         {/each}
       </ui-section></ui-list>

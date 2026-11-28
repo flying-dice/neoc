@@ -38,7 +38,7 @@
         type="button"
         class="link {classOf(run.style)}"
         class:missing={!resolves(run.target)}
-        title={resolves(run.target) ? undefined : `${run.target} is not written yet`}
+        title={resolves(run.target) ? (run.text === run.target ? undefined : run.target) : `${run.target} is not written yet`}
         onclick={() => onfollow(run.target)}
         data-testid="{testid}-link-{run.target}">{run.text}</button
       >
