@@ -2,7 +2,7 @@
   "openrpc": "1.4.0",
   "info": {
     "title": "Notes",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "methods": [
     {
@@ -314,7 +314,7 @@
       "name": "list_notes",
       "summary": "List the notes",
       "x-readOnly": true,
-      "description": "The notes, the most recently edited first: each with its id, its title (its first line), the line after it, the folder it is in, whether it is pinned and when it was last edited. Give `folder` for one folder only, and `search` for the notes whose text holds some words. Deleted notes are left out. `read_note` gives the whole text of one.",
+      "description": "The notes, the most recently edited first: each with its id, its title (its first line), the line after it, the folder it is in, whether it is pinned, when it was last edited, who wrote it (`author`) and who changed it last (`edited_by`), each left out when nobody is known. Give `folder` for one folder only, and `search` for the notes whose text holds some words. Deleted notes are left out. `read_note` gives the whole text of one.",
       "params": [
         {
           "name": "folder",
@@ -356,7 +356,7 @@
       "name": "read_note",
       "summary": "Read a note",
       "x-readOnly": true,
-      "description": "The whole text of a note, by its id (`list_notes` gives the ids).",
+      "description": "The whole text of a note, by its id (`list_notes` gives the ids), with who wrote it (`author`) and who changed it last (`edited_by`), each left out when nobody is known.",
       "params": [
         {
           "name": "id",
@@ -386,6 +386,12 @@
             },
             "edited": {
               "type": "string"
+            },
+            "author": {
+              "$ref": "#/components/schemas/Who"
+            },
+            "edited_by": {
+              "$ref": "#/components/schemas/Who"
             }
           },
           "required": [
@@ -401,7 +407,7 @@
     {
       "name": "create_note",
       "summary": "Write a note",
-      "description": "Write a new note in a folder (the first folder when none is named). Its first line is its title.",
+      "description": "Write a new note in a folder (the first folder when none is named). Its first line is its title. You are its author.",
       "params": [
         {
           "name": "body",
@@ -443,7 +449,7 @@
     {
       "name": "append_to_note",
       "summary": "Add to a note",
-      "description": "Add text to the end of a note, on a line of its own, by the note's id (`list_notes` gives the ids).",
+      "description": "Add text to the end of a note, on a line of its own, by the note's id (`list_notes` gives the ids). You are who changed it last.",
       "params": [
         {
           "name": "id",
@@ -533,6 +539,14 @@
           "deleted": {
             "type": "boolean",
             "description": "It is in Recently Deleted."
+          },
+          "author": {
+            "type": "string",
+            "description": "The member id of who wrote it, a person or an agent. Absent when nobody is known: a note written before people were kept, or by another app."
+          },
+          "edited_by": {
+            "type": "string",
+            "description": "The member id of who changed its text last, a person or an agent. Absent when nobody is known."
           }
         },
         "required": [
@@ -617,6 +631,12 @@
           },
           "edited": {
             "type": "string"
+          },
+          "author": {
+            "$ref": "#/components/schemas/Who"
+          },
+          "edited_by": {
+            "$ref": "#/components/schemas/Who"
           }
         },
         "required": [
@@ -626,6 +646,41 @@
           "folder",
           "pinned",
           "edited"
+        ]
+      },
+      "Who": {
+        "type": "object",
+        "description": "A member on a note, as an agent reads it: their member id, their name, and whether they are a person or an agent.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The member id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name. Absent when the id names nobody now (an agent that was removed)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent"
+            ],
+            "description": "A person (user) or an agent. Absent when the id names nobody now."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deactivated",
+              "unknown"
+            ],
+            "description": "active; deactivated, no longer active; or unknown, an id that names nobody now."
+          }
+        },
+        "required": [
+          "id",
+          "state"
         ]
       }
     }

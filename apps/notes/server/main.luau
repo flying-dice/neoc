@@ -7,7 +7,36 @@
 -- The page's methods are private (`_board`, `_add_folder`, ...). An agent can do what a person does most: find notes
 -- (`list_notes`), read one (`read_note`), write a new one (`create_note`) and add to one (`append_to_note`). A tool that
 -- changed something tells the open windows with the `notes_changed` notification, and they read the board again.
+--
+-- A note keeps who wrote it and who changed its text last by member id (a person or an agent). The page looks the ids
+-- up itself (`vos.members`); a tool gives an agent each one with its name.
 local store = require("./store")
+
+-- who made a call, as the member to keep: the person or the agent. Another app is no member: nothing is kept for it.
+local function memberOf(ctx: vos_app_Context): string?
+  return if ctx.actor.kind == "app" then nil else ctx.actor.id
+end
+
+-- the members by id, to name the ids a note keeps
+local function directory(): { [string]: vos_app_Member }
+  local byId: { [string]: vos_app_Member } = {}
+  for _, member in app.members.list() do
+    byId[member.id] = member
+  end
+  return byId
+end
+
+-- a member id a note keeps, as an agent reads it: with the member's name, kind and state; nil for nobody
+local function who(members: { [string]: vos_app_Member }, id: string?): notes_Who?
+  if id == nil then
+    return nil
+  end
+  local member = members[id]
+  if not member then
+    return { id = id, state = "unknown" }
+  end
+  return { id = id, name = member.name, kind = member.kind, state = member.state }
+end
 
 RPC.on_request("_board", function(): notes_BoardResult
   store.sweep()
@@ -28,7 +57,7 @@ RPC.on_request(
 )
 
 RPC.on_request("_create", function(params: notes_CreateParams, ctx: vos_app_Context): notes_CreateResult
-  local _id, problem = store.create(params.folder)
+  local _id, problem = store.create(params.folder, nil, memberOf(ctx))
   return if problem then ctx:fail(problem) else store.board()
 end)
 
@@ -41,7 +70,7 @@ RPC.on_request("_read", function(params: notes_ReadParams, ctx: vos_app_Context)
 end)
 
 RPC.on_request("_write", function(params: notes_WriteParams, ctx: vos_app_Context): notes_WriteResult
-  local problem = store.write(params.note, params.body)
+  local problem = store.write(params.note, params.body, memberOf(ctx))
   return if problem then ctx:fail(problem) else store.board()
 end)
 
@@ -95,6 +124,7 @@ RPC.on_request("list_notes", function(params: notes_ListNotesParams, ctx: vos_ap
     end
     found = ids
   end
+  local members = directory()
   local notes: { notes_Listed } = {}
   for _, note in store.notes() do
     if not note.deleted and (only == nil or note.folder == only) and (found == nil or found[note.id]) then
@@ -105,6 +135,8 @@ RPC.on_request("list_notes", function(params: notes_ListNotesParams, ctx: vos_ap
         folder = names[note.folder] or "",
         pinned = note.pinned,
         edited = note.edited,
+        author = who(members, note.author),
+        edited_by = who(members, note.edited_by),
       })
     end
   end
@@ -116,7 +148,16 @@ RPC.on_request("read_note", function(params: notes_ReadNoteParams, ctx: vos_app_
   if not note or body == nil or note.deleted then
     return ctx:fail("There is no such note.")
   end
-  return { id = note.id, title = note.title, body = body, pinned = note.pinned, edited = note.edited }
+  local members = directory()
+  return {
+    id = note.id,
+    title = note.title,
+    body = body,
+    pinned = note.pinned,
+    edited = note.edited,
+    author = who(members, note.author),
+    edited_by = who(members, note.edited_by),
+  }
 end)
 
 RPC.on_request("create_note", function(params: notes_CreateNoteParams, ctx: vos_app_Context): notes_CreateNoteResult
@@ -126,7 +167,7 @@ RPC.on_request("create_note", function(params: notes_CreateNoteParams, ctx: vos_
   elseif string.match(params.body, "%S") == nil then
     return ctx:fail("A note needs some text.")
   end
-  local id, problem = store.create(folder.id, params.body)
+  local id, problem = store.create(folder.id, params.body, memberOf(ctx))
   if problem then
     return ctx:fail(problem)
   end
@@ -144,7 +185,7 @@ RPC.on_request(
     local joined = if body == "" or string.sub(body, -1) == "\n"
       then body .. params.text
       else body .. "\n" .. params.text
-    local problem = store.write(params.id, joined)
+    local problem = store.write(params.id, joined, memberOf(ctx))
     if problem then
       return ctx:fail(problem)
     end

@@ -5,6 +5,9 @@
 --
 -- A note is its text: its first line is its title. A deleted note is kept for 30 days (Recently Deleted), from where
 -- it can be brought back; a note with nothing in it is not worth keeping, and is gone at once.
+--
+-- A note keeps who wrote it and who changed its text last by member id (a person or an agent), never by name: the name
+-- is looked up when it is shown. Nobody is kept for a call from another app, which is no member.
 local strings = require("lib:text")
 local unicode = require("lib:unicode")
 
@@ -22,7 +25,9 @@ local LINE = 120
 store.MAX_BODY = 20000
 
 local NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
-local NOTE = "select id, folder_id, substr(body, 1, " .. HEAD .. ") as head, pinned, edited_at, deleted_at from notes"
+local NOTE = "select id, folder_id, substr(body, 1, "
+  .. HEAD
+  .. ") as head, pinned, edited_at, deleted_at, author, edited_by from notes"
 
 db:migrate {
   [1] = [[
@@ -41,6 +46,12 @@ db:migrate {
     create index notes_by_edit on notes(edited_at desc, id desc);
     create index notes_by_folder on notes(folder_id);
     insert into folders(name) values ('Notes');
+  ]],
+  -- Who wrote a note and who changed its text last, by member id. Null for nobody: a note written before these were
+  -- kept, or by another app. A named bind must have a value: nobody is bound as "", which `nullif(:x, '')` stores as null.
+  [2] = [[
+    alter table notes add column author text;
+    alter table notes add column edited_by text;
   ]],
 }
 
@@ -71,6 +82,8 @@ local function noteOf(row: { [string]: any }): notes_Note
     pinned = row.pinned == 1,
     edited = row.edited_at,
     deleted = row.deleted_at ~= nil,
+    author = row.author,
+    edited_by = row.edited_by,
   }
 end
 
@@ -176,14 +189,17 @@ function store.removeFolder(id: number): string?
   return nil
 end
 
--- Start a note in a folder: answers with its id, or with nothing and why not.
-function store.create(folder: number, body: string?): (number?, string?)
+-- Start a note in a folder: answers with its id, or with nothing and why not. `by` is the member who wrote it, nil for
+-- none (another app).
+function store.create(folder: number, body: string?, by: string?): (number?, string?)
   if not db:one("select id from folders where id = :id", { id = folder }) then
     return nil, "There is no such folder."
   end
   local made = db:exec(
-    "insert into notes(folder_id, body, edited_at) values (:f, :b, " .. NOW .. ")",
-    { f = folder, b = body or "" }
+    "insert into notes(folder_id, body, edited_at, author, edited_by) values (:f, :b, "
+      .. NOW
+      .. ", nullif(:by, ''), nullif(:by, ''))",
+    { f = folder, b = body or "", by = by or "" }
   )
   return made.last_insert_id, nil
 end
@@ -199,15 +215,19 @@ local function unchangeable(id: number): string?
   return nil
 end
 
--- Replace a note's text. Text it already has changes nothing, and leaves when it was edited as it was.
-function store.write(id: number, body: string): string?
+-- Replace a note's text. Text it already has changes nothing, and leaves when it was edited, and by whom, as it was.
+-- `by` is the member who changed it, nil for none (another app).
+function store.write(id: number, body: string, by: string?): string?
   local problem = unchangeable(id)
   if problem then
     return problem
   elseif utf8.len(body) == nil or (utf8.len(body) :: number) > store.MAX_BODY then
     return `A note holds {store.MAX_BODY} characters at most.`
   end
-  db:exec("update notes set body = :b, edited_at = " .. NOW .. " where id = :id and body <> :b", { id = id, b = body })
+  db:exec(
+    "update notes set body = :b, edited_at = " .. NOW .. ", edited_by = nullif(:by, '') where id = :id and body <> :b",
+    { id = id, b = body, by = by or "" }
+  )
   return nil
 end
 
