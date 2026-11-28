@@ -80,9 +80,9 @@ describe('a number of bytes', () => {
 
 describe('the images, volumes and networks', () => {
   test('a day reads the same wherever the window is, and a date that is none is empty', () => {
-    expect(day(new Date(1_700_000_000 * 1000))).toBe('14 Nov 2023')
-    expect(day(new Date('2026-11-27T09:00:00Z'))).toBe('27 Nov 2026')
-    expect(day(new Date(''))).toBe('')
+    expect(day(new Date(1_700_000_000 * 1000), 'en-GB')).toBe('14 Nov 2023')
+    expect(day(new Date('2026-11-27T09:00:00Z'), 'en-GB')).toBe('27 Nov 2026')
+    expect(day(new Date(''), 'en-GB')).toBe('')
   })
 
   test('names, and how many containers use something, read as a sentence', () => {

@@ -22,15 +22,15 @@ export function shift(day: string, days: number): string {
 }
 
 /** How a due day reads next to a todo: Today, Tomorrow, Yesterday, or the date (`9 Jun 2026`). Empty for no day. */
-export function dueLabel(due: string, today: string): string {
+export function dueLabel(due: string, today: string, locale?: Intl.LocalesArgument): string {
   if (due === '') return ''
   if (due === today) return 'Today'
   if (due === shift(today, 1)) return 'Tomorrow'
   if (due === shift(today, -1)) return 'Yesterday'
   const date = startOf(due)
   if (Number.isNaN(date.getTime())) return due
-  // one fixed form: the same text for every person, and in every story
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  // in the person's locale (WRITE-23), as the kit's date field beside it is; `locale` is for a test
+  return date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 /** Whether a due day has passed. Days in this form sort as text. */

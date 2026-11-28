@@ -55,7 +55,10 @@ const theme = args.includes('--dark') ? 'Dark' : 'Light'
 const browser = await chromium.launch()
 const page: Page = await browser.newPage({
   viewport: { width: Number(option('--width') ?? 1180), height: Number(option('--height') ?? 820) },
-  deviceScaleFactor: Number(option('--scale') ?? 1)
+  deviceScaleFactor: Number(option('--scale') ?? 1),
+  // the locale and time zone of the e2e suite (playwright.config.ts), as capture.ts uses
+  locale: 'en-GB',
+  timezoneId: 'Europe/London'
 })
 page.on('pageerror', (e) => console.log(`page error: ${e.message}`))
 

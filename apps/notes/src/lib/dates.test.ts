@@ -28,21 +28,21 @@ describe('the heading a note is listed under', () => {
     [at(2026, 3, 14), 'March'],
     [at(2025, 12, 25), '2025']
   ])('%s is under %s', (edited, heading) => {
-    expect(groupOf(edited, NOW)).toBe(heading)
+    expect(groupOf(edited, NOW, 'en-GB')).toBe(heading)
   })
 })
 
 describe('how an edit reads', () => {
   test('next to a note: the time today, Yesterday, the weekday this week, then the date', () => {
-    expect(stamp(at(2026, 6, 9, 8, 5), NOW)).toBe('08:05')
-    expect(stamp(at(2026, 6, 8), NOW)).toBe('Yesterday')
-    expect(stamp(at(2026, 6, 5), NOW)).toBe('Friday')
-    expect(stamp(at(2026, 6, 2), NOW)).toBe('02/06/2026')
-    expect(stamp('soon', NOW)).toBe('')
+    expect(stamp(at(2026, 6, 9, 8, 5), NOW, 'en-GB')).toBe('08:05')
+    expect(stamp(at(2026, 6, 8), NOW, 'en-GB')).toBe('Yesterday')
+    expect(stamp(at(2026, 6, 5), NOW, 'en-GB')).toBe('Friday')
+    expect(stamp(at(2026, 6, 2), NOW, 'en-GB')).toBe('02/06/2026')
+    expect(stamp('soon', NOW, 'en-GB')).toBe('')
   })
 
   test('over the note: the day and the time', () => {
-    expect(moment(at(2026, 6, 9, 8, 5))).toBe('9 June 2026 at 08:05')
-    expect(moment('soon')).toBe('')
+    expect(moment(at(2026, 6, 9, 8, 5), 'en-GB')).toBe('9 June 2026 at 08:05')
+    expect(moment('soon', 'en-GB')).toBe('')
   })
 })

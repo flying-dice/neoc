@@ -504,7 +504,8 @@ async function operate(page: Page, opts: AuditOptions): Promise<AuditFinding[]> 
 for (const name of ['shots', 'summary.md', 'styles.md', 'findings.json', 'texts.json']) rmSync(join(out, name), { recursive: true, force: true })
 mkdirSync(join(out, 'shots'), { recursive: true })
 const browser = await chromium.launch()
-const page = await browser.newPage({ deviceScaleFactor: 1 })
+// the locale and time zone of the e2e suite (playwright.config.ts), so a story reads as its tests expect
+const page = await browser.newPage({ deviceScaleFactor: 1, locale: 'en-GB', timezoneId: 'Europe/London' })
 await page.addInitScript(instrument)
 const cdp = await page.context().newCDPSession(page)
 await cdp.send('DOM.enable')
