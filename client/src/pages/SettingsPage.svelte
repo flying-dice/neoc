@@ -1,9 +1,11 @@
 <!--
   @page SettingsPage — the settings of this browser and this host, as an iPadOS Settings split view: General (whether
   notifications show as banners, the host's version), Appearance (theme, accent colour, text size, transparency), Features
-  (parts of the shell that can be turned on and off: the status bar) and Devices (the paired devices, and revoking
-  one). Everything in General, Appearance and Features is the `settings` store, kept in
-  this browser; Devices is the host's (`host.devices.*`).
+  (parts of the shell that can be turned on and off: the status bar), People (your profile, the people and agents of
+  the host, Sign Out) and Devices (the paired devices, and revoking one). Who is signed in heads the list of panes, and
+  opens People. Everything in General, Appearance and Features is the `settings` store, kept in this browser; People
+  is the host's (`host.members.*`), kept live as the host says a member changed, and Devices is the host's too
+  (`host.devices.*`).
 
   In a window narrower than the split view allows, the list of panes and the pane are one column at a time: the list
   first, a pane when one is chosen, and Back in the pane's bar. Focus follows (to Back, and back to the pane's row), so
@@ -11,26 +13,31 @@
 
   Test ids: `settings` (the page), `settings-pane-<id>` (the list), `settings-nav` (+ `-back`), `settings-banners`,
   `settings-about-host`, `settings-theme` (+ `-light|dark|auto`), `settings-accent-<name>`, `settings-text-size`
-  (+ `-value`), `settings-reduce-transparency`, `settings-status-bar`, the Devices pane's (see DevicesPane) and
+  (+ `-value`), `settings-reduce-transparency`, `settings-status-bar`, `settings-profile` (who is signed in), the
+  People pane's (see PeoplePane), `settings-person-deactivate-alert` (+ `-action-cancel|deactivate`),
+  `settings-sign-out-alert` (+ `-action-cancel|sign-out`), the Devices pane's (see DevicesPane) and
   `settings-device-revoke-alert` (+ `-action-cancel|revoke`).
 -->
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { Toggle, SegmentedControl } from '@vos/ui/atoms'
-  import { ListRow, IconSlider, Alert } from '@vos/ui/molecules'
+  import { ListRow, IconSlider, Alert, Avatar } from '@vos/ui/molecules'
   import { ListSection, NavigationBar } from '@vos/ui/organisms'
   import { SplitViewTemplate, ScreenTemplate } from '@vos/ui/templates'
   import ColorSwatch from '../atoms/ColorSwatch.svelte'
   import DevicesPane from '../templates/DevicesPane.svelte'
+  import PeoplePane from '../templates/PeoplePane.svelte'
   import { settings, accents, accentColor, TEXT_SCALE, type Theme } from '../lib/settings.svelte'
   import { host } from '../lib/host.svelte'
   import { devices } from '../lib/devices.svelte'
+  import { members } from '../lib/members.svelte'
+  import { messageOf } from '../shell/errors'
   import {
     settingsNavigation,
     settingsPanes as panes,
     type SettingsPane as Pane
   } from '../lib/settingsPanes.svelte'
-  import type { DeviceRow } from '../shell/hostApi'
+  import type { DeviceRow, MemberRow } from '../shell/hostApi'
 
   const themes: { value: Theme; label: string }[] = [
     { value: 'light', label: 'Light' },
@@ -80,12 +87,37 @@
   // read again when the connection changes: a host that came back may be a newer one
   const hostVersion = $derived((host.connection, host.session?.host?.hostVersion))
 
+  // who is signed in, and the members, live: read when the page opens, when the connection comes back (a change made
+  // while it was away reached nobody) and whenever the host says one changed
+  $effect(() => {
+    if (host.connection !== 'online') return
+    void members.load()
+    return members.listen()
+  })
+
+  /** Sign this device out: the host revokes it and the shell shows the pairing screen. */
+  async function signOut(): Promise<void> {
+    try {
+      await host.signOut()
+    } catch (e) {
+      members.error = `This device could not be signed out: ${messageOf(e)}`
+    }
+  }
+
+  /** Deactivate, then put focus back on the person's row, where Activate now is. */
+  async function deactivate(person: MemberRow): Promise<void> {
+    await members.deactivate(person)
+    await tick()
+    if (page?.contains(document.activeElement)) return
+    await focusPart(`settings-person-${person.id}-activate`)
+  }
+
   /**
    * Revoke, then put focus where the row was: the next device's Revoke (or the one before), or the list when no other
    * device is left. A device that could not be revoked keeps its row, and the focus the alert gave back to it.
    */
   async function revoke(device: DeviceRow): Promise<void> {
-    const revocable = (): DeviceRow[] => devices.list.filter((d) => !d.current)
+    const revocable = (): DeviceRow[] => devices.list.filter((d) => devices.revocable(d))
     const at = revocable().findIndex((d) => d.id === device.id)
     await devices.revoke(device)
     await tick()
@@ -100,6 +132,22 @@
   <SplitViewTemplate sidebarWidth={300} compact={browsing ? 'sidebar' : 'detail'} bind:collapsed>
     {#snippet sidebar()}
       <NavigationBar testid="settings-sidebar-nav" title="Settings" large />
+      {#if members.me}
+        {@const me = members.me}
+        <ListSection sidebar>
+          <ListRow
+            testid="settings-profile"
+            title={me.name}
+            subtitle={me.role || (me.owner ? 'Owner' : 'Signed in')}
+            chevron={collapsed}
+            onclick={() => choose('people')}
+          >
+            {#snippet leading()}
+              <Avatar name={me.name} avatar={me.avatar} size={40} />
+            {/snippet}
+          </ListRow>
+        </ListSection>
+      {/if}
       <ListSection sidebar>
         {#each panes as p (p.id)}
           <ListRow
@@ -220,6 +268,8 @@
                   {/snippet}
                 </ListRow>
               </ListSection>
+            {:else if pane === 'people'}
+              <PeoplePane />
             {:else}
               <DevicesPane />
             {/if}
@@ -228,6 +278,43 @@
       </ScreenTemplate>
     {/snippet}
   </SplitViewTemplate>
+
+  {#if members.asked}
+    {@const person = members.asked}
+    <Alert
+      testid="settings-person-deactivate-alert"
+      bind:open={
+        () => members.asked !== null,
+        (open) => {
+          if (!open) members.asked = null
+        }
+      }
+      title="Deactivate {person.name}?"
+      message="They are signed out of every device, and cannot sign in until you activate them again."
+      actions={[
+        { label: 'Cancel', style: 'cancel' },
+        { label: 'Deactivate', style: 'destructive', onclick: () => void deactivate(person) }
+      ]}
+    />
+  {/if}
+
+  {#if members.leaving}
+    <Alert
+      testid="settings-sign-out-alert"
+      bind:open={
+        () => members.leaving,
+        (open) => {
+          if (!open) members.leaving = false
+        }
+      }
+      title="Sign Out of vos?"
+      message="This device is signed out. To come back it needs a new code: Add a Device on another of your devices, or ask the owner."
+      actions={[
+        { label: 'Cancel', style: 'cancel' },
+        { label: 'Sign Out', style: 'destructive', onclick: () => void signOut() }
+      ]}
+    />
+  {/if}
 
   {#if devices.asked}
     {@const device = devices.asked}

@@ -5,7 +5,7 @@ import { messageOf } from '../shell/errors'
 import { createHostChannel, HostError, type CallOptions, type HostChannel } from '../shell/channel'
 import type { AppSummary, Catalog, HostApi } from '../shell/hostApi'
 import { isPaired, pairDevice, type PairResult } from '../shell/pairing'
-import { appListSchema, callParsed, catalogSchema } from '../shell/results'
+import { appListSchema, callParsed, catalogSchema, deviceListSchema } from '../shell/results'
 import { setInstalledApps } from './apps.svelte'
 
 /**
@@ -149,6 +149,23 @@ export class Host {
     } catch {
       return // the host is just not there: keep reconnecting
     }
+    this.leave()
+  }
+
+  /**
+   * Sign this device out: the host revokes it (`host.devices.revoke` of the device asking), and the shell goes back to
+   * the pairing screen. Rejects, and stays signed in, when the host does not take it.
+   */
+  async signOut(): Promise<void> {
+    const { devices } = await callParsed(this.api, 'host.devices.list', {}, deviceListSchema)
+    const current = devices.find((d) => d.current)
+    if (!current) throw new Error('The host does not know this device')
+    await this.api.call('host.devices.revoke', { id: current.id })
+    this.leave()
+  }
+
+  /** This device is no longer signed in: drop the session and show the pairing screen. */
+  private leave(): void {
     this.session?.stop()
     this.session = null
     this.channel = null

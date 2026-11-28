@@ -6,24 +6,33 @@
   import { apps } from '../lib/apps.svelte'
   import { devices } from '../lib/devices.svelte'
   import { host } from '../lib/host.svelte'
+  import { members } from '../lib/members.svelte'
   import { notifications } from '../lib/notifications.svelte'
   import { DEFAULTS, Settings, settings, STORAGE_KEY } from '../lib/settings.svelte'
   import { HostError } from '../shell/channel'
-  import { createFakeHost, FAKE_CALCULATOR } from '../shell/fakeHost'
+  import {
+    createFakeHost,
+    FAKE_AGENTS_APP,
+    FAKE_CALCULATOR,
+    FAKE_CODE,
+    FAKE_PERSON
+  } from '../shell/fakeHost'
   import type { HostApi } from '../shell/hostApi'
   import type { Session } from '../shell/session'
 
   const app = apps.settings
 
   /**
-   * The host a story talks to: three paired devices (this one first), or `devices` of them, and a host that refuses
-   * the methods in `refuses` (each as many times as it says, then it answers).
+   * The host a story talks to: three paired devices (this one first), or `devices` of them, signed in as its owner or
+   * as the member `me`, and a host that refuses the methods in `refuses` (each as many times as it says, then it
+   * answers).
    */
   const withHost =
-    (options: { devices?: number; refuses?: Record<string, number> } = {}) =>
+    (options: { devices?: number; me?: string; refuses?: Record<string, number> } = {}) =>
     (): void => {
       const fake = createFakeHost()
       if (options.devices !== undefined) fake.devices = fake.devices.slice(0, options.devices)
+      if (options.me !== undefined) fake.me = options.me
       const left = { ...options.refuses }
       const api: HostApi = {
         onNotification: (listener) => fake.onNotification(listener),
@@ -35,7 +44,7 @@
           return fake.call(method, params)
         }
       }
-      host.useFake(api, [FAKE_CALCULATOR])
+      host.useFake(api, [FAKE_CALCULATOR, FAKE_AGENTS_APP])
     }
 
   /**
@@ -48,10 +57,19 @@
       localStorage.removeItem(STORAGE_KEY)
       notifications.clear()
       Object.assign(devices, { list: [], loaded: false, error: null, asked: null })
+      Object.assign(members, {
+        list: [],
+        me: null,
+        loaded: false,
+        error: null,
+        shown: null,
+        asked: null,
+        leaving: false
+      })
     }
     reset()
     withHost()()
-    host.session = { host: { hostVersion: '0.1.0' } } as unknown as Session
+    host.session = { host: { hostVersion: '0.1.0' }, stop: () => {} } as unknown as Session
     return reset
   }
 
@@ -327,7 +345,7 @@
   args={{ width: 380, height: 520 }}
   play={async ({ canvas, userEvent }) => {
     await waitFor(() => expect(canvas.queryByTestId('settings-nav')).toBeNull())
-    for (const id of ['general', 'appearance', 'features', 'devices'])
+    for (const id of ['general', 'appearance', 'features', 'people', 'devices'])
       await expect(canvas.getByTestId(`settings-pane-${id}`)).toBeVisible()
 
     canvas.getByTestId('settings-pane-appearance').focus()
@@ -375,8 +393,26 @@
       'Revoke Chrome on Mac'
     )
     await expect(canvas.getByTestId('settings-device-d3-revoke')).toBeVisible()
+    // whose each device is
+    await expect(mine).toHaveTextContent('You · Using now')
+    await expect(canvas.getByTestId('settings-device-d3')).toHaveTextContent(
+      'Grace Hopper · Last seen'
+    )
     await expect(canvas.queryByTestId('settings-devices-error')).toBeNull()
     await expect(canvas.queryByTestId('settings-devices-empty')).toBeNull()
+  }}
+/>
+
+<!-- Someone who is not the owner: Revoke only on their own other devices, not on another person's. -->
+<Story
+  name="Devices of someone who is not the owner"
+  tags={['play-only']}
+  beforeEach={withHost({ me: FAKE_PERSON.id })}
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('settings-pane-devices'))
+    await expect(await canvas.findByTestId('settings-device-d3-revoke')).toBeVisible()
+    await expect(canvas.getByTestId('settings-device-d2')).toHaveTextContent('Ada Lovelace')
+    await expect(canvas.queryByTestId('settings-device-d2-revoke')).toBeNull()
   }}
 />
 
@@ -522,5 +558,190 @@
       'No paired devices'
     )
     await expect(canvas.queryByTestId('settings-devices-error')).toBeNull()
+  }}
+/>
+
+<!--
+  People, as the owner: who is signed in heads the list of panes; their profile; Add a Device and Sign Out; the people,
+  the owner and you marked, each other person with New Code and Deactivate; inviting by name; and the agents, as
+  agents, with the app that provides them.
+-->
+<Story
+  name="People"
+  play={async ({ canvas, userEvent }) => {
+    const profile = await canvas.findByTestId('settings-profile')
+    await expect(profile).toHaveTextContent('Ada Lovelace')
+    await userEvent.click(profile)
+    await expect(canvas.getByTestId('settings-pane-people')).toHaveAttribute('aria-current', 'true')
+    await expect(await canvas.findByTestId('settings-people-name')).toHaveValue('Ada Lovelace')
+    await expect(canvas.getByTestId('settings-people-role')).toHaveValue('Owner')
+    await expect(canvas.getByTestId('settings-person-m1')).toHaveTextContent('Owner · You')
+    await expect(canvas.queryByTestId('settings-person-m1-deactivate')).toBeNull()
+    await expect(canvas.getByTestId('settings-person-m2')).toHaveTextContent('Engineer')
+    await expect(canvas.getByTestId('settings-person-m2-deactivate')).toHaveAccessibleName(
+      'Deactivate Grace Hopper'
+    )
+    await expect(canvas.getByTestId('settings-person-m2-code')).toBeVisible()
+    await expect(canvas.getByTestId('settings-people-invite-name')).toBeVisible()
+    const agent = canvas.getByTestId('settings-agent-agents:coder')
+    await expect(agent).toHaveTextContent('Agent · Agents')
+    await expect(agent.querySelector('[role="img"]')).toHaveAccessibleName('Coder')
+  }}
+/>
+
+<!-- Inviting a person: they are listed, and the code their first device signs in with is shown, until Done. -->
+<Story
+  name="Person invited"
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('settings-pane-people'))
+    const invite = await canvas.findByTestId('settings-people-invite')
+    await expect(invite).toBeDisabled()
+    await userEvent.type(canvas.getByTestId('settings-people-invite-name'), 'Linus{Enter}')
+    const shown = await canvas.findByTestId('settings-people-code')
+    await expect(shown).toHaveAccessibleName('Invitation for Linus')
+    await expect(canvas.getByTestId('settings-people-code-value')).toHaveTextContent(FAKE_CODE)
+    await expect(shown).toHaveTextContent('Linus opens vos on their device and enters this code')
+    await expect(shown).toHaveTextContent('(10 minutes)')
+    await waitFor(() => expect(shown).toHaveFocus())
+    await waitFor(() => expect(canvas.getByTestId('settings-people-invite-name')).toHaveValue(''))
+    await expect(await canvas.findByText('Linus')).toBeVisible()
+  }}
+/>
+
+<!-- Add a Device: a code for yourself; Done puts it away. -->
+<Story
+  name="Code for a new device"
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('settings-pane-people'))
+    await userEvent.click(await canvas.findByTestId('settings-people-add-device'))
+    const shown = await canvas.findByTestId('settings-people-code')
+    await expect(shown).toHaveAccessibleName('Code for a New Device')
+    await waitFor(() => expect(shown).toHaveFocus())
+    await userEvent.click(canvas.getByTestId('settings-people-code-done'))
+    await waitFor(() => expect(canvas.queryByTestId('settings-people-code')).toBeNull())
+  }}
+/>
+
+<!-- A new name and role, by keyboard: the host keeps them, and the top of Settings says the new name. -->
+<Story
+  name="Profile changed"
+  tags={['play-only']}
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('settings-pane-people'))
+    const name = await canvas.findByTestId('settings-people-name')
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Ada King{Enter}')
+    await waitFor(() =>
+      expect(canvas.getByTestId('settings-profile')).toHaveTextContent('Ada King')
+    )
+    const role = canvas.getByTestId('settings-people-role')
+    await userEvent.clear(role)
+    await userEvent.type(role, 'Mathematician{Enter}')
+    await waitFor(() =>
+      expect(canvas.getByTestId('settings-person-m1')).toHaveTextContent(
+        'Mathematician · Owner · You'
+      )
+    )
+  }}
+/>
+
+<!-- A picture chosen: a square of it is kept and shown, and Remove Picture takes it away. -->
+<Story
+  name="Picture chosen"
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('settings-pane-people'))
+    const input = (await canvas.findByTestId('settings-people-picture-file')) as HTMLInputElement
+    // a sun over the sea, 24 pixels across
+    const png = Uint8Array.from(
+      atob(
+        'iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAARUlEQVR42mOIOvGLKohh1CDqGPT/DANFBgH1YyKSDcJqCh6zhopBeEzBZdaICyNy0hFD1X+CCKifsDJiDCIKjRo0kg0CANYoHLfSsIESAAAAAElFTkSuQmCC'
+      ),
+      (c) => c.charCodeAt(0)
+    )
+    const files = new DataTransfer()
+    files.items.add(new File([png], 'sun.png', { type: 'image/png' }))
+    input.files = files.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    const profile = canvas.getByTestId('settings-people-picture')
+    await waitFor(() => expect(profile.querySelector('img')).toHaveAccessibleName('Ada Lovelace'), {
+      timeout: 5000
+    })
+    await expect(canvas.getByTestId('settings-people-picture-remove')).toBeVisible()
+  }}
+/>
+
+<!-- Deactivate asks first; confirmed, the person is said to be deactivated, with Activate where Deactivate was. -->
+<Story
+  name="Person deactivated"
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('settings-pane-people'))
+    await userEvent.click(await canvas.findByTestId('settings-person-m2-deactivate'))
+    const alert = canvas.getByTestId('settings-person-deactivate-alert')
+    await expect(alert).toHaveAccessibleName('Deactivate Grace Hopper?')
+    await waitFor(() =>
+      expect(canvas.getByTestId('settings-person-deactivate-alert-action-cancel')).toHaveFocus()
+    )
+    await userEvent.click(canvas.getByTestId('settings-person-deactivate-alert-action-deactivate'))
+    await waitFor(() =>
+      expect(canvas.getByTestId('settings-person-m2')).toHaveTextContent('Deactivated')
+    )
+    await waitFor(() => expect(canvas.getByTestId('settings-person-m2-activate')).toHaveFocus())
+    await expect(canvas.queryByTestId('settings-person-m2-code')).toBeNull()
+  }}
+/>
+
+<!-- Someone who is not the owner: their own profile and devices, the list, and nothing that only the owner may do. -->
+<Story
+  name="People, not the owner"
+  beforeEach={withHost({ me: FAKE_PERSON.id })}
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('settings-pane-people'))
+    await expect(await canvas.findByTestId('settings-person-m2')).toHaveTextContent(
+      'Engineer · You'
+    )
+    await expect(canvas.getByTestId('settings-person-m1')).toHaveTextContent('Owner')
+    await expect(canvas.queryByTestId('settings-people-invite-name')).toBeNull()
+    await expect(canvas.queryByTestId('settings-person-m1-deactivate')).toBeNull()
+    await expect(canvas.queryByTestId('settings-person-m1-code')).toBeNull()
+    await expect(canvas.getByTestId('settings-people-add-device')).toBeVisible()
+  }}
+/>
+
+<!-- Sign Out asks first; confirmed, the host revokes this device and the shell goes back to the pairing screen. -->
+<Story
+  name="Sign out alert"
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('settings-pane-people'))
+    await userEvent.click(await canvas.findByTestId('settings-people-sign-out'))
+    const alert = canvas.getByTestId('settings-sign-out-alert')
+    await expect(alert).toHaveAccessibleName('Sign Out of vos?')
+    await waitFor(() =>
+      expect(canvas.getByTestId('settings-sign-out-alert-action-cancel')).toHaveFocus()
+    )
+  }}
+/>
+
+<Story
+  name="Signed out"
+  tags={['play-only']}
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('settings-pane-people'))
+    await userEvent.click(await canvas.findByTestId('settings-people-sign-out'))
+    await userEvent.click(canvas.getByTestId('settings-sign-out-alert-action-sign-out'))
+    await waitFor(() => expect(host.phase).toBe('unpaired'))
+  }}
+/>
+
+<!-- The members cannot be read: the page says so, with Try Again. -->
+<Story
+  name="People could not be read"
+  beforeEach={withHost({ refuses: { 'host.members.list': Infinity } })}
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('settings-pane-people'))
+    const error = await canvas.findByTestId('settings-people-error')
+    await expect(error).toHaveTextContent(
+      'The people of this host could not be read: Not connected to vos'
+    )
+    await expect(canvas.queryByTestId('settings-people-name')).toBeNull()
   }}
 />

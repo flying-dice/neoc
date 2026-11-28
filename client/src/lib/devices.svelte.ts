@@ -2,8 +2,9 @@ import type { DeviceRow } from '../shell/hostApi'
 import { messageOf } from '../shell/errors'
 import { callParsed, deviceListSchema } from '../shell/results'
 import { host } from './host.svelte'
+import { members } from './members.svelte'
 
-/** The paired devices (Settings > Devices): the list, and revoking one. */
+/** The paired devices (Settings > Devices): the list, whose each one is, and revoking one. */
 export class Devices {
   /** The devices as the host last listed them. */
   list = $state<DeviceRow[]>([])
@@ -13,6 +14,15 @@ export class Devices {
   error = $state<string | null>(null)
   /** The device a Revoke was asked for: the page confirms before anything happens. */
   asked = $state<DeviceRow | null>(null)
+
+  /**
+   * Whether `device` offers Revoke: another device of your own, or anyone's for the owner (the host refuses the rest).
+   * This device has none: it signs out from Settings > People.
+   */
+  revocable(device: DeviceRow): boolean {
+    const me = members.me
+    return !device.current && me !== null && (me.owner || device.member === me.id)
+  }
 
   async load(): Promise<void> {
     try {

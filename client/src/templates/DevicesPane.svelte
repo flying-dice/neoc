@@ -1,7 +1,8 @@
 <!--
-  @template DevicesPane — the paired devices of this host (Settings > Devices): which browsers may use it, when
-  each was last seen, and Revoke for the ones that should not any more. The device asking is marked and has no
-  Revoke (revoking yourself would only send you back to the pairing screen). Revoke only asks: the page that hosts
+  @template DevicesPane — the paired devices of this host (Settings > Devices): which browsers may use it, whose each
+  one is, when each was last seen, and Revoke for the ones that should not any more: your own other devices, or anyone's
+  for the owner (`devices.revocable`). The device asking is marked and has no Revoke (that is Sign Out, in People).
+  Revoke only asks: the page that hosts
   this pane shows the confirmation (`devices.asked`). A problem (the list could not be read, a device could not be
   revoked) is said above the list, with Try Again; the list under it is the last one the host gave, and before the
   first one there is no list at all, rather than an empty one that would say nobody is paired.
@@ -15,14 +16,24 @@
   import { ListRow } from '@vos/ui/molecules'
   import { ListSection } from '@vos/ui/organisms'
   import { devices } from '../lib/devices.svelte'
+  import { members } from '../lib/members.svelte'
   import { ago, type DeviceRow } from '../shell/hostApi'
 
   $effect(() => {
     void devices.load()
+    // whose each device is, and so which ones may be revoked
+    if (!members.loaded) void members.load()
   })
 
-  const seen = (d: DeviceRow): string =>
-    d.current ? 'Using now' : `Last seen ${ago(d.lastSeenAt, Date.now())}`
+  /** Whose the device is: you, or the person's name (once the members are read). */
+  const whose = (d: DeviceRow): string | null =>
+    d.member === members.me?.id ? 'You' : (members.byId(d.member)?.name ?? null)
+
+  const seen = (d: DeviceRow): string => {
+    const when = d.current ? 'Using now' : `Last seen ${ago(d.lastSeenAt, Date.now())}`
+    const who = whose(d)
+    return who === null ? when : `${who} · ${when}`
+  }
 </script>
 
 {#if devices.error}
@@ -47,7 +58,7 @@
   >
     <ListSection
       header="Paired devices"
-      footer="A device that is paired can use this host and everything on it. Revoke one you no longer trust; it must pair again with a new code (run “vos pair”)."
+      footer="A device that is paired can use this host and everything on it, as its person. Revoke one that should not any more; it must pair again with a new code (Settings, People)."
     >
       {#each devices.list as d (d.id)}
         <ListRow
@@ -60,7 +71,7 @@
           {#snippet trailing()}
             {#if d.current}
               <Text style="footnote" color="secondary">This device</Text>
-            {:else}
+            {:else if devices.revocable(d)}
               <Button
                 testid="settings-device-{d.id}-revoke"
                 variant="plain"
