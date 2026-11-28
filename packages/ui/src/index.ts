@@ -12,3 +12,12 @@
 export { icons, type IconName } from './icons'
 export type { AnchorRect, DockApp, Frame, MenuItem, SpotlightItem, StageSummary, WindowLayout } from './types'
 export { uniqueBy } from './unique'
+export {
+  PICTURE_SIZE,
+  PICTURE_TYPES,
+  avatarLook,
+  initialsOf,
+  pictureOf,
+  tintOf,
+  type AvatarLook
+} from './avatar'

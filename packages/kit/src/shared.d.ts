@@ -17,4 +17,11 @@ declare module 'kit:keys' {
   ): number | null
   export function nextEnabled(disabled: readonly boolean[], from: number, direction: 1 | -1): number
 }
+declare module 'kit:avatar' {
+  export type AvatarLook =
+    | { kind: 'picture'; src: string }
+    | { kind: 'icon'; icon: string; fill: string; ink: string }
+    | { kind: 'initials'; initials: string; fill: string; ink: string }
+  export function avatarLook(name: string, avatar?: string | null): AvatarLook
+}
 declare module 'virtual:kit-tokens.css'

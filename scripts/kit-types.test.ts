@@ -31,7 +31,7 @@ describe('the Custom Elements Manifest', () => {
   test('describes every tag the kit defines, with its attributes, events and slots', () => {
     const tags = elementsOf(manifest).map((e) => e.tagName)
     expect(tags).toEqual([
-      'ui-alert', 'ui-banner', 'ui-button', 'ui-check', 'ui-empty-state', 'ui-icon', 'ui-list', 'ui-meter', 'ui-picker', 'ui-row', 'ui-section',
+      'ui-alert', 'ui-avatar', 'ui-banner', 'ui-button', 'ui-check', 'ui-empty-state', 'ui-icon', 'ui-list', 'ui-meter', 'ui-picker', 'ui-row', 'ui-section',
       'ui-segmented', 'ui-spinner', 'ui-split-view', 'ui-text-area', 'ui-text-field', 'ui-tile', 'ui-toggle', 'ui-value-pair'
     ].sort((a, b) => a.localeCompare(b)))
     const byTag = Object.fromEntries(elementsOf(manifest).map((e) => [e.tagName, e]))
@@ -46,6 +46,7 @@ describe('the Custom Elements Manifest', () => {
       'CustomEvent<{ value: string }>'
     )
     expect(byTag['ui-text-area']!.events!.map((e) => e.name)).toEqual(['input', 'change'])
+    expect(byTag['ui-avatar']!.attributes!.map((a) => a.name)).toEqual(['name', 'avatar', 'agent', 'size'])
   })
 
   test('every attribute of every tag has a type and a description (the editor shows them)', () => {

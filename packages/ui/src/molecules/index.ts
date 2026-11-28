@@ -1,6 +1,7 @@
 // @molecules barrel — generated listing; keep alphabetical.
 export { default as Alert } from './Alert.svelte'
 export { default as AppIcon } from './AppIcon.svelte'
+export { default as Avatar } from './Avatar.svelte'
 export { default as ContextMenu } from './ContextMenu.svelte'
 export { default as IconButton } from './IconButton.svelte'
 export { default as IconSlider } from './IconSlider.svelte'

@@ -46,7 +46,8 @@ export default defineConfig({
     alias: {
       'kit:icons': resolve(ui, 'icons.ts'),
       'kit:contrast': resolve(ui, 'contrast.ts'),
-      'kit:keys': resolve(ui, 'keys.ts')
+      'kit:keys': resolve(ui, 'keys.ts'),
+      'kit:avatar': resolve(ui, 'avatar.ts')
     }
   },
   define: { 'process.env.NODE_ENV': '"production"' },

@@ -308,6 +308,124 @@
     },
     {
       "kind": "javascript-module",
+      "path": "src/components/ui-avatar.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "A member of the host (a person or an agent) as a picture: their own, or else an icon or their initials on a colour,\nthe same as the shell draws them. A person is a circle and an agent (`agent`) a rounded square, so an agent is never\ntaken for a person.\n\n`avatar` is the member's avatar as `vos.members` gives it: a picture (a PNG, JPEG or WebP `data:` URL), an icon name\nor a colour (a palette token or a `#rrggbb`). Without one, the initials of `name` are drawn on a palette colour the\nname picks, always the same for it, in black or white, whichever reads on it. Anything else is not drawn: no app text\nis ever loaded as a picture from elsewhere, or read as markup. The avatar is an image named by `name`.",
+          "name": "UiAvatar",
+          "cssParts": [
+            {
+              "description": "The avatar's box: the picture, or the colour with the initials or the icon.",
+              "name": "avatar"
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "name",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "The member's name: the initials, the colour behind them, and what a screen reader says.",
+              "default": "''",
+              "attribute": "name"
+            },
+            {
+              "kind": "field",
+              "name": "avatar",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "The member's avatar: a picture's `data:` URL, an icon name or a colour; empty for none.",
+              "default": "''",
+              "attribute": "avatar"
+            },
+            {
+              "kind": "field",
+              "name": "agent",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "An agent: a rounded square instead of a circle.",
+              "default": "false",
+              "attribute": "agent",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "size",
+              "privacy": "public",
+              "type": {
+                "text": "number"
+              },
+              "description": "Width and height in px.",
+              "default": "32",
+              "attribute": "size"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "name",
+              "type": {
+                "text": "string"
+              },
+              "description": "The member's name: the initials, the colour behind them, and what a screen reader says.",
+              "default": "''",
+              "fieldName": "name"
+            },
+            {
+              "name": "avatar",
+              "type": {
+                "text": "string"
+              },
+              "description": "The member's avatar: a picture's `data:` URL, an icon name or a colour; empty for none.",
+              "default": "''",
+              "fieldName": "avatar"
+            },
+            {
+              "name": "agent",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "An agent: a rounded square instead of a circle.",
+              "default": "false",
+              "fieldName": "agent"
+            },
+            {
+              "name": "size",
+              "type": {
+                "text": "number"
+              },
+              "description": "Width and height in px.",
+              "default": "32",
+              "fieldName": "size"
+            }
+          ],
+          "superclass": {
+            "name": "LitElement",
+            "package": "lit"
+          },
+          "tagName": "ui-avatar",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "UiAvatar",
+          "declaration": {
+            "name": "UiAvatar",
+            "module": "src/components/ui-avatar.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
       "path": "src/components/ui-banner.ts",
       "declarations": [
         {

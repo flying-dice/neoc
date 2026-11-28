@@ -3,6 +3,7 @@
  * Lit. An app never imports it: the host's frame loads the one copy.
  */
 export { UiAlert } from './components/ui-alert'
+export { UiAvatar } from './components/ui-avatar'
 export { UiBanner } from './components/ui-banner'
 export type { BannerTone } from './components/ui-banner'
 export { UiButton } from './components/ui-button'
