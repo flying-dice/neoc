@@ -9,6 +9,8 @@
   interface Args {
     port: string
     changed: boolean
+    ready: boolean
+    refused: string | null
     working: boolean
     engine: Engine
     server: Server
@@ -31,6 +33,8 @@
     args: {
       port: '80',
       changed: false,
+      ready: false,
+      refused: null,
       working: false,
       engine: { reachable: true, version: '27.3.1', host: '', problem: '' },
       server: { wanted: true, state: 'running', status: 'Up 2 hours', current: true, image: IMAGE, problem: '' },
@@ -50,7 +54,7 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:560px;height:480px;background:var(--bg);color:var(--label);font:var(--type-body)">
+  <div style="width:560px;height:480px;background:var(--bg-elevated);color:var(--label);font:var(--type-body)">
     <SettingsForm {...args} />
   </div>
 {/snippet}
@@ -59,17 +63,16 @@
 <Story
   name="As kept"
   play={async ({ canvas, userEvent }) => {
-    await expect(canvas.getByTestId('pages-engine')).toHaveTextContent('Docker 27.3.1')
-    await expect(canvas.getByTestId('pages-image')).toHaveTextContent(IMAGE)
+    await expect(canvas.getByTestId('pages-engine')).toHaveProperty('value', '27.3.1')
+    await expect(canvas.getByTestId('pages-image')).toHaveProperty('value', IMAGE)
     await expect(canvas.queryByTestId('pages-settings-reset')).toBeNull()
-    await userEvent.click(canvas.getByTestId('pages-settings-save'))
-    await expect(onsave).not.toHaveBeenCalled()
+    await expect(canvas.getByTestId('pages-settings-save')).toBeDisabled()
   }}
 />
 
 <Story
   name="Changed"
-  args={{ port: '8080', changed: true }}
+  args={{ port: '8080', changed: true, ready: true }}
   play={async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByTestId('pages-settings-reset'))
     await expect(onreset).toHaveBeenCalledTimes(1)
@@ -78,7 +81,27 @@
   }}
 />
 
-<Story name="While a change is in flight" args={{ port: '8080', changed: true, working: true }} />
+<!-- A port that is none is said in the footer as it is typed, and Save waits. -->
+<Story
+  name="A port that is none"
+  args={{ port: 'http', changed: true }}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('pages-settings-form')).toHaveProperty('footerTone', 'error')
+    await expect(canvas.getByTestId('pages-port')).toHaveProperty('invalid', true)
+    await expect(canvas.getByTestId('pages-settings-save')).toBeDisabled()
+  }}
+/>
+
+<!-- What only the backend knows lands in the same footer. -->
+<Story
+  name="Refused by the backend"
+  args={{ port: '8081', changed: true, ready: true, refused: 'Port 8081 is the own port of Blog.' }}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('pages-settings-form')).toHaveProperty('footer', 'Port 8081 is the own port of Blog.')
+  }}
+/>
+
+<Story name="While a change is in flight" args={{ port: '8080', changed: true, ready: true, working: true }} />
 
 <Story
   name="A Docker elsewhere"
@@ -87,6 +110,6 @@
     hostDraft: 'tcp://nas.local:2375'
   }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('pages-engine')).toHaveTextContent('tcp://nas.local:2375')
+    await expect(canvas.getByTestId('pages-engine-host')).toHaveProperty('value', 'tcp://nas.local:2375')
   }}
 />
