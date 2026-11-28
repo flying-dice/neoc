@@ -17,7 +17,8 @@ const frame = (page: Page): FrameLocator => frameOf(page, ID)
 const part = (page: Page, name: string): Locator => frame(page).getByTestId(`${ID}-${name}`)
 // the kit's text field holds the real input in its shadow tree
 const field = (page: Page, name: string): Locator => part(page, name).locator('input')
-const item = (page: Page, label: string, what: string): Locator => part(page, `item-${label}-${what}`)
+/** A service's row: a tap looks at it. */
+const item = (page: Page, label: string): Locator => part(page, `item-${label}`)
 /** A program that is there on every platform, for a service that is registered and never run. */
 const PROGRAM = process.platform === 'win32' ? 'C:\\Windows\\System32\\cmd.exe' : '/bin/sh'
 
@@ -49,18 +50,18 @@ test.describe('Services journeys', () => {
     await openDesktop(page)
     await openFromHome(page, ID)
     await expect(part(page, 'app')).toBeVisible()
-    await expect(item(page, 'mock-nginx', 'open')).toContainText('Running')
-    await expect(item(page, 'mock-cups', 'open')).toContainText('Stopped')
-    await expect(item(page, 'mock-broken', 'open')).toContainText('Failed')
+    await expect(item(page, 'mock-nginx')).toContainText('Running')
+    await expect(item(page, 'mock-cups')).toContainText('Stopped')
+    await expect(item(page, 'mock-broken')).toContainText('Failed')
     // a filter shows the services in one state, and the count says how many
     await part(page, 'filter-failed').click()
-    await expect(part(page, 'items').locator('li')).toHaveCount(1)
-    await expect(item(page, 'mock-broken', 'open')).toBeVisible()
+    await expect(part(page, 'items').locator('ui-row')).toHaveCount(1)
+    await expect(item(page, 'mock-broken')).toBeVisible()
     await part(page, 'filter-all').click()
     // the search narrows the list
     await field(page, 'search').fill('print')
-    await expect(part(page, 'items').locator('li')).toHaveCount(1)
-    await expect(item(page, 'mock-cups', 'open')).toBeVisible()
+    await expect(part(page, 'items').locator('ui-row')).toHaveCount(1)
+    await expect(item(page, 'mock-cups')).toBeVisible()
     await field(page, 'search').fill('')
   })
 
@@ -82,22 +83,22 @@ test.describe('Services journeys', () => {
 
     await part(page, 'detail-start').click()
     await expect(part(page, 'detail-state')).toContainText('Running')
-    await expect(item(page, 'e2e-app', 'open')).toContainText('Running')
+    await expect(item(page, 'e2e-app')).toContainText('Running')
 
     // it is the host's, not the page's: a window opened again reads the same
     await openDesktop(page, { open: [ID] })
-    await item(page, 'e2e-app', 'open').click()
+    await item(page, 'e2e-app').click()
     await expect(part(page, 'detail-state')).toContainText('Running')
 
     await part(page, 'detail-stop').click()
     await expect(part(page, 'detail-state')).toContainText('Stopped')
     await unregister(page)
-    await expect(item(page, 'e2e-app', 'open')).toHaveCount(0)
+    await expect(item(page, 'e2e-app')).toHaveCount(0)
   })
 
   test('SV3: a service the operating system will not let the host change says so, and stays as it was', async ({ page }) => {
     await openServices(page)
-    await item(page, 'mock-locked', 'open').click()
+    await item(page, 'mock-locked').click()
     await expect(part(page, 'detail-state')).toContainText('Running')
     await part(page, 'detail-stop').click()
     await expect(part(page, 'detail-notice')).toHaveAttribute('data-status', 'denied')
@@ -107,12 +108,12 @@ test.describe('Services journeys', () => {
     // it cannot be removed either, and the question was asked first
     await unregister(page)
     await expect(part(page, 'detail-notice')).toHaveAttribute('data-status', 'denied')
-    await expect(item(page, 'mock-locked', 'open')).toBeVisible()
+    await expect(item(page, 'mock-locked')).toBeVisible()
   })
 
   test('SV4: a service that cannot start says it failed', async ({ page }) => {
     await openServices(page)
-    await item(page, 'mock-broken', 'open').click()
+    await item(page, 'mock-broken').click()
     await part(page, 'detail-start').click()
     await expect(part(page, 'detail-notice')).toHaveAttribute('data-status', 'failed')
     await expect(part(page, 'detail-state')).toContainText('Failed')
@@ -128,14 +129,14 @@ test.describe('Services journeys', () => {
     await expect(part(page, 'form')).toHaveJSProperty('footerTone', 'error')
     await expect(part(page, 'form')).toHaveJSProperty('footer', 'option "program" must be an absolute path, not "relative/program"')
     await expect(field(page, 'form-label')).toHaveValue('e2e-bad')
-    await expect(item(page, 'e2e-bad', 'open')).toHaveCount(0)
+    await expect(item(page, 'e2e-bad')).toHaveCount(0)
     await part(page, 'form-cancel').click()
     await expect(part(page, 'form')).toHaveCount(0)
   })
 
   test('SV6: a setting is changed and the rest of the service is left as it was', async ({ page }) => {
     await openServices(page)
-    await item(page, 'mock-cups', 'open').click()
+    await item(page, 'mock-cups').click()
     await expect(part(page, 'detail-autostart')).toHaveJSProperty('checked', false)
     await part(page, 'detail-autostart').click()
     await expect(part(page, 'detail-autostart')).toHaveJSProperty('checked', true)
@@ -143,7 +144,7 @@ test.describe('Services journeys', () => {
     await expect(part(page, 'detail-state')).toContainText('Stopped')
     // the host keeps it
     await openDesktop(page, { open: [ID] })
-    await item(page, 'mock-cups', 'open').click()
+    await item(page, 'mock-cups').click()
     await expect(part(page, 'detail-autostart')).toHaveJSProperty('checked', true)
     await part(page, 'detail-autostart').click()
     await expect(part(page, 'detail-autostart')).toHaveJSProperty('checked', false)
@@ -166,7 +167,7 @@ test.describe('Services journeys', () => {
     expect(Math.round(win.width), 'the minimum width of the contract').toBe(360)
     expect(Math.round(win.height), 'the minimum height of the contract').toBe(480)
     await expectNoOverflow(page.getByTestId(`window-${ID}-content`))
-    await item(page, 'mock-nginx', 'open').click()
+    await item(page, 'mock-nginx').click()
     await expect(part(page, 'detail-name')).toHaveText('mock-nginx')
     await expectNoOverflow(page.getByTestId(`window-${ID}-content`))
     await part(page, 'detail-back').click()
