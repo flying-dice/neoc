@@ -6,6 +6,7 @@
   interface Args {
     draft: string
     label: string
+    placeholder: string
     action: string
     testid: string
     problem?: string | null
@@ -25,7 +26,7 @@
     title: 'Molecules/Composer',
     component: Composer,
     tags: ['autodocs'],
-    args: { draft: '', label: 'New Notebook', action: 'Add the notebook', testid: 'new-notebook', ondraft, onadd },
+    args: { draft: '', label: 'Notebook Name', placeholder: 'Name', action: 'Add the notebook', testid: 'new-notebook', ondraft, onadd },
     beforeEach: () => {
       ondraft.mockClear()
       onadd.mockClear()
@@ -62,7 +63,7 @@
   name="A name that is taken"
   args={{ draft: 'Notebook', problem: 'There is already a notebook called Notebook.' }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('new-notebook-problem')).toHaveTextContent('There is already a notebook called Notebook.')
+    await expect(canvas.getByTestId('new-notebook-problem')).toHaveProperty('footer', 'There is already a notebook called Notebook.')
     await expect(canvas.getByTestId('new-notebook-input')).toHaveAttribute('invalid')
   }}
 />
