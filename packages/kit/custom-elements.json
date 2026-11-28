@@ -1743,6 +1743,10 @@
             {
               "description": "The checked colour; defaults to the accent.",
               "name": "--toggle-tint"
+            },
+            {
+              "description": "The colour of the tick; defaults to white.",
+              "name": "--check-mark"
             }
           ],
           "cssParts": [

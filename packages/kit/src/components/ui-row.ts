@@ -212,6 +212,25 @@ export class UiRow extends LitElement {
       :host([selected]:not([multi])) {
         --ui-value-main: #fff;
         --ui-value-secondary: rgb(255 255 255 / 0.92);
+        /* the fill itself, for a mark drawn in it (the tick of a checked ui-check) */
+        --row-fill: light-dark(var(--tint), color-mix(in oklab, var(--tint) 70%, black));
+      }
+      /* The kit controls in a selected row sit on the tint fill, where their own tint, gray and secondary label would be
+         the fill's colour or a gray on it (a gray button's glyph was 1.6:1, a ring and a spinner vanished). They read
+         white on it, as the row's own text does (COLOR-14, COLOR-16): the tint is white, a gray or tinted button takes
+         the dark palette's ink, and the focus ring is white as the row's own is. A filled button has no place here: the
+         fill is the row's. */
+      :host([selected]:not([multi])) ::slotted(:is(ui-button, ui-check, ui-spinner, ui-meter)) {
+        --tint: #fff;
+        --focus-ring: #fff;
+        --label-secondary: rgb(255 255 255 / 0.92);
+      }
+      :host([selected]:not([multi])) ::slotted(ui-button) {
+        color-scheme: dark;
+      }
+      :host([selected]:not([multi])) ::slotted(ui-check) {
+        --toggle-tint: #fff;
+        --check-mark: var(--row-fill);
       }
       .subtitle {
         font: var(--type-subheadline);

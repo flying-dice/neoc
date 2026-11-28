@@ -13,6 +13,7 @@ import { base } from '../styles'
  * @fires {CustomEvent<{ checked: boolean }>} change - The person flipped it. `checked` is already updated.
  * @csspart box - The inner check button.
  * @cssprop --toggle-tint - The checked colour; defaults to the accent.
+ * @cssprop --check-mark - The colour of the tick; defaults to white.
  */
 export class UiCheck extends BooleanControl {
   static styles = [
@@ -54,7 +55,7 @@ export class UiCheck extends BooleanControl {
       button[aria-checked='true'] {
         border-color: transparent;
         background: var(--toggle-tint, var(--tint-fill));
-        color: #fff;
+        color: var(--check-mark, #fff);
       }
       button:disabled {
         opacity: 0.4;
