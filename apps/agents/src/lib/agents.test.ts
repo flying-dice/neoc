@@ -648,7 +648,7 @@ describe('an item too large to be sent', () => {
     expect(agents.failure).toBeNull()
   })
 
-  describe('in a chat longer than one answer may carry', () => {
+  describe('in a long chat', () => {
     /** A window whose backend gives the chat with item 2 `partial`, and answers each read from `whole`. */
     async function long(): Promise<{ agents: Agents; reads: number[]; whole: { text: string; ready: Promise<void> } }> {
       const backend = createFakeBackend({ pace: 1, chats: [conversation('big', 'Big', [['user', 'Go'], ['assistant', 'a']])] })

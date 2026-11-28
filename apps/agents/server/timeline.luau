@@ -16,8 +16,8 @@ export type Fields = { key: string?, text: string?, name: string?, data: string?
 -- The most bytes of JSON one notification of ours takes. The host refuses more than 64 KiB; the rest is left for what
 -- the host adds, and for the difference between the two encoders.
 local MAX_NOTIFICATION = 60 * 1024
--- The most bytes of text and data a conversation carries whole. The host takes at most 4 MiB of text in one answer;
--- the rest is left for the names and the other fields of the items.
+-- The most bytes of text and data a conversation carries whole: the newest of a long chat come at once, and the rest
+-- are read one by one. The host would carry more (64 MiB in one answer), but not quickly over a slow link.
 local MAX_CONVERSATION = 2 * 1024 * 1024
 
 local timeline = {}
@@ -32,9 +32,8 @@ end
 
 local COLUMNS = "id, key, kind, text, name, data, done"
 
--- The items of a chat as a conversation sends them. The host takes at most 4 MiB of text in one answer, and a long chat
--- holds more (one turn may bring 8 MiB): the items go whole, newest first, while their text and data fit in
--- MAX_CONVERSATION, and the rest go `partial`, without their text and data. The window reads those (`_read_item`).
+-- The items of a chat as a conversation sends them: whole, newest first, while their text and data fit in
+-- MAX_CONVERSATION, and the rest `partial`, without their text and data. The window reads those (`_read_item`).
 function timeline.items(chat: string): { agents_Item }
   local whole: { number } = {}
   local left = MAX_CONVERSATION

@@ -184,7 +184,7 @@ const agent = new FakeAgent([
       turn.say('It did not start.')
     }
   ],
-  // more than the host takes in one answer (4 MiB of text): 30 tool calls, each giving back some 170 KB
+  // more than a conversation carries whole (2 MiB of text): 30 tool calls, each giving back some 170 KB
   [
     (text) => text === 'read every log',
     async (turn) => {
@@ -815,7 +815,7 @@ test.describe('Agents journeys', () => {
     await expect(item(page, 'tool')).toContainText('L30000')
   })
 
-  test('AG21: a chat that holds more than one answer may carry opens, and its first tool is there whole', async ({ page }) => {
+  test('AG29: a long chat opens with its newest items at once, and its first tool is read whole', async ({ page }) => {
     await chatting(page)
     await say(page, 'read every log')
     await expect(thread(page)).toContainText('Read them all.')

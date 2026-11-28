@@ -13,12 +13,15 @@ local strings = require("lib:text")
 local timeline = require("./timeline")
 local tracing = require("lib:tracing")
 
--- How much one turn may bring into the chat, in bytes of what the agent sent: an agent cannot fill the database.
-local MAX_TURN = 8 * 1024 * 1024
--- The longest text kept of one piece of a tool call (a text it produced, a side of a change to a file).
-local MAX_TEXT = 200000
--- The largest image kept in the chat, as base64: a larger one is named, not shown.
-local MAX_IMAGE = 1024 * 1024
+-- How much one turn may bring into the chat, in bytes of what the agent sent: an agent cannot fill the database. A
+-- long agentic turn, with hundreds of tool calls, sends some tens of megabytes. It stays under the 64 MiB the host
+-- carries in one answer, so any item a turn makes can be read whole (`_read_item`).
+local MAX_TURN = 48 * 1024 * 1024
+-- The longest text kept of one piece of a tool call (a text it produced, a side of a change to a file, its input or
+-- output): more than an agent's tools give back (they clip their own output far below it), and a source file whole.
+local MAX_TEXT = 1024 * 1024
+-- The largest image kept in the chat, as base64: more than the 5 MB a model takes. A larger one is named, not shown.
+local MAX_IMAGE = 8 * 1024 * 1024
 
 -- The turn in progress in a chat: `session` is the session its prompt was sent on, once it is (permissions are
 -- answered on it), and `stopped` says the person stopped it.
@@ -290,7 +293,9 @@ function turn.take(chat: string, live: link.Live, text: string, current: Turn, r
     spent += weight(event)
     if spent > MAX_TURN then
       tracing.warn("the agent sent more than a turn may hold", { chat = chat, limit = MAX_TURN })
-      timeline.add(chat, "error", { text = "The agent sent more than a turn may hold (8 MB), and was stopped." })
+      timeline.add(chat, "error", {
+        text = `The agent sent more than a turn may hold ({MAX_TURN // (1024 * 1024)} MB), and was stopped.`,
+      })
       -- the connection goes with what is still coming on it
       link.drop(chat, link.TOO_MUCH)
       return "over"

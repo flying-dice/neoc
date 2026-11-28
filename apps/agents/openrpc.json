@@ -2,7 +2,7 @@
   "openrpc": "1.4.0",
   "info": {
     "title": "Agents",
-    "version": "0.7.5"
+    "version": "0.7.6"
   },
   "methods": [
     {
@@ -1043,7 +1043,7 @@
           },
           "partial": {
             "type": "boolean",
-            "description": "In a conversation: its text and data were left out, as the chat holds more than one answer may carry. The window reads the item with `_read_item`."
+            "description": "In a conversation: its text and data were left out: a long chat sends its newest items whole and the rest without them. The window reads the item with `_read_item`."
           }
         },
         "required": [

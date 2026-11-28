@@ -256,7 +256,7 @@ export class Agents {
 
   /**
    * Show a conversation the backend gave whole: what a read that began before it was made of is older than it. An item it
-   * gave `partial` (a long chat is more than one answer may carry) is read; until then it shows the text and data the
+   * gave `partial` (a long chat sends only its newest items whole) is read; until then it shows the text and data the
    * window last had of it, if any.
    */
   #install(conversation: Conversation | null): void {
