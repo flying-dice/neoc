@@ -162,9 +162,17 @@
   ui-section {
     margin-bottom: 0;
   }
+  ui-row {
+    --row-gap: 12px;
+  }
+  /* the label's column grows with the text size, so a larger text never runs into the value */
   .key {
     flex: none;
-    min-width: 84px;
+    width: 5.5em;
+  }
+  ui-text-field {
+    flex: 1;
+    min-width: 0;
   }
   .buttons {
     display: flex;
