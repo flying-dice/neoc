@@ -115,10 +115,21 @@ test.describe('Skills journeys', () => {
     await expect(rowOf(page, NAME)).toHaveCount(0)
     await expect(rowOf(page, RENAMED)).toHaveJSProperty('subheading', 'SKILL.md')
 
-    // removing asks first; Cancel keeps it
+    // Cancel with something typed asks first; Keep Editing keeps it, Escape and Discard Changes leave it
+    await rowOf(page, RENAMED).click()
+    await field(page, 'form-name').fill(`typed-${RUN}`)
+    await part(page, 'form-cancel').click()
+    await part(page, 'discard-keep').click()
+    await expect(field(page, 'form-name')).toHaveValue(`typed-${RUN}`)
+    await page.keyboard.press('Escape')
+    await part(page, 'discard-discard').click()
+    await expect(part(page, 'form')).toHaveCount(0)
+    await expect(rowOf(page, RENAMED)).toBeVisible()
+
+    // deleting asks first; Cancel keeps it
     await rowOf(page, RENAMED).click()
     await part(page, 'form-remove').click()
-    await expect(part(page, 'confirm')).toContainText(`Remove ${RENAMED}?`)
+    await expect(part(page, 'confirm')).toContainText(`Delete “${RENAMED}”?`)
     await part(page, 'confirm-cancel').click()
     await expect(part(page, 'confirm')).toHaveCount(0)
     await part(page, 'form-cancel').click()

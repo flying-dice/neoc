@@ -61,6 +61,38 @@ describe('the skill form', () => {
     expect(added.files).toEqual([{ path: 'scripts/log.sh', text: 'git log' }])
   })
 
+  test('cancel leaves at once with nothing typed, and asks first with something typed', async () => {
+    const skills = await opened()
+    skills.edit(REVIEW)
+    expect(skills.changed).toBe(false)
+    skills.cancel()
+    expect(skills.form).toBeNull()
+    expect(skills.leaving).toBe(false)
+
+    skills.edit(REVIEW)
+    skills.form!.name = 'review2'
+    expect(skills.changed).toBe(true)
+    skills.cancel()
+    expect(skills.form?.name).toBe('review2')
+    expect(skills.leaving).toBe(true)
+    // typing it back is no change
+    skills.leaving = false
+    skills.form!.name = 'review'
+    expect(skills.changed).toBe(false)
+    skills.cancel()
+    expect(skills.form).toBeNull()
+  })
+
+  test('the reason a save was refused goes when the form is changed', async () => {
+    const skills = await opened()
+    skills.edit(REVIEW)
+    skills.form!.name = 'deploy'
+    await skills.save()
+    expect(skills.failure).toBe('There is a skill named deploy already.')
+    skills.form!.name = 'deploy2'
+    expect(skills.failure).toBeNull()
+  })
+
   test('stays open with the reason when the backend refuses it', async () => {
     const skills = await opened()
     skills.edit(REVIEW)

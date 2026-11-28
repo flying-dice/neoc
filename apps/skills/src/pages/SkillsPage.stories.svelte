@@ -73,9 +73,9 @@
   }}
 />
 
-<!-- Removing a skill asks first. -->
+<!-- Deleting a skill asks first. -->
 <Story
-  name="Removing a skill"
+  name="Deleting a skill"
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
     await appears(canvas, 'skills-skill-deploy')
@@ -83,10 +83,31 @@
     await appears(canvas, 'skills-form-remove')
     await userEvent.click(canvas.getByTestId('skills-form-remove'))
     // the kit's alert holds its words in its shadow tree
-    await waitFor(() => expect(alertDialog(canvas.getByTestId('skills-confirm'))).toHaveTextContent('Remove deploy?'))
+    await waitFor(() => expect(alertDialog(canvas.getByTestId('skills-confirm'))).toHaveTextContent('Delete “deploy”?'))
     await userEvent.click(alertButton(canvas.getByTestId('skills-confirm'), 'action'))
     await gone(canvas, 'skills-skill-deploy')
     await appears(canvas, 'skills-skill-review')
+  }}
+/>
+
+<!-- Cancel with something typed asks before the form is dropped; Keep Editing keeps it, and the focus goes back to the row. -->
+<Story
+  name="Leaving a form with changes"
+  tags={['play-only']}
+  play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'skills-skill-review')
+    await userEvent.click(canvas.getByTestId('skills-skill-review'))
+    await appears(canvas, 'skills-form-name')
+    // nothing typed: Escape leaves at once
+    await userEvent.keyboard('{Escape}')
+    await gone(canvas, 'skills-form')
+    await userEvent.click(canvas.getByTestId('skills-skill-review'))
+    await appears(canvas, 'skills-form-name')
+    await userEvent.type(inner(canvas, 'skills-form-name', 'input'), '2')
+    await userEvent.click(canvas.getByTestId('skills-form-cancel'))
+    await appears(canvas, 'skills-discard')
+    await userEvent.click(canvas.getByTestId('skills-discard').shadowRoot!.querySelector<HTMLElement>('[data-testid="skills-discard-keep"]')!)
+    await expect(inner(canvas, 'skills-form-name', 'input')).toHaveValue('review2')
   }}
 />
 
