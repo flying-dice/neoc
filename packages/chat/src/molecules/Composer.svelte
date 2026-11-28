@@ -31,7 +31,7 @@
   {#if holding && !busy}
     <!-- the work the agent has going in the background: its own words and button, so it is not read as Send or as stopping an answer -->
     <div class="held">
-      <span>Working in the background</span>
+      <span>Connected for background work</span>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <ui-button variant="plain" size="small" destructive hit onclick={onrelease} data-testid="{testid}-composer-release">Stop background work</ui-button>
     </div>

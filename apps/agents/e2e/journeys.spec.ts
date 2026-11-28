@@ -596,7 +596,7 @@ test.describe('Agents journeys', () => {
   /** Stop the work held in the background, and confirm it. */
   async function release(page: Page): Promise<void> {
     await releaseButton(page).click()
-    await expect(part(page, 'confirm')).toContainText('That work ends now')
+    await expect(part(page, 'confirm')).toContainText('If it is still running, it ends now')
     await part(page, 'confirm-confirm').click()
   }
   const noted = (page: Page, text: string): Locator => item(page, 'note').filter({ hasText: text })

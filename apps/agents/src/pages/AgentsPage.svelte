@@ -133,7 +133,7 @@
       destructive
       action-label="Stop the work"
       heading="Stop the work in the background?"
-      message="{open.chat.agent} is working in the background in “{open.chat.title}”. That work ends now, and the agent will not report it. What it already said stays."
+      message="{open.chat.agent} started work in the background in “{open.chat.title}”. If it is still running, it ends now, and the agent will not report it. What it already said stays."
       data-testid="agents-confirm"
       onconfirm={() => void agents.stop()}
       oncancel={() => (agents.asking = null)}
