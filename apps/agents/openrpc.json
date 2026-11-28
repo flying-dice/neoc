@@ -2,7 +2,7 @@
   "openrpc": "1.4.0",
   "info": {
     "title": "Agents",
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "methods": [
     {
@@ -991,6 +991,10 @@
           "updated": {
             "type": "string",
             "description": "When it was last used, ISO 8601 in UTC."
+          },
+          "started_by": {
+            "type": "string",
+            "description": "The member id of who started it, a person or an agent. Absent when nobody is known: a chat started before people were kept, or by another app."
           }
         },
         "required": [
@@ -1040,6 +1044,10 @@
           "done": {
             "type": "boolean",
             "description": "False while it is still coming or still running; for a `permission`, while it waits for its answer."
+          },
+          "sender": {
+            "type": "string",
+            "description": "`user`: the member id of who said it, a person or an agent. Absent for everything the agent says, and when nobody is known: a message from before people were kept, or from another app."
           }
         },
         "required": [

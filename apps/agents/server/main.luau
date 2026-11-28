@@ -18,6 +18,10 @@
 -- notification: the window reads that item with `_read_item`. A `turn` notification says the turn is over (complete,
 -- stopped or failed). A window that missed some reads the chat again with `_open`. A permission the agent asks for
 -- during its turn is answered with `_answer`, and the turn goes on.
+--
+-- The chats are the workspace's: every member sees them all. A chat keeps who started it, and each thing a person says
+-- in one who said it, by member id (`started_by`, an item's `sender`); the window looks the names up itself
+-- (`vos.members`). A call from another app keeps nobody.
 local codec = require("./codec")
 local docker = require("vos:docker")
 local images = require("./images")
@@ -113,6 +117,12 @@ db:migrate {
     alter table threads add column workdir text not null default '';
     create index threads_by_agent on threads(agent_id);
   ]],
+  -- who started a chat, and who said each thing a person said in one, by member id. Null for nobody: a chat or a
+  -- message from before these were kept, and everything the agent says.
+  [8] = [[
+    alter table threads add column started_by text;
+    alter table items add column sender text;
+  ]],
 }
 
 -- the tokens of the agents migration 4 removed
@@ -142,17 +152,27 @@ local function titleOf(text: string): string
   return if line == "" then "New chat" else strings.clip(line, TITLE_MAX, "…")
 end
 
+-- who made a call, as the member to keep: the person or the agent. Another app is no member: nothing is kept for it.
+local function memberOf(ctx: vos_app_Context): string?
+  return if ctx.actor.kind == "app" then nil else ctx.actor.id
+end
+
+local CHAT = "select id, title, agent_id, agent_name, updated_at, started_by from threads"
+
 local function chatOf(row: { [string]: any }): agents_Chat
-  return { id = row.id, title = row.title, agent = row.agent_name, agent_id = row.agent_id, updated = row.updated_at }
+  return {
+    id = row.id,
+    title = row.title,
+    agent = row.agent_name,
+    agent_id = row.agent_id,
+    updated = row.updated_at,
+    started_by = row.started_by,
+  }
 end
 
 local function chats(): { agents_Chat }
   local list: { agents_Chat } = {}
-  for _, row in
-    db:all(
-      "select id, title, agent_id, agent_name, updated_at from threads order by updated_at desc, id desc limit 200"
-    )
-  do
+  for _, row in db:all(`{CHAT} order by updated_at desc, id desc limit 200`) do
     table.insert(list, chatOf(row))
   end
   return list
@@ -167,7 +187,7 @@ local function asking(chat: string): boolean
 end
 
 local function conversation(id: string): agents_Conversation?
-  local row = db:one("select id, title, agent_id, agent_name, updated_at from threads where id = :id", { id = id })
+  local row = db:one(`{CHAT} where id = :id`, { id = id })
   if not row then
     return nil
   end
@@ -447,14 +467,17 @@ RPC.on_request("_send", function(params: agents_SendParams, ctx: vos_app_Context
     if not with then
       return ctx:fail("There is no such agent.")
     end
-    local made = db:exec("insert into threads(agent_id, agent_name) values (:a, :n)", { a = with.id, n = with.name })
+    local made = db:exec(
+      "insert into threads(agent_id, agent_name, started_by) values (:a, :n, nullif(:by, ''))",
+      { a = with.id, n = with.name, by = memberOf(ctx) or "" }
+    )
     chat = (db:one("select id from threads where rowid = :r", { r = made.last_insert_id }) :: { [string]: any }).id
   end
   local agent, problem = ready(chat)
   if not agent then
     return ctx:fail(problem or "")
   end
-  timeline.add(chat, "user", { text = text })
+  timeline.add(chat, "user", { text = text, sender = memberOf(ctx) })
   touch(chat, titleOf(text))
   begin(chat, agent, text)
   return conversation(chat) :: agents_Conversation

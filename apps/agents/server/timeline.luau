@@ -4,14 +4,26 @@
 -- hundreds of pieces, and the item is not sent again for each). A notification is a hint that the chat changed, and the
 -- host takes at most 64 KiB of one: what does not fit (a tool's result, say) is sent as an `item_changed` notification,
 -- which names the item, and the window reads it (`_read_item`).
+--
+-- What a person says keeps who said it (`sender`), by member id, never by name: the window looks the name up when it
+-- shows it. The agent's own items are the agent's, and keep no sender.
 local codec = require("./codec")
 local db = app.db
 
 export type Kind = "user" | "assistant" | "reasoning" | "tool" | "plan" | "permission" | "note" | "error"
 -- An item as the database has it: `key` is the id the agent gave the thing (a tool call id, a permission request's
 -- id), by which a later update finds it.
-export type Row = { id: number, key: string, kind: Kind, text: string, name: string, data: string, done: boolean }
-export type Fields = { key: string?, text: string?, name: string?, data: string?, done: boolean? }
+export type Row = {
+  id: number,
+  key: string,
+  kind: Kind,
+  text: string,
+  name: string,
+  data: string,
+  done: boolean,
+  sender: string?,
+}
+export type Fields = { key: string?, text: string?, name: string?, data: string?, done: boolean?, sender: string? }
 
 -- The most bytes of JSON one notification of ours takes. The host refuses more than 64 KiB; the rest is left for what
 -- the host adds, and for the difference between the two encoders.
@@ -20,14 +32,32 @@ local MAX_NOTIFICATION = 60 * 1024
 local timeline = {}
 
 local function rowOf(r: { [string]: any }): Row
-  return { id = r.id, key = r.key, kind = r.kind, text = r.text, name = r.name, data = r.data, done = r.done == 1 }
+  return {
+    id = r.id,
+    key = r.key,
+    kind = r.kind,
+    text = r.text,
+    name = r.name,
+    data = r.data,
+    done = r.done == 1,
+    sender = r.sender,
+  }
 end
 
 local function itemOf(chat: string, r: Row): agents_Item
-  return { id = r.id, chat = chat, kind = r.kind, text = r.text, name = r.name, data = r.data, done = r.done }
+  return {
+    id = r.id,
+    chat = chat,
+    kind = r.kind,
+    text = r.text,
+    name = r.name,
+    data = r.data,
+    done = r.done,
+    sender = r.sender,
+  }
 end
 
-local COLUMNS = "id, key, kind, text, name, data, done"
+local COLUMNS = "id, key, kind, text, name, data, done, sender"
 
 function timeline.rows(chat: string): { Row }
   local list: { Row } = {}
@@ -97,11 +127,12 @@ local function announce(chat: string, id: number)
   end
 end
 
--- Add an item at the end of the chat and tell the window. Returns its id.
+-- Add an item at the end of the chat and tell the window. Returns its id. A named bind must have a value: a sender that
+-- is nobody is bound as "", which `nullif(:sender, '')` stores as null.
 function timeline.add(chat: string, kind: Kind, fields: Fields): number
   local id = db:exec(
-    [[insert into items(thread_id, kind, key, text, name, data, done)
-      values (:c, :kind, :key, :text, :name, :data, :done)]],
+    [[insert into items(thread_id, kind, key, text, name, data, done, sender)
+      values (:c, :kind, :key, :text, :name, :data, :done, nullif(:sender, ''))]],
     {
       c = chat,
       kind = kind,
@@ -110,6 +141,7 @@ function timeline.add(chat: string, kind: Kind, fields: Fields): number
       name = fields.name or "",
       data = fields.data or "",
       done = if fields.done == false then 0 else 1,
+      sender = fields.sender or "",
     }
   ).last_insert_id
   announce(chat, id)
