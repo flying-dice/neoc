@@ -19,6 +19,9 @@ pub mod error;
 pub mod files;
 #[cfg(test)]
 mod files_tests;
+pub mod members;
+#[cfg(test)]
+mod members_tests;
 pub mod panics;
 pub mod ports;
 pub mod services;
@@ -40,6 +43,7 @@ pub use error::{AppError, PortError};
 pub use files::{
     AppFiles, FileStore, Files, FilesService, HostFiles, Listed, Listing, NoFiles, Place, UserFiles,
 };
+pub use members::{ensure_owner, owner_name, MemberError, MemberPatch, MemberService, ProvidedAgent};
 pub use services::{
     AppInfo, AppService, AppStatus, Display, Ports, StaticFile, StaticSite, MAX_CALLS_PER_APP,
 };

@@ -725,11 +725,18 @@ impl AppService {
         self.request_with(caller, name.app(), &method, args, read_only).await
     }
 
-    /// An app page's `rpc(method, args)`: run the app's handler of that name in the app's VM. The call is the
-    /// person's own (the shell sends it from the app's frame, naming the app that frame belongs to), so it may
-    /// write; an app that is not running answers with an error.
-    pub async fn call_handler(&self, app: &AppId, method: &str, args: Value) -> Result<Value, AppError> {
-        self.request(Actor::user("You"), app, method, args).await
+    /// An app page's `rpc(method, args)`: run the app's handler of that name in the app's VM. The call is
+    /// made by `caller`, the person signed in on the device whose page sent it (the shell sends it from the
+    /// app's frame, naming the app that frame belongs to), so it may write; an app that is not running
+    /// answers with an error.
+    pub async fn call_handler(
+        &self,
+        caller: Actor,
+        app: &AppId,
+        method: &str,
+        args: Value,
+    ) -> Result<Value, AppError> {
+        self.request(caller, app, method, args).await
     }
 
     /// Give the bus the handlers the open pages register. Once: a second call is ignored.

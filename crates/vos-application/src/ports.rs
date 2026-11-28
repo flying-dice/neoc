@@ -3,7 +3,10 @@
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 use std::{collections::BTreeMap, sync::Arc};
-use vos_domain::{Actor, Agent, AgentId, AppId, Device, DeviceId, Notification, QualifiedToolName, ToolSpec};
+use vos_domain::{
+    Actor, Agent, AgentId, AppId, Device, DeviceId, Member, MemberId, Notification, QualifiedToolName,
+    ToolSpec,
+};
 
 pub use crate::data::{AppData, DataStore, DataTx, ExecOutcome, Params, PortResult, SqlMigration};
 
@@ -160,6 +163,9 @@ pub enum ServerEvent {
         message: String,
     },
     Notification(Notification),
+    /// A member of the directory was added or changed (a person invited, a profile edited, someone
+    /// deactivated, an app's agents replaced).
+    MemberChanged(MemberId),
 }
 
 #[async_trait]
@@ -197,6 +203,33 @@ pub trait AgentStore: Send + Sync {
     async fn set_token_hash(&self, id: &AgentId, token_hash: &str) -> PortResult<bool>;
     /// Every (agent, token hash) pair that has a persistent token.
     async fn token_hashes(&self) -> PortResult<Vec<(AgentId, String)>>;
+    /// When each contact was added (unix milliseconds): what the member directory says of it.
+    async fn added_at(&self) -> PortResult<Vec<(AgentId, u64)>>;
+}
+
+// ---- members ----------------------------------------------------------------------------------
+
+/// The people of this host, and the agents apps provide (the system database). The host's agent contacts are
+/// members too; they are kept by the [`AgentStore`].
+///
+/// The CLI (`vos pair`) and the running host share the same store, so every operation must be safe across
+/// processes.
+#[async_trait]
+pub trait MemberStore: Send + Sync {
+    /// Every user member, oldest first.
+    async fn users(&self) -> PortResult<Vec<Member>>;
+    /// Add a user; `false` when the id is taken.
+    async fn insert_user(&self, member: &Member) -> PortResult<bool>;
+    /// Replace the record (profile, state) of an existing user; `false` if there is none.
+    async fn update_user(&self, member: &Member) -> PortResult<bool>;
+    /// When there is no user yet (a new host, or one from before members), store `owner` and give it every
+    /// paired device and outstanding pairing code that has no member. Atomic. Returns the owner as stored:
+    /// the one that was there already, when there was one.
+    async fn ensure_owner(&self, owner: &Member) -> PortResult<Member>;
+    /// The agents every app provides.
+    async fn provided_agents(&self) -> PortResult<Vec<Member>>;
+    /// Replace the records of the agents `app` provides with `agents`, all at once.
+    async fn replace_provided_agents(&self, app: &AppId, agents: &[Member]) -> PortResult<()>;
 }
 
 // ---- infrastructure ---------------------------------------------------------------------------
@@ -267,10 +300,15 @@ pub trait RandomSource: Send + Sync {
 /// safe across processes.
 #[async_trait]
 pub trait DeviceRegistry: Send + Sync {
-    /// Remember a pairing code (by hash) until `expires_at_ms`.
-    async fn add_pairing_code(&self, code_hash: &str, expires_at_ms: u64) -> PortResult<()>;
-    /// Atomically consume a pairing code: `true` once, if it exists and has not expired.
-    async fn take_pairing_code(&self, code_hash: &str, now_ms: u64) -> PortResult<bool>;
+    /// Remember a pairing code (by hash) that signs a device in as `member`, until `expires_at_ms`.
+    async fn add_pairing_code(
+        &self,
+        code_hash: &str,
+        member: &MemberId,
+        expires_at_ms: u64,
+    ) -> PortResult<()>;
+    /// Atomically consume a pairing code: its member, once, if it exists and has not expired.
+    async fn take_pairing_code(&self, code_hash: &str, now_ms: u64) -> PortResult<Option<MemberId>>;
     /// Forget every pairing code (too many wrong guesses burn them).
     async fn clear_pairing_codes(&self) -> PortResult<()>;
     async fn add_session(&self, device: &Device, token_hash: &str) -> PortResult<()>;
@@ -279,6 +317,8 @@ pub trait DeviceRegistry: Send + Sync {
     async fn list_devices(&self) -> PortResult<Vec<Device>>;
     /// Delete a session; `false` if there was none.
     async fn revoke_device(&self, id: &DeviceId) -> PortResult<bool>;
+    /// Delete every session and outstanding pairing code of `member`. Returns the devices whose session went.
+    async fn revoke_member(&self, member: &MemberId) -> PortResult<Vec<DeviceId>>;
 }
 
 // ---- identity ---------------------------------------------------------------------------------

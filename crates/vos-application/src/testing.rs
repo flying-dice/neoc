@@ -4,8 +4,8 @@ use crate::{
     files::{AppFiles, FileStore},
     ports::{
         AgentDirectory, AgentStore, AppData, AppPackage, AppRuntime, CallContext, Clock, DataStore, DataTx,
-        DeviceRegistry, EventSink, ExecOutcome, Fetcher, InstalledApp, InstalledAppStore, Params, PortResult,
-        RandomSource, ServerEvent, Shell, SqlMigration, ToolRegistry,
+        DeviceRegistry, EventSink, ExecOutcome, Fetcher, InstalledApp, InstalledAppStore, MemberStore,
+        Params, PortResult, RandomSource, ServerEvent, Shell, SqlMigration, ToolRegistry,
     },
     services::{AppService, Ports},
     PortError,
@@ -22,7 +22,7 @@ use std::{
 };
 use vos_domain::{
     Agent, AgentId, AppId, Device, DeviceId, FileInfo, FileKind, FilePath, FileRef, FileResult, Location,
-    ToolSpec,
+    Member, MemberId, MemberState, ToolSpec,
 };
 
 #[derive(Default)]
@@ -421,8 +421,8 @@ impl RandomSource for SeededRandom {
 
 #[derive(Default)]
 struct DeviceTables {
-    /// code hash -> expiry
-    codes: HashMap<String, u64>,
+    /// code hash -> (member, expiry)
+    codes: HashMap<String, (MemberId, u64)>,
     /// token hash -> device
     sessions: HashMap<String, Device>,
 }
@@ -439,13 +439,18 @@ impl MemDevices {
 }
 #[async_trait]
 impl DeviceRegistry for MemDevices {
-    async fn add_pairing_code(&self, code_hash: &str, expires_at_ms: u64) -> PortResult<()> {
-        self.0.lock().unwrap().codes.insert(code_hash.to_owned(), expires_at_ms);
+    async fn add_pairing_code(
+        &self,
+        code_hash: &str,
+        member: &MemberId,
+        expires_at_ms: u64,
+    ) -> PortResult<()> {
+        self.0.lock().unwrap().codes.insert(code_hash.to_owned(), (member.clone(), expires_at_ms));
         Ok(())
     }
-    async fn take_pairing_code(&self, code_hash: &str, now_ms: u64) -> PortResult<bool> {
-        let expiry = self.0.lock().unwrap().codes.remove(code_hash);
-        Ok(expiry.is_some_and(|e| e > now_ms))
+    async fn take_pairing_code(&self, code_hash: &str, now_ms: u64) -> PortResult<Option<MemberId>> {
+        let taken = self.0.lock().unwrap().codes.remove(code_hash);
+        Ok(taken.filter(|(_, e)| *e > now_ms).map(|(m, _)| m))
     }
     async fn clear_pairing_codes(&self) -> PortResult<()> {
         self.0.lock().unwrap().codes.clear();
@@ -474,6 +479,86 @@ impl DeviceRegistry for MemDevices {
         let before = t.sessions.len();
         t.sessions.retain(|_, d| d.id != *id);
         Ok(t.sessions.len() < before)
+    }
+    async fn revoke_member(&self, member: &MemberId) -> PortResult<Vec<DeviceId>> {
+        let mut t = self.0.lock().unwrap();
+        t.codes.retain(|_, (m, _)| m != member);
+        let mut gone: Vec<Device> = t.sessions.values().filter(|d| d.member == *member).cloned().collect();
+        t.sessions.retain(|_, d| d.member != *member);
+        gone.sort_by_key(|d| d.created_at);
+        Ok(gone.into_iter().map(|d| d.id).collect())
+    }
+}
+
+/// In-memory people and app-provided agents.
+#[derive(Default)]
+pub struct MemMembers {
+    users: Mutex<Vec<Member>>,
+    provided: Mutex<Vec<(AppId, Member)>>,
+}
+impl MemMembers {
+    /// A store whose owner is `id`, called `name`.
+    pub fn with_owner(id: &str, name: &str) -> Self {
+        let store = Self::default();
+        let mut owner = Member::user(MemberId(id.into()), name, 1);
+        owner.owner = true;
+        store.users.lock().unwrap().push(owner);
+        store
+    }
+    /// Add an active person who is not the owner.
+    pub fn add_user(&self, id: &str, name: &str) -> Member {
+        let m = Member::user(MemberId(id.into()), name, 2);
+        self.users.lock().unwrap().push(m.clone());
+        m
+    }
+    pub fn set_state(&self, id: &MemberId, state: MemberState) {
+        if let Some(m) = self.users.lock().unwrap().iter_mut().find(|m| m.id == *id) {
+            m.state = state;
+        }
+    }
+}
+#[async_trait]
+impl MemberStore for MemMembers {
+    async fn users(&self) -> PortResult<Vec<Member>> {
+        Ok(self.users.lock().unwrap().clone())
+    }
+    async fn insert_user(&self, member: &Member) -> PortResult<bool> {
+        let mut users = self.users.lock().unwrap();
+        if users.iter().any(|m| m.id == member.id) {
+            return Ok(false);
+        }
+        users.push(member.clone());
+        Ok(true)
+    }
+    async fn update_user(&self, member: &Member) -> PortResult<bool> {
+        let mut users = self.users.lock().unwrap();
+        match users.iter_mut().find(|m| m.id == member.id) {
+            Some(slot) => {
+                *slot = member.clone();
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+    async fn ensure_owner(&self, owner: &Member) -> PortResult<Member> {
+        let mut users = self.users.lock().unwrap();
+        if users.is_empty() {
+            users.push(owner.clone());
+        }
+        users
+            .iter()
+            .find(|m| m.owner)
+            .cloned()
+            .ok_or_else(|| PortError::Internal("people but no owner".into()))
+    }
+    async fn provided_agents(&self) -> PortResult<Vec<Member>> {
+        Ok(self.provided.lock().unwrap().iter().map(|(_, m)| m.clone()).collect())
+    }
+    async fn replace_provided_agents(&self, app: &AppId, agents: &[Member]) -> PortResult<()> {
+        let mut provided = self.provided.lock().unwrap();
+        provided.retain(|(a, _)| a != app);
+        provided.extend(agents.iter().map(|m| (app.clone(), m.clone())));
+        Ok(())
     }
 }
 
@@ -781,5 +866,9 @@ impl AgentStore for MemAgentStore {
     }
     async fn token_hashes(&self) -> PortResult<Vec<(AgentId, String)>> {
         Ok(self.agents.lock().unwrap().iter().filter_map(|(a, h)| Some((a.id.clone(), h.clone()?))).collect())
+    }
+    /// Contacts were added a millisecond apart, the first at 1.
+    async fn added_at(&self) -> PortResult<Vec<(AgentId, u64)>> {
+        Ok(self.agents.lock().unwrap().iter().zip(1..).map(|((a, _), at)| (a.id.clone(), at)).collect())
     }
 }

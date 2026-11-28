@@ -1,0 +1,356 @@
+//! The member directory: the people of this host and its agents, as one list.
+//!
+//! - **People** sign in with pairing codes. The first person is the **owner** (made at start when there is no
+//!   person yet, and given every device paired before members existed). The owner invites people (a new
+//!   person and a code for their first device) and deactivates them; anyone signed in gets a code for another
+//!   device of their own, and edits their own profile. The workspace is open: nothing else is the owner's
+//!   alone.
+//! - **Agents** are the host's agent contacts (their member id is their agent id), and the agents apps
+//!   provide (`<app>:<id>`; an app replaces its whole set at once).
+//!
+//! A member is never removed. A deactivated person keeps their place, so what they did keeps its name, but
+//! has no session and cannot pair; an agent an app stops providing is kept deactivated for the same reason.
+//!
+//! The people are mirrored in memory, so resolving the person behind a call ([`MemberService::user`]) is
+//! synchronous.
+
+use crate::{
+    devices::{DeviceService, PairingCode},
+    error::PortError,
+    ports::{AgentStore, Clock, EventSink, MemberStore, RandomSource, ServerEvent},
+    tokens::random_hex,
+};
+use parking_lot::RwLock;
+use std::{collections::HashMap, sync::Arc};
+use vos_domain::{
+    member::profile_problem, Agent, AppId, Device, DeviceId, DomainError, Member, MemberId, MemberKind,
+    MemberState,
+};
+
+/// The name the owner gets when the operating system gives none.
+pub const DEFAULT_OWNER_NAME: &str = "Owner";
+
+/// The longest id an app gives an agent of its own (the same bound `app.tools` puts on it).
+const MAX_PROVIDED_ID_BYTES: usize = 200;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum MemberError {
+    #[error(transparent)]
+    Domain(#[from] DomainError),
+    #[error(transparent)]
+    Port(#[from] PortError),
+    #[error("no member `{0}`")]
+    NotFound(String),
+    /// The caller may not do this; the message says why, for the person.
+    #[error("{0}")]
+    NotAllowed(String),
+}
+
+/// What `host.members.update` may change (`None` leaves a field alone).
+#[derive(Clone, Debug, Default)]
+pub struct MemberPatch {
+    pub name: Option<String>,
+    /// `Some(None)` clears the avatar.
+    pub avatar: Option<Option<String>>,
+    pub role: Option<String>,
+}
+
+/// An agent an app provides, as the app describes it: `id` is the app's own, and its member id is
+/// `<app>:<id>`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProvidedAgent {
+    pub id: String,
+    pub name: String,
+    pub avatar: Option<String>,
+    pub role: String,
+}
+
+/// The owner's name from the operating system's account name: cleaned, cut to what a name may be, and
+/// [`DEFAULT_OWNER_NAME`] when there is nothing left.
+#[must_use]
+pub fn owner_name(account: Option<&str>) -> String {
+    let cleaned: String = account.unwrap_or_default().chars().filter(|c| !c.is_control()).collect();
+    let name: String = cleaned.trim().chars().take(vos_domain::member::MAX_NAME_CHARS).collect();
+    let name = name.trim();
+    if name.is_empty() {
+        DEFAULT_OWNER_NAME.to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+/// Make sure the host has an owner: when there is no person yet, one called `name` is made, and every device
+/// paired before (and every code still outstanding) becomes theirs. Returns the owner. The CLI (`vos pair`)
+/// runs it too, so a code it prints is the owner's even before the host has started once.
+pub async fn ensure_owner(
+    store: &dyn MemberStore,
+    clock: &dyn Clock,
+    random: &dyn RandomSource,
+    name: &str,
+) -> Result<Member, PortError> {
+    let mut owner =
+        Member::user(MemberId(random_hex(random, 8)), &owner_name(Some(name)), clock.now_unix_ms());
+    owner.owner = true;
+    store.ensure_owner(&owner).await
+}
+
+pub struct MemberService {
+    store: Arc<dyn MemberStore>,
+    /// The host's agent contacts: members too.
+    contacts: Arc<dyn AgentStore>,
+    devices: Arc<DeviceService>,
+    events: Arc<dyn EventSink>,
+    clock: Arc<dyn Clock>,
+    random: Arc<dyn RandomSource>,
+    /// The people, oldest first.
+    users: RwLock<Vec<Member>>,
+}
+
+impl MemberService {
+    pub fn new(
+        store: Arc<dyn MemberStore>,
+        contacts: Arc<dyn AgentStore>,
+        devices: Arc<DeviceService>,
+        events: Arc<dyn EventSink>,
+        clock: Arc<dyn Clock>,
+        random: Arc<dyn RandomSource>,
+    ) -> Self {
+        Self { store, contacts, devices, events, clock, random, users: RwLock::default() }
+    }
+
+    /// At start: make sure there is an owner (called `owner_name` when it is made now, see [`ensure_owner`]),
+    /// then read the people. Returns the owner.
+    pub async fn load(&self, owner_name: &str) -> Result<Member, MemberError> {
+        let owner = ensure_owner(&*self.store, &*self.clock, &*self.random, owner_name).await?;
+        *self.users.write() = self.store.users().await?;
+        Ok(owner)
+    }
+
+    /// The person `id`, from memory (`None` for an agent or an unknown id).
+    #[must_use]
+    pub fn user(&self, id: &MemberId) -> Option<Member> {
+        self.users.read().iter().find(|m| m.id == *id).cloned()
+    }
+
+    /// The owner.
+    #[must_use]
+    pub fn owner(&self) -> Option<Member> {
+        self.users.read().iter().find(|m| m.owner).cloned()
+    }
+
+    /// Who is signed in on `device`.
+    pub fn current(&self, device: &Device) -> Result<Member, MemberError> {
+        self.user(&device.member).ok_or_else(|| MemberError::NotFound(device.member.0.clone()))
+    }
+
+    /// Every member: the people (oldest first), the host's agent contacts, then the agents apps provide.
+    pub async fn list(&self) -> Result<Vec<Member>, MemberError> {
+        let mut all = self.users.read().clone();
+        let contacts = self.contacts.list().await?;
+        let added: HashMap<_, _> = self.contacts.added_at().await?.into_iter().collect();
+        all.extend(contacts.iter().map(|a| contact(a, added.get(&a.id).copied().unwrap_or_default())));
+        all.extend(self.store.provided_agents().await?);
+        Ok(all)
+    }
+
+    /// One member, whoever it is.
+    pub async fn get(&self, id: &MemberId) -> Result<Member, MemberError> {
+        if let Some(user) = self.user(id) {
+            return Ok(user);
+        }
+        self.list()
+            .await?
+            .into_iter()
+            .find(|m| m.id == *id)
+            .ok_or_else(|| MemberError::NotFound(id.0.clone()))
+    }
+
+    /// The owner adds a person called `name`, and gets the pairing code their first device signs in with.
+    pub async fn invite(&self, by: &MemberId, name: &str) -> Result<(Member, PairingCode), MemberError> {
+        self.require_owner(by, "invite people")?;
+        let member = loop {
+            let candidate =
+                Member::user(MemberId(random_hex(&*self.random, 8)), name, self.clock.now_unix_ms());
+            candidate.validate()?;
+            // an id is random, so a clash is all but impossible; one with an agent contact is refused all the
+            // same
+            if self.get(&candidate.id).await.is_err() && self.store.insert_user(&candidate).await? {
+                break candidate;
+            }
+        };
+        self.users.write().push(member.clone());
+        self.changed(&member.id).await;
+        let code = self.devices.issue_code_for(&member.id).await?;
+        Ok((member, code))
+    }
+
+    /// A pairing code that signs another device in as `me`.
+    pub async fn code_for_self(&self, me: &MemberId) -> Result<PairingCode, MemberError> {
+        self.require_active(me)?;
+        Ok(self.devices.issue_code_for(me).await?)
+    }
+
+    /// Edit a person's profile: anyone their own, the owner anyone's. An agent is edited where it is kept
+    /// (the host's contacts on the Agents page, an app's agents by the app).
+    pub async fn update(
+        &self,
+        by: &MemberId,
+        id: &MemberId,
+        patch: MemberPatch,
+    ) -> Result<Member, MemberError> {
+        let caller = self.require_active(by)?;
+        let Some(mut member) = self.user(id) else {
+            return Err(match self.get(id).await {
+                Ok(_) => MemberError::NotAllowed(
+                    "an agent is edited where it is kept: the host's on the Agents page, an app's by that app".into(),
+                ),
+                Err(e) => e,
+            });
+        };
+        if caller.id != member.id && !caller.owner {
+            return Err(MemberError::NotAllowed("only the owner can edit someone else's profile".into()));
+        }
+        if let Some(name) = patch.name {
+            name.trim().clone_into(&mut member.name);
+        }
+        if let Some(avatar) = patch.avatar {
+            member.avatar = avatar;
+        }
+        if let Some(role) = patch.role {
+            member.role = role;
+        }
+        member.validate()?;
+        self.store_update(&member).await?;
+        Ok(member)
+    }
+
+    /// The owner deactivates a person: they can no longer pair, their sessions end and their outstanding
+    /// codes are burned. They stay in the directory. Returns them, and the devices that were signed out.
+    pub async fn deactivate(
+        &self,
+        by: &MemberId,
+        id: &MemberId,
+    ) -> Result<(Member, Vec<DeviceId>), MemberError> {
+        let caller = self.require_owner(by, "deactivate people")?;
+        if caller.id == *id {
+            return Err(MemberError::NotAllowed("the owner cannot deactivate themself".into()));
+        }
+        let Some(mut member) = self.user(id) else {
+            return Err(match self.get(id).await {
+                Ok(_) => MemberError::NotAllowed("only a person can be deactivated".into()),
+                Err(e) => e,
+            });
+        };
+        if member.is_active() {
+            member.state = MemberState::Deactivated;
+            self.store_update(&member).await?;
+        }
+        // after the state, so that a code taken in between pairs nothing
+        let signed_out = self.devices.revoke_member(id).await?;
+        Ok((member, signed_out))
+    }
+
+    /// Replace the agents `app` provides with `agents`. One it no longer provides stays in the directory,
+    /// deactivated, so that what it did keeps its name; one it provides again is active again. Returns the
+    /// app's agents as they now are.
+    pub async fn set_provided_agents(
+        &self,
+        app: &AppId,
+        agents: Vec<ProvidedAgent>,
+    ) -> Result<Vec<Member>, MemberError> {
+        let prefix = format!("{app}:");
+        let before: Vec<Member> =
+            self.store.provided_agents().await?.into_iter().filter(|m| m.id.0.starts_with(&prefix)).collect();
+        let now = self.clock.now_unix_ms();
+        let mut after: Vec<Member> = Vec::with_capacity(agents.len());
+        for agent in agents {
+            if agent.id.trim().is_empty() || agent.id.len() > MAX_PROVIDED_ID_BYTES {
+                return Err(DomainError::InvalidMember(format!(
+                    "an app's agent needs an id of 1 to {MAX_PROVIDED_ID_BYTES} bytes"
+                ))
+                .into());
+            }
+            if let Some(why) = profile_problem(&agent.name, &agent.role, agent.avatar.as_deref()) {
+                return Err(DomainError::InvalidMember(format!("agent `{}`: {why}", agent.id)).into());
+            }
+            let id = MemberId(format!("{prefix}{}", agent.id));
+            if after.iter().any(|m| m.id == id) {
+                return Err(
+                    DomainError::InvalidMember(format!("agent `{}` is listed twice", agent.id)).into()
+                );
+            }
+            let created_at = before.iter().find(|m| m.id == id).map_or(now, |m| m.created_at);
+            after.push(Member {
+                id,
+                kind: MemberKind::Agent,
+                name: agent.name.trim().to_owned(),
+                avatar: agent.avatar,
+                role: agent.role,
+                state: MemberState::Active,
+                owner: false,
+                created_at,
+            });
+        }
+        let dropped: Vec<Member> = before
+            .iter()
+            .filter(|m| !after.iter().any(|a| a.id == m.id))
+            .map(|m| Member { state: MemberState::Deactivated, ..m.clone() })
+            .collect();
+        after.extend(dropped);
+        self.store.replace_provided_agents(app, &after).await?;
+        for member in &after {
+            if !before.contains(member) {
+                self.changed(&member.id).await;
+            }
+        }
+        Ok(after)
+    }
+
+    /// The active person `id`.
+    fn require_active(&self, id: &MemberId) -> Result<Member, MemberError> {
+        match self.user(id) {
+            Some(m) if m.is_active() => Ok(m),
+            Some(_) => Err(MemberError::NotAllowed("a deactivated person can do nothing here".into())),
+            None => Err(MemberError::NotFound(id.0.clone())),
+        }
+    }
+
+    /// The active owner `id`; anyone else may not `what`.
+    fn require_owner(&self, id: &MemberId, what: &str) -> Result<Member, MemberError> {
+        let caller = self.require_active(id)?;
+        if caller.owner {
+            Ok(caller)
+        } else {
+            Err(MemberError::NotAllowed(format!("only the owner can {what}")))
+        }
+    }
+
+    async fn store_update(&self, member: &Member) -> Result<(), MemberError> {
+        if !self.store.update_user(member).await? {
+            return Err(MemberError::NotFound(member.id.0.clone()));
+        }
+        if let Some(slot) = self.users.write().iter_mut().find(|m| m.id == member.id) {
+            *slot = member.clone();
+        }
+        self.changed(&member.id).await;
+        Ok(())
+    }
+
+    async fn changed(&self, id: &MemberId) {
+        self.events.emit(ServerEvent::MemberChanged(id.clone())).await;
+    }
+}
+
+/// A host agent contact as a member of the directory.
+fn contact(agent: &Agent, created_at: u64) -> Member {
+    Member {
+        id: MemberId(agent.id.0.clone()),
+        kind: MemberKind::Agent,
+        name: agent.name.clone(),
+        avatar: agent.avatar.clone(),
+        role: agent.role.clone(),
+        state: MemberState::Active,
+        owner: false,
+        created_at,
+    }
+}

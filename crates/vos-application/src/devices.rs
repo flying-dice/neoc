@@ -7,9 +7,13 @@
 //! `burn_failures_per_client` of them, and once the clients together reach `burn_after_failures` every outstanding
 //! code is burned: a distributed guesser destroys the codes, but one client inside its own limit cannot.
 //! There is no trusted-network shortcut: loopback clients pair like everyone else.
+//!
+//! A code signs a device in as one member: the code the host prints (at start, and `vos pair`) is the
+//! owner's, and a person can be given one of their own (an invite, or another device of theirs). A
+//! deactivated member's code pairs nothing.
 
 use crate::{
-    ports::{Clock, DeviceRegistry, RandomSource},
+    ports::{Clock, DeviceRegistry, MemberStore, RandomSource},
     tokens::random_hex,
     PortError,
 };
@@ -19,7 +23,7 @@ use std::{
     net::{IpAddr, Ipv6Addr},
     sync::Arc,
 };
-use vos_domain::{hash_token, Device, DeviceId};
+use vos_domain::{hash_token, Device, DeviceId, Member, MemberId, MemberKind};
 
 /// 31 symbols with no `0 O 1 I L`: safe to read aloud and to type from a screen.
 const ALPHABET: &[u8; 31] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -113,6 +117,8 @@ struct Attempts {
 
 pub struct DeviceService {
     registry: Arc<dyn DeviceRegistry>,
+    /// Who a code may sign in as: an active person.
+    members: Arc<dyn MemberStore>,
     clock: Arc<dyn Clock>,
     random: Arc<dyn RandomSource>,
     policy: PairingPolicy,
@@ -126,24 +132,57 @@ pub struct DeviceService {
 impl DeviceService {
     pub fn new(
         registry: Arc<dyn DeviceRegistry>,
+        members: Arc<dyn MemberStore>,
         clock: Arc<dyn Clock>,
         random: Arc<dyn RandomSource>,
         policy: PairingPolicy,
     ) -> Self {
-        Self { registry, clock, random, policy, attempts: Mutex::default(), failures: Mutex::default() }
+        Self {
+            registry,
+            members,
+            clock,
+            random,
+            policy,
+            attempts: Mutex::default(),
+            failures: Mutex::default(),
+        }
     }
 
-    /// Issue a new pairing code (shown at the host: terminal or CLI). Older codes stay valid until they
-    /// expire or are used.
+    /// Issue a new pairing code for the owner: the one shown at the host (its terminal at start, `vos pair`).
+    /// Older codes stay valid until they expire or are used.
     pub async fn issue_pairing_code(&self) -> Result<PairingCode, PortError> {
+        let users = self.members.users().await?;
+        let owner = users.iter().find(|m| m.owner).ok_or_else(|| {
+            PortError::NotFound("this host has no owner yet: start it once to set it up".into())
+        })?;
+        self.issue_code(&owner.id).await
+    }
+
+    /// Issue a new pairing code that signs a device in as `member`, an active person.
+    pub async fn issue_code_for(&self, member: &MemberId) -> Result<PairingCode, PortError> {
+        match self.active_user(member).await? {
+            Some(_) => self.issue_code(member).await,
+            None => Err(PortError::Rejected(format!(
+                "member `{member}` is not an active person: no code for them"
+            ))),
+        }
+    }
+
+    async fn issue_code(&self, member: &MemberId) -> Result<PairingCode, PortError> {
         let now = self.clock.now_unix_ms();
         let code = self.random_code();
         let expires_at_ms = now + self.policy.code_ttl_ms;
-        self.registry.add_pairing_code(&hash_token(&code), expires_at_ms).await?;
+        self.registry.add_pairing_code(&hash_token(&code), member, expires_at_ms).await?;
         Ok(PairingCode {
             code: format!("{}-{}", &code[..CODE_LEN / 2], &code[CODE_LEN / 2..]),
             expires_at_ms,
         })
+    }
+
+    /// The person `id`, when they are an active user.
+    async fn active_user(&self, id: &MemberId) -> Result<Option<Member>, PortError> {
+        let users = self.members.users().await?;
+        Ok(users.into_iter().find(|m| m.id == *id && m.kind == MemberKind::User && m.is_active()))
     }
 
     /// Exchange a pairing code for a session. `device_name` is what the client calls itself; `client` is the
@@ -160,15 +199,20 @@ impl DeviceService {
         self.reserve_attempt(client, now)?;
 
         let normalised = normalise_code(code);
-        let valid = match &normalised {
+        let member = match &normalised {
             Some(c) => self.registry.take_pairing_code(&hash_token(c), now).await?,
-            None => false,
+            None => None,
         };
-        if !valid {
+        let Some(member) = member else {
             self.record_failure(client, now).await?;
             return Err(PairError::InvalidCode);
-        }
+        };
         self.release_attempt(client, now);
+        // a right code of someone deactivated since it was issued pairs nothing, and says no more than a
+        // wrong one
+        if self.active_user(&member).await?.is_none() {
+            return Err(PairError::InvalidCode);
+        }
 
         let token = self.random_token();
         let device = Device {
@@ -176,6 +220,7 @@ impl DeviceService {
             name: clean_device_name(device_name),
             created_at: now,
             last_seen_at: now,
+            member,
         };
         self.registry.add_session(&device, &hash_token(&token)).await?;
         Ok(PairedDevice { device, token })
@@ -214,6 +259,12 @@ impl DeviceService {
         } else {
             Err(PortError::NotFound(format!("device {}", id.0)))
         }
+    }
+
+    /// End every session of `member` and burn their outstanding codes. Returns the devices that were signed
+    /// out.
+    pub async fn revoke_member(&self, member: &MemberId) -> Result<Vec<DeviceId>, PortError> {
+        self.registry.revoke_member(member).await
     }
 
     fn reserve_attempt(&self, client: Client, now: u64) -> Result<(), PairError> {
@@ -332,24 +383,78 @@ fn clean_device_name(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{ManualClock, MemDevices, SeededRandom};
+    use crate::testing::{ManualClock, MemDevices, MemMembers, SeededRandom};
+    use vos_domain::MemberState;
 
     struct Rig {
         svc: DeviceService,
         clock: Arc<ManualClock>,
         registry: Arc<MemDevices>,
+        members: Arc<MemMembers>,
     }
 
     fn rig() -> Rig {
         let clock = Arc::new(ManualClock::new(1_000_000));
         let registry = Arc::new(MemDevices::default());
+        let members = Arc::new(MemMembers::with_owner("owner", "Ada"));
         let svc = DeviceService::new(
             registry.clone(),
+            members.clone(),
             clock.clone(),
             Arc::new(SeededRandom::default()),
             PairingPolicy::default(),
         );
-        Rig { svc, clock, registry }
+        Rig { svc, clock, registry, members }
+    }
+
+    #[tokio::test]
+    async fn the_host_code_signs_in_as_the_owner_and_a_persons_code_as_them() {
+        let r = rig();
+        let owner = r.svc.issue_pairing_code().await.unwrap();
+        let paired = r.svc.pair(None, &owner.code, "iPad").await.unwrap();
+        assert_eq!(paired.device.member, MemberId("owner".into()));
+        let grace = r.members.add_user("grace", "Grace");
+        let theirs = r.svc.issue_code_for(&grace.id).await.unwrap();
+        assert_eq!(r.svc.pair(None, &theirs.code, "Phone").await.unwrap().device.member, grace.id);
+        assert_eq!(r.svc.authenticate(&paired.token).await.unwrap().member, MemberId("owner".into()));
+    }
+
+    #[tokio::test]
+    async fn a_deactivated_person_gets_no_code_and_their_outstanding_one_pairs_nothing() {
+        let r = rig();
+        let grace = r.members.add_user("grace", "Grace");
+        let code = r.svc.issue_code_for(&grace.id).await.unwrap();
+        r.members.set_state(&grace.id, MemberState::Deactivated);
+        assert_eq!(r.svc.pair(None, &code.code, "Phone").await, Err(PairError::InvalidCode));
+        assert!(matches!(r.svc.issue_code_for(&grace.id).await, Err(PortError::Rejected(_))));
+        assert!(r.svc.issue_code_for(&MemberId("nobody".into())).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn revoking_a_member_ends_their_sessions_and_burns_their_codes_only() {
+        let r = rig();
+        let grace = r.members.add_user("grace", "Grace");
+        let first = r.svc.issue_code_for(&grace.id).await.unwrap();
+        let theirs = r.svc.pair(None, &first.code, "Phone").await.unwrap();
+        let pending = r.svc.issue_code_for(&grace.id).await.unwrap();
+        let owner_code = r.svc.issue_pairing_code().await.unwrap();
+        let mine = r.svc.pair(None, &owner_code.code, "Mac").await.unwrap();
+        assert_eq!(r.svc.revoke_member(&grace.id).await.unwrap(), vec![theirs.device.id.clone()]);
+        assert_eq!(r.svc.authenticate(&theirs.token).await, None);
+        assert_eq!(r.svc.pair(None, &pending.code, "Laptop").await, Err(PairError::InvalidCode));
+        assert!(r.svc.authenticate(&mine.token).await.is_some(), "the owner's session stays");
+    }
+
+    #[tokio::test]
+    async fn a_host_without_an_owner_issues_no_host_code() {
+        let svc = DeviceService::new(
+            Arc::new(MemDevices::default()),
+            Arc::new(MemMembers::default()),
+            Arc::new(ManualClock::new(0)),
+            Arc::new(SeededRandom::default()),
+            PairingPolicy::default(),
+        );
+        assert!(matches!(svc.issue_pairing_code().await, Err(PortError::NotFound(_))));
     }
 
     #[tokio::test]
