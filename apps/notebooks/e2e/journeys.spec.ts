@@ -28,8 +28,10 @@ const row = (page: Page, name: string): Locator =>
     .and(frame(page).getByRole('option', { name: new RegExp(`^${escaped(name)}(,|$)`) }))
 /** A link to a note in the reading view, found by the title it names. */
 const link = (page: Page, name: string): Locator => part(page, `reading-link-${name}`)
+/** A task of the note as it reads, found by its line: the kit's check holds the real one. */
+const task = (page: Page, line: number): Locator => part(page, `reading-task-${line}`).getByRole('checkbox')
 /** A note that links to the open one, found by its title. */
-const backlink = (page: Page, name: string): Locator => part(page, 'backlinks').getByRole('button').filter({ hasText: name })
+const backlink = (page: Page, name: string): Locator => part(page, 'backlinks').locator('ui-row').filter({ hasText: name })
 
 async function openNotebooks(page: Page): Promise<void> {
   await openDesktop(page, { open: [ID] })
@@ -40,7 +42,7 @@ async function openNotebooks(page: Page): Promise<void> {
 /** Make a note called `name` that says `body`, through the quick switcher, and wait until it is saved. */
 async function write(page: Page, name: string, body: string): Promise<void> {
   await part(page, 'switch').click()
-  await part(page, 'switcher-input').fill(name)
+  await part(page, 'switcher-input').locator('input').fill(name)
   await part(page, 'switcher-create').click()
   await expect(title(page)).toHaveValue(name)
   await editor(page).fill(body)
@@ -75,10 +77,10 @@ test.describe('Notebooks journeys', () => {
     await expect(row(page, name)).toHaveJSProperty('subheading', 'Sow in March.') // the list shows its first line, without its marks
     await read(page)
     await expect(part(page, 'reading').getByRole('heading', { name: 'The beds' })).toBeVisible()
-    await expect(part(page, 'reading-task-4')).not.toBeChecked()
+    await expect(task(page, 4)).not.toBeChecked()
     // a task ticked as the note reads is ticked in what it says
-    await part(page, 'reading-task-4').click()
-    await expect(part(page, 'reading-task-4')).toBeChecked()
+    await task(page, 4).click()
+    await expect(task(page, 4)).toBeChecked()
     await part(page, 'mode-edit').click()
     await expect(editor(page)).toHaveValue(/- \[x\] Order the seeds/)
   })
@@ -111,11 +113,11 @@ test.describe('Notebooks journeys', () => {
     await write(page, plan, `See [[${herbs}]].`)
     await title(page).fill(herbs)
     await title(page).press('Enter')
-    await expect(part(page, 'title-problem')).toHaveText(`There is already a note called ${herbs}.`)
+    await expect(part(page, 'title-problem')).toHaveJSProperty('footer', `There is already a note called ${herbs}.`)
     await expect(part(page, 'failure')).toHaveCount(0)
     await title(page).fill(plan)
     await title(page).press('Enter')
-    await expect(part(page, 'title-problem')).toHaveCount(0)
+    await expect(part(page, 'title-problem')).toHaveJSProperty('footer', '')
     await row(page, herbs).click()
     await expect(title(page)).toHaveValue(herbs)
     await title(page).fill(renamed)
@@ -134,7 +136,7 @@ test.describe('Notebooks journeys', () => {
     await write(page, tagged, `About the beds. #${tag}`)
     await write(page, other, `Nothing of the sort, but ${word} is here.`)
     await part(page, `tag-${tag}`).click()
-    await expect(part(page, `tag-${tag}`)).toHaveAttribute('aria-pressed', 'true')
+    await expect(part(page, `tag-${tag}`)).toHaveAttribute('pressed', '')
     await expect(row(page, tagged)).toBeVisible()
     await expect(row(page, other)).toHaveCount(0)
     await part(page, `tag-${tag}`).click()
@@ -206,7 +208,7 @@ test.describe('Notebooks journeys', () => {
     const field = part(page, 'new-notebook-input').locator('input')
     await field.fill('notebook')
     await field.press('Enter')
-    await expect(part(page, 'new-notebook-problem')).toHaveText('There is already a notebook called notebook.')
+    await expect(part(page, 'new-notebook-problem')).toHaveJSProperty('footer', 'There is already a notebook called notebook.')
     await field.fill(notebook)
     await field.press('Enter')
     await expect(part(page, 'notebook').locator('option:checked')).toHaveText(notebook)

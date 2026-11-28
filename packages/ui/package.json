@@ -32,7 +32,8 @@
       "svelte": "./src/templates/index.ts",
       "default": "./src/templates/index.ts"
     },
-    "./styles.css": "./src/styles/index.css"
+    "./styles.css": "./src/styles/index.css",
+    "./fonts.css": "./src/styles/fonts.css"
   },
   "sideEffects": [
     "**/*.css"

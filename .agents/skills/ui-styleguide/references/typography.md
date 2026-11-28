@@ -15,6 +15,7 @@ weight, a tracking and a family; it is applied whole, never in pieces.
 
 | Style | Token | Size / leading at `s` = 1 | Default weight | Emphasised weight | Tracking token | Family |
 | --- | --- | --- | --- | --- | --- | --- |
+| Display | `--type-display` | 64 / 76 | 400 | none | `--tracking-display` (0px) | display |
 | Large Title | `--type-large-title` | 34 / 41 | 400 | 700 | `--tracking-large-title` (0px) | display |
 | Title 1 | `--type-title1` | 28 / 34 | 400 | 700 | `--tracking-title1` (0px) | display |
 | Title 2 | `--type-title2` | 22 / 28 | 400 | 700 | `--tracking-title2` (0px) | display |
@@ -47,6 +48,7 @@ a gap in the tokens, not something an app works around.
 | Role | Style, weight, colour | Done by |
 | --- | --- | --- |
 | Screen title, large | Large Title 700, `--label` | `NavigationBar` large mode, `.ios-large-title` |
+| A big numeric readout (a calculator's display, a timer) | Display 400, tabular figures, `--label` | `.ios-display` |
 | Navigation bar title (inline), sheet title | Headline 600, `--label`, centred | `NavigationBar` inline mode |
 | Sidebar section header | Headline 600, `--label`, no transform | `ui-section` in `ui-list variant="sidebar"` |
 | Grouped section header | Footnote 400, uppercase, `--label-secondary` | `ui-section header` |
@@ -62,8 +64,8 @@ a gap in the tokens, not something an app works around.
 | Button, medium and small | Subheadline 600 | `ui-button`, `Button` |
 | Button, large | Body 600 | `ui-button size="large"` |
 | Plain (text) button in content | Subheadline 400 (Body at `size="large"`), `--tint` | `ui-button variant="plain"` |
-| Bar button (text), back button | Body 400, `--tint`, as UIKit's bar items | `NavigationBar`; the kit's plain button is Subheadline and has no bar size yet (a kit gap) |
-| Confirming bar button (Done, Save) | Body 600, `--tint` | `NavigationBar` trailing item; the kit's plain button has no semibold form yet |
+| Bar button (text), back button | Body 400, `--tint`, as UIKit's bar items | `NavigationBar`, `ui-button variant="plain" bar` |
+| Confirming bar button (Done, Save) | Body 600, `--tint` | `NavigationBar` trailing item, `ui-button variant="plain" bar confirm` |
 | Alert title / message / buttons | Headline 600 / Footnote 400 / Body 400 (preferred 600), centred | `ui-alert`, `Alert` |
 | Menu item | Body 400 | `ContextMenu` |
 | Segment label | Footnote 500, selected 600 | `ui-segmented`, `SegmentedControl` |
@@ -78,8 +80,8 @@ a gap in the tokens, not something an app works around.
 ## Ramp and Dynamic Type
 
 ### TYPE-01 Every font size is a ramp size
-- **Rule:** Every text run's computed `font-size` is one of the ramp sizes times `s`: 34, 28, 22, 20, 17, 16, 15, 13,
-  12 or 11. Set it with a `--type-*` token, an `.ios-*` class, the `Text` atom or a kit element, never a raw size.
+- **Rule:** Every text run's computed `font-size` is one of the ramp sizes times `s`: 64, 34, 28, 22, 20, 17, 16, 15,
+  13, 12 or 11. Set it with a `--type-*` token, an `.ios-*` class, the `Text` atom or a kit element, never a raw size.
 - **Why (iPadOS):** Typography.
 - **Check:** `auto`: computed `font-size / s` not within 0.25px of a ramp size.
 - **Wrong / Right:** `font-size: 14px;` / `font: var(--type-subheadline); letter-spacing: var(--tracking-subheadline);`
@@ -93,8 +95,8 @@ a gap in the tokens, not something an app works around.
 - **Wrong / Right:** `font: 600 15px/1 var(--font-text);` / `font: var(--type-subheadline); font-weight: 600;`
 
 ### TYPE-03 Line height is the style's leading
-- **Rule:** The computed `line-height` is the leading paired with the font size in the ramp (41, 34, 28, 25, 22, 21,
-  20, 18, 16, 13, times `s`). Never `line-height: 1`, `normal`, or a unitless number of your own.
+- **Rule:** The computed `line-height` is the leading paired with the font size in the ramp (76, 41, 34, 28, 25, 22,
+  21, 20, 18, 16, 13, times `s`). Never `line-height: 1`, `normal`, or a unitless number of your own.
 - **Why (iPadOS):** Typography.
 - **Check:** `auto`: `line-height / s` not within 0.5px of the leading for `font-size / s`.
 - **Wrong / Right:** `font: var(--type-body); line-height: 1.2;` / `font: var(--type-body);`
@@ -128,9 +130,11 @@ a gap in the tokens, not something an app works around.
 
 ### TYPE-07 A large title is Large Title bold
 - **Rule:** The large title of a top-level screen is Large Title (34/41) at weight 700 in `--label`, from
-  `NavigationBar` large mode or `.ios-large-title`; one per screen.
+  `NavigationBar` large mode or `.ios-large-title`; one per column root (NAV-08): a split view has one in each column
+  that is a root (a sidebar and its list, as in Notes and Mail), never two in one column.
 - **Why (iPadOS):** Typography; Toolbars.
-- **Check:** `auto`: an element styled as the large title (34×`s` px) has weight 700; `look` for one per screen.
+- **Check:** `auto`: an element styled as the large title (34×`s` px) has weight 700; two in one column are flagged
+  for review.
 - **Wrong / Right:** `<h1 style="font-size:32px;font-weight:800">Notes</h1>` / `<NavigationBar large title="Notes" />`
 
 ### TYPE-08 An inline bar title is Headline
@@ -203,7 +207,8 @@ a gap in the tokens, not something an app works around.
 
 ### TYPE-17 Buttons take the kit's type
 - **Rule:** Button text is what `ui-button` (or the shell `Button`) gives: Subheadline 600 for small and medium, Body
-  600 for large, 400 for `variant="plain"`. Never set a button's font in an app.
+  600 for large, 400 for `variant="plain"`, and Body 400 for a bar item (`bar`; Body 600 with `confirm`). Never set a
+  button's font in an app.
 - **Why (iPadOS):** Buttons.
 - **Check:** `source` (no `font` on `ui-button`, its `::part(button)` or a `<button>` styled as one); the computed size is TYPE-01.
 - **Wrong / Right:** `ui-button::part(button){font-size:13px}` / `<ui-button size="small">`
@@ -213,7 +218,8 @@ a gap in the tokens, not something an app works around.
   others 400; only one item in a bar is semibold.
 - **Why (iPadOS):** Toolbars; Sheets.
 - **Check:** `look`; `auto`: more than one text bar item at weight 600 in one bar.
-- **Wrong / Right:** both Cancel and Done bold / Cancel 400, Done 600.
+- **Wrong / Right:** both Cancel and Done bold / Cancel 400, Done 600: `<ui-button variant="plain" bar>Cancel</ui-button>`,
+  `<ui-button variant="plain" bar confirm>Done</ui-button>`.
 
 ### TYPE-19 A count badge is Caption 1 semibold
 - **Rule:** A count badge on an icon or tab is Caption 1 at 600, white, tabular, on an `--ios-red` capsule at least
@@ -375,10 +381,11 @@ a gap in the tokens, not something an app works around.
 
 ### TYPE-36 Body text keeps a readable measure
 - **Rule:** A paragraph of Body or smaller is at most about 80 characters wide: its content box is no wider than
-  40em of its own font size (672px at Body, `s` = 1, Apple's readable width).
+  40em of its own font size (672px at Body, `s` = 1, Apple's readable width). Text that is never folded (a log or code
+  with `white-space: pre`, scrolling sideways) is not a paragraph and has no measure.
 - **Why (iPadOS):** Layout; Typography.
-- **Check:** `auto`: an element whose own text wraps to two or more lines at `font-size` ≤ 20×`s` and whose content
-  width exceeds 40 × its `font-size`.
+- **Check:** `auto`: an element whose own text wraps to two or more lines at `font-size` ≤ 20×`s` (`white-space` other than
+  `pre` and `nowrap`) and whose content width exceeds 40 × its `font-size`.
 - **Wrong / Right:** an About text across a 1,200px window / `max-inline-size: 40em` on its column.
 
 ### TYPE-37 Uppercase only by transform, only for short labels

@@ -57,6 +57,7 @@ textarea {
 }
 
 /* ── Typography utilities ─────────────────────────────────────── */
+.ios-display { font: var(--type-display); letter-spacing: var(--tracking-display); font-variant-numeric: tabular-nums; }
 .ios-large-title { font: var(--type-large-title); font-weight: 700; letter-spacing: var(--tracking-large-title); }
 .ios-title1 { font: var(--type-title1); letter-spacing: var(--tracking-title1); }
 .ios-title2 { font: var(--type-title2); letter-spacing: var(--tracking-title2); }

@@ -6,7 +6,7 @@
   "description": "The background services of this machine, as its own service manager has them: look at them, start and stop them, register a new one, remove one.",
   "vos": {
     "title": "Services",
-    "icon": "gearshape.2",
+    "icon": "gear",
     "tint": "gray",
     "window": {
       "w": 980,

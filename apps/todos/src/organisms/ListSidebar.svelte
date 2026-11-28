@@ -25,10 +25,11 @@
 </script>
 
 <nav class="sidebar" aria-label="Lists">
+  <h1 class="ios-large-title">Lists</h1>
   <div class="lists">
-    <!-- a row's own name leaves its value out: each is named with its count, as it reads -->
-    <ui-list variant="sidebar" selection="single" label="Smart lists" data-testid="todos-smart">
-      <ui-section>
+    <!-- one list, so the highlight is in one place and the arrow keys walk all of it; a row's own name leaves its value out: each is named with its count, as it reads -->
+    <ui-list variant="sidebar" selection="single" label="Lists">
+      <ui-section data-testid="todos-smart">
         {#each SMART as s (s.id)}
           <ui-row
             heading={s.name}
@@ -42,11 +43,8 @@
           ></ui-row>
         {/each}
       </ui-section>
-    </ui-list>
-    <!-- an empty selectable list is not valid ARIA: the list is there once there is a list -->
-    {#if lists.length > 0}
-      <ui-list variant="sidebar" selection="single" label="My lists" data-testid="todos-lists">
-        <ui-section header="My Lists">
+      {#if lists.length > 0}
+        <ui-section header="My Lists" data-testid="todos-lists">
           {#each lists as list (list.id)}
             <ui-row
               heading={list.name}
@@ -60,11 +58,11 @@
             ></ui-row>
           {/each}
         </ui-section>
-      </ui-list>
-    {/if}
+      {/if}
+    </ui-list>
   </div>
   <div class="new">
-    <Composer {draft} label="New List" action="Add the list" testid="todos-new-list" {ondraft} {onadd} />
+    <Composer {draft} label="List Name" hint="New List" action="Add the list" testid="todos-new-list" {ondraft} {onadd} />
   </div>
 </nav>
 
@@ -79,6 +77,10 @@
     padding-top: 28px;
     background: var(--bg-secondary);
   }
+  h1 {
+    margin: 0;
+    padding: 44px 16px 8px;
+  }
   .lists {
     flex: 1;
     min-height: 0;
@@ -86,7 +88,7 @@
     padding: 0 8px;
   }
   .new {
-    padding: 8px 12px 12px;
+    padding: 8px 0 12px;
     border-top: 1px solid var(--separator);
   }
 </style>

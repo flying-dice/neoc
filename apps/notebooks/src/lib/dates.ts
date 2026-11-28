@@ -12,12 +12,13 @@ export const dayOf = (date: Date): string => `${date.getFullYear()}-${pad(date.g
  * When a note last changed, as it reads in a list: the time (`09:41`) for today, Yesterday, or the date (`9 Jun 2026`).
  * `updated` is the backend's moment (`2026-06-09T09:41:00.000Z`); empty for text that is not one.
  */
-export function changedLabel(updated: string, now: Date): string {
+export function changedLabel(updated: string, now: Date, locale?: Intl.LocalesArgument): string {
   const at = new Date(updated)
   if (Number.isNaN(at.getTime())) return ''
-  if (dayOf(at) === dayOf(now)) return `${pad(at.getHours())}:${pad(at.getMinutes())}`
+  // in the person's locale (WRITE-23); `locale` is for a test
+  if (dayOf(at) === dayOf(now)) return at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
   const yesterday = new Date(now)
   yesterday.setDate(now.getDate() - 1)
   if (dayOf(at) === dayOf(yesterday)) return 'Yesterday'
-  return at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return at.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
 }

@@ -116,8 +116,7 @@ test.describe('Processes journeys', () => {
 
     await part(page, 'terminate').click()
     await part(page, 'confirm-confirm').click()
-    await expect(part(page, 'notice')).toContainText('to quit')
-    // it quits: the window says so, and nothing more can be done to it
+    // it quits: the window says so (in place of what was asked), and nothing more can be done to it
     await expect(part(page, 'quit')).toBeVisible()
     await expect(part(page, 'detail-state')).toContainText('Quit')
     await expect(part(page, 'terminate')).toHaveJSProperty('disabled', true)

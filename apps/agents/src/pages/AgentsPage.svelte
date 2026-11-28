@@ -83,6 +83,7 @@
           onanswer={(item, option) => void agents.answer(item, option.option_id)}
           onremove={() => (agents.asking = 'chat')}
           onback={() => agents.back()}
+          onearlier={() => void agents.earlier()}
           {onlink}
           testid="agents"
         >

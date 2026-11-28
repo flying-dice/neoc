@@ -1,7 +1,21 @@
 import { describe, expect, test } from 'bun:test'
 type Server = VosApp.Pages.Server
 import { IMAGE, NO_FOLDER, SITES, site } from './fakeApi'
-import { addressesOf, attentionOf, hostnamesOf, isServing, machineOf, portOf, servedCount, serverLabel, serverTone, sitesSummary } from './format'
+import {
+  addressesOf,
+  attentionOf,
+  hostnamesOf,
+  isServing,
+  machineOf,
+  portOf,
+  portProblem,
+  refusedField,
+  type SiteField,
+  servedCount,
+  serverLabel,
+  serverTone,
+  sitesSummary
+} from './format'
 
 const server = (change: Partial<Server> = {}): Server => ({
   wanted: true,
@@ -107,5 +121,33 @@ describe('where a site is reached', () => {
     expect(addressesOf(site(2, 'Wiki', '/srv/wiki', 0, ['wiki.home']), { port: 8080 }, 'nas.local')).toEqual([
       { label: 'wiki.home:8080', url: 'http://wiki.home:8080/' }
     ])
+  })
+})
+
+describe('what is wrong with a port as it is typed', () => {
+  test('is nothing while it is empty or right, and a sentence with a right value when it is not', () => {
+    expect(portProblem('')).toBeNull()
+    expect(portProblem('  ')).toBeNull()
+    expect(portProblem('8081')).toBeNull()
+    expect(portProblem('http')).toBe('The port is a number from 1 to 65535, like 8081.')
+    expect(portProblem('0')).not.toBeNull()
+    expect(portProblem('65536')).not.toBeNull()
+  })
+})
+
+describe('the field a refusal is about', () => {
+  test.each<[string, SiteField | null]>([
+    ['Port 8081 is the port of Blog.', 'port'],
+    ['Port 80 is the one the sites with hostnames share. Choose another, or change that one.', 'port'],
+    ['A site needs a port, a hostname, or both: there is no other way to reach it.', 'port'],
+    ['wiki.home is a hostname of Family Wiki.', 'hostnames'],
+    ['notes_home is not a hostname: letters, digits and hyphens.', 'hostnames'],
+    ['A hostname is blank.', 'hostnames'],
+    ['The folder must be a full path, like /Users/me/Sites/blog.', 'folder'],
+    ['The whole disk cannot be a site: choose a folder in it.', 'folder'],
+    ['The name is blank.', 'name'],
+    ['There is no such site.', null]
+  ])('%s is %s', (message, field) => {
+    expect(refusedField(message)).toBe(field)
   })
 })

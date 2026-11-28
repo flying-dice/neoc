@@ -25,6 +25,8 @@
     creatable?: boolean
     /** Show the way back to the folders (a window too narrow for both). */
     back?: boolean
+    /** Recently Deleted is what is shown: its notes are kept, not started here. */
+    deleted?: boolean
     onopen: (note: Note) => void
     onsearch: (query: string) => void
     oncreate: () => void
@@ -42,6 +44,7 @@
     folder,
     creatable = true,
     back = false,
+    deleted = false,
     onopen,
     onsearch,
     oncreate,
@@ -65,26 +68,22 @@
 
 <section class="list" aria-label={title}>
   <header class="bar">
-    <div class="side">
     {#if back}
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to the folders" onclick={onback} data-testid="notes-back">
+      <ui-button variant="plain" bar hit label="Back to the folders" onclick={onback} data-testid="notes-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Folders
       </ui-button>
     {/if}
-    </div>
-    <h1 data-testid="notes-title">{searching ? 'Search' : title}</h1>
-    <div class="side end">
+    <span class="grow"></span>
     {#if folder && !searching}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <ui-button
         variant="plain"
-        size="small"
+        bar
         destructive
         hit
-        disabled={confirming}
         onclick={() => (asking = folder.id)}
         data-testid="notes-delete-folder"
       >
@@ -93,18 +92,18 @@
     {/if}
     {#if creatable}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" square hit label="New Note" title="New Note" onclick={oncreate} data-testid="notes-new">
+      <ui-button variant="plain" square bar hit label="New Note" title="New Note" onclick={oncreate} data-testid="notes-new">
         <ui-icon slot="icon" name="square.and.pencil"></ui-icon>
       </ui-button>
     {/if}
-    </div>
   </header>
+  <h1 class="ios-large-title" data-testid="notes-title">{searching ? 'Search' : title}</h1>
   {#if folder && confirming}
     <ui-alert
       open
       destructive
       action-label="Delete"
-      heading="Delete {folder.name}?"
+      heading="Delete “{folder.name}”?"
       message="Its notes go to Recently Deleted."
       data-testid="notes-confirm-folder"
       oncancel={() => (asking = null)}
@@ -117,7 +116,7 @@
   <div class="search">
     <ui-text-field
       type="search"
-      label="Search"
+      label="Search notes"
       placeholder="Search"
       autocomplete="off"
       enterkeyhint="search"
@@ -156,7 +155,7 @@
       <ui-empty-state
         icon="square.and.pencil"
         heading="No Notes"
-        message={creatable ? 'Start one with the pencil above.' : 'Notes you delete are kept here for 30 days.'}
+        message={deleted ? 'Notes you delete are kept here for 30 days.' : creatable ? 'Start one with the pencil above.' : 'Notes you write appear here.'}
         data-testid="notes-empty"
       ></ui-empty-state>
     {/if}
@@ -179,31 +178,21 @@
     align-items: center;
     gap: 8px;
     min-height: 44px;
-    padding: 0 12px 0 8px;
+    padding: 0 8px;
   }
-  /* the title is centred between a leading and a trailing group of equal share */
-  .side {
-    flex: 1 1 0;
-    min-width: min-content;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .end {
-    justify-content: flex-end;
+  .grow {
+    flex: 1;
   }
   h1 {
     margin: 0;
+    padding: 0 16px 8px;
     min-width: 0;
-    font: var(--type-headline);
-    letter-spacing: var(--tracking-body);
-    text-align: center;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .search {
-    padding: 4px 12px 8px;
+    padding: 0 16px 8px;
   }
   ui-text-field {
     display: block;

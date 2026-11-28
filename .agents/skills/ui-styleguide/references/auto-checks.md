@@ -109,11 +109,12 @@ colour's alpha before compositing it.
 
 | Size | Leading | Tracking token | Size | Leading | Tracking token |
 | --- | --- | --- | --- | --- | --- |
-| 34 | 41 | `--tracking-large-title` | 16 | 21 | `--tracking-callout` |
-| 28 | 34 | `--tracking-title1` | 15 | 20 | `--tracking-subheadline` |
-| 22 | 28 | `--tracking-title2` | 13 | 18 | `--tracking-footnote` |
-| 20 | 25 | `--tracking-title3` | 12 | 16 | `--tracking-caption` |
-| 17 | 22 | `--tracking-body` | 11 | 13 | `--tracking-caption` |
+| 64 | 76 | `--tracking-display` | 16 | 21 | `--tracking-callout` |
+| 34 | 41 | `--tracking-large-title` | 15 | 20 | `--tracking-subheadline` |
+| 28 | 34 | `--tracking-title1` | 13 | 18 | `--tracking-footnote` |
+| 22 | 28 | `--tracking-title2` | 12 | 16 | `--tracking-caption` |
+| 20 | 25 | `--tracking-title3` | 11 | 13 | `--tracking-caption` |
+| 17 | 22 | `--tracking-body` | | | |
 
 The tracking is read from the page's `--tracking-*` tokens (all 0 at present: Inter's optical sizes are spaced for
 their size), so the table follows `tokens.css`. **style(el)** is the ramp row whose size is within 0.25px of `parseFloat(cs(el).fontSize) / s`.
@@ -145,7 +146,8 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 - Scope: T, default run. Fail: `parseFloat(cs.fontSize) < 10.75`.
 
 ### TYPE-07 A large title is Large Title bold
-- Scope: T with `style()` = 34. Fail: `cs.fontWeight !== '700'`. Review: more than one such element in a window.
+- Scope: T with `style()` = 34. Fail: `cs.fontWeight !== '700'`. Review: two such elements in one column (their
+  horizontal extents overlap); side by side, a split view's columns each have one (NAV-08).
 
 ### TYPE-08 An inline bar title is Headline
 - Scope: the `h1` of each bar (the inline title `h1` of `NavigationBar`; in large mode its visible inline echo is not
@@ -214,7 +216,8 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
   `cs.fontVariantNumeric` does not include `tabular-nums`.
 
 ### TYPE-36 Body text keeps a readable measure
-- Scope: T with `font-size` ≤ 20 × s and Lines ≥ 2. Fail: content width (`clientWidth − paddingLeft − paddingRight`) >
+- Scope: T with `font-size` ≤ 20 × s and Lines ≥ 2, whose `white-space` is not `pre` or `nowrap` (text that is not folded has
+  no measure). Fail: content width (`clientWidth − paddingLeft − paddingRight`) >
   40 × `parseFloat(cs.fontSize)`.
 
 ### TYPE-37 Uppercase only by transform, only for short labels
@@ -253,7 +256,8 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### WRITE-02 Buttons and menu items are title case
 - Scope: I with role `button`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `tab` or a `ui-button` host, that have
-  visible text. Fail: the title-case test fails on the visible text.
+  visible text; and each `ui-row[tappable]` that is `action` or `destructive` (a button drawn as a row), by its
+  `heading`. Fail: the title-case test fails on the visible text.
 
 ### WRITE-03 Row titles and field labels are title case
 - Scope: each `ui-row` that has a `value`, a `chevron`, or an interactive element in `slot=trailing`. Fail: the

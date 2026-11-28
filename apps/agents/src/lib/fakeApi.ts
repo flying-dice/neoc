@@ -112,6 +112,8 @@ export interface FakeOptions {
   members?: readonly VosMember[]
   /** The id of the member the calls are made as; nobody when left out. */
   me?: string
+  /** The most items a conversation gives, and `earlier` a stretch of: a long chat's newest. Every item by default. */
+  page?: number
 }
 
 /** A member for a story's or a test's directory: a person, active, who joined at the same moment as everyone. */
@@ -165,6 +167,7 @@ export function conversation(
   return {
     chat: { id, title, agent: agent.name, agent_id: agent.id, updated: '2026-06-09T08:41:00.000Z' },
     items,
+    earlier: false,
     busy: false,
     waiting: items.some((item) => item.kind === 'permission' && !item.done),
     holding: false
@@ -197,11 +200,18 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     if (!found) throw new Refused('There is no such chat.')
     return found
   }
+  const page = options.page ?? Infinity
+  // the newest items before the item `before` (of all, without it), at most a page of them, and whether there are more
+  const stretch = (items: readonly Item[], before = Infinity): { items: Item[]; earlier: boolean } => {
+    const older = items.filter((item) => item.id < before)
+    const from = Math.max(0, older.length - page)
+    return { items: older.slice(from).map((item) => ({ ...item })), earlier: from > 0 }
+  }
   const view = (id: string): Conversation => {
     const found = find(id)
     return {
       chat: { ...found.chat },
-      items: found.items.map((item) => ({ ...item })),
+      ...stretch(found.items),
       busy: running.has(id),
       waiting: found.items.some((item) => item.kind === 'permission' && !item.done),
       holding: false
@@ -335,6 +345,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       if (!found) throw new Refused('There is no such item in that chat.')
       return { ...found }
     },
+    earlier: async ({ chat, before }) => stretch(find(chat).items, before),
     send: async ({ chat: given, agent, text }) => {
       if (text.trim() === '') throw new Refused('Write something first.')
       // a new chat is made by its first message
@@ -429,6 +440,7 @@ export function createFailingBackend(message: string): FakeBackend {
       chats: refuse,
       open: refuse,
       readItem: refuse,
+      earlier: refuse,
       send: refuse,
       answer: refuse,
       stop: refuse,

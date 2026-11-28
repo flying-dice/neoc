@@ -19,11 +19,11 @@ export const restartLabel = (restart: Restart): string => ({ never: 'Never', on_
 
 export type Filter = 'all' | 'running' | 'stopped' | 'failed' | 'autostart'
 export const FILTERS: readonly { id: Filter; label: string; icon: string }[] = [
-  { id: 'all', label: 'All Services', icon: 'gearshape.2' },
+  { id: 'all', label: 'All Services', icon: 'gear' },
   { id: 'running', label: 'Running', icon: 'play' },
   { id: 'stopped', label: 'Stopped', icon: 'stop' },
   { id: 'failed', label: 'Failed', icon: 'exclamationmark.triangle' },
-  { id: 'autostart', label: 'Start Automatically', icon: 'arrow.clockwise' }
+  { id: 'autostart', label: 'Start Automatically', icon: 'bolt' }
 ]
 
 export const matches = (service: Service, filter: Filter): boolean => {

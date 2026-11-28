@@ -4,19 +4,13 @@
   type Item = VosApp.Keychain.Item
   import ItemList from './ItemList.svelte'
   import { ITEMS } from '../lib/fakeApi'
-  import type { ItemDraft } from '../lib/keychain.svelte'
-
+  
   interface Args {
     items: readonly Item[]
-    draft: ItemDraft
-    ready: boolean
-    refused: string | null
-    adding: boolean
     password: (item: Item) => string | null
     problem: (item: Item) => string | null
     busy: (item: Item) => boolean
-    ondraft: (change: Partial<ItemDraft>) => void
-    onadd: () => void
+    oncompose: () => void
     onreveal: (item: Item) => void
     onhide: (item: Item) => void
     onremove: (item: Item) => void
@@ -24,26 +18,22 @@
 
   const onreveal = fn<(item: Item) => void>()
   const onremove = fn<(item: Item) => void>()
+  const oncompose = fn<() => void>()
 
   // the items as the app has them: no password among them
   const LISTED: readonly Item[] = ITEMS.map(({ id, service, account }) => ({ id, service, account }))
 
-  /** The items of the keychain the app shows, with the form that adds one. */
+  /** The items of the keychain the app shows under the large title, with the way to add one. */
   const { Story } = defineMeta({
     title: 'Organisms/ItemList',
     component: ItemList,
     tags: ['autodocs'],
     args: {
       items: LISTED,
-      draft: { service: '', account: '', password: '' },
-      ready: false,
-      refused: null,
-      adding: false,
       password: () => null,
       problem: () => null,
       busy: () => false,
-      ondraft: fn(),
-      onadd: fn(),
+      oncompose,
       onreveal,
       onhide: fn(),
       onremove
@@ -52,13 +42,14 @@
     beforeEach: () => {
       onreveal.mockClear()
       onremove.mockClear()
+      oncompose.mockClear()
     },
     render: template
   })
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:560px;height:520px;background:var(--bg);color:var(--label);font:var(--type-body)">
+  <div style="width:560px;height:620px;background:var(--bg);color:var(--label);font:var(--type-body)">
     <ItemList {...args} />
   </div>
 {/snippet}
@@ -67,19 +58,26 @@
   name="A home lab"
   play={async ({ canvas, userEvent }) => {
     await expect(canvas.getByTestId('keychain-items-summary')).toHaveTextContent('3 items')
+    // the details are shut: one button at the end of each row
+    await expect(canvas.queryByTestId('keychain-item-3-reveal')).toBeNull()
+    await userEvent.click(canvas.getByTestId('keychain-item-3-details'))
     await userEvent.click(canvas.getByTestId('keychain-item-3-reveal'))
     await expect(onreveal).toHaveBeenCalledWith(LISTED[2])
+    await userEvent.click(canvas.getByTestId('keychain-item-2-details'))
     await userEvent.click(canvas.getByTestId('keychain-item-2-remove'))
     await expect(onremove).toHaveBeenCalledWith(LISTED[1])
+    await userEvent.click(canvas.getByTestId('keychain-add'))
+    await expect(oncompose).toHaveBeenCalledTimes(1)
   }}
 />
 
 <Story
   name="No items"
   args={{ items: [] }}
-  play={async ({ canvas }) => {
+  play={async ({ canvas, userEvent }) => {
     await expect(canvas.getByTestId('keychain-empty')).toBeVisible()
-    await expect(canvas.getByTestId('keychain-items-summary')).toHaveTextContent('No items')
+    await userEvent.click(canvas.getByTestId('keychain-add'))
+    await expect(oncompose).toHaveBeenCalledTimes(1)
   }}
 />
 
@@ -91,7 +89,8 @@
     problem: (item: Item) => (item.id === 2 ? 'The keychain no longer has this item.' : null),
     busy: (item: Item) => item.id === 3
   }}
-  play={async ({ canvas }) => {
+  play={async ({ canvas, userEvent }) => {
+    for (const id of [1, 2, 3]) await userEvent.click(canvas.getByTestId(`keychain-item-${id}-details`))
     await expect(canvas.getByTestId('keychain-item-1-password')).toHaveTextContent('correct horse battery staple')
     await expect(canvas.getByTestId('keychain-item-2-problem')).toBeVisible()
     await expect(canvas.getByTestId('keychain-item-3-busy')).toBeVisible()

@@ -57,7 +57,12 @@
     waitFor(() => expect(canvas.getByTestId('notes-title')).toHaveTextContent(title))
   const counts = (canvas: Canvas, id: string, count: number): Promise<void> =>
     waitFor(() => expect(canvas.getByTestId(id)).toHaveProperty('value', String(count)))
-  const says = (canvas: Canvas, text: string): Promise<void> => waitFor(() => expect(textArea(canvas.getByTestId('notes-text'))).toHaveValue(text))
+  // a note being written is a field; a deleted one is read as text
+  const says = (canvas: Canvas, text: string): Promise<void> =>
+    waitFor(() => {
+      const note = canvas.getByTestId('notes-text')
+      return note.tagName === 'DIV' ? expect(note.textContent).toBe(text) : expect(textArea(note)).toHaveValue(text)
+    })
 
   /**
    * A narrow window shows one column at a time: step back until the folders are in front. In a wide one there is no way back to take.
@@ -168,7 +173,7 @@
   play={async ({ canvas, userEvent }) => {
     await open(canvas, userEvent, 1)
     await userEvent.click(canvas.getByTestId('notes-pin'))
-    await waitFor(() => expect(canvas.getByTestId('notes-pin')).toHaveAttribute('pressed'))
+    await waitFor(() => expect(canvas.getByTestId('notes-pin')).toHaveTextContent('Unpin'))
     await expect(canvas.getByTestId('notes-section-Pinned').contains(canvas.getByTestId('notes-item-1'))).toBe(true)
   }}
 />
@@ -197,7 +202,7 @@
     await expect(canvas.queryByTestId('notes-new')).toBeNull()
     await open(canvas, userEvent, 4)
     await says(canvas, 'Old plan\nNever mind')
-    await expect(textArea(canvas.getByTestId('notes-text'))).toHaveAttribute('readonly')
+    await expect(canvas.getByTestId('notes-text').tagName).toBe('DIV')
     await expect(canvas.getByTestId('notes-restore')).toBeVisible()
   }}
 />
@@ -240,7 +245,8 @@
     await toFolders(canvas, userEvent)
     await appears(canvas, 'notes-new-folder-input')
     await userEvent.type(input(canvas, 'notes-new-folder-input'), 'work')
-    await waitFor(() => expect(canvas.getByTestId('notes-new-folder-problem')).toHaveTextContent('There is already a folder called work.'))
+    await waitFor(() => expect(canvas.getByTestId('notes-new-folder-problem')).toHaveProperty('footer', 'There is already a folder called work.'))
+    await expect(canvas.getByTestId('notes-new-folder-problem')).toHaveProperty('footerTone', 'error')
     await expect(canvas.getByTestId('notes-new-folder-input')).toHaveAttribute('invalid')
     await expect(canvas.getByTestId('notes-new-folder-add')).toHaveAttribute('disabled')
     await expect(canvas.queryByTestId('notes-failure')).toBeNull()

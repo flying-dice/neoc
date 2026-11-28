@@ -166,19 +166,15 @@ export class UiRow extends LitElement {
         padding: 11px var(--row-inset) 11px 0;
         position: relative;
       }
-      /* Inset hairline separator: starts at the text, not the icon. */
-      .content::after {
-        content: '';
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: calc(var(--hairline) * -1);
-        height: var(--hairline);
-        background: var(--list-separator, var(--separator));
+      /* Inset hairline separator: starts at the text, not the icon. It is an inset shadow on the row's own bottom edge,
+         as the shell draws its hairlines: a half-point box drawn below the row is painted over by the next row's
+         background, and one drawn inside it is rounded away to nothing. */
+      .content {
+        box-shadow: inset 0 calc(var(--hairline) * -1) 0 var(--list-separator, var(--separator));
       }
-      :host(:last-child) .content::after,
-      :host([selected]:not([multi])) .content::after {
-        display: none;
+      :host(:last-child) .content,
+      :host([selected]:not([multi])) .content {
+        box-shadow: none;
       }
       .text {
         flex: 1;
@@ -216,6 +212,25 @@ export class UiRow extends LitElement {
       :host([selected]:not([multi])) {
         --ui-value-main: #fff;
         --ui-value-secondary: rgb(255 255 255 / 0.92);
+        /* the fill itself, for a mark drawn in it (the tick of a checked ui-check) */
+        --row-fill: light-dark(var(--tint), color-mix(in oklab, var(--tint) 70%, black));
+      }
+      /* The kit controls in a selected row sit on the tint fill, where their own tint, gray and secondary label would be
+         the fill's colour or a gray on it (a gray button's glyph was 1.6:1, a ring and a spinner vanished). They read
+         white on it, as the row's own text does (COLOR-14, COLOR-16): the tint is white, a gray or tinted button takes
+         the dark palette's ink, and the focus ring is white as the row's own is. A filled button has no place here: the
+         fill is the row's. */
+      :host([selected]:not([multi])) ::slotted(:is(ui-button, ui-check, ui-spinner, ui-meter)) {
+        --tint: #fff;
+        --focus-ring: #fff;
+        --label-secondary: rgb(255 255 255 / 0.92);
+      }
+      :host([selected]:not([multi])) ::slotted(ui-button) {
+        color-scheme: dark;
+      }
+      :host([selected]:not([multi])) ::slotted(ui-check) {
+        --toggle-tint: #fff;
+        --check-mark: var(--row-fill);
       }
       .subtitle {
         font: var(--type-subheadline);
@@ -246,7 +261,16 @@ export class UiRow extends LitElement {
          controls, at most half of the 8 px gap each (so their boxes meet and never overlap); the whole extra only on an
          outer edge, where the neighbour is the row's padding or its text, not a control. */
       ::slotted(
-        :is(ui-button, ui-toggle, ui-check, ui-segmented, ui-text-field, ui-text-area, ui-picker)
+        :is(
+          ui-button,
+          ui-toggle,
+          ui-check,
+          ui-segmented,
+          ui-text-field,
+          ui-text-area,
+          ui-picker,
+          ui-date-field
+        )
       ) {
         --ui-hit: 44px;
       }
@@ -269,6 +293,12 @@ export class UiRow extends LitElement {
          opens the menu */
       ::slotted(ui-picker[variant='bare']) {
         margin-block: -11px;
+      }
+      /* a date field is a 34 pt capsule in the row's text line, level with the label before it: its 44 pt is the row's
+         whole padding, as a bare field's is */
+      ::slotted(ui-date-field) {
+        margin-block: -11px;
+        align-self: center;
       }
       /* a text area in a row is as high as its lines: it takes nothing back */
       ::slotted(ui-text-area) {

@@ -63,6 +63,25 @@ export function portOf(typed: string): number | undefined {
   return port >= 1 && port <= 65535 ? port : undefined
 }
 
+/** What is wrong with a port as it is typed, in words; nothing while it is empty (that only keeps Save from being pressed) or right. */
+export const portProblem = (typed: string): string | null =>
+  typed.trim() === '' || portOf(typed) !== undefined ? null : 'The port is a number from 1 to 65535, like 8081.'
+
+/** A field of a site's form. */
+export type SiteField = 'name' | 'folder' | 'port' | 'hostnames'
+
+/**
+ * The field of a site the backend's refusal is about, read from its words; nothing when they do not say. The refusal
+ * goes in the form's footer either way, and the field it names is marked.
+ */
+export function refusedField(message: string): SiteField | null {
+  if (/^Port \d/.test(message) || /needs a port/.test(message)) return 'port'
+  if (/hostname/i.test(message)) return 'hostnames'
+  if (/\bfolder\b|whole disk/i.test(message)) return 'folder'
+  if (/\bname is blank/i.test(message)) return 'name'
+  return null
+}
+
 /** What is typed for the hostnames, as the list it means: names apart by commas or spaces. */
 export const hostnamesOf = (typed: string): string[] => typed.split(/[\s,]+/).filter((name) => name !== '')
 

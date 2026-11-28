@@ -6,6 +6,7 @@
   interface Args {
     draft: string
     label: string
+    hint: string
     action: string
     problem?: string | null
     testid: string
@@ -25,7 +26,7 @@
     title: 'Molecules/Composer',
     component: Composer,
     tags: ['autodocs'],
-    args: { draft: '', label: 'New Folder', action: 'Add the folder', testid: 'notes-new-folder', ondraft, onadd },
+    args: { draft: '', label: 'Folder Name', hint: 'New Folder', action: 'Add Folder', testid: 'notes-new-folder', ondraft, onadd },
     beforeEach: () => {
       ondraft.mockClear()
       onadd.mockClear()
@@ -35,7 +36,7 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:260px;padding:12px;background:var(--bg-secondary);color:var(--label)">
+  <div style="width:280px;padding:8px;background:var(--bg-secondary);color:var(--label)">
     <Composer {...args} />
   </div>
 {/snippet}
@@ -62,7 +63,8 @@
   name="A name that is taken"
   args={{ draft: 'Work', problem: 'There is already a folder called Work.' }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('notes-new-folder-problem')).toHaveTextContent('There is already a folder called Work.')
+    await expect(canvas.getByTestId('notes-new-folder-problem')).toHaveProperty('footer', 'There is already a folder called Work.')
+    await expect(canvas.getByTestId('notes-new-folder-problem')).toHaveProperty('footerTone', 'error')
     await expect(canvas.getByTestId('notes-new-folder-input')).toHaveAttribute('invalid')
     await expect(canvas.getByTestId('notes-new-folder-add')).toHaveAttribute('disabled')
   }}

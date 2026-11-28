@@ -97,7 +97,7 @@
   name="Narrowed to a tag"
   args={{ notes: NOTES.slice(0, 2), tags: TAGS, tag: 'garden' }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('notebooks-tag-garden')).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.getByTestId('notebooks-tag-garden')).toHaveAttribute('pressed')
   }}
 />
 
@@ -143,7 +143,7 @@
   args={{ draft: 'Notebook', problem: 'There is already a notebook called Notebook.' }}
   play={async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByTestId('notebooks-add-notebook'))
-    await expect(canvas.getByTestId('notebooks-new-notebook-problem')).toHaveTextContent('There is already a notebook called Notebook.')
+    await expect(canvas.getByTestId('notebooks-new-notebook-problem')).toHaveProperty('footer', 'There is already a notebook called Notebook.')
   }}
 />
 

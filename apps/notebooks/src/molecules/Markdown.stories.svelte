@@ -73,8 +73,8 @@
   play={async ({ canvas }) => {
     await expect(canvas.getByRole('heading', { level: 1, name: 'Garden plan' })).toBeVisible()
     await expect(canvas.getByTestId('reading-link-Herbs')).toHaveTextContent('the herb bed')
-    await expect(canvas.getByTestId('reading-task-7')).toBeChecked()
-    await expect(canvas.getByTestId('reading-task-8')).not.toBeChecked()
+    await expect(canvas.getByTestId('reading-task-7')).toHaveAttribute('checked')
+    await expect(canvas.getByTestId('reading-task-8')).not.toHaveAttribute('checked')
     // a link to a note that is not written yet says so
     await expect(canvas.getByTestId('reading-link-Cold frame')).toHaveAttribute('title', 'Cold frame is not written yet')
   }}

@@ -86,6 +86,10 @@ export class Dns {
   // the ids of the records a call is in flight for
   #removing = $state.raw<ReadonlySet<number>>(new Set())
   #record = $state.raw<RecordDraft>(NO_RECORD)
+  // the form that adds a name is open
+  #form = $state(false)
+  // the person asked to leave the form with something typed in it, and has not said whether to keep it
+  #leaving = $state(false)
   // what is typed for the settings; nothing while they are as they are kept
   #settings = $state.raw<SettingsDraft | null>(null)
   #logs = $state.raw<Logs | null>(null)
@@ -130,6 +134,22 @@ export class Dns {
   /** The record that is being typed. */
   get record(): RecordDraft {
     return this.#record
+  }
+  /** The form that adds a name is open. */
+  get form(): boolean {
+    return this.#form
+  }
+  /** The person asked to leave the form with something typed in it, and has not said whether to keep it. */
+  get leaving(): boolean {
+    return this.#leaving
+  }
+  set leaving(leaving: boolean) {
+    this.#leaving = leaving
+  }
+  /** Something is typed in the form: leaving it would lose that. */
+  get changed(): boolean {
+    const { name, address, subdomains } = this.#record
+    return name !== '' || address !== '' || subdomains
   }
   /** The server's log, once it is read; nothing while the server has no container. */
   get logs(): Logs | null {
@@ -238,6 +258,28 @@ export class Dns {
     return this.#change(() => this.#rpc.apply())
   }
 
+  /** Open the form with nothing typed. */
+  compose(): void {
+    this.#record = NO_RECORD
+    this.#recordRefused = null
+    this.#leaving = false
+    this.#form = true
+  }
+
+  /** Leave the form, and what is typed in it. */
+  close(): void {
+    this.#form = false
+    this.#leaving = false
+    this.#record = NO_RECORD
+    this.#recordRefused = null
+  }
+
+  /** Cancel, or Escape: leave the form at once, or, with something typed in it, ask first. */
+  cancel(): void {
+    if (this.changed) this.#leaving = true
+    else this.close()
+  }
+
   /** Type something of the next record. */
   editRecord(change: Partial<RecordDraft>): void {
     this.#record = { ...this.#record, ...change }
@@ -245,7 +287,7 @@ export class Dns {
   }
 
   /**
-   * Add the record that is typed; the fields are empty again once it is. One with a field that is empty or wrong is
+   * Add the record that is typed; the form closes once it is. One with a field that is empty or wrong is
    * not sent: its fields say what is wrong with them.
    */
   async addRecord(): Promise<boolean> {
@@ -257,7 +299,8 @@ export class Dns {
       () => this.#rpc.addRecord({ name: name.trim(), address: address.trim(), subdomains }),
       (message) => (this.#recordRefused = message)
     )
-    if (added) this.#record = NO_RECORD
+    // what was typed while the server was made again is the next name: the form stays, with it
+    if (added && this.#record.name === name && this.#record.address === address && this.#record.subdomains === subdomains) this.close()
     return added
   }
 

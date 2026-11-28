@@ -1,4 +1,4 @@
-<!-- @molecule SiteRow — one site in the list: its name, its folder, each address it is reached at as a button that opens it, the switch that turns it on and off, and the buttons that change it and take it away -->
+<!-- @molecule SiteRow — one site in the list: its name and folder, each address it is reached at as a button that opens it, and one control at its end, the switch that turns it on and off; the row itself opens the site to change or remove it -->
 <script lang="ts">
   type Site = VosApp.Pages.Site
   import type { Address } from '../lib/format'
@@ -7,19 +7,23 @@
     site: Site
     /** Every way the site is reached. */
     addresses: readonly Address[]
-    /** A call is in flight for it: the buttons give way to a spinner. */
+    /** A call is in flight for it: a spinner shows beside the switch. */
     busy?: boolean
     /** Nothing can be changed just now (another change is in flight). */
     disabled?: boolean
     onenable: (enabled: boolean) => void
     onopen: (url: string) => void
+    /** The row was chosen: the site is opened to be changed or removed. */
     onedit: () => void
-    onremove: () => void
   }
 
-  let { site, addresses, busy = false, disabled = false, onenable, onopen, onedit, onremove }: Props = $props()
+  let { site, addresses, busy = false, disabled = false, onenable, onopen, onedit }: Props = $props()
 
   const id = $derived(`pages-site-${site.id}`)
+  // the row is a button, and its name holds all it shows (a voice says what it reads): the site, then what is under it
+  const label = $derived(
+    [site.name, site.folder, ...(site.problem ? [`Not served. ${site.problem}`] : []), ...addresses.map((a) => a.label)].join(', ')
+  )
 
   // The switch flips itself when it is tapped. When the change did not happen (the call failed), what it shows is put
   // back to what is so, once the call is over.
@@ -29,14 +33,24 @@
   })
 </script>
 
-<ui-row class:off={!site.enabled} data-testid={id}>
+<!-- the row is a button that opens the site; its text lets a tap through to it, and only the addresses take their own -->
+<ui-row
+  tappable
+  {label}
+  class:off={!site.enabled}
+  onpress={() => {
+    if (!busy && !disabled) onedit()
+  }}
+  data-testid={id}
+>
   <div class="body">
-    <span class="text">
-      <span class="name" data-testid="{id}-name">{site.name}</span>
-      <span class="folder" data-testid="{id}-folder">{site.folder}</span>
-    </span>
+    <span class="name" data-testid="{id}-name">{site.name}</span>
+    <span class="folder" data-testid="{id}-folder">{site.folder}</span>
     {#if site.problem}
-      <p class="problem" data-testid="{id}-problem">Not served: {site.problem}</p>
+      <p class="problem" data-testid="{id}-problem">
+        <ui-icon name="exclamationmark.triangle" size="15" aria-hidden="true"></ui-icon>
+        <span>Not served. {site.problem}</span>
+      </p>
     {/if}
     <div class="addresses">
       {#each addresses as address, at (address.url)}
@@ -61,44 +75,19 @@
   </div>
   <span class="trailing" slot="trailing">
     {#if busy}
-      <span class="act"><ui-spinner label="Working on {site.name}" data-testid="{id}-busy"></ui-spinner></span>
-    {:else}
-      <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button
-        variant="plain"
-        square
-        hit
-        {disabled}
-        title="Change {site.name}"
-        label="Change {site.name}"
-        onclick={onedit}
-        data-testid="{id}-edit"
-      >
-        <ui-icon slot="icon" name="square.and.pencil"></ui-icon>
-      </ui-button>
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button
-        variant="plain"
-        square
-        destructive
-        hit
-        {disabled}
-        title="Remove {site.name}"
-        label="Remove {site.name}"
-        onclick={onremove}
-        data-testid="{id}-remove"
-      >
-        <ui-icon slot="icon" name="trash"></ui-icon>
-      </ui-button>
+      <ui-spinner label="Working on {site.name}" data-testid="{id}-busy"></ui-spinner>
     {/if}
     <ui-toggle
       bind:this={toggle}
       hit
       label="Serve {site.name}"
       checked={site.enabled}
-      disabled={busy || disabled}
-      onchange={(e) => onenable(e.detail.checked)}
+      aria-busy={busy}
+      onchange={(e) => {
+        // not disabled while a call is in flight, so that the focus stays on it; a second tap does nothing
+        if (busy || disabled) toggle!.checked = site.enabled
+        else onenable(e.detail.checked)
+      }}
       data-testid="{id}-enabled"
     ></ui-toggle>
   </span>
@@ -110,53 +99,52 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 8px 0;
-  }
-  .trailing {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .text {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
     gap: 2px;
+    padding: 0;
+    /* a tap on the text is a tap on the row, which is under it */
+    pointer-events: none;
   }
   .name,
   .folder {
+    min-width: 0;
+  }
+  /* a row title: Body, one line, cut at its end */
+  .name {
+    font: var(--type-body);
+    letter-spacing: var(--tracking-body);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .name {
-    font: var(--type-body);
-    font-weight: 600;
-  }
   ui-row.off .name {
     color: var(--label-secondary);
   }
-  .folder {
-    font: var(--type-footnote);
-    font-family: var(--font-mono);
+  /* a row's second line: Subheadline, secondary; a path folds where it must rather than being cut */
+  .folder,
+  .address {
+    font: var(--type-subheadline);
+    letter-spacing: var(--tracking-subheadline);
     color: var(--label-secondary);
+    overflow-wrap: anywhere;
   }
-  /* the spinner takes the room of the two buttons it stands in for */
-  .act {
-    flex: none;
-    width: 88px;
-    height: 44px;
-    display: grid;
-    place-items: center;
-  }
-  ui-toggle {
-    margin-inline-start: 8px;
+  .trailing {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   .problem {
     margin: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
     font: var(--type-footnote);
-    color: var(--ios-red);
+    letter-spacing: var(--tracking-footnote);
+    color: var(--label);
+  }
+  .problem ui-icon {
+    flex: none;
+    margin-top: 1px;
+    color: var(--label-secondary);
   }
   .addresses {
     display: flex;
@@ -164,11 +152,12 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
+    margin-top: 8px;
   }
-  .address {
-    font: var(--type-footnote);
-    font-family: var(--font-mono);
-    color: var(--label-secondary);
-    overflow-wrap: anywhere;
+  .addresses:empty {
+    display: none;
+  }
+  .addresses ui-button {
+    pointer-events: auto;
   }
 </style>

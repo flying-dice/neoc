@@ -45,7 +45,7 @@
     {#if back}
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to the notes" onclick={onback} data-testid="notes-back-to-list">
+      <ui-button variant="plain" bar hit label="Back to the notes" onclick={onback} data-testid="notes-back-to-list">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Notes
       </ui-button>
@@ -53,14 +53,13 @@
     <span class="gap"></span>
     {#if note && note.deleted}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit onclick={() => onrestore(note)} data-testid="notes-restore">Recover</ui-button>
+      <ui-button variant="plain" bar hit onclick={() => onrestore(note)} data-testid="notes-restore">Recover</ui-button>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <ui-button
         variant="plain"
-        size="small"
+        bar
         destructive
         hit
-        disabled={confirming}
         onclick={() => (asking = note.id)}
         data-testid="notes-purge"
       >
@@ -80,19 +79,11 @@
         </div>
       {/if}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button
-        variant="plain"
-        size="small"
-        toggle
-        pressed={note.pinned}
-        hit
-        onclick={() => onpin(note)}
-        data-testid="notes-pin"
-      >
-        {note.pinned ? 'Pinned' : 'Pin'}
+      <ui-button variant="plain" bar hit onclick={() => onpin(note)} data-testid="notes-pin">
+        {note.pinned ? 'Unpin' : 'Pin'}
       </ui-button>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" square destructive hit label="Delete the note" title="Delete the note" onclick={() => onremove(note)} data-testid="notes-remove">
+      <ui-button variant="plain" square bar hit label="Delete the note" title="Delete the note" onclick={() => onremove(note)} data-testid="notes-remove">
         <ui-icon slot="icon" name="trash"></ui-icon>
       </ui-button>
     {/if}
@@ -102,7 +93,7 @@
       open
       destructive
       action-label="Delete"
-      heading="Delete this note for good?"
+      heading={note.title === '' ? 'Delete this note for good?' : `Delete “${note.title}” for good?`}
       message="It cannot be brought back."
       data-testid="notes-confirm-purge"
       oncancel={() => (asking = null)}
@@ -120,19 +111,24 @@
         {#if changedBy}<span data-testid="notes-changed-by">Changed by <Member who={changedBy} size={16} /></span>{/if}
       </p>
     {/if}
-    <ui-text-area
-      class="text"
-      variant="bare"
-      label="Note"
-      placeholder={loaded && !note.deleted ? 'Start writing' : ''}
-      maxlength={20000}
-      readonly={note.deleted}
-      disabled={!loaded}
-      value={text}
-      oninput={(e) => onedit((e.currentTarget as unknown as { value: string }).value)}
-      onblur={oncommit}
-      data-testid="notes-text"
-    ></ui-text-area>
+    {#if note.deleted}
+      <!-- a deleted note is read, not written: its words are text to read and copy, not a field; it scrolls, so the keyboard can reach it -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="read" role="region" aria-label="Note" tabindex="0" data-testid="notes-text">{text}</div>
+    {:else}
+      <ui-text-area
+        class="text"
+        variant="bare"
+        label="Note"
+        placeholder={loaded ? 'Start writing' : ''}
+        maxlength={20000}
+        disabled={!loaded}
+        value={text}
+        oninput={(e) => onedit((e.currentTarget as unknown as { value: string }).value)}
+        onblur={oncommit}
+        data-testid="notes-text"
+      ></ui-text-area>
+    {/if}
   {:else}
     <div class="none">
       <ui-empty-state icon="doc" heading="No Note Selected" message="Pick a note, or start one." data-testid="notes-none"></ui-empty-state>
@@ -201,6 +197,22 @@
   }
   .text::part(input) {
     padding: 12px 20px 20px;
+  }
+  .read {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 20px 20px;
+    font: var(--type-body);
+    letter-spacing: var(--tracking-body);
+    color: var(--label);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  /* it fills the pane to its edges: the ring is drawn inside, where the window does not cut it */
+  .read:focus-visible {
+    outline-offset: -2px;
   }
   .none {
     flex: 1;

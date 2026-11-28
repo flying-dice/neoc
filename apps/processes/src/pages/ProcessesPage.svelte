@@ -1,6 +1,6 @@
 <!-- @page ProcessesPage — the whole app: the views and how often the machine is read beside the processes (or the machine as a whole), the process that was picked looked at in the next column, and the question before one is ended; driven by one window's Processes state -->
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import OverviewPane from '../organisms/OverviewPane.svelte'
   import ProcessInspector from '../organisms/ProcessInspector.svelte'
   import ProcessList from '../organisms/ProcessList.svelte'
@@ -26,6 +26,30 @@
   const showing = $derived(tabShowing && onStage)
   const overview = $derived(processes.overview)
   const detail = $derived(processes.detail)
+
+  /**
+   * Step back in a narrow window, and put the focus on the row the person came from (the process they had open, the
+   * view they had chosen): the kit moves it to the column that comes to the front, which is not where they were.
+   */
+  async function back(): Promise<void> {
+    const open = processes.selected
+    const from = processes.pane === 'detail' && processes.view === 'processes' && open ? `processes-row-${open.pid}` : `processes-view-${processes.view}`
+    processes.back()
+    await tick()
+    // after the kit has moved the focus to the column
+    setTimeout(() => root?.querySelector<HTMLElement & { focusRow?: () => void }>(`[data-testid="${from}"]`)?.focusRow?.(), 0)
+  }
+
+  /**
+   * The question was answered with Terminate: the button that asked it is off while the process is ended (and stays off
+   * once it has quit), so the focus goes to the process's details, not to the page body.
+   */
+  async function ended(): Promise<void> {
+    const done = processes.confirm()
+    await tick()
+    setTimeout(() => root?.querySelector<HTMLElement>('[data-testid="processes-detail-scroll"]')?.focus(), 0)
+    await done
+  }
 
   $effect(() => {
     untrack(() => void processes.load())
@@ -103,7 +127,7 @@
             onsearch={(text) => processes.search(text)}
             onsort={(sort) => processes.order(sort)}
             onopen={(row) => void processes.choose(row)}
-            onback={() => processes.back()}
+            onback={() => void back()}
           >
             {#snippet tiles()}<UsageTiles {overview} />{/snippet}
           </ProcessList>
@@ -116,7 +140,7 @@
           {#if !processes.failure}<ui-spinner size="large" label="Reading the machine" data-testid="processes-loading"></ui-spinner>{/if}
         </div>
       {:else if overview && processes.view === 'overview'}
-        <OverviewPane {overview} back={narrow} onback={() => processes.back()} />
+        <OverviewPane {overview} back={narrow} onback={() => void back()} />
       {:else if overview && detail}
         <ProcessInspector
           {detail}
@@ -128,9 +152,9 @@
           refused={processes.refused}
           notice={processes.notice}
           back={narrow}
-          onback={() => processes.back()}
+          onback={() => void back()}
           onask={(ending) => processes.ask(ending)}
-          onconfirm={() => void processes.confirm()}
+          onconfirm={() => void ended()}
           onkeep={() => processes.keep()}
           onfollow={(related) => void processes.choose(related)}
         />

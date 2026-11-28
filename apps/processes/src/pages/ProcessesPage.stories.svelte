@@ -131,7 +131,6 @@
     await userEvent.click(canvas.getByTestId('processes-terminate'))
     await appears(canvas, 'processes-confirm')
     await userEvent.click(alertButton(canvas.getByTestId('processes-confirm'), 'action'))
-    await says(canvas, 'processes-notice', 'Asked postgres to quit.')
     await says(canvas, 'processes-detail-state', 'Quit')
     await appears(canvas, 'processes-quit')
   }}
@@ -147,7 +146,7 @@
     await userEvent.click(canvas.getByTestId('processes-force'))
     await appears(canvas, 'processes-confirm')
     await userEvent.click(alertButton(canvas.getByTestId('processes-confirm'), 'action'))
-    await says(canvas, 'processes-refused', 'Can’t Terminate sshd')
+    await says(canvas, 'processes-refused', 'Can’t terminate “sshd”')
     await expect(canvas.getByTestId('processes-refused')).toHaveTextContent('ask an administrator')
     await expect(canvas.queryByTestId('processes-failure')).toBeNull()
   }}

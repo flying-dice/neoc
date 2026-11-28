@@ -1,14 +1,15 @@
 # Modals
 
 A modal view stops work in its window until it is answered: an alert, an action sheet, a sheet, a full-window cover.
-A popover is lighter: it closes when the person looks elsewhere. vos has `ui-alert` (an app) and `Alert` (the shell);
-the shell's `ContextMenu` and `MultitaskingMenu` are its popover-style menus. There is no sheet or popover element
-yet: an app does not hand-roll one; it shows the task in the detail column or a new window until the kit has it.
+A popover is lighter: it closes when the person looks elsewhere. vos has `ui-alert` and `ui-action-sheet` (an app) and
+`Alert` (the shell); the shell's `ContextMenu` and `MultitaskingMenu` are its popover-style menus. There is no sheet or
+general popover element yet: an app does not hand-roll one; it shows the task in the detail column or a new window
+until the kit has it.
 
 | Need | Use |
 | --- | --- |
 | Something went wrong that needs acknowledging, or confirm a rare destructive act | alert (`ui-alert`) |
-| Choices about an action the person just started (Save Draft, Delete Draft) | action sheet (on iPad, a popover from the button) |
+| Choices about an action the person just started (Save Draft, Delete Draft) | action sheet (`ui-action-sheet`: on iPad a popover from the button, in a compact window the bottom sheet) |
 | A short scoped task (New Container, Edit Record) | sheet (form sheet, centred) |
 | A little information or a few controls about something on screen | popover |
 | Immersive media, or a long multistep edit | full-window cover |
@@ -27,13 +28,14 @@ yet: an app does not hand-roll one; it shows the task in the detail column or a 
 - **Wrong / Right:** a confirmation sheet stacked on an edit sheet / close the edit sheet, then confirm.
 
 ### MODAL-02 Modals are kit or shell elements
-- **Rule:** An alert is `ui-alert` (`Alert` in the shell), never `window.alert`, `confirm` or `prompt`, and never a
-  hand-made fixed overlay with a scrim.
+- **Rule:** An alert is `ui-alert` (`Alert` in the shell) and an action sheet is `ui-action-sheet`, never
+  `window.alert`, `confirm` or `prompt`, and never a hand-made fixed overlay with a scrim.
 - **Why (iPadOS):** Alerts; Modality.
 - **Check:** `auto`: a call to `window.alert`, `window.confirm` or `window.prompt` (stub them in the test page); an
   app element with `position: fixed|absolute` covering 80% or more of its window with a background alpha of 0.2 or
   more, outside kit and shell components.
-- **Wrong / Right:** `if (confirm('Delete?'))` / `<ui-alert heading="Delete “web”?" action-label="Delete" destructive>`
+- **Wrong / Right:** `if (confirm('Delete?'))` / `<ui-alert heading="Delete “web”?" action-label="Delete" destructive>`;
+  a hand-made popover of two buttons for a draft / `<ui-action-sheet anchor="cancel" heading="You have unsaved changes.">`
 
 ### MODAL-03 A modal dims what it blocks
 - **Rule:** An alert or a sheet dims its window with `--dimming`; a popover and a menu do not dim.
@@ -120,17 +122,21 @@ yet: an app does not hand-roll one; it shows the task in the detail column or a 
 ## Action sheets
 
 ### MODAL-14 Choices about the person's own action are an action sheet
-- **Rule:** When an action the person started needs a choice (discard or keep a draft), present an action sheet — on
-  iPad a popover anchored to the button — not an alert and not a menu.
+- **Rule:** When an action the person started needs a choice (discard or keep a draft), present an action sheet
+  (`ui-action-sheet`; on iPad a popover anchored to the button, whose `anchor` is the control that opened it) — not an
+  alert and not a menu.
 - **Why (iPadOS):** Action sheets.
 - **Check:** `look`.
 - **Wrong / Right:** an alert "Save changes?" with three buttons / `Delete Draft` and `Save Draft` in a popover from
-  `Cancel`.
+  `Cancel`: `<ui-action-sheet anchor="cancel" .options=${[{ value: 'delete', label: 'Delete Draft', destructive: true },
+  { value: 'save', label: 'Save Draft' }]}>`, answered by its `choose` event (`detail.value`) and its `cancel` event.
 
 ### MODAL-15 Destructive first, Cancel last
 - **Rule:** In an action sheet the destructive choice is red and at the top; `Cancel` is at the bottom (left out in
   the popover form, where tapping outside cancels); it never scrolls. In a compact window (under 700px) there is no
-  popover: the action sheet rises from the bottom of the window, with `Cancel`.
+  popover: the action sheet rises from the bottom of the window, dims it and has `Cancel`. `ui-action-sheet` does
+  both by the window's width, puts the destructive choice first and red, and puts the focus on the first choice that is
+  not destructive.
 - **Why (iPadOS):** Action sheets ("Place the Cancel button at the bottom"; "Avoid letting an action sheet scroll");
   Popovers ("Avoid displaying popovers in compact views").
 - **Check:** `look`.
@@ -148,7 +154,8 @@ yet: an app does not hand-roll one; it shows the task in the detail column or a 
 
 ### MODAL-17 Closing with changes asks first
 - **Rule:** Cancelling, pressing Escape or clicking outside a sheet that holds unsaved input asks what to do with it
-  (an action sheet: `Discard Changes`, `Keep Editing`), instead of losing it.
+  (an action sheet, `ui-action-sheet`: `Discard Changes`, `Keep Editing`), instead of losing it. The sheet's own Escape and
+  outside click answer the action sheet, not the sheet behind it.
 - **Why (iPadOS):** Modality; Sheets.
 - **Check:** `interact`.
 - **Wrong / Right:** a half-filled form gone on Escape / `Discard Changes?`.

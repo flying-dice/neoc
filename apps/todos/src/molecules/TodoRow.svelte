@@ -53,139 +53,147 @@
   }
 </script>
 
-<li class="todo" class:done={todo.done} data-testid={id}>
-  <div class="line">
-    <ui-check
-      hit
-      checked={todo.done}
-      label="{todo.done ? 'Completed' : 'Complete'}: {todo.title}"
-      onchange={ontoggle}
-      data-testid="{id}-check"
-    ></ui-check>
-    <div class="text">
-      <form onsubmit={(e) => entered(e, rename)}>
-        <ui-text-field
-          variant="bare"
-          label="Title"
-          autocomplete="off"
-          enterkeyhint="done"
-          maxlength={500}
-          value={todo.title}
-          onchange={(e) => rename(e.currentTarget as Field)}
-          data-testid="{id}-title"
-        ></ui-text-field>
-      </form>
-      {#if listName || due || (todo.done && completedBy) || (todo.notes && !expanded)}
-        <p class="about">
-          {#if listName}<span data-testid="{id}-list">{listName}</span>{/if}
-          {#if due}<span class:overdue data-testid="{id}-due-label">{due}</span>{/if}
-          {#if todo.done && completedBy}<span class="by" data-testid="{id}-completed-by">Completed by <Member who={completedBy} size={16} /></span>{/if}
-          {#if todo.notes && !expanded}<span class="notes" data-testid="{id}-notes-label">{todo.notes}</span>{/if}
-        </p>
-      {/if}
-    </div>
-    <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <ui-button
-      variant={todo.flagged ? 'tinted' : 'plain'}
-      tint={todo.flagged ? 'var(--ios-orange)' : 'var(--label-secondary)'}
-      square
-      toggle
-      pressed={todo.flagged}
-      hit
-      label="Flag: {todo.title}"
-      title="Flag"
-      onclick={onflag}
-      data-testid="{id}-flag"
-    >
-      <ui-icon slot="icon" name="flag"></ui-icon>
-    </ui-button>
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <ui-button
-      variant={expanded ? 'tinted' : 'plain'}
-      square
-      toggle
-      pressed={expanded}
-      hit
-      label="Details: {todo.title}"
-      title="Details"
-      onclick={onexpand}
-      data-testid="{id}-details"
-    >
-      <ui-icon slot="icon" name="ellipsis"></ui-icon>
-    </ui-button>
+<ui-row class="todo" class:done={todo.done} data-testid={id}>
+  <ui-check
+    slot="leading"
+    hit
+    checked={todo.done}
+    label="{todo.done ? 'Completed' : 'Complete'}: {todo.title}"
+    onchange={ontoggle}
+    data-testid="{id}-check"
+  ></ui-check>
+  <div class="text" class:about-below={Boolean(listName || due || todo.flagged || (todo.done && completedBy) || (todo.notes && !expanded))}>
+    <form onsubmit={(e) => entered(e, rename)}>
+      <ui-text-field
+        variant="bare"
+        label="Title"
+        autocomplete="off"
+        enterkeyhint="done"
+        maxlength={500}
+        value={todo.title}
+        onchange={(e) => rename(e.currentTarget as Field)}
+        data-testid="{id}-title"
+      ></ui-text-field>
+    </form>
+    {#if listName || due || todo.flagged || (todo.done && completedBy) || (todo.notes && !expanded)}
+      <p class="about">
+        {#if listName}<span data-testid="{id}-list">{listName}</span>{/if}
+        {#if todo.flagged}<span class="flagged" data-testid="{id}-flagged-label"><ui-icon name="flag" size="12"></ui-icon>Flagged</span>{/if}
+        {#if due}<span class:overdue data-testid="{id}-due-label">{due}</span>{/if}
+        {#if todo.done && completedBy}<span class="by" data-testid="{id}-completed-by">Completed by <Member who={completedBy} size={16} /></span>{/if}
+        {#if todo.notes && !expanded}<span class="notes" data-testid="{id}-notes-label">{todo.notes}</span>{/if}
+      </p>
+    {/if}
   </div>
-  {#if expanded}
-    <div class="details">
-      {#if addedBy}
-        <p class="added" data-testid="{id}-added-by">Added by <Member who={addedBy} size={16} /></p>
-      {/if}
-      <form onsubmit={(e) => entered(e, annotate)}>
-        <ui-text-field
-          label="Notes"
-          placeholder="Notes"
-          autocomplete="off"
-          enterkeyhint="done"
-          maxlength={2000}
-          value={todo.notes}
-          onchange={(e) => annotate(e.currentTarget as Field)}
-          data-testid="{id}-notes"
-        ></ui-text-field>
-      </form>
-      <div class="when">
-        <label>
-          <span>Due</span>
-          <input type="date" value={todo.due} onchange={(e) => ondue(e.currentTarget.value)} data-testid="{id}-due" />
-        </label>
-        {#if todo.due}
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <ui-button variant="plain" size="small" onclick={() => ondue('')} data-testid="{id}-no-due">No Day</ui-button>
-        {/if}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <ui-button class="remove" variant="plain" size="small" destructive onclick={onremove} data-testid="{id}-remove">
-          <ui-icon slot="icon" name="trash"></ui-icon>
-          Delete
-        </ui-button>
-      </div>
-    </div>
+  <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <ui-button
+    slot="trailing"
+    variant={expanded ? 'tinted' : 'plain'}
+    square
+    toggle
+    pressed={expanded}
+    hit
+    label="Details: {todo.title}"
+    title="Details"
+    onclick={onexpand}
+    data-testid="{id}-details"
+  >
+    <ui-icon slot="icon" name="info.circle"></ui-icon>
+  </ui-button>
+</ui-row>
+{#if expanded}
+  <ui-row data-testid="{id}-notes-row">
+    <span slot="leading" class="gutter" aria-hidden="true"></span>
+    <span class="key">Notes</span>
+    <form class="field" onsubmit={(e) => entered(e, annotate)}>
+      <ui-text-field
+        variant="bare"
+        label="Notes"
+        placeholder="Optional"
+        autocomplete="off"
+        enterkeyhint="done"
+        maxlength={2000}
+        value={todo.notes}
+        onchange={(e) => annotate(e.currentTarget as Field)}
+        data-testid="{id}-notes"
+      ></ui-text-field>
+    </form>
+  </ui-row>
+  <ui-row data-testid="{id}-due-row">
+    <span slot="leading" class="gutter" aria-hidden="true"></span>
+    <span class="key">Due</span>
+    <ui-date-field
+      variant="bare"
+      label="Due"
+      value={todo.due}
+      onchange={(e) => ondue((e.currentTarget as unknown as Field).value)}
+      data-testid="{id}-due"
+    ></ui-date-field>
+  </ui-row>
+  {#if todo.due}
+    <ui-row heading="Clear Date" tappable action onpress={() => ondue('')} data-testid="{id}-no-due">
+      <span slot="leading" class="gutter" aria-hidden="true"></span>
+    </ui-row>
   {/if}
-</li>
+  <!-- no space between the two: a text node in the row's slot would take the place of its heading -->
+  <ui-row heading="Flagged"
+    ><span slot="leading" class="gutter" aria-hidden="true"></span><ui-toggle
+      slot="trailing"
+      label="Flagged: {todo.title}"
+      checked={todo.flagged}
+      onchange={onflag}
+      data-testid="{id}-flag"
+    ></ui-toggle></ui-row
+  >
+  {#if addedBy}
+    <ui-row data-testid="{id}-added-by-row">
+      <span slot="leading" class="gutter" aria-hidden="true"></span>
+      <span class="added" data-testid="{id}-added-by">Added by <Member who={addedBy} size={16} /></span>
+    </ui-row>
+  {/if}
+  <ui-row heading="Delete Todo" tappable destructive onpress={onremove} data-testid="{id}-remove">
+    <span slot="leading" class="gutter" aria-hidden="true"></span>
+  </ui-row>
+{/if}
 
 <style>
-  .todo {
-    list-style: none;
-    padding: 4px 0;
-    border-bottom: 1px solid var(--separator);
-  }
-  .line {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 44px;
+  .done ui-text-field[variant='bare']::part(input) {
+    color: var(--label-secondary);
   }
   .text {
     flex: 1;
     min-width: 0;
   }
-  ui-text-field {
-    display: block;
+  /* the field is 44 high around one line of text: the line sits on the row's padding. Under it, the line of what the todo
+     is about starts below the field's box, so that no text lies over a control's hit area (TYPE-28) */
+  .text ui-text-field {
+    margin-block: -11px;
   }
-  .done ui-text-field[variant='bare']::part(input) {
-    color: var(--label-secondary);
+  .about-below ui-text-field {
+    margin-bottom: 0;
   }
   .about {
     display: flex;
     gap: 8px;
-    margin: 0 0 4px;
+    margin: 0;
     font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     color: var(--label-secondary);
     white-space: nowrap;
   }
   .about span {
     flex: none;
   }
+  .about .flagged {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  /* overdue is said by weight and the strongest ink, not by red: red is for errors and for destroying (COLOR-08) */
   .about .overdue {
-    color: var(--ios-red);
+    font-weight: 600;
+    color: var(--label);
   }
   .about .by,
   .added {
@@ -206,41 +214,23 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* under the title, clear of the check */
-  .details {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 4px 0 8px 48px;
+  /* the details sit under the title, clear of the check: the width of the check and its gap to the text */
+  .gutter {
+    display: block;
+    width: 30px;
   }
-  .when {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+  .key {
+    flex: none;
+    width: 4.5em;
   }
-  .when label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font: var(--type-subheadline);
-    color: var(--label-secondary);
+  .field {
+    flex: 1;
+    min-width: 0;
   }
-  .when input {
-    box-sizing: border-box;
-    min-height: 44px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: var(--fill-tertiary);
-    color: var(--label);
-    font: var(--type-body);
+  .field ui-text-field {
+    margin-block: -11px;
   }
-  .when input:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
-  }
-  .when :global(.remove) {
-    margin-inline-start: auto;
+  ui-text-field {
+    display: block;
   }
 </style>

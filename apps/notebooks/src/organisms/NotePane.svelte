@@ -85,6 +85,16 @@
   let asking = $state<number | null>(null)
   const confirming = $derived(asking === note.id)
 
+  /** Escape in the title: the title the note has again, whatever was typed. */
+  function gaveUp(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return
+    const field = event.currentTarget as Field
+    if (field.value === note.title) return
+    event.preventDefault()
+    field.value = note.title
+    onretitle(note.title)
+  }
+
   /** Enter in the title: commit it, and stay in the field. */
   function entered(event: SubmitEvent): void {
     event.preventDefault()
@@ -98,7 +108,7 @@
     {#if back}
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to the notes" onclick={onback} data-testid="notebooks-back">
+      <ui-button variant="plain" bar hit label="Back to the notes" onclick={onback} data-testid="notebooks-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Notes
       </ui-button>
@@ -113,9 +123,10 @@
     ></ui-segmented>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <ui-button
-      variant={note.pinned ? 'tinted' : 'plain'}
-      tint={note.pinned ? 'var(--ios-orange)' : 'var(--label-secondary)'}
+      variant="plain"
+      bar
       square
+      hit
       toggle
       pressed={note.pinned}
       label="Bookmark"
@@ -125,31 +136,37 @@
       <ui-icon slot="icon" name="star"></ui-icon>
     </ui-button>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <ui-button variant="plain" square destructive label="Delete the note" disabled={confirming} onclick={() => (asking = note.id)} data-testid="notebooks-delete">
+    <ui-button variant="plain" bar square hit label="Delete the note" onclick={() => (asking = note.id)} data-testid="notebooks-delete">
       <ui-icon slot="icon" name="trash"></ui-icon>
     </ui-button>
   </header>
   <div class="title">
     <form onsubmit={entered}>
-      {#key note.id}
-        <ui-text-field
-          variant="bare"
-          label="Title"
-          autocomplete="off"
-          enterkeyhint="done"
-          maxlength={120}
-          invalid={titleProblem !== null}
-          description={titleProblem ?? undefined}
-          value={note.title}
-          oninput={(e) => onretitle((e.currentTarget as unknown as Field).value)}
-          onchange={(e) => onrename((e.currentTarget as Field).value)}
-          data-testid="notebooks-title"
-        ></ui-text-field>
-      {/key}
+      <ui-list variant="plain" label="Title">
+        <ui-section footer={titleProblem ?? ''} footer-tone="error" data-testid="notebooks-title-problem">
+          <ui-row>
+            {#key note.id}
+              <!-- the keys are the field's, a kit element that is an input -->
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <ui-text-field
+                variant="bare"
+                label="Title"
+                autocomplete="off"
+                enterkeyhint="done"
+                maxlength={120}
+                invalid={titleProblem !== null}
+                description={titleProblem ?? undefined}
+                value={note.title}
+                oninput={(e) => onretitle((e.currentTarget as unknown as Field).value)}
+                onchange={(e) => onrename((e.currentTarget as Field).value)}
+                onkeydown={gaveUp}
+                data-testid="notebooks-title"
+              ></ui-text-field>
+            {/key}
+          </ui-row>
+        </ui-section>
+      </ui-list>
     </form>
-    {#if titleProblem !== null}
-      <p class="problem" data-testid="notebooks-title-problem">{titleProblem}</p>
-    {/if}
     {#if createdBy || changedBy}
       <p class="by">
         {#if createdBy}<span data-testid="notebooks-created-by">Created by <Member who={createdBy} size={16} /></span>{/if}
@@ -175,18 +192,21 @@
     {/if}
   </div>
   {#if backlinks.length > 0}
-    <aside class="backlinks" aria-label="Linked from" data-testid="notebooks-backlinks">
-      <h2>Linked from</h2>
-      <ul>
-        {#each backlinks as from (from.id)}
-          <li>
-            <button type="button" onclick={() => onopen(from.id)} data-testid="notebooks-backlink-{from.id}">
-              <span class="name">{from.title}</span>
-              {#if from.excerpt}<span class="about">{from.excerpt}</span>{/if}
-            </button>
-          </li>
-        {/each}
-      </ul>
+    <aside class="backlinks" data-testid="notebooks-backlinks">
+      <ui-list variant="plain" label="Linked from">
+        <ui-section header="Linked from">
+          {#each backlinks as from (from.id)}
+            <ui-row
+              tappable
+              chevron
+              heading={from.title}
+              subheading={from.excerpt || undefined}
+              onpress={() => onopen(from.id)}
+              data-testid="notebooks-backlink-{from.id}"
+            ></ui-row>
+          {/each}
+        </ui-section>
+      </ui-list>
     </aside>
   {/if}
   {#if confirming}
@@ -219,9 +239,11 @@
   .bar {
     display: flex;
     align-items: center;
-    gap: 8px;
     min-height: 44px;
-    padding: 0 16px 8px;
+    padding: 0 8px 0 16px;
+  }
+  .bar > :global(ui-button[bar]:first-child) {
+    margin-inline: -8px 8px;
   }
   .status {
     margin: 0 auto 0 0;
@@ -229,20 +251,18 @@
     color: var(--label-secondary);
     white-space: nowrap;
   }
-  .title {
-    padding: 0 16px 4px;
+  ui-segmented {
+    margin-inline: 8px;
   }
   .title ui-text-field {
     display: block;
+    /* the big title is taller than the row's line: the row takes the field's own height, and the ring stays inside it */
+    margin-block: 0;
   }
   .title ui-text-field::part(input) {
     font: var(--type-title1);
     font-weight: 700;
-  }
-  .problem {
-    margin: 2px 0 0;
-    font: var(--type-footnote);
-    color: var(--ios-red);
+    letter-spacing: var(--tracking-title1);
   }
   .by {
     margin: 2px 0 0;
@@ -279,61 +299,14 @@
     font: var(--type-subheadline);
     font-family: var(--font-mono);
   }
-  .backlinks button:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: -2px;
-  }
+  /* what links here: a short list under the note, scrolling in itself */
   .backlinks {
     flex: none;
     max-height: 30%;
     overflow-y: auto;
-    padding: 8px 16px 12px;
     border-top: 1px solid var(--separator);
   }
-  h2 {
-    margin: 0 0 4px;
-    font: var(--type-footnote);
-    font-weight: 600;
-    text-transform: uppercase;
-    color: var(--label-secondary);
-  }
-  .backlinks ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .backlinks button {
-    box-sizing: border-box;
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    width: 100%;
-    min-height: 32px;
-    padding: 4px 8px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--label);
-    font: var(--type-subheadline);
-    text-align: start;
-    cursor: pointer;
-  }
-  .backlinks button:hover {
-    background: var(--fill-quaternary);
-  }
-  .name {
-    flex: none;
-    max-width: 50%;
-    color: var(--link);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .about {
-    min-width: 0;
-    color: var(--label-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .backlinks ui-section {
+    margin-bottom: 0;
   }
 </style>

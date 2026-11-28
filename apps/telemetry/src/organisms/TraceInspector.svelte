@@ -43,7 +43,7 @@
     <header class="bar">
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to the traces" onclick={onback} data-testid="telemetry-trace-back">
+      <ui-button variant="plain" bar size="small" hit label="Back to the traces" onclick={onback} data-testid="telemetry-trace-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Traces
       </ui-button>
@@ -52,7 +52,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" tabindex="0" role="region" aria-label="Details of the trace">
     <div class="head">
-      <h1 class="ios-large-title" data-testid="telemetry-trace-name">{summary?.name ?? root?.name ?? 'Trace'}</h1>
+      <h1 class="ios-title1" data-testid="telemetry-trace-name">{summary?.name ?? root?.name ?? 'Trace'}</h1>
       {#if subline}<p class="ios-subheadline ios-secondary" data-testid="telemetry-trace-summary">{subline}</p>{/if}
       <p class="ios-footnote ios-secondary mono" data-testid="telemetry-trace-id">{traceId}</p>
       <div class="actions"><CopyButton {copied} disabled={bars.length === 0} {oncopy} testid="telemetry-trace-copy" /></div>
@@ -124,6 +124,13 @@
   .head h1,
   .head p {
     margin: 0;
+  }
+  .head h1 {
+    overflow-wrap: anywhere;
+  }
+  .scroll:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
   .mono {
     font-family: var(--font-mono);

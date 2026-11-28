@@ -54,7 +54,7 @@ have known. Worked example: `apps/dns` (`RecordForm`, `SettingsForm`).
 
 ### FORM-07 Offer a choice instead of text
 - **Rule:** Wherever the values are known, offer a choice instead of a field: a toggle, a segmented control, a picker,
-  a list.
+  a list; a date is `ui-date-field`, whose chooser keeps the person to real days (`min`, `max`).
 - **Why (iPadOS):** Entering data; Text fields.
 - **Check:** `look`.
 - **Wrong / Right:** a text field for the protocol (`tcp`/`udp`) / `ui-segmented` `TCP | UDP`.

@@ -59,7 +59,7 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | TYPE-02 | Text follows the Text Size setting | implemented | large-text vs default | error | Cross-run in capture.ts: each text of the large-text run against the same element and text at scale 1. |
 | TYPE-03 | Line height is the style's leading | implemented | default | error |  |
 | TYPE-04 | The smallest text is Caption 2 | implemented | default | error |  |
-| TYPE-07 | A large title is Large Title bold | implemented | default | error (weight), warn (more than one) |  |
+| TYPE-07 | A large title is Large Title bold | implemented | default | error (weight), warn (two in one column) |  |
 | TYPE-08 | An inline bar title is Headline | implemented | default | error |  |
 | TYPE-09 | A row title is Body | implemented | default | error |  |
 | TYPE-16 | Timestamps and metadata are quieter than the title | implemented | default | warn | **review**: confirm the metadata reads quieter. |
@@ -210,7 +210,7 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | A11Y-02 | Targets do not overlap | implemented | default | error | Within one layer, on the reachable parts of the hit boxes. |
 | A11Y-03 | Every control has a name | implemented | default | error | Names from Chromium's accessibility tree (CDP), a kit host's from its inner control. |
 | A11Y-04 | A glyph-only control has a real name | implemented | default | error |  |
-| A11Y-05 | The name contains the visible label | implemented | default | error | Compared without punctuation; fields (whose label is outside them) are not compared. |
+| A11Y-05 | The name contains the visible label | implemented | default | error | Compared without punctuation; fields (whose label is outside them) and scrollable regions (named for what they are, their text being the content) are not compared. |
 | A11Y-06 | What can be clicked is a control | implemented | default | error | Reported once, on the outermost pointer element (the cursor inherits). |
 | A11Y-07 | State is exposed, not only drawn | partial | default | error | (b) is complete. (a) needs `aria-controls` to know which popup is the element's; without it, look at each opener while its menu is open. |
 | A11Y-08 | Decorative images are hidden, meaningful ones described | implemented | default | error | `role=presentation|none` hides an svg as `aria-hidden` does. |

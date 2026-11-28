@@ -16,13 +16,15 @@
     notice?: Notice | null
     /** Show the way back to the list (a window too narrow for it). */
     back?: boolean
+    /** What the list is called, for the way back to it. */
+    backLabel?: string
     oncontrol: (action: 'start' | 'stop' | 'restart') => void
     onconfigure: (change: { autostart?: boolean; description?: string; restart?: Restart }) => void
     onremove: () => void
     onback?: () => void
   }
 
-  let { service, manager, busy = false, notice = null, back = false, oncontrol, onconfigure, onremove, onback }: Props = $props()
+  let { service, manager, busy = false, notice = null, back = false, backLabel = 'Services', oncontrol, onconfigure, onremove, onback }: Props = $props()
 
   const up = $derived(isUp(service))
   const RESTARTS = (['never', 'on_failure', 'always'] as const).map((value) => ({ value, label: restartLabel(value) }))
@@ -38,7 +40,7 @@
   })
 
   const TITLES: Readonly<Record<string, string>> = {
-    denied: 'The operating system did not allow it',
+    denied: 'Permission denied',
     failed: 'It did not work',
     unsupported: 'Not supported here',
     invalid: 'It was refused',
@@ -50,23 +52,31 @@
   const said = (value: string | undefined, field: string): string => value ?? unsaid(manager, field)
 </script>
 
+<!-- A setting of the definition: its name, and its value after it, wrapping when it is long (a path is) rather than pushing the name out of the row. -->
+{#snippet pair(id: string, key: string, value: string)}
+  <ui-row data-testid="services-detail-{id}"><span class="pair"><span class="name">{key}</span><span class="value" data-testid="services-detail-{id}-value">{value}</span></span></ui-row>
+{/snippet}
+
 <section class="detail" aria-label={service.label}>
   <header class="bar">
     {#if back}
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to the services" onclick={onback} data-testid="services-detail-back">
+      <ui-button variant="plain" bar hit label="Back to {backLabel}" onclick={onback} data-testid="services-detail-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
-        Services
+        {backLabel.length > 16 ? 'Back' : backLabel}
       </ui-button>
+    {:else}
+      <span></span>
     {/if}
     <div class="heading">
       <h1 data-testid="services-detail-name">{service.label}</h1>
       <p class="status" data-testid="services-detail-state">
         <StatusDot tone={toneOf(service.state)} label={stateLabel(service.state)} />
-        {stateLabel(service.state)}{service.stateDetail ? ` · ${service.stateDetail}` : ''}
+        <span class="words">{stateLabel(service.state)}{service.stateDetail ? ` · ${service.stateDetail}` : ''}</span>
       </p>
     </div>
+    <span></span>
   </header>
   <div class="actions">
     {#if busy}
@@ -93,9 +103,9 @@
       </ui-banner>
     </div>
   {/if}
-  <!-- the pane scrolls and may have nothing to focus (every control is disabled while a change is in flight): the keyboard scrolls it -->
+  <!-- the pane scrolls and has nothing to focus while a change is in flight (every control is disabled): the keyboard scrolls it; otherwise the controls in it are the stops -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="scroll" tabindex="0" role="region" aria-label="Details of {service.label}">
+  <div class="scroll" tabindex={busy ? 0 : undefined} role="region" aria-label="Details of {service.label}">
     <ui-list variant="inset" label="Settings">
       <ui-section header="Settings" footer={canChange('autostart') ? undefined : 'This service manager does not change these settings.'}>
         <ui-row heading="Start Automatically">
@@ -111,8 +121,9 @@
         </ui-row>
         <ui-row heading="Restart">
           {#if canChange('restart') && service.restart !== undefined}
-            <ui-segmented
+            <ui-picker
               slot="trailing"
+              variant="bare"
               options={RESTARTS}
               value={service.restart}
               disabled={busy}
@@ -120,7 +131,7 @@
               hit
               onchange={(e: Event) => onconfigure({ restart: valueOf(e) as Restart })}
               data-testid="services-detail-restart-policy"
-            ></ui-segmented>
+            ></ui-picker>
           {:else}
             <span slot="trailing" class="unsaid" data-testid="services-detail-restart-policy">
               {service.restart ? restartLabel(service.restart) : canChange('restart') ? 'Not Available' : 'Not Supported'}
@@ -130,6 +141,8 @@
         <ui-row>
           <span class="key">Description</span>
           {#if canChange('description')}
+            <!-- a ui-text-field is a text field (its own role); Svelte cannot see inside it -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
             <ui-text-field
               variant="bare"
               label="Description"
@@ -139,6 +152,17 @@
               value={description}
               disabled={busy}
               oninput={(e: Event) => (typed = valueOf(e))}
+              onchange={() => {
+                // leaving the field or Return commits what was typed, as in a Settings field
+                if (changed && !busy) onconfigure({ description })
+              }}
+              onkeydown={(e: KeyboardEvent) => {
+                // Escape puts back what the manager has
+                if (e.key === 'Escape' && changed && !e.isComposing && !e.defaultPrevented) {
+                  e.preventDefault()
+                  typed = null
+                }
+              }}
               data-testid="services-detail-description"
             ></ui-text-field>
             {#if changed}
@@ -153,16 +177,16 @@
     </ui-list>
     <ui-list variant="inset" label="Definition">
       <ui-section header="Definition">
-        <ui-row heading="Program" value={said(service.program ?? service.commandLine, 'program')} data-testid="services-detail-program"></ui-row>
-        <ui-row heading="Arguments" value={service.args ? (service.args.length > 0 ? service.args.join(' ') : 'None') : unsaid(manager, 'args')} data-testid="services-detail-args"></ui-row>
-        <ui-row heading="Working Directory" value={said(service.workingDirectory, 'working_directory')} data-testid="services-detail-directory"></ui-row>
-        <ui-row
-          heading="Environment"
-          value={service.environment ? (service.environment.length > 0 ? service.environment.map((v) => `${v.name}=${v.value}`).join(' ') : 'None') : unsaid(manager, 'environment')}
-          data-testid="services-detail-environment"
-        ></ui-row>
-        <ui-row heading="Runs As" value={said(service.user, 'user')} data-testid="services-detail-user"></ui-row>
-        <ui-row heading="Defined In" value={said(service.path, 'path')} data-testid="services-detail-path"></ui-row>
+        {@render pair('program', 'Program', said(service.program ?? service.commandLine, 'program'))}
+        {@render pair('args', 'Arguments', service.args ? (service.args.length > 0 ? service.args.join(' ') : 'None') : unsaid(manager, 'args'))}
+        {@render pair('directory', 'Working Directory', said(service.workingDirectory, 'working_directory'))}
+        {@render pair(
+          'environment',
+          'Environment',
+          service.environment ? (service.environment.length > 0 ? service.environment.map((v) => `${v.name}=${v.value}`).join(' ') : 'None') : unsaid(manager, 'environment')
+        )}
+        {@render pair('user', 'Runs As', said(service.user, 'user'))}
+        {@render pair('path', 'Defined In', said(service.path, 'path'))}
       </ui-section>
     </ui-list>
   </div>
@@ -179,19 +203,31 @@
     flex-direction: column;
   }
   .bar {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
     min-height: 44px;
-    padding: 0 16px 8px;
+    /* a bar item draws 4px inside its box: 12 + 4 keeps its text 16 from the edge */
+    padding: 0 12px 8px;
+  }
+  .bar > ui-button:first-child {
+    justify-self: start;
   }
   .heading {
-    flex: 1;
     min-width: 0;
+    text-align: center;
   }
   h1 {
     margin: 0;
     font: var(--type-headline);
+    letter-spacing: var(--tracking-body);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .words {
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -200,7 +236,8 @@
     margin: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    gap: 4px;
     font: var(--type-footnote);
     color: var(--label-secondary);
   }
@@ -230,11 +267,41 @@
     overflow-y: auto;
     --list-inset: 16px;
   }
+  /* the pane is a focus stop of its own: its ring is drawn inside it, the window's edge would cut it */
+  .scroll:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: -3px;
+  }
+  ui-row {
+    --row-gap: 12px;
+  }
+  /* wide enough for the name in the text size the person chose, so it never runs into its field */
   .key {
     flex: none;
-    min-width: 96px;
+    width: 6em;
+  }
+  ui-text-field {
+    flex: 1;
+    min-width: 0;
   }
   .unsaid {
+    color: var(--label-secondary);
+  }
+  .pair {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .name {
+    flex: none;
+  }
+  .value {
+    min-width: 0;
+    text-align: end;
+    overflow-wrap: anywhere;
     color: var(--label-secondary);
   }
 </style>

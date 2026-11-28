@@ -4,6 +4,475 @@
   "modules": [
     {
       "kind": "javascript-module",
+      "path": "src/components/ui-action-sheet.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "The choices about something the person just started (UIAlertController's action sheet), above all \"you have unsaved\nchanges\": `Discard Changes` and `Keep Editing`. It is not an alert (nothing went wrong) and not a menu (the person\nwas not asked to pick from a list).\n\nIn a regular-width window it is a popover pointing at the control that opened it (`anchor`), with no Cancel: a click\noutside it, or Escape, cancels. The page behind is not dimmed. In a compact window (under 700 px: Slide Over, a\nphone) it rises from the bottom of the window, dims what is behind it and has a Cancel of its own. `compact` forces\nthat form.\n\nThe destructive choice is red and first; the others follow in the order given. Focus goes to the first choice that\nis not destructive (so a stray Return deletes nothing), Tab and the arrow keys stay inside the sheet, and when it\ncloses the focus goes back to the anchor, or to what had it when the sheet opened. Escape is Cancel.\n\nA choice closes the sheet (`open` becomes false, the focus goes back) and then raises `choose`. The choices have the\ntest ids `<data-testid of the sheet>-<value>`, and the compact Cancel `<data-testid of the sheet>-cancel`.",
+          "name": "UiActionSheet",
+          "cssParts": [
+            {
+              "description": "A choice's button.",
+              "name": "choice"
+            },
+            {
+              "description": "The compact form's Cancel button.",
+              "name": "cancel"
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "open",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Shows the sheet.",
+              "default": "false",
+              "attribute": "open",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "heading",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "What the choices are about, above them (`You have unsaved changes.`). It also names the sheet for a screen reader.",
+              "default": "''",
+              "attribute": "heading"
+            },
+            {
+              "kind": "field",
+              "name": "options",
+              "privacy": "public",
+              "type": {
+                "text": "{ value: string; label: string; destructive?: boolean }[]"
+              },
+              "description": "The choices: `[{ value, label, destructive? }]`. A JSON attribute works too. The destructive ones are shown first.",
+              "default": "[]",
+              "attribute": "options"
+            },
+            {
+              "kind": "field",
+              "name": "anchor",
+              "privacy": "public",
+              "description": "The control the popover points at: the element, or the `id` of one in the same document or shadow root.",
+              "type": {
+                "text": "Element | string | null"
+              },
+              "default": "null",
+              "attribute": "anchor"
+            },
+            {
+              "kind": "field",
+              "name": "compact",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Always the bottom form, as in a compact window, whatever the window's width.",
+              "default": "false",
+              "attribute": "compact",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "cancelLabel",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "The word on the compact form's Cancel button (default `Cancel`).",
+              "default": "'Cancel'",
+              "attribute": "cancel-label"
+            },
+            {
+              "kind": "field",
+              "name": "testid",
+              "privacy": "public",
+              "type": {
+                "text": "string | null"
+              },
+              "description": "The test id; the choices' are this followed by `-<value>`, and the compact Cancel's by `-cancel`.",
+              "default": "null",
+              "attribute": "data-testid"
+            },
+            {
+              "kind": "field",
+              "name": "opener",
+              "type": {
+                "text": "Element | null"
+              },
+              "privacy": "private",
+              "default": "null",
+              "description": "What had the focus when the sheet opened: where it goes back when there is no anchor."
+            },
+            {
+              "kind": "field",
+              "name": "shown",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false",
+              "description": "Whether the sheet has been shown since it was last closed (a change of form while open is not a new opening)."
+            },
+            {
+              "kind": "field",
+              "name": "mq",
+              "privacy": "private",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "drawn",
+              "type": {
+                "text": "ResizeObserver | undefined"
+              },
+              "privacy": "private",
+              "description": "Watches that the open sheet is still drawn."
+            },
+            {
+              "kind": "field",
+              "name": "swallowing",
+              "type": {
+                "text": "(() => void) | undefined"
+              },
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "choices",
+              "type": {
+                "text": "{ value: string; label: string; destructive: boolean }[]"
+              },
+              "privacy": "private",
+              "description": "The choices as given (a string an app passed is data, not a list), the destructive ones first.",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "isCompact",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "anchorElement",
+              "type": {
+                "text": "HTMLElement | null"
+              },
+              "privacy": "private",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "surface",
+              "type": {
+                "text": "HTMLElement | null"
+              },
+              "privacy": "private",
+              "description": "The popover or the dialog, whichever this form draws.",
+              "readonly": true
+            },
+            {
+              "kind": "method",
+              "name": "isShown",
+              "privacy": "private",
+              "static": true,
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "surface",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "focused",
+              "privacy": "private",
+              "static": true,
+              "return": {
+                "type": {
+                  "text": "Element | null"
+                }
+              },
+              "description": "The element with the focus, through every shadow root on the way to it."
+            },
+            {
+              "kind": "method",
+              "name": "buttons",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "UiButton[]"
+                }
+              }
+            },
+            {
+              "kind": "field",
+              "name": "onWindow",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "sync",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "description": "Brings the surface in step with `open`, and with the form the window calls for."
+            },
+            {
+              "kind": "method",
+              "name": "present",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "surface",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "dismiss",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "surface",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "place",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "surface",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ],
+              "description": "Puts the popover next to its anchor: below it, or above where there is no room, with the arrow on the anchor."
+            },
+            {
+              "kind": "field",
+              "name": "onResize",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "restoreFocus",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "description": "Where the focus goes when the sheet closes: the anchor, else what had it before."
+            },
+            {
+              "kind": "method",
+              "name": "answer",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "value",
+                  "type": {
+                    "text": "string | null"
+                  }
+                }
+              ],
+              "description": "Closes the sheet, puts the focus back, and then tells who is listening which way it was answered."
+            },
+            {
+              "kind": "field",
+              "name": "onOutside",
+              "privacy": "private",
+              "description": "A press outside the popover cancels it, and the click that ends the press does nothing: the person tapped to put\nthe popover away, not to press what is under it (the anchor included, which would open it again)."
+            },
+            {
+              "kind": "field",
+              "name": "onWindowKeydown",
+              "privacy": "private",
+              "description": "Escape is Cancel, wherever the focus is; and Tab and the arrows move between the choices and never leave them."
+            },
+            {
+              "kind": "field",
+              "name": "onDialogCancel",
+              "privacy": "private",
+              "description": "The browser asks to close the modal form (a back gesture): that is Cancel."
+            },
+            {
+              "kind": "field",
+              "name": "onDialogClick",
+              "privacy": "private",
+              "description": "A click on the dialog's own box is a click beside the choices, on the dimmed page: Cancel."
+            },
+            {
+              "kind": "method",
+              "name": "choiceButtons",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "TemplateResult"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "choices",
+                  "type": {
+                    "text": "{ value: string; label: string; destructive: boolean }[]"
+                  }
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "type": {
+                "text": "CustomEvent<{ value: string }>"
+              },
+              "description": "The person chose an answer; `value` is its `value`. The sheet has closed. It does not bubble.",
+              "name": "choose"
+            },
+            {
+              "type": {
+                "text": "Event"
+              },
+              "description": "Cancel, Escape, a click outside, or the sheet's window going out of sight. The sheet has closed. It does not bubble.",
+              "name": "cancel"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "open",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Shows the sheet.",
+              "default": "false",
+              "fieldName": "open"
+            },
+            {
+              "name": "heading",
+              "type": {
+                "text": "string"
+              },
+              "description": "What the choices are about, above them (`You have unsaved changes.`). It also names the sheet for a screen reader.",
+              "default": "''",
+              "fieldName": "heading"
+            },
+            {
+              "name": "options",
+              "type": {
+                "text": "{ value: string; label: string; destructive?: boolean }[]"
+              },
+              "description": "The choices: `[{ value, label, destructive? }]`. A JSON attribute works too. The destructive ones are shown first.",
+              "default": "[]",
+              "fieldName": "options"
+            },
+            {
+              "name": "anchor",
+              "description": "The control the popover points at: the element, or the `id` of one in the same document or shadow root.",
+              "type": {
+                "text": "Element | string | null"
+              },
+              "default": "null",
+              "fieldName": "anchor"
+            },
+            {
+              "name": "compact",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Always the bottom form, as in a compact window, whatever the window's width.",
+              "default": "false",
+              "fieldName": "compact"
+            },
+            {
+              "name": "cancel-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "The word on the compact form's Cancel button (default `Cancel`).",
+              "default": "'Cancel'",
+              "fieldName": "cancelLabel"
+            },
+            {
+              "name": "data-testid",
+              "type": {
+                "text": "string | null"
+              },
+              "description": "The test id; the choices' are this followed by `-<value>`, and the compact Cancel's by `-cancel`.",
+              "default": "null",
+              "fieldName": "testid"
+            }
+          ],
+          "superclass": {
+            "name": "LitElement",
+            "package": "lit"
+          },
+          "tagName": "ui-action-sheet",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "UiActionSheet",
+          "declaration": {
+            "name": "UiActionSheet",
+            "module": "src/components/ui-action-sheet.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
       "path": "src/components/ui-alert.ts",
       "declarations": [
         {
@@ -553,7 +1022,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "A button in the four iOS styles. It is a real `<button>` inside, so Enter and Space press it, and it submits or\nresets the form it sits in (`type`). A form control like the others (see `FormControl`): a disabled fieldset disables\nit. A native submit button is the `submitter` of the `submit` event; a kit button cannot be, so `event.submitter` is\nnull and the form's data carries the button's `name` and `value` instead.\n\n`fill` takes a data colour (a palette token such as `orange`, or `#rrggbb`) for a `filled` button; the text colour\nis picked for 4.5:1 on it. Unlike `tint`, which is the control's accent, a fill is content.\n\nDrawn 28 or 34 pt high. With `hit` it has a 44 x 44 pt hit area, as the shell's `hit` does (see `FormControl`).",
+          "description": "A button in the four iOS styles. It is a real `<button>` inside, so Enter and Space press it, and it submits or\nresets the form it sits in (`type`). A form control like the others (see `FormControl`): a disabled fieldset disables\nit. A native submit button is the `submitter` of the `submit` event; a kit button cannot be, so `event.submitter` is\nnull and the form's data carries the button's `name` and `value` instead.\n\n`fill` takes a data colour (a palette token such as `orange`, or `#rrggbb`) for a `filled` button; the text colour\nis picked for 4.5:1 on it. Unlike `tint`, which is the control's accent, a fill is content.\n\nDrawn 28 or 34 pt high. With `hit` it has a 44 x 44 pt hit area, as the shell's `hit` does (see `FormControl`).\n\nIn a navigation bar or toolbar a text button is `variant=\"plain\" bar`: Body in the tint, as UIKit's bar items are,\nnot the Subheadline of a button in content. The one that confirms (Done, Save, Add) is also `confirm`, which makes it\nBody 600; only one item of a bar is. `bar` and `confirm` change the type only, so the button stays plain.",
           "name": "UiButton",
           "cssProperties": [
             {
@@ -624,6 +1093,30 @@
               "description": "A square button sized for one glyph.",
               "default": "false",
               "attribute": "square",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "bar",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "A text item of a navigation bar or toolbar (with `variant=\"plain\"`): Body 400 in the tint, at every size.",
+              "default": "false",
+              "attribute": "bar",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "confirm",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "With `bar`: the item that confirms the bar's task (Done, Save, Add), Body 600. Only one item of a bar has it.",
+              "default": "false",
+              "attribute": "confirm",
               "reflects": true
             },
             {
@@ -1209,6 +1702,24 @@
               "fieldName": "fill"
             },
             {
+              "name": "bar",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "A text item of a navigation bar or toolbar (with `variant=\"plain\"`): Body 400 in the tint, at every size.",
+              "default": "false",
+              "fieldName": "bar"
+            },
+            {
+              "name": "confirm",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "With `bar`: the item that confirms the bar's task (Done, Save, Add), Body 600. Only one item of a bar has it.",
+              "default": "false",
+              "fieldName": "confirm"
+            },
+            {
               "name": "destructive",
               "type": {
                 "text": "boolean"
@@ -1350,6 +1861,10 @@
             {
               "description": "The checked colour; defaults to the accent.",
               "name": "--toggle-tint"
+            },
+            {
+              "description": "The colour of the tick; defaults to white.",
+              "name": "--check-mark"
             }
           ],
           "cssParts": [
@@ -2036,6 +2551,707 @@
           "declaration": {
             "name": "UiCheck",
             "module": "src/components/ui-check.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/ui-date-field.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "A date (the compact date picker of iPadOS): the day in a gray capsule, in the tint while the system's date chooser\nis open (while the field has the focus, which the chooser keeps). Tapping it opens that chooser; with the keyboard, the day, month and year can be typed. A form control (see\n`FormControl`): with a `name` it submits its value, an ISO date (`2026-11-28`), or nothing while it is empty; and\n`required`, `min` and `max` take part in validation (`checkValidity`, `validity`, ...).\n\nThe value is always an ISO date, whatever the person's locale shows in the capsule. There is no clear button, as the\ncompact picker has none: an app that lets the date be removed offers its own action, and sets `value` to `''`.\n\nThe capsule is drawn 34 pt high inside a 44 pt high hit area. In a `ui-row` give it `variant=\"bare\"`: it takes the\nrest of the row's width after the label, and its capsule starts where a `ui-text-field`'s text would.",
+          "name": "UiDateField",
+          "cssParts": [
+            {
+              "description": "The inner date input, which takes the clicks and the keys.",
+              "name": "input"
+            },
+            {
+              "description": "The gray capsule that shows the date.",
+              "name": "capsule"
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "value",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "The date, as an ISO date (`2026-11-28`); `''` for none.",
+              "default": "''",
+              "attribute": "value"
+            },
+            {
+              "kind": "field",
+              "name": "min",
+              "privacy": "public",
+              "type": {
+                "text": "string | undefined"
+              },
+              "description": "The earliest date that can be chosen, as an ISO date.",
+              "attribute": "min"
+            },
+            {
+              "kind": "field",
+              "name": "max",
+              "privacy": "public",
+              "type": {
+                "text": "string | undefined"
+              },
+              "description": "The latest date that can be chosen, as an ISO date.",
+              "attribute": "max"
+            },
+            {
+              "kind": "field",
+              "name": "placeholder",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "The words shown while there is no date (default `No Date`).",
+              "default": "'No Date'",
+              "attribute": "placeholder"
+            },
+            {
+              "kind": "field",
+              "name": "required",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "The form is invalid while there is no date.",
+              "default": "false",
+              "attribute": "required",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "variant",
+              "privacy": "public",
+              "type": {
+                "text": "'field' | 'bare'"
+              },
+              "description": "`field` (default): a capsule at its own width. `bare`: for use inside a `ui-row`, filling the rest of its width.",
+              "default": "'field'",
+              "attribute": "variant",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "initial",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "input",
+              "type": {
+                "text": "HTMLInputElement | null"
+              },
+              "privacy": "private",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "formValue",
+              "type": {
+                "text": "string | null"
+              },
+              "privacy": "protected",
+              "description": "The value the form takes from this control: a string, or null for nothing.",
+              "readonly": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "captureInitial",
+              "privacy": "protected",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "description": "Remembers the value the control starts with, for `reset`. Called once, after the first render.",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "resetValue",
+              "privacy": "protected",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "description": "Puts the control back to the value it started with.",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "restoreValue",
+              "privacy": "protected",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "state",
+                  "type": {
+                    "text": "string | File | FormData | null"
+                  }
+                }
+              ],
+              "description": "Puts the control back to a value the browser kept (back/forward, autofill).",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "computeValidity",
+              "privacy": "protected",
+              "return": {
+                "type": {
+                  "text": "ValidityResult"
+                }
+              },
+              "description": "The inner input does the checking (required, range, a half-typed date); the field reports what it finds.",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "onInput",
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "onChange",
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "formAssociated",
+              "type": {
+                "text": "boolean"
+              },
+              "static": true,
+              "default": "true",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "shadowRootOptions",
+              "type": {
+                "text": "object"
+              },
+              "static": true,
+              "default": "{ ...LitElement.shadowRootOptions, delegatesFocus: true }",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "name",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "The form field name. Nothing is submitted without one.",
+              "default": "''",
+              "attribute": "name",
+              "reflects": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "disabled",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Dims the control and ignores input; also set by a disabled `<fieldset>` around it.",
+              "default": "false",
+              "attribute": "disabled",
+              "reflects": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "hit",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "A 44 x 44 pt hit area around the drawn control, as the shell's `hit` is (off by default: the control is drawn at its\nown size). Set it wherever nothing else gives the control a 44 pt target; a row, a banner and a toolbar item do.",
+              "default": "false",
+              "attribute": "hit",
+              "reflects": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "label",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "The accessible name. A `<label for>` pointing at the element names it too.",
+              "default": "''",
+              "attribute": "label",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "description",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read after the name.",
+              "default": "''",
+              "attribute": "description",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "internals",
+              "privacy": "protected",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "customMessage",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "validationAnchor",
+              "type": {
+                "text": "HTMLElement | undefined"
+              },
+              "privacy": "protected",
+              "description": "The element in the shadow root the browser points at when it reports a problem.",
+              "readonly": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "isDisabled",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "protected",
+              "description": "Whether the control takes no input: itself disabled, or inside a disabled fieldset. One answer, the browser's own\n(`:disabled` is true for the `disabled` attribute and for a disabled ancestor fieldset), so the two cannot disagree.\n`willUpdate` keeps the attribute in step with the property before the render that reads this.",
+              "readonly": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "accessibleName",
+              "type": {
+                "text": "string | undefined"
+              },
+              "privacy": "protected",
+              "description": "The accessible name: `label`, else the text of the first `<label>` that names this element.",
+              "readonly": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "form",
+              "type": {
+                "text": "HTMLFormElement | null"
+              },
+              "description": "The form the control is in, or null.",
+              "readonly": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "labels",
+              "type": {
+                "text": "NodeList"
+              },
+              "description": "The `<label>` elements that name the control.",
+              "readonly": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "validity",
+              "type": {
+                "text": "ValidityState"
+              },
+              "readonly": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "validationMessage",
+              "type": {
+                "text": "string"
+              },
+              "readonly": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "willValidate",
+              "type": {
+                "text": "boolean"
+              },
+              "readonly": true,
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "checkValidity",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "reportValidity",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "setCustomValidity",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "message",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ],
+              "description": "Marks the control invalid with a message of the app's own (`''` clears it), as a native input does.",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "swallowWhenDisabled",
+              "privacy": "private",
+              "description": "A native disabled control hears no click: `el.click()` on a disabled kit control reaches nobody either.",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "syncForm",
+              "privacy": "protected",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "description": "Tells the form the current value and validity.",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "formResetCallback",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "formDisabledCallback",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "description": "The element's own attribute or a fieldset turned it on or off: draw again (`isDisabled` reads the browser).",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "formStateRestoreCallback",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "state",
+                  "type": {
+                    "text": "string | File | FormData | null"
+                  }
+                }
+              ],
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": {
+                "text": "InputEvent"
+              },
+              "description": "The person picked or typed a date. `value` is already updated (the native event, passed through).",
+              "name": "input"
+            },
+            {
+              "type": {
+                "text": "Event"
+              },
+              "description": "The person committed a date (picked it, or typed one to its end). It has no `detail`: read `value`.",
+              "name": "change"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "value",
+              "type": {
+                "text": "string"
+              },
+              "description": "The date, as an ISO date (`2026-11-28`); `''` for none.",
+              "default": "''",
+              "fieldName": "value"
+            },
+            {
+              "name": "min",
+              "type": {
+                "text": "string | undefined"
+              },
+              "description": "The earliest date that can be chosen, as an ISO date.",
+              "fieldName": "min"
+            },
+            {
+              "name": "max",
+              "type": {
+                "text": "string | undefined"
+              },
+              "description": "The latest date that can be chosen, as an ISO date.",
+              "fieldName": "max"
+            },
+            {
+              "name": "placeholder",
+              "type": {
+                "text": "string"
+              },
+              "description": "The words shown while there is no date (default `No Date`).",
+              "default": "'No Date'",
+              "fieldName": "placeholder"
+            },
+            {
+              "name": "required",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "The form is invalid while there is no date.",
+              "default": "false",
+              "fieldName": "required"
+            },
+            {
+              "name": "variant",
+              "type": {
+                "text": "'field' | 'bare'"
+              },
+              "description": "`field` (default): a capsule at its own width. `bare`: for use inside a `ui-row`, filling the rest of its width.",
+              "default": "'field'",
+              "fieldName": "variant"
+            },
+            {
+              "name": "name",
+              "type": {
+                "text": "string"
+              },
+              "description": "The form field name. Nothing is submitted without one.",
+              "default": "''",
+              "fieldName": "name",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "name": "hit",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "A 44 x 44 pt hit area around the drawn control, as the shell's `hit` is (off by default: the control is drawn at its\nown size). Set it wherever nothing else gives the control a 44 pt target; a row, a banner and a toolbar item do.",
+              "default": "false",
+              "fieldName": "hit",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "name": "disabled",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Dims the control and ignores input; also set by a disabled `<fieldset>` around it.",
+              "default": "false",
+              "fieldName": "disabled",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "name": "label",
+              "type": {
+                "text": "string"
+              },
+              "description": "The accessible name. A `<label for>` pointing at the element names it too.",
+              "default": "''",
+              "fieldName": "label",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            },
+            {
+              "name": "description",
+              "type": {
+                "text": "string"
+              },
+              "description": "Read after the name.",
+              "default": "''",
+              "fieldName": "description",
+              "inheritedFrom": {
+                "name": "FormControl",
+                "module": "src/form-control.ts"
+              }
+            }
+          ],
+          "superclass": {
+            "name": "FormControl",
+            "module": "/src/form-control"
+          },
+          "tagName": "ui-date-field",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "UiDateField",
+          "declaration": {
+            "name": "UiDateField",
+            "module": "src/components/ui-date-field.ts"
           }
         }
       ]
@@ -3637,7 +4853,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "A group of rows with an optional header and footer. It takes the look of the `ui-list` it sits in; alone it is the\n`insetGrouped` block of iPadOS Settings.\n\nA form is a section of rows with a field each, and its footer is where the form speaks: a note on what the fields\nare for, or, with `footer-tone=\"error\"`, what is wrong with what was typed (red, and announced when it appears).",
+          "description": "A group of rows with an optional header and footer. It takes the look of the `ui-list` it sits in; alone it is the\n`insetGrouped` block of iPadOS Settings.\n\nA form is a section of rows with a field each, and its footer is where the form speaks: a note on what the fields\nare for, or, with `footer-tone=\"error\"`, what is wrong with what was typed (red, and announced when it appears). The\nfooter's text is at most 40em (520 px at Footnote) wide, however wide the section is.",
           "name": "UiSection",
           "cssParts": [
             {

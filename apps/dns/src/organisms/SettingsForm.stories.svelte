@@ -64,7 +64,8 @@
 <Story
   name="As kept"
   play={async ({ canvas, userEvent }) => {
-    await expect(canvas.getByTestId('dns-engine')).toHaveTextContent('Docker 27.3.1')
+    await expect(canvas.getByTestId('dns-engine')).toHaveProperty('heading', 'Docker 27.3.1')
+    await expect(canvas.getByTestId('dns-image')).toHaveProperty('value', IMAGE)
     await expect(canvas.queryByTestId('dns-settings-reset')).toBeNull()
     await expect(canvas.getByTestId('dns-settings-save')).toHaveProperty('disabled', true)
     await userEvent.click(canvas.getByTestId('dns-settings-save'))

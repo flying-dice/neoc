@@ -14,36 +14,37 @@
     onenable: (enabled: boolean) => void
     onopen: (url: string) => void
     onedit: () => void
-    onremove: () => void
   }
 
   const onenable = fn<(enabled: boolean) => void>()
   const onopen = fn<(url: string) => void>()
   const onedit = fn<() => void>()
-  const onremove = fn<() => void>()
   const blog = site(1, 'Blog', '/Users/me/Sites/blog', 8081, ['blog.home'])
   const reached = (one: Site): Address[] => addressesOf(one, SETTINGS, 'nas.local')
 
-  /** One site: where its files are, and every address it is reached at. */
+  /** One site: where its files are, and every address it is reached at. The switch is the one control at its end. */
   const { Story } = defineMeta({
     title: 'Molecules/SiteRow',
     component: SiteRow,
     tags: ['autodocs'],
-    args: { site: blog, addresses: reached(blog), busy: false, disabled: false, onenable, onopen, onedit, onremove },
+    args: { site: blog, addresses: reached(blog), busy: false, disabled: false, onenable, onopen, onedit },
     beforeEach: () => {
       onenable.mockClear()
       onopen.mockClear()
       onedit.mockClear()
-      onremove.mockClear()
     },
     render: template
   })
 </script>
 
 {#snippet template(args: Args)}
-  <ul style="width:480px;margin:0;padding:0;background:var(--bg-secondary);color:var(--label);font:var(--type-body)">
-    <SiteRow {...args} />
-  </ul>
+  <div style="width:520px;background:var(--bg-elevated);color:var(--label);font:var(--type-body)">
+    <ui-list variant="inset" label="Sites" style="--list-inset:16px">
+      <ui-section>
+        <SiteRow {...args} />
+      </ui-section>
+    </ui-list>
+  </div>
 {/snippet}
 
 <Story
@@ -53,10 +54,11 @@
     await expect(canvas.getByTestId('pages-site-1-open-0')).toHaveTextContent('nas.local:8081')
     await userEvent.click(canvas.getByTestId('pages-site-1-open-1'))
     await expect(onopen).toHaveBeenCalledWith('http://blog.home/')
-    await userEvent.click(canvas.getByTestId('pages-site-1-edit'))
+    await expect(onedit, 'an address opens the site, not the row').not.toHaveBeenCalled()
+    await userEvent.click(canvas.getByTestId('pages-site-1'))
     await expect(onedit).toHaveBeenCalledTimes(1)
-    await userEvent.click(canvas.getByTestId('pages-site-1-remove'))
-    await expect(onremove).toHaveBeenCalledTimes(1)
+    await userEvent.click(canvas.getByTestId('pages-site-1-enabled'))
+    await expect(onenable).toHaveBeenCalledWith(false)
   }}
 />
 
@@ -78,7 +80,7 @@
   name="The folder is not there"
   args={{ site: { ...blog, problem: NO_FOLDER } }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('pages-site-1-problem')).toHaveTextContent('Not served: The folder is not there.')
+    await expect(canvas.getByTestId('pages-site-1-problem')).toHaveTextContent('Not served. The folder is not there.')
   }}
 />
 

@@ -1,55 +1,44 @@
-<!-- @organism SiteList — the sites that are hosted: each with its addresses, its switch and its buttons, and the button that adds one; or, while a site is typed, the form for it in their place -->
+<!-- @organism SiteList — the sites that are hosted: how many there are, each with its addresses and its switch, and the way to add one; or, with none, what to do -->
 <script lang="ts">
   type Settings = VosApp.Pages.Settings
   type Site = VosApp.Pages.Site
-  import SiteForm from '../molecules/SiteForm.svelte'
   import SiteRow from '../molecules/SiteRow.svelte'
   import { addressesOf, sitesSummary } from '../lib/format'
-  import type { Editing, SiteDraft } from '../lib/pages.svelte'
 
   interface Props {
     sites: readonly Site[]
     settings: Settings
     /** The name the machine the sites are served from is reached by. */
     machine: string
-    /** The site that is being typed; nothing while the list is shown. */
-    editing: Editing | null
     /** A change is in flight: the server may be being made again. */
     working?: boolean
     /** Whether a call is in flight for a site. */
     busy: (site: Site) => boolean
     onadd: () => void
     onedit: (site: Site) => void
-    ondraft: (change: Partial<SiteDraft>) => void
-    onsave: () => void
-    oncancel: () => void
     onenable: (site: Site, enabled: boolean) => void
-    onremove: (site: Site) => void
     onopen: (url: string) => void
   }
 
-  let { sites, settings, machine, editing, working = false, busy, onadd, onedit, ondraft, onsave, oncancel, onenable, onremove, onopen }: Props =
-    $props()
+  let { sites, settings, machine, working = false, busy, onadd, onedit, onenable, onopen }: Props = $props()
+
+  let section: HTMLElement | undefined
+
+  /** Put the focus on the control with this test id (the row that opened the form), or on Add Site when it is gone. */
+  export function focusOn(testid: string): void {
+    const find = (id: string): HTMLElement | null | undefined => section?.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    const target = find(testid) ?? find('pages-add')
+    if (target && 'focusRow' in target) (target as HTMLElement & { focusRow(): void }).focusRow()
+    else target?.shadowRoot?.querySelector('button')?.focus()
+  }
 </script>
 
-<section class="sites" aria-label="Sites">
-  {#if editing}
-    <div class="scroll form">
-      <SiteForm draft={editing.draft} adding={editing.site === null} sharedPort={settings.port} busy={working} {ondraft} {onsave} {oncancel} />
-    </div>
-  {:else}
-    <div class="bar">
-      <p class="summary" data-testid="pages-sites-summary">{sitesSummary(sites.length)}</p>
-      <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="tinted" hit disabled={working} onclick={onadd} data-testid="pages-add">
-        <ui-icon slot="icon" name="plus"></ui-icon>
-        Add Site
-      </ui-button>
-    </div>
-    <div class="scroll">
-      {#if sites.length > 0}
-        <ui-list variant="inset" label="Sites" class="list" data-testid="pages-sites"><ui-section>
+<section class="sites" aria-label="Sites" bind:this={section}>
+  <p class="summary" data-testid="pages-sites-summary">{sitesSummary(sites.length)}</p>
+  <div class="scroll">
+    {#if sites.length > 0}
+      <ui-list variant="inset" label="Sites" data-testid="pages-sites">
+        <ui-section>
           {#each sites as site (site.id)}
             <SiteRow
               {site}
@@ -59,20 +48,32 @@
               onenable={(enabled) => onenable(site, enabled)}
               {onopen}
               onedit={() => onedit(site)}
-              onremove={() => onremove(site)}
             />
           {/each}
-        </ui-section></ui-list>
-      {:else}
-        <ui-empty-state
-          icon="globe"
-          heading="No Sites"
-          message="Add a folder of this machine as a site, and it is served on a port of its own, under a name, or both."
-          data-testid="pages-empty"
-        ></ui-empty-state>
-      {/if}
-    </div>
-  {/if}
+          <ui-row
+            heading="Add Site…"
+            action
+            tappable
+            onpress={() => {
+              if (!working) onadd()
+            }}
+            data-testid="pages-add"
+          ></ui-row>
+        </ui-section>
+      </ui-list>
+    {:else}
+      <ui-empty-state
+        icon="globe"
+        heading="No Sites"
+        message="Add a folder of this machine as a site, and it is served on a port of its own, under a name, or both."
+        data-testid="pages-empty"
+      >
+        <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <ui-button slot="action" variant="filled" hit disabled={working} onclick={onadd} data-testid="pages-add">Add Site…</ui-button>
+      </ui-empty-state>
+    {/if}
+  </div>
 </section>
 
 <style>
@@ -82,17 +83,11 @@
     flex-direction: column;
     min-height: 0;
   }
-  .bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 0 16px 4px;
-    min-height: 44px;
-  }
   .summary {
     margin: 0;
+    padding: 0 16px 4px;
     font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     color: var(--label-secondary);
   }
   .scroll {
@@ -101,8 +96,7 @@
     overflow-y: auto;
     padding: 4px 0 16px;
     --list-inset: 16px;
-  }
-  .form {
-    padding-inline: 16px;
+    /* a control the focus scrolls into view keeps its ring inside the box */
+    scroll-padding: 16px;
   }
 </style>

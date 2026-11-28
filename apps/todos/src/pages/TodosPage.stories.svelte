@@ -183,7 +183,7 @@
     await userEvent.click(canvas.getByTestId('todos-item-2-details'))
     await appears(canvas, 'todos-item-2-notes')
     await expect(input(canvas, 'todos-item-2-notes')).toHaveValue('Ask for a morning')
-    await expect(canvas.getByTestId('todos-item-2-due')).toHaveValue(TODAY)
+    await expect(canvas.getByTestId('todos-item-2-due')).toHaveProperty('value', TODAY)
   }}
 />
 
@@ -221,5 +221,7 @@
     await show(canvas, userEvent, 'todos-smart-all')
     await waitFor(() => expect(canvas.getByTestId('todos-failure')).toHaveTextContent('The host is not answering'))
     await expect(canvas.queryByTestId('todos-new-input')).toBeNull()
+    await expect(canvas.getByTestId('todos-empty')).toHaveProperty('message', 'Add a list to keep todos in.')
+    await expect(canvas.getByTestId('todos-retry')).toBeVisible()
   }}
 />

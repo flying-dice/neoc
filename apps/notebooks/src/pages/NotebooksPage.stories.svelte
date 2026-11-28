@@ -104,7 +104,7 @@
     await titled(canvas, 'Garden plan')
     await read(canvas, userEvent)
     await expect(canvas.getByTestId('notebooks-reading-link-Tomatoes')).toBeVisible()
-    await expect(canvas.getByTestId('notebooks-backlink-3')).toHaveTextContent('Herbs')
+    await expect(canvas.getByTestId('notebooks-backlink-3')).toHaveProperty('heading', 'Herbs')
     await expect(canvas.getByTestId('notebooks-created-by')).toHaveTextContent('Created by Grace Hopper')
     await expect(canvas.getByTestId('notebooks-changed-by')).toHaveTextContent('Changed by Scribe, an agent')
   }}
@@ -137,7 +137,7 @@
     await userEvent.click(canvas.getByTestId('notebooks-reading-link-Book notes'))
     await titled(canvas, 'Book notes')
     await appears(canvas, 'notebooks-editor')
-    await expect(canvas.getByTestId('notebooks-backlink-4')).toHaveTextContent('Reading list')
+    await expect(canvas.getByTestId('notebooks-backlink-4')).toHaveProperty('heading', 'Reading list')
     await userEvent.click(canvas.getByTestId('notebooks-backlink-4'))
     await titled(canvas, 'Reading list')
   }}
@@ -152,7 +152,7 @@
     await open(canvas, userEvent, 1)
     await read(canvas, userEvent)
     await userEvent.click(canvas.getByTestId('notebooks-reading-task-5'))
-    await waitFor(() => expect(canvas.getByTestId('notebooks-reading-task-5')).toBeChecked())
+    await waitFor(() => expect(canvas.getByTestId('notebooks-reading-task-5')).toHaveAttribute('checked'))
     await userEvent.click(segment(canvas, 'edit'))
     await waitFor(() => expect(textArea(canvas.getByTestId('notebooks-editor')).value).toContain('- [x] Clear the north bed'))
   }}
@@ -165,7 +165,7 @@
   play={async ({ canvas, userEvent }) => {
     await open(canvas, userEvent, 3)
     await retype(userEvent, input(canvas, 'notebooks-title'), 'Tomatoes{Enter}')
-    await waitFor(() => expect(canvas.getByTestId('notebooks-title-problem')).toHaveTextContent('There is already a note called Tomatoes.'))
+    await waitFor(() => expect(canvas.getByTestId('notebooks-title-problem')).toHaveProperty('footer', 'There is already a note called Tomatoes.'))
     await expect(canvas.getByTestId('notebooks-title')).toHaveAttribute('invalid')
     await expect(canvas.queryByTestId('notebooks-failure')).toBeNull()
   }}
@@ -231,8 +231,8 @@
     await appears(canvas, 'notebooks-note-1')
     await userEvent.click(canvas.getByTestId('notebooks-switch'))
     await appears(canvas, 'notebooks-switcher-input')
-    await userEvent.type(canvas.getByTestId('notebooks-switcher-input'), 'her')
-    await expect(canvas.getByTestId('notebooks-switcher-note-3')).toHaveAttribute('aria-selected', 'true')
+    await userEvent.type(input(canvas, 'notebooks-switcher-input'), 'her')
+    await expect(canvas.getByTestId('notebooks-switcher-note-3')).toHaveAttribute('selected')
   }}
 />
 
@@ -244,7 +244,7 @@
     await appears(canvas, 'notebooks-note-1')
     await userEvent.click(canvas.getByTestId('notebooks-switch'))
     await appears(canvas, 'notebooks-switcher-input')
-    await userEvent.type(canvas.getByTestId('notebooks-switcher-input'), 'her{Enter}')
+    await userEvent.type(input(canvas, 'notebooks-switcher-input'), 'her{Enter}')
     await titled(canvas, 'Herbs')
     await gone(canvas, 'notebooks-switcher')
     if (canvas.queryByTestId('notebooks-back')) await userEvent.click(canvas.getByTestId('notebooks-back'))
@@ -262,7 +262,7 @@
     await appears(canvas, 'notebooks-note-1')
     await userEvent.click(canvas.getByTestId('notebooks-add-notebook'))
     await userEvent.type(input(canvas, 'notebooks-new-notebook-input'), 'work{Enter}')
-    await waitFor(() => expect(canvas.getByTestId('notebooks-new-notebook-problem')).toHaveTextContent('There is already a notebook called work.'))
+    await waitFor(() => expect(canvas.getByTestId('notebooks-new-notebook-problem')).toHaveProperty('footer', 'There is already a notebook called work.'))
     await retype(userEvent, input(canvas, 'notebooks-new-notebook-input'), 'Recipes{Enter}')
     await appears(canvas, 'notebooks-empty')
     await expect(pickerSelect(canvas.getByTestId('notebooks-notebook'))).toHaveValue('3')

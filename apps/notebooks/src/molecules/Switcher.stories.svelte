@@ -16,6 +16,10 @@
   const oncreate = fn<(title: string) => void>()
   const onclose = fn<() => void>()
 
+  /** The kit's text field holds the real input in its shadow tree. */
+  const input = (canvas: { getByTestId(id: string): HTMLElement }): HTMLInputElement =>
+    canvas.getByTestId('switcher-input').shadowRoot!.querySelector('input')!
+
   const summary = (id: number, title: string, excerpt: string): Summary => ({
     id,
     notebook: 1,
@@ -57,7 +61,7 @@
   tags={['keep-focus']}
   play={async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByTestId('switcher-input')).toHaveFocus())
-    await expect(canvas.getByTestId('switcher-note-1')).toHaveAttribute('aria-selected', 'true')
+    await expect(canvas.getByTestId('switcher-note-1')).toHaveAttribute('selected')
     await expect(canvas.queryByTestId('switcher-create')).toBeNull()
   }}
 />
@@ -69,20 +73,20 @@
   name="Finding and choosing"
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByTestId('switcher-input'), 'to')
-    await expect(canvas.getByTestId('switcher-note-2')).toHaveAttribute('aria-selected', 'true')
+    await userEvent.type(input(canvas), 'to')
+    await expect(canvas.getByTestId('switcher-note-2')).toHaveAttribute('selected')
     await expect(canvas.queryByTestId('switcher-note-3')).toBeNull()
-    await expect(canvas.getByTestId('switcher-create')).toHaveTextContent('Make “to”')
+    await expect(canvas.getByTestId('switcher-create')).toHaveAttribute('heading', 'Make “to”')
     await userEvent.keyboard('{ArrowDown}')
-    await expect(canvas.getByTestId('switcher-create')).toHaveAttribute('aria-selected', 'true')
+    await expect(canvas.getByTestId('switcher-create')).toHaveAttribute('selected')
     await userEvent.keyboard('{ArrowUp}{Enter}')
     await expect(onopen).toHaveBeenCalledWith(2)
-    await userEvent.clear(canvas.getByTestId('switcher-input'))
-    await userEvent.type(canvas.getByTestId('switcher-input'), 'Cold frame{Enter}')
+    await userEvent.clear(input(canvas))
+    await userEvent.type(input(canvas), 'Cold frame{Enter}')
     await expect(oncreate).toHaveBeenCalledWith('Cold frame')
     // a name a note already has is not offered again
-    await userEvent.clear(canvas.getByTestId('switcher-input'))
-    await userEvent.type(canvas.getByTestId('switcher-input'), 'herbs')
+    await userEvent.clear(input(canvas))
+    await userEvent.type(input(canvas), 'herbs')
     await expect(canvas.queryByTestId('switcher-create')).toBeNull()
     await userEvent.keyboard('{Escape}')
     await expect(onclose).toHaveBeenCalledTimes(1)

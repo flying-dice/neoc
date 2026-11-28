@@ -38,16 +38,16 @@
 </script>
 
 <section class="list" aria-label="Logs">
-  <header class="bar">
-    {#if back}
+  {#if back}
+    <header class="bar">
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to Telemetry" onclick={onback} data-testid="telemetry-logs-back">
+      <ui-button variant="plain" bar size="small" hit label="Back to Telemetry" onclick={onback} data-testid="telemetry-logs-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Telemetry
       </ui-button>
-    {/if}
-    <h1 class="ios-large-title" data-testid="telemetry-logs-title">Logs</h1>
-  </header>
+    </header>
+  {/if}
+  <h1 class="ios-large-title title" data-testid="telemetry-logs-title">Logs</h1>
   <div class="scroll">
     <div class="controls">
       <ui-text-field
@@ -63,11 +63,36 @@
         oninput={(e) => onsearch(valueOf(e))}
         data-testid="telemetry-logs-search"
       ></ui-text-field>
-      <ui-segmented block label="Show" value={level} options={LEVELS} onchange={(e) => onlevel(e.detail.value as Level)} data-testid="telemetry-logs-level"
-      ></ui-segmented>
-      <ui-segmented block label="Written by" value={source} options={SOURCES} onchange={(e) => onsource?.(e.detail.value as SourceFilter)} data-testid="telemetry-logs-source"
-      ></ui-segmented>
     </div>
+    <!-- four choices each do not fit side by side in a column this narrow (CTRL-15): a pop-up in a row each -->
+    <ui-list variant="insetGrouped" label="Filter the logs">
+      <ui-section>
+        <ui-row heading="Show">
+          <ui-picker
+            slot="trailing"
+            variant="bare"
+            hit
+            label="Show"
+            options={LEVELS}
+            value={level}
+            onchange={(e) => onlevel(e.detail.value as Level)}
+            data-testid="telemetry-logs-level"
+          ></ui-picker>
+        </ui-row>
+        <ui-row heading="Written By">
+          <ui-picker
+            slot="trailing"
+            variant="bare"
+            hit
+            label="Written by"
+            options={SOURCES}
+            value={source}
+            onchange={(e) => onsource?.(e.detail.value as SourceFilter)}
+            data-testid="telemetry-logs-source"
+          ></ui-picker>
+        </ui-row>
+      </ui-section>
+    </ui-list>
     {#if logs.length > 0}
       <ui-list variant="insetGrouped" selection="single" label="Logs" data-testid="telemetry-logs">
         <ui-section header="{logs.length} {logs.length === 1 ? 'Log' : 'Logs'}">
@@ -100,10 +125,12 @@
   }
   .bar {
     flex: none;
-    padding: 4px 16px 8px 20px;
+    padding: 0 16px 0 12px;
   }
-  .bar h1 {
+  .title {
+    flex: none;
     margin: 0;
+    padding: 4px 16px 8px 20px;
   }
   .scroll {
     flex: 1;

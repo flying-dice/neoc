@@ -73,15 +73,27 @@
   .markdown :global(li > p) {
     margin: 0 0 6px;
   }
-  /* a task list item has its box in place of the bullet */
-  .markdown :global(li:has(> input[type='checkbox'])) {
+  /* a task list item has its mark in place of the bullet: a round check, as ui-check draws it (an unchecked ring, a
+     filled disc with a tick), only drawn, not pressed */
+  .markdown :global(:is(li:has(> .task:first-child), li:has(> p:first-child > .task:first-child))) {
     list-style: none;
     margin-inline-start: -20px;
   }
-  .markdown :global(li > input[type='checkbox']) {
-    margin: 0 6px 0 0;
-    accent-color: var(--tint);
-    vertical-align: middle;
+  .markdown :global(.task) {
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin: 0 8px 0 0;
+    border: 2px solid var(--label-secondary);
+    border-radius: 50%;
+    vertical-align: -3px;
+    color: #fff;
+  }
+  .markdown :global(.task.done) {
+    border-color: transparent;
+    background: var(--tint-fill);
   }
   .markdown :global(blockquote) {
     padding: 0 0 0 12px;
@@ -98,7 +110,8 @@
   .markdown :global(pre) {
     padding: 10px 12px;
     border-radius: var(--radius-md);
-    background: var(--fill-quaternary);
+    /* a block can be large: --bg-secondary, not a fill (COLOR-13) */
+    background: var(--bg-secondary);
     border: 1px solid var(--separator);
     overflow-x: auto;
     font: var(--type-footnote);

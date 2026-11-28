@@ -20,7 +20,10 @@ export interface Item {
 /** A chat as the thread shows it: its title, what was said and done in it, and whether the agent is answering or waits for an answer. */
 export interface Conversation {
   chat: { title: string }
+  /** What was said and done, oldest first: a long chat's newest, when `earlier` says there is more before them. */
   items: Item[]
+  /** There are items before `items`, which the thread asks for (`onearlier`) as the person scrolls back to them. */
+  earlier?: boolean
   /** The agent is answering. */
   busy: boolean
   /** The agent asked for a permission that has no answer yet. */

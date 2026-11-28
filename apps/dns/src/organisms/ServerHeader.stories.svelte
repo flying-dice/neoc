@@ -49,7 +49,7 @@
 <Story
   name="Answering"
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('dns-state')).toHaveTextContent('Answering on port 53')
+    await expect(canvas.getByTestId('dns-state')).toHaveProperty('subheading', 'Answering on port 53')
     await expect(canvas.queryByTestId('dns-attention')).toBeNull()
   }}
 />
@@ -58,7 +58,7 @@
   name="Off"
   args={{ server: server({ enabled: false, state: 'absent', status: '', current: false }) }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('dns-state')).toHaveTextContent('Off')
+    await expect(canvas.getByTestId('dns-state')).toHaveProperty('subheading', 'Off')
   }}
 />
 
@@ -69,7 +69,7 @@
   name="The port is taken"
   args={{ server: server({ state: 'stopped', status: 'Created', problem: PORT_TAKEN }) }}
   play={async ({ canvas, userEvent }) => {
-    await expect(canvas.getByTestId('dns-state')).toHaveTextContent('Not running')
+    await expect(canvas.getByTestId('dns-state')).toHaveProperty('subheading', 'Not running')
     await expect(canvas.getByTestId('dns-attention')).toHaveTextContent('port is already allocated')
     await userEvent.click(canvas.getByTestId('dns-apply'))
     await expect(onapply).toHaveBeenCalledTimes(1)

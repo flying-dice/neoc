@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { entriesOf, iconOf, statusOf, summaryOf } from './items'
+import { entriesOf, iconOf, statusOf, summaryOf, toolOf, type Entry } from './items'
 import { conversation } from './samples'
 import type { Item } from '../types'
 
@@ -65,10 +65,10 @@ const failed = (id: number, kind: string): Item => step(id, kind, { data: JSON.s
 const thought = (id: number): Item => ({ ...said(id, 'reasoning'), text: 'Hmm.' })
 
 describe('the chat as it is shown', () => {
-  test('makes each run of two or more steps one row, and leaves one step on its own', () => {
+  test('makes each run of steps one row, one step a row of its own', () => {
     const items = [said(1, 'user'), step(2, 'read'), thought(3), step(4, 'execute'), said(5, 'assistant'), step(6, 'edit'), said(7, 'assistant')]
     const entries = entriesOf(items)
-    expect(entries.map((e) => (e.steps ? e.steps.map((s) => s.id) : e.item.id))).toEqual([1, [2, 3, 4], 5, 6, 7])
+    expect(entries.map((e) => (e.steps ? e.steps.map((s) => s.id) : e.item.id))).toEqual([1, [2, 3, 4], 5, [6], 7])
   })
 
   test('ends a run at a permission, a plan, a note, an error and what the person says', () => {
@@ -80,6 +80,19 @@ describe('the chat as it is shown', () => {
 
   test('keeps a run open at the end, as it grows during the turn', () => {
     expect(entriesOf([said(1, 'user'), step(2, 'read'), step(3, 'read', { done: false })]).at(-1)?.steps?.length).toBe(2)
+  })
+
+  test('keys a run by its first step, and keeps the key as the run grows at either end', () => {
+    // the key of the first run of steps
+    const keyOf = (entries: Entry[]): number | undefined => entries.flatMap((e) => (e.steps ? [e.key] : []))[0]
+    const shown = entriesOf([step(4, 'read'), step(5, 'read'), said(6, 'assistant')])
+    expect(keyOf(shown)).toBe(4)
+    const keys = new Set([4])
+    // earlier steps read as the person scrolls back, and a step added during the turn
+    expect(keyOf(entriesOf([said(1, 'user'), step(2, 'read'), step(3, 'read'), step(4, 'read'), step(5, 'read'), said(6, 'assistant')], keys))).toBe(4)
+    expect(keyOf(entriesOf([step(4, 'read'), step(5, 'read'), step(6, 'read')], keys))).toBe(4)
+    // a step on its own, joined by the next
+    expect(keyOf(entriesOf([step(7, 'read'), step(8, 'read')], new Set([7])))).toBe(7)
   })
 })
 
@@ -118,5 +131,15 @@ describe('the row of a run of steps', () => {
     expect(summaryOf([step(1, 'execute'), step(2, 'read')]).icon).toBe('doc')
     expect(summaryOf([created(1), step(2, 'read')]).icon).toBe('doc')
     expect(summaryOf([step(1, 'read'), created(2)]).icon).toBe('square.and.pencil')
+  })
+})
+
+describe('a tool call', () => {
+  test('is read once per item, and again when its data changed', () => {
+    const item = { data: JSON.stringify({ kind: 'read', status: 'completed' }) }
+    const read = toolOf(item)
+    expect(toolOf(item)).toBe(read)
+    item.data = JSON.stringify({ kind: 'edit', status: 'failed' })
+    expect(toolOf(item)).toMatchObject({ kind: 'edit', status: 'failed' })
   })
 })

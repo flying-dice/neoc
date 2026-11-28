@@ -19,7 +19,9 @@
 -- `_piece` notifications (text added to an item), or, when that is more than a notification may hold, an
 -- `_item_changed` notification: the window reads that item with `_read_item`. A `_turn` notification says the turn is
 -- over (complete, stopped or failed), and the chat keeps how. A window that missed some reads the chat again with
--- `_open`. A permission the agent asks for during its turn is answered with `_answer`, and the turn goes on. A chat
+-- `_open`. A permission the agent asks for during its turn is answered with `_answer`, and the turn goes on. A
+-- conversation carries a long chat's newest items; the window reads the earlier ones with `_earlier`, a stretch at a
+-- time, as the person scrolls back to them. A chat
 -- another app asked in is heard by every app too (relay.luau): `agent_activity` when what the agent does changes,
 -- `agent_text` with the text of its answer as it comes, and `agent_turn` when the turn is over.
 --
@@ -208,9 +210,11 @@ local function conversation(id: string): agents_Conversation?
   if not row then
     return nil
   end
+  local items, earlier = timeline.items(id)
   return {
     chat = chatOf(row),
-    items = timeline.items(id),
+    items = items,
+    earlier = earlier,
     busy = running[id] ~= nil,
     waiting = asking(id),
     holding = link.holding(id),
@@ -573,6 +577,14 @@ end)
 
 RPC.on_request("_read_item", function(params: agents_ReadItemParams, ctx: vos_app_Context): agents_ReadItemResult
   return timeline.item(params.chat, params.item) or ctx:fail("There is no such item in that chat.")
+end)
+
+RPC.on_request("_earlier", function(params: agents_EarlierParams, ctx: vos_app_Context): agents_EarlierResult
+  if not db:one("select 1 as found from threads where id = :id", { id = params.chat }) then
+    return ctx:fail("There is no such chat.")
+  end
+  local items, earlier = timeline.items(params.chat, params.before)
+  return { items = items, earlier = earlier }
 end)
 
 -- A chat is made by the first thing said in it: a new one is `agent` instead of `chat`, so opening a chat and leaving

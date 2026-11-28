@@ -1,4 +1,4 @@
-<!-- @molecule ServiceRow — one service in a list: how it is doing in words and a dot, its name and what it is for; a tap looks at it (starting and stopping are the detail's buttons, as an option holds no control) -->
+<!-- @molecule ServiceRow — one service in a list: how it is doing in words and a mark, its name and what it is for; a tap looks at it (starting and stopping are the detail's buttons, as an option holds no control) -->
 <script lang="ts">
   type Service = VosApp.Services.Service
   import StatusDot from '../atoms/StatusDot.svelte'
@@ -8,7 +8,7 @@
     service: Service
     /** It is the one looked at. */
     selected?: boolean
-    /** A call is in flight for it: the button gives way to a spinner. */
+    /** A call is in flight for it: a spinner shows at its end. */
     busy?: boolean
     /** Look at it. */
     onopen: () => void
@@ -19,14 +19,14 @@
   const id = $derived(`services-item-${service.label}`)
 </script>
 
-<ui-row heading={service.label} subheading="{stateLabel(service.state)}{service.description ? ` · ${service.description}` : ''}" onpress={onopen} data-testid={id}>
-  <span slot="leading"><StatusDot tone={toneOf(service.state)} label={stateLabel(service.state)} /></span>
-  {#if busy}
-    <span class="act" slot="trailing">
-      <ui-spinner label="Working on {service.label}" data-testid="{id}-busy"></ui-spinner>
-    </span>
-  {/if}
-</ui-row>
+<!-- no space between the slotted children and no content in the default slot: a space would stand in for the row's own text -->
+<ui-row
+  heading={service.label}
+  subheading="{stateLabel(service.state)}{service.description ? ` · ${service.description}` : ''}"
+  {selected}
+  onpress={onopen}
+  data-testid={id}
+><span slot="leading"><StatusDot tone={toneOf(service.state)} label={stateLabel(service.state)} inverse={selected} /></span>{#if busy}<span class="act" slot="trailing"><ui-spinner label="Working on {service.label}" data-testid="{id}-busy"></ui-spinner></span>{/if}</ui-row>
 
 <style>
   /* the spinner takes the room a button would */

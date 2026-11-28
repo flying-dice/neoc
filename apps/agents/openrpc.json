@@ -417,7 +417,7 @@
     },
     {
       "name": "_open",
-      "summary": "A chat and everything said and done in it so far.",
+      "summary": "A chat and what was said and done in it so far: its newest items, and whether there are earlier ones (`_earlier`).",
       "params": [
         {
           "name": "chat",
@@ -443,7 +443,7 @@
     },
     {
       "name": "_read_item",
-      "summary": "One item of a chat as it is now, whole: what the window reads when it was told, with `_item_changed`, that an item changed and is too large to have been sent, and for an item a conversation gave `partial`.",
+      "summary": "One item of a chat as it is now, whole: what the window reads when it was told, with `_item_changed`, that an item changed and is too large to have been sent.",
       "params": [
         {
           "name": "chat",
@@ -472,6 +472,40 @@
         {
           "code": -32010,
           "message": "There is no such item in that chat."
+        }
+      ]
+    },
+    {
+      "name": "_earlier",
+      "summary": "The items of a chat before one, a stretch at a time: what the window reads as the person scrolls back past the items a conversation gave.",
+      "params": [
+        {
+          "name": "chat",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "before",
+          "required": true,
+          "description": "The id of the earliest item the window has: the items before it are given.",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "result": {
+        "name": "earlier",
+        "schema": {
+          "$ref": "#/components/schemas/Earlier"
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such chat."
         }
       ]
     },
@@ -1276,10 +1310,6 @@
           "sender": {
             "type": "string",
             "description": "`user`: the member id of who said it, a person or an agent. Absent for everything the agent says, and when nobody is known: a message from before people were kept, or from another app."
-          },
-          "partial": {
-            "type": "boolean",
-            "description": "In a conversation: its text and data were left out: a long chat sends its newest items whole and the rest without them. The window reads the item with `_read_item`."
           }
         },
         "required": [
@@ -1302,7 +1332,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Item"
-            }
+            },
+            "description": "The newest items, oldest first: a long chat gives at most 100 of them, within 2 MiB of text and data."
+          },
+          "earlier": {
+            "type": "boolean",
+            "description": "There are items before `items`: the window reads them with `_earlier`."
           },
           "busy": {
             "type": "boolean",
@@ -1320,6 +1355,7 @@
         "required": [
           "chat",
           "items",
+          "earlier",
           "busy",
           "waiting",
           "holding"
@@ -1344,6 +1380,26 @@
           "failed"
         ],
         "description": "How an agent's turn ended: `complete` (it finished), `stopped` (someone stopped it, or the chat was deleted), or `failed` (it could not be reached, or it failed on the way)."
+      },
+      "Earlier": {
+        "type": "object",
+        "description": "A stretch of a chat's items before one: the newest of them, oldest first, at most 100 within 2 MiB of text and data, and always one.",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "earlier": {
+            "type": "boolean",
+            "description": "There are items before these."
+          }
+        },
+        "required": [
+          "items",
+          "earlier"
+        ]
       }
     }
   }

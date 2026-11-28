@@ -103,6 +103,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   // the tracking is the page's own --tracking-* token, so the table follows tokens.css
   const tracking = (token: string): number => parseFloat(getComputedStyle(root).getPropertyValue(`--tracking-${token}`)) || 0
   const RAMP: [number, number, number, string][] = [
+    [64, 76, tracking('display'), 'display'],
     [34, 41, tracking('large-title'), 'large-title'],
     [28, 34, tracking('title1'), 'title1'],
     [22, 28, tracking('title2'), 'title2'],
@@ -1557,7 +1558,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     const weight = Number(c.fontWeight)
     const step = styleOf(size)
     const text = t.text
-    if (!step) add('TYPE-01', 'error', el, text, `font-size ${r1(size)}px${s !== 1 ? ` (${r1(size / s)}px at scale 1)` : ''}; expected a ramp size: 34, 28, 22, 20, 17, 16, 15, 13, 12 or 11`)
+    if (!step) add('TYPE-01', 'error', el, text, `font-size ${r1(size)}px${s !== 1 ? ` (${r1(size / s)}px at scale 1)` : ''}; expected a ramp size: 64, 34, 28, 22, 20, 17, 16, 15, 13, 12 or 11`)
     if (step) {
       if (c.lineHeight === 'normal') add('TYPE-03', 'error', el, text, `line-height normal; expected ${r1(step[1] * s)}px for ${step[0]}px text`)
       else if (Math.abs(px(c.lineHeight) / s - step[1]) > 0.5) add('TYPE-03', 'error', el, text, `line-height ${r1(px(c.lineHeight))}px; expected ${r1(step[1] * s)}px for ${step[0]}px text`)
@@ -1577,7 +1578,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     if (fam === 'ui-monospace' && !inside(el, 'code, pre, kbd, samp, textarea, [role=log], canvas, .xterm')) add('TYPE-24', 'warn', el, text, 'monospace outside code, pre, kbd, samp or a log: is it code or a machine value?')
     if (c.textAlign === 'center' && t.lines >= 2 && !inside(el, '[role=alertdialog], ui-empty-state, ui-button, button')) add('TYPE-33', 'warn', el, text, `${t.lines} lines centred; text aligns to the leading edge`)
     if (c.textAlign === 'justify') add('TYPE-34', 'error', el, text, 'text-align justify')
-    if (size <= 20 * s + 0.01 && t.lines >= 2 && el instanceof HTMLElement && el.clientWidth > 0) {
+    if (size <= 20 * s + 0.01 && t.lines >= 2 && c.whiteSpace !== 'pre' && c.whiteSpace !== 'nowrap' && el instanceof HTMLElement && el.clientWidth > 0) {
       const ec = cs(el)
       const w = el.clientWidth - px(ec.paddingLeft) - px(ec.paddingRight)
       if (w > 40 * size) add('TYPE-36', 'error', el, text, `measure ${Math.round(w)}px for ${r1(size)}px text (${r1(w / size)} em); keep it at most 40 em (${Math.round(40 * size)}px)`)
@@ -1599,7 +1600,13 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
       if (!animated) add('TYPE-44', 'error', el, text, `opacity ${r1(opa)} on the text or its ancestors; secondary text is --label-secondary, not opacity`)
     }
   }
-  if (largeTitles.length > 1) for (const t of largeTitles.slice(1)) add('TYPE-07', 'warn', t.el, t.text, `${largeTitles.length} Large Titles in the window: is there one per view?`)
+  // one large title per column root (NAV-08): a split view has one per column, side by side; two in one column is wrong
+  const span = (e: Element): [number, number] => { const r = e.getBoundingClientRect(); return [r.left, r.right] }
+  for (const [i, t] of largeTitles.entries()) {
+    const [l, r] = span(t.el)
+    const above = largeTitles.slice(0, i).find((o) => { const [ol, or] = span(o.el); return ol < r && l < or })
+    if (above) add('TYPE-07', 'warn', t.el, t.text, `a second Large Title in the same column, under “${above.text}”: one per column root`)
+  }
 
   overflowChecks()
 
@@ -1811,6 +1818,11 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   for (const row of all.filter((e) => e.localName === 'ui-row' && visible(e))) {
     const heading = (row as unknown as { heading?: string }).heading ?? ''
     if (/[.:!]$/.test(heading.trim()) && !/…$/.test(heading.trim())) add('WRITE-18', 'error', row, heading, `row heading ends in “${heading.trim().slice(-1)}”`)
+    // a tappable action or destructive row is a button drawn as a row (its button is inside the shadow root)
+    if (heading && row.hasAttribute('tappable') && (row.hasAttribute('action') || row.hasAttribute('destructive'))) {
+      const fails = titleCase(heading)
+      if (fails.length) add('WRITE-02', 'error', row, heading, `action row not in title case: ${fails.map((w) => `“${w}”`).join(', ')}`)
+    }
     const trailing = Array.from(row.children).filter((c) => c.getAttribute('slot') === 'trailing')
     const hasTrailingI = trailing.some((tr) => I.some((i) => contains(tr, i)))
     if (((row as unknown as { value?: string }).value || row.hasAttribute('chevron') || hasTrailingI) && heading) {
@@ -2611,7 +2623,8 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     if (!nm) add('A11Y-03', 'error', i, '', `an interactive ${roleOf(i) || i.localName} with no accessible name`)
     const vt = visibleText(i)
     const field = i.matches('input, textarea, select, ui-text-field, ui-text-area, ui-picker, [contenteditable]') || /^(textbox|combobox|searchbox|spinbutton|slider)$/.test(roleOf(i))
-    if (vt && nm && !field) {
+    // a scrollable region is named for what it is (`Code`, `Log`), not by its own text, which is the content it holds
+    if (vt && nm && !field && roleOf(i) !== 'region') {
       const norm = (x: string): string => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
       if (!norm(nm).includes(norm(vt))) add('A11Y-05', 'error', i, nm, `the name “${clip80(nm)}” does not contain the visible label “${clip80(vt)}”`)
     }

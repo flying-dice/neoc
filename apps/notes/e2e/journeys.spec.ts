@@ -89,7 +89,7 @@ test.describe('Notes journeys', () => {
     const pinned = part(page, 'section-Pinned').locator('ui-row').filter({ hasText: title })
     await expect(pinned).toHaveCount(0)
     await part(page, 'pin').click()
-    await expect(part(page, 'pin')).toHaveAttribute('pressed', '')
+    await expect(part(page, 'pin')).toHaveText('Unpin')
     await expect(pinned).toBeVisible()
     await part(page, 'pin').click()
     await expect(pinned).toHaveCount(0)
@@ -119,8 +119,9 @@ test.describe('Notes journeys', () => {
     await show(page, 'deleted', 'Recently Deleted')
     await expect(part(page, 'new')).toHaveCount(0) // nothing is started among the deleted
     await row(page, title).click()
-    await expect(text(page)).toHaveValue(`${title}\nNever mind`)
-    await expect(text(page)).not.toBeEditable()
+    // a deleted note is read as text, not typed in
+    await expect(part(page, 'text')).toContainText('Never mind')
+    await expect(text(page)).toHaveCount(0)
     await part(page, 'restore').click()
     await expect(row(page, title)).toHaveCount(0)
     await show(page, 'all', 'All Notes')

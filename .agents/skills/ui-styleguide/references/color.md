@@ -105,7 +105,8 @@ person's, chosen in Settings as on macOS, not each app's own as on iPadOS (COLOR
 ### COLOR-09 What destroys is red
 - **Rule:** A text button, menu item, swipe action or row whose action deletes or cannot be undone is red, set with
   the element's `destructive` property (`ui-button destructive`, `ui-row destructive`, `ui-alert destructive`, a
-  `destructive` menu item), not with a colour.
+  `destructive` menu item), not with a colour. A glyph item in a bar or toolbar stays in the tint, the trash too, as
+  in Notes and Mail (NAV-10): its glyph says what it does, and what it destroys it asks about or can undo.
 - **Why (iPadOS):** Buttons; Menus; Alerts.
 - **Check:** `auto`: a `menuitem`, alert button, swipe action or `ui-row[tappable]` whose name matches
   `/^(Delete|Erase|Remove|Discard|Empty Trash|Reset)\b/` and whose text is not `--ios-red`; `source` for a hand-set red.

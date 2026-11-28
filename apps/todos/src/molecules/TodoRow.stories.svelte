@@ -48,18 +48,21 @@
 </script>
 
 {#snippet template(args: Args)}
-  <ul style="width:460px;margin:0;padding:0 16px;background:var(--bg);color:var(--label);font:var(--type-body)">
-    <TodoRow {...args} />
-  </ul>
+  <div style="width:460px;background:var(--bg);color:var(--label);font:var(--type-body)">
+    <ui-list variant="plain" label="Todos">
+      <ui-section>
+        <TodoRow {...args} />
+      </ui-section>
+    </ui-list>
+  </div>
 {/snippet}
 
-<!-- A todo with nothing set: its check, its title, and the two buttons. -->
+<!-- A todo with nothing set: its check, its title, and the button for its details. -->
 <Story
   name="Plain"
   play={async ({ canvas }) => {
     await expect(input(canvas, 'todos-item-1-title')).toHaveValue('Buy milk')
     await expect(canvas.getByTestId('todos-item-1-check')).not.toHaveAttribute('checked')
-    await expect(canvas.getByTestId('todos-item-1-flag')).not.toHaveAttribute('pressed')
     await expect(canvas.queryByTestId('todos-item-1-notes')).toBeNull()
   }}
 />
@@ -69,12 +72,12 @@
   args={{ todo: todo(1, 'Buy milk', { due: TODAY, flagged: true, notes: 'The blue carton, two litres' }) }}
   play={async ({ canvas }) => {
     await expect(canvas.getByTestId('todos-item-1-due-label')).toHaveTextContent('Today')
-    await expect(canvas.getByTestId('todos-item-1-flag')).toHaveAttribute('pressed')
+    await expect(canvas.getByTestId('todos-item-1-flagged-label')).toHaveTextContent('Flagged')
     await expect(canvas.getByTestId('todos-item-1-notes-label')).toHaveTextContent('The blue carton')
   }}
 />
 
-<!-- Its day has passed: the day is red. -->
+<!-- Its day has passed: the day is in the strongest ink and bold, not red (red is for errors and for destroying). -->
 <Story name="Overdue" args={{ todo: todo(1, 'Renew the passport', { due: '2026-06-01' }) }} />
 
 <!-- Among todos of several lists, it says which list it is in. -->
@@ -113,7 +116,7 @@
   play={async ({ canvas }) => {
     await expect(input(canvas, 'todos-item-1-notes')).toHaveValue('The blue carton')
     await expect(canvas.getByTestId('todos-item-1-added-by')).toHaveTextContent('Added by Ada Lovelace')
-    await expect(canvas.getByTestId('todos-item-1-due')).toHaveValue(TODAY)
+    await expect(canvas.getByTestId('todos-item-1-due')).toHaveProperty('value', TODAY)
     await expect(canvas.getByTestId('todos-item-1-details')).toHaveAttribute('pressed')
   }}
 />
@@ -125,7 +128,7 @@
   play={async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByTestId('todos-item-1-check').shadowRoot!.querySelector('button')!)
     await expect(ontoggle).toHaveBeenCalledTimes(1)
-    await userEvent.click(canvas.getByTestId('todos-item-1-flag'))
+    await userEvent.click(canvas.getByTestId('todos-item-1-flag').shadowRoot!.querySelector('button')!)
     await expect(onflag).toHaveBeenCalledTimes(1)
     await userEvent.click(canvas.getByTestId('todos-item-1-details'))
     await expect(onexpand).toHaveBeenCalledTimes(1)

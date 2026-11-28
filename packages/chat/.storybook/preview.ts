@@ -8,4 +8,7 @@
  */
 import '@vos/kit'
 
-export { default } from '@vos/storybook/preview'
+import preview from '@vos/storybook/preview'
+import '@vos/storybook/app.css'
+
+export default preview

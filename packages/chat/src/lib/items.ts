@@ -65,7 +65,20 @@ export interface ToolCall {
 
 const STATUSES: readonly string[] = ['pending', 'in_progress', 'completed', 'failed']
 
+// The tool call each item was last read as, with the data it was read from. A run of steps is counted again each time
+// the chat changes (a piece of an answer, many a second), and its items are the same objects: each is read once, not
+// once per change. The data is compared, so an item changed in place is read again.
+const tools = new WeakMap<Pick<Item, 'data'>, { data: string; tool: ToolCall }>()
+
 export function toolOf(item: Pick<Item, 'data'>): ToolCall {
+  const known = tools.get(item)
+  if (known?.data === item.data) return known.tool
+  const tool = readTool(item)
+  tools.set(item, { data: item.data, tool })
+  return tool
+}
+
+function readTool(item: Pick<Item, 'data'>): ToolCall {
   const data = dataOf(item)
   if (!isRecord(data)) return { content: [], locations: [] }
   const status = text(data.status)
@@ -158,17 +171,20 @@ export function statusOf(conversation: Pick<Conversation, 'busy' | 'waiting' | '
 /** A step of the agent's turn that is not its words: a tool call, or what it thought. */
 export const isStep = (item: Pick<Item, 'kind'>): boolean => item.kind === 'tool' || item.kind === 'reasoning'
 
-/** What the chat shows, in order: an item of its own, or a run of steps one after another as one row. */
-export type Entry = { item: Item; steps?: undefined } | { item?: undefined; steps: Item[] }
+/** What the chat shows, in order: an item of its own, or a run of steps (one or more) as one row, by its `key`. */
+export type Entry = { item: Item; steps?: undefined } | { item?: undefined; steps: Item[]; key: number }
 
-/** The items as the chat shows them: each run of steps (two or more) is one row; what the agent says, a permission,
- *  a plan, a note or the person's words ends a run. */
-export function entriesOf(items: readonly Item[]): Entry[] {
+/**
+ * The items as the chat shows them: each run of steps (one or more) is one row; what the agent says, a permission,
+ * a plan, a note or the person's words ends a run. A run's key is the id of one of its steps: the one that was a
+ * run's key in `keys` (the keys the rows had), else its first. A run that grows at either end (more steps during a
+ * turn, earlier ones read as the person scrolls back) keeps its key, and so stays the same row, open if it was.
+ */
+export function entriesOf(items: readonly Item[], keys: ReadonlySet<number> = new Set()): Entry[] {
   const entries: Entry[] = []
   let run: Item[] = []
   const end = (): void => {
-    if (run.length === 1) entries.push({ item: run[0]! })
-    else if (run.length > 1) entries.push({ steps: run })
+    if (run.length > 0) entries.push({ steps: run, key: run.find((step) => keys.has(step.id))?.id ?? run[0]!.id })
     run = []
   }
   for (const item of items) {

@@ -1,11 +1,11 @@
 <!--
-  @atom Toast — a transient message on an elevated card: the text and a dismiss button. A polite `status` message.
+  @molecule Toast — a transient message on an elevated card: the text and a dismiss button. A polite `status` message.
   While the pointer or keyboard focus is on the toast it reports `onhold`, and `onrelease` when both have left, so
   the owner can pause its expiry (WCAG 2.2.1). The button is at least 44x44.
   Atoms: Icon. Test ids: `testid` on the toast, `${testid}-dismiss`.
 -->
 <script lang="ts">
-  import Icon from './Icon.svelte'
+  import Icon from '../atoms/Icon.svelte'
 
   interface Props {
     testid: string
