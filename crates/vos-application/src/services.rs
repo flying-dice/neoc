@@ -23,6 +23,7 @@ use std::{
         Arc,
     },
 };
+use tracing::Instrument as _;
 use vos_domain::{
     api::{AppPreview, Catalog, InstalledInfo},
     protocol::codes,
@@ -722,21 +723,23 @@ impl AppService {
         let Some(method) = self.with_active(name.app(), |a| a.methods.get(name.tool()).cloned())? else {
             return Err(PortError::NotFound(format!("tool `{name}`")).into());
         };
-        self.request_with(caller, name.app(), &method, args, read_only).await
+        self.request_with(caller, name.app(), &method, args, read_only, None).await
     }
 
     /// An app page's `rpc(method, args)`: run the app's handler of that name in the app's VM. The call is
     /// made by `caller`, the person signed in on the device whose page sent it (the shell sends it from the
     /// app's frame, naming the app that frame belongs to), so it may write; an app that is not running
-    /// answers with an error.
+    /// answers with an error. `trace` is the page's trace the call joins: its trace id and the id of the
+    /// page's span (its `traceparent`).
     pub async fn call_handler(
         &self,
         caller: Actor,
         app: &AppId,
         method: &str,
         args: Value,
+        trace: Option<(String, String)>,
     ) -> Result<Value, AppError> {
-        self.request(caller, app, method, args).await
+        self.request_with(caller, app, method, args, false, trace).await
     }
 
     /// Give the bus the handlers the open pages register. Once: a second call is ignored.
@@ -754,12 +757,62 @@ impl AppService {
         method: &str,
         args: Value,
     ) -> Result<Value, AppError> {
-        self.request_with(caller, app, method, args, false).await
+        self.request_with(caller, app, method, args, false, None).await
     }
 
     /// The bus's request, read-only when `read_only` (an agent's call of a handler that described itself so): the
     /// backend's handler then runs with every write refused. A page's handler is the page's own code.
+    ///
+    /// Every request is one span, `app.call <method>`, whoever makes it: the person from a page, an agent through
+    /// a tool (over MCP, or one an app runs it for), or another app. It records who (`actor.kind`, `actor.id`,
+    /// `actor.name`), so what an app does is attributed in Telemetry without the app saying so; it joins `trace`
+    /// (a trace id and a parent span id) when the caller started one, else the span it is made in. A call the host
+    /// refuses (the app is not installed or not running) is logged here too: an app's own failures are logged
+    /// by its runtime, where they happen.
     async fn request_with(
+        &self,
+        caller: Actor,
+        app: &AppId,
+        method: &str,
+        args: Value,
+        read_only: bool,
+        trace: Option<(String, String)>,
+    ) -> Result<Value, AppError> {
+        let (trace_id, parent) = trace.unwrap_or_default();
+        let span = tracing::info_span!(
+            "app.call",
+            "otel.name" = format!("app.call {method}").as_str(),
+            app = %app,
+            method = %method,
+            "actor.kind" = caller.kind.as_str(),
+            "actor.id" = %caller.id,
+            "actor.name" = %caller.name,
+            trace_id = trace_id.as_str(),
+            parent_span_id = parent.as_str(),
+            outcome = tracing::field::Empty,
+            error = tracing::field::Empty,
+        );
+        let out = self.serve_request(caller, app, method, args, read_only).instrument(span.clone()).await;
+        match &out {
+            Ok(_) => span.record("outcome", "ok"),
+            Err(e) => {
+                let error = match e {
+                    AppError::Port(PortError::Rejected(message) | PortError::Rpc { message, .. }) => {
+                        message.clone()
+                    }
+                    other => other.to_string(),
+                };
+                if !matches!(e, AppError::Port(_)) {
+                    span.in_scope(|| tracing::warn!(%app, %error, "{method} was refused"));
+                }
+                span.record("outcome", "error").record("error", error.as_str())
+            }
+        };
+        out
+    }
+
+    /// The request of [`AppService::request_with`], inside its span.
+    async fn serve_request(
         &self,
         caller: Actor,
         app: &AppId,

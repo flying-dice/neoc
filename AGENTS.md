@@ -25,7 +25,8 @@ The platform records most failures without the app doing anything. Don't log the
   - each bus call is a span (`rpc <method>`), red with its error when it rejects;
   - `console.*` is recorded at its level;
   - an error the page doesn't handle after it has started is recorded and shown on its window.
-- **Host**: each call is a span (`app.call <method>`), and a call it refuses is logged.
+- **Host**: each call, from a page, an agent or another app, is a span (`app.call <method>`) that says who made it
+  (`actor.kind`, `actor.id`, `actor.name`), and a call it refuses is logged.
 - **Backend**:
   - a `lib:`/`vnd:` call that waits is a span, red when it raises, even when the script catches the error;
   - a handler that raises is logged as an error, with its location;

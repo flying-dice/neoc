@@ -16,7 +16,6 @@ use std::{
     time::Duration,
 };
 use tokio::sync::oneshot;
-use tracing::Instrument;
 use vos_application::{
     ports::{EventSink, Notifier, PageHandlers, PortResult, ServerEvent, Shell},
     AgentError, AgentPatch, AgentService, AppError, AppInfo, AppService, AppStatus, DeviceService,
@@ -859,41 +858,11 @@ impl RpcHandler for RpcHub {
             }
             "app.call" => {
                 let p: CallParams = parse(params)?;
-                // the call is made by the person signed in on this device: `ctx.actor` of the handler
+                // the call is made by the person signed in on this device: `ctx.actor` of the handler. Its span
+                // (which says who) is the bus's, as every other request's: it joins the page's trace
                 let actor = self.caller(peer)?.1.actor();
-                let (trace_id, parent) =
-                    p.traceparent.as_deref().and_then(crate::telemetry::parse_traceparent).unzip();
-                // who made the call is on its span, so every app's actions are attributed without the app
-                // saying so
-                let span = tracing::info_span!(
-                    "app.call",
-                    "otel.name" = format!("app.call {}", p.method).as_str(),
-                    app = %p.app,
-                    method = %p.method,
-                    "actor.kind" = actor.kind.as_str(),
-                    "actor.id" = %actor.id,
-                    "actor.name" = %actor.name,
-                    trace_id = trace_id.as_deref().unwrap_or(""),
-                    parent_span_id = parent.as_deref().unwrap_or(""),
-                    outcome = tracing::field::Empty,
-                    error = tracing::field::Empty,
-                );
-                let out = app.call_handler(actor, &p.app, &p.method, p.args).instrument(span.clone()).await;
-                match &out {
-                    Ok(_) => span.record("outcome", "ok"),
-                    Err(e) => {
-                        let error = handler_err(e).message;
-                        // every failed call is a line in the logs, not only a red span: the app's own failures are
-                        // said by its runtime, where they happened; one the host refused (no such app, not running)
-                        // is said here
-                        if !matches!(e, AppError::Port(_)) {
-                            span.in_scope(
-                                || tracing::warn!(app = %p.app, %error, "{} was refused", p.method),
-                            );
-                        }
-                        span.record("outcome", "error").record("error", error.as_str())
-                    }
-                };
+                let trace = p.traceparent.as_deref().and_then(crate::telemetry::parse_traceparent);
+                let out = app.call_handler(actor, &p.app, &p.method, p.args, trace).await;
                 out.map_err(|e| handler_err(&e))
             }
             // the page's side of the RPC bus: its app's notification, its handlers, and its answers
@@ -1312,11 +1281,63 @@ mod tests {
             trace_id: Some(trace.into()),
             ..Default::default()
         });
-        let span = found.spans.iter().find(|s| s.name == "app.call add").expect("the call's span");
+        let calls: Vec<_> = found.spans.iter().filter(|s| s.name.starts_with("app.call")).collect();
+        assert_eq!(calls.len(), 1, "one span for the call: {calls:?}");
+        let span = calls[0];
+        assert_eq!(span.name, "app.call add");
+        assert_eq!(span.parent_span_id.as_deref(), Some("00f067aa0ba902b7"), "under the page's span");
         let attr = |k: &str| span.attributes.get(k).and_then(Value::as_str).map(str::to_owned);
         assert_eq!(attr("actor.kind").as_deref(), Some("user"));
         assert_eq!(attr("actor.id"), Some(owner.id.0.clone()));
         assert_eq!(attr("actor.name").as_deref(), Some("Ada"));
+        assert_eq!(span.status, "ok");
+    }
+
+    /// An agent's tool call (over MCP, or one an app runs for an agent of its own) and another app's request are
+    /// a span that says who made them, as a page's call is.
+    #[tokio::test]
+    async fn every_call_on_the_bus_says_who_made_it() {
+        use tracing_subscriber::layer::SubscriberExt as _;
+        use vos_application::ports::{AppBus, AppTools as _};
+        use vos_domain::{Actor, AgentIdentity, QualifiedToolName, ToolGrant};
+        let subscriber = tracing_subscriber::registry().with(crate::telemetry::TelemetryLayer);
+        let _guard = tracing::subscriber::set_default(subscriber);
+        let fakes = vos_application::testing::Fakes::new();
+        let service = fakes.service();
+        service.install_from_url(&fakes.add_app("ledger", &[("add", "Add a line")])).await.unwrap();
+        let tool = QualifiedToolName::parse("ledger__add").unwrap();
+        let claude = AgentIdentity {
+            id: AgentId("claude".into()),
+            name: "Claude".into(),
+            grants: vec![ToolGrant::CallAnyTool],
+        };
+
+        service.call_tool(&claude, &tool, json!({})).await.unwrap();
+        service.call(Actor::agent("agents:scout", "Scout"), &tool, json!({})).await.unwrap();
+        let ledger = AppId::parse("ledger").unwrap();
+        // what `RPC.send_request` from another app's backend calls
+        AppBus::request(&service, Actor::app("crm"), &ledger, "add", json!({})).await.unwrap();
+
+        let found = crate::telemetry::query(&crate::telemetry::Query {
+            app: Some("ledger".into()),
+            ..Default::default()
+        });
+        let who: Vec<(String, String, String)> = found
+            .spans
+            .iter()
+            .filter(|s| s.name == "app.call add")
+            .map(|s| {
+                let attr =
+                    |k: &str| s.attributes.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+                (attr("actor.kind"), attr("actor.id"), attr("actor.name"))
+            })
+            .collect();
+        let expected =
+            [("agent", "claude", "Claude"), ("agent", "agents:scout", "Scout"), ("app", "crm", "crm")];
+        for (kind, id, name) in expected {
+            assert!(who.contains(&(kind.into(), id.into(), name.into())), "a span for {id}'s call: {who:?}");
+        }
+        assert_eq!(who.len(), 3, "one span each: {who:?}");
     }
 
     #[tokio::test]

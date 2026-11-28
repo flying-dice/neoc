@@ -232,7 +232,7 @@ async fn an_app_lists_and_calls_the_tools_of_the_running_apps_for_an_agent_of_it
     let ask = |method: &'static str, args: Value| {
         let (service, owner) = (r.host.service.clone(), owner.clone());
         let broker = broker.clone();
-        async move { service.call_handler(owner, &broker, method, args).await.unwrap() }
+        async move { service.call_handler(owner, &broker, method, args, None).await.unwrap() }
     };
 
     // no grant is asked of the app's agent: every tool of every running app, in name order
@@ -314,7 +314,7 @@ async fn a_token_an_app_leases_calls_the_other_apps_tools_over_mcp_as_its_agent_
     let ask = |method: &'static str, args: Value| {
         let (service, owner) = (r.host.service.clone(), owner.clone());
         let leaser = leaser.clone();
-        async move { service.call_handler(owner, &leaser, method, args).await.unwrap() }
+        async move { service.call_handler(owner, &leaser, method, args, None).await.unwrap() }
     };
 
     let lease = ask("_lease", json!({})).await;

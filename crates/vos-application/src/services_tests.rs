@@ -661,10 +661,10 @@ async fn a_client_call_reaches_the_named_apps_handler_as_the_person() {
     let notes = svc.install_from_url(&f.add_client_app("notes", &[], "x")).await.unwrap();
 
     let ada = Actor::user("7f3a", "Ada");
-    let out = svc.call_handler(ada.clone(), &tasks, "add", json!({ "title": "milk" })).await.unwrap();
+    let out = svc.call_handler(ada.clone(), &tasks, "add", json!({ "title": "milk" }), None).await.unwrap();
     assert_eq!(out, json!({ "app": "tasks", "method": "add", "args": { "title": "milk" } }));
     assert_eq!(f.runtime.last_ctx().unwrap().actor, ada, "the handler runs as the person who called");
-    svc.call_handler(ada, &notes, "list", json!(null)).await.unwrap();
+    svc.call_handler(ada, &notes, "list", json!(null), None).await.unwrap();
     assert_eq!(
         f.runtime
             .handler_calls()
@@ -683,10 +683,13 @@ async fn a_client_call_to_an_app_that_is_not_running_is_an_error() {
     let id = svc.install_from_url(&f.add_client_app("tasks", &[], "x")).await.unwrap();
     svc.disable(&id).await.unwrap();
     let ada = || Actor::user("7f3a", "Ada");
-    assert!(matches!(svc.call_handler(ada(), &id, "add", json!({})).await, Err(AppError::NotRunning { .. })));
+    assert!(matches!(
+        svc.call_handler(ada(), &id, "add", json!({}), None).await,
+        Err(AppError::NotRunning { .. })
+    ));
     let ghost = AppId::parse("ghost").unwrap();
     assert!(matches!(
-        svc.call_handler(ada(), &ghost, "add", json!({})).await,
+        svc.call_handler(ada(), &ghost, "add", json!({}), None).await,
         Err(AppError::NotInstalled(_))
     ));
     assert!(f.runtime.handler_calls().is_empty());
