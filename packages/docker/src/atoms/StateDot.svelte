@@ -27,7 +27,7 @@
   }
   /* not going is an empty ring: told apart from the others without its colour */
   .off {
-    border: 2px solid var(--label-tertiary);
+    border: 2px solid var(--separator);
   }
   .busy {
     background: var(--ios-orange);

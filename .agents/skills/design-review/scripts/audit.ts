@@ -1578,7 +1578,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     if (fam === 'ui-monospace' && !inside(el, 'code, pre, kbd, samp, textarea, [role=log], canvas, .xterm')) add('TYPE-24', 'warn', el, text, 'monospace outside code, pre, kbd, samp or a log: is it code or a machine value?')
     if (c.textAlign === 'center' && t.lines >= 2 && !inside(el, '[role=alertdialog], ui-empty-state, ui-button, button')) add('TYPE-33', 'warn', el, text, `${t.lines} lines centred; text aligns to the leading edge`)
     if (c.textAlign === 'justify') add('TYPE-34', 'error', el, text, 'text-align justify')
-    if (size <= 20 * s + 0.01 && t.lines >= 2 && el instanceof HTMLElement && el.clientWidth > 0) {
+    if (size <= 20 * s + 0.01 && t.lines >= 2 && c.whiteSpace !== 'pre' && c.whiteSpace !== 'nowrap' && el instanceof HTMLElement && el.clientWidth > 0) {
       const ec = cs(el)
       const w = el.clientWidth - px(ec.paddingLeft) - px(ec.paddingRight)
       if (w > 40 * size) add('TYPE-36', 'error', el, text, `measure ${Math.round(w)}px for ${r1(size)}px text (${r1(w / size)} em); keep it at most 40 em (${Math.round(40 * size)}px)`)

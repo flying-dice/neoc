@@ -215,7 +215,8 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
   `cs.fontVariantNumeric` does not include `tabular-nums`.
 
 ### TYPE-36 Body text keeps a readable measure
-- Scope: T with `font-size` ≤ 20 × s and Lines ≥ 2. Fail: content width (`clientWidth − paddingLeft − paddingRight`) >
+- Scope: T with `font-size` ≤ 20 × s and Lines ≥ 2, whose `white-space` is not `pre` or `nowrap` (text that is not folded has
+  no measure). Fail: content width (`clientWidth − paddingLeft − paddingRight`) >
   40 × `parseFloat(cs.fontSize)`.
 
 ### TYPE-37 Uppercase only by transform, only for short labels

@@ -379,10 +379,11 @@ a gap in the tokens, not something an app works around.
 
 ### TYPE-36 Body text keeps a readable measure
 - **Rule:** A paragraph of Body or smaller is at most about 80 characters wide: its content box is no wider than
-  40em of its own font size (672px at Body, `s` = 1, Apple's readable width).
+  40em of its own font size (672px at Body, `s` = 1, Apple's readable width). Text that is never folded (a log or code
+  with `white-space: pre`, scrolling sideways) is not a paragraph and has no measure.
 - **Why (iPadOS):** Layout; Typography.
-- **Check:** `auto`: an element whose own text wraps to two or more lines at `font-size` ≤ 20×`s` and whose content
-  width exceeds 40 × its `font-size`.
+- **Check:** `auto`: an element whose own text wraps to two or more lines at `font-size` ≤ 20×`s` (`white-space` other than
+  `pre` and `nowrap`) and whose content width exceeds 40 × its `font-size`.
 - **Wrong / Right:** an About text across a 1,200px window / `max-inline-size: 40em` on its column.
 
 ### TYPE-37 Uppercase only by transform, only for short labels

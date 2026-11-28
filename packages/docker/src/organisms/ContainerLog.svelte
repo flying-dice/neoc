@@ -46,7 +46,8 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 4px 16px 16px;
+    /* 20 pt, as an inset list's: more than the window's 18 pt corner, so the log's corners need not follow it (LAYOUT-15) */
+    padding: 4px 20px 20px;
   }
   .waiting {
     flex: 1;
@@ -64,12 +65,13 @@
     margin: 0;
     padding: 12px;
     overflow: auto;
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     background: var(--bg-secondary);
     font: var(--type-footnote);
     font-family: var(--font-mono);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    /* A log is lines of output, not a paragraph: a line is not folded (the columns of a timestamp and a message stay
+       lined up) and a long one scrolls sideways, so it has no measure to keep (TYPE-36 is for text that wraps). */
+    white-space: pre;
   }
   pre:focus-visible {
     outline: 2px solid var(--focus-ring);
