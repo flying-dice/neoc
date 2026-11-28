@@ -1811,6 +1811,11 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   for (const row of all.filter((e) => e.localName === 'ui-row' && visible(e))) {
     const heading = (row as unknown as { heading?: string }).heading ?? ''
     if (/[.:!]$/.test(heading.trim()) && !/…$/.test(heading.trim())) add('WRITE-18', 'error', row, heading, `row heading ends in “${heading.trim().slice(-1)}”`)
+    // a tappable action or destructive row is a button drawn as a row (its button is inside the shadow root)
+    if (heading && row.hasAttribute('tappable') && (row.hasAttribute('action') || row.hasAttribute('destructive'))) {
+      const fails = titleCase(heading)
+      if (fails.length) add('WRITE-02', 'error', row, heading, `action row not in title case: ${fails.map((w) => `“${w}”`).join(', ')}`)
+    }
     const trailing = Array.from(row.children).filter((c) => c.getAttribute('slot') === 'trailing')
     const hasTrailingI = trailing.some((tr) => I.some((i) => contains(tr, i)))
     if (((row as unknown as { value?: string }).value || row.hasAttribute('chevron') || hasTrailingI) && heading) {

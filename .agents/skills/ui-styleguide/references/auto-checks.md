@@ -253,7 +253,8 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### WRITE-02 Buttons and menu items are title case
 - Scope: I with role `button`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `tab` or a `ui-button` host, that have
-  visible text. Fail: the title-case test fails on the visible text.
+  visible text; and each `ui-row[tappable]` that is `action` or `destructive` (a button drawn as a row), by its
+  `heading`. Fail: the title-case test fails on the visible text.
 
 ### WRITE-03 Row titles and field labels are title case
 - Scope: each `ui-row` that has a `value`, a `chevron`, or an interactive element in `slot=trailing`. Fail: the

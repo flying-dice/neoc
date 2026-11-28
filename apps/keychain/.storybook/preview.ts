@@ -1,7 +1,8 @@
 /**
  * What the Keychain app's stories run in. The host's frame gives a real app three things (`hostTags` in @vos/vite-plugin):
  * the kit's tokens, the kit's elements and the bridge. Here:
- *  - the tokens come with the shared preview (`@vos/ui/styles.css`, the sheet `/kit/tokens.css` is generated from);
+ *  - the tokens come with the shared preview (`@vos/ui/styles.css`, the sheet `/kit/tokens.css` is generated from), and
+ *    `frame.css` after them, as in the frame's sheet (in dark, a window's content is on the elevated backgrounds);
  *  - the `ui-*` elements are defined from the kit's source, before any story is imported (the frame's `/kit/kit.js` is
  *    this same file, bundled);
  *  - there is no bridge and no `@keychain/rpc`: only the composition root (`src/App.svelte`) imports it, and no story renders
@@ -9,4 +10,7 @@
  */
 import '../../../packages/kit/src/index'
 
-export { default } from '@vos/storybook/preview'
+import preview from '@vos/storybook/preview'
+import '../../../packages/ui/src/styles/frame.css'
+
+export default preview
