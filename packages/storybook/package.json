@@ -8,6 +8,7 @@
     "./main": "./main.ts",
     "./preview": "./preview.ts",
     "./kit": "./kit.ts",
+    "./app.css": "./app.css",
     "./AppWindow.svelte": {
       "types": "./AppWindow.svelte",
       "svelte": "./AppWindow.svelte",
