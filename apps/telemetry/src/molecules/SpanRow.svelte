@@ -20,7 +20,7 @@
 
 <ui-row
   value={took}
-  label="{span.name}{why ? ` ${why}` : ''} {took}, {SOURCE_LABEL[span.source]}{failed ? ', failed' : ''}"
+  label="{span.name} {SOURCE_LABEL[span.source]}{why ? ` ${why}` : ''} {took}{failed ? ', failed' : ''}"
   {selected}
   {onpress}
   data-testid="telemetry-span-{span.spanId}"
@@ -28,7 +28,8 @@
   <!-- only the name is set in: every bar is on the same time line, the width of the row -->
   <div class="span">
     <span class="name ios-body" class:ios-red={failed} style:padding-left="{bar.depth * 16}px">
-      <span class="dot" style:background={SOURCE_TINT[span.source]}></span>{span.name}
+      <span class="dot" style:background={SOURCE_TINT[span.source]}></span><span class="text">{span.name}</span>
+      <span class="source ios-footnote" class:ios-secondary={!failed && !selected}>{SOURCE_LABEL[span.source]}</span>
     </span>
     {#if why}<span class="why ios-footnote ios-red" style:padding-left="{bar.depth * 16 + 16}px">{why}</span>{/if}
     <SpanBar left={bar.left} width={bar.width} tint={SOURCE_TINT[span.source]} {failed} />
@@ -55,6 +56,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .source {
+    flex: none;
   }
   .dot {
     flex: none;
