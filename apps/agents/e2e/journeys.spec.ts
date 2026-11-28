@@ -142,6 +142,30 @@ const agent = new FakeAgent([
       turn.say('It is running in the background.')
     }
   ],
+  // the same, and the agent's process ends with the turn over its connection: the work it held goes with it
+  [
+    (text) => text === 'research and die',
+    async (turn) => {
+      turn.update({ sessionUpdate: 'tool_call', toolCallId: 'bg2', title: 'Research', kind: 'other', status: 'in_progress', rawInput: { prompt: 'Look into it', run_in_background: true } })
+      turn.say('Started, and now I am gone.')
+      await turn.pause(300)
+      turn.session.connection.wire.close()
+    }
+  ],
+  // a background call that asks first
+  [
+    (text) => text === 'research if allowed',
+    async (turn) => {
+      turn.update({ sessionUpdate: 'tool_call', toolCallId: 'bg3', title: 'Research', kind: 'other', status: 'pending', rawInput: { prompt: 'Look into it', run_in_background: true } })
+      const answer = await turn.ask({ toolCallId: 'bg3', title: 'Research', kind: 'other' }, [
+        { optionId: 'yes', name: 'Allow', kind: 'allow_once' },
+        { optionId: 'no', name: 'Reject', kind: 'reject_once' }
+      ])
+      const allowed = answer.outcome === 'selected' && answer.optionId === 'yes'
+      turn.update({ sessionUpdate: 'tool_call_update', toolCallId: 'bg3', status: allowed ? 'in_progress' : 'failed' })
+      turn.say(allowed ? 'It is running in the background.' : 'I did not start it.')
+    }
+  ],
   [
     (text) => text === 'fail',
     async () => {
@@ -567,39 +591,113 @@ test.describe('Agents journeys', () => {
     await expect(item(page, 'tool').nth(2)).toContainText('"exit": 1')
   })
 
-  test('AG21: work the agent started in the background keeps its chat connected for as long as it takes; the chat says so, and says when the connection is closed with it running', async ({ page }) => {
-    // the host closes an idle connection after 5 s (e2e/host/start.ts)
-    const open = (): number => agent.connections.size
+  const opened = (): number => agent.connections.size
+  const releaseButton = (page: Page): Locator => part(page, 'composer-release')
+  const noted = (page: Page, text: string): Locator => item(page, 'note').filter({ hasText: text })
+
+  /** A chat whose agent has started work in the background and ended its turn, with the agent's name. */
+  async function holding(page: Page, say_ = 'research in the background'): Promise<string> {
     const name = await chatting(page)
+    await say(page, say_)
+    await expect(thread(page)).toContainText('in the background.')
+    await turnOver(page)
+    await expect(noted(page, 'started work in the background')).toHaveCount(1)
+    await expect(releaseButton(page)).toBeVisible()
+    return name
+  }
+
+  test('AG21: work the agent started in the background keeps its chat connected for as long as it takes, past the limit an idle chat closes at', async ({ page }) => {
+    // the host closes an idle connection after 5 s (e2e/host/start.ts)
+    await chatting(page)
     await say(page, 'hello')
     await expect(thread(page)).toContainText('Hi there')
     await turnOver(page)
-    // a chat with nothing running closes when it has been idle that long, and says nothing of it
-    await expect.poll(open, { timeout: 15000 }).toBe(0)
+    // a chat with nothing running closes when it has been idle that long, says nothing of it, and has nothing to stop
+    await expect(releaseButton(page)).toHaveCount(0)
+    await expect.poll(opened, { timeout: 15000 }).toBe(0)
     await expect(item(page, 'note')).toHaveCount(0)
 
     await say(page, 'research in the background')
     await expect(thread(page)).toContainText('It is running in the background.')
     await turnOver(page)
-    await expect(item(page, 'note').filter({ hasText: 'started work in the background' })).toHaveCount(1)
+    await expect(noted(page, 'started work in the background')).toHaveCount(1)
     const connections = sent('initialize').length
     // well past that limit the connection is still there, and the next turn goes on it
-    await page.waitForTimeout(12000)
-    expect(open()).toBe(1)
+    await page.waitForTimeout(8000)
+    await expect.poll(opened).toBe(1)
     await say(page, 'hello')
     await expect(thread(page)).toContainText('Hi there')
     await turnOver(page)
     expect(sent('initialize').length).toBe(connections)
-    await page.waitForTimeout(7000)
-    expect(open()).toBe(1)
-    // changing the agent closes it, and the chat says that the work went with it
+    // nothing ends it by itself: it is stopped, so that nothing is left running for the journeys after this one
+    await releaseButton(page).click()
+    await expect.poll(opened, { timeout: 15000 }).toBe(0)
+  })
+
+  test('AG22: stop the work the agent started in the background, while it is not answering: the connection closes and the chat says the work ended', async ({ page }) => {
+    await holding(page)
+    await releaseButton(page).click()
+    await expect.poll(opened, { timeout: 15000 }).toBe(0)
+    await expect(noted(page, 'You stopped the agent')).toHaveCount(1)
+    await expect(noted(page, 'ended with it')).toHaveCount(1)
+    await expect(releaseButton(page)).toHaveCount(0)
+    // and the chat goes on, on a connection of its own
+    await say(page, 'hello')
+    await expect(thread(page)).toContainText('Hi there')
+  })
+
+  test('AG23: delete the chat that holds work in the background: the connection closes, and nothing lingers', async ({ page }) => {
+    await holding(page)
+    await part(page, 'remove-chat').click()
+    await part(page, 'confirm-confirm').click()
+    await expect(part(page, 'no-chat')).toBeVisible()
+    await expect.poll(opened, { timeout: 15000 }).toBe(0)
+  })
+
+  test('AG24: change the agent whose chat holds work in the background, and remove it: each closes the connection, and the chat says the work ended', async ({ page }) => {
+    const name = await holding(page)
     await agentRow(page, name).getByTestId(/^agents-edit-/).click()
     await field(page, 'form-name').fill(`${name} renamed`)
     await part(page, 'form-save').click()
     await expect(agentRow(page, `${name} renamed`)).toBeVisible()
-    await expect.poll(open, { timeout: 15000 }).toBe(0)
+    await expect.poll(opened, { timeout: 15000 }).toBe(0)
+    await expect(noted(page, 'The agent was changed or removed')).toHaveCount(1)
+    await expect(noted(page, 'ended with it')).toHaveCount(1)
+    await expect(releaseButton(page)).toHaveCount(0)
+    // a new turn holds work again, and removing the agent ends that too
+    await say(page, 'research in the background')
+    await expect(noted(page, 'ended with it')).toHaveCount(1)
+    await expect(releaseButton(page)).toBeVisible()
+    await expect.poll(opened, { timeout: 15000 }).toBe(1)
+    await agentRow(page, `${name} renamed`).getByTestId(/^agents-edit-/).click()
+    await part(page, 'form-remove').click()
+    await part(page, 'confirm-confirm').click()
+    await expect(agentRow(page, `${name} renamed`)).toHaveCount(0)
+    await expect.poll(opened, { timeout: 15000 }).toBe(0)
     await frame(page).getByTestId(/^agents-chat-/).filter({ hasText: `${name} renamed` }).first().click()
-    await expect(item(page, 'note').filter({ hasText: 'ended with it' })).toHaveCount(1)
+    await expect(noted(page, 'ended with it')).toHaveCount(2)
+  })
+
+  test('AG25: the agent ends with the work it held: the connection is released, and the chat says the work ended', async ({ page }) => {
+    await chatting(page)
+    await say(page, 'research and die')
+    await expect(item(page, 'error')).toContainText('The connection to the agent closed')
+    await turnOver(page)
+    await expect(noted(page, 'The connection to the agent closed.')).toHaveCount(1)
+    await expect(noted(page, 'ended with it')).toHaveCount(1)
+    await expect(releaseButton(page)).toHaveCount(0)
+    await expect.poll(opened, { timeout: 15000 }).toBe(0)
+  })
+
+  test('AG26: a background call the person refuses starts nothing: the chat closes when idle like any other, and says nothing of background work', async ({ page }) => {
+    await chatting(page)
+    await say(page, 'research if allowed')
+    await frame(page).getByTestId(/^agents-question-\d+$/).getByTestId(/-option-1$/).click()
+    await expect(thread(page)).toContainText('I did not start it.')
+    await turnOver(page)
+    await expect(releaseButton(page)).toHaveCount(0)
+    await expect.poll(opened, { timeout: 15000 }).toBe(0)
+    await expect(noted(page, 'background')).toHaveCount(0)
   })
 
   test('AG20: a tool that gives back far more than a notification holds, and an answer as large, show in the chat and the turn goes on', async ({ page }) => {

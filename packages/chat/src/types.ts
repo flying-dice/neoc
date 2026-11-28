@@ -23,4 +23,6 @@ export interface Conversation {
   busy: boolean
   /** The agent asked for a permission that has no answer yet. */
   waiting: boolean
+  /** The chat is kept connected for work the agent started in the background: it can be stopped with no answer coming. */
+  holding?: boolean
 }

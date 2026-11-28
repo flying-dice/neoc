@@ -23,11 +23,11 @@ local db = app.db
 -- The host's environment may set it (`VOS_AGENTS_IDLE`), which the journeys do to wait for it.
 local IDLE = 300
 
--- the seconds the host's environment gives for `name`, or `default`
+-- the seconds the host's environment gives for `name` (from a second to a day), or `default`
 local function seconds(name: string, default: number): number
   local value = env.var(name)
   local given = if value then tonumber(value) else nil
-  return if given and given > 0 then given else default
+  return if given and given >= 1 and given <= 86400 then given else default
 end
 local idleFor = seconds("VOS_AGENTS_IDLE", IDLE)
 
@@ -49,12 +49,16 @@ export type Live = {
 }
 
 local lives: { [string]: Live } = {}
+-- told when a connection that held background work is closed and the chat says so
+local ended: ((chat: string) -> ())? = nil
 
 local link = {}
 
 -- what the chat says when a connection closes, for the reason, ahead of what became of the agent's background work
 link.CHANGED = "The agent was changed or removed, so its connection was closed."
 link.STOPPED = "You stopped the agent, so its connection was closed."
+link.CLOSED = "The connection to the agent closed."
+link.TOO_MUCH = "The agent sent more than a turn may hold, so its connection was closed."
 
 -- the person's words for a failure of `vnd:agent_client_protocol`
 link.sentence = transport.sentence
@@ -62,6 +66,18 @@ link.sentence = transport.sentence
 -- The chat's connection, when it has one.
 function link.get(chat: string): Live?
   return lives[chat]
+end
+
+-- The chat's connection is held for work the agent started in the background.
+function link.holding(chat: string): boolean
+  local live = lives[chat]
+  return live ~= nil and live.background
+end
+
+-- `notify` is called with the chat when a connection that held background work is closed with a reason, and the chat
+-- has said so.
+function link.watch(notify: (chat: string) -> ())
+  ended = notify
 end
 
 -- Close the chat's connection (and what goes with it: a container stops, a program ends), and end the lease its MCP
@@ -78,6 +94,9 @@ function link.drop(chat: string, why: string?)
     timeline.add(chat, "note", {
       text = `{why} Work the agent had started in the background ended with it, and the agent will not report it.`,
     })
+    if ended then
+      ended(chat)
+    end
   end
   if live.idle then
     task.cancel(live.idle)
@@ -130,7 +149,7 @@ function link.rest(chat: string)
     if not live.told then
       live.told = true
       timeline.add(chat, "note", {
-        text = "The agent started work in the background. This chat stays connected so the work can finish, until you close the chat, change the agent or stop it.",
+        text = "The agent started work in the background. This chat stays connected so the work can finish, until you stop it, close the chat or change the agent.",
       })
     end
     return

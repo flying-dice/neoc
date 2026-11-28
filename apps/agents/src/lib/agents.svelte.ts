@@ -357,7 +357,8 @@ export class Agents {
       chat: { id: '', title: 'New chat', agent: agent.name, agent_id: agent.id, updated: '' },
       items: [],
       busy: false,
-      waiting: false
+      waiting: false,
+      holding: false
     }
     if (needsDocker(agent.kind)) void this.#readEngine()
   }

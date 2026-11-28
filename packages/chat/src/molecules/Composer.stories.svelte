@@ -6,6 +6,7 @@
   interface Args {
     draft: string
     busy: boolean
+    holding?: boolean
     ondraft: (text: string) => void
     onsend: () => void
     onstop: () => void
@@ -63,6 +64,17 @@
   args={{ busy: true }}
   play={async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByTestId('chat-composer-stop'))
+    await expect(onstop).toHaveBeenCalledTimes(1)
+  }}
+/>
+
+<!-- The agent has work going in the background and is not answering: a second button stops it, beside Send. -->
+<Story
+  name="Holding work in the background"
+  args={{ holding: true }}
+  play={async ({ canvas, userEvent }) => {
+    await expect(canvas.getByTestId('chat-composer-send')).toBeVisible()
+    await userEvent.click(canvas.getByTestId('chat-composer-release'))
     await expect(onstop).toHaveBeenCalledTimes(1)
   }}
 />

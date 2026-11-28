@@ -107,7 +107,7 @@
   {#if failure}
     <ui-banner tone="error" data-testid="{testid}-failure">{failure}</ui-banner>
   {/if}
-  <Composer {draft} busy={conversation.busy} waiting={conversation.waiting} {ondraft} {onsend} {onstop} {testid} />
+  <Composer {draft} busy={conversation.busy} waiting={conversation.waiting} holding={conversation.holding ?? false} {ondraft} {onsend} {onstop} {testid} />
 </section>
 
 <style>

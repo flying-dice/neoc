@@ -171,7 +171,13 @@ local function conversation(id: string): agents_Conversation?
   if not row then
     return nil
   end
-  return { chat = chatOf(row), items = timeline.items(id), busy = running[id] ~= nil, waiting = asking(id) }
+  return {
+    chat = chatOf(row),
+    items = timeline.items(id),
+    busy = running[id] ~= nil,
+    waiting = asking(id),
+    holding = link.holding(id),
+  }
 end
 
 local function touch(chat: string, title: string?)
@@ -183,6 +189,11 @@ local function touch(chat: string, title: string?)
     { t = title or "", id = chat }
   )
 end
+
+-- a connection closed with background work in it is said in the chat: the page reads the chat again
+link.watch(function(chat: string)
+  RPC.send_notification("_turn", { chat = chat })
+end)
 
 local function busy(chat: string): boolean
   return running[chat] ~= nil
@@ -223,7 +234,7 @@ local function converse(chat: string, agent: roster.Agent, text: string, current
     if turn.take(chat, live, text, current, not live.fresh) ~= "lost" then
       return
     end
-    link.drop(chat)
+    link.drop(chat, link.CLOSED)
   end
 end
 
@@ -461,7 +472,15 @@ end)
 RPC.on_request("_stop", function(params: agents_StopParams, ctx: vos_app_Context): agents_StopResult
   local chat = params.chat
   local mine = running[chat]
-  if mine then
+  -- a chat that holds work the agent started in the background is stopped for good: that work lives in the agent's
+  -- process, and the person asked for it to end (the chat says so)
+  if link.holding(chat) then
+    if mine then
+      halt(chat, mine, link.STOPPED)
+    else
+      link.drop(chat, link.STOPPED)
+    end
+  elseif mine then
     mine.turn.stopped = true
     local live = link.get(chat)
     -- the agent is asked to stop (its open questions are answered `cancelled`), and ends its turn when it has

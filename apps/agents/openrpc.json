@@ -565,7 +565,7 @@
     },
     {
       "name": "_stop",
-      "summary": "Stop the agent's answer in a chat: the agent is asked to stop (its open questions are cancelled), and its turn ends when it has. What it said so far stays.",
+      "summary": "Stop the agent in a chat: its answer is stopped (it is asked to, its open questions are cancelled, and its turn ends when it has; what it said so far stays), and when the chat holds work the agent started in the background, the connection is closed and that work ends with it.",
       "params": [
         {
           "name": "chat",
@@ -1071,13 +1071,18 @@
           "waiting": {
             "type": "boolean",
             "description": "The agent asked for a permission that has no answer yet."
+          },
+          "holding": {
+            "type": "boolean",
+            "description": "The chat's connection is kept for work the agent started in the background, which ends with it: stopping the chat ends that work."
           }
         },
         "required": [
           "chat",
           "items",
           "busy",
-          "waiting"
+          "waiting",
+          "holding"
         ]
       }
     }

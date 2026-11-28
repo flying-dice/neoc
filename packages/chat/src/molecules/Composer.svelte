@@ -7,6 +7,8 @@
     busy: boolean
     /** The agent asked something: it is answered above, and nothing else can be sent until it is. */
     waiting?: boolean
+    /** The chat is kept connected for work the agent started in the background: it can be stopped while nothing is being answered. */
+    holding?: boolean
     ondraft: (text: string) => void
     onsend: () => void
     onstop: () => void
@@ -14,7 +16,7 @@
     testid: string
   }
 
-  let { draft, busy, waiting = false, ondraft, onsend, onstop, testid }: Props = $props()
+  let { draft, busy, waiting = false, holding = false, ondraft, onsend, onstop, testid }: Props = $props()
 </script>
 
 <form
@@ -44,6 +46,12 @@
         <ui-icon slot="icon" name="stop" size={14}></ui-icon>
       </ui-button>
     {:else}
+      {#if holding}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <ui-button variant="gray" square shape="circle" hit label="Stop the agent's work in the background" onclick={onstop} data-testid="{testid}-composer-release">
+          <ui-icon slot="icon" name="stop" size={14}></ui-icon>
+        </ui-button>
+      {/if}
       <ui-button type="submit" square shape="circle" hit label="Send" disabled={waiting || draft.trim() === ''} data-testid="{testid}-composer-send">
         <ui-icon slot="icon" name="arrow.up" size={18} weight={2.5}></ui-icon>
       </ui-button>
