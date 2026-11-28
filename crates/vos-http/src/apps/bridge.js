@@ -5,7 +5,7 @@
 //
 //   app  -> host   ui/initialize (request), ui/notifications/initialized, ui/request-display-mode, ui/open-link,
 //                  ping, vos/failed (the page could not start), vos/error (an error the page did not handle, once it
-//                  started), and the bus and tracing (`vos/...`)
+//                  started), and the bus, tracing and the members (`vos/...`)
 //   host -> app    ui/notifications/host-context-changed, ui/resource-teardown (request), and vos/event
 //
 // `ui/` names are the specification's; what is vos's own is under `vos/`; a page reaches its backend (and another
@@ -34,6 +34,14 @@
 //                            on_teardown, open_link(url), request_display_mode(mode)
 //   vos.tracing              spans and events, after Rust's `tracing`, and `query(params)`: the Telemetry app's read of
 //                            what was recorded (the host answers that app's frame only)
+//   vos.members              the people and agents who use the host, as the host page's person sees them (a member is
+//                            `{ id, kind: 'user' | 'agent', name, avatar?, role, state: 'active' | 'deactivated', owner,
+//                            createdAt, provider? }`; `<ui-avatar>` draws its `avatar`):
+//                              me()          the person signed in
+//                              list()        every member: the people first, then the agents
+//                              get(id)       one member, or `undefined` for an id nobody has
+//                              on_change(fn) hear that a member was added or changed: `fn({ id })`; returns a function
+//                                            that stops listening (it is the host event `host:members.changed`)
 //
 // Tracing (NEOC-521 POC): each request (`RPC.send_request`) is a span, a child of the span the page is in when it makes the call (else
 // the root of a trace of its own), and its W3C `traceparent` goes with the call (`_meta`, next to `params`) so the
@@ -502,6 +510,30 @@
     request_display_mode: function (mode) {
       return callHost('ui/request-display-mode', { mode: mode }).then(function (r) {
         return r.mode
+      })
+    }
+  }
+
+  // the people and agents who use the host: the host page answers from its own person's view of them
+  vos.members = {
+    me: function () {
+      return callHost('vos/members/me').then(function (r) {
+        return r.member
+      })
+    },
+    list: function () {
+      return callHost('vos/members/list').then(function (r) {
+        return r.members
+      })
+    },
+    get: function (id) {
+      return callHost('vos/members/get', { id: String(id) }).then(function (r) {
+        return r.member === null ? undefined : r.member
+      })
+    },
+    on_change: function (fn) {
+      return onEvent('host:members.changed', function (change) {
+        fn(change)
       })
     }
   }

@@ -36,6 +36,9 @@ test('the globals RPC and vos are declared once, typed over VosApps and VosSelf,
   expect(d).not.toContain('about')
   expect(d).toContain('readonly host: VosHost')
   expect(d).toContain('readonly tracing: VosTracing')
+  expect(d).toContain('readonly members: VosMembers')
+  expect(d).toContain('get(id: string): Promise<VosMember | undefined>')
+  expect(d).toContain('on_change(fn: (change: { id: string }) => void): () => void')
   expect(d).not.toMatch(/^(import|export) /m)
 })
 

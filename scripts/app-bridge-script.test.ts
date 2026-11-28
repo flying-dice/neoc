@@ -17,7 +17,15 @@ interface Loaded {
   posted: Record<string, unknown>[]
   /** The page's two globals: `RPC` (its calls) and `vos` (the rest). */
   RPC: { send_request(app: string, method: string, params?: unknown): Promise<unknown> }
-  vos: { tracing: Tracing & { query(params: unknown): Promise<unknown> } }
+  vos: {
+    tracing: Tracing & { query(params: unknown): Promise<unknown> }
+    members: {
+      me(): Promise<unknown>
+      list(): Promise<unknown>
+      get(id: string): Promise<unknown>
+      on_change(fn: (change: unknown) => void): () => void
+    }
+  }
   /** The host page answers a call. */
   answer(id: unknown, result?: unknown): void
   /** What the page recorded, as the host page is sent it (`vos/telemetry`, sent when the page goes). */
@@ -28,6 +36,8 @@ interface Loaded {
   written: [string, unknown[]][]
   /** The browser fires an event at the page's window. */
   fire(name: string, e: unknown): void
+  /** The host page sends the page a notification. */
+  notify(method: string, params: unknown): void
 }
 
 function load(): Loaded {
@@ -73,6 +83,7 @@ function load(): Loaded {
     RPC: win.RPC as never,
     vos: win.vos as never,
     answer: (id, result = {}) => fire('message', { source: host, data: { jsonrpc: '2.0', id, result } }),
+    notify: (method, params) => fire('message', { source: host, data: { jsonrpc: '2.0', method, params } }),
     console: pageConsole as never,
     written,
     fire,
@@ -113,9 +124,9 @@ describe('the app side of the bridge posts plain JSON', () => {
 })
 
 describe('the names the page has', () => {
-  test('the page has RPC and vos.host and vos.tracing, and nothing of the deprecated underlayer', () => {
+  test('the page has RPC and vos.host, vos.tracing and vos.members, and nothing of the deprecated underlayer', () => {
     const { vos } = load()
-    expect(Object.keys(vos).sort()).toEqual(['host', 'tracing'])
+    expect(Object.keys(vos).sort()).toEqual(['host', 'members', 'tracing'])
     expect(Object.keys(vos.tracing)).toContain('query')
   })
 
@@ -132,6 +143,44 @@ describe('the names the page has', () => {
     const sent = posted.find((m) => m.method === 'vos/telemetry/query')
     expect(sent?.params).toEqual({ kind: 'traces' })
     expect(sent?._meta).toBeUndefined()
+  })
+})
+
+describe('the members of the host', () => {
+  const ada = { id: 'm1', kind: 'user', name: 'Ada', role: 'Owner', state: 'active', owner: true, createdAt: 1 }
+
+  test('me, list and get ask the host page, untraced, and resolve with the member or the members', async () => {
+    const { posted, vos, answer } = load()
+    const asked = (method: string): Record<string, unknown> => posted.filter((m) => m.method === method).at(-1)!
+    const me = vos.members.me()
+    answer(asked('vos/members/me').id, { member: ada })
+    expect(await me).toEqual(ada)
+    const list = vos.members.list()
+    answer(asked('vos/members/list').id, { members: [ada] })
+    expect(await list).toEqual([ada])
+    const found = vos.members.get('m1')
+    expect(asked('vos/members/get').params).toEqual({ id: 'm1' })
+    answer(asked('vos/members/get').id, { member: ada })
+    expect(await found).toEqual(ada)
+    expect(posted.filter((m) => String(m.method).startsWith('vos/members/')).every((m) => m._meta === undefined)).toBe(true)
+  })
+
+  test('get resolves undefined for an id nobody has', async () => {
+    const { posted, vos, answer } = load()
+    const found = vos.members.get('nobody')
+    answer(posted.find((m) => m.method === 'vos/members/get')!.id, { member: null })
+    expect(await found).toBeUndefined()
+  })
+
+  test('on_change hears host:members.changed until it stops listening', () => {
+    const { vos, notify } = load()
+    const heard: unknown[] = []
+    const stop = vos.members.on_change((change) => heard.push(change))
+    const changed = (id: string): void => notify('vos/event', { name: 'host:members.changed', data: { id } })
+    changed('m2')
+    stop()
+    changed('m3')
+    expect(heard).toEqual([{ id: 'm2' }])
   })
 })
 

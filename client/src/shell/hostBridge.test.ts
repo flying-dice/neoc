@@ -9,6 +9,7 @@ import {
   MAX_ARGS_BYTES,
   PROTOCOL_VERSION,
   refuseArgs,
+  routeToFrame,
   type HostBridge,
   type ToFrame
 } from './hostBridge'
@@ -251,6 +252,103 @@ describe('the page on the RPC bus', () => {
       {
         method: 'app.answer',
         params: { call: 6, error: { code: -32601, message: "notes's page no longer serves other" } }
+      }
+    ])
+  })
+})
+
+describe('the members of the host (vos.members)', () => {
+  const ada = {
+    id: 'm1',
+    kind: 'user',
+    name: 'Ada',
+    role: 'Owner',
+    state: 'active',
+    owner: true,
+    createdAt: 1
+  }
+  const coder = {
+    id: 'agents:coder',
+    kind: 'agent',
+    name: 'Coder',
+    avatar: 'sparkles',
+    role: '',
+    state: 'active',
+    owner: false,
+    createdAt: 2,
+    provider: 'agents'
+  }
+  const host = async (method: string): Promise<unknown> => {
+    if (method === 'host.members.me') return { member: ada }
+    if (method === 'host.members.list') return { members: [ada, coder] }
+    throw new HostError(-32601, `method \`${method}\` not found`)
+  }
+
+  test('me, list and get are answered from host.members, as the person signed in', async () => {
+    const { bridge, posted, calls, flush } = rig(host)
+    bridge.receive({ source: FRAME, data: request(1, 'vos/members/me') })
+    bridge.receive({ source: FRAME, data: request(2, 'vos/members/list') })
+    bridge.receive({ source: FRAME, data: request(3, 'vos/members/get', { id: 'agents:coder' }) })
+    bridge.receive({ source: FRAME, data: request(4, 'vos/members/get', { id: 'nobody' }) })
+    await flush()
+    expect(calls.map((c) => c.method)).toEqual([
+      'host.members.me',
+      'host.members.list',
+      'host.members.list',
+      'host.members.list'
+    ])
+    expect(posted).toEqual([
+      { jsonrpc: '2.0', id: 1, result: { member: ada } },
+      { jsonrpc: '2.0', id: 2, result: { members: [ada, coder] } },
+      { jsonrpc: '2.0', id: 3, result: { member: coder } },
+      { jsonrpc: '2.0', id: 4, result: { member: null } }
+    ])
+  })
+
+  test('get without an id is refused before the host hears of it', async () => {
+    const { bridge, posted, calls, flush } = rig(host)
+    bridge.receive({ source: FRAME, data: request(1, 'vos/members/get', { id: 7 }) })
+    await flush()
+    expect(calls).toEqual([])
+    expect((posted[0] as { error: { code: number } }).error.code).toBe(-32602)
+  })
+
+  test('what the host refuses comes back with its code, and an answer of another shape is an error', async () => {
+    const refused = rig(async () => {
+      throw new HostError(
+        -32003,
+        'this connection is not signed in as anyone: pair the device again'
+      )
+    })
+    refused.bridge.receive({ source: FRAME, data: request(1, 'vos/members/me') })
+    const odd = rig(async () => ({ members: [{ id: 'm1' }] }))
+    odd.bridge.receive({ source: FRAME, data: request(2, 'vos/members/list') })
+    await refused.flush()
+    await odd.flush()
+    expect(refused.posted).toEqual([
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        error: {
+          code: -32003,
+          message: 'this connection is not signed in as anyone: pair the device again'
+        }
+      }
+    ])
+    expect((odd.posted[0] as { error: { message: string } }).error.message).toContain(
+      'host.members.list'
+    )
+  })
+
+  test('a change of a member reaches every frame as host:members.changed, with only its id', () => {
+    const { bridge, posted } = rig()
+    routeToFrame(bridge, 'notes', 'host.members.changed', { id: 'm2', extra: 'dropped' })
+    routeToFrame(bridge, 'notes', 'host.members.changed', { id: 7 })
+    expect(posted).toEqual([
+      {
+        jsonrpc: '2.0',
+        method: 'vos/event',
+        params: { name: 'host:members.changed', data: { id: 'm2' } }
       }
     ])
   })

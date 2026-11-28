@@ -22,10 +22,14 @@
  *   `vos/answer`                    the page's answer to a request of the bus (`{ call, result }` or `{ call, error }`):
  *                                   the host takes the first answer and refuses a late one as expired
  *   `vos/notify`                    the page sends one of its app's notifications on the bus (`{ name, params }`)
+ *   `vos/members/me`, `.../list`,   the people and agents who use the host (`vos.members`): answered from
+ *   `vos/members/get`               `host.members.me` and `host.members.list`, as the person signed in on this host page
  *
  * and to the frame: `ui/notifications/host-context-changed` (a change of the host context), `vos/event` (what the
  * app's backend sent with `RPC.send_notification`, and the public notifications of the apps it subscribed to, with their `app`),
- * `vos/serve` (a request of the bus for a method the page serves) and `vos/settled` (another handler answered it) and the request `ui/resource-teardown` (the frame is about to go).
+ * `vos/serve` (a request of the bus for a method the page serves) and `vos/settled` (another handler answered it), `vos/event`
+ * `host:members.changed` (a member was added or changed: `{ id }`) and the request `ui/resource-teardown` (the frame is
+ * about to go).
  *
  * **The app is the frame's, never the message's.** Each frame has a bridge made for its own app id and its own
  * `contentWindow`: a message is only the frame's when `event.source` is that window, and `app.call` is always sent
@@ -39,6 +43,7 @@ import { HostError } from './channel'
 import type { HostContext } from './hostContext'
 import type { ServiceRegistry } from './hostServices'
 import type { HostAppEvent } from './protocol'
+import { memberListSchema, memberResultSchema, ResultError } from './results'
 
 /** The version of MCP Apps' dialect this host speaks. */
 export const PROTOCOL_VERSION = '2026-01-26'
@@ -323,6 +328,10 @@ export function createHostBridge(options: HostBridgeOptions): HostBridge {
       )
       return
     }
+    if (name === 'vos/members/me' || name === 'vos/members/list' || name === 'vos/members/get') {
+      answer(callId, () => members(name, params))
+      return
+    }
     const service = services.get(name)
     if (service) {
       answer(callId, () => service(params, { appId }))
@@ -335,6 +344,25 @@ export function createHostBridge(options: HostBridgeOptions): HostBridge {
       id: callId,
       error: { code: METHOD_NOT_FOUND, message: `This host does not offer ${name}` }
     })
+  }
+
+  /** A host answer parsed with `schema`: one of another shape is an error, not something handed to the page. */
+  const parsed = async <S extends z.ZodType>(method: string, schema: S): Promise<z.infer<S>> => {
+    const result = schema.safeParse(await options.call(method, {}))
+    if (!result.success) throw new ResultError(method, result.error.issues[0]?.message ?? 'invalid')
+    return result.data
+  }
+
+  /** `vos.members`: the person signed in, every member, or one of them (`{ member: null }` for an id nobody has). */
+  const members = async (name: string, params: unknown): Promise<unknown> => {
+    if (name === 'vos/members/me') return parsed('host.members.me', memberResultSchema)
+    if (name === 'vos/members/list') return parsed('host.members.list', memberListSchema)
+    const id =
+      typeof params === 'object' && params !== null ? (params as { id?: unknown }).id : null
+    if (typeof id !== 'string')
+      throw new HostError(INVALID_PARAMS, 'vos/members/get needs the id of a member (`id`)')
+    const { members } = await parsed('host.members.list', memberListSchema)
+    return { member: members.find((m) => m.id === id) ?? null }
   }
 
   /** The page's side of the RPC bus: its handlers, its answers and its notifications, always for its own app. */
@@ -649,7 +677,8 @@ export const isUpdateOf = (
 
 /**
  * Hand a host notification to the frame's bridge when it is the frame's: its app's events and the public events of the
- * apps it subscribed to, the requests of the bus for its app (`app.request`) and their settling (`app.requestSettled`).
+ * apps it subscribed to, the requests of the bus for its app (`app.request`) and their settling (`app.requestSettled`),
+ * and a change of the members (`host.members.changed`, which every page hears as `host:members.changed`).
  */
 export function routeToFrame(
   bridge: HostBridge,
@@ -669,5 +698,7 @@ export function routeToFrame(
   )
     return bridge.serve(params.call, params.method, params.params)
   if (method === 'app.requestSettled' && typeof params.call === 'number')
-    bridge.settled(params.call)
+    return bridge.settled(params.call)
+  if (method === 'host.members.changed' && typeof params.id === 'string')
+    bridge.event('host:members.changed', { id: params.id })
 }

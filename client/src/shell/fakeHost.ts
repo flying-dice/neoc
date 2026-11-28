@@ -1,11 +1,19 @@
 /**
  * A fake of the host's management methods for stories and component tests: installed apps, a registry catalog,
- * app refs to preview, paired devices, and the Documents apps keep, with the same answers and error messages the real
- * host gives. It keeps its own state, so install / disable / uninstall / revoke / remove behave end to end. The real host is exercised
+ * app refs to preview, paired devices, the people and agents who use the host, and the Documents apps keep, with the
+ * same answers and error messages the real host gives. It keeps its own state, so install / disable / uninstall / revoke / remove behave end to end. The real host is exercised
  * by the Playwright journeys.
  */
 import { HostError } from './channel'
-import type { AppPreview, AppSummary, Catalog, DeviceRow, FileEntry, HostApi } from './hostApi'
+import type {
+  AppPreview,
+  AppSummary,
+  Catalog,
+  DeviceRow,
+  FileEntry,
+  HostApi,
+  MemberRow
+} from './hostApi'
 import type { Uploader } from './upload'
 
 export const FAKE_CALCULATOR: AppSummary = {
@@ -73,6 +81,47 @@ export interface FakeUpdate {
   origins?: string[]
 }
 
+/** The owner, who is signed in on the fake host: the person every story and test is, unless it says otherwise. */
+export const FAKE_OWNER: MemberRow = {
+  id: 'm1',
+  kind: 'user',
+  name: 'Ada Lovelace',
+  role: 'Owner',
+  state: 'active',
+  owner: true,
+  createdAt: Date.UTC(2026, 0, 5)
+}
+
+/** Another person of the fake host. */
+export const FAKE_PERSON: MemberRow = {
+  id: 'm2',
+  kind: 'user',
+  name: 'Grace Hopper',
+  role: 'Engineer',
+  state: 'active',
+  owner: false,
+  createdAt: Date.UTC(2026, 1, 9)
+}
+
+/** An agent the Agents app provides. */
+export const FAKE_AGENT: MemberRow = {
+  id: 'agents:coder',
+  kind: 'agent',
+  name: 'Coder',
+  avatar: 'sparkles',
+  role: '',
+  state: 'active',
+  owner: false,
+  createdAt: Date.UTC(2026, 2, 1),
+  provider: 'agents'
+}
+
+/** A pairing code of the fake host: always the same, so a story draws the same every time. */
+export const FAKE_CODE = 'K7QM-3XHR'
+
+/** How long a fake code is valid: the real host's ten minutes. */
+const CODE_MS = 10 * 60_000
+
 function fakeDevices(now = Date.now()): DeviceRow[] {
   return [
     {
@@ -97,7 +146,7 @@ function fakeDevices(now = Date.now()): DeviceRow[] {
       createdAt: now - 2e8,
       lastSeenAt: now - 2 * 86_400_000,
       current: false,
-      member: 'm1'
+      member: 'm2'
     }
   ]
 }
@@ -170,6 +219,10 @@ interface FakeHost extends HostApi {
   upload: Uploader
   apps: AppSummary[]
   devices: DeviceRow[]
+  /** The people first, then the agents, as `host.members.list` gives them. */
+  members: MemberRow[]
+  /** The id of the person signed in. */
+  me: string
   /** Push a host notification to the shell (`window.open`, `app.installed`, ...). */
   emit(method: string, params?: Record<string, unknown>): void
 }
@@ -201,6 +254,8 @@ export function createFakeHost(
   const fake: FakeHost = {
     apps: [...(options.apps ?? [FAKE_CALCULATOR])],
     devices: fakeDevices(),
+    members: structuredClone([FAKE_OWNER, FAKE_PERSON, FAKE_AGENT]),
+    me: FAKE_OWNER.id,
     files: structuredClone(options.files ?? {}),
     computer: options.computer ? structuredClone(options.computer) : null,
     async upload(url, file, onProgress) {
@@ -230,6 +285,18 @@ export function createFakeHost(
       return () => void listeners.delete(listener)
     },
     async call(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+      const me = (): MemberRow => fake.members.find((m) => m.id === fake.me)!
+      const owner = (): void => {
+        if (!me().owner) throw new HostError(-32003, 'only the owner may do that')
+      }
+      const person = (id: unknown): MemberRow => {
+        const found = fake.members.find((m) => m.id === id)
+        if (!found) throw new HostError(-32002, `not found: member ${String(id)}`)
+        if (found.kind !== 'user')
+          throw new HostError(-32003, 'an agent is changed by the app that provides it')
+        return found
+      }
+      const changed = (id: string): void => fake.emit('host.members.changed', { id })
       const app = (): AppSummary => {
         const found = fake.apps.find((a) => a.id === params.app)
         if (!found) throw new HostError(-32002, `not found: ${String(params.app)}`)
@@ -349,9 +416,71 @@ export function createFakeHost(
         }
         case 'host.devices.list':
           return { devices: fake.devices }
-        case 'host.devices.revoke':
+        case 'host.devices.revoke': {
+          const device = fake.devices.find((d) => d.id === params.id)
+          if (!device) throw new HostError(-32002, `not found: device ${String(params.id)}`)
+          if (device.member !== fake.me && !me().owner)
+            throw new HostError(-32003, 'only the owner signs out the devices of other people')
           fake.devices = fake.devices.filter((d) => d.id !== params.id)
           return null
+        }
+        case 'host.members.list':
+          return { members: fake.members }
+        case 'host.members.me':
+          return { member: me() }
+        case 'host.members.update': {
+          const target = person(params.id)
+          if (target.id !== fake.me && !me().owner)
+            throw new HostError(-32003, 'only the owner changes the profile of another person')
+          if (typeof params.name === 'string') {
+            const name = params.name.trim()
+            if (name === '') throw new HostError(-32001, 'a name cannot be empty')
+            target.name = name
+          }
+          if (typeof params.role === 'string') target.role = params.role.trim()
+          if (params.avatar === null) delete target.avatar
+          else if (typeof params.avatar === 'string') target.avatar = params.avatar
+          changed(target.id)
+          return { member: target }
+        }
+        case 'host.members.invite': {
+          owner()
+          const name = String(params.name ?? '').trim()
+          if (name === '') throw new HostError(-32001, 'a name cannot be empty')
+          const member: MemberRow = {
+            id: `m${fake.members.length + 1}`,
+            kind: 'user',
+            name,
+            role: '',
+            state: 'active',
+            owner: false,
+            createdAt: Date.now()
+          }
+          const people = fake.members.filter((m) => m.kind === 'user').length
+          fake.members.splice(people, 0, member)
+          changed(member.id)
+          return { member, code: FAKE_CODE, expiresAt: Date.now() + CODE_MS }
+        }
+        case 'host.members.code': {
+          if (params.id !== undefined && params.id !== fake.me) {
+            owner()
+            if (person(params.id).state !== 'active')
+              throw new HostError(-32003, 'a deactivated person gets no code')
+          }
+          return { code: FAKE_CODE, expiresAt: Date.now() + CODE_MS }
+        }
+        case 'host.members.activate':
+        case 'host.members.deactivate': {
+          owner()
+          const target = person(params.id)
+          if (target.id === fake.me) throw new HostError(-32003, 'you cannot deactivate yourself')
+          target.state = method === 'host.members.activate' ? 'active' : 'deactivated'
+          // a deactivated person is signed out everywhere
+          if (target.state === 'deactivated')
+            fake.devices = fake.devices.filter((d) => d.member !== target.id)
+          changed(target.id)
+          return { member: target }
+        }
         default:
           throw new HostError(-32601, `method \`${method}\` not found`)
       }

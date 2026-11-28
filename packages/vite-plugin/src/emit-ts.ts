@@ -4,7 +4,7 @@
  *
  *   - `types/vos.d.ts`: the globals themselves, `RPC` (the bus, in the house style: `RPC.send_request`,
  *     `RPC.on_request`, `RPC.send_notification`, `RPC.on_notification`, `RPC.RpcError`) and `vos` (`vos.host`,
- *     `vos.tracing`), typed over two interfaces the apps fill in: `VosApps` (each app's requests and notifications, by id) and
+ *     `vos.tracing`, `vos.members`), typed over two interfaces the apps fill in: `VosApps` (each app's requests and notifications, by id) and
  *     `VosSelf` (which app this page is);
  *   - `types/<id>.d.ts`: one per app the page knows, its own and each it depends on (`vos({ dependencies })`). Each
  *     adds itself to `VosApps` and its types to the namespace `VosApp.<Id>`; another app's private (`_name`) methods are
@@ -206,6 +206,37 @@ interface VosTracing {
   query(params: VosFields): Promise<unknown>
 }
 
+/** A person or an agent who uses the host. */
+interface VosMember {
+  readonly id: string
+  /** A person (\`user\`), or an agent that an app or the host provides. */
+  readonly kind: 'user' | 'agent'
+  readonly name: string
+  /** An icon name, a colour, or a picture (a \`data:\` URL); absent for none. \`<ui-avatar>\` draws it. */
+  readonly avatar?: string
+  readonly role: string
+  /** A deactivated person can no longer sign in. */
+  readonly state: 'active' | 'deactivated'
+  /** The person who invites and deactivates people. Never an agent. */
+  readonly owner: boolean
+  /** When the member was added, in Unix milliseconds. */
+  readonly createdAt: number
+  /** The id of the app that provides this agent; absent for a person and for the host's agent contacts. */
+  readonly provider?: string
+}
+
+/** The people and agents who use the host, as the person signed in sees them. */
+interface VosMembers {
+  /** The person signed in. */
+  me(): Promise<VosMember>
+  /** Every member: the people first, then the agents. */
+  list(): Promise<VosMember[]>
+  /** One member, or \`undefined\` for an id nobody has. */
+  get(id: string): Promise<VosMember | undefined>
+  /** Hear that a member was added or changed; returns a function that stops listening. */
+  on_change(fn: (change: { id: string }) => void): () => void
+}
+
 /** The RPC bus: the same four functions, in the same house style (snake case), as an app's backend has. */
 declare const RPC: {
   /** Send a request to an app (this one's id too): its backend or an open page answers, the first to answer wins. */
@@ -237,10 +268,11 @@ declare const RPC: {
   readonly RpcError: new (code: number, message: string, data?: unknown) => VosRpcError
 }
 
-/** The rest of the page's API: the host and tracing. */
+/** The rest of the page's API: the host, tracing and the members. */
 declare const vos: {
   readonly host: VosHost
   readonly tracing: VosTracing
+  readonly members: VosMembers
 }
 `
 }
