@@ -80,7 +80,7 @@
   args={{ mode: 'read', backlinks: BACKLINKS, note: { ...NOTE, pinned: true } }}
   play={async ({ canvas }) => {
     await expect(canvas.getByTestId('notebooks-reading-link-Garden plan')).toBeVisible()
-    await expect(canvas.getByTestId('notebooks-backlink-2')).toHaveTextContent('Tomatoes')
+    await expect(canvas.getByTestId('notebooks-backlink-2')).toHaveProperty('heading', 'Tomatoes')
     await expect(canvas.getByTestId('notebooks-pin')).toHaveAttribute('pressed')
   }}
 />
@@ -102,7 +102,7 @@
   name="A title that is taken"
   args={{ titleProblem: 'There is already a note called Tomatoes.' }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('notebooks-title-problem')).toHaveTextContent('There is already a note called Tomatoes.')
+    await expect(canvas.getByTestId('notebooks-title-problem')).toHaveProperty('footer', 'There is already a note called Tomatoes.')
     await expect(canvas.getByTestId('notebooks-title')).toHaveAttribute('invalid')
   }}
 />

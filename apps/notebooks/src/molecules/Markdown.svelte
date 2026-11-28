@@ -24,30 +24,57 @@
   const blocks = $derived(parse(body))
 
   const classOf = (style: Style): string =>
-    [style.bold && 'bold', style.italic && 'italic', style.strike && 'strike', style.mark && 'mark'].filter(Boolean).join(' ')
+    [style.bold && 'bold', style.strike && 'strike', style.mark && 'mark'].filter(Boolean).join(' ')
 </script>
+
+{#snippet one(run: Run)}
+  {#if run.kind === 'text'}
+    {#if classOf(run.style) === ''}{run.text}{:else}<span class={classOf(run.style)}>{run.text}</span>{/if}
+  {:else if run.kind === 'code'}
+    <code>{run.text}</code>
+  {:else if run.kind === 'wiki'}
+    <!-- a link is a link (a[href]), as it reads in the text; the app, not the page, follows it -->
+    <a
+      href="#{encodeURIComponent(run.target)}"
+      class="link {classOf(run.style)}"
+      class:missing={!resolves(run.target)}
+      title={resolves(run.target) ? (run.text === run.target ? undefined : run.target) : `${run.target} is not written yet`}
+      onclick={(e) => {
+        e.preventDefault()
+        onfollow(run.target)
+      }}
+      data-testid="{testid}-link-{run.target}">{run.text}</a
+    >
+  {:else if run.kind === 'link'}
+    <a
+      href={run.url}
+      class="link out {classOf(run.style)}"
+      title={run.url}
+      onclick={(e) => {
+        e.preventDefault()
+        onlink(run.url)
+      }}
+      data-testid="{testid}-out">{run.text}</a
+    >
+  {:else}
+    <a
+      href="#{encodeURIComponent(run.tag)}"
+      class="tag"
+      onclick={(e) => {
+        e.preventDefault()
+        ontag(run.tag)
+      }}
+      data-testid="{testid}-tag-{run.tag}">{run.text}</a
+    >
+  {/if}
+{/snippet}
 
 {#snippet runs(line: readonly Run[])}
   {#each line as run, i (i)}
-    {#if run.kind === 'text'}
-      <span class={classOf(run.style)}>{run.text}</span>
-    {:else if run.kind === 'code'}
-      <code>{run.text}</code>
-    {:else if run.kind === 'wiki'}
-      <button
-        type="button"
-        class="link {classOf(run.style)}"
-        class:missing={!resolves(run.target)}
-        title={resolves(run.target) ? (run.text === run.target ? undefined : run.target) : `${run.target} is not written yet`}
-        onclick={() => onfollow(run.target)}
-        data-testid="{testid}-link-{run.target}">{run.text}</button
-      >
-    {:else if run.kind === 'link'}
-      <button type="button" class="link out {classOf(run.style)}" title={run.url} onclick={() => onlink(run.url)} data-testid="{testid}-out"
-        >{run.text}</button
-      >
+    {#if run.kind !== 'code' && run.kind !== 'tag' && run.style.italic}
+      <em>{@render one(run)}</em>
     {:else}
-      <button type="button" class="tag" onclick={() => ontag(run.tag)} data-testid="{testid}-tag-{run.tag}">{run.text}</button>
+      {@render one(run)}
     {/if}
   {/each}
 {/snippet}
@@ -61,13 +88,13 @@
     {#each list.items as item (item.line)}
       <li class:task={item.task !== null} class:done={item.task === true}>
         {#if item.task !== null}
-          <input
-            type="checkbox"
+          <ui-check
+            hit
             checked={item.task}
-            aria-label={item.runs.map((run) => run.text).join('')}
+            label={item.runs.map((run) => run.text).join('')}
             onchange={() => ontick(item.line)}
             data-testid="{testid}-task-{item.line}"
-          />
+          ></ui-check>
         {/if}
         <span class="said">{@render runs(item.runs)}</span>
         {#each item.children as nested, i (i)}{@render items(nested)}{/each}
@@ -89,7 +116,7 @@
     {:else if block.kind === 'code'}
       <!-- a block of code scrolls sideways, so it can be reached with the keys -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <pre tabindex="0"><code>{block.text}</code></pre>
+      <pre tabindex="0" role="region" aria-label="Code"><code>{block.text}</code></pre>
     {:else}
       <hr />
     {/if}
@@ -150,19 +177,16 @@
     list-style: none;
     margin-inline-start: -24px;
     display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
+    grid-template-columns: 34px minmax(0, 1fr);
     align-items: baseline;
   }
   .task > :global(ul),
   .task > :global(ol) {
     grid-column: 2;
   }
-  .task input {
-    margin: 0;
-    width: 16px;
-    height: 16px;
-    accent-color: var(--tint);
+  .task ui-check {
     align-self: center;
+    margin-inline-start: -10px;
   }
   .task.done > .said {
     color: var(--label-secondary);
@@ -199,30 +223,15 @@
   .bold {
     font-weight: 600;
   }
-  .italic {
-    font-style: italic;
-  }
   .strike {
     text-decoration: line-through;
   }
   .mark {
-    background: color-mix(in srgb, var(--ios-yellow) 35%, transparent);
+    background: var(--fill-secondary);
     border-radius: var(--radius-xs);
   }
-  /* a link and a tag are buttons that sit in the line as words do */
-  button {
-    display: inline;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    text-align: inherit;
-    cursor: pointer;
-  }
-  button:focus-visible,
-  pre:focus-visible,
-  .task input:focus-visible {
+  a:focus-visible,
+  pre:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 1px;
     border-radius: var(--radius-xs);
@@ -239,11 +248,9 @@
     text-decoration-style: dashed;
     text-decoration-color: currentColor;
   }
+  /* a tag is a link that sits in the line as a word does: its # is what tells it from the words around it */
   .tag {
-    padding: 0 8px;
-    border-radius: var(--radius-pill);
-    background: var(--fill-tertiary);
     color: var(--link);
-    font: var(--type-subheadline);
+    text-decoration: none;
   }
 </style>
