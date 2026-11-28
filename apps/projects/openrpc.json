@@ -2,7 +2,7 @@
   "openrpc": "1.4.0",
   "info": {
     "title": "Projects",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "methods": [
     {
@@ -141,7 +141,7 @@
     },
     {
       "name": "_update_issue",
-      "summary": "Change an issue: only what is given changes. A new status moves it across the board.",
+      "summary": "Change an issue: only what is given changes. A new status moves it across the board; an assignee assigns it.",
       "params": [
         {
           "name": "issue",
@@ -187,6 +187,15 @@
           "schema": {
             "$ref": "#/components/schemas/Status"
           }
+        },
+        {
+          "name": "assignee",
+          "required": false,
+          "description": "The member id of who it is assigned to, a person or an agent; empty for nobody. Anyone but an active member is refused with a message.",
+          "schema": {
+            "type": "string",
+            "maxLength": 200
+          }
         }
       ],
       "result": {
@@ -198,7 +207,7 @@
       "errors": [
         {
           "code": -32010,
-          "message": "There is no such issue, or the title is blank."
+          "message": "There is no such issue, the title is blank, or the assignee is not an active member."
         }
       ]
     },
@@ -365,7 +374,7 @@
       "name": "list_issues",
       "summary": "List the issues",
       "x-readOnly": true,
-      "description": "The projects, and the issues of one project or of all: each with its key (WEB-12), title, description, type (task, bug, story), priority (low, medium, high) and status (todo, doing, done). Give `status` for one column of the board only.",
+      "description": "The projects, and the issues of one project or of all: each with its key (WEB-12), title, description, type (task, bug, story), priority (low, medium, high) and status (todo, doing, done), and who is on it: its reporter (who raised it), its assignee and who changed it last (`updated_by`), each left out when there is nobody. Give `status` for one column of the board only.",
       "params": [
         {
           "name": "project",
@@ -429,6 +438,15 @@
                   },
                   "status": {
                     "$ref": "#/components/schemas/Status"
+                  },
+                  "reporter": {
+                    "$ref": "#/components/schemas/Who"
+                  },
+                  "assignee": {
+                    "$ref": "#/components/schemas/Who"
+                  },
+                  "updated_by": {
+                    "$ref": "#/components/schemas/Who"
                   }
                 },
                 "required": [
@@ -452,7 +470,7 @@
     {
       "name": "add_issue",
       "summary": "Add an issue",
-      "description": "Raise an issue in a project: a task of medium priority, to do, unless told otherwise. Answers with its key (WEB-12).",
+      "description": "Raise an issue in a project: a task of medium priority, to do, assigned to nobody, unless told otherwise. You are its reporter. Answers with its key (WEB-12).",
       "params": [
         {
           "name": "project",
@@ -495,6 +513,14 @@
           "schema": {
             "type": "string"
           }
+        },
+        {
+          "name": "assignee",
+          "required": false,
+          "description": "The member id of who should do it, a person or an agent (`list_members` gives the ids); nobody when left out",
+          "schema": {
+            "type": "string"
+          }
         }
       ],
       "result": {
@@ -523,7 +549,7 @@
     {
       "name": "move_issue",
       "summary": "Move an issue",
-      "description": "Move an issue to another column of the board, by its key (`list_issues` gives the keys): todo, doing or done.",
+      "description": "Move an issue to another column of the board, by its key (`list_issues` gives the keys): todo, doing or done. You are who changed it last.",
       "params": [
         {
           "name": "key",
@@ -561,6 +587,103 @@
             "key",
             "title",
             "status"
+          ]
+        }
+      }
+    },
+    {
+      "name": "assign_issue",
+      "summary": "Assign an issue",
+      "description": "Assign an issue to a person or an agent, by the issue's key (`list_issues` gives the keys) and the member's id (`list_members` gives the ids). Leave `assignee` out to unassign it. You are who changed it last.",
+      "params": [
+        {
+          "name": "key",
+          "required": true,
+          "description": "The key of the issue, as WEB-12",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "assignee",
+          "required": false,
+          "description": "The member id of who should do it; nobody when left out or empty",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "assigned",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "assignee": {
+              "$ref": "#/components/schemas/Who"
+            }
+          },
+          "required": [
+            "key",
+            "title"
+          ]
+        }
+      }
+    },
+    {
+      "name": "list_members",
+      "summary": "List who can be assigned",
+      "x-readOnly": true,
+      "description": "The people and agents an issue can be assigned to: each with its member id (what `assignee` takes), name, kind (user for a person, agent for an agent) and role, what they do. `you` is your own member id.",
+      "params": [],
+      "result": {
+        "name": "listed",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "you": {
+              "type": "string",
+              "description": "Your own member id; absent when you are not a member (another app)."
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "agent"
+                    ]
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "What they do, in their own words; empty when they said nothing."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "kind",
+                  "role"
+                ]
+              }
+            }
+          },
+          "required": [
+            "members"
           ]
         }
       }
@@ -832,6 +955,18 @@
           "updated": {
             "type": "string",
             "description": "When it last changed, as 2026-06-09T08:41:00.000Z."
+          },
+          "reporter": {
+            "type": "string",
+            "description": "The member id of who raised it, a person or an agent. Absent when nobody is known: an issue raised before people were kept, or by another app."
+          },
+          "assignee": {
+            "type": "string",
+            "description": "The member id of who it is assigned to, a person or an agent. Absent for nobody."
+          },
+          "updated_by": {
+            "type": "string",
+            "description": "The member id of who changed it last, a person or an agent. Absent when nobody is known."
           }
         },
         "required": [
@@ -917,6 +1052,41 @@
           "projects",
           "issues",
           "pages"
+        ]
+      },
+      "Who": {
+        "type": "object",
+        "description": "A member on an issue, as an agent reads it: their member id, their name, and whether they are a person or an agent.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The member id: what `assignee` takes."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name. Absent when the id names nobody now (an agent that was removed)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent"
+            ],
+            "description": "A person (user) or an agent. Absent when the id names nobody now."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deactivated",
+              "unknown"
+            ],
+            "description": "active; deactivated, who can no longer be assigned; or unknown, an id that names nobody now."
+          }
+        },
+        "required": [
+          "id",
+          "state"
         ]
       }
     }

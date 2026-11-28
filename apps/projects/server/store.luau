@@ -6,22 +6,24 @@ local trim = require("lib:text").trim
 local unicode = require("lib:unicode")
 local db = app.db
 
--- what can change on an issue: only what is given changes
+-- what can change on an issue: only what is given changes. `assignee` is a member's id, or "" for nobody.
 export type IssueChanges = {
   title: string?,
   description: string?,
   type: projects_IssueType?,
   priority: projects_Priority?,
   status: projects_Status?,
+  assignee: string?,
 }
 
 local store = {}
 
 local NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+-- a named bind must have a value: a member that is nobody is bound as "", which `nullif(:x, '')` stores as null
 
 local ISSUE = [[
   select i.id, i.project_id, p.key || '-' || i.number as key, i.title, i.description, i.type, i.priority, i.status,
-         i.updated
+         i.updated, i.reporter, i.assignee, i.updated_by
   from issues i join projects p on p.id = i.project_id
 ]]
 
@@ -58,6 +60,13 @@ db:migrate {
     );
     create index pages_by_project on pages(project_id, parent_id);
   ]],
+  -- Who is on an issue, by member id (never a name: the name is looked up when it is shown). Null for nobody: an issue
+  -- raised before these were kept, an issue nobody is assigned to, or one another app changed (an app is no member).
+  [2] = [[
+    alter table issues add column reporter text;
+    alter table issues add column assignee text;
+    alter table issues add column updated_by text;
+  ]],
 }
 
 -- a key is what a project's issues are numbered under, as in WEB-12: two to five capitals or digits, a letter first
@@ -76,6 +85,9 @@ local function issueOf(row: { [string]: any }): projects_Issue
     priority = row.priority,
     status = row.status,
     updated = row.updated,
+    reporter = row.reporter,
+    assignee = row.assignee,
+    updated_by = row.updated_by,
   }
 end
 
@@ -185,8 +197,9 @@ function store.removeProject(id: number): string?
   return nil
 end
 
--- Add an issue: answers with its id, or with nothing and why not. It takes the next number of its project.
-function store.addIssue(project: number, title: string, with: IssueChanges?): (number?, string?)
+-- Add an issue: answers with its id, or with nothing and why not. It takes the next number of its project. `by` is the
+-- member who raised it, its reporter; nil for none.
+function store.addIssue(project: number, title: string, with: IssueChanges?, by: string?): (number?, string?)
   local given: IssueChanges = with or {}
   local titled = trim(title)
   if titled == "" then
@@ -200,8 +213,9 @@ function store.addIssue(project: number, title: string, with: IssueChanges?): (n
     end
     db:exec("update projects set next_number = next_number + 1 where id = :id", { id = project })
     local made = db:exec(
-      "insert into issues(project_id, number, title, description, type, priority, status, updated) "
-        .. `values (:p, :n, :t, :d, :ty, :pr, :st, {NOW})`,
+      "insert into issues(project_id, number, title, description, type, priority, status, updated, reporter, "
+        .. "assignee, updated_by) "
+        .. `values (:p, :n, :t, :d, :ty, :pr, :st, {NOW}, nullif(:by, ''), nullif(:a, ''), nullif(:by, ''))`,
       {
         p = project,
         n = row.next_number,
@@ -210,6 +224,8 @@ function store.addIssue(project: number, title: string, with: IssueChanges?): (n
         ty = given.type or "task",
         pr = given.priority or "medium",
         st = given.status or "todo",
+        a = given.assignee or "",
+        by = by or "",
       }
     )
     id = made.last_insert_id
@@ -221,7 +237,8 @@ function store.addIssue(project: number, title: string, with: IssueChanges?): (n
   return id, nil
 end
 
-function store.updateIssue(id: number, changes: IssueChanges): string?
+-- Change an issue: `by` is the member who changed it, nil for none (another app).
+function store.updateIssue(id: number, changes: IssueChanges, by: string?): string?
   local issue = store.issue(id)
   if not issue then
     return "There is no such issue."
@@ -231,8 +248,8 @@ function store.updateIssue(id: number, changes: IssueChanges): string?
     return "An issue needs a title."
   end
   db:exec(
-    `update issues set title = :t, description = :d, type = :ty, priority = :pr, status = :st, updated = {NOW} `
-      .. "where id = :id",
+    "update issues set title = :t, description = :d, type = :ty, priority = :pr, status = :st, "
+      .. `assignee = nullif(:a, ''), updated = {NOW}, updated_by = nullif(:by, '') where id = :id`,
     {
       id = id,
       t = title,
@@ -240,6 +257,8 @@ function store.updateIssue(id: number, changes: IssueChanges): string?
       ty = changes.type or issue.type,
       pr = changes.priority or issue.priority,
       st = changes.status or issue.status,
+      a = if changes.assignee ~= nil then changes.assignee else issue.assignee or "",
+      by = by or "",
     }
   )
   return nil
