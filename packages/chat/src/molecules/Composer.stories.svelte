@@ -6,6 +6,8 @@
   interface Args {
     draft: string
     busy: boolean
+    holding?: boolean
+    onrelease: () => void
     ondraft: (text: string) => void
     onsend: () => void
     onstop: () => void
@@ -14,6 +16,7 @@
   const ondraft = fn<(text: string) => void>()
   const onsend = fn<() => void>()
   const onstop = fn<() => void>()
+  const onrelease = fn<() => void>()
 
   /** The kit's text field holds the real input in its shadow tree. */
   const input = (canvas: { getByTestId(id: string): HTMLElement }): HTMLInputElement =>
@@ -24,11 +27,12 @@
     title: 'Molecules/Composer',
     component: Composer,
     tags: ['autodocs'],
-    args: { draft: '', busy: false, ondraft, onsend, onstop },
+    args: { draft: '', busy: false, ondraft, onsend, onstop, onrelease },
     beforeEach: () => {
       ondraft.mockClear()
       onsend.mockClear()
       onstop.mockClear()
+      onrelease.mockClear()
     },
     render: template
   })
@@ -64,6 +68,18 @@
   play={async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByTestId('chat-composer-stop'))
     await expect(onstop).toHaveBeenCalledTimes(1)
+  }}
+/>
+
+<!-- The agent has work going in the background and is not answering: a labelled button above the field stops it. -->
+<Story
+  name="Holding work in the background"
+  args={{ holding: true }}
+  play={async ({ canvas, userEvent }) => {
+    await expect(canvas.getByTestId('chat-composer-send')).toBeVisible()
+    await userEvent.click(canvas.getByTestId('chat-composer-release'))
+    await expect(onrelease).toHaveBeenCalledTimes(1)
+    await expect(onstop).not.toHaveBeenCalled()
   }}
 />
 

@@ -79,6 +79,7 @@
           ondraft={(text) => (agents.draft = text)}
           onsend={() => void agents.send()}
           onstop={() => void agents.stop()}
+          onrelease={() => (agents.asking = 'work')}
           onanswer={(item, option) => void agents.answer(item, option.option_id)}
           onremove={() => (agents.asking = 'chat')}
           onback={() => agents.back()}
@@ -129,6 +130,17 @@
         : `“${open.chat.title}” and everything in it is deleted.`}
       data-testid="agents-confirm"
       onconfirm={() => void agents.removeChat()}
+      oncancel={() => (agents.asking = null)}
+    ></ui-alert>
+  {:else if agents.asking === 'work' && open}
+    <ui-alert
+      open
+      destructive
+      action-label="Stop the work"
+      heading="Stop the work in the background?"
+      message="{open.chat.agent} started work in the background in “{open.chat.title}”. If it is still running, it ends now, and the agent will not report it. What it already said stays."
+      data-testid="agents-confirm"
+      onconfirm={() => void agents.stop()}
       oncancel={() => (agents.asking = null)}
     ></ui-alert>
   {:else if agents.asking === 'agent' && agents.form?.agent}

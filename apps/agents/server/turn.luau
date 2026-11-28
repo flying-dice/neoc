@@ -1,6 +1,6 @@
 --!strict
--- The agent's turn in a chat: one prompt (ACP's `session/prompt`, through `vnd:agent_client_protocol`), and what each
--- thing the agent does in it does to the chat's items (timeline.luau).
+-- The agent's turn in a chat: one prompt (ACP's `session/prompt`, on `vnd:agent_client_protocol`'s `ActiveSession`), and
+-- what each thing the agent does in it does to the chat's items (timeline.luau).
 --
 -- What the agent says is the answer, what it thinks is reasoning, each tool call is a tool item (changed by every
 -- update of it), its plan is one plan item for the turn (replaced whole by each plan it sends), and a permission it
@@ -13,16 +13,19 @@ local strings = require("lib:text")
 local timeline = require("./timeline")
 local tracing = require("lib:tracing")
 
--- How much one turn may bring into the chat, in bytes of what the agent sent: an agent cannot fill the database.
-local MAX_TURN = 8 * 1024 * 1024
--- The longest text kept of one piece of a tool call (a text it produced, a side of a change to a file).
-local MAX_TEXT = 200000
--- The largest image kept in the chat, as base64: a larger one is named, not shown.
-local MAX_IMAGE = 1024 * 1024
+-- How much one turn may bring into the chat, in bytes of what the agent sent: an agent cannot fill the database. A
+-- long agentic turn, with hundreds of tool calls, sends some tens of megabytes. It stays under the 64 MiB the host
+-- carries in one answer, so any item a turn makes can be read whole (`_read_item`).
+local MAX_TURN = 48 * 1024 * 1024
+-- The longest text kept of one piece of a tool call (a text it produced, a side of a change to a file, its input or
+-- output): more than an agent's tools give back (they clip their own output far below it), and a source file whole.
+local MAX_TEXT = 1024 * 1024
+-- The largest image kept in the chat, as base64: more than the 5 MB a model takes. A larger one is named, not shown.
+local MAX_IMAGE = 8 * 1024 * 1024
 
--- The turn in progress in a chat: `handle` is the prompt's turn once it is sent (permissions are answered on it), and
--- `stopped` says the person stopped it.
-export type Turn = { handle: vnd_agent_client_protocol_Turn?, stopped: boolean }
+-- The turn in progress in a chat: `session` is the session its prompt was sent on, once it is (permissions are
+-- answered on it), and `stopped` says the person stopped it.
+export type Turn = { session: vnd_agent_client_protocol_ActiveSession?, stopped: boolean }
 -- How a turn ended: `lost` when the connection turned out closed before the agent did anything, and the caller said
 -- it may connect again and send the prompt once more; `over` however else it ended.
 export type Outcome = "over" | "lost"
@@ -39,6 +42,8 @@ type Run = {
   thinking: number?,
   -- the plan of this turn
   plan: number?,
+  -- the tool calls whose input says they run in the background, by call id (link.luau keeps the connection for them)
+  background: { [string]: boolean },
 }
 
 local turn = {}
@@ -119,6 +124,13 @@ local function tool(run: Run, key: string, fields: ToolFields)
   end
   if fields.raw_input ~= nil then
     data.input = clip(codec.encode(fields.raw_input))
+    local input = fields.raw_input
+    if type(input) == "table" and input.run_in_background == true then
+      run.background[key] = true
+    end
+  end
+  if run.background[key] and data.status ~= nil then
+    link.call(run.chat, key, data.status)
   end
   if fields.raw_output ~= nil then
     data.output = clip(codec.encode(fields.raw_output))
@@ -227,8 +239,8 @@ local STOPPED: { [string]: string } = {
   refusal = "The agent refused to go on.",
 }
 
--- how much of the turn's allowance an event takes: all of it, whatever field the agent put its text in
-local function weight(event: vnd_agent_client_protocol_TurnEvent): number
+-- how much of the turn's allowance a message takes: all of it, whatever field the agent put its text in
+local function weight(event: vnd_agent_client_protocol_SessionMessage): number
   return 200 + #codec.encode(event)
 end
 
@@ -236,8 +248,9 @@ end
 -- over; a failure is an `error` item in the chat, never an error raised. With `retry`, a connection found closed
 -- before the agent did anything is left for the caller to connect again (`lost`), and adds nothing.
 function turn.take(chat: string, live: link.Live, text: string, current: Turn, retry: boolean): Outcome
-  local handle, refused = live.conn:prompt { session_id = live.session, prompt = { { type = "text", text = text } } }
-  if not handle then
+  local session = assert(live.session, "a live connection has its session")
+  local sent, refused = session:send_prompt_blocks { { type = "text", text = text } }
+  if not sent then
     if retry and refused and refused.kind == "closed" then
       return "lost"
     end
@@ -245,15 +258,18 @@ function turn.take(chat: string, live: link.Live, text: string, current: Turn, r
     timeline.add(chat, "error", { text = link.sentence(refused) })
     return "over"
   end
-  current.handle = handle
-  local run: Run = { chat = chat, since = timeline.last(chat) }
+  current.session = session
+  local run: Run = { chat = chat, since = timeline.last(chat), background = {} }
   local heard = false
   local spent = 0
   while true do
-    local event, failed = handle:next()
+    local event, failed = session:read_update()
     if failed then
       -- a turn the person stopped may end with its connection: that is what stopping it is
       if current.stopped then
+        if failed.kind == "closed" then
+          link.drop(chat, link.CLOSED)
+        end
         return "over"
       end
       if failed.kind == "closed" and retry and not heard then
@@ -262,32 +278,38 @@ function turn.take(chat: string, live: link.Live, text: string, current: Turn, r
       tracing.warn("the agent's turn ended early", { error = link.sentence(failed), kind = failed.kind, chat = chat })
       if failed.kind == "closed" then
         timeline.add(chat, "error", { text = "The connection to the agent closed before it finished answering." })
+        -- nothing is left to read from it: it is released, and the chat says what became of work held in it
+        link.drop(chat, link.CLOSED)
       else
         timeline.add(chat, "error", { text = link.sentence(failed) })
       end
       return "over"
     end
     if not event then
+      -- `read_update` gives a message or an error: this is never reached
       return "over"
     end
     heard = true
     spent += weight(event)
     if spent > MAX_TURN then
       tracing.warn("the agent sent more than a turn may hold", { chat = chat, limit = MAX_TURN })
-      timeline.add(chat, "error", { text = "The agent sent more than a turn may hold (8 MB), and was stopped." })
+      timeline.add(chat, "error", {
+        text = `The agent sent more than a turn may hold ({MAX_TURN // (1024 * 1024)} MB), and was stopped.`,
+      })
       -- the connection goes with what is still coming on it
-      link.drop(chat)
+      link.drop(chat, link.TOO_MUCH)
       return "over"
     end
     if event.type == "update" then
       update(run, event.update)
-    elseif event.type == "permission" then
+    elseif event.type == "request_permission" then
       ask(run, event)
-    elseif event.type == "done" then
+    elseif event.type == "prompt_response" then
       local why = STOPPED[event.stop_reason]
       if why then
         timeline.add(chat, "note", { text = why })
       end
+      return "over"
     end
   end
 end

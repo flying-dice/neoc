@@ -443,7 +443,7 @@
     },
     {
       "name": "_read_item",
-      "summary": "One item of a chat as it is now: what the window reads when it was told, with `_item_changed`, that an item changed and is too large to have been sent.",
+      "summary": "One item of a chat as it is now, whole: what the window reads when it was told, with `_item_changed`, that an item changed and is too large to have been sent, and for an item a conversation gave `partial`.",
       "params": [
         {
           "name": "chat",
@@ -565,7 +565,7 @@
     },
     {
       "name": "_stop",
-      "summary": "Stop the agent's answer in a chat: the agent is asked to stop (its open questions are cancelled), and its turn ends when it has. What it said so far stays.",
+      "summary": "Stop the agent in a chat: when it is answering, the answer is stopped (the agent is asked to, its open questions are cancelled, and its turn ends when it has; what it said so far stays), and work it started in the background goes on. When nothing is being answered and the chat holds work the agent started in the background, the connection is closed and that work ends with it.",
       "params": [
         {
           "name": "chat",
@@ -1048,6 +1048,10 @@
           "sender": {
             "type": "string",
             "description": "`user`: the member id of who said it, a person or an agent. Absent for everything the agent says, and when nobody is known: a message from before people were kept, or from another app."
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "In a conversation: its text and data were left out: a long chat sends its newest items whole and the rest without them. The window reads the item with `_read_item`."
           }
         },
         "required": [
@@ -1079,13 +1083,18 @@
           "waiting": {
             "type": "boolean",
             "description": "The agent asked for a permission that has no answer yet."
+          },
+          "holding": {
+            "type": "boolean",
+            "description": "The chat's connection is kept for work the agent started in the background, which ends with it: closing the chat, changing the agent or stopping the held work ends it (stopping an answer does not)."
           }
         },
         "required": [
           "chat",
           "items",
           "busy",
-          "waiting"
+          "waiting",
+          "holding"
         ]
       }
     }

@@ -109,7 +109,7 @@ async fn a_tool_result_that_expands_to_gigabytes_is_an_error_not_an_allocation()
         RPC.on_request("text", function()
           local s = string.rep("x", 1000000)
           local t = {{}}
-          for i = 1, 40 do t[i] = s end
+          for i = 1, 100 do t[i] = s end
           return t
         end)
         RPC.on_request("cycle", function()
@@ -120,7 +120,7 @@ async fn a_tool_result_that_expands_to_gigabytes_is_an_error_not_an_allocation()
     );
     rig.load("probe", &src).await.unwrap();
     for (tool, why) in
-        [("dag", "more than 100000 values"), ("text", "bytes of text"), ("cycle", "contains itself")]
+        [("dag", "more than 1000000 values"), ("text", "bytes of text"), ("cycle", "contains itself")]
     {
         let started = std::time::Instant::now();
         let err = rig.tool("probe", tool).await.unwrap_err().to_string();
@@ -150,7 +150,7 @@ async fn a_handler_result_that_contains_itself_or_expands_to_gigabytes_is_an_err
     rig.load("probe", &src).await.unwrap();
     let user = CallContext { actor: vos_domain::Actor::user("you", "You"), now_ms: 0 };
     for (handler, why) in
-        [("cycle", "contains itself"), ("dag", "more than 100000 values"), ("deep", "nested too deeply")]
+        [("cycle", "contains itself"), ("dag", "more than 1000000 values"), ("deep", "nested too deeply")]
     {
         let started = std::time::Instant::now();
         let err = rig

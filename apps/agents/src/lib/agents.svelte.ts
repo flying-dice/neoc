@@ -108,8 +108,8 @@ export class Agents {
   picking = $state(false)
   /** The address typed for another Docker. */
   hostDraft = $state('')
-  /** What the person asked to delete, until they say yes or no: the open chat, or the agent in the form. */
-  asking = $state<'chat' | 'agent' | null>(null)
+  /** What the person asked to delete or end, until they say yes or no: the open chat, the agent in the form, or the open chat's work in the background. */
+  asking = $state<'chat' | 'agent' | 'work' | null>(null)
 
   readonly #rpc: AgentsRpc
   readonly #events: AgentsEvents
@@ -290,10 +290,28 @@ export class Agents {
     return () => stops.forEach((stop) => stop())
   }
 
-  /** Show a conversation the backend gave whole: what a read that began before it was made of is older than it. */
+  /**
+   * Show a conversation the backend gave whole: what a read that began before it was made of is older than it. An item it
+   * gave `partial` (a long chat sends only its newest items whole) is read; until then it shows the text and data the
+   * window last had of it, if any.
+   */
   #install(conversation: Conversation | null): void {
-    this.#open = conversation
     this.#installed++
+    if (conversation === null) {
+      this.#open = null
+      return
+    }
+    const chat = conversation.chat.id
+    const held = new Map<number, Item>()
+    if (this.#open?.chat.id === chat) for (const item of this.#open.items) if (!item.partial) held.set(item.id, item)
+    this.#open = {
+      ...conversation,
+      items: conversation.items.map((item) => {
+        const had = item.partial ? held.get(item.id) : undefined
+        return had ? { ...item, text: had.text, data: had.data } : item
+      })
+    }
+    for (const item of conversation.items) if (item.partial) this.#read({ chat, item: item.id })
   }
 
   #change(changed: Changed): void {
@@ -319,7 +337,8 @@ export class Agents {
   }
 
   /**
-   * Read an item the backend did not send: it was more than a notification may hold. An item is read one at a time. What
+   * Read an item the backend did not send: it was more than a notification may hold, or a conversation gave it `partial`.
+   * An item is read one at a time. What
    * a read gives is shown only if nothing newer has come while it was out: a whole conversation installed since is newer
    * than it (the item is read again), and so is a change that came of an item already shown (read again too, so what is
    * shown is never older than the last change). An item not shown yet is shown even then, and read again. A read that
@@ -393,7 +412,8 @@ export class Agents {
       chat: { id: '', title: 'New chat', agent: agent.name, agent_id: agent.id, updated: '' },
       items: [],
       busy: false,
-      waiting: false
+      waiting: false,
+      holding: false
     }
     if (needsDocker(agent.kind)) void this.#readEngine()
   }
@@ -416,8 +436,9 @@ export class Agents {
     if (!(await this.#show(this.#rpc.send({ ...where, text })))) this.draft = text
   }
 
-  /** Stop the agent's answer in the open chat; what it said so far stays. */
+  /** Stop the agent's answer in the open chat, what it said so far stays; or, when nothing is being answered, end the work it holds in the background. */
   async stop(): Promise<void> {
+    this.asking = null
     if (this.#open !== null) await this.#show(this.#rpc.stop({ chat: this.#open.chat.id }))
   }
 

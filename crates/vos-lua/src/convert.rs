@@ -16,13 +16,15 @@ use vos_application::data::Params;
 
 const MAX_DEPTH: usize = 32;
 
-/// Most JSON values (every scalar, array and object counts one) one conversion may produce. A tool result
-/// or handler result of a hundred thousand values is already far past anything a person or an agent reads.
-pub const MAX_NODES: usize = 100_000;
+/// Most JSON values (every scalar, array and object counts one) one conversion may produce: a million. Real results
+/// stay far below it (a long agent chat of ten thousand items is some ninety thousand); what reaches it is a table
+/// shared at every level, which would otherwise expand to billions.
+pub const MAX_NODES: usize = 1_000_000;
 
-/// Most bytes of string content and object keys one conversion may produce: 4 MiB: a value
-/// handed back to the host is far past anything a person or an agent reads before it gets here.
-pub const MAX_BYTES: usize = 4 * 1024 * 1024;
+/// Most bytes of string content and object keys one conversion may produce: 64 MiB, the most the host reads or takes
+/// of one thing elsewhere (a file, an HTTP body, an upload). A result that is large because it holds that much is
+/// carried; one that is large because a big string is repeated through it is refused.
+pub const MAX_BYTES: usize = 64 * 1024 * 1024;
 
 /// What a conversion has used so far, and the tables it is inside of right now. One `Walk` can span many
 /// `lua_to_json_in` calls, so the budget is for the whole result.
@@ -256,9 +258,9 @@ mod tests {
         let e = |src: &str| lua_to_json(&eval(&lua, src)).unwrap_err().to_string();
         // 2^30 paths to the leaf from 31 tables
         assert!(e("local t = { 1 } for i = 1, 30 do t = { t, t } end return t")
-            .contains("more than 100000 values"));
-        // a megabyte shared forty times
-        assert!(e("local s = string.rep('x', 1000000) local t = {} for i = 1, 40 do t[i] = s end return t")
+            .contains("more than 1000000 values"));
+        // a megabyte shared a hundred times
+        assert!(e("local s = string.rep('x', 1000000) local t = {} for i = 1, 100 do t[i] = s end return t")
             .contains("bytes of text"));
         // sharing that is small is fine, and counted each time it is met
         let v = lua_to_json(&eval(&lua, "local a = { 1, 2 } return { a, a, a }")).unwrap();

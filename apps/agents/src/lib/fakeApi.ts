@@ -166,7 +166,8 @@ export function conversation(
     chat: { id, title, agent: agent.name, agent_id: agent.id, updated: '2026-06-09T08:41:00.000Z' },
     items,
     busy: false,
-    waiting: items.some((item) => item.kind === 'permission' && !item.done)
+    waiting: items.some((item) => item.kind === 'permission' && !item.done),
+    holding: false
   }
 }
 
@@ -202,7 +203,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       chat: { ...found.chat },
       items: found.items.map((item) => ({ ...item })),
       busy: running.has(id),
-      waiting: found.items.some((item) => item.kind === 'permission' && !item.done)
+      waiting: found.items.some((item) => item.kind === 'permission' && !item.done),
+      holding: false
     }
   }
   let engine: Engine = structuredClone(options.engine ?? REACHABLE)

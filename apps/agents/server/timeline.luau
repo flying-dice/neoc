@@ -28,6 +28,9 @@ export type Fields = { key: string?, text: string?, name: string?, data: string?
 -- The most bytes of JSON one notification of ours takes. The host refuses more than 64 KiB; the rest is left for what
 -- the host adds, and for the difference between the two encoders.
 local MAX_NOTIFICATION = 60 * 1024
+-- The most bytes of text and data a conversation carries whole: the newest of a long chat come at once, and the rest
+-- are read one by one. The host would carry more (64 MiB in one answer), but not quickly over a slow link.
+local MAX_CONVERSATION = 2 * 1024 * 1024
 
 local timeline = {}
 
@@ -59,18 +62,39 @@ end
 
 local COLUMNS = "id, key, kind, text, name, data, done, sender"
 
-function timeline.rows(chat: string): { Row }
-  local list: { Row } = {}
-  for _, r in db:all(`select {COLUMNS} from items where thread_id = :c order by id`, { c = chat }) do
-    table.insert(list, rowOf(r))
-  end
-  return list
-end
-
+-- The items of a chat as a conversation sends them: whole, newest first, while their text and data fit in
+-- MAX_CONVERSATION, and the rest `partial`, without their text and data. The window reads those (`_read_item`).
 function timeline.items(chat: string): { agents_Item }
+  local whole: { number } = {}
+  local left = MAX_CONVERSATION
+  for _, r in
+    db:all(
+      "select id, length(cast(text as blob)) + length(cast(data as blob)) as size from items where thread_id = :c"
+        .. " order by id desc",
+      { c = chat }
+    )
+  do
+    if r.size <= left then
+      table.insert(whole, r.id)
+      left -= r.size
+    end
+  end
   local list: { agents_Item } = {}
-  for _, row in timeline.rows(chat) do
-    table.insert(list, itemOf(chat, row))
+  for _, r in
+    db:all(
+      [[select id, key, kind, name, done, whole,
+          case when whole then text else '' end as text,
+          case when whole then data else '' end as data
+        from (select *, id in (select value from json_each(:whole)) as whole from items where thread_id = :c)
+        order by id]],
+      { c = chat, whole = codec.encode(whole) }
+    )
+  do
+    local item = itemOf(chat, rowOf(r))
+    if r.whole == 0 then
+      item.partial = true
+    end
+    table.insert(list, item)
   end
   return list
 end
