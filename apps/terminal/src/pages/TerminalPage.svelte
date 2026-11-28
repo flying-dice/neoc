@@ -39,8 +39,8 @@
 <!-- the terminal takes the keyboard whenever its window does -->
 <svelte:window onfocus={() => screen?.focus()} />
 
-<main class="terminal" data-theme="dark" data-testid="terminal-app" data-phase={terminal.phase}>
-  <div class="emulator">
+<main class="terminal" data-testid="terminal-app" data-phase={terminal.phase}>
+  <div class="emulator" data-theme="dark">
     <TerminalScreen
       bind:this={screen}
       interactive={terminal.phase === 'running'}
@@ -64,19 +64,19 @@
 </main>
 
 <style>
-  /* dark whatever the appearance, as a terminal is: the kit's tokens follow this data-theme */
+  /* the bar follows the person's appearance (COLOR-20); only the canvas is dark, as a terminal is */
   .terminal {
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
     height: 100%;
-    background: #1c1c1e;
+    background: var(--bg-elevated);
     color: var(--label);
-    color-scheme: dark;
   }
   .emulator {
     flex: 1 1 auto;
     min-height: 0;
+    background: var(--ios-gray6);
     /* the top clears the window's grabber, which the shell draws over the frame */
     padding: 28px 4px 4px 16px;
   }

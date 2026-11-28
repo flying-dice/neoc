@@ -26,16 +26,21 @@
   .bar {
     box-sizing: border-box;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 8px 12px;
     min-height: 44px;
     padding: 8px 16px;
     background: var(--bg-elevated, var(--bg));
     border-top: 1px solid var(--separator);
     color: var(--label);
   }
+  .bar :global(ui-button) {
+    flex: none;
+    margin-inline-start: auto;
+  }
   .message {
-    flex: 1 1 auto;
+    flex: 1 1 14em;
     min-width: 0;
     margin: 0;
     font: var(--type-footnote);
