@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, waitFor } from 'storybook/test'
-  import { alertButton, textArea } from '@vos/storybook/kit'
+  import { alertButton, pickerSelect, textArea } from '@vos/storybook/kit'
   import AppWindow from '@vos/storybook/AppWindow.svelte'
   import pkg from '../../package.json'
   import ProjectsPage from './ProjectsPage.svelte'
@@ -101,7 +101,7 @@
     await show(canvas, userEvent, 'projects-project-WEB')
     await userEvent.type(input(canvas, 'projects-new-issue-input'), 'Add a contact form{Enter}')
     await waitFor(() => expect(canvas.getByTestId('projects-column-todo-count')).toHaveTextContent('4'))
-    await expect(canvas.getByTestId('projects-card-WEB-6-key')).toHaveTextContent('WEB-6')
+    await expect(canvas.getByTestId('projects-card-WEB-6')).toHaveProperty('subheading', 'WEB-6 · Task')
   }}
 />
 
@@ -120,7 +120,7 @@
   name="An issue"
   play={async ({ canvas, userEvent }) => {
     await show(canvas, userEvent, 'projects-project-WEB')
-    await userEvent.click(canvas.getByTestId('projects-card-WEB-2-open'))
+    await userEvent.click(canvas.getByTestId('projects-card-WEB-2'))
     await appears(canvas, 'projects-issue-key')
     await expect(input(canvas, 'projects-issue-title')).toHaveValue('Fix the footer links')
     await expect(canvas.getByTestId('projects-issue-status')).toHaveProperty('value', 'todo')
@@ -132,9 +132,9 @@
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
     await show(canvas, userEvent, 'projects-project-WEB')
-    await userEvent.click(canvas.getByTestId('projects-card-WEB-2-open'))
+    await userEvent.click(canvas.getByTestId('projects-card-WEB-2'))
     await appears(canvas, 'projects-issue-status')
-    await userEvent.click(segment(canvas, 'projects-issue-status', 'done'))
+    await userEvent.selectOptions(pickerSelect(canvas.getByTestId('projects-issue-status')), 'done')
     await waitFor(() => expect(canvas.getByTestId('projects-issue-status')).toHaveProperty('value', 'done'))
     await userEvent.click(canvas.getByTestId('projects-issue-back'))
     await waitFor(() => expect(canvas.getByTestId('projects-column-done-count')).toHaveTextContent('2'))
@@ -174,10 +174,10 @@
     await tab(canvas, userEvent, 'pages')
     await userEvent.type(input(canvas, 'projects-new-page-input'), 'Glossary{Enter}')
     await appears(canvas, 'projects-page-text')
-    await userEvent.type(textArea(canvas.getByTestId('projects-page-text')), 'Words we use.')
+    await userEvent.type(textArea(canvas.getByTestId('projects-page-text')), 'Words people use.')
     await userEvent.click(canvas.getByTestId('projects-page-done'))
     await appears(canvas, 'projects-page-body')
-    await expect(canvas.getByTestId('projects-page-body')).toHaveTextContent('Words we use.')
+    await expect(canvas.getByTestId('projects-page-body')).toHaveTextContent('Words people use.')
     await expect(canvas.getByTestId('projects-page-title')).toHaveTextContent('Glossary')
   }}
 />

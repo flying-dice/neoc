@@ -1,5 +1,6 @@
 <!-- @organism Board — a project's issues in the three columns of its board, the most pressing first, with the field the next one is typed in; an issue is moved by dragging its card to another column, or with the button on the card -->
 <script lang="ts">
+  import { tick } from 'svelte'
   type Issue = VosApp.Projects.Issue
   type Status = VosApp.Projects.Status
   import Composer from '../molecules/Composer.svelte'
@@ -23,6 +24,23 @@
   let dragged = $state<Issue | null>(null)
   let over = $state<Status | null>(null)
 
+  // an issue moved on with its button is drawn in another column: the focus goes with it, never to the page
+  let section = $state<HTMLElement>()
+  let follow: string | null = null
+  $effect(() => {
+    void columns
+    const key = follow
+    if (key === null) return
+    void tick().then(() => {
+      if (document.activeElement && document.activeElement !== document.body) return
+      const host =
+        section?.querySelector<HTMLElement>(`[data-testid="projects-card-${key}-advance"]`) ??
+        section?.querySelector<HTMLElement>(`[data-testid="projects-card-${key}"]`)
+      host?.shadowRoot?.querySelector<HTMLElement>('button')?.focus()
+      follow = null
+    })
+  })
+
   function drop(status: Status): void {
     const issue = dragged
     dragged = null
@@ -31,9 +49,9 @@
   }
 </script>
 
-<section class="board" aria-label="Board" data-testid="projects-board">
+<section class="board" bind:this={section} aria-label="Board" data-testid="projects-board">
   <div class="new">
-    <Composer {draft} label="New Issue" action="Add the issue" testid="projects-new-issue" {ondraft} {onadd} />
+    <Composer {draft} label="New Issue" placeholder="Fix the footer links" action="Add the issue" testid="projects-new-issue" {ondraft} {onadd} />
   </div>
   <div class="columns">
     {#each STATUSES as status, at (status.value)}
@@ -58,28 +76,30 @@
         data-testid="projects-column-{status.value}"
       >
         <header>
-          <span class="dot" style:background="var(--ios-{status.color})"></span>
           <h2>{status.label}</h2>
           <p class="count" data-testid="projects-column-{status.value}-count">{issues.length}</p>
         </header>
         {#if issues.length > 0}
-          <ul class="cards" data-testid="projects-column-{status.value}-cards">
-            {#each issues as issue (issue.id)}
-              <IssueCard
-                {issue}
-                next={STATUSES[at + 1]?.label}
-                onopen={() => onopen(issue)}
-                onadvance={() => {
-                  const next = STATUSES[at + 1]
-                  if (next) onmove(issue, next.value)
-                }}
-                ondrag={(dragging) => {
-                  dragged = dragging ? issue : null
-                  if (!dragging) over = null
-                }}
-              />
-            {/each}
-          </ul>
+          <ui-list label={status.label} data-testid="projects-column-{status.value}-cards">
+            <ui-section>
+              {#each issues as issue (issue.id)}
+                <IssueCard
+                  {issue}
+                  next={STATUSES[at + 1]?.label}
+                  onopen={() => onopen(issue)}
+                  onadvance={() => {
+                    const next = STATUSES[at + 1]
+                    follow = issue.key
+                    if (next) onmove(issue, next.value)
+                  }}
+                  ondrag={(dragging) => {
+                    dragged = dragging ? issue : null
+                    if (!dragging) over = null
+                  }}
+                />
+              {/each}
+            </ui-section>
+          </ui-list>
         {:else}
           <p class="none" data-testid="projects-column-{status.value}-empty">No Issues</p>
         {/if}
@@ -110,49 +130,38 @@
   }
   .column {
     min-width: 0;
-    padding: 8px;
     border-radius: var(--radius-lg);
-    background: var(--fill-quaternary);
+    /* the list inside draws its own card: the column is only its place, and where a card is dropped */
+    --list-inset: 0px;
   }
   .column.over {
     outline: 2px solid var(--tint);
-    outline-offset: -2px;
+    outline-offset: 2px;
   }
   header {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
-    padding: 4px 8px 8px;
-  }
-  .dot {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
+    padding: 4px 4px 8px;
   }
   h2 {
     margin: 0;
-    font: var(--type-subheadline);
-    font-weight: 600;
+    font: var(--type-headline);
+    letter-spacing: var(--tracking-body);
   }
   .count {
     margin: 0;
-    font: var(--type-subheadline);
+    font: var(--type-body);
+    letter-spacing: var(--tracking-body);
     color: var(--label-secondary);
     font-variant-numeric: tabular-nums;
-  }
-  .cards {
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
   }
   .none {
     margin: 0;
     padding: 12px 8px 16px;
     text-align: center;
-    font: var(--type-footnote);
+    font: var(--type-body);
+    letter-spacing: var(--tracking-body);
     color: var(--label-secondary);
   }
   /* too narrow for three columns side by side: one under the other */

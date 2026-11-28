@@ -80,6 +80,10 @@ export class Projects {
   // what the backend refused of the project that was sent (its key is taken): it goes when the form is typed in again
   #refused = $state<string | null>(null)
   #busy = $state(false)
+  // the person asked to leave the new project, or the page being rewritten, with something typed in it, and has not said
+  // whether to keep it
+  #leavingForm = $state(false)
+  #leavingEdit = $state(false)
   /** What is being typed as the title of the next issue. */
   issueDraft = $state('')
   /** What is being typed as the title of the next page. */
@@ -120,6 +124,29 @@ export class Projects {
   /** A project is being added: nothing more is sent until that is answered. */
   get busy(): boolean {
     return this.#busy
+  }
+  /** The person asked to leave the new project with something typed in it, and has not said whether to keep it. */
+  get leavingForm(): boolean {
+    return this.#leavingForm
+  }
+  set leavingForm(leaving: boolean) {
+    this.#leavingForm = leaving
+  }
+  /** The person asked to leave the page being rewritten with something changed in it, and has not said whether to keep it. */
+  get leavingEdit(): boolean {
+    return this.#leavingEdit
+  }
+  set leavingEdit(leaving: boolean) {
+    this.#leavingEdit = leaving
+  }
+  /** Something is typed in the new project: leaving the form would lose that. */
+  get formChanged(): boolean {
+    return this.#form !== null && (this.#form.name !== '' || this.#form.key !== '')
+  }
+  /** The page being rewritten differs from the page as it was kept: leaving would lose that. */
+  get editChanged(): boolean {
+    const leaf = this.page
+    return this.#edit !== null && leaf !== undefined && (this.#edit.title !== leaf.page.title || this.#edit.body !== (this.#body ?? ''))
   }
   /** The text of the open page; null until it has been read. */
   get body(): string | null {
@@ -194,6 +221,7 @@ export class Projects {
     this.#page = null
     this.#body = null
     this.#edit = null
+    this.#leavingEdit = false
   }
 
   /** Read the text of the open page. An answer for a page that has been left since is dropped. */
@@ -231,6 +259,7 @@ export class Projects {
     this.#selected = project.id
     this.#browsing = false
     this.#form = null
+    this.#leavingForm = false
     this.#issue = null
     this.#closePage()
   }
@@ -250,14 +279,22 @@ export class Projects {
     this.#form = { name: '', key: '' }
     this.#keyed = false
     this.#refused = null
+    this.#leavingForm = false
     this.#browsing = false
   }
 
-  /** Give the new project up. A narrow window with no project to go back to shows the projects. */
-  cancel(): void {
+  /** Give the new project up, and what is typed in it. A narrow window with no project to go back to shows the projects. */
+  close(): void {
     this.#form = null
     this.#refused = null
+    this.#leavingForm = false
     if (this.project === undefined) this.#browsing = true
+  }
+
+  /** Cancel, or Escape: give the new project up at once, or, with something typed in it, ask first. */
+  cancel(): void {
+    if (this.formChanged) this.#leavingForm = true
+    else this.close()
   }
 
   /** Something was typed in the new project. Until a key is typed, the key follows the name. */
@@ -291,6 +328,7 @@ export class Projects {
     if (!added) return
     const project = this.#workspace.projects.find((p) => p.key === key)
     this.#form = null
+    this.#leavingForm = false
     if (project) this.select(project)
   }
 
@@ -369,6 +407,7 @@ export class Projects {
     this.#page = page.id
     this.#body = null
     this.#edit = null
+    this.#leavingEdit = false
     await this.#read(page.id)
   }
 
@@ -382,7 +421,10 @@ export class Projects {
   /** Start rewriting the open page, once its text has been read. */
   rewrite(): void {
     const leaf = this.page
-    if (leaf && this.#body !== null) this.#edit = { title: leaf.page.title, body: this.#body }
+    if (leaf && this.#body !== null) {
+      this.#edit = { title: leaf.page.title, body: this.#body }
+      this.#leavingEdit = false
+    }
   }
 
   /** Something was typed in the open page. */
@@ -393,6 +435,13 @@ export class Projects {
   /** Drop what was typed in the open page. */
   discard(): void {
     this.#edit = null
+    this.#leavingEdit = false
+  }
+
+  /** Cancel, or Escape: stop rewriting the open page at once, or, with something changed in it, ask first. */
+  cancelEdit(): void {
+    if (this.editChanged) this.#leavingEdit = true
+    else this.discard()
   }
 
   /** Keep what was typed in the open page. It stays open to be typed in when it could not be kept, or has no title. */
@@ -401,13 +450,13 @@ export class Projects {
     const edit = this.#edit
     if (!leaf || edit === null || edit.title.trim() === '') return
     if (edit.title.trim() === leaf.page.title && edit.body === this.#body) {
-      this.#edit = null
+      this.discard()
       return
     }
     if (!(await this.#show(this.#rpc.writePage({ page: leaf.page.id, title: edit.title.trim(), body: edit.body })))) return
     if (this.#page === leaf.page.id) {
       this.#body = edit.body
-      this.#edit = null
+      this.discard()
     }
   }
 

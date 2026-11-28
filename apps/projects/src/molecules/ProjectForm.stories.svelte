@@ -1,6 +1,6 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
-  import { expect, fn } from 'storybook/test'
+  import { expect, fn, waitFor } from 'storybook/test'
   import ProjectForm from './ProjectForm.svelte'
   import type { Problems, ProjectDraft } from '../lib/projects.svelte'
 
@@ -36,7 +36,7 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:520px;padding:16px 0;background:var(--bg-grouped);color:var(--label);font:var(--type-body)">
+  <div style="width:520px;height:360px;background:var(--bg-grouped);color:var(--label);font:var(--type-body)">
     <ProjectForm {...args} />
   </div>
 {/snippet}
@@ -47,7 +47,19 @@
   play={async ({ canvas, userEvent }) => {
     await expect(canvas.getByTestId('projects-form-add')).toHaveProperty('disabled', true)
     await expect(canvas.getByTestId('projects-form')).toHaveProperty('footerTone', 'note')
+    // the name has the focus when the sheet opens
+    await waitFor(() => expect(canvas.getByTestId('projects-form-name').shadowRoot!.activeElement).not.toBeNull())
     await userEvent.click(canvas.getByTestId('projects-form-cancel'))
+    await expect(oncancel).toHaveBeenCalledTimes(1)
+  }}
+/>
+
+<!-- Escape in a field is Cancel: the page decides whether to ask first. -->
+<Story
+  name="Escape"
+  tags={['play-only']}
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.type(canvas.getByTestId('projects-form-name').shadowRoot!.querySelector('input')!, '{Escape}')
     await expect(oncancel).toHaveBeenCalledTimes(1)
   }}
 />

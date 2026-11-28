@@ -9,18 +9,21 @@ type Page = VosApp.Projects.Page
 type Priority = VosApp.Projects.Priority
 type Status = VosApp.Projects.Status
 
-/** The columns of the board, left to right. `color` is a palette role. */
+/** The columns of the board, left to right. */
 export const STATUSES = [
-  { value: 'todo', label: 'To Do', color: 'gray' },
-  { value: 'doing', label: 'In Progress', color: 'blue' },
-  { value: 'done', label: 'Done', color: 'green' }
-] as const satisfies readonly { value: Status; label: string; color: string }[]
+  { value: 'todo', label: 'To Do' },
+  { value: 'doing', label: 'In Progress' },
+  { value: 'done', label: 'Done' }
+] as const satisfies readonly { value: Status; label: string }[]
 
-/** The kinds of work. `icon` is a glyph of the icon set, `color` a palette role. */
+/**
+ * The kinds of work. `icon` is a glyph of the icon set, `color` a palette role: never red (that is for errors) nor green
+ * (2.2:1 on white); the kind is also always said in words beside it.
+ */
 export const TYPES = [
   { value: 'task', label: 'Task', icon: 'checkmark', color: 'blue' },
-  { value: 'bug', label: 'Bug', icon: 'exclamationmark.triangle', color: 'red' },
-  { value: 'story', label: 'Story', icon: 'star', color: 'green' }
+  { value: 'bug', label: 'Bug', icon: 'exclamationmark.triangle', color: 'orange' },
+  { value: 'story', label: 'Story', icon: 'star', color: 'purple' }
 ] as const satisfies readonly { value: IssueType; label: string; icon: string; color: string }[]
 
 export const PRIORITIES = [

@@ -1,5 +1,6 @@
-<!-- @organism IssueDetail — one issue, open: its title to type over, the kind of work it is, its priority and its column as choices, what is known about it to write, and the way to delete it, after an alert asks -->
+<!-- @organism IssueDetail — one issue, open: its title to type over, the kind of work it is, its priority and its column as pop-up choices, what is known about it to write, and the way to delete it, after an alert asks -->
 <script lang="ts">
+  import { tick } from 'svelte'
   type Issue = VosApp.Projects.Issue
   type IssueType = VosApp.Projects.IssueType
   type Priority = VosApp.Projects.Priority
@@ -19,7 +20,7 @@
 
   let { issue, from, onchange, onremove, onback }: Props = $props()
 
-  // the segmented controls take lists they may keep: copies of the constant ones
+  // the pickers take lists they may keep: copies of the constant ones
   const choices = (of: readonly { value: string; label: string }[]): { value: string; label: string }[] =>
     of.map(({ value, label }) => ({ value, label }))
   const types = choices(TYPES)
@@ -27,6 +28,14 @@
   const statuses = choices(STATUSES)
 
   let asking = $state<number | null>(null)
+  let trash = $state<HTMLElement>()
+
+  /** Cancelling the alert puts the focus back on the button that asked. */
+  async function kept(button: HTMLElement | undefined): Promise<void> {
+    asking = null
+    await tick()
+    button?.shadowRoot?.querySelector<HTMLElement>('button')?.focus()
+  }
   const confirming = $derived(asking === issue.id)
 
   // What is typed in the title and the description is the window's until the backend has it: an answer to an earlier
@@ -56,7 +65,7 @@
   <header class="bar">
     <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <ui-button variant="plain" size="small" hit label="Back to {from}" onclick={onback} data-testid="projects-issue-back">
+    <ui-button variant="plain" bar hit label="Back to {from}" onclick={onback} data-testid="projects-issue-back">
       <ui-icon slot="icon" name="chevron.left"></ui-icon>
       {from}
     </ui-button>
@@ -65,9 +74,10 @@
     <ui-button
       variant="plain"
       square
-      destructive
+      bar
       hit
       label="Delete the issue"
+      bind:this={trash}
       title="Delete the issue"
       disabled={confirming}
       onclick={() => (asking = issue.id)}
@@ -81,10 +91,10 @@
       open
       destructive
       action-label="Delete"
-      heading="Delete {issue.key}?"
+      heading="Delete “{issue.title}”?"
       message="It cannot be brought back."
       data-testid="projects-issue-confirm"
-      oncancel={() => (asking = null)}
+      oncancel={() => void kept(trash)}
       onconfirm={() => {
         asking = null
         onremove(issue)
@@ -117,51 +127,57 @@
       </ui-section>
       <ui-section>
         <ui-row heading="Status">
-          <ui-segmented
+          <ui-picker
             slot="trailing"
+            variant="bare"
             label="Status"
             options={statuses}
             value={issue.status}
             onchange={(e) => onchange(issue, { status: e.detail.value as Status })}
             data-testid="projects-issue-status"
-          ></ui-segmented>
+          ></ui-picker>
         </ui-row>
         <ui-row heading="Type">
-          <ui-segmented
+          <ui-picker
             slot="trailing"
+            variant="bare"
             label="Type"
             options={types}
             value={issue.type}
             onchange={(e) => onchange(issue, { type: e.detail.value as IssueType })}
             data-testid="projects-issue-type"
-          ></ui-segmented>
+          ></ui-picker>
         </ui-row>
         <ui-row heading="Priority">
-          <ui-segmented
+          <ui-picker
             slot="trailing"
+            variant="bare"
             label="Priority"
             options={priorities}
             value={issue.priority}
             onchange={(e) => onchange(issue, { priority: e.detail.value as Priority })}
             data-testid="projects-issue-priority"
-          ></ui-segmented>
+          ></ui-picker>
         </ui-row>
       </ui-section>
     </ui-list>
-    <div class="description">
-      <h2>Description</h2>
-      <ui-text-area
-        label="Description"
-        placeholder="What is known about it"
-        maxlength={5000}
-        rows={6}
-        value={description}
-        oninput={(e) => type({ description: (e.currentTarget as unknown as { value: string }).value })}
-        onchange={() => onchange(issue, { description })}
-        data-testid="projects-issue-description"
-      ></ui-text-area>
-      <p class="edited" data-testid="projects-issue-edited">Edited {moment(issue.updated)}</p>
-    </div>
+    <ui-list label="Description of {issue.key}">
+      <ui-section header="Description" footer="Edited {moment(issue.updated)}" data-testid="projects-issue-edited">
+        <ui-row>
+          <ui-text-area
+            variant="bare"
+            label="Description"
+            placeholder="What is known about it"
+            maxlength={5000}
+            rows={6}
+            value={description}
+            oninput={(e) => type({ description: (e.currentTarget as unknown as { value: string }).value })}
+            onchange={() => onchange(issue, { description })}
+            data-testid="projects-issue-description"
+          ></ui-text-area>
+        </ui-row>
+      </ui-section>
+    </ui-list>
   </div>
 </section>
 
@@ -174,24 +190,36 @@
     display: flex;
     flex-direction: column;
   }
+  /* the key is centred on the bar: the way back and the delete take a column each */
   .bar {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 8px;
     min-height: 44px;
-    padding: 0 8px 0 12px;
+    /* a bar item draws 4px inside its box: 12 + 4 keeps its text 16 from the edge */
+    padding: 0 12px;
+  }
+  .bar > ui-button:first-child {
+    justify-self: start;
+  }
+  .bar > ui-button:last-child {
+    justify-self: end;
   }
   h1 {
-    flex: 1;
     margin: 0;
     text-align: center;
     font: var(--type-headline);
+    letter-spacing: var(--tracking-body);
     font-variant-numeric: tabular-nums;
   }
   .scroll {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    /* a field the focus scrolls into view keeps its ring inside the box */
+    scroll-padding: 16px;
+    padding-block: 8px 16px;
   }
   form {
     flex: 1;
@@ -200,20 +228,8 @@
   ui-text-field {
     display: block;
   }
-  .description {
-    padding: 0 16px 20px;
-  }
-  h2 {
-    margin: 0 0 8px;
-    padding-inline: 16px;
-    font: var(--type-footnote);
-    color: var(--label-secondary);
-    text-transform: uppercase;
-  }
-  .edited {
-    margin: 8px 0 0;
-    padding-inline: 16px;
-    font: var(--type-footnote);
-    color: var(--label-secondary);
+  ui-text-area {
+    flex: 1;
+    min-width: 0;
   }
 </style>
