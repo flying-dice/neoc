@@ -270,6 +270,30 @@ local function forget(chat: string)
   end)
 end
 
+-- The longest name the host's member directory takes, in characters: a name here may be longer, and is cut.
+local MEMBER_NAME_MAX = 60
+
+-- Put every agent in the host's member directory, with its name and picture, so the shell and other apps know who
+-- did what: an agent's tool calls are made as the member `agents:<id>`. The whole roster is given each time it
+-- changes. A refusal leaves the roster as it is, and is logged.
+local function provide()
+  local agents: { vos_app_AgentProfile } = {}
+  for _, agent in roster.all() do
+    table.insert(agents, {
+      id = agent.id,
+      name = strings.truncate(agent.name, MEMBER_NAME_MAX),
+      avatar = if agent.avatar ~= "" then agent.avatar else nil,
+    })
+  end
+  local ok, err = pcall(function(): string?
+    app.members.provide(agents)
+    return nil
+  end)
+  if not ok then
+    tracing.warn("could not give the host's member directory the agents", { error = tostring(err) })
+  end
+end
+
 -- What the page gives of an agent, as roster.luau takes it.
 local function fieldsOf(params: agents_AddAgentParams | agents_UpdateAgentParams): roster.Fields
   return {
@@ -298,6 +322,7 @@ RPC.on_request("_add_agent", function(params: agents_AddAgentParams, ctx: vos_ap
   if problem then
     return ctx:fail(problem)
   end
+  provide()
   return roster.all()
 end)
 
@@ -321,6 +346,7 @@ RPC.on_request(
     end
     -- the next turn connects to the agent as it is now
     link.forget(agent.id, busy)
+    provide()
     return roster.all()
   end
 )
@@ -356,6 +382,7 @@ RPC.on_request(
       end
     end
     roster.remove(agent)
+    provide()
     return roster.all()
   end
 )
@@ -499,3 +526,6 @@ RPC.on_request("_remove_chat", function(params: agents_RemoveChatParams, ctx: vo
   forget(chat)
   return chats()
 end)
+
+-- the agents are members of the host from the start
+provide()
