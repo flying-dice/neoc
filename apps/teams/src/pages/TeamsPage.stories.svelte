@@ -62,7 +62,7 @@
   args={{ backend: () => createFakeBackend({ members: MEMBERS, me: ADA.id }) }}
   play={async ({ canvas }) => {
     await appears(canvas, 'teams-empty')
-    await expect(canvas.getByTestId('teams-empty')).toHaveAttribute('heading', 'Start a channel for your team')
+    await expect(canvas.getByTestId('teams-empty')).toHaveProperty('heading', 'Start a channel for your team')
   }}
 />
 
