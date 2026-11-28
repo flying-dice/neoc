@@ -25,6 +25,7 @@
 </script>
 
 <nav class="sidebar" aria-label="Folders">
+  <h1 class="ios-large-title">Folders</h1>
   <div class="folders">
     <!-- a row's own name leaves its value out: each is named with its count, as it reads -->
     <ui-list variant="sidebar" selection="single" label="Folders" data-testid="notes-folders">
@@ -40,7 +41,7 @@
           data-testid="notes-all"
         ></ui-row>
       </ui-section>
-      <ui-section header="Folders">
+      <ui-section>
         {#each folders as folder (folder.id)}
           <ui-row
             heading={folder.name}
@@ -69,7 +70,7 @@
     </ui-list>
   </div>
   <div class="new">
-    <Composer {draft} {problem} label="New Folder" action="Add the folder" testid="notes-new-folder" {ondraft} {onadd} />
+    <Composer {draft} {problem} label="Folder Name" hint="New Folder" action="Add Folder" testid="notes-new-folder" {ondraft} {onadd} />
   </div>
 </nav>
 
@@ -84,6 +85,10 @@
     padding-top: 28px;
     background: var(--bg-secondary);
   }
+  h1 {
+    margin: 0;
+    padding: 44px 16px 8px;
+  }
   .folders {
     flex: 1;
     min-height: 0;
@@ -91,7 +96,7 @@
     padding: 0 8px;
   }
   .new {
-    padding: 8px 12px 12px;
+    padding: 8px 8px 12px;
     border-top: 1px solid var(--separator);
   }
 </style>
