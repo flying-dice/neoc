@@ -4030,7 +4030,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "A group of rows with an optional header and footer. It takes the look of the `ui-list` it sits in; alone it is the\n`insetGrouped` block of iPadOS Settings.\n\nA form is a section of rows with a field each, and its footer is where the form speaks: a note on what the fields\nare for, or, with `footer-tone=\"error\"`, what is wrong with what was typed (red, and announced when it appears).",
+          "description": "A group of rows with an optional header and footer. It takes the look of the `ui-list` it sits in; alone it is the\n`insetGrouped` block of iPadOS Settings.\n\nA form is a section of rows with a field each, and its footer is where the form speaks: a note on what the fields\nare for, or, with `footer-tone=\"error\"`, what is wrong with what was typed (red, and announced when it appears). The\nfooter's text is at most 40em (520 px at Footnote) wide, however wide the section is.",
           "name": "UiSection",
           "cssParts": [
             {
