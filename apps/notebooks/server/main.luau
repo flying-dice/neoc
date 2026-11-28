@@ -11,7 +11,36 @@
 -- the notes (`list_notes`), read one (`read_note`), write one (`write_note`) and look for words (`search_notes`). A tool
 -- that changed something tells the open windows with the `notebooks_changed` notification, and they read the library
 -- again.
+--
+-- A note keeps who created it and who changed it last by member id (a person or an agent). The page looks the ids up
+-- itself (`vos.members`); a tool gives an agent each one with its name.
 local store = require("./store")
+
+-- who made a call, as the member to keep: the person or the agent. Another app is no member: nothing is kept for it.
+local function memberOf(ctx: vos_app_Context): string?
+  return if ctx.actor.kind == "app" then nil else ctx.actor.id
+end
+
+-- the members by id, to name the ids a note keeps
+local function directory(): { [string]: vos_app_Member }
+  local byId: { [string]: vos_app_Member } = {}
+  for _, member in app.members.list() do
+    byId[member.id] = member
+  end
+  return byId
+end
+
+-- a member id a note keeps, as an agent reads it: with the member's name, kind and state; nil for nobody
+local function who(members: { [string]: vos_app_Member }, id: string?): notebooks_Who?
+  if id == nil then
+    return nil
+  end
+  local member = members[id]
+  if not member then
+    return { id = id, state = "unknown" }
+  end
+  return { id = id, name = member.name, kind = member.kind, state = member.state }
+end
 
 -- the note with this id and the library, for a call that made, found or renamed it
 local function opened(ctx: vos_app_Context, id: number?, problem: string?): notebooks_Opened
@@ -35,22 +64,22 @@ RPC.on_request("_read", function(params: notebooks_ReadParams, ctx: vos_app_Cont
 end)
 
 RPC.on_request("_create", function(params: notebooks_CreateParams, ctx: vos_app_Context): notebooks_CreateResult
-  local id, problem = store.create(params.notebook, params.title, nil)
+  local id, problem = store.create(params.notebook, params.title, nil, memberOf(ctx))
   return opened(ctx, id, problem)
 end)
 
 RPC.on_request("_follow", function(params: notebooks_FollowParams, ctx: vos_app_Context): notebooks_FollowResult
-  local id, problem = store.follow(params.notebook, params.title)
+  local id, problem = store.follow(params.notebook, params.title, memberOf(ctx))
   return opened(ctx, id, problem)
 end)
 
 RPC.on_request("_save", function(params: notebooks_SaveParams, ctx: vos_app_Context): notebooks_SaveResult
-  local problem = store.save(params.note, params.body)
+  local problem = store.save(params.note, params.body, memberOf(ctx))
   return if problem then ctx:fail(problem) else store.library()
 end)
 
 RPC.on_request("_rename", function(params: notebooks_RenameParams, ctx: vos_app_Context): notebooks_RenameResult
-  local problem = store.rename(params.note, params.title)
+  local problem = store.rename(params.note, params.title, memberOf(ctx))
   return opened(ctx, params.note, problem)
 end)
 
@@ -104,10 +133,18 @@ RPC.on_request(
       return ctx:fail(problem or "There is no notebook.")
     end
     local tag = if params.tag ~= nil then string.lower((string.gsub(params.tag, "^#", ""))) else nil
-    local notes: { { id: number, title: string, excerpt: string, tags: { string } } } = {}
+    local members = directory()
+    local notes = {}
     for _, note in store.summaries(notebook.id) do
       if tag == nil or table.find(note.tags, tag) ~= nil then
-        table.insert(notes, { id = note.id, title = note.title, excerpt = note.excerpt, tags = note.tags })
+        table.insert(notes, {
+          id = note.id,
+          title = note.title,
+          excerpt = note.excerpt,
+          tags = note.tags,
+          created_by = who(members, note.created_by),
+          updated_by = who(members, note.updated_by),
+        })
       end
     end
     local names: { string } = {}
@@ -132,7 +169,16 @@ RPC.on_request("read_note", function(params: notebooks_ReadNoteParams, ctx: vos_
   for _, backlink in note.backlinks do
     table.insert(linkedFrom, backlink.title)
   end
-  return { id = note.id, title = note.title, notebook = notebook.name, body = note.body, linkedFrom = linkedFrom }
+  local members = directory()
+  return {
+    id = note.id,
+    title = note.title,
+    notebook = notebook.name,
+    body = note.body,
+    linkedFrom = linkedFrom,
+    created_by = who(members, note.created_by),
+    updated_by = who(members, note.updated_by),
+  }
 end)
 
 RPC.on_request(
@@ -146,7 +192,7 @@ RPC.on_request(
     local created = found == nil
     local id: number
     if found == nil then
-      local made, problem = store.create(notebook.id, params.title, params.body)
+      local made, problem = store.create(notebook.id, params.title, params.body, memberOf(ctx))
       if made == nil then
         return ctx:fail(problem or "The note could not be made.")
       end
@@ -158,7 +204,7 @@ RPC.on_request(
       if before ~= nil and before.body ~= "" then
         body = before.body .. "\n\n" .. params.body
       end
-      local problem = store.save(id, body)
+      local problem = store.save(id, body, memberOf(ctx))
       if problem then
         return ctx:fail(problem)
       end

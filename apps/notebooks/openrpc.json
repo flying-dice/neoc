@@ -2,7 +2,7 @@
   "openrpc": "1.4.0",
   "info": {
     "title": "Notebooks",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "methods": [
     {
@@ -317,7 +317,7 @@
       "name": "list_notes",
       "summary": "List the notes",
       "x-readOnly": true,
-      "description": "The notes of a notebook, the most recently changed first: each with its id, its title, its first line and its tags. Give `tag` for the notes with that tag only. The notebooks' names are listed too.",
+      "description": "The notes of a notebook, the most recently changed first: each with its id, its title, its first line, its tags, who created it (`created_by`) and who changed it last (`updated_by`), each left out when nobody is known. Give `tag` for the notes with that tag only. The notebooks' names are listed too.",
       "params": [
         {
           "name": "notebook",
@@ -363,6 +363,12 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "created_by": {
+                    "$ref": "#/components/schemas/Who"
+                  },
+                  "updated_by": {
+                    "$ref": "#/components/schemas/Who"
                   }
                 },
                 "required": [
@@ -392,7 +398,7 @@
       "name": "read_note",
       "summary": "Read a note",
       "x-readOnly": true,
-      "description": "A note's Markdown text and the titles of the notes that link to it, by its title (whatever its capitals). In the text, [[Title]] is a link to the note with that title, and #tag is a tag.",
+      "description": "A note's Markdown text, the titles of the notes that link to it, and who created it (`created_by`) and who changed it last (`updated_by`), each left out when nobody is known, by its title (whatever its capitals). In the text, [[Title]] is a link to the note with that title, and #tag is a tag.",
       "params": [
         {
           "name": "title",
@@ -433,6 +439,12 @@
               "items": {
                 "type": "string"
               }
+            },
+            "created_by": {
+              "$ref": "#/components/schemas/Who"
+            },
+            "updated_by": {
+              "$ref": "#/components/schemas/Who"
             }
           },
           "required": [
@@ -448,7 +460,7 @@
     {
       "name": "write_note",
       "summary": "Write a note",
-      "description": "Write a note in Markdown: a new note when the notebook has none with that title, otherwise the text replaces what the note says, or is added after it with `append`. Write [[Title]] to link to another note (it need not exist yet) and #tag to tag the note.",
+      "description": "Write a note in Markdown: a new note when the notebook has none with that title, otherwise the text replaces what the note says, or is added after it with `append`. Write [[Title]] to link to another note (it need not exist yet) and #tag to tag the note. You are who changed it last, and who created it when it is new.",
       "params": [
         {
           "name": "title",
@@ -608,6 +620,14 @@
           "updated": {
             "type": "string",
             "description": "When it last changed, as 2026-06-09T09:41:00.000Z."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "The member id of who created it, a person or an agent. Absent when nobody is known: a note made before people were kept, or by another app."
+          },
+          "updated_by": {
+            "type": "string",
+            "description": "The member id of who changed it last, a person or an agent. Absent when nobody is known."
           }
         },
         "required": [
@@ -712,6 +732,14 @@
             "items": {
               "$ref": "#/components/schemas/Backlink"
             }
+          },
+          "created_by": {
+            "type": "string",
+            "description": "The member id of who created it, a person or an agent. Absent when nobody is known: a note made before people were kept, or by another app."
+          },
+          "updated_by": {
+            "type": "string",
+            "description": "The member id of who changed it last, a person or an agent. Absent when nobody is known."
           }
         },
         "required": [
@@ -771,6 +799,41 @@
         },
         "required": [
           "hits"
+        ]
+      },
+      "Who": {
+        "type": "object",
+        "description": "A member on a note, as an agent reads it: their member id, their name, and whether they are a person or an agent.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The member id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name. Absent when the id names nobody now (an agent that was removed)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent"
+            ],
+            "description": "A person (user) or an agent. Absent when the id names nobody now."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deactivated",
+              "unknown"
+            ],
+            "description": "active; deactivated, no longer active; or unknown, an id that names nobody now."
+          }
+        },
+        "required": [
+          "id",
+          "state"
         ]
       }
     }

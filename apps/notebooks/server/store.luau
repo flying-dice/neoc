@@ -7,6 +7,10 @@
 -- so a link (`[[Title]]`) names one note at most. What a note links to is kept beside it (`links`), as the keys of
 -- the titles its text names, whether or not there is such a note yet: a link to a note that is made later leads to it
 -- from then on.
+--
+-- A note keeps who created it and who changed it last by member id (a person or an agent), never by name: the name is
+-- looked up when it is shown. Who changed it last goes with when it changed (`updated_at`). Nobody is kept for a call
+-- from another app, which is no member.
 local strings = require("lib:text")
 local text = require("./text")
 local unicode = require("lib:unicode")
@@ -18,7 +22,7 @@ local store = {}
 local HITS = 50
 
 local NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
-local SUMMARY = "select id, notebook_id, title, excerpt, tags, pinned, updated_at from notes"
+local SUMMARY = "select id, notebook_id, title, excerpt, tags, pinned, updated_at, created_by, updated_by from notes"
 
 db:migrate {
   [1] = [[
@@ -47,6 +51,12 @@ db:migrate {
     create index links_by_target on links(target);
     insert into notebooks(name) values ('Notebook');
   ]],
+  -- Who created a note and who changed it last, by member id. Null for nobody: a note made before these were kept, or
+  -- by another app. A named bind must have a value: nobody is bound as "", which `nullif(:x, '')` stores as null.
+  [2] = [[
+    alter table notes add column created_by text;
+    alter table notes add column updated_by text;
+  ]],
 }
 
 local function summaryOf(row: { [string]: any }): notebooks_Summary
@@ -59,6 +69,8 @@ local function summaryOf(row: { [string]: any }): notebooks_Summary
     tags = if row.tags == "" then {} else string.split(row.tags, " "),
     pinned = row.pinned == 1,
     updated = row.updated_at,
+    created_by = row.created_by,
+    updated_by = row.updated_by,
   }
 end
 
@@ -115,8 +127,10 @@ function store.library(): notebooks_Library
 end
 
 function store.note(id: number): notebooks_Note?
-  local row =
-    db:one("select id, notebook_id, title, title_key, body, pinned, updated_at from notes where id = :id", { id = id })
+  local row = db:one(
+    "select id, notebook_id, title, title_key, body, pinned, updated_at, created_by, updated_by from notes where id = :id",
+    { id = id }
+  )
   if not row then
     return nil
   end
@@ -137,6 +151,8 @@ function store.note(id: number): notebooks_Note?
     body = row.body,
     pinned = row.pinned == 1,
     updated = row.updated_at,
+    created_by = row.created_by,
+    updated_by = row.updated_by,
     backlinks = backlinks,
   }
 end
@@ -150,14 +166,21 @@ function store.noteNamed(notebook: number, title: string): number?
   return if row then row.id else nil
 end
 
--- Keep what a note's text says about it: its first line, its tags and what it links to. Inside a transaction.
-local function index(id: number, body: string)
-  db:exec("update notes set body = :b, excerpt = :e, tags = :t, updated_at = " .. NOW .. " where id = :id", {
-    id = id,
-    b = body,
-    e = text.excerpt(body),
-    t = table.concat(text.tags(body), " "),
-  })
+-- Keep what a note's text says about it: its first line, its tags and what it links to, and who changed it (`by`, nil
+-- for none). Inside a transaction.
+local function index(id: number, body: string, by: string?)
+  db:exec(
+    "update notes set body = :b, excerpt = :e, tags = :t, updated_at = "
+      .. NOW
+      .. ", updated_by = nullif(:by, '') where id = :id",
+    {
+      id = id,
+      b = body,
+      e = text.excerpt(body),
+      t = table.concat(text.tags(body), " "),
+      by = by or "",
+    }
+  )
   db:exec("delete from links where note_id = :id", { id = id })
   for _, target in text.links(body) do
     db:exec("insert into links(note_id, target) values (:id, :t)", { id = id, t = target })
@@ -175,8 +198,9 @@ local function untitled(notebook: number): string
   return title
 end
 
--- Make a note: answers with its id, or with nothing and why not. Without a title it is called Untitled.
-function store.create(notebook: number, title: string?, body: string?): (number?, string?)
+-- Make a note: answers with its id, or with nothing and why not. Without a title it is called Untitled. `by` is the
+-- member who made it, nil for none (another app).
+function store.create(notebook: number, title: string?, body: string?, by: string?): (number?, string?)
   if not hasNotebook(notebook) then
     return nil, "There is no such notebook."
   end
@@ -190,40 +214,43 @@ function store.create(notebook: number, title: string?, body: string?): (number?
   local id: number? = nil
   db:tx(function()
     local made = db:exec(
-      "insert into notes(notebook_id, title, title_key) values (:nb, :t, :k)",
-      { nb = notebook, t = named, k = text.key(named) }
+      "insert into notes(notebook_id, title, title_key, created_by, updated_by) "
+        .. "values (:nb, :t, :k, nullif(:by, ''), nullif(:by, ''))",
+      { nb = notebook, t = named, k = text.key(named), by = by or "" }
     )
     id = made.last_insert_id
     if body ~= nil and body ~= "" then
-      index(made.last_insert_id, body)
+      index(made.last_insert_id, body, by)
     end
     return nil
   end)
   return id, nil
 end
 
--- The note a link names: the one with this title, or a new one. Answers with its id, or with nothing and why not.
-function store.follow(notebook: number, title: string): (number?, string?)
+-- The note a link names: the one with this title, or a new one, made by `by`. Answers with its id, or with nothing and
+-- why not.
+function store.follow(notebook: number, title: string, by: string?): (number?, string?)
   local found = store.noteNamed(notebook, title)
   if found ~= nil then
     return found, nil
   end
-  return store.create(notebook, title, nil)
+  return store.create(notebook, title, nil, by)
 end
 
-function store.save(id: number, body: string): string?
+-- Write a note's text: `by` is the member who wrote it, nil for none (another app).
+function store.save(id: number, body: string, by: string?): string?
   if not db:one("select id from notes where id = :id", { id = id }) then
     return "There is no such note."
   end
   db:tx(function()
-    index(id, body)
+    index(id, body, by)
     return nil
   end)
   return nil
 end
 
--- Give a note another title, and rewrite the links to it in the other notes of its notebook.
-function store.rename(id: number, title: string): string?
+-- Give a note another title, and rewrite the links to it in the other notes of its notebook: `by` changed them all.
+function store.rename(id: number, title: string, by: string?): string?
   local row = db:one("select notebook_id, title, title_key from notes where id = :id", { id = id })
   if not row then
     return "There is no such note."
@@ -241,11 +268,17 @@ function store.rename(id: number, title: string): string?
     return nil
   end
   db:tx(function()
-    db:exec("update notes set title = :t, title_key = :k, updated_at = " .. NOW .. " where id = :id", {
-      id = id,
-      t = named,
-      k = key,
-    })
+    db:exec(
+      "update notes set title = :t, title_key = :k, updated_at = "
+        .. NOW
+        .. ", updated_by = nullif(:by, '') where id = :id",
+      {
+        id = id,
+        t = named,
+        k = key,
+        by = by or "",
+      }
+    )
     -- the note's own links to itself are rewritten with the others
     local linking = db:all(
       [[select n.id, n.body from notes n join links l on l.note_id = n.id
@@ -253,7 +286,7 @@ function store.rename(id: number, title: string): string?
       { key = row.title_key, nb = row.notebook_id }
     )
     for _, from in linking do
-      index(from.id, text.retarget(from.body, row.title_key, named))
+      index(from.id, text.retarget(from.body, row.title_key, named), by)
     end
     return nil
   end)
