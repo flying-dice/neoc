@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { entriesOf, iconOf, statusOf, summaryOf } from './items'
+import { entriesOf, iconOf, statusOf, summaryOf, toolOf } from './items'
 import { conversation } from './samples'
 import type { Item } from '../types'
 
@@ -118,5 +118,15 @@ describe('the row of a run of steps', () => {
     expect(summaryOf([step(1, 'execute'), step(2, 'read')]).icon).toBe('doc')
     expect(summaryOf([created(1), step(2, 'read')]).icon).toBe('doc')
     expect(summaryOf([step(1, 'read'), created(2)]).icon).toBe('square.and.pencil')
+  })
+})
+
+describe('a tool call', () => {
+  test('is read once per item, and again when its data changed', () => {
+    const item = { data: JSON.stringify({ kind: 'read', status: 'completed' }) }
+    const read = toolOf(item)
+    expect(toolOf(item)).toBe(read)
+    item.data = JSON.stringify({ kind: 'edit', status: 'failed' })
+    expect(toolOf(item)).toMatchObject({ kind: 'edit', status: 'failed' })
   })
 })

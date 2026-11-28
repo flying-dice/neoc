@@ -17,7 +17,8 @@
 -- notifications (text added to an item), or, when that is more than a notification may hold, an `item_changed`
 -- notification: the window reads that item with `_read_item`. A `turn` notification says the turn is over (complete,
 -- stopped or failed). A window that missed some reads the chat again with `_open`. A permission the agent asks for
--- during its turn is answered with `_answer`, and the turn goes on.
+-- during its turn is answered with `_answer`, and the turn goes on. A conversation carries a long chat's newest items;
+-- the window reads the earlier ones with `_earlier`, a stretch at a time, as the person scrolls back to them.
 local codec = require("./codec")
 local docker = require("vos:docker")
 local images = require("./images")
@@ -171,9 +172,11 @@ local function conversation(id: string): agents_Conversation?
   if not row then
     return nil
   end
+  local items, earlier = timeline.items(id)
   return {
     chat = chatOf(row),
-    items = timeline.items(id),
+    items = items,
+    earlier = earlier,
     busy = running[id] ~= nil,
     waiting = asking(id),
     holding = link.holding(id),
@@ -414,6 +417,14 @@ end)
 
 RPC.on_request("_read_item", function(params: agents_ReadItemParams, ctx: vos_app_Context): agents_ReadItemResult
   return timeline.item(params.chat, params.item) or ctx:fail("There is no such item in that chat.")
+end)
+
+RPC.on_request("_earlier", function(params: agents_EarlierParams, ctx: vos_app_Context): agents_EarlierResult
+  if not db:one("select 1 as found from threads where id = :id", { id = params.chat }) then
+    return ctx:fail("There is no such chat.")
+  end
+  local items, earlier = timeline.items(params.chat, params.before)
+  return { items = items, earlier = earlier }
 end)
 
 -- A chat is made by the first thing said in it: a new one is `agent` instead of `chat`, so opening a chat and leaving

@@ -65,7 +65,20 @@ export interface ToolCall {
 
 const STATUSES: readonly string[] = ['pending', 'in_progress', 'completed', 'failed']
 
+// The tool call each item was last read as, with the data it was read from. A run of steps is counted again each time
+// the chat changes (a piece of an answer, many a second), and its items are the same objects: each is read once, not
+// once per change. The data is compared, so an item changed in place is read again.
+const tools = new WeakMap<Pick<Item, 'data'>, { data: string; tool: ToolCall }>()
+
 export function toolOf(item: Pick<Item, 'data'>): ToolCall {
+  const known = tools.get(item)
+  if (known?.data === item.data) return known.tool
+  const tool = readTool(item)
+  tools.set(item, { data: item.data, tool })
+  return tool
+}
+
+function readTool(item: Pick<Item, 'data'>): ToolCall {
   const data = dataOf(item)
   if (!isRecord(data)) return { content: [], locations: [] }
   const status = text(data.status)

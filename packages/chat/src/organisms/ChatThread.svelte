@@ -1,4 +1,4 @@
-<!-- @organism ChatThread — one chat: its title and who it is with, what was said and done in it (kept scrolled to the newest, each run of the agent's steps one row), what the agent is at while its turn runs, and the composer under it -->
+<!-- @organism ChatThread — one chat: its title and who it is with, what was said and done in it (kept scrolled to the newest, each run of the agent's steps one row, a long chat's earlier items asked for as the person scrolls back), what the agent is at while its turn runs, and the composer under it -->
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { Conversation, Item } from '../types'
@@ -34,11 +34,13 @@
     onback?: () => void
     /** Open a web address the agent gave outside the app. */
     onlink: (url: string) => void
+    /** The person scrolled back to the first item shown, and the conversation has `earlier` items: the app reads them. */
+    onearlier?: () => void
     /** The app's word, which the test ids start with: `agents` gives `agents-thread`. */
     testid: string
   }
 
-  let { conversation, partner, badge, draft, failure = null, back = false, ondraft, onsend, onstop, onrelease, onanswer, onremove, onback, onlink, testid }: Props = $props()
+  let { conversation, partner, badge, draft, failure = null, back = false, ondraft, onsend, onstop, onrelease, onanswer, onremove, onback, onlink, onearlier, testid }: Props = $props()
 
   // a run of steps between the agent's words is one row
   const entries = $derived(entriesOf(conversation.items))
@@ -48,9 +50,28 @@
   let thread = $state<HTMLElement>()
   // everything the agent says or does moves the newest line: keep it in view
   const toNewest = (): void => thread?.scrollTo({ top: thread.scrollHeight })
+  // within a screen of the first item shown: the earlier ones are asked for before the person reaches it
+  const nearFirst = (): boolean => thread !== undefined && thread.scrollTop < thread.clientHeight
+  const reach = (): void => {
+    if (conversation.earlier && nearFirst()) onearlier?.()
+  }
+  // the first and the last item drawn, and how far the view was from the end when earlier items came in above it
+  let drawn: { first?: number; last?: number } = {}
+  let fromEnd: number | null = null
+  $effect.pre(() => {
+    const first = conversation.items[0]?.id
+    const last = conversation.items.at(-1)?.id
+    const earlierCame = first !== undefined && drawn.first !== undefined && first < drawn.first && last === drawn.last
+    fromEnd = earlierCame && thread ? thread.scrollHeight - thread.scrollTop : null
+    drawn = { first, last }
+  })
   $effect(() => {
     void conversation.items
-    toNewest()
+    // earlier items came in above: what the person was reading stays where it was
+    if (fromEnd !== null && thread) thread.scrollTop = thread.scrollHeight - fromEnd
+    else toNewest()
+    // a stretch shorter than the view leaves the person at the first item still
+    reach()
   })
   // the lines change height when the fonts arrive, after the first scroll
   $effect(() => {
@@ -80,7 +101,10 @@
   </header>
   <!-- a keyboard reaches the log to scroll it -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="thread" bind:this={thread} role="log" tabindex="0" aria-label="Conversation" data-testid="{testid}-thread">
+  <div class="thread" bind:this={thread} onscroll={reach} role="log" tabindex="0" aria-label="Conversation" data-testid="{testid}-thread">
+    {#if conversation.earlier}
+      <div class="earlier" data-testid="{testid}-earlier"><ui-spinner label="Reading earlier messages"></ui-spinner></div>
+    {/if}
     {#each entries as entry (entry.steps ? `steps-${idOf(entry)}` : idOf(entry))}
       {#if entry.steps}
         <StepGroup steps={entry.steps} {onlink} {testid} />
@@ -154,6 +178,11 @@
     flex-direction: column;
     gap: 12px;
     padding: 16px;
+  }
+  .earlier {
+    display: flex;
+    justify-content: center;
+    padding: 4px 0;
   }
   /* steps one after another (tools, thoughts, a plan) stack as one list */
   .thread > :global(.step + .step) {

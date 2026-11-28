@@ -815,7 +815,7 @@ test.describe('Agents journeys', () => {
     await expect(item(page, 'tool')).toContainText('L30000')
   })
 
-  test('AG29: a long chat opens with its newest items at once, and its first tool is read whole', async ({ page }) => {
+  test('AG29: a long chat opens with its newest items at once, the earlier ones come as it is scrolled back, and its first tool is read whole', async ({ page }) => {
     await chatting(page)
     await say(page, 'read every log')
     await expect(thread(page)).toContainText('Read them all.')
@@ -827,6 +827,12 @@ test.describe('Agents journeys', () => {
     await openFromHome(page, ID)
     await frame(page).getByTestId(/^agents-chat-/).filter({ hasText: 'read every log' }).click()
     await expect(thread(page)).toContainText('Read them all.')
+    // scrolled back to the start, until nothing earlier is left to read
+    await expect(async () => {
+      await thread(page).evaluate((log) => log.scrollTo({ top: 0 }))
+      await expect(part(page, 'earlier')).toHaveCount(0, { timeout: 1000 })
+    }).toPass()
+    await expect(thread(page)).toContainText('read every log')
     await expect(part(page, 'failure')).toHaveCount(0)
     await frame(page).getByTestId(/^agents-steps-\d+$/).locator('summary').first().click()
     const first = item(page, 'tool').filter({ hasText: 'Read log 1' }).first()

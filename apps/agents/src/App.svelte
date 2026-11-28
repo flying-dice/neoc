@@ -17,6 +17,7 @@
     chats: () => RPC.send_request('agents', '_chats'),
     open: (params) => RPC.send_request('agents', '_open', params),
     readItem: (params) => RPC.send_request('agents', '_read_item', params),
+    earlier: (params) => RPC.send_request('agents', '_earlier', params),
     send: (params) => RPC.send_request('agents', '_send', params),
     answer: (params) => RPC.send_request('agents', '_answer', params),
     stop: (params) => RPC.send_request('agents', '_stop', params),

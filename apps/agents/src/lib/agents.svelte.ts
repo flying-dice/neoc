@@ -27,6 +27,7 @@ export interface AgentsRpc {
   chats(): Promise<Chat[]>
   open(params: VosApp.Agents.OpenParams): Promise<Conversation>
   readItem(params: VosApp.Agents.ReadItemParams): Promise<Item>
+  earlier(params: VosApp.Agents.EarlierParams): Promise<VosApp.Agents.Earlier>
   send(params: VosApp.Agents.SendParams): Promise<Conversation>
   answer(params: VosApp.Agents.AnswerParams): Promise<Conversation>
   stop(params: VosApp.Agents.StopParams): Promise<Conversation>
@@ -106,6 +107,8 @@ export class Agents {
   readonly #reading = new Map<string, { again: boolean }>()
   // how many whole conversations have been installed (an answer of the backend, not a change of the one shown)
   #installed = 0
+  // the earlier items of the open chat are being read
+  #reaching = false
 
   constructor(rpc: AgentsRpc, events: AgentsEvents) {
     this.#rpc = rpc
@@ -255,27 +258,34 @@ export class Agents {
   }
 
   /**
-   * Show a conversation the backend gave whole: what a read that began before it was made of is older than it. An item it
-   * gave `partial` (a long chat sends only its newest items whole) is read; until then it shows the text and data the
-   * window last had of it, if any.
+   * Show a conversation the backend gave: what a read that began before it was made of is older than it. A long chat
+   * gives its newest items; the earlier ones are read as the person scrolls back to them (`earlier`).
    */
   #install(conversation: Conversation | null): void {
     this.#installed++
-    if (conversation === null) {
-      this.#open = null
-      return
+    this.#open = conversation
+  }
+
+  /**
+   * Read the items of the open chat before the first one shown, a stretch at a time, as the person scrolls back to
+   * them. A read that is out is not asked for again; what it gives is dropped when what is shown no longer starts
+   * where it did (another chat, or a conversation installed since that starts elsewhere).
+   */
+  async earlier(): Promise<void> {
+    const open = this.#open
+    const before = open?.items[0]?.id
+    if (open === null || !open.earlier || before === undefined || this.#reaching) return
+    this.#reaching = true
+    try {
+      const read = await this.#rpc.earlier({ chat: open.chat.id, before })
+      const now = this.#open
+      if (now?.chat.id !== open.chat.id || now.items[0]?.id !== before) return
+      this.#open = { ...now, items: [...read.items.filter((i) => i.id < before), ...now.items], earlier: read.earlier }
+    } catch (e) {
+      this.#failure = messageOf(e)
+    } finally {
+      this.#reaching = false
     }
-    const chat = conversation.chat.id
-    const held = new Map<number, Item>()
-    if (this.#open?.chat.id === chat) for (const item of this.#open.items) if (!item.partial) held.set(item.id, item)
-    this.#open = {
-      ...conversation,
-      items: conversation.items.map((item) => {
-        const had = item.partial ? held.get(item.id) : undefined
-        return had ? { ...item, text: had.text, data: had.data } : item
-      })
-    }
-    for (const item of conversation.items) if (item.partial) this.#read({ chat, item: item.id })
   }
 
   #change(changed: Changed): void {
@@ -289,6 +299,9 @@ export class Agents {
     const open = this.#open
     if (open?.chat.id !== chat) return
     const known = open.items.some((i) => i.id === item.id)
+    // an item before the first one shown, with earlier items not read yet, comes with them when the person scrolls back
+    const first = open.items[0]
+    if (!known && open.earlier && first !== undefined && item.id < first.id) return
     // a new item goes where its id puts it: one read later than a newer item that was sent whole still comes before it
     const after = open.items.findIndex((i) => i.id > item.id)
     const items = known
@@ -301,8 +314,7 @@ export class Agents {
   }
 
   /**
-   * Read an item the backend did not send: it was more than a notification may hold, or a conversation gave it `partial`.
-   * An item is read one at a time. What
+   * Read an item the backend did not send: it was more than a notification may hold. An item is read one at a time. What
    * a read gives is shown only if nothing newer has come while it was out: a whole conversation installed since is newer
    * than it (the item is read again), and so is a change that came of an item already shown (read again too, so what is
    * shown is never older than the last change). An item not shown yet is shown even then, and read again. A read that
@@ -375,6 +387,7 @@ export class Agents {
     this.#open = {
       chat: { id: '', title: 'New chat', agent: agent.name, agent_id: agent.id, updated: '' },
       items: [],
+      earlier: false,
       busy: false,
       waiting: false,
       holding: false

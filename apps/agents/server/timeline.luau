@@ -16,8 +16,10 @@ export type Fields = { key: string?, text: string?, name: string?, data: string?
 -- The most bytes of JSON one notification of ours takes. The host refuses more than 64 KiB; the rest is left for what
 -- the host adds, and for the difference between the two encoders.
 local MAX_NOTIFICATION = 60 * 1024
--- The most bytes of text and data a conversation carries whole: the newest of a long chat come at once, and the rest
--- are read one by one. The host would carry more (64 MiB in one answer), but not quickly over a slow link.
+-- The most items, and bytes of their text and data, a conversation carries: a long chat opens with its newest, and the
+-- window reads the earlier ones a stretch at a time as the person scrolls back to them (`_earlier`). The host would
+-- carry more (64 MiB in one answer), but not quickly over a slow link, and a window draws what it is given.
+local MAX_ITEMS = 100
 local MAX_CONVERSATION = 2 * 1024 * 1024
 
 local timeline = {}
@@ -32,41 +34,39 @@ end
 
 local COLUMNS = "id, key, kind, text, name, data, done"
 
--- The items of a chat as a conversation sends them: whole, newest first, while their text and data fit in
--- MAX_CONVERSATION, and the rest `partial`, without their text and data. The window reads those (`_read_item`).
-function timeline.items(chat: string): { agents_Item }
-  local whole: { number } = {}
-  local left = MAX_CONVERSATION
+-- A stretch of a chat's items, oldest first: the newest of those before the item `before` (or the newest of all), as
+-- many as fit in MAX_ITEMS and MAX_CONVERSATION, and always one (any item can be read whole: turn.luau). `earlier`
+-- says there are items before them.
+function timeline.items(chat: string, before: number?): ({ agents_Item }, boolean)
+  local first, last = nil :: number?, nil :: number?
+  local count, left, earlier = 0, MAX_CONVERSATION, false
   for _, r in
     db:all(
-      "select id, length(cast(text as blob)) + length(cast(data as blob)) as size from items where thread_id = :c"
-        .. " order by id desc",
-      { c = chat }
+      "select id, length(cast(text as blob)) + length(cast(data as blob)) as size from items"
+        .. " where thread_id = :c and (:before = 0 or id < :before) order by id desc limit :n",
+      { c = chat, before = before or 0, n = MAX_ITEMS + 1 }
     )
   do
-    if r.size <= left then
-      table.insert(whole, r.id)
-      left -= r.size
+    if count == MAX_ITEMS or (count > 0 and r.size > left) then
+      earlier = true
+      break
     end
+    first, last = r.id, last or r.id
+    count += 1
+    left -= r.size
   end
   local list: { agents_Item } = {}
-  for _, r in
-    db:all(
-      [[select id, key, kind, name, done, whole,
-          case when whole then text else '' end as text,
-          case when whole then data else '' end as data
-        from (select *, id in (select value from json_each(:whole)) as whole from items where thread_id = :c)
-        order by id]],
-      { c = chat, whole = codec.encode(whole) }
-    )
-  do
-    local item = itemOf(chat, rowOf(r))
-    if r.whole == 0 then
-      item.partial = true
+  if first and last then
+    for _, r in
+      db:all(
+        `select {COLUMNS} from items where thread_id = :c and id between :first and :last order by id`,
+        { c = chat, first = first, last = last }
+      )
+    do
+      table.insert(list, itemOf(chat, rowOf(r)))
     end
-    table.insert(list, item)
   end
-  return list
+  return list, earlier
 end
 
 function timeline.get(chat: string, id: number): Row?
