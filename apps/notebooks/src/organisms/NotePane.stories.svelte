@@ -6,6 +6,7 @@
   type Note = VosApp.Notebooks.Note
   import NotePane from './NotePane.svelte'
   import type { Mode } from '../lib/notebooks.svelte'
+  import { ADA, SCRIBE, who } from '../lib/fakeApi'
 
   type Args = ComponentProps<typeof NotePane>
 
@@ -71,6 +72,16 @@
     await expect(textArea(canvas.getByTestId('notebooks-editor'))).toHaveValue(BODY)
     await expect(canvas.getByTestId('notebooks-status')).toHaveTextContent('Saved')
     await expect(title(canvas)).toHaveValue('Herbs')
+  }}
+/>
+
+<!-- Who created it and who changed it last, as they are now: an agent's avatar is a rounded square. -->
+<Story
+  name="Created by a person, changed by an agent"
+  args={{ createdBy: who(ADA.id), changedBy: who(SCRIBE.id) }}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('notebooks-created-by')).toHaveTextContent('Created by Ada Lovelace')
+    await expect(canvas.getByTestId('notebooks-changed-by')).toHaveTextContent('Changed by Scribe, an agent')
   }}
 />
 

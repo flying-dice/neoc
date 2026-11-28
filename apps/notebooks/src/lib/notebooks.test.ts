@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { NOTEBOOK, Refused, SAMPLE, createFailingBackend, createFakeBackend, note, type FakeBackend } from './fakeApi'
+import { ADA, GONE, GRACE, LINUS, MEMBERS, NOTEBOOK, Refused, SAMPLE, SCRIBE, createFailingBackend, createFakeBackend, note, type FakeBackend } from './fakeApi'
 import { Notebooks } from './notebooks.svelte'
 
 const NOW = (): Date => new Date(2026, 5, 9, 9, 41)
@@ -7,7 +7,7 @@ const WORK = { id: 2, name: 'Work' } as const
 
 /** A window on a fake backend, loaded and listening. It saves only when asked, so a test decides when. */
 async function opened(backend: FakeBackend = createFakeBackend({ notes: SAMPLE })): Promise<Notebooks> {
-  const notebooks = new Notebooks(backend.rpc, backend.events, { now: NOW, autosave: null })
+  const notebooks = new Notebooks(backend.rpc, backend.events, backend.members, { now: NOW, autosave: null })
   notebooks.listen()
   await notebooks.load()
   return notebooks
@@ -79,7 +79,7 @@ describe('a note', () => {
 
   test('what is written is saved a moment after the last keystroke', async () => {
     const backend = createFakeBackend({ notes: SAMPLE })
-    const notebooks = new Notebooks(backend.rpc, backend.events, { now: NOW, autosave: 5 })
+    const notebooks = new Notebooks(backend.rpc, backend.events, backend.members, { now: NOW, autosave: 5 })
     await notebooks.load()
     await notebooks.open(5)
     notebooks.edit('One')
@@ -100,7 +100,7 @@ describe('a note', () => {
 
   test('a note is not left while what was written could not be saved', async () => {
     const backend = createFakeBackend({ notes: SAMPLE })
-    const notebooks = new Notebooks({ ...backend.rpc, save: () => Promise.reject(new Error('Connection lost')) }, backend.events, {
+    const notebooks = new Notebooks({ ...backend.rpc, save: () => Promise.reject(new Error('Connection lost')) }, backend.events, backend.members, {
       now: NOW,
       autosave: null
     })
@@ -190,7 +190,7 @@ describe('a title that a note cannot have', () => {
   test('is not sent: what is wrong is said at the field, not as a failure of the window', async () => {
     const backend = createFakeBackend({ notes: SAMPLE })
     let sent = 0
-    const notebooks = new Notebooks({ ...backend.rpc, rename: (params) => (sent++, backend.rpc.rename(params)) }, backend.events, {
+    const notebooks = new Notebooks({ ...backend.rpc, rename: (params) => (sent++, backend.rpc.rename(params)) }, backend.events, backend.members, {
       now: NOW,
       autosave: null
     })
@@ -224,6 +224,7 @@ describe('a title that a note cannot have', () => {
     const notebooks = new Notebooks(
       { ...backend.rpc, rename: () => Promise.reject(new Refused('There is already a note called Basil.')) },
       backend.events,
+      backend.members,
       { now: NOW, autosave: null }
     )
     await notebooks.load()
@@ -276,7 +277,7 @@ describe('finding notes', () => {
       if (params.query === 'bas') await Bun.sleep(20)
       return backend.rpc.search(params)
     }
-    const notebooks = new Notebooks({ ...backend.rpc, search: slow }, backend.events, { now: NOW, autosave: null })
+    const notebooks = new Notebooks({ ...backend.rpc, search: slow }, backend.events, backend.members, { now: NOW, autosave: null })
     await notebooks.load()
     const first = notebooks.search('bas')
     await notebooks.search('overstory')
@@ -335,6 +336,76 @@ describe('notebooks', () => {
   })
 })
 
+describe('who made a note', () => {
+  /** A library where people made the notes: the calls are made as Ada. */
+  const shared = (): FakeBackend =>
+    createFakeBackend({
+      notes: [
+        note(1, 'Garden plan', 'See [[Herbs]].'),
+        note(2, 'Minutes', 'Spoke about the beds.', { created_by: GRACE.id, updated_by: SCRIBE.id }),
+        note(3, 'Herbs', 'Basil.', { created_by: GONE, updated_by: LINUS.id })
+      ],
+      members: MEMBERS,
+      me: ADA.id
+    })
+
+  test('is each member as they are now, and nobody where a note names none', async () => {
+    const notebooks = await opened(shared())
+    await notebooks.open(2)
+    expect(notebooks.createdBy).toEqual({ id: GRACE.id, name: 'Grace Hopper', avatar: '', agent: false, state: 'active' })
+    expect(notebooks.changedBy).toMatchObject({ name: 'Scribe', agent: true, state: 'active' })
+    await notebooks.open(1)
+    expect(notebooks.createdBy).toBeUndefined()
+    expect(notebooks.changedBy).toBeUndefined()
+  })
+
+  test('is said as such when no longer active, or when the id names nobody now', async () => {
+    const notebooks = await opened(shared())
+    await notebooks.open(3)
+    expect(notebooks.changedBy).toMatchObject({ name: 'Linus Torvalds', state: 'deactivated' })
+    expect(notebooks.createdBy).toMatchObject({ id: GONE, name: 'Unknown member', state: 'unknown' })
+  })
+
+  test('is nobody until the members have been read, never unknown', () => {
+    const backend = shared()
+    const notebooks = new Notebooks(backend.rpc, backend.events, backend.members, { now: NOW, autosave: null })
+    expect(notebooks.who(GRACE.id)).toBeUndefined()
+  })
+
+  test('follows the members as they change', async () => {
+    const backend = shared()
+    const notebooks = await opened(backend)
+    await notebooks.open(2)
+    backend.changeMembers(MEMBERS.map((m) => (m.id === SCRIBE.id ? { ...m, name: 'Clerk' } : m)))
+    await until(() => notebooks.changedBy?.name === 'Clerk')
+  })
+
+  test('a new note was created, and last changed, by whoever made it', async () => {
+    const notebooks = await opened(shared())
+    await notebooks.create()
+    expect(notebooks.createdBy?.name).toBe('Ada Lovelace')
+    expect(notebooks.changedBy?.name).toBe('Ada Lovelace')
+  })
+
+  test('whoever writes in a note is who changed it last as soon as it is saved; who created it stays', async () => {
+    const notebooks = await opened(shared())
+    await notebooks.open(2)
+    notebooks.edit('Spoke about the beds, and the shed.')
+    await notebooks.flush()
+    expect(notebooks.createdBy?.name).toBe('Grace Hopper')
+    expect(notebooks.changedBy?.name).toBe('Ada Lovelace')
+  })
+
+  test('renaming a note changes the notes that link to it too, and says who did', async () => {
+    const notebooks = await opened(shared())
+    await notebooks.open(3)
+    await notebooks.rename('Kitchen herbs')
+    expect(notebooks.changedBy?.name).toBe('Ada Lovelace')
+    await notebooks.open(1)
+    expect(notebooks.changedBy?.name).toBe('Ada Lovelace')
+  })
+})
+
 describe('changes from outside the window', () => {
   test('an agent writes a note: the list is read again', async () => {
     const backend = createFakeBackend({ notes: SAMPLE })
@@ -377,7 +448,7 @@ describe('changes from outside the window', () => {
 
   test('after `listen` is stopped, events are not heard', async () => {
     const backend = createFakeBackend()
-    const notebooks = new Notebooks(backend.rpc, backend.events, { now: NOW, autosave: null })
+    const notebooks = new Notebooks(backend.rpc, backend.events, backend.members, { now: NOW, autosave: null })
     const stop = notebooks.listen()
     await notebooks.load()
     stop()
@@ -402,6 +473,7 @@ describe('a backend that cannot be reached', () => {
     const notebooks = new Notebooks(
       { ...backend.rpc, library: () => (down ? Promise.reject('offline') : backend.rpc.library()) },
       backend.events,
+      backend.members,
       { now: NOW, autosave: null }
     )
     await notebooks.load()

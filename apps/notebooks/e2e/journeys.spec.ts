@@ -273,4 +273,25 @@ test.describe('Notebooks journeys', () => {
     await expect(row(page, name)).toBeVisible()
     await expect(editor(page)).toBeHidden()
   })
+
+  test('NB13: a note says who created it and who changed it last: a person, then an agent', async ({ page }) => {
+    const name = unique('Who made it')
+    await openNotebooks(page)
+    await write(page, name, 'By a person.')
+    // the person who made it created it, and changed it last
+    await expect(part(page, 'created-by')).toContainText('Created by')
+    // (the name is the note's own text; the avatar's initials are in its shadow tree, which toHaveText reads too)
+    const me = (await part(page, 'created-by').textContent())!.replace('Created by', '').trim()
+    await expect(part(page, 'changed-by')).toContainText(me)
+    type Who = { id: string; name?: string; kind?: string; state: string }
+    // an agent adds to it: it changed it last, and the person still created it
+    await callTool(`${ID}__write_note`, { title: name, body: 'And the agent.', append: true })
+    await expect(editor(page)).toHaveValue('By a person.\n\nAnd the agent.')
+    await expect(part(page, 'changed-by')).toContainText(', an agent')
+    await expect(part(page, 'created-by')).toContainText(me)
+    const read = JSON.parse(await callTool(`${ID}__read_note`, { title: name })) as { created_by?: Who; updated_by?: Who }
+    expect(read).toMatchObject({ created_by: { name: me, kind: 'user', state: 'active' }, updated_by: { kind: 'agent', state: 'active' } })
+    const listed = JSON.parse(await callTool(`${ID}__list_notes`, {})) as { notes: { title: string; created_by?: Who }[] }
+    expect(listed.notes.find((n) => n.title === name)?.created_by).toMatchObject({ name: me, kind: 'user' })
+  })
 })

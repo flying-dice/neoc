@@ -8,6 +8,7 @@ type Summary = VosApp.Notebooks.Summary
 import { dayOf } from './dates'
 import type { GraphLink, GraphNode } from './graph'
 import { listed, named, tagCounts, type TagCount } from './library'
+import { lookUp, type Who } from './members'
 import { keyOf, titleProblem, toggleTask } from './wiki'
 
 /**
@@ -30,6 +31,13 @@ export interface NotebooksRpc {
 /** Where the window hears that the notes changed: the backend's `notebooks_changed`, and the host's `host:reconnected`. */
 export interface NotebooksEvents {
   on(name: 'notebooks_changed' | 'host:reconnected', fn: () => void): () => void
+}
+/** The people and agents of the host, who a note names by id (`vos.members`: `App.svelte` reads it). */
+export interface NotebooksMembers {
+  /** Every member, deactivated ones too: the people first, then the agents. */
+  list(): Promise<readonly VosMember[]>
+  /** Hear that a member was added or changed; returns a function that stops listening. */
+  onChange(fn: () => void): () => void
 }
 
 /** How the open note is shown: its Markdown as it is written, or as it reads. */
@@ -65,6 +73,9 @@ export class Notebooks {
   #library = $state.raw<Library>(EMPTY)
   #note = $state.raw<Note | null>(null)
   #notebook = $state<number | null>(null)
+  // the host's members, who the notes name by id; null until they have been read
+  #members = $state.raw<readonly VosMember[] | null>(null)
+  #byId = $derived(new Map((this.#members ?? []).map((m) => [m.id, m])))
   // why the last call failed, when it was not about what was typed: the host's message. It stays until a call works
   #failure = $state<string | null>(null)
   #mode = $state<Mode>('edit')
@@ -91,12 +102,14 @@ export class Notebooks {
 
   readonly #rpc: NotebooksRpc
   readonly #events: NotebooksEvents
+  readonly #directory: NotebooksMembers
   readonly #now: () => Date
   readonly #autosave: number | null
 
-  constructor(rpc: NotebooksRpc, events: NotebooksEvents, options: Options = {}) {
+  constructor(rpc: NotebooksRpc, events: NotebooksEvents, directory: NotebooksMembers, options: Options = {}) {
     this.#rpc = rpc
     this.#events = events
+    this.#directory = directory
     this.#now = options.now ?? (() => new Date())
     this.#autosave = options.autosave === undefined ? 800 : options.autosave
   }
@@ -155,6 +168,11 @@ export class Notebooks {
   /** The tags of the notebook's notes, with how many notes have each. */
   readonly tags: TagCount[] = $derived(tagCounts(this.#library.notes, this.#notebook))
   readonly backlinks: readonly Backlink[] = $derived(this.#note?.backlinks ?? [])
+  // the open note as the library lists it: a save answers with the library, so it says who changed it last
+  readonly #listed: Summary | undefined = $derived(this.#library.notes.find((n) => n.id === this.#note?.id))
+  /** Who created the open note and who changed it last, as they are now; undefined for nobody. */
+  readonly createdBy: Who | undefined = $derived(this.who(this.#listed?.created_by ?? this.#note?.created_by))
+  readonly changedBy: Who | undefined = $derived(this.who(this.#listed?.updated_by ?? this.#note?.updated_by))
   readonly status: Status = $derived(this.#saving ? 'saving' : this.body === this.#saved ? 'saved' : 'edited')
   /** The notes of the notebook and the links between them, for its graph. */
   readonly graph: { nodes: GraphNode[]; links: GraphLink[] } = $derived.by(() => {
@@ -162,6 +180,14 @@ export class Notebooks {
     const inside = new Set(nodes.map((n) => n.id))
     return { nodes, links: this.#library.links.filter((l) => inside.has(l.from) && inside.has(l.to)) }
   })
+
+  /**
+   * The member a note names by `id`, as they are now: undefined for nobody, and until the members have been read (so
+   * nobody is called unknown while they are on their way).
+   */
+  who(id: string | undefined): Who | undefined {
+    return this.#members === null ? undefined : lookUp(this.#byId, id)
+  }
 
   /** Whether a link's title names a note of the notebook that is shown: a link to no note is drawn fainter. */
   resolves(title: string): boolean {
@@ -227,15 +253,26 @@ export class Notebooks {
     }
   }
 
-  /** Read the library. */
+  /** Read the members: the window then shows each one as they are now. */
+  async #readMembers(): Promise<void> {
+    try {
+      this.#members = await this.#directory.list()
+    } catch (e) {
+      this.#failure = messageOf(e)
+    }
+  }
+
+  /** Read the library and the members. */
   async load(): Promise<void> {
     await this.#show(this.#rpc.library())
+    await this.#readMembers()
   }
 
   /**
    * Hear the backend while the window is open: an agent wrote a note, or the host connection came back (a change made
    * while it was away reached nobody). The open note is read again unless it is being written: what the person typed
-   * is not replaced under them. Returns a function that stops listening.
+   * is not replaced under them. And hear the host when a member is added or changed. Returns a function that stops
+   * listening.
    */
   listen(): () => void {
     const again = async (): Promise<void> => {
@@ -253,7 +290,11 @@ export class Notebooks {
         if (refusalOf(e) === null) this.#failure = messageOf(e)
       }
     }
-    const stops = [this.#events.on('notebooks_changed', () => void again()), this.#events.on('host:reconnected', () => void again())]
+    const stops = [
+      this.#events.on('notebooks_changed', () => void again()),
+      this.#events.on('host:reconnected', () => void again()),
+      this.#directory.onChange(() => void this.#readMembers())
+    ]
     return () => {
       stops.forEach((stop) => stop())
       clearTimeout(this.#timer)

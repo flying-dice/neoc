@@ -6,7 +6,7 @@
   import pkg from '../../package.json'
   import NotebooksPage from './NotebooksPage.svelte'
   import { Notebooks } from '../lib/notebooks.svelte'
-  import { NOTEBOOK, SAMPLE, createFailingBackend, createFakeBackend, type FakeBackend } from '../lib/fakeApi'
+  import { ADA, MEMBERS, NOTEBOOK, SAMPLE, createFailingBackend, createFakeBackend, type FakeBackend } from '../lib/fakeApi'
 
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
@@ -22,7 +22,8 @@
   const NOW = (): Date => new Date(2026, 5, 9, 9, 41)
   const onlink = fn<(url: string) => void>()
 
-  const used = (): FakeBackend => createFakeBackend({ notebooks: [NOTEBOOK, { id: 2, name: 'Work' }], notes: SAMPLE })
+  const used = (): FakeBackend =>
+    createFakeBackend({ notebooks: [NOTEBOOK, { id: 2, name: 'Work' }], notes: SAMPLE, members: MEMBERS, me: ADA.id })
 
   /** The Notebooks app in its window, on a fake backend: every state a person can bring it to. */
   const { Story } = defineMeta({
@@ -68,7 +69,7 @@
 {#snippet template(args: Args)}
   <!-- one state per story, as each window has one -->
   {@const backend = args.backend()}
-  {@const notebooks = new Notebooks(backend.rpc, backend.events, { now: NOW, autosave: 50 })}
+  {@const notebooks = new Notebooks(backend.rpc, backend.events, backend.members, { now: NOW, autosave: 50 })}
   <AppWindow title={app.title} width={args.width} height={args.height} minWidth={app.window.minW} minHeight={app.window.minH}>
     <NotebooksPage {notebooks} {onlink} />
   </AppWindow>
@@ -104,6 +105,8 @@
     await read(canvas, userEvent)
     await expect(canvas.getByTestId('notebooks-reading-link-Tomatoes')).toBeVisible()
     await expect(canvas.getByTestId('notebooks-backlink-3')).toHaveTextContent('Herbs')
+    await expect(canvas.getByTestId('notebooks-created-by')).toHaveTextContent('Created by Grace Hopper')
+    await expect(canvas.getByTestId('notebooks-changed-by')).toHaveTextContent('Changed by Scribe, an agent')
   }}
 />
 

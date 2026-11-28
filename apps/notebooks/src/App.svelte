@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Notebooks, type NotebooksEvents, type NotebooksRpc } from './lib/notebooks.svelte'
+  import { Notebooks, type NotebooksEvents, type NotebooksMembers, type NotebooksRpc } from './lib/notebooks.svelte'
   import NotebooksPage from './pages/NotebooksPage.svelte'
 
   // The composition root: the one place the state meets the real backend (the app's private methods on the bus, the
-  // global `RPC`) and the host's events.
+  // global `RPC`), the host's events and its members.
   const rpc: NotebooksRpc = {
     library: () => RPC.send_request('notebooks', '_library'),
     read: (params) => RPC.send_request('notebooks', '_read', params),
@@ -20,7 +20,11 @@
   const events: NotebooksEvents = {
     on: (name, fn) => (name === 'notebooks_changed' ? RPC.on_notification('notebooks', 'notebooks_changed', fn) : vos.host.on(name, fn))
   }
-  const notebooks = new Notebooks(rpc, events)
+  const members: NotebooksMembers = {
+    list: () => vos.members.list(),
+    onChange: (fn) => vos.members.on_change(() => fn())
+  }
+  const notebooks = new Notebooks(rpc, events, members)
 
   // what was written a moment ago is sent before the host takes the page away
   vos.host.on_teardown(async () => {

@@ -1,12 +1,17 @@
-<!-- @organism NotePane — one note: its title (typed over to rename it, with what is wrong with a title said under it), whether it is written or read, its bookmark, the way to delete it after an alert asks, its text as Markdown to write or as it reads, and the notes that link to it -->
+<!-- @organism NotePane — one note: its title (typed over to rename it, with what is wrong with a title said under it), who created it and who changed it last, whether it is written or read, its bookmark, the way to delete it after an alert asks, its text as Markdown to write or as it reads, and the notes that link to it -->
 <script lang="ts">
   type Backlink = VosApp.Notebooks.Backlink
   type Note = VosApp.Notebooks.Note
+  import Member from '../atoms/Member.svelte'
   import Markdown from '../molecules/Markdown.svelte'
+  import type { Who } from '../lib/members'
   import type { Mode, Status } from '../lib/notebooks.svelte'
 
   interface Props {
     note: Note
+    /** Who created it and who changed it last, as they are now; left out for nobody. */
+    createdBy?: Who
+    changedBy?: Who
     /** Its text as it is being written. */
     body: string
     mode: Mode
@@ -43,6 +48,8 @@
 
   let {
     note,
+    createdBy,
+    changedBy,
     body,
     mode,
     status,
@@ -143,6 +150,12 @@
     {#if titleProblem !== null}
       <p class="problem" data-testid="notebooks-title-problem">{titleProblem}</p>
     {/if}
+    {#if createdBy || changedBy}
+      <p class="by">
+        {#if createdBy}<span data-testid="notebooks-created-by">Created by <Member who={createdBy} size={16} /></span>{/if}
+        {#if changedBy}<span data-testid="notebooks-changed-by">Changed by <Member who={changedBy} size={16} /></span>{/if}
+      </p>
+    {/if}
   </div>
   <div class="content" class:writing={mode === 'edit'}>
     {#if mode === 'edit'}
@@ -230,6 +243,21 @@
     margin: 2px 0 0;
     font: var(--type-footnote);
     color: var(--ios-red);
+  }
+  .by {
+    margin: 2px 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    font: var(--type-caption1);
+    color: var(--label-secondary);
+  }
+  .by span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
   }
   .content {
     flex: 1;

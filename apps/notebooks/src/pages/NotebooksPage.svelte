@@ -83,6 +83,8 @@
       {:else if note}
         <NotePane
           {note}
+          createdBy={notebooks.createdBy}
+          changedBy={notebooks.changedBy}
           body={notebooks.body}
           mode={notebooks.mode}
           status={notebooks.status}
