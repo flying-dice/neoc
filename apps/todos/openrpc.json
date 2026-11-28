@@ -2,7 +2,7 @@
   "openrpc": "1.4.0",
   "info": {
     "title": "Todos",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "methods": [
     {
@@ -237,7 +237,7 @@
       "name": "list_todos",
       "summary": "List the todos",
       "x-readOnly": true,
-      "description": "The todos that are still to do, with the list each is in, its notes, the day it is due (2026-06-09, empty for none) and whether it is flagged. Give `list` for one list only, and `completed` for the completed todos instead.",
+      "description": "The todos that are still to do, with the list each is in, its notes, the day it is due (2026-06-09, empty for none), whether it is flagged, and who added it (`added_by`) and who completed it (`completed_by`), each left out when nobody is known. Give `list` for one list only, and `completed` for the completed todos instead.",
       "params": [
         {
           "name": "list",
@@ -277,7 +277,7 @@
     {
       "name": "add_todo",
       "summary": "Add a todo",
-      "description": "Add a todo to a list (the first list when none is named), with optional notes, a day it is due and a flag.",
+      "description": "Add a todo to a list (the first list when none is named), with optional notes, a day it is due and a flag. You are who added it.",
       "params": [
         {
           "name": "title",
@@ -345,7 +345,7 @@
     {
       "name": "complete_todo",
       "summary": "Complete a todo",
-      "description": "Tick a todo off, by its id (`list_todos` gives the ids).",
+      "description": "Tick a todo off, by its id (`list_todos` gives the ids). You are who completed it.",
       "params": [
         {
           "name": "id",
@@ -446,6 +446,14 @@
           },
           "done": {
             "type": "boolean"
+          },
+          "added_by": {
+            "type": "string",
+            "description": "The member id of who added it, a person or an agent. Absent when nobody is known: a todo added before people were kept, or by another app."
+          },
+          "completed_by": {
+            "type": "string",
+            "description": "The member id of who completed it, a person or an agent. Absent while it is still to do, and when nobody is known."
           }
         },
         "required": [
@@ -506,6 +514,12 @@
           },
           "done": {
             "type": "boolean"
+          },
+          "added_by": {
+            "$ref": "#/components/schemas/Who"
+          },
+          "completed_by": {
+            "$ref": "#/components/schemas/Who"
           }
         },
         "required": [
@@ -516,6 +530,41 @@
           "due",
           "flagged",
           "done"
+        ]
+      },
+      "Who": {
+        "type": "object",
+        "description": "A member on a todo, as an agent reads it: their member id, their name, and whether they are a person or an agent.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The member id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name. Absent when the id names nobody now (an agent that was removed)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent"
+            ],
+            "description": "A person (user) or an agent. Absent when the id names nobody now."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deactivated",
+              "unknown"
+            ],
+            "description": "active; deactivated, no longer active; or unknown, an id that names nobody now."
+          }
+        },
+        "required": [
+          "id",
+          "state"
         ]
       }
     }
