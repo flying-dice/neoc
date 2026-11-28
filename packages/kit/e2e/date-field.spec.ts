@@ -14,13 +14,15 @@ test.beforeAll(async () => {
 test.afterAll(() => server.close())
 
 /** A form with a date field, built from attributes. */
-async function build(page: Page, attrs: string): Promise<void> {
+async function build(page: Page, attrs: Record<string, string>): Promise<void> {
   await page.goto(`${server.origin}/frame`)
   await page.evaluate((extra) => {
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      `<form id="f"><ui-date-field id="d" data-testid="date" name="due" label="Due date" ${extra}></ui-date-field></form>`
-    )
+    // built as nodes, not markup (scripts/check-boundaries.ts)
+    const form = document.body.appendChild(document.createElement('form'))
+    form.id = 'f'
+    const field = form.appendChild(document.createElement('ui-date-field'))
+    const set = { id: 'd', 'data-testid': 'date', name: 'due', label: 'Due date', ...extra }
+    for (const [name, value] of Object.entries(set)) field.setAttribute(name, value)
     const w = window as unknown as { log: string[] }
     w.log = []
     for (const type of ['input', 'change'])
@@ -46,7 +48,7 @@ const field = (page: Page): Locator => page.locator('#d')
 test('the value is an ISO date: in the form data, shown as the day in the capsule, and nothing while empty', async ({
   page
 }) => {
-  await build(page, 'value="2026-11-28"')
+  await build(page, { value: '2026-11-28' })
   expect(await data(page)).toEqual([['due', '2026-11-28']])
   await expect(field(page)).toContainText('2026')
   expect(await page.evaluate(() => (document.getElementById('d') as HTMLInputElement).value)).toBe(
@@ -66,7 +68,7 @@ test('the value is an ISO date: in the form data, shown as the day in the capsul
 test('the capsule is drawn 34 pt high in a 44 pt field, and the placeholder can be changed', async ({
   page
 }) => {
-  await build(page, 'placeholder="Add Date"')
+  await build(page, { placeholder: 'Add Date' })
   await expect(field(page)).toContainText('Add Date')
   const size = await page.evaluate(() => {
     const el = document.getElementById('d')!
@@ -79,7 +81,7 @@ test('the capsule is drawn 34 pt high in a 44 pt field, and the placeholder can 
 })
 
 test('required, min and max take part in validation', async ({ page }) => {
-  await build(page, 'required min="2026-11-01" max="2026-12-31"')
+  await build(page, { required: '', min: '2026-11-01', max: '2026-12-31' })
   const state = (): Promise<{ valid: boolean; missing: boolean; under: boolean; over: boolean }> =>
     page.evaluate(() => {
       const el = document.getElementById('d') as HTMLInputElement
@@ -110,7 +112,7 @@ test('required, min and max take part in validation', async ({ page }) => {
 test('typed digits set the value and raise input and change; reset puts the first value back', async ({
   page
 }) => {
-  await build(page, 'value="2026-11-28"')
+  await build(page, { value: '2026-11-28' })
   await field(page).focus()
   // the page's locale is en-GB (the config): day, month, year
   await page.keyboard.type('01122027')
@@ -131,7 +133,7 @@ test('typed digits set the value and raise input and change; reset puts the firs
 test('disabled, by itself or by a fieldset, takes no focus and no input and is not submitted', async ({
   page
 }) => {
-  await build(page, 'value="2026-11-28" disabled')
+  await build(page, { value: '2026-11-28', disabled: '' })
   expect(await data(page)).toEqual([])
   expect(
     await page.evaluate(
@@ -163,7 +165,7 @@ test('disabled, by itself or by a fieldset, takes no focus and no input and is n
 test('the capsule is in the tint while the field has the focus (which the chooser keeps), and gray again when it is left', async ({
   page
 }) => {
-  await build(page, 'value="2026-11-28"')
+  await build(page, { value: '2026-11-28' })
   const tinted = (): Promise<string> =>
     page.evaluate(
       () =>

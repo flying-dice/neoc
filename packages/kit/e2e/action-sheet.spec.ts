@@ -13,19 +13,38 @@ test.beforeAll(async () => {
 test.afterAll(() => server.close())
 
 /** A page with a Cancel button at the top left of the window, and a sheet that points at it. */
-async function ask(page: Page, width: number, attrs = ''): Promise<void> {
+async function ask(page: Page, width: number, attrs: Record<string, string> = {}): Promise<void> {
   await page.setViewportSize({ width, height: 600 })
   await page.goto(`${server.origin}/frame`)
   await page.evaluate((extra) => {
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      `<ui-button id="cancel-form" data-testid="ask" variant="gray" style="position:fixed;left:40px;top:40px">Cancel</ui-button>
-       <ui-button data-testid="elsewhere" style="position:fixed;left:40px;top:300px">Elsewhere</ui-button>
-       <ui-action-sheet data-testid="sheet" anchor="cancel-form" heading="You have unsaved changes." ${extra}></ui-action-sheet>`
-    )
-    const sheet = document.querySelector('ui-action-sheet') as HTMLElement & {
-      options: unknown
+    // built as nodes, not markup (scripts/check-boundaries.ts)
+    const make = (tag: string, set: Record<string, string>, text = ''): HTMLElement => {
+      const el = document.createElement(tag)
+      for (const [name, value] of Object.entries(set)) el.setAttribute(name, value)
+      el.textContent = text
+      return document.body.appendChild(el)
     }
+    make(
+      'ui-button',
+      {
+        id: 'cancel-form',
+        'data-testid': 'ask',
+        variant: 'gray',
+        style: 'position:fixed;left:40px;top:40px'
+      },
+      'Cancel'
+    )
+    make(
+      'ui-button',
+      { 'data-testid': 'elsewhere', style: 'position:fixed;left:40px;top:300px' },
+      'Elsewhere'
+    )
+    const sheet = make('ui-action-sheet', {
+      'data-testid': 'sheet',
+      anchor: 'cancel-form',
+      heading: 'You have unsaved changes.',
+      ...extra
+    }) as HTMLElement & { options: unknown }
     sheet.options = [
       { value: 'keep', label: 'Keep Editing' },
       { value: 'discard', label: 'Discard Changes', destructive: true }
@@ -250,7 +269,7 @@ test.describe('a compact window: the bottom sheet', () => {
 })
 
 test('`compact` forces the bottom form in a wide window', async ({ page }) => {
-  await ask(page, 1000, 'compact')
+  await ask(page, 1000, { compact: '' })
   await page.getByTestId('ask').click()
   await expect(page.getByTestId('sheet-cancel')).toBeVisible()
 })
