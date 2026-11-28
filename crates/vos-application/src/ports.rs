@@ -175,18 +175,16 @@ pub trait EventSink: Send + Sync {
 
 // ---- agents ---------------------------------------------------------------------------------
 
-/// What an app may know of an agent contact: enough to show it, nothing it could act on.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AgentCard {
-    pub id: AgentId,
-    pub name: String,
-    pub avatar: Option<String>,
-    pub role: String,
-}
-
-/// The agent roster as apps see it (`app.agents:list()`).
-pub trait AgentRoster: Send + Sync {
-    fn cards(&self) -> Vec<AgentCard>;
+/// The member directory as apps see it (`app.members`): the people and agents of the host, and the agents an
+/// app provides.
+#[async_trait]
+pub trait AppMembers: Send + Sync {
+    /// Every member: the people, the host's agent contacts, then the agents apps provide.
+    async fn list(&self) -> PortResult<Vec<Member>>;
+    /// The member `id`; `None` when there is none.
+    async fn get(&self, id: &MemberId) -> PortResult<Option<Member>>;
+    /// Replace the agents `app` provides with `agents`: each is the member `<app>:<id>`.
+    async fn provide(&self, app: &AppId, agents: Vec<crate::ProvidedAgent>) -> PortResult<()>;
 }
 
 /// The agent contacts: who they are and the hash of their persistent MCP token. Only hashes of secrets cross

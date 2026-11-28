@@ -200,8 +200,8 @@ pub async fn build(cfg: HostConfig) -> anyhow::Result<Host> {
         cfg.host_files.then(|| Arc::new(LocalFiles::new(cfg.home.as_deref())) as Arc<dyn HostFiles>);
     let system = open_system(cfg.data_dir.as_deref())?;
     let random = cfg.random;
-    // the roster is also the MCP adapter's directory, tells it when an agent's tool list changes, is what apps list,
-    // and keeps the tokens apps lease for agents of their own (`app.tools.lease`) at the host's own `/mcp`
+    // the roster is also the MCP adapter's directory, tells it when an agent's tool list changes, and keeps the
+    // tokens apps lease for agents of their own (`app.tools.lease`) at the host's own `/mcp`
     let mcp_endpoint = McpEndpoint {
         scheme: cfg.scheme.to_owned(),
         host: net::local_ip(cfg.bind).to_string(),
@@ -210,9 +210,18 @@ pub async fn build(cfg: HostConfig) -> anyhow::Result<Host> {
     let contacts =
         Arc::new(AgentService::new(system.clone(), mcp_state.clone(), random.clone()).with_mcp(mcp_endpoint));
     contacts.load().await?;
+    let (devices, members) = open_people(
+        system.clone(),
+        hub.clone(),
+        cfg.clock.clone(),
+        random.clone(),
+        cfg.pairing,
+        &cfg.owner_name,
+    )
+    .await?;
     let lua = Arc::new(
         LuaRuntime::new(hub.clone(), hub.clone())
-            .with_roster(contacts.clone())
+            .with_members(members.clone())
             .with_leases(contacts.clone())
             .with_files(files.clone()),
     );
@@ -220,9 +229,6 @@ pub async fn build(cfg: HostConfig) -> anyhow::Result<Host> {
     let tools: Arc<dyn ToolRegistry> = mcp_state.clone();
     let events: Arc<dyn EventSink> = hub.clone();
     let installed: Arc<dyn InstalledAppStore> = system.clone();
-    let (devices, members) =
-        open_people(system, hub.clone(), cfg.clock.clone(), random.clone(), cfg.pairing, &cfg.owner_name)
-            .await?;
 
     // application
     let service = Arc::new(AppService::new(Ports {

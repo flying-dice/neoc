@@ -160,11 +160,19 @@ export type AgentRow = { id: string, name: string, avatar?: string, role: string
 export type AgentList = { agents: Array<AgentRow>, };
 export type MemberKind = "user" | "agent";
 export type MemberState = "active" | "deactivated";
-export type MemberRow = { id: string, kind: MemberKind, name: string, avatar?: string, role: string, state: MemberState, 
+export type MemberRow = { id: string, kind: MemberKind, name: string, 
+/**
+ * An icon name or a colour, or a picture (a PNG, JPEG or WebP `data:` URL).
+ */
+avatar?: string, role: string, state: MemberState, 
 /**
  * The person who may invite and deactivate people. Never an agent.
  */
-owner: boolean, createdAt: number, };
+owner: boolean, createdAt: number, 
+/**
+ * The id of the app that provides this agent; absent for a person and for the host's agent contacts.
+ */
+provider?: string, };
 export type MemberList = { members: Array<MemberRow>, };
 export type MemberCode = { 
 /**

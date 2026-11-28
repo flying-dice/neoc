@@ -10,11 +10,11 @@ use common::{db, id, user_ctx};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use vos_application::{
-    ports::{AgentCard, AgentRoster, AppData, AppPackage, AppRuntime, Notifier, PortResult, Shell},
+    ports::{AppData, AppPackage, AppRuntime, AppTools, Notifier, PortResult, Shell},
     testing::RecordingShell,
     PortError,
 };
-use vos_domain::Notification;
+use vos_domain::{Actor, Notification, QualifiedToolName, ToolSpec};
 use vos_lua::LuaRuntime;
 
 struct Quiet;
@@ -331,21 +331,27 @@ async fn replacing_an_app_ends_the_calls_the_old_version_still_holds() {
 
 // ---- a panic in the host ------------------------------------------------------------------------------------
 
-/// The agent roster behind `app.agents:list()`: a port the app API calls, here one that panics.
-struct PanickingRoster;
-impl AgentRoster for PanickingRoster {
-    fn cards(&self) -> Vec<AgentCard> {
-        panic!("the roster broke")
+/// Every running app's tools behind `app.tools.all()`: a port the app API calls, here one that panics.
+struct PanickingTools;
+#[async_trait::async_trait]
+impl AppTools for PanickingTools {
+    fn all(&self) -> Vec<(QualifiedToolName, ToolSpec)> {
+        panic!("the tools broke")
+    }
+    async fn call(&self, _: Actor, name: &QualifiedToolName, _: Value) -> PortResult<Value> {
+        Err(PortError::NotFound(format!("tool `{name}`")))
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_panic_in_a_handler_fails_that_call_and_the_app_answers_the_next() {
     let shell = Arc::new(RecordingShell::default());
-    let runtime = LuaRuntime::new(Arc::new(Quiet), shell).with_roster(Arc::new(PanickingRoster));
+    let runtime = LuaRuntime::new(Arc::new(Quiet), shell);
+    let tools: Arc<dyn AppTools> = Arc::new(PanickingTools);
+    runtime.bind_tools(Arc::downgrade(&tools));
     let data: Arc<dyn AppData> = db();
     let src = r#"
-        RPC.on_request("boom", function() return app.agents:list() end)
+        RPC.on_request("boom", function() return app.tools.all() end)
         RPC.on_request("fine", function() return "still here" end)
     "#;
     runtime.load(&id("tasks"), backend(src), data).await.unwrap();
@@ -354,7 +360,7 @@ async fn a_panic_in_a_handler_fails_that_call_and_the_app_answers_the_next() {
 
     match call("boom").await {
         Err(PortError::Internal(message)) => {
-            assert_eq!(message, "a host function panicked: the roster broke");
+            assert_eq!(message, "a host function panicked: the tools broke");
         }
         other => panic!("expected an internal error, got {other:?}"),
     }

@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // integration-test helpers
-//! The agent-facing part of the app API: `app.agents:list()`, and the MCP tokens an app leases for an agent of its
-//! own (`app.tools.lease`, `app.tools.release`).
+//! The agent-facing part of the app API: the member directory (`app.members`), where an app lists the people and
+//! agents of the host and provides its own agents, and the MCP tokens an app leases for an agent of its own
+//! (`app.tools.lease`, `app.tools.release`).
 
 use crate::common;
 
@@ -9,51 +10,133 @@ use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use vos_application::{
-    ports::{AgentCard, AgentRoster, AppData, AppRuntime, Lease, Notifier, PortResult, ToolLeases},
-    testing::RecordingShell,
-    PortError,
+    ports::{AgentStore as _, AppData, AppRuntime, Lease, Notifier, PortResult, ToolLeases},
+    testing::{
+        ManualClock, MemAgentStore, MemDevices, MemMembers, RecordingShell, RecordingSink, SeededRandom,
+    },
+    DeviceService, MemberService, PairingPolicy, PortError,
 };
-use vos_domain::{Actor, AgentId, AppId, Notification};
+use vos_domain::{Actor, Agent, AgentId, AppId, Grants, Notification};
 use vos_lua::{AppVm, LuaRuntime, VmConfig};
 
 /// The first line of every source here: the line numbers the tests name are the body's plus one.
 const MANIFEST: &str = "-- probe";
 
-struct Cards;
-impl AgentRoster for Cards {
-    fn cards(&self) -> Vec<AgentCard> {
-        vec![
-            AgentCard {
-                id: AgentId("claude".into()),
-                name: "Claude".into(),
-                avatar: Some("sparkles".into()),
-                role: "Pair programmer".into(),
-            },
-            AgentCard {
-                id: AgentId("other".into()),
-                name: "Other".into(),
-                avatar: None,
-                role: String::new(),
-            },
-        ]
-    }
+/// A directory whose owner is Ada, with Claude on the host's roster.
+async fn directory() -> Arc<MemberService> {
+    let (clock, random) = (Arc::new(ManualClock::new(1_000)), Arc::new(SeededRandom::default()));
+    let store = Arc::new(MemMembers::default());
+    let devices = Arc::new(DeviceService::new(
+        Arc::new(MemDevices::default()),
+        store.clone(),
+        clock.clone(),
+        random.clone(),
+        PairingPolicy::default(),
+    ));
+    let contacts = Arc::new(MemAgentStore::default());
+    let claude = Agent {
+        id: AgentId("claude".into()),
+        name: "Claude".into(),
+        avatar: Some("sparkles".into()),
+        role: "Pair programmer".into(),
+        grants: Grants::default(),
+    };
+    contacts.insert(&claude, None).await.unwrap();
+    let members =
+        MemberService::new(store, contacts, devices, Arc::new(RecordingSink::default()), clock, random);
+    members.load("Ada").await.unwrap();
+    Arc::new(members)
 }
 
-async fn with_roster(body: &str) -> AppVm {
-    let config = VmConfig { roster: Arc::new(Cards), ..VmConfig::default() };
-    AppVm::load(&id("probe"), package(&format!("{MANIFEST}\n{body}"), &[]), db(), config).await.unwrap()
+const DIRECTORY: &str = r#"
+RPC.on_request("provide", function(args) app.members.provide(args.agents) return true end)
+RPC.on_request("list", function() return app.members.list() end)
+RPC.on_request("get", function(args) return app.members.get(args.id) or "nobody" end)
+RPC.on_request("refused", function(args)
+  local ok, err = pcall(app.members.provide, args.agents)
+  return { ok = ok, err = tostring(err) }
+end)
+"#;
+
+async fn with_directory(members: &Arc<MemberService>) -> AppVm {
+    let config = VmConfig { members: members.clone(), ..VmConfig::default() };
+    AppVm::load(
+        &id("probe"),
+        package(
+            &format!(
+                "{MANIFEST}
+{DIRECTORY}"
+            ),
+            &[],
+        ),
+        db(),
+        config,
+    )
+    .await
+    .unwrap()
 }
 
 #[tokio::test]
-async fn the_roster_is_listed_as_cards_without_grants_or_tokens() {
-    let vm = with_roster(r#"RPC.on_request("who", function() return app.agents:list() end)"#).await;
-    let out = common::serve(&vm, "who", json!({}), &agent_ctx(0)).await.unwrap();
+async fn an_app_lists_the_people_and_agents_and_provides_its_own() {
+    let members = directory().await;
+    let vm = with_directory(&members).await;
+    let picture = "data:image/png;base64,iVBORw0KGgo=";
+    let agents = json!([
+        { "id": "scout", "name": "Scout", "avatar": picture, "role": "Finds leads" },
+        { "id": "closer", "name": "Closer" },
+    ]);
+    assert_eq!(ask(&vm, "provide", json!({ "agents": agents })).await, json!(true));
+
+    let listed = ask(&vm, "list", json!({})).await;
+    let listed = listed.as_array().unwrap();
+    let ids: Vec<&str> = listed.iter().map(|m| m["id"].as_str().unwrap()).collect();
     assert_eq!(
-        out,
-        json!([
-            {"id": "claude", "name": "Claude", "avatar": "sparkles", "role": "Pair programmer"},
-            {"id": "other", "name": "Other", "role": ""}
-        ])
+        &ids[1..],
+        ["claude", "probe:scout", "probe:closer"],
+        "the people, the host's agents, the app's"
+    );
+    assert_eq!(listed[0]["owner"], true);
+    assert_eq!(listed[0]["kind"], "user");
+    assert_eq!(listed[0].get("provider"), None, "a person has no provider");
+    assert_eq!(
+        listed[2],
+        json!({ "id": "probe:scout", "kind": "agent", "name": "Scout", "avatar": picture, "role": "Finds leads",
+            "state": "active", "owner": false, "created_at": 1_000, "provider": "probe" })
+    );
+    assert_eq!(listed[1].get("provider"), None, "nor does the host's agent contact");
+
+    let scout = ask(&vm, "get", json!({ "id": "probe:scout" })).await;
+    assert_eq!(scout["name"], "Scout");
+    assert_eq!(ask(&vm, "get", json!({ "id": "ghost" })).await, json!("nobody"), "no such member is nil");
+
+    // one it no longer provides stays, deactivated
+    ask(&vm, "provide", json!({ "agents": [{ "id": "scout", "name": "Scout" }] })).await;
+    let closer = ask(&vm, "get", json!({ "id": "probe:closer" })).await;
+    assert_eq!(closer["state"], "deactivated");
+}
+
+#[tokio::test]
+async fn what_an_app_provides_is_checked_and_a_read_only_call_may_not() {
+    let members = directory().await;
+    let vm = with_directory(&members).await;
+    for (agents, why) in [
+        (json!([{ "id": "", "name": "Scout" }]), "an app's agent needs an id"),
+        (json!([{ "id": "scout", "name": " " }]), "name must be 1-60 characters"),
+        (json!([{ "id": "scout", "name": "Scout" }, { "id": "scout", "name": "Again" }]), "listed twice"),
+        (json!([{ "id": "scout", "name": "Scout", "avatar": "data:image/svg+xml;base64,PHN2Zz4=" }]), "PNG"),
+        (json!([{ "id": "scout", "name": "Scout", "grants": "all" }]), "grants"),
+    ] {
+        let out = ask(&vm, "refused", json!({ "agents": agents })).await;
+        assert_eq!(out["ok"], false, "{agents}");
+        let err = out["err"].as_str().unwrap();
+        assert!(err.contains(why), "{agents}: {err}");
+    }
+    let ro = common::serve_ro(&vm, "provide", json!({ "agents": [] }), &agent_ctx(0)).await.unwrap_err();
+    assert!(ro.to_string().contains("read-only"), "{ro}");
+    let app = AppId::parse("probe").unwrap();
+    assert!(
+        members.list().await.unwrap().iter().all(|m| m.provider.as_ref() != Some(&app)),
+        "nothing was provided"
     );
 }
 

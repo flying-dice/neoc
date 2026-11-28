@@ -8054,7 +8054,8 @@ export type vnd_toml = {
 export type vos_app_Actor = {
 	--- The person, an agent or another app.
 	kind: vos_app_ActorKind,
-	--- The caller's id: `"user"` for the person, the agent's id for an agent, the app's id for an app.
+	--- The caller's id: a member's id for the person or an agent (`app.members.get(id)` says who), the app's id
+	--- for an app.
 	id: string,
 	--- The name to show for the caller.
 	name: string,
@@ -8066,19 +8067,19 @@ export type vos_app_Actor = {
 --- - `app`: Another app's backend: a request it sent (`RPC.send_request`), or its notification reaching a listener (`RPC.on_notification`).
 export type vos_app_ActorKind = "user" | "agent" | "app"
 
---- What an app may know of an agent contact: never grants, tokens or launch commands.
-export type vos_app_AgentCard = {
+--- An agent of the app's own, as it provides it to the directory (`app.members.provide`).
+export type vos_app_AgentProfile = {
+	--- The app's own id for its agent, 1 to 200 bytes: the agent is the member `<appId>:<id>`, the same id
+	--- `app.tools.call` and `app.tools.lease` give it as `ctx.actor.id`.
 	id: string,
+	--- 1 to 60 characters, not blank.
 	name: string,
+	--- An icon name or a colour (at most 64 characters), or a picture: a PNG, JPEG or WebP image as a
+	--- `data:image/...;base64,` URL of at most 200 000 characters.
 	avatar: string?,
-	role: string,
+	--- What it does, at most 200 characters.
+	role: string?,
 }
-
---- The agent contacts of the host.
-declare extern type vos_app_Agents with
-	--- Every agent contact.
-	list: (self: vos_app_Agents) -> { vos_app_AgentCard }
-end
 
 --- The agent of the app's own a tool is called for: who the tool is told called it (its `ctx.actor`).
 export type vos_app_Caller = {
@@ -8282,6 +8283,39 @@ declare extern type vos_app_Location with
 	copy: (self: vos_app_Location, from: string, to: string) -> (boolean?, vos_app_FileError?)
 end
 
+--- One member of the directory: a person or an agent.
+export type vos_app_Member = {
+	--- Never changes: store it (as an author or an assignee, say), never a copy of the name, and look the member
+	--- up when you show it. It is `ctx.actor.id` when the member calls: a person from a page, an agent through a
+	--- tool.
+	id: string,
+	kind: vos_app_MemberKind,
+	--- The name to show.
+	name: string,
+	--- An icon name or a colour, or a picture: a PNG, JPEG or WebP image as a `data:image/...;base64,` URL.
+	avatar: string?,
+	--- What they do here, in their own words; empty when they said nothing.
+	role: string,
+	state: vos_app_MemberState,
+	--- The person who set the host up, who invites and deactivates people. Never an agent.
+	owner: boolean,
+	--- When they joined, in milliseconds since the Unix epoch.
+	created_at: number,
+	--- The id of the app that provides this agent; `nil` for a person and for the host's own agent contacts.
+	provider: string?,
+}
+
+--- Whether a member is a person or an agent: the same words as `ctx.actor.kind`.
+--- - `user`: A person, who signs in with a pairing code.
+--- - `agent`: An agent: one of the host's agent contacts, or one an app provides.
+export type vos_app_MemberKind = "user" | "agent"
+
+--- Whether a member may act.
+--- - `active`: A person who may sign in, or an agent its app provides.
+--- - `deactivated`: A person who may no longer sign in, or an agent its app no longer provides. They stay in the directory,
+--- so what they did keeps its name.
+export type vos_app_MemberState = "active" | "deactivated"
+
 --- A notification: a title and an optional body, and no other key. The host adds which app sent it.
 export type vos_app_Notification = {
 	--- 1 to 200 characters, not blank.
@@ -8307,6 +8341,36 @@ export type vos_app_ToolCallError =
 	| { kind: "failed", message: string, op: string }
 	--- The host could not run it.
 	| { kind: "internal", message: string, op: string }
+
+--- The members of the host: its people and its agents (the host's agent contacts, and the agents apps
+--- provide), as one directory. `app.members.list()` and `app.members.get(id)` read it; an app that has agents
+--- of its own puts them in it with `app.members.provide(agents)`. A member's `id` never changes: store it,
+--- not the name.
+declare extern type vos_app_members with
+end
+
+--- The statics of `vos_app_members`.
+export type vos_app_membersStatics = {
+	--- Every member: the people (oldest first), the host's agent contacts, then the agents apps provide.
+	--- Deactivated members are listed too (`state`), so an id stored long ago still has a name. It waits without
+	--- the app's turn.
+	---
+	--- Yields the calling coroutine while it waits.
+	list: () -> { vos_app_Member },
+	--- The member `id`, or `nil` when there is none (an id from a backup of another host, say). It waits without
+	--- the app's turn.
+	---
+	--- Yields the calling coroutine while it waits.
+	get: (id: string) -> vos_app_Member?,
+	--- Put this app's agents in the directory, replacing the ones it provided before: call it with every agent
+	--- whenever they change. Each is the member `<appId>:<id>`. One left out stays in the directory,
+	--- deactivated, so what it did keeps its name; given again, it is active again. The open pages hear that the
+	--- directory changed. Raises for an agent with no `id`, an `id` given twice, a name, role or avatar the
+	--- directory refuses (see `AgentProfile`), and inside a read-only call. It waits without the app's turn.
+	---
+	--- Yields the calling coroutine while it waits.
+	provide: (agents: { vos_app_AgentProfile }) -> (),
+}
 
 --- The tools of every running app, for an app that offers them to an agent of its own: `app.tools.all()` and
 --- `app.tools.call(name, agent, args)`, or over the host's `/mcp` with `app.tools.lease(agent, opts?)` and
@@ -8355,8 +8419,7 @@ export type vos_app = {
 	kv: vos_app_Kv,
 	--- The app's managed files.
 	files: vos_app_Files,
-	--- The agent contacts.
-	agents: vos_app_Agents,
+	members: vos_app_membersStatics,
 	tools: vos_app_toolsStatics,
 	--- Open the app's window on the person's screen, or bring it forward if it is open (every connected shell is
 	--- asked; with none connected nothing happens). An app has one window, the frame of its page; `params` is

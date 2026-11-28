@@ -27,7 +27,8 @@ pub enum ActorKind {
 pub struct Actor {
     /// The person, an agent or another app.
     pub kind: ActorKind,
-    /// The caller's id: `"user"` for the person, the agent's id for an agent, the app's id for an app.
+    /// The caller's id: a member's id for the person or an agent (`app.members.get(id)` says who), the app's id
+    /// for an app.
     pub id: String,
     /// The name to show for the caller.
     pub name: String,

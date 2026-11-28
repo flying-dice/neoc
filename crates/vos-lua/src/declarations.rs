@@ -56,7 +56,7 @@ mod tests {
             .chain(app.functions.iter().map(|f| f.name.as_str()))
             .collect();
         members.sort_unstable();
-        assert_eq!(members, ["agents", "db", "files", "id", "kv", "log", "notify", "open_window", "tools"]);
+        assert_eq!(members, ["db", "files", "id", "kv", "log", "members", "notify", "open_window", "tools"]);
         assert!(
             ir.modules.iter().any(|m| m.name == "std:fs") && ir.modules.iter().any(|m| m.name == "lib:json")
         );

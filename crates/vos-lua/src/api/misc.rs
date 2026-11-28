@@ -1,8 +1,8 @@
-//! `app.id`, `app.open_window`, `app.notify`, `app.agents`.
+//! `app.id`, `app.open_window`, `app.notify`.
 
 use super::{json::Json, shared};
 use crate::vm::{Effect, Shared};
-use mlua_ir::{IntoLuaRet, Object, Registry, Shape, Unknown};
+use mlua_ir::{IntoLuaRet, Registry, Shape, Unknown};
 use neoc_vm::mlua::{self, IntoLua as _, Lua, Value as LuaValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -78,33 +78,6 @@ pub(super) fn notify(sh: &Shared, notification: Notification) -> mlua::Result<()
         )));
     }
     sh.push_notification(vos_domain::Notification { app: sh.app.clone(), title, body })
-}
-
-/// What an app may know of an agent contact: never grants, tokens or launch commands.
-#[derive(Clone, Debug, Serialize, Shape)]
-#[shape(module = "vos:app")]
-pub struct AgentCard {
-    pub id: String,
-    pub name: String,
-    pub avatar: Option<String>,
-    pub role: String,
-}
-
-/// The agent contacts of the host.
-#[derive(Clone, Copy, Debug, Object)]
-#[shape(module = "vos:app")]
-pub struct Agents;
-
-#[mlua_ir::object(module = "vos:app")]
-impl Agents {
-    /// Every agent contact.
-    pub fn list(&self, lua: &Lua) -> mlua::Result<Vec<AgentCard>> {
-        let cards = shared(lua)?.roster.cards();
-        Ok(cards
-            .into_iter()
-            .map(|card| AgentCard { id: card.id.0, name: card.name, avatar: card.avatar, role: card.role })
-            .collect())
-    }
 }
 
 #[cfg(test)]

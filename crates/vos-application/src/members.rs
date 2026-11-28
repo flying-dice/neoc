@@ -18,7 +18,7 @@
 use crate::{
     devices::{DeviceService, PairingCode},
     error::PortError,
-    ports::{AgentStore, Clock, EventSink, MemberStore, RandomSource, ServerEvent},
+    ports::{AgentStore, AppMembers, Clock, EventSink, MemberStore, PortResult, RandomSource, ServerEvent},
     tokens::random_hex,
 };
 use parking_lot::RwLock;
@@ -383,6 +383,35 @@ impl MemberService {
 
     async fn changed(&self, id: &MemberId) {
         self.events.emit(ServerEvent::MemberChanged(id.clone())).await;
+    }
+}
+
+/// The directory as apps see it (`app.members`): what is wrong with what an app gives is a refusal with its
+/// message.
+#[async_trait::async_trait]
+impl AppMembers for MemberService {
+    async fn list(&self) -> PortResult<Vec<Member>> {
+        MemberService::list(self).await.map_err(port_error)
+    }
+
+    async fn get(&self, id: &MemberId) -> PortResult<Option<Member>> {
+        match MemberService::get(self, id).await {
+            Ok(member) => Ok(Some(member)),
+            Err(MemberError::NotFound(_)) => Ok(None),
+            Err(e) => Err(port_error(e)),
+        }
+    }
+
+    async fn provide(&self, app: &AppId, agents: Vec<ProvidedAgent>) -> PortResult<()> {
+        self.set_provided_agents(app, agents).await.map(|_| ()).map_err(port_error)
+    }
+}
+
+fn port_error(e: MemberError) -> PortError {
+    match e {
+        MemberError::Port(e) => e,
+        MemberError::NotFound(_) => PortError::NotFound(e.to_string()),
+        MemberError::Domain(_) | MemberError::NotAllowed(_) => PortError::Rejected(e.to_string()),
     }
 }
 

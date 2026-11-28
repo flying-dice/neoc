@@ -18,7 +18,7 @@ use std::{collections::HashMap, sync::Arc};
 use vos_application::{
     panics,
     ports::{
-        AgentRoster, AppBus, AppData, AppPackage, AppRuntime, AppTools, CallContext, Notifier, PortResult,
+        AppBus, AppData, AppMembers, AppPackage, AppRuntime, AppTools, CallContext, Notifier, PortResult,
         Shell, ToolLeases,
     },
     FileStore, NoFiles, PortError,
@@ -27,7 +27,8 @@ use vos_domain::{Actor, AppId, QualifiedToolName, ToolSpec};
 
 pub struct LuaRuntime {
     hub: Arc<Hub>,
-    roster: Option<Arc<dyn AgentRoster>>,
+    /// The member directory behind every app's `app.members` (none unless the host gives one).
+    members: Option<Arc<dyn AppMembers>>,
     /// Where each app's `app.files` live (none unless the host gives a store).
     files: Arc<dyn FileStore>,
     /// Every running app's tools, for `app.tools.all` and `app.tools.call` (none until the host binds them).
@@ -234,7 +235,7 @@ impl LuaRuntime {
     pub fn new(notifier: Arc<dyn Notifier>, shell: Arc<dyn Shell>) -> Self {
         Self {
             hub: Arc::new(Hub { vms: RwLock::default(), notifier, shell, bus: LateBus::default() }),
-            roster: None,
+            members: None,
             files: Arc::new(NoFiles),
             tools: Arc::default(),
             leases: VmConfig::default().leases,
@@ -248,10 +249,10 @@ impl LuaRuntime {
         self
     }
 
-    /// The agent contacts `app.agents:list()` shows to every app.
+    /// The member directory every app lists and provides its agents to (`app.members`).
     #[must_use]
-    pub fn with_roster(mut self, roster: Arc<dyn AgentRoster>) -> Self {
-        self.roster = Some(roster);
+    pub fn with_members(mut self, members: Arc<dyn AppMembers>) -> Self {
+        self.members = Some(members);
         self
     }
 
@@ -331,7 +332,7 @@ fn port_error(app: &AppId, e: VmError) -> PortError {
 impl AppRuntime for LuaRuntime {
     async fn load(&self, app: &AppId, package: AppPackage, data: Arc<dyn AppData>) -> PortResult<()> {
         let config = VmConfig {
-            roster: self.roster.clone().unwrap_or_else(|| VmConfig::default().roster),
+            members: self.members.clone().unwrap_or_else(|| VmConfig::default().members),
             files: self.files.files(app),
             host_tools: self.tools.clone(),
             leases: self.leases.clone(),

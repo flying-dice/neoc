@@ -11,7 +11,8 @@
 //! app.tools.lease(agent, opts?)   an MCP bearer token for that agent, to call them over `/mcp` (.release(token))
 //! app.notify { ... }              a notification
 //! app.open_window(params?)         the app's window, opened or brought forward
-//! app.agents:list()               the agent contacts
+//! app.members.list() / .get(id)   the people and agents of the host
+//! app.members.provide(agents)     this app's own agents, as members of the host
 //! app.log(message)                a line in the host's log
 //!
 //! RPC.send_request(app, method, p?)     a request on the RPC bus: the first handler to answer wins
@@ -39,6 +40,7 @@ pub(crate) mod context;
 mod data;
 mod files;
 mod json;
+mod members;
 mod misc;
 mod peers;
 mod tools;
@@ -69,7 +71,7 @@ pub(crate) const RPC_MODULE: &str = "vos:rpc";
 pub mod app {
     use super::data::{Db, Kv};
     use super::files::Files;
-    use super::misc::{self, Agents, Notification, ThisApp, WindowParams};
+    use super::misc::{self, Notification, ThisApp, WindowParams};
     use mlua_ir::Object;
     use neoc_vm::mlua::{self, Lua};
 
@@ -85,8 +87,12 @@ pub mod app {
     /// The app's managed files.
     pub const files: Files = Files;
 
-    /// The agent contacts.
-    pub const agents: Agents = Agents;
+    /// The members of the host: its people and its agents (the host's agent contacts, and the agents apps
+    /// provide), as one directory. `app.members.list()` and `app.members.get(id)` read it; an app that has agents
+    /// of its own puts them in it with `app.members.provide(agents)`. A member's `id` never changes: store it,
+    /// not the name.
+    #[derive(Clone, Copy, Debug, Object)]
+    pub struct members;
 
     /// The tools of every running app, for an app that offers them to an agent of its own: `app.tools.all()` and
     /// `app.tools.call(name, agent, args)`, or over the host's `/mcp` with `app.tools.lease(agent, opts?)` and

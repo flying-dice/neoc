@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // integration-test helpers
 //! The app API an app gets is the one its schema describes and `types/generated/vos.d.luau` declares: every key of the
-//! live `app` table and of `app.tools` is declared, every declared key is there, and every declared member of the values
-//! under it (`app.db`, `app.kv`, `app.files`, a location, `app.agents`, a call's `ctx`) is there, so a call that
+//! live `app` table and of `app.tools` and `app.members` is declared, every declared key is there, and every declared
+//! member of the values under it (`app.db`, `app.kv`, `app.files`, a location, a call's `ctx`) is there, so a call that
 //! type-checks and then fails (declared, missing) or works unseen by the checker (present, undeclared) fails here.
 
 use crate::common;
@@ -93,15 +93,14 @@ fn statics(ir: &Ir, name: &str) -> BTreeSet<String> {
 
 /// The values of the app API that are userdata, how an app reaches each, and the type each is declared as. A
 /// userdata has no keys to list, so the app is asked for each declared member by name.
-const OBJECTS: [(&str, &str, &str); 5] = [
+const OBJECTS: [(&str, &str, &str); 4] = [
     ("db", "app.db", "vos_app_Db"),
     ("kv", "app.kv", "vos_app_Kv"),
     ("files", "app.files", "vos_app_Files"),
     ("documents", "app.files.documents", "vos_app_Location"),
-    ("agents", "app.agents", "vos_app_Agents"),
 ];
 
-/// An app whose handler lists the keys of `app` and of `app.tools`, and which of the names it is given each object has.
+/// An app whose handler lists the keys of `app`, of `app.tools` and of `app.members`, and which of the names it is given each object has.
 fn probe(ir: &Ir) -> String {
     let asked = OBJECTS
         .iter()
@@ -134,7 +133,7 @@ fn probe(ir: &Ir) -> String {
     end
     RPC.on_request("keys", function(_, ctx)
       return {{
-        app = keys(app), tools = keys(app.tools), same = require("vos:app") == app,
+        app = keys(app), tools = keys(app.tools), members = keys(app.members), same = require("vos:app") == app,
         kinds = {{ db = typeof(app.db), id = typeof(app.id), ctx = typeof(ctx), documents = typeof(app.files.documents) }},
         ctx = has(ctx, {{ "actor", "now", "fail" }}),
         {asked}
@@ -170,6 +169,12 @@ async fn the_app_api_an_app_gets_is_the_one_the_schema_and_the_declarations_desc
         &strings(&live["tools"]),
         &declared_keys(&decls, "vos_app_toolsStatics"),
     );
+    assert_same("members", &strings(&live["members"]), &statics(&ir, "vos_app_members"));
+    assert_same(
+        "vos_app_membersStatics",
+        &strings(&live["members"]),
+        &declared_keys(&decls, "vos_app_membersStatics"),
+    );
     for (key, _, ty) in OBJECTS {
         assert_same(key, &strings(&live[key]), &members(&ir, ty));
     }
@@ -177,7 +182,7 @@ async fn the_app_api_an_app_gets_is_the_one_the_schema_and_the_declarations_desc
 
     // the whole surface, spelled out: a member that comes back (or one that goes) changes this list
     let app: Vec<String> = strings(&live["app"]).into_iter().collect();
-    assert_eq!(app, ["agents", "db", "files", "id", "kv", "log", "notify", "open_window", "tools"]);
+    assert_eq!(app, ["db", "files", "id", "kv", "log", "members", "notify", "open_window", "tools"]);
     let db: Vec<String> = strings(&live["db"]).into_iter().collect();
     assert_eq!(db, ["all", "exec", "migrate", "one", "tx"]);
     // the module and the global are one table; the id is a plain string, the values under `app` are userdata, which

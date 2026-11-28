@@ -189,9 +189,16 @@ rpc.send_notification("items.cleared")
 app.open_window()
 app.open_window { item = 1 }
 local _id: string = app.id
-for _, card in ipairs(app.agents:list()) do
-  local _name: string = card.name
+for _, member in app.members.list() do
+  local _name: string, _kind: vos_app_MemberKind, _provider: string? = member.name, member.kind, member.provider
 end
+local someone: vos_app_Member? = app.members.get("7f3a")
+local _active: boolean = someone ~= nil and someone.state == "active"
+local mine: { vos_app_AgentProfile } = {
+  { id = "scout", name = "Scout", avatar = "rocket", role = "Finds leads" },
+  { id = "closer", name = "Closer" },
+}
+app.members.provide(mine)
 
 -- ── the handlers: a public one is an agent tool (its contract describes it), a private one (`_`) is the app's page's alone ──
 rpc.on_request("add", function(input: { name: string, n: number? }, ctx)

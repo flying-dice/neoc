@@ -13,9 +13,7 @@
 
 use crate::{
     error::PortError,
-    ports::{
-        AgentCard, AgentDirectory, AgentRoster, AgentStore, Lease, RandomSource, ToolLeases, ToolRegistry,
-    },
+    ports::{AgentDirectory, AgentStore, Lease, RandomSource, ToolLeases, ToolRegistry},
     tokens::random_hex,
 };
 use async_trait::async_trait;
@@ -365,14 +363,5 @@ impl ToolLeases for AgentService {
         for id in &released {
             self.tell(id).await;
         }
-    }
-}
-
-impl AgentRoster for AgentService {
-    fn cards(&self) -> Vec<AgentCard> {
-        self.list()
-            .into_iter()
-            .map(|a| AgentCard { id: a.id, name: a.name, avatar: a.avatar, role: a.role })
-            .collect()
     }
 }

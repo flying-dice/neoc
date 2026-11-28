@@ -1,6 +1,6 @@
 use crate::{
     agents::{AgentError, AgentPatch, AgentService, McpEndpoint, NewAgent},
-    ports::{AgentDirectory, AgentRoster, AgentStore, ToolLeases},
+    ports::{AgentDirectory, AgentStore, ToolLeases},
     testing::{MemAgentStore, MemRegistry, SeededRandom},
 };
 use std::sync::Arc;
@@ -202,7 +202,6 @@ async fn a_lease_is_never_stored_nor_listed() {
     let lease = r.svc.lease(&app("agents"), &ada(), None).unwrap();
     assert!(r.svc.authenticate(&lease.token).is_some());
     assert_eq!(r.svc.list().len(), 1, "the roster is the person's agents only");
-    assert_eq!(r.svc.cards().len(), 1, "apps are not shown it either");
     assert!(r.store.token_hashes().await.unwrap().is_empty(), "nothing of it is stored");
 }
 

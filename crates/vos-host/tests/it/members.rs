@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // integration-test helpers
 //! Members through the real wiring: the host's code signs in as the owner, an invited person pairs as
-//! themself, deactivating them signs them out, and a host from before members gives its devices to the owner
-//! at start.
+//! themself, deactivating them signs them out, an app's agents join the directory, and a host from before
+//! members gives its devices to the owner at start.
 
 use crate::common;
 
@@ -98,6 +98,51 @@ async fn an_invited_person_pairs_as_themself_and_deactivating_them_signs_them_ou
     );
     let listed = rpc(&mut ada_ws, 3, "host.members.list", json!({})).await;
     assert!(listed["result"]["members"].as_array().unwrap().iter().any(|m| m["id"] == grace_id.as_str()));
+    r.stop().await;
+}
+
+/// An app's backend provides its agents (`app.members.provide`): the shell lists them as members of the
+/// directory, provided by the app, and hears that it changed.
+#[tokio::test]
+async fn the_agents_an_app_provides_are_members_the_shell_lists() {
+    let r = start(|_| {}).await;
+    let url = common::publish_package(
+        &common::temp("crew").join("pkg"),
+        "crew",
+        "app.luau",
+        &[(
+            "app.luau",
+            br#"RPC.on_request("_provide", function(args) app.members.provide(args.agents) return true end)"#
+                .to_vec(),
+        )],
+    );
+    r.host.service.install_from_url(&url).await.unwrap();
+    let cookie = pair(&r, "Mac").await;
+    let mut ws = connect_rpc(r.addr, Some(&cookie), None).await.unwrap();
+
+    let owner = r.host.members.owner().unwrap().actor();
+    let crew = vos_domain::AppId::parse("crew").unwrap();
+    let agents = json!({ "agents": [{ "id": "scout", "name": "Scout", "role": "Finds leads" }] });
+    r.host.service.call_handler(owner, &crew, "_provide", agents, None).await.unwrap();
+    let heard = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let m = next_json(&mut ws).await;
+            if m["method"] == "host.members.changed" {
+                return m["params"]["id"].clone();
+            }
+        }
+    })
+    .await;
+    assert_eq!(heard.unwrap(), "crew:scout");
+
+    let listed = rpc(&mut ws, 1, "host.members.list", json!({})).await;
+    let scout =
+        listed["result"]["members"].as_array().unwrap().iter().find(|m| m["id"] == "crew:scout").cloned();
+    let scout = scout.expect("the app's agent is listed");
+    assert_eq!(
+        (&scout["kind"], &scout["name"], &scout["provider"]),
+        (&json!("agent"), &json!("Scout"), &json!("crew"))
+    );
     r.stop().await;
 }
 

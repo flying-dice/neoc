@@ -37,12 +37,10 @@ use std::{
 };
 use tokio::sync::Notify;
 use vos_application::{
-    ports::{
-        AgentCard, AgentRoster, AppData, AppPackage, AppTools, CallContext, Lease, PortResult, ToolLeases,
-    },
-    AppFiles, Files, NoFiles,
+    ports::{AppData, AppMembers, AppPackage, AppTools, CallContext, Lease, PortResult, ToolLeases},
+    AppFiles, Files, NoFiles, ProvidedAgent,
 };
-use vos_domain::{Actor, AppId, Notification, QualifiedToolName, ToolSpec};
+use vos_domain::{Actor, AppId, Member, MemberId, Notification, QualifiedToolName, ToolSpec};
 
 /// The prelude (`lua/prelude.lua`, copied by `bun run codegen`): `utf8`, which Luau has and the app's
 /// environment does not copy from the engine. Run once in each app's environment before the app.
@@ -100,8 +98,9 @@ impl From<VmError> for BootError {
 /// How a VM is built.
 #[derive(Clone)]
 pub struct VmConfig {
-    /// The agent contacts `app.agents:list()` shows (empty unless the host gives a roster).
-    pub roster: Arc<dyn AgentRoster>,
+    /// The member directory behind `app.members` (empty, and refusing what an app provides, unless the host
+    /// gives one).
+    pub members: Arc<dyn AppMembers>,
     /// The app's managed files (`app.files`); every call is `unsupported` unless the host gives a store.
     pub files: Arc<dyn AppFiles>,
     /// The tools of every running app (`app.tools.all`, `app.tools.call`); none unless the host gives them.
@@ -126,11 +125,18 @@ impl std::fmt::Debug for VmConfig {
     }
 }
 
-/// No agents: what an app sees when the host has no roster (tests of other things).
-struct NoRoster;
-impl AgentRoster for NoRoster {
-    fn cards(&self) -> Vec<AgentCard> {
-        vec![]
+/// No directory: what an app sees when the host gives none (tests of other things).
+struct NoMembers;
+#[async_trait::async_trait]
+impl AppMembers for NoMembers {
+    async fn list(&self) -> PortResult<Vec<Member>> {
+        Ok(vec![])
+    }
+    async fn get(&self, _id: &MemberId) -> PortResult<Option<Member>> {
+        Ok(None)
+    }
+    async fn provide(&self, _app: &AppId, _agents: Vec<ProvidedAgent>) -> PortResult<()> {
+        Err(vos_application::PortError::NotFound("this host keeps no member directory".into()))
     }
 }
 
@@ -178,7 +184,7 @@ impl AppPeers for NoPeers {
 impl Default for VmConfig {
     fn default() -> Self {
         Self {
-            roster: Arc::new(NoRoster),
+            members: Arc::new(NoMembers),
             files: Arc::new(NoFiles),
             host_tools: Arc::new(NoTools),
             leases: Arc::new(NoLeases),
@@ -221,7 +227,8 @@ pub(crate) struct Shared {
     pub files: Files,
     /// The library modules this app is offered (see [`crate::require::offered_modules`]).
     pub offered: Arc<Vec<&'static str>>,
-    pub roster: Arc<dyn AgentRoster>,
+    /// The member directory: what `app.members` lists, and where an app provides its agents.
+    pub members: Arc<dyn AppMembers>,
     /// Every running app's tools: what `app.tools.all` lists and `app.tools.call` runs.
     pub host_tools: Arc<dyn AppTools>,
     /// What `app.tools.lease` leases and `app.tools.release` revokes.
@@ -636,7 +643,7 @@ impl AppVm {
         db: Arc<dyn AppData>,
         config: VmConfig,
     ) -> Result<Self> {
-        let VmConfig { roster, files, host_tools, leases, peers, refused_modules, test_hooks } = config;
+        let VmConfig { members, files, host_tools, leases, peers, refused_modules, test_hooks } = config;
         let offered = Arc::new(crate::require::offered_modules(&refused_modules));
         let load_err =
             |e: &mlua::Error| VmError::Load { app: app.to_string(), error: ScriptError::from_lua(e) };
@@ -666,7 +673,7 @@ impl AppVm {
             db,
             files: Files::new(files),
             offered,
-            roster,
+            members,
             host_tools,
             leases,
             peers,
