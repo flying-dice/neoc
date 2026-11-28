@@ -10,8 +10,8 @@ use axum::{
 use std::{net::SocketAddr, sync::Arc};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use vos_application::{
-    testing::{ManualClock, MemDevices, SeededRandom},
-    DeviceService, PairingPolicy,
+    testing::{ManualClock, MemAgentStore, MemDevices, MemMembers, RecordingSink, SeededRandom},
+    DeviceService, MemberService, PairingPolicy,
 };
 use vos_http::{session_router, SessionConfig};
 
@@ -42,15 +42,27 @@ async fn pair(addr: SocketAddr, peer: &str, code: &str) -> u16 {
 
 #[tokio::test]
 async fn one_client_address_is_rate_limited_without_stalling_the_others() {
+    let (clock, random) = (Arc::new(ManualClock::new(1_000_000)), Arc::new(SeededRandom::default()));
+    let store = Arc::new(MemMembers::with_owner("ada", "Ada"));
     let devices = Arc::new(DeviceService::new(
         Arc::new(MemDevices::default()),
-        Arc::new(ManualClock::new(1_000_000)),
-        Arc::new(SeededRandom::default()),
+        store.clone(),
+        clock.clone(),
+        random.clone(),
         PairingPolicy::default(),
     ));
+    let members = Arc::new(MemberService::new(
+        store,
+        Arc::new(MemAgentStore::default()),
+        devices.clone(),
+        Arc::new(RecordingSink::default()),
+        clock,
+        random,
+    ));
+    members.load("Ada").await.unwrap();
     let code = devices.issue_pairing_code().await.unwrap().code;
-    let app =
-        session_router(SessionConfig { devices, secure_cookies: false }).layer(from_fn(peer_from_header));
+    let app = session_router(SessionConfig { devices, members, secure_cookies: false })
+        .layer(from_fn(peer_from_header));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });

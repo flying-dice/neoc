@@ -3,11 +3,16 @@
 //!
 //! - `POST /pair` `{ "code": "ABCD-EFGH", "deviceName": "Safari on iPad" }` exchanges a pairing code for a
 //!   session cookie. Unauthenticated by design; rate limited by the `DeviceService`.
-//! - `GET /session` says whether this browser is paired (`{"paired":false}` or `{"paired":true,"device":..}`),
-//!   so the shell knows to show its pairing screen. Unauthenticated: it reveals nothing to an unpaired client.
+//! - `GET /session` says whether this browser is paired (`{"paired":false}`, or
+//!   `{"paired":true,"device":..,"member":..}` with the person it is signed in as), so the shell knows to
+//!   show its pairing screen. Unauthenticated: it reveals nothing to an unpaired client.
 //! - [`require_session`] is the middleware for everything else a client may call (`/rpc`, any future
 //!   data endpoint). **Protected is the default**: public routes are the exception, listed in
 //!   one place (the host's router).
+//!
+//! A session is a device, signed in as one member: an active person. A device whose person is not
+//! (deactivated, or unknown) is not paired, whatever its cookie says. Signing out is revoking the device
+//! (`host.devices.revoke`).
 //!
 //! The cookie is `HttpOnly; SameSite=Strict`, and with TLS `Secure` and named `__Host-vos_session`: the
 //! `__Host-` prefix makes browsers refuse a copy set by another (plain-HTTP or sub-domain) origin and
@@ -26,8 +31,8 @@ use axum::{
 use serde::Deserialize;
 use serde_json::json;
 use std::{net::SocketAddr, sync::Arc};
-use vos_application::{DeviceService, PairError};
-use vos_domain::device::device_name_from_user_agent;
+use vos_application::{DeviceService, MemberService, PairError};
+use vos_domain::{api::MemberRow, device::device_name_from_user_agent, Device, Member};
 
 /// Name of the session cookie over plain HTTP.
 pub const SESSION_COOKIE: &str = "vos_session";
@@ -40,6 +45,8 @@ const MAX_PAIR_BODY: usize = 4 * 1024;
 #[derive(Clone)]
 pub struct SessionConfig {
     pub devices: Arc<DeviceService>,
+    /// Who a device is signed in as.
+    pub members: Arc<MemberService>,
     /// Set the `Secure` cookie attribute (the host serves TLS, or a TLS proxy fronts it).
     pub secure_cookies: bool,
 }
@@ -49,6 +56,13 @@ impl SessionConfig {
     #[must_use]
     pub fn cookie_name(&self) -> &'static str {
         cookie_name(self.secure_cookies)
+    }
+
+    /// The device whose session cookie the request carries, and the active person it is signed in as.
+    async fn signed_in(&self, headers: &HeaderMap) -> Option<(Device, Member)> {
+        let device = self.devices.authenticate(&session_token(headers, self.cookie_name())?).await?;
+        let member = self.members.user(&device.member).filter(Member::is_active)?;
+        Some((device, member))
     }
 }
 
@@ -115,12 +129,10 @@ async fn pair(
 }
 
 async fn session(State(config): State<SessionConfig>, headers: HeaderMap) -> Response {
-    let device = match session_token(&headers, config.cookie_name()) {
-        Some(token) => config.devices.authenticate(&token).await,
-        None => None,
-    };
-    no_store(match device {
-        Some(device) => Json(json!({ "paired": true, "device": device })),
+    no_store(match config.signed_in(&headers).await {
+        Some((device, member)) => {
+            Json(json!({ "paired": true, "device": device, "member": MemberRow::from(&member) }))
+        }
         None => Json(json!({ "paired": false })),
     })
 }
@@ -128,21 +140,14 @@ async fn session(State(config): State<SessionConfig>, headers: HeaderMap) -> Res
 /// Whether the request carries the session cookie of a paired device (for a route that answers an unpaired
 /// visitor with a page of its own rather than the guard's `401`).
 pub async fn is_paired(config: &SessionConfig, headers: &HeaderMap) -> bool {
-    match session_token(headers, config.cookie_name()) {
-        Some(token) => config.devices.authenticate(&token).await.is_some(),
-        None => false,
-    }
+    config.signed_in(headers).await.is_some()
 }
 
-/// Middleware: the request must carry a valid session cookie. On success the [`Device`] is attached as a
-/// request extension (`Extension<Device>`); otherwise `401`.
+/// Middleware: the request must carry a valid session cookie of a device signed in as an active person. On
+/// success the [`Device`] is attached as a request extension (`Extension<Device>`); otherwise `401`.
 pub async fn require_session(State(config): State<SessionConfig>, mut req: Request, next: Next) -> Response {
-    let device = match session_token(req.headers(), config.cookie_name()) {
-        Some(token) => config.devices.authenticate(&token).await,
-        None => None,
-    };
-    match device {
-        Some(device) => {
+    match config.signed_in(req.headers()).await {
+        Some((device, _)) => {
             req.extensions_mut().insert(device);
             next.run(req).await
         }

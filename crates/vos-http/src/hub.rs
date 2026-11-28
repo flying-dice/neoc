@@ -20,19 +20,19 @@ use tracing::Instrument;
 use vos_application::{
     ports::{EventSink, Notifier, PageHandlers, PortResult, ServerEvent, Shell},
     AgentError, AgentPatch, AgentService, AppError, AppInfo, AppService, AppStatus, DeviceService,
-    FilesService, Listed, NewAgent, Place, PortError,
+    FilesService, Listed, MemberError, MemberPatch, MemberService, NewAgent, Place, PortError,
 };
 use vos_domain::{
     api::{
         AgentList, AgentRow, AppEvent, AppList, AppState, AppSummary, AppWindow, DeviceList, DeviceRow,
-        FileEntry, FileEntryKind, FileList, FileLocations,
+        FileEntry, FileEntryKind, FileList, FileLocations, MemberCode, MemberInvite, MemberList, MemberRow,
     },
     limits,
     protocol::{
         self, codes, AppNotification, HostNotification, RpcError, SessionHello, SessionWelcome, WindowOpen,
     },
-    source_label, AgentId, AppId, DeviceId, FileError, FileErrorKind, FileKind, Grants, Notification,
-    KIT_VERSION, PROTO_VERSION,
+    source_label, AgentId, AppId, DeviceId, FileError, FileErrorKind, FileKind, Grants, Member, MemberId,
+    Notification, KIT_VERSION, PROTO_VERSION,
 };
 
 /// A client that revokes its own device gets its answer before the socket is closed.
@@ -47,6 +47,7 @@ pub struct RpcHub {
     app: OnceLock<Arc<AppService>>, // set once after construction (hub <-> service reference cycle)
     devices: OnceLock<Arc<DeviceService>>,
     agents: OnceLock<Arc<AgentService>>,
+    members: OnceLock<Arc<MemberService>>,
     files: OnceLock<Arc<FilesService>>,
     peers: Mutex<Vec<RpcPeer>>,
     /// The handlers the pages registered on the RPC bus (`RPC.on_request`), by connection: `(app, method)`.
@@ -93,6 +94,11 @@ impl RpcHub {
     /// The agent roster behind `agents.*`.
     pub fn bind_agents(&self, agents: Arc<AgentService>) {
         let _ = self.agents.set(agents);
+    }
+
+    /// The directory behind `host.members.*`, and who each page call is made by.
+    pub fn bind_members(&self, members: Arc<MemberService>) {
+        let _ = self.members.set(members);
     }
 
     /// The places behind `host.files.*`.
@@ -158,9 +164,77 @@ impl RpcHub {
         }
     }
 
+    /// The person signed in on the connection, active: who a page's call and a `host.members.*` request are
+    /// made by.
+    fn caller(&self, peer: &RpcPeer) -> Result<(Arc<MemberService>, Member), RpcError> {
+        let Some(members) = self.members.get() else { return Err(not_ready()) };
+        let member = peer.device().and_then(|d| members.user(&d.member)).filter(Member::is_active);
+        match member {
+            Some(member) => Ok((members.clone(), member)),
+            None => Err(RpcError {
+                code: -32003,
+                message: "this connection is not signed in as anyone: pair the device again".into(),
+                data: None,
+            }),
+        }
+    }
+
+    /// `host.members.*`: the directory of people and agents, for the shell. Anyone signed in reads it, gets a
+    /// code for another device of their own and edits their own profile; the owner invites and deactivates
+    /// people and edits anyone's profile. A change is told to every client (`host.members.changed`, from the
+    /// service).
+    async fn members_request(&self, peer: &RpcPeer, method: &str, params: Value) -> Result<Value, RpcError> {
+        let (members, me) = self.caller(peer)?;
+        match method {
+            "host.members.list" => {
+                no_params(params)?;
+                let all = members.list().await.map_err(|e| member_err(&e))?;
+                encode(&MemberList { members: all.iter().map(MemberRow::from).collect() })
+            }
+            "host.members.me" => {
+                no_params(params)?;
+                Ok(json!({ "member": MemberRow::from(&me) }))
+            }
+            "host.members.update" => {
+                let p: UpdateMemberParams = parse(params)?;
+                let patch = MemberPatch { name: p.name, avatar: p.avatar, role: p.role };
+                let member = members.update(&me.id, &p.id, patch).await.map_err(|e| member_err(&e))?;
+                Ok(json!({ "member": MemberRow::from(&member) }))
+            }
+            "host.members.invite" => {
+                let p: InviteParams = parse(params)?;
+                let (member, code) = members.invite(&me.id, &p.name).await.map_err(|e| member_err(&e))?;
+                encode(&MemberInvite {
+                    member: MemberRow::from(&member),
+                    code: code.code,
+                    expires_at: code.expires_at_ms,
+                })
+            }
+            "host.members.code" => {
+                no_params(params)?;
+                let code = members.code_for_self(&me.id).await.map_err(|e| member_err(&e))?;
+                encode(&MemberCode { code: code.code, expires_at: code.expires_at_ms })
+            }
+            "host.members.deactivate" => {
+                let p: MemberIdParams = parse(params)?;
+                let (member, signed_out) =
+                    members.deactivate(&me.id, &p.id).await.map_err(|e| member_err(&e))?;
+                for device in &signed_out {
+                    self.disconnect_device(device, peer);
+                }
+                Ok(json!({ "member": MemberRow::from(&member) }))
+            }
+            _ => Err(method_not_found(method)),
+        }
+    }
+
     async fn agents_request(&self, method: &str, params: Value) -> Result<Value, RpcError> {
         let Some(agents) = self.agents.get() else { return Err(not_ready()) };
-        let changed = |id: &AgentId| self.broadcast("agents.changed", &json!({ "id": id }));
+        // an agent contact is a member of the directory too
+        let changed = |id: &AgentId| {
+            self.broadcast("agents.changed", &json!({ "id": id }));
+            self.broadcast("host.members.changed", &json!({ "id": id }));
+        };
         match method {
             "agents.list" => {
                 no_params(params)?;
@@ -260,6 +334,9 @@ impl RpcHub {
         if method.starts_with("host.telemetry.") {
             return telemetry_request(method, params);
         }
+        if method.starts_with("host.members.") {
+            return self.members_request(peer, method, params).await;
+        }
         let Some(devices) = self.devices.get() else { return Err(not_ready()) };
         match method {
             "host.devices.list" => {
@@ -275,6 +352,7 @@ impl RpcHub {
                             name: d.name,
                             created_at: d.created_at,
                             last_seen_at: d.last_seen_at,
+                            member: d.member.0,
                         })
                         .collect(),
                 })
@@ -447,6 +525,15 @@ fn agent_err(e: &AgentError) -> RpcError {
         AgentError::NotFound(_) => -32002,
         AgentError::Port(_) => -32003,
         AgentError::Exists(_) => -32004,
+    };
+    RpcError { code, message: e.to_string(), data: None }
+}
+
+fn member_err(e: &MemberError) -> RpcError {
+    let code = match e {
+        MemberError::Domain(_) => -32001,
+        MemberError::NotFound(_) => -32002,
+        MemberError::Port(_) | MemberError::NotAllowed(_) => -32003,
     };
     RpcError { code, message: e.to_string(), data: None }
 }
@@ -658,6 +745,32 @@ struct AgentIdParams {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct MemberIdParams {
+    id: MemberId,
+}
+/// `host.members.invite`: the new person's name.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InviteParams {
+    name: String,
+}
+/// The fields `host.members.update` may carry; `avatar: null` clears the avatar, an absent field is left
+/// alone.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateMemberParams {
+    id: MemberId,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    #[allow(clippy::option_option)]
+    // "absent" and "null" mean different things (MemberPatch says the same)
+    avatar: Option<Option<String>>,
+    #[serde(default)]
+    role: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct GrantsParams {
     id: AgentId,
     grants: Grants,
@@ -731,19 +844,26 @@ impl RpcHandler for RpcHub {
             }
             "app.call" => {
                 let p: CallParams = parse(params)?;
+                // the call is made by the person signed in on this device: `ctx.actor` of the handler
+                let actor = self.caller(peer)?.1.actor();
                 let (trace_id, parent) =
                     p.traceparent.as_deref().and_then(crate::telemetry::parse_traceparent).unzip();
+                // who made the call is on its span, so every app's actions are attributed without the app
+                // saying so
                 let span = tracing::info_span!(
                     "app.call",
                     "otel.name" = format!("app.call {}", p.method).as_str(),
                     app = %p.app,
                     method = %p.method,
+                    "actor.kind" = actor.kind.as_str(),
+                    "actor.id" = %actor.id,
+                    "actor.name" = %actor.name,
                     trace_id = trace_id.as_deref().unwrap_or(""),
                     parent_span_id = parent.as_deref().unwrap_or(""),
                     outcome = tracing::field::Empty,
                     error = tracing::field::Empty,
                 );
-                let out = app.call_handler(&p.app, &p.method, p.args).instrument(span.clone()).await;
+                let out = app.call_handler(actor, &p.app, &p.method, p.args).instrument(span.clone()).await;
                 match &out {
                     Ok(_) => span.record("outcome", "ok"),
                     Err(e) => {
@@ -812,6 +932,7 @@ impl EventSink for RpcHub {
                 let (method, params) = note.to_rpc();
                 self.broadcast(method, &params);
             }
+            ServerEvent::MemberChanged(id) => self.broadcast("host.members.changed", &json!({ "id": id })),
         }
     }
 }
@@ -963,7 +1084,184 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rpc::test_peer;
+    use crate::rpc::{test_peer, test_peer_on};
+    use vos_application::{
+        testing::{ManualClock, MemAgentStore, MemDevices, MemMembers, SeededRandom},
+        PairingPolicy,
+    };
+    use vos_domain::Device;
+
+    /// A hub with a directory whose owner is Ada, and the device service behind it.
+    async fn hub_with_members() -> (Arc<RpcHub>, Arc<DeviceService>, Member) {
+        let hub = Arc::new(RpcHub::default());
+        let (clock, random) = (Arc::new(ManualClock::new(1_000)), Arc::new(SeededRandom::default()));
+        let store = Arc::new(MemMembers::default());
+        let devices = Arc::new(DeviceService::new(
+            Arc::new(MemDevices::default()),
+            store.clone(),
+            clock.clone(),
+            random.clone(),
+            PairingPolicy::default(),
+        ));
+        let members = Arc::new(MemberService::new(
+            store,
+            Arc::new(MemAgentStore::default()),
+            devices.clone(),
+            hub.clone(),
+            clock,
+            random,
+        ));
+        let owner = members.load("Ada").await.unwrap();
+        hub.bind_members(members);
+        let _ = hub.devices.set(devices.clone());
+        (hub, devices, owner)
+    }
+
+    /// A connection from a device paired with `code`, registered with the hub.
+    async fn signed_in(
+        hub: &RpcHub,
+        devices: &DeviceService,
+        code: &str,
+        connection: u64,
+    ) -> (RpcPeer, tokio::sync::mpsc::UnboundedReceiver<String>, Device) {
+        let device = devices.pair(None, code, "test").await.unwrap().device;
+        let (peer, rx) = test_peer_on(connection, Some(device.clone()));
+        hub.connected(peer.clone()).await;
+        (peer, rx, device)
+    }
+
+    /// A request on the socket, as the hub answers it.
+    async fn ask(hub: &RpcHub, peer: &RpcPeer, method: &str, params: Value) -> Result<Value, RpcError> {
+        RpcHandler::request(hub, peer, method, params).await
+    }
+
+    fn drain(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>) -> Vec<Value> {
+        std::iter::from_fn(|| rx.try_recv().ok()).map(|t| serde_json::from_str(&t).unwrap()).collect()
+    }
+
+    #[tokio::test]
+    async fn the_owner_invites_a_person_and_everyone_hears_the_directory_changed() {
+        let (hub, devices, owner) = hub_with_members().await;
+        let code = devices.issue_pairing_code().await.unwrap();
+        let (ada, mut ada_rx, _) = signed_in(&hub, &devices, &code.code, 1).await;
+
+        let me = ask(&hub, &ada, "host.members.me", json!({})).await.unwrap();
+        assert_eq!(me["member"]["id"], owner.id.0.as_str());
+        assert_eq!(me["member"]["owner"], true);
+
+        let invited = ask(&hub, &ada, "host.members.invite", json!({ "name": "Grace" })).await.unwrap();
+        assert_eq!(invited["member"]["name"], "Grace");
+        assert_eq!(invited["member"]["kind"], "user");
+        assert!(invited["expiresAt"].as_u64().is_some());
+        let grace_id = invited["member"]["id"].as_str().unwrap().to_owned();
+        let changed = drain(&mut ada_rx);
+        assert!(
+            changed
+                .iter()
+                .any(|m| m["method"] == "host.members.changed" && m["params"]["id"] == grace_id.as_str()),
+            "{changed:?}"
+        );
+
+        // Grace signs in with the code, and is herself
+        let code = invited["code"].as_str().unwrap();
+        let (grace, _grace_rx, _) = signed_in(&hub, &devices, code, 2).await;
+        let me = ask(&hub, &grace, "host.members.me", json!(null)).await.unwrap();
+        assert_eq!(me["member"]["id"], grace_id.as_str());
+        let listed = ask(&hub, &grace, "host.members.list", json!({})).await.unwrap();
+        assert_eq!(listed["members"].as_array().unwrap().len(), 2);
+
+        // she may not invite, nor edit Ada, but edits herself and gets a code for another device
+        let refused =
+            ask(&hub, &grace, "host.members.invite", json!({ "name": "Mallory" })).await.unwrap_err();
+        assert_eq!(refused.code, -32003, "{}", refused.message);
+        let not_hers = json!({ "id": owner.id.0, "name": "X" });
+        assert!(ask(&hub, &grace, "host.members.update", not_hers).await.is_err());
+        let edit = json!({ "id": grace_id, "role": "Ops", "avatar": "rocket" });
+        let edited = ask(&hub, &grace, "host.members.update", edit).await.unwrap();
+        assert_eq!(
+            (&edited["member"]["role"], &edited["member"]["avatar"]),
+            (&json!("Ops"), &json!("rocket"))
+        );
+        let code = ask(&hub, &grace, "host.members.code", json!({})).await.unwrap();
+        assert_eq!(code["code"].as_str().map(str::len), Some(9));
+    }
+
+    #[tokio::test]
+    async fn deactivating_a_person_hangs_up_their_connections_and_they_stay_listed() {
+        let (hub, devices, _) = hub_with_members().await;
+        let code = devices.issue_pairing_code().await.unwrap();
+        let (ada, _ada_rx, _) = signed_in(&hub, &devices, &code.code, 1).await;
+        let invited = ask(&hub, &ada, "host.members.invite", json!({ "name": "Grace" })).await.unwrap();
+        let grace_id = invited["member"]["id"].as_str().unwrap().to_owned();
+        let (grace, _grace_rx, device) =
+            signed_in(&hub, &devices, invited["code"].as_str().unwrap(), 2).await;
+
+        let self_off = ask(&hub, &grace, "host.members.deactivate", json!({ "id": grace_id })).await;
+        assert!(self_off.is_err(), "only the owner deactivates");
+        let gone = ask(&hub, &ada, "host.members.deactivate", json!({ "id": grace_id })).await.unwrap();
+        assert_eq!(gone["member"]["state"], "deactivated");
+        assert!(grace.is_closed(), "her connection was hung up");
+        assert!(devices.list().await.unwrap().iter().all(|d| d.id != device.id), "her session is gone");
+        let listed = ask(&hub, &ada, "host.members.list", json!({})).await.unwrap();
+        assert!(listed["members"].as_array().unwrap().iter().any(|m| m["id"] == grace_id.as_str()));
+        // a connection that is somehow still there acts as nobody
+        let after = ask(&hub, &grace, "host.members.me", json!({})).await.unwrap_err();
+        assert_eq!(after.code, -32003);
+    }
+
+    #[tokio::test]
+    async fn a_connection_signed_in_as_nobody_can_neither_call_an_app_nor_read_the_directory() {
+        let (hub, _devices, _) = hub_with_members().await;
+        let _ = hub.app.set(Arc::new(vos_application::testing::Fakes::new().service()));
+        let (nobody, _rx) = test_peer(9);
+        assert_eq!(ask(&hub, &nobody, "host.members.list", json!({})).await.unwrap_err().code, -32003);
+        let call = json!({ "app": "notes", "method": "list" });
+        let refused = ask(&hub, &nobody, "app.call", call).await.unwrap_err();
+        assert_eq!(refused.code, -32003, "refused before the app is asked: {}", refused.message);
+    }
+
+    #[tokio::test]
+    async fn a_page_call_runs_as_the_person_signed_in_and_its_span_says_who() {
+        use tracing_subscriber::layer::SubscriberExt as _;
+        let subscriber = tracing_subscriber::registry().with(crate::telemetry::TelemetryLayer);
+        let _guard = tracing::subscriber::set_default(subscriber);
+        let (hub, devices, owner) = hub_with_members().await;
+        let fakes = vos_application::testing::Fakes::new();
+        let service = Arc::new(fakes.service());
+        service.install_from_url(&fakes.add_client_app("tasks", &[], "x")).await.unwrap();
+        let _ = hub.app.set(service);
+        let code = devices.issue_pairing_code().await.unwrap();
+        let (ada, _rx, _) = signed_in(&hub, &devices, &code.code, 1).await;
+
+        let trace = "4bf92f3577b34da6a3ce929d0e0e4740";
+        let call = json!({ "app": "tasks", "method": "add", "args": {},
+            "traceparent": format!("00-{trace}-00f067aa0ba902b7-01") });
+        ask(&hub, &ada, "app.call", call).await.unwrap();
+        assert_eq!(fakes.runtime.last_ctx().unwrap().actor, owner.actor(), "ctx.actor is the person");
+
+        let found = crate::telemetry::query(&crate::telemetry::Query {
+            trace_id: Some(trace.into()),
+            ..Default::default()
+        });
+        let span = found.spans.iter().find(|s| s.name == "app.call add").expect("the call's span");
+        let attr = |k: &str| span.attributes.get(k).and_then(Value::as_str).map(str::to_owned);
+        assert_eq!(attr("actor.kind").as_deref(), Some("user"));
+        assert_eq!(attr("actor.id"), Some(owner.id.0.clone()));
+        assert_eq!(attr("actor.name").as_deref(), Some("Ada"));
+    }
+
+    #[tokio::test]
+    async fn the_device_list_says_whose_each_device_is() {
+        let (hub, devices, owner) = hub_with_members().await;
+        let code = devices.issue_pairing_code().await.unwrap();
+        let (ada, _rx, device) = signed_in(&hub, &devices, &code.code, 1).await;
+        let listed = ask(&hub, &ada, "host.devices.list", json!({})).await.unwrap();
+        assert_eq!(
+            listed["devices"][0],
+            json!({ "id": device.id.0, "name": "test", "createdAt": 1_000, "lastSeenAt": 1_000, "current": true,
+                "member": owner.id.0 })
+        );
+    }
 
     /// What an app's event does to a client that cannot keep up with it: it is skipped for that client (which keeps its
     /// connection), and a client that is keeping up gets it; any other notification is still queued for both.

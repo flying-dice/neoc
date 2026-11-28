@@ -220,6 +220,12 @@ impl RpcPeer {
         self.out.closed.cancel();
     }
 
+    /// Whether the host hung up on this client.
+    #[cfg(test)]
+    pub(crate) fn is_closed(&self) -> bool {
+        self.out.closed.is_cancelled()
+    }
+
     /// Queue a notification for this client. `Closed` when the connection is over, which includes a client that could
     /// not keep up (see [`MAX_QUEUED_BYTES`]): the connection is closed and the client reconnects.
     pub fn notify(&self, method: &str, params: Value) -> Result<(), RpcCallError> {
@@ -493,6 +499,15 @@ async fn answer(handler: &dyn RpcHandler, peer: &RpcPeer, (id, method, params): 
 /// A peer with nothing behind it but its queue, for the tests of what sends to peers (the hub).
 #[cfg(test)]
 pub(crate) fn test_peer(connection: u64) -> (RpcPeer, mpsc::UnboundedReceiver<String>) {
+    test_peer_on(connection, None)
+}
+
+/// A test peer on a paired `device`.
+#[cfg(test)]
+pub(crate) fn test_peer_on(
+    connection: u64,
+    device: Option<Device>,
+) -> (RpcPeer, mpsc::UnboundedReceiver<String>) {
     let (tx, rx) = mpsc::unbounded_channel();
     let out = Outbound {
         tx,
@@ -502,13 +517,8 @@ pub(crate) fn test_peer(connection: u64) -> (RpcPeer, mpsc::UnboundedReceiver<St
         connection,
         device: None,
     };
-    let peer = RpcPeer {
-        out,
-        pending: Arc::default(),
-        next_id: Arc::new(AtomicI64::new(1)),
-        connection,
-        device: None,
-    };
+    let peer =
+        RpcPeer { out, pending: Arc::default(), next_id: Arc::new(AtomicI64::new(1)), connection, device };
     (peer, rx)
 }
 
