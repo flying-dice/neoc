@@ -47,6 +47,10 @@ export class Keychain {
   #refused = $state<string | null>(null)
   #draft = $state.raw<ItemDraft>(NO_ITEM)
   #adding = $state(false)
+  // the form that adds an item is open
+  #form = $state(false)
+  // the person asked to leave the form with something typed in it, and has not said whether to keep it
+  #leaving = $state(false)
   // the passwords that are shown, by the id of their item
   #shown = $state.raw<ReadonlyMap<number, string>>(new Map())
   // why an item's password could not be shown, by the id of the item
@@ -81,6 +85,22 @@ export class Keychain {
   /** The item that is being typed. */
   get draft(): ItemDraft {
     return this.#draft
+  }
+  /** The form that adds an item is open. */
+  get form(): boolean {
+    return this.#form
+  }
+  /** The person asked to leave the form with something typed in it, and has not said whether to keep it. */
+  get leaving(): boolean {
+    return this.#leaving
+  }
+  set leaving(leaving: boolean) {
+    this.#leaving = leaving
+  }
+  /** Something is typed in the form: leaving it would lose that. */
+  get changed(): boolean {
+    const { service, account, password } = this.#draft
+    return service !== '' || account !== '' || password !== ''
   }
   /** The backend's word on the item that was sent and not added (the keychain has it already). */
   get refused(): string | null {
@@ -169,6 +189,28 @@ export class Keychain {
     return () => stops.forEach((stop) => stop())
   }
 
+  /** Open the form with nothing typed. */
+  compose(): void {
+    this.#draft = NO_ITEM
+    this.#refused = null
+    this.#leaving = false
+    this.#form = true
+  }
+
+  /** Leave the form, and what is typed in it. */
+  close(): void {
+    this.#form = false
+    this.#leaving = false
+    this.#draft = NO_ITEM
+    this.#refused = null
+  }
+
+  /** Cancel, or Escape: leave the form at once, or, with something typed in it, ask first. */
+  cancel(): void {
+    if (this.changed) this.#leaving = true
+    else this.close()
+  }
+
   /** Type something of the next item. */
   edit(change: Partial<ItemDraft>): void {
     this.#draft = { ...this.#draft, ...change }
@@ -176,7 +218,7 @@ export class Keychain {
   }
 
   /**
-   * Add the item that is typed; the fields are empty again once it is. With a password it is kept in the keychain;
+   * Add the item that is typed; the form closes once it is. With a password it is kept in the keychain;
    * without one the item is one the keychain has already. One with no service or no account is not sent.
    */
   async add(): Promise<boolean> {
@@ -190,8 +232,8 @@ export class Keychain {
         () => this.#rpc.add({ service: service.trim(), account: account.trim(), ...(password === '' ? {} : { password }) }),
         (message) => (this.#refused = message)
       )
-      // what was typed while the keychain was asked is the next item: it stays
-      if (added && this.#draft === sent) this.#draft = NO_ITEM
+      // what was typed while the keychain was asked is the next item: the form stays, with it
+      if (added && this.#draft === sent) this.close()
       return added
     } finally {
       this.#adding = false

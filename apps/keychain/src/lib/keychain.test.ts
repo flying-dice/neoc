@@ -54,22 +54,54 @@ describe('adding an item', () => {
   test('keeps the password in the keychain, shows the item and empties the fields', async () => {
     const backend = createFakeBackend()
     const keychain = await opened(backend)
+    keychain.compose()
     keychain.edit({ service: ' nas.home ', account: ' ada ', password: ' kept as typed ' })
     expect(keychain.ready).toBe(true)
     expect(await keychain.add()).toBe(true)
     expect(names(keychain)).toContain('nas.home ada')
     expect(backend.kept('nas.home', 'ada')).toBe(' kept as typed ')
     expect(keychain.draft).toEqual({ service: '', account: '', password: '' })
+    expect(keychain.form).toBe(false)
+  })
+
+  test('opens a form with nothing typed; Cancel leaves it at once, or asks first with something typed', async () => {
+    const keychain = await opened()
+    expect(keychain.form).toBe(false)
+    keychain.compose()
+    expect(keychain.form).toBe(true)
+    expect(keychain.changed).toBe(false)
+    keychain.cancel()
+    expect(keychain.form).toBe(false)
+
+    keychain.compose()
+    keychain.edit({ service: 'nas.home' })
+    expect(keychain.changed).toBe(true)
+    keychain.cancel()
+    expect(keychain.form).toBe(true)
+    expect(keychain.leaving).toBe(true)
+    expect(keychain.draft.service).toBe('nas.home')
+    // Keep Editing
+    keychain.leaving = false
+    expect(keychain.draft.service).toBe('nas.home')
+    // Discard Changes
+    keychain.cancel()
+    keychain.close()
+    expect(keychain.form).toBe(false)
+    expect(keychain.leaving).toBe(false)
+    keychain.compose()
+    expect(keychain.draft).toEqual({ service: '', account: '', password: '' })
   })
 
   test('keeps what is typed while the keychain is asked: it is the next item', async () => {
     const keychain = await opened(createFakeBackend({ pace: 20 }))
+    keychain.compose()
     keychain.edit({ service: 'nas.home', account: 'ada', password: 'first' })
     const adding = keychain.add()
     keychain.edit({ service: 'tv.home', account: 'ada', password: 'second' })
     expect(await adding).toBe(true)
     expect(names(keychain)).toContain('nas.home ada')
     expect(keychain.draft).toEqual({ service: 'tv.home', account: 'ada', password: 'second' })
+    expect(keychain.form).toBe(true)
   })
 
   test('is not sent without a service or an account', async () => {
