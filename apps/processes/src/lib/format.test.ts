@@ -5,21 +5,22 @@ describe('sizes and rates', () => {
   test('say a size in the largest unit that keeps it above 1', () => {
     expect(bytes(0)).toBe('0 B')
     expect(bytes(512)).toBe('512 B')
-    expect(bytes(1024)).toBe('1.0 KB')
-    expect(bytes(612 * 1024 ** 2)).toBe('612 MB')
-    expect(bytes(1.2 * 1024 ** 3)).toBe('1.2 GB')
-    expect(bytes(9.8 * 1024 ** 3)).toBe('9.8 GB')
-    expect(bytes(2 * 1024 ** 4)).toBe('2.0 TB')
+    expect(bytes(1000)).toBe('1.0 KB')
+    expect(bytes(612e6)).toBe('612 MB')
+    expect(bytes(1.2e9)).toBe('1.2 GB')
+    expect(bytes(9.8e9)).toBe('9.8 GB')
+    expect(bytes(2e12)).toBe('2.0 TB')
   })
 
   test('never go below nothing, and stop at the largest unit', () => {
     expect(bytes(-5)).toBe('0 B')
-    expect(bytes(5 * 1024 ** 6)).toBe('5120 PB')
+    expect(bytes(5e18, 'en-GB')).toBe('5,000 PB')
+    expect(bytes(1.2e9, 'de-DE')).toBe('1,2 GB')
   })
 
   test('say a dash for a rate there is not yet', () => {
     expect(rate(undefined)).toBe('—')
-    expect(rate(1.2 * 1024 ** 2)).toBe('1.2 MB/s')
+    expect(rate(1.2e6)).toBe('1.2 MB/s')
     expect(rate(0)).toBe('0 B/s')
   })
 
@@ -51,14 +52,14 @@ describe('time', () => {
   test('says when a process started as people say it', () => {
     const now = new Date(2025, 10, 25, 12, 0, 0)
     const at = (y: number, mo: number, d: number, h: number, mi: number): number => new Date(y, mo, d, h, mi, 0).getTime() / 1000
-    expect(started(at(2025, 10, 25, 8, 14), now)).toBe('Today at 08:14')
-    expect(started(at(2025, 10, 24, 22, 3), now)).toBe('Yesterday at 22:03')
-    expect(started(at(2025, 10, 3, 9, 0), now)).toBe('3 Nov at 09:00')
-    expect(started(at(2024, 10, 3, 9, 0), now)).toBe('3 Nov 2024')
+    expect(started(at(2025, 10, 25, 8, 14), now, 'en-GB')).toBe('Today at 08:14')
+    expect(started(at(2025, 10, 24, 22, 3), now, 'en-GB')).toBe('Yesterday at 22:03')
+    expect(started(at(2025, 10, 3, 9, 0), now, 'en-GB')).toBe('3 Nov at 09:00')
+    expect(started(at(2024, 10, 3, 9, 0), now, 'en-GB')).toBe('3 Nov 2024')
   })
 
   test('says a moment as a clock', () => {
-    expect(clockTime(new Date(2025, 0, 1, 7, 5, 9).getTime())).toBe('07:05:09')
+    expect(clockTime(new Date(2025, 0, 1, 7, 5, 9).getTime(), 'en-GB')).toBe('07:05:09')
   })
 })
 
