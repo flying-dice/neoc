@@ -5,7 +5,7 @@
 //! this id, never as a copied name, so a name can change and history still says who. A member is never
 //! removed: one who leaves is deactivated, and stays in the directory so that what they did keeps its name.
 
-use crate::{Actor, ActorKind, DomainError};
+use crate::{Actor, ActorKind, AppId, DomainError};
 use serde::{Deserialize, Serialize};
 
 /// The stable, opaque id of a member: a user's is random, a host agent contact's is its agent id, an agent an
@@ -54,6 +54,8 @@ pub struct Member {
     /// agent.
     pub owner: bool,
     pub created_at: u64,
+    /// The app that provides this agent; `None` for a person and for the host's agent contacts.
+    pub provider: Option<AppId>,
 }
 
 /// The longest name a member or an agent contact may have, in characters.
@@ -121,6 +123,7 @@ impl Member {
             state: MemberState::Active,
             owner: false,
             created_at,
+            provider: None,
         }
     }
 

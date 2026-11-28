@@ -322,6 +322,7 @@ impl MemberService {
                 state: MemberState::Active,
                 owner: false,
                 created_at,
+                provider: Some(app.clone()),
             });
         }
         let dropped: Vec<Member> = before
@@ -396,5 +397,6 @@ fn contact(agent: &Agent, created_at: u64) -> Member {
         state: MemberState::Active,
         owner: false,
         created_at,
+        provider: None,
     }
 }

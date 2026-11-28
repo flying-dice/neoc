@@ -269,6 +269,9 @@ async fn the_directory_is_the_people_then_the_hosts_agents_then_the_apps_agents(
         (MemberKind::Agent, "Claude", Some("sparkles"), MemberState::Active, 1)
     );
     assert_eq!(contact.actor().id, "claude", "an agent's member id is the id it already acts under");
+    let providers: Vec<Option<AppId>> =
+        r.members.list().await.unwrap().into_iter().map(|m| m.provider).collect();
+    assert_eq!(providers, [None, None, None, Some(crm)], "only an app's agent has a provider");
 }
 
 #[tokio::test]

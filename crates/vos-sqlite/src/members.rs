@@ -63,6 +63,11 @@ fn to_member(row: &Value, kind: MemberKind) -> Option<Member> {
         },
         owner: kind == MemberKind::User && row["owner"].as_i64() == Some(1),
         created_at: row["created_at"].as_u64()?,
+        // an agent's row names the app that provides it
+        provider: match kind {
+            MemberKind::User => None,
+            MemberKind::Agent => Some(AppId::parse(row["app"].as_str()?).ok()?),
+        },
     })
 }
 

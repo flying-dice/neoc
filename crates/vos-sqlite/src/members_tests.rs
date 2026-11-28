@@ -92,6 +92,7 @@ async fn an_app_replaces_its_own_agents_and_no_other_apps() {
         state,
         owner: false,
         created_at: 3,
+        provider: id.split_once(':').and_then(|(app, _)| AppId::parse(app).ok()),
     };
     let (crm, notes) = (AppId::parse("crm").unwrap(), AppId::parse("notes").unwrap());
     db.replace_provided_agents(

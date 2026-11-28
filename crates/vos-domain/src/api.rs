@@ -252,6 +252,10 @@ wire! {
         pub owner: bool,
         #[cfg_attr(feature = "codegen", ts(type = "number"))]
         pub created_at: u64,
+        /// The id of the app that provides this agent; absent for a person and for the host's agent contacts.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "codegen", ts(optional))]
+        pub provider: Option<String>,
     }
 
     /// `host.members.list` result: the people first (oldest first), then the host's agent contacts, then the
@@ -291,6 +295,7 @@ impl From<&crate::Member> for MemberRow {
             state: m.state,
             owner: m.owner,
             created_at: m.created_at,
+            provider: m.provider.as_ref().map(ToString::to_string),
         }
     }
 }
