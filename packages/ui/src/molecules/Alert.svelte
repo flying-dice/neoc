@@ -103,6 +103,8 @@
     max-height: calc(100% - 32px);
     border-radius: var(--radius-lg);
     overflow: auto;
+    /* under the material: the dimmed window must not darken the surface below the 4.5:1 its red answer needs */
+    background: color-mix(in srgb, var(--bg-elevated) 50%, transparent);
     color: var(--label);
     text-align: center;
     outline: 0;
