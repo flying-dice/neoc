@@ -4,7 +4,7 @@
   import Toast from './Toast.svelte'
 
   const { Story } = defineMeta({
-    title: 'Atoms/Toast',
+    title: 'Molecules/Toast',
     component: Toast,
     tags: ['autodocs'],
     args: { testid: 'toast', text: 'Notes needs more room than half the screen, so it opened on its own.' },
