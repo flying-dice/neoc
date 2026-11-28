@@ -47,7 +47,10 @@ export interface FakeOptions {
 }
 
 /** A failure the backend answers a call with (`ctx:fail`). */
-class Refused extends Error {}
+class Refused extends Error {
+  /** The code of `ctx:fail`: what the backend refused, as against a call that could not be made. */
+  readonly code = -32010
+}
 
 export const IMAGE = 'nginx:1.30.0-alpine'
 export const PORT_TAKEN =
