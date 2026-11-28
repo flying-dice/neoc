@@ -11,27 +11,30 @@
     busy: boolean
     ondraft: (change: Partial<RecordDraft>) => void
     onadd: () => void
+    oncancel: () => void
   }
 
   const ondraft = fn<(change: Partial<RecordDraft>) => void>()
   const onadd = fn<() => void>()
+  const oncancel = fn<() => void>()
 
-  /** The next record as it is typed. Add cannot be pressed until there is a name and an address with nothing wrong with them. */
+  /** The next record as it is typed, in a sheet. Add cannot be pressed until there is a name and an address with nothing wrong with them. */
   const { Story } = defineMeta({
     title: 'Molecules/RecordForm',
     component: RecordForm,
     tags: ['autodocs'],
-    args: { draft: { name: '', address: '', subdomains: false }, problems: { name: null, address: null }, refused: null, busy: false, ondraft, onadd },
+    args: { draft: { name: '', address: '', subdomains: false }, problems: { name: null, address: null }, refused: null, busy: false, ondraft, onadd, oncancel },
     beforeEach: () => {
       ondraft.mockClear()
       onadd.mockClear()
+      oncancel.mockClear()
     },
     render: template
   })
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:520px;padding:16px 0;background:var(--bg);color:var(--label);font:var(--type-body)">
+  <div style="width:560px;height:440px;background:var(--bg);color:var(--label);font:var(--type-body)">
     <RecordForm {...args} />
   </div>
 {/snippet}
@@ -44,6 +47,8 @@
     await expect(canvas.getByTestId('dns-record-form')).toHaveProperty('footerTone', 'note')
     await userEvent.click(canvas.getByTestId('dns-record-add'))
     await expect(onadd).not.toHaveBeenCalled()
+    await userEvent.click(canvas.getByTestId('dns-record-cancel'))
+    await expect(oncancel).toHaveBeenCalledTimes(1)
   }}
 />
 

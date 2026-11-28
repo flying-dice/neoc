@@ -28,15 +28,15 @@
 </script>
 
 {#snippet template(args: Args)}
-  <ul style="width:420px;margin:0;padding:0;background:var(--bg-secondary);color:var(--label);font:var(--type-body)">
-    <RecordRow {...args} />
-  </ul>
+  <div style="width:420px;background:var(--bg);color:var(--label);font:var(--type-body);--list-inset:16px">
+    <ui-list variant="inset" label="Names"><ui-section><RecordRow {...args} /></ui-section></ui-list>
+  </div>
 {/snippet}
 
 <Story
   name="A name"
   play={async ({ canvas, userEvent }) => {
-    await expect(canvas.getByTestId('dns-record-1-name')).toHaveTextContent('nas.home')
+    await expect(canvas.getByTestId('dns-record-1')).toHaveProperty('heading', 'nas.home')
     await userEvent.click(canvas.getByTestId('dns-record-1-remove'))
     await expect(onremove).toHaveBeenCalledTimes(1)
   }}
@@ -47,11 +47,11 @@
   name="With every name under it"
   args={{ record: record(4, 'apps.home', 'fd00::20', true) }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('dns-record-4-name')).toHaveTextContent('apps.home and *.apps.home')
+    await expect(canvas.getByTestId('dns-record-4')).toHaveProperty('heading', 'apps.home and *.apps.home')
   }}
 />
 
-<Story name="Being removed" args={{ busy: true }} />
+<Story name="Being deleted" args={{ busy: true }} />
 
 <!-- A name as long as one may be is cut, and the button stays. -->
 <Story name="A long name" args={{ record: record(9, `${'a-very-long-part-of-a-name.'.repeat(6)}home`, '2001:db8:85a3:8d3:1319:8a2e:370:7348') }} />

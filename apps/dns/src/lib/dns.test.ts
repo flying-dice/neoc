@@ -95,6 +95,54 @@ describe('the server', () => {
   })
 })
 
+describe('the form that adds a name', () => {
+  test('opens empty, and closes at once on Cancel when nothing is typed in it', async () => {
+    const dns = await opened()
+    dns.compose()
+    expect(dns.form).toBe(true)
+    expect(dns.changed).toBe(false)
+    dns.cancel()
+    expect(dns.form).toBe(false)
+    expect(dns.leaving).toBe(false)
+  })
+
+  test('asks first on Cancel when something is typed: keep it, or discard it', async () => {
+    const dns = await opened()
+    dns.compose()
+    dns.editRecord({ name: 'tv.home' })
+    expect(dns.changed).toBe(true)
+    dns.cancel()
+    expect(dns.form).toBe(true)
+    expect(dns.leaving).toBe(true)
+    // Keep Editing
+    dns.leaving = false
+    expect(dns.record.name).toBe('tv.home')
+    dns.cancel()
+    // Discard Changes
+    dns.close()
+    expect(dns.form).toBe(false)
+    expect(dns.leaving).toBe(false)
+    dns.compose()
+    expect(dns.record).toEqual({ name: '', address: '', subdomains: false })
+  })
+
+  test('a switch turned on is something typed', async () => {
+    const dns = await opened()
+    dns.compose()
+    dns.editRecord({ subdomains: true })
+    expect(dns.changed).toBe(true)
+  })
+
+  test('stays open, with what was typed, when the name is refused', async () => {
+    const dns = await opened()
+    dns.compose()
+    dns.editRecord({ name: 'nas.home', address: '192.168.1.10' })
+    expect(await dns.addRecord()).toBe(false)
+    expect(dns.form).toBe(true)
+    expect(dns.record.name).toBe('nas.home')
+  })
+})
+
 describe('a record', () => {
   test('is added as it is typed, the server made again with it, and the fields emptied', async () => {
     const backend = createFakeBackend()
@@ -104,6 +152,7 @@ describe('a record', () => {
     expect(await dns.addRecord()).toBe(true)
     expect(names(dns)).toContain('tv.home 192.168.1.40')
     expect(dns.record).toEqual({ name: '', address: '', subdomains: false })
+    expect(dns.form).toBe(false)
     expect(backend.made()).toBe(1)
     expect(dns.server.current).toBe(true)
   })
