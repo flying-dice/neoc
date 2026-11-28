@@ -166,6 +166,15 @@ const agent = new FakeAgent([
       turn.say(allowed ? 'It is running in the background.' : 'I did not start it.')
     }
   ],
+  // a background call that is running when it fails: it launched nothing
+  [
+    (text) => text === 'research that does not start',
+    async (turn) => {
+      turn.update({ sessionUpdate: 'tool_call', toolCallId: 'bg4', title: 'Research', kind: 'other', status: 'in_progress', rawInput: { prompt: 'Look into it', run_in_background: true } })
+      turn.update({ sessionUpdate: 'tool_call_update', toolCallId: 'bg4', status: 'failed' })
+      turn.say('It did not start.')
+    }
+  ],
   [
     (text) => text === 'fail',
     async () => {
@@ -706,6 +715,16 @@ test.describe('Agents journeys', () => {
     await say(page, 'research if allowed')
     await frame(page).getByTestId(/^agents-question-\d+$/).getByTestId(/-option-1$/).click()
     await expect(thread(page)).toContainText('I did not start it.')
+    await turnOver(page)
+    await expect(releaseButton(page)).toHaveCount(0)
+    await expect.poll(opened, { timeout: 15000 }).toBe(0)
+    await expect(noted(page, 'background')).toHaveCount(0)
+  })
+
+  test('AG27: a background call that fails after it began to run starts nothing: the chat closes when idle like any other, and says nothing of background work', async ({ page }) => {
+    await chatting(page)
+    await say(page, 'research that does not start')
+    await expect(thread(page)).toContainText('It did not start.')
     await turnOver(page)
     await expect(releaseButton(page)).toHaveCount(0)
     await expect.poll(opened, { timeout: 15000 }).toBe(0)

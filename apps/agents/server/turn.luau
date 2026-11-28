@@ -39,8 +39,8 @@ type Run = {
   thinking: number?,
   -- the plan of this turn
   plan: number?,
-  -- the tool calls whose input says they run in the background, by call id
-  background: { [string]: boolean },
+  -- the tool calls whose input says they run in the background, by call id, and the last status each has had
+  background: { [string]: string },
 }
 
 local turn = {}
@@ -122,15 +122,12 @@ local function tool(run: Run, key: string, fields: ToolFields)
   if fields.raw_input ~= nil then
     data.input = clip(codec.encode(fields.raw_input))
     local input = fields.raw_input
-    if type(input) == "table" and input.run_in_background == true then
-      run.background[key] = true
+    if type(input) == "table" and input.run_in_background == true and run.background[key] == nil then
+      run.background[key] = ""
     end
   end
-  -- work the agent starts in the background ends with its connection: link.luau keeps the connection for it. Only a
-  -- call that is not refused counts (a permission the person denies, or a call that fails, starts nothing), and its
-  -- status may come in a later update than its input.
-  if run.background[key] and (data.status == "in_progress" or data.status == "completed") then
-    link.background(run.chat)
+  if run.background[key] ~= nil and data.status ~= nil then
+    run.background[key] = data.status
   end
   if fields.raw_output ~= nil then
     data.output = clip(codec.encode(fields.raw_output))
@@ -208,6 +205,20 @@ local function update(run: Run, change: vnd_agent_client_protocol_SessionUpdate)
   end
 end
 
+-- The turn is over: work the agent started in the background ends with its connection, so link.luau keeps the
+-- connection for it. Only a call that is not refused counts: one that ends `failed` (a permission the person denies,
+-- or a launch that did not happen) started nothing, and one still pending when the turn ends (it was never answered)
+-- did not either. A call that fails after it launched cannot be told from one that failed to launch, and is treated as
+-- the latter. A hold made by an earlier call is never cleared by a later one.
+local function held(run: Run)
+  for _, status in run.background do
+    if status == "in_progress" or status == "completed" then
+      link.background(run.chat)
+      return
+    end
+  end
+end
+
 -- A permission the agent asks for before it goes on: the tool call it is about is updated with what the request
 -- says of it, and the question is an item of its own, open until it is answered or the turn ends.
 type Asked = {
@@ -264,6 +275,7 @@ function turn.take(chat: string, live: link.Live, text: string, current: Turn, r
   while true do
     local event, failed = handle:next()
     if failed then
+      held(run)
       -- a turn the person stopped may end with its connection: that is what stopping it is
       if current.stopped then
         return "over"
@@ -282,6 +294,7 @@ function turn.take(chat: string, live: link.Live, text: string, current: Turn, r
       return "over"
     end
     if not event then
+      held(run)
       return "over"
     end
     heard = true
@@ -290,6 +303,7 @@ function turn.take(chat: string, live: link.Live, text: string, current: Turn, r
       tracing.warn("the agent sent more than a turn may hold", { chat = chat, limit = MAX_TURN })
       timeline.add(chat, "error", { text = "The agent sent more than a turn may hold (8 MB), and was stopped." })
       -- the connection goes with what is still coming on it
+      held(run)
       link.drop(chat, link.TOO_MUCH)
       return "over"
     end
