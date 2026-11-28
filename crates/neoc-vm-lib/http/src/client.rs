@@ -214,7 +214,8 @@ impl Cancel {
 
 /// The lines of `body`, without their `\n` or `\r\n`; the last one too when the body does not end with a newline.
 /// Bytes that are not UTF-8 become U+FFFD. Cancelled, the stream gives `cancelled` and ends, and the body goes; so
-/// does a line longer than `max_body` (`too_large`), which is not kept.
+/// does a line longer than `max_body` bytes without its line end (`too_large`), whatever chunks it came in, and what
+/// was held is let go of.
 pub(crate) fn lines(
     body: neoc_net::Body,
     cancel: Cancel,
@@ -225,11 +226,19 @@ pub(crate) fn lines(
         pending: Vec<u8>,
         cancel: Cancel,
     }
-    fn line(mut bytes: Vec<u8>) -> String {
-        if bytes.last() == Some(&b'\r') {
-            bytes.pop();
+    /// `bytes` without a `\r` that ends them.
+    fn content(bytes: &[u8]) -> &[u8] {
+        bytes.strip_suffix(b"\r").unwrap_or(bytes)
+    }
+    /// The line ended or cut off by `bytes`, unless it is longer than `max_body`.
+    fn line(state: &mut State, bytes: &[u8], max_body: u64) -> Result<String, FetchError> {
+        let bytes = content(bytes);
+        if bytes.len() as u64 > max_body {
+            state.body = None;
+            state.pending = Vec::new();
+            return Err(FetchError::TooLarge { max_body });
         }
-        String::from_utf8_lossy(&bytes).into_owned()
+        Ok(String::from_utf8_lossy(bytes).into_owned())
     }
     futures_util::stream::unfold(
         State { body: Some(body), pending: Vec::new(), cancel },
@@ -244,21 +253,24 @@ pub(crate) fn lines(
                     let rest = state.pending.split_off(end + 1);
                     let mut taken = std::mem::replace(&mut state.pending, rest);
                     taken.pop();
-                    return Some((Ok(line(taken)), state));
+                    let line = line(&mut state, &taken, max_body);
+                    return Some((line, state));
                 }
-                let Some(body) = state.body.as_mut() else {
+                if state.body.is_none() {
                     if state.pending.is_empty() {
                         return None;
                     }
                     let last = std::mem::take(&mut state.pending);
-                    return Some((Ok(line(last)), state));
-                };
+                    let line = line(&mut state, &last, max_body);
+                    return Some((line, state));
+                }
                 // no newline in what is kept: it is all one line, which a peer must not grow without end
-                if state.pending.len() as u64 > max_body {
+                if content(&state.pending).len() as u64 > max_body {
                     state.body = None;
                     state.pending = Vec::new();
                     return Some((Err(FetchError::TooLarge { max_body }), state));
                 }
+                let body = state.body.as_mut()?;
                 let read = async { body.chunk().await.map_err(FetchError::from) };
                 match state.cancel.or_cancelled(read).await {
                     Ok(Some(chunk)) => state.pending.extend_from_slice(&chunk),

@@ -43,7 +43,8 @@ pub(crate) struct Parser {
 }
 
 impl Parser {
-    /// A parser whose line not ended yet and event being built hold at most `limit` bytes together.
+    /// A parser that holds at most `limit` bytes of a line and the event it belongs to together: a line, ended or
+    /// not, that would take what is held past it stops the parser, whatever chunks the bytes came in.
     pub(crate) fn new(limit: u64) -> Self {
         Self {
             limit,
@@ -68,12 +69,21 @@ impl Parser {
             return Vec::new();
         }
         let items = self.parse(chunk);
-        let held =
-            self.pending.len() + self.event.len() + self.data.len() + self.id.as_ref().map_or(0, String::len);
-        if held as u64 > self.limit {
+        if self.too_large {
+            // what the earlier lines did stands; what was held goes
             *self = Self { too_large: true, ..Self::new(self.limit) };
         }
         items
+    }
+
+    /// The bytes of the event being built.
+    fn held(&self) -> usize {
+        self.event.len() + self.data.len() + self.id.as_ref().map_or(0, String::len)
+    }
+
+    /// Whether a line of `line` bytes, with the event being built, is within the limit.
+    fn fits(&self, line: usize) -> bool {
+        (self.held() + line) as u64 <= self.limit
     }
 
     fn parse(&mut self, mut chunk: &[u8]) -> Vec<Item> {
@@ -89,6 +99,10 @@ impl Parser {
         while at < chunk.len() {
             match chunk[at] {
                 b'\n' | b'\r' => {
+                    if !self.fits(self.pending.len() + (at - start)) {
+                        self.too_large = true;
+                        return items;
+                    }
                     self.pending.extend_from_slice(&chunk[start..at]);
                     let line = std::mem::take(&mut self.pending);
                     self.line(&line, &mut items);
@@ -104,6 +118,10 @@ impl Parser {
                 _ => {}
             }
             at += 1;
+        }
+        if !self.fits(self.pending.len() + (chunk.len() - start)) {
+            self.too_large = true;
+            return items;
         }
         self.pending.extend_from_slice(&chunk[start..]);
         items
@@ -204,8 +222,55 @@ mod tests {
         assert_eq!(items, [Item::Id("1".to_owned()), event("message", "delivered")]);
     }
 
+    /// What `stream` gives, fed in two chunks split at `at`, with a limit of 16; and whether it went past it.
+    fn split(stream: &[u8], at: usize) -> (Vec<Item>, bool) {
+        let mut parser = Parser::new(16);
+        let mut items = parser.feed(&stream[..at]);
+        items.extend(parser.feed(&stream[at..]));
+        (items, parser.too_large())
+    }
+
     #[test]
-    fn a_line_or_an_event_past_the_limit_stops_the_parser() {
+    fn the_limit_holds_however_the_stream_is_cut() {
+        let cases: [(&[u8], &[Item], bool); 5] = [
+            // a whole event within the limit ("data: 1234567890" is 16 bytes)
+            (b"data: 1234567890\n\n", &[Item::Event { event: String::new(), data: String::new() }], false),
+            // one line past it, ended, with its event ended
+            (b"data: 12345678901\n\n", &[], true),
+            // an id past it
+            (b"id: 1234567890123\n\n", &[], true),
+            // short data lines that together pass it
+            (b"data: 123456\ndata: 789012\n\n", &[], true),
+            // a good event, then one past the limit: the first stands
+            (
+                b"data: a\n\ndata: 12345678901\n\n",
+                &[Item::Event { event: String::new(), data: String::new() }],
+                true,
+            ),
+        ];
+        for (stream, want, over) in cases {
+            for at in 0..=stream.len() {
+                let (items, too_large) = split(stream, at);
+                let want: Vec<Item> = want
+                    .iter()
+                    .map(|item| match item {
+                        Item::Event { .. } if stream.starts_with(b"data: a") => event("message", "a"),
+                        Item::Event { .. } => event("message", "1234567890"),
+                        other => other.clone(),
+                    })
+                    .collect();
+                assert_eq!(
+                    (items, too_large),
+                    (want, over),
+                    "{:?} cut at {at}",
+                    String::from_utf8_lossy(stream)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_line_that_never_ends_stops_the_parser_and_nothing_more_is_parsed() {
         // a line that never ends
         let mut parser = Parser::new(8);
         assert_eq!(parser.feed(b"data: 12"), []);
@@ -213,12 +278,6 @@ mod tests {
         assert_eq!(parser.feed(b"3"), []);
         assert!(parser.too_large());
         assert_eq!(parser.feed(b"\n\n"), [], "nothing more is parsed");
-        // an event that never ends, line by short line
-        let mut parser = Parser::new(8);
-        assert_eq!(parser.feed(b"data: a\n\ndata: 1\ndata: 2\ndata: 3\n"), [event("message", "a")]);
-        assert!(!parser.too_large());
-        parser.feed(b"data: 4\ndata: 5\n");
-        assert!(parser.too_large());
     }
 
     #[test]

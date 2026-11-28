@@ -481,3 +481,36 @@ async fn a_line_or_an_event_that_never_ends_stops_at_max_body_and_closes_the_con
         assert_eq!(seen, Some("closed"));
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_line_past_max_body_is_too_large_however_the_body_is_cut() {
+    let port = serve(|req: Request<Incoming>| async move {
+        match req.uri().path() {
+            "/one" => chunked(vec!["123456789\n"]),
+            "/split" => chunked(vec!["123456789", "\n"]),
+            "/after" => chunked(vec!["ok\n123456789\nzz\n"]),
+            // the line end is not counted, \r\n or \n
+            _ => chunked(vec!["12345678\r\n", "1234", "5678"]),
+        }
+    })
+    .await;
+    let lua = neoc_vm_core::make_engine().unwrap();
+    let got = run(
+        &lua,
+        port,
+        r#"
+        local function read(path)
+            local lines = assert(assert(http.fetch(base .. path, { max_body = 8 })):lines())
+            local got = {}
+            while true do
+                local line, err = lines:next()
+                if err then table.insert(got, err.kind) elseif line == nil then break else table.insert(got, line) end
+            end
+            return table.concat(got, ",")
+        end
+        return table.concat({ read("/one"), read("/split"), read("/after"), read("/fits") }, " | ")
+        "#,
+    )
+    .await;
+    assert_eq!(got, "too_large | too_large | ok,too_large | 12345678,12345678");
+}
