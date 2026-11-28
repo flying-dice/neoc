@@ -4,9 +4,14 @@
   type Issue = VosApp.Projects.Issue
   import IssueCard from './IssueCard.svelte'
   import { issue } from '../lib/fakeApi'
+  import type { Who } from '../lib/members'
+  import { ISSUES, who } from '../lib/samples'
 
   interface Args {
     issue: Issue
+    assignee?: Who
+    reporter?: Who
+    changedBy?: Who
     next?: string
     onopen: () => void
     onadvance: () => void
@@ -50,6 +55,27 @@
 
 <!-- A pressing bug says so. -->
 <Story name="A pressing bug" args={{ issue: issue(2, 'Fix the footer links', { type: 'bug', priority: 'high' }) }} />
+
+<!-- Assigned to an agent, who changed it last; a person raised it. An agent's avatar is a rounded square. -->
+<Story
+  name="Assigned to an agent"
+  args={{ issue: ISSUES[1]!, assignee: who(ISSUES[1]!.assignee), reporter: who(ISSUES[1]!.reporter), changedBy: who(ISSUES[1]!.updated_by) }}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('projects-card-WEB-2-assignee')).toHaveTextContent('Assigned to Builder, an agent')
+    await expect(canvas.getByTestId('projects-card-WEB-2-reporter')).toHaveTextContent('Reported by Grace Hopper')
+    await expect(canvas.getByTestId('projects-card-WEB-2-changed-by')).toHaveTextContent('Changed by Builder, an agent')
+  }}
+/>
+
+<!-- Assigned to a person who is no longer active, and raised by an agent that was removed since. -->
+<Story
+  name="People who are gone"
+  args={{ issue: ISSUES[2]!, assignee: who(ISSUES[2]!.assignee), reporter: who(ISSUES[2]!.reporter), changedBy: who(ISSUES[2]!.updated_by) }}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('projects-card-WEB-3-assignee')).toHaveTextContent('Linus Torvalds (no longer active)')
+    await expect(canvas.getByTestId('projects-card-WEB-3-reporter')).toHaveTextContent('Unknown member')
+  }}
+/>
 
 <!-- In the last column there is nowhere further to move it. -->
 <Story

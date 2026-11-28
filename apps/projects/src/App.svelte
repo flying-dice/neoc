@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Projects, type ProjectsEvents, type ProjectsRpc } from './lib/projects.svelte'
+  import { Projects, type ProjectsEvents, type ProjectsMembers, type ProjectsRpc } from './lib/projects.svelte'
   import ProjectsPage from './pages/ProjectsPage.svelte'
 
   // The composition root: the one place the state meets the real backend (the app's private methods on the bus, the
-  // global `RPC`) and the host's events.
+  // global `RPC`), the host's events and its members.
   const rpc: ProjectsRpc = {
     workspace: () => RPC.send_request('projects', '_workspace'),
     addProject: (params) => RPC.send_request('projects', '_add_project', params),
@@ -19,7 +19,11 @@
   const events: ProjectsEvents = {
     on: (name, fn) => (name === 'projects_changed' ? RPC.on_notification('projects', 'projects_changed', fn) : vos.host.on(name, fn))
   }
-  const projects = new Projects(rpc, events)
+  const members: ProjectsMembers = {
+    list: () => vos.members.list(),
+    onChange: (fn) => vos.members.on_change(() => fn())
+  }
+  const projects = new Projects(rpc, events, members)
 </script>
 
 <ProjectsPage {projects} />

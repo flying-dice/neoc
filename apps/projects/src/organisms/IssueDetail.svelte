@@ -1,4 +1,4 @@
-<!-- @organism IssueDetail — one issue, open: its title to type over, the kind of work it is, its priority and its column as choices, what is known about it to write, and the way to delete it, after an alert asks -->
+<!-- @organism IssueDetail — one issue, open: its title to type over, who it is assigned to as a choice of the people and agents, who reported it and who changed it last, the kind of work it is, its priority and its column as choices, what is known about it to write, and the way to delete it, after an alert asks -->
 <script lang="ts">
   type Issue = VosApp.Projects.Issue
   type IssueType = VosApp.Projects.IssueType
@@ -6,10 +6,17 @@
   type Status = VosApp.Projects.Status
   import { PRIORITIES, STATUSES, TYPES } from '../lib/catalog'
   import { moment } from '../lib/dates'
+  import { UNKNOWN, type Who } from '../lib/members'
   import type { IssueChanges } from '../lib/projects.svelte'
 
   interface Props {
     issue: Issue
+    /** Who it is assigned to, who reported it and who changed it last, as they are now; left out for nobody. */
+    assignee?: Who
+    reporter?: Who
+    changedBy?: Who
+    /** Who it can be assigned to: the active members, the people first, then the agents. */
+    assignable: readonly Who[]
     /** What the way back is called: where the issue was opened from. */
     from: string
     onchange: (issue: Issue, changes: IssueChanges) => void
@@ -17,7 +24,7 @@
     onback: () => void
   }
 
-  let { issue, from, onchange, onremove, onback }: Props = $props()
+  let { issue, assignee, reporter, changedBy, assignable, from, onchange, onremove, onback }: Props = $props()
 
   // the segmented controls take lists they may keep: copies of the constant ones
   const choices = (of: readonly { value: string; label: string }[]): { value: string; label: string }[] =>
@@ -25,6 +32,22 @@
   const types = choices(TYPES)
   const priorities = choices(PRIORITIES)
   const statuses = choices(STATUSES)
+
+  // Nobody, then who can be assigned. An assignee who can no longer be (no longer active, or named by an id that names
+  // nobody now) stays shown, as a choice that cannot be made again.
+  const assignees = $derived.by(() => {
+    const options: { value: string; label: string; disabled?: boolean }[] = [
+      { value: '', label: 'Unassigned' },
+      ...assignable.map((who) => ({ value: who.id, label: who.agent ? `${who.name} (agent)` : who.name }))
+    ]
+    if (assignee && !assignable.some((who) => who.id === assignee.id))
+      options.push({ value: assignee.id, label: assignee.state === 'unknown' ? UNKNOWN : `${assignee.name} (no longer active)`, disabled: true })
+    return options
+  })
+
+  /** What a member did, and what they are when it is not plain: an agent, no longer active. */
+  const line = (who: Who, what = ''): string =>
+    [what, who.agent ? 'Agent' : '', who.state === 'deactivated' ? 'No longer active' : ''].filter(Boolean).join(' · ')
 
   let asking = $state<number | null>(null)
   const confirming = $derived(asking === issue.id)
@@ -114,6 +137,37 @@
             ></ui-text-field>
           </form>
         </ui-row>
+      </ui-section>
+      <ui-section header="People">
+        <ui-row
+          heading="Assignee"
+          subheading={assignee ? line(assignee) || undefined : undefined}
+          icon={assignee ? undefined : 'person'}
+          data-testid="projects-issue-assignee-row"
+        >
+          {#if assignee}
+            <ui-avatar slot="leading" name={assignee.name} avatar={assignee.avatar} agent={assignee.agent} size={29} aria-hidden="true"></ui-avatar>
+          {/if}
+          <ui-picker
+            slot="trailing"
+            variant="bare"
+            label="Assignee"
+            options={assignees}
+            value={assignee?.id ?? ''}
+            onchange={(e) => onchange(issue, { assignee: e.detail.value })}
+            data-testid="projects-issue-assignee"
+          ></ui-picker>
+        </ui-row>
+        {#if reporter}
+          <ui-row heading={reporter.name} subheading={line(reporter, 'Reported it')} data-testid="projects-issue-reporter">
+            <ui-avatar slot="leading" name={reporter.name} avatar={reporter.avatar} agent={reporter.agent} size={29} aria-hidden="true"></ui-avatar>
+          </ui-row>
+        {/if}
+        {#if changedBy}
+          <ui-row heading={changedBy.name} subheading={line(changedBy, 'Changed it last')} data-testid="projects-issue-changed-by">
+            <ui-avatar slot="leading" name={changedBy.name} avatar={changedBy.avatar} agent={changedBy.agent} size={29} aria-hidden="true"></ui-avatar>
+          </ui-row>
+        {/if}
       </ui-section>
       <ui-section>
         <ui-row heading="Status">

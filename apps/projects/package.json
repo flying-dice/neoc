@@ -2,7 +2,7 @@
   "name": "@vos-apps/projects",
   "private": true,
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Work kept a project at a time, for you and your agents: issues that move across a board, and pages of writing beside them.",
   "vos": {
     "title": "Projects",

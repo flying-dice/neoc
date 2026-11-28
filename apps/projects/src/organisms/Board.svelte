@@ -1,14 +1,17 @@
-<!-- @organism Board — a project's issues in the three columns of its board, the most pressing first, with the field the next one is typed in; an issue is moved by dragging its card to another column, or with the button on the card -->
+<!-- @organism Board — a project's issues in the three columns of its board, the most pressing first, each with the people on it, with the field the next one is typed in; an issue is moved by dragging its card to another column, or with the button on the card -->
 <script lang="ts">
   type Issue = VosApp.Projects.Issue
   type Status = VosApp.Projects.Status
   import Composer from '../molecules/Composer.svelte'
   import IssueCard from '../molecules/IssueCard.svelte'
   import { STATUSES } from '../lib/catalog'
+  import type { Who } from '../lib/members'
 
   interface Props {
     /** The issues of each column, in the order they are shown. */
     columns: Readonly<Record<Status, readonly Issue[]>>
+    /** The member an issue names by id, as they are now; undefined for nobody. */
+    who: (id: string | undefined) => Who | undefined
     /** What is typed as the next issue. */
     draft: string
     onopen: (issue: Issue) => void
@@ -17,7 +20,7 @@
     onadd: () => void
   }
 
-  let { columns, draft, onopen, onmove, ondraft, onadd }: Props = $props()
+  let { columns, who, draft, onopen, onmove, ondraft, onadd }: Props = $props()
 
   // the card that is being dragged, and the column it is over
   let dragged = $state<Issue | null>(null)
@@ -67,6 +70,9 @@
             {#each issues as issue (issue.id)}
               <IssueCard
                 {issue}
+                assignee={who(issue.assignee)}
+                reporter={who(issue.reporter)}
+                changedBy={who(issue.updated_by)}
                 next={STATUSES[at + 1]?.label}
                 onopen={() => onopen(issue)}
                 onadvance={() => {

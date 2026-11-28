@@ -5,10 +5,12 @@
   type Issue = VosApp.Projects.Issue
   type Status = VosApp.Projects.Status
   import { column } from '../lib/catalog'
-  import { ISSUES } from '../lib/samples'
+  import { ISSUES, who } from '../lib/samples'
+  import type { Who } from '../lib/members'
 
   interface Args {
     columns: Readonly<Record<Status, readonly Issue[]>>
+    who: (id: string | undefined) => Who | undefined
     draft: string
     onopen: (issue: Issue) => void
     onmove: (issue: Issue, status: Status) => void
@@ -28,7 +30,7 @@
     title: 'Organisms/Board',
     component: Board,
     tags: ['autodocs'],
-    args: { columns, draft: '', onopen, onmove, ondraft, onadd },
+    args: { columns, who, draft: '', onopen, onmove, ondraft, onadd },
     render: template
   })
 </script>
@@ -47,6 +49,10 @@
     await expect(canvas.getAllByTestId(/^projects-card-WEB-\d+$/)[0]).toHaveAttribute('data-testid', 'projects-card-WEB-2')
     await userEvent.click(canvas.getByTestId('projects-card-WEB-3-advance'))
     await expect(onmove).toHaveBeenCalledWith(web[2], 'done')
+    // each card says who is on it: an agent is assigned the bug, and an agent that was removed raised another
+    await expect(canvas.getByTestId('projects-card-WEB-2-assignee')).toHaveTextContent('Builder, an agent')
+    await expect(canvas.getByTestId('projects-card-WEB-3-reporter')).toHaveTextContent('Unknown member')
+    await expect(canvas.queryByTestId('projects-card-WEB-4-assignee')).toBeNull()
   }}
 />
 

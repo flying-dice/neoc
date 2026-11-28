@@ -3,17 +3,21 @@
  * kept in the page, with no host. It follows the backend's rules (server/store.luau): a blank name or title, a key
  * that is not a key and a key another project has are refused with the same sentences; an issue takes the next number
  * of its project; a workspace lists the issues in the order they were added and the pages by title; a page goes with
- * the pages under it.
+ * the pages under it. It is the host's directory of members too: an issue it adds or changes names the member the calls
+ * are made as (`me`), and only an active member can be assigned.
  */
 type Issue = VosApp.Projects.Issue
 type Page = VosApp.Projects.Page
 type Project = VosApp.Projects.Project
 type Workspace = VosApp.Projects.Workspace
-import type { ProjectsEvents, ProjectsRpc } from './projects.svelte'
+import type { ProjectsEvents, ProjectsMembers, ProjectsRpc } from './projects.svelte'
 
 export interface FakeBackend {
   readonly rpc: ProjectsRpc
   readonly events: ProjectsEvents
+  readonly members: ProjectsMembers
+  /** Change the host's members, as the host does when someone is added, renamed or deactivated: the window hears it. */
+  changeMembers(members: readonly VosMember[]): void
   /** Send an event to the window, as the backend (`projects_changed`) or the host (`host:reconnected`) does. */
   emit(name: string, data?: unknown): void
   /** Write a page behind the window's back, as an agent's tool does. */
@@ -27,6 +31,10 @@ export interface FakeOptions {
   pages?: readonly Page[]
   /** The text of the pages that have any, by the page's id. */
   bodies?: Readonly<Record<number, string>>
+  /** The host's members: the people first, then the agents. */
+  members?: readonly VosMember[]
+  /** The id of the member the calls are made as; nobody when left out. */
+  me?: string
 }
 
 /** A failure the backend answers a call with (`ctx:fail`). */
@@ -38,6 +46,22 @@ class Refused extends Error {
 export const THEN = '2026-06-09T08:41:00.000Z'
 
 export const WEBSITE: Project = { id: 1, key: 'WEB', name: 'Website', color: 'blue' }
+
+/** A member for a story's or a test's directory: a person, active, who joined at the same moment as everyone. */
+export function member(id: string, name: string, given: Partial<Omit<VosMember, 'id' | 'name'>> = {}): VosMember {
+  return { id, kind: 'user', name, role: '', state: 'active', owner: false, createdAt: Date.parse(THEN), ...given }
+}
+
+/** The person who set the host up. */
+export const ADA = member('u-ada', 'Ada Lovelace', { owner: true, avatar: 'indigo' })
+export const GRACE = member('u-grace', 'Grace Hopper')
+/** A person who can no longer sign in. */
+export const LINUS = member('u-linus', 'Linus Torvalds', { state: 'deactivated' })
+/** An agent the Agents app provides. */
+export const BUILDER = member('agents:builder', 'Builder', { kind: 'agent', avatar: 'sparkles', role: 'Writes the code', provider: 'agents' })
+/** The id of an agent that was removed: it names nobody now. */
+export const GONE = 'agents:scribe'
+export const MEMBERS: readonly VosMember[] = [ADA, GRACE, LINUS, BUILDER]
 
 /** An issue for a story's or a test's starting point: in Website, numbered by its id, a task to do. */
 export function issue(id: number, title: string, given: Partial<Omit<Issue, 'id' | 'title'>> = {}): Issue {
@@ -66,6 +90,15 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const numbers = new Map<number, number>()
   for (const i of issues) numbers.set(i.project, Math.max(numbers.get(i.project) ?? 0, Number(i.key.split('-')[1] ?? 0)))
   const listeners = new Map<string, Set<(data: unknown) => void>>()
+  let members: VosMember[] = (options.members ?? []).map((m) => ({ ...m }))
+  const me = options.me
+  const memberListeners = new Set<() => void>()
+  /** Only an active member can be assigned: the backend's sentences (server/main.luau). */
+  const assignable = (id: string): void => {
+    const found = members.find((m) => m.id === id)
+    if (!found) throw new Refused(`There is no member with the id ${id}.`)
+    if (found.state !== 'active') throw new Refused(`${found.name} is no longer active, and cannot be assigned.`)
+  }
 
   const workspace = (): Workspace => ({
     projects: projects.map((p) => ({ ...p })),
@@ -119,11 +152,23 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const { key } = projectOf(project)
       const number = (numbers.get(project) ?? 0) + 1
       numbers.set(project, number)
-      const added: Issue = { id: nextIssue++, project, key: `${key}-${number}`, title: title.trim(), description: '', type, priority, status, updated: THEN }
+      const added: Issue = {
+        id: nextIssue++,
+        project,
+        key: `${key}-${number}`,
+        title: title.trim(),
+        description: '',
+        type,
+        priority,
+        status,
+        updated: THEN,
+        ...(me !== undefined ? { reporter: me, updated_by: me } : {})
+      }
       issues = [...issues, added]
       return workspace()
     },
-    updateIssue: async ({ issue: id, title, description, type, priority, status }) => {
+    updateIssue: async ({ issue: id, title, description, type, priority, status, assignee }) => {
+      if (assignee !== undefined && assignee !== '') assignable(assignee)
       const found = issueOf(id)
       if (title !== undefined && title.trim() === '') throw new Refused('An issue needs a title.')
       found.title = title?.trim() ?? found.title
@@ -131,6 +176,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       found.type = type ?? found.type
       found.priority = priority ?? found.priority
       found.status = status ?? found.status
+      if (assignee === '') delete found.assignee
+      else if (assignee !== undefined) found.assignee = assignee
+      if (me === undefined) delete found.updated_by
+      else found.updated_by = me
       return workspace()
     },
     removeIssue: async ({ issue: id }) => {
@@ -173,6 +222,17 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   return {
     rpc,
     events,
+    members: {
+      list: async () => members.map((m) => ({ ...m })),
+      onChange(fn) {
+        memberListeners.add(fn)
+        return () => memberListeners.delete(fn)
+      }
+    },
+    changeMembers(next) {
+      members = next.map((m) => ({ ...m }))
+      memberListeners.forEach((fn) => fn())
+    },
     emit: (name, data) => listeners.get(name)?.forEach((fn) => fn(data)),
     rewrite: (id, body) => void bodies.set(id, body)
   }
@@ -195,6 +255,8 @@ export function createFailingBackend(message: string): FakeBackend {
       removePage: refuse
     },
     events: { on: () => () => {} },
+    members: { list: refuse, onChange: () => () => {} },
+    changeMembers: () => {},
     emit: () => {},
     rewrite: () => {}
   }

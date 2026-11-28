@@ -55,6 +55,10 @@
       {:else if projects.issue}
         <IssueDetail
           issue={projects.issue}
+          assignee={projects.who(projects.issue.assignee)}
+          reporter={projects.who(projects.issue.reporter)}
+          changedBy={projects.who(projects.issue.updated_by)}
+          assignable={projects.assignable}
           from={projects.tab === 'issues' ? 'Issues' : 'Board'}
           onchange={(issue, changes) => void projects.changeIssue(issue, changes)}
           onremove={(issue) => void projects.removeIssue(issue)}
@@ -91,6 +95,7 @@
             {#if projects.tab === 'board'}
               <Board
                 columns={projects.columns}
+                who={(id) => projects.who(id)}
                 draft={projects.issueDraft}
                 onopen={(issue) => projects.openIssue(issue)}
                 onmove={(issue, status) => void projects.move(issue, status)}

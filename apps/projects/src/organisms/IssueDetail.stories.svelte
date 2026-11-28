@@ -4,11 +4,17 @@
   import { alertButton, textArea } from '@vos/storybook/kit'
   import IssueDetail from './IssueDetail.svelte'
   type Issue = VosApp.Projects.Issue
-  import { ISSUES } from '../lib/samples'
+  import { ASSIGNABLE, ISSUES, who } from '../lib/samples'
+  import { ADA } from '../lib/fakeApi'
+  import type { Who } from '../lib/members'
   import type { IssueChanges } from '../lib/projects.svelte'
 
   interface Args {
     issue: Issue
+    assignee?: Who
+    reporter?: Who
+    changedBy?: Who
+    assignable: readonly Who[]
     from: string
     onchange: (issue: Issue, changes: IssueChanges) => void
     onremove: (issue: Issue) => void
@@ -16,6 +22,14 @@
   }
 
   const bug = ISSUES[1]!
+  // the people on a sample issue, as the page hands them over
+  const people = (issue: Issue) => ({
+    issue,
+    assignee: who(issue.assignee),
+    reporter: who(issue.reporter),
+    changedBy: who(issue.updated_by),
+    assignable: ASSIGNABLE
+  })
   const onchange = fn<(issue: Issue, changes: IssueChanges) => void>()
   const onremove = fn<(issue: Issue) => void>()
   const onback = fn<() => void>()
@@ -25,7 +39,7 @@
     title: 'Organisms/IssueDetail',
     component: IssueDetail,
     tags: ['autodocs'],
-    args: { issue: bug, from: 'Board', onchange, onremove, onback },
+    args: { ...people(bug), from: 'Board', onchange, onremove, onback },
     render: template
   })
 </script>
@@ -43,6 +57,44 @@
     await expect(textArea(canvas.getByTestId('projects-issue-description'))).toHaveValue('They go nowhere on the pricing page.')
     await userEvent.click(canvas.getByTestId('projects-issue-status').shadowRoot!.querySelector('[data-testid="projects-issue-status-doing"]')!)
     await expect(onchange).toHaveBeenCalledWith(bug, { status: 'doing' })
+  }}
+/>
+
+<!-- Assigned to an agent, who changed it last; a person raised it. The picker offers the people, then the agents. -->
+<Story
+  name="Assigning it"
+  tags={['play-only']}
+  play={async ({ canvas, userEvent }) => {
+    const picker = canvas.getByTestId('projects-issue-assignee')
+    await expect(picker).toHaveProperty('value', 'agents:builder')
+    await expect(canvas.getByTestId('projects-issue-reporter')).toHaveProperty('heading', 'Grace Hopper')
+    await expect(canvas.getByTestId('projects-issue-changed-by')).toHaveProperty('subheading', 'Changed it last · Agent')
+    await userEvent.selectOptions(picker.shadowRoot!.querySelector('select')!, ADA.id)
+    await expect(onchange).toHaveBeenCalledWith(bug, { assignee: ADA.id })
+    await userEvent.selectOptions(picker.shadowRoot!.querySelector('select')!, '')
+    await expect(onchange).toHaveBeenCalledWith(bug, { assignee: '' })
+  }}
+/>
+
+<!-- Assigned to a person who is no longer active, and raised by an agent that was removed: both said as such. -->
+<Story
+  name="People who are gone"
+  args={people(ISSUES[2]!)}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('projects-issue-assignee-row')).toHaveProperty('subheading', 'No longer active')
+    await expect(canvas.getByTestId('projects-issue-assignee')).toHaveProperty('value', 'u-linus')
+    await expect(canvas.getByTestId('projects-issue-reporter')).toHaveProperty('heading', 'Unknown member')
+  }}
+/>
+
+<!-- An issue from before people were kept: nobody on it, and it can still be assigned. -->
+<Story
+  name="Nobody on it"
+  args={people(ISSUES[3]!)}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('projects-issue-assignee')).toHaveProperty('value', '')
+    await expect(canvas.queryByTestId('projects-issue-reporter')).toBeNull()
+    await expect(canvas.queryByTestId('projects-issue-changed-by')).toBeNull()
   }}
 />
 

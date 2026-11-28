@@ -6,6 +6,7 @@ type Project = VosApp.Projects.Project
 type Status = VosApp.Projects.Status
 type Workspace = VosApp.Projects.Workspace
 import { COLORS, column, suggestKey, tree, type Leaf, type Tab } from './catalog'
+import { assignable, lookUp, type Who } from './members'
 import { keyProblem, nameProblem } from './validate'
 
 /**
@@ -28,6 +29,13 @@ export interface ProjectsRpc {
 export interface ProjectsEvents {
   on(name: 'projects_changed' | 'host:reconnected', fn: () => void): () => void
 }
+/** The people and agents of the host, who an issue names by id (`vos.members`: `App.svelte` reads it). */
+export interface ProjectsMembers {
+  /** Every member, deactivated ones too: the people first, then the agents. */
+  list(): Promise<readonly VosMember[]>
+  /** Hear that a member was added or changed; returns a function that stops listening. */
+  onChange(fn: () => void): () => void
+}
 
 /** A new project as it is typed. */
 export interface ProjectDraft {
@@ -43,6 +51,8 @@ export interface IssueChanges {
   type?: IssueType
   priority?: Priority
   status?: Status
+  /** A member's id, or empty for nobody. */
+  assignee?: string
 }
 /** A page as it is being rewritten. */
 export interface PageDraft {
@@ -63,6 +73,9 @@ export class Projects {
   // `raw`: the workspace is replaced whole by each answer, never edited in place
   #workspace = $state.raw<Workspace>({ projects: [], issues: [], pages: [] })
   #loaded = $state(false)
+  // the host's members, who the issues name by id; null until they have been read
+  #members = $state.raw<readonly VosMember[] | null>(null)
+  #byId = $derived(new Map((this.#members ?? []).map((m) => [m.id, m])))
   // why the last call failed: the backend's own message, or the host's. It stays until a call works
   #failure = $state<string | null>(null)
   #selected = $state<number | null>(null)
@@ -87,10 +100,12 @@ export class Projects {
 
   readonly #rpc: ProjectsRpc
   readonly #events: ProjectsEvents
+  readonly #directory: ProjectsMembers
 
-  constructor(rpc: ProjectsRpc, events: ProjectsEvents) {
+  constructor(rpc: ProjectsRpc, events: ProjectsEvents, directory: ProjectsMembers) {
     this.#rpc = rpc
     this.#events = events
+    this.#directory = directory
   }
 
   get projects(): readonly Project[] {
@@ -154,6 +169,17 @@ export class Projects {
     for (const issue of this.#workspace.issues) if (issue.status !== 'done') left.set(issue.project, (left.get(issue.project) ?? 0) + 1)
     return left
   })
+  /** Who an issue can be assigned to: the active members, the people first, then the agents. */
+  readonly assignable: Who[] = $derived(assignable(this.#members ?? []))
+
+  /**
+   * The member an issue names by `id`, as they are now: undefined for nobody, and until the members have been read (so
+   * nobody is called unknown while they are on their way).
+   */
+  who(id: string | undefined): Who | undefined {
+    return this.#members === null ? undefined : lookUp(this.#byId, id)
+  }
+
   /** What is wrong with the new project as it is typed. */
   readonly problems: Problems<'name' | 'key'> = $derived({
     name: nameProblem(this.#form?.name ?? ''),
@@ -208,20 +234,35 @@ export class Projects {
     }
   }
 
-  /** Read the workspace, and the open page again unless it is being rewritten (what is typed is the person's). */
+  /** Read the members: the window then shows each one as they are now. */
+  async #readMembers(): Promise<void> {
+    try {
+      this.#members = await this.#directory.list()
+    } catch (e) {
+      this.#failure = messageOf(e)
+    }
+  }
+
+  /**
+   * Read the workspace and the members, and the open page again unless it is being rewritten (what is typed is the
+   * person's).
+   */
   async load(): Promise<void> {
     await this.#show(this.#rpc.workspace())
+    await this.#readMembers()
     if (this.#page !== null && this.#edit === null) await this.#read(this.#page)
   }
 
   /**
    * Hear the backend while the window is open: an agent changed something, or the host connection came back (a change
-   * made while it was away reached nobody). Returns a function that stops listening.
+   * made while it was away reached nobody); and hear the host when a member is added or changed. Returns a function
+   * that stops listening.
    */
   listen(): () => void {
     const stops = [
       this.#events.on('projects_changed', () => void this.load()),
-      this.#events.on('host:reconnected', () => void this.load())
+      this.#events.on('host:reconnected', () => void this.load()),
+      this.#directory.onChange(() => void this.#readMembers())
     ]
     return () => stops.forEach((stop) => stop())
   }
@@ -329,6 +370,7 @@ export class Projects {
     if (changes.type !== undefined && changes.type !== issue.type) next.type = changes.type
     if (changes.priority !== undefined && changes.priority !== issue.priority) next.priority = changes.priority
     if (changes.status !== undefined && changes.status !== issue.status) next.status = changes.status
+    if (changes.assignee !== undefined && changes.assignee !== (issue.assignee ?? '')) next.assignee = changes.assignee
     if (Object.keys(next).length > 0) await this.#show(this.#rpc.updateIssue({ issue: issue.id, ...next }))
   }
 

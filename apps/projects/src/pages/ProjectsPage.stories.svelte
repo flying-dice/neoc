@@ -54,7 +54,7 @@
 {#snippet template(args: Args)}
   <!-- one state per story, as each window has one -->
   {@const backend = args.backend()}
-  {@const projects = new Projects(backend.rpc, backend.events)}
+  {@const projects = new Projects(backend.rpc, backend.events, backend.members)}
   <AppWindow title={app.title} width={args.width} height={args.height} minWidth={app.window.minW} minHeight={app.window.minH}>
     <ProjectsPage {projects} />
   </AppWindow>
@@ -138,6 +138,22 @@
     await waitFor(() => expect(canvas.getByTestId('projects-issue-status')).toHaveProperty('value', 'done'))
     await userEvent.click(canvas.getByTestId('projects-issue-back'))
     await waitFor(() => expect(canvas.getByTestId('projects-column-done-count')).toHaveTextContent('2'))
+  }}
+/>
+
+<!-- An issue is assigned in place, here to an agent: the board then says who it is for, and who changed it last. -->
+<Story
+  name="Assigning an issue"
+  tags={['play-only']}
+  play={async ({ canvas, userEvent }) => {
+    await show(canvas, userEvent, 'projects-project-WEB')
+    await userEvent.click(canvas.getByTestId('projects-card-WEB-4-open'))
+    await appears(canvas, 'projects-issue-assignee')
+    await expect(canvas.getByTestId('projects-issue-assignee')).toHaveProperty('value', '')
+    await userEvent.selectOptions(canvas.getByTestId('projects-issue-assignee').shadowRoot!.querySelector('select')!, 'agents:builder')
+    await waitFor(() => expect(canvas.getByTestId('projects-issue-changed-by')).toHaveProperty('heading', 'Ada Lovelace'))
+    await userEvent.click(canvas.getByTestId('projects-issue-back'))
+    await waitFor(() => expect(canvas.getByTestId('projects-card-WEB-4-assignee')).toHaveTextContent('Builder, an agent'))
   }}
 />
 

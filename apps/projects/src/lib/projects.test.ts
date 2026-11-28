@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { WEBSITE, createFailingBackend, createFakeBackend, issue, page, type FakeBackend } from './fakeApi'
+import { ADA, BUILDER, GONE, GRACE, LINUS, MEMBERS, WEBSITE, createFailingBackend, createFakeBackend, issue, page, type FakeBackend } from './fakeApi'
 import { Projects } from './projects.svelte'
 
 const APP = { id: 2, key: 'APP', name: 'Mobile App', color: 'purple' } as const
@@ -20,7 +20,7 @@ const busy = (): FakeBackend =>
 
 /** A window on a fake backend, loaded and listening. */
 async function opened(backend: FakeBackend = createFakeBackend()): Promise<Projects> {
-  const projects = new Projects(backend.rpc, backend.events)
+  const projects = new Projects(backend.rpc, backend.events, backend.members)
   projects.listen()
   await projects.load()
   return projects
@@ -143,6 +143,94 @@ describe('a project', () => {
     projects.select(APP)
     expect(projects.issue).toBeUndefined()
     expect(pageTitles(projects)).toEqual(['Roadmap'])
+  })
+})
+
+/** A workspace where people are on the issues: the calls are made as Ada. */
+const staffed = (): FakeBackend =>
+  createFakeBackend({
+    projects: [WEBSITE],
+    issues: [
+      issue(1, 'Write the home page'),
+      issue(2, 'Fix the footer', { reporter: GRACE.id, assignee: BUILDER.id, updated_by: BUILDER.id }),
+      issue(3, 'Pick the colours', { reporter: GONE, assignee: LINUS.id })
+    ],
+    members: MEMBERS,
+    me: ADA.id
+  })
+
+describe('who is on an issue', () => {
+  test('is each member as they are now, and nobody where an issue names none', async () => {
+    const projects = await opened(staffed())
+    const footer = find(projects.issues, 'Fix the footer')
+    expect(projects.who(footer.reporter)).toEqual({ id: GRACE.id, name: 'Grace Hopper', avatar: '', agent: false, state: 'active' })
+    expect(projects.who(footer.assignee)).toMatchObject({ name: 'Builder', agent: true, state: 'active' })
+    const home = find(projects.issues, 'Write the home page')
+    expect(projects.who(home.reporter)).toBeUndefined()
+    expect(projects.who(home.assignee)).toBeUndefined()
+  })
+
+  test('is said as such when no longer active, or when the id names nobody now', async () => {
+    const projects = await opened(staffed())
+    const colours = find(projects.issues, 'Pick the colours')
+    expect(projects.who(colours.assignee)).toMatchObject({ name: 'Linus Torvalds', state: 'deactivated' })
+    expect(projects.who(colours.reporter)).toMatchObject({ id: GONE, name: 'Unknown member', state: 'unknown' })
+  })
+
+  test('is nobody until the members have been read, never unknown', () => {
+    const backend = staffed()
+    const projects = new Projects(backend.rpc, backend.events, backend.members)
+    expect(projects.who(GRACE.id)).toBeUndefined()
+  })
+
+  test('can be any active member: the people first, then the agents', async () => {
+    const projects = await opened(staffed())
+    expect(projects.assignable.map((w) => w.name)).toEqual(['Ada Lovelace', 'Grace Hopper', 'Builder'])
+  })
+
+  test('follows the members as they change', async () => {
+    const backend = staffed()
+    const projects = await opened(backend)
+    backend.changeMembers(MEMBERS.map((m) => (m.id === BUILDER.id ? { ...m, name: 'Mason' } : m)))
+    await until(() => projects.who(BUILDER.id)?.name === 'Mason')
+    expect(projects.assignable.map((w) => w.name)).toContain('Mason')
+  })
+
+  test('a new issue was reported, and last changed, by whoever added it', async () => {
+    const projects = await opened(staffed())
+    projects.issueDraft = 'Add a contact form'
+    await projects.addIssue()
+    expect(find(projects.issues, 'Add a contact form')).toMatchObject({ reporter: ADA.id, updated_by: ADA.id })
+    expect(find(projects.issues, 'Add a contact form').assignee).toBeUndefined()
+  })
+
+  test('an issue is assigned and unassigned, and says who changed it last', async () => {
+    const projects = await opened(staffed())
+    await projects.changeIssue(find(projects.issues, 'Write the home page'), { assignee: BUILDER.id })
+    expect(find(projects.issues, 'Write the home page')).toMatchObject({ assignee: BUILDER.id, updated_by: ADA.id })
+    await projects.changeIssue(find(projects.issues, 'Write the home page'), { assignee: '' })
+    expect(find(projects.issues, 'Write the home page').assignee).toBeUndefined()
+  })
+
+  test('the same assignee is not sent again, and nobody is not sent for nobody', async () => {
+    const backend = staffed()
+    const projects = await opened(backend)
+    const sent: unknown[] = []
+    const update = backend.rpc.updateIssue
+    backend.rpc.updateIssue = (params) => {
+      sent.push(params)
+      return update(params)
+    }
+    await projects.changeIssue(find(projects.issues, 'Fix the footer'), { assignee: BUILDER.id })
+    await projects.changeIssue(find(projects.issues, 'Write the home page'), { assignee: '' })
+    expect(sent).toEqual([])
+  })
+
+  test('one who is no longer active cannot be assigned: the backend says why', async () => {
+    const projects = await opened(staffed())
+    await projects.changeIssue(find(projects.issues, 'Write the home page'), { assignee: LINUS.id })
+    expect(projects.failure).toBe('Linus Torvalds is no longer active, and cannot be assigned.')
+    expect(find(projects.issues, 'Write the home page').assignee).toBeUndefined()
   })
 })
 
