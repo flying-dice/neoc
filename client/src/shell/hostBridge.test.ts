@@ -3,6 +3,7 @@ import { HostError } from './channel'
 import {
   createHostBridge,
   eventFor,
+  isUpdateOf,
   jsonDepth,
   otherAppEventFor,
   MAX_ARGS_BYTES,
@@ -33,6 +34,7 @@ interface Rig {
   events: {
     ready: number
     failed: string[]
+    problems: string[]
     chords: { key: string; metaKey: boolean; ctrlKey: boolean }[]
   }
   opened: string[]
@@ -48,6 +50,7 @@ function rig(
   const events = {
     ready: 0,
     failed: [] as string[],
+    problems: [] as string[],
     chords: [] as { key: string; metaKey: boolean; ctrlKey: boolean }[]
   }
   const opened: string[] = []
@@ -72,6 +75,7 @@ function rig(
     context: () => current,
     onReady: () => events.ready++,
     onFailed: (m) => events.failed.push(m),
+    onProblem: (m) => events.problems.push(m),
     onShortcut: (chord) => events.chords.push(chord)
   })
   const flush = (): Promise<unknown> => new Promise((r) => setTimeout(r, 0))
@@ -142,6 +146,23 @@ describe('the handshake', () => {
     bridge.receive({ source: FRAME, data: { jsonrpc: '2.0', method: 'vos/failed' } })
     expect(events.ready).toBe(1)
     expect(events.failed).toEqual(['it threw', 'The app could not start.'])
+  })
+
+  test('an error the page did not handle reaches the window, said plainly when the page said nothing', () => {
+    const { bridge, events } = rig()
+    bridge.receive({
+      source: FRAME,
+      data: { jsonrpc: '2.0', method: 'vos/error', params: { message: 'Method not found: _save' } }
+    })
+    bridge.receive({
+      source: FRAME,
+      data: { jsonrpc: '2.0', method: 'vos/error', params: { message: ' ' } }
+    })
+    bridge.receive({
+      source: { other: true },
+      data: { jsonrpc: '2.0', method: 'vos/error', params: { message: 'x' } }
+    })
+    expect(events.problems).toEqual(['Method not found: _save', 'Something went wrong.'])
   })
 
   test('a ping is answered', () => {
@@ -418,7 +439,7 @@ describe('what comes from the page and what goes into the frame', () => {
     await flush()
     expect(calls).toEqual([])
     expect(posted).toEqual([])
-    expect(events).toEqual({ ready: 0, failed: [], chords: [] })
+    expect(events).toEqual({ ready: 0, failed: [], problems: [], chords: [] })
   })
 
   test('a call that cannot be read is answered, so the page’s promise settles', async () => {
@@ -540,6 +561,13 @@ describe('what comes from the page and what goes into the frame', () => {
     expect(otherAppEventFor('notes', 'app.event', params)).toEqual(params)
     expect(otherAppEventFor('ledger', 'app.event', params)).toBeNull()
     expect(otherAppEventFor('notes', 'app.installed', params)).toBeNull()
+  })
+
+  test("isUpdateOf: an app.updated of the frame's own app, and of no other", () => {
+    expect(isUpdateOf('notes', 'app.updated', { app: 'notes' })).toBe(true)
+    expect(isUpdateOf('notes', 'app.updated', { app: 'ledger' })).toBe(false)
+    expect(isUpdateOf('notes', 'app.installed', { app: 'notes' })).toBe(false)
+    expect(isUpdateOf('notes', 'app.updated', {})).toBe(false)
   })
 
   test('the first thing the page says, ui/initialize, is its hello, whether or not it was a good one', () => {

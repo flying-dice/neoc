@@ -2,20 +2,31 @@ type Container = VosApp.Containers.Container
 type Details = VosApp.Containers.Details
 type Engine = VosApp.Containers.Engine
 type Logs = VosApp.Containers.Logs
+type Made = VosApp.Containers.Made
+type Network = VosApp.Containers.Network
 type Overview = VosApp.Containers.Overview
+type Building = VosApp.Containers.BuildingParams
+type Pulling = VosApp.Containers.PullingParams
 type Stack = VosApp.Containers.Stack
+type Volume = VosApp.Containers.Volume
+import { Recipes, type RecipesRpc } from './recipes.svelte'
+import { Resources, type Kind, type ResourcesRpc } from './resources.svelte'
+import { blankDraft, copyName, draftOf, specOf, type Draft } from './spec'
 
 /**
- * What the window needs of the backend: the overview, each way of changing it, and a container's details and logs (the
- * app's private methods on the bus, `_overview` ...: `App.svelte` sends them).
+ * What the window needs of the backend: the overview, each way of changing it, a container's details and logs,
+ * Docker's images, volumes and networks (the networks and volumes are also what a new container can use), and the
+ * image recipes: the app's private methods on the bus, `_overview` ...: `App.svelte` sends them.
  */
-export interface ContainersRpc {
+export interface ContainersRpc extends ResourcesRpc, RecipesRpc {
   overview(): Promise<Overview>
   connect(params: VosApp.Containers.ConnectParams): Promise<Overview>
   start(params: VosApp.Containers.StartParams): Promise<Overview>
   stop(params: VosApp.Containers.StopParams): Promise<Overview>
   restart(params: VosApp.Containers.RestartParams): Promise<Overview>
   remove(params: VosApp.Containers.RemoveParams): Promise<Overview>
+  create(params: VosApp.Containers.CreateParams): Promise<Made>
+  recreate(params: VosApp.Containers.RecreateParams): Promise<Made>
   startStack(params: VosApp.Containers.StackStartParams): Promise<Overview>
   stopStack(params: VosApp.Containers.StackStopParams): Promise<Overview>
   restartStack(params: VosApp.Containers.StackRestartParams): Promise<Overview>
@@ -23,24 +34,62 @@ export interface ContainersRpc {
   details(params: VosApp.Containers.DetailsParams): Promise<Details>
   logs(params: VosApp.Containers.LogsParams): Promise<Logs>
 }
-/** Where the window hears that Docker changed: the backend's `changed`, and the host's `host:reconnected`. */
+/**
+ * Where the window hears that Docker changed (the backend's `changed`, and the host's `host:reconnected`), how the
+ * pull of an image goes while a container waits for it (the backend's `_pulling`), and how the build of a recipe's
+ * image goes (`_building`).
+ */
 export interface ContainersEvents {
   on(name: 'changed' | 'host:reconnected', fn: () => void): () => void
+  on(name: 'pulling', fn: (progress: Pulling) => void): () => void
+  on(name: 'building', fn: (line: Building) => void): () => void
 }
 
-/** What can be done to a container, and to a stack. */
+/** What can be done to a container, and to a stack. Removing a container asks first, with its own choices (`ask`). */
 export type Action = 'start' | 'stop' | 'restart' | 'remove'
-/** Which containers the list shows: all of them, or those of one stack. */
-export type Scope = { kind: 'all' } | { kind: 'stack'; name: string }
+/** What the form does: make a new container, change one (it is made again), or make a copy of one. */
+export type Mode = 'new' | 'edit' | 'duplicate'
+
+/** The form a container is made or changed in, while it is open. */
+export interface ContainerForm {
+  mode: Mode
+  /** The container it changes or copies; none for a new one. */
+  of: Container | null
+  draft: Draft
+  /** Why the backend refused it, in its words. */
+  failure: string | null
+  /** It is being saved: the image pulled, the container made. */
+  saving: boolean
+  /** How the pull of its image goes, while it is saved. */
+  pulling: Pulling | null
+}
+
+/** The question before a container is removed, and what is chosen with it. */
+export interface Removal {
+  container: Container
+  /** Remove it while it runs: Docker kills it first. */
+  force: boolean
+  /** Its anonymous volumes go with it. */
+  volumes: boolean
+  /** Why Docker refused, in its words. */
+  failure: string | null
+  busy: boolean
+}
+/** What is shown: every container, those of one stack, or Docker's images, volumes or networks. */
+export type Scope = { kind: 'all' } | { kind: 'stack'; name: string } | { kind: Kind }
 /** What of a container is looked at. */
 export type Tab = 'logs' | 'details'
 
 export const ALL: Scope = { kind: 'all' }
+export const IMAGES: Scope = { kind: 'images' }
+export const VOLUMES: Scope = { kind: 'volumes' }
+export const NETWORKS: Scope = { kind: 'networks' }
 export const stackScope = (name: string): Scope => ({ kind: 'stack', name })
 export const sameScope = (a: Scope, b: Scope): boolean =>
-  a.kind === 'all' ? b.kind === 'all' : b.kind === 'stack' && a.name === b.name
+  a.kind === 'stack' ? b.kind === 'stack' && a.name === b.name : a.kind === b.kind
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+const TITLES: Readonly<Record<Exclude<Scope['kind'], 'stack'>, string>> = { all: 'All Containers', images: 'Images', volumes: 'Volumes', networks: 'Networks' }
 
 const NOTHING: Overview = {
   engine: { reachable: false, version: '', host: '', problem: '' },
@@ -72,6 +121,14 @@ export class Containers {
   #details = $state.raw<Details | null>(null)
   /** What is typed as the address of another Docker. */
   hostDraft = $state('')
+  /** The form a container is made or changed in, while it is open. */
+  form = $state<ContainerForm | null>(null)
+  /** The question before a container is removed, while it is asked. */
+  removal = $state<Removal | null>(null)
+  /** Docker's images, volumes and networks, and what is changed of them. */
+  readonly resources: Resources
+  /** The image recipes, and their builds. */
+  readonly recipes: Recipes
 
   readonly #rpc: ContainersRpc
   readonly #events: ContainersEvents
@@ -79,6 +136,9 @@ export class Containers {
   constructor(rpc: ContainersRpc, events: ContainersEvents) {
     this.#rpc = rpc
     this.#events = events
+    const fail = (message: string): void => void (this.#failure = message)
+    this.resources = new Resources(rpc, fail)
+    this.recipes = new Recipes(rpc, fail, () => this.resources.load(['images']))
   }
 
   get engine(): Engine {
@@ -116,6 +176,18 @@ export class Containers {
   get details(): Details | null {
     return this.#details
   }
+  /** Docker's networks, for the form; read again when it opens. */
+  get networks(): readonly Network[] {
+    return this.resources.networks
+  }
+  /** Docker's volumes, for the form; read again when it opens. */
+  get volumes(): readonly Volume[] {
+    return this.resources.volumes
+  }
+  /** The form can be saved: it names an image, and is not being saved. What else is wrong is the backend's to say. */
+  get savable(): boolean {
+    return this.form !== null && !this.form.saving && this.form.draft.image.trim() !== ''
+  }
 
   /** The stack that is shown, when one is. */
   readonly stack: Stack | undefined = $derived.by(() => {
@@ -125,10 +197,13 @@ export class Containers {
   /** The containers of what is shown. */
   readonly containers: readonly Container[] = $derived.by(() => {
     const scope = this.#scope
-    return scope.kind === 'all' ? this.#overview.containers : this.#overview.containers.filter((c) => c.stack === scope.name)
+    return scope.kind === 'stack' ? this.#overview.containers.filter((c) => c.stack === scope.name) : this.#overview.containers
   })
   /** The name of what is shown. */
-  readonly title: string = $derived(this.#scope.kind === 'all' ? 'All Containers' : this.#scope.name)
+  readonly title: string = $derived.by(() => {
+    const scope = this.#scope
+    return scope.kind === 'stack' ? scope.name : TITLES[scope.kind]
+  })
   /** The container that is looked at. */
   readonly inspected: Container | undefined = $derived(this.#overview.containers.find((c) => c.id === this.#inspected))
   /** New output may arrive for what is shown: the logs of a container that is going. */
@@ -155,7 +230,10 @@ export class Containers {
       this.#scope = ALL
       this.#browsing = true
     }
-    if (this.#inspected !== null && !overview.containers.some((c) => c.id === this.#inspected)) this.close()
+    // the form stays: a container it changes goes away while it is saved, and one that went is the backend's to say
+    if (this.#inspected !== null && !overview.containers.some((c) => c.id === this.#inspected)) this.#leave()
+    const asked = this.removal
+    if (asked && !asked.busy && !overview.containers.some((c) => c.id === asked.container.id)) this.removal = null
   }
 
   /** Run a call that answers with the overview, for `key`. It never rejects: a failure is kept, to be shown. */
@@ -173,9 +251,9 @@ export class Containers {
     }
   }
 
-  /** Read what Docker has. */
+  /** Read what Docker has: its containers, and, when it can be reached, its images, volumes and networks, and the recipes. */
   async load(): Promise<void> {
-    await this.#show(() => this.#rpc.overview())
+    if ((await this.#show(() => this.#rpc.overview())) && this.engine.reachable) await Promise.all([this.resources.load(), this.recipes.load()])
   }
 
   /**
@@ -187,11 +265,23 @@ export class Containers {
       void this.load()
       void this.refresh()
     }
-    const stops = [this.#events.on('changed', again), this.#events.on('host:reconnected', again)]
+    // the pull is the form's while it saves a container of that image, or the list of images' while it pulls that
+    // image; any other window's pull is not
+    const pulling = (progress: Pulling): void => {
+      const form = this.form
+      if (form?.saving && progress.image === form.draft.image.trim()) form.pulling = progress
+      this.resources.hear(progress)
+    }
+    const stops = [
+      this.#events.on('changed', again),
+      this.#events.on('host:reconnected', again),
+      this.#events.on('pulling', pulling),
+      this.#events.on('building', (line) => this.recipes.hear(line))
+    ]
     return () => stops.forEach((stop) => stop())
   }
 
-  /** Show every container, or those of one stack. */
+  /** Show every container, those of one stack, or Docker's images, volumes or networks. */
   select(scope: Scope): void {
     this.#scope = scope
     this.#browsing = false
@@ -204,8 +294,8 @@ export class Containers {
     this.close()
   }
 
-  /** Do something to a container. */
-  act(container: Container, action: Action): Promise<boolean> {
+  /** Start, stop or restart a container. */
+  act(container: Container, action: Exclude<Action, 'remove'>): Promise<boolean> {
     return this.#show(() => this.#rpc[action]({ container: container.id }), container.id)
   }
 
@@ -235,11 +325,111 @@ export class Containers {
     await this.refresh()
   }
 
-  /** Go back to the list. */
-  close(): void {
+  /** Stop looking at the container that is looked at. */
+  #leave(): void {
     this.#inspected = null
     this.#logs = null
     this.#details = null
+  }
+
+  /** Go back to the list. */
+  close(): void {
+    this.#leave()
+    this.form = null
+    this.removal = null
+    this.resources.close()
+    this.recipes.close()
+  }
+
+  /** Read the networks and volumes the form offers. A failure is kept, to be shown; the form opens anyway. */
+  #choices(): Promise<void> {
+    return this.resources.load(['networks', 'volumes'])
+  }
+
+  /** Open the form for a new container; of an image, when one is given (`New container from this image`). */
+  async compose(image = ''): Promise<void> {
+    this.removal = null
+    this.resources.close()
+    this.recipes.close()
+    this.form = { mode: 'new', of: null, draft: { ...blankDraft(), image }, failure: null, saving: false, pulling: null }
+    this.#browsing = false
+    await this.#choices()
+  }
+
+  /** Open the form filled from a container: to change it (it is made again) or to make a copy of it, by another name. */
+  async open(container: Container, mode: 'edit' | 'duplicate'): Promise<void> {
+    this.removal = null
+    try {
+      const [details] = await Promise.all([this.#rpc.details({ container: container.id }), this.#choices()])
+      const draft = draftOf(details.spec, this.volumes.map((v) => v.name))
+      if (mode === 'duplicate') {
+        draft.name = copyName(container.name, this.all.map((c) => c.name))
+        draft.start = true
+      }
+      this.form = { mode, of: container, draft, failure: null, saving: false, pulling: null }
+      this.#failure = null
+    } catch (e) {
+      this.#failure = messageOf(e)
+    }
+  }
+
+  /** Leave the form, for the container it was opened from or else the list. */
+  cancel(): void {
+    if (this.form?.saving) return
+    this.form = null
+  }
+
+  /**
+   * Save the form: the container is made (or made again), and looked at. The form stays open, with the backend's
+   * reason, when it is refused.
+   */
+  async save(): Promise<void> {
+    const form = this.form
+    if (form === null || !this.savable) return
+    form.saving = true
+    form.failure = null
+    form.pulling = null
+    const spec = specOf(form.draft)
+    try {
+      const made =
+        form.mode === 'edit' && form.of !== null
+          ? await this.#rpc.recreate({ container: form.of.id, spec })
+          : await this.#rpc.create({ spec })
+      this.form = null
+      this.#take(made.overview)
+      this.#failure = null
+      const container = made.overview.containers.find((c) => c.id === made.container)
+      if (container) await this.inspect(container)
+    } catch (e) {
+      form.failure = messageOf(e)
+    } finally {
+      form.saving = false
+      form.pulling = null
+    }
+  }
+
+  /** Ask before a container is removed: nothing is chosen yet. */
+  ask(container: Container): void {
+    this.form = null
+    this.removal = { container, force: false, volumes: false, failure: null, busy: false }
+  }
+
+  /** Remove the container that was asked about, as chosen. The question stays, with Docker's reason, when it refuses. */
+  async remove(): Promise<void> {
+    const removal = this.removal
+    if (removal === null || removal.busy) return
+    removal.busy = true
+    removal.failure = null
+    const { container, force, volumes } = removal
+    try {
+      this.#take(await this.#rpc.remove({ container: container.id, force, volumes }))
+      this.#failure = null
+      this.removal = null
+    } catch (e) {
+      removal.failure = messageOf(e)
+    } finally {
+      removal.busy = false
+    }
   }
 
   /** Read again what is shown of the container that is looked at. An answer for a container left meanwhile is dropped. */

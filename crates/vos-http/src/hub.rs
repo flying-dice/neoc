@@ -526,6 +526,15 @@ struct InstallParams {
     url: String,
     sha256: String,
 }
+/// `app.update`: the installed `app` to the app ref at `url`, pinned to the `sha256` its preview showed (the catalog's
+/// or `app.preview`'s), as an install is: a new version may ask for more than the one the person approved.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateParams {
+    app: AppId,
+    url: String,
+    sha256: String,
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RevokeParams {
@@ -698,6 +707,11 @@ impl RpcHandler for RpcHub {
                 let id = app.install_previewed(&p.url, &p.sha256).await.map_err(|e| rpc_err(&e))?;
                 Ok(json!({ "app": id }))
             }
+            "app.update" => {
+                let p: UpdateParams = parse(params)?;
+                app.update_previewed(&p.app, &p.url, &p.sha256).await.map_err(|e| rpc_err(&e))?;
+                Ok(Value::Null)
+            }
             "app.uninstall" => {
                 let p: UninstallParams = parse(params)?;
                 app.uninstall(&p.app, p.purge).await.map_err(|e| rpc_err(&e))?;
@@ -721,6 +735,7 @@ impl RpcHandler for RpcHub {
                     p.traceparent.as_deref().and_then(crate::telemetry::parse_traceparent).unzip();
                 let span = tracing::info_span!(
                     "app.call",
+                    "otel.name" = format!("app.call {}", p.method).as_str(),
                     app = %p.app,
                     method = %p.method,
                     trace_id = trace_id.as_deref().unwrap_or(""),
@@ -728,16 +743,23 @@ impl RpcHandler for RpcHub {
                     outcome = tracing::field::Empty,
                     error = tracing::field::Empty,
                 );
-                let out = app
-                    .call_handler(&p.app, &p.method, p.args)
-                    .instrument(span.clone())
-                    .await
-                    .map_err(|e| handler_err(&e));
+                let out = app.call_handler(&p.app, &p.method, p.args).instrument(span.clone()).await;
                 match &out {
                     Ok(_) => span.record("outcome", "ok"),
-                    Err(e) => span.record("outcome", "error").record("error", e.message.as_str()),
+                    Err(e) => {
+                        let error = handler_err(e).message;
+                        // every failed call is a line in the logs, not only a red span: the app's own failures are
+                        // said by its runtime, where they happened; one the host refused (no such app, not running)
+                        // is said here
+                        if !matches!(e, AppError::Port(_)) {
+                            span.in_scope(
+                                || tracing::warn!(app = %p.app, %error, "{} was refused", p.method),
+                            );
+                        }
+                        span.record("outcome", "error").record("error", error.as_str())
+                    }
                 };
-                out
+                out.map_err(|e| handler_err(&e))
             }
             // the page's side of the RPC bus: its app's notification, its handlers, and its answers
             "app.notify" => {
@@ -777,6 +799,7 @@ impl EventSink for RpcHub {
             ServerEvent::AppUninstalled(app) => self.broadcast("app.uninstalled", &json!({ "app": app })),
             ServerEvent::AppEnabled(app) => self.broadcast("app.enabled", &json!({ "app": app })),
             ServerEvent::AppDisabled(app) => self.broadcast("app.disabled", &json!({ "app": app })),
+            ServerEvent::AppUpdated(app) => self.broadcast("app.updated", &json!({ "app": app })),
             ServerEvent::AppFailed { app, message } => {
                 self.broadcast("app.failed", &json!({ "app": app, "message": message }));
             }

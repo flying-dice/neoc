@@ -60,23 +60,24 @@
 <Story
   name="Looking at a service"
   play={async ({ canvas, userEvent }) => {
-    await appears(canvas, 'services-item-nginx-open')
-    await userEvent.click(canvas.getByTestId('services-item-nginx-open'))
+    await appears(canvas, 'services-item-nginx')
+    await userEvent.click(canvas.getByTestId('services-item-nginx'))
     await says(canvas, 'services-detail-name', 'nginx')
     await says(canvas, 'services-detail-state', 'Running')
   }}
 />
 
-<!-- Stopping a service and starting it again, from the list. -->
+<!-- Stopping a service and starting it again, from its detail. -->
 <Story
   name="Stopping a service"
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
-    await appears(canvas, 'services-item-nginx-stop')
-    await userEvent.click(canvas.getByTestId('services-item-nginx-stop'))
-    await says(canvas, 'services-item-nginx', 'Stopped')
-    await userEvent.click(canvas.getByTestId('services-item-nginx-start'))
-    await says(canvas, 'services-item-nginx', 'Running')
+    await appears(canvas, 'services-item-nginx')
+    await userEvent.click(canvas.getByTestId('services-item-nginx'))
+    await userEvent.click(await waitFor(() => canvas.getByTestId('services-detail-stop')))
+    await says(canvas, 'services-detail-state', 'Stopped')
+    await userEvent.click(await waitFor(() => canvas.getByTestId('services-detail-start')))
+    await says(canvas, 'services-detail-state', 'Running')
   }}
 />
 
@@ -84,8 +85,8 @@
 <Story
   name="Permission denied"
   play={async ({ canvas, userEvent }) => {
-    await appears(canvas, 'services-item-systemd-logind-open')
-    await userEvent.click(canvas.getByTestId('services-item-systemd-logind-open'))
+    await appears(canvas, 'services-item-systemd-logind')
+    await userEvent.click(canvas.getByTestId('services-item-systemd-logind'))
     await userEvent.click(await waitFor(() => canvas.getByTestId('services-detail-stop')))
     await waitFor(() => expect(canvas.getByTestId('services-detail-notice')).toHaveAttribute('data-status', 'denied'))
     await says(canvas, 'services-detail-state', 'Running')
@@ -95,8 +96,8 @@
 <Story
   name="A start that fails"
   play={async ({ canvas, userEvent }) => {
-    await appears(canvas, 'services-item-backup-open')
-    await userEvent.click(canvas.getByTestId('services-item-backup-open'))
+    await appears(canvas, 'services-item-backup')
+    await userEvent.click(canvas.getByTestId('services-item-backup'))
     await userEvent.click(await waitFor(() => canvas.getByTestId('services-detail-start')))
     await waitFor(() => expect(canvas.getByTestId('services-detail-notice')).toHaveAttribute('data-status', 'failed'))
   }}
@@ -107,8 +108,8 @@
   name="Waiting for the operating system"
   args={{ backend: () => createFakeBackend({ pace: 400 }) }}
   play={async ({ canvas, userEvent }) => {
-    await appears(canvas, 'services-item-cups-open')
-    await userEvent.click(canvas.getByTestId('services-item-cups-open'))
+    await appears(canvas, 'services-item-cups')
+    await userEvent.click(canvas.getByTestId('services-item-cups'))
     await userEvent.click(await waitFor(() => canvas.getByTestId('services-detail-start')))
     await appears(canvas, 'services-detail-waiting')
   }}
@@ -145,8 +146,8 @@
   name="Asked before unregistering"
   tags={['keep-focus']}
   play={async ({ canvas, userEvent }) => {
-    await appears(canvas, 'services-item-cups-open')
-    await userEvent.click(canvas.getByTestId('services-item-cups-open'))
+    await appears(canvas, 'services-item-cups')
+    await userEvent.click(canvas.getByTestId('services-item-cups'))
     await userEvent.click(await waitFor(() => canvas.getByTestId('services-detail-remove')))
     const alert = (): Element | null => alertDialog(canvas.getByTestId('services-confirm'))
     await waitFor(() => expect(alert()).toHaveTextContent('Unregister cups?'))
@@ -158,8 +159,8 @@
   name="Unregistering a service"
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
-    await appears(canvas, 'services-item-cups-open')
-    await userEvent.click(canvas.getByTestId('services-item-cups-open'))
+    await appears(canvas, 'services-item-cups')
+    await userEvent.click(canvas.getByTestId('services-item-cups'))
     await userEvent.click(await waitFor(() => canvas.getByTestId('services-detail-remove')))
     await appears(canvas, 'services-confirm')
     await userEvent.click(alertButton(canvas.getByTestId('services-confirm'), 'action'))
@@ -172,8 +173,8 @@
   name="A manager with fewer settings"
   args={{ backend: () => createFakeBackend({ manager: LAUNCHD }) }}
   play={async ({ canvas, userEvent }) => {
-    await appears(canvas, 'services-item-nginx-open')
-    await userEvent.click(canvas.getByTestId('services-item-nginx-open'))
+    await appears(canvas, 'services-item-nginx')
+    await userEvent.click(canvas.getByTestId('services-item-nginx'))
     await says(canvas, 'services-detail-description', 'Not Supported')
   }}
 />

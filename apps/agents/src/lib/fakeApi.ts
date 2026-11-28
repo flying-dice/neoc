@@ -1,40 +1,88 @@
 /**
  * A stand-in for the Agents app's backend, for stories and unit tests: the agents and chats kept in the page, with no
- * host, and an agent that answers by a small script instead of an AG-UI endpoint. What the person says picks what it
- * does: `hello` is answered `Hi there`, `slow` says one piece and then goes on until it is stopped (so a story can
- * show an answer on its way without racing it), `tool` uses a tool, `ask` stops at a question, `surface` draws an
- * A2UI surface with a button, and anything else is echoed, a piece at a time.
+ * host, and an agent that answers by a small script instead of an ACP agent. What the person says picks what it does:
+ * `hello` is answered `Hi there`, `slow` says one piece and then goes on until it is stopped (so a story can show an
+ * answer on its way without racing it), `tool` thinks, plans and changes a file, `ask` asks for a permission and goes
+ * on with the answer, and anything else is echoed, a piece at a time. Agents of every type answer the same way; Docker,
+ * its images, the Skills app's skills and the keychain's items are lists the backend is given.
  */
 type Agent = VosApp.Agents.Agent
 type Chat = VosApp.Agents.Chat
 type Conversation = VosApp.Agents.Conversation
+type Engine = VosApp.Agents.Engine
 type Item = VosApp.Agents.Item
+type Kind = VosApp.Agents.Kind
+type Secret = VosApp.Agents.Secret
+type SkillSummary = VosApp.Agents.SkillSummary
+import { ASKING, OPTIONS, PLAN, TOOL, itemOf, type Said } from '@vos/chat/samples'
 import type { AgentsEvents, AgentsRpc } from './agents.svelte'
 
-export const SCRIPTED: Agent = { id: 'scripted', name: 'Scripted agent', url: 'http://localhost:4000/agent', token: false }
+/** What an agent of a type that does not take them has of the other types' fields: nothing. */
+const BLANK = { url: '', token: false, command: [], image: '', skills_dir: '', skills: [], env: [], mcp: [] } satisfies Partial<Agent>
 
-/** The surface the scripted agent draws: a greeting bound to its data, a field that writes to it, and a button. */
-export const SURFACE = {
-  a2ui_operations: [
-    { version: 'v0.9', createSurface: { surfaceId: 'booking', catalogId: 'basic' } },
-    {
-      version: 'v0.9',
-      updateComponents: {
-        surfaceId: 'booking',
-        components: [
-          { id: 'root', component: 'Card', child: 'column' },
-          { id: 'column', component: 'Column', children: ['title', 'who', 'guests', 'confirm'] },
-          { id: 'title', component: 'Text', variant: 'h3', text: 'Book a table' },
-          { id: 'who', component: 'TextField', label: 'Name', value: { path: '/name' } },
-          { id: 'guests', component: 'Text', text: { call: 'formatString', args: { value: 'A table for ${/guests}, for ${/name}.' } } },
-          { id: 'confirm', component: 'Button', variant: 'primary', child: 'confirm_label', action: { event: { name: 'confirm', context: { name: { path: '/name' } } } } },
-          { id: 'confirm_label', component: 'Text', text: 'Confirm' }
-        ]
-      }
-    },
-    { version: 'v0.9', updateDataModel: { surfaceId: 'booking', value: { name: 'Ada', guests: 2 } } }
-  ]
+/** A remote agent. */
+export const SCRIPTED: Agent = { ...BLANK, id: 'scripted', name: 'Scripted agent', kind: 'remote', url: 'ws://localhost:5424/acp', folder: '/home/ada/project', avatar: '' }
+
+/** A picture an agent can have: a sun over the sea, 24 pixels across. */
+export const PICTURE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAARUlEQVR42mOIOvGLKohh1CDqGPT/DANFBgH1YyKSDcJqCh6zhopBeEzBZdaICyNy0hFD1X+CCKifsDJiDCIKjRo0kg0CANYoHLfSsIESAAAAAElFTkSuQmCC'
+
+/** An agent with a picture. */
+export const PICTURED: Agent = { ...BLANK, id: 'writer', name: 'Writer', kind: 'remote', url: 'wss://writer.example.com/acp', token: true, folder: '/srv/writing', avatar: PICTURE }
+
+/** A container agent: an image, an ACP agent in it, a key from the keychain, a server and a skill. */
+export const CODER: Agent = {
+  ...BLANK,
+  id: 'coder',
+  name: 'Coder',
+  kind: 'container',
+  folder: '/workspace',
+  avatar: '',
+  command: ['claude-code-acp'],
+  image: 'agent-coder:1',
+  skills_dir: '/root/.claude/skills',
+  skills: ['review'],
+  env: [{ name: 'ANTHROPIC_API_KEY', secret: { service: 'anthropic', account: 'ada' } }],
+  mcp: [{ type: 'stdio', name: 'files', command: 'mcp-files', args: ['--root', '/workspace'], env: [] }]
 }
+
+/** A program agent: a command run on this machine, in a folder of it. */
+export const ECHO: Agent = {
+  ...BLANK,
+  id: 'echo',
+  name: 'Echo',
+  kind: 'program',
+  folder: '/home/ada/project',
+  avatar: '',
+  command: ['python3', '-u', 'echo_agent.py'],
+  env: [{ name: 'LANG', value: 'en_GB.UTF-8' }]
+}
+
+/** The keychain's items. */
+export const SECRETS: Secret[] = [
+  { service: 'anthropic', account: 'ada' },
+  { service: 'github', account: 'ada' }
+]
+
+/** The Skills app's skills. */
+export const SKILLS: SkillSummary[] = [
+  { name: 'review', description: 'Review a change before it is merged.' },
+  { name: 'triage', description: 'Sort new issues by what they need.' }
+]
+
+/** Docker's images. */
+export const IMAGES: string[] = ['agent-coder:1', 'debian:stable']
+
+export const REACHABLE: Engine = { reachable: true, version: '27.3.1', host: '', problem: '' }
+export const UNREACHABLE: Engine = { reachable: false, version: '', host: '', problem: 'Docker is not running on this machine, or cannot be reached.' }
+
+/** What the Keychain app's absence is answered with. */
+export const NO_KEYCHAIN = 'The Keychain app is not there: install it, or open it, to choose one of its items.'
+/** What the Skills app's absence is answered with. */
+export const NO_SKILLS = 'The Skills app is not there: install it, or open it, to use its skills.'
+
+/** The folders of this machine a program agent can work in. */
+const FOLDERS = ['/', '/home/ada', '/home/ada/project', '/srv/writing']
 
 export interface FakeBackend {
   readonly rpc: AgentsRpc
@@ -49,6 +97,12 @@ export interface FakeOptions {
   chats?: readonly Conversation[]
   /** Milliseconds before each thing the agent does. */
   pace?: number
+  /** Docker as it is when the window opens. A `connect` to an empty address or `tcp://docker:2375` reaches one. */
+  engine?: Engine
+  /** The keychain's items; null for a Keychain app that is not there. */
+  secrets?: readonly Secret[] | null
+  /** The Skills app's skills; null for a Skills app that is not there. */
+  skills?: readonly SkillSummary[] | null
 }
 
 /** A failure the backend answers a call with (`ctx:fail`). */
@@ -60,12 +114,7 @@ const titleOf = (text: string): string => {
   return line.length <= TITLE_MAX ? line || 'New chat' : `${line.slice(0, TITLE_MAX - 1)}…`
 }
 
-/** What an item is made from: its kind and whatever of the rest it has. */
-export type Said = Pick<Item, 'kind'> & Partial<Omit<Item, 'id' | 'chat' | 'kind'>>
-
-const itemOf = (chat: string, id: number, said: Said): Item => ({ id, chat, text: '', name: '', data: '', done: true, ...said })
-
-/** One thing the scripted agent does: say a piece, add an item, or go on until stopped (`null`). */
+/** One thing the scripted agent does: say a piece, add an item, or go on until stopped or answered (`null`). */
 type Step = string | Said | null
 
 /** What the script does about a prompt. */
@@ -73,23 +122,24 @@ function script(text: string): Step[] {
   const said = text.trim().toLowerCase()
   if (said === 'hello') return ['Hi ', 'there']
   if (said === 'slow') return ['Thinking', null]
-  if (said === 'tool')
-    return [{ kind: 'tool', name: 'notes__add', text: '{"title":"Milk"}', data: JSON.stringify({ ours: true, result: '{"id":1}' }) }, 'Added.']
-  if (said === 'ask')
-    return [{ kind: 'interrupt', text: 'Send the report to everyone?', name: 'approval', data: JSON.stringify({ status: 'open' }), done: false }]
-  if (said === 'surface') return [{ kind: 'activity', name: 'a2ui-surface', data: JSON.stringify(SURFACE) }]
+  if (said === 'tool') return [{ kind: 'reasoning', text: 'The list is in list.md.' }, PLAN, TOOL, 'Added.']
+  if (said === 'ask') return [ASKING, null]
   return ['echo:', ...text.trim().split(/\s+/).map((word) => ` ${word}`)]
 }
 
-/** A chat with what was said and done in it, for a story's or a test's starting point. */
-export function conversation(id: string, title: string, said: readonly (Said | readonly [kind: 'user' | 'assistant', text: string])[]): Conversation {
+/** A chat with what was said and done in it, for a story's or a test's starting point; with `agent`, or the scripted one. */
+export function conversation(
+  id: string,
+  title: string,
+  said: readonly (Said | readonly [kind: 'user' | 'assistant', text: string])[],
+  agent: Agent = SCRIPTED
+): Conversation {
   const items = said.map((entry, i) => itemOf(id, i + 1, Array.isArray(entry) ? { kind: entry[0], text: entry[1] } : (entry as Said)))
   return {
-    chat: { id, title, agent: SCRIPTED.name, updated: '2026-06-09T08:41:00.000Z' },
+    chat: { id, title, agent: agent.name, agent_id: agent.id, updated: '2026-06-09T08:41:00.000Z' },
     items,
     busy: false,
-    waiting: items.some((item) => item.kind === 'interrupt' && !item.done),
-    state: ''
+    waiting: items.some((item) => item.kind === 'permission' && !item.done)
   }
 }
 
@@ -98,13 +148,12 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   let agents: Agent[] = (options.agents ?? [SCRIPTED]).map((a) => ({ ...a }))
   const pace = options.pace ?? 10
   // the most recently used first
-  let chats: { chat: Chat; agent: string; items: Item[] }[] = (options.chats ?? []).map((c) => ({
+  let chats: { chat: Chat; items: Item[] }[] = (options.chats ?? []).map((c) => ({
     chat: { ...c.chat },
-    agent: SCRIPTED.id,
     items: c.items.map((item) => ({ ...item }))
   }))
-  // the turn in progress in each chat: how to stop it
-  const running = new Map<string, () => void>()
+  // the turn in progress in each chat: how to stop it, and how it goes on after a pause
+  const running = new Map<string, { stop: () => void; resume: (steps: Step[]) => void }>()
   const listeners = new Map<string, Set<(data: unknown) => void>>()
   let nextChat = chats.length + 1
   let nextAgent = 1
@@ -123,17 +172,46 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       chat: { ...found.chat },
       items: found.items.map((item) => ({ ...item })),
       busy: running.has(id),
-      waiting: found.items.some((item) => item.kind === 'interrupt' && !item.done),
-      state: ''
+      waiting: found.items.some((item) => item.kind === 'permission' && !item.done)
     }
   }
-  const check = (name: string, url: string): void => {
-    if (name.trim() === '') throw new Refused('Give the agent a name.')
-    if (!/^https?:\/\/[^/]/.test(url.trim())) throw new Refused('The endpoint must be an http:// or https:// URL.')
+  let engine: Engine = structuredClone(options.engine ?? REACHABLE)
+  const secrets = options.secrets === undefined ? SECRETS : options.secrets
+  const skills = options.skills === undefined ? SKILLS : options.skills
+
+  /** What an agent of `kind` keeps of what is given, as the backend checks it: refused with its reason. */
+  const fieldsOf = (kind: Kind, given: VosApp.Agents.AddAgentParams | VosApp.Agents.UpdateAgentParams): Omit<Agent, 'id' | 'token' | 'avatar'> => {
+    const name = given.name.trim()
+    if (name === '') throw new Refused('Give the agent a name.')
+    const folder = given.folder?.trim() ?? ''
+    const kept = { ...BLANK, name, kind, folder, mcp: structuredClone(given.mcp ?? []) }
+    if (kind === 'remote') {
+      const url = given.url?.trim() ?? ''
+      if (!/^wss?:\/\/[^/]/.test(url)) throw new Refused('The address must be a ws:// or wss:// URL, like ws://example.com:5424/acp.')
+      if (!/^(\/|[A-Za-z]:[\\/]|\\\\)/.test(folder || '/')) throw new Refused("The folder must be an absolute path on the agent's machine, like /home/me/project.")
+      return { ...kept, url, folder: folder || '/' }
+    }
+    const command = [...(given.command ?? [])]
+    if ((command[0] ?? '').trim() === '') throw new Refused("Give the agent's command.")
+    for (const v of given.env ?? []) if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(v.name)) throw new Refused(`${v.name || 'A blank name'} cannot be the name of an environment variable.`)
+    const env = structuredClone(given.env ?? [])
+    if (kind === 'program') {
+      if (folder === '') throw new Refused('Give the folder the program works in, on this machine, like /home/me/project.')
+      if (!FOLDERS.includes(folder)) throw new Refused(`There is no folder ${folder} on this machine.`)
+      return { ...kept, command, env }
+    }
+    const image = given.image?.trim() ?? ''
+    if (image === '') throw new Refused("Choose the image each chat's container is made from: build or pull it in Containers.")
+    if (folder !== '' && !folder.startsWith('/')) throw new Refused('The work folder must be an absolute path in the container, like /workspace.')
+    return { ...kept, command, env, image, folder: folder || '/workspace', skills_dir: given.skills_dir?.trim() || '/root/.claude/skills', skills: [...(given.skills ?? [])] }
+  }
+  const checkAvatar = (avatar: string): void => {
+    if (avatar.length > 200_000) throw new Refused('The picture is too big. Choose a smaller one.')
+    if (avatar !== '' && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar)) throw new Refused('The picture must be a PNG, JPEG or WebP image.')
   }
 
   function finish(id: string): void {
-    for (const item of find(id).items) if (item.kind !== 'interrupt') item.done = true
+    for (const item of find(id).items) item.done = true
     running.delete(id)
     emit('turn', { chat: id })
   }
@@ -146,7 +224,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     const next = (): void => {
       const step = steps.shift()
       if (step === undefined) return finish(id)
-      if (step === null) return // going on, until stopped
+      if (step === null) return // going on, until stopped or answered
       if (typeof step === 'string') {
         if (!answer) {
           answer = itemOf(id, nextItem++, { kind: 'assistant', done: false })
@@ -156,6 +234,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         answer.text += step
         emit('piece', { chat: id, item: answer.id, text: step })
       } else {
+        answer = undefined
         const item = itemOf(id, nextItem++, step)
         found.items.push(item)
         emit('item', { chat: id, item: { ...item } })
@@ -163,45 +242,79 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       timer = setTimeout(next, pace)
     }
     timer = setTimeout(next, pace)
-    running.set(id, () => clearTimeout(timer))
-  }
-
-  const free = (chat: string): void => {
-    if (running.has(chat)) throw new Refused('The agent is still answering.')
+    running.set(id, {
+      stop: () => clearTimeout(timer),
+      resume: (more) => {
+        steps = more
+        timer = setTimeout(next, pace)
+      }
+    })
   }
 
   const rpc: AgentsRpc = {
     agents: async () => agents.map((a) => ({ ...a })),
-    addAgent: async ({ name, url, token }) => {
-      check(name, url)
-      agents = [...agents, { id: `agent-${nextAgent++}`, name: name.trim(), url: url.trim(), token: (token ?? '') !== '' }]
-      return agents.map((a) => ({ ...a }))
+    addAgent: async (params) => {
+      const kind = params.kind ?? 'remote'
+      const kept = fieldsOf(kind, params)
+      checkAvatar(params.avatar ?? '')
+      agents = [...agents, { ...kept, id: `agent-${nextAgent++}`, token: kind === 'remote' && (params.token ?? '') !== '', avatar: params.avatar ?? '' }]
+      return structuredClone(agents)
     },
-    updateAgent: async ({ agent, name, url, token, forget }) => {
-      const who = agents.find((a) => a.id === agent)
+    updateAgent: async (params) => {
+      const who = agents.find((a) => a.id === params.agent)
       if (!who) throw new Refused('There is no such agent.')
-      check(name, url)
-      Object.assign(who, { name: name.trim(), url: url.trim(), token: (token ?? '') !== '' ? true : forget === true ? false : who.token })
-      for (const c of chats) if (c.agent === who.id) c.chat.agent = who.name
-      return agents.map((a) => ({ ...a }))
+      const kept = fieldsOf(who.kind, params)
+      checkAvatar(params.avatar ?? '')
+      Object.assign(who, kept, {
+        token: who.kind === 'remote' && (params.token ?? '') !== '' ? true : params.forget === true ? false : who.token,
+        avatar: (params.avatar ?? '') !== '' ? params.avatar : params.remove_avatar === true ? '' : who.avatar
+      })
+      for (const c of chats) if (c.chat.agent_id === who.id) c.chat.agent = who.name
+      return structuredClone(agents)
     },
     removeAgent: async ({ agent }) => {
-      agents = agents.filter((a) => a.id !== agent)
-      return agents.map((a) => ({ ...a }))
-    },
-    chats: async () => chats.map((c) => ({ ...c.chat })),
-    start: async ({ agent }) => {
       const who = agents.find((a) => a.id === agent)
       if (!who) throw new Refused('There is no such agent.')
-      const id = `chat-${nextChat++}`
-      chats = [{ chat: { id, title: 'New chat', agent: who.name, updated: new Date().toISOString() }, agent: who.id, items: [] }, ...chats]
-      return view(id)
+      // a container agent's chats go with it; the others' stay, and can be read
+      if (who.kind === 'container') {
+        for (const c of chats) if (c.chat.agent_id === agent) running.get(c.chat.id)?.stop()
+        chats = chats.filter((c) => c.chat.agent_id !== agent)
+      }
+      agents = agents.filter((a) => a.id !== agent)
+      return structuredClone(agents)
     },
+    engine: async () => structuredClone(engine),
+    connect: async ({ host }) => {
+      if (host !== '' && !/^(unix|tcp|http):\/\//.test(host)) throw new Refused('The address is not one Docker can be reached at.')
+      engine =
+        host === '' || host === 'tcp://docker:2375' ? { ...REACHABLE, host } : { reachable: false, version: '', host, problem: `Docker cannot be reached at ${host}.` }
+      return structuredClone(engine)
+    },
+    secrets: async () => {
+      if (secrets === null) throw new Refused(NO_KEYCHAIN)
+      return structuredClone([...secrets])
+    },
+    skills: async () => (skills === null ? { skills: [], problem: NO_SKILLS } : { skills: structuredClone([...skills]), problem: '' }),
+    images: async () => (engine.reachable ? { images: [...IMAGES], problem: '' } : { images: [], problem: engine.problem }),
+    chats: async () => chats.map((c) => ({ ...c.chat })),
     open: async ({ chat }) => view(chat),
-    send: async ({ chat, text }) => {
-      const found = find(chat)
+    readItem: async ({ chat, item }) => {
+      const found = find(chat).items.find((i) => i.id === item)
+      if (!found) throw new Refused('There is no such item in that chat.')
+      return { ...found }
+    },
+    send: async ({ chat: given, agent, text }) => {
       if (text.trim() === '') throw new Refused('Write something first.')
-      free(chat)
+      // a new chat is made by its first message
+      let chat = given ?? ''
+      if (given === undefined) {
+        const who = agents.find((a) => a.id === agent)
+        if (!who) throw new Refused('There is no such agent.')
+        chat = `chat-${nextChat++}`
+        chats = [{ chat: { id: chat, title: 'New chat', agent: who.name, agent_id: who.id, updated: new Date().toISOString() }, items: [] }, ...chats]
+      }
+      const found = find(chat)
+      if (running.has(chat)) throw new Refused('The agent is still answering.')
       found.items.push(itemOf(chat, nextItem++, { kind: 'user', text: text.trim() }))
       if (found.chat.title === 'New chat') found.chat.title = titleOf(text)
       found.chat.updated = new Date().toISOString()
@@ -209,34 +322,30 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       turn(chat, script(text))
       return view(chat)
     },
-    answer: async ({ chat, item, decline, payload }) => {
+    answer: async ({ chat, item, option }) => {
       const found = find(chat)
-      free(chat)
-      const question = found.items.find((i) => i.id === item && i.kind === 'interrupt' && !i.done)
-      if (!question) throw new Refused('That question is not open any more.')
+      const question = found.items.find((i) => i.id === item && i.kind === 'permission' && !i.done)
+      const going = running.get(chat)
+      if (!question || !going) throw new Refused('That question is not open any more.')
+      const offered = OPTIONS.find((o) => o.option_id === option)
+      if (!offered) throw new Refused('The agent did not offer that answer.')
       question.done = true
-      question.data = JSON.stringify({ status: decline ? 'cancelled' : 'resolved' })
-      turn(chat, [decline ? 'Then I will not.' : `You answered: ${String(JSON.parse(payload ?? '""'))}`])
-      return view(chat)
-    },
-    act: async ({ chat, action }) => {
-      find(chat)
-      free(chat)
-      const done = JSON.parse(action) as { name: string; context: Record<string, unknown> }
-      turn(chat, [`You pressed ${done.name}: ${JSON.stringify(done.context)}`])
+      question.data = JSON.stringify({ kind: 'edit', options: OPTIONS, chosen: option })
+      emit('item', { chat, item: { ...question } })
+      going.resume(offered.kind.startsWith('allow') ? [TOOL, 'Added.'] : ['Then I will not.'])
       return view(chat)
     },
     stop: async ({ chat }) => {
       find(chat)
-      const stop = running.get(chat)
-      if (stop) {
-        stop()
+      const going = running.get(chat)
+      if (going) {
+        going.stop()
         finish(chat)
       }
       return view(chat)
     },
     removeChat: async ({ chat }) => {
-      running.get(chat)?.()
+      running.get(chat)?.stop()
       running.delete(chat)
       chats = chats.filter((c) => c.chat.id !== chat)
       return chats.map((c) => ({ ...c.chat }))
@@ -264,12 +373,16 @@ export function createFailingBackend(message: string): FakeBackend {
       addAgent: refuse,
       updateAgent: refuse,
       removeAgent: refuse,
+      engine: refuse,
+      connect: refuse,
+      secrets: refuse,
+      skills: refuse,
+      images: refuse,
       chats: refuse,
-      start: refuse,
       open: refuse,
+      readItem: refuse,
       send: refuse,
       answer: refuse,
-      act: refuse,
       stop: refuse,
       removeChat: refuse
     },

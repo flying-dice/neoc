@@ -6,7 +6,7 @@
   import pkg from '../../package.json'
   import AgentsPage from './AgentsPage.svelte'
   import { Agents } from '../lib/agents.svelte'
-  import { conversation, createFailingBackend, createFakeBackend, type FakeBackend } from '../lib/fakeApi'
+  import { CODER, ECHO, SCRIPTED, UNREACHABLE, conversation, createFailingBackend, createFakeBackend, type FakeBackend } from '../lib/fakeApi'
 
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
@@ -70,7 +70,7 @@
     minWidth={app.window.minW}
     minHeight={app.window.minH}
   >
-    <AgentsPage {agents} />
+    <AgentsPage {agents} onlink={() => {}} />
   </AppWindow>
 {/snippet}
 
@@ -84,7 +84,7 @@
   }}
 />
 
-<!-- Nobody to chat with: an agent is added by its name and its AG-UI endpoint, and can be chatted with at once. -->
+<!-- Nobody to chat with: an agent's type is chosen first, then a remote one is added by its name and its ACP address, and can be chatted with at once. -->
 <Story
   name="Adding the first agent"
   args={{ backend: () => createFakeBackend({ agents: [] }) }}
@@ -92,20 +92,73 @@
     // the sidebar's own way to add one is there in a window of any width
     await appears(canvas, 'agents-add')
     await userEvent.click(canvas.getByTestId('agents-add'))
+    await appears(canvas, 'agents-types')
+    await userEvent.click(canvas.getByTestId('agents-type-remote'))
     await appears(canvas, 'agents-form')
     await expect(canvas.getByTestId('agents-form-save')).toHaveProperty('disabled', true)
     await userEvent.type(field(canvas, 'agents-form-name'), 'Ada')
     await userEvent.type(field(canvas, 'agents-form-url'), 'ftp://example.com')
     await userEvent.click(canvas.getByTestId('agents-form-save'))
-    await waitFor(() => expect(canvas.getByTestId('agents-form-agent')).toHaveProperty('footer', 'The endpoint must be an http:// or https:// URL.'))
-    await userEvent.type(field(canvas, 'agents-form-url'), 'https://example.com/agent', { initialSelectionStart: 0, initialSelectionEnd: 1000 })
+    await waitFor(() =>
+      expect(canvas.getByTestId('agents-form-agent')).toHaveProperty('footer', 'The address must be a ws:// or wss:// URL, like ws://example.com:5424/acp.')
+    )
+    await userEvent.type(field(canvas, 'agents-form-url'), 'ws://example.com:5424/acp', { initialSelectionStart: 0, initialSelectionEnd: 1000 })
     await userEvent.click(canvas.getByTestId('agents-form-save'))
     await appears(canvas, 'agents-agent-agent-1')
     await expect(canvas.queryByTestId('agents-form')).toBeNull()
   }}
 />
 
-<!-- An agent's row has the way to change it: its name, endpoint and token, or to remove it. -->
+<!-- A container agent is added with its image, chosen from Docker's, and its command; its chats run in containers of their own. -->
+<Story
+  name="Adding a container agent"
+  args={{ backend: () => createFakeBackend({ agents: [SCRIPTED] }) }}
+  play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'agents-add')
+    await userEvent.click(canvas.getByTestId('agents-add'))
+    await appears(canvas, 'agents-type-container')
+    await userEvent.click(canvas.getByTestId('agents-type-container'))
+    await appears(canvas, 'agents-form-image')
+    await expect(field(canvas, 'agents-form-folder')).toHaveValue('/workspace')
+    await userEvent.type(field(canvas, 'agents-form-name'), 'Coder')
+    await userEvent.type(field(canvas, 'agents-form-image'), 'agent-coder:1')
+    await userEvent.type(field(canvas, 'agents-form-command'), 'claude-code-acp')
+    await userEvent.click(canvas.getByTestId('agents-form-save'))
+    await appears(canvas, 'agents-agent-agent-1')
+    await expect(canvas.getByTestId('agents-agent-agent-1')).toHaveProperty('subheading', 'Container')
+  }}
+/>
+
+<!-- Docker cannot be reached: a container agent's chat says so, and another Docker can be chosen; a remote agent's chat never asks. -->
+<Story
+  name="Docker cannot be reached"
+  args={{ backend: () => createFakeBackend({ agents: [CODER, ECHO, SCRIPTED], engine: UNREACHABLE }) }}
+  play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'agents-agent-scripted')
+    await userEvent.click(canvas.getByTestId('agents-agent-scripted'))
+    await appears(canvas, 'agents-composer-input')
+    await userEvent.click(canvas.getByTestId('agents-agent-coder'))
+    await appears(canvas, 'agents-down')
+  }}
+/>
+
+<!-- Docker cannot be reached, and nothing open needs it: no agents yet, the type picker, and a remote agent's form say nothing of it. -->
+<Story
+  name="Docker cannot be reached, and no container agent is open"
+  args={{ backend: () => createFakeBackend({ agents: [], engine: UNREACHABLE }) }}
+  play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'agents-add-first')
+    await expect(canvas.queryByTestId('agents-down')).toBeNull()
+    await userEvent.click(canvas.getByTestId('agents-add-first'))
+    await appears(canvas, 'agents-types')
+    await expect(canvas.queryByTestId('agents-down')).toBeNull()
+    await userEvent.click(canvas.getByTestId('agents-type-remote'))
+    await appears(canvas, 'agents-form')
+    await expect(canvas.queryByTestId('agents-down')).toBeNull()
+  }}
+/>
+
+<!-- An agent's row has the way to change it: its name, address, folder and token, or to remove it. -->
 <Story
   name="Changing an agent"
   play={async ({ canvas, userEvent }) => {
@@ -135,6 +188,8 @@
     await said(canvas, '12 times 7 is 84.')
     await expect(canvas.getByTestId('agents-chat-a')).toHaveAttribute('selected', '')
     await expect(canvas.getByTestId('agents-title')).toHaveTextContent('What is 12 times 7?')
+    // an agent without a picture: its initials beside its name in the chat's bar
+    await expect(canvas.getByTestId('agents-avatar-thread').querySelector('[role="img"]')).toHaveAttribute('data-initials', 'SA')
   }}
 />
 
@@ -158,11 +213,13 @@
   }}
 />
 
-<!-- A new chat, a message, the agent's answer: the first message names the chat. -->
+<!-- A new chat, a message, the agent's answer: the first message makes the chat, and names it. -->
 <Story
   name="A first message answered"
   play={async ({ canvas, userEvent }) => {
     await startChat(canvas, userEvent)
+    // the chat is not made, nor listed, until something is said in it
+    await expect(canvas.queryByTestId('agents-chat-chat-1')).toBeNull()
     await say(canvas, userEvent, 'hello')
     await said(canvas, 'Hi there')
     await appears(canvas, 'agents-composer-send')
@@ -172,13 +229,14 @@
   }}
 />
 
-<!-- The agent is answering: what it has said so far, and the button stops it. -->
+<!-- The agent is answering: what it has said so far, the line over the composer says it is at work, and the button stops it. -->
 <Story
   name="An answer on its way"
   play={async ({ canvas, userEvent }) => {
     await startChat(canvas, userEvent)
     await say(canvas, userEvent, 'slow')
     await said(canvas, 'Thinking')
+    await expect(canvas.getByTestId('agents-status')).toHaveTextContent('Thinking…')
     await expect(canvas.getByTestId('agents-composer-stop')).toBeVisible()
   }}
 />
@@ -194,8 +252,24 @@
     await userEvent.click(canvas.getByTestId('agents-composer-stop'))
     await appears(canvas, 'agents-composer-send')
     await said(canvas, 'Thinking')
+    await waitFor(() => expect(canvas.getByTestId('agents-status').textContent?.trim()).toBe(''))
     await say(canvas, userEvent, 'hello')
     await said(canvas, 'Hi there')
+  }}
+/>
+
+<!-- The agent asks before it changes a file: the answer the person picks goes to it, and it goes on. -->
+<Story
+  name="A permission answered"
+  play={async ({ canvas, userEvent }) => {
+    await startChat(canvas, userEvent)
+    await say(canvas, userEvent, 'ask')
+    await appears(canvas, 'agents-question-2-option-0')
+    await expect(canvas.getByTestId('agents-composer-stop')).toBeVisible()
+    await userEvent.click(canvas.getByTestId('agents-question-2-option-0'))
+    await said(canvas, 'Added.')
+    await expect(canvas.getByTestId('agents-question-2-answer')).toHaveTextContent('Answered: Allow')
+    await appears(canvas, 'agents-composer-send')
   }}
 />
 

@@ -5,7 +5,7 @@
   import ServiceDetail from '../organisms/ServiceDetail.svelte'
   import ServiceList from '../organisms/ServiceList.svelte'
   import type { Services } from '../lib/services.svelte'
-  import { FILTERS, counts, isUp } from '../lib/format'
+  import { FILTERS, counts } from '../lib/format'
 
   interface Props {
     /** This window's state; the composition root builds it with the real backend and host, a story with a fake. */
@@ -72,7 +72,6 @@
           back={narrow}
           canRegister={services.manager.installOptions.length > 0}
           onopen={(service) => services.select(service)}
-          ontoggle={(service) => void services.control(service, isUp(service) ? 'stop' : 'start')}
           onquery={(query) => services.setQuery(query)}
           onregister={() => services.openForm()}
           onback={() => (browsing = 'sidebar')}

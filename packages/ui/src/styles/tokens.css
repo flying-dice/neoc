@@ -82,7 +82,12 @@
   --label-secondary: light-dark(rgb(60 60 67 / 0.75), rgb(235 235 245 / 0.6));
   --label-tertiary: light-dark(rgb(60 60 67 / 0.3), rgb(235 235 245 / 0.3));
   --label-quaternary: light-dark(rgb(60 60 67 / 0.18), rgb(235 235 245 / 0.16));
-  --placeholder: var(--label-tertiary);
+  /*
+   * The hint in an empty field. Not --label-tertiary (1.7:1 in light, 2.4:1 in dark): a hint is text, and has to read at
+   * 4.5:1 (COLOR-17) on a field's own fill over every background: 4.65:1 in light and 4.87:1 in dark at worst, against
+   * 21:1 for what is typed, in --label.
+   */
+  --placeholder: light-dark(rgb(60 60 67 / 0.77), rgb(235 235 245 / 0.65));
   --link: var(--ios-blue);
 
   /* ── Separators ─────────────────────────────────────────────── */
@@ -124,12 +129,14 @@
   --knob: #ffffff;
 
   /* ── Typography ─────────────────────────────────────────────── */
-  --font-text: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI',
-    system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue',
-    'Segoe UI', system-ui, sans-serif;
-  --font-rounded: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, system-ui,
-    sans-serif;
+  /*
+   * Inter (fonts.css), bundled so that every machine draws the same face; the system font only until it loads. One
+   * family for text, display and rounded: its optical sizes do what SF Text and SF Display do, and no open rounded
+   * face is close enough to SF Rounded to be worth a second file.
+   */
+  --font-text: InterVariable, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-display: InterVariable, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-rounded: InterVariable, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
 
   /*
@@ -148,14 +155,20 @@
   --type-caption1: 400 calc(12px * var(--text-scale)) / calc(16px * var(--text-scale)) var(--font-text);
   --type-caption2: 400 calc(11px * var(--text-scale)) / calc(13px * var(--text-scale)) var(--font-text);
 
-  --tracking-large-title: 0.37px;
-  --tracking-title1: 0.36px;
-  --tracking-title2: 0.35px;
-  --tracking-title3: 0.38px;
-  --tracking-body: -0.41px;
-  --tracking-callout: -0.32px;
-  --tracking-subheadline: -0.24px;
-  --tracking-footnote: -0.08px;
+  /*
+   * Tracking per size. SF needs a table of them; Inter's optical sizes are spaced for their size already: from 15px up
+   * they tighten the run (17px by 1.5%, 22px by 4%, 34px by 9%), as much as Inter's own dynamic-metrics formula asks
+   * through 22px and more above it. So every size is set at 0. The tokens stay, so that a size can be tuned in one
+   * place, and every style is still set as its font token and its tracking token.
+   */
+  --tracking-large-title: 0px;
+  --tracking-title1: 0px;
+  --tracking-title2: 0px;
+  --tracking-title3: 0px;
+  --tracking-body: 0px;
+  --tracking-callout: 0px;
+  --tracking-subheadline: 0px;
+  --tracking-footnote: 0px;
   --tracking-caption: 0px;
 
   /* ── Shape ──────────────────────────────────────────────────── */
@@ -199,4 +212,6 @@
   --material-regular: var(--bg-grouped-elevated);
   --material-thick: var(--bg-grouped-elevated);
   --material-chrome: var(--bg-grouped-elevated);
+  /* the off track's own 16% alpha would let what is behind it show through: the grays it comes to over the grouped backgrounds */
+  --switch-off: light-dark(var(--ios-gray5), var(--ios-gray4));
 }

@@ -64,7 +64,11 @@ export class UiAlert extends LitElement {
         padding: 0;
         border: 0;
         border-radius: var(--radius-xl);
-        background: var(--bg-elevated);
+        /* the thick material over a half-opaque elevated base: the dimmed page behind must not darken the red answer below 4.5:1 */
+        background:
+          linear-gradient(var(--material-thick), var(--material-thick)),
+          color-mix(in srgb, var(--bg-elevated) 50%, transparent);
+        backdrop-filter: var(--material-blur);
         color: var(--label);
         box-shadow: var(--shadow-popover);
         overflow: hidden;
