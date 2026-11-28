@@ -219,42 +219,54 @@ impl Served {
     }
 
     pub async fn request(&self, ctx: CallContext, method: &str, params: Value) -> PortResult<Value> {
-        let Some(declared) = self.contract.request(method) else {
-            return Err(PortError::Rpc {
-                code: -32601,
-                message: format!("Method not found: {method}"),
-                data: None,
-            });
-        };
-        if let Err(problem) = self.contract.check_params(method, &params) {
-            return Err(PortError::Rpc {
-                code: -32602,
-                message: format!("Invalid params: {problem}"),
-                data: None,
-            });
-        }
-        // as `AppService::call_tool` has it: an agent's call of a read-only method is a read-only call
-        let answer = if declared.read_only && ctx.actor.kind == ActorKind::Agent {
-            self.rt.call_handler_read_only(&self.app, method, params, ctx).await?
-        } else {
-            self.rt.call_handler(&self.app, method, params, ctx).await?
-        };
-        if let Err(problem) = self.contract.check_result(method, &answer) {
-            return Err(PortError::Rpc {
-                code: -32603,
-                message: format!(
-                    "Internal error: the answer to {method} does not match the contract ({problem})"
-                ),
-                data: None,
-            });
-        }
-        Ok(answer)
+        checked(&self.rt, &self.app, &self.contract, ctx, method, params).await
     }
 
     /// The methods the backend has on the bus, in the order it registered them.
     pub fn handlers(&self) -> Vec<String> {
         self.rt.handlers(&self.app)
     }
+}
+
+/// A request of `app`'s backend on `rt`, served as [`Served`] serves it: held to `contract` on the way in and out.
+pub async fn checked(
+    rt: &LuaRuntime,
+    app: &AppId,
+    contract: &AppContract,
+    ctx: CallContext,
+    method: &str,
+    params: Value,
+) -> PortResult<Value> {
+    let Some(declared) = contract.request(method) else {
+        return Err(PortError::Rpc {
+            code: -32601,
+            message: format!("Method not found: {method}"),
+            data: None,
+        });
+    };
+    if let Err(problem) = contract.check_params(method, &params) {
+        return Err(PortError::Rpc {
+            code: -32602,
+            message: format!("Invalid params: {problem}"),
+            data: None,
+        });
+    }
+    // as `AppService::call_tool` has it: an agent's call of a read-only method is a read-only call
+    let answer = if declared.read_only && ctx.actor.kind == ActorKind::Agent {
+        rt.call_handler_read_only(app, method, params, ctx).await?
+    } else {
+        rt.call_handler(app, method, params, ctx).await?
+    };
+    if let Err(problem) = contract.check_result(method, &answer) {
+        return Err(PortError::Rpc {
+            code: -32603,
+            message: format!(
+                "Internal error: the answer to {method} does not match the contract ({problem})"
+            ),
+            data: None,
+        });
+    }
+    Ok(answer)
 }
 
 /// The real database, except that a statement whose SQL contains `stall` never finishes (so a test can hold a

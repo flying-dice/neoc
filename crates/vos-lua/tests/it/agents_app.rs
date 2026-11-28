@@ -78,9 +78,14 @@ impl Wire {
     }
 }
 
-/// What the agent does with a prompt: its stop reason, or the message of the error it answers with.
+/// What the agent does with a prompt: its stop reason, or the message of the error it answers with. What it is asked
+/// is the end of the prompt (`hello`, or another app's preface and then `Ada: @Scout hello`).
 async fn script(wire: &Wire, session: &str, text: &str) -> Result<&'static str, String> {
-    match text {
+    let asked = ["hello", "slow", "big", "delete old.md", "fail"]
+        .into_iter()
+        .find(|ask| text == *ask || text.ends_with(&format!(" {ask}")))
+        .unwrap_or(text);
+    match asked {
         // it thinks, says two things with a tool call between them
         "hello" => {
             wire.update(session, json!({ "sessionUpdate": "agent_thought_chunk", "content": { "type": "text", "text": "Notes first." } }));
@@ -132,13 +137,14 @@ async fn script(wire: &Wire, session: &str, text: &str) -> Result<&'static str, 
 }
 
 /// The agent, listening on a loopback port: every socket is an agent process of its own, with the sessions it starts.
-struct FakeAgent {
-    url: String,
+/// The Teams journeys (`teams_app.rs`) mention it in a channel.
+pub(crate) struct FakeAgent {
+    pub(crate) url: String,
     server: tokio::task::JoinHandle<()>,
 }
 
 impl FakeAgent {
-    async fn start() -> Self {
+    pub(crate) async fn start() -> Self {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}/acp", listener.local_addr().unwrap());
         let sessions = Arc::new(AtomicU64::new(0));

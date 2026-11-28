@@ -22,6 +22,7 @@ mod poison;
 mod runtime;
 mod streams;
 mod surface;
+mod teams_app;
 mod terminal;
 mod todos;
 mod turns;

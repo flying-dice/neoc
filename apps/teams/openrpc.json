@@ -1,0 +1,830 @@
+{
+  "openrpc": "1.4.0",
+  "info": {
+    "title": "Teams",
+    "version": "0.1.0"
+  },
+  "methods": [
+    {
+      "name": "_channels",
+      "summary": "Every channel, by name, each with how many messages the person calling has not read and how many of those mention them.",
+      "params": [],
+      "result": {
+        "name": "listed",
+        "schema": {
+          "$ref": "#/components/schemas/ChannelList"
+        }
+      }
+    },
+    {
+      "name": "_create_channel",
+      "summary": "Start a channel. The person who starts it is one of its people.",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "description": "Letters, digits and dashes, 1 to 80 characters. One another channel has, whatever its capitals, is refused with a message.",
+          "schema": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "name": "channel",
+        "schema": {
+          "$ref": "#/components/schemas/Channel"
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "The name is not letters, digits and dashes of 1 to 80 characters, or another channel has it."
+        }
+      ]
+    },
+    {
+      "name": "_rename_channel",
+      "summary": "Give a channel another name.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "name",
+          "required": true,
+          "description": "Letters, digits and dashes, 1 to 80 characters, that no other channel has.",
+          "schema": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "name": "channel",
+        "schema": {
+          "$ref": "#/components/schemas/Channel"
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such channel, the name is not one, or another channel has it."
+        }
+      ]
+    },
+    {
+      "name": "_archive_channel",
+      "summary": "Archive a channel, or bring it back. Archiving stops the agents answering in it; an archived channel can be read, and nothing is sent or run in it.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "archived",
+          "required": true,
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "channel",
+        "schema": {
+          "$ref": "#/components/schemas/Channel"
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such channel."
+        }
+      ]
+    },
+    {
+      "name": "_open",
+      "summary": "A channel to read: its latest messages, oldest first, and the agents answering in it now with what each is doing. The person calling has read it all.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "result": {
+        "name": "view",
+        "schema": {
+          "$ref": "#/components/schemas/ChannelView"
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such channel."
+        }
+      ]
+    },
+    {
+      "name": "_read",
+      "summary": "The person calling has read the channel up to its latest message.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "result": {
+        "name": "channel",
+        "schema": {
+          "$ref": "#/components/schemas/Channel"
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such channel."
+        }
+      ]
+    },
+    {
+      "name": "_send",
+      "summary": "Post a message in a channel. Its author becomes one of its people, and so does each person it mentions; each agent of the channel it mentions starts to answer.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "description": "What is said. A mention is `<@memberId>`; `@Name` with the whole name of a person, or of an agent of the channel, is one too. Blank is refused with a message.",
+          "schema": {
+            "type": "string",
+            "maxLength": 8000
+          }
+        }
+      ],
+      "result": {
+        "name": "message",
+        "schema": {
+          "$ref": "#/components/schemas/Message"
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such channel, it is archived, or the text is blank."
+        }
+      ]
+    },
+    {
+      "name": "_add_people",
+      "summary": "Make people of the host people of a channel.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "people",
+          "required": true,
+          "description": "Their member ids. An id that is not an active person's is refused with a message.",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        }
+      ],
+      "result": {
+        "name": "channel",
+        "schema": {
+          "$ref": "#/components/schemas/Channel"
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such channel, or one of the ids is not an active person."
+        }
+      ]
+    },
+    {
+      "name": "_add_agent",
+      "summary": "Add one of the Agents app's agents to a channel: a message there that mentions it has it answer.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "agent",
+          "required": true,
+          "description": "The agent's member id, `agents:<id>`: an active agent the Agents app provides.",
+          "schema": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "name": "channel",
+        "schema": {
+          "$ref": "#/components/schemas/Channel"
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such channel, or the id is not an active agent of the Agents app."
+        }
+      ]
+    },
+    {
+      "name": "_remove_agent",
+      "summary": "Take an agent out of a channel. Its answer still being written there is stopped; what it said stays.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "agent",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "name": "channel",
+        "schema": {
+          "$ref": "#/components/schemas/Channel"
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such channel."
+        }
+      ]
+    },
+    {
+      "name": "_retry",
+      "summary": "Ask an agent again what it could not answer: the same message, for the same agent. The person calling started the new run.",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "description": "The run that failed, as its error row names it.",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "result": {
+        "name": "retried",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "integer",
+              "description": "The new run."
+            }
+          },
+          "required": ["run"]
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such failed run, its channel is archived, or the agent is no longer in the channel."
+        }
+      ]
+    },
+    {
+      "name": "_stop",
+      "summary": "Stop an agent answering in a channel. Only the person who started the run may. What it said so far stays, marked stopped.",
+      "params": [
+        {
+          "name": "run",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "result": {
+        "name": "stopped",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "stopped": {
+              "type": "boolean",
+              "description": "Whether the agent was answering, and is being stopped."
+            }
+          },
+          "required": ["stopped"]
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "Only the person who started the run may stop it."
+        }
+      ]
+    },
+    {
+      "name": "list_channels",
+      "summary": "List the channels",
+      "x-readOnly": true,
+      "description": "The channels of Teams, where the people of this host and their agents talk: each with its name, whether it is archived (it can be read, and nothing can be sent in it), its people and its agents, each with their member id and name. `you` is your own member id.",
+      "params": [],
+      "result": {
+        "name": "listed",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "you": {
+              "type": "string",
+              "description": "Your own member id; absent when you are not a member (another app)."
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ChannelSummary"
+              }
+            }
+          },
+          "required": ["channels"]
+        }
+      }
+    },
+    {
+      "name": "read_channel",
+      "summary": "Read a channel",
+      "x-readOnly": true,
+      "description": "The latest messages of a channel, by its name (`list_channels` gives the names), oldest first: each with who wrote it, when, its text with each mention written as @Name, and who it mentions. `limit` is how many (20 when left out, at most 100).",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "description": "The channel's name, without the #.",
+          "schema": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      ],
+      "result": {
+        "name": "read",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "channel": {
+              "type": "string"
+            },
+            "archived": {
+              "type": "boolean"
+            },
+            "messages": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ToolMessage"
+              }
+            }
+          },
+          "required": ["channel", "archived", "messages"]
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no channel with that name."
+        }
+      ]
+    },
+    {
+      "name": "send_message",
+      "summary": "Send a message to a channel",
+      "description": "Post a message in a channel, by its name (`list_channels` gives the names), as yourself. To mention someone, write `<@memberId>` with their member id, or @ and their whole name. A person you mention is told; an agent you mention is not asked to answer: only a person's message starts an agent. An archived channel takes no message.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "description": "The channel's name, without the #.",
+          "schema": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "description": "What to say. Blank is refused.",
+          "schema": {
+            "type": "string",
+            "maxLength": 8000
+          }
+        }
+      ],
+      "result": {
+        "name": "sent",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "channel": {
+              "type": "string"
+            },
+            "id": {
+              "type": "integer",
+              "description": "The message's id."
+            }
+          },
+          "required": ["channel", "id"]
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no channel with that name, it is archived, or the text is blank."
+        }
+      ]
+    },
+    {
+      "name": "_posted",
+      "summary": "A message was posted in a channel: a person's or an app's, or an agent's answer as it starts to be written.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "message",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Message"
+          }
+        }
+      ]
+    },
+    {
+      "name": "_piece",
+      "summary": "Text an agent added to the answer it is writing in a channel.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "message",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "_changed",
+      "summary": "Something else of a channel changed (its name, whether it is archived, its people or agents, an answer finished or failed): the open windows read it again.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "name": "_activity",
+      "summary": "What the agents answering in a channel are doing changed: every run of the channel still going, with its activity.",
+      "params": [
+        {
+          "name": "channel",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "runs",
+          "required": true,
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "components": {
+    "schemas": {
+      "Channel": {
+        "type": "object",
+        "description": "A channel, as the person calling sees it.",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "people": {
+            "type": "array",
+            "description": "The member ids of its people, in the order they joined.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "agents": {
+            "type": "array",
+            "description": "The member ids of its agents, in the order they were added.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unread": {
+            "type": "integer",
+            "description": "How many messages others posted there that the person calling has not read."
+          },
+          "mentions": {
+            "type": "integer",
+            "description": "How many of those mention the person calling."
+          },
+          "created": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string",
+            "description": "The member id of who started it; absent for nobody."
+          }
+        },
+        "required": ["id", "name", "archived", "people", "agents", "unread", "mentions", "created"]
+      },
+      "ChannelList": {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Channel"
+            }
+          }
+        },
+        "required": ["channels"]
+      },
+      "Message": {
+        "type": "object",
+        "description": "A message of a channel: something said, or an error row where an agent could not answer (`failure`).",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "channel": {
+            "type": "integer"
+          },
+          "author": {
+            "type": "string",
+            "description": "The member id of who said it (a person or an agent), or the id of the app that posted it. A failure's author is the agent that could not answer."
+          },
+          "by": {
+            "type": "string",
+            "enum": ["user", "agent", "app"],
+            "description": "What the author is: a person, an agent or another app."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["text", "failure"],
+            "description": "`text`, something said; `failure`, an agent could not answer, and `text` says why."
+          },
+          "text": {
+            "type": "string",
+            "description": "What was said, each mention written `<@memberId>`; for a failure, why the agent could not answer."
+          },
+          "mentions": {
+            "type": "array",
+            "description": "The member ids it mentions, in the order they come.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": ["done", "writing", "stopped", "failed"],
+            "description": "`writing` while an agent's answer is still coming, `stopped` when it was stopped (what it said so far stays), `failed` when it failed half way; `done` otherwise."
+          },
+          "run": {
+            "type": "integer",
+            "description": "For an agent's answer or a failure, the run it is of."
+          },
+          "created": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "channel", "author", "by", "kind", "text", "mentions", "state", "created"]
+      },
+      "Run": {
+        "type": "object",
+        "description": "An agent answering a mention in a channel, while it does.",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "channel": {
+            "type": "integer"
+          },
+          "agent": {
+            "type": "string",
+            "description": "The agent's member id."
+          },
+          "started_by": {
+            "type": "string",
+            "description": "The member id of the person who started it: only they may stop it."
+          },
+          "message": {
+            "type": "integer",
+            "description": "The message it answers."
+          },
+          "activity": {
+            "$ref": "#/components/schemas/Activity"
+          },
+          "detail": {
+            "type": "string",
+            "description": "With `tool`, the tool call's title; with `waiting`, what the agent asks."
+          }
+        },
+        "required": ["id", "channel", "agent", "started_by", "message", "activity"]
+      },
+      "Activity": {
+        "type": "string",
+        "enum": ["reading", "thinking", "tool", "writing", "waiting"],
+        "description": "What an agent is doing: `reading` (the channel, before it says anything), `thinking`, `tool` (using a tool), `writing` (its answer), or `waiting` (for a permission, which a person answers in the Agents app)."
+      },
+      "ChannelView": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/Channel"
+          },
+          "messages": {
+            "type": "array",
+            "description": "Its latest messages, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            }
+          },
+          "more": {
+            "type": "boolean",
+            "description": "There are older messages than these."
+          },
+          "runs": {
+            "type": "array",
+            "description": "The agents answering in it now.",
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            }
+          }
+        },
+        "required": ["channel", "messages", "more", "runs"]
+      },
+      "Who": {
+        "type": "object",
+        "description": "A member, as an agent reads them: their member id, their name, and whether they are a person or an agent.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The member id: what a mention, `<@id>`, takes."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name. Absent when the id names nobody now (an agent that was removed), or for an app."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["user", "agent"],
+            "description": "A person (user) or an agent. Absent when the id names nobody now."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["active", "deactivated", "unknown"],
+            "description": "active; deactivated, a person who can no longer sign in or an agent that was removed; or unknown, an id that names nobody now."
+          }
+        },
+        "required": ["id", "state"]
+      },
+      "ChannelSummary": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Who"
+            }
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Who"
+            }
+          }
+        },
+        "required": ["name", "archived", "people", "agents"]
+      },
+      "ToolMessage": {
+        "type": "object",
+        "description": "A message as an agent reads it.",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "author": {
+            "$ref": "#/components/schemas/Who"
+          },
+          "text": {
+            "type": "string",
+            "description": "What was said, each mention written as @Name."
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Who"
+            }
+          },
+          "at": {
+            "type": "string",
+            "description": "When it was posted (ISO 8601, UTC)."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["done", "writing", "stopped", "failed"]
+          }
+        },
+        "required": ["id", "author", "text", "mentions", "at", "state"]
+      }
+    }
+  }
+}
