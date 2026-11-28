@@ -257,7 +257,7 @@ function spec.refused(asked: Spec): string?
   end
   local name = trim(asked.name)
   if name ~= "" and (not string.match(name, NAME) or #name < 2) then
-    return "A container's name starts with a letter or a digit, and has only letters, digits, _, . and -."
+    return "A container’s name starts with a letter or a digit, and has only letters, digits, _, . and -."
   end
   if not spec.words(asked.command) then
     return "The command has a quote that is not closed."
@@ -277,11 +277,11 @@ function spec.refused(asked: Spec): string?
   for i, port in asked.ports do
     local which = nth("Port", i, #asked.ports)
     if not portNumber(trim(port.container_port)) then
-      return `{which}: the container's port must be a number from 1 to 65535.`
+      return `{which}: the container’s port must be a number from 1 to 65535.`
     end
     local host = trim(port.host_port)
     if host ~= "" and not portNumber(host) then
-      return `{which}: the machine's port must be a number from 1 to 65535, or empty for one Docker chooses.`
+      return `{which}: the machine’s port must be a number from 1 to 65535, or empty for one Docker chooses.`
     end
     local ip = trim(port.host_ip)
     if ip ~= "" and not isAddress(ip) then
@@ -293,7 +293,7 @@ function spec.refused(asked: Spec): string?
     if host ~= "" then
       local key = `{if ip == "" then "0.0.0.0" else ip}:{tonumber(host)}/{port.protocol}`
       if published[key] then
-        return `The machine's port {tonumber(host)}/{port.protocol}{if ip == "" then "" else ` on {ip}`} is published twice.`
+        return `The machine’s port {tonumber(host)}/{port.protocol}{if ip == "" then "" else ` on {ip}`} is published twice.`
       end
       published[key] = true
     end
@@ -312,7 +312,7 @@ function spec.refused(asked: Spec): string?
       end
     elseif mount.kind == "volume" then
       if source ~= "" and (not string.match(source, NAME) or #source < 2) then
-        return `{which}: a volume's name starts with a letter or a digit, and has only letters, digits, _, . and -.`
+        return `{which}: a volume’s name starts with a letter or a digit, and has only letters, digits, _, . and -.`
       end
     else
       return `{which} is a folder of the machine or a volume.`
@@ -327,7 +327,7 @@ function spec.refused(asked: Spec): string?
   end
 
   if trim(asked.network) == "" then
-    return "Say which network the container is put on: bridge is Docker's own."
+    return "Say which network the container is put on: bridge is Docker’s own."
   end
   if not RESTARTS[asked.restart] then
     return "A restart policy is no, always, unless-stopped or on-failure."

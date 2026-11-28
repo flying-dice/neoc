@@ -58,7 +58,7 @@ export const blankRecipe = (): RecipeDraft => ({ tag: '', dockerfile: '' })
 export function statusOf(recipe: Recipe | null, build: Build | null, images: readonly Image[]): RecipeStatus {
   if (build?.status === 'running' || recipe?.building) return { tone: 'running', text: 'Building…' }
   if (recipe === null) return { tone: 'none', text: 'Not built yet.' }
-  if (recipe.problem !== '') return { tone: 'failed', text: `Failed: ${recipe.problem}` }
+  if (recipe.problem !== '') return { tone: 'failed', text: recipe.problem }
   if (recipe.image === '') return { tone: 'none', text: 'Not built yet.' }
   if (!images.some((i) => i.id === recipe.image)) return { tone: 'none', text: 'The image it built is gone: build it again.' }
   if (!recipe.current) return { tone: 'none', text: `Changed since the last build (${shortId(recipe.image)}).` }

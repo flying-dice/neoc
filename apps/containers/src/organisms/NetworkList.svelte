@@ -22,7 +22,7 @@
     network.subnet === '' ? 'no subnet' : network.gateway === '' ? network.subnet : `${network.subnet} · gateway ${network.gateway}`
   /** What it is, beside its driver and scope. */
   const kind = (network: Network): string =>
-    [network.driver, network.scope, ...(network.internal ? ['internal'] : []), ...(network.attachable ? ['attachable'] : []), ...(network.predefined ? ["Docker's own"] : [])].join(' · ')
+    [network.driver === 'null' ? 'no driver' : network.driver, network.scope, ...(network.internal ? ['internal'] : []), ...(network.attachable ? ['attachable'] : []), ...(network.predefined ? ["Docker’s own"] : [])].join(' · ')
 </script>
 
 <section class="list" aria-label="Networks">
@@ -35,7 +35,8 @@
   </SectionBar>
   <div class="scroll">
     {#if networks.length > 0}
-      <ul class="items" data-testid="containers-networks">
+      <ui-list variant="plain" label="Networks" data-testid="containers-networks">
+        <ui-section>
         {#each networks as network (network.name)}
           <ResourceRow
             name={network.name}
@@ -45,10 +46,11 @@
             testid="containers-network-{network.name}"
             actions={network.predefined
               ? []
-              : [{ label: `Remove ${network.name}`, icon: 'trash', destructive: true, testid: `containers-network-${network.name}-remove`, onclick: () => onremove(network) }]}
+              : [{ label: `Remove ${network.name}`, title: 'Remove Network', icon: 'trash', destructive: true, testid: `containers-network-${network.name}-remove`, onclick: () => onremove(network) }]}
           />
         {/each}
-      </ul>
+        </ui-section>
+      </ui-list>
     {:else}
       <ui-empty-state icon="network" heading="No Networks" message="Docker lists none, not even its own." data-testid="containers-networks-empty"></ui-empty-state>
     {/if}
@@ -69,10 +71,9 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 12px 12px;
-  }
-  .items {
-    margin: 0;
-    padding: 0;
+    --list-inset: 16px;
+    padding: 0 0 16px;
+    /* a control the focus scrolls into view keeps its ring inside the box */
+    scroll-padding: 16px;
   }
 </style>

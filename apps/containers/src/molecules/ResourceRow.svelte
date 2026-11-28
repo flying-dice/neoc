@@ -1,9 +1,11 @@
-<!-- @molecule ResourceRow — one image, volume or network in a list: its name, a line or two about it, which containers use it, and the buttons that act on it -->
+<!-- @molecule ResourceRow — one image, volume or network in a list: its name, a line or two about it, which containers use it, and what can be done to it: one action is a button at its end, several are rows that open under it -->
 <script module lang="ts">
-  /** A button of the row. */
+  /** What can be done to the row's thing. */
   export interface RowAction {
     /** What it does, as a screen reader says it: `Remove nginx:1.27`. */
     label: string
+    /** What it is called when it is a row of its own: `Remove Image`. */
+    title: string
     icon: string
     testid: string
     destructive?: boolean
@@ -22,86 +24,83 @@
     /** Nothing uses it: the note is muted. */
     unused?: boolean
     actions?: readonly RowAction[]
-    /** The row's test id; its note's follows from it (`-note`). */
+    /** The row's test id; its note's follows from it (`-note`), and the button that opens its actions (`-actions`). */
     testid: string
   }
 
   let { name, lines, note, unused = false, actions = [], testid }: Props = $props()
+
+  // more than one action is more than one control: they open under the row, as rows of their own
+  let open = $state(false)
+  const one = $derived(actions.length === 1 ? actions[0] : undefined)
 </script>
 
-<li class="row" data-testid={testid}>
-  <div class="text">
-    <span class="name">{name}</span>
-    {#each lines as line, i (i)}
-      <span class="about">{line}</span>
-    {/each}
-    <span class="note" class:unused data-testid="{testid}-note">{note}</span>
-  </div>
-  {#if actions.length > 0}
-    <span class="acts">
-      {#each actions as action (action.testid)}
-        <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <ui-button
-          variant="plain"
-          square
-          hit
-          destructive={action.destructive ?? false}
-          disabled={action.disabled ?? false}
-          label={action.label}
-          onclick={action.onclick}
-          data-testid={action.testid}
-        >
-          <ui-icon slot="icon" name={action.icon}></ui-icon>
-        </ui-button>
-      {/each}
-    </span>
-  {/if}
-</li>
+<!-- the row's children are written with no space between them: a space would stand in for its text -->
+<ui-row data-testid={testid}>
+  <span class="text"
+    ><span class="name">{name}</span>{#each lines as line, i (i)}<span class="about">{line}</span>{/each}<span class="about" class:unused data-testid="{testid}-note">{note}</span></span
+  >{#if one}<!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <ui-button
+      slot="trailing"
+      variant="plain"
+      square
+      hit
+      disabled={one.disabled ?? false}
+      label={one.label}
+      onclick={one.onclick}
+      data-testid={one.testid}
+    >
+      <ui-icon slot="icon" name={one.icon}></ui-icon>
+    </ui-button>{:else if actions.length > 1}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <ui-button
+      slot="trailing"
+      variant="plain"
+      square
+      toggle
+      pressed={open}
+      hit
+      label="Actions for {name}"
+      onclick={() => (open = !open)}
+      data-testid="{testid}-actions"
+    >
+      <ui-icon slot="icon" name="ellipsis"></ui-icon>
+    </ui-button>{/if}
+</ui-row>
+{#if open}
+  {#each actions as action (action.testid)}
+    <ui-row
+      heading={action.title}
+      label={action.label}
+      action
+      destructive={action.destructive ?? false}
+      tappable
+      disabled={action.disabled ?? false}
+      onpress={action.onclick}
+      data-testid={action.testid}
+    ></ui-row>
+  {/each}
+{/if}
 
 <style>
-  .row {
-    list-style: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 56px;
-    padding: 6px 4px;
-    border-bottom: 1px solid var(--separator);
-  }
   .text {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-  }
-  .name,
-  .about,
-  .note {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    gap: 1px;
   }
   .name {
     font: var(--type-body);
-    font-weight: 600;
+    letter-spacing: var(--tracking-body);
+    color: var(--label);
+    overflow-wrap: anywhere;
   }
   .about {
-    font: var(--type-footnote);
-    font-family: var(--font-mono);
+    font: var(--type-subheadline);
+    letter-spacing: var(--tracking-subheadline);
     color: var(--label-secondary);
-  }
-  .note {
-    font: var(--type-footnote);
-    color: var(--label);
-  }
-  .note.unused {
-    color: var(--label-secondary);
-  }
-  .acts {
-    flex: none;
-    display: flex;
-    align-items: center;
+    overflow-wrap: anywhere;
   }
 </style>

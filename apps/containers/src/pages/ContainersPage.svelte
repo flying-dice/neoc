@@ -1,5 +1,6 @@
 <!-- @page ContainersPage — the whole app: the sidebar beside what it shows (or one of the two in a narrow window): the containers of every stack or one, or Docker's images, volumes or networks; a container looked at in their place, the forms a container, a volume or a network is made in, the form an image recipe is kept and built in, the questions before one is removed, and what to do when Docker cannot be reached; driven by one window's Containers state -->
 <script lang="ts">
+  import { tick } from 'svelte'
   import ContainerForm from '../organisms/ContainerForm.svelte'
   import ContainerInspector from '../organisms/ContainerInspector.svelte'
   import ContainerList from '../organisms/ContainerList.svelte'
@@ -14,6 +15,7 @@
   import VolumeForm from '../organisms/VolumeForm.svelte'
   import VolumeList from '../organisms/VolumeList.svelte'
   import type { Containers } from '../lib/containers.svelte'
+  import { focusOn, focusedTestId } from '../lib/focus'
   import { isUp } from '../lib/format'
   import { statusOf } from '../lib/recipes.svelte'
 
@@ -36,6 +38,55 @@
   const reportOf = (kind: 'images' | 'volumes'): string | undefined => (resources.report?.kind === kind ? resources.report.text : undefined)
   // a Docker that cannot be reached is said in the middle of the window, whichever column was in front
   const browsing = $derived(containers.browsing && (engine.reachable || !containers.loaded))
+
+  // The views that take the window over, one on another: a container looked at, and a sheet (a form, a question) over
+  // it or over a list. The focus goes into a view when it opens, and back to what opened it when it closes.
+  const sheet = $derived(
+    containers.form !== null ||
+      containers.removal !== null ||
+      resources.volumeForm !== null ||
+      resources.networkForm !== null ||
+      recipes.form !== null ||
+      resources.removal !== null
+  )
+  const layer = $derived(!containers.loaded || !engine.reachable ? null : sheet ? 'sheet' : inspected ? 'inspector' : null)
+  const level = $derived(layer === null ? 0 : layer === 'sheet' && inspected ? 2 : 1)
+  let shown = 0
+  let shownLayer: string | null = null
+  let captured: string | null = null
+  const openers: (string | null)[] = []
+  // before the page is drawn again the focus is still on what the person used: that is where it comes back to
+  $effect.pre(() => {
+    void layer
+    void level
+    captured = focusedTestId()
+  })
+  $effect(() => {
+    const before = shown
+    if (level === before && layer === shownLayer) return
+    shown = level
+    shownLayer = layer
+    if (level > before) {
+      openers[before] = captured
+      if (layer === 'inspector') void settle('containers-inspector-name')
+      return
+    }
+    const opener = level < before ? (openers[level] ?? null) : null
+    openers.length = level
+    void settle(opener)
+  })
+  /** Put the focus on the control with this test id once the page is drawn; on the page's title when it is not there. */
+  async function settle(testid: string | null): Promise<void> {
+    await tick()
+    const find = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    // an action that was a row of its own (a row's Remove) opened from the button that opened that row's actions
+    const target = testid ? (find(testid) ?? find(testid.replace(/-(new|remove)$/, '-actions'))) : null
+    if (target && !(target instanceof HTMLHeadingElement)) return focusOn(target)
+    const title = target ?? document.querySelector<HTMLElement>('main h1')
+    if (!title) return
+    title.tabIndex = -1
+    title.focus()
+  }
 
   $effect(() => {
     void containers.load()
@@ -207,6 +258,7 @@
     background: var(--bg);
     color: var(--label);
     font: var(--type-body);
+    letter-spacing: var(--tracking-body);
   }
   ui-split-view {
     flex: 1;

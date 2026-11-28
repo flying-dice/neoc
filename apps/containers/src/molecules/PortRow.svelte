@@ -27,7 +27,7 @@
     <span class="side">
       <ui-text-field
         class="ip"
-        label="The machine's address"
+        label="The machine’s address"
         placeholder="All addresses"
         inputmode="decimal"
         autocomplete="off"
@@ -39,7 +39,7 @@
       ></ui-text-field>
       <ui-text-field
         class="number"
-        label="The machine's port"
+        label="The machine’s port"
         placeholder="Any"
         inputmode="numeric"
         autocomplete="off"
@@ -54,7 +54,7 @@
       <ui-icon class="to" name="chevron.right" size={12} label="to"></ui-icon>
       <ui-text-field
         class="number"
-        label="The container's port"
+        label="The container’s port"
         placeholder="80"
         inputmode="numeric"
         autocomplete="off"
@@ -99,14 +99,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 8px;
+    gap: 8px;
   }
   .side {
     flex: 1 1 12em;
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .ip {
     flex: 1 1 7em;

@@ -23,8 +23,8 @@ const address = (page: Page): Locator => part(page, 'host-input').locator('input
 const field = (page: Page, name: string): Locator => part(page, name).locator('input')
 const picker = (page: Page, name: string): Locator => part(page, name).locator('select')
 const area = (page: Page, name: string): Locator => part(page, name).locator('textarea')
-/** The footer of a kit section: what it says under its rows (a reason, in red, for `footer-tone="error"`). */
-const footer = (page: Page, name: string): Promise<string> => part(page, name).evaluate((e) => (e as HTMLElement & { footer?: string }).footer ?? '')
+/** What a part says: a banner's reason. */
+const text = (page: Page, name: string): Promise<string> => part(page, name).evaluate((e) => e.textContent?.trim() ?? '')
 // an image the journeys' registry does not have
 const MISSING = 'nosuch/app:1'
 // the Dockerfile of a recipe; the fake Docker reads it, and fails at a `RUN exit <n>`
@@ -141,7 +141,7 @@ test.describe('Containers journeys', () => {
 
   test('CT4: read the logs of a container as it writes them, and what it was made with', async ({ page }) => {
     await openContainers(page)
-    await row(page, 'blog-web-1', 'open').click()
+    await row(page, 'blog-web-1').click()
     await expect(part(page, 'inspector-name')).toHaveText('blog-web-1')
     await expect(part(page, 'logs')).toContainText('Ghost is running')
     // new output arrives without being asked for
@@ -174,7 +174,7 @@ test.describe('Containers journeys', () => {
 
   test('CT6: remove a running container with force, and take a stack down, each after a second look', async ({ page }) => {
     await openContainers(page)
-    await row(page, 'pihole', 'open').click()
+    await row(page, 'pihole').click()
     await part(page, 'inspector-remove').click()
     // Docker removes a running container only when forced: the button waits for that
     await expect(part(page, 'remove-confirm')).toHaveAttribute('disabled', '')
@@ -307,7 +307,7 @@ test.describe('Containers journeys', () => {
 
   test('CT11: edit a container to change its port: it is made again, by its new settings, and runs', async ({ page }) => {
     await openContainers(page)
-    await row(page, 'pihole', 'open').click()
+    await row(page, 'pihole').click()
     await part(page, 'inspector-edit').click()
     await expect(part(page, 'form-recreate')).toContainText('Anything it keeps outside a volume is lost')
     // filled from the container as Docker has it
@@ -336,7 +336,7 @@ test.describe('Containers journeys', () => {
 
   test('CT11b: an edit whose new container cannot start leaves the old one as it was, running under its own name', async ({ page }) => {
     await openContainers(page)
-    await row(page, 'pihole', 'open').click()
+    await row(page, 'pihole').click()
     await part(page, 'inspector-edit').click()
     // the machine's port 8080 is blog-web-1's: the new container is made, but cannot start
     await field(page, 'form-port-0-host-port').fill('8080')
@@ -355,7 +355,7 @@ test.describe('Containers journeys', () => {
     await part(page, 'form-add-port').click()
     await field(page, 'form-port-0-container-port').fill('70000')
     await part(page, 'form-save').click()
-    await expect(part(page, 'form-failure')).toHaveText("Port: the container's port must be a number from 1 to 65535.")
+    await expect(part(page, 'form-failure')).toHaveText("Port: the container’s port must be a number from 1 to 65535.")
     await part(page, 'form-port-0-remove').click()
     // an image the registry does not have
     await field(page, 'form-image').fill(MISSING)
@@ -364,13 +364,15 @@ test.describe('Containers journeys', () => {
     await expect(part(page, 'form')).toBeVisible()
     expect(docker.count()).toBe(4)
     expect(docker.pulled()).toEqual([])
+    // something is typed: Cancel asks before it throws that away
     await part(page, 'form-cancel').click()
+    await part(page, 'form-discard-discard').click()
     await expect(part(page, 'summary')).toHaveText('3 of 4 containers running')
   })
 
   test('CT13: remove a stopped container of a stack after a second look, which says Compose makes it again', async ({ page }) => {
     await openContainers(page)
-    await row(page, 'media-jellyfin-1', 'open').click()
+    await row(page, 'media-jellyfin-1').click()
     await part(page, 'inspector-remove').click()
     await expect(part(page, 'remove-about')).toHaveJSProperty(
       'footer',
@@ -397,7 +399,7 @@ test.describe('Containers journeys', () => {
     await part(page, 'stack-blog').click()
     await expect(part(page, 'title')).toHaveText('blog')
     await expect(part(page, 'stack-blog')).toBeHidden()
-    await row(page, 'blog-db-1', 'open').click()
+    await row(page, 'blog-db-1').click()
     await expect(part(page, 'logs')).toContainText('database system is ready')
     await expectNoOverflow(page.getByTestId(`window-${ID}-content`))
     await part(page, 'inspector-back').click()
@@ -430,6 +432,7 @@ test.describe('Containers journeys', () => {
     // the field is empty for the next
     await expect(field(page, 'pull-image')).toHaveValue('')
 
+    await part(page, 'image-nginx:1.27-actions').click()
     await part(page, 'image-nginx:1.27-new').click()
     await expect(part(page, 'form-title')).toHaveText('New Container')
     await expect(field(page, 'form-image')).toHaveValue('nginx:1.27')
@@ -447,6 +450,7 @@ test.describe('Containers journeys', () => {
   test('CT15: remove an unused image, and see one a container was made from refused unless forced', async ({ page }) => {
     await openContainers(page)
     await part(page, 'scope-images').click()
+    await part(page, 'image-redis:7-actions').click()
     await part(page, 'image-redis:7-remove').click()
     await expect(part(page, 'remove-resource-about')).toHaveJSProperty('footer', 'Its names and its layers go. Docker pulls it again when a container needs it.')
     await part(page, 'remove-resource-confirm').click()
@@ -456,6 +460,7 @@ test.describe('Containers journeys', () => {
     expect(docker.images().some((i) => i.tags.includes('redis:7'))).toBe(false)
 
     // a stopped container was made from it: the question says which, and waits to be forced
+    await part(page, 'image-jellyfin/jellyfin:10.9-actions').click()
     await part(page, 'image-jellyfin/jellyfin:10.9-remove').click()
     await expect(part(page, 'remove-resource-about')).toHaveJSProperty(
       'footer',
@@ -470,10 +475,11 @@ test.describe('Containers journeys', () => {
     expect(docker.container('media-jellyfin-1'), 'the container stays').toBeDefined()
 
     // a running container runs it: Docker refuses even when forced, in its words
+    await part(page, 'image-pihole/pihole:2024.07.0-actions').click()
     await part(page, 'image-pihole/pihole:2024.07.0-remove').click()
     await part(page, 'remove-resource-force').click()
     await part(page, 'remove-resource-confirm').click()
-    await expect.poll(() => footer(page, 'remove-resource-failure')).toContain('(cannot be forced) - image is being used by running container')
+    await expect.poll(() => text(page, 'remove-resource-failure')).toContain('(cannot be forced) - image is being used by running container')
     await part(page, 'remove-resource-cancel').click()
     await expect(part(page, 'image-pihole/pihole:2024.07.0')).toBeVisible()
   })
@@ -559,7 +565,7 @@ test.describe('Containers journeys', () => {
     await part(page, 'network-blog_default-remove').click()
     await part(page, 'remove-resource-confirm').click()
     await expect
-      .poll(() => footer(page, 'remove-resource-failure'))
+      .poll(() => text(page, 'remove-resource-failure'))
       .toBe('blog-db-1 and blog-web-1 run on the network blog_default: Docker removes a network only once no running container is on it.')
     await part(page, 'remove-resource-cancel').click()
 
@@ -624,7 +630,7 @@ test.describe('Containers journeys', () => {
     await newRecipe(page, 'broken:1', 'FROM alpine:3.20\nRUN exit 3')
     await part(page, 'recipe-form-build').click()
     const problem = "The command '/bin/sh -c exit 3' returned a non-zero code: 3"
-    await expect(part(page, 'recipe-log-status')).toContainText(`Failed: The image could not be built: ${problem}`)
+    await expect(part(page, 'recipe-log-status')).toContainText(`The image could not be built: ${problem}`)
     await expect(part(page, 'recipe-log-lines')).toContainText('Step 2/2 : RUN exit 3')
     expect(docker.images().some((i) => i.tags.includes('broken:1'))).toBe(false)
     // the list says it too; the recipe is kept, to be put right

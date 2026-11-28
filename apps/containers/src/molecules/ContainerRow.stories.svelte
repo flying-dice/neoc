@@ -84,7 +84,7 @@
   name="Untagged image"
   args={{ container: container('old', `sha256:${'0123456789ab'.repeat(5)}0123`, 'exited') }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('containers-item-old-open')).toHaveTextContent('0123456789ab ·')
+    await expect(canvas.getByTestId('containers-item-old')).toHaveTextContent('0123456789ab ·')
   }}
 />
 
@@ -92,7 +92,7 @@
   name="Tapping"
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByTestId('containers-item-web-open'))
+    await userEvent.click(canvas.getByTestId('containers-item-web'))
     await expect(onopen).toHaveBeenCalledTimes(1)
     await expect(ontoggle).not.toHaveBeenCalled()
     await userEvent.click(canvas.getByTestId('containers-item-web-stop'))

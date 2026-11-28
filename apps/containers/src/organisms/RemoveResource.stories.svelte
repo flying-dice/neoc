@@ -98,12 +98,12 @@
   }}
 />
 
-<!-- A network, refused because a running container is on it: the reason, under the button. -->
+<!-- A network, refused because a running container is on it: the reason, at the top. -->
 <Story
   name="A network that is refused"
   args={{ removal: { ...BACKEND, failure: RUNNING } }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('containers-remove-resource-failure')).toHaveProperty('footer', RUNNING)
+    await expect(canvas.getByTestId('containers-remove-resource-failure')).toHaveTextContent(RUNNING)
   }}
 />
 
@@ -111,7 +111,7 @@
   name="Removing"
   args={{ removal: { ...CACHE, busy: true } }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('containers-remove-resource-busy')).toBeVisible()
+    await expect(canvas.getByTestId('containers-remove-resource-saving')).toBeVisible()
     await expect(canvas.getByTestId('containers-remove-resource-confirm')).toHaveProperty('disabled', true)
   }}
 />

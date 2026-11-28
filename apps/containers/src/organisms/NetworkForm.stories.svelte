@@ -78,3 +78,29 @@
     await expect(canvas.getByTestId('containers-network-form-failure')).toHaveTextContent('Pool overlaps with other one on this address space')
   }}
 />
+
+<!-- Cancel or Escape with something typed asks first: Keep Editing leaves the form as it is, Discard Changes leaves it. -->
+<Story
+  name="Leaving with something typed"
+  tags={['play-only']}
+  args={{ form: form(blankNetwork()), savable: false }}
+  play={async ({ canvas, userEvent }) => {
+    const choice = (value: string): HTMLElement =>
+      canvas.getByTestId('containers-network-form-discard').shadowRoot!.querySelector<HTMLElement>('[data-testid="containers-network-form-discard-' + value + '"]')!
+    // nothing is typed: Cancel leaves at once
+    await userEvent.click(canvas.getByTestId('containers-network-form-cancel'))
+    await expect(oncancel).toHaveBeenCalledTimes(1)
+    oncancel.mockClear()
+    // something is typed: Escape asks, and leaving waits for the answer
+    await userEvent.type(input(canvas.getByTestId('containers-network-form-name')), 'x')
+    await userEvent.keyboard('{Escape}')
+    await expect(canvas.getByTestId('containers-network-form-discard')).toHaveProperty('open', true)
+    await expect(oncancel).not.toHaveBeenCalled()
+    await userEvent.click(choice('keep'))
+    await expect(canvas.getByTestId('containers-network-form-discard')).toHaveProperty('open', false)
+    await expect(input(canvas.getByTestId('containers-network-form-name')).value).toContain('x')
+    await userEvent.click(canvas.getByTestId('containers-network-form-cancel'))
+    await userEvent.click(choice('discard'))
+    await expect(oncancel).toHaveBeenCalledTimes(1)
+  }}
+/>

@@ -73,11 +73,11 @@
   }}
 />
 
-<!-- Docker refused: its reason, under the button. -->
+<!-- Docker refused: its reason, at the top. -->
 <Story
   name="Refused"
   args={{ removal: asked(PIHOLE, { force: true, failure: RUNNING }) }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('containers-remove-failure')).toHaveProperty('footer', RUNNING)
+    await expect(canvas.getByTestId('containers-remove-failure')).toHaveTextContent(RUNNING)
   }}
 />

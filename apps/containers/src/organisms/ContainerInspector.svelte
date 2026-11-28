@@ -57,35 +57,36 @@
   })
 
   /** What the details say before the environment, each under its name; a list of nothing says so. */
-  const facts = $derived.by((): [name: string, values: string[]][] => {
+  const facts = $derived.by((): [name: string, values: string[], code: boolean][] => {
     if (!details) return []
     const spec = details.spec
     const or = (values: string[], none: string): string[] => (values.length > 0 ? values : [none])
-    const when = (value: string, name: string): [string, string[]][] => (value ? [[name, [value]]] : [])
+    const when = (value: string, name: string, code = false): [string, string[], boolean][] => (value ? [[name, [value], code]] : [])
     return [
-      ['Image', [imageLabel(container.image)]],
-      ['Command', [details.command]],
+      ['Image', [imageLabel(container.image)], true],
+      ['Command', [details.command], true],
       [
         'Ports',
-        or([...spec.ports.map(portLabel), ...(spec.publish_all ? ['Every exposed port, on ports Docker chooses'] : [])], 'None published')
+        or([...spec.ports.map(portLabel), ...(spec.publish_all ? ['Every exposed port, on ports Docker chooses'] : [])], 'None published'),
+        spec.ports.length > 0
       ],
-      ['Restart', [restartLabel(spec)]],
+      ['Restart', [restartLabel(spec)], false],
       ...when(details.health, 'Health'),
       ...when(container.stack && `${container.stack} · ${container.service}`, 'Stack'),
-      ['Mounts', or(details.mounts, 'None')],
-      ['Networks', or(details.networks, 'None')]
+      ['Mounts', or(details.mounts, 'None'), details.mounts.length > 0],
+      ['Networks', or(details.networks, 'None'), false]
     ]
   })
   /** What the details say after the environment. */
-  const more = $derived.by((): [name: string, values: string[]][] => {
+  const more = $derived.by((): [name: string, values: string[], code: boolean][] => {
     if (!details) return []
     const spec = details.spec
-    const when = (value: string, name: string): [string, string[]][] => (value ? [[name, [value]]] : [])
+    const when = (value: string, name: string, code = false): [string, string[], boolean][] => (value ? [[name, [value], code]] : [])
     return [
-      ['Labels', spec.labels.length > 0 ? spec.labels.map((l) => `${l.name}=${l.value}`) : ['None']],
-      ...when(spec.working_dir, 'Working folder'),
+      ['Labels', spec.labels.length > 0 ? spec.labels.map((l) => `${l.name}=${l.value}`) : ['None'], spec.labels.length > 0],
+      ...when(spec.working_dir, 'Working Folder', true),
       ...when(spec.user, 'User'),
-      ...when(spec.hostname, 'Host name')
+      ...when(spec.hostname, 'Host Name')
     ]
   })
 </script>
@@ -95,7 +96,7 @@
     <div class="lead">
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to the containers" onclick={onback} data-testid="containers-inspector-back">
+      <ui-button variant="plain" bar hit label="Back to the containers" onclick={onback} data-testid="containers-inspector-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Containers
       </ui-button>
@@ -181,48 +182,44 @@
   {:else}
     <!-- a keyboard reaches the details to scroll them -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <dl class="facts" tabindex="0" aria-label="Details of {container.name}" data-testid="containers-details">
-      {#each facts as [name, values] (name)}
-        <div class="fact">
-          <dt>{name}</dt>
-          {#each values as value, i (i)}
-            <dd>{value}</dd>
-          {/each}
-        </div>
-      {/each}
-      <div class="fact" data-testid="containers-details-environment">
-        <dt class="with-action">
-          Environment
-          {#if details.spec.environment.length > 0}
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <ui-button
-              variant="plain"
-              size="small"
-              hit
-              toggle
-              pressed={showing}
-              onclick={() => (revealed = showing ? null : container.id)}
-              data-testid="containers-details-reveal"
+    <div class="facts" role="region" tabindex="0" aria-label="Details of {container.name}" data-testid="containers-details">
+      <ui-list variant="inset" label="Details of {container.name}">
+        <ui-section>
+          {#each facts as [name, values, code] (name)}
+            <ui-row
+              ><span class="fact"
+                ><span class="key">{name}</span>{#each values as value, i (i)}<span class="value" class:code>{value}</span>{/each}</span
+              ></ui-row
             >
-              {showing ? 'Hide values' : 'Show values'}
-            </ui-button>
-          {/if}
-        </dt>
-        {#each details.spec.environment as variable, i (i)}
-          <dd>{variable.name}={#if showing}{variable.value}{:else}<span class="hidden" aria-label="hidden">••••••</span>{/if}</dd>
-        {:else}
-          <dd>None</dd>
-        {/each}
-      </div>
-      {#each more as [name, values] (name)}
-        <div class="fact">
-          <dt>{name}</dt>
-          {#each values as value, i (i)}
-            <dd>{value}</dd>
           {/each}
-        </div>
-      {/each}
-    </dl>
+          <ui-row data-testid="containers-details-environment"
+            ><span class="fact"
+              ><span class="key">Environment</span>{#each details.spec.environment as variable, i (i)}<span class="value code"
+                  >{variable.name}={#if showing}{variable.value}{:else}<span class="hidden" aria-label="hidden">••••••</span>{/if}</span
+                >{:else}<span class="value">None</span>{/each}</span
+            >{#if details.spec.environment.length > 0}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <ui-button
+                slot="trailing"
+                variant="plain"
+                hit
+                toggle
+                pressed={showing}
+                onclick={() => (revealed = showing ? null : container.id)}
+                data-testid="containers-details-reveal"
+              >
+                {showing ? 'Hide Values' : 'Show Values'}
+              </ui-button>{/if}</ui-row
+          >
+          {#each more as [name, values, code] (name)}
+            <ui-row
+              ><span class="fact"
+                ><span class="key">{name}</span>{#each values as value, i (i)}<span class="value" class:code>{value}</span>{/each}</span
+              ></ui-row
+            >
+          {/each}
+        </ui-section>
+      </ui-list>
+    </div>
   {/if}
 </section>
 
@@ -243,7 +240,8 @@
     align-items: center;
     gap: 8px;
     min-height: 44px;
-    padding: 0 16px 8px;
+    /* a bar item draws 4px inside its box: 12 + 4 keeps its text 16 from the edge */
+    padding: 0 12px 8px;
   }
   .lead {
     display: flex;
@@ -256,6 +254,7 @@
   h1 {
     margin: 0;
     font: var(--type-headline);
+    letter-spacing: var(--tracking-body);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -267,6 +266,7 @@
     justify-content: center;
     gap: 8px;
     font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     color: var(--label-secondary);
   }
   .actions {
@@ -289,28 +289,29 @@
   }
   .note {
     margin: 0;
-    padding: 0 16px 8px;
+    padding: 0 20px 8px;
     font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     color: var(--label-secondary);
   }
+  /* 20 pt, as an inset list's: more than the window's 18 pt corner, so the log's corners need not follow it (LAYOUT-15) */
   .output {
     flex: 1;
     min-height: 0;
-    margin: 0 12px 12px;
+    margin: 0 20px 20px;
     padding: 12px;
     overflow: auto;
     border-radius: var(--radius-md);
-    background: var(--fill-quaternary);
+    background: var(--bg-secondary);
     font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     font-family: var(--font-mono);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    /* A log is lines of output, not a paragraph: a line is not folded (the columns of a timestamp and a message stay
+       lined up) and a long one scrolls sideways, so it has no measure to keep (TYPE-36 is for text that wraps). */
+    white-space: pre;
     user-select: text;
   }
-  .output:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
-  }
+  .output:focus-visible,
   .facts:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
@@ -318,32 +319,36 @@
   .facts {
     flex: 1;
     min-height: 0;
-    margin: 0;
-    padding: 0 16px 12px;
     overflow-y: auto;
+    --list-inset: 16px;
+    padding-bottom: 16px;
+    /* a control the focus scrolls into view keeps its ring inside the box */
+    scroll-padding: 16px;
   }
+  /* the row's own text is replaced by the name and its values, each value on a line of its own */
   .fact {
-    padding: 8px 0;
-    border-bottom: 1px solid var(--separator);
-  }
-  dt {
-    font: var(--type-footnote);
-    color: var(--label-secondary);
-  }
-  .with-action {
+    flex: 1;
+    min-width: 0;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .key {
+    font: var(--type-body);
+    letter-spacing: var(--tracking-body);
+    color: var(--label);
+  }
+  .value {
+    font: var(--type-subheadline);
+    letter-spacing: var(--tracking-subheadline);
+    color: var(--label-secondary);
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  .value.code {
+    font-family: var(--font-mono);
   }
   .hidden {
     color: var(--label-secondary);
-  }
-  dd {
-    margin: 2px 0 0;
-    font: var(--type-subheadline);
-    font-family: var(--font-mono);
-    overflow-wrap: anywhere;
-    user-select: text;
   }
 </style>

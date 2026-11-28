@@ -59,7 +59,7 @@
 <Story
   name="Failed"
   args={{
-    status: { tone: 'failed', text: "Failed: The image could not be built: The command '/bin/sh -c exit 3' returned a non-zero code: 3" },
+    status: { tone: 'failed', text: "The image could not be built: The command '/bin/sh -c exit 3' returned a non-zero code: 3" },
     lines: ['Building broken:1', 'Step 1/2 : FROM alpine:3.20', 'Step 2/2 : RUN exit 3', "The image could not be built: The command '/bin/sh -c exit 3' returned a non-zero code: 3"]
   }}
   play={async ({ canvas }) => {
