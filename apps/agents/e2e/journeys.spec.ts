@@ -152,6 +152,15 @@ const agent = new FakeAgent([
       turn.session.connection.wire.close()
     }
   ],
+  // background work, and an answer that goes on and does not stop when asked to
+  [
+    (text) => text === 'research and ignore stop',
+    async (turn) => {
+      turn.update({ sessionUpdate: 'tool_call', toolCallId: 'bg5', title: 'Research', kind: 'other', status: 'in_progress', rawInput: { prompt: 'Look into it', run_in_background: true } })
+      turn.say('Working.')
+      await new Promise((resolve) => setTimeout(resolve, 25000))
+    }
+  ],
   // a background call that asks first
   [
     (text) => text === 'research if allowed',
@@ -207,6 +216,11 @@ test.beforeAll(async () => {
   endpoint = await agent.start()
 })
 test.afterAll(() => agent.stop())
+// a connection that holds work in the background never closes by itself: a test that fails before it stops that work
+// must not leave it open for the journeys after it
+test.afterEach(() => {
+  for (const connection of [...agent.connections]) connection.wire.close()
+})
 
 /** What the app sent the agent, by method. */
 const sent = (method: string): Message[] => agent.received.filter((m) => m.method === method)
@@ -677,6 +691,27 @@ test.describe('Agents journeys', () => {
     // and the chat goes on, on a connection of its own
     await say(page, 'hello')
     await expect(thread(page)).toContainText('Hi there')
+  })
+
+  test('AG28: stopping an answer leaves the work held in the background going; an agent that does not stop when asked loses it, and the chat says so', async ({ page }) => {
+    await holding(page)
+    await say(page, 'slow')
+    await expect(part(page, 'composer-stop')).toBeVisible()
+    await part(page, 'composer-stop').click()
+    await turnOver(page)
+    // the answer stopped, and the work and the way to stop it are still there
+    expect(opened()).toBe(1)
+    await expect(releaseButton(page)).toBeVisible()
+    await expect(noted(page, 'You stopped the agent')).toHaveCount(0)
+    await release(page)
+    await expect.poll(opened, { timeout: 15000 }).toBe(0)
+
+    // an agent that goes on after it was asked to stop is cut off after a while, with work it had started in it
+    await say(page, 'research and ignore stop')
+    await expect(thread(page)).toContainText('Working.')
+    await part(page, 'composer-stop').click()
+    await expect(noted(page, 'You stopped the agent').nth(1)).toBeVisible({ timeout: 30000 })
+    await expect.poll(opened, { timeout: 15000 }).toBe(0)
   })
 
   test('AG23: delete the chat that holds work in the background: the connection closes, and nothing lingers', async ({ page }) => {

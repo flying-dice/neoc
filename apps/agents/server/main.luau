@@ -472,15 +472,9 @@ end)
 RPC.on_request("_stop", function(params: agents_StopParams, ctx: vos_app_Context): agents_StopResult
   local chat = params.chat
   local mine = running[chat]
-  -- a chat that holds work the agent started in the background is stopped for good: that work lives in the agent's
-  -- process, and the person asked for it to end (the chat says so)
-  if link.holding(chat) then
-    if mine then
-      halt(chat, mine, link.STOPPED)
-    else
-      link.drop(chat, link.STOPPED)
-    end
-  elseif mine then
+  if mine then
+    -- the answer is stopped, which leaves work the agent started in the background going: that is stopped when the
+    -- chat is idle, after the person confirmed it
     mine.turn.stopped = true
     local live = link.get(chat)
     -- the agent is asked to stop (its open questions are answered `cancelled`), and ends its turn when it has
@@ -494,6 +488,10 @@ RPC.on_request("_stop", function(params: agents_StopParams, ctx: vos_app_Context
       -- nothing to ask yet (it is still connecting), or the asking failed: the turn ends here
       halt(chat, mine, link.STOPPED)
     end
+  elseif link.holding(chat) then
+    -- nothing is being answered: the work held in the background is stopped for good (the page asked first), and
+    -- the chat says so
+    link.drop(chat, link.STOPPED)
   end
   return conversation(chat) or ctx:fail("There is no such chat.")
 end)

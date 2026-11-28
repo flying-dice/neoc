@@ -33,8 +33,9 @@ local idleFor = seconds("VOS_AGENTS_IDLE", IDLE)
 
 -- A chat's connection: the session on it, the agent it is to, how to close it, and the lease its MCP server was
 -- given. `stale` when the agent was changed during a turn: the connection is closed when the turn is over. `fresh`
--- while its first turn runs. `background` once the agent has started work in the background on it (its connection then
--- stays open until the chat is closed, the agent is changed or the person stops it), and `told` once the chat has said so.
+-- while its first turn runs. `background` once a turn of it ended with the agent's work in the background going (its
+-- connection then stays open until the chat is closed, the agent is changed or the person stops it), `calls` the
+-- background calls of the turn in progress that have started and not failed, and `told` once the chat has said so.
 export type Live = {
   conn: vnd_agent_client_protocol_Connection,
   close: () -> (),
@@ -45,6 +46,7 @@ export type Live = {
   stale: boolean,
   fresh: boolean,
   background: boolean,
+  calls: { [string]: boolean },
   told: boolean,
 }
 
@@ -68,10 +70,15 @@ function link.get(chat: string): Live?
   return lives[chat]
 end
 
+-- the connection has work the agent started in the background in it, or has a call that has started some
+local function holds(live: Live): boolean
+  return live.background or next(live.calls) ~= nil
+end
+
 -- The chat's connection is held for work the agent started in the background.
 function link.holding(chat: string): boolean
   local live = lives[chat]
-  return live ~= nil and live.background
+  return live ~= nil and holds(live)
 end
 
 -- `notify` is called with the chat when a connection that held background work is closed with a reason, and the chat
@@ -89,10 +96,16 @@ function link.drop(chat: string, why: string?)
     return
   end
   lives[chat] = nil
-  if why and live.background then
-    tracing.warn("the chat's connection closed with background work possibly running", { chat = chat, why = why })
+  if why and holds(live) then
+    -- what the person did (stopped it, changed the agent) is a change of state nobody else asked for
+    local fields = { chat = chat, why = why }
+    if why == link.STOPPED or why == link.CHANGED then
+      tracing.info("the chat's connection closed with background work possibly running", fields)
+    else
+      tracing.warn("the chat's connection closed with background work possibly running", fields)
+    end
     timeline.add(chat, "note", {
-      text = `{why} Work the agent had started in the background ended with it, and the agent will not report it.`,
+      text = `{why} Work the agent had started in the background, if it was still running, ended with it, and the agent will not report it.`,
     })
     if ended then
       ended(chat)
@@ -121,11 +134,20 @@ function link.forget(agent: string, running: (chat: string) -> boolean)
   end
 end
 
--- The agent has started work in the background in the chat's turn: its connection is kept once the turn is over.
-function link.background(chat: string)
+-- A background call of the chat's turn (`key` is its id) has a status: one that is running or done has started work
+-- that ends with the connection, so the connection is kept once the turn is over. One that fails (a permission the
+-- person denies, or a launch that did not happen) or is still waiting for its answer started nothing. A call that
+-- fails after it launched cannot be told from one that failed to launch, and counts as the latter. A hold made by an
+-- earlier call is never cleared by a later one.
+function link.call(chat: string, key: string, status: string)
   local live = lives[chat]
-  if live then
-    live.background = true
+  if not live then
+    return
+  end
+  if status == "in_progress" or status == "completed" then
+    live.calls[key] = true
+  elseif status == "failed" then
+    live.calls[key] = nil
   end
 end
 
@@ -143,6 +165,10 @@ function link.rest(chat: string)
   live.fresh = false
   if live.idle then
     task.cancel(live.idle)
+  end
+  if next(live.calls) ~= nil then
+    live.background = true
+    live.calls = {}
   end
   if live.background then
     -- kept for as long as it takes: that work lives in the agent's process and ends with the connection
@@ -225,6 +251,7 @@ function link.attach(chat: string, agent: roster.Agent): (Live?, string?)
     stale = false,
     fresh = true,
     background = false,
+    calls = {},
     told = false,
   }
   lives[chat] = made

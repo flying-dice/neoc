@@ -400,7 +400,7 @@ export class Agents {
     if (!(await this.#show(this.#rpc.send({ ...where, text })))) this.draft = text
   }
 
-  /** Stop the agent's answer in the open chat; what it said so far stays. Its work in the background ends too, if it has some. */
+  /** Stop the agent's answer in the open chat, what it said so far stays; or, when nothing is being answered, end the work it holds in the background. */
   async stop(): Promise<void> {
     this.asking = null
     if (this.#open !== null) await this.#show(this.#rpc.stop({ chat: this.#open.chat.id }))

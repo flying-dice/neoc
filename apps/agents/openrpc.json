@@ -565,7 +565,7 @@
     },
     {
       "name": "_stop",
-      "summary": "Stop the agent in a chat: its answer is stopped (it is asked to, its open questions are cancelled, and its turn ends when it has; what it said so far stays), and when the chat holds work the agent started in the background, the connection is closed and that work ends with it.",
+      "summary": "Stop the agent in a chat: when it is answering, the answer is stopped (the agent is asked to, its open questions are cancelled, and its turn ends when it has; what it said so far stays), and work it started in the background goes on. When nothing is being answered and the chat holds work the agent started in the background, the connection is closed and that work ends with it.",
       "params": [
         {
           "name": "chat",
