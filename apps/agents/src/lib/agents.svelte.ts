@@ -254,10 +254,28 @@ export class Agents {
     return () => stops.forEach((stop) => stop())
   }
 
-  /** Show a conversation the backend gave whole: what a read that began before it was made of is older than it. */
+  /**
+   * Show a conversation the backend gave whole: what a read that began before it was made of is older than it. An item it
+   * gave `partial` (a long chat is more than one answer may carry) is read; until then it shows the text and data the
+   * window last had of it, if any.
+   */
   #install(conversation: Conversation | null): void {
-    this.#open = conversation
     this.#installed++
+    if (conversation === null) {
+      this.#open = null
+      return
+    }
+    const chat = conversation.chat.id
+    const held = new Map<number, Item>()
+    if (this.#open?.chat.id === chat) for (const item of this.#open.items) if (!item.partial) held.set(item.id, item)
+    this.#open = {
+      ...conversation,
+      items: conversation.items.map((item) => {
+        const had = item.partial ? held.get(item.id) : undefined
+        return had ? { ...item, text: had.text, data: had.data } : item
+      })
+    }
+    for (const item of conversation.items) if (item.partial) this.#read({ chat, item: item.id })
   }
 
   #change(changed: Changed): void {
@@ -283,7 +301,8 @@ export class Agents {
   }
 
   /**
-   * Read an item the backend did not send: it was more than a notification may hold. An item is read one at a time. What
+   * Read an item the backend did not send: it was more than a notification may hold, or a conversation gave it `partial`.
+   * An item is read one at a time. What
    * a read gives is shown only if nothing newer has come while it was out: a whole conversation installed since is newer
    * than it (the item is read again), and so is a change that came of an item already shown (read again too, so what is
    * shown is never older than the last change). An item not shown yet is shown even then, and read again. A read that
