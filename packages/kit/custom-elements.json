@@ -904,7 +904,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "A button in the four iOS styles. It is a real `<button>` inside, so Enter and Space press it, and it submits or\nresets the form it sits in (`type`). A form control like the others (see `FormControl`): a disabled fieldset disables\nit. A native submit button is the `submitter` of the `submit` event; a kit button cannot be, so `event.submitter` is\nnull and the form's data carries the button's `name` and `value` instead.\n\n`fill` takes a data colour (a palette token such as `orange`, or `#rrggbb`) for a `filled` button; the text colour\nis picked for 4.5:1 on it. Unlike `tint`, which is the control's accent, a fill is content.\n\nDrawn 28 or 34 pt high. With `hit` it has a 44 x 44 pt hit area, as the shell's `hit` does (see `FormControl`).",
+          "description": "A button in the four iOS styles. It is a real `<button>` inside, so Enter and Space press it, and it submits or\nresets the form it sits in (`type`). A form control like the others (see `FormControl`): a disabled fieldset disables\nit. A native submit button is the `submitter` of the `submit` event; a kit button cannot be, so `event.submitter` is\nnull and the form's data carries the button's `name` and `value` instead.\n\n`fill` takes a data colour (a palette token such as `orange`, or `#rrggbb`) for a `filled` button; the text colour\nis picked for 4.5:1 on it. Unlike `tint`, which is the control's accent, a fill is content.\n\nDrawn 28 or 34 pt high. With `hit` it has a 44 x 44 pt hit area, as the shell's `hit` does (see `FormControl`).\n\nIn a navigation bar or toolbar a text button is `variant=\"plain\" bar`: Body in the tint, as UIKit's bar items are,\nnot the Subheadline of a button in content. The one that confirms (Done, Save, Add) is also `confirm`, which makes it\nBody 600; only one item of a bar is. `bar` and `confirm` change the type only, so the button stays plain.",
           "name": "UiButton",
           "cssProperties": [
             {
@@ -975,6 +975,30 @@
               "description": "A square button sized for one glyph.",
               "default": "false",
               "attribute": "square",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "bar",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "A text item of a navigation bar or toolbar (with `variant=\"plain\"`): Body 400 in the tint, at every size.",
+              "default": "false",
+              "attribute": "bar",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "confirm",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "With `bar`: the item that confirms the bar's task (Done, Save, Add), Body 600. Only one item of a bar has it.",
+              "default": "false",
+              "attribute": "confirm",
               "reflects": true
             },
             {
@@ -1558,6 +1582,24 @@
               },
               "description": "A data colour for a `filled` button: a palette token or `#rrggbb`.",
               "fieldName": "fill"
+            },
+            {
+              "name": "bar",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "A text item of a navigation bar or toolbar (with `variant=\"plain\"`): Body 400 in the tint, at every size.",
+              "default": "false",
+              "fieldName": "bar"
+            },
+            {
+              "name": "confirm",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "With `bar`: the item that confirms the bar's task (Done, Save, Add), Body 600. Only one item of a bar has it.",
+              "default": "false",
+              "fieldName": "confirm"
             },
             {
               "name": "destructive",

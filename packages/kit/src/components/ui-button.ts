@@ -19,6 +19,10 @@ const VARIANTS = ['filled', 'tinted', 'gray', 'plain']
  *
  * Drawn 28 or 34 pt high. With `hit` it has a 44 x 44 pt hit area, as the shell's `hit` does (see `FormControl`).
  *
+ * In a navigation bar or toolbar a text button is `variant="plain" bar`: Body in the tint, as UIKit's bar items are,
+ * not the Subheadline of a button in content. The one that confirms (Done, Save, Add) is also `confirm`, which makes it
+ * Body 600; only one item of a bar is. `bar` and `confirm` change the type only, so the button stays plain.
+ *
  * @tag ui-button
  * @slot - The label.
  * @slot icon - A leading icon, for example `<ui-icon slot="icon" name="plus">`.
@@ -39,6 +43,10 @@ export class UiButton extends FormControl {
     tint: { type: String },
     /** A data colour for a `filled` button: a palette token or `#rrggbb`. */
     fill: { type: String },
+    /** A text item of a navigation bar or toolbar (with `variant="plain"`): Body 400 in the tint, at every size. */
+    bar: { type: Boolean, reflect: true },
+    /** With `bar`: the item that confirms the bar's task (Done, Save, Add), Body 600. Only one item of a bar has it. */
+    confirm: { type: Boolean, reflect: true },
     /** Red, for an action that deletes or cannot be undone. */
     destructive: { type: Boolean, reflect: true },
     /** Makes it a toggle button: `aria-pressed` follows `pressed`. */
@@ -54,6 +62,8 @@ export class UiButton extends FormControl {
   declare size: 'small' | 'medium' | 'large' | 'fill'
   declare shape: 'rounded' | 'capsule' | 'circle'
   declare square: boolean
+  declare bar: boolean
+  declare confirm: boolean
   declare tint: string | undefined
   declare fill: string | undefined
   declare destructive: boolean
@@ -171,6 +181,15 @@ export class UiButton extends FormControl {
         font-weight: 400;
         padding-inline: 4px;
       }
+      /* A bar item is Body 400 whatever its size (UIKit's bar button); the confirming one, Body 600. */
+      :host([bar]) button {
+        font: var(--type-body);
+        font-weight: 400;
+        letter-spacing: var(--tracking-body);
+      }
+      :host([bar][confirm]) button {
+        font-weight: 600;
+      }
 
       /* White text on the accent: darkened in dark mode to keep 4.5:1. An explicit fill is used as given. */
       .filled {
@@ -218,6 +237,8 @@ export class UiButton extends FormControl {
     this.size = 'medium'
     this.shape = 'rounded'
     this.square = false
+    this.bar = false
+    this.confirm = false
     this.destructive = false
     this.toggle = false
     this.pressed = false

@@ -101,7 +101,8 @@ added to the kit before any app shows one.
 
 ### NAV-10 Bar items are borderless
 - **Rule:** Bar items are plain tint text or glyphs (`ui-button variant="plain"`, `IconButton`), without fills,
-  borders or circles around glyphs.
+  borders or circles around glyphs. A text item is `ui-button variant="plain" bar` (Body, TYPE-49), and the confirming
+  one `bar confirm` (Body 600, TYPE-18); `bar` changes the type, not the variant.
 - **Why (iPadOS):** Toolbars.
 - **Check:** `auto`: a `ui-button` in a navigation bar or toolbar whose `variant` is not `plain`, or a bar button with a
   visible background or border at rest.

@@ -62,8 +62,8 @@ a gap in the tokens, not something an app works around.
 | Button, medium and small | Subheadline 600 | `ui-button`, `Button` |
 | Button, large | Body 600 | `ui-button size="large"` |
 | Plain (text) button in content | Subheadline 400 (Body at `size="large"`), `--tint` | `ui-button variant="plain"` |
-| Bar button (text), back button | Body 400, `--tint`, as UIKit's bar items | `NavigationBar`; the kit's plain button is Subheadline and has no bar size yet (a kit gap) |
-| Confirming bar button (Done, Save) | Body 600, `--tint` | `NavigationBar` trailing item; the kit's plain button has no semibold form yet |
+| Bar button (text), back button | Body 400, `--tint`, as UIKit's bar items | `NavigationBar`, `ui-button variant="plain" bar` |
+| Confirming bar button (Done, Save) | Body 600, `--tint` | `NavigationBar` trailing item, `ui-button variant="plain" bar confirm` |
 | Alert title / message / buttons | Headline 600 / Footnote 400 / Body 400 (preferred 600), centred | `ui-alert`, `Alert` |
 | Menu item | Body 400 | `ContextMenu` |
 | Segment label | Footnote 500, selected 600 | `ui-segmented`, `SegmentedControl` |
@@ -203,7 +203,8 @@ a gap in the tokens, not something an app works around.
 
 ### TYPE-17 Buttons take the kit's type
 - **Rule:** Button text is what `ui-button` (or the shell `Button`) gives: Subheadline 600 for small and medium, Body
-  600 for large, 400 for `variant="plain"`. Never set a button's font in an app.
+  600 for large, 400 for `variant="plain"`, and Body 400 for a bar item (`bar`; Body 600 with `confirm`). Never set a
+  button's font in an app.
 - **Why (iPadOS):** Buttons.
 - **Check:** `source` (no `font` on `ui-button`, its `::part(button)` or a `<button>` styled as one); the computed size is TYPE-01.
 - **Wrong / Right:** `ui-button::part(button){font-size:13px}` / `<ui-button size="small">`
@@ -213,7 +214,8 @@ a gap in the tokens, not something an app works around.
   others 400; only one item in a bar is semibold.
 - **Why (iPadOS):** Toolbars; Sheets.
 - **Check:** `look`; `auto`: more than one text bar item at weight 600 in one bar.
-- **Wrong / Right:** both Cancel and Done bold / Cancel 400, Done 600.
+- **Wrong / Right:** both Cancel and Done bold / Cancel 400, Done 600: `<ui-button variant="plain" bar>Cancel</ui-button>`,
+  `<ui-button variant="plain" bar confirm>Done</ui-button>`.
 
 ### TYPE-19 A count badge is Caption 1 semibold
 - **Rule:** A count badge on an icon or tab is Caption 1 at 600, white, tabular, on an `--ios-red` capsule at least
