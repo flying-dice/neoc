@@ -217,4 +217,28 @@ test.describe('Notes journeys', () => {
     await expect(part(page, 'all')).toBeVisible()
     await expect(part(page, 'title')).toBeHidden()
   })
+
+  test('NT11: a note says who wrote it and who changed it last: a person, then an agent', async ({ page }) => {
+    const title = unique('Who wrote it')
+    await openNotes(page)
+    await write(page, `${title}\nBy a person`)
+    // the person who started it wrote it, and changed it last
+    await expect(part(page, 'author')).toContainText('Written by')
+    // (the name is the note's own text; the avatar's initials are in its shadow tree, which toHaveText reads too)
+    const me = (await part(page, 'author').textContent())!.replace('Written by', '').trim()
+    await expect(part(page, 'changed-by')).toContainText(me)
+    type Who = { id: string; name?: string; kind?: string; state: string }
+    const listed = JSON.parse(await callTool(`${ID}__list_notes`, { search: title })) as { notes: { id: number; author?: Who; edited_by?: Who }[] }
+    const id = listed.notes[0]!.id
+    expect(listed.notes[0]).toMatchObject({ author: { name: me, kind: 'user', state: 'active' }, edited_by: { name: me, kind: 'user' } })
+    // an agent adds to it: it changed it last, and the person still wrote it
+    await callTool(`${ID}__append_to_note`, { id, text: 'And the agent' })
+    await expect(text(page)).toHaveValue(`${title}\nBy a person\nAnd the agent`)
+    await expect(part(page, 'changed-by')).toContainText(', an agent')
+    await expect(part(page, 'author')).toContainText(me)
+    // the list names who changed it last beside it
+    await expect.poll(() => part(page, `item-${id}`).evaluate((item) => (item as HTMLElement & { label: string }).label)).toContain('an agent, changed it last')
+    const read = JSON.parse(await callTool(`${ID}__read_note`, { id })) as { author?: Who; edited_by?: Who }
+    expect(read).toMatchObject({ author: { name: me, kind: 'user' }, edited_by: { kind: 'agent', state: 'active' } })
+  })
 })

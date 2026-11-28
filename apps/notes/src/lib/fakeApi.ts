@@ -3,23 +3,28 @@
  * no host. It follows the backend's rules (server/store.luau): a new board has one folder called Notes, which cannot be
  * deleted; a folder's name is refused when blank or taken, with the same sentences; a deleted folder's notes go to
  * Recently Deleted; a deleted note cannot be changed; a note with nothing in it is deleted for good; and a board lists
- * the notes by title and preview, the most recently edited first.
+ * the notes by title and preview, the most recently edited first. It is the host's directory of members too: a note it
+ * starts or writes names the member the calls are made as (`me`).
  */
 type Board = VosApp.Notes.Board
 type Folder = VosApp.Notes.Folder
 type Note = VosApp.Notes.Note
-import type { NotesEvents, NotesRpc } from './notes.svelte'
+import { lookUp, type Who } from './members'
+import type { NotesEvents, NotesMembers, NotesRpc } from './notes.svelte'
 
 export interface FakeBackend {
   readonly rpc: NotesRpc
   readonly events: NotesEvents
+  readonly members: NotesMembers
+  /** Change the host's members, as the host does when someone is added, renamed or deactivated: the window hears it. */
+  changeMembers(members: readonly VosMember[]): void
   /** Send an event to the window, as the backend (`notes_changed`) or the host (`host:reconnected`) does. */
   emit(name: string, data?: unknown): void
   /** Write a note as an agent's tool does, with no event: the text a later read finds. */
   rewrite(id: number, body: string): void
 }
 
-/** A note as the backend keeps it: its whole text, and where and when. */
+/** A note as the backend keeps it: its whole text, where and when, and who wrote it and changed it last. */
 export interface Kept {
   id: number
   folder: number
@@ -27,6 +32,8 @@ export interface Kept {
   pinned: boolean
   edited: string
   deleted: boolean
+  author?: string
+  edited_by?: string
 }
 
 export interface FakeOptions {
@@ -36,6 +43,10 @@ export interface FakeOptions {
   notes?: readonly Kept[]
   /** The backend's clock: when a note written now was edited. */
   now?: () => Date
+  /** The host's members: the people first, then the agents. */
+  members?: readonly VosMember[]
+  /** The id of the member the calls are made as; nobody when left out. */
+  me?: string
 }
 
 /** A failure the backend answers a call with (`ctx:fail`). */
@@ -44,6 +55,26 @@ class Refused extends Error {
 }
 
 export const NOTES: Folder = { id: 1, name: 'Notes' }
+
+const JOINED = Date.parse('2026-06-01T09:00:00.000Z')
+
+/** A member for a story's or a test's directory: a person, active, who joined at the same moment as everyone. */
+export function member(id: string, name: string, given: Partial<Omit<VosMember, 'id' | 'name'>> = {}): VosMember {
+  return { id, kind: 'user', name, role: '', state: 'active', owner: false, createdAt: JOINED, ...given }
+}
+
+/** The person who set the host up. */
+export const ADA = member('u-ada', 'Ada Lovelace', { owner: true, avatar: 'indigo' })
+export const GRACE = member('u-grace', 'Grace Hopper')
+/** A person who can no longer sign in. */
+export const LINUS = member('u-linus', 'Linus Torvalds', { state: 'deactivated' })
+/** An agent the Agents app provides. */
+export const SCRIBE = member('agents:scribe', 'Scribe', { kind: 'agent', avatar: 'sparkles', role: 'Keeps the minutes', provider: 'agents' })
+/** The id of an agent that was removed: it names nobody now. */
+export const GONE = 'agents:builder'
+export const MEMBERS: readonly VosMember[] = [ADA, GRACE, LINUS, SCRIBE]
+/** The sample members as a note shows them, by id, for a story of a part that is handed them. */
+export const who = (id: string | undefined): Who | undefined => lookUp(new Map(MEMBERS.map((m) => [m.id, m])), id)
 
 /** A note for a story's or a test's starting point: in Notes, edited at `edited`, with nothing set but what is given. */
 export function note(id: number, body: string, edited: Date, given: Partial<Omit<Kept, 'id' | 'body' | 'edited'>> = {}): Kept {
@@ -56,7 +87,8 @@ export function listed(kept: Kept): Note {
     .split(/[\r\n]+/)
     .map((line) => line.trim())
     .filter((line) => line !== '')
-  return { id: kept.id, folder: kept.folder, title, preview, pinned: kept.pinned, edited: kept.edited, deleted: kept.deleted }
+  const by = { ...(kept.author !== undefined ? { author: kept.author } : {}), ...(kept.edited_by !== undefined ? { edited_by: kept.edited_by } : {}) }
+  return { id: kept.id, folder: kept.folder, title, preview, pinned: kept.pinned, edited: kept.edited, deleted: kept.deleted, ...by }
 }
 
 /** A backend in the page: every call is answered on a later turn of the event loop, as a real answer would be. */
@@ -67,6 +99,9 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   let nextFolder = 1 + Math.max(0, ...folders.map((f) => f.id))
   let nextNote = 1 + Math.max(0, ...notes.map((n) => n.id))
   const listeners = new Map<string, Set<(data: unknown) => void>>()
+  let members: VosMember[] = (options.members ?? []).map((m) => ({ ...m }))
+  const me = options.me
+  const memberListeners = new Set<() => void>()
 
   const board = (): Board => ({
     folders: folders.map((f) => ({ ...f })),
@@ -108,13 +143,18 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     },
     create: async ({ folder }) => {
       folderOf(folder)
-      notes = [...notes, { id: nextNote++, folder, body: '', pinned: false, edited: now().toISOString(), deleted: false }]
+      const by = me !== undefined ? { author: me, edited_by: me } : {}
+      notes = [...notes, { id: nextNote++, folder, body: '', pinned: false, edited: now().toISOString(), deleted: false, ...by }]
       return board()
     },
     read: async ({ note: id }) => ({ note: id, body: find(id).body }),
     write: async ({ note: id, body }) => {
       const found = changeable(id)
-      if (found.body !== body) Object.assign(found, { body, edited: now().toISOString() })
+      if (found.body !== body) {
+        Object.assign(found, { body, edited: now().toISOString() })
+        if (me === undefined) delete found.edited_by
+        else found.edited_by = me
+      }
       return board()
     },
     pin: async ({ note: id, pinned }) => {
@@ -159,6 +199,17 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   return {
     rpc,
     events,
+    members: {
+      list: async () => members.map((m) => ({ ...m })),
+      onChange(fn) {
+        memberListeners.add(fn)
+        return () => memberListeners.delete(fn)
+      }
+    },
+    changeMembers(next) {
+      members = next.map((m) => ({ ...m }))
+      memberListeners.forEach((fn) => fn())
+    },
     emit: (name, data) => listeners.get(name)?.forEach((fn) => fn(data)),
     rewrite: (id, body) => void Object.assign(find(id), { body, edited: now().toISOString() })
   }
@@ -183,6 +234,8 @@ export function createFailingBackend(message: string): FakeBackend {
       search: refuse
     },
     events: { on: () => () => {} },
+    members: { list: refuse, onChange: () => () => {} },
+    changeMembers: () => {},
     emit: () => {},
     rewrite: () => {}
   }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { NOTES, createFailingBackend, createFakeBackend, note, type FakeBackend } from './fakeApi'
+import { ADA, GONE, GRACE, LINUS, MEMBERS, NOTES, SCRIBE, createFailingBackend, createFakeBackend, note, type FakeBackend } from './fakeApi'
 import { Notes } from './notes.svelte'
 import { ALL, DELETED, folderView } from './views'
 
@@ -20,7 +20,7 @@ const busy = (): FakeBackend =>
 
 /** A window on a fake backend, loaded and listening. */
 async function opened(backend: FakeBackend = createFakeBackend({ now: NOW })): Promise<Notes> {
-  const notes = new Notes(backend.rpc, backend.events, NOW)
+  const notes = new Notes(backend.rpc, backend.events, backend.members, NOW)
   notes.listen()
   await notes.load()
   return notes
@@ -313,6 +313,71 @@ describe('folders', () => {
     expect(notes.note).toBeUndefined()
     expect(ids(notes)).toEqual([1, 3])
     expect(notes.counts.deleted).toBe(2)
+  })
+})
+
+describe('who wrote a note', () => {
+  /** A board where people wrote the notes: the calls are made as Ada. */
+  const shared = (): FakeBackend =>
+    createFakeBackend({
+      now: NOW,
+      notes: [
+        note(1, 'Shopping', new Date(2026, 5, 9, 8, 0)),
+        note(2, 'Minutes', new Date(2026, 5, 9, 7, 0), { author: GRACE.id, edited_by: SCRIBE.id }),
+        note(3, 'Old plan', new Date(2026, 5, 8, 7, 0), { author: GONE, edited_by: LINUS.id })
+      ],
+      members: MEMBERS,
+      me: ADA.id
+    })
+
+  test('is each member as they are now, and nobody where a note names none', async () => {
+    const notes = await opened(shared())
+    const minutes = find(notes, 2)
+    expect(notes.who(minutes.author)).toEqual({ id: GRACE.id, name: 'Grace Hopper', avatar: '', agent: false, state: 'active' })
+    expect(notes.who(minutes.edited_by)).toMatchObject({ name: 'Scribe', agent: true, state: 'active' })
+    const shopping = find(notes, 1)
+    expect(notes.who(shopping.author)).toBeUndefined()
+    expect(notes.who(shopping.edited_by)).toBeUndefined()
+  })
+
+  test('is said as such when no longer active, or when the id names nobody now', async () => {
+    const notes = await opened(shared())
+    const plan = find(notes, 3)
+    expect(notes.who(plan.edited_by)).toMatchObject({ name: 'Linus Torvalds', state: 'deactivated' })
+    expect(notes.who(plan.author)).toMatchObject({ id: GONE, name: 'Unknown member', state: 'unknown' })
+  })
+
+  test('is nobody until the members have been read, never unknown', () => {
+    const backend = shared()
+    const notes = new Notes(backend.rpc, backend.events, backend.members, NOW)
+    expect(notes.who(GRACE.id)).toBeUndefined()
+  })
+
+  test('follows the members as they change', async () => {
+    const backend = shared()
+    const notes = await opened(backend)
+    backend.changeMembers(MEMBERS.map((m) => (m.id === SCRIBE.id ? { ...m, name: 'Clerk' } : m)))
+    await until(() => notes.who(SCRIBE.id)?.name === 'Clerk')
+  })
+
+  test('a new note was written, and last changed, by whoever started it', async () => {
+    const notes = await opened(shared())
+    await notes.create()
+    expect(notes.note).toMatchObject({ author: ADA.id, edited_by: ADA.id })
+  })
+
+  test('whoever changes the text is who changed it last; the author stays', async () => {
+    const notes = await opened(shared())
+    await notes.open(find(notes, 2))
+    notes.text = 'Minutes\nAnd the budget'
+    await notes.save()
+    expect(find(notes, 2)).toMatchObject({ author: GRACE.id, edited_by: ADA.id })
+  })
+
+  test('pinning a note does not change who changed it last', async () => {
+    const notes = await opened(shared())
+    await notes.pin(find(notes, 2))
+    expect(find(notes, 2)).toMatchObject({ pinned: true, edited_by: SCRIBE.id })
   })
 })
 

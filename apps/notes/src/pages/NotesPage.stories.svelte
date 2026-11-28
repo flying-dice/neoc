@@ -6,7 +6,7 @@
   import pkg from '../../package.json'
   import NotesPage from './NotesPage.svelte'
   import { Notes } from '../lib/notes.svelte'
-  import { NOTES, createFailingBackend, createFakeBackend, note, type FakeBackend } from '../lib/fakeApi'
+  import { ADA, GRACE, MEMBERS, NOTES, SCRIBE, createFailingBackend, createFakeBackend, note, type FakeBackend } from '../lib/fakeApi'
 
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
@@ -26,13 +26,15 @@
       now: NOW,
       folders: [NOTES, { id: 2, name: 'Work' }, { id: 3, name: 'Recipes' }],
       notes: [
-        note(1, 'Shopping\nMilk and bread\nEggs', new Date(2026, 5, 9, 8, 5)),
+        note(1, 'Shopping\nMilk and bread\nEggs', new Date(2026, 5, 9, 8, 5), { author: GRACE.id, edited_by: SCRIBE.id }),
         note(2, 'Meeting\nAsk about the budget', new Date(2026, 5, 8, 18, 0), { folder: 2 }),
         note(3, 'Wifi password\nhunter2', new Date(2026, 2, 14, 12, 0), { pinned: true }),
         note(4, 'Old plan\nNever mind', new Date(2026, 5, 7, 7, 0), { deleted: true }),
         note(5, 'Pancakes\n200g flour, 2 eggs, 300ml milk', new Date(2026, 5, 4, 10, 0), { folder: 3 }),
         note(6, 'Quarterly report\nDraft the summary first', new Date(2026, 4, 20, 10, 0), { folder: 2 })
-      ]
+      ],
+      members: MEMBERS,
+      me: ADA.id
     })
 
   /** The Notes app in its window, on a fake backend: every state a person can bring it to. */
@@ -84,7 +86,7 @@
 {#snippet template(args: Args)}
   <!-- one state per story, as each window has one -->
   {@const backend = args.backend()}
-  {@const notes = new Notes(backend.rpc, backend.events, NOW)}
+  {@const notes = new Notes(backend.rpc, backend.events, backend.members, NOW)}
   <AppWindow
     title={app.title}
     width={args.width}
@@ -129,6 +131,8 @@
     await open(canvas, userEvent, 1)
     await says(canvas, 'Shopping\nMilk and bread\nEggs')
     await expect(canvas.getByTestId('notes-edited')).toHaveTextContent('Edited 9 June 2026 at 08:05')
+    await expect(canvas.getByTestId('notes-author')).toHaveTextContent('Written by Grace Hopper')
+    await expect(canvas.getByTestId('notes-changed-by')).toHaveTextContent('Changed by Scribe, an agent')
   }}
 />
 

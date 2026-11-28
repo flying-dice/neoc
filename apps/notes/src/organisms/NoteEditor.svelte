@@ -1,12 +1,17 @@
-<!-- @organism NoteEditor — one note: when it was edited, its text to type in, and what can be done with it (pin, move to a folder, delete); a deleted note is only read, and can be recovered or deleted for good after an alert asks -->
+<!-- @organism NoteEditor — one note: when it was edited, who wrote it and who changed it last, its text to type in, and what can be done with it (pin, move to a folder, delete); a deleted note is only read, and can be recovered or deleted for good after an alert asks -->
 <script lang="ts">
   type Folder = VosApp.Notes.Folder
   type Note = VosApp.Notes.Note
+  import Member from '../atoms/Member.svelte'
   import { moment } from '../lib/dates'
+  import type { Who } from '../lib/members'
 
   interface Props {
     /** The note that is open; none shows that there is none. */
     note?: Note
+    /** Who wrote it and who changed its text last, as they are now; left out for nobody. */
+    author?: Who
+    changedBy?: Who
     /** What the note says in this window. */
     text: string
     /** Whether the text has been read: until then there is nothing to type in. */
@@ -27,7 +32,7 @@
     onback?: () => void
   }
 
-  let { note, text, loaded = true, folders, back = false, onedit, oncommit, onpin, onmove, onremove, onrestore, onpurge, onback }: Props =
+  let { note, author, changedBy, text, loaded = true, folders, back = false, onedit, oncommit, onpin, onmove, onremove, onrestore, onpurge, onback }: Props =
     $props()
 
   // deleting for good cannot be undone: the id of the note the person has been asked about
@@ -109,6 +114,12 @@
   {/if}
   {#if note}
     <p class="edited" data-testid="notes-edited">{note.deleted ? 'Deleted. Edited' : 'Edited'} {moment(note.edited)}</p>
+    {#if author || changedBy}
+      <p class="by">
+        {#if author}<span data-testid="notes-author">Written by <Member who={author} size={16} /></span>{/if}
+        {#if changedBy}<span data-testid="notes-changed-by">Changed by <Member who={changedBy} size={16} /></span>{/if}
+      </p>
+    {/if}
     <ui-text-area
       class="text"
       variant="bare"
@@ -166,6 +177,23 @@
     text-align: center;
     font: var(--type-footnote);
     color: var(--label-secondary);
+  }
+  .by {
+    margin: 0;
+    padding: 2px 16px 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 12px;
+    font: var(--type-caption1);
+    color: var(--label-secondary);
+  }
+  .by span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
   }
   /* the note is the pane: it takes the room that is left, with the pane's own margins around the words */
   .text {

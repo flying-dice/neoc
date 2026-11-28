@@ -5,13 +5,15 @@
   type Folder = VosApp.Notes.Folder
   type Note = VosApp.Notes.Note
   import NoteList from './NoteList.svelte'
-  import { listed, note } from '../lib/fakeApi'
+  import { ADA, GONE, LINUS, SCRIBE, listed, note, who } from '../lib/fakeApi'
+  import type { Who } from '../lib/members'
   import { sections, type Section } from '../lib/views'
 
   interface Args {
     title: string
     sections: readonly Section[]
     now: Date
+    changedBy?: (note: Note) => Who | undefined
     selected?: number
     query: string
     folder?: Folder
@@ -27,11 +29,11 @@
   const NOW = new Date(2026, 5, 9, 9, 41)
   const NOTES = [
     note(3, 'Wifi password\nhunter2', new Date(2026, 2, 14, 12, 0), { pinned: true }),
-    note(1, 'Shopping\nMilk and bread', new Date(2026, 5, 9, 8, 5)),
+    note(1, 'Shopping\nMilk and bread', new Date(2026, 5, 9, 8, 5), { author: ADA.id, edited_by: SCRIBE.id }),
     note(5, '', new Date(2026, 5, 9, 7, 30)),
-    note(2, 'Meeting\nAsk about the budget', new Date(2026, 5, 8, 18, 0)),
+    note(2, 'Meeting\nAsk about the budget', new Date(2026, 5, 8, 18, 0), { author: ADA.id, edited_by: LINUS.id }),
     note(6, 'Holiday ideas\nSomewhere with a long name that does not fit on the line', new Date(2026, 5, 4, 10, 0)),
-    note(7, 'Last year', new Date(2025, 10, 2, 10, 0))
+    note(7, 'Last year', new Date(2025, 10, 2, 10, 0), { author: GONE, edited_by: GONE })
   ].map(listed)
 
   const onopen = fn<(note: Note) => void>()
@@ -47,6 +49,7 @@
       title: 'All Notes',
       sections: sections(NOTES, NOW),
       now: NOW,
+      changedBy: (note: Note) => who(note.edited_by),
       selected: 1,
       query: '',
       onopen,
@@ -80,6 +83,11 @@
     await expect(canvas.getByTestId('notes-item-2')).toHaveProperty('subheading', 'Yesterday  Ask about the budget')
     await expect(canvas.getByTestId('notes-section-Pinned')).toBeVisible()
     await expect(canvas.getByTestId('notes-section-2025')).toBeVisible()
+    // who changed a note last is named beside it, and its row says so to a screen reader; a note from before names nobody
+    await expect(canvas.getByTestId('notes-item-1')).toHaveProperty('value', 'Scribe')
+    await expect(canvas.getByTestId('notes-item-1')).toHaveProperty('label', 'Shopping, 08:05  Milk and bread, Scribe, an agent, changed it last')
+    await expect(canvas.getByTestId('notes-item-2')).toHaveProperty('label', 'Meeting, Yesterday  Ask about the budget, Linus Torvalds, no longer active, changed it last')
+    await expect(canvas.getByTestId('notes-item-3')).not.toHaveProperty('value', expect.anything())
   }}
 />
 

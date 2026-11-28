@@ -2,7 +2,7 @@
   "name": "@vos-apps/notes",
   "private": true,
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Folders of notes, for you and your agents: write one, pin it, search them all, and get a deleted one back.",
   "vos": {
     "title": "Notes",

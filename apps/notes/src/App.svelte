@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Notes, type NotesEvents, type NotesRpc } from './lib/notes.svelte'
+  import { Notes, type NotesEvents, type NotesMembers, type NotesRpc } from './lib/notes.svelte'
   import NotesPage from './pages/NotesPage.svelte'
 
   // The composition root: the one place the state meets the real backend (the app's private methods on the bus, the
-  // global `RPC`) and the host's events.
+  // global `RPC`), the host's events and its members.
   const rpc: NotesRpc = {
     board: () => RPC.send_request('notes', '_board'),
     addFolder: (params) => RPC.send_request('notes', '_add_folder', params),
@@ -21,7 +21,11 @@
   const events: NotesEvents = {
     on: (name, fn) => (name === 'notes_changed' ? RPC.on_notification('notes', 'notes_changed', fn) : vos.host.on(name, fn))
   }
-  const notes = new Notes(rpc, events)
+  const members: NotesMembers = {
+    list: () => vos.members.list(),
+    onChange: (fn) => vos.members.on_change(() => fn())
+  }
+  const notes = new Notes(rpc, events, members)
 </script>
 
 <NotesPage {notes} />

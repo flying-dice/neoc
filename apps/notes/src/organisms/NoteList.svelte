@@ -1,8 +1,9 @@
-<!-- @organism NoteList — the notes of what is shown, under their headings (Pinned, Today, Yesterday, ...), with the search field and the button that starts a note; a folder of the person's own can be deleted from here, after an alert asks -->
+<!-- @organism NoteList — the notes of what is shown, under their headings (Pinned, Today, Yesterday, ...), each with the name of who changed it last, with the search field and the button that starts a note; a folder of the person's own can be deleted from here, after an alert asks -->
 <script lang="ts">
   type Folder = VosApp.Notes.Folder
   type Note = VosApp.Notes.Note
   import { stamp } from '../lib/dates'
+  import { described, standing, type Who } from '../lib/members'
   import { NO_PREVIEW, UNTITLED, type Section } from '../lib/views'
 
   interface Props {
@@ -12,6 +13,8 @@
     sections: readonly Section[]
     /** The moment "today" is measured from. */
     now: Date
+    /** Who changed a note last, as they are now; undefined for nobody. */
+    changedBy?: (note: Note) => Who | undefined
     /** The id of the note that is open; none is marked when left out (a narrow window showing only the list). */
     selected?: number
     /** What is searched for. */
@@ -33,6 +36,7 @@
     title,
     sections,
     now,
+    changedBy = () => undefined,
     selected,
     query,
     folder,
@@ -53,6 +57,10 @@
   const confirming = $derived(folder !== undefined && asking === folder.id)
 
   const about = (note: Note): string => `${stamp(note.edited, now)}  ${note.preview === '' ? NO_PREVIEW : note.preview}`
+  const headingOf = (note: Note): string => (note.title === '' ? UNTITLED : note.title)
+  // who changed it last is the row's value, its name only: the row's accessible name says the rest, in the order it is seen
+  const labelOf = (note: Note, by: Who | undefined): string | undefined =>
+    by ? [headingOf(note), about(note), by.name, standing(by), 'changed it last'].filter(Boolean).join(', ') : undefined
 </script>
 
 <section class="list" aria-label={title}>
@@ -127,9 +135,13 @@
         {#each sections as section (section.name)}
           <ui-section header={section.name} data-testid="notes-section-{section.name}">
             {#each section.notes as note (note.id)}
+              {@const by = changedBy(note)}
               <ui-row
-                heading={note.title === '' ? UNTITLED : note.title}
+                heading={headingOf(note)}
                 subheading={about(note)}
+                value={by?.name}
+                label={labelOf(note, by)}
+                title={by ? `Changed by ${described(by)}` : undefined}
                 selected={selected === note.id}
                 onpress={() => onopen(note)}
                 data-testid="notes-item-{note.id}"

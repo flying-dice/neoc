@@ -5,10 +5,13 @@
   type Folder = VosApp.Notes.Folder
   type Note = VosApp.Notes.Note
   import NoteEditor from './NoteEditor.svelte'
-  import { listed, note } from '../lib/fakeApi'
+  import { ADA, SCRIBE, listed, note, who } from '../lib/fakeApi'
+  import type { Who } from '../lib/members'
 
   interface Args {
     note?: Note
+    author?: Who
+    changedBy?: Who
     text: string
     loaded?: boolean
     folders: readonly Folder[]
@@ -73,6 +76,25 @@
     await expect(textArea(canvas.getByTestId('notes-text'))).toHaveValue(BODY)
     await expect(canvas.getByTestId('notes-edited')).toHaveTextContent('Edited 9 June 2026 at 08:05')
     await expect(pickerSelect(canvas.getByTestId('notes-move'))).toHaveValue('1')
+  }}
+/>
+
+<!-- Who wrote it and who changed it last, as they are now: an agent's avatar is a rounded square. -->
+<Story
+  name="Written by a person, changed by an agent"
+  args={{ author: who(ADA.id), changedBy: who(SCRIBE.id) }}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('notes-author')).toHaveTextContent('Written by Ada Lovelace')
+    await expect(canvas.getByTestId('notes-changed-by')).toHaveTextContent('Changed by Scribe, an agent')
+  }}
+/>
+
+<!-- A note from before people were kept names nobody: it says nothing about it. -->
+<Story
+  name="Written before people were kept"
+  play={async ({ canvas }) => {
+    await expect(canvas.queryByTestId('notes-author')).toBeNull()
+    await expect(canvas.queryByTestId('notes-changed-by')).toBeNull()
   }}
 />
 

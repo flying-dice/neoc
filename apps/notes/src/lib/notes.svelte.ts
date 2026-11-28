@@ -2,6 +2,7 @@ type Board = VosApp.Notes.Board
 type Folder = VosApp.Notes.Folder
 type Note = VosApp.Notes.Note
 import { folderProblem } from './folders'
+import { lookUp, type Who } from './members'
 import { ALL, DELETED, UNTITLED, folderView, sameView, sections, shown, type Section, type View } from './views'
 
 /**
@@ -26,6 +27,13 @@ export interface NotesRpc {
 export interface NotesEvents {
   on(name: 'notes_changed' | 'host:reconnected', fn: () => void): () => void
 }
+/** The people and agents of the host, who a note names by id (`vos.members`: `App.svelte` reads it). */
+export interface NotesMembers {
+  /** Every member, deactivated ones too: the people first, then the agents. */
+  list(): Promise<readonly VosMember[]>
+  /** Hear that a member was added or changed; returns a function that stops listening. */
+  onChange(fn: () => void): () => void
+}
 
 /** What is in front in a window too narrow for all three: the folders, the notes of one, or a note. */
 export type Pane = 'folders' | 'list' | 'note'
@@ -43,6 +51,9 @@ const messageOf = (e: unknown): string => (e instanceof Error ? e.message : Stri
 export class Notes {
   // `raw`: the board is replaced whole by each answer, never edited in place
   #board = $state.raw<Board>({ folders: [], notes: [] })
+  // the host's members, who the notes name by id; null until they have been read
+  #members = $state.raw<readonly VosMember[] | null>(null)
+  #byId = $derived(new Map((this.#members ?? []).map((m) => [m.id, m])))
   // why the last call failed: the backend's own message, or the host's. It stays until a call works
   #failure = $state<string | null>(null)
   #view = $state.raw<View>(ALL)
@@ -67,12 +78,14 @@ export class Notes {
 
   readonly #rpc: NotesRpc
   readonly #events: NotesEvents
+  readonly #directory: NotesMembers
   readonly #clock: () => Date
 
   /** `now` is the person's clock: it decides which notes are today's. */
-  constructor(rpc: NotesRpc, events: NotesEvents, now: () => Date = () => new Date()) {
+  constructor(rpc: NotesRpc, events: NotesEvents, directory: NotesMembers, now: () => Date = () => new Date()) {
     this.#rpc = rpc
     this.#events = events
+    this.#directory = directory
     this.#clock = now
     this.#now = now()
   }
@@ -150,6 +163,14 @@ export class Notes {
   /** Whether there is something typed that the backend does not have. */
   readonly unsaved: boolean = $derived(this.#open !== null && this.#loaded && this.text !== this.#saved)
 
+  /**
+   * The member a note names by `id`, as they are now: undefined for nobody, and until the members have been read (so
+   * nobody is called unknown while they are on their way).
+   */
+  who(id: string | undefined): Who | undefined {
+    return this.#members === null ? undefined : lookUp(this.#byId, id)
+  }
+
   /** What a note is called: its first line, or `New Note` while it has none. */
   titleOf(note: Note): string {
     return note.title === '' ? UNTITLED : note.title
@@ -197,20 +218,34 @@ export class Notes {
     }
   }
 
-  /** Read the board, and with it the open note and what is searched for: any of them may have changed elsewhere. */
+  /** Read the members: the window then shows each one as they are now. */
+  async #readMembers(): Promise<void> {
+    try {
+      this.#members = await this.#directory.list()
+    } catch (e) {
+      this.#failure = messageOf(e)
+    }
+  }
+
+  /**
+   * Read the board and the members, and with them the open note and what is searched for: any of them may have changed
+   * elsewhere.
+   */
   async load(): Promise<void> {
     if (!(await this.#show(this.#rpc.board()))) return
-    await Promise.all([this.#read(), this.searching ? this.search(this.#query) : undefined])
+    await Promise.all([this.#readMembers(), this.#read(), this.searching ? this.search(this.#query) : undefined])
   }
 
   /**
    * Hear the backend while the window is open: an agent changed the notes, or the host connection came back (a change
-   * made while it was away reached nobody). Returns a function that stops listening.
+   * made while it was away reached nobody); and hear the host when a member is added or changed. Returns a function
+   * that stops listening.
    */
   listen(): () => void {
     const stops = [
       this.#events.on('notes_changed', () => void this.load()),
-      this.#events.on('host:reconnected', () => void this.load())
+      this.#events.on('host:reconnected', () => void this.load()),
+      this.#directory.onChange(() => void this.#readMembers())
     ]
     return () => stops.forEach((stop) => stop())
   }

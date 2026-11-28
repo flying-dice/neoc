@@ -60,6 +60,7 @@
         title={notes.title}
         sections={notes.sections}
         now={notes.now}
+        changedBy={(note) => notes.who(note.edited_by)}
         selected={narrow ? undefined : notes.note?.id}
         query={notes.query}
         folder={notes.removable ? notes.folder : undefined}
@@ -75,6 +76,8 @@
     <div>
       <NoteEditor
         note={notes.note}
+        author={notes.who(notes.note?.author)}
+        changedBy={notes.who(notes.note?.edited_by)}
         text={notes.text}
         loaded={notes.loaded}
         folders={notes.folders}
