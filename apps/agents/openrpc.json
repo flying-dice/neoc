@@ -2,7 +2,7 @@
   "openrpc": "1.4.0",
   "info": {
     "title": "Agents",
-    "version": "0.9.0"
+    "version": "0.10.0"
   },
   "methods": [
     {
@@ -619,6 +619,157 @@
       ]
     },
     {
+      "name": "ask_agent",
+      "summary": "Ask an agent",
+      "description": "Say something to one of the Agents app's agents, in a new chat with it or in a chat with it you asked in before (`chat`), and leave it answering: this answers at once with the chat, before the agent has said anything. Read its answer with `agent_answer`, which also says whether it is still answering and how its turn ended, and stop it with `stop_agent`. An app that asks hears the agent as it answers: `agent_activity`, `agent_text` and `agent_turn`. The chat is in the Agents app for the people of this host to read, and a permission the agent asks for is answered there by a person.",
+      "params": [
+        {
+          "name": "agent",
+          "required": true,
+          "description": "The agent's member id, `agents:<id>`: the host's member directory lists the agents the Agents app provides (their provider is `agents`).",
+          "schema": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "description": "What to say. Blank is refused.",
+          "schema": {
+            "type": "string",
+            "maxLength": 20000
+          }
+        },
+        {
+          "name": "chat",
+          "required": false,
+          "description": "The chat with this agent to go on in, as an earlier `ask_agent` answered it. Without it, a new chat is started.",
+          "schema": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "description": "The name of a new chat; without it, the first line of the text names it.",
+          "schema": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "name": "asked",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string",
+              "description": "The chat it was said in: give it to `agent_answer`, `stop_agent`, or the next `ask_agent`."
+            }
+          },
+          "required": [
+            "chat"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such agent or chat, the chat is with another agent, the text is blank, the agent is still answering in that chat, or the agent was removed."
+        }
+      ]
+    },
+    {
+      "name": "stop_agent",
+      "summary": "Stop an agent",
+      "description": "Stop the agent answering in a chat: it is asked to stop (a permission it asked for is cancelled), and its turn ends when it has; one that has not within ten seconds is disconnected. What it said so far stays. Work it started in the background goes on. Answers whether a turn was running to stop.",
+      "params": [
+        {
+          "name": "chat",
+          "required": true,
+          "description": "The chat, as `ask_agent` answered it.",
+          "schema": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "name": "stopped",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "stopped": {
+              "type": "boolean",
+              "description": "Whether the agent was answering, and is being stopped."
+            }
+          },
+          "required": [
+            "stopped"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such chat."
+        }
+      ]
+    },
+    {
+      "name": "agent_answer",
+      "summary": "Read an agent's answer",
+      "x-readOnly": true,
+      "description": "What an agent said in a chat's last turn: the text of its answer to the last thing said to it (two of its messages a blank line apart), whether it is still answering, and how the turn ended. While it is answering, the answer is what it has said so far, and there is no outcome yet.",
+      "params": [
+        {
+          "name": "chat",
+          "required": true,
+          "description": "The chat, as `ask_agent` answered it.",
+          "schema": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "name": "answer",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "busy": {
+              "type": "boolean",
+              "description": "Whether the agent is still answering."
+            },
+            "answer": {
+              "type": "string",
+              "description": "The text of its answer; empty when it said nothing (yet)."
+            },
+            "outcome": {
+              "$ref": "#/components/schemas/Outcome"
+            },
+            "error": {
+              "type": "string",
+              "description": "Why the turn failed, in plain words: only with `failed`."
+            }
+          },
+          "required": [
+            "busy",
+            "answer"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "code": -32010,
+          "message": "There is no such chat."
+        }
+      ]
+    },
+    {
       "name": "_item",
       "summary": "An item of a chat is new or changed during a turn: the whole item.",
       "params": [
@@ -695,6 +846,83 @@
         {
           "name": "chat",
           "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "agent_activity",
+      "summary": "What the agent does changed, in a chat an app asked it in (`ask_agent`). Sent when the activity changes, never for each piece of text.",
+      "params": [
+        {
+          "name": "chat",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "activity",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Activity"
+          }
+        },
+        {
+          "name": "detail",
+          "required": false,
+          "description": "With `tool`, the tool call's title; with `waiting`, what the agent asks. At most 200 characters.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "agent_text",
+      "summary": "Text the agent added to its answer, in a chat an app asked it in, in order: put together, the pieces are `agent_answer`'s answer (a blank line comes between two of its messages).",
+      "params": [
+        {
+          "name": "chat",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "text",
+          "required": true,
+          "description": "The text added.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "agent_turn",
+      "summary": "The agent's turn is over, in a chat an app asked it in, and how it ended.",
+      "params": [
+        {
+          "name": "chat",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "outcome",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Outcome"
+          }
+        },
+        {
+          "name": "error",
+          "required": false,
+          "description": "Why it failed, in plain words (the agent could not be reached, say): only with `failed`.",
           "schema": {
             "type": "string"
           }
@@ -1096,6 +1324,26 @@
           "waiting",
           "holding"
         ]
+      },
+      "Activity": {
+        "type": "string",
+        "enum": [
+          "reading",
+          "thinking",
+          "tool",
+          "writing",
+          "waiting"
+        ],
+        "description": "What an agent is doing: `reading` (it is being reached, and has said nothing yet), `thinking`, `tool` (using a tool), `writing` (its answer), or `waiting` (it asked for a permission, which a person answers in the Agents app)."
+      },
+      "Outcome": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "stopped",
+          "failed"
+        ],
+        "description": "How an agent's turn ended: `complete` (it finished), `stopped` (someone stopped it, or the chat was deleted), or `failed` (it could not be reached, or it failed on the way)."
       }
     }
   }

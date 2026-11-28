@@ -23,7 +23,7 @@ local time = require("std:time")
 local websocket = require("lib:websocket")
 
 -- Who this app says it is to an agent (`initialize`): the app and its version (package.json).
-local CLIENT = { name = "vos", version = "0.7.5" }
+local CLIENT = { name = "vos", version = "0.10.0" }
 -- Seconds the WebSocket to a remote agent may take to open and its answer to `initialize` together.
 local CONNECT_TIMEOUT = 30
 -- Seconds the agent's answer to `initialize` may take when its program has just started.

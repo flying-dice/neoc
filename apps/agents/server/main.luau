@@ -9,23 +9,28 @@
 -- variable takes its value from is listed by the Keychain app.
 --
 -- It serves on the RPC bus through the global `RPC`, typed by the generated `types/vos.d.luau`. The page's methods are
--- private (`_agents`, `_send`, ...); the app has no tools of its own, and gives an agent that takes them the tools of
--- the apps that are running, over the host's MCP endpoint (link.luau).
+-- private (`_agents`, `_send`, ...). Three are public, for another app and as tools for an agent: `ask_agent` says
+-- something to an agent (the member `agents:<id>` the app provides) in a new chat or one it asked in before,
+-- `stop_agent` stops its turn, and `agent_answer` reads what it answered and how its turn ended. The app gives an agent
+-- that takes them the tools of the apps that are running, over the host's MCP endpoint (link.luau).
 --
--- A turn: `_send` stores what the person said, answers at once, and leaves a task running the agent's turn. What the
--- agent says and does reaches the open window as `item` notifications (a whole item, new or changed) and `piece`
--- notifications (text added to an item), or, when that is more than a notification may hold, an `item_changed`
--- notification: the window reads that item with `_read_item`. A `turn` notification says the turn is over (complete,
--- stopped or failed). A window that missed some reads the chat again with `_open`. A permission the agent asks for
--- during its turn is answered with `_answer`, and the turn goes on.
+-- A turn: `_send` (or `ask_agent`) stores what was said, answers at once, and leaves a task running the agent's turn.
+-- What the agent says and does reaches the open window as `_item` notifications (a whole item, new or changed) and
+-- `_piece` notifications (text added to an item), or, when that is more than a notification may hold, an
+-- `_item_changed` notification: the window reads that item with `_read_item`. A `_turn` notification says the turn is
+-- over (complete, stopped or failed), and the chat keeps how. A window that missed some reads the chat again with
+-- `_open`. A permission the agent asks for during its turn is answered with `_answer`, and the turn goes on. A chat
+-- another app asked in is heard by every app too (relay.luau): `agent_activity` when what the agent does changes,
+-- `agent_text` with the text of its answer as it comes, and `agent_turn` when the turn is over.
 --
 -- The chats are the workspace's: every member sees them all. A chat keeps who started it, and each thing a person says
 -- in one who said it, by member id (`started_by`, an item's `sender`); the window looks the names up itself
--- (`vos.members`). A call from another app keeps nobody.
+-- (`vos.members`). A call from another app keeps nobody, and the chat keeps the app instead (`asked_by`).
 local codec = require("./codec")
 local docker = require("vos:docker")
 local images = require("./images")
 local link = require("./link")
+local relay = require("./relay")
 local roster = require("./roster")
 local sandbox = require("./sandbox")
 local skills = require("./skills")
@@ -123,6 +128,14 @@ db:migrate {
     alter table threads add column started_by text;
     alter table items add column sender text;
   ]],
+  -- the app that asked an agent in a chat (`ask_agent`), whose chat every app then hears (relay.luau); and how the
+  -- chat's last turn ended (null while one runs), with why when it failed. The chats there ended theirs.
+  [9] = [[
+    alter table threads add column asked_by text;
+    alter table threads add column outcome text;
+    alter table threads add column failure text;
+    update threads set outcome = 'complete';
+  ]],
 }
 
 -- the tokens of the agents migration 4 removed
@@ -133,12 +146,16 @@ if db:one("select 1 as found from sqlite_master where type = 'table' and name = 
   db:exec("drop table forgotten_tokens")
 end
 
--- no turn outlives the backend: what was still coming when it last stopped is as long as it will get, and a question
--- the agent asked in it has no turn to go back to
+-- no turn outlives the backend: what was still coming when it last stopped is as long as it will get, a question the
+-- agent asked in it has no turn to go back to, and the turn ended there
 db:exec("update items set done = 1 where done = 0")
+db:exec(
+  "update threads set outcome = 'failed', failure = :f where outcome is null",
+  { f = "The Agents app stopped before the agent finished its turn." }
+)
 
--- the turn in progress in each chat, and the task running it
-type Running = { task: any, turn: turn.Turn }
+-- the turn in progress in each chat, the task running it, and the last item of the chat when it began
+type Running = { task: any, turn: turn.Turn, since: number }
 local running: { [string]: Running } = {}
 
 -- Seconds an agent has to end its turn after it is asked to stop; one that does not is disconnected.
@@ -219,14 +236,32 @@ local function busy(chat: string): boolean
   return running[chat] ~= nil
 end
 
--- the turn in `chat` is over, however it ended
+-- the turn in `chat` is over, however it ended: stopped by the person, failed when it said an error, or complete. The
+-- chat keeps how, and says so.
 local function finish(chat: string, mine: Running)
   timeline.settle(chat)
   if running[chat] == mine then
     running[chat] = nil
     link.rest(chat)
   end
+  local outcome: relay.Outcome, problem: string? = "complete", nil
+  if mine.turn.stopped then
+    outcome = "stopped"
+  else
+    local failed = db:one(
+      "select text from items where thread_id = :c and kind = 'error' and id > :since order by id desc limit 1",
+      { c = chat, since = mine.since }
+    )
+    if failed then
+      outcome, problem = "failed", relay.clip(failed.text)
+    end
+  end
+  db:exec(
+    "update threads set outcome = :o, failure = nullif(:f, '') where id = :id",
+    { o = outcome, f = problem or "", id = chat }
+  )
   RPC.send_notification("_turn", { chat = chat })
+  relay.over(chat, outcome, problem)
 end
 
 -- End the turn in `chat` here and now: its task is cancelled, and its connection closed.
@@ -260,9 +295,12 @@ end
 
 -- Leave the agent's turn running in `chat`. Deferred: the caller has answered before the agent says anything.
 local function begin(chat: string, agent: roster.Agent, text: string)
-  local mine: Running = { task = nil, turn = { session = nil, stopped = false } }
+  local mine: Running = { task = nil, turn = { session = nil, stopped = false }, since = timeline.last(chat) }
   running[chat] = mine
+  db:exec("update threads set outcome = null, failure = null where id = :id", { id = chat })
+  relay.begin(chat)
   mine.task = task.defer(function()
+    relay.activity(chat, "reading")
     local ok, problem = pcall(function(): string?
       converse(chat, agent, text, mine.turn)
       return nil
@@ -290,6 +328,80 @@ local function ready(chat: string): (roster.Agent?, string?)
     return nil, "That agent was removed. Its chats can be read, but not continued."
   end
   return agent, nil
+end
+
+-- Say `text` in `chat`, or in a new chat with `with` (a chat is only made when something is said), and leave the
+-- agent's turn running. `title` names a new chat (without one, the text does); `asker` is the app that asked, which
+-- the chat then keeps (relay.luau). Returns the chat, or why nothing was said, in the person's words.
+local function send(
+  ctx: vos_app_Context,
+  text: string,
+  chat: string?,
+  with: roster.Agent?,
+  title: string?,
+  asker: string?
+): (string?, string?)
+  text = strings.trim(text)
+  if text == "" then
+    return nil, "Write something first."
+  end
+  if not chat then
+    if not with then
+      return nil, "There is no such agent."
+    end
+    local made = db:exec(
+      "insert into threads(agent_id, agent_name, started_by) values (:a, :n, nullif(:by, ''))",
+      { a = with.id, n = with.name, by = memberOf(ctx) or "" }
+    )
+    chat = (db:one("select id from threads where rowid = :r", { r = made.last_insert_id }) :: { [string]: any }).id
+  end
+  local into = chat :: string
+  local agent, problem = ready(into)
+  if not agent then
+    return nil, problem
+  end
+  if asker then
+    db:exec("update threads set asked_by = :app where id = :id", { app = asker, id = into })
+  end
+  timeline.add(into, "user", { text = text, sender = memberOf(ctx) })
+  touch(into, titleOf(if title and strings.trim(title) ~= "" then title else text))
+  begin(into, agent, text)
+  return into, nil
+end
+
+-- Stop the turn running in `chat`: the agent is asked to stop (its open questions are answered `cancelled`), and ends
+-- its turn when it has; one that has not within STOP_GRACE is disconnected. What it said so far stays. `false` when no
+-- turn is running.
+local function stop(chat: string): boolean
+  local mine = running[chat]
+  if not mine then
+    return false
+  end
+  -- the answer is stopped, which leaves work the agent started in the background going: that is stopped when the
+  -- chat is idle, after the person confirmed it
+  mine.turn.stopped = true
+  local live = link.get(chat)
+  local session = mine.turn.session
+  if session and live and live.cx:send_notification { session_id = session.session_id } then
+    task.delay(STOP_GRACE, function()
+      if running[chat] == mine then
+        link.drop(chat, link.STOPPED)
+      end
+    end)
+  else
+    -- nothing to ask yet (it is still connecting), or the asking failed: the turn ends here
+    halt(chat, mine, link.STOPPED)
+  end
+  return true
+end
+
+-- The agent a member id names: `agents:<id>`, as the host's member directory lists the agents this app provides.
+local MEMBER = `{app.id}:`
+local function agentOf(member: string): roster.Agent?
+  if string.sub(member, 1, #MEMBER) ~= MEMBER then
+    return nil
+  end
+  return roster.find(string.sub(member, #MEMBER + 1))
 end
 
 -- Delete a chat and its items from the database; a container chat's container and volume are removed first.
@@ -466,33 +578,55 @@ end)
 -- A chat is made by the first thing said in it: a new one is `agent` instead of `chat`, so opening a chat and leaving
 -- it unsaid leaves nothing behind.
 RPC.on_request("_send", function(params: agents_SendParams, ctx: vos_app_Context): agents_SendResult
-  local text = strings.trim(params.text)
-  if text == "" then
-    return ctx:fail("Write something first.")
+  local with = if not params.chat and params.agent then roster.find(params.agent) else nil
+  local chat, problem = send(ctx, params.text, params.chat, with, nil, nil)
+  if not chat then
+    return ctx:fail(problem or "")
   end
-  local chat: string
+  return conversation(chat) :: agents_Conversation
+end)
+
+-- Another app (or an agent) asks an agent something: in a new chat, or in a chat with that agent it goes on with. An
+-- app that asks is the chat's from then on, and hears the agent answer (relay.luau).
+RPC.on_request("ask_agent", function(params: agents_AskAgentParams, ctx: vos_app_Context): agents_AskAgentResult
+  local with: roster.Agent? = nil
   if params.chat then
-    chat = params.chat
+    local row = db:one("select agent_id from threads where id = :id", { id = params.chat })
+    if not row then
+      return ctx:fail("There is no such chat.")
+    end
+    if `{MEMBER}{row.agent_id}` ~= params.agent then
+      return ctx:fail("That chat is with another agent.")
+    end
   else
-    local with = if params.agent then roster.find(params.agent) else nil
+    with = agentOf(params.agent)
     if not with then
       return ctx:fail("There is no such agent.")
     end
-    local made = db:exec(
-      "insert into threads(agent_id, agent_name, started_by) values (:a, :n, nullif(:by, ''))",
-      { a = with.id, n = with.name, by = memberOf(ctx) or "" }
-    )
-    chat = (db:one("select id from threads where rowid = :r", { r = made.last_insert_id }) :: { [string]: any }).id
   end
-  local agent, problem = ready(chat)
-  if not agent then
+  local asker = if ctx.actor.kind == "app" then ctx.actor.id else nil
+  local chat, problem = send(ctx, params.text, params.chat, with, params.title, asker)
+  if not chat then
     return ctx:fail(problem or "")
   end
-  timeline.add(chat, "user", { text = text, sender = memberOf(ctx) })
-  touch(chat, titleOf(text))
-  begin(chat, agent, text)
-  return conversation(chat) :: agents_Conversation
+  return { chat = chat }
 end)
+
+RPC.on_request(
+  "agent_answer",
+  function(params: agents_AgentAnswerParams, ctx: vos_app_Context): agents_AgentAnswerResult
+    local row = db:one("select outcome, failure from threads where id = :id", { id = params.chat })
+    if not row then
+      return ctx:fail("There is no such chat.")
+    end
+    return {
+      busy = running[params.chat] ~= nil,
+      answer = relay.answer(params.chat),
+      outcome = row.outcome,
+      error = row.failure,
+    }
+  end
+)
 
 RPC.on_request("_answer", function(params: agents_AnswerParams, ctx: vos_app_Context): agents_AnswerResult
   local chat = params.chat
@@ -521,30 +655,20 @@ end)
 
 RPC.on_request("_stop", function(params: agents_StopParams, ctx: vos_app_Context): agents_StopResult
   local chat = params.chat
-  local mine = running[chat]
-  if mine then
-    -- the answer is stopped, which leaves work the agent started in the background going: that is stopped when the
-    -- chat is idle, after the person confirmed it
-    mine.turn.stopped = true
-    local live = link.get(chat)
-    -- the agent is asked to stop (its open questions are answered `cancelled`), and ends its turn when it has
-    local session = mine.turn.session
-    if session and live and live.cx:send_notification { session_id = session.session_id } then
-      task.delay(STOP_GRACE, function()
-        if running[chat] == mine then
-          link.drop(chat, link.STOPPED)
-        end
-      end)
-    else
-      -- nothing to ask yet (it is still connecting), or the asking failed: the turn ends here
-      halt(chat, mine, link.STOPPED)
-    end
-  elseif link.holding(chat) then
+  if not stop(chat) and link.holding(chat) then
     -- nothing is being answered: the work held in the background is stopped for good (the page asked first), and
     -- the chat says so
     link.drop(chat, link.STOPPED)
   end
   return conversation(chat) or ctx:fail("There is no such chat.")
+end)
+
+-- `_stop` for a turn: work the agent started in the background goes on.
+RPC.on_request("stop_agent", function(params: agents_StopAgentParams, ctx: vos_app_Context): agents_StopAgentResult
+  if not db:one("select 1 as found from threads where id = :id", { id = params.chat }) then
+    return ctx:fail("There is no such chat.")
+  end
+  return { stopped = stop(params.chat) }
 end)
 
 RPC.on_request("_remove_chat", function(params: agents_RemoveChatParams, ctx: vos_app_Context): agents_RemoveChatResult
@@ -554,6 +678,8 @@ RPC.on_request("_remove_chat", function(params: agents_RemoveChatParams, ctx: vo
     mine.turn.stopped = true
     task.cancel(mine.task)
     running[chat] = nil
+    db:exec("update threads set outcome = 'stopped' where id = :id", { id = chat })
+    relay.over(chat, "stopped")
   end
   -- a program chat's program ends with its connection, a container chat's container stops
   link.drop(chat)

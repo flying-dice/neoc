@@ -5,10 +5,12 @@
 -- What the agent says is the answer, what it thinks is reasoning, each tool call is a tool item (changed by every
 -- update of it), its plan is one plan item for the turn (replaced whole by each plan it sends), and a permission it
 -- asks for is a permission item the person answers (main.luau's `_answer`). The rest of what it sends (the commands
--- it has, the mode it is in) is not shown.
+-- it has, the mode it is in) is not shown. What the agent is doing and the text of its answer are also told to an app
+-- that asked in the chat (relay.luau).
 local codec = require("./codec")
 local diff = require("lib:diff")
 local link = require("./link")
+local relay = require("./relay")
 local strings = require("lib:text")
 local timeline = require("./timeline")
 local tracing = require("lib:tracing")
@@ -137,6 +139,9 @@ local function tool(run: Run, key: string, fields: ToolFields)
   end
   local status = data.status
   local done = status == "completed" or status == "failed"
+  if not done then
+    relay.activity(run.chat, "tool", fields.title or (if found then found.name else "A tool"))
+  end
   if found then
     timeline.set(run.chat, found.id, { name = fields.title, data = codec.encode(data), done = done })
   else
@@ -153,12 +158,15 @@ end
 -- A piece of the agent's answer: text goes on with the answer being written; anything else is an item of its own.
 local function say(run: Run, block: vnd_agent_client_protocol_ContentBlock)
   run.thinking = nil
+  relay.activity(run.chat, "writing")
   local shown = piece(block)
   if shown.type == "text" then
     if not run.speaking then
       run.speaking = timeline.add(run.chat, "assistant", { done = false })
     end
-    timeline.append(run.chat, run.speaking :: number, shown.text)
+    local speaking = run.speaking :: number
+    timeline.append(run.chat, speaking, shown.text)
+    relay.text(run.chat, speaking, shown.text)
     return
   end
   run.speaking = nil
@@ -175,6 +183,7 @@ local function update(run: Run, change: vnd_agent_client_protocol_SessionUpdate)
     say(run, change.content)
   elseif change.type == "agent_thought_chunk" then
     run.speaking = nil
+    relay.activity(run.chat, "thinking")
     local content = change.content
     -- a thought is text; anything else in it is not shown
     if content.type == "text" then
@@ -188,6 +197,8 @@ local function update(run: Run, change: vnd_agent_client_protocol_SessionUpdate)
   elseif change.type == "tool_call_update" then
     tool(run, change.tool_call_id, change)
   elseif change.type == "plan" then
+    -- planning is thinking, to an app that asked
+    relay.activity(run.chat, "thinking")
     local entries: { any } = {}
     for _, entry in change.entries do
       table.insert(entries, { content = entry.content, priority = entry.priority, status = entry.status })
@@ -224,9 +235,11 @@ local function ask(run: Run, event: Asked)
     table.insert(options, { option_id = option.option_id, name = option.name, kind = option.kind })
   end
   run.speaking, run.thinking = nil, nil
+  local question = call.title or (if about then about.name else "The agent asks before it goes on.")
+  relay.activity(run.chat, "waiting", question)
   timeline.add(run.chat, "permission", {
     key = event.id,
-    text = call.title or (if about then about.name else "The agent asks before it goes on."),
+    text = question,
     data = codec.encode { kind = call.kind, options = options },
     done = false,
   })

@@ -7444,6 +7444,7 @@ name = "vos-lua"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "mlua-ir",
  "neoc-vm",
  "notify",
@@ -7453,6 +7454,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-tungstenite 0.30.0",
  "tracing",
  "vos-application",
  "vos-domain",

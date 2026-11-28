@@ -25,6 +25,9 @@ tracing = { workspace = true }
 # adapter integration tests run apps against the REAL sqlite adapter (dev-only edge, not a runtime one)
 vos-sqlite = { path = "../vos-sqlite" }
 vos-application = { workspace = true, features = ["testing"] }
+# the Agents app's tests talk to a fake ACP agent at a WebSocket address, as `acpd` serves one
+futures-util = { workspace = true }
+tokio-tungstenite = { workspace = true }
 
 [lints]
 workspace = true

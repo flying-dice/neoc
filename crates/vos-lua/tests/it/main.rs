@@ -3,6 +3,7 @@
 //! of its own.
 
 mod agents;
+mod agents_app;
 mod api;
 mod baseline;
 mod calculator;
