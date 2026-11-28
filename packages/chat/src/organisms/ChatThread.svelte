@@ -2,7 +2,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { Conversation, Item } from '../types'
-  import { entriesOf, statusOf, type Entry, type PermissionOption } from '../lib/items'
+  import { entriesOf, statusOf, type PermissionOption } from '../lib/items'
   import StatusLine from '../atoms/StatusLine.svelte'
   import ToolStep from '../atoms/ToolStep.svelte'
   import Composer from '../molecules/Composer.svelte'
@@ -42,9 +42,14 @@
 
   let { conversation, partner, badge, draft, failure = null, back = false, ondraft, onsend, onstop, onrelease, onanswer, onremove, onback, onlink, onearlier, testid }: Props = $props()
 
-  // a run of steps between the agent's words is one row
-  const entries = $derived(entriesOf(conversation.items))
-  const idOf = (entry: Entry): number => entry.item?.id ?? entry.steps![0]!.id
+  // a run of steps between the agent's words is one row, which keeps its key as the run grows (lib/items.ts): the keys
+  // the rows were last drawn with
+  let keys: ReadonlySet<number> = new Set()
+  const entries = $derived.by(() => {
+    const made = entriesOf(conversation.items, keys)
+    keys = new Set(made.flatMap((entry) => (entry.steps ? [entry.key] : [])))
+    return made
+  })
   const status = $derived(statusOf(conversation))
 
   let thread = $state<HTMLElement>()
@@ -105,7 +110,7 @@
     {#if conversation.earlier}
       <div class="earlier" data-testid="{testid}-earlier"><ui-spinner label="Reading earlier messages"></ui-spinner></div>
     {/if}
-    {#each entries as entry (entry.steps ? `steps-${idOf(entry)}` : idOf(entry))}
+    {#each entries as entry (entry.steps ? `steps-${entry.key}` : entry.item.id)}
       {#if entry.steps}
         <StepGroup steps={entry.steps} {onlink} {testid} />
       {:else}

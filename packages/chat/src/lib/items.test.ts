@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { entriesOf, iconOf, statusOf, summaryOf, toolOf } from './items'
+import { entriesOf, iconOf, statusOf, summaryOf, toolOf, type Entry } from './items'
 import { conversation } from './samples'
 import type { Item } from '../types'
 
@@ -80,6 +80,17 @@ describe('the chat as it is shown', () => {
 
   test('keeps a run open at the end, as it grows during the turn', () => {
     expect(entriesOf([said(1, 'user'), step(2, 'read'), step(3, 'read', { done: false })]).at(-1)?.steps?.length).toBe(2)
+  })
+
+  test('keys a run by its first step, and keeps the key as the run grows at either end', () => {
+    // the key of the first run of steps
+    const keyOf = (entries: Entry[]): number | undefined => entries.flatMap((e) => (e.steps ? [e.key] : []))[0]
+    const shown = entriesOf([step(4, 'read'), step(5, 'read'), said(6, 'assistant')])
+    expect(keyOf(shown)).toBe(4)
+    const keys = new Set([4])
+    // earlier steps read as the person scrolls back, and a step added during the turn
+    expect(keyOf(entriesOf([said(1, 'user'), step(2, 'read'), step(3, 'read'), step(4, 'read'), step(5, 'read'), said(6, 'assistant')], keys))).toBe(4)
+    expect(keyOf(entriesOf([step(4, 'read'), step(5, 'read'), step(6, 'read')], keys))).toBe(4)
   })
 })
 
