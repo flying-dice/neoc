@@ -81,7 +81,7 @@ fn the_app_api_has_exactly_the_members_the_runtime_installs() {
         .filter_map(|l| l.trim_start().split_once(':').map(|(name, _)| name))
         .collect();
     members.sort_unstable();
-    assert_eq!(members, ["agents", "db", "files", "id", "kv", "log", "notify", "open_window", "tools"]);
+    assert_eq!(members, ["db", "files", "id", "kv", "log", "members", "notify", "open_window", "tools"]);
     let db = defs.find("declare extern type vos_app_Db with").unwrap();
     let db = &defs[db..db + defs[db..].find("\nend\n").unwrap()];
     for gone in ["query:", "row:", "scalar:"] {
