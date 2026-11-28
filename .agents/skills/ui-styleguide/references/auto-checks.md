@@ -146,7 +146,8 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 - Scope: T, default run. Fail: `parseFloat(cs.fontSize) < 10.75`.
 
 ### TYPE-07 A large title is Large Title bold
-- Scope: T with `style()` = 34. Fail: `cs.fontWeight !== '700'`. Review: more than one such element in a window.
+- Scope: T with `style()` = 34. Fail: `cs.fontWeight !== '700'`. Review: two such elements in one column (their
+  horizontal extents overlap); side by side, a split view's columns each have one (NAV-08).
 
 ### TYPE-08 An inline bar title is Headline
 - Scope: the `h1` of each bar (the inline title `h1` of `NavigationBar`; in large mode its visible inline echo is not

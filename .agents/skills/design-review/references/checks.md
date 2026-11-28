@@ -59,7 +59,7 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | TYPE-02 | Text follows the Text Size setting | implemented | large-text vs default | error | Cross-run in capture.ts: each text of the large-text run against the same element and text at scale 1. |
 | TYPE-03 | Line height is the style's leading | implemented | default | error |  |
 | TYPE-04 | The smallest text is Caption 2 | implemented | default | error |  |
-| TYPE-07 | A large title is Large Title bold | implemented | default | error (weight), warn (more than one) |  |
+| TYPE-07 | A large title is Large Title bold | implemented | default | error (weight), warn (two in one column) |  |
 | TYPE-08 | An inline bar title is Headline | implemented | default | error |  |
 | TYPE-09 | A row title is Body | implemented | default | error |  |
 | TYPE-16 | Timestamps and metadata are quieter than the title | implemented | default | warn | **review**: confirm the metadata reads quieter. |

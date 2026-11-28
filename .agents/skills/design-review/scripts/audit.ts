@@ -1600,7 +1600,13 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
       if (!animated) add('TYPE-44', 'error', el, text, `opacity ${r1(opa)} on the text or its ancestors; secondary text is --label-secondary, not opacity`)
     }
   }
-  if (largeTitles.length > 1) for (const t of largeTitles.slice(1)) add('TYPE-07', 'warn', t.el, t.text, `${largeTitles.length} Large Titles in the window: is there one per view?`)
+  // one large title per column root (NAV-08): a split view has one per column, side by side; two in one column is wrong
+  const span = (e: Element): [number, number] => { const r = e.getBoundingClientRect(); return [r.left, r.right] }
+  for (const [i, t] of largeTitles.entries()) {
+    const [l, r] = span(t.el)
+    const above = largeTitles.slice(0, i).find((o) => { const [ol, or] = span(o.el); return ol < r && l < or })
+    if (above) add('TYPE-07', 'warn', t.el, t.text, `a second Large Title in the same column, under “${above.text}”: one per column root`)
+  }
 
   overflowChecks()
 

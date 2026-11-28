@@ -130,9 +130,11 @@ a gap in the tokens, not something an app works around.
 
 ### TYPE-07 A large title is Large Title bold
 - **Rule:** The large title of a top-level screen is Large Title (34/41) at weight 700 in `--label`, from
-  `NavigationBar` large mode or `.ios-large-title`; one per screen.
+  `NavigationBar` large mode or `.ios-large-title`; one per column root (NAV-08): a split view has one in each column
+  that is a root (a sidebar and its list, as in Notes and Mail), never two in one column.
 - **Why (iPadOS):** Typography; Toolbars.
-- **Check:** `auto`: an element styled as the large title (34×`s` px) has weight 700; `look` for one per screen.
+- **Check:** `auto`: an element styled as the large title (34×`s` px) has weight 700; two in one column are flagged
+  for review.
 - **Wrong / Right:** `<h1 style="font-size:32px;font-weight:800">Notes</h1>` / `<NavigationBar large title="Notes" />`
 
 ### TYPE-08 An inline bar title is Headline

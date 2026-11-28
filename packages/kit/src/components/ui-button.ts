@@ -207,7 +207,8 @@ export class UiButton extends FormControl {
       }
       /* Tint-coloured text on a tinted or gray fill: darker in light mode, lighter in dark, for 4.5:1. */
       .tinted,
-      .gray {
+      .gray,
+      .plain[aria-pressed='true'] {
         --_ink: light-dark(
           color-mix(in oklab, var(--_tint) 78%, black),
           color-mix(in oklab, var(--_tint) 78%, white)
@@ -224,6 +225,12 @@ export class UiButton extends FormControl {
       .plain {
         background: transparent;
         color: var(--_tint);
+      }
+      /* A plain toggle that is on shows it by the tinted fill (CTRL-10): a bar item has no fill at rest (NAV-10), and
+         off is its rest. */
+      .plain[aria-pressed='true'] {
+        background: color-mix(in srgb, var(--_tint) 15%, transparent);
+        color: var(--_ink);
       }
       ::slotted([slot='icon']) {
         flex: none;

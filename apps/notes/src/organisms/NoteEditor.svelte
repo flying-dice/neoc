@@ -78,7 +78,7 @@
         {note.pinned ? 'Unpin' : 'Pin'}
       </ui-button>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" square bar destructive hit label="Delete the note" title="Delete the note" onclick={() => onremove(note)} data-testid="notes-remove">
+      <ui-button variant="plain" square bar hit label="Delete the note" title="Delete the note" onclick={() => onremove(note)} data-testid="notes-remove">
         <ui-icon slot="icon" name="trash"></ui-icon>
       </ui-button>
     {/if}

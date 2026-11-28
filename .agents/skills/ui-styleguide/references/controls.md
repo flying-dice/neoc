@@ -122,7 +122,8 @@ violation even when it looks right.
 
 ### CTRL-10 A toggle button changes its fill
 - **Rule:** An on/off button shows its state by its fill (the kit's `pressed`), not by colour of the glyph alone,
-  and exposes `aria-pressed`.
+  and exposes `aria-pressed`. In a bar too: a plain toggle (`ui-button variant="plain" toggle`) has no fill when off,
+  as a bar item at rest (NAV-10), and the tinted fill when on.
 - **Why (iPadOS):** Toggles.
 - **Check:** `auto`: an element with `aria-pressed` whose background does not change between pressed and not pressed.
 - **Wrong / Right:** a filter glyph that turns from gray to blue / `ui-button toggle pressed` with its tinted fill.

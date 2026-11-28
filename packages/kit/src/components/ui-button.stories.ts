@@ -121,6 +121,27 @@ export const PressedAndRound: Story = {
     </div>`
 }
 
+/** A plain toggle, as in a bar: off has no fill (NAV-10), on has the tinted fill (CTRL-10). */
+export const PlainToggle: Story = {
+  parameters: { controls: { disable: true } },
+  render: () =>
+    html`<div style="display:flex;gap:12px">
+      <ui-button data-testid="bar-off" variant="plain" square bar toggle label="Show Sidebar"
+        ><ui-icon slot="icon" name="sidebar"></ui-icon
+      ></ui-button>
+      <ui-button data-testid="bar-on" variant="plain" square bar toggle pressed label="Show Sidebar"
+        ><ui-icon slot="icon" name="sidebar"></ui-icon
+      ></ui-button>
+    </div>`,
+  play: async ({ canvasElement }) => {
+    const fill = (id: string): string =>
+      getComputedStyle(within(canvasElement).getByTestId(id).shadowRoot!.querySelector('button')!)
+        .backgroundColor
+    await expect(fill('bar-off')).toBe('rgba(0, 0, 0, 0)')
+    await expect(fill('bar-on')).not.toBe('rgba(0, 0, 0, 0)')
+  }
+}
+
 export const Pressing: Story = {
   parameters: { controls: { disable: true } },
   render: () =>
