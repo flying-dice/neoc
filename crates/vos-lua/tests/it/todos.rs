@@ -98,7 +98,7 @@ async fn a_person_keeps_todos_in_lists() {
         .unwrap();
     assert_eq!(
         board["todos"],
-        json!([{ "id": 1, "list": 1, "title": "Water the plants", "notes": "", "due": "2026-06-09", "flagged": false, "done": false }])
+        json!([{ "id": 1, "list": 1, "title": "Water the plants", "notes": "", "due": "2026-06-09", "flagged": false, "done": false, "added_by": "you" }])
     );
     todos.call("add", json!({ "list": 1, "title": "Call the plumber", "flagged": true })).await.unwrap();
 
@@ -190,7 +190,8 @@ async fn an_agent_reads_adds_and_completes_todos() {
     let listed = todos.tool("list_todos", json!({ "list": "Shopping" })).await.unwrap();
     assert_eq!(
         listed,
-        json!({ "todos": [{ "id": 1, "title": "Milk", "list": "Shopping", "notes": "", "due": "2026-06-09", "flagged": false, "done": false }] })
+        // the agent is who added it; this runtime's directory has no members, so it reads as unknown
+        json!({ "todos": [{ "id": 1, "title": "Milk", "list": "Shopping", "notes": "", "due": "2026-06-09", "flagged": false, "done": false, "added_by": { "id": "claude", "state": "unknown" } }] })
     );
 
     let done = todos.tool("complete_todo", json!({ "id": 1 })).await.unwrap();
