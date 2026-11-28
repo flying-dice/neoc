@@ -75,20 +75,29 @@ export interface FakeUpdate {
 
 function fakeDevices(now = Date.now()): DeviceRow[] {
   return [
-    { id: 'd1', name: 'Safari on iPad', createdAt: now - 9e8, lastSeenAt: now, current: true },
+    {
+      id: 'd1',
+      name: 'Safari on iPad',
+      createdAt: now - 9e8,
+      lastSeenAt: now,
+      current: true,
+      member: 'm1'
+    },
     {
       id: 'd2',
       name: 'Chrome on Mac',
       createdAt: now - 5e8,
       lastSeenAt: now - 3 * 3_600_000,
-      current: false
+      current: false,
+      member: 'm1'
     },
     {
       id: 'd3',
       name: 'Firefox on Linux',
       createdAt: now - 2e8,
       lastSeenAt: now - 2 * 86_400_000,
-      current: false
+      current: false,
+      member: 'm1'
     }
   ]
 }

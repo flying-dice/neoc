@@ -51,7 +51,7 @@ describe('the generated wire types the shell reads', () => {
     ],
     InstalledInfo: ['version', 'state'],
     Catalog: ['apps', 'errors'],
-    DeviceRow: ['id', 'name', 'createdAt', 'lastSeenAt', 'current']
+    DeviceRow: ['id', 'name', 'createdAt', 'lastSeenAt', 'current', 'member']
   }
   for (const [name, fields] of Object.entries(expected)) {
     test(name, () => expect(fieldsOf(name)).toEqual([...fields].sort()))
