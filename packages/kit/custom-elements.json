@@ -4,6 +4,475 @@
   "modules": [
     {
       "kind": "javascript-module",
+      "path": "src/components/ui-action-sheet.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "The choices about something the person just started (UIAlertController's action sheet), above all \"you have unsaved\nchanges\": `Discard Changes` and `Keep Editing`. It is not an alert (nothing went wrong) and not a menu (the person\nwas not asked to pick from a list).\n\nIn a regular-width window it is a popover pointing at the control that opened it (`anchor`), with no Cancel: a click\noutside it, or Escape, cancels. The page behind is not dimmed. In a compact window (under 700 px: Slide Over, a\nphone) it rises from the bottom of the window, dims what is behind it and has a Cancel of its own. `compact` forces\nthat form.\n\nThe destructive choice is red and first; the others follow in the order given. Focus goes to the first choice that\nis not destructive (so a stray Return deletes nothing), Tab and the arrow keys stay inside the sheet, and when it\ncloses the focus goes back to the anchor, or to what had it when the sheet opened. Escape is Cancel.\n\nA choice closes the sheet (`open` becomes false, the focus goes back) and then raises `choose`. The choices have the\ntest ids `<data-testid of the sheet>-<value>`, and the compact Cancel `<data-testid of the sheet>-cancel`.",
+          "name": "UiActionSheet",
+          "cssParts": [
+            {
+              "description": "A choice's button.",
+              "name": "choice"
+            },
+            {
+              "description": "The compact form's Cancel button.",
+              "name": "cancel"
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "open",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Shows the sheet.",
+              "default": "false",
+              "attribute": "open",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "heading",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "What the choices are about, above them (`You have unsaved changes.`). It also names the sheet for a screen reader.",
+              "default": "''",
+              "attribute": "heading"
+            },
+            {
+              "kind": "field",
+              "name": "options",
+              "privacy": "public",
+              "type": {
+                "text": "{ value: string; label: string; destructive?: boolean }[]"
+              },
+              "description": "The choices: `[{ value, label, destructive? }]`. A JSON attribute works too. The destructive ones are shown first.",
+              "default": "[]",
+              "attribute": "options"
+            },
+            {
+              "kind": "field",
+              "name": "anchor",
+              "privacy": "public",
+              "description": "The control the popover points at: the element, or the `id` of one in the same document or shadow root.",
+              "type": {
+                "text": "Element | string | null"
+              },
+              "default": "null",
+              "attribute": "anchor"
+            },
+            {
+              "kind": "field",
+              "name": "compact",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Always the bottom form, as in a compact window, whatever the window's width.",
+              "default": "false",
+              "attribute": "compact",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "cancelLabel",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "The word on the compact form's Cancel button (default `Cancel`).",
+              "default": "'Cancel'",
+              "attribute": "cancel-label"
+            },
+            {
+              "kind": "field",
+              "name": "testid",
+              "privacy": "public",
+              "type": {
+                "text": "string | null"
+              },
+              "description": "The test id; the choices' are this followed by `-<value>`, and the compact Cancel's by `-cancel`.",
+              "default": "null",
+              "attribute": "data-testid"
+            },
+            {
+              "kind": "field",
+              "name": "opener",
+              "type": {
+                "text": "Element | null"
+              },
+              "privacy": "private",
+              "default": "null",
+              "description": "What had the focus when the sheet opened: where it goes back when there is no anchor."
+            },
+            {
+              "kind": "field",
+              "name": "shown",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false",
+              "description": "Whether the sheet has been shown since it was last closed (a change of form while open is not a new opening)."
+            },
+            {
+              "kind": "field",
+              "name": "mq",
+              "privacy": "private",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "drawn",
+              "type": {
+                "text": "ResizeObserver | undefined"
+              },
+              "privacy": "private",
+              "description": "Watches that the open sheet is still drawn."
+            },
+            {
+              "kind": "field",
+              "name": "swallowing",
+              "type": {
+                "text": "(() => void) | undefined"
+              },
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "choices",
+              "type": {
+                "text": "{ value: string; label: string; destructive: boolean }[]"
+              },
+              "privacy": "private",
+              "description": "The choices as given (a string an app passed is data, not a list), the destructive ones first.",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "isCompact",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "anchorElement",
+              "type": {
+                "text": "HTMLElement | null"
+              },
+              "privacy": "private",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "surface",
+              "type": {
+                "text": "HTMLElement | null"
+              },
+              "privacy": "private",
+              "description": "The popover or the dialog, whichever this form draws.",
+              "readonly": true
+            },
+            {
+              "kind": "method",
+              "name": "isShown",
+              "privacy": "private",
+              "static": true,
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "surface",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "focused",
+              "privacy": "private",
+              "static": true,
+              "return": {
+                "type": {
+                  "text": "Element | null"
+                }
+              },
+              "description": "The element with the focus, through every shadow root on the way to it."
+            },
+            {
+              "kind": "method",
+              "name": "buttons",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "UiButton[]"
+                }
+              }
+            },
+            {
+              "kind": "field",
+              "name": "onWindow",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "sync",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "description": "Brings the surface in step with `open`, and with the form the window calls for."
+            },
+            {
+              "kind": "method",
+              "name": "present",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "surface",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "dismiss",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "surface",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "place",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "surface",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ],
+              "description": "Puts the popover next to its anchor: below it, or above where there is no room, with the arrow on the anchor."
+            },
+            {
+              "kind": "field",
+              "name": "onResize",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "restoreFocus",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "description": "Where the focus goes when the sheet closes: the anchor, else what had it before."
+            },
+            {
+              "kind": "method",
+              "name": "answer",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "value",
+                  "type": {
+                    "text": "string | null"
+                  }
+                }
+              ],
+              "description": "Closes the sheet, puts the focus back, and then tells who is listening which way it was answered."
+            },
+            {
+              "kind": "field",
+              "name": "onOutside",
+              "privacy": "private",
+              "description": "A press outside the popover cancels it, and the click that ends the press does nothing: the person tapped to put\nthe popover away, not to press what is under it (the anchor included, which would open it again)."
+            },
+            {
+              "kind": "field",
+              "name": "onWindowKeydown",
+              "privacy": "private",
+              "description": "Escape is Cancel, wherever the focus is; and Tab and the arrows move between the choices and never leave them."
+            },
+            {
+              "kind": "field",
+              "name": "onDialogCancel",
+              "privacy": "private",
+              "description": "The browser asks to close the modal form (a back gesture): that is Cancel."
+            },
+            {
+              "kind": "field",
+              "name": "onDialogClick",
+              "privacy": "private",
+              "description": "A click on the dialog's own box is a click beside the choices, on the dimmed page: Cancel."
+            },
+            {
+              "kind": "method",
+              "name": "choiceButtons",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "TemplateResult"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "choices",
+                  "type": {
+                    "text": "{ value: string; label: string; destructive: boolean }[]"
+                  }
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "type": {
+                "text": "CustomEvent<{ value: string }>"
+              },
+              "description": "The person chose an answer; `value` is its `value`. The sheet has closed. It does not bubble.",
+              "name": "choose"
+            },
+            {
+              "type": {
+                "text": "Event"
+              },
+              "description": "Cancel, Escape, a click outside, or the sheet's window going out of sight. The sheet has closed. It does not bubble.",
+              "name": "cancel"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "open",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Shows the sheet.",
+              "default": "false",
+              "fieldName": "open"
+            },
+            {
+              "name": "heading",
+              "type": {
+                "text": "string"
+              },
+              "description": "What the choices are about, above them (`You have unsaved changes.`). It also names the sheet for a screen reader.",
+              "default": "''",
+              "fieldName": "heading"
+            },
+            {
+              "name": "options",
+              "type": {
+                "text": "{ value: string; label: string; destructive?: boolean }[]"
+              },
+              "description": "The choices: `[{ value, label, destructive? }]`. A JSON attribute works too. The destructive ones are shown first.",
+              "default": "[]",
+              "fieldName": "options"
+            },
+            {
+              "name": "anchor",
+              "description": "The control the popover points at: the element, or the `id` of one in the same document or shadow root.",
+              "type": {
+                "text": "Element | string | null"
+              },
+              "default": "null",
+              "fieldName": "anchor"
+            },
+            {
+              "name": "compact",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Always the bottom form, as in a compact window, whatever the window's width.",
+              "default": "false",
+              "fieldName": "compact"
+            },
+            {
+              "name": "cancel-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "The word on the compact form's Cancel button (default `Cancel`).",
+              "default": "'Cancel'",
+              "fieldName": "cancelLabel"
+            },
+            {
+              "name": "data-testid",
+              "type": {
+                "text": "string | null"
+              },
+              "description": "The test id; the choices' are this followed by `-<value>`, and the compact Cancel's by `-cancel`.",
+              "default": "null",
+              "fieldName": "testid"
+            }
+          ],
+          "superclass": {
+            "name": "LitElement",
+            "package": "lit"
+          },
+          "tagName": "ui-action-sheet",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "UiActionSheet",
+          "declaration": {
+            "name": "UiActionSheet",
+            "module": "src/components/ui-action-sheet.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
       "path": "src/components/ui-alert.ts",
       "declarations": [
         {

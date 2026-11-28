@@ -2,6 +2,7 @@
  * The vos app kit. Importing this file defines every `ui-*` custom element; `/kit/kit.js` is this file bundled with
  * Lit. An app never imports it: the host's frame loads the one copy.
  */
+export { UiActionSheet } from './components/ui-action-sheet'
 export { UiAlert } from './components/ui-alert'
 export { UiBanner } from './components/ui-banner'
 export type { BannerTone } from './components/ui-banner'

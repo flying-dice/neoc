@@ -23,6 +23,7 @@ test('the kit runs in a sandboxed frame under the frame policy and answers the k
   expect(await page.evaluate(() => window.origin)).toBe('null') // the frame has an opaque origin
   const tags = await page.evaluate(() =>
     [
+      'ui-action-sheet',
       'ui-alert',
       'ui-banner',
       'ui-button',
