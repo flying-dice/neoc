@@ -65,10 +65,10 @@ const failed = (id: number, kind: string): Item => step(id, kind, { data: JSON.s
 const thought = (id: number): Item => ({ ...said(id, 'reasoning'), text: 'Hmm.' })
 
 describe('the chat as it is shown', () => {
-  test('makes each run of two or more steps one row, and leaves one step on its own', () => {
+  test('makes each run of steps one row, one step a row of its own', () => {
     const items = [said(1, 'user'), step(2, 'read'), thought(3), step(4, 'execute'), said(5, 'assistant'), step(6, 'edit'), said(7, 'assistant')]
     const entries = entriesOf(items)
-    expect(entries.map((e) => (e.steps ? e.steps.map((s) => s.id) : e.item.id))).toEqual([1, [2, 3, 4], 5, 6, 7])
+    expect(entries.map((e) => (e.steps ? e.steps.map((s) => s.id) : e.item.id))).toEqual([1, [2, 3, 4], 5, [6], 7])
   })
 
   test('ends a run at a permission, a plan, a note, an error and what the person says', () => {
@@ -91,6 +91,8 @@ describe('the chat as it is shown', () => {
     // earlier steps read as the person scrolls back, and a step added during the turn
     expect(keyOf(entriesOf([said(1, 'user'), step(2, 'read'), step(3, 'read'), step(4, 'read'), step(5, 'read'), said(6, 'assistant')], keys))).toBe(4)
     expect(keyOf(entriesOf([step(4, 'read'), step(5, 'read'), step(6, 'read')], keys))).toBe(4)
+    // a step on its own, joined by the next
+    expect(keyOf(entriesOf([step(7, 'read'), step(8, 'read')], new Set([7])))).toBe(7)
   })
 })
 

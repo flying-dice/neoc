@@ -10,16 +10,17 @@
     onlink: (url: string) => void
     /** The app's word, which the test ids start with: `agents` gives `agents-item-tool-3`. */
     testid: string
+    /** It is opened: what it did is drawn. */
+    open?: boolean
   }
 
-  let { item, onlink, testid }: Props = $props()
+  let { item, onlink, testid, open = $bindable(false) }: Props = $props()
 
   const tool = $derived(item.kind === 'tool' ? toolOf(item) : null)
   const title = $derived(titleOf(item))
   const icon = $derived(stepIconOf(item))
   const failed = $derived(tool?.status === 'failed')
   // what it did is drawn once it is opened: a closed step is its line alone
-  let open = $state(false)
   // a diff's lines, each with what it is: added, removed, a hunk's head or unchanged
   const lines = (patch: string): { text: string; is: 'add' | 'del' | 'hunk' | 'same' }[] =>
     patch

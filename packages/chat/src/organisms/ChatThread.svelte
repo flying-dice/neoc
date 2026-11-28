@@ -4,7 +4,6 @@
   import type { Conversation, Item } from '../types'
   import { entriesOf, statusOf, type PermissionOption } from '../lib/items'
   import StatusLine from '../atoms/StatusLine.svelte'
-  import ToolStep from '../atoms/ToolStep.svelte'
   import Composer from '../molecules/Composer.svelte'
   import MessageBubble from '../molecules/MessageBubble.svelte'
   import PlanSteps from '../molecules/PlanSteps.svelte'
@@ -42,8 +41,8 @@
 
   let { conversation, partner, badge, draft, failure = null, back = false, ondraft, onsend, onstop, onrelease, onanswer, onremove, onback, onlink, onearlier, testid }: Props = $props()
 
-  // a run of steps between the agent's words is one row, which keeps its key as the run grows (lib/items.ts): the keys
-  // the rows were last drawn with
+  // a run of steps between the agent's words (one or more) is one row, which keeps its key as the run grows
+  // (lib/items.ts): the keys the rows were last drawn with
   let keys: ReadonlySet<number> = new Set()
   const entries = $derived.by(() => {
     const made = entriesOf(conversation.items, keys)
@@ -125,8 +124,6 @@
           <ui-banner tone="error" data-testid="{testid}-item-error-{item.id}">{item.text}</ui-banner>
         {:else if item.kind === 'note'}
           <ui-banner tone="info" data-testid="{testid}-item-note-{item.id}">{item.text}</ui-banner>
-        {:else}
-          <ToolStep {item} {onlink} {testid} />
         {/if}
       {/if}
     {:else}
