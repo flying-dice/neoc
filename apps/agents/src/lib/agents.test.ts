@@ -648,6 +648,54 @@ describe('an item too large to be sent', () => {
     expect(agents.failure).toBeNull()
   })
 
+  describe('in a chat longer than one answer may carry', () => {
+    /** A window whose backend gives the chat with item 2 `partial`, and answers each read from `whole`. */
+    async function long(): Promise<{ agents: Agents; reads: number[]; whole: { text: string; ready: Promise<void> } }> {
+      const backend = createFakeBackend({ pace: 1, chats: [conversation('big', 'Big', [['user', 'Go'], ['assistant', 'a']])] })
+      const reads: number[] = []
+      // a read answers once `ready` has
+      const whole = { text: 'the long answer', ready: Promise.resolve() }
+      const rpc = {
+        ...backend.rpc,
+        open: async (params: VosApp.Agents.OpenParams) => {
+          const given = await backend.rpc.open(params)
+          return { ...given, items: given.items.map((i) => (i.id === 2 ? { ...i, text: '', data: '', partial: true } : i)) }
+        },
+        readItem: async ({ item }: { chat: string; item: number }) => {
+          reads.push(item)
+          await whole.ready
+          return { id: item, chat: 'big', kind: 'assistant' as const, text: whole.text, name: '', data: '', done: true }
+        }
+      }
+      const agents = new Agents(rpc, backend.events)
+      agents.listen()
+      await agents.load()
+      return { agents, reads, whole }
+    }
+
+    test('an item given partial is read, and shown whole', async () => {
+      const { agents, reads } = await long()
+      await agents.openChat(agents.chats[0]!)
+      await until(() => said(agents).at(-1) === 'assistant: the long answer')
+      expect(reads).toEqual([2])
+      expect(agents.failure).toBeNull()
+    })
+
+    test('an item given partial again shows what the window had of it while it is read again', async () => {
+      const { agents, reads, whole } = await long()
+      await agents.openChat(agents.chats[0]!)
+      await until(() => said(agents).at(-1) === 'assistant: the long answer')
+      let release = (): void => {}
+      whole.ready = new Promise<void>((resolve) => (release = resolve))
+      whole.text = 'the long answer, read again'
+      await agents.openChat(agents.chats[0]!)
+      expect(said(agents).at(-1)).toBe('assistant: the long answer')
+      release()
+      await until(() => said(agents).at(-1) === 'assistant: the long answer, read again')
+      expect(reads).toEqual([2, 2])
+    })
+  })
+
   test('that the backend cannot give is said, when its chat is still open', async () => {
     const backend = createFakeBackend({ pace: 1, chats: [conversation('big', 'Big', [['user', 'Go']])] })
     const agents = new Agents(backend.rpc, backend.events)

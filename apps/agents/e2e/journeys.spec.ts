@@ -175,6 +175,18 @@ const agent = new FakeAgent([
       turn.say('It did not start.')
     }
   ],
+  // more than the host takes in one answer (4 MiB of text): 30 tool calls, each giving back some 170 KB
+  [
+    (text) => text === 'read every log',
+    async (turn) => {
+      for (let i = 1; i <= 30; i++) {
+        const id = `log${i}`
+        turn.update({ sessionUpdate: 'tool_call', toolCallId: id, title: `Read log ${i}`, kind: 'read', status: 'in_progress' })
+        turn.update({ sessionUpdate: 'tool_call_update', toolCallId: id, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: BIG_RESULT } }] })
+      }
+      turn.say('Read them all.')
+    }
+  ],
   [
     (text) => text === 'fail',
     async () => {
@@ -753,6 +765,25 @@ test.describe('Agents journeys', () => {
     await expect(thread(page)).toContainText('That was all of it.')
     await item(page, 'tool').locator('summary').click()
     await expect(item(page, 'tool')).toContainText('L30000')
+  })
+
+  test('AG21: a chat that holds more than one answer may carry opens, and its first tool is there whole', async ({ page }) => {
+    await chatting(page)
+    await say(page, 'read every log')
+    await expect(thread(page)).toContainText('Read them all.')
+    await turnOver(page)
+    await expect(part(page, 'failure')).toHaveCount(0)
+    // read again from the backend, in a new window
+    await chooseLayout(page, ID, 'close')
+    await expect(windowOf(page, ID)).toHaveCount(0)
+    await openFromHome(page, ID)
+    await frame(page).getByTestId(/^agents-chat-/).filter({ hasText: 'read every log' }).click()
+    await expect(thread(page)).toContainText('Read them all.')
+    await expect(part(page, 'failure')).toHaveCount(0)
+    await frame(page).getByTestId(/^agents-steps-\d+$/).locator('summary').first().click()
+    const first = item(page, 'tool').filter({ hasText: 'Read log 1' }).first()
+    await first.locator('summary').click()
+    await expect(first).toContainText('L30000')
   })
 })
 

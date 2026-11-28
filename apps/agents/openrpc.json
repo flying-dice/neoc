@@ -443,7 +443,7 @@
     },
     {
       "name": "_read_item",
-      "summary": "One item of a chat as it is now: what the window reads when it was told, with `_item_changed`, that an item changed and is too large to have been sent.",
+      "summary": "One item of a chat as it is now, whole: what the window reads when it was told, with `_item_changed`, that an item changed and is too large to have been sent, and for an item a conversation gave `partial`.",
       "params": [
         {
           "name": "chat",
@@ -1040,6 +1040,10 @@
           "done": {
             "type": "boolean",
             "description": "False while it is still coming or still running; for a `permission`, while it waits for its answer."
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "In a conversation: its text and data were left out, as the chat holds more than one answer may carry. The window reads the item with `_read_item`."
           }
         },
         "required": [
