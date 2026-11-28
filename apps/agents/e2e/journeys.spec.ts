@@ -134,6 +134,14 @@ const agent = new FakeAgent([
       turn.say('That was all of it.')
     }
   ],
+  // work started in the background, which lives in the agent's process, and the turn ends at once
+  [
+    (text) => text === 'research in the background',
+    async (turn) => {
+      turn.update({ sessionUpdate: 'tool_call', toolCallId: 'bg1', title: 'Research', kind: 'other', status: 'in_progress', rawInput: { prompt: 'Look into it', run_in_background: true } })
+      turn.say('It is running in the background.')
+    }
+  ],
   [
     (text) => text === 'fail',
     async () => {
@@ -557,6 +565,41 @@ test.describe('Agents journeys', () => {
     await item(page, 'tool').nth(2).locator('summary').click()
     await expect(item(page, 'tool').nth(2)).toContainText('"command": "rm b.md"')
     await expect(item(page, 'tool').nth(2)).toContainText('"exit": 1')
+  })
+
+  test('AG21: work the agent started in the background keeps its chat connected for as long as it takes; the chat says so, and says when the connection is closed with it running', async ({ page }) => {
+    // the host closes an idle connection after 5 s (e2e/host/start.ts)
+    const open = (): number => agent.connections.size
+    const name = await chatting(page)
+    await say(page, 'hello')
+    await expect(thread(page)).toContainText('Hi there')
+    await turnOver(page)
+    // a chat with nothing running closes when it has been idle that long, and says nothing of it
+    await expect.poll(open, { timeout: 15000 }).toBe(0)
+    await expect(item(page, 'note')).toHaveCount(0)
+
+    await say(page, 'research in the background')
+    await expect(thread(page)).toContainText('It is running in the background.')
+    await turnOver(page)
+    await expect(item(page, 'note').filter({ hasText: 'started work in the background' })).toHaveCount(1)
+    const connections = sent('initialize').length
+    // well past that limit the connection is still there, and the next turn goes on it
+    await page.waitForTimeout(12000)
+    expect(open()).toBe(1)
+    await say(page, 'hello')
+    await expect(thread(page)).toContainText('Hi there')
+    await turnOver(page)
+    expect(sent('initialize').length).toBe(connections)
+    await page.waitForTimeout(7000)
+    expect(open()).toBe(1)
+    // changing the agent closes it, and the chat says that the work went with it
+    await agentRow(page, name).getByTestId(/^agents-edit-/).click()
+    await field(page, 'form-name').fill(`${name} renamed`)
+    await part(page, 'form-save').click()
+    await expect(agentRow(page, `${name} renamed`)).toBeVisible()
+    await expect.poll(open, { timeout: 15000 }).toBe(0)
+    await frame(page).getByTestId(/^agents-chat-/).filter({ hasText: `${name} renamed` }).first().click()
+    await expect(item(page, 'note').filter({ hasText: 'ended with it' })).toHaveCount(1)
   })
 
   test('AG20: a tool that gives back far more than a notification holds, and an answer as large, show in the chat and the turn goes on', async ({ page }) => {

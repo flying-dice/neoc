@@ -119,6 +119,11 @@ local function tool(run: Run, key: string, fields: ToolFields)
   end
   if fields.raw_input ~= nil then
     data.input = clip(codec.encode(fields.raw_input))
+    -- work the agent starts in the background ends with its connection: link.luau keeps the connection for it
+    local input = fields.raw_input
+    if type(input) == "table" and input.run_in_background == true then
+      link.background(run.chat)
+    end
   end
   if fields.raw_output ~= nil then
     data.output = clip(codec.encode(fields.raw_output))

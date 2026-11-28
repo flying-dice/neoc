@@ -199,11 +199,11 @@ local function finish(chat: string, mine: Running)
 end
 
 -- End the turn in `chat` here and now: its task is cancelled, and its connection closed.
-local function halt(chat: string, mine: Running)
+local function halt(chat: string, mine: Running, why: string)
   mine.turn.stopped = true
   -- a cancelled task does not run again, so its own `finish` never happens: finish for it
   task.cancel(mine.task)
-  link.drop(chat)
+  link.drop(chat, why)
   finish(chat, mine)
 end
 
@@ -337,7 +337,7 @@ RPC.on_request(
     for _, row in threads do
       local mine = running[row.id]
       if mine then
-        halt(row.id, mine)
+        halt(row.id, mine, link.CHANGED)
       end
     end
     link.forget(agent.id, busy)
@@ -468,12 +468,12 @@ RPC.on_request("_stop", function(params: agents_StopParams, ctx: vos_app_Context
     if mine.turn.handle and live and live.conn:cancel(live.session) then
       task.delay(STOP_GRACE, function()
         if running[chat] == mine then
-          link.drop(chat)
+          link.drop(chat, link.STOPPED)
         end
       end)
     else
       -- nothing to ask yet (it is still connecting), or the asking failed: the turn ends here
-      halt(chat, mine)
+      halt(chat, mine, link.STOPPED)
     end
   end
   return conversation(chat) or ctx:fail("There is no such chat.")
