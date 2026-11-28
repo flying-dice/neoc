@@ -1,6 +1,7 @@
 /**
  * What the shell asks the host: the app lifecycle (`app.*`), the catalog Discover
- * browses, the paired devices (`host.devices.*`) and the files apps keep (`host.files.*`). The shapes are generated from
+ * browses, the paired devices (`host.devices.*`), the people and agents who use the host (`host.members.*`) and the
+ * files apps keep (`host.files.*`). The shapes are generated from
  * `crates/vos-domain/src/api.rs` into `types/generated/vos.ts`.
  */
 import { icons, type IconName } from '@vos/ui'
@@ -13,7 +14,10 @@ import type {
   HostCatalog,
   HostDeviceRow,
   HostFileEntry,
-  HostFileLocations
+  HostFileLocations,
+  HostMemberCode,
+  HostMemberInvite,
+  HostMemberRow
 } from './protocol'
 
 // The wire shapes are the generated ones (the Rust schema in `crates/vos-domain/src/api.rs`, re-exported by
@@ -24,6 +28,12 @@ export type AppSummary = HostAppSummary
 export type AppPreview = HostAppPreview
 export type Catalog = HostCatalog
 export type DeviceRow = HostDeviceRow
+/** A person or an agent of the host (`host.members.*`): people may pair devices, agents are provided by apps. */
+export type MemberRow = HostMemberRow
+/** A pairing code that signs a device in as a member: shown to a person once, never kept. */
+export type MemberCode = HostMemberCode
+/** A person just invited, and the code their first device signs in with (`host.members.invite`). */
+export type MemberInvite = HostMemberInvite
 /** One entry of a folder (`host.files.list`): a name, never a path on the host. */
 export type FileEntry = HostFileEntry
 /** What the Files page can browse besides the apps, and how big an upload may be (`host.files.locations`). */

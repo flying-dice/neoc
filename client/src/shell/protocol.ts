@@ -15,7 +15,7 @@ export { PROTO_VERSION as PROTO, KIT_VERSION as KIT } from '../../../types/gener
 export type SessionHello = G.SessionHello
 export type SessionWelcome = G.SessionWelcome
 
-// ── Host management: the shell's own calls (`app.*`, `host.devices.*`, `host.files.*`) ─────────────────────────
+// ── Host management: the shell's own calls (`app.*`, `host.devices.*`, `host.members.*`, `host.files.*`) ─────────────────────────
 
 export type HostAppState = G.AppState
 export type HostAppSummary = G.AppSummary
@@ -23,6 +23,9 @@ export type HostAppEvent = G.AppEvent
 export type HostAppPreview = G.AppPreview
 export type HostCatalog = G.Catalog
 export type HostDeviceRow = G.DeviceRow
+export type HostMemberRow = G.MemberRow
+export type HostMemberCode = G.MemberCode
+export type HostMemberInvite = G.MemberInvite
 export type HostFileEntry = G.FileEntry
 export type HostFileLocations = G.FileLocations
 

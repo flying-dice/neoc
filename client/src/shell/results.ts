@@ -17,7 +17,10 @@ import type {
   DeviceRow,
   FileEntry,
   FileLocations,
-  HostApi
+  HostApi,
+  MemberCode,
+  MemberInvite,
+  MemberRow
 } from './hostApi'
 
 /** The host's answer was not what `method` promises. */
@@ -82,10 +85,42 @@ export const deviceListSchema = z.object({
       name: text,
       createdAt: z.number(),
       lastSeenAt: z.number(),
-      current: z.boolean()
+      current: z.boolean(),
+      member: text
     }) satisfies z.ZodType<DeviceRow>
   )
 })
+
+const memberSchema = z.object({
+  id: text,
+  kind: z.enum(['user', 'agent']),
+  name: text,
+  avatar: text.optional(),
+  role: text,
+  state: z.enum(['active', 'deactivated']),
+  owner: z.boolean(),
+  createdAt: z.number(),
+  provider: text.optional()
+}) satisfies z.ZodType<MemberRow>
+
+/** `host.members.list`: the people first, then the agents. */
+export const memberListSchema = z.object({ members: z.array(memberSchema) })
+
+/** `host.members.me`, `.update`, `.activate` and `.deactivate`: one member. */
+export const memberResultSchema = z.object({ member: memberSchema })
+
+/** `host.members.code`: a pairing code and when it stops working. */
+export const memberCodeSchema = z.object({
+  code: text,
+  expiresAt: z.number()
+}) satisfies z.ZodType<MemberCode>
+
+/** `host.members.invite`: the person invited, and the code their first device signs in with. */
+export const memberInviteSchema = z.object({
+  member: memberSchema,
+  code: text,
+  expiresAt: z.number()
+}) satisfies z.ZodType<MemberInvite>
 
 export const fileListSchema = z.object({
   entries: z.array(
