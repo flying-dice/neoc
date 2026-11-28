@@ -36,6 +36,8 @@ export type Live = {
   answer: number?,
   -- it was asked to stop before `ask_agent` answered: it is stopped as soon as it has
   stopping: boolean,
+  -- its end is being written: it is listed until its answer is as it ended
+  ending: boolean,
   queue: { Event },
   playing: boolean,
   -- watches in a row with nothing heard of it
@@ -93,21 +95,12 @@ end
 -- ---- the end of a run --------------------------------------------------------------------------------------------
 
 -- The run is over, however it ended. Its answer is finished from what the Agents app says it said (`agent_answer`),
--- marked stopped or failed when it was; a failure leaves an error row. The people the answer mentions are told.
-local function finish(run: Live, outcome: string, problem: string?)
-  if live[run.id] ~= run then
-    return
-  end
-  live[run.id] = nil
-  if run.chat and byChat[run.chat] == run then
-    byChat[run.chat] = nil
-  end
-  -- the line that said what the agent was doing goes at once
-  announce(run.channel)
-
+-- marked stopped or failed when it was; a failure leaves an error row; the people the answer mentions are told.
+local function close(run: Live, outcome: string, problem: string?)
   local said: string? = nil
-  if run.chat then
-    local read: agents_AgentAnswerResult? = RPC.send_request("agents", "agent_answer", { chat = run.chat })
+  local chat = run.chat
+  if chat then
+    local read: agents_AgentAnswerResult? = RPC.send_request("agents", "agent_answer", { chat = chat })
     -- a chat already busy again is another turn's: what was heard is this one's answer
     if read and not read.busy then
       said = read.answer
@@ -134,20 +127,42 @@ local function finish(run: Live, outcome: string, problem: string?)
     run.answer = made
     store.runAnswer(run.id, made)
   end
-  if outcome == "failed" then
-    local why = problem or "The agent's turn failed."
+  local why = if outcome == "failed" then problem or "The agent's turn failed." else nil
+  if why then
     store.post(run.channel, { author = run.agent, by = "agent", kind = "failure", text = why, run = run.id })
     tracing.warn(
       "an agent could not answer in a channel",
       { error = why, channel = run.channel, agent = run.agent, run = run.id }
     )
   end
-  store.endRun(run.id, outcome, if outcome == "failed" then problem or "The agent's turn failed." else nil)
+  store.endRun(run.id, outcome, why)
 
   local channel = store.channelRow(run.channel)
   if channel and kept ~= "" then
     members.tell(directory, channel.name, run.agent, kept, ids)
   end
+end
+
+-- End a run: it is listed until its answer is as it ended, so a window never sees it gone with its answer still being
+-- written; then it goes, whatever happened on the way.
+local function finish(run: Live, outcome: string, problem: string?)
+  if live[run.id] ~= run or run.ending then
+    return
+  end
+  run.ending = true
+  -- nothing more of its chat is its
+  if run.chat and byChat[run.chat] == run then
+    byChat[run.chat] = nil
+  end
+  local ok, err = pcall(function(): string?
+    close(run, outcome, problem)
+    return nil
+  end)
+  if not ok then
+    tracing.error("an agent's answer could not be finished", { error = tostring(err), run = run.id })
+  end
+  live[run.id] = nil
+  announce(run.channel)
   RPC.send_notification("_changed", { channel = run.channel })
 end
 
@@ -394,6 +409,7 @@ function runs.start(channel: number, agent: string, message: number, by: string)
     detail = nil,
     answer = nil,
     stopping = false,
+    ending = false,
     queue = {},
     playing = false,
     quiet = 0,
