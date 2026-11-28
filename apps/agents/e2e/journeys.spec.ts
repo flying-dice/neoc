@@ -858,6 +858,23 @@ test.describe('Agents journeys', () => {
     expect(shared.items.filter((i) => i.kind === 'user').map((i) => i.sender)).toEqual([me.id])
     expect(shared.items.filter((i) => i.kind === 'assistant').every((i) => i.sender === undefined)).toBe(true)
   })
+
+  test('AG31: an agent asks another agent with the tools ask_agent and agent_answer; a person reads the chat in Agents', async ({ page }) => {
+    await openDesktop(page)
+    const name = `Agent ${Date.now()}-${Math.floor(Math.random() * 1000)}`
+    // added by a call, the way another app's journey adds one
+    const added = (await hostCall(page, 'app.call', { app: ID, method: '_add_agent', args: { kind: 'remote', name, url: endpoint } })) as { id: string; name: string }[]
+    const member = `${ID}:${added.find((a) => a.name === name)!.id}`
+    const title = `Asked ${name}`
+    const { chat } = JSON.parse(await callTool(`${ID}__ask_agent`, { agent: member, text: 'hello', title })) as { chat: string }
+    await expect.poll(async () => JSON.parse(await callTool(`${ID}__agent_answer`, { chat }))).toEqual({ busy: false, answer: 'Hi there', outcome: 'complete' })
+    expect(JSON.parse(await callTool(`${ID}__stop_agent`, { chat }))).toEqual({ stopped: false })
+    await expect(callTool(`${ID}__ask_agent`, { agent: `${ID}:nobody`, text: 'hello' })).rejects.toThrow('There is no such agent.')
+
+    await openAgents(page)
+    await frame(page).getByTestId(/^agents-chat-/).filter({ hasText: title }).first().click()
+    await expect(thread(page)).toContainText('Hi there')
+  })
 })
 
 /** A chat's row in the list, by its agent's name. */

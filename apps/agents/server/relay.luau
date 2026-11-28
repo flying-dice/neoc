@@ -18,8 +18,8 @@ export type Outcome = "complete" | "stopped" | "failed"
 local BETWEEN = "\n\n"
 -- The most bytes of JSON one notification of ours takes: the host refuses more than 64 KiB (as timeline.luau has it).
 local MAX_NOTIFICATION = 60 * 1024
--- The most bytes of text tried in one `agent_text`: JSON may write a character as up to six bytes, so a piece this
--- size fits whatever it holds, and a larger one is tried and halved when it does not.
+-- The most bytes of text tried in one `agent_text`. JSON may write a character as up to six bytes: a piece whose
+-- notification would then be too large is halved until it fits.
 local PIECE = 32 * 1024
 -- The longest error told, in characters: an agent's own error message may be any length.
 local MAX_ERROR = 2000
