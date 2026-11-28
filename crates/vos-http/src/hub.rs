@@ -180,8 +180,9 @@ impl RpcHub {
     }
 
     /// `host.members.*`: the directory of people and agents, for the shell. Anyone signed in reads it, gets a
-    /// code for another device of their own and edits their own profile; the owner invites and deactivates
-    /// people and edits anyone's profile. A change is told to every client (`host.members.changed`, from the
+    /// code for another device of their own and edits their own profile; the owner invites, deactivates and
+    /// activates people, gets a code for any active person (`host.members.code { id }`) and edits anyone's
+    /// profile. A change is told to every client (`host.members.changed`, from the
     /// service).
     async fn members_request(&self, peer: &RpcPeer, method: &str, params: Value) -> Result<Value, RpcError> {
         let (members, me) = self.caller(peer)?;
@@ -211,9 +212,14 @@ impl RpcHub {
                 })
             }
             "host.members.code" => {
-                no_params(params)?;
-                let code = members.code_for_self(&me.id).await.map_err(|e| member_err(&e))?;
+                let p = parse::<Option<CodeParams>>(params)?.unwrap_or_default();
+                let code = members.code_for(&me.id, p.id.as_ref()).await.map_err(|e| member_err(&e))?;
                 encode(&MemberCode { code: code.code, expires_at: code.expires_at_ms })
+            }
+            "host.members.activate" => {
+                let p: MemberIdParams = parse(params)?;
+                let member = members.activate(&me.id, &p.id).await.map_err(|e| member_err(&e))?;
+                Ok(json!({ "member": MemberRow::from(&member) }))
             }
             "host.members.deactivate" => {
                 let p: MemberIdParams = parse(params)?;
@@ -359,7 +365,9 @@ impl RpcHub {
             }
             "host.devices.revoke" => {
                 let p: RevokeParams = parse(params)?;
-                devices.revoke(&p.id).await.map_err(|e| rpc_err(&AppError::Port(e)))?;
+                // anyone signs out their own devices, the owner anyone's
+                let (members, me) = self.caller(peer)?;
+                members.revoke_device(&me.id, &p.id).await.map_err(|e| member_err(&e))?;
                 self.disconnect_device(&p.id, peer);
                 Ok(Value::Null)
             }
@@ -532,7 +540,7 @@ fn agent_err(e: &AgentError) -> RpcError {
 fn member_err(e: &MemberError) -> RpcError {
     let code = match e {
         MemberError::Domain(_) => -32001,
-        MemberError::NotFound(_) => -32002,
+        MemberError::NotFound(_) | MemberError::Port(PortError::NotFound(_)) => -32002,
         MemberError::Port(_) | MemberError::NotAllowed(_) => -32003,
     };
     RpcError { code, message: e.to_string(), data: None }
@@ -747,6 +755,13 @@ struct AgentIdParams {
 #[serde(deny_unknown_fields)]
 struct MemberIdParams {
     id: MemberId,
+}
+/// `host.members.code`: whose code it is; the caller's own when absent.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CodeParams {
+    #[serde(default)]
+    id: Option<MemberId>,
 }
 /// `host.members.invite`: the new person's name.
 #[derive(Deserialize)]
@@ -1184,6 +1199,60 @@ mod tests {
         );
         let code = ask(&hub, &grace, "host.members.code", json!({})).await.unwrap();
         assert_eq!(code["code"].as_str().map(str::len), Some(9));
+    }
+
+    #[tokio::test]
+    async fn the_owner_gets_a_code_for_someone_else_and_activates_a_person_again() {
+        let (hub, devices, owner) = hub_with_members().await;
+        let code = devices.issue_pairing_code().await.unwrap();
+        let (ada, _ada_rx, _) = signed_in(&hub, &devices, &code.code, 1).await;
+        let invited = ask(&hub, &ada, "host.members.invite", json!({ "name": "Grace" })).await.unwrap();
+        let grace_id = invited["member"]["id"].as_str().unwrap().to_owned();
+
+        // her invite's code expired: Ada gets her a new one, and she signs in with it
+        let fresh = ask(&hub, &ada, "host.members.code", json!({ "id": grace_id })).await.unwrap();
+        let (grace, _grace_rx, _) = signed_in(&hub, &devices, fresh["code"].as_str().unwrap(), 2).await;
+        let own = ask(&hub, &grace, "host.members.code", json!({ "id": grace_id })).await;
+        assert!(own.is_ok(), "anyone gets a code for themself");
+        let refused = ask(&hub, &grace, "host.members.code", json!({ "id": owner.id.0 })).await.unwrap_err();
+        assert_eq!(refused.code, -32003, "{}", refused.message);
+        let bad = ask(&hub, &grace, "host.members.code", json!({ "who": "x" })).await.unwrap_err();
+        assert_eq!(bad.code, -32602);
+
+        ask(&hub, &ada, "host.members.deactivate", json!({ "id": grace_id })).await.unwrap();
+        let refused = ask(&hub, &ada, "host.members.code", json!({ "id": grace_id })).await.unwrap_err();
+        assert_eq!(refused.code, -32003, "no code for someone deactivated: {}", refused.message);
+        let back = ask(&hub, &ada, "host.members.activate", json!({ "id": grace_id })).await.unwrap();
+        assert_eq!(back["member"]["state"], "active");
+        let code = ask(&hub, &ada, "host.members.code", json!({ "id": grace_id })).await.unwrap();
+        let (grace, _rx, _) = signed_in(&hub, &devices, code["code"].as_str().unwrap(), 3).await;
+        let me = ask(&hub, &grace, "host.members.me", json!({})).await.unwrap();
+        assert_eq!(me["member"]["id"], grace_id.as_str());
+        let not_owner =
+            ask(&hub, &grace, "host.members.activate", json!({ "id": owner.id.0 })).await.unwrap_err();
+        assert_eq!(not_owner.code, -32003);
+    }
+
+    #[tokio::test]
+    async fn a_person_revokes_their_own_devices_and_the_owner_anyones() {
+        let (hub, devices, _) = hub_with_members().await;
+        let code = devices.issue_pairing_code().await.unwrap();
+        let (ada, _ada_rx, ada_device) = signed_in(&hub, &devices, &code.code, 1).await;
+        let invited = ask(&hub, &ada, "host.members.invite", json!({ "name": "Grace" })).await.unwrap();
+        let (grace, _grace_rx, phone) = signed_in(&hub, &devices, invited["code"].as_str().unwrap(), 2).await;
+        let laptop = ask(&hub, &grace, "host.members.code", json!({})).await.unwrap();
+        let (laptop, _laptop_rx, laptop_device) =
+            signed_in(&hub, &devices, laptop["code"].as_str().unwrap(), 3).await;
+
+        let refused =
+            ask(&hub, &grace, "host.devices.revoke", json!({ "id": ada_device.id.0 })).await.unwrap_err();
+        assert_eq!(refused.code, -32003, "{}", refused.message);
+        ask(&hub, &grace, "host.devices.revoke", json!({ "id": laptop_device.id.0 })).await.unwrap();
+        assert!(laptop.is_closed(), "the revoked device is hung up");
+        ask(&hub, &ada, "host.devices.revoke", json!({ "id": phone.id.0 })).await.unwrap();
+        assert!(grace.is_closed());
+        let gone = ask(&hub, &ada, "host.devices.revoke", json!({ "id": phone.id.0 })).await.unwrap_err();
+        assert_eq!(gone.code, -32002, "{}", gone.message);
     }
 
     #[tokio::test]

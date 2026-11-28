@@ -86,14 +86,93 @@ async fn the_owner_invites_a_person_whose_code_signs_their_device_in_as_them() {
 async fn anyone_signed_in_gets_a_code_for_another_device_of_their_own() {
     let (r, owner) = rig().await;
     let (grace, _) = r.members.invite(&owner.id, "Grace").await.unwrap();
-    let code = r.members.code_for_self(&grace.id).await.unwrap();
+    let code = r.members.code_for(&grace.id, None).await.unwrap();
     assert_eq!(r.devices.pair(None, &code.code, "Laptop").await.unwrap().device.member, grace.id);
-    let mine = r.members.code_for_self(&owner.id).await.unwrap();
+    let mine = r.members.code_for(&owner.id, None).await.unwrap();
     assert_eq!(r.devices.pair(None, &mine.code, "Mac").await.unwrap().device.member, owner.id);
     assert!(matches!(
-        r.members.code_for_self(&MemberId("nobody".into())).await,
+        r.members.code_for(&MemberId("nobody".into()), None).await,
         Err(MemberError::NotFound(_))
     ));
+}
+
+#[tokio::test]
+async fn the_owner_gets_a_new_code_for_a_person_and_no_one_else_does() {
+    let (r, owner) = rig().await;
+    let (grace, _expired) = r.members.invite(&owner.id, "Grace").await.unwrap();
+    let (alan, _) = r.members.invite(&owner.id, "Alan").await.unwrap();
+    let again = r.members.code_for(&owner.id, Some(&grace.id)).await.unwrap();
+    assert_eq!(r.devices.pair(None, &again.code, "Phone").await.unwrap().device.member, grace.id);
+    let own = r.members.code_for(&grace.id, Some(&grace.id)).await.unwrap();
+    assert_eq!(r.devices.pair(None, &own.code, "Laptop").await.unwrap().device.member, grace.id);
+
+    let refused = r.members.code_for(&grace.id, Some(&alan.id)).await;
+    assert!(matches!(refused, Err(MemberError::NotAllowed(m)) if m.contains("owner")));
+    let claude = Agent {
+        id: AgentId("claude".into()),
+        name: "Claude".into(),
+        avatar: None,
+        role: String::new(),
+        grants: Grants::default(),
+    };
+    r.contacts.insert(&claude, None).await.unwrap();
+    let agent = r.members.code_for(&owner.id, Some(&MemberId("claude".into()))).await;
+    assert!(matches!(agent, Err(MemberError::NotAllowed(m)) if m.contains("person")));
+    let ghost = r.members.code_for(&owner.id, Some(&MemberId("ghost".into()))).await;
+    assert!(matches!(ghost, Err(MemberError::NotFound(_))));
+    r.members.deactivate(&owner.id, &alan.id).await.unwrap();
+    let off = r.members.code_for(&owner.id, Some(&alan.id)).await;
+    assert!(matches!(off, Err(MemberError::NotAllowed(m)) if m.contains("activate them")));
+}
+
+#[tokio::test]
+async fn the_owner_activates_a_person_again_who_signs_in_with_a_new_code() {
+    let (r, owner) = rig().await;
+    let (grace, code) = r.members.invite(&owner.id, "Grace").await.unwrap();
+    let phone = r.devices.pair(None, &code.code, "Phone").await.unwrap();
+    r.members.deactivate(&owner.id, &grace.id).await.unwrap();
+
+    assert!(matches!(r.members.activate(&grace.id, &grace.id).await, Err(MemberError::NotAllowed(_))));
+    r.events.take();
+    let back = r.members.activate(&owner.id, &grace.id).await.unwrap();
+    assert_eq!(back.state, MemberState::Active);
+    assert_eq!(r.members.user(&grace.id), Some(back));
+    assert_eq!(changed(&r.events), std::slice::from_ref(&grace.id.0));
+    assert_eq!(r.devices.authenticate(&phone.token).await, None, "her old devices stay signed out");
+    let code = r.members.code_for(&owner.id, Some(&grace.id)).await.unwrap();
+    assert_eq!(r.devices.pair(None, &code.code, "Phone").await.unwrap().device.member, grace.id);
+
+    // activating someone active changes nothing; an agent or nobody cannot be activated
+    r.members.activate(&owner.id, &grace.id).await.unwrap();
+    assert!(changed(&r.events).is_empty());
+    let crm = AppId::parse("crm").unwrap();
+    let scout = ProvidedAgent { id: "scout".into(), name: "Scout".into(), ..Default::default() };
+    r.members.set_provided_agents(&crm, vec![scout]).await.unwrap();
+    let agent = r.members.activate(&owner.id, &MemberId("crm:scout".into())).await;
+    assert!(matches!(agent, Err(MemberError::NotAllowed(m)) if m.contains("person")));
+    let ghost = r.members.activate(&owner.id, &MemberId("ghost".into())).await;
+    assert!(matches!(ghost, Err(MemberError::NotFound(_))));
+}
+
+#[tokio::test]
+async fn a_person_signs_out_their_own_devices_and_only_the_owner_signs_out_someone_elses() {
+    let (r, owner) = rig().await;
+    let (grace, code) = r.members.invite(&owner.id, "Grace").await.unwrap();
+    let phone = r.devices.pair(None, &code.code, "Phone").await.unwrap().device;
+    let laptop = r.members.code_for(&grace.id, None).await.unwrap();
+    let laptop = r.devices.pair(None, &laptop.code, "Laptop").await.unwrap().device;
+    let mac = r.members.code_for(&owner.id, None).await.unwrap();
+    let mac = r.devices.pair(None, &mac.code, "Mac").await.unwrap().device;
+
+    let not_hers = r.members.revoke_device(&grace.id, &mac.id).await;
+    assert!(matches!(not_hers, Err(MemberError::NotAllowed(m)) if m.contains("owner")));
+    r.members.revoke_device(&grace.id, &phone.id).await.unwrap();
+    r.members.revoke_device(&owner.id, &laptop.id).await.unwrap();
+    let left: Vec<_> = r.devices.list().await.unwrap().into_iter().map(|d| d.id).collect();
+    assert_eq!(left, std::slice::from_ref(&mac.id));
+    let gone = r.members.revoke_device(&owner.id, &phone.id).await;
+    assert!(matches!(gone, Err(MemberError::Port(crate::PortError::NotFound(_)))));
+    r.members.revoke_device(&owner.id, &mac.id).await.unwrap();
 }
 
 #[tokio::test]
@@ -147,7 +226,7 @@ async fn deactivating_a_person_signs_them_out_refuses_their_codes_and_keeps_them
     let (r, owner) = rig().await;
     let (grace, code) = r.members.invite(&owner.id, "Grace").await.unwrap();
     let phone = r.devices.pair(None, &code.code, "Phone").await.unwrap();
-    let pending = r.members.code_for_self(&grace.id).await.unwrap();
+    let pending = r.members.code_for(&grace.id, None).await.unwrap();
 
     assert!(matches!(r.members.deactivate(&grace.id, &owner.id).await, Err(MemberError::NotAllowed(_))));
     let self_off = r.members.deactivate(&owner.id, &owner.id).await;
@@ -160,7 +239,7 @@ async fn deactivating_a_person_signs_them_out_refuses_their_codes_and_keeps_them
     assert_eq!(changed(&r.events), std::slice::from_ref(&grace.id.0));
     assert_eq!(r.devices.authenticate(&phone.token).await, None);
     assert_eq!(r.devices.pair(None, &pending.code, "Laptop").await, Err(PairError::InvalidCode));
-    assert!(matches!(r.members.code_for_self(&grace.id).await, Err(MemberError::NotAllowed(_))));
+    assert!(matches!(r.members.code_for(&grace.id, None).await, Err(MemberError::NotAllowed(_))));
     let listed = r.members.list().await.unwrap();
     assert_eq!(listed.iter().find(|m| m.id == grace.id).map(|m| m.state), Some(MemberState::Deactivated));
 }

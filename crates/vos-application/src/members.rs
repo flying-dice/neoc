@@ -2,9 +2,10 @@
 //!
 //! - **People** sign in with pairing codes. The first person is the **owner** (made at start when there is no
 //!   person yet, and given every device paired before members existed). The owner invites people (a new
-//!   person and a code for their first device) and deactivates them; anyone signed in gets a code for another
-//!   device of their own, and edits their own profile. The workspace is open: nothing else is the owner's
-//!   alone.
+//!   person and a code for their first device), gets a new code for one whose code expired, deactivates and
+//!   activates them, and signs out anyone's device; anyone signed in gets a code for another device of their
+//!   own, signs out their own devices, and edits their own profile. The workspace is open: nothing else is
+//!   the owner's alone.
 //! - **Agents** are the host's agent contacts (their member id is their agent id), and the agents apps
 //!   provide (`<app>:<id>`; an app replaces its whole set at once).
 //!
@@ -184,10 +185,22 @@ impl MemberService {
         Ok((member, code))
     }
 
-    /// A pairing code that signs another device in as `me`.
-    pub async fn code_for_self(&self, me: &MemberId) -> Result<PairingCode, MemberError> {
-        self.require_active(me)?;
-        Ok(self.devices.issue_code_for(me).await?)
+    /// A pairing code that signs a device in as the person `id`: anyone gets one for themself (`id` is `None`
+    /// or their own), the owner for any active person too (one whose invite code expired before they used it).
+    pub async fn code_for(&self, by: &MemberId, id: Option<&MemberId>) -> Result<PairingCode, MemberError> {
+        let caller = self.require_active(by)?;
+        let id = id.unwrap_or(by);
+        if *id != caller.id {
+            self.require_owner(by, "get a code for someone else")?;
+            let member = self.person(id, "only a person signs in with a code").await?;
+            if !member.is_active() {
+                return Err(MemberError::NotAllowed(format!(
+                    "{} is deactivated: activate them before giving them a code",
+                    member.name
+                )));
+            }
+        }
+        Ok(self.devices.issue_code_for(id).await?)
     }
 
     /// Edit a person's profile: anyone their own, the owner anyone's. An agent is edited where it is kept
@@ -235,12 +248,7 @@ impl MemberService {
         if caller.id == *id {
             return Err(MemberError::NotAllowed("the owner cannot deactivate themself".into()));
         }
-        let Some(mut member) = self.user(id) else {
-            return Err(match self.get(id).await {
-                Ok(_) => MemberError::NotAllowed("only a person can be deactivated".into()),
-                Err(e) => e,
-            });
-        };
+        let mut member = self.person(id, "only a person can be deactivated").await?;
         if member.is_active() {
             member.state = MemberState::Deactivated;
             self.store_update(&member).await?;
@@ -248,6 +256,31 @@ impl MemberService {
         // after the state, so that a code taken in between pairs nothing
         let signed_out = self.devices.revoke_member(id).await?;
         Ok((member, signed_out))
+    }
+
+    /// The owner activates a person again: the reverse of [`MemberService::deactivate`]. They sign in with a new
+    /// code ([`MemberService::code_for`]): their old devices and codes stay signed out. Returns them.
+    pub async fn activate(&self, by: &MemberId, id: &MemberId) -> Result<Member, MemberError> {
+        self.require_owner(by, "activate people")?;
+        let mut member = self.person(id, "only a person can be activated").await?;
+        if !member.is_active() {
+            member.state = MemberState::Active;
+            self.store_update(&member).await?;
+        }
+        Ok(member)
+    }
+
+    /// Sign a device out: anyone their own devices, the owner anyone's.
+    pub async fn revoke_device(&self, by: &MemberId, device: &DeviceId) -> Result<(), MemberError> {
+        let caller = self.require_active(by)?;
+        let devices = self.devices.list().await?;
+        let Some(found) = devices.iter().find(|d| d.id == *device) else {
+            return Err(PortError::NotFound(format!("device {}", device.0)).into());
+        };
+        if found.member != caller.id && !caller.owner {
+            return Err(MemberError::NotAllowed("only the owner can sign out someone else's device".into()));
+        }
+        Ok(self.devices.revoke(device).await?)
     }
 
     /// Replace the agents `app` provides with `agents`. One it no longer provides stays in the directory,
@@ -304,6 +337,17 @@ impl MemberService {
             }
         }
         Ok(after)
+    }
+
+    /// The person `id`, whatever their state; an agent is refused with `not_a_person`.
+    async fn person(&self, id: &MemberId, not_a_person: &str) -> Result<Member, MemberError> {
+        if let Some(member) = self.user(id) {
+            return Ok(member);
+        }
+        Err(match self.get(id).await {
+            Ok(_) => MemberError::NotAllowed(not_a_person.to_owned()),
+            Err(e) => e,
+        })
     }
 
     /// The active person `id`.
