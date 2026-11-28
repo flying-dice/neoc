@@ -1,6 +1,6 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
-  import { expect, fn } from 'storybook/test'
+  import { expect, fn, waitFor } from 'storybook/test'
   type Container = VosApp.Containers.Container
   type Details = VosApp.Containers.Details
   type Logs = VosApp.Containers.Logs
@@ -86,7 +86,8 @@
     const output = canvas.getByTestId('containers-logs')
     await expect(canvas.getByTestId('containers-logs-truncated')).toBeVisible()
     await expect(output.scrollHeight).toBeGreaterThan(output.clientHeight)
-    await expect(output.scrollTop + output.clientHeight).toBeGreaterThanOrEqual(output.scrollHeight - 1)
+    // the lines settle when the fonts arrive: the newest one is in view once they have
+    await waitFor(() => expect(Math.ceil(output.scrollTop + output.clientHeight)).toBeGreaterThanOrEqual(output.scrollHeight - 1))
   }}
 />
 
