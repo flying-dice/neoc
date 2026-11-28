@@ -17,6 +17,9 @@ mod agents_tests;
 mod devices;
 #[cfg(test)]
 mod limits_tests;
+mod members;
+#[cfg(test)]
+mod members_tests;
 mod ports;
 mod tx;
 

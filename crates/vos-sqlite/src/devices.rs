@@ -1,5 +1,5 @@
 //! The host's **system database** (`<data>/system.db`): paired devices and pairing codes, behind the
-//! `DeviceRegistry` port.
+//! `DeviceRegistry` port. Each session and each code signs in as a member (see `members`).
 //!
 //! It reuses the app-database machinery (WAL, busy timeout, recorded migrations, work on the blocking
 //! pool). The file is shared between the running host and the `vos pair` CLI, so every
@@ -13,9 +13,9 @@ use vos_application::{
     ports::{DeviceRegistry, InstalledApp, InstalledAppStore, PortResult},
     PortError,
 };
-use vos_domain::{AppId, Device, DeviceId};
+use vos_domain::{AppId, Device, DeviceId, MemberId};
 
-const SCHEMA: &str = "
+pub(crate) const SCHEMA: &str = "
 CREATE TABLE pairing_codes(
     code_hash  TEXT PRIMARY KEY,
     expires_at INTEGER NOT NULL
@@ -29,7 +29,7 @@ CREATE TABLE sessions(
 );";
 
 /// Which apps are installed, where from, and whether they are enabled: restored at every start.
-const INSTALLED_APPS: &str = "
+pub(crate) const INSTALLED_APPS: &str = "
 CREATE TABLE installed_apps(
     id           TEXT PRIMARY KEY,
     source_url   TEXT NOT NULL,
@@ -42,7 +42,7 @@ CREATE TABLE installed_apps(
 /// before get an empty digest, which the host reads as "adopt the one it loads next". Apps have no permissions
 /// any more: the `permissions` column stays (migrations are numbered and checksummed, and it has a default) but
 /// nothing reads or writes it.
-const INSTALLED_APPS_APPROVALS: &str = "
+pub(crate) const INSTALLED_APPS_APPROVALS: &str = "
 ALTER TABLE installed_apps ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE installed_apps ADD COLUMN ref_sha256 TEXT NOT NULL DEFAULT '';";
 
@@ -63,6 +63,7 @@ impl SqliteSystemDb {
                 Migration::new(3, "agents", crate::agents::AGENTS),
                 Migration::new(4, "threads", crate::agents::THREADS),
                 Migration::new(5, "installed_apps_approvals", INSTALLED_APPS_APPROVALS),
+                Migration::new(6, "members", crate::members::MEMBERS),
             ],
         )?;
         Ok(Self { db })
@@ -137,8 +138,11 @@ fn to_device(row: &Value) -> Option<Device> {
         name: row["name"].as_str()?.to_owned(),
         created_at: row["created_at"].as_u64()?,
         last_seen_at: row["last_seen"].as_u64()?,
+        member: MemberId(row["member_id"].as_str()?.to_owned()),
     })
 }
+
+const SESSION_COLUMNS: &str = "id, name, created_at, last_seen, member_id";
 
 /// Unix milliseconds fit an i64 for the next 292 million years; saturate rather than wrap.
 pub(crate) fn sql_ms(ms: u64) -> Value {
@@ -147,27 +151,35 @@ pub(crate) fn sql_ms(ms: u64) -> Value {
 
 #[async_trait]
 impl DeviceRegistry for SqliteSystemDb {
-    async fn add_pairing_code(&self, code_hash: &str, expires_at_ms: u64) -> PortResult<()> {
+    async fn add_pairing_code(
+        &self,
+        code_hash: &str,
+        member: &MemberId,
+        expires_at_ms: u64,
+    ) -> PortResult<()> {
         self.db
             .exec(
-                "INSERT OR REPLACE INTO pairing_codes(code_hash, expires_at) VALUES(?1, ?2)".into(),
-                vec![json!(code_hash), sql_ms(expires_at_ms)],
+                "INSERT OR REPLACE INTO pairing_codes(code_hash, expires_at, member_id) VALUES(?1, ?2, ?3)"
+                    .into(),
+                vec![json!(code_hash), sql_ms(expires_at_ms), json!(member.0)],
             )
             .await?;
         Ok(())
     }
 
-    async fn take_pairing_code(&self, code_hash: &str, now_ms: u64) -> PortResult<bool> {
+    async fn take_pairing_code(&self, code_hash: &str, now_ms: u64) -> PortResult<Option<MemberId>> {
         // expired codes are dead weight: sweep them on every attempt
         self.db.exec("DELETE FROM pairing_codes WHERE expires_at <= ?1".into(), vec![sql_ms(now_ms)]).await?;
-        let r = self
+        // one statement takes the code and says whose it was: a code is consumed once, even across processes
+        let taken = self
             .db
-            .exec(
-                "DELETE FROM pairing_codes WHERE code_hash = ?1 AND expires_at > ?2".into(),
+            .query(
+                "DELETE FROM pairing_codes WHERE code_hash = ?1 AND expires_at > ?2 RETURNING member_id"
+                    .into(),
                 vec![json!(code_hash), sql_ms(now_ms)],
             )
             .await?;
-        Ok(r.changes == 1)
+        Ok(taken.first().and_then(|r| r["member_id"].as_str()).map(|m| MemberId(m.to_owned())))
     }
 
     async fn clear_pairing_codes(&self) -> PortResult<()> {
@@ -178,7 +190,8 @@ impl DeviceRegistry for SqliteSystemDb {
     async fn add_session(&self, device: &Device, token_hash: &str) -> PortResult<()> {
         self.db
             .exec(
-                "INSERT INTO sessions(id, token_hash, name, created_at, last_seen) VALUES(?1, ?2, ?3, ?4, ?5)"
+                "INSERT INTO sessions(id, token_hash, name, created_at, last_seen, member_id) \
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6)"
                     .into(),
                 vec![
                     json!(device.id.0),
@@ -186,6 +199,7 @@ impl DeviceRegistry for SqliteSystemDb {
                     json!(device.name),
                     sql_ms(device.created_at),
                     sql_ms(device.last_seen_at),
+                    json!(device.member.0),
                 ],
             )
             .await?;
@@ -196,7 +210,7 @@ impl DeviceRegistry for SqliteSystemDb {
         let rows = self
             .db
             .query(
-                "SELECT id, name, created_at, last_seen FROM sessions WHERE token_hash = ?1".into(),
+                format!("SELECT {SESSION_COLUMNS} FROM sessions WHERE token_hash = ?1"),
                 vec![json!(token_hash)],
             )
             .await?;
@@ -216,10 +230,7 @@ impl DeviceRegistry for SqliteSystemDb {
     async fn list_devices(&self) -> PortResult<Vec<Device>> {
         let rows = self
             .db
-            .query(
-                "SELECT id, name, created_at, last_seen FROM sessions ORDER BY created_at, id".into(),
-                vec![],
-            )
+            .query(format!("SELECT {SESSION_COLUMNS} FROM sessions ORDER BY created_at, id"), vec![])
             .await?;
         rows.iter()
             .map(|r| to_device(r).ok_or_else(|| PortError::Internal("malformed session row".into())))
@@ -229,6 +240,15 @@ impl DeviceRegistry for SqliteSystemDb {
     async fn revoke_device(&self, id: &DeviceId) -> PortResult<bool> {
         let r = self.db.exec("DELETE FROM sessions WHERE id = ?1".into(), vec![json!(id.0)]).await?;
         Ok(r.changes == 1)
+    }
+
+    async fn revoke_member(&self, member: &MemberId) -> PortResult<Vec<DeviceId>> {
+        self.db.exec("DELETE FROM pairing_codes WHERE member_id = ?1".into(), vec![json!(member.0)]).await?;
+        let gone = self
+            .db
+            .query("DELETE FROM sessions WHERE member_id = ?1 RETURNING id".into(), vec![json!(member.0)])
+            .await?;
+        Ok(gone.iter().filter_map(|r| r["id"].as_str()).map(|id| DeviceId(id.to_owned())).collect())
     }
 }
 
@@ -242,7 +262,12 @@ mod tests {
             name: format!("device {id}"),
             created_at: created,
             last_seen_at: created,
+            member: MemberId("ada".into()),
         }
+    }
+
+    fn ada() -> MemberId {
+        MemberId("ada".into())
     }
 
     #[tokio::test]
@@ -278,15 +303,16 @@ mod tests {
     #[tokio::test]
     async fn a_pairing_code_is_consumed_once_and_only_before_it_expires() {
         let reg = SqliteSystemDb::open(None).unwrap();
-        reg.add_pairing_code("h1", 5_000).await.unwrap();
-        reg.add_pairing_code("h2", 5_000).await.unwrap();
-        assert!(reg.take_pairing_code("h1", 4_999).await.unwrap());
-        assert!(!reg.take_pairing_code("h1", 4_999).await.unwrap(), "single use");
-        assert!(!reg.take_pairing_code("h2", 5_000).await.unwrap(), "expired exactly at its expiry");
-        assert!(!reg.take_pairing_code("never-issued", 0).await.unwrap());
-        reg.add_pairing_code("h3", u64::MAX).await.unwrap();
+        let grace = MemberId("grace".into());
+        reg.add_pairing_code("h1", &grace, 5_000).await.unwrap();
+        reg.add_pairing_code("h2", &ada(), 5_000).await.unwrap();
+        assert_eq!(reg.take_pairing_code("h1", 4_999).await.unwrap(), Some(grace), "it says whose it was");
+        assert_eq!(reg.take_pairing_code("h1", 4_999).await.unwrap(), None, "single use");
+        assert_eq!(reg.take_pairing_code("h2", 5_000).await.unwrap(), None, "expired exactly at its expiry");
+        assert_eq!(reg.take_pairing_code("never-issued", 0).await.unwrap(), None);
+        reg.add_pairing_code("h3", &ada(), u64::MAX).await.unwrap();
         reg.clear_pairing_codes().await.unwrap();
-        assert!(!reg.take_pairing_code("h3", 0).await.unwrap());
+        assert_eq!(reg.take_pairing_code("h3", 0).await.unwrap(), None);
     }
 
     #[tokio::test]
@@ -306,14 +332,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn revoking_a_member_deletes_their_sessions_and_codes_and_nobody_elses() {
+        let reg = SqliteSystemDb::open(None).unwrap();
+        let grace = MemberId("grace".into());
+        reg.add_session(&device("a", 1), "tok-a").await.unwrap();
+        reg.add_session(&Device { member: grace.clone(), ..device("g", 2) }, "tok-g").await.unwrap();
+        reg.add_pairing_code("code-g", &grace, u64::MAX).await.unwrap();
+        reg.add_pairing_code("code-a", &ada(), u64::MAX).await.unwrap();
+        assert_eq!(reg.revoke_member(&grace).await.unwrap(), [DeviceId("g".into())]);
+        assert_eq!(reg.find_session("tok-g").await.unwrap(), None);
+        assert_eq!(reg.take_pairing_code("code-g", 1).await.unwrap(), None);
+        assert!(reg.find_session("tok-a").await.unwrap().is_some());
+        assert_eq!(reg.take_pairing_code("code-a", 1).await.unwrap(), Some(ada()));
+        assert!(reg.revoke_member(&grace).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn the_cli_and_the_host_share_one_file() {
         let dir = std::env::temp_dir().join(format!("system-db-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("system.db");
         let host = SqliteSystemDb::open(Some(&path)).unwrap();
         let cli = SqliteSystemDb::open(Some(&path)).unwrap(); // a second process, as far as SQLite knows
-        cli.add_pairing_code("from-cli", u64::MAX).await.unwrap();
-        assert!(host.take_pairing_code("from-cli", 1).await.unwrap());
+        cli.add_pairing_code("from-cli", &ada(), u64::MAX).await.unwrap();
+        assert_eq!(host.take_pairing_code("from-cli", 1).await.unwrap(), Some(ada()));
         host.add_session(&device("d", 1), "t").await.unwrap();
         assert_eq!(cli.list_devices().await.unwrap().len(), 1);
         drop((host, cli));

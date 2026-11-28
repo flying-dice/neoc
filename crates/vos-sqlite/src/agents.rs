@@ -127,4 +127,12 @@ impl AgentStore for SqliteSystemDb {
             })
             .collect())
     }
+
+    async fn added_at(&self) -> PortResult<Vec<(AgentId, u64)>> {
+        let rows = self.db.query("SELECT id, created_at FROM agents ORDER BY rowid".into(), vec![]).await?;
+        Ok(rows
+            .iter()
+            .filter_map(|r| Some((AgentId(r["id"].as_str()?.to_owned()), r["created_at"].as_u64()?)))
+            .collect())
+    }
 }
