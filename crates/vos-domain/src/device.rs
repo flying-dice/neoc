@@ -1,5 +1,7 @@
-//! Paired devices: the browsers (and other clients) a person has authorised to use this host.
+//! Paired devices: the browsers (and other clients) a person has authorised to use this host. A device is
+//! signed in as one member: the one whose pairing code paired it.
 
+use crate::MemberId;
 use serde::{Deserialize, Serialize};
 
 /// Opaque identifier of one paired device (not a secret; the session token is).
@@ -15,6 +17,8 @@ pub struct Device {
     pub name: String,
     pub created_at: u64,
     pub last_seen_at: u64,
+    /// The member this device is signed in as.
+    pub member: MemberId,
 }
 
 /// Best-effort device label from a `User-Agent` header, used when the client gives no name.
@@ -71,10 +75,16 @@ mod tests {
 
     #[test]
     fn serialises_with_camel_case_keys() {
-        let d = Device { id: DeviceId("d1".into()), name: "n".into(), created_at: 1, last_seen_at: 2 };
+        let d = Device {
+            id: DeviceId("d1".into()),
+            name: "n".into(),
+            created_at: 1,
+            last_seen_at: 2,
+            member: MemberId("m1".into()),
+        };
         assert_eq!(
             serde_json::to_value(&d).unwrap(),
-            serde_json::json!({"id":"d1","name":"n","createdAt":1,"lastSeenAt":2})
+            serde_json::json!({"id":"d1","name":"n","createdAt":1,"lastSeenAt":2,"member":"m1"})
         );
     }
 }

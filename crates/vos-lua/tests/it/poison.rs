@@ -95,7 +95,7 @@ async fn runtime_with(handlers: &str) -> LuaRuntime {
 
 /// The person's page calling the handler `name`.
 async fn call_handler(runtime: &LuaRuntime, name: &str) -> vos_application::ports::PortResult<Value> {
-    let ctx = CallContext { actor: vos_domain::Actor::user("You"), now_ms: 0 };
+    let ctx = CallContext { actor: vos_domain::Actor::user("you", "You"), now_ms: 0 };
     runtime.call_handler(&id("probe"), name, json!(null), ctx).await
 }
 

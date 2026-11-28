@@ -1,6 +1,6 @@
 //! The innermost ring of the hexagon: the pure domain model.
 //!
-//! App ids, app refs and manifests (with checksum verification), tool grants, agent identity, tools,
+//! App ids, app refs and manifests (with checksum verification), tool grants, agent identity, members, tools,
 //! notifications and the protocol messages. No I/O, no runtime, no framework: the only
 //! external crates are `serde`, `serde_json`, `sha2` and `thiserror` (plus `ts-rs`
 //! behind the derive-only `codegen` feature). `scripts/check-deps.ts` and `deny.toml` enforce that.
@@ -15,6 +15,7 @@ pub mod device;
 pub mod error;
 pub mod files;
 pub mod limits;
+pub mod member;
 pub mod notification;
 pub mod protocol;
 pub mod time;
@@ -33,6 +34,7 @@ pub use device::{Device, DeviceId};
 pub use error::DomainError;
 pub use files::{FileError, FileErrorKind, FileInfo, FileKind, FilePath, FileResult, HostPath, Location};
 pub use limits::PackageBudget;
+pub use member::{Member, MemberId, MemberKind, MemberState};
 pub use notification::Notification;
 pub use tool::{QualifiedToolName, ToolSpec};
 pub use version::{KitVersion, KIT_VERSION, PROTO_VERSION};

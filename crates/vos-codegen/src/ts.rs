@@ -7,11 +7,13 @@ use ts_rs::TS;
 use vos_domain::api::{
     AgentGrantsRow, AgentList, AgentRow, AppEvent, AppList, AppPreview, AppState, AppSummary, AppWindow,
     Catalog, DeviceList, DeviceRow, FileEntry, FileEntryKind, FileList, FileLocations, InstalledInfo,
+    MemberCode, MemberInvite, MemberList, MemberRow,
 };
 use vos_domain::protocol::{
     AppNotification, Direction, Empty, MethodKind, ResumeView, SessionHello, SessionResume, SessionWelcome,
     WindowOpen, METHODS,
 };
+use vos_domain::{MemberKind, MemberState};
 use vos_domain::{KIT_VERSION, PROTO_VERSION};
 
 fn export(decl: &str) -> String {
@@ -67,6 +69,12 @@ fn protocol() -> String {
     add(AgentGrantsRow::decl(&cfg));
     add(AgentRow::decl(&cfg));
     add(AgentList::decl(&cfg));
+    add(MemberKind::decl(&cfg));
+    add(MemberState::decl(&cfg));
+    add(MemberRow::decl(&cfg));
+    add(MemberList::decl(&cfg));
+    add(MemberCode::decl(&cfg));
+    add(MemberInvite::decl(&cfg));
     add(rpc_error());
     out
 }

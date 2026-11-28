@@ -24,6 +24,8 @@ pub enum DomainError {
     UnsupportedHost { needs: String, has: String },
     #[error("invalid agent: {0}")]
     InvalidAgent(String),
+    #[error("invalid member: {0}")]
+    InvalidMember(String),
     #[error("the app ref now serves app `{served}`, it was installed as `{installed}`")]
     AppIdChanged { installed: String, served: String },
     #[error("app `{app}` is installed at {installed}, and {offered} is older: an update never goes back a version")]

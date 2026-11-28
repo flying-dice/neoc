@@ -3,7 +3,7 @@
 //! The default is **deny**: a new agent has no grants, so it sees no tools until the person allows apps (an
 //! explicit allow-list, or the explicit "all apps" option).
 
-use crate::{AgentId, AgentIdentity, AppId, DomainError, ToolGrant};
+use crate::{member::profile_problem, AgentId, AgentIdentity, AppId, DomainError, ToolGrant};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -101,17 +101,10 @@ impl Agent {
     /// What the host checks before storing an agent.
     pub fn validate(&self) -> Result<(), DomainError> {
         AgentId::parse(&self.id.0)?;
-        let bad = |why: &str| Err(DomainError::InvalidAgent(why.to_owned()));
-        if self.name.trim().is_empty() || self.name.chars().count() > 60 {
-            return bad("name must be 1-60 characters");
+        match profile_problem(&self.name, &self.role, self.avatar.as_deref()) {
+            Some(why) => Err(DomainError::InvalidAgent(why)),
+            None => Ok(()),
         }
-        if self.role.chars().count() > 200 {
-            return bad("role must be at most 200 characters");
-        }
-        if self.avatar.as_ref().is_some_and(|a| a.chars().count() > 64) {
-            return bad("avatar must be at most 64 characters (an icon name or a colour)");
-        }
-        Ok(())
     }
 
     /// Who this agent is for attribution and permission checks.

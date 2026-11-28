@@ -52,7 +52,7 @@ pub fn agent_ctx(now_ms: u64) -> CallContext {
 }
 
 pub fn user_ctx(now_ms: u64) -> CallContext {
-    CallContext { actor: Actor::user("You"), now_ms }
+    CallContext { actor: Actor::user("you", "You"), now_ms }
 }
 
 /// Call the handler `name` on the bus as the app service does: the call is read-only only when `require_read_only`

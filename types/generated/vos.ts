@@ -113,7 +113,11 @@ export type DeviceRow = { id: string, name: string, createdAt: number, lastSeenA
 /**
  * This is the device asking.
  */
-current: boolean, };
+current: boolean, 
+/**
+ * The id of the member the device is signed in as.
+ */
+member: string, };
 export type DeviceList = { devices: Array<DeviceRow>, };
 export type FileEntryKind = "file" | "dir" | "link" | "other";
 export type FileEntry = { name: string, kind: FileEntryKind, 
@@ -154,6 +158,20 @@ maxUploadBytes: number, };
 export type AgentGrantsRow = { all: boolean, apps: Array<string>, };
 export type AgentRow = { id: string, name: string, avatar?: string, role: string, grants: AgentGrantsRow, };
 export type AgentList = { agents: Array<AgentRow>, };
+export type MemberKind = "user" | "agent";
+export type MemberState = "active" | "deactivated";
+export type MemberRow = { id: string, kind: MemberKind, name: string, avatar?: string, role: string, state: MemberState, 
+/**
+ * The person who may invite and deactivate people. Never an agent.
+ */
+owner: boolean, createdAt: number, };
+export type MemberList = { members: Array<MemberRow>, };
+export type MemberCode = { 
+/**
+ * `ABCD-EFGH`.
+ */
+code: string, expiresAt: number, };
+export type MemberInvite = { member: MemberRow, code: string, expiresAt: number, };
 export type RpcError = { code: number, message: string, data?: JsonValue }
 
 /** The JSON-RPC method table: who sends it, and the params and result types. */

@@ -148,7 +148,7 @@ async fn a_handler_result_that_contains_itself_or_expands_to_gigabytes_is_an_err
         end)"#
     );
     rig.load("probe", &src).await.unwrap();
-    let user = CallContext { actor: vos_domain::Actor::user("You"), now_ms: 0 };
+    let user = CallContext { actor: vos_domain::Actor::user("you", "You"), now_ms: 0 };
     for (handler, why) in
         [("cycle", "contains itself"), ("dag", "more than 100000 values"), ("deep", "nested too deeply")]
     {

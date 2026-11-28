@@ -1,5 +1,5 @@
 //! The host-management methods on `/rpc`: `app.list`, `app.available`, `app.preview`, `host.devices.list`,
-//! `host.files.list`, and the `app.event` notification.
+//! `host.files.list`, `host.members.*`, and the `app.event` notification.
 //!
 //! Next to the handshake and the host's notifications ([`crate::protocol`]) these are what the shell talks to the
 //! host about. They are plain serde types, so the generated TypeScript (`types/generated/vos.ts`) cannot drift
@@ -148,6 +148,8 @@ wire! {
         pub last_seen_at: u64,
         /// This is the device asking.
         pub current: bool,
+        /// The id of the member the device is signed in as.
+        pub member: String,
     }
 
     /// `host.devices.list` result.
@@ -231,6 +233,65 @@ wire! {
     pub struct AgentList {
         pub agents: Vec<AgentRow>,
     }
+
+    /// One member of the directory, as `host.members.*` and `GET /session` describe it: a person, or an agent
+    /// (a contact on the host's roster, or one an app provides). `id` never changes: store it, not the name.
+    /// Times are unix milliseconds.
+    #[serde(rename_all = "camelCase")]
+    pub struct MemberRow {
+        pub id: String,
+        pub kind: crate::MemberKind,
+        pub name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "codegen", ts(optional))]
+        pub avatar: Option<String>,
+        pub role: String,
+        pub state: crate::MemberState,
+        /// The person who may invite and deactivate people. Never an agent.
+        pub owner: bool,
+        #[cfg_attr(feature = "codegen", ts(type = "number"))]
+        pub created_at: u64,
+    }
+
+    /// `host.members.list` result: the people first (oldest first), then the host's agent contacts, then the
+    /// agents apps provide.
+    pub struct MemberList {
+        pub members: Vec<MemberRow>,
+    }
+
+    /// A pairing code to sign a device in as a member (`host.members.code`): shown to the person once, single
+    /// use.
+    #[serde(rename_all = "camelCase")]
+    pub struct MemberCode {
+        /// `ABCD-EFGH`.
+        pub code: String,
+        #[cfg_attr(feature = "codegen", ts(type = "number"))]
+        pub expires_at: u64,
+    }
+
+    /// `host.members.invite` result: the new person, and the pairing code their first device signs in with.
+    #[serde(rename_all = "camelCase")]
+    pub struct MemberInvite {
+        pub member: MemberRow,
+        pub code: String,
+        #[cfg_attr(feature = "codegen", ts(type = "number"))]
+        pub expires_at: u64,
+    }
+}
+
+impl From<&crate::Member> for MemberRow {
+    fn from(m: &crate::Member) -> Self {
+        Self {
+            id: m.id.0.clone(),
+            kind: m.kind,
+            name: m.name.clone(),
+            avatar: m.avatar.clone(),
+            role: m.role.clone(),
+            state: m.state,
+            owner: m.owner,
+            created_at: m.created_at,
+        }
+    }
 }
 
 impl From<&crate::Agent> for AgentRow {
@@ -267,6 +328,17 @@ mod tests {
         assert_eq!(
             v,
             json!({"id": "claude", "name": "Claude", "role": "Pair", "grants": {"all": false, "apps": ["notes"]}})
+        );
+    }
+
+    #[test]
+    fn a_member_row_names_its_kind_and_state_in_the_actor_words() {
+        let mut ada = crate::Member::user(crate::MemberId("7f3a".into()), "Ada", 9);
+        ada.owner = true;
+        assert_eq!(
+            serde_json::to_value(MemberRow::from(&ada)).unwrap(),
+            json!({"id": "7f3a", "kind": "user", "name": "Ada", "role": "", "state": "active", "owner": true,
+                "createdAt": 9})
         );
     }
 }

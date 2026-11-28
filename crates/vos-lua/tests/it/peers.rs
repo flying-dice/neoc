@@ -87,7 +87,7 @@ async fn a_handler_registered_on_the_bus_answers_and_is_told_who_asked() {
     );
     assert_eq!(
         call(&runtime, "ledger", "add", json!({"text": "eggs"})).await,
-        json!({"n": 2, "by": "user:user"})
+        json!({"n": 2, "by": "user:you"})
     );
 }
 
@@ -98,7 +98,7 @@ async fn listeners_hear_notifications_whoever_caused_them_and_a_private_one_stay
     call(&runtime, "watcher", "relay", json!({"text": "eggs"})).await;
     assert_eq!(
         call(&runtime, "watcher", "heard", json!({})).await,
-        json!(["app:ledger milk by user:user", "app:ledger eggs by app:watcher"])
+        json!(["app:ledger milk by user:you", "app:ledger eggs by app:watcher"])
     );
     // the ledger heard its own private notification
     assert_eq!(call(&runtime, "ledger", "saved", json!({})).await, json!(2));

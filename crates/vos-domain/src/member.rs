@@ -1,0 +1,193 @@
+//! Members: the people and agents of this host, in one directory.
+//!
+//! A member is a user (a person who signs in with a pairing code) or an agent (a contact on the host's
+//! roster, or an agent an app provides). Its `id` never changes: an app stores an author or an assignee as
+//! this id, never as a copied name, so a name can change and history still says who. A member is never
+//! removed: one who leaves is deactivated, and stays in the directory so that what they did keeps its name.
+
+use crate::{Actor, ActorKind, DomainError};
+use serde::{Deserialize, Serialize};
+
+/// The stable, opaque id of a member: a user's is random, a host agent contact's is its agent id, an agent an
+/// app provides is `<app>:<id>`. Not a secret.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct MemberId(pub String);
+
+impl std::fmt::Display for MemberId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Whether a member is a person or an agent: the same words as [`ActorKind`] (`ctx.actor.kind`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum MemberKind {
+    User,
+    Agent,
+}
+
+/// Whether a member may act. A deactivated user cannot pair a device and has no session; they stay in the
+/// directory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "codegen", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum MemberState {
+    Active,
+    Deactivated,
+}
+
+/// One member of the directory. Times are unix milliseconds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Member {
+    pub id: MemberId,
+    pub kind: MemberKind,
+    pub name: String,
+    /// An icon name or a colour, as an agent contact's.
+    pub avatar: Option<String>,
+    /// What they do here, in their own words.
+    pub role: String,
+    pub state: MemberState,
+    /// The person who set the host up: the one who may invite and deactivate people. Always `false` for an
+    /// agent.
+    pub owner: bool,
+    pub created_at: u64,
+}
+
+/// The longest name a member or an agent contact may have, in characters.
+pub const MAX_NAME_CHARS: usize = 60;
+/// The longest role, in characters.
+pub const MAX_ROLE_CHARS: usize = 200;
+/// The longest avatar (an icon name or a colour), in characters.
+pub const MAX_AVATAR_CHARS: usize = 64;
+
+/// What is wrong with a profile (a name, a role and an avatar), in words a person reads; `None` when nothing
+/// is. Members and agent contacts share these limits.
+#[must_use]
+pub fn profile_problem(name: &str, role: &str, avatar: Option<&str>) -> Option<String> {
+    if name.trim().is_empty() || name.chars().count() > MAX_NAME_CHARS {
+        return Some(format!("name must be 1-{MAX_NAME_CHARS} characters"));
+    }
+    if role.chars().count() > MAX_ROLE_CHARS {
+        return Some(format!("role must be at most {MAX_ROLE_CHARS} characters"));
+    }
+    if avatar.is_some_and(|a| a.chars().count() > MAX_AVATAR_CHARS) {
+        return Some(format!(
+            "avatar must be at most {MAX_AVATAR_CHARS} characters (an icon name or a colour)"
+        ));
+    }
+    None
+}
+
+impl Member {
+    /// A new, active user who is not the owner.
+    #[must_use]
+    pub fn user(id: MemberId, name: &str, created_at: u64) -> Self {
+        Self {
+            id,
+            kind: MemberKind::User,
+            name: name.trim().to_owned(),
+            avatar: None,
+            role: String::new(),
+            state: MemberState::Active,
+            owner: false,
+            created_at,
+        }
+    }
+
+    /// What the host checks before storing a member.
+    pub fn validate(&self) -> Result<(), DomainError> {
+        if self.id.0.is_empty() {
+            return Err(DomainError::InvalidMember("id must not be empty".into()));
+        }
+        if self.owner && self.kind != MemberKind::User {
+            return Err(DomainError::InvalidMember("only a person can be the owner".into()));
+        }
+        match profile_problem(&self.name, &self.role, self.avatar.as_deref()) {
+            Some(why) => Err(DomainError::InvalidMember(why)),
+            None => Ok(()),
+        }
+    }
+
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        self.state == MemberState::Active
+    }
+
+    /// Who this member is when they act: `ctx.actor` of the calls they make.
+    #[must_use]
+    pub fn actor(&self) -> Actor {
+        let kind = match self.kind {
+            MemberKind::User => ActorKind::User,
+            MemberKind::Agent => ActorKind::Agent,
+        };
+        Actor { kind, id: self.id.0.clone(), name: self.name.clone() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ada() -> Member {
+        Member::user(MemberId("7f3a".into()), "  Ada ", 5)
+    }
+
+    #[test]
+    fn a_new_user_is_active_and_not_the_owner() {
+        let m = ada();
+        assert_eq!(
+            (m.name.as_str(), m.kind, m.state, m.owner),
+            ("Ada", MemberKind::User, MemberState::Active, false)
+        );
+        assert!(m.is_active());
+        assert!(m.validate().is_ok());
+    }
+
+    #[test]
+    fn a_member_acts_under_its_id_and_name() {
+        let actor = ada().actor();
+        assert_eq!((actor.kind, actor.id.as_str(), actor.name.as_str()), (ActorKind::User, "7f3a", "Ada"));
+        let mut agent = ada();
+        agent.kind = MemberKind::Agent;
+        assert_eq!(agent.actor().kind, ActorKind::Agent);
+    }
+
+    #[test]
+    fn profiles_have_the_agent_contacts_limits() {
+        let mut m = ada();
+        m.name = " ".into();
+        assert!(m.validate().is_err());
+        m.name = "x".repeat(MAX_NAME_CHARS);
+        assert!(m.validate().is_ok());
+        m.name = "x".repeat(MAX_NAME_CHARS + 1);
+        assert!(m.validate().is_err());
+        let mut m = ada();
+        m.role = "r".repeat(MAX_ROLE_CHARS + 1);
+        assert!(matches!(m.validate(), Err(DomainError::InvalidMember(why)) if why.contains("role")));
+        let mut m = ada();
+        m.avatar = Some("a".repeat(MAX_AVATAR_CHARS + 1));
+        assert!(m.validate().is_err());
+    }
+
+    #[test]
+    fn only_a_person_can_be_the_owner_and_an_id_is_required() {
+        let mut m = ada();
+        m.owner = true;
+        assert!(m.validate().is_ok());
+        m.kind = MemberKind::Agent;
+        assert!(m.validate().is_err());
+        let mut m = ada();
+        m.id = MemberId(String::new());
+        assert!(m.validate().is_err());
+    }
+
+    #[test]
+    fn kind_and_state_have_the_actor_words_on_the_wire() {
+        assert_eq!(serde_json::to_value(MemberKind::User).unwrap(), "user");
+        assert_eq!(serde_json::to_value(MemberKind::Agent).unwrap(), ActorKind::Agent.as_str());
+        assert_eq!(serde_json::to_value(MemberState::Deactivated).unwrap(), "deactivated");
+        assert_eq!(serde_json::to_value(MemberId("x".into())).unwrap(), "x");
+    }
+}

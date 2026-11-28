@@ -1,8 +1,8 @@
 //! The `/rpc` socket: the JSON-RPC 2.0 envelope, the handshake (`session.hello`), what the host tells a shell
 //! without being asked (`window.open`, `notification.deliver`), the error codes and the method table of those.
 //!
-//! The app-management methods (`app.*`, `agents.*`, `host.devices.*`) and the `app.event` notification are plain
-//! rows in [`crate::api`].
+//! The app-management methods (`app.*`, `agents.*`, `host.devices.*`, `host.members.*`) and the `app.event`
+//! notification are plain rows in [`crate::api`].
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};

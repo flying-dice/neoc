@@ -1,5 +1,5 @@
-//! Who is acting: the human at a client, an agent, or another app. Attribution for writes (`ctx.actor` in Lua),
-//! revisions and notifications.
+//! Who is acting: a person at a client, an agent, or another app. Attribution for writes (`ctx.actor` in
+//! Lua), revisions and notifications.
 
 use crate::AgentIdentity;
 use serde::{Deserialize, Serialize};
@@ -32,10 +32,11 @@ pub struct Actor {
 }
 
 impl Actor {
-    /// The human at a client. `name` is what the app stores as the author (`"You"` by default).
+    /// A person: a user member of this host, by their member id and their name now. An app stores the id as
+    /// the author; the name is for showing.
     #[must_use]
-    pub fn user(name: &str) -> Self {
-        Self { kind: ActorKind::User, id: "user".to_owned(), name: name.to_owned() }
+    pub fn user(id: &str, name: &str) -> Self {
+        Self { kind: ActorKind::User, id: id.to_owned(), name: name.to_owned() }
     }
 
     #[must_use]
@@ -79,6 +80,6 @@ mod tests {
             (ActorKind::Agent, "claude", "Claude")
         );
         assert!(!actor.is_user());
-        assert!(Actor::user("You").is_user());
+        assert!(Actor::user("7f3a", "Ada").is_user());
     }
 }
