@@ -34,20 +34,20 @@
     {#if back}
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to the filters" onclick={onback} data-testid="services-back">
+      <ui-button variant="plain" bar hit label="Back to the filters" onclick={onback} data-testid="services-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Filters
       </ui-button>
     {/if}
     <span class="grow"></span>
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <ui-button variant="plain" square hit label="Register a service" title="Register a service" disabled={!canRegister} onclick={onregister} data-testid="services-register">
+    <ui-button variant="plain" square bar hit label="Register a service" disabled={!canRegister} onclick={onregister} data-testid="services-register">
       <ui-icon slot="icon" name="plus"></ui-icon>
     </ui-button>
   </header>
   <div class="heading">
     <h1 class="ios-large-title" data-testid="services-title">{title}</h1>
-    <p class="summary" data-testid="services-summary">{summary(services)}</p>
+    {#if services.length > 0}<p class="summary" data-testid="services-summary">{summary(services)}</p>{/if}
   </div>
   <div class="search">
     <ui-text-field
@@ -77,11 +77,15 @@
       <ui-empty-state icon="magnifyingglass" heading="No Matching Services" message="Nothing here matches. Change the filter or the search." data-testid="services-none"></ui-empty-state>
     {:else}
       <ui-empty-state
-        icon="gearshape.2"
+        icon="gear"
         heading="No Services"
-        message="The service manager has none. Register one with the plus button."
+        message="Services you register appear here."
         data-testid="services-empty"
-      ></ui-empty-state>
+      >
+        <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        {#if canRegister}<ui-button slot="action" variant="filled" hit onclick={onregister} data-testid="services-add">Add Service…</ui-button>{/if}
+      </ui-empty-state>
     {/if}
   </div>
 </section>
@@ -101,7 +105,8 @@
     align-items: center;
     gap: 8px;
     min-height: 44px;
-    padding: 0 16px 8px;
+    /* a bar item draws 4px inside its box: 12 + 4 keeps its text 16 from the edge */
+    padding: 0 12px 8px;
   }
   .grow {
     flex: 1;

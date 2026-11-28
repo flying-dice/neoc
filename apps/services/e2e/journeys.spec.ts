@@ -77,9 +77,9 @@ test.describe('Services journeys', () => {
     // registered and looked at, and not started
     await expect(part(page, 'detail-name')).toHaveText('e2e-app')
     // what was typed is what the manager has
-    await expect(part(page, 'detail-environment')).toHaveJSProperty('value', 'GREETING=hello world MODE=e2e')
+    await expect(part(page, 'detail-environment-value')).toHaveText('GREETING=hello world MODE=e2e')
     await expect(part(page, 'detail-state')).toContainText('Stopped')
-    await expect(part(page, 'detail-program')).toHaveJSProperty('value', PROGRAM)
+    await expect(part(page, 'detail-program-value')).toHaveText(PROGRAM)
 
     await part(page, 'detail-start').click()
     await expect(part(page, 'detail-state')).toContainText('Running')
@@ -123,14 +123,30 @@ test.describe('Services journeys', () => {
     await openServices(page)
     await part(page, 'register').click()
     await expect(part(page, 'form-register')).toHaveJSProperty('disabled', true)
+    // the first field has the focus when the form opens; Escape with nothing typed leaves at once, and the plus has the focus again
+    await expect(field(page, 'form-label')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(part(page, 'form')).toHaveCount(0)
+    await expect(part(page, 'register').locator('button')).toBeFocused()
+    await part(page, 'register').click()
     await field(page, 'form-label').fill('e2e-bad')
     await field(page, 'form-program').fill('relative/program')
     await part(page, 'form-register').click()
     await expect(part(page, 'form')).toHaveJSProperty('footerTone', 'error')
     await expect(part(page, 'form')).toHaveJSProperty('footer', 'option "program" must be an absolute path, not "relative/program"')
+    // the field it is about is marked, and has the focus
+    await expect(part(page, 'form-program')).toHaveJSProperty('invalid', true)
+    await expect(field(page, 'form-program')).toBeFocused()
     await expect(field(page, 'form-label')).toHaveValue('e2e-bad')
     await expect(item(page, 'e2e-bad')).toHaveCount(0)
+    // Cancel with something typed asks first: Keep Editing goes back to the form, Discard Changes leaves it
     await part(page, 'form-cancel').click()
+    await expect(part(page, 'discard')).toHaveJSProperty('open', true)
+    await part(page, 'discard-keep').click()
+    await expect(field(page, 'form-label')).toHaveValue('e2e-bad')
+    await page.keyboard.press('Escape')
+    await expect(part(page, 'discard')).toHaveJSProperty('open', true)
+    await part(page, 'discard-discard').click()
     await expect(part(page, 'form')).toHaveCount(0)
   })
 
@@ -140,7 +156,7 @@ test.describe('Services journeys', () => {
     await expect(part(page, 'detail-autostart')).toHaveJSProperty('checked', false)
     await part(page, 'detail-autostart').click()
     await expect(part(page, 'detail-autostart')).toHaveJSProperty('checked', true)
-    await expect(part(page, 'detail-program')).toHaveJSProperty('value', '/usr/sbin/mock-cups')
+    await expect(part(page, 'detail-program-value')).toHaveText('/usr/sbin/mock-cups')
     await expect(part(page, 'detail-state')).toContainText('Stopped')
     // the host keeps it
     await openDesktop(page, { open: [ID] })
