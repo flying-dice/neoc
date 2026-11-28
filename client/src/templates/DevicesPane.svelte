@@ -1,11 +1,11 @@
 <!--
   @template DevicesPane — the paired devices of this host (Settings > Devices): which browsers may use it, whose each
   one is, when each was last seen, and Revoke for the ones that should not any more: your own other devices, or anyone's
-  for the owner (`devices.revocable`). The device asking is marked and has no Revoke (that is Sign Out, in People).
-  Revoke only asks: the page that hosts
-  this pane shows the confirmation (`devices.asked`). A problem (the list could not be read, a device could not be
-  revoked) is said above the list, with Try Again; the list under it is the last one the host gave, and before the
-  first one there is no list at all, rather than an empty one that would say nobody is paired.
+  for the owner (`devices.revocable`, from the members the page reads). The device asking is marked and has no Revoke
+  (that is Sign Out, in People). Revoke only asks: the page that hosts this pane shows the confirmation
+  (`devices.asked`). A problem (the list could not be read, a device could not be revoked) is said above the list, with
+  Try Again; the list under it is the last one the host gave, and before the first one there is no list at all, rather
+  than an empty one that would say nobody is paired.
   Atoms: Button, Text. Molecules: ListRow.
   Test ids: `settings-devices` (the list, which takes focus when a revoked row had it and no other is left),
   `settings-device-<id>` (a row), `settings-device-<id>-revoke`, `settings-devices-empty`, `settings-devices-error`,
@@ -21,8 +21,6 @@
 
   $effect(() => {
     void devices.load()
-    // whose each device is, and so which ones may be revoked
-    if (!members.loaded) void members.load()
   })
 
   /** Whose the device is: you, or the person's name (once the members are read). */
