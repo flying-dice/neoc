@@ -3,12 +3,15 @@
   import { expect, fn } from 'storybook/test'
   type Todo = VosApp.Todos.Todo
   import TodoRow from './TodoRow.svelte'
-  import { todo } from '../lib/fakeApi'
+  import { ADA, BUTLER, todo, who } from '../lib/fakeApi'
+  import type { Who } from '../lib/members'
 
   interface Args {
     todo: Todo
     today: string
     listName?: string
+    addedBy?: Who
+    completedBy?: Who
     expanded?: boolean
     ontoggle: () => void
     onflag: () => void
@@ -92,14 +95,24 @@
   }}
 />
 
+<!-- Ticked off by an agent: who completed it is said beside it, an agent's avatar a rounded square. -->
+<Story
+  name="Completed by an agent"
+  args={{ todo: todo(1, 'Buy milk', { done: true }), completedBy: who(BUTLER.id) }}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('todos-item-1-completed-by')).toHaveTextContent('Completed by Butler, an agent')
+  }}
+/>
+
 <Story name="A long title and long notes" args={{ todo: todo(1, 'Ask the landlord about the boiler, the window in the hall and the deposit', { notes: 'He said to call after six, and to have the contract and the meter readings at hand' }) }} />
 
 <!-- The details are open: the notes, the day, and the way to delete it. -->
 <Story
   name="Details open"
-  args={{ todo: todo(1, 'Buy milk', { due: TODAY, notes: 'The blue carton' }), expanded: true }}
+  args={{ todo: todo(1, 'Buy milk', { due: TODAY, notes: 'The blue carton' }), addedBy: who(ADA.id), expanded: true }}
   play={async ({ canvas }) => {
     await expect(input(canvas, 'todos-item-1-notes')).toHaveValue('The blue carton')
+    await expect(canvas.getByTestId('todos-item-1-added-by')).toHaveTextContent('Added by Ada Lovelace')
     await expect(canvas.getByTestId('todos-item-1-due')).toHaveValue(TODAY)
     await expect(canvas.getByTestId('todos-item-1-details')).toHaveAttribute('pressed')
   }}

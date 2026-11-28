@@ -44,6 +44,7 @@
         list={todos.list}
         removable={todos.lists.length > 1}
         listName={gathered ? (todo) => todos.listName(todo) : undefined}
+        who={(id) => todos.who(id)}
         expanded={todos.expanded}
         draft={todos.draft}
         addable={todos.addable}

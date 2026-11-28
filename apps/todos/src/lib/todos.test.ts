@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { REMINDERS, createFailingBackend, createFakeBackend, todo, type FakeBackend } from './fakeApi'
+import { ADA, BUTLER, GONE, GRACE, LINUS, MEMBERS, REMINDERS, createFailingBackend, createFakeBackend, todo, type FakeBackend } from './fakeApi'
 import { Todos } from './todos.svelte'
 import { listView, smart } from './views'
 
@@ -9,7 +9,7 @@ const WORK = { id: 2, name: 'Work', color: 'red' } as const
 
 /** A window on a fake backend, loaded and listening. */
 async function opened(backend: FakeBackend = createFakeBackend()): Promise<Todos> {
-  const todos = new Todos(backend.rpc, backend.events, NOW)
+  const todos = new Todos(backend.rpc, backend.events, backend.members, NOW)
   todos.listen()
   await todos.load()
   return todos
@@ -237,6 +237,69 @@ describe('lists', () => {
   })
 })
 
+describe('who added and completed a todo', () => {
+  /** A board where people added and completed the todos: the calls are made as Ada. */
+  const shared = (): FakeBackend =>
+    createFakeBackend({
+      todos: [
+        todo(1, 'Buy milk'),
+        todo(2, 'Book the flights', { added_by: GRACE.id }),
+        todo(3, 'Pay the rent', { added_by: GONE, done: true, completed_by: BUTLER.id }),
+        todo(4, 'Water the plants', { added_by: LINUS.id, done: true, completed_by: LINUS.id })
+      ],
+      members: MEMBERS,
+      me: ADA.id
+    })
+  const find = (todos: Todos, id: number) => todos.todos.find((t) => t.id === id)!
+
+  test('is each member as they are now, and nobody where a todo names none', async () => {
+    const todos = await opened(shared())
+    todos.select(smart('all'))
+    expect(todos.who(find(todos, 2).added_by)).toEqual({ id: GRACE.id, name: 'Grace Hopper', avatar: '', agent: false, state: 'active' })
+    expect(todos.who(find(todos, 1).added_by)).toBeUndefined()
+    todos.select(smart('completed'))
+    expect(todos.who(find(todos, 3).completed_by)).toMatchObject({ name: 'Butler', agent: true, state: 'active' })
+  })
+
+  test('is said as such when no longer active, or when the id names nobody now', async () => {
+    const todos = await opened(shared())
+    todos.select(smart('completed'))
+    expect(todos.who(find(todos, 4).completed_by)).toMatchObject({ name: 'Linus Torvalds', state: 'deactivated' })
+    expect(todos.who(find(todos, 3).added_by)).toMatchObject({ id: GONE, name: 'Unknown member', state: 'unknown' })
+  })
+
+  test('is nobody until the members have been read, never unknown', () => {
+    const backend = shared()
+    const todos = new Todos(backend.rpc, backend.events, backend.members, NOW)
+    expect(todos.who(GRACE.id)).toBeUndefined()
+  })
+
+  test('follows the members as they change', async () => {
+    const backend = shared()
+    const todos = await opened(backend)
+    backend.changeMembers(MEMBERS.map((m) => (m.id === BUTLER.id ? { ...m, name: 'Jeeves' } : m)))
+    await until(() => todos.who(BUTLER.id)?.name === 'Jeeves')
+  })
+
+  test('a new todo was added by whoever typed it', async () => {
+    const todos = await opened(shared())
+    todos.select(smart('all'))
+    await type(todos, 'Call the plumber')
+    expect(todos.todos.find((t) => t.title === 'Call the plumber')?.added_by).toBe(ADA.id)
+  })
+
+  test('a todo ticked off was completed by whoever ticked it, and by nobody once it is brought back', async () => {
+    const todos = await opened(shared())
+    todos.select(smart('all'))
+    await todos.toggle(find(todos, 2))
+    todos.select(smart('completed'))
+    expect(find(todos, 2)).toMatchObject({ done: true, added_by: GRACE.id, completed_by: ADA.id })
+    await todos.toggle(find(todos, 2))
+    todos.select(smart('all'))
+    expect(find(todos, 2).completed_by).toBeUndefined()
+  })
+})
+
 describe('changes from outside the window', () => {
   test('an agent adds a todo: the window reads the board again', async () => {
     const backend = createFakeBackend()
@@ -270,7 +333,7 @@ describe('changes from outside the window', () => {
 
   test('after `listen` is stopped, events are not heard', async () => {
     const backend = createFakeBackend()
-    const todos = new Todos(backend.rpc, backend.events, NOW)
+    const todos = new Todos(backend.rpc, backend.events, backend.members, NOW)
     const stop = todos.listen()
     await todos.load()
     stop()
@@ -283,7 +346,7 @@ describe('changes from outside the window', () => {
   test('today is read from the clock each time the board is', async () => {
     let now = new Date(2026, 5, 9, 23, 59)
     const backend = createFakeBackend({ todos: [todo(1, 'Tomorrow', { due: '2026-06-10' })] })
-    const todos = new Todos(backend.rpc, backend.events, () => now)
+    const todos = new Todos(backend.rpc, backend.events, backend.members, () => now)
     await todos.load()
     expect(todos.todos).toEqual([])
     now = new Date(2026, 5, 10, 0, 1)
@@ -303,7 +366,7 @@ describe('a backend that cannot be reached', () => {
 
   test('a todo that could not be added is back in the field, with the reason', async () => {
     const backend = createFakeBackend()
-    const todos = new Todos({ ...backend.rpc, add: () => Promise.reject(new Error('Connection lost')) }, backend.events, NOW)
+    const todos = new Todos({ ...backend.rpc, add: () => Promise.reject(new Error('Connection lost')) }, backend.events, backend.members, NOW)
     await todos.load()
     await type(todos, 'Milk')
     expect(todos.draft).toBe('Milk')
@@ -312,7 +375,7 @@ describe('a backend that cannot be reached', () => {
 
   test('a list that could not be added is back in the field', async () => {
     const backend = createFakeBackend()
-    const todos = new Todos({ ...backend.rpc, addList: () => Promise.reject(new Error('Connection lost')) }, backend.events, NOW)
+    const todos = new Todos({ ...backend.rpc, addList: () => Promise.reject(new Error('Connection lost')) }, backend.events, backend.members, NOW)
     await todos.load()
     todos.listDraft = 'Work'
     await todos.addList()
@@ -323,7 +386,7 @@ describe('a backend that cannot be reached', () => {
   test('a rejection that is not an Error is shown as text; the next call that works clears it', async () => {
     const backend = createFakeBackend()
     let down = true
-    const todos = new Todos({ ...backend.rpc, board: () => (down ? Promise.reject('offline') : backend.rpc.board()) }, backend.events, NOW)
+    const todos = new Todos({ ...backend.rpc, board: () => (down ? Promise.reject('offline') : backend.rpc.board()) }, backend.events, backend.members, NOW)
     await todos.load()
     expect(todos.failure).toBe('offline')
     down = false

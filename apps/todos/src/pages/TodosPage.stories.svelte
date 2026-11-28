@@ -6,7 +6,7 @@
   import pkg from '../../package.json'
   import TodosPage from './TodosPage.svelte'
   import { Todos } from '../lib/todos.svelte'
-  import { REMINDERS, createFailingBackend, createFakeBackend, todo, type FakeBackend } from '../lib/fakeApi'
+  import { ADA, BUTLER, GRACE, MEMBERS, REMINDERS, createFailingBackend, createFakeBackend, todo, type FakeBackend } from '../lib/fakeApi'
 
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
@@ -27,13 +27,15 @@
       lists: [REMINDERS, { id: 2, name: 'Work', color: 'red' }, { id: 3, name: 'Groceries', color: 'green' }],
       todos: [
         todo(1, 'Renew the passport', { due: '2026-06-01', flagged: true }),
-        todo(2, 'Call the dentist', { due: TODAY, notes: 'Ask for a morning' }),
+        todo(2, 'Call the dentist', { due: TODAY, notes: 'Ask for a morning', added_by: GRACE.id }),
         todo(3, 'Write the report', { list: 2, due: TODAY }),
         todo(4, 'Book the meeting room', { list: 2, due: '2026-06-12' }),
         todo(5, 'Milk', { list: 3 }),
         todo(6, 'Bread', { list: 3 }),
-        todo(7, 'Send the invoice', { list: 2, done: true })
-      ]
+        todo(7, 'Send the invoice', { list: 2, done: true, added_by: ADA.id, completed_by: BUTLER.id })
+      ],
+      members: MEMBERS,
+      me: ADA.id
     })
 
   /** The Todos app in its window, on a fake backend: every state a person can bring it to. */
@@ -75,7 +77,7 @@
 {#snippet template(args: Args)}
   <!-- one state per story, as each window has one -->
   {@const backend = args.backend()}
-  {@const todos = new Todos(backend.rpc, backend.events, NOW)}
+  {@const todos = new Todos(backend.rpc, backend.events, backend.members, NOW)}
   <AppWindow
     title={app.title}
     width={args.width}
@@ -133,6 +135,7 @@
     await show(canvas, userEvent, 'todos-smart-completed')
     await titled(canvas, 'Completed')
     await appears(canvas, 'todos-item-7')
+    await expect(canvas.getByTestId('todos-item-7-completed-by')).toHaveTextContent('Completed by Butler, an agent')
     await expect(canvas.queryByTestId('todos-new-input')).toBeNull()
   }}
 />

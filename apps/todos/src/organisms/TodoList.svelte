@@ -4,6 +4,7 @@
   type Todo = VosApp.Todos.Todo
   import Composer from '../molecules/Composer.svelte'
   import TodoRow from '../molecules/TodoRow.svelte'
+  import type { Who } from '../lib/members'
 
   interface Props {
     /** The name of the list. */
@@ -17,6 +18,8 @@
     removable?: boolean
     /** The name of the list a todo is in, for a list that gathers todos from several; left out, none is shown. */
     listName?: (todo: Todo) => string
+    /** The member a todo names by id, as they are now; undefined for nobody. */
+    who?: (id: string | undefined) => Who | undefined
     /** The id of the todo whose details are open. */
     expanded?: number | null
     /** What is typed as the next todo. */
@@ -45,6 +48,7 @@
     list,
     removable = false,
     listName,
+    who = () => undefined,
     expanded = null,
     draft,
     addable = true,
@@ -124,6 +128,8 @@
             {todo}
             {today}
             listName={listName?.(todo)}
+            addedBy={who(todo.added_by)}
+            completedBy={who(todo.completed_by)}
             expanded={expanded === todo.id}
             ontoggle={() => ontoggle(todo)}
             onflag={() => onflag(todo)}

@@ -194,4 +194,37 @@ test.describe('Todos journeys', () => {
     await expect(part(page, 'smart-all')).toBeVisible()
     await expect(part(page, 'title')).toBeHidden()
   })
+
+  test('TD9: a todo says who added it and who completed it: a person, then an agent', async ({ page }) => {
+    const title = unique('Who added it')
+    await openTodos(page)
+    await show(page, 'all')
+    await add(page, title)
+    // the person who typed it added it: its details say so
+    await within(page, title, 'details').click()
+    await expect(within(page, title, 'added-by')).toContainText('Added by')
+    // (the name is the row's own text; the avatar's initials are in its shadow tree, which toHaveText reads too)
+    const me = (await within(page, title, 'added-by').textContent())!.replace('Added by', '').trim()
+    type Who = { id: string; name?: string; kind?: string; state: string }
+    type Listed = { id: number; title: string; added_by?: Who; completed_by?: Who }
+    const open = JSON.parse(await callTool(`${ID}__list_todos`, {})) as { todos: Listed[] }
+    const listed = open.todos.find((t) => t.title === title)!
+    expect(listed).toMatchObject({ added_by: { name: me, kind: 'user', state: 'active' } })
+    expect(listed.completed_by).toBeUndefined()
+    // an agent ticks it off: it completed it, and the person still added it
+    await callTool(`${ID}__complete_todo`, { id: listed.id })
+    await expect(row(page, title)).toHaveCount(0)
+    await show(page, 'completed')
+    await expect(within(page, title, 'completed-by')).toContainText(', an agent')
+    const done = JSON.parse(await callTool(`${ID}__list_todos`, { completed: true })) as { todos: Listed[] }
+    expect(done.todos.find((t) => t.title === title)).toMatchObject({ added_by: { name: me }, completed_by: { kind: 'agent', state: 'active' } })
+    // brought back, it is completed by nobody; ticked off by the person, by them
+    await check(page, title).click()
+    await show(page, 'all')
+    await check(page, title).click()
+    await show(page, 'completed')
+    await expect(within(page, title, 'completed-by')).toContainText('Completed by')
+    await expect(within(page, title, 'completed-by')).toContainText(me)
+    await expect(within(page, title, 'completed-by')).not.toContainText('an agent')
+  })
 })

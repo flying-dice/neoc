@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Todos, type TodosEvents, type TodosRpc } from './lib/todos.svelte'
+  import { Todos, type TodosEvents, type TodosMembers, type TodosRpc } from './lib/todos.svelte'
   import TodosPage from './pages/TodosPage.svelte'
 
   // The composition root: the one place the state meets the real backend (the app's private methods on the bus, the
-  // global `RPC`) and the host's events.
+  // global `RPC`), the host's events and its members.
   const rpc: TodosRpc = {
     board: () => RPC.send_request('todos', '_board'),
     addList: (params) => RPC.send_request('todos', '_add_list', params),
@@ -16,7 +16,11 @@
   const events: TodosEvents = {
     on: (name, fn) => (name === 'todos_changed' ? RPC.on_notification('todos', 'todos_changed', fn) : vos.host.on(name, fn))
   }
-  const todos = new Todos(rpc, events)
+  const members: TodosMembers = {
+    list: () => vos.members.list(),
+    onChange: (fn) => vos.members.on_change(() => fn())
+  }
+  const todos = new Todos(rpc, events, members)
 </script>
 
 <TodosPage {todos} />

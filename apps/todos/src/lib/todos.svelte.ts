@@ -1,4 +1,5 @@
 import { dayOf } from './dates'
+import { lookUp, type Who } from './members'
 import { COLORS, SMART, listView, sameView, shown, smart, type SmartId, type View } from './views'
 
 type Board = VosApp.Todos.Board
@@ -22,6 +23,13 @@ export interface TodosRpc {
 export interface TodosEvents {
   on(name: 'todos_changed' | 'host:reconnected', fn: () => void): () => void
 }
+/** The people and agents of the host, who a todo names by id (`vos.members`: `App.svelte` reads it). */
+export interface TodosMembers {
+  /** Every member, deactivated ones too: the people first, then the agents. */
+  list(): Promise<readonly VosMember[]>
+  /** Hear that a member was added or changed; returns a function that stops listening. */
+  onChange(fn: () => void): () => void
+}
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -33,6 +41,9 @@ const messageOf = (e: unknown): string => (e instanceof Error ? e.message : Stri
 export class Todos {
   // `raw`: the board is replaced whole by each answer, never edited in place
   #board = $state.raw<Board>({ lists: [], todos: [] })
+  // the host's members, who the todos name by id; null until they have been read
+  #members = $state.raw<readonly VosMember[] | null>(null)
+  #byId = $derived(new Map((this.#members ?? []).map((m) => [m.id, m])))
   // why the last call failed: the backend's own message, or the host's. It stays until a call works
   #failure = $state<string | null>(null)
   #view = $state.raw<View>(smart('today'))
@@ -47,12 +58,14 @@ export class Todos {
 
   readonly #rpc: TodosRpc
   readonly #events: TodosEvents
+  readonly #directory: TodosMembers
   readonly #now: () => Date
 
   /** `now` is the person's clock: it decides which day is today. */
-  constructor(rpc: TodosRpc, events: TodosEvents, now: () => Date = () => new Date()) {
+  constructor(rpc: TodosRpc, events: TodosEvents, directory: TodosMembers, now: () => Date = () => new Date()) {
     this.#rpc = rpc
     this.#events = events
+    this.#directory = directory
     this.#now = now
     this.#today = dayOf(now())
   }
@@ -104,6 +117,14 @@ export class Todos {
   /** Whether a todo can be added here: not among the completed ones, and there is a list to put it in. */
   readonly addable: boolean = $derived(!sameView(this.#view, smart('completed')) && this.#board.lists.length > 0)
 
+  /**
+   * The member a todo names by `id`, as they are now: undefined for nobody, and until the members have been read (so
+   * nobody is called unknown while they are on their way).
+   */
+  who(id: string | undefined): Who | undefined {
+    return this.#members === null ? undefined : lookUp(this.#byId, id)
+  }
+
   /** The name of the list a todo is in. */
   listName(todo: Todo): string {
     return this.#board.lists.find((l) => l.id === todo.list)?.name ?? ''
@@ -127,19 +148,31 @@ export class Todos {
     }
   }
 
-  /** Read the board. */
+  /** Read the members: the window then shows each one as they are now. */
+  async #readMembers(): Promise<void> {
+    try {
+      this.#members = await this.#directory.list()
+    } catch (e) {
+      this.#failure = messageOf(e)
+    }
+  }
+
+  /** Read the board and the members. */
   async load(): Promise<void> {
     await this.#show(this.#rpc.board())
+    await this.#readMembers()
   }
 
   /**
    * Hear the backend while the window is open: an agent changed the todos, or the host connection came back (a change
-   * made while it was away reached nobody). Returns a function that stops listening.
+   * made while it was away reached nobody); and hear the host when a member is added or changed. Returns a function
+   * that stops listening.
    */
   listen(): () => void {
     const stops = [
       this.#events.on('todos_changed', () => void this.load()),
-      this.#events.on('host:reconnected', () => void this.load())
+      this.#events.on('host:reconnected', () => void this.load()),
+      this.#directory.onChange(() => void this.#readMembers())
     ]
     return () => stops.forEach((stop) => stop())
   }

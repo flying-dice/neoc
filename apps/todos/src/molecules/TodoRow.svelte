@@ -1,7 +1,9 @@
-<!-- @molecule TodoRow — one todo: the check that ticks it off, its title (typed over to rename it), when it is due, its flag, and its details (notes, the day, delete) when they are open -->
+<!-- @molecule TodoRow — one todo: the check that ticks it off, its title (typed over to rename it), when it is due, who completed it, its flag, and its details (notes, the day, who added it, delete) when they are open -->
 <script lang="ts">
   type Todo = VosApp.Todos.Todo
+  import Member from '../atoms/Member.svelte'
   import { dueLabel, isOverdue } from '../lib/dates'
+  import type { Who } from '../lib/members'
 
   interface Props {
     todo: Todo
@@ -9,6 +11,9 @@
     today: string
     /** The name of the list it is in, shown where todos of several lists are together. */
     listName?: string
+    /** Who added it and who completed it, as they are now; left out for nobody. */
+    addedBy?: Who
+    completedBy?: Who
     /** The details are open. */
     expanded?: boolean
     ontoggle: () => void
@@ -21,7 +26,7 @@
     onremove: () => void
   }
 
-  let { todo, today, listName = '', expanded = false, ontoggle, onflag, onexpand, onrename, onnotes, ondue, onremove }: Props =
+  let { todo, today, listName = '', addedBy, completedBy, expanded = false, ontoggle, onflag, onexpand, onrename, onnotes, ondue, onremove }: Props =
     $props()
 
   const id = $derived(`todos-item-${todo.id}`)
@@ -70,10 +75,11 @@
           data-testid="{id}-title"
         ></ui-text-field>
       </form>
-      {#if listName || due || (todo.notes && !expanded)}
+      {#if listName || due || (todo.done && completedBy) || (todo.notes && !expanded)}
         <p class="about">
           {#if listName}<span data-testid="{id}-list">{listName}</span>{/if}
           {#if due}<span class:overdue data-testid="{id}-due-label">{due}</span>{/if}
+          {#if todo.done && completedBy}<span class="by" data-testid="{id}-completed-by">Completed by <Member who={completedBy} size={16} /></span>{/if}
           {#if todo.notes && !expanded}<span class="notes" data-testid="{id}-notes-label">{todo.notes}</span>{/if}
         </p>
       {/if}
@@ -111,6 +117,9 @@
   </div>
   {#if expanded}
     <div class="details">
+      {#if addedBy}
+        <p class="added" data-testid="{id}-added-by">Added by <Member who={addedBy} size={16} /></p>
+      {/if}
       <form onsubmit={(e) => entered(e, annotate)}>
         <ui-text-field
           label="Notes"
@@ -177,6 +186,18 @@
   }
   .about .overdue {
     color: var(--ios-red);
+  }
+  .about .by,
+  .added {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .added {
+    margin: 0;
+    font: var(--type-footnote);
+    color: var(--label-secondary);
   }
   /* the notes take what room is left, and are cut short */
   .about .notes {
