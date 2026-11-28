@@ -593,6 +593,12 @@ test.describe('Agents journeys', () => {
 
   const opened = (): number => agent.connections.size
   const releaseButton = (page: Page): Locator => part(page, 'composer-release')
+  /** Stop the work held in the background, and confirm it. */
+  async function release(page: Page): Promise<void> {
+    await releaseButton(page).click()
+    await expect(part(page, 'confirm')).toContainText('That work ends now')
+    await part(page, 'confirm-confirm').click()
+  }
   const noted = (page: Page, text: string): Locator => item(page, 'note').filter({ hasText: text })
 
   /** A chat whose agent has started work in the background and ended its turn, with the agent's name. */
@@ -630,13 +636,19 @@ test.describe('Agents journeys', () => {
     await turnOver(page)
     expect(sent('initialize').length).toBe(connections)
     // nothing ends it by itself: it is stopped, so that nothing is left running for the journeys after this one
-    await releaseButton(page).click()
+    await release(page)
     await expect.poll(opened, { timeout: 15000 }).toBe(0)
   })
 
   test('AG22: stop the work the agent started in the background, while it is not answering: the connection closes and the chat says the work ended', async ({ page }) => {
     await holding(page)
+    // asked first: leaving it keeps the connection and the button
     await releaseButton(page).click()
+    await part(page, 'confirm-cancel').click()
+    await expect(part(page, 'confirm')).toHaveCount(0)
+    await expect(releaseButton(page)).toBeVisible()
+    expect(opened()).toBe(1)
+    await release(page)
     await expect.poll(opened, { timeout: 15000 }).toBe(0)
     await expect(noted(page, 'You stopped the agent')).toHaveCount(1)
     await expect(noted(page, 'ended with it')).toHaveCount(1)

@@ -26,6 +26,8 @@
     ondraft: (text: string) => void
     onsend: () => void
     onstop: () => void
+    /** Stop the work the agent has going in the background (the app asks first). */
+    onrelease?: () => void
     /** The person answered a permission the agent asked for. */
     onanswer: (item: Item, option: PermissionOption) => void
     onremove: () => void
@@ -36,7 +38,7 @@
     testid: string
   }
 
-  let { conversation, partner, badge, draft, failure = null, back = false, ondraft, onsend, onstop, onanswer, onremove, onback, onlink, testid }: Props = $props()
+  let { conversation, partner, badge, draft, failure = null, back = false, ondraft, onsend, onstop, onrelease, onanswer, onremove, onback, onlink, testid }: Props = $props()
 
   // a run of steps between the agent's words is one row
   const entries = $derived(entriesOf(conversation.items))
@@ -107,7 +109,7 @@
   {#if failure}
     <ui-banner tone="error" data-testid="{testid}-failure">{failure}</ui-banner>
   {/if}
-  <Composer {draft} busy={conversation.busy} waiting={conversation.waiting} holding={conversation.holding ?? false} {ondraft} {onsend} {onstop} {testid} />
+  <Composer {draft} busy={conversation.busy} waiting={conversation.waiting} holding={conversation.holding ?? false} {ondraft} {onsend} {onstop} {onrelease} {testid} />
 </section>
 
 <style>

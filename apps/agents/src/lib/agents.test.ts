@@ -124,6 +124,18 @@ describe('a chat', () => {
     expect(agents.open?.items.at(-1)?.done).toBe(true)
   })
 
+  test('stopping the work held in the background is asked first, and the question is gone once it is answered', async () => {
+    const agents = await opened()
+    agents.startChat(SCRIPTED)
+    agents.draft = 'slow'
+    await agents.send()
+    await until(() => said(agents).at(-1) === 'assistant: Thinking')
+    agents.asking = 'work'
+    await agents.stop()
+    expect(agents.asking).toBeNull()
+    expect(agents.open?.busy).toBe(false)
+  })
+
   test('opening another chat shows it; pieces of the one left behind are not added to it', async () => {
     const agents = await opened(createFakeBackend({ pace: 1, chats: [conversation('old', 'Old', [['user', 'Old'], ['assistant', 'echo: Old']])] }))
     agents.startChat(SCRIPTED)

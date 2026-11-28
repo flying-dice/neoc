@@ -97,8 +97,8 @@ export class Agents {
   picking = $state(false)
   /** The address typed for another Docker. */
   hostDraft = $state('')
-  /** What the person asked to delete, until they say yes or no: the open chat, or the agent in the form. */
-  asking = $state<'chat' | 'agent' | null>(null)
+  /** What the person asked to delete or end, until they say yes or no: the open chat, the agent in the form, or the open chat's work in the background. */
+  asking = $state<'chat' | 'agent' | 'work' | null>(null)
 
   readonly #rpc: AgentsRpc
   readonly #events: AgentsEvents
@@ -381,8 +381,9 @@ export class Agents {
     if (!(await this.#show(this.#rpc.send({ ...where, text })))) this.draft = text
   }
 
-  /** Stop the agent's answer in the open chat; what it said so far stays. */
+  /** Stop the agent's answer in the open chat; what it said so far stays. Its work in the background ends too, if it has some. */
   async stop(): Promise<void> {
+    this.asking = null
     if (this.#open !== null) await this.#show(this.#rpc.stop({ chat: this.#open.chat.id }))
   }
 

@@ -9,6 +9,8 @@
     waiting?: boolean
     /** The chat is kept connected for work the agent started in the background: it can be stopped while nothing is being answered. */
     holding?: boolean
+    /** The person wants that work stopped (the app asks first: it ends for good). */
+    onrelease?: () => void
     ondraft: (text: string) => void
     onsend: () => void
     onstop: () => void
@@ -16,7 +18,7 @@
     testid: string
   }
 
-  let { draft, busy, waiting = false, holding = false, ondraft, onsend, onstop, testid }: Props = $props()
+  let { draft, busy, waiting = false, holding = false, ondraft, onsend, onstop, onrelease, testid }: Props = $props()
 </script>
 
 <form
@@ -26,6 +28,14 @@
     onsend()
   }}
 >
+  {#if holding && !busy}
+    <!-- the work the agent has going in the background: its own words and button, so it is not read as Send or as stopping an answer -->
+    <div class="held">
+      <span>Working in the background</span>
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <ui-button variant="plain" size="small" destructive hit onclick={onrelease} data-testid="{testid}-composer-release">Stop background work</ui-button>
+    </div>
+  {/if}
   <div class="pill">
     <ui-text-field
       variant="bare"
@@ -46,12 +56,6 @@
         <ui-icon slot="icon" name="stop" size={14}></ui-icon>
       </ui-button>
     {:else}
-      {#if holding}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <ui-button variant="gray" square shape="circle" hit label="Stop the agent's work in the background" onclick={onstop} data-testid="{testid}-composer-release">
-          <ui-icon slot="icon" name="stop" size={14}></ui-icon>
-        </ui-button>
-      {/if}
       <ui-button type="submit" square shape="circle" hit label="Send" disabled={waiting || draft.trim() === ''} data-testid="{testid}-composer-send">
         <ui-icon slot="icon" name="arrow.up" size={18} weight={2.5}></ui-icon>
       </ui-button>
@@ -62,6 +66,15 @@
 <style>
   .composer {
     padding: 8px 12px 12px;
+  }
+  .held {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 4px 6px 16px;
+    font: var(--type-footnote);
+    color: var(--label-secondary);
   }
   /* one pill holds the field and the button, as a chat app's composer does */
   .pill {
