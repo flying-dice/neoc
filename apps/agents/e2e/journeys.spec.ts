@@ -660,7 +660,7 @@ test.describe('Agents journeys', () => {
     return name
   }
 
-  test('AG21: work the agent started in the background keeps its chat connected for as long as it takes, past the limit an idle chat closes at', async ({ page }) => {
+  test('AG29: work the agent started in the background keeps its chat connected for as long as it takes, past the limit an idle chat closes at', async ({ page }) => {
     // the host closes an idle connection after 5 s (e2e/host/start.ts)
     await chatting(page)
     await say(page, 'hello')
