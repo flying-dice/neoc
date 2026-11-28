@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite'
 import { html } from 'lit'
+import { expect, within } from 'storybook/test'
 import 'virtual:kit-tokens.css'
 import './components/ui-banner'
 import './components/ui-button'
@@ -45,13 +46,22 @@ export const Colours: StoryObj = {
 export const Type: StoryObj = {
   render: () =>
     html`<div style="color:var(--label);display:grid;gap:6px">
+      <div class="ios-display" data-testid="display">1,234.56</div>
       <div style="font:var(--type-large-title)">Large title</div>
       <div style="font:var(--type-title2)">Title 2</div>
       <div style="font:var(--type-headline)">Headline</div>
       <div style="font:var(--type-body)">Body</div>
       <div style="font:var(--type-subheadline);color:var(--label-secondary)">Subheadline</div>
       <div style="font:var(--type-footnote);color:var(--label-secondary)">Footnote</div>
-    </div>`
+    </div>`,
+  play: async ({ canvasElement }) => {
+    // the display style for a big numeric readout: 64 / 76, regular, with tabular figures
+    const style = getComputedStyle(within(canvasElement).getByTestId('display'))
+    await expect(style.fontSize).toBe('64px')
+    await expect(style.lineHeight).toBe('76px')
+    await expect(style.fontWeight).toBe('400')
+    await expect(style.fontVariantNumeric).toBe('tabular-nums')
+  }
 }
 
 /**

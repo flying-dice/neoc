@@ -15,6 +15,7 @@ weight, a tracking and a family; it is applied whole, never in pieces.
 
 | Style | Token | Size / leading at `s` = 1 | Default weight | Emphasised weight | Tracking token | Family |
 | --- | --- | --- | --- | --- | --- | --- |
+| Display | `--type-display` | 64 / 76 | 400 | none | `--tracking-display` (0px) | display |
 | Large Title | `--type-large-title` | 34 / 41 | 400 | 700 | `--tracking-large-title` (0px) | display |
 | Title 1 | `--type-title1` | 28 / 34 | 400 | 700 | `--tracking-title1` (0px) | display |
 | Title 2 | `--type-title2` | 22 / 28 | 400 | 700 | `--tracking-title2` (0px) | display |
@@ -47,6 +48,7 @@ a gap in the tokens, not something an app works around.
 | Role | Style, weight, colour | Done by |
 | --- | --- | --- |
 | Screen title, large | Large Title 700, `--label` | `NavigationBar` large mode, `.ios-large-title` |
+| A big numeric readout (a calculator's display, a timer) | Display 400, tabular figures, `--label` | `.ios-display` |
 | Navigation bar title (inline), sheet title | Headline 600, `--label`, centred | `NavigationBar` inline mode |
 | Sidebar section header | Headline 600, `--label`, no transform | `ui-section` in `ui-list variant="sidebar"` |
 | Grouped section header | Footnote 400, uppercase, `--label-secondary` | `ui-section header` |
@@ -78,8 +80,8 @@ a gap in the tokens, not something an app works around.
 ## Ramp and Dynamic Type
 
 ### TYPE-01 Every font size is a ramp size
-- **Rule:** Every text run's computed `font-size` is one of the ramp sizes times `s`: 34, 28, 22, 20, 17, 16, 15, 13,
-  12 or 11. Set it with a `--type-*` token, an `.ios-*` class, the `Text` atom or a kit element, never a raw size.
+- **Rule:** Every text run's computed `font-size` is one of the ramp sizes times `s`: 64, 34, 28, 22, 20, 17, 16, 15,
+  13, 12 or 11. Set it with a `--type-*` token, an `.ios-*` class, the `Text` atom or a kit element, never a raw size.
 - **Why (iPadOS):** Typography.
 - **Check:** `auto`: computed `font-size / s` not within 0.25px of a ramp size.
 - **Wrong / Right:** `font-size: 14px;` / `font: var(--type-subheadline); letter-spacing: var(--tracking-subheadline);`
@@ -93,8 +95,8 @@ a gap in the tokens, not something an app works around.
 - **Wrong / Right:** `font: 600 15px/1 var(--font-text);` / `font: var(--type-subheadline); font-weight: 600;`
 
 ### TYPE-03 Line height is the style's leading
-- **Rule:** The computed `line-height` is the leading paired with the font size in the ramp (41, 34, 28, 25, 22, 21,
-  20, 18, 16, 13, times `s`). Never `line-height: 1`, `normal`, or a unitless number of your own.
+- **Rule:** The computed `line-height` is the leading paired with the font size in the ramp (76, 41, 34, 28, 25, 22,
+  21, 20, 18, 16, 13, times `s`). Never `line-height: 1`, `normal`, or a unitless number of your own.
 - **Why (iPadOS):** Typography.
 - **Check:** `auto`: `line-height / s` not within 0.5px of the leading for `font-size / s`.
 - **Wrong / Right:** `font: var(--type-body); line-height: 1.2;` / `font: var(--type-body);`

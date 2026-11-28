@@ -109,11 +109,12 @@ colour's alpha before compositing it.
 
 | Size | Leading | Tracking token | Size | Leading | Tracking token |
 | --- | --- | --- | --- | --- | --- |
-| 34 | 41 | `--tracking-large-title` | 16 | 21 | `--tracking-callout` |
-| 28 | 34 | `--tracking-title1` | 15 | 20 | `--tracking-subheadline` |
-| 22 | 28 | `--tracking-title2` | 13 | 18 | `--tracking-footnote` |
-| 20 | 25 | `--tracking-title3` | 12 | 16 | `--tracking-caption` |
-| 17 | 22 | `--tracking-body` | 11 | 13 | `--tracking-caption` |
+| 64 | 76 | `--tracking-display` | 16 | 21 | `--tracking-callout` |
+| 34 | 41 | `--tracking-large-title` | 15 | 20 | `--tracking-subheadline` |
+| 28 | 34 | `--tracking-title1` | 13 | 18 | `--tracking-footnote` |
+| 22 | 28 | `--tracking-title2` | 12 | 16 | `--tracking-caption` |
+| 20 | 25 | `--tracking-title3` | 11 | 13 | `--tracking-caption` |
+| 17 | 22 | `--tracking-body` | | | |
 
 The tracking is read from the page's `--tracking-*` tokens (all 0 at present: Inter's optical sizes are spaced for
 their size), so the table follows `tokens.css`. **style(el)** is the ramp row whose size is within 0.25px of `parseFloat(cs(el).fontSize) / s`.

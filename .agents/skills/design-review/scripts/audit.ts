@@ -103,6 +103,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   // the tracking is the page's own --tracking-* token, so the table follows tokens.css
   const tracking = (token: string): number => parseFloat(getComputedStyle(root).getPropertyValue(`--tracking-${token}`)) || 0
   const RAMP: [number, number, number, string][] = [
+    [64, 76, tracking('display'), 'display'],
     [34, 41, tracking('large-title'), 'large-title'],
     [28, 34, tracking('title1'), 'title1'],
     [22, 28, tracking('title2'), 'title2'],
@@ -1557,7 +1558,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     const weight = Number(c.fontWeight)
     const step = styleOf(size)
     const text = t.text
-    if (!step) add('TYPE-01', 'error', el, text, `font-size ${r1(size)}px${s !== 1 ? ` (${r1(size / s)}px at scale 1)` : ''}; expected a ramp size: 34, 28, 22, 20, 17, 16, 15, 13, 12 or 11`)
+    if (!step) add('TYPE-01', 'error', el, text, `font-size ${r1(size)}px${s !== 1 ? ` (${r1(size / s)}px at scale 1)` : ''}; expected a ramp size: 64, 34, 28, 22, 20, 17, 16, 15, 13, 12 or 11`)
     if (step) {
       if (c.lineHeight === 'normal') add('TYPE-03', 'error', el, text, `line-height normal; expected ${r1(step[1] * s)}px for ${step[0]}px text`)
       else if (Math.abs(px(c.lineHeight) / s - step[1]) > 0.5) add('TYPE-03', 'error', el, text, `line-height ${r1(px(c.lineHeight))}px; expected ${r1(step[1] * s)}px for ${step[0]}px text`)

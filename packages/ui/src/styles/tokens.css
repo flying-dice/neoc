@@ -143,6 +143,8 @@
    * Dynamic Type — "Large" (default) content size: size / line-height / tracking. Every size and line height is
    * multiplied by --text-scale (declared on the root above), which Settings > Appearance > Text Size sets.
    */
+  /* A big numeric readout (a calculator's display, a timer): the one size above the ramp's titles, set with .ios-display, which adds tabular figures. */
+  --type-display: 400 calc(64px * var(--text-scale)) / calc(76px * var(--text-scale)) var(--font-display);
   --type-large-title: 400 calc(34px * var(--text-scale)) / calc(41px * var(--text-scale)) var(--font-display);
   --type-title1: 400 calc(28px * var(--text-scale)) / calc(34px * var(--text-scale)) var(--font-display);
   --type-title2: 400 calc(22px * var(--text-scale)) / calc(28px * var(--text-scale)) var(--font-display);
@@ -161,6 +163,7 @@
    * through 22px and more above it. So every size is set at 0. The tokens stay, so that a size can be tuned in one
    * place, and every style is still set as its font token and its tracking token.
    */
+  --tracking-display: 0px;
   --tracking-large-title: 0px;
   --tracking-title1: 0px;
   --tracking-title2: 0px;
