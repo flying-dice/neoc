@@ -166,19 +166,15 @@ export class UiRow extends LitElement {
         padding: 11px var(--row-inset) 11px 0;
         position: relative;
       }
-      /* Inset hairline separator: starts at the text, not the icon. */
-      .content::after {
-        content: '';
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: calc(var(--hairline) * -1);
-        height: var(--hairline);
-        background: var(--list-separator, var(--separator));
+      /* Inset hairline separator: starts at the text, not the icon. It is an inset shadow on the row's own bottom edge,
+         as the shell draws its hairlines: a half-point box drawn below the row is painted over by the next row's
+         background, and one drawn inside it is rounded away to nothing. */
+      .content {
+        box-shadow: inset 0 calc(var(--hairline) * -1) 0 var(--list-separator, var(--separator));
       }
-      :host(:last-child) .content::after,
-      :host([selected]:not([multi])) .content::after {
-        display: none;
+      :host(:last-child) .content,
+      :host([selected]:not([multi])) .content {
+        box-shadow: none;
       }
       .text {
         flex: 1;
