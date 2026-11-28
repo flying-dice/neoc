@@ -38,3 +38,6 @@ __screenshots__
 
 # Generated editor types for the kit's type fixtures (scripts/kit-types.test.ts)
 /packages/kit/fixtures/**/generated
+
+# stale generated app output from before apps built into dist/ and types/
+.app/

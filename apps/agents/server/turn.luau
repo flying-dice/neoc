@@ -39,6 +39,8 @@ type Run = {
   thinking: number?,
   -- the plan of this turn
   plan: number?,
+  -- the tool calls whose input says they run in the background, by call id (link.luau keeps the connection for them)
+  background: { [string]: boolean },
 }
 
 local turn = {}
@@ -119,6 +121,13 @@ local function tool(run: Run, key: string, fields: ToolFields)
   end
   if fields.raw_input ~= nil then
     data.input = clip(codec.encode(fields.raw_input))
+    local input = fields.raw_input
+    if type(input) == "table" and input.run_in_background == true then
+      run.background[key] = true
+    end
+  end
+  if run.background[key] and data.status ~= nil then
+    link.call(run.chat, key, data.status)
   end
   if fields.raw_output ~= nil then
     data.output = clip(codec.encode(fields.raw_output))
@@ -247,7 +256,7 @@ function turn.take(chat: string, live: link.Live, text: string, current: Turn, r
     return "over"
   end
   current.session = session
-  local run: Run = { chat = chat, since = timeline.last(chat) }
+  local run: Run = { chat = chat, since = timeline.last(chat), background = {} }
   local heard = false
   local spent = 0
   while true do
@@ -255,6 +264,9 @@ function turn.take(chat: string, live: link.Live, text: string, current: Turn, r
     if failed then
       -- a turn the person stopped may end with its connection: that is what stopping it is
       if current.stopped then
+        if failed.kind == "closed" then
+          link.drop(chat, link.CLOSED)
+        end
         return "over"
       end
       if failed.kind == "closed" and retry and not heard then
@@ -263,6 +275,8 @@ function turn.take(chat: string, live: link.Live, text: string, current: Turn, r
       tracing.warn("the agent's turn ended early", { error = link.sentence(failed), kind = failed.kind, chat = chat })
       if failed.kind == "closed" then
         timeline.add(chat, "error", { text = "The connection to the agent closed before it finished answering." })
+        -- nothing is left to read from it: it is released, and the chat says what became of work held in it
+        link.drop(chat, link.CLOSED)
       else
         timeline.add(chat, "error", { text = link.sentence(failed) })
       end
@@ -278,7 +292,7 @@ function turn.take(chat: string, live: link.Live, text: string, current: Turn, r
       tracing.warn("the agent sent more than a turn may hold", { chat = chat, limit = MAX_TURN })
       timeline.add(chat, "error", { text = "The agent sent more than a turn may hold (8 MB), and was stopped." })
       -- the connection goes with what is still coming on it
-      link.drop(chat)
+      link.drop(chat, link.TOO_MUCH)
       return "over"
     end
     if event.type == "update" then

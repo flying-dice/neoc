@@ -2,7 +2,7 @@
   "openrpc": "1.4.0",
   "info": {
     "title": "Agents",
-    "version": "0.7.4"
+    "version": "0.7.5"
   },
   "methods": [
     {
@@ -565,7 +565,7 @@
     },
     {
       "name": "_stop",
-      "summary": "Stop the agent's answer in a chat: the agent is asked to stop (its open questions are cancelled), and its turn ends when it has. What it said so far stays.",
+      "summary": "Stop the agent in a chat: when it is answering, the answer is stopped (the agent is asked to, its open questions are cancelled, and its turn ends when it has; what it said so far stays), and work it started in the background goes on. When nothing is being answered and the chat holds work the agent started in the background, the connection is closed and that work ends with it.",
       "params": [
         {
           "name": "chat",
@@ -1075,13 +1075,18 @@
           "waiting": {
             "type": "boolean",
             "description": "The agent asked for a permission that has no answer yet."
+          },
+          "holding": {
+            "type": "boolean",
+            "description": "The chat's connection is kept for work the agent started in the background, which ends with it: closing the chat, changing the agent or stopping the held work ends it (stopping an answer does not)."
           }
         },
         "required": [
           "chat",
           "items",
           "busy",
-          "waiting"
+          "waiting",
+          "holding"
         ]
       }
     }

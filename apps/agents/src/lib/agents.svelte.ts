@@ -97,8 +97,8 @@ export class Agents {
   picking = $state(false)
   /** The address typed for another Docker. */
   hostDraft = $state('')
-  /** What the person asked to delete, until they say yes or no: the open chat, or the agent in the form. */
-  asking = $state<'chat' | 'agent' | null>(null)
+  /** What the person asked to delete or end, until they say yes or no: the open chat, the agent in the form, or the open chat's work in the background. */
+  asking = $state<'chat' | 'agent' | 'work' | null>(null)
 
   readonly #rpc: AgentsRpc
   readonly #events: AgentsEvents
@@ -376,7 +376,8 @@ export class Agents {
       chat: { id: '', title: 'New chat', agent: agent.name, agent_id: agent.id, updated: '' },
       items: [],
       busy: false,
-      waiting: false
+      waiting: false,
+      holding: false
     }
     if (needsDocker(agent.kind)) void this.#readEngine()
   }
@@ -399,8 +400,9 @@ export class Agents {
     if (!(await this.#show(this.#rpc.send({ ...where, text })))) this.draft = text
   }
 
-  /** Stop the agent's answer in the open chat; what it said so far stays. */
+  /** Stop the agent's answer in the open chat, what it said so far stays; or, when nothing is being answered, end the work it holds in the background. */
   async stop(): Promise<void> {
+    this.asking = null
     if (this.#open !== null) await this.#show(this.#rpc.stop({ chat: this.#open.chat.id }))
   }
 
