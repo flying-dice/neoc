@@ -31,8 +31,8 @@ export const avatarBox = (avatar: HTMLElement): HTMLElement => inside(avatar, '[
 
 /**
  * The text an element reads as, a kit element's included: `toHaveTextContent` stops at a shadow root, so it misses the
- * name in a `ui-member`. A part a screen reader is not told (`aria-hidden`, such as the initials of an avatar beside a
- * name) is left out; the spaces are collapsed.
+ * name in a `ui-member`. A part a screen reader is not told (`aria-hidden`, such as the avatar beside a name) is left
+ * out; the spaces are collapsed.
  */
 export function readText(element: Element): string {
   const text = (node: Node): string => {
