@@ -34,6 +34,8 @@ const ProjectsPage = (props, { $h, $f7, $store, $update, $onMounted, $onBeforeUn
   const issues = $store.getters.issues
   let shown = null
   const follow = (route) => {
+    // a sheet opening over the screen is a route too, and leaves the selection as it was
+    if (route.route?.popup) return
     shown = route.params.key ?? null
     $update()
   }
@@ -605,13 +607,33 @@ const routes = [
 
 // ?theme=dark|light and ?url=<route> let the design be opened at any screen (for pictures and for review)
 const query = new URLSearchParams(location.search)
+
+// In a sandboxed frame (an app's window, an artifact), reading navigator.serviceWorker throws; Framework7 reads it as it
+// starts, so it is read as there being none.
+try {
+  void navigator.serviceWorker
+} catch {
+  Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true })
+}
+
+// Light or dark: ?theme, else the page's data-theme (set by whatever frames it), else the system's. Framework7 reads
+// the `dark` class on the page.
+const root = document.documentElement
+const system = matchMedia('(prefers-color-scheme: dark)')
+const followTheme = () => {
+  const theme = query.get('theme') ?? root.dataset.theme
+  root.classList.toggle('dark', theme === 'dark' || (theme !== 'light' && system.matches))
+}
+followTheme()
+new MutationObserver(followTheme).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
+system.addEventListener('change', followTheme)
+
 const app = new Framework7({
   el: '#app',
   name: 'Projects',
   theme: 'ios',
   store,
   routes,
-  darkMode: query.get('theme') === 'dark' ? true : query.get('theme') === 'light' ? false : 'auto',
   view: { masterDetailBreakpoint: WIDE },
   popup: { closeOnEscape: true },
   actions: { closeOnEscape: true },
