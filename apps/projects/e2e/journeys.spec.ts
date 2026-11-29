@@ -285,7 +285,7 @@ test.describe('Projects journeys', () => {
     await expect(card(page, issue, 'changed-by')).toContainText(me)
     await expect(card(page, issue, 'assignee')).toHaveCount(0)
     // assigned in the issue, from the people and the agents of the host
-    await card(page, issue, 'open').click()
+    await card(page, issue).click()
     await expect(part(page, 'issue-reporter')).toHaveJSProperty('heading', me)
     await picker(page, 'issue-assignee').selectOption({ label: me })
     await expect(part(page, 'issue-assignee')).not.toHaveJSProperty('value', '')
@@ -293,7 +293,7 @@ test.describe('Projects journeys', () => {
     await expect(card(page, issue, 'assignee')).toContainText('Assigned to')
     await expect(card(page, issue, 'assignee')).toContainText(me)
     // and unassigned again
-    await card(page, issue, 'open').click()
+    await card(page, issue).click()
     await picker(page, 'issue-assignee').selectOption('')
     await expect(part(page, 'issue-assignee')).toHaveJSProperty('value', '')
     await part(page, 'issue-back').click()

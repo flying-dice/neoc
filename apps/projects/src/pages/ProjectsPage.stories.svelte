@@ -147,7 +147,7 @@
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
     await show(canvas, userEvent, 'projects-project-WEB')
-    await userEvent.click(canvas.getByTestId('projects-card-WEB-4-open'))
+    await userEvent.click(canvas.getByTestId('projects-card-WEB-4'))
     await appears(canvas, 'projects-issue-assignee')
     await expect(canvas.getByTestId('projects-issue-assignee')).toHaveProperty('value', '')
     await userEvent.selectOptions(canvas.getByTestId('projects-issue-assignee').shadowRoot!.querySelector('select')!, 'agents:builder')

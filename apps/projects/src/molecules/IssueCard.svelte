@@ -72,8 +72,10 @@
 </ui-row>
 
 <style>
-  /* the row's own two lines, as the kit draws them, then who it is about in smaller type */
+  /* the row's own two lines, as the kit draws them, then who it is about in smaller type. A tap on them is the row's:
+     what a row holds in its slot sits over the row's own press, and would take the tap */
   .text {
+    pointer-events: none;
     flex: 1;
     min-width: 0;
     display: flex;
