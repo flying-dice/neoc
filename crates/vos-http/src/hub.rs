@@ -559,7 +559,9 @@ fn member_err(e: &MemberError) -> RpcError {
     let code = match e {
         MemberError::Domain(_) => -32001,
         MemberError::NotFound(_) | MemberError::Port(PortError::NotFound(_)) => -32002,
-        MemberError::Port(_) | MemberError::NotAllowed(_) => -32003,
+        // the host could not do it (its database failed, say): not a refusal of the caller
+        MemberError::Port(PortError::Internal(_) | PortError::Rpc { .. }) => -32603,
+        MemberError::Port(PortError::Rejected(_)) | MemberError::NotAllowed(_) => -32003,
     };
     RpcError { code, message: e.to_string(), data: None }
 }
@@ -1143,6 +1145,19 @@ mod tests {
 
     fn drain(rx: &mut tokio::sync::mpsc::UnboundedReceiver<String>) -> Vec<Value> {
         std::iter::from_fn(|| rx.try_recv().ok()).map(|t| serde_json::from_str(&t).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_member_call_the_host_could_not_do_is_an_internal_error_not_a_refusal() {
+        let failed = member_err(&MemberError::Port(PortError::Internal("the database is locked".into())));
+        assert_eq!(failed.code, -32603, "{}", failed.message);
+        let refused = [
+            MemberError::NotAllowed("only the owner can invite people".into()),
+            MemberError::Port(PortError::Rejected("no code for someone deactivated".into())),
+        ];
+        for e in refused {
+            assert_eq!(member_err(&e).code, -32003, "{e}");
+        }
     }
 
     #[tokio::test]
