@@ -10,7 +10,8 @@
 //!   provide (`<app>:<id>`; an app replaces its whole set at once).
 //!
 //! A member is never removed. A deactivated person keeps their place, so what they did keeps its name, but
-//! has no session and cannot pair; an agent an app stops providing is kept deactivated for the same reason.
+//! has no session and cannot pair; an agent contact the host removes, and an agent an app stops providing, is
+//! kept deactivated for the same reason.
 //!
 //! The people are mirrored in memory, so resolving the person behind a call ([`MemberService::user`]) is
 //! synchronous.
@@ -22,10 +23,9 @@ use crate::{
     tokens::random_hex,
 };
 use parking_lot::RwLock;
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 use vos_domain::{
-    member::profile_problem, Agent, AppId, Device, DeviceId, DomainError, Member, MemberId, MemberKind,
-    MemberState,
+    member::profile_problem, AppId, Device, DeviceId, DomainError, Member, MemberId, MemberKind, MemberState,
 };
 
 /// The name the owner gets when the operating system gives none.
@@ -144,12 +144,11 @@ impl MemberService {
         self.user(&device.member).ok_or_else(|| MemberError::NotFound(device.member.0.clone()))
     }
 
-    /// Every member: the people (oldest first), the host's agent contacts, then the agents apps provide.
+    /// Every member: the people (oldest first), the host's agent contacts (the removed ones deactivated), then
+    /// the agents apps provide.
     pub async fn list(&self) -> Result<Vec<Member>, MemberError> {
         let mut all = self.users.read().clone();
-        let contacts = self.contacts.list().await?;
-        let added: HashMap<_, _> = self.contacts.added_at().await?.into_iter().collect();
-        all.extend(contacts.iter().map(|a| contact(a, added.get(&a.id).copied().unwrap_or_default())));
+        all.extend(self.contacts.members().await?);
         all.extend(self.store.provided_agents().await?);
         Ok(all)
     }
@@ -412,20 +411,5 @@ fn port_error(e: MemberError) -> PortError {
         MemberError::Port(e) => e,
         MemberError::NotFound(_) => PortError::NotFound(e.to_string()),
         MemberError::Domain(_) | MemberError::NotAllowed(_) => PortError::Rejected(e.to_string()),
-    }
-}
-
-/// A host agent contact as a member of the directory.
-fn contact(agent: &Agent, created_at: u64) -> Member {
-    Member {
-        id: MemberId(agent.id.0.clone()),
-        kind: MemberKind::Agent,
-        name: agent.name.clone(),
-        avatar: agent.avatar.clone(),
-        role: agent.role.clone(),
-        state: MemberState::Active,
-        owner: false,
-        created_at,
-        provider: None,
     }
 }

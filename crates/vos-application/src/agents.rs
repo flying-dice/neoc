@@ -3,6 +3,10 @@
 //! An agent has an identity (`ctx.actor` for its tool calls), grants (deny by default) and an MCP bearer
 //! token. The token is shown once when it is minted (`rotate_token`) and kept only as a SHA-256 hash.
 //!
+//! Removing a contact revokes it (its token and grants go, its sessions are told) but keeps it in the member
+//! directory, deactivated, with its name and avatar, so what it did keeps its name. Its id stays taken: a new
+//! contact gets another, and one created with that id on purpose brings it back.
+//!
 //! The roster is mirrored in memory so [`AgentDirectory::authenticate`] (called on every MCP request) is
 //! synchronous. Grants are read at call time: editing them takes effect on the next `tools/call`, and the
 //! agent's sessions are told the tool list changed.
@@ -39,7 +43,8 @@ pub enum AgentError {
     Exists(String),
 }
 
-/// What `agents.create` takes. `id` defaults to a slug of the name (made unique with a number).
+/// What `agents.create` takes. `id` defaults to a slug of the name (made unique with a number, past the ids of
+/// removed contacts too); a removed contact's id brings that contact back.
 #[derive(Clone, Debug, Default)]
 pub struct NewAgent {
     pub id: Option<String>,
@@ -169,11 +174,14 @@ impl AgentService {
         self.get(id).ok_or_else(|| AgentError::NotFound(id.0.clone()))
     }
 
-    /// Add an agent with no token. Returns it with the id it was given.
+    /// Add an agent with no token. Returns it with the id it was given. Given the id of a removed contact, it
+    /// brings that contact back, active, with what it is given now.
     pub async fn create(&self, new: NewAgent) -> Result<Agent, AgentError> {
-        let id = match new.id {
-            Some(id) => AgentId::parse(&id)?,
-            None => self.free_id(&AgentId::slug(&new.name)),
+        let id = if let Some(id) = new.id {
+            AgentId::parse(&id)?
+        } else {
+            let taken: Vec<String> = self.store.members().await?.into_iter().map(|m| m.id.0).collect();
+            free_id(&AgentId::slug(&new.name), &taken)
         };
         let mut grants = new.grants;
         grants.normalize();
@@ -182,8 +190,9 @@ impl AgentService {
         self.insert(agent, None).await
     }
 
-    /// Add an agent from configuration or a test if it does not exist yet; an existing one is left exactly
-    /// as the person edited it. `token` (a test's fixed bearer token) is stored hashed.
+    /// Add an agent from configuration or a test if it is not on the roster (one that was removed comes back);
+    /// one on the roster is left exactly as the person edited it. `token` (a test's fixed bearer token) is stored
+    /// hashed.
     pub async fn ensure(&self, agent: Agent, token: Option<&str>) -> Result<Agent, AgentError> {
         if let Some(existing) = self.get(&agent.id) {
             if let Some(token) = token {
@@ -206,20 +215,6 @@ impl AgentService {
             roster.persistent.push((agent.id.clone(), hash));
         }
         Ok(agent)
-    }
-
-    fn free_id(&self, base: &str) -> AgentId {
-        let roster = self.roster.read();
-        let taken = |s: &str| roster.agents.keys().any(|k| k.0 == s);
-        let mut candidate = base.to_owned();
-        let mut n = 2;
-        while taken(&candidate) {
-            let suffix = format!("-{n}");
-            let keep = 40usize.saturating_sub(suffix.len());
-            candidate = format!("{}{suffix}", base.chars().take(keep).collect::<String>());
-            n += 1;
-        }
-        AgentId(candidate)
     }
 
     pub async fn update(&self, id: &AgentId, patch: AgentPatch) -> Result<Agent, AgentError> {
@@ -266,7 +261,8 @@ impl AgentService {
         Ok(())
     }
 
-    /// Remove the agent, its tokens and its sessions' access.
+    /// Remove the agent from the roster: its tokens and grants go and its sessions lose access. It stays in the
+    /// member directory, deactivated, so what it did keeps its name.
     pub async fn delete(&self, id: &AgentId) -> Result<(), AgentError> {
         if !self.store.delete(id).await? {
             return Err(AgentError::NotFound(id.0.clone()));
@@ -297,6 +293,19 @@ impl AgentService {
         roster.persistent.push((id.clone(), hash.to_owned()));
         Ok(())
     }
+}
+
+/// `base`, or `base` with the first number from 2 that makes it none of `taken` (cut to an id's 40 characters).
+fn free_id(base: &str, taken: &[String]) -> AgentId {
+    let mut candidate = base.to_owned();
+    let mut n = 2;
+    while taken.contains(&candidate) {
+        let suffix = format!("-{n}");
+        let keep = 40usize.saturating_sub(suffix.len());
+        candidate = format!("{}{suffix}", base.chars().take(keep).collect::<String>());
+        n += 1;
+    }
+    AgentId(candidate)
 }
 
 impl AgentDirectory for AgentService {

@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // integration-test helpers
 //! Members through the real wiring: the host's code signs in as the owner, an invited person pairs as
-//! themself, deactivating them signs them out, an app's agents join the directory, and a host from before
-//! members gives its devices to the owner at start.
+//! themself, deactivating them signs them out, an app's agents join the directory, a deleted agent contact stays
+//! in it deactivated, and a host from before members gives its devices to the owner at start.
 
 use crate::common;
 
@@ -183,4 +183,61 @@ async fn a_host_from_before_members_gives_its_paired_devices_to_the_owner_at_sta
     assert_eq!(session(&r, "vos_session=old-token").await["member"]["name"], "Jo");
     r.stop().await;
     let _ = std::fs::remove_dir_all(tmp);
+}
+
+/// A host agent contact that is deleted is revoked but stays a member, deactivated with its name and avatar: the
+/// shell lists it so, and an app that stored its id still finds it (`app.members.get`).
+#[tokio::test]
+async fn a_deleted_agent_contact_stays_a_deactivated_member_an_app_still_finds() {
+    let r = start(|_| {}).await;
+    let url = common::publish_package(
+        &common::temp("lookup").join("pkg"),
+        "lookup",
+        "app.luau",
+        &[(
+            "app.luau",
+            br#"RPC.on_request("_get", function(args) return app.members.get(args.id) end)"#.to_vec(),
+        )],
+    );
+    r.host.service.install_from_url(&url).await.unwrap();
+    let cookie = pair(&r, "Mac").await;
+    let mut ws = connect_rpc(r.addr, Some(&cookie), None).await.unwrap();
+
+    let created =
+        rpc(&mut ws, 1, "agents.create", json!({ "name": "Code Reviewer", "avatar": "sparkles" })).await;
+    let token = created["result"]["token"].as_str().unwrap().to_owned();
+    let deleted = rpc(&mut ws, 2, "agents.delete", json!({ "id": "code-reviewer" })).await;
+    assert!(deleted.get("error").is_none(), "{deleted}");
+
+    assert_eq!(rpc(&mut ws, 3, "agents.list", json!({})).await["result"]["agents"], json!([]));
+    let listed = rpc(&mut ws, 4, "host.members.list", json!({})).await;
+    let kept = listed["result"]["members"].as_array().unwrap().iter().find(|m| m["id"] == "code-reviewer");
+    let kept = kept.expect("still a member").clone();
+    assert_eq!(
+        (&kept["kind"], &kept["name"], &kept["avatar"], &kept["state"]),
+        (&json!("agent"), &json!("Code Reviewer"), &json!("sparkles"), &json!("deactivated"))
+    );
+
+    let owner = r.host.members.owner().unwrap().actor();
+    let lookup = vos_domain::AppId::parse("lookup").unwrap();
+    let found =
+        r.host.service.call_handler(owner, &lookup, "_get", json!({ "id": "code-reviewer" }), None).await;
+    let found = found.unwrap();
+    assert_eq!(
+        (&found["name"], &found["state"]),
+        (&json!("Code Reviewer"), &json!("deactivated")),
+        "{found}"
+    );
+
+    let mcp = reqwest::Client::new()
+        .post(r.url("/mcp"))
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .body("{}")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(mcp.status(), 401, "it can no longer act");
+    r.stop().await;
 }

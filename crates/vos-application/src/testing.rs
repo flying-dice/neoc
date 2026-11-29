@@ -820,27 +820,30 @@ impl AgentDirectory for StaticDirectory {
     }
 }
 
-/// In-memory agent contacts.
+/// In-memory agent contacts. A removed one stays, deactivated (`false`), with no token; contacts were added a
+/// millisecond apart, the first at 1.
 #[derive(Default)]
 pub struct MemAgentStore {
-    agents: Mutex<Vec<(Agent, Option<String>)>>,
+    agents: Mutex<Vec<(Agent, Option<String>, bool)>>,
 }
 #[async_trait]
 impl AgentStore for MemAgentStore {
     async fn list(&self) -> PortResult<Vec<Agent>> {
-        Ok(self.agents.lock().unwrap().iter().map(|(a, _)| a.clone()).collect())
+        Ok(self.agents.lock().unwrap().iter().filter(|e| e.2).map(|(a, _, _)| a.clone()).collect())
     }
     async fn insert(&self, agent: &Agent, token_hash: Option<&str>) -> PortResult<bool> {
         let mut all = self.agents.lock().unwrap();
-        if all.iter().any(|(a, _)| a.id == agent.id) {
-            return Ok(false);
+        let entry = (agent.clone(), token_hash.map(str::to_owned), true);
+        match all.iter_mut().find(|(a, _, _)| a.id == agent.id) {
+            Some(slot) if slot.2 => return Ok(false),
+            Some(slot) => *slot = entry,
+            None => all.push(entry),
         }
-        all.push((agent.clone(), token_hash.map(str::to_owned)));
         Ok(true)
     }
     async fn update(&self, agent: &Agent) -> PortResult<bool> {
         let mut all = self.agents.lock().unwrap();
-        match all.iter_mut().find(|(a, _)| a.id == agent.id) {
+        match all.iter_mut().find(|(a, _, active)| a.id == agent.id && *active) {
             Some(slot) => {
                 slot.0 = agent.clone();
                 Ok(true)
@@ -850,13 +853,19 @@ impl AgentStore for MemAgentStore {
     }
     async fn delete(&self, id: &AgentId) -> PortResult<bool> {
         let mut all = self.agents.lock().unwrap();
-        let before = all.len();
-        all.retain(|(a, _)| a.id != *id);
-        Ok(all.len() < before)
+        match all.iter_mut().find(|(a, _, active)| a.id == *id && *active) {
+            Some(slot) => {
+                slot.0.grants = vos_domain::Grants::default();
+                slot.1 = None;
+                slot.2 = false;
+                Ok(true)
+            }
+            None => Ok(false),
+        }
     }
     async fn set_token_hash(&self, id: &AgentId, token_hash: &str) -> PortResult<bool> {
         let mut all = self.agents.lock().unwrap();
-        match all.iter_mut().find(|(a, _)| a.id == *id) {
+        match all.iter_mut().find(|(a, _, active)| a.id == *id && *active) {
             Some(slot) => {
                 slot.1 = Some(token_hash.to_owned());
                 Ok(true)
@@ -865,10 +874,30 @@ impl AgentStore for MemAgentStore {
         }
     }
     async fn token_hashes(&self) -> PortResult<Vec<(AgentId, String)>> {
-        Ok(self.agents.lock().unwrap().iter().filter_map(|(a, h)| Some((a.id.clone(), h.clone()?))).collect())
+        Ok(self
+            .agents
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|(a, h, _)| Some((a.id.clone(), h.clone()?)))
+            .collect())
     }
-    /// Contacts were added a millisecond apart, the first at 1.
-    async fn added_at(&self) -> PortResult<Vec<(AgentId, u64)>> {
-        Ok(self.agents.lock().unwrap().iter().zip(1..).map(|((a, _), at)| (a.id.clone(), at)).collect())
+    async fn members(&self) -> PortResult<Vec<Member>> {
+        let all = self.agents.lock().unwrap();
+        Ok(all
+            .iter()
+            .zip(1..)
+            .map(|((a, _, active), at)| Member {
+                id: MemberId(a.id.0.clone()),
+                kind: vos_domain::MemberKind::Agent,
+                name: a.name.clone(),
+                avatar: a.avatar.clone(),
+                role: a.role.clone(),
+                state: if *active { MemberState::Active } else { MemberState::Deactivated },
+                owner: false,
+                created_at: at,
+                provider: None,
+            })
+            .collect())
     }
 }

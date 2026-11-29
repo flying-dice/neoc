@@ -8610,9 +8610,9 @@ export type vos_app_Member = {
 export type vos_app_MemberKind = "user" | "agent"
 
 --- Whether a member may act.
---- - `active`: A person who may sign in, or an agent its app provides.
---- - `deactivated`: A person who may no longer sign in, or an agent its app no longer provides. They stay in the directory,
---- so what they did keeps its name.
+--- - `active`: A person who may sign in, an agent contact on the host's roster, or an agent its app provides.
+--- - `deactivated`: A person who may no longer sign in, an agent contact the host removed, or an agent its app no longer
+--- provides. They stay in the directory, so what they did keeps its name.
 export type vos_app_MemberState = "active" | "deactivated"
 
 --- A notification: a title, an optional body and an optional member it is for, and no other key. The host adds

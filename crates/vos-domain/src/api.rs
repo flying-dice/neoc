@@ -235,7 +235,7 @@ wire! {
     }
 
     /// One member of the directory, as `host.members.*` and `GET /session` describe it: a person, or an agent
-    /// (a contact on the host's roster, or one an app provides). `id` never changes: store it, not the name.
+    /// (one of the host's agent contacts, or one an app provides). `id` never changes: store it, not the name.
     /// Times are unix milliseconds.
     #[serde(rename_all = "camelCase")]
     pub struct MemberRow {

@@ -23,10 +23,10 @@ pub enum MemberKind {
 #[serde(rename_all = "snake_case")]
 #[shape(module = "vos:app")]
 pub enum MemberState {
-    /// A person who may sign in, or an agent its app provides.
+    /// A person who may sign in, an agent contact on the host's roster, or an agent its app provides.
     Active,
-    /// A person who may no longer sign in, or an agent its app no longer provides. They stay in the directory,
-    /// so what they did keeps its name.
+    /// A person who may no longer sign in, an agent contact the host removed, or an agent its app no longer
+    /// provides. They stay in the directory, so what they did keeps its name.
     Deactivated,
 }
 

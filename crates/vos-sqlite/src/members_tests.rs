@@ -122,8 +122,11 @@ async fn an_agent_contact_says_when_it_was_added() {
         grants: Grants::default(),
     };
     AgentStore::insert(&db, &claude, None).await.unwrap();
-    let added = db.added_at().await.unwrap();
+    let added = db.members().await.unwrap();
     assert_eq!(added.len(), 1);
-    assert_eq!(added[0].0, claude.id);
-    assert!(added[0].1 > 1_600_000_000_000, "unix milliseconds: {}", added[0].1);
+    assert_eq!(
+        (added[0].id.0.as_str(), added[0].kind, added[0].state, added[0].provider.as_ref()),
+        ("claude", MemberKind::Agent, MemberState::Active, None)
+    );
+    assert!(added[0].created_at > 1_600_000_000_000, "unix milliseconds: {}", added[0].created_at);
 }

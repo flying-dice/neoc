@@ -64,6 +64,7 @@ impl SqliteSystemDb {
                 Migration::new(4, "threads", crate::agents::THREADS),
                 Migration::new(5, "installed_apps_approvals", INSTALLED_APPS_APPROVALS),
                 Migration::new(6, "members", crate::members::MEMBERS),
+                Migration::new(7, "agents_state", crate::agents::AGENTS_STATE),
             ],
         )?;
         Ok(Self { db })

@@ -189,20 +189,28 @@ pub trait AppMembers: Send + Sync {
 
 /// The agent contacts: who they are and the hash of their persistent MCP token. Only hashes of secrets cross
 /// this port.
+///
+/// A removed contact is kept, deactivated, with its name and avatar but no token and no grants: it is a member of
+/// the directory still ([`AgentStore::members`]), and no contact of the roster (every other call passes it by).
 #[async_trait]
 pub trait AgentStore: Send + Sync {
+    /// The contacts on the roster, in the order they were added.
     async fn list(&self) -> PortResult<Vec<Agent>>;
-    /// Insert a new contact; `false` when the id is taken.
+    /// Insert a new contact, or bring back the removed one with its id (keeping when it was first added);
+    /// `false` when a contact on the roster has the id.
     async fn insert(&self, agent: &Agent, token_hash: Option<&str>) -> PortResult<bool>;
-    /// Replace the record of an existing contact; `false` if there is none.
+    /// Replace the record of a contact on the roster; `false` if there is none.
     async fn update(&self, agent: &Agent) -> PortResult<bool>;
+    /// Remove a contact from the roster: its token and grants go, and it stays a member, deactivated. `false` if
+    /// there is no such contact on the roster.
     async fn delete(&self, id: &AgentId) -> PortResult<bool>;
-    /// `false` if there is no such agent.
+    /// `false` if there is no such contact on the roster.
     async fn set_token_hash(&self, id: &AgentId, token_hash: &str) -> PortResult<bool>;
     /// Every (agent, token hash) pair that has a persistent token.
     async fn token_hashes(&self) -> PortResult<Vec<(AgentId, String)>>;
-    /// When each contact was added (unix milliseconds): what the member directory says of it.
-    async fn added_at(&self) -> PortResult<Vec<(AgentId, u64)>>;
+    /// Every contact as a member of the directory, in the order they were added, the removed ones deactivated:
+    /// what the member directory says of them.
+    async fn members(&self) -> PortResult<Vec<Member>>;
 }
 
 // ---- members ----------------------------------------------------------------------------------

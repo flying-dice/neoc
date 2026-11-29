@@ -4,7 +4,9 @@ use crate::{
     testing::{MemAgentStore, MemRegistry, SeededRandom},
 };
 use std::sync::Arc;
-use vos_domain::{hash_token, Actor, Agent, AgentId, AppId, Grants, QualifiedToolName, ToolGrant};
+use vos_domain::{
+    hash_token, Actor, Agent, AgentId, AppId, Grants, MemberState, QualifiedToolName, ToolGrant,
+};
 
 struct Rig {
     store: Arc<MemAgentStore>,
@@ -105,11 +107,89 @@ async fn deleting_an_agent_revokes_its_token_and_tells_its_sessions() {
     assert_eq!(r.svc.authenticate(&ta).unwrap().name, "Claude");
     assert_eq!(r.svc.authenticate(&tb).unwrap().name, "Other");
 
+    r.svc.set_grants(&a.id, Grants::allow_all()).await.unwrap();
     r.svc.delete(&a.id).await.unwrap();
     assert!(r.svc.authenticate(&ta).is_none(), "deleting the agent revokes its token");
     assert!(r.svc.authenticate(&tb).is_some());
-    assert_eq!(r.tools.visibility_changes(), ["claude"]);
+    assert_eq!(r.tools.visibility_changes(), ["claude", "claude"]);
     assert!(matches!(r.svc.delete(&a.id).await, Err(AgentError::NotFound(_))));
+    assert_eq!(r.svc.list(), std::slice::from_ref(&b), "no longer on the roster");
+}
+
+#[tokio::test]
+async fn a_deleted_agent_stays_a_deactivated_member_with_its_name_and_can_no_longer_act() {
+    let r = rig();
+    let created = r
+        .svc
+        .create(NewAgent { avatar: Some("sparkles".into()), role: "Pair".into(), ..new("Claude") })
+        .await;
+    let a = created.unwrap();
+    r.svc.set_grants(&a.id, Grants::allow_all()).await.unwrap();
+    let token = r.svc.rotate_token(&a.id).await.unwrap();
+    r.svc.delete(&a.id).await.unwrap();
+
+    let members = r.store.members().await.unwrap();
+    let kept = members.iter().find(|m| m.id.0 == "claude").expect("still a member");
+    assert_eq!(
+        (kept.name.as_str(), kept.avatar.as_deref(), kept.role.as_str(), kept.state),
+        ("Claude", Some("sparkles"), "Pair", MemberState::Deactivated)
+    );
+    assert!(r.svc.get(&a.id).is_none() && r.svc.authenticate(&token).is_none());
+    assert!(r.store.token_hashes().await.unwrap().is_empty(), "its token is gone from the store too");
+    assert!(matches!(r.svc.rotate_token(&a.id).await, Err(AgentError::NotFound(_))), "no new token");
+    let grants = r.svc.set_grants(&a.id, Grants::allow_all()).await;
+    assert!(matches!(grants, Err(AgentError::NotFound(_))), "no new grants");
+    let patch = AgentPatch { name: Some("Renamed".into()), ..AgentPatch::default() };
+    assert!(matches!(r.svc.update(&a.id, patch).await, Err(AgentError::NotFound(_))));
+
+    // a second service over the same store does not bring it back
+    let fresh = AgentService::new(r.store.clone(), r.tools.clone(), Arc::new(SeededRandom::default()));
+    fresh.load().await.unwrap();
+    assert!(fresh.list().is_empty() && fresh.authenticate(&token).is_none());
+}
+
+#[tokio::test]
+async fn a_deleted_agents_id_stays_taken_and_creating_one_with_it_brings_the_agent_back() {
+    let r = rig();
+    let a = r.svc.create(new("Claude")).await.unwrap();
+    r.svc.set_grants(&a.id, Grants::allow_all()).await.unwrap();
+    r.svc.delete(&a.id).await.unwrap();
+
+    let other = r.svc.create(new("Claude")).await.unwrap();
+    assert_eq!(other.id.0, "claude-2", "a new agent gets a new id");
+
+    let again = NewAgent { id: Some("claude".into()), role: "Back".into(), ..new("Claude Again") };
+    let back = r.svc.create(again).await.unwrap();
+    assert_eq!(
+        (back.id.0.as_str(), back.name.as_str(), back.role.as_str()),
+        ("claude", "Claude Again", "Back")
+    );
+    assert_eq!(back.grants, Grants::default(), "it comes back with what it is given, not what it had");
+    assert_eq!(r.svc.list().len(), 2);
+    let member = r.store.members().await.unwrap().into_iter().find(|m| m.id.0 == "claude").unwrap();
+    assert_eq!((member.state, member.created_at), (MemberState::Active, 1), "the same member, active again");
+    let token = r.svc.rotate_token(&back.id).await.unwrap();
+    assert_eq!(r.svc.authenticate(&token).unwrap().name, "Claude Again");
+    let dup = NewAgent { id: Some("claude".into()), ..new("Dup") };
+    assert!(matches!(r.svc.create(dup).await, Err(AgentError::Exists(_))), "an active one's id is refused");
+}
+
+#[tokio::test]
+async fn ensure_brings_back_a_configured_agent_the_person_deleted() {
+    let r = rig();
+    let seed = Agent {
+        id: AgentId("claude".into()),
+        name: "Claude".into(),
+        avatar: None,
+        role: String::new(),
+        grants: Grants::default(),
+    };
+    r.svc.ensure(seed.clone(), Some("fixed-token")).await.unwrap();
+    r.svc.delete(&seed.id).await.unwrap();
+    assert!(r.svc.authenticate("fixed-token").is_none());
+    r.svc.ensure(seed.clone(), Some("fixed-token")).await.unwrap();
+    assert_eq!(r.svc.list(), [seed]);
+    assert!(r.svc.authenticate("fixed-token").is_some(), "as it came back before a contact was kept");
 }
 
 #[tokio::test]

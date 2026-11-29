@@ -1,7 +1,7 @@
 //! Members: the people and agents of this host, in one directory.
 //!
-//! A member is a user (a person who signs in with a pairing code) or an agent (a contact on the host's
-//! roster, or an agent an app provides). Its `id` never changes: an app stores an author or an assignee as
+//! A member is a user (a person who signs in with a pairing code) or an agent (one of the host's agent
+//! contacts, or an agent an app provides). Its `id` never changes: an app stores an author or an assignee as
 //! this id, never as a copied name, so a name can change and history still says who. A member is never
 //! removed: one who leaves is deactivated, and stays in the directory so that what they did keeps its name.
 
@@ -28,7 +28,8 @@ pub enum MemberKind {
     Agent,
 }
 
-/// Whether a member may act. A deactivated user cannot pair a device and has no session; they stay in the
+/// Whether a member may act. A deactivated user cannot pair a device and has no session; a deactivated agent is
+/// a contact the host removed (its token and grants are gone) or one its app no longer provides. They stay in the
 /// directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "codegen", derive(ts_rs::TS))]

@@ -275,6 +275,33 @@ async fn the_directory_is_the_people_then_the_hosts_agents_then_the_apps_agents(
 }
 
 #[tokio::test]
+async fn a_removed_agent_contact_stays_in_the_directory_deactivated_with_its_name() {
+    let (r, owner) = rig().await;
+    let claude = Agent {
+        id: AgentId("claude".into()),
+        name: "Claude".into(),
+        avatar: Some("sparkles".into()),
+        role: "Pair".into(),
+        grants: Grants::allow_all(),
+    };
+    r.contacts.insert(&claude, Some("hash")).await.unwrap();
+    assert!(r.contacts.delete(&claude.id).await.unwrap());
+
+    let id = MemberId("claude".into());
+    let kept = r.members.get(&id).await.unwrap();
+    assert_eq!(
+        (kept.kind, kept.name.as_str(), kept.avatar.as_deref(), kept.state, kept.created_at),
+        (MemberKind::Agent, "Claude", Some("sparkles"), MemberState::Deactivated, 1)
+    );
+    let ids: Vec<String> = r.members.list().await.unwrap().into_iter().map(|m| m.id.0).collect();
+    assert_eq!(ids, [owner.id.0.as_str(), "claude"], "listed where it was");
+    let found = crate::ports::AppMembers::get(&r.members, &id).await.unwrap();
+    assert_eq!(found.map(|m| m.state), Some(MemberState::Deactivated), "what `app.members.get` answers");
+    let edit = r.members.update(&owner.id, &id, MemberPatch::default()).await;
+    assert!(matches!(edit, Err(MemberError::NotAllowed(m)) if m.contains("agent")));
+}
+
+#[tokio::test]
 async fn an_app_replaces_its_agents_and_one_it_drops_stays_deactivated() {
     let (r, _) = rig().await;
     let crm = AppId::parse("crm").unwrap();
