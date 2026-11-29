@@ -274,6 +274,40 @@ test('a split view shows one column under 700 wide and every column from 700, wh
   expect(collapsedAtOnce).toBe(true)
 })
 
+test('a text field and a text area take the focus from focus(), and the family of the element', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  await stage(
+    page,
+    [
+      el('style', {}, '.mono { font-family: var(--font-mono) }'),
+      el('ui-text-field', { 'data-testid': 'field', label: 'Name', class: 'mono' }),
+      el('ui-text-area', { 'data-testid': 'area', label: 'Notes', class: 'mono' })
+    ],
+    'field',
+    []
+  )
+  for (const [id, inner] of [
+    ['field', 'input'],
+    ['area', 'textarea']
+  ] as const) {
+    const host = page.getByTestId(id)
+    await host.evaluate((e) => (e as HTMLElement).focus())
+    expect(
+      await host.evaluate((e, tag) => e.shadowRoot?.activeElement?.localName === tag, inner)
+    ).toBe(true)
+    // the input draws the family the element was given, and the type of a field otherwise
+    const families = await host.evaluate((e, tag) => {
+      const inside = getComputedStyle(e.shadowRoot!.querySelector(tag)!)
+      return [inside.fontFamily, getComputedStyle(e).fontFamily, inside.fontSize]
+    }, inner)
+    expect(families[0]).toBe(families[1])
+    expect(families[0]).toContain('Consolas')
+    expect(families[2]).toBe('17px')
+  }
+})
+
 test('a text area takes lines without submitting its form, and a picker takes a choice; both tell the form', async ({
   page
 }) => {

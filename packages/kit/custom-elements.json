@@ -5978,7 +5978,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "A multi-line text field (UITextView, SwiftUI's `TextEditor`): what `ui-text-field` is for one line, for many. Return\nstarts a new line and never submits the form. A form control (see `FormControl`): with a `name` it submits its text,\nand `required`, the length limits and `setCustomValidity` take part in validation.\n\nIt is `rows` lines high (with `hit`, never under 44 pt) and scrolls in itself past that; given a height by its\nparent (a flex or grid item, a `height`), it fills it. There is no resize handle, as there is none on iPadOS.",
+          "description": "A multi-line text field (UITextView, SwiftUI's `TextEditor`): what `ui-text-field` is for one line, for many. Return\nstarts a new line and never submits the form. A form control (see `FormControl`): with a `name` it submits its text,\nand `required`, the length limits and `setCustomValidity` take part in validation.\n\nIt is `rows` lines high (with `hit`, never under 44 pt) and scrolls in itself past that; given a height by its\nparent (a flex or grid item, a `height`), it fills it. There is no resize handle, as there is none on iPadOS.\n\nThe textarea draws Body in the family the element inherits: a `font-family` set on the element (a `mono` class) is\nthe textarea's. Any other font property (the size and leading of code) goes on `::part(input)`. `focus()` on the\nelement focuses the textarea.",
           "name": "UiTextArea",
           "cssParts": [
             {
@@ -6787,7 +6787,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "A single-line text field that takes what an ordinary text input takes: `type` (including `number`), `inputmode`,\n`maxlength`, `minlength`, `pattern`, `min`, `max`, `step`, `enterkeyhint`, `autocapitalize`, `autocomplete`. A form\ncontrol (see `FormControl`): with a `name` it submits its value, Enter submits the form, and `required`, the length and\npattern limits and `setCustomValidity` take part in validation (`checkValidity`, `validity`, ...).\n\nThe field is drawn 36 pt high inside a 44 pt high hit area (a click on the strip around it focuses it).",
+          "description": "A single-line text field that takes what an ordinary text input takes: `type` (including `number`), `inputmode`,\n`maxlength`, `minlength`, `pattern`, `min`, `max`, `step`, `enterkeyhint`, `autocapitalize`, `autocomplete`. A form\ncontrol (see `FormControl`): with a `name` it submits its value, Enter submits the form, and `required`, the length and\npattern limits and `setCustomValidity` take part in validation (`checkValidity`, `validity`, ...).\n\nThe field is drawn 36 pt high inside a 44 pt high hit area (a click on the strip around it focuses it). `focus()` on\nthe element focuses the input, as `focus()` on a native input does.\n\nThe input draws the type of a field (Body) in the family the element inherits: a `font-family` set on the element\n(`font-family: var(--font-mono)` in a class, for a name or a path that is a machine value, TYPE-24) is the input's. Any\nother font property goes on `::part(input)`.",
           "name": "UiTextField",
           "cssParts": [
             {

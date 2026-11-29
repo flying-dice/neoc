@@ -12,7 +12,12 @@ const TYPES = ['text', 'email', 'password', 'url', 'search', 'tel', 'number']
  * control (see `FormControl`): with a `name` it submits its value, Enter submits the form, and `required`, the length and
  * pattern limits and `setCustomValidity` take part in validation (`checkValidity`, `validity`, ...).
  *
- * The field is drawn 36 pt high inside a 44 pt high hit area (a click on the strip around it focuses it).
+ * The field is drawn 36 pt high inside a 44 pt high hit area (a click on the strip around it focuses it). `focus()` on
+ * the element focuses the input, as `focus()` on a native input does.
+ *
+ * The input draws the type of a field (Body) in the family the element inherits: a `font-family` set on the element
+ * (`font-family: var(--font-mono)` in a class, for a name or a path that is a machine value, TYPE-24) is the input's. Any
+ * other font property goes on `::part(input)`.
  *
  * @tag ui-text-field
  * @fires {InputEvent} input - The person typed. `value` is already updated (the native event, passed through).
@@ -113,6 +118,8 @@ export class UiTextField extends FormControl {
         outline-offset: 2px;
         background: var(--fill-tertiary);
         font: var(--type-body);
+        /* the host's family: a font-family on the field (a mono class) reaches the input, which draws its own font */
+        font-family: inherit;
         letter-spacing: var(--tracking-body);
         color: var(--label);
         caret-color: var(--tint);
