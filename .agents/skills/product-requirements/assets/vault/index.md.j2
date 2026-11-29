@@ -1,0 +1,36 @@
+{%- from 'vault/relations.j2' import label -%}
+---
+type: requirements-index
+status: {{ document_status | default('DRAFT', true) | tojson }}
+---
+
+# {{ product_name }} product requirements
+
+{{ overview }}
+
+## Objective
+
+{{ objective }}
+{% for heading, folder, notes in [
+    ('Stories', 'stories', stories | default([], true)),
+    ('Designs', 'designs', designs | default([], true)),
+    ('Decisions', 'decisions', decisions | default([], true)),
+] if notes %}
+## {{ heading }}
+
+{% for note in notes | sort(attribute='page') -%}
+- [{{ label(note.title) }}]({{ folder }}/{{ note.page }}.md)
+{% endfor -%}
+{% endfor %}
+{%- for heading, content in [
+    ('Non-functional requirements', non_functional_requirements | default('', true)),
+    ('Assumptions', assumptions | default('', true)),
+    ('Milestones', milestones | default('', true)),
+    ('Out of Scope', out_of_scope | default('', true)),
+    ('Open questions', open_questions | default('', true)),
+    ('Reference Links', reference_links | default('', true)),
+] if content %}
+## {{ heading }}
+
+{{ content }}
+{% endfor -%}

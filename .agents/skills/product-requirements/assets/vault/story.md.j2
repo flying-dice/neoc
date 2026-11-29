@@ -1,0 +1,25 @@
+{%- from 'vault/relations.j2' import related -%}
+---
+type: story
+importance: {{ importance | default('TBD', true) | tojson }}
+---
+
+# {{ title }}
+
+{{ story }}
+
+## Acceptance criteria
+
+{% for criterion in acceptance_criteria -%}
+- {{ criterion }}
+{% endfor -%}
+{% if notes | default('', true) %}
+## Notes
+
+{{ notes }}
+{% endif -%}
+{% if designs | default([], true) %}
+## Related
+
+{{ related('Design', 'designs', designs) -}}
+{% endif -%}

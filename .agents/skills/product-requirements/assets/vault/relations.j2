@@ -1,0 +1,8 @@
+{%- macro label(text) -%}
+{{ text | replace('\\', '\\\\') | replace('[', '\\[') | replace(']', '\\]') }}
+{%- endmacro -%}
+{%- macro related(kind, folder, notes) -%}
+{% for note in notes | sort(attribute='page') -%}
+- {{ kind }}: [{{ label(note.title) }}](../{{ folder }}/{{ note.page }}.md)
+{% endfor -%}
+{%- endmacro -%}

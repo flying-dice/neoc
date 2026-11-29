@@ -1,0 +1,27 @@
+{%- from 'vault/relations.j2' import related -%}
+---
+type: design
+---
+
+# {{ title }}
+{% if ux_mockup | default('', true) %}
+## UX mockup
+
+{{ ux_mockup }}
+{% endif -%}
+{% if api_proposal | default('', true) %}
+## API proposal
+
+{{ api_proposal }}
+{% endif -%}
+{% if design | default('', true) %}
+## Notes
+
+{{ design }}
+{% endif -%}
+{% if stories | default([], true) or decisions | default([], true) %}
+## Related
+
+{{ related('Story', 'stories', stories | default([], true)) -}}
+{{ related('Decision', 'decisions', decisions | default([], true)) -}}
+{% endif -%}

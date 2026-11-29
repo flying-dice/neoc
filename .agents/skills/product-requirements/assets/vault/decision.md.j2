@@ -1,0 +1,21 @@
+{%- from 'vault/relations.j2' import related -%}
+---
+type: decision
+{% if decided_on | default('', true) -%}
+decided_on: {{ decided_on }}
+{% endif -%}
+---
+
+# {{ title }}
+
+{{ decision }}
+
+## Rationale
+
+{{ rationale }}
+{% if stories | default([], true) or designs | default([], true) %}
+## Related
+
+{{ related('Story', 'stories', stories | default([], true)) -}}
+{{ related('Design', 'designs', designs | default([], true)) -}}
+{% endif -%}

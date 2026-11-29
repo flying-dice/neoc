@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Calculator prototype</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/framework7@8.3.4/framework7-bundle.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/framework7-icons@5.0.5/css/framework7-icons.css">
+  <style>
+/* Palette. Operators use a darker orange than the platform's #ff9500 so white glyphs reach 5:1 (4.5:1 minimum). */
+:root { --op:#b85000; --err:#d70015; --ring:#0a58ca; --key-num:#b8b8bd; --key-num-pressed:#d6d6da; --key-fn:#a5a5a5; --key-fn-pressed:#d9d9d9; --key-text:#000; --gap:clamp(8px, 1.6cqw, 14px); }
+.dark { --err:#ff453a; --ring:#64b5ff; --key-num:#333336; --key-num-pressed:#737373; --key-text:#fff; }
+
+/* Layout: the calculator fills the page; the display takes the space the keys leave. Sizes come from the container (cqw/cqh). */
+.page-content.calc-page { display:flex; --f7-page-content-extra-padding-top:16px; --f7-page-content-extra-padding-bottom:16px;
+  padding-left:calc(16px + var(--f7-safe-area-left)); padding-right:calc(16px + var(--f7-safe-area-right)); }
+/* min-height keeps every key at least 44px tall; below it the page scrolls rather than shrinking the keys. */
+.calc { flex:1; min-width:0; min-height:calc(5 * 44px + 5 * 14px + 96px); /* 5 keys + 4 key gaps + display gap (14px at most) + display */ max-width:760px; margin:0 auto; container-type:size; display:flex; flex-direction:column; }
+.calc > * { --f7-grid-gap:var(--gap); }
+
+/* Display */
+.calc .calc-display { --f7-block-padding-vertical:2cqh; --f7-block-padding-horizontal:4cqw; --f7-block-inset-side-margin:0px;
+  flex:1; min-height:96px; margin-top:0; margin-bottom:var(--gap); display:flex; flex-direction:column; justify-content:flex-end; text-align:right; overflow:hidden; }
+.calc-caption { min-height:1.4em; font-size:clamp(.875rem, 4cqw, 1.5rem); color:var(--f7-block-header-text-color); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.calc-result { font-size:clamp(3rem, 20cqw, 8rem); font-weight:300; line-height:1.1; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.calc-display.error .calc-result { font-size:clamp(1.25rem, 6cqw, 2.25rem); font-weight:400; color:var(--err); }
+
+/* Keys: Framework7 buttons on a 4 x 5 grid, coloured through Framework7's own button variables. */
+.calc-keys { flex:3; min-height:calc(5 * 44px + 4 * var(--gap)); }
+.calc .key { --f7-button-large-height:100%; --f7-button-large-font-size:clamp(1.375rem, 8cqw, 2.75rem); --f7-button-border-radius:clamp(8px, 2.4cqw, 16px); }
+.calc .key .f7-icons { font-size:inherit; }
+.calc .key.num { --f7-button-fill-bg-color:var(--key-num); --f7-button-fill-text-color:var(--key-text); --f7-button-fill-pressed-bg-color:var(--key-num-pressed); }
+.calc .key.fn { --f7-button-fill-bg-color:var(--key-fn); --f7-button-fill-text-color:#000; --f7-button-fill-pressed-bg-color:var(--key-fn-pressed); }
+.calc .key.op { --f7-button-fill-bg-color:var(--op); --f7-button-fill-text-color:#fff; --f7-button-fill-pressed-bg-color:#e07b2a; }
+.calc .key.op.selected { --f7-button-fill-bg-color:#fff; --f7-button-fill-text-color:var(--op); box-shadow:inset 0 0 0 3px var(--op); }
+.calc .key.zero { grid-column:span 2; justify-content:flex-start; padding-left:8cqw; }
+.calc .key.button:focus-visible { outline:3px solid var(--ring); outline-offset:2px; }
+
+/* Short, wide windows: display beside the keypad. */
+@media (min-aspect-ratio:13/10) and (max-height:520px) {
+  .page-content.calc-page { --f7-page-content-extra-padding-top:8px; --f7-page-content-extra-padding-bottom:8px; }
+  .calc { max-width:none; flex-direction:row; gap:16px; container-type:normal; min-height:0; }
+  .calc-keys { min-height:0; }
+  .calc .calc-display { margin:0; min-height:0; padding:12px 16px; }
+  .calc-caption { font-size:.9375rem; } .calc-result { font-size:3rem; } .calc-display.error .calc-result { font-size:1.375rem; }
+  .calc-keys { flex:1.4; --f7-grid-gap:8px; }
+  .calc .key { --f7-button-large-font-size:1.375rem; --f7-button-border-radius:10px; }
+  .calc .key.zero { padding-left:24px; }
+}
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="view view-main view-init safe-areas">
+    <div class="page">
+      <div class="page-content calc-page">
+        <div class="calc" id="calc">
+          <div class="block block-strong block-outline-ios inset calc-display">
+            <div class="calc-caption" id="caption"></div>
+            <div class="calc-result" id="result" aria-live="polite" aria-atomic="true">0</div>
+          </div>
+          <div class="calc-keys grid grid-cols-4 grid-rows-5 grid-gap" id="keys">
+          <button class="button button-large button-fill key fn" data-k="clear" aria-label="AC all clear" id="clear">AC</button>
+          <button class="button button-large button-fill key fn" data-k="sign" aria-label="Change sign"><i class="f7-icons" aria-hidden="true">plus_slash_minus</i></button>
+          <button class="button button-large button-fill key fn" data-k="percent" aria-label="Percent"><i class="f7-icons" aria-hidden="true">percent</i></button>
+          <button class="button button-large button-fill key op" data-k="op" data-v="÷" aria-label="Divide"><i class="f7-icons" aria-hidden="true">divide</i></button>
+          <button class="button button-large button-fill key num" data-k="digit" data-v="7">7</button>
+          <button class="button button-large button-fill key num" data-k="digit" data-v="8">8</button>
+          <button class="button button-large button-fill key num" data-k="digit" data-v="9">9</button>
+          <button class="button button-large button-fill key op" data-k="op" data-v="×" aria-label="Multiply"><i class="f7-icons" aria-hidden="true">multiply</i></button>
+          <button class="button button-large button-fill key num" data-k="digit" data-v="4">4</button>
+          <button class="button button-large button-fill key num" data-k="digit" data-v="5">5</button>
+          <button class="button button-large button-fill key num" data-k="digit" data-v="6">6</button>
+          <button class="button button-large button-fill key op" data-k="op" data-v="−" aria-label="Subtract"><i class="f7-icons" aria-hidden="true">minus</i></button>
+          <button class="button button-large button-fill key num" data-k="digit" data-v="1">1</button>
+          <button class="button button-large button-fill key num" data-k="digit" data-v="2">2</button>
+          <button class="button button-large button-fill key num" data-k="digit" data-v="3">3</button>
+          <button class="button button-large button-fill key op" data-k="op" data-v="+" aria-label="Add"><i class="f7-icons" aria-hidden="true">plus</i></button>
+          <button class="button button-large button-fill key num zero" data-k="digit" data-v="0">0</button>
+          <button class="button button-large button-fill key num" data-k="dot" aria-label="Decimal point">.</button>
+          <button class="button button-large button-fill key op eq" data-k="equals" aria-label="Equals"><i class="f7-icons" aria-hidden="true">equal</i></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/framework7@8.3.4/framework7-bundle.min.js"></script>
+<script>
+// Arithmetic evaluator for the keypad.
+(function (g) {
+  class CalcError extends Error {}
+
+  // Grammar: expr = term (('+'|'-') term)* ; term = pow (('*'|'/'|'%') pow)* ;
+  //          pow = unary ('^' pow)? ; unary = '-' unary | atom ; atom = number | '(' expr ')'
+  function evaluate(src) {
+    const s = String(src).replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+    let i = 0;
+    const ws = () => { while (s[i] === ' ') i++; };
+    const peek = () => { ws(); return s[i]; };
+    const fail = (m) => { throw new CalcError(m); };
+
+    function expr() {
+      let v = term();
+      for (let c = peek(); c === '+' || c === '-'; c = peek()) { i++; const r = term(); v = c === '+' ? v + r : v - r; }
+      return v;
+    }
+    function term() {
+      let v = pow();
+      for (let c = peek(); c === '*' || c === '/' || c === '%'; c = peek()) {
+        i++; const r = pow();
+        if (c === '*') v *= r;
+        else { if (r === 0) fail('Can’t divide by zero'); v = c === '/' ? v / r : v % r; }
+      }
+      return v;
+    }
+    function pow() { const b = unary(); if (peek() === '^') { i++; return Math.pow(b, pow()); } return b; }
+    function unary() { if (peek() === '-') { i++; return -unary(); } return atom(); }
+    function atom() {
+      const c = peek();
+      if (c === '(') { i++; const v = expr(); if (peek() !== ')') fail('Missing closing parenthesis'); i++; return v; }
+      const m = /^\d*\.?\d+(e[+-]?\d+)?|^\d+\.?/i.exec(s.slice(i));
+      if (!m) fail(c === undefined ? 'The expression is incomplete' : `Unexpected “${c}”`);
+      i += m[0].length; return parseFloat(m[0]);
+    }
+    if (!s.trim()) fail('The expression is empty');
+    const v = expr();
+    if (peek() !== undefined) fail(`Unexpected “${peek()}”`);
+    if (!Number.isFinite(v)) fail('The result is too large');
+    return v;
+  }
+
+  function format(n) {
+    if (Object.is(n, -0)) n = 0;
+    const p = parseFloat(n.toPrecision(12));
+    return Math.abs(p) >= 1e15 || (Math.abs(p) < 1e-9 && p !== 0)
+      ? p.toExponential().replace('e+', 'e') : String(p);
+  }
+
+  g.Calc = { evaluate, format, CalcError };
+})(window);
+</script>
+<script>
+const app = new Framework7({ el: '#app', name: 'Calculator', theme: 'ios', darkMode: 'auto', toast: { closeTimeout: 2500, position: 'top' } });
+const $ = (s) => document.querySelector(s);
+const { evaluate, format, CalcError } = Calc;
+const MAX_DIGITS = 15;
+
+// ---- Keypad state ----
+const fresh = () => ({ expr: [], entry: null, shown: '0', done: false, error: null, caption: '' });
+let st = fresh();
+const lastIsOp = () => st.expr.length > 0 && /^[+−×÷]$/.test(st.expr[st.expr.length - 1]);
+const digitCount = (s) => s.replace(/[^0-9]/g, '').length;
+
+const actions = {
+  digit(v) {
+    if (st.error || st.done) st = fresh();
+    if (st.entry !== null && digitCount(st.entry) >= MAX_DIGITS) return;
+    st.entry = st.entry === null || st.entry === '0' ? v : st.entry === '-0' ? '-' + v : st.entry + v;
+    st.shown = st.entry;
+  },
+  dot() {
+    if (st.error || st.done) st = fresh();
+    if (st.entry === null) st.entry = '0.';
+    else if (!st.entry.includes('.') && digitCount(st.entry) < MAX_DIGITS) st.entry += '.';
+    st.shown = st.entry;
+  },
+  back() { // delete the last digit of the entry being typed
+    if (st.error || st.done || st.entry === null) return;
+    st.entry = st.entry.slice(0, -1);
+    if (st.entry === '' || st.entry === '-') { st.entry = null; st.shown = '0'; } else st.shown = st.entry;
+  },
+  op(v) {
+    if (st.error) return;
+    if (st.done) { st.expr = [st.shown]; st.done = false; st.entry = null; }
+    else if (st.entry !== null) { st.expr.push(st.entry); st.entry = null; }
+    else if (!st.expr.length) st.expr = [st.shown];
+    if (lastIsOp()) st.expr.pop();
+    st.expr.push(v);
+  },
+  equals() {
+    if (st.error) return;
+    const parts = [...st.expr];
+    if (st.entry !== null) parts.push(st.entry);
+    else if (lastIsOp()) parts.pop();
+    if (!parts.length) return;
+    const text = parts.join(' ');
+    try { st = { ...fresh(), expr: parts, shown: format(evaluate(text)), done: true }; }
+    catch (e) { if (!(e instanceof CalcError)) throw e; st = { ...fresh(), error: e.message, caption: text }; }
+  },
+  clear() {
+    if (st.entry !== null && !st.done) { st.entry = null; st.shown = '0'; } // C: drop the entry, keep the pending operation
+    else st = fresh();                                                       // AC
+  },
+  sign() { replaceShown((n) => -n); },
+  percent() { // a percentage of the number on the left after + or −; otherwise the decimal equivalent
+    if (st.error) return;
+    const n = parseFloat(st.shown);
+    const op = st.entry !== null && lastIsOp() ? st.expr[st.expr.length - 1] : null;
+    if (op === '+' || op === '−') replaceShown(() => evaluate(st.expr.slice(0, -1).join(' ')) * n / 100);
+    else replaceShown((x) => x / 100);
+  },
+};
+
+function replaceShown(fn) {
+  if (st.error) return;
+  const n = fn(parseFloat(st.shown));
+  if (st.done) st = fresh();
+  st.entry = format(n); st.shown = st.entry;
+}
+
+function press(k, v) {
+  const before = JSON.stringify(st);
+  try { actions[k](v); }
+  catch (e) {
+    st = JSON.parse(before);
+    const t = app.toast.create({ text: 'That key press failed', destroyOnClose: true }); t.open();
+    if (t.el) t.el.setAttribute('role', 'alert');
+  }
+  render();
+}
+
+function render() {
+  $('.calc-display').classList.toggle('error', !!st.error);
+  $('#caption').textContent = st.error ? st.caption : [...st.expr, ...(st.entry !== null && st.expr.length ? [st.entry] : [])].join(' ');
+  $('#result').textContent = st.error ? st.error : st.shown;
+  trimCaption();
+  const editing = st.entry !== null && !st.done;
+  $('#clear').textContent = editing ? 'C' : 'AC';
+  $('#clear').setAttribute('aria-label', editing ? 'C clear entry' : 'AC all clear');
+  const pending = !st.error && !st.done && st.entry === null && lastIsOp() ? st.expr[st.expr.length - 1] : null;
+  document.querySelectorAll('.key.op').forEach((b) => {
+    const on = b.dataset.v === pending; b.classList.toggle('selected', on); b.setAttribute('aria-pressed', on);
+  });
+  fit();
+}
+
+// A long expression drops its oldest terms, so the most recent input stays visible.
+function trimCaption() {
+  const c = $('#caption'); let t = c.textContent;
+  while (c.scrollWidth > c.clientWidth && t.includes(' ')) { t = t.slice(t.indexOf(' ') + 1); c.textContent = '… ' + t; }
+}
+
+// Decision 003: the largest readable size that fits the display width, never below 18px.
+function fit() {
+  const r = $('#result'); r.style.fontSize = '';
+  let size = parseFloat(getComputedStyle(r).fontSize);
+  while (r.scrollWidth > r.clientWidth && size > 18) { size = Math.max(18, size - 2); r.style.fontSize = size + 'px'; }
+}
+
+$('#keys').addEventListener('click', (e) => {
+  const b = e.target.closest('.key'); if (b) press(b.dataset.k, b.dataset.v);
+});
+
+// Keyboard: type a calculation. Enter always evaluates; Space activates the focused key (native button behaviour).
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.key === ' ') return;
+  const k = e.key;
+  if (/^\d$/.test(k)) press('digit', k);
+  else if (k === '.') press('dot');
+  else if ('+-*/'.includes(k) && k.length === 1) press('op', { '-': '−', '*': '×', '/': '÷' }[k] || k);
+  else if (k === 'Enter' || k === '=') { e.preventDefault(); press('equals'); }
+  else if (k === 'Backspace') press('back');
+  else if (k === 'Escape') press('clear');
+  else if (k === '%') press('percent');
+});
+window.addEventListener('resize', render);
+render();
+
+// Demo hooks for capturing design screenshots: ?dark=0|1 forces a mode; ?keys=2+3*4= replays key presses (< is Backspace).
+{
+  const q = new URLSearchParams(location.search);
+  if (q.has('dark')) app.setDarkMode(q.get('dark') === '1');
+  for (const ch of q.get('keys') || '') document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ch === '<' ? 'Backspace' : ch, bubbles: true }));
+}
+</script>
+</body>
+</html>
