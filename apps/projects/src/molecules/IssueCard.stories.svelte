@@ -37,24 +37,35 @@
 </script>
 
 {#snippet template(args: Args)}
-  <ul style="width:260px;margin:0;padding:12px;background:var(--bg-grouped);color:var(--label)">
-    <IssueCard {...args} />
-  </ul>
+  <div style="width:260px;padding:12px 0;background:var(--bg-grouped);color:var(--label)">
+    <ui-list variant="inset" label="To Do">
+      <ui-section>
+        <IssueCard {...args} />
+      </ui-section>
+    </ui-list>
+  </div>
 {/snippet}
 
 <Story
   name="A task"
   play={async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByTestId('projects-card-WEB-1-open'))
+    await userEvent.click(canvas.getByTestId('projects-card-WEB-1'))
     await expect(onopen).toHaveBeenCalledTimes(1)
     await userEvent.click(canvas.getByTestId('projects-card-WEB-1-advance'))
     await expect(onadvance).toHaveBeenCalledTimes(1)
+    await expect(canvas.getByTestId('projects-card-WEB-1')).toHaveProperty('subheading', 'WEB-1 · Story')
     await expect(canvas.getByTestId('projects-card-WEB-1-advance')).toHaveProperty('label', 'Move WEB-1 to In Progress')
   }}
 />
 
 <!-- A pressing bug says so. -->
-<Story name="A pressing bug" args={{ issue: issue(2, 'Fix the footer links', { type: 'bug', priority: 'high' }) }} />
+<Story
+  name="A pressing bug"
+  args={{ issue: issue(2, 'Fix the footer links', { type: 'bug', priority: 'high' }) }}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('projects-card-WEB-2')).toHaveProperty('subheading', 'WEB-2 · Bug · High')
+  }}
+/>
 
 <!-- Assigned to an agent, who changed it last; a person raised it. An agent's avatar is a rounded square. -->
 <Story

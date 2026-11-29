@@ -29,10 +29,10 @@ const uniqueKey = (): string => `K${Math.floor(Math.random() * 36 ** 4).toString
 type Status = 'todo' | 'doing' | 'done'
 /** A project in the sidebar, by its key. */
 const projectRow = (page: Page, key: string): Locator => part(page, `project-${key}`)
-/** An issue's card on the board, by the issue's key (`WEB-1`); `name` is a part of the card. */
+/** An issue's row on the board, by the issue's key (`WEB-1`); `name` is a part of it (its button that moves it on). */
 const card = (page: Page, issue: string, name?: string): Locator => part(page, name ? `card-${issue}-${name}` : `card-${issue}`)
 const column = (page: Page, status: Status): Locator => part(page, `column-${status}`)
-/** An issue's card where it is in a column of the board. */
+/** An issue's row where it is in a column of the board. */
 const cardIn = (page: Page, status: Status, issue: string): Locator => column(page, status).getByTestId(`${ID}-card-${issue}`)
 /** An issue's row in the list of issues, by the issue's key. */
 const issueRow = (page: Page, issue: string): Locator => part(page, `issue-row-${issue}`)
@@ -61,7 +61,7 @@ async function addProject(page: Page, name: string, key: string): Promise<void> 
 async function addIssue(page: Page, title: string, issue: string): Promise<void> {
   await field(page, 'new-issue-input').fill(title)
   await field(page, 'new-issue-input').press('Enter')
-  await expect(cardIn(page, 'todo', issue).getByTestId(`${ID}-card-${issue}-title`)).toHaveText(title)
+  await expect(cardIn(page, 'todo', issue)).toHaveJSProperty('heading', title)
 }
 
 test.describe('Projects journeys', () => {
@@ -100,6 +100,16 @@ test.describe('Projects journeys', () => {
     await part(page, 'form-add').click()
     await expect(part(page, 'form')).toHaveJSProperty('footer', `Another project has the key ${key}.`)
     await expect(part(page, 'failure')).toHaveCount(0)
+    // something is typed: Cancel asks first, and Keep Editing leaves the form as it was
+    await part(page, 'form-cancel').click()
+    await part(page, 'form-discard-keep').click()
+    await expect(field(page, 'form-name')).not.toHaveValue('')
+    // Escape is Cancel
+    await field(page, 'form-name').press('Escape')
+    await part(page, 'form-discard-discard').click()
+    await expect(part(page, 'form')).toHaveCount(0)
+    // nothing typed: Cancel leaves at once
+    await part(page, 'new').click()
     await part(page, 'form-cancel').click()
     await expect(part(page, 'form')).toHaveCount(0)
   })
@@ -112,25 +122,25 @@ test.describe('Projects journeys', () => {
     const issue = `${key}-1`
     await addIssue(page, title, issue)
     await expect(field(page, 'new-issue-input')).toHaveValue('') // ready for the next
-    await expect(card(page, issue, 'key')).toHaveText(issue)
+    await expect(card(page, issue)).toHaveJSProperty('subheading', `${issue} · Task`)
     // the button on the card moves it one column on
     await card(page, issue, 'advance').click()
     await expect(cardIn(page, 'doing', issue)).toBeVisible()
     await expect(part(page, 'column-todo-count')).toHaveText('0')
     // open it: its column, its kind and its priority are choices; its title is typed over
-    await card(page, issue, 'open').click()
+    await card(page, issue).click()
     await expect(part(page, 'issue-key')).toHaveText(issue)
-    await part(page, 'issue-status-done').click()
-    await part(page, 'issue-type-bug').click()
-    await part(page, 'issue-priority-high').click()
+    await part(page, 'issue-status').locator('select').selectOption('done')
+    await part(page, 'issue-type').locator('select').selectOption('bug')
+    await part(page, 'issue-priority').locator('select').selectOption('high')
     await field(page, 'issue-title').fill(`${title}, for good`)
     await field(page, 'issue-title').press('Enter')
     await part(page, 'issue-description').locator('textarea').fill('The links go nowhere.')
     await part(page, 'issue-description').locator('textarea').press('Tab')
     await part(page, 'issue-back').click()
     await expect(cardIn(page, 'done', issue)).toBeVisible()
-    await expect(card(page, issue, 'title')).toHaveText(`${title}, for good`)
-    await expect(card(page, issue, 'priority')).toHaveText('High')
+    await expect(card(page, issue)).toHaveJSProperty('heading', `${title}, for good`)
+    await expect(card(page, issue)).toHaveJSProperty('subheading', `${issue} · Bug · High`)
     // the list of issues says the same
     await part(page, 'tab-issues').click()
     const row = issueRow(page, issue)
@@ -170,10 +180,15 @@ test.describe('Projects journeys', () => {
     await part(page, 'page-done').click()
     await expect(part(page, 'page-title')).toHaveText(title)
     await expect(part(page, 'page-body')).toHaveText('How it should look.\n\nCalm and plain.')
-    // Cancel drops what was typed
+    // Cancel with nothing changed leaves at once
+    await part(page, 'page-edit').click()
+    await part(page, 'page-cancel').click()
+    await expect(part(page, 'page-body')).toContainText('Calm and plain.')
+    // Cancel with something typed asks first; Discard Changes drops it
     await part(page, 'page-edit').click()
     await part(page, 'page-text').locator('textarea').fill('Thrown away.')
     await part(page, 'page-cancel').click()
+    await part(page, 'page-discard-discard').click()
     await expect(part(page, 'page-body')).toContainText('Calm and plain.')
     // a page named here goes under it
     await field(page, 'new-subpage-input').fill(under)
@@ -203,7 +218,7 @@ test.describe('Projects journeys', () => {
     const added = JSON.parse(await callTool(`${ID}__add_issue`, { project: key, title, type: 'bug', priority: 'high' })) as { key: string }
     expect(added.key).toBe(`${key}-1`)
     await expect(cardIn(page, 'todo', added.key)).toBeVisible()
-    await expect(card(page, added.key, 'title')).toHaveText(title)
+    await expect(card(page, added.key)).toHaveJSProperty('heading', title)
     expect(await callTool(`${ID}__list_issues`, { project: key })).toContain(title)
     await callTool(`${ID}__move_issue`, { key: added.key, status: 'done' })
     await expect(cardIn(page, 'done', added.key)).toBeVisible()
@@ -229,7 +244,7 @@ test.describe('Projects journeys', () => {
     await expect(windowOf(page, ID)).toHaveCount(0)
     await openFromHome(page, ID)
     await projectRow(page, key).click()
-    await expect(card(page, `${key}-1`, 'title')).toHaveText(title)
+    await expect(card(page, `${key}-1`)).toHaveJSProperty('heading', title)
     await part(page, 'delete').click()
     await expect(part(page, 'confirm')).toContainText('Its issues and its pages are deleted with it.')
     await part(page, 'confirm-confirm').click()

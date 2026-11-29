@@ -20,7 +20,7 @@
     <span class="grow"></span>
     <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <ui-button variant="plain" square hit label="New Project" title="New Project" onclick={onnew} data-testid="projects-new">
+    <ui-button variant="plain" square bar hit label="New Project" title="New Project" onclick={onnew} data-testid="projects-new">
       <ui-icon slot="icon" name="plus"></ui-icon>
     </ui-button>
   </header>

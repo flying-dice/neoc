@@ -25,9 +25,9 @@ const BLANK = { url: '', token: false, command: [], image: '', skills_dir: '', s
 /** A remote agent. */
 export const SCRIPTED: Agent = { ...BLANK, id: 'scripted', name: 'Scripted agent', kind: 'remote', url: 'ws://localhost:5424/acp', folder: '/home/ada/project', avatar: '' }
 
-/** A picture an agent can have: a sun over the sea, 24 pixels across. */
+/** A picture an agent can have: a white disc on a gradient, 96 pixels across. */
 export const PICTURE =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAARUlEQVR42mOIOvGLKohh1CDqGPT/DANFBgH1YyKSDcJqCh6zhopBeEzBZdaICyNy0hFD1X+CCKifsDJiDCIKjRo0kg0CANYoHLfSsIESAAAAAElFTkSuQmCC'
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAADyUlEQVR42u3a51YTURDA8XkcwAKiIlhAVHoR6VUEXgJQVLCC9N5774SE3kL1reJOLiFfuGPbu5flzJz/E/w+7EnuDASU/wwoP8MqzgIrTgMrsaDKk6C32I13x1jV8c2qI+z90S2jD4ei2x/dWLU7uPoguAYLqdkP+YTd+bwnCv1itBv6Fbv7bUd07/s2Vrt9v3YLq9sKq9sM+4E9qDfawBo2whvWwxuxiMa1iCbsYbMLa3E9anFirc7HRm2roiftDqzDEdmxEtmJRXUuR3VhT7uXRNE9RovRvdizvgXR8/55bGD+xcAcNjgXMzgbM4QB6xA6scMCiHUkOrHDM8A6hA4CsQ6hEztiALGOXCduZBpYh9CJG50G1iF0vECsI9eJH50C1iF04semgHUIHR8Q60h0EsYngXUIHQRiHUInYUIAsY5EJ3FiAliH0EEg1iF0EicNINaR6yRdALHOpTpJU+PAOoQOArEOoeMDYh2JTvL0GLAOoYNArEPoJM8YQKwj10mZGQXWIXRSZkeBdQgdLxDryHVSZ0eAdQid1LkR0Kvj+bPRpeMHsl7H8/djvc7L+WGwXsfzf2OlDgLZS+fcyCodAWSRjsfssUAnbcEAsqeOGNU6aQtDYF+dcyOVOmmLQ2CX745slOr4gWyqc26kTOfV0iDYXUeMIh0Eumq/Bv8ZSIWOD8jmOmJU6KQvD4D2/1mmASnQQaDroSPGdJ30FQGk4AVDD5DZOhkr/aDofUcLkOk6CKTo9UsPkNk6GQ4DSM3boEYgE3UyHX2g6OVUF5C5OpmrfaDoXVkLkOk6AkjJq7s2IFN1spwCSMFOQg+Q2TpZzl5QtLHRAmS6DgIp2mfpATJbJ8tlAKnZ9ukCMlcn29UDinahWoBM18le6wF1m+JroOMFUrZHtxpIgU7OWjcovTKwu07OejcovcGwEkiFjg9I5YWKrXVyN7rAgvsd++ogkAXXTUqBlOrkbgog9bdfNtXJ2+wEyy7j7KiDQBbfDdriu3Ohk7dlAFl+VWkjnfwLIOtvTq/Ur0GZTv52B+i9yNX7P+u3Oghkl3tlLTo+INaR6BTstAPrEDoIxDqETsGuAcQ6cp3C3TZgHUKncK8NWIfQ8QKxjlynaK8VWIfQKdpvBdYhdPxArHOpzuuDFmAdQgeBWIfQEUCsI9UpdhtArCPXKXY3A+sQOsWHzcA6hI4fiHUu1Xlz1ASsQ+ggEOsQOj4g1pHolBw3AusQOgjEOoROyYkAYh2JTulJA7AOoYNArEPolJ4aQKwj1yk7rQfWIXTKzup/AUhv+EYS+AOdAAAAAElFTkSuQmCC'
 
 /** An agent with a picture. */
 export const PICTURED: Agent = { ...BLANK, id: 'writer', name: 'Writer', kind: 'remote', url: 'wss://writer.example.com/acp', token: true, folder: '/srv/writing', avatar: PICTURE }

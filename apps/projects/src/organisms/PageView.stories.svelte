@@ -17,7 +17,7 @@
     onrewrite: () => void
     ontype: (change: Partial<PageDraft>) => void
     onsave: () => void
-    ondiscard: () => void
+    oncancel: () => void
     onremove: (page: Page) => void
     onopen: (page: Page) => void
     ondraft: (text: string) => void
@@ -31,7 +31,7 @@
   const onrewrite = fn<() => void>()
   const ontype = fn<(change: Partial<PageDraft>) => void>()
   const onsave = fn<() => void>()
-  const ondiscard = fn<() => void>()
+  const oncancel = fn<() => void>()
   const onremove = fn<(page: Page) => void>()
   const onopen = fn<(page: Page) => void>()
   const ondraft = fn<(text: string) => void>()
@@ -43,7 +43,7 @@
     title: 'Organisms/PageView',
     component: PageView,
     tags: ['autodocs'],
-    args: { leaf: design, body: BODIES[1], edit: null, subpages: [PAGES[1]!, PAGES[2]!], draft: '', onrewrite, ontype, onsave, ondiscard, onremove, onopen, ondraft, onadd, onback },
+    args: { leaf: design, body: BODIES[1], edit: null, subpages: [PAGES[1]!, PAGES[2]!], draft: '', onrewrite, ontype, onsave, oncancel, onremove, onopen, ondraft, onadd, onback },
     render: template
   })
 </script>
@@ -85,6 +85,11 @@
     await expect(textArea(canvas.getByTestId('projects-page-text'))).toHaveValue(BODIES[1])
     await userEvent.click(canvas.getByTestId('projects-page-done'))
     await expect(onsave).toHaveBeenCalled()
+    // Cancel, and Escape in a field, leave: the page decides whether to ask first
+    await userEvent.click(canvas.getByTestId('projects-page-cancel'))
+    await expect(oncancel).toHaveBeenCalledTimes(1)
+    await userEvent.type(canvas.getByTestId('projects-page-title-field').shadowRoot!.querySelector('input')!, '{Escape}')
+    await expect(oncancel).toHaveBeenCalledTimes(2)
   }}
 />
 

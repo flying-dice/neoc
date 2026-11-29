@@ -125,6 +125,30 @@ describe('a new project', () => {
     expect(projects.form).toBeNull()
     expect(projects.project).toEqual(WEBSITE)
   })
+
+  test('Cancel leaves at once with nothing typed, and asks first with something typed', async () => {
+    const projects = await opened(busy())
+    projects.begin()
+    expect(projects.formChanged).toBe(false)
+    projects.cancel()
+    expect(projects.form).toBeNull()
+    projects.begin()
+    projects.draft({ name: 'Web Shop' })
+    expect(projects.formChanged).toBe(true)
+    projects.cancel()
+    expect(projects.form).not.toBeNull()
+    expect(projects.leavingForm).toBe(true)
+    // Keep Editing
+    projects.leavingForm = false
+    expect(projects.form).toEqual({ name: 'Web Shop', key: 'WS' })
+    // Discard Changes
+    projects.cancel()
+    projects.close()
+    expect(projects.form).toBeNull()
+    expect(projects.leavingForm).toBe(false)
+    projects.begin()
+    expect(projects.form).toEqual({ name: '', key: '' })
+  })
 })
 
 describe('a project', () => {
@@ -337,6 +361,30 @@ describe('pages', () => {
     expect(projects.page?.page.title).toBe('Design notes')
     expect(projects.body).toBe('Calm and plain.')
     expect((await backend.rpc.readPage({ page: 1 })).body).toBe('Calm and plain.')
+  })
+
+  test('one rewritten asks before Cancel throws changes away, and not when nothing changed', async () => {
+    const projects = await opened(busy())
+    await projects.openPage(pageCalled(projects, 'Design'))
+    projects.rewrite()
+    expect(projects.editChanged).toBe(false)
+    projects.cancelEdit()
+    expect(projects.edit).toBeNull()
+    projects.rewrite()
+    projects.type({ body: 'Thrown away.' })
+    expect(projects.editChanged).toBe(true)
+    projects.cancelEdit()
+    expect(projects.edit).not.toBeNull()
+    expect(projects.leavingEdit).toBe(true)
+    // Keep Editing
+    projects.leavingEdit = false
+    expect(projects.edit?.body).toBe('Thrown away.')
+    // Discard Changes
+    projects.cancelEdit()
+    projects.discard()
+    expect(projects.edit).toBeNull()
+    expect(projects.leavingEdit).toBe(false)
+    expect(projects.body).toBe('How it should look.')
   })
 
   test('one without a title is not saved', async () => {

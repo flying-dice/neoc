@@ -3,8 +3,10 @@
   interface Props {
     /** What is typed so far. */
     draft: string
-    /** What the field is for: its accessible name, and its hint while it is empty. */
+    /** What the field is for: its accessible name. */
     label: string
+    /** An example of what is typed, while it is empty (a hint, not the label again). */
+    placeholder: string
     /** What the button does, for a screen reader. */
     action: string
     /** The test id of the field; the button's is this with `-add` in place of `-input`. */
@@ -13,7 +15,7 @@
     onadd: () => void
   }
 
-  let { draft, label, action, testid, ondraft, onadd }: Props = $props()
+  let { draft, label, placeholder, action, testid, ondraft, onadd }: Props = $props()
 </script>
 
 <form
@@ -25,7 +27,7 @@
 >
   <ui-text-field
     {label}
-    placeholder={label}
+    {placeholder}
     enterkeyhint="done"
     autocomplete="off"
     hit

@@ -35,7 +35,7 @@
 
 <main class="app" data-testid="app2">
   <header>
-    <h1>App 2</h1>
+    <h1 class="ios-large-title">App 2</h1>
     <p>Talks to App 1 on the bus</p>
   </header>
 
@@ -59,27 +59,25 @@
       <ui-button
         variant="filled"
         hit
-        label="Add from this page"
         disabled={text.trim() === ''}
         onclick={() => run(() => RPC.send_request('app1', 'add', { text }))}
-        data-testid="app2-add-page">From this page</ui-button
+        data-testid="app2-add-page">Add from Page</ui-button
       >
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <ui-button
         variant="tinted"
         hit
-        label="Add from App 2's backend"
         disabled={text.trim() === ''}
         onclick={() => run(() => RPC.send_request('app2', '_relay', { text }))}
-        data-testid="app2-add-backend">From the backend</ui-button
+        data-testid="app2-add-backend">Add from Backend</ui-button
       >
     </div>
   </ui-section>
 
-  <ui-section header="This page heard">
+  <ui-section header="This Page Heard">
     {#if page.length === 0}
-      <ui-empty-state icon="bell" heading="Nothing yet" message="Add an item here, or in App 1."></ui-empty-state>
+      <ui-empty-state icon="bell" heading="Nothing Yet" message="Add an item here, or in App 1."></ui-empty-state>
     {:else}
       <ui-list variant="insetGrouped" label="What this page heard" data-testid="app2-page-log">
         {#each page as line, i (i)}
@@ -89,9 +87,9 @@
     {/if}
   </ui-section>
 
-  <ui-section header="App 2's backend heard">
+  <ui-section header="App 2’s Backend Heard">
     {#if backend.length === 0}
-      <ui-empty-state icon="cpu" heading="Nothing yet" message="App 2's backend listens to App 1 too."></ui-empty-state>
+      <ui-empty-state icon="cpu" heading="Nothing Yet" message="App 2’s backend listens to App 1 too."></ui-empty-state>
     {:else}
       <ui-list variant="insetGrouped" label="What App 2's backend heard" data-testid="app2-backend-log">
         {#each backend as line, i (i)}
@@ -116,7 +114,6 @@
   }
   header h1 {
     margin: 0;
-    font: var(--type-large-title);
   }
   header p {
     margin: 2px 0 0;

@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn } from 'storybook/test'
-  import { alertButton, textArea } from '@vos/storybook/kit'
+  import { alertButton, pickerSelect, textArea } from '@vos/storybook/kit'
   import IssueDetail from './IssueDetail.svelte'
   type Issue = VosApp.Projects.Issue
   import { ASSIGNABLE, ISSUES, who } from '../lib/samples'
@@ -55,7 +55,7 @@
   play={async ({ canvas, userEvent }) => {
     await expect(canvas.getByTestId('projects-issue-key')).toHaveTextContent('WEB-2')
     await expect(textArea(canvas.getByTestId('projects-issue-description'))).toHaveValue('They go nowhere on the pricing page.')
-    await userEvent.click(canvas.getByTestId('projects-issue-status').shadowRoot!.querySelector('[data-testid="projects-issue-status-doing"]')!)
+    await userEvent.selectOptions(pickerSelect(canvas.getByTestId('projects-issue-status')), 'doing')
     await expect(onchange).toHaveBeenCalledWith(bug, { status: 'doing' })
   }}
 />

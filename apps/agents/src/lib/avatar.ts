@@ -9,8 +9,8 @@ export const PICTURE_SIZE = 256
 /** The kinds of file the form offers to choose from. A GIF is kept as its first frame. */
 export const PICTURE_TYPES = 'image/png,image/jpeg,image/webp,image/gif'
 
-/** The tints an agent's initials are drawn on: the palette's colours, without its grays. */
-export const TINTS = ['blue', 'red', 'green', 'orange', 'yellow', 'purple', 'pink', 'indigo', 'teal', 'mint', 'cyan', 'brown'] as const
+/** The tints an agent's initials are drawn on: the palette's colours, without its grays and its red (red is for what destroys, or fails). */
+export const TINTS = ['blue', 'green', 'orange', 'yellow', 'purple', 'pink', 'indigo', 'teal', 'mint', 'cyan', 'brown'] as const
 
 /** The tint of the agent with that id: always the same one for it. */
 export function tintOf(id: string): (typeof TINTS)[number] {

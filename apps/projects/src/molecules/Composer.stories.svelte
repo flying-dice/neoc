@@ -6,6 +6,7 @@
   interface Args {
     draft: string
     label: string
+    placeholder: string
     action: string
     testid: string
     ondraft: (text: string) => void
@@ -24,7 +25,7 @@
     title: 'Molecules/Composer',
     component: Composer,
     tags: ['autodocs'],
-    args: { draft: '', label: 'New Issue', action: 'Add the issue', testid: 'projects-new-issue', ondraft, onadd },
+    args: { draft: '', label: 'New Issue', placeholder: 'Fix the footer links', action: 'Add the issue', testid: 'projects-new-issue', ondraft, onadd },
     beforeEach: () => {
       ondraft.mockClear()
       onadd.mockClear()

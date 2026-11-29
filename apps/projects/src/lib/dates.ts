@@ -8,6 +8,5 @@ export function moment(at: string, locale?: Intl.LocalesArgument): string {
   const then = new Date(at)
   if (Number.isNaN(then.getTime())) return ''
   // in the person's locale (WRITE-23); `locale` is for a test
-  const day = then.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })
-  return `${day} at ${then.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`
+  return then.toLocaleString(locale, { dateStyle: 'long', timeStyle: 'short' })
 }
