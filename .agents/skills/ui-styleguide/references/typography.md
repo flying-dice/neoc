@@ -69,7 +69,7 @@ a gap in the tokens, not something an app works around.
 | Alert title / message / buttons | Headline 600 / Footnote 400 / Body 400 (preferred 600), centred | `ui-alert`, `Alert` |
 | Menu item | Body 400 | `ContextMenu` |
 | Segment label | Footnote 500, selected 600 | `ui-segmented`, `SegmentedControl` |
-| Empty state | Title 3 600 + Subheadline `--label-secondary` | `ui-empty-state` |
+| Empty state | Headline 600 + Subheadline `--label-secondary` | `ui-empty-state` |
 | Summary tile | Footnote secondary label over a Title 2 tabular value | `ui-tile` |
 | Field text / placeholder | Body / Body at 4.5:1 (COLOR-17) | `ui-text-field`, `ui-text-area` |
 | Banner / toast | Subheadline (heading 600) | `ui-banner`, `Toast` |

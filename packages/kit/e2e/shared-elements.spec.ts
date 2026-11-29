@@ -526,6 +526,34 @@ test('an icon with a name that is not in the set says so once in the console', a
   expect(warnings.filter((w) => w.includes('"gear"') || w.includes('""'))).toEqual([])
 })
 
+test('an empty state titles itself in Headline, never larger than the pane title above it', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  await stage(
+    page,
+    [
+      el('ui-empty-state', {
+        'data-testid': 'empty',
+        heading: 'No Notes',
+        message: 'Tap the pen to write one.'
+      })
+    ],
+    'empty',
+    []
+  )
+  const size = await page
+    .getByTestId('empty')
+    .evaluate((e) => getComputedStyle(e.shadowRoot!.querySelector('h2')!).fontSize)
+  const headline = await page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.font = 'var(--type-headline)'
+    document.body.append(probe)
+    return getComputedStyle(probe).fontSize
+  })
+  expect(size).toBe(headline)
+})
+
 test('a text area takes lines without submitting its form, and a picker takes a choice; both tell the form', async ({
   page
 }) => {
