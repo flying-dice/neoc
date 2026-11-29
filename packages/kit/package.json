@@ -8,6 +8,7 @@
   "scripts": {
     "build": "vite build && cem analyze --config custom-elements-manifest.config.mjs && cp custom-elements.json ../../client/public/kit/custom-elements.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "bun test ./src",
     "storybook": "storybook dev -p 6007 --no-open",
     "build-storybook": "storybook build -o storybook-static",
     "lint": "eslint --cache .",
@@ -40,6 +41,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./members": "./src/members.ts",
     "./custom-elements.json": "./custom-elements.json"
   }
 }

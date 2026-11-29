@@ -25,6 +25,7 @@ test('the kit runs in a sandboxed frame under the frame policy and answers the k
     [
       'ui-action-sheet',
       'ui-alert',
+      'ui-avatar',
       'ui-banner',
       'ui-button',
       'ui-check',
@@ -32,6 +33,7 @@ test('the kit runs in a sandboxed frame under the frame policy and answers the k
       'ui-empty-state',
       'ui-icon',
       'ui-list',
+      'ui-member',
       'ui-meter',
       'ui-picker',
       'ui-row',

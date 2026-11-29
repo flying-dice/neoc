@@ -3700,6 +3700,145 @@
     },
     {
       "kind": "javascript-module",
+      "path": "src/components/ui-member.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "A member of the host (a person or an agent) inline, as an app says who did something (\"Changed by …\"): their avatar\n(`ui-avatar`: an agent's is a rounded square) and their name, which says so when they are no longer active. The name\nis the text: a screen reader is told an agent is one, and the avatar says nothing more to it. A tooltip says it all.\n\nThe attributes are a member as `@vos/kit/members` gives them (`Who`): for an id that names nobody now, its name is\n`Unknown member` and its avatar `person`.",
+          "name": "UiMember",
+          "cssParts": [
+            {
+              "description": "The name, cut short with an ellipsis when there is no room for it.",
+              "name": "name"
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "name",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "The member's name.",
+              "default": "''",
+              "attribute": "name"
+            },
+            {
+              "kind": "field",
+              "name": "avatar",
+              "privacy": "public",
+              "type": {
+                "text": "string"
+              },
+              "description": "The member's avatar as `ui-avatar` takes it: a picture's `data:` URL, an icon name or a colour; empty for none.",
+              "default": "''",
+              "attribute": "avatar"
+            },
+            {
+              "kind": "field",
+              "name": "agent",
+              "privacy": "public",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "An agent: its avatar is a rounded square, and a screen reader is told it is one.",
+              "default": "false",
+              "attribute": "agent",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "state",
+              "privacy": "public",
+              "type": {
+                "text": "'active' | 'deactivated' | 'unknown'"
+              },
+              "description": "`active` (default); `deactivated`, who can no longer act, said after the name; or `unknown`, an id that names nobody now.",
+              "default": "'active'",
+              "attribute": "state",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "size",
+              "privacy": "public",
+              "type": {
+                "text": "number"
+              },
+              "description": "The avatar's width and height in px.",
+              "default": "18",
+              "attribute": "size"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "name",
+              "type": {
+                "text": "string"
+              },
+              "description": "The member's name.",
+              "default": "''",
+              "fieldName": "name"
+            },
+            {
+              "name": "avatar",
+              "type": {
+                "text": "string"
+              },
+              "description": "The member's avatar as `ui-avatar` takes it: a picture's `data:` URL, an icon name or a colour; empty for none.",
+              "default": "''",
+              "fieldName": "avatar"
+            },
+            {
+              "name": "agent",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "An agent: its avatar is a rounded square, and a screen reader is told it is one.",
+              "default": "false",
+              "fieldName": "agent"
+            },
+            {
+              "name": "state",
+              "type": {
+                "text": "'active' | 'deactivated' | 'unknown'"
+              },
+              "description": "`active` (default); `deactivated`, who can no longer act, said after the name; or `unknown`, an id that names nobody now.",
+              "default": "'active'",
+              "fieldName": "state"
+            },
+            {
+              "name": "size",
+              "type": {
+                "text": "number"
+              },
+              "description": "The avatar's width and height in px.",
+              "default": "18",
+              "fieldName": "size"
+            }
+          ],
+          "superclass": {
+            "name": "LitElement",
+            "package": "lit"
+          },
+          "tagName": "ui-member",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "UiMember",
+          "declaration": {
+            "name": "UiMember",
+            "module": "src/components/ui-member.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
       "path": "src/components/ui-meter.ts",
       "declarations": [
         {

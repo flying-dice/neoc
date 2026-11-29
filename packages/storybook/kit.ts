@@ -25,3 +25,24 @@ export const pickerSelect = (picker: HTMLElement): HTMLSelectElement =>
 export function alertButton(alert: HTMLElement, answer: 'cancel' | 'action'): HTMLElement {
   return inside(alert, `[part=${answer}]`, `${answer} button`)
 }
+
+/**
+ * The text an element reads as, a kit element's included: `toHaveTextContent` stops at a shadow root, so it misses the
+ * name in a `ui-member`. A part a screen reader is not told (`aria-hidden`, such as the initials of an avatar beside a
+ * name) is left out; the spaces are collapsed.
+ */
+export function readText(element: Element): string {
+  const text = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? ''
+    if (node instanceof Element) {
+      if (node.getAttribute('aria-hidden') === 'true' || node.localName === 'style') return ''
+      if (node instanceof HTMLSlotElement) {
+        const assigned = node.assignedNodes()
+        return (assigned.length > 0 ? assigned : [...node.childNodes]).map(text).join('')
+      }
+      if (node.shadowRoot) return text(node.shadowRoot)
+    }
+    return [...node.childNodes].map(text).join('')
+  }
+  return text(element).replace(/\s+/g, ' ').trim()
+}
