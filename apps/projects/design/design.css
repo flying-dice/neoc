@@ -1,0 +1,22 @@
+/* Only what Framework7 has no part for: the board's three columns, side by side, or one under the other in a
+   narrow window. Everything else is Framework7's own. */
+.board-area {
+  container-type: inline-size;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+.board-column {
+  min-width: 0;
+}
+@container (max-width: 560px) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* a page's text keeps the lines it was written in */
+.page-text {
+  white-space: pre-wrap;
+}
