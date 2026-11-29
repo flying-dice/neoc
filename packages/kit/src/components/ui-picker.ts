@@ -92,6 +92,11 @@ export class UiPicker extends FormControl {
         text-overflow: ellipsis;
         cursor: pointer;
       }
+      /* the base ring (:focus-visible, which outranks the select's own outline: none) would be drawn a second time round the
+         44 pt select, outside the field, where a section's rows cut it (A11Y-11) */
+      select:focus-visible {
+        outline: none;
+      }
       .box:has(select:focus-visible)::before {
         outline: 3px solid var(--focus-ring);
         outline-offset: 2px;

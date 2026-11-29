@@ -487,6 +487,24 @@ test('a segmented control is a 44 pt target in its whole height, and its track i
   expect(alpha).toBe(255)
 })
 
+test('a picker draws one focus ring, round its field, so a section cannot cut a second one', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  await stage(page, [el('ui-picker', { 'data-testid': 'picker', label: 'Style' })], 'picker', [])
+  await page.keyboard.press('Tab')
+  const outline = await page
+    .getByTestId('picker')
+    .evaluate((e) => getComputedStyle(e.shadowRoot!.querySelector('select')!).outlineStyle)
+  expect(outline).toBe('none')
+  const ring = await page
+    .getByTestId('picker')
+    .evaluate(
+      (e) => getComputedStyle(e.shadowRoot!.querySelector('.box')!, '::before').outlineStyle
+    )
+  expect(ring).toBe('solid')
+})
+
 test('a text area takes lines without submitting its form, and a picker takes a choice; both tell the form', async ({
   page
 }) => {
