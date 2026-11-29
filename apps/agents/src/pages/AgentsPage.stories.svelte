@@ -11,6 +11,11 @@
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
 
+  /** A choice of an action sheet: the sheet draws its choices in its shadow root, so the canvas never finds them by id. */
+  function sheetChoice(canvas: { getByTestId(id: string): HTMLElement }, sheet: string, value: string): HTMLElement {
+    return canvas.getByTestId(sheet).shadowRoot!.querySelector<HTMLElement>(`[data-testid="${sheet}-${value}"]`)!
+  }
+
   interface Args {
     width: number
     height: number
@@ -172,10 +177,11 @@
   }}
 />
 
-<!-- An agent's row has the way to change it: its name, address, folder and token, or to remove it. -->
+<!-- An agent's chat has the way to change the agent: its name, address, folder and token, or to remove it. -->
 <Story
   name="Changing an agent"
   play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('agents-agent-scripted'))
     await appears(canvas, 'agents-edit-scripted')
     await userEvent.click(canvas.getByTestId('agents-edit-scripted'))
     await appears(canvas, 'agents-form-remove')
@@ -188,6 +194,7 @@
   name="Leaving the form"
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('agents-agent-scripted'))
     await appears(canvas, 'agents-edit-scripted')
     await userEvent.click(canvas.getByTestId('agents-edit-scripted'))
     await appears(canvas, 'agents-form')
@@ -195,20 +202,22 @@
     await userEvent.click(canvas.getByTestId('agents-form-cancel'))
     await waitFor(() => expect(canvas.queryByTestId('agents-form')).toBeNull())
     // something typed: Escape asks, and Keep Editing keeps what was typed
+    await userEvent.click(canvas.getByTestId('agents-agent-scripted'))
+    await appears(canvas, 'agents-edit-scripted')
     await userEvent.click(canvas.getByTestId('agents-edit-scripted'))
     await appears(canvas, 'agents-form')
     await userEvent.type(field(canvas, 'agents-form-name'), ' two')
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(canvas.getByTestId('agents-form-discard')).toHaveProperty('open', true))
-    await appears(canvas, 'agents-form-discard-keep')
-    await userEvent.click(canvas.getByTestId('agents-form-discard-keep'))
+    await waitFor(() => expect(sheetChoice(canvas, 'agents-form-discard', 'keep')).toBeTruthy())
+    await userEvent.click(sheetChoice(canvas, 'agents-form-discard', 'keep'))
     await waitFor(() => expect(canvas.getByTestId('agents-form-discard')).toHaveProperty('open', false))
     await expect(field(canvas, 'agents-form-name')).toHaveValue('Scripted agent two')
     // Discard Changes leaves, and the agent is as it was
     await userEvent.click(canvas.getByTestId('agents-form-cancel'))
     await waitFor(() => expect(canvas.getByTestId('agents-form-discard')).toHaveProperty('open', true))
-    await appears(canvas, 'agents-form-discard-discard')
-    await userEvent.click(canvas.getByTestId('agents-form-discard-discard'))
+    await waitFor(() => expect(sheetChoice(canvas, 'agents-form-discard', 'discard')).toBeTruthy())
+    await userEvent.click(sheetChoice(canvas, 'agents-form-discard', 'discard'))
     await waitFor(() => expect(canvas.queryByTestId('agents-form')).toBeNull())
     await expect(canvas.getByTestId('agents-agent-scripted')).toHaveProperty('heading', 'Scripted agent')
   }}

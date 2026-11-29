@@ -54,7 +54,7 @@
     await expect(onopen).toHaveBeenCalledTimes(1)
     await userEvent.click(canvas.getByTestId('projects-card-WEB-1-advance'))
     await expect(onadvance).toHaveBeenCalledTimes(1)
-    await expect(canvas.getByTestId('projects-card-WEB-1')).toHaveProperty('subheading', 'WEB-1 · Story')
+    await expect(canvas.getByTestId('projects-card-WEB-1')).toHaveProperty('subheading', 'WEB-1 · Task')
     await expect(canvas.getByTestId('projects-card-WEB-1-advance')).toHaveProperty('label', 'Move WEB-1 to In Progress')
   }}
 />

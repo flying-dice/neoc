@@ -47,10 +47,10 @@
   play={async ({ canvas, userEvent }) => {
     await expect(canvas.getByTestId('keychain-new-add')).toHaveProperty('disabled', true)
     await expect(canvas.getByTestId('keychain-new-form')).toHaveProperty('footerTone', 'note')
+    // the first field has the focus when the sheet opens (pressing a disabled Add moves it, so this is looked at first)
+    await waitFor(() => expect(canvas.getByTestId('keychain-new-service').shadowRoot!.activeElement).not.toBeNull())
     await userEvent.click(canvas.getByTestId('keychain-new-add'))
     await expect(onadd).not.toHaveBeenCalled()
-    // the first field has the focus when the sheet opens
-    await waitFor(() => expect(canvas.getByTestId('keychain-new-service').shadowRoot!.activeElement).not.toBeNull())
   }}
 />
 
@@ -61,6 +61,8 @@
   play={async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByTestId('keychain-new-cancel'))
     await expect(oncancel).toHaveBeenCalledTimes(1)
+    // Escape is Cancel while the focus is in the form: a click on a button leaves it on the page's body
+    canvas.getByTestId('keychain-new-service').shadowRoot!.querySelector('input')!.focus()
     await userEvent.keyboard('{Escape}')
     await expect(oncancel).toHaveBeenCalledTimes(2)
   }}
@@ -112,7 +114,10 @@
 <Story
   name="While it is added"
   args={{ draft: TYPED, ready: true, busy: true }}
-  play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('keychain-new-add')).toHaveProperty('disabled', true)
+  play={async ({ canvas, userEvent }) => {
+    // Add stays enabled (a disabled button drops the focus): the spinner says it is being added, and pressing Add again adds nothing more
+    await expect(canvas.getByTestId('keychain-new-busy')).toBeVisible()
+    await userEvent.click(canvas.getByTestId('keychain-new-add'))
+    await expect(onadd).not.toHaveBeenCalled()
   }}
 />

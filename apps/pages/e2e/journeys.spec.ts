@@ -194,10 +194,13 @@ test.describe('Pages journeys', () => {
     expect(config()).toBe(before)
     await expect(part(page, 'failure')).toHaveCount(0)
 
-    // a port that is none is said as it is typed, and Add waits
+    // a port that is none is said as it is typed; Add is not dimmed (a dimmed button drops the focus), and pressing it changes nothing
     await field(page, 'site-port').fill('99999')
     await expect.poll(() => footer(page, 'site-form')).toContain('1 to 65535')
-    await expect(part(page, 'site-save')).toBeDisabled()
+    await part(page, 'site-save').click()
+    await expect.poll(() => footer(page, 'site-form')).toContain('1 to 65535')
+    await expect(part(page, 'site-form')).toHaveJSProperty('footerTone', 'error')
+    expect(config()).toBe(before)
     await field(page, 'site-port').fill('')
 
     // what was typed is still there to be put right

@@ -18,6 +18,8 @@
     badge?: Snippet
     /** What a person's message shows over it: who said it (Agents draws their avatar and name); nothing without it. */
     sender?: Snippet<[Item]>
+    /** What the bar holds before Delete This Chat: the app's own controls for who the chat is with (one small plain button). */
+    actions?: Snippet
     /** What is typed so far. */
     draft: string
     /** Why the last call failed, shown over the composer. */
@@ -41,7 +43,7 @@
     testid: string
   }
 
-  let { conversation, partner, badge, sender, draft, failure = null, back = false, ondraft, onsend, onstop, onrelease, onanswer, onremove, onback, onlink, onearlier, testid }: Props = $props()
+  let { conversation, partner, badge, sender, actions, draft, failure = null, back = false, ondraft, onsend, onstop, onrelease, onanswer, onremove, onback, onlink, onearlier, testid }: Props = $props()
 
   // a run of steps between the agent's words (one or more) is one row, which keeps its key as the run grows
   // (lib/items.ts): the keys the rows were last drawn with
@@ -100,6 +102,7 @@
       {@render badge?.()}
       {partner}
     </p>
+    {@render actions?.()}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <ui-button variant="plain" size="small" square destructive hit label="Delete this chat" onclick={onremove} data-testid="{testid}-remove-chat">
       <ui-icon slot="icon" name="trash"></ui-icon>

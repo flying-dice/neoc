@@ -11,6 +11,11 @@
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
 
+  /** A choice of an action sheet: the sheet draws its choices in its shadow root, so the canvas never finds them by id. */
+  function sheetChoice(canvas: { getByTestId(id: string): HTMLElement }, sheet: string, value: string): HTMLElement {
+    return canvas.getByTestId(sheet).shadowRoot!.querySelector<HTMLElement>(`[data-testid="${sheet}-${value}"]`)!
+  }
+
   interface Args {
     width: number
     height: number
@@ -85,7 +90,7 @@
     await typeItem(canvas, userEvent, 'nas.home', 'ada', 'a new secret')
     await userEvent.click(canvas.getByTestId('keychain-new-add'))
     await says(canvas, 'keychain-items-summary', '4 items')
-    await says(canvas, 'keychain-item-4', 'nas.home')
+    await waitFor(() => expect(canvas.getByTestId('keychain-item-4')).toHaveProperty('heading', 'nas.home'))
     await gone(canvas, 'keychain-new-service')
   }}
 />
@@ -129,13 +134,13 @@
     await typeItem(canvas, userEvent, 'nas.home', 'ada', '')
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(canvas.getByTestId('keychain-discard')).toHaveProperty('open', true))
-    await userEvent.click(canvas.getByTestId('keychain-discard-keep'))
+    await userEvent.click(sheetChoice(canvas, 'keychain-discard', 'keep'))
     await waitFor(() => expect(canvas.getByTestId('keychain-discard')).toHaveProperty('open', false))
     await expect(canvas.getByTestId('keychain-new-service')).toHaveProperty('value', 'nas.home')
     // Discard Changes leaves, and the next form opens empty
     await userEvent.click(canvas.getByTestId('keychain-new-cancel'))
     await waitFor(() => expect(canvas.getByTestId('keychain-discard')).toHaveProperty('open', true))
-    await userEvent.click(canvas.getByTestId('keychain-discard-discard'))
+    await userEvent.click(sheetChoice(canvas, 'keychain-discard', 'discard'))
     await appears(canvas, 'keychain-add')
     await userEvent.click(canvas.getByTestId('keychain-add'))
     await expect(canvas.getByTestId('keychain-new-service')).toHaveProperty('value', '')

@@ -20,6 +20,10 @@
   const input = (canvas: { getByTestId(id: string): HTMLElement }): HTMLInputElement =>
     canvas.getByTestId('switcher-input').shadowRoot!.querySelector('input')!
 
+  /** Empty the field: user-event's `clear` wants `document.activeElement` to be the input, which a shadow tree's input never is. */
+  const erase = (canvas: { getByTestId(id: string): HTMLElement }, userEvent: { type(el: Element, text: string): Promise<void> }): Promise<void> =>
+    userEvent.type(input(canvas), '{Backspace}'.repeat(input(canvas).value.length))
+
   const summary = (id: number, title: string, excerpt: string): Summary => ({
     id,
     notebook: 1,
@@ -76,16 +80,16 @@
     await userEvent.type(input(canvas), 'to')
     await expect(canvas.getByTestId('switcher-note-2')).toHaveAttribute('selected')
     await expect(canvas.queryByTestId('switcher-note-3')).toBeNull()
-    await expect(canvas.getByTestId('switcher-create')).toHaveAttribute('heading', 'Make “to”')
+    await expect(canvas.getByTestId('switcher-create')).toHaveProperty('heading', 'Make “to”')
     await userEvent.keyboard('{ArrowDown}')
     await expect(canvas.getByTestId('switcher-create')).toHaveAttribute('selected')
     await userEvent.keyboard('{ArrowUp}{Enter}')
     await expect(onopen).toHaveBeenCalledWith(2)
-    await userEvent.clear(input(canvas))
+    await erase(canvas, userEvent)
     await userEvent.type(input(canvas), 'Cold frame{Enter}')
     await expect(oncreate).toHaveBeenCalledWith('Cold frame')
     // a name a note already has is not offered again
-    await userEvent.clear(input(canvas))
+    await erase(canvas, userEvent)
     await userEvent.type(input(canvas), 'herbs')
     await expect(canvas.queryByTestId('switcher-create')).toBeNull()
     await userEvent.keyboard('{Escape}')

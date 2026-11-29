@@ -221,11 +221,15 @@ export const FooterMeasure: Story = {
   }
 }
 
-/** Kit controls in a selected, tint-filled row keep their contrast: the glyph, the ring and the spinner read on the fill. */
+/**
+ * Kit controls in a selected, tint-filled row keep their contrast: the glyph, the ring and the spinner read on the fill.
+ * The rows are not options (a list with `selection` makes each one an option, which may hold no control): `selected` is
+ * only the look.
+ */
 export const SelectedRowWithControls: Story = {
   render: () =>
     html`<div style="width:420px">
-      <ui-list data-testid="selected-controls" selection="single" label="Servers">
+      <ui-list data-testid="selected-controls" label="Servers">
         <ui-section header="Servers">
           <ui-row heading="Selected, with a gray glyph" selected data-testid="sel-gray"
             ><ui-button slot="trailing" variant="gray" square hit label="Restart"

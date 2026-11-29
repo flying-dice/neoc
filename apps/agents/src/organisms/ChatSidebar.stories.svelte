@@ -12,13 +12,11 @@
     chats: readonly Chat[]
     selected?: string
     onstart: (agent: Agent) => void
-    onedit: (agent: Agent) => void
     onadd: () => void
     onopen: (chat: Chat) => void
   }
 
   const onstart = fn<(agent: Agent) => void>()
-  const onedit = fn<(agent: Agent) => void>()
   const onadd = fn<() => void>()
   const onopen = fn<(chat: Chat) => void>()
 
@@ -30,10 +28,9 @@
     title: 'Organisms/ChatSidebar',
     component: ChatSidebar,
     tags: ['autodocs'],
-    args: { agents: [SCRIPTED], chats: [], onstart, onedit, onadd, onopen },
+    args: { agents: [SCRIPTED], chats: [], onstart, onadd, onopen },
     beforeEach: () => {
       onstart.mockClear()
-      onedit.mockClear()
       onadd.mockClear()
       onopen.mockClear()
     },
@@ -112,11 +109,6 @@
     await expect(onstart).toHaveBeenCalledWith(SCRIPTED)
     await userEvent.click(canvas.getByTestId('agents-chat-a'))
     await expect(onopen).toHaveBeenCalledWith(CHATS[0])
-    // the button on an agent's row changes the agent, and does not start a chat with it
-    onstart.mockClear()
-    await userEvent.click(canvas.getByTestId('agents-edit-scripted'))
-    await expect(onedit).toHaveBeenCalledWith(SCRIPTED)
-    await expect(onstart).not.toHaveBeenCalled()
     await userEvent.click(canvas.getByTestId('agents-add'))
     await expect(onadd).toHaveBeenCalledTimes(1)
   }}

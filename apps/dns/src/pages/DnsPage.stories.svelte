@@ -10,6 +10,11 @@
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
 
+  /** A choice of an action sheet: the sheet draws its choices in its shadow root, so the canvas never finds them by id. */
+  function sheetChoice(canvas: { getByTestId(id: string): HTMLElement }, sheet: string, value: string): HTMLElement {
+    return canvas.getByTestId(sheet).shadowRoot!.querySelector<HTMLElement>(`[data-testid="${sheet}-${value}"]`)!
+  }
+
   interface Args {
     width: number
     height: number
@@ -108,12 +113,12 @@
   play={async ({ canvas, userEvent }) => {
     await type(canvas, userEvent, 'tv.home', '192.168.1.40')
     await userEvent.click(canvas.getByTestId('dns-record-cancel'))
-    await appears(canvas, 'dns-discard-keep')
-    await userEvent.click(canvas.getByTestId('dns-discard-keep'))
+    await waitFor(() => expect(sheetChoice(canvas, 'dns-discard', 'keep')).toBeTruthy())
+    await userEvent.click(sheetChoice(canvas, 'dns-discard', 'keep'))
     await expect(canvas.getByTestId('dns-record-name')).toBeVisible()
     await userEvent.click(canvas.getByTestId('dns-record-cancel'))
-    await appears(canvas, 'dns-discard-discard')
-    await userEvent.click(canvas.getByTestId('dns-discard-discard'))
+    await waitFor(() => expect(sheetChoice(canvas, 'dns-discard', 'discard')).toBeTruthy())
+    await userEvent.click(sheetChoice(canvas, 'dns-discard', 'discard'))
     await gone(canvas, 'dns-record-name')
     await says(canvas, 'dns-records-summary', '4 names')
   }}
