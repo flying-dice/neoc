@@ -554,10 +554,17 @@ impl MemberStore for MemMembers {
     async fn provided_agents(&self) -> PortResult<Vec<Member>> {
         Ok(self.provided.lock().unwrap().iter().map(|(_, m)| m.clone()).collect())
     }
-    async fn replace_provided_agents(&self, app: &AppId, agents: &[Member]) -> PortResult<()> {
+    async fn provide_agents(&self, app: &AppId, agents: &[Member]) -> PortResult<()> {
         let mut provided = self.provided.lock().unwrap();
-        provided.retain(|(a, _)| a != app);
-        provided.extend(agents.iter().map(|m| (app.clone(), m.clone())));
+        for (_, kept) in provided.iter_mut().filter(|(a, _)| a == app) {
+            kept.state = MemberState::Deactivated;
+        }
+        for agent in agents {
+            match provided.iter_mut().find(|(_, kept)| kept.id == agent.id) {
+                Some((_, kept)) => *kept = Member { created_at: kept.created_at, ..agent.clone() },
+                None => provided.push((app.clone(), agent.clone())),
+            }
+        }
         Ok(())
     }
 }

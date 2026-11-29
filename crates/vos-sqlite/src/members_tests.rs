@@ -81,7 +81,7 @@ async fn on_upgrade_every_paired_device_and_outstanding_code_becomes_the_owners(
 }
 
 #[tokio::test]
-async fn an_app_replaces_its_own_agents_and_no_other_apps() {
+async fn an_app_provides_its_own_agents_and_none_is_ever_removed() {
     let db = SqliteSystemDb::open(None).unwrap();
     let agent = |id: &str, state: MemberState| Member {
         id: MemberId(id.into()),
@@ -95,20 +95,36 @@ async fn an_app_replaces_its_own_agents_and_no_other_apps() {
         provider: id.split_once(':').and_then(|(app, _)| AppId::parse(app).ok()),
     };
     let (crm, notes) = (AppId::parse("crm").unwrap(), AppId::parse("notes").unwrap());
-    db.replace_provided_agents(
+    db.provide_agents(
         &crm,
         &[agent("crm:scout", MemberState::Active), agent("crm:closer", MemberState::Active)],
     )
     .await
     .unwrap();
-    db.replace_provided_agents(&notes, &[agent("notes:scribe", MemberState::Active)]).await.unwrap();
-    db.replace_provided_agents(&crm, &[agent("crm:scout", MemberState::Deactivated)]).await.unwrap();
+    db.provide_agents(&notes, &[agent("notes:scribe", MemberState::Active)]).await.unwrap();
+    // given again: its profile changes and its creation time stays; the one not given stays, deactivated
+    let renamed = Member { name: "Scout 2".into(), created_at: 9, ..agent("crm:scout", MemberState::Active) };
+    db.provide_agents(&crm, std::slice::from_ref(&renamed)).await.unwrap();
     assert_eq!(
         db.provided_agents().await.unwrap(),
-        [agent("crm:scout", MemberState::Deactivated), agent("notes:scribe", MemberState::Active)]
+        [
+            agent("crm:closer", MemberState::Deactivated),
+            Member { created_at: 3, ..renamed },
+            agent("notes:scribe", MemberState::Active)
+        ]
     );
-    db.replace_provided_agents(&crm, &[]).await.unwrap();
-    assert_eq!(db.provided_agents().await.unwrap().len(), 1);
+    db.provide_agents(&crm, &[]).await.unwrap();
+    let all = db.provided_agents().await.unwrap();
+    let states: Vec<(&str, MemberState)> = all.iter().map(|m| (m.id.0.as_str(), m.state)).collect();
+    assert_eq!(
+        states,
+        [
+            ("crm:closer", MemberState::Deactivated),
+            ("crm:scout", MemberState::Deactivated),
+            ("notes:scribe", MemberState::Active)
+        ],
+        "nothing is removed, and another app's agents are its own"
+    );
 }
 
 #[tokio::test]

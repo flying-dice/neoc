@@ -292,8 +292,10 @@ impl MemberService {
         agents: Vec<ProvidedAgent>,
     ) -> Result<Vec<Member>, MemberError> {
         let prefix = format!("{app}:");
-        let before: Vec<Member> =
-            self.store.provided_agents().await?.into_iter().filter(|m| m.id.0.starts_with(&prefix)).collect();
+        let mine = |all: Vec<Member>| -> Vec<Member> {
+            all.into_iter().filter(|m| m.id.0.starts_with(&prefix)).collect()
+        };
+        let before = mine(self.store.provided_agents().await?);
         let now = self.clock.now_unix_ms();
         let mut after: Vec<Member> = Vec::with_capacity(agents.len());
         for agent in agents {
@@ -312,7 +314,6 @@ impl MemberService {
                     DomainError::InvalidMember(format!("agent `{}` is listed twice", agent.id)).into()
                 );
             }
-            let created_at = before.iter().find(|m| m.id == id).map_or(now, |m| m.created_at);
             after.push(Member {
                 id,
                 kind: MemberKind::Agent,
@@ -321,17 +322,14 @@ impl MemberService {
                 role: agent.role,
                 state: MemberState::Active,
                 owner: false,
-                created_at,
+                created_at: now,
                 provider: Some(app.clone()),
             });
         }
-        let dropped: Vec<Member> = before
-            .iter()
-            .filter(|m| !after.iter().any(|a| a.id == m.id))
-            .map(|m| Member { state: MemberState::Deactivated, ..m.clone() })
-            .collect();
-        after.extend(dropped);
-        self.store.replace_provided_agents(app, &after).await?;
+        // the store deactivates the ones not given, and removes none: a call of the app that stored others
+        // meanwhile (the app's handlers do not wait on each other here) loses nothing
+        self.store.provide_agents(app, &after).await?;
+        let after = mine(self.store.provided_agents().await?);
         for member in &after {
             if !before.contains(member) {
                 self.changed(&member.id).await;

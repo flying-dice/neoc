@@ -1,7 +1,7 @@
 use crate::{
     devices::{DeviceService, PairError, PairingPolicy},
     members::{owner_name, MemberError, MemberPatch, MemberService, ProvidedAgent},
-    ports::{AgentStore, ServerEvent},
+    ports::{AgentStore, MemberStore, PortResult, ServerEvent},
     testing::{ManualClock, MemAgentStore, MemDevices, MemMembers, RecordingSink, SeededRandom},
 };
 use std::sync::Arc;
@@ -335,4 +335,91 @@ async fn an_app_replaces_its_agents_and_one_it_drops_stays_deactivated() {
     for bad in [vec![agent("", "x")], vec![agent("a", " ")], vec![agent("a", "A"), agent("a", "B")]] {
         assert!(matches!(r.members.set_provided_agents(&crm, bad).await, Err(MemberError::Domain(_))));
     }
+}
+
+/// The store, with another `provide` of the same app landing between this one's read and its write (two handlers of
+/// the app at once): `meanwhile` is what that one stores.
+struct ProvidedMeanwhile {
+    inner: MemMembers,
+    meanwhile: std::sync::Mutex<Option<(AppId, Vec<Member>)>>,
+}
+
+#[async_trait::async_trait]
+impl MemberStore for ProvidedMeanwhile {
+    async fn users(&self) -> PortResult<Vec<Member>> {
+        self.inner.users().await
+    }
+    async fn insert_user(&self, member: &Member) -> PortResult<bool> {
+        self.inner.insert_user(member).await
+    }
+    async fn update_user(&self, member: &Member) -> PortResult<bool> {
+        self.inner.update_user(member).await
+    }
+    async fn ensure_owner(&self, owner: &Member) -> PortResult<Member> {
+        self.inner.ensure_owner(owner).await
+    }
+    async fn provided_agents(&self) -> PortResult<Vec<Member>> {
+        let read = self.inner.provided_agents().await;
+        let meanwhile = self.meanwhile.lock().unwrap().take();
+        if let Some((app, agents)) = meanwhile {
+            self.inner.provide_agents(&app, &agents).await?;
+        }
+        read
+    }
+    async fn provide_agents(&self, app: &AppId, agents: &[Member]) -> PortResult<()> {
+        self.inner.provide_agents(app, agents).await
+    }
+}
+
+#[tokio::test]
+async fn two_provides_of_an_app_at_once_never_remove_an_agent() {
+    let clock = Arc::new(ManualClock::new(1_000));
+    let random = Arc::new(SeededRandom::default());
+    let store =
+        Arc::new(ProvidedMeanwhile { inner: MemMembers::default(), meanwhile: std::sync::Mutex::default() });
+    let devices = Arc::new(DeviceService::new(
+        Arc::new(MemDevices::default()),
+        store.clone(),
+        clock.clone(),
+        random.clone(),
+        PairingPolicy::default(),
+    ));
+    let members = MemberService::new(
+        store.clone(),
+        Arc::new(MemAgentStore::default()),
+        devices,
+        Arc::new(RecordingSink::default()),
+        clock,
+        random,
+    );
+    members.load("Ada").await.unwrap();
+    let crm = AppId::parse("crm").unwrap();
+    let agent =
+        |id: &str, name: &str| ProvidedAgent { id: id.into(), name: name.into(), ..Default::default() };
+    members.set_provided_agents(&crm, vec![agent("scout", "Scout")]).await.unwrap();
+
+    // one handler adds Zed; the other, which read before it wrote, adds Closer
+    let zed = |state| Member {
+        id: MemberId("crm:zed".into()),
+        kind: MemberKind::Agent,
+        name: "Zed".into(),
+        avatar: None,
+        role: String::new(),
+        state,
+        owner: false,
+        created_at: 1_000,
+        provider: Some(crm.clone()),
+    };
+    let scout = members.list().await.unwrap().into_iter().find(|m| m.id.0 == "crm:scout").unwrap();
+    *store.meanwhile.lock().unwrap() = Some((crm.clone(), vec![scout, zed(MemberState::Active)]));
+    members
+        .set_provided_agents(&crm, vec![agent("scout", "Scout"), agent("closer", "Closer")])
+        .await
+        .unwrap();
+
+    let all = members.list().await.unwrap();
+    let state = |id: &str| all.iter().find(|m| m.id.0 == id).map(|m| (m.state, m.name.clone()));
+    assert_eq!(state("crm:zed"), Some((MemberState::Deactivated, "Zed".into())), "kept, with its name");
+    assert_eq!(state("crm:scout"), Some((MemberState::Active, "Scout".into())));
+    assert_eq!(state("crm:closer"), Some((MemberState::Active, "Closer".into())));
 }

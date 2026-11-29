@@ -167,12 +167,19 @@ impl MemberStore for SqliteSystemDb {
         Ok(rows.iter().filter_map(|r| to_member(r, MemberKind::Agent)).collect())
     }
 
-    async fn replace_provided_agents(&self, app: &AppId, agents: &[Member]) -> PortResult<()> {
-        let mut statements =
-            vec![("DELETE FROM provided_agents WHERE app = ?1".to_owned(), vec![json!(app.as_str())])];
+    async fn provide_agents(&self, app: &AppId, agents: &[Member]) -> PortResult<()> {
+        // a merge, never a delete: what another call stored meanwhile stays, deactivated when not given here
+        let mut statements = vec![(
+            "UPDATE provided_agents SET state = 'deactivated' WHERE app = ?1".to_owned(),
+            vec![json!(app.as_str())],
+        )];
         for m in agents {
             statements.push((
-                format!("INSERT INTO provided_agents({AGENT_COLUMNS}) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)"),
+                format!(
+                    "INSERT INTO provided_agents({AGENT_COLUMNS}) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                     ON CONFLICT(id) DO UPDATE SET name = excluded.name, avatar = excluded.avatar, \
+                     role = excluded.role, state = excluded.state"
+                ),
                 vec![
                     json!(m.id.0),
                     json!(app.as_str()),

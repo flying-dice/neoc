@@ -234,8 +234,10 @@ pub trait MemberStore: Send + Sync {
     async fn ensure_owner(&self, owner: &Member) -> PortResult<Member>;
     /// The agents every app provides.
     async fn provided_agents(&self) -> PortResult<Vec<Member>>;
-    /// Replace the records of the agents `app` provides with `agents`, all at once.
-    async fn replace_provided_agents(&self, app: &AppId, agents: &[Member]) -> PortResult<()>;
+    /// Store the agents `app` provides now, each as given (one stored before keeps its `created_at`); every other
+    /// agent `app` provided stays, deactivated. A record is never removed, so two calls at once never lose an
+    /// agent. All at once.
+    async fn provide_agents(&self, app: &AppId, agents: &[Member]) -> PortResult<()>;
 }
 
 // ---- infrastructure ---------------------------------------------------------------------------
