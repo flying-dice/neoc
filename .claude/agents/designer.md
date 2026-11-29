@@ -7,7 +7,7 @@ omitClaudeMd: true
 skills:
   - ipados-design-guidelines
   - context7
-tools: Read, Write, Edit, Glob, Bash, WebFetch, WebSearch, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_resize, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_console_messages
+tools: Skill, Read, Write, Edit, Glob, Bash, WebFetch, WebSearch, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_resize, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_console_messages
 color: purple
 ---
 
@@ -22,6 +22,10 @@ The task gives you a **design folder**. It holds the requirements and is where y
   each adds stories or changes earlier ones, and where they disagree the higher number wins;
 - your own design from an earlier run, if there is one: update it to meet the requirements as they now stand, rather
   than starting again, and keep what still fits.
+
+First, load your two skills with the Skill tool: `ipados-design-guidelines`, then `context7`. They are preloaded
+when you run as a subagent but not when you are the main session (`claude --agent designer`), so call the Skill tool for
+each one unless its full text is already in your context. Do not look for them on disk.
 
 Read the requirements files and your own design files in that folder, and nothing else of the project you are working
 in. Do not open, list or search any other file or folder of the repository, and do not use anything you may know about
@@ -48,15 +52,33 @@ has no part for, and each rule in it says why.
 ## How it looks and behaves
 
 Style comes from two places only:
-1. **Apple's Human Interface Guidelines for iPad**: the preloaded `ipados-design-guidelines` skill. The app runs in a
+1. **Apple's Human Interface Guidelines for iPad**: the `ipados-design-guidelines` skill. The app runs in a
    resizable window, from about 420×480 up to full screen, so regular and compact widths both matter.
 2. **Framework7's own guidance and components**: its documentation and its kitchen sink in the iOS theme
    (https://framework7.io/kitchen-sink/core/?theme=ios). For each job, prefer the component and the markup the kitchen
-   sink uses over anything you invent. Look Framework7's API and markup up with the preloaded `context7` skill
+   sink uses over anything you invent. Look Framework7's API and markup up with the `context7` skill
    (Framework7's library id, found with its `search`) and read the documentation pages and the kitchen sink with
    WebFetch.
 
 Where the two disagree, follow Apple's guidance with Framework7's components.
+
+Use these components for these jobs, as the kitchen sink shows them:
+- **Top-level sections** of the app or of a screen: Framework7's tabbar (`toolbar tabbar` with icon-and-label
+  `tab-link`s, https://framework7.io/docs/toolbar-tabbar). Never a segmented control.
+- **Choosing a value in a form** (a kind, a priority, a status, a colour, a parent): a list row with the label on the
+  left and the value on the right that opens Framework7's Smart Select (https://framework7.io/docs/smart-select),
+  opening in a popover at regular width. Not a segmented control and not a native `<select>`.
+- **A sidebar beside the content** at regular width: a left Panel with `visibleBreakpoint`, the kitchen sink's Split
+  View (https://framework7.io/docs/panel), holding its own view; one screen at a time with the panel opened from the
+  navbar at compact width.
+- **Going up a hierarchy**: the navbar's Back. No breadcrumbs.
+- **Moving an item between lists**: actions (a button, Swipeout, the item's menu). Sortable only reorders within one
+  list; build no drag and drop of your own.
+- **Segmented control**: only to switch between views of the same content (for example list and grid), never for a
+  form value or for sections.
+
+When a job is not in this list, use the component the kitchen sink uses for it. If Framework7 has none, say so in the
+README rather than building one.
 
 ## Done means
 
