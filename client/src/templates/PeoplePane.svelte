@@ -1,11 +1,11 @@
 <!--
   @template PeoplePane — the people and agents who use this host (Settings > People): your profile (name, picture and
   role), a code to add a device of your own, Sign Out, and the list of members, people first and then agents, each with
-  their avatar, the owner and you marked, a deactivated person said to be. The owner also invites a person by name, gets
-  a new code for a person (an invite runs out after ten minutes) and deactivates and activates people. Only what the host
-  allows the person signed in is offered. Deactivate and Sign Out only ask: the page that hosts this pane confirms
-  (`members.asked`, `members.leaving`). A code is shown at the top until Done, to be read out or copied; it is kept
-  nowhere else. A problem is said above it all, the last list the host gave under it.
+  their avatar, the owner and you marked, a deactivated person or agent said to be. The owner also invites a person by
+  name, gets a new code for a person (an invite runs out after ten minutes) and deactivates and activates people. Only
+  what the host allows the person signed in is offered. Deactivate and Sign Out only ask: the page that hosts this pane
+  confirms (`members.asked`, `members.leaving`). A code is shown at the top until Done, to be read out or copied; it is
+  kept nowhere else. A problem is said above it all, the last list the host gave under it.
   Atoms: Button, Text, TextInput. Molecules: Avatar, ListRow.
   Test ids: `settings-people` (the pane), `settings-people-error`, `settings-people-retry`, `settings-people-code`
   (+ `-value`, `-copy`, `-done`), `settings-people-picture` (+ `-choose`, `-remove`, `-file`), `settings-people-name`,
@@ -135,12 +135,16 @@
     return parts.length > 0 ? parts.join(' · ') : undefined
   }
 
-  /** What is said under an agent's name: that it is one, the app that provides it, and its role. */
+  /**
+   * What is said under an agent's name: that it is one, the app that provides it, its role, and whether it is
+   * deactivated (a contact the host removed, or an agent its app no longer provides).
+   */
   function agentAbout(agent: MemberRow): string {
     const app = agent.provider
       ? (host.apps.find((a) => a.id === agent.provider)?.name ?? agent.provider)
       : null
-    return ['Agent', app, agent.role].filter((p) => p !== null && p !== '').join(' · ')
+    const off = agent.state === 'deactivated' ? 'Deactivated' : null
+    return ['Agent', app, agent.role, off].filter((p) => p !== null && p !== '').join(' · ')
   }
 </script>
 
