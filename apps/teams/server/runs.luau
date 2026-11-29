@@ -262,7 +262,8 @@ local function watch()
       task.wait(WATCH)
       for _, run in table.clone(live) do
         run.quiet += 1
-        if run.chat and run.quiet >= 2 and not run.playing then
+        -- only a run that was asked has a turn to end: until then its chat is the one the channel keeps
+        if run.asked and run.chat and run.quiet >= 2 and not run.playing then
           local read: agents_AgentAnswerResult?, err = RPC.send_request("agents", "agent_answer", { chat = run.chat })
           if live[run.id] == run and run.quiet >= 2 then
             if read and not read.busy and read.outcome then
