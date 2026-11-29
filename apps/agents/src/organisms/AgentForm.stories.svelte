@@ -78,7 +78,7 @@
     await expect(preview()).toHaveAttribute('alt', PICTURED.name)
     await expect(canvas.getByTestId('agents-form-choose-picture')).toHaveTextContent('Change…')
     await userEvent.click(canvas.getByTestId('agents-form-remove-picture'))
-    await expect(preview()).toHaveTextContent('W')
+    await expect(preview()).toHaveAttribute('data-initials', 'W')
     await expect(canvas.queryByTestId('agents-form-remove-picture')).toBeNull()
   }}
 />

@@ -83,8 +83,8 @@
     const avatar = (testid: string): HTMLElement => canvas.getByTestId(testid).querySelector('ui-avatar')!
     await expect(avatarBox(avatar('agents-avatar-agent-writer'))).toHaveAttribute('src', PICTURE)
     await expect(avatarBox(avatar('agents-avatar-chat-w'))).toHaveAttribute('src', PICTURE)
-    await expect(avatarBox(avatar('agents-avatar-agent-scripted'))).toHaveTextContent('SA')
-    await expect(avatarBox(avatar('agents-avatar-chat-a'))).toHaveTextContent('SA')
+    await expect(avatarBox(avatar('agents-avatar-agent-scripted'))).toHaveAttribute('data-initials', 'SA')
+    await expect(avatarBox(avatar('agents-avatar-chat-a'))).toHaveAttribute('data-initials', 'SA')
     await expect(avatar('agents-avatar-agent-scripted')).toHaveAttribute('agent')
   }}
 />

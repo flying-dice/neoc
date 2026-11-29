@@ -48,7 +48,7 @@ export const Initials: Story = {
   play: async ({ canvasElement }) => {
     const avatar = canvasElement.querySelector('ui-avatar')!
     await expect(box(avatar)).toHaveAttribute('aria-label', 'Ada Lovelace')
-    await expect(box(avatar).textContent?.trim()).toBe('AL')
+    await expect(box(avatar)).toHaveAttribute('data-initials', 'AL')
     await expect(getComputedStyle(box(avatar)).borderRadius).toBe('50%')
   }
 }
@@ -95,7 +95,7 @@ export const NotAPicture: Story = {
   play: async ({ canvasElement }) => {
     const avatar = canvasElement.querySelector('ui-avatar')!
     await expect(avatar.shadowRoot!.querySelector('img')).toBeNull()
-    await expect(box(avatar).textContent?.trim()).toBe('M')
+    await expect(box(avatar)).toHaveAttribute('data-initials', 'M')
   }
 }
 

@@ -1,4 +1,4 @@
-import { LitElement, css, html, type TemplateResult } from 'lit'
+import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { styleMap } from 'lit/directives/style-map.js'
 import { avatarLook } from 'kit:avatar'
 import { define } from '../define'
@@ -59,6 +59,9 @@ export class UiAvatar extends LitElement {
       :host([agent]) .avatar {
         border-radius: calc(var(--size) * 0.24);
       }
+      .avatar[data-initials]::before {
+        content: attr(data-initials);
+      }
     `
   ]
 
@@ -86,8 +89,15 @@ export class UiAvatar extends LitElement {
     }
     // the fill and the ink are made by avatarLook from a palette token or a hex, never from the app's text as it is
     const style = styleMap({ '--size': size, '--fill': look.fill, '--ink': look.ink })
-    // the initials are drawn, named once by `name`: a screen reader says the name, not the letters
-    return html`<span class="avatar" part="avatar" role="img" aria-label=${this.name} style=${style}
+    // the initials are drawn, not written (`data-initials`): the avatar is a picture named by `name`, with no text of
+    // its own, so a screen reader says the name and not the letters, and a row that names the member says it once
+    return html`<span
+      class="avatar"
+      part="avatar"
+      role="img"
+      aria-label=${this.name}
+      data-initials=${look.kind === 'initials' ? look.initials : nothing}
+      style=${style}
       >${
         look.kind === 'icon'
           ? html`<ui-icon
@@ -95,7 +105,7 @@ export class UiAvatar extends LitElement {
               size=${Math.round(this.size * 0.55)}
               weight="2.2"
             ></ui-icon>`
-          : html`<span aria-hidden="true">${look.initials}</span>`
+          : nothing
       }</span
     >`
   }
