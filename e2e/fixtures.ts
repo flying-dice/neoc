@@ -274,7 +274,7 @@ export async function expectNoOverflow(container: Locator): Promise<void> {
       const style = getComputedStyle(el)
       if (style.display === 'none' || style.visibility === 'hidden') continue
       // A pager (scroll-snap on x: TabView pages, carousels) is meant to scroll sideways, and so is a tray that says it
-      // (`data-scrolls-x`: the Dock when more apps than fit are installed).
+      // (`data-scrolls-x`: the Dock when more apps than fit are installed, a block of code or a log that is never folded).
       const pager = style.scrollSnapType.startsWith('x') || el.hasAttribute('data-scrolls-x')
       if (!pager && ['auto', 'scroll'].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1) {
         out.push(`${label(el)} scrolls horizontally (${el.scrollWidth} > ${el.clientWidth})`)

@@ -35,7 +35,7 @@
     {/if}
     <!-- a region that scrolls is reached with the keyboard -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <pre tabindex="0" role="region" aria-label="Log" data-testid="{testid}-log">{logs.text}</pre>
+    <pre data-scrolls-x tabindex="0" role="region" aria-label="Log" data-testid="{testid}-log">{logs.text}</pre>
   {/if}
 </section>
 
