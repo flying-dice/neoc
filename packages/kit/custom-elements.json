@@ -4392,7 +4392,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "One row of a `ui-list` (UITableViewCell): a title and subtitle, an optional icon tile, a value, a chevron, and\nslots for anything else.\n\nA row is plain text until it is `tappable`. A tappable row has one tab stop and fires `press` when it is tapped; the\ncontent in its `trailing` slot (a `ui-toggle`, a button) stays separately clickable and does not press the row. In a\nlist with `selection`, a row is an option: it shows `selected`, and a tap, Enter or Space fires `press`.\n\nListen for `press`, not `click`: a `click` bubbles from everything inside the row, a flipped trailing toggle included.",
+          "description": "One row of a `ui-list` (UITableViewCell): a title and subtitle, an optional icon tile, a value, a chevron, and\nslots for anything else.\n\nA row is plain text until it is `tappable`. A tappable row has one tab stop and fires `press` when it is tapped; the\ncontent in its `trailing` slot (a `ui-toggle`, a button) stays separately clickable and does not press the row. In a\nlist with `selection`, a row is an option: it shows `selected`, and a tap, Enter or Space fires `press`.\n\nA tappable row is pressed by a tap on its text, also when the text is the row's own content in the default slot; the\nbuttons slotted in it come after the row's own in the tab order and keep their taps.\n\nListen for `press`, not `click`: a `click` bubbles from everything inside the row, a flipped trailing toggle included.",
           "name": "UiRow",
           "cssParts": [
             {
@@ -4607,6 +4607,25 @@
             },
             {
               "kind": "method",
+              "name": "onText",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "e",
+                  "type": {
+                    "text": "Event"
+                  }
+                }
+              ],
+              "description": "Whether the click came from content of the default slot that is not itself something to press."
+            },
+            {
+              "kind": "method",
               "name": "press",
               "privacy": "private",
               "return": {
@@ -4619,6 +4638,16 @@
               "kind": "field",
               "name": "onKeydown",
               "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "hasBody",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "description": "Whether something is slotted in place of `heading` and `subheading`. Whitespace is not something: a framework leaves\na text node of spaces between a leading child and a conditional one, and it must not stand in for the row's own text.",
+              "readonly": true
             },
             {
               "kind": "field",

@@ -308,6 +308,102 @@ test('a text field and a text area take the focus from focus(), and the family o
   }
 })
 
+test('a row draws its own text beside a whitespace node, keeps a long value and a long title in its box, and is pressed by its text', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 360, height: 600 })
+  await page.goto(`${server.origin}/frame`)
+  await page.evaluate(() => {
+    document.body.style.margin = '0'
+    const make = (tag: string, set: Record<string, string> = {}, text = ''): HTMLElement => {
+      const node = document.createElement(tag)
+      for (const [name, value] of Object.entries(set)) node.setAttribute(name, value)
+      node.textContent = text
+      return node
+    }
+    const list = make('ui-list', { label: 'rows', style: 'width:340px' })
+    // 1: a space between a leading child and a trailing one, as a template leaves it
+    const spaced = make('ui-row', { 'data-testid': 'spaced', heading: 'Spaced', subheading: 'Sub' })
+    spaced.append(
+      make('span', { slot: 'leading' }, '*'),
+      ' ',
+      make('ui-button', { slot: 'trailing' }, 'Go')
+    )
+    // 2: a long value
+    const long = make('ui-row', {
+      'data-testid': 'long',
+      heading: 'Defined In',
+      value: '/usr/lib/systemd/system/some-very-long-service-name.service.d/override.conf'
+    })
+    // 3: a long title in a narrow row
+    const title = make('ui-row', {
+      'data-testid': 'title',
+      heading: 'Recently Deleted Items From Every Notebook'
+    })
+    // 4: a tappable row with its own content and a button in it
+    const own = make('ui-row', { 'data-testid': 'own', tappable: '' })
+    own.append(
+      make('div', { 'data-testid': 'own-text' }, 'The row text'),
+      make('ui-button', { 'data-testid': 'own-button' }, 'Edit')
+    )
+    list.append(spaced, long, title, own)
+    document.body.replaceChildren(list)
+    const w = window as unknown as { pressed: number; edited: number }
+    w.pressed = 0
+    w.edited = 0
+    own.addEventListener('press', () => w.pressed++)
+    own.querySelector('ui-button')!.addEventListener('click', () => w.edited++)
+  })
+  const box = (id: string): Promise<{ x: number; y: number; width: number; height: number }> =>
+    page.getByTestId(id).evaluate((e) => e.getBoundingClientRect().toJSON())
+  // the row's own heading is drawn, not replaced by the whitespace
+  await expect(page.getByTestId('spaced').getByText('Spaced')).toBeVisible()
+  await expect(page.getByTestId('spaced').getByText('Sub')).toBeVisible()
+  // a long value wraps inside the row: nothing spills past the list's box, and the title keeps its place
+  const list = await page.locator('ui-list').evaluate((e) => e.getBoundingClientRect().toJSON())
+  const longRow = await box('long')
+  expect(longRow.x + longRow.width).toBeLessThanOrEqual(list.x + list.width + 1)
+  expect(
+    await page
+      .getByTestId('long')
+      .evaluate(
+        (e) =>
+          e.scrollWidth <= e.clientWidth + 1 &&
+          e.shadowRoot!.querySelector('.value')!.getBoundingClientRect().right <=
+            e.getBoundingClientRect().right + 1
+      )
+  ).toBe(true)
+  await expect(page.getByTestId('long').getByText('Defined In')).toBeVisible()
+  // a long title wraps to two lines before it is cut
+  const lines = await page.getByTestId('title').evaluate((e) => {
+    const t = e.shadowRoot!.querySelector('.title') as HTMLElement
+    return Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight))
+  })
+  expect(lines).toBe(2)
+  // Tab reaches the row's own button before the button slotted in it
+  await page
+    .getByTestId('title')
+    .evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.evaluate(() =>
+    document.querySelector<HTMLElement>('[data-testid=spaced] ui-button')!.focus()
+  )
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('own')
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(
+    'own-button'
+  )
+  // a tap on the row's text presses the row; a tap on the button in it is the button's
+  await page.getByTestId('own-text').click()
+  await page.getByTestId('own-button').click()
+  expect(
+    await page.evaluate(() => (window as unknown as { pressed: number; edited: number }).pressed)
+  ).toBe(1)
+  expect(
+    await page.evaluate(() => (window as unknown as { pressed: number; edited: number }).edited)
+  ).toBe(1)
+})
+
 test('a text area takes lines without submitting its form, and a picker takes a choice; both tell the form', async ({
   page
 }) => {

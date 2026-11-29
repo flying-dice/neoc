@@ -1,9 +1,13 @@
-import { LitElement, css, html, type TemplateResult } from 'lit'
+import { LitElement, css, html, nothing, type TemplateResult } from 'lit'
 import { styleMap } from 'lit/directives/style-map.js'
 import { define } from '../define'
 import { cssColor } from 'kit:contrast'
 import './ui-icon'
 import { base } from '../styles'
+
+/** What a click is the business of, when it comes from inside a row's content: a control, not the row. */
+const PRESSABLE =
+  'a[href], button, input, select, textarea, summary, label, [tabindex], [role="button"], [role="switch"], [role="checkbox"], [role="link"], ui-button, ui-toggle, ui-check, ui-text-field, ui-text-area, ui-picker, ui-segmented, ui-date-field, ui-row'
 
 /**
  * One row of a `ui-list` (UITableViewCell): a title and subtitle, an optional icon tile, a value, a chevron, and
@@ -12,6 +16,9 @@ import { base } from '../styles'
  * A row is plain text until it is `tappable`. A tappable row has one tab stop and fires `press` when it is tapped; the
  * content in its `trailing` slot (a `ui-toggle`, a button) stays separately clickable and does not press the row. In a
  * list with `selection`, a row is an option: it shows `selected`, and a tap, Enter or Space fires `press`.
+ *
+ * A tappable row is pressed by a tap on its text, also when the text is the row's own content in the default slot; the
+ * buttons slotted in it come after the row's own in the tab order and keep their taps.
  *
  * Listen for `press`, not `click`: a `click` bubbles from everything inside the row, a flipped trailing toggle included.
  *
@@ -192,7 +199,17 @@ export class UiRow extends LitElement {
         position: relative;
         z-index: 2;
       }
-      .title,
+      /* a title is one line when it fits and wraps to a second when it does not (TYPE-06, LIST-09: at a larger Text Size
+         or in a narrow column the layout changes before the text is cut), and ends in an ellipsis after that (TYPE-26) */
+      .title {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        text-overflow: ellipsis;
+      }
       .subtitle {
         overflow: hidden;
         text-overflow: ellipsis;
@@ -243,7 +260,8 @@ export class UiRow extends LitElement {
         color: rgb(255 255 255 / 0.92);
       }
       .accessory {
-        flex: none;
+        flex: 0 1 auto;
+        min-width: 0;
         display: flex;
         font-variant-numeric: tabular-nums;
         align-items: center;
@@ -339,8 +357,16 @@ export class UiRow extends LitElement {
       }
       /* digits of a value, or of a number in the trailing slot, are one width so that a column of them lines up */
       .value {
+        min-width: 0;
         color: var(--label-secondary);
         font-variant-numeric: tabular-nums;
+        /* a long value (a path) wraps inside its share of the row instead of cutting the list or pushing the title out
+           (TYPE-27, LAYOUT-12) */
+        overflow-wrap: anywhere;
+        text-align: end;
+      }
+      .accessory.valued {
+        max-width: 60%;
       }
       .chevron {
         display: flex;
@@ -417,6 +443,19 @@ export class UiRow extends LitElement {
     } else if (this.option && e.target === this) this.press()
     // `el.click()` and a click dispatched on the element press a tappable row, as a tap on its button does
     else if (this.tappable && e.composedPath()[0] === this) this.press()
+    // a tap on the row's text, drawn by the row's own content (what is slotted in place of the heading) and so over its
+    // button, is a tap on the row; a tap on a control in that content is the control's
+    else if (this.tappable && this.onText(e)) this.press()
+  }
+
+  /** Whether the click came from content of the default slot that is not itself something to press. */
+  private onText(e: Event): boolean {
+    const path = e.composedPath()
+    const at = path.indexOf(this)
+    const inBody = path
+      .slice(0, at)
+      .some((n) => n instanceof Element && n.parentElement === this && !n.hasAttribute('slot'))
+    return inBody && !path.slice(0, at).some((n) => n instanceof Element && n.matches(PRESSABLE))
   }
 
   private press(): void {
@@ -454,6 +493,18 @@ export class UiRow extends LitElement {
     else this.removeAttribute('aria-disabled')
   }
 
+  /**
+   * Whether something is slotted in place of `heading` and `subheading`. Whitespace is not something: a framework leaves
+   * a text node of spaces between a leading child and a conditional one, and it must not stand in for the row's own text.
+   */
+  private get hasBody(): boolean {
+    return [...this.childNodes].some((n) =>
+      n instanceof Element
+        ? !n.hasAttribute('slot')
+        : n.nodeType === Node.TEXT_NODE && !!n.textContent?.trim()
+    )
+  }
+
   private get accessibleText(): string {
     return this.subheading ? `${this.heading}, ${this.subheading}` : this.heading
   }
@@ -463,6 +514,18 @@ export class UiRow extends LitElement {
     const tile = this.icon ? cssColor(this.iconColor || 'gray') : undefined
     const hasLeadingSlot = this.querySelector(':scope > [slot="leading"]') !== null
     return html`<div class="face" part="face">
+      <!-- first, so that Tab reaches the row before the buttons slotted into it; the overlay is drawn over the text by z-index -->
+      ${
+        this.tappable && !option && !this.disabled
+          ? html`<button
+              class="hit"
+              type="button"
+              tabindex=${this.tabStop ? '0' : '-1'}
+              aria-label=${this.label || this.accessibleText}
+              @click=${() => this.press()}
+            ></button>`
+          : ''
+      }
       ${
         this.list?.selection === 'multi'
           ? html`<span class="check ${this.selected ? 'on' : ''}" aria-hidden="true">
@@ -483,14 +546,16 @@ export class UiRow extends LitElement {
       >
       <span class="content">
         <span class="body"
-          ><slot
-            ><span class="text" aria-hidden=${this.tappable && !option ? 'true' : 'false'}>
-              <span class="title">${this.heading}</span>
-              ${this.subheading ? html`<span class="subtitle">${this.subheading}</span>` : ''}
-            </span></slot
-          ></span
+          ><slot @slotchange=${() => this.requestUpdate()}></slot>${
+            this.hasBody
+              ? nothing
+              : html`<span class="text" aria-hidden=${this.tappable && !option ? 'true' : 'false'}>
+                  <span class="title">${this.heading}</span>
+                  ${this.subheading ? html`<span class="subtitle">${this.subheading}</span>` : ''}
+                </span>`
+          }</span
         >
-        <span class="accessory">
+        <span class="accessory ${this.value ? 'valued' : ''}">
           ${this.value ? html`<span class="value">${this.value}</span>` : ''}
           <slot name="trailing"></slot>
           ${
@@ -502,17 +567,6 @@ export class UiRow extends LitElement {
           }
         </span>
       </span>
-      ${
-        this.tappable && !option && !this.disabled
-          ? html`<button
-              class="hit"
-              type="button"
-              tabindex=${this.tabStop ? '0' : '-1'}
-              aria-label=${this.label || this.accessibleText}
-              @click=${() => this.press()}
-            ></button>`
-          : ''
-      }
     </div>`
   }
 }
