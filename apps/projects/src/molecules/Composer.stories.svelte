@@ -2,11 +2,11 @@
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn } from 'storybook/test'
   import Composer from './Composer.svelte'
-  import Framework7Frame from '../templates/Framework7Frame.svelte'
 
   interface Args {
     draft: string
     label: string
+    placeholder: string
     action: string
     testid: string
     ondraft: (text: string) => void
@@ -16,15 +16,16 @@
   const ondraft = fn<(text: string) => void>()
   const onadd = fn<() => void>()
 
+  /** The kit's text field holds the real input in its shadow tree. */
   const input = (canvas: { getByTestId(id: string): HTMLElement }): HTMLInputElement =>
-    canvas.getByTestId('projects-new-issue-input').querySelector('input')!
+    canvas.getByTestId('projects-new-issue-input').shadowRoot!.querySelector('input')!
 
   /** Where something new is named. It keeps nothing: the text comes in, what was typed and the wish to add go out. */
   const { Story } = defineMeta({
     title: 'Molecules/Composer',
     component: Composer,
     tags: ['autodocs'],
-    args: { draft: '', label: 'New Issue', action: 'Add the issue', testid: 'projects-new-issue', ondraft, onadd },
+    args: { draft: '', label: 'New Issue', placeholder: 'Fix the footer links', action: 'Add the issue', testid: 'projects-new-issue', ondraft, onadd },
     beforeEach: () => {
       ondraft.mockClear()
       onadd.mockClear()
@@ -34,10 +35,8 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:420px;height:96px">
-    <Framework7Frame>
-      <Composer {...args} />
-    </Framework7Frame>
+  <div style="width:420px;background:var(--bg);color:var(--label)">
+    <Composer {...args} />
   </div>
 {/snippet}
 
@@ -45,7 +44,7 @@
 <Story
   name="Empty"
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('projects-new-issue-add')).toHaveAttribute('aria-disabled', 'true')
+    await expect(canvas.getByTestId('projects-new-issue-add')).toHaveAttribute('disabled')
   }}
 />
 
@@ -54,7 +53,7 @@
   args={{ draft: 'Fix the footer' }}
   play={async ({ canvas }) => {
     await expect(input(canvas)).toHaveValue('Fix the footer')
-    await expect(canvas.getByTestId('projects-new-issue-add')).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(canvas.getByTestId('projects-new-issue-add')).not.toHaveAttribute('disabled')
   }}
 />
 

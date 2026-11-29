@@ -48,28 +48,16 @@ export const GENERATED = 'types'
 /** Where the built page goes, under the build's output folder: the app ref lists it as the app's static content. */
 export const STATIC_DIR = 'static'
 
-/** The bridge: the page's `RPC` and `vos`, which every app's page has. */
-const BRIDGE_TAG: HtmlTagDescriptor = { tag: 'script', attrs: { src: '/apps/bridge.js' }, injectTo: 'head-prepend' }
-/** The kit: the shell's tokens with its base styles, and its `ui-*` elements. */
-const KIT_TAGS: HtmlTagDescriptor[] = [
+/** The host serves one copy of each to every app's page: the kit's stylesheet and script, and the bridge. */
+const HOST_TAGS: HtmlTagDescriptor[] = [
   { tag: 'link', attrs: { rel: 'stylesheet', href: '/kit/tokens.css', crossorigin: '' }, injectTo: 'head-prepend' },
-  { tag: 'script', attrs: { src: '/kit/kit.js' }, injectTo: 'head-prepend' }
+  { tag: 'script', attrs: { src: '/kit/kit.js' }, injectTo: 'head-prepend' },
+  { tag: 'script', attrs: { src: '/apps/bridge.js' }, injectTo: 'head-prepend' }
 ]
-
-/** The host serves one copy of each to every app's page: the kit's stylesheet and script (unless the app leaves the kit out), and the bridge. */
-export function hostTags(kit = true): HtmlTagDescriptor[] {
-  return [...(kit ? KIT_TAGS : []), BRIDGE_TAG]
-}
 
 export interface Options {
   /** The apps this one talks to, by where they are: paths relative to the project, each a folder holding an app. */
   dependencies?: string[]
-  /**
-   * The kit's sheet and elements in the page (the default). An app drawn with another UI library leaves them out
-   * (`false`): the kit's sheet carries the shell's base styles (its fonts, colours, focus ring and resets), which would
-   * reach into that library's own.
-   */
-  kit?: boolean
 }
 
 /** An app's id and contract, from the folder that holds it. */
@@ -222,7 +210,7 @@ export function vos(options: Options = {}): Plugin {
     },
     transformIndexHtml: {
       order: 'post',
-      handler: (html) => ({ html, tags: hostTags(options.kit ?? true) })
+      handler: (html) => ({ html, tags: HOST_TAGS })
     },
     buildStart() {
       failed = false

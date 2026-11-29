@@ -1,12 +1,9 @@
-<!-- @molecule ProjectForm — a new project as it is typed, in a form sheet: Cancel, New Project and Add in its bar, then a field each for its name and the key its issues are numbered under, and what is wrong with them in the footer under the fields; Add cannot be pressed until there is something right to add, Escape is Cancel, and the name has the focus when it opens -->
+<!-- @molecule ProjectForm — a new project as it is typed, as a sheet of iPadOS is: Cancel, New Project and Add in its bar, then a row each for its name and the key its issues are numbered under, and what is wrong with them in the footer under the rows; Add cannot be pressed until there is something right to add, Escape is Cancel, and the name has the focus when it opens -->
 <script lang="ts">
-  import { BlockFooter, Link, List, ListInput, Navbar, NavLeft, NavRight, NavTitle, Page, Popup, Preloader, View } from 'framework7-svelte'
-  import { animate, focusOn } from '../lib/framework7'
+  import { onMount } from 'svelte'
   import type { Problems, ProjectDraft } from '../lib/projects.svelte'
 
   interface Props {
-    /** The sheet is up. */
-    open: boolean
     /** What is typed so far. */
     draft: ProjectDraft
     /** What is wrong with each field as it is typed. */
@@ -23,114 +20,160 @@
     oncancel: () => void
   }
 
-  let { open, draft, problems, ready, refused = null, busy = false, ondraft, onadd, oncancel }: Props = $props()
+  let { draft, problems, ready, refused = null, busy = false, ondraft, onadd, oncancel }: Props = $props()
 
-  const valueOf = (e: Event): string => (e.target as HTMLInputElement).value
+  const valueOf = (e: Event): string => (e.currentTarget as unknown as { value: string }).value
 
   // A field says what is wrong with it once the person has left it, not while they are still typing; from then on it
   // follows what is typed.
   let left = $state({ name: false, key: false })
   const nameProblem = $derived(left.name ? problems.name : null)
   const keyProblem = $derived(left.key ? problems.key : null)
-  // one footer for the fields: the first thing that is wrong, top to bottom, then what the backend refused
+  // one footer for the rows: the first thing that is wrong, top to bottom, then what the backend refused
   const problem = $derived(nameProblem ?? keyProblem ?? refused)
   const example = $derived(draft.key.trim() === '' ? 'WEB' : draft.key.trim())
 
-  function submit(): void {
-    // Return in a field: what is wrong is said now
-    left = { name: true, key: true }
-    if (ready && !busy) onadd()
-  }
+  // the focus goes into the form when it opens: to its first field, once the kit has drawn it
+  let name = $state<(HTMLElement & { updateComplete: Promise<unknown> }) | undefined>()
+  onMount(async () => {
+    await name?.updateComplete
+    name?.shadowRoot?.querySelector('input')?.focus()
+  })
 </script>
 
-<!-- Escape is Cancel while the sheet is open (a question's own Escape is its own) -->
-<Popup
-  opened={open}
-  animate={animate()}
-  closeByBackdropClick={false}
-  closeOnEscape={false}
-  swipeToClose={false}
-  role="dialog"
-  aria-modal="true"
+<!-- Escape is Cancel while the focus is in the form (a modal's own Escape, the sheet's, is not in it) -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<form
+  class="project"
+  novalidate
   aria-label="New Project"
-  onpopupopen={() => (left = { name: false, key: false })}
-  onpopupopened={() => focusOn(document, 'projects-form-name')}
-  onkeydown={(e: KeyboardEvent) => {
-    if (open && e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) {
+  data-testid="projects-starting"
+  onkeydown={(e) => {
+    if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) {
       e.preventDefault()
-      // the question it may open listens for Escape on the page: this one is not its answer
-      e.stopPropagation()
       oncancel()
     }
   }}
-  data-testid="projects-starting"
+  onsubmit={(e) => {
+    e.preventDefault()
+    // Return in a field: what is wrong is said now
+    left = { name: true, key: true }
+    if (ready && !busy) onadd()
+  }}
 >
-  <View init={false}>
-    <Page>
-      {#snippet fixedContent()}
-        <Navbar>
-          <NavLeft>
-            <Link onclick={oncancel} data-testid="projects-form-cancel">Cancel</Link>
-          </NavLeft>
-          <NavTitle>New Project</NavTitle>
-          <NavRight>
-            {#if busy}<Preloader size={18} role="status" aria-label="Adding the project" data-testid="projects-form-busy" />{/if}
-            <Link disabled={!ready || busy} aria-disabled={!ready || busy} onclick={submit} data-testid="projects-form-add">Add</Link>
-          </NavRight>
-        </Navbar>
-      {/snippet}
-      <List
-        inset
-        strong
-        dividers
-        form
-        onsubmit={(e?: SubmitEvent) => {
-          e?.preventDefault()
-          submit()
-        }}
-        onkeydown={(e: KeyboardEvent) => {
-          // Return in either field adds, as a form's own button would
-          if (e.key !== 'Enter' || e.isComposing || !(e.target instanceof HTMLInputElement)) return
-          e.preventDefault()
-          submit()
-        }}
+  <header class="bar">
+    <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <ui-button id="projects-form-cancel" variant="plain" bar hit onclick={oncancel} data-testid="projects-form-cancel">Cancel</ui-button>
+    <h1>New Project</h1>
+    <span class="end">
+      {#if busy}<ui-spinner label="Adding the project" data-testid="projects-form-busy"></ui-spinner>{/if}
+      <ui-button type="submit" variant="plain" bar confirm hit disabled={!ready || busy} data-testid="projects-form-add">Add</ui-button>
+    </span>
+  </header>
+  <div class="fields">
+    <ui-list variant="insetGrouped" label="A new project">
+      <ui-section
+        footer={problem ?? `Its issues are numbered under the key: ${example}-1, ${example}-2.`}
+        footer-tone={problem ? 'error' : 'note'}
+        data-testid="projects-form"
       >
-        <ListInput
-          type="text"
-          inputId="projects-form-name-input"
-          placeholder="Website"
-          autocomplete="off"
-          autocapitalize="words"
-          enterkeyhint="next"
-          maxlength={60}
-          errorMessageForce={nameProblem !== null}
-          value={draft.name}
-          oninput={(e?: Event) => ondraft({ name: valueOf(e!) })}
-          onblur={() => (left.name = true)}
-          data-testid="projects-form-name"
-        >
-          {#snippet label()}<label for="projects-form-name-input">Name</label>{/snippet}
-        </ListInput>
-        <ListInput
-          type="text"
-          inputId="projects-form-key-input"
-          placeholder="WEB"
-          autocomplete="off"
-          autocapitalize="off"
-          enterkeyhint="done"
-          maxlength={5}
-          errorMessageForce={keyProblem !== null || (nameProblem === null && refused !== null)}
-          value={draft.key}
-          oninput={(e?: Event) => ondraft({ key: valueOf(e!) })}
-          onblur={() => (left.key = true)}
-          data-testid="projects-form-key"
-        >
-          {#snippet label()}<label for="projects-form-key-input">Key</label>{/snippet}
-        </ListInput>
-      </List>
-      <BlockFooter class={problem ? 'problem text-color-red' : 'note'} aria-live="polite" data-testid="projects-form">
-        {problem ?? `Its issues are numbered under the key: ${example}-1, ${example}-2.`}
-      </BlockFooter>
-    </Page>
-  </View>
-</Popup>
+        <ui-row>
+          <span class="field">Name</span>
+          <ui-text-field
+            variant="bare"
+            label="Name"
+            description={nameProblem ?? undefined}
+            placeholder="Website"
+            autocomplete="off"
+            autocapitalize="words"
+            enterkeyhint="next"
+            maxlength={60}
+            invalid={nameProblem !== null}
+            bind:this={name}
+            value={draft.name}
+            oninput={(e) => ondraft({ name: valueOf(e) })}
+            onfocusout={() => (left.name = true)}
+            data-testid="projects-form-name"
+          ></ui-text-field>
+        </ui-row>
+        <ui-row>
+          <span class="field">Key</span>
+          <ui-text-field
+            variant="bare"
+            label="Key"
+            description={(keyProblem ?? refused) || undefined}
+            placeholder="WEB"
+            autocomplete="off"
+            autocapitalize="off"
+            enterkeyhint="done"
+            maxlength={5}
+            invalid={keyProblem !== null || (nameProblem === null && refused !== null)}
+            value={draft.key}
+            oninput={(e) => ondraft({ key: valueOf(e) })}
+            onfocusout={() => (left.key = true)}
+            data-testid="projects-form-key"
+          ></ui-text-field>
+        </ui-row>
+      </ui-section>
+    </ui-list>
+  </div>
+</form>
+
+<style>
+  .project {
+    box-sizing: border-box;
+    height: 100%;
+    /* the top clears the window's grabber, which the shell draws over the frame */
+    padding-top: 28px;
+    display: flex;
+    flex-direction: column;
+  }
+  .bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+    /* a bar item draws 4px inside its box: 12 + 4 keeps its text 16 from the edge */
+    padding: 0 12px 8px;
+    border-bottom: 1px solid var(--separator);
+  }
+  .bar > ui-button:first-child {
+    justify-self: start;
+  }
+  .end {
+    justify-self: end;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  h1 {
+    margin: 0;
+    min-width: 0;
+    font: var(--type-headline);
+    letter-spacing: var(--tracking-body);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fields {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    --list-inset: 16px;
+    padding: 16px 0;
+    /* a field the focus scrolls into view keeps its ring inside the box */
+    scroll-padding: 16px;
+  }
+  ui-row {
+    --row-gap: 12px;
+  }
+  .field {
+    flex: none;
+    width: 5.5em;
+  }
+  ui-text-field {
+    flex: 1;
+    min-width: 0;
+  }
+</style>

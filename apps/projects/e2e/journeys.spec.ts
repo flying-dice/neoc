@@ -13,15 +13,8 @@ import { callTool } from '../../../e2e/host/pair'
 const ID = 'projects'
 const frame = (page: Page): FrameLocator => frameOf(page, ID)
 const part = (page: Page, name: string): Locator => frame(page).getByTestId(`${ID}-${name}`)
-// a Framework7 field's test id is on its row: the input is in it
+// the kit's text field holds the real input in its shadow tree
 const field = (page: Page, name: string): Locator => part(page, name).locator('input')
-const textarea = (page: Page, name: string): Locator => part(page, name).locator('textarea')
-/** Choose in a smart select: its row opens a popover of choices over it, which closes once one is chosen. */
-async function choose(page: Page, name: string, label: string): Promise<void> {
-  await part(page, name).click()
-  await frame(page).locator('.smart-select-popover.modal-in label.item-radio', { hasText: label }).click()
-  await expect(part(page, name).locator('.item-after')).toHaveText(label)
-}
 
 let serial = 0
 const unique = (what: string): string => `${what} ${Date.now().toString(36)}-${++serial}`
@@ -34,8 +27,7 @@ const uniqueKey = (): string => `K${Math.floor(Math.random() * 36 ** 4).toString
 type Status = 'todo' | 'doing' | 'done'
 /** A project in the sidebar, by its key. */
 const projectRow = (page: Page, key: string): Locator => part(page, `project-${key}`)
-/** An issue's card on the board (its title, which opens it), by the issue's key (`WEB-1`); `name` is a part of it (`about`, the line
- * under the title; `advance`, the button that moves it on). */
+/** An issue's row on the board, by the issue's key (`WEB-1`); `name` is a part of it (its button that moves it on). */
 const card = (page: Page, issue: string, name?: string): Locator => part(page, name ? `card-${issue}-${name}` : `card-${issue}`)
 const column = (page: Page, status: Status): Locator => part(page, `column-${status}`)
 /** An issue's row where it is in a column of the board. */
@@ -67,7 +59,7 @@ async function addProject(page: Page, name: string, key: string): Promise<void> 
 async function addIssue(page: Page, title: string, issue: string): Promise<void> {
   await field(page, 'new-issue-input').fill(title)
   await field(page, 'new-issue-input').press('Enter')
-  await expect(cardIn(page, 'todo', issue)).toHaveText(title)
+  await expect(cardIn(page, 'todo', issue)).toHaveJSProperty('heading', title)
 }
 
 test.describe('Projects journeys', () => {
@@ -79,14 +71,14 @@ test.describe('Projects journeys', () => {
     await expect(windowOf(page, ID)).toBeVisible()
     await part(page, 'new').click()
     // nothing to add yet: the button cannot be pressed, and that is not an error
-    await expect(part(page, 'form-add')).toHaveAttribute('aria-disabled', 'true')
+    await expect(part(page, 'form-add')).toHaveJSProperty('disabled', true)
     await field(page, 'form-name').fill(name)
     // the key follows the name until one is typed
     await expect(field(page, 'form-key')).not.toHaveValue('')
     await field(page, 'form-key').fill(key)
     await part(page, 'form-add').click()
     await expect(part(page, 'title')).toHaveText(name)
-    await expect(projectRow(page, key)).toHaveAttribute('aria-current', 'true')
+    await expect(projectRow(page, key)).toHaveAttribute('selected', '')
     for (const status of ['todo', 'doing', 'done'] as const) await expect(column(page, status)).toBeVisible()
   })
 
@@ -98,13 +90,13 @@ test.describe('Projects journeys', () => {
     await field(page, 'form-name').fill(unique('Second'))
     await field(page, 'form-key').fill('1')
     await field(page, 'form-key').press('Tab')
-    await expect(part(page, 'form')).toHaveClass(/problem/)
-    await expect(part(page, 'form')).toHaveText('A key is two to five letters or digits, a letter first, like WEB.')
-    await expect(part(page, 'form-add')).toHaveAttribute('aria-disabled', 'true')
+    await expect(part(page, 'form')).toHaveJSProperty('footerTone', 'error')
+    await expect(part(page, 'form')).toHaveJSProperty('footer', 'A key is two to five letters or digits, a letter first, like WEB.')
+    await expect(part(page, 'form-add')).toHaveJSProperty('disabled', true)
     await field(page, 'form-key').fill(key)
-    await expect(part(page, 'form')).toHaveClass(/note/)
+    await expect(part(page, 'form')).toHaveJSProperty('footerTone', 'note')
     await part(page, 'form-add').click()
-    await expect(part(page, 'form')).toHaveText(`Another project has the key ${key}.`)
+    await expect(part(page, 'form')).toHaveJSProperty('footer', `Another project has the key ${key}.`)
     await expect(part(page, 'failure')).toHaveCount(0)
     // something is typed: Cancel asks first, and Keep Editing leaves the form as it was
     await part(page, 'form-cancel').click()
@@ -113,11 +105,11 @@ test.describe('Projects journeys', () => {
     // Escape is Cancel
     await field(page, 'form-name').press('Escape')
     await part(page, 'form-discard-discard').click()
-    await expect(part(page, 'form')).toBeHidden()
+    await expect(part(page, 'form')).toHaveCount(0)
     // nothing typed: Cancel leaves at once
     await part(page, 'new').click()
     await part(page, 'form-cancel').click()
-    await expect(part(page, 'form')).toBeHidden()
+    await expect(part(page, 'form')).toHaveCount(0)
   })
 
   test('PJ3: raise an issue, move it across the board, and change it', async ({ page }) => {
@@ -128,7 +120,7 @@ test.describe('Projects journeys', () => {
     const issue = `${key}-1`
     await addIssue(page, title, issue)
     await expect(field(page, 'new-issue-input')).toHaveValue('') // ready for the next
-    await expect(card(page, issue, 'about')).toHaveText(`${issue} · Task`)
+    await expect(card(page, issue)).toHaveJSProperty('subheading', `${issue} · Task`)
     // the button on the card moves it one column on
     await card(page, issue, 'advance').click()
     await expect(cardIn(page, 'doing', issue)).toBeVisible()
@@ -136,25 +128,25 @@ test.describe('Projects journeys', () => {
     // open it: its column, its kind and its priority are choices; its title is typed over
     await card(page, issue).click()
     await expect(part(page, 'issue-key')).toHaveText(issue)
-    await choose(page, 'issue-status', 'Done')
-    await choose(page, 'issue-type', 'Bug')
-    await choose(page, 'issue-priority', 'High')
+    await part(page, 'issue-status').locator('select').selectOption('done')
+    await part(page, 'issue-type').locator('select').selectOption('bug')
+    await part(page, 'issue-priority').locator('select').selectOption('high')
     await field(page, 'issue-title').fill(`${title}, for good`)
     await field(page, 'issue-title').press('Enter')
-    await textarea(page, 'issue-description').fill('The links go nowhere.')
-    await textarea(page, 'issue-description').press('Tab')
+    await part(page, 'issue-description').locator('textarea').fill('The links go nowhere.')
+    await part(page, 'issue-description').locator('textarea').press('Tab')
     await part(page, 'issue-back').click()
     await expect(cardIn(page, 'done', issue)).toBeVisible()
-    await expect(card(page, issue)).toHaveText(`${title}, for good`)
-    await expect(card(page, issue, 'about')).toHaveText(`${issue} · Bug · High`)
+    await expect(card(page, issue)).toHaveJSProperty('heading', `${title}, for good`)
+    await expect(card(page, issue)).toHaveJSProperty('subheading', `${issue} · Bug · High`)
     // the list of issues says the same
     await part(page, 'tab-issues').click()
     const row = issueRow(page, issue)
-    await expect(row.locator('.item-title')).toContainText(`${title}, for good`)
-    await expect(row.locator('.item-footer')).toHaveText(`${key}-1 · Bug · High`)
-    await expect(row.locator('.item-after')).toHaveText('Done')
+    await expect(row).toHaveJSProperty('heading', `${title}, for good`)
+    await expect(row).toHaveJSProperty('subheading', `${key}-1 · Bug · High`)
+    await expect(row).toHaveJSProperty('value', 'Done')
     await row.click()
-    await expect(textarea(page, 'issue-description')).toHaveValue('The links go nowhere.')
+    await expect(part(page, 'issue-description').locator('textarea')).toHaveValue('The links go nowhere.')
     // deleting asks first
     await part(page, 'issue-remove').click()
     await part(page, 'issue-confirm-confirm').click()
@@ -182,7 +174,7 @@ test.describe('Projects journeys', () => {
     await field(page, 'new-page-input').fill(title)
     await field(page, 'new-page-input').press('Enter')
     // a new page opens ready to be written
-    await textarea(page, 'page-text').fill('How it should look.\n\nCalm and plain.')
+    await part(page, 'page-text').locator('textarea').fill('How it should look.\n\nCalm and plain.')
     await part(page, 'page-done').click()
     await expect(part(page, 'page-title')).toHaveText(title)
     await expect(part(page, 'page-body')).toHaveText('How it should look.\n\nCalm and plain.')
@@ -192,7 +184,7 @@ test.describe('Projects journeys', () => {
     await expect(part(page, 'page-body')).toContainText('Calm and plain.')
     // Cancel with something typed asks first; Discard Changes drops it
     await part(page, 'page-edit').click()
-    await textarea(page, 'page-text').fill('Thrown away.')
+    await part(page, 'page-text').locator('textarea').fill('Thrown away.')
     await part(page, 'page-cancel').click()
     await part(page, 'page-discard-discard').click()
     await expect(part(page, 'page-body')).toContainText('Calm and plain.')
@@ -205,7 +197,7 @@ test.describe('Projects journeys', () => {
     await expect(part(page, 'page-title')).toHaveText(title)
     await expect(subpageRow(page, under)).toBeVisible()
     await part(page, 'page-back').click()
-    await expect(pageRow(page, under).locator('.item-footer')).toHaveText(`In ${title}`)
+    await expect(pageRow(page, under)).toHaveJSProperty('subheading', `In ${title}`)
     // deleting the page takes the page under it
     await pageRow(page, title).first().click()
     await part(page, 'page-remove').click()
@@ -224,7 +216,7 @@ test.describe('Projects journeys', () => {
     const added = JSON.parse(await callTool(`${ID}__add_issue`, { project: key, title, type: 'bug', priority: 'high' })) as { key: string }
     expect(added.key).toBe(`${key}-1`)
     await expect(cardIn(page, 'todo', added.key)).toBeVisible()
-    await expect(card(page, added.key)).toHaveText(title)
+    await expect(card(page, added.key)).toHaveJSProperty('heading', title)
     expect(await callTool(`${ID}__list_issues`, { project: key })).toContain(title)
     await callTool(`${ID}__move_issue`, { key: added.key, status: 'done' })
     await expect(cardIn(page, 'done', added.key)).toBeVisible()
@@ -250,7 +242,7 @@ test.describe('Projects journeys', () => {
     await expect(windowOf(page, ID)).toHaveCount(0)
     await openFromHome(page, ID)
     await projectRow(page, key).click()
-    await expect(card(page, `${key}-1`)).toHaveText(title)
+    await expect(card(page, `${key}-1`)).toHaveJSProperty('heading', title)
     await part(page, 'delete').click()
     await expect(part(page, 'confirm')).toContainText('Its issues and its pages are deleted with it.')
     await part(page, 'confirm-confirm').click()

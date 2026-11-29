@@ -1,6 +1,5 @@
 <!-- @organism PageList — a project's pages, each followed by the pages under it and saying what it is under, and the field the next one is named in; a tap opens a page -->
 <script lang="ts">
-  import { Block, BlockTitle, Icon, List, ListItem } from 'framework7-svelte'
   type Page = VosApp.Projects.Page
   import Composer from '../molecules/Composer.svelte'
   import type { Leaf } from '../lib/catalog'
@@ -18,25 +17,45 @@
 </script>
 
 <section class="pages" aria-label="Pages">
-  <Composer {draft} label="New Page" action="Add the page" testid="projects-new-page" {ondraft} {onadd} />
-  {#if pages.length > 0}
-    <List inset strong dividers data-testid="projects-pages">
-      {#each pages as leaf (leaf.page.id)}
-        <ListItem
-          link="#"
-          title={leaf.page.title}
-          footer={leaf.depth > 0 ? `In ${leaf.path.join(' › ')}` : undefined}
-          onclick={() => onopen(leaf.page)}
-          data-testid="projects-page-row-{leaf.page.id}"
-        >
-          {#snippet media()}
-            <Icon f7="doc_text" size={22} color={leaf.depth > 0 ? 'gray' : 'orange'} aria-hidden="true" />
-          {/snippet}
-        </ListItem>
-      {/each}
-    </List>
-  {:else}
-    <BlockTitle>No Pages</BlockTitle>
-    <Block data-testid="projects-pages-empty">Name one above, and write it.</Block>
-  {/if}
+  <div class="new">
+    <Composer {draft} label="New Page" placeholder="Design" action="Add the page" testid="projects-new-page" {ondraft} {onadd} />
+  </div>
+  <div class="scroll">
+    {#if pages.length > 0}
+      <ui-list label="Pages" data-testid="projects-pages">
+        <ui-section>
+          {#each pages as leaf (leaf.page.id)}
+            <ui-row
+              tappable
+              chevron
+              heading={leaf.page.title}
+              subheading={leaf.depth > 0 ? `In ${leaf.path.join(' › ')}` : undefined}
+              icon="doc"
+              icon-color={leaf.depth > 0 ? 'gray' : 'orange'}
+              onpress={() => onopen(leaf.page)}
+              data-testid="projects-page-row-{leaf.page.id}"
+            ></ui-row>
+          {/each}
+        </ui-section>
+      </ui-list>
+    {:else}
+      <ui-empty-state icon="doc" heading="No Pages" message="Name one above, and write it." data-testid="projects-pages-empty"></ui-empty-state>
+    {/if}
+  </div>
 </section>
+
+<style>
+  .pages {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .new {
+    padding: 8px 16px;
+  }
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+</style>

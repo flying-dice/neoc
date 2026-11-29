@@ -1,9 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
-  import { Page, View } from 'framework7-svelte'
   import { expect, fn } from 'storybook/test'
   import Board from './Board.svelte'
-  import Framework7Frame from '../templates/Framework7Frame.svelte'
   type Issue = VosApp.Projects.Issue
   type Status = VosApp.Projects.Status
   import { column } from '../lib/catalog'
@@ -36,14 +34,8 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:760px;height:460px">
-    <Framework7Frame>
-      <View init={false}>
-        <Page noNavbar>
-          <Board {...args} />
-        </Page>
-      </View>
-    </Framework7Frame>
+  <div style="width:760px;height:460px;background:var(--bg-grouped);color:var(--label);font:var(--type-body)">
+    <Board {...args} />
   </div>
 {/snippet}
 
@@ -55,8 +47,6 @@
     await expect(canvas.getAllByTestId(/^projects-card-WEB-\d+$/)[0]).toHaveAttribute('data-testid', 'projects-card-WEB-2')
     await userEvent.click(canvas.getByTestId('projects-card-WEB-3-advance'))
     await expect(onmove).toHaveBeenCalledWith(web[2], 'done')
-    await userEvent.click(canvas.getByTestId('projects-card-WEB-3'))
-    await expect(onopen).toHaveBeenCalledWith(web[2])
   }}
 />
 

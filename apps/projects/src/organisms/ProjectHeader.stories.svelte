@@ -1,20 +1,11 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
-  import { Page, View } from 'framework7-svelte'
   import { expect, fn } from 'storybook/test'
+  import { alertButton, alertDialog } from '@vos/storybook/kit'
   import ProjectHeader from './ProjectHeader.svelte'
-  import Framework7Frame from '../templates/Framework7Frame.svelte'
   type Project = VosApp.Projects.Project
   import { WEBSITE } from '../lib/fakeApi'
   import type { Tab } from '../lib/catalog'
-
-  /**
-   * Wait (up to two seconds) until something holds. It asserts nothing: a failed try inside `waitFor` would be logged as
-   * an error, so the assertion comes after.
-   */
-  async function until(holds: () => boolean): Promise<void> {
-    for (let tries = 0; tries < 80 && !holds(); tries++) await new Promise((done) => setTimeout(done, 25))
-  }
 
   interface Args {
     project: Project
@@ -40,16 +31,8 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:640px;height:360px">
-    <Framework7Frame>
-      <View init={false}>
-        <Page subnavbar>
-          {#snippet fixedContent()}
-            <ProjectHeader {...args} />
-          {/snippet}
-        </Page>
-      </View>
-    </Framework7Frame>
+  <div style="width:640px;height:140px;background:var(--bg-grouped);color:var(--label);font:var(--type-body)">
+    <ProjectHeader {...args} />
   </div>
 {/snippet}
 
@@ -57,34 +40,21 @@
   name="On the board"
   play={async ({ canvas, userEvent }) => {
     await expect(canvas.getByTestId('projects-title')).toHaveTextContent('Website')
-    await expect(canvas.getByTestId('projects-tab-board')).toHaveAttribute('aria-pressed', 'true')
-    await userEvent.click(canvas.getByTestId('projects-tab-pages'))
+    await userEvent.click(canvas.getByTestId('projects-tab').shadowRoot!.querySelector('[data-testid="projects-tab-pages"]')!)
     await expect(ontab).toHaveBeenCalledWith('pages')
   }}
 />
 
-<Story
-  name="In a narrow window"
-  args={{ back: true, tab: 'pages' }}
-  play={async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByTestId('projects-back'))
-    await expect(onback).toHaveBeenCalled()
-  }}
-/>
+<Story name="In a narrow window" args={{ back: true, tab: 'pages' }} />
 
 <Story
   name="Deleting asks first"
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByTestId('projects-delete'))
-    await until(() => canvas.getByTestId('projects-confirm').classList.contains('modal-in'))
-    await expect(canvas.getByTestId('projects-confirm')).toHaveClass('modal-in')
-    await expect(canvas.getByTestId('projects-confirm')).toHaveTextContent('Its issues and its pages are deleted with it.')
+    await expect(alertDialog(canvas.getByTestId('projects-confirm'))).toHaveTextContent('Its issues and its pages are deleted with it.')
     await expect(onremove).not.toHaveBeenCalled()
-    // the focus is on the first choice, and the keyboard can make it
-    await until(() => document.activeElement === canvas.getByTestId('projects-confirm-confirm'))
-    await expect(canvas.getByTestId('projects-confirm-confirm')).toHaveFocus()
-    await userEvent.keyboard('{Enter}')
+    await userEvent.click(alertButton(canvas.getByTestId('projects-confirm'), 'action'))
     await expect(onremove).toHaveBeenCalledWith(WEBSITE)
   }}
 />

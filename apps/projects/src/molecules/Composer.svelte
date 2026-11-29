@@ -1,12 +1,12 @@
 <!-- @molecule Composer — a field something new is named in, with the button that adds it: the next issue of a project, or its next page -->
 <script lang="ts">
-  import { Link, List, ListInput } from 'framework7-svelte'
-
   interface Props {
     /** What is typed so far. */
     draft: string
-    /** What the field is for: its name, shown in it while it is empty. */
+    /** What the field is for: its accessible name. */
     label: string
+    /** An example of what is typed, while it is empty (a hint, not the label again). */
+    placeholder: string
     /** What the button does, for a screen reader. */
     action: string
     /** The test id of the field; the button's is this with `-add` in place of `-input`. */
@@ -15,36 +15,39 @@
     onadd: () => void
   }
 
-  let { draft, label, action, testid, ondraft, onadd }: Props = $props()
+  let { draft, label, placeholder, action, testid, ondraft, onadd }: Props = $props()
 </script>
 
-<List
-  inset
-  strong
-  form
-  onsubmit={(e?: SubmitEvent) => {
-    e?.preventDefault()
+<form
+  class="composer"
+  onsubmit={(e) => {
+    e.preventDefault()
     onadd()
   }}
 >
-  <ListInput
-    type="text"
-    placeholder={label}
-    autocomplete="off"
+  <ui-text-field
+    {label}
+    {placeholder}
     enterkeyhint="done"
+    autocomplete="off"
+    hit
     value={draft}
-    oninput={(e?: Event) => ondraft((e!.target as HTMLInputElement).value)}
+    oninput={(e) => ondraft((e.currentTarget as unknown as { value: string }).value)}
     data-testid="{testid}-input"
-  >
-    {#snippet contentEnd()}
-      <Link
-        iconF7="plus_circle_fill"
-        aria-label={action}
-        title={action}
-        disabled={draft.trim() === ''}
-        onclick={onadd}
-        data-testid="{testid}-add"
-      />
-    {/snippet}
-  </ListInput>
-</List>
+  ></ui-text-field>
+  <ui-button type="submit" square shape="circle" hit label={action} title={action} disabled={draft.trim() === ''} data-testid="{testid}-add">
+    <ui-icon slot="icon" name="plus"></ui-icon>
+  </ui-button>
+</form>
+
+<style>
+  .composer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  ui-text-field {
+    flex: 1;
+    min-width: 0;
+  }
+</style>

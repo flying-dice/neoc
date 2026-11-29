@@ -1,9 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
-  import { Page as F7Page, View } from 'framework7-svelte'
   import { expect, fn } from 'storybook/test'
   import PageList from './PageList.svelte'
-  import Framework7Frame from '../templates/Framework7Frame.svelte'
   type Page = VosApp.Projects.Page
   import { tree, type Leaf } from '../lib/catalog'
   import { PAGES } from '../lib/samples'
@@ -32,23 +30,16 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:640px;height:460px">
-    <Framework7Frame>
-      <View init={false}>
-        <F7Page noNavbar>
-          <PageList {...args} />
-        </F7Page>
-      </View>
-    </Framework7Frame>
+  <div style="width:640px;height:460px;background:var(--bg-grouped);color:var(--label);font:var(--type-body)">
+    <PageList {...args} />
   </div>
 {/snippet}
 
 <Story
   name="With pages"
   play={async ({ canvas, userEvent }) => {
-    const row = canvas.getByTestId('projects-page-row-2')
-    await expect(row.querySelector('.item-footer')).toHaveTextContent('In Design')
-    await userEvent.click(row.querySelector('a')!)
+    await expect(canvas.getByTestId('projects-page-row-2')).toHaveProperty('subheading', 'In Design')
+    await userEvent.click(canvas.getByTestId('projects-page-row-2'))
     await expect(onopen).toHaveBeenCalledWith(PAGES[1])
   }}
 />

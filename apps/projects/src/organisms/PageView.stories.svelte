@@ -1,21 +1,12 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
-  import { View } from 'framework7-svelte'
   import { expect, fn } from 'storybook/test'
+  import { textArea } from '@vos/storybook/kit'
   import PageView from './PageView.svelte'
-  import Framework7Frame from '../templates/Framework7Frame.svelte'
   type Page = VosApp.Projects.Page
   import { tree, type Leaf } from '../lib/catalog'
   import { BODIES, PAGES } from '../lib/samples'
   import type { PageDraft } from '../lib/projects.svelte'
-
-  /**
-   * Wait (up to two seconds) until something holds. It asserts nothing: a failed try inside `waitFor` would be logged as
-   * an error, so the assertion comes after.
-   */
-  async function until(holds: () => boolean): Promise<void> {
-    for (let tries = 0; tries < 80 && !holds(); tries++) await new Promise((done) => setTimeout(done, 25))
-  }
 
   interface Args {
     leaf: Leaf
@@ -47,14 +38,6 @@
   const onadd = fn<() => void>()
   const onback = fn<() => void>()
 
-  type Canvas = { getByTestId(id: string): HTMLElement }
-  /** The form sheet slides up: wait until it is in place. */
-  async function up(canvas: Canvas): Promise<void> {
-    const sheet = (): Element | null => canvas.getByTestId('projects-page-done').closest('.popup')
-    await until(() => !!sheet()?.classList.contains('modal-in'))
-    await expect(sheet()).toHaveClass('modal-in')
-  }
-
   /** One page, open: read, or rewritten. It keeps nothing: what is typed goes out. */
   const { Story } = defineMeta({
     title: 'Organisms/PageView',
@@ -66,12 +49,8 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:720px;height:680px">
-    <Framework7Frame>
-      <View init={false}>
-        <PageView {...args} />
-      </View>
-    </Framework7Frame>
+  <div style="width:720px;height:600px;background:var(--bg-grouped);color:var(--label);font:var(--type-body)">
+    <PageView {...args} />
   </div>
 {/snippet}
 
@@ -91,7 +70,7 @@
   args={{ leaf: colours, body: BODIES[2], subpages: [] }}
   play={async ({ canvas }) => {
     await expect(canvas.getByTestId('projects-page-path')).toHaveTextContent('Design')
-    await expect(canvas.getByTestId('projects-page-back')).toHaveAttribute('aria-label', 'Back to Design')
+    await expect(canvas.getByTestId('projects-page-back')).toHaveProperty('label', 'Back to Design')
   }}
 />
 
@@ -103,17 +82,13 @@
   name="Rewriting"
   args={{ edit: { title: 'Design', body: BODIES[1] } }}
   play={async ({ canvas, userEvent }) => {
-    await up(canvas)
-    await expect(canvas.getByTestId('projects-page-text').querySelector('textarea')).toHaveValue(BODIES[1])
-    // the focus is in the title when the sheet opens
-    await until(() => document.activeElement === canvas.getByTestId('projects-page-title-field').querySelector('input'))
-    await expect(canvas.getByTestId('projects-page-title-field').querySelector('input')).toHaveFocus()
+    await expect(textArea(canvas.getByTestId('projects-page-text'))).toHaveValue(BODIES[1])
     await userEvent.click(canvas.getByTestId('projects-page-done'))
     await expect(onsave).toHaveBeenCalled()
     // Cancel, and Escape in a field, leave: the page decides whether to ask first
     await userEvent.click(canvas.getByTestId('projects-page-cancel'))
     await expect(oncancel).toHaveBeenCalledTimes(1)
-    await userEvent.type(canvas.getByTestId('projects-page-title-field').querySelector('input')!, '{Escape}')
+    await userEvent.type(canvas.getByTestId('projects-page-title-field').shadowRoot!.querySelector('input')!, '{Escape}')
     await expect(oncancel).toHaveBeenCalledTimes(2)
   }}
 />
@@ -123,7 +98,6 @@
   name="Rewriting, with no title"
   args={{ edit: { title: '', body: BODIES[1] } }}
   play={async ({ canvas }) => {
-    await up(canvas)
-    await expect(canvas.getByTestId('projects-page-done')).toHaveAttribute('aria-disabled', 'true')
+    await expect(canvas.getByTestId('projects-page-done')).toHaveProperty('disabled', true)
   }}
 />

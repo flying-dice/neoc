@@ -1,15 +1,12 @@
-<!-- @organism IssueDetail — one issue, open: its title to type over, the kind of work it is, its priority and its column as choices in a popover, what is known about it to write, and the way to delete it, after an action sheet asks -->
+<!-- @organism IssueDetail — one issue, open: its title to type over, the kind of work it is, its priority and its column as pop-up choices, what is known about it to write, and the way to delete it, after an alert asks -->
 <script lang="ts">
-  import { BlockFooter, BlockTitle, Icon, Link, List, ListInput, ListItem, Navbar, NavLeft, NavRight, NavTitle, Page } from 'framework7-svelte'
   import { tick } from 'svelte'
   type Issue = VosApp.Projects.Issue
   type IssueType = VosApp.Projects.IssueType
   type Priority = VosApp.Projects.Priority
   type Status = VosApp.Projects.Status
-  import Question from '../molecules/Question.svelte'
   import { PRIORITIES, STATUSES, TYPES } from '../lib/catalog'
   import { moment } from '../lib/dates'
-  import { focusOn } from '../lib/framework7'
   import type { IssueChanges } from '../lib/projects.svelte'
 
   interface Props {
@@ -23,15 +20,23 @@
 
   let { issue, from, onchange, onremove, onback }: Props = $props()
 
-  let asking = $state<number | null>(null)
-  const confirming = $derived(asking === issue.id)
+  // the pickers take lists they may keep: copies of the constant ones
+  const choices = (of: readonly { value: string; label: string }[]): { value: string; label: string }[] =>
+    of.map(({ value, label }) => ({ value, label }))
+  const types = choices(TYPES)
+  const priorities = choices(PRIORITIES)
+  const statuses = choices(STATUSES)
 
-  /** Keeping the issue puts the focus back on the button that asked. */
-  async function kept(): Promise<void> {
+  let asking = $state<number | null>(null)
+  let trash = $state<HTMLElement>()
+
+  /** Cancelling the alert puts the focus back on the button that asked. */
+  async function kept(button: HTMLElement | undefined): Promise<void> {
     asking = null
     await tick()
-    focusOn(document, 'projects-issue-remove')
+    button?.shadowRoot?.querySelector<HTMLElement>('button')?.focus()
   }
+  const confirming = $derived(asking === issue.id)
 
   // What is typed in the title and the description is the window's until the backend has it: an answer to an earlier
   // change (a new status) draws the issue again, and must not put back the text that is being typed over.
@@ -52,108 +57,179 @@
   // The title commits when its field is left, and on Enter. It cannot be blank: the field takes back the one it has.
   function rename(): void {
     if (title.trim() === '') type({ title: issue.title })
-    else if (title !== issue.title) onchange(issue, { title })
+    else onchange(issue, { title })
   }
-
-  const valueOf = (e: Event): string => (e.target as HTMLInputElement).value
-  // a choice is made in a popover over the row, which closes once it is made
-  const choosing = { openIn: 'popover', closeOnSelect: true } as const
 </script>
 
-<Page class="issue">
-  {#snippet fixedContent()}
-    <Navbar>
-      <NavLeft>
-        <Link aria-label="Back to {from}" onclick={onback} data-testid="projects-issue-back">
-          <Icon icon="icon-back" aria-hidden="true" />
-          <span>{from}</span>
-        </Link>
-      </NavLeft>
-      <NavTitle><span data-testid="projects-issue-key">{issue.key}</span></NavTitle>
-      <NavRight>
-        <Link
-          color="red"
-          aria-label="Delete the issue"
-          title="Delete the issue"
-          onclick={() => (asking = issue.id)}
-          data-testid="projects-issue-remove"
-        >
-          <Icon f7="trash" aria-hidden="true" />
-        </Link>
-      </NavRight>
-    </Navbar>
-  {/snippet}
-  <List
-    inset
-    strong
-    form
-    onsubmit={(e?: SubmitEvent) => {
-      e?.preventDefault()
-      rename()
-    }}
-  >
-    <ListInput
-      type="text"
-      placeholder="Title"
-      autocomplete="off"
-      enterkeyhint="done"
-      maxlength={200}
-      value={title}
-      oninput={(e?: Event) => type({ title: valueOf(e!) })}
-      onblur={rename}
-      data-testid="projects-issue-title"
-    />
-  </List>
-  <List inset strong dividers>
-    <!-- a choice the backend changes (an agent moves the issue) draws the row again, with what it says now -->
-    {#key issue.status}
-      <ListItem title="Status" smartSelect smartSelectParams={choosing} data-testid="projects-issue-status">
-        <select name="status" value={issue.status} onchange={(e) => onchange(issue, { status: valueOf(e!) as Status })}>
-          {#each STATUSES as s (s.value)}<option value={s.value}>{s.label}</option>{/each}
-        </select>
-      </ListItem>
-    {/key}
-    {#key issue.type}
-      <ListItem title="Type" smartSelect smartSelectParams={choosing} data-testid="projects-issue-type">
-        <select name="type" value={issue.type} onchange={(e) => onchange(issue, { type: valueOf(e!) as IssueType })}>
-          {#each TYPES as t (t.value)}<option value={t.value}>{t.label}</option>{/each}
-        </select>
-      </ListItem>
-    {/key}
-    {#key issue.priority}
-      <ListItem title="Priority" smartSelect smartSelectParams={choosing} data-testid="projects-issue-priority">
-        <select name="priority" value={issue.priority} onchange={(e) => onchange(issue, { priority: valueOf(e!) as Priority })}>
-          {#each PRIORITIES as p (p.value)}<option value={p.value}>{p.label}</option>{/each}
-        </select>
-      </ListItem>
-    {/key}
-  </List>
-  <BlockTitle>Description</BlockTitle>
-  <List inset strong>
-    <ListInput
-      type="textarea"
-      resizable
-      placeholder="What is known about it"
-      maxlength={5000}
-      value={description}
-      oninput={(e?: Event) => type({ description: valueOf(e!) })}
-      onblur={() => {
-        if (description !== issue.description) onchange(issue, { description })
+<section class="issue" aria-label="Issue {issue.key}">
+  <header class="bar">
+    <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <ui-button variant="plain" bar hit label="Back to {from}" onclick={onback} data-testid="projects-issue-back">
+      <ui-icon slot="icon" name="chevron.left"></ui-icon>
+      {from}
+    </ui-button>
+    <h1 data-testid="projects-issue-key">{issue.key}</h1>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <ui-button
+      variant="plain"
+      square
+      bar
+      hit
+      label="Delete the issue"
+      bind:this={trash}
+      title="Delete the issue"
+      disabled={confirming}
+      onclick={() => (asking = issue.id)}
+      data-testid="projects-issue-remove"
+    >
+      <ui-icon slot="icon" name="trash"></ui-icon>
+    </ui-button>
+  </header>
+  {#if confirming}
+    <ui-alert
+      open
+      destructive
+      action-label="Delete"
+      heading="Delete “{issue.title}”?"
+      message="It cannot be brought back."
+      data-testid="projects-issue-confirm"
+      oncancel={() => void kept(trash)}
+      onconfirm={() => {
+        asking = null
+        onremove(issue)
       }}
-      data-testid="projects-issue-description"
-    />
-  </List>
-  <BlockFooter data-testid="projects-issue-edited">Edited {moment(issue.updated)}</BlockFooter>
-  <Question
-    open={confirming}
-    heading="Delete “{issue.title}”?"
-    message="It cannot be brought back."
-    action="Delete Issue"
-    testid="projects-issue-confirm"
-    onconfirm={() => {
-      asking = null
-      onremove(issue)
-    }}
-    oncancel={() => void kept()}
-  />
-</Page>
+    ></ui-alert>
+  {/if}
+  <div class="scroll">
+    <ui-list label="Issue {issue.key}">
+      <ui-section>
+        <ui-row>
+          <form
+            onsubmit={(e) => {
+              e.preventDefault()
+              rename()
+            }}
+          >
+            <ui-text-field
+              variant="bare"
+              label="Title"
+              autocomplete="off"
+              enterkeyhint="done"
+              maxlength={200}
+              value={title}
+              oninput={(e) => type({ title: (e.currentTarget as unknown as { value: string }).value })}
+              onchange={rename}
+              data-testid="projects-issue-title"
+            ></ui-text-field>
+          </form>
+        </ui-row>
+      </ui-section>
+      <ui-section>
+        <ui-row heading="Status">
+          <ui-picker
+            slot="trailing"
+            variant="bare"
+            label="Status"
+            options={statuses}
+            value={issue.status}
+            onchange={(e) => onchange(issue, { status: e.detail.value as Status })}
+            data-testid="projects-issue-status"
+          ></ui-picker>
+        </ui-row>
+        <ui-row heading="Type">
+          <ui-picker
+            slot="trailing"
+            variant="bare"
+            label="Type"
+            options={types}
+            value={issue.type}
+            onchange={(e) => onchange(issue, { type: e.detail.value as IssueType })}
+            data-testid="projects-issue-type"
+          ></ui-picker>
+        </ui-row>
+        <ui-row heading="Priority">
+          <ui-picker
+            slot="trailing"
+            variant="bare"
+            label="Priority"
+            options={priorities}
+            value={issue.priority}
+            onchange={(e) => onchange(issue, { priority: e.detail.value as Priority })}
+            data-testid="projects-issue-priority"
+          ></ui-picker>
+        </ui-row>
+      </ui-section>
+    </ui-list>
+    <ui-list label="Description of {issue.key}">
+      <ui-section header="Description" footer="Edited {moment(issue.updated)}" data-testid="projects-issue-edited">
+        <ui-row>
+          <ui-text-area
+            variant="bare"
+            label="Description"
+            placeholder="What is known about it"
+            maxlength={5000}
+            rows={6}
+            value={description}
+            oninput={(e) => type({ description: (e.currentTarget as unknown as { value: string }).value })}
+            onchange={() => onchange(issue, { description })}
+            data-testid="projects-issue-description"
+          ></ui-text-area>
+        </ui-row>
+      </ui-section>
+    </ui-list>
+  </div>
+</section>
+
+<style>
+  .issue {
+    box-sizing: border-box;
+    height: 100%;
+    /* the top clears the window's grabber, which the shell draws over the frame */
+    padding-top: 28px;
+    display: flex;
+    flex-direction: column;
+  }
+  /* the key is centred on the bar: the way back and the delete take a column each */
+  .bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    /* a bar item draws 4px inside its box: 12 + 4 keeps its text 16 from the edge */
+    padding: 0 12px;
+  }
+  .bar > ui-button:first-child {
+    justify-self: start;
+  }
+  .bar > ui-button:last-child {
+    justify-self: end;
+  }
+  h1 {
+    margin: 0;
+    text-align: center;
+    font: var(--type-headline);
+    letter-spacing: var(--tracking-body);
+    font-variant-numeric: tabular-nums;
+  }
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    /* a field the focus scrolls into view keeps its ring inside the box */
+    scroll-padding: 16px;
+    padding-block: 8px 16px;
+  }
+  form {
+    flex: 1;
+    min-width: 0;
+  }
+  ui-text-field {
+    display: block;
+  }
+  ui-text-area {
+    flex: 1;
+    min-width: 0;
+  }
+</style>
