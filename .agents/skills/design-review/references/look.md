@@ -101,6 +101,7 @@ the machine passed.
 - [ ] **NAV-13** A bar holds only the view's main actions, in at most three groups, text items apart; a rare or destructive command is in More or a context menu.
 - [ ] **CTRL-05** Buttons are medium; small inside a row or banner; large only for the one main action of an empty state, onboarding or a sheet's bottom.
 - [ ] **CTRL-27** A standard action has its standard glyph, and a glyph from the table means nothing else.
+- [ ] **CTRL-29** A form value is a row with its value trailing that opens the choices, never segments.
 - [ ] **CTRL-14** Segment labels are short nouns that fit at the narrowest width.
 - [ ] **CTRL-20** A stepper sits right by the value it changes.
 - [ ] **CTRL-21** A disclosure row names what it reveals and sits right above it.
@@ -142,7 +143,8 @@ Lists and forms ([lists.md](../../ui-styleguide/references/lists.md), [forms.md]
 Navigation and menus ([navigation.md](../../ui-styleguide/references/navigation.md), [menus.md](../../ui-styleguide/references/menus.md))
 - [ ] **NAV-01** Areas in the sidebar, their items in a middle column, the chosen item in the detail; two levels at most in the sidebar.
 - [ ] **NAV-05** Sidebar rows are a glyph and a title, the selected one a tint-filled pill with white text; one icon style per sidebar.
-- [ ] **NAV-16** Segments switch views of one thing; the app's areas are sidebar rows.
+- [ ] **NAV-16** Segments switch views of one thing; the app's areas are sidebar rows, an item's sections a bottom tab bar.
+- [ ] **NAV-17** No breadcrumbs: up is the back button and the sidebar.
 - [ ] **NAV-07** Each view has a bar whose title says where the person is, in under about 15 characters (an open document may have none).
 - [ ] **NAV-09** A back button is the chevron and the title of the view it returns to: compare it with that view's picture.
 - [ ] **NAV-14** A search field that filters a list sits at the top of its column, under the title; a window-wide one at the bar's trailing end.

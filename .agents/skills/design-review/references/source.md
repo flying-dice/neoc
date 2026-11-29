@@ -67,13 +67,15 @@ Two causes of what the pictures show are only found here:
 - [ ] **CTRL-01** Buttons are kit buttons
 - [ ] **CTRL-24** Links go somewhere, buttons do something
 - [ ] **CTRL-27** Standard actions use standard glyphs
+- [ ] **CTRL-29** A form value is a picker, not segments
 
 ## Navigation ([navigation.md](../../ui-styleguide/references/navigation.md))
 
 - [ ] **NAV-01** Hierarchy goes sidebar, list, detail
 - [ ] **NAV-05** Sidebar rows look like sidebar rows
 - [ ] **NAV-09** The back button's text is bound to the previous view's title, not a literal
-- [ ] **NAV-16** Segments switch views, not app areas
+- [ ] **NAV-16** Segments switch views, not areas
+- [ ] **NAV-17** Back goes up, no breadcrumbs
 
 ## Lists ([lists.md](../../ui-styleguide/references/lists.md))
 

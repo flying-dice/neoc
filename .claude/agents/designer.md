@@ -62,6 +62,8 @@ Style comes from two places only:
 
 Where the two disagree, follow Apple's guidance with Framework7's components.
 
+<!-- Maintainers: every correction a reviewer makes to a design is added to this list, and as a rule to the
+     ui-styleguide skill (here: NAV-16, NAV-17, CTRL-29), so the same mistake is not made twice. -->
 Use these components for these jobs, as the kitchen sink shows them:
 - **Top-level sections** of the app or of a screen: Framework7's tabbar (`toolbar tabbar` with icon-and-label
   `tab-link`s, https://framework7.io/docs/toolbar-tabbar). Never a segmented control.

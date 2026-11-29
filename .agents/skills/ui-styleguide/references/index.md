@@ -166,7 +166,8 @@ themes; `interact` operate it (keyboard, pointer, resize, settings).
 | NAV-13 | Few items, grouped | `auto`, `look` | [Navigation](navigation.md) | |
 | NAV-14 | Search sits by what it searches | `look` | [Navigation](navigation.md) | |
 | NAV-15 | Search filters as you type | `interact` | [Navigation](navigation.md) | |
-| NAV-16 | Segments switch views, not app areas | `source`, `look` | [Navigation](navigation.md) | |
+| NAV-16 | Segments switch views, not areas | `source`, `look` | [Navigation](navigation.md) | |
+| NAV-17 | Back goes up, no breadcrumbs | `source`, `look` | [Navigation](navigation.md) | |
 | CTRL-01 | Buttons are kit buttons | `auto`, `source` | [Controls](controls.md) | |
 | CTRL-02 | One prominent button per view | `auto` | [Controls](controls.md) | |
 | CTRL-03 | Style, not size, ranks a set | `auto` | [Controls](controls.md) | |
@@ -195,6 +196,7 @@ themes; `interact` operate it (keyboard, pointer, resize, settings).
 | CTRL-26 | Glyphs come from the icon set | `auto` | [Controls](controls.md) | |
 | CTRL-27 | Standard actions use standard glyphs | `source`, `look` | [Controls](controls.md) | |
 | CTRL-28 | Glyph weight matches the text | `auto` | [Controls](controls.md) | |
+| CTRL-29 | A form value is a picker, not segments | `source`, `look` | [Controls](controls.md) | |
 | FORM-01 | A form is a list of sections, a row per value | `source` | [Forms](forms.md) | |
 | FORM-02 | On the window's own background, the list is inset | `auto` | [Forms](forms.md) | |
 | FORM-03 | The footer is the form's one voice | `source` | [Forms](forms.md) | |
