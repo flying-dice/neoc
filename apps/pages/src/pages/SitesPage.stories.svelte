@@ -10,6 +10,11 @@
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
 
+  /** A choice of an action sheet: the sheet draws its choices in its shadow root, so the canvas never finds them by id. */
+  function sheetChoice(canvas: { getByTestId(id: string): HTMLElement }, sheet: string, value: string): HTMLElement {
+    return canvas.getByTestId(sheet).shadowRoot!.querySelector<HTMLElement>(`[data-testid="${sheet}-${value}"]`)!
+  }
+
   interface Args {
     width: number
     height: number
@@ -109,11 +114,11 @@
     await type(canvas, userEvent, { name: 'Photos', folder: '/Users/me/Sites/photos' })
     await userEvent.click(canvas.getByTestId('pages-site-cancel'))
     await holds(canvas, 'pages-discard', 'open', true)
-    await userEvent.click(canvas.getByTestId('pages-discard-keep'))
+    await userEvent.click(sheetChoice(canvas, 'pages-discard', 'keep'))
     await holds(canvas, 'pages-discard', 'open', false)
     await expect(inner(canvas, 'pages-site-name', 'input')).toHaveValue('Photos')
     await userEvent.click(canvas.getByTestId('pages-site-cancel'))
-    await userEvent.click(canvas.getByTestId('pages-discard-discard'))
+    await userEvent.click(sheetChoice(canvas, 'pages-discard', 'discard'))
     await appears(canvas, 'pages-add')
     await says(canvas, 'pages-sites-summary', '3 sites')
   }}
