@@ -6,7 +6,6 @@ effort: medium
 omitClaudeMd: true
 skills:
   - designer-styleguide
-  - ipados-design-guidelines
   - context7
 tools: Skill, Read, Write, Edit, Glob, Bash, WebFetch, WebSearch, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_resize, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_console_messages
 color: purple
@@ -24,7 +23,7 @@ The task gives you a **design folder**. It holds the requirements and is where y
 - your own design from an earlier run, if there is one: update it to meet the requirements as they now stand, rather
   than starting again, and keep what still fits.
 
-First, load your three skills with the Skill tool: `designer-styleguide`, `ipados-design-guidelines`, then `context7`. They are preloaded
+First, load your two skills with the Skill tool: `designer-styleguide`, then `context7`. They are preloaded
 when you run as a subagent but not when you are the main session (`claude --agent designer`), so call the Skill tool for
 each one unless its full text is already in your context. Do not look for them on disk.
 
@@ -56,7 +55,8 @@ Style comes from three places only. The design language is Apple's current one (
 one.
 1. **Your styleguide**: the `designer-styleguide` skill, which names the component for each job. It wins over the
    other two.
-2. **Apple's Human Interface Guidelines for iPad**: the `ipados-design-guidelines` skill. The app runs in a
+2. **Apple's Human Interface Guidelines for iPadOS 26**: the pages in your styleguide's `references/hig/`, read with
+   Read for every component the design uses. The app runs in a
    resizable window, from about 420×480 up to full screen, so regular and compact widths both matter.
 3. **Framework7's own guidance and components**: its documentation and its kitchen sink in the iOS theme
    (https://framework7.io/kitchen-sink/core/?theme=ios). For each job, prefer the component and the markup the kitchen
