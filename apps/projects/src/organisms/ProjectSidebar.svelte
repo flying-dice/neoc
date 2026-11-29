@@ -1,4 +1,4 @@
-<!-- @organism ProjectSidebar — the projects, each with how many of its issues are still open, and the button that starts a new one; a tap on a project shows it -->
+<!-- @organism ProjectSidebar — the projects, a row each as an iPad sidebar has them (its icon, its name and how many of its issues are still open), and the button that starts a new one; a tap on a project shows it -->
 <script lang="ts">
   import { Block, Icon, Link, List, ListItem, Navbar, NavRight, Page } from 'framework7-svelte'
   type Project = VosApp.Projects.Project
@@ -33,7 +33,6 @@
         <ListItem
           link="#"
           title={project.name}
-          footer={project.key}
           after={String(open.get(project.id) ?? 0)}
           selected={selected === project.id}
           aria-current={selected === project.id ? 'true' : undefined}
@@ -41,7 +40,8 @@
           data-testid="projects-project-{project.key}"
         >
           {#snippet media()}
-            <Icon f7="rectangle_stack_fill" size={22} color={colorOf(project.color)} aria-hidden="true" />
+            <!-- the project's colour, except on the row that is shown, whose icon takes the row's own colour -->
+            <Icon f7="rectangle_stack_fill" size={22} color={selected === project.id ? undefined : colorOf(project.color)} aria-hidden="true" />
           {/snippet}
         </ListItem>
       {/each}
