@@ -8,6 +8,8 @@ WCAG AA in the default appearance, because vos has no Increase Contrast setting 
 - `--label-secondary` is 0.75 alpha in light mode (Apple: 0.6), for 4.8:1 on grouped backgrounds.
 - `--ios-blue`, `--ios-red`, `--tint` (blue by default) and `--focus-ring` are Apple's Increase Contrast variants.
 - `--tint-fill` darkens the tint in dark mode so white text on it keeps 4.5:1.
+- `--tint-ink` is the tint as the ink of text on a tinted or gray fill (a tinted or gray button, the action of a banner):
+  darker in light, lighter in dark, for 4.5:1.
 
 Where Apple's value and these differ, the token wins. One departure is not about contrast: the accent is the
 person's, chosen in Settings as on macOS, not each app's own as on iPadOS (COLOR-07).
@@ -17,7 +19,7 @@ person's, chosen in Settings as on macOS, not each app's own as on iPadOS (COLOR
 | Meaning | Tokens |
 | --- | --- |
 | Text | `--label`, `--label-secondary`, `--label-tertiary` (disabled text, glyphs only), `--label-quaternary` (watermarks) |
-| Acts on tap | `--tint`, `--link`; white on `--tint-fill` |
+| Acts on tap | `--tint`, `--link`; `--tint-ink` on a tinted, gray or banner fill; white on `--tint-fill` |
 | Destructive, error | `--ios-red` |
 | Plain backgrounds | `--bg`, `--bg-secondary`, `--bg-tertiary`; on windows and sheets `--bg-elevated` |
 | Grouped backgrounds | `--bg-grouped`, `--bg-grouped-secondary`, `--bg-grouped-tertiary`; on windows and sheets `--bg-grouped-elevated`, `--bg-grouped-elevated-secondary` |
@@ -50,8 +52,8 @@ person's, chosen in Settings as on macOS, not each app's own as on iPadOS (COLOR
 - **Wrong / Right:** `background: #f5f5f7` / `background: var(--bg-grouped-elevated)`
 
 ### COLOR-03 Text colours come from the label set
-- **Rule:** Text is coloured with `--label`, `--label-secondary`, `--tint`/`--link`, `--ios-red`, or white on a
-  filled tint or system colour. Other system colours do not colour text.
+- **Rule:** Text is coloured with `--label`, `--label-secondary`, `--tint`/`--tint-ink`/`--link`, `--ios-red`, or white
+  on a filled tint or system colour. Other system colours do not colour text.
 - **Why (iPadOS):** Color; Labels.
 - **Check:** `auto`: a text node's computed `color` that is not one of those tokens (or white over a tint or system
   colour fill), `--label-tertiary` aside (see TYPE-43).

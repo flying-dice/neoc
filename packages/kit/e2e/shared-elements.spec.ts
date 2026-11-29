@@ -404,6 +404,51 @@ test('a row draws its own text beside a whitespace node, keeps a long value and 
   ).toBe(1)
 })
 
+test('a plain action in a banner holds 4.5:1 on the fill of every tone, in both themes', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  const tones = ['info', 'success', 'warning', 'error']
+  await stage(
+    page,
+    tones.map((tone) =>
+      el('ui-banner', { 'data-testid': tone, tone, heading: tone }, [
+        el('ui-button', { slot: 'action', variant: 'plain', size: 'small' }, 'Retry')
+      ])
+    ),
+    'info',
+    []
+  )
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
+    for (const tone of tones) {
+      const ratio = await page.getByTestId(tone).evaluate((banner) => {
+        // the computed colour of a colour-mix is in another colour space: a canvas reads it as sRGB
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+        const rgb = (c: string): number[] => {
+          ctx.clearRect(0, 0, 1, 1)
+          ctx.fillStyle = c
+          ctx.fillRect(0, 0, 1, 1)
+          return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+        }
+        const lum = (c: number[]): number => {
+          const [r, g, b] = c.map((v) => {
+            const x = v / 255
+            return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+        }
+        const face = banner.shadowRoot!.querySelector('.banner')!
+        const inner = banner.querySelector('ui-button')!.shadowRoot!.querySelector('button')!
+        const bg = lum(rgb(getComputedStyle(face).backgroundColor))
+        const fg = lum(rgb(getComputedStyle(inner).color))
+        return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05)
+      })
+      expect(ratio, `${tone} in ${theme}`).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+})
+
 test('a text area takes lines without submitting its form, and a picker takes a choice; both tell the form', async ({
   page
 }) => {

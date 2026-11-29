@@ -178,7 +178,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   // ---- token values per theme ---------------------------------------------------------------------------------
   const COLOR_TOKENS = [
     '--ios-blue', '--ios-green', '--ios-indigo', '--ios-orange', '--ios-pink', '--ios-purple', '--ios-red', '--ios-teal', '--ios-yellow', '--ios-mint', '--ios-cyan', '--ios-brown',
-    '--ios-gray', '--ios-gray2', '--ios-gray3', '--ios-gray4', '--ios-gray5', '--ios-gray6', '--window-grip', '--focus-ring', '--tint', '--tint-fill',
+    '--ios-gray', '--ios-gray2', '--ios-gray3', '--ios-gray4', '--ios-gray5', '--ios-gray6', '--window-grip', '--focus-ring', '--tint', '--tint-fill', '--tint-ink',
     '--label', '--label-secondary', '--label-tertiary', '--label-quaternary', '--placeholder', '--link', '--separator', '--separator-opaque',
     '--fill', '--fill-secondary', '--fill-tertiary', '--fill-quaternary', '--bg', '--bg-secondary', '--bg-tertiary', '--bg-grouped', '--bg-grouped-secondary',
     '--bg-grouped-tertiary', '--bg-elevated', '--bg-grouped-elevated', '--bg-grouped-elevated-secondary', '--material-ultrathin', '--material-thin',
@@ -1346,14 +1346,14 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
         const white = same(col, [255, 255, 255, 1])
         const black = same(col, [0, 0, 0, 1])
         if (!white && !black && is(col, t.st, BG_FILL_SEP) && !is(col, t.st, LABELS)) add('COLOR-04', 'error', el, t.text, `text colour ${tokenNames(col, t.st).filter((n) => BG_FILL_SEP.includes(n)).join(' = ')}: a background, fill or separator token as text`)
-        if (!is(col, t.st, ['--label', '--label-secondary', '--tint', '--link', '--ios-red', '--label-tertiary']) && !derived(col, t.st)) {
+        if (!is(col, t.st, ['--label', '--label-secondary', '--tint', '--tint-ink', '--link', '--ios-red', '--label-tertiary']) && !derived(col, t.st)) {
           const bd = backdrop(t.st)
           const behind = bd.color
           const onFill = white && bd.cands.every((b) => is(b, el, ['--tint', '--tint-fill', ...SYSTEM]))
           // white over a picture (a wallpaper) or a material: whether it is on a tint or system colour cannot be read
-          if (!onFill) add('COLOR-03', white && !bd.known ? 'warn' : 'error', el, t.text, `text colour ${hex(col)}${tokenNames(col, t.st).length ? ` (${tokenNames(col, t.st)[0]})` : ''}${white ? ` on ${hex(behind)}` : ''}; expected --label, --label-secondary, --tint, --link, --ios-red, or white on a tint or system colour`)
+          if (!onFill) add('COLOR-03', white && !bd.known ? 'warn' : 'error', el, t.text, `text colour ${hex(col)}${tokenNames(col, t.st).length ? ` (${tokenNames(col, t.st)[0]})` : ''}${white ? ` on ${hex(behind)}` : ''}; expected --label, --label-secondary, --tint, --tint-ink, --link, --ios-red, or white on a tint or system colour`)
         }
-        if (is(col, t.st, ['--tint', '--tint-fill']) && !tintOk(el)) add('COLOR-06', 'error', el, t.text, `tinted text (${hex(col)}) on something that does not act`)
+        if (is(col, t.st, ['--tint', '--tint-fill', '--tint-ink']) && !tintOk(el)) add('COLOR-06', 'error', el, t.text, `tinted text (${hex(col)}) on something that does not act`)
         if (is(col, t.st, ['--ios-red']) && !redOk(el)) add('COLOR-08', 'error', el, t.text, `red text (${hex(col)}) that is not destructive or an error`)
       }
       if (bg[3] > 0) {

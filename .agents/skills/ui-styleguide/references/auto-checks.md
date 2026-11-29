@@ -87,7 +87,7 @@ premultiplied channel (C × A) differs by at most 2.
 `probe.style.boxShadow = 'var(--token)'`; for `--material-blur` read `backdropFilter`. Colour tokens:
 `--ios-blue, --ios-green, --ios-indigo, --ios-orange, --ios-pink, --ios-purple, --ios-red, --ios-teal, --ios-yellow,
 --ios-mint, --ios-cyan, --ios-brown, --ios-gray, --ios-gray2 … --ios-gray6, --window-grip, --focus-ring, --tint,
---tint-fill, --label, --label-secondary, --label-tertiary, --label-quaternary, --placeholder, --link, --separator,
+--tint-fill, --tint-ink, --label, --label-secondary, --label-tertiary, --label-quaternary, --placeholder, --link, --separator,
 --separator-opaque, --fill, --fill-secondary, --fill-tertiary, --fill-quaternary, --bg, --bg-secondary,
 --bg-tertiary, --bg-grouped, --bg-grouped-secondary, --bg-grouped-tertiary, --bg-elevated, --bg-grouped-elevated,
 --bg-grouped-elevated-secondary, --material-ultrathin, --material-thin, --material-regular, --material-thick,
@@ -336,7 +336,7 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
   Fail: a non-transparent value not equal to any token value.
 
 ### COLOR-03 Text colours come from the label set
-- Scope: T in A. Fail: `cs.color` equals none of `--label`, `--label-secondary`, `--tint`, `--link`, `--ios-red`,
+- Scope: T in A. Fail: `cs.color` equals none of `--label`, `--label-secondary`, `--tint`, `--tint-ink`, `--link`, `--ios-red`,
   `--label-tertiary` (TYPE-43 owns it), and is not white over a composited background equal to `--tint`, `--tint-fill`
   or a system colour.
 
@@ -349,7 +349,7 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
   or `#0a84ff`.
 
 ### COLOR-06 Tint means it acts
-- Scope: A whose `color` (T) or `background-color` equals `--tint` or `--tint-fill`. Fail: not inside I, `ui-segmented`,
+- Scope: A whose `color` (T) or `background-color` equals `--tint`, `--tint-fill` or (T) `--tint-ink`. Fail: not inside I, `ui-segmented`,
   `ui-toggle`, `ui-check`, `ui-row[action]`, `ui-row[selected]`, `[aria-selected=true]`, or a `ui-meter`.
 
 ### COLOR-08 Red is for destroying and for errors

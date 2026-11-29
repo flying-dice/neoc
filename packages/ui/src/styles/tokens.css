@@ -75,6 +75,12 @@
    * so fills darken it. Components re-derive it from their local --tint.
    */
   --tint-fill: light-dark(var(--tint), color-mix(in oklab, var(--tint) 70%, black));
+  /*
+   * A tint used as the *ink of text on a tinted or gray fill* (a tinted or gray button's label, the plain action of a
+   * banner): darker than the tint in light, lighter in dark, so the label keeps 4.5:1 on the fill and on a banner's
+   * tone. Components re-derive it from their local --tint.
+   */
+  --tint-ink: light-dark(color-mix(in oklab, var(--tint) 78%, black), color-mix(in oklab, var(--tint) 78%, white));
 
   /* ── Labels ─────────────────────────────────────────────────── */
   --label: light-dark(#000000, #ffffff);
