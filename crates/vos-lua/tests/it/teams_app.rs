@@ -25,33 +25,89 @@ const LINUS: &str = "c3c3c3c3c3c3c3c3";
 
 // ---- the host ----------------------------------------------------------------------------------------------------
 
-/// The host's member directory: three people (Linus deactivated), and the agents apps provide.
-struct Directory(Mutex<Vec<Member>>);
+/// The host's member directory: three people (Linus deactivated), and the agents apps provide. Its list can be held,
+/// as a slow host's would be: an app reading it then waits.
+struct Directory {
+    members: Mutex<Vec<Member>>,
+    hold: Mutex<Hold>,
+}
+
+/// A hold on the directory's list: on once `through` is set, and that many more reads pass before the rest wait.
+#[derive(Default)]
+struct Hold {
+    through: Option<usize>,
+    waiting: usize,
+}
 
 impl Directory {
     fn new() -> Self {
         let mut linus = Member::user(MemberId(LINUS.into()), "Linus Torvalds", 0);
         linus.state = MemberState::Deactivated;
-        Self(Mutex::new(vec![
-            Member::user(MemberId(ADA.into()), "Ada Lovelace", 0),
-            Member::user(MemberId(GRACE.into()), "Grace Hopper", 0),
-            linus,
-        ]))
+        Self {
+            members: Mutex::new(vec![
+                Member::user(MemberId(ADA.into()), "Ada Lovelace", 0),
+                Member::user(MemberId(GRACE.into()), "Grace Hopper", 0),
+                linus,
+            ]),
+            hold: Mutex::default(),
+        }
+    }
+
+    /// Hold the list: the next `through` reads pass, the ones after wait until [`Directory::release`].
+    fn hold_after(&self, through: usize) {
+        *self.hold.lock() = Hold { through: Some(through), waiting: 0 };
+    }
+
+    /// Once a read waits on the hold.
+    async fn until_held(&self) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        while self.hold.lock().waiting == 0 {
+            assert!(tokio::time::Instant::now() < deadline, "nothing read the directory");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    fn release(&self) {
+        self.hold.lock().through = None;
+    }
+
+    async fn wait_if_held(&self) {
+        let held = {
+            let mut hold = self.hold.lock();
+            let Hold { through, waiting } = &mut *hold;
+            match through {
+                Some(0) => {
+                    *waiting += 1;
+                    true
+                }
+                Some(left) => {
+                    *left -= 1;
+                    false
+                }
+                None => false,
+            }
+        };
+        if held {
+            while self.hold.lock().through.is_some() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
     }
 }
 
 #[async_trait::async_trait]
 impl AppMembers for Directory {
     async fn list(&self) -> PortResult<Vec<Member>> {
-        Ok(self.0.lock().clone())
+        self.wait_if_held().await;
+        Ok(self.members.lock().clone())
     }
 
     async fn get(&self, id: &MemberId) -> PortResult<Option<Member>> {
-        Ok(self.0.lock().iter().find(|m| &m.id == id).cloned())
+        Ok(self.members.lock().iter().find(|m| &m.id == id).cloned())
     }
 
     async fn provide(&self, app: &AppId, agents: Vec<ProvidedAgent>) -> PortResult<()> {
-        let mut all = self.0.lock();
+        let mut all = self.members.lock();
         let prefix = format!("{app}:");
         for member in all.iter_mut().filter(|m| m.id.0.starts_with(&prefix)) {
             member.state = MemberState::Deactivated;
@@ -98,6 +154,7 @@ struct Rig {
     rt: LuaRuntime,
     agents: AppContract,
     teams: AppContract,
+    directory: Arc<Directory>,
     shell: Arc<RecordingShell>,
     told: Arc<Told>,
     agent: FakeAgent,
@@ -107,13 +164,15 @@ impl Rig {
     async fn open() -> Self {
         let shell = Arc::new(RecordingShell::default());
         let told = Arc::new(Told::default());
-        let rt = LuaRuntime::new(told.clone(), shell.clone()).with_members(Arc::new(Directory::new()));
+        let directory = Arc::new(Directory::new());
+        let rt = LuaRuntime::new(told.clone(), shell.clone()).with_members(directory.clone());
         rt.load(&id("agents"), built_project("apps/agents"), db()).await.unwrap();
         rt.load(&id("teams"), built_project("apps/teams"), db()).await.unwrap();
         Self {
             rt,
             agents: contract("apps/agents"),
             teams: contract("apps/teams"),
+            directory,
             shell,
             told,
             agent: FakeAgent::start().await,
@@ -496,4 +555,41 @@ async fn the_starter_stops_a_run_a_busy_agent_is_refused_and_archiving_stops_the
     assert_eq!(stopped, 2, "{:#}", view["messages"]);
     let retry = rig.ada("_retry", json!({ "run": failure["run"] })).await;
     assert!(refusal(retry).contains("This channel is archived."));
+}
+
+/// A run stopped before its agent was asked (its prompt waits on the host's directory) ends stopped with nothing said,
+/// and the agent is never asked: not by the person who started it, and not by archiving the channel. Its channel keeps
+/// a chat with the agent from an earlier run, which the stop must not take for one already asked in.
+#[tokio::test]
+async fn a_run_stopped_before_its_agent_is_asked_never_asks_it() {
+    let rig = Rig::open().await;
+    let scout = rig.add_agent("Scout", &rig.agent.url).await;
+    let general = rig.channel("general", &[&scout]).await;
+    rig.send(general, "@Scout hello").await;
+    rig.settled(general).await;
+    let stopped_unsaid = (scout.clone(), "text".to_owned(), "stopped".to_owned(), String::new());
+
+    // `_send` reads the directory, then the run's prompt does: that one waits
+    rig.directory.hold_after(1);
+    rig.send(general, "@Scout hello").await;
+    rig.directory.until_held().await;
+    let view = rig.ada("_open", json!({ "channel": general })).await.unwrap();
+    let run = view["runs"][0]["id"].as_i64().unwrap();
+    assert_eq!(rig.ada("_stop", json!({ "run": run })).await.unwrap(), json!({ "stopped": true }));
+    rig.directory.release();
+    let view = rig.settled(general).await;
+    assert_eq!(messages(&view).last().unwrap(), &stopped_unsaid, "{:#}", view["messages"]);
+
+    // archiving stops it the same way: nothing is answered in the archived channel
+    rig.directory.hold_after(1);
+    rig.send(general, "@Scout hello").await;
+    rig.directory.until_held().await;
+    rig.ada("_archive_channel", json!({ "channel": general, "archived": true })).await.unwrap();
+    rig.directory.release();
+    let view = rig.settled(general).await;
+    assert_eq!(messages(&view).last().unwrap(), &stopped_unsaid, "{:#}", view["messages"]);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let view = rig.settled(general).await;
+    let answers = messages(&view).iter().filter(|m| m.3 == "Hi there.\n\nAll read.").count();
+    assert_eq!(answers, 1, "only the first run asked the agent: {:#}", view["messages"]);
 }

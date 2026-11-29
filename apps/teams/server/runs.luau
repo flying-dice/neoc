@@ -22,8 +22,9 @@ local runs = {}
 
 type Event = { name: "activity" | "text" | "turn", params: { [string]: any } }
 
--- A run going on: who started it, the chat it is in once `ask_agent` answered, what the agent is doing, the answer's
--- message once it has text, and what was heard of it that is still to be played.
+-- A run going on: who started it, its chat (the one the channel keeps with the agent until `ask_agent` answers with the
+-- one it is asked in), what the agent is doing, the answer's message once it has text, and what was heard of it that
+-- is still to be played.
 export type Live = {
   id: number,
   channel: number,
@@ -34,7 +35,10 @@ export type Live = {
   activity: teams_Activity,
   detail: string?,
   answer: number?,
-  -- it was asked to stop before `ask_agent` answered: it is stopped as soon as it has
+  -- `ask_agent` has answered: from then on a stop is the Agents app's to make (`stop_agent`)
+  asked: boolean,
+  -- it was asked to stop before `ask_agent` answered: it is stopped as soon as it has, and is never asked when the stop
+  -- came before the ask went
   stopping: boolean,
   -- its end is being written: it is listed until its answer is as it ended
   ending: boolean,
@@ -342,11 +346,28 @@ local function askAgents(
   return asked, err
 end
 
+-- A run stopped before its agent was asked ends here, stopped with nothing said: the agent is not asked, and nothing
+-- of the chat it would have been asked in is its.
+local function stoppedUnasked(run: Live): boolean
+  if not run.stopping then
+    return false
+  end
+  if run.chat and byChat[run.chat] == run then
+    byChat[run.chat] = nil
+  end
+  run.chat = nil
+  finish(run, "stopped")
+  return true
+end
+
 -- Ask the agent, in the channel's chat with it (a new one for its first run), and hear its turn.
 local function ask(run: Live)
   local said = prompt(run)
   local channel = store.channelRow(run.channel)
   local title = `#{if channel then channel.name else "channel"} in Teams`
+  if stoppedUnasked(run) then
+    return
+  end
   local chat = run.chat
   if chat then
     byChat[chat] = run
@@ -359,12 +380,17 @@ local function ask(run: Live)
     end
     store.keepChat(run.channel, run.agent, nil)
     run.chat, chat = nil, nil
+    if stoppedUnasked(run) then
+      return
+    end
     asked, err = askAgents(run, nil, said, title)
   end
   if not asked then
     if chat and byChat[chat] == run then
       byChat[chat] = nil
     end
+    -- the chat was not asked in: what it said last is another run's
+    run.chat = nil
     if asking == 0 then
       table.clear(early)
     end
@@ -373,6 +399,7 @@ local function ask(run: Live)
   end
   local into = asked.chat
   run.chat = into
+  run.asked = true
   byChat[into] = run
   store.runChat(run.id, into)
   if store.hasAgent(run.channel, run.agent) then
@@ -408,6 +435,7 @@ function runs.start(channel: number, agent: string, message: number, by: string)
     activity = "reading",
     detail = nil,
     answer = nil,
+    asked = false,
     stopping = false,
     ending = false,
     queue = {},
@@ -449,15 +477,17 @@ function runs.stop(id: number): boolean
   if not run then
     return false
   end
-  if not run.chat then
-    -- `ask_agent` has not answered yet: it is stopped once it has
+  local chat = run.chat
+  if not run.asked or not chat then
+    -- `ask_agent` has not answered yet (the chat may be the one the channel keeps, not yet asked in): it is stopped
+    -- once it has, or not asked at all
     run.stopping = true
     return true
   end
-  local _stopped, err = RPC.send_request("agents", "stop_agent", { chat = run.chat })
+  local _stopped, err = RPC.send_request("agents", "stop_agent", { chat = chat })
   if err then
     -- the Agents app cannot be told: its turn will not be heard of again
-    hand(run, { name = "turn", params = { chat = run.chat, outcome = "stopped" } })
+    hand(run, { name = "turn", params = { chat = chat, outcome = "stopped" } })
   end
   return true
 end
