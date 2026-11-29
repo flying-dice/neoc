@@ -55,7 +55,10 @@ export interface Mentionable {
   others: Who[]
 }
 
-/** A sheet over the window: starting a channel, renaming the open one, or its details. */
+/**
+ * A view in front of the open channel, in its column (the kit has no sheet yet, so a sheet's task takes the detail
+ * column, as the other apps' do): starting a channel, renaming the open one, or its details.
+ */
 export type Sheet = 'new' | 'rename' | 'details'
 
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -392,6 +395,11 @@ export class Teams {
 
   /** The name in the sheet can be sent: there is one, and nothing is wrong with it. */
   readonly ready: boolean = $derived(this.name.trim() !== '' && this.nameProblem === null && !this.#busy)
+
+  /** Something was typed in the sheet that leaving it would lose: a new name, or a name other than the channel's. */
+  readonly changed: boolean = $derived(
+    this.#sheet === 'new' ? this.name.trim() !== '' : this.#sheet === 'rename' ? this.name !== (this.channel?.name ?? '') : false
+  )
 
   /** Start the channel named in the sheet, and open it. The sheet stays when it could not be started. */
   async create(): Promise<void> {

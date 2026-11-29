@@ -14,7 +14,7 @@
     showArchived: boolean
   }
 
-  /** The channels, with what is new in each for you, and the archived ones folded away. */
+  /** The channels, with what is new in each for you, and the archived ones shown on request. */
   const { Story } = defineMeta({
     title: 'Organisms/ChannelSidebar',
     component: ChannelSidebar,
@@ -25,21 +25,29 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:280px;height:480px">
-    <ChannelSidebar {...args} onselect={fn()} onnew={fn()} ontogglearchived={fn()} />
+  <div style="width:280px;height:480px;color:var(--label)">
+    <ChannelSidebar title="Channels" {...args} onselect={fn()} onnew={fn()} ontogglearchived={fn()} />
   </div>
 {/snippet}
 
 <Story
   name="Channels"
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('teams-channel-design-mentions')).toHaveTextContent('1')
+    // how many times it mentions you is the row's value
+    await expect(canvas.getByTestId('teams-channel-design')).toHaveProperty('value', '1')
+    await expect((canvas.getByTestId('teams-channel-general') as HTMLElement & { value?: string }).value).toBeFalsy()
     await expect(canvas.getByTestId('teams-channel-design-unread')).toBeVisible()
     await expect(canvas.queryByTestId('teams-channel-general-unread')).toBeNull()
   }}
 />
 
-<Story name="The archived ones shown" args={{ showArchived: true }} />
+<Story
+  name="The archived ones shown"
+  args={{ showArchived: true }}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('teams-archived-toggle')).toHaveTextContent('Hide Archived')
+  }}
+/>
 
 <!-- A host with no channel yet. -->
 <Story name="None yet" args={{ active: [], archived: [] }} />

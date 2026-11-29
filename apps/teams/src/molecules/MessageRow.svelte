@@ -74,7 +74,7 @@
   .row {
     display: grid;
     grid-template-columns: 36px minmax(0, 1fr);
-    gap: 10px;
+    gap: 12px;
     padding: 1px 16px;
   }
   .first {
@@ -88,27 +88,31 @@
   .body {
     min-width: 0;
     font: var(--type-body);
+    letter-spacing: var(--tracking-body);
   }
   .head {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
     margin: 0 0 2px;
   }
   .name {
     font: var(--type-headline);
+    letter-spacing: var(--tracking-body);
   }
   .badge {
-    padding: 0 6px;
+    padding: 0 4px;
     border-radius: var(--radius-xs);
     background: var(--fill-tertiary);
     font: var(--type-caption1);
+    letter-spacing: var(--tracking-caption);
     font-weight: 600;
     color: var(--label-secondary);
   }
   time {
     font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     color: var(--label-secondary);
     font-variant-numeric: tabular-nums;
   }
@@ -118,21 +122,22 @@
   .note {
     margin: 2px 0 0;
     font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     color: var(--label-secondary);
   }
-  /* a mention in an agent's text: the link Markdown drew, drawn as a mention */
+  /* a mention in an agent's text: the link Markdown drew, drawn as a mention (MentionText's): it acts on nothing, so it
+     is in the label colour on a fill, not the tint; a mention of you on the stronger fill */
   .agent :global(a[href^='#mention']) {
     padding: 0 2px;
     border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--link) 12%, transparent);
-    color: var(--link);
+    background: var(--fill-tertiary);
+    color: var(--label);
     font-weight: 600;
     text-decoration: none;
     cursor: default;
   }
   .agent :global(a[href='#mention-me']) {
-    background: color-mix(in srgb, var(--ios-orange) 28%, transparent);
-    color: var(--label);
+    background: var(--fill);
   }
   .unseen {
     position: absolute;

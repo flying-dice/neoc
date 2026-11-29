@@ -154,6 +154,23 @@ describe('starting and renaming a channel', () => {
     expect(teams.channel?.name).toBe('launch-2026')
   })
 
+  test('what is typed is a change leaving would lose: any name for a new channel, a different one for a rename', async () => {
+    const { teams } = await opened()
+    teams.show('new')
+    expect(teams.changed).toBe(false)
+    teams.typeName('launch')
+    expect(teams.changed).toBe(true)
+    teams.dismiss()
+    expect(teams.changed).toBe(false)
+    await teams.select(channel(teams, 'general'))
+    teams.show('rename')
+    expect(teams.changed).toBe(false)
+    teams.typeName('general-2')
+    expect(teams.changed).toBe(true)
+    teams.typeName('general')
+    expect(teams.changed).toBe(false)
+  })
+
   test('an empty host has no channels, and a channel can be started there', async () => {
     const { teams } = await opened(createFakeBackend({ members: MEMBERS, me: ADA.id }))
     expect(teams.loaded).toBe(true)

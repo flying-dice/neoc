@@ -111,14 +111,14 @@ async function addAgent(page: Page, url = endpoint): Promise<{ id: string; membe
   return { id, member: `agents:${id}`, name }
 }
 
-/** Add an agent to the open channel, from its menu, as a person does. */
+/** Add an agent to the open channel, from More, as a person does. */
 async function addToChannel(page: Page, member: string): Promise<void> {
-  await part(page, 'menu').click()
+  await part(page, 'more').click()
   await part(page, 'menu-add-agent').click()
   await expect(part(page, 'details')).toBeVisible()
   await part(page, `details-add-agent-${member}`).click()
   await expect(part(page, `details-agent-${member}`)).toBeVisible()
-  await part(page, 'details-done').click()
+  await part(page, 'details-back').click()
   await expect(part(page, 'details')).toHaveCount(0)
   await expect(part(page, 'header-agents')).toBeVisible()
 }
@@ -137,7 +137,7 @@ async function mention(page: Page, name: string, rest: string): Promise<void> {
 }
 
 test.describe('Teams journeys', () => {
-  test('TM1: start a channel, refused a name that is not one or is taken, and rename it from its menu', async ({ page }) => {
+  test('TM1: start a channel, refused a name that is not one or is taken, and rename it from More', async ({ page }) => {
     await openTeams(page)
     const name = await newChannel(page)
     await expect(part(page, 'start')).toContainText(`This is the start of #${name}.`)
@@ -151,11 +151,13 @@ test.describe('Teams journeys', () => {
     await field(page, 'sheet-name').fill(name.toUpperCase())
     await part(page, 'sheet-save').click()
     await expect(part(page, 'sheet-form')).toHaveJSProperty('footer', `Another channel is called #${name.toUpperCase()}.`)
+    // what was typed is not thrown away unasked
     await part(page, 'sheet-cancel').click()
+    await part(page, 'sheet-discard-discard').click()
     await expect(part(page, 'sheet')).toHaveCount(0)
 
     const renamed = `${name}-renamed`
-    await part(page, 'menu').click()
+    await part(page, 'more').click()
     await part(page, 'menu-rename').click()
     await expect(field(page, 'sheet-name')).toHaveValue(name)
     await field(page, 'sheet-name').fill(renamed)
@@ -198,14 +200,14 @@ test.describe('Teams journeys', () => {
     await other.getByTestId('pairing-submit').click()
     await expect(other.getByTestId('dock')).toBeVisible()
 
-    await expect(part(page, 'people').getByRole('button')).toHaveAccessibleName('1 person: channel details')
+    await expect(part(page, 'people').getByRole('button')).toHaveAccessibleName('1 person: Channel Details')
     await mention(page, name, 'can you look?')
     const said = messageSaying(page, 'can you look?')
     await expect(said.locator('.mention')).toHaveText(`@${name}`)
-    await expect(part(page, 'people').getByRole('button')).toHaveAccessibleName('2 people: channel details')
+    await expect(part(page, 'people').getByRole('button')).toHaveAccessibleName('2 people: Channel Details')
     await part(page, 'people').click()
-    await expect(part(page, `details-person-${invited.member.id}`)).toContainText(name)
-    await part(page, 'details-done').click()
+    await expect(part(page, `details-person-${invited.member.id}`)).toHaveJSProperty('heading', name)
+    await part(page, 'details-back').click()
 
     // their device shows the banner; mine does not
     const banner = other.getByTestId(/^notification-\d+$/)
@@ -278,7 +280,7 @@ test.describe('Teams journeys', () => {
     await openTeams(page)
     const name = await newChannel(page)
     await say(page, 'Before the archive')
-    await part(page, 'menu').click()
+    await part(page, 'more').click()
     await part(page, 'menu-archive').click()
     await expect(part(page, 'archived-note')).toContainText('This channel is archived')
     await expect(composer(page)).toHaveCount(0)

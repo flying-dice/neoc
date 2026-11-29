@@ -43,24 +43,26 @@
   })
 </script>
 
-<!-- a scrolling region the keyboard can reach, named for what it holds -->
+<!-- a scrolling region the keyboard can reach, named for what it holds; the log inside it announces what comes -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="scroll" bind:this={scroller} onscroll={scrolled} role="log" aria-label="Messages in #{name}" tabindex="0" data-testid="teams-messages">
-  {#if !more}
-    <div class="start" data-testid="teams-start">
-      <p class="big"># {name}</p>
-      <p>This is the start of #{name}.</p>
-    </div>
-  {/if}
-  {#each rows as row (row.key)}
-    {#if row.kind === 'day'}
-      <DayLine label={row.label} />
-    {:else if row.kind === 'failure'}
-      <FailureRow id={row.message.id} agent={who(row.message.author)} reason={row.message.text} disabled={archived} onretry={() => onretry(row.message)} />
-    {:else}
-      <MessageRow message={row.message} author={who(row.message.author)} first={row.first} time={timeOf(row.message.created)} {nameOf} {me} {onlink} />
+<div class="scroll" bind:this={scroller} onscroll={scrolled} role="region" aria-label="Messages in #{name}" tabindex="0" data-testid="teams-messages">
+  <div role="log">
+    {#if !more}
+      <div class="start" data-testid="teams-start">
+        <p class="big"># {name}</p>
+        <p>This is the start of #{name}.</p>
+      </div>
     {/if}
-  {/each}
+    {#each rows as row (row.key)}
+      {#if row.kind === 'day'}
+        <DayLine label={row.label} />
+      {:else if row.kind === 'failure'}
+        <FailureRow id={row.message.id} agent={who(row.message.author)} reason={row.message.text} disabled={archived} onretry={() => onretry(row.message)} />
+      {:else}
+        <MessageRow message={row.message} author={who(row.message.author)} first={row.first} time={timeOf(row.message.created)} {nameOf} {me} {onlink} />
+      {/if}
+    {/each}
+  </div>
 </div>
 
 <style>
@@ -79,6 +81,7 @@
     padding: 24px 16px 8px;
     color: var(--label-secondary);
     font: var(--type-subheadline);
+    letter-spacing: var(--tracking-subheadline);
   }
   .start p {
     margin: 0;
@@ -86,6 +89,7 @@
   .big {
     margin-bottom: 4px;
     font: var(--type-title2);
+    letter-spacing: var(--tracking-title2);
     font-weight: 700;
     color: var(--label);
   }

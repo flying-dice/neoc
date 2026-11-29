@@ -1,6 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn, waitFor } from 'storybook/test'
+  import { readText } from '@vos/storybook/kit'
   import MessageComposer from './MessageComposer.svelte'
   import type { Mentionable } from '../lib/teams.svelte'
   import { ALAN, CODER, GRACE, who } from '../lib/samples'
@@ -44,7 +45,7 @@
 
 <Story name="Something typed" args={{ draft: 'The footer says 2025.\nCan someone look?' }} />
 
-<!-- `@` lists the channel's people, its agents, then everyone else under Not in this channel. -->
+<!-- `@` lists the channel's people, its agents, then everyone else under Not in This Channel; the first is marked. -->
 <Story
   name="Mentioning"
   args={{ draft: '@' }}
@@ -55,8 +56,10 @@
     field.setSelectionRange(1, 1)
     await userEvent.keyboard('{ArrowRight}')
     await waitFor(() => expect(canvas.getByTestId('teams-mentions')).toBeVisible())
-    await expect(canvas.getByTestId('teams-mentions')).toHaveTextContent('Not in this channel')
+    await expect(readText(canvas.getByTestId('teams-mentions'))).toContain('Not in This Channel')
     await expect(canvas.getByTestId(`teams-mention-${CODER.id}`)).toBeVisible()
+    await expect(canvas.getByTestId(`teams-mention-${GRACE.id}`)).toHaveProperty('selected', true)
+    await expect(field).toHaveAttribute('aria-activedescendant', 'teams-mention-list-0')
   }}
 />
 

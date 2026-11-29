@@ -1,4 +1,4 @@
-<!-- @molecule ActivityLine — one agent answering in the channel, over the composer: its avatar and what it is doing (reading the channel, thinking, using a tool, writing, waiting for permission in Agents), and Stop for the person who started it -->
+<!-- @molecule ActivityLine — one agent answering in the channel, over the composer: its avatar and what it is doing (reading the channel, thinking, using a tool, writing, waiting for permission in Agents), and Stop for the person who started it (what it said stays, so Stop is not red) -->
 <script lang="ts">
   import { StatusLine } from '@vos/chat'
   import { doing } from '../lib/activity'
@@ -16,7 +16,7 @@
   let { run, agent, stoppable, onstop }: Props = $props()
 </script>
 
-<div class="line" data-testid="teams-activity-{run.id}">
+<div class="line" class:stoppable data-testid="teams-activity-{run.id}">
   <ui-avatar name={agent.name} avatar={agent.avatar} agent size={20} aria-hidden="true"></ui-avatar>
   <div class="status">
     <StatusLine text={doing(agent.name, run)} testid="teams-activity-{run.id}" />
@@ -24,7 +24,7 @@
   {#if stoppable}
     <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <ui-button variant="plain" size="small" destructive hit label="Stop {agent.name}" onclick={onstop} data-testid="teams-activity-{run.id}-stop">Stop</ui-button>
+    <ui-button variant="plain" size="small" hit label="Stop {agent.name}" onclick={onstop} data-testid="teams-activity-{run.id}-stop">Stop</ui-button>
   {/if}
 </div>
 
@@ -35,6 +35,10 @@
     gap: 2px;
     min-height: 28px;
     padding: 0 12px 0 16px;
+  }
+  /* Stop is a 44 pt target: the line is as tall, so two lines' targets never overlap */
+  .stoppable {
+    min-height: 44px;
   }
   ui-avatar {
     flex: none;

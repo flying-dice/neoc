@@ -1,4 +1,4 @@
-<!-- @molecule MentionList — who can be mentioned, as a list over the composer while a name is typed after @: the channel's people, its agents, then the other people under Not in this channel; the arrow keys move the mark, which Enter or Tab picks -->
+<!-- @molecule MentionList — who can be mentioned, as a list over the composer while a name is typed after @: the channel's people, its agents, then the other people under Not in This Channel; the composer's arrow keys move the mark, which its Enter picks, and a row can be pressed -->
 <script lang="ts">
   import type { Who } from '@vos/kit/members'
   import type { MentionGroup } from '../lib/mentions'
@@ -7,7 +7,7 @@
     groups: readonly MentionGroup[]
     /** The marked option, counted through every group. */
     marked: number
-    /** The listbox's id: the composer's field points at it, and at the marked option (`<id>-<n>`). */
+    /** The list's id: the composer's field points at it, and at the marked option (`<id>-<n>`). */
     id: string
     onpick: (who: Who) => void
   }
@@ -18,72 +18,42 @@
   const starts = $derived(groups.reduce<number[]>((acc, _, i) => [...acc, i === 0 ? 0 : (acc[i - 1] ?? 0) + (groups[i - 1]?.options.length ?? 0)], []))
 </script>
 
-<div class="list" role="listbox" {id} aria-label="Mention someone" data-testid="teams-mentions">
-  {#each groups as group, g (group.label)}
-    <div role="group" aria-labelledby="{id}-group-{g}">
-      <div class="label" id="{id}-group-{g}">{group.label}</div>
-      {#each group.options as who, i (who.id)}
-        {@const n = (starts[g] ?? 0) + i}
-        <!-- the keys are the field's: an option is pressed, or picked from the field with Enter or Tab; pressing it keeps the field's focus -->
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-        <div
-          id="{id}-{n}"
-          class="option"
-          class:marked={n === marked}
-          role="option"
-          aria-selected={n === marked}
-          onmousedown={(e) => e.preventDefault()}
-          onclick={() => onpick(who)}
-          data-testid="teams-mention-{who.id}"
-        >
-          <ui-avatar name={who.name} avatar={who.avatar} agent={who.agent} size={22} aria-hidden="true"></ui-avatar>
-          <span class="name">{who.name}</span>
-          {#if who.agent}<span class="kind">Agent</span>{/if}
-        </div>
-      {/each}
-    </div>
-  {/each}
+<!-- the kit's list of options: the marked one is the selected row; a press keeps the focus in the field (mousedown); an
+     agent's row is named with what its value says -->
+<div class="card" data-testid="teams-mentions">
+  <ui-list {id} variant="sidebar" selection="single" label="Mention someone">
+    {#each groups as group, g (group.label)}
+      <ui-section header={group.label}>
+        {#each group.options as who, i (who.id)}
+          {@const n = (starts[g] ?? 0) + i}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <ui-row
+            id="{id}-{n}"
+            heading={who.name}
+            value={who.agent ? 'Agent' : undefined}
+            label={who.agent ? `${who.name}, Agent` : undefined}
+            selected={n === marked}
+            onmousedown={(e: MouseEvent) => e.preventDefault()}
+            onpress={() => onpick(who)}
+            data-testid="teams-mention-{who.id}"
+            ><ui-avatar slot="leading" name={who.name} avatar={who.avatar} agent={who.agent} size={24} aria-hidden="true"></ui-avatar></ui-row
+          >
+        {/each}
+      </ui-section>
+    {/each}
+  </ui-list>
 </div>
 
 <style>
-  .list {
+  /* it floats over the channel, on the material of what floats */
+  .card {
     box-sizing: border-box;
-    max-height: 260px;
+    max-height: 280px;
     overflow-y: auto;
-    padding: 6px;
-    border: 1px solid var(--separator);
+    padding: 8px 0 0;
     border-radius: var(--radius-lg);
-    background: var(--bg-elevated);
+    background: var(--material-thick);
+    backdrop-filter: var(--material-blur);
     box-shadow: var(--shadow-popover);
-  }
-  .label {
-    padding: 6px 10px 2px;
-    font: var(--type-footnote);
-    font-weight: 600;
-    color: var(--label-secondary);
-  }
-  .option {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 36px;
-    padding: 2px 10px;
-    border-radius: var(--radius-md);
-    font: var(--type-body);
-    cursor: pointer;
-  }
-  .marked {
-    background: var(--fill-secondary);
-  }
-  .name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .kind {
-    font: var(--type-caption1);
-    color: var(--label-secondary);
   }
 </style>

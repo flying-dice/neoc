@@ -31,16 +31,16 @@
     overflow-wrap: anywhere;
     user-select: text;
   }
+  /* a mention acts on nothing, so it is in the label colour on a fill, not the tint */
   .mention {
     padding: 0 2px;
     border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--link) 12%, transparent);
-    color: var(--link);
+    background: var(--fill-tertiary);
+    color: var(--label);
     font-weight: 600;
   }
-  /* you: the mention is filled, as a name called out to you */
+  /* you: the stronger fill, as a name called out to you */
   .mention.me {
-    background: color-mix(in srgb, var(--ios-orange) 28%, transparent);
-    color: var(--label);
+    background: var(--fill);
   }
 </style>
