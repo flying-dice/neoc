@@ -226,6 +226,7 @@ themes; `interact` operate it (keyboard, pointer, resize, settings).
 | FORM-27 | No message outlives its cause | `interact` | [Forms](forms.md) | |
 | FORM-28 | Unit-test the validators and the state | `source` | [Forms](forms.md) | |
 | FORM-29 | Stories and journeys assert what the person sees | `source` | [Forms](forms.md) | |
+| FORM-30 | An item's details read as a document | `look` | [Forms](forms.md) | |
 | LIST-01 | Lists are kit lists | `auto` | [Lists](lists.md) | |
 | LIST-02 | The list style fits the content | `look` | [Lists](lists.md) | |
 | LIST-03 | Use the row's properties | `source` | [Lists](lists.md) | |
@@ -243,6 +244,8 @@ themes; `interact` operate it (keyboard, pointer, resize, settings).
 | LIST-15 | Delete is the trailing, red swipe action | `interact` | [Lists](lists.md) | |
 | LIST-16 | An empty list says so | `auto` | [Lists](lists.md) | |
 | LIST-17 | Long lists scroll, they don't page | `look` | [Lists](lists.md) | |
+| LIST-18 | A collection reads like Notes, not a form | `look` | [Lists](lists.md) | |
+| LIST-19 | A gallery or board is cards with a caption | `look` | [Lists](lists.md) | |
 | MODAL-01 | One modal at a time | `auto` | [Modals](modals.md) | |
 | MODAL-02 | Modals are kit or shell elements | `auto` | [Modals](modals.md) | |
 | MODAL-03 | A modal dims what it blocks | `auto` | [Modals](modals.md) | |
@@ -281,6 +284,7 @@ themes; `interact` operate it (keyboard, pointer, resize, settings).
 | MENU-13 | A checkmark shows what is in effect | `look` | [Menus](menus.md) | |
 | MENU-14 | Text keeps its edit menu | `auto` | [Menus](menus.md) | |
 | MENU-15 | Choosing acts at once | `interact` | [Menus](menus.md) | |
+| MENU-16 | View, sort and group live in the More menu | `look`, `interact` | [Menus](menus.md) | |
 | FEED-01 | Feedback matches its weight | `look` | [Feedback](feedback.md) | |
 | FEED-02 | Status sits on what it describes | `look` | [Feedback](feedback.md) | |
 | FEED-03 | Known amounts get a determinate indicator | `interact` | [Feedback](feedback.md) | |

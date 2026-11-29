@@ -159,3 +159,23 @@ selection, keyboard movement and list semantics. An app sets properties; it does
 - **Why (iPadOS):** Lists and tables; Scroll views.
 - **Check:** `look`.
 - **Wrong / Right:** `‹ Page 2 of 9 ›` under a list / continuous scrolling.
+
+### LIST-18 A collection reads like Notes, not a form
+- **Rule:** A column of items is a browsing list as in Notes or Mail: the bar shows the collection's name with its
+  count under it (`Issues`, `12 Issues`); rows sit under large section headers when grouped (by date, by status);
+  each row is the item's title in semibold, then one secondary line of its key or date and a preview of its text,
+  with a status glyph or thumbnail trailing; the selected row is tint-filled. No stacked field labels, no boxed
+  values, no per-row buttons.
+- **Why (iPadOS):** Lists and tables; Notes and Mail on iPad.
+- **Check:** `look`.
+- **Wrong / Right:** rows with `Kind:`, `Priority:` labels and a `Move` button / `Contact form sends twice`,
+  `WEB-4 · Friday  Seen in the logs…`, a priority glyph trailing.
+
+### LIST-19 A gallery or board is cards with a caption
+- **Rule:** The visual view of a collection (a gallery, a board's columns) shows each item as a card previewing its
+  content, with its title and one secondary line as a caption, grouped under the same large section headers as the
+  list view. Cards carry no controls; acting on one is its context menu or opening it.
+- **Why (iPadOS):** Collections; Notes' gallery view.
+- **Check:** `look`.
+- **Wrong / Right:** cards with a `Move →` button and form-like fields / a card previewing the issue, captioned
+  `WEB-4 Contact form…`, `High · Friday`.

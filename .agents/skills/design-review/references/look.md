@@ -134,6 +134,10 @@ Lists and forms ([lists.md](../../ui-styleguide/references/lists.md), [forms.md]
 - [ ] **LIST-09** A row shows a title and a short preview, never the whole content.
 - [ ] **LIST-10** A header is a short noun naming its group, a footer explains it; neither holds a control.
 - [ ] **LIST-17** A long list scrolls; no page numbers.
+- [ ] **LIST-18** A collection reads like Notes: name and count in the bar, large section headers, semibold title + one secondary line per row, no field labels or row buttons.
+- [ ] **LIST-19** A gallery or board shows content-preview cards with a caption and no controls.
+- [ ] **MENU-16** View as, Sort By and Group By are in the bar's More menu, each showing its current choice.
+- [ ] **FORM-30** An opened item reads as a document (large title, body text), not labelled fields.
 - [ ] **FORM-05** In a form row the label leads and the value trails on the same line; never a label over a field.
 - [ ] **FORM-06** Fields are grouped by what they describe, about seven rows to a section at most.
 - [ ] **FORM-08** Fields start with sensible defaults.

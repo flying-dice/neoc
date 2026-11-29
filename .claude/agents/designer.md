@@ -63,7 +63,7 @@ Style comes from two places only:
 Where the two disagree, follow Apple's guidance with Framework7's components.
 
 <!-- Maintainers: every correction a reviewer makes to a design is added to this list, and as a rule to the
-     ui-styleguide skill (here: NAV-16, NAV-17, CTRL-29), so the same mistake is not made twice. -->
+     ui-styleguide skill (here: NAV-16, NAV-17, CTRL-29, LIST-18, LIST-19, MENU-16, FORM-30), so the same mistake is not made twice. -->
 Use these components for these jobs, as the kitchen sink shows them:
 - **Top-level sections** of the app or of a screen: Framework7's tabbar (`toolbar tabbar` with icon-and-label
   `tab-link`s, https://framework7.io/docs/toolbar-tabbar). Never a segmented control.
@@ -78,6 +78,25 @@ Use these components for these jobs, as the kitchen sink shows them:
   list; build no drag and drop of your own.
 - **Segmented control**: only to switch between views of the same content (for example list and grid), never for a
   form value or for sections.
+- **Back**: the navbar's back link is the chevron alone (`icon-back`, no text beside it), as iOS draws it now.
+- **A collection** reads like Notes or Mail, not a form: the navbar shows its name with the count under it
+  (`Issues`, `12 Issues`); rows sit under large section headers when grouped (by status, by date); each row is the
+  title in semibold, then one secondary line of key or date and a preview of the text, with a status glyph or
+  thumbnail trailing (Framework7's media list); the selected row is tint-filled. No field labels, no boxed values, no
+  buttons in rows.
+- **A visual view** of a collection (a board's columns, a gallery) is cards previewing each item's content, with its
+  title and one secondary line as a caption, under the same section headers. Cards hold no controls: an item is
+  acted on by opening it or through its context menu.
+- **How a collection is shown** is chosen from the navbar's More (`ellipsis_circle`) pull-down, a Framework7 popover
+  menu: `View as List` / `View as Board` first, then `Select`, then `Sort By` and `Group By` each showing its current
+  choice under it. Views of the same items are never separate tabs. Search is a searchbar at the navbar's trailing
+  end.
+- **An opened item** (an issue, a page) reads as a document: its title as a large heading and its body text, both
+  edited in place; its properties as one compact line or a short inset group of value rows (Smart Select) under the
+  title. Never a stack of labelled fields. A form is only for creating something new.
+
+The reference for how these should feel is Apple's Notes on iPad: a sidebar of folders with counts, a middle list
+grouped under large date headers, the opened note as a document, and View as / Sort By / Group By in the More menu.
 
 When a job is not in this list, use the component the kitchen sink uses for it. If Framework7 has none, say so in the
 README rather than building one.
