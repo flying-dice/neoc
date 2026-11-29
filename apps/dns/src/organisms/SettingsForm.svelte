@@ -1,4 +1,4 @@
-<!-- @organism SettingsForm — how the server answers, as a form of iPadOS is: a row each for its port, who it asks for the names it does not know and whether it logs each question, what is wrong with them in the footer under the rows, and a Save that cannot be pressed until there is something right to save; under it which Docker the server runs in, with the field that chooses another -->
+<!-- @organism SettingsForm — how the server answers, as a form of iPadOS is: a row each for its port, who it asks for the names it does not know and whether it logs each question, what is wrong with them in the footer under the rows, and a Save that cannot be pressed until there is something right to save; under it which Docker the server runs in and the image it runs, with the field that chooses another Docker -->
 <script lang="ts">
   type Engine = VosApp.Dns.Engine
   type Server = VosApp.Dns.Server
@@ -21,7 +21,8 @@
     /** The address typed for another Docker. */
     hostDraft: string
     ondraft: (change: Partial<SettingsDraft>) => void
-    onsave: () => void
+    /** Save what is typed; it answers once the server has followed. */
+    onsave: () => unknown
     onreset: () => void
     onhostdraft: (address: string) => void
     onconnect: () => void
@@ -40,6 +41,12 @@
   const problem = $derived(problems.port ?? upstreamsProblem ?? refused)
   // there is something to save, and nothing wrong with it: only then can Save be pressed
   const ready = $derived(changed && !working && problems.port === null && problems.upstreams === null)
+  // Save and Revert are dimmed or gone once they are pressed, which drops the focus to the page: it goes to the first field
+  let port = $state<(HTMLElement & { updateComplete: Promise<unknown> }) | undefined>()
+  const focusPort = async (): Promise<void> => {
+    await port?.updateComplete
+    port?.shadowRoot?.querySelector('input')?.focus()
+  }
   const where = $derived(engine.host === '' ? 'This machine' : engine.host)
 </script>
 
@@ -51,7 +58,7 @@
       e.preventDefault()
       // Return in a field: what is wrong is said now
       left = true
-      if (ready) onsave()
+      if (ready) void Promise.resolve(onsave()).then(focusPort)
     }}
   >
     <ui-list variant="inset" label="How the server answers">
@@ -65,6 +72,7 @@
             inputmode="numeric"
             autocomplete="off"
             maxlength={5}
+            bind:this={port}
             invalid={problems.port !== null}
             value={draft.port}
             oninput={(e) => ondraft({ port: valueOf(e) })}
@@ -110,6 +118,7 @@
           onclick={() => {
             left = false
             onreset()
+            void focusPort()
           }}
           data-testid="dns-settings-reset">Revert</ui-button
         >
@@ -118,16 +127,16 @@
     </div>
   </form>
 
-  <div class="group docker">
-    <h2>Docker</h2>
-    <p class="about" data-testid="dns-engine">
-      <span class="name">{engine.reachable ? `Docker ${engine.version}` : 'Docker'}</span>
-      <span class="where">{where}</span>
-    </p>
-    <p class="hint">
-      The server is dnsmasq, in a container this app makes and keeps (<code data-testid="dns-image">{server.image}</code>). It is removed when the
-      server is turned off, and made again when something here changes.
-    </p>
+  <ui-list variant="inset" label="Docker">
+    <ui-section
+      header="Docker"
+      footer="The server is dnsmasq, in a container this app makes and keeps. It is removed when the server is turned off, and made again when something here changes."
+    >
+      <ui-row heading={engine.reachable ? `Docker ${engine.version}` : 'Docker'} subheading={where} data-testid="dns-engine"></ui-row>
+      <ui-row heading="Image" value={server.image} data-testid="dns-image"></ui-row>
+    </ui-section>
+  </ui-list>
+  <div class="connect">
     <ConnectionForm draft={hostDraft} host={engine.host} ondraft={onhostdraft} {onconnect} testid="dns" />
   </div>
 </section>
@@ -141,6 +150,7 @@
     display: flex;
     flex-direction: column;
     gap: 20px;
+    --list-inset: 16px;
   }
   .form {
     display: flex;
@@ -152,9 +162,17 @@
   ui-section {
     margin-bottom: 0;
   }
+  ui-row {
+    --row-gap: 12px;
+  }
+  /* the label's column grows with the text size, so a larger text never runs into the value */
   .key {
     flex: none;
-    min-width: 84px;
+    width: 5.5em;
+  }
+  ui-text-field {
+    flex: 1;
+    min-width: 0;
   }
   .buttons {
     display: flex;
@@ -162,35 +180,7 @@
     gap: 8px;
     padding-inline: 16px;
   }
-  .group {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+  .connect {
     padding-inline: 16px;
-  }
-  .hint {
-    margin: 0 0 8px;
-    max-width: 40em;
-    font: var(--type-footnote);
-    color: var(--label-secondary);
-  }
-  h2 {
-    margin: 0;
-    font: var(--type-headline);
-  }
-  .about {
-    margin: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    font: var(--type-subheadline);
-  }
-  .where {
-    color: var(--label-secondary);
-    overflow-wrap: anywhere;
-  }
-  code {
-    font-family: var(--font-mono);
-    overflow-wrap: anywhere;
   }
 </style>

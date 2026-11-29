@@ -45,6 +45,7 @@ const plain = (line: string): string =>
   line
     .replace(LINK, (_, inside: string) => (inside.includes('|') ? inside.slice(inside.indexOf('|') + 1) : inside).trim())
     .replace(/\*\*|~~|==|`/g, '')
+    .replace(/\*([^*\s][^*]*)\*/g, '$1')
 
 /** The keys of the titles a text links to, each once, in the order they are first linked. */
 export function linksOf(body: string): string[] {

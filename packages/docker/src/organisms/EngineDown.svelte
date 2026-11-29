@@ -47,7 +47,6 @@
     margin: 8px 0 0;
     font: var(--type-footnote);
     color: var(--label-secondary);
-    text-align: center;
   }
   code {
     font-family: var(--font-mono);

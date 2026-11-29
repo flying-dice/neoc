@@ -18,7 +18,7 @@
 
 <section class="issues" aria-label="Issues">
   <div class="new">
-    <Composer {draft} label="New Issue" action="Add the issue" testid="projects-new-issue" {ondraft} {onadd} />
+    <Composer {draft} label="New Issue" placeholder="Fix the footer links" action="Add the issue" testid="projects-new-issue" {ondraft} {onadd} />
   </div>
   <div class="scroll">
     {#if issues.length > 0}

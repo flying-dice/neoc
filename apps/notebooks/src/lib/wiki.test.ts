@@ -54,6 +54,7 @@ describe('the line that stands for a note', () => {
   test('is its first line that is not a heading, without its marks', () => {
     expect(excerptOf('\n\n## Garden plan\n- The **beds**, see [[Herbs|the herb bed]] and [[Tomatoes]].')).toBe('The beds, see the herb bed and Tomatoes.')
     expect(excerptOf('- [ ] Milk')).toBe('[ ] Milk')
+    expect(excerptOf('Plant out in *May*, **soon**; 2 * 3 * 4.')).toBe('Plant out in May, soon; 2 * 3 * 4.')
     expect(excerptOf('')).toBe('')
   })
 

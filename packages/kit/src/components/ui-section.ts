@@ -10,7 +10,8 @@ let nextId = 0
  * `insetGrouped` block of iPadOS Settings.
  *
  * A form is a section of rows with a field each, and its footer is where the form speaks: a note on what the fields
- * are for, or, with `footer-tone="error"`, what is wrong with what was typed (red, and announced when it appears).
+ * are for, or, with `footer-tone="error"`, what is wrong with what was typed (red, and announced when it appears). The
+ * footer's text is at most 40em (520 px at Footnote) wide, however wide the section is.
  *
  * @tag ui-section
  * @slot - The `ui-row`s.
@@ -58,6 +59,8 @@ export class UiSection extends LitElement {
         font: var(--type-footnote);
         letter-spacing: var(--tracking-footnote);
         color: var(--label-secondary);
+        /* a readable measure (TYPE-36): the text is at most 40em wide, in the footer's own em, so it follows Text Size */
+        max-inline-size: calc(40em + 2 * var(--row-inset));
       }
       :host([footer-tone='error']) .footer {
         color: var(--ios-red);

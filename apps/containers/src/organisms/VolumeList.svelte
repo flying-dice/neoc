@@ -42,7 +42,6 @@
       variant="plain"
       square
       hit
-      destructive
       disabled={pruning || unused.length === 0}
       label="Delete the unused volumes"
       onclick={() => (asking = true)}
@@ -61,7 +60,7 @@
       destructive
       action-label="Delete"
       heading="Delete {count(unused.length, 'unused volume')}?"
-      message="{listed(unused.map((v) => v.name))} {unused.length === 1 ? 'is' : 'are'} deleted, and all the data in {unused.length === 1 ? 'it' : 'them'}. This cannot be undone."
+      message="{listed(unused.map((v) => `“${v.name}”`))} {unused.length === 1 ? 'is' : 'are'} deleted, and all the data in {unused.length === 1 ? 'it' : 'them'}. This cannot be undone."
       data-testid="containers-volumes-prune-confirm"
       oncancel={() => (asking = false)}
       onconfirm={() => {
@@ -75,7 +74,8 @@
       <ui-banner tone="success" data-testid="containers-volumes-report">{report}</ui-banner>
     {/if}
     {#if volumes.length > 0}
-      <ul class="items" data-testid="containers-volumes">
+      <ui-list variant="plain" label="Volumes" data-testid="containers-volumes">
+        <ui-section>
         {#each volumes as volume (volume.name)}
           {@const made = day(new Date(volume.created))}
           <ResourceRow
@@ -85,11 +85,12 @@
             unused={volume.containers.length === 0}
             testid="containers-volume-{volume.name}"
             actions={[
-              { label: `Remove ${volume.name}`, icon: 'trash', destructive: true, testid: `containers-volume-${volume.name}-remove`, onclick: () => onremove(volume) }
+              { label: `Remove ${volume.name}`, title: 'Remove Volume', icon: 'trash', destructive: true, testid: `containers-volume-${volume.name}-remove`, onclick: () => onremove(volume) }
             ]}
           />
         {/each}
-      </ul>
+        </ui-section>
+      </ui-list>
     {:else}
       <ui-empty-state
         icon="folder"
@@ -115,13 +116,15 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 12px 12px;
+    --list-inset: 16px;
+    padding: 0 0 16px;
+    /* a control the focus scrolls into view keeps its ring inside the box */
+    scroll-padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
   }
-  .items {
-    margin: 0;
-    padding: 0;
+  .scroll > :global(ui-banner) {
+    margin: 0 16px;
   }
 </style>

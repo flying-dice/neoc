@@ -3,6 +3,7 @@
   type Hit = VosApp.Notebooks.Hit
   type Notebook = VosApp.Notebooks.Notebook
   type Summary = VosApp.Notebooks.Summary
+  import { tick } from 'svelte'
   import Composer from '../molecules/Composer.svelte'
   import { changedLabel } from '../lib/dates'
   import type { TagCount } from '../lib/library'
@@ -41,7 +42,7 @@
     ondraft: (name: string) => void
     /** Add the notebook that is named; answers whether it was added. */
     onaddnotebook: () => Promise<boolean>
-    onremovenotebook: () => void
+    onremovenotebook: () => void | Promise<void>
   }
 
   let {
@@ -75,26 +76,69 @@
   // deleting a notebook deletes its notes: the person is being asked
   let asking = $state(false)
 
+  // the sidebar's one large title (NAV-08): what the list under it is
+  const title = $derived(hits !== null ? 'Search' : tag !== null ? `#${tag}` : 'Notes')
+
+  let root = $state<HTMLElement>()
+
+  /** A kit button's inner button: where the focus goes (the kit's elements have no focus() of their own). */
+  const focusButton = (testid: string): void => root?.querySelector<HTMLElement>(`[data-testid="${testid}"]`)?.shadowRoot?.querySelector('button')?.focus()
+
+  /** Put the focus back on the list: on the row of a note, or on the first row; on New Note when there is none. */
+  export function focusRow(id?: number): void {
+    const row =
+      (id === undefined ? null : root?.querySelector<HTMLElement & { focusRow?: () => void }>(`[data-testid="notebooks-note-${id}"], [data-testid="notebooks-hit-${id}"]`)) ??
+      root?.querySelector<HTMLElement & { focusRow?: () => void }>('ui-list ui-row')
+    if (row?.focusRow) row.focusRow()
+    else focusButton('notebooks-new')
+  }
+  /** Put the focus back on the button that shows the graph. */
+  export function focusGraph(): void {
+    focusButton('notebooks-graph-toggle')
+  }
+
+  /** The person gave up naming a notebook, or has named it: the field goes, and the focus is where it was asked for. */
+  async function close(): Promise<void> {
+    adding = false
+    await tick()
+    // after the key that ended it is over: Return pressed on a button that just got the focus would press it
+    setTimeout(() => focusButton('notebooks-add-notebook'))
+  }
+
   async function add(): Promise<void> {
-    if (await onaddnotebook()) adding = false
+    if (await onaddnotebook()) await close()
+  }
+
+  async function removed(): Promise<void> {
+    asking = false
+    await onremovenotebook()
+    await tick()
+    // the button that asked is gone when one notebook is left: the focus goes to the notebooks' picker
+    if (!root?.matches(':focus-within')) root?.querySelector<HTMLElement>('ui-picker')?.shadowRoot?.querySelector('select')?.focus()
   }
 </script>
 
-<nav class="sidebar" aria-label="Notebook">
+<nav class="sidebar" aria-label="Notebook" bind:this={root}>
   <div class="top">
     <div class="notebook">
-      <ui-picker
-        label="Notebook"
-        value={notebook ? String(notebook.id) : ''}
-        options={notebooks.map((each) => ({ value: String(each.id), label: each.name }))}
-        onchange={(e) => onnotebook(Number(e.detail.value))}
-        data-testid="notebooks-notebook"
-      ></ui-picker>
+      {#if notebooks.length > 0}
+        <ui-picker
+          hit
+          label="Notebook"
+          value={notebook ? String(notebook.id) : ''}
+          options={notebooks.map((each) => ({ value: String(each.id), label: each.name }))}
+          onchange={(e) => onnotebook(Number(e.detail.value))}
+          data-testid="notebooks-notebook"
+        ></ui-picker>
+      {:else}
+        <span class="grow"></span>
+      {/if}
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <ui-button
-        variant={adding ? 'tinted' : 'plain'}
+        variant="plain"
         square
+        hit
         toggle
         pressed={adding}
         label="New notebook"
@@ -108,9 +152,8 @@
         <ui-button
           variant="plain"
           square
-          destructive
+          hit
           label="Delete {notebook.name}"
-          disabled={asking}
           onclick={() => (asking = true)}
           data-testid="notebooks-delete-notebook"
         >
@@ -119,26 +162,31 @@
       {/if}
     </div>
     {#if adding}
-      <Composer {draft} label="New Notebook" action="Add the notebook" testid="notebooks-new-notebook" {problem} {ondraft} onadd={() => void add()} />
+      <Composer {draft} label="Notebook Name" placeholder="Name" action="Add the notebook" testid="notebooks-new-notebook" {problem} {ondraft} onadd={() => void add()} oncancel={() => {
+        ondraft('')
+        void close()
+      }} />
     {/if}
+    <h1 class="ios-large-title" data-testid="notebooks-list-title">{title}</h1>
     <div class="actions">
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button class="new" variant="gray" disabled={!notebook} onclick={onnew} data-testid="notebooks-new">
+      <ui-button class="new" variant="gray" hit disabled={!notebook} onclick={onnew} data-testid="notebooks-new">
         <ui-icon slot="icon" name="square.and.pencil"></ui-icon>
         New Note
       </ui-button>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="gray" square label="Today's note" disabled={!notebook} onclick={ondaily} data-testid="notebooks-daily">
+      <ui-button variant="gray" square hit label="Today's note" disabled={!notebook} onclick={ondaily} data-testid="notebooks-daily">
         <ui-icon slot="icon" name="sun"></ui-icon>
       </ui-button>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="gray" square label="Open a note by name" disabled={!notebook} onclick={onswitch} data-testid="notebooks-switch">
+      <ui-button variant="gray" square hit label="Open a note by name" disabled={!notebook} onclick={onswitch} data-testid="notebooks-switch">
         <ui-icon slot="icon" name="bolt"></ui-icon>
       </ui-button>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <ui-button
         variant={graphing ? 'tinted' : 'gray'}
         square
+        hit
         toggle
         pressed={graphing}
         label="Graph"
@@ -156,6 +204,7 @@
       autocomplete="off"
       enterkeyhint="search"
       maxlength={200}
+      hit
       value={query}
       oninput={(e) => onsearch((e.currentTarget as unknown as { value: string }).value)}
       data-testid="notebooks-search"
@@ -163,15 +212,18 @@
     {#if tags.length > 0 && hits === null}
       <div class="tags" role="group" aria-label="Tags" data-testid="notebooks-tags">
         {#each tags as each (each.tag)}
-          <button
-            type="button"
-            class="tag"
-            aria-pressed={tag === each.tag}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <ui-button
+            variant={tag === each.tag ? 'tinted' : 'gray'}
+            size="small"
+            hit
+            toggle
+            pressed={tag === each.tag}
             onclick={() => ontag(each.tag)}
             data-testid="notebooks-tag-{each.tag}"
           >
-            #{each.tag} <span class="count">{each.count}</span>
-          </button>
+            #{each.tag} {each.count}
+          </ui-button>
         {/each}
       </div>
     {/if}
@@ -180,7 +232,7 @@
     {#if hits !== null}
       {#if hits.length > 0}
         <ui-list variant="sidebar" selection="single" label="Found" data-testid="notebooks-hits">
-          <ui-section header="Found">
+          <ui-section>
             {#each hits as hit (hit.id)}
               <ui-row
                 heading={hit.title}
@@ -201,7 +253,7 @@
     {:else if notes.length > 0}
       <!-- a row's own name leaves its value out: each is named with all it shows -->
       <ui-list variant="sidebar" selection="single" label="Notes" data-testid="notebooks-notes">
-        <ui-section header={tag === null ? 'Notes' : `#${tag}`}>
+        <ui-section>
           {#each notes as note (note.id)}
             {@const changed = changedLabel(note.updated, now)}
             <ui-row
@@ -231,10 +283,7 @@
       message="Its notes are deleted with it."
       data-testid="notebooks-confirm-notebook"
       oncancel={() => (asking = false)}
-      onconfirm={() => {
-        asking = false
-        onremovenotebook()
-      }}
+      onconfirm={() => void removed()}
     ></ui-alert>
   {/if}
 </nav>
@@ -270,48 +319,29 @@
   .actions :global(.new::part(button)) {
     width: 100%;
   }
-  ui-picker {
+  ui-picker,
+  .grow {
     flex: 1;
   }
   /* the notebook is the sidebar's heading */
   ui-picker::part(select) {
     font: var(--type-headline);
   }
-  .tag:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
+  h1 {
+    margin: 0;
+    padding: 0 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    max-height: 72px;
+    gap: 0 4px;
+    max-height: 88px;
     overflow-y: auto;
-    /* room for the focus ring of the tags at the edges */
-    padding: 3px;
-    margin: -3px;
-  }
-  .tag {
-    display: inline-block;
-    line-height: 28px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: var(--fill-tertiary);
-    color: var(--label);
-    font: var(--type-subheadline);
-    cursor: pointer;
-  }
-  .tag[aria-pressed='true'] {
-    background: var(--tint-fill);
-    color: #fff;
-  }
-  .count {
-    color: var(--label-secondary);
-    font-variant-numeric: tabular-nums;
-  }
-  .tag[aria-pressed='true'] .count {
-    color: inherit;
+    /* room for the focus ring of the chips at the edges */
+    padding: 4px;
+    margin: -4px;
   }
   .notes {
     flex: 1;

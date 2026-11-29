@@ -18,7 +18,7 @@
 
 <section class="pages" aria-label="Pages">
   <div class="new">
-    <Composer {draft} label="New Page" action="Add the page" testid="projects-new-page" {ondraft} {onadd} />
+    <Composer {draft} label="New Page" placeholder="Design" action="Add the page" testid="projects-new-page" {ondraft} {onadd} />
   </div>
   <div class="scroll">
     {#if pages.length > 0}

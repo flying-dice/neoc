@@ -154,7 +154,7 @@
     // an alert over the window, not a line in it
     const alert = alertDialog(canvas.getByTestId('todos-confirm'))
     await waitFor(() => expect(alert.matches(':modal')).toBe(true))
-    await expect(alert).toHaveTextContent('Delete Reminders?')
+    await expect(alert).toHaveTextContent('Delete “Reminders”?')
     await expect(alert).toHaveTextContent('Its todos are deleted with it.')
     await expect(onremovelist).not.toHaveBeenCalled()
   }}
@@ -179,8 +179,9 @@
 <Story
   name="What goes out"
   tags={['play-only']}
+  args={{ expanded: 1 }}
   play={async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByTestId('todos-item-1-flag'))
+    await userEvent.click(canvas.getByTestId('todos-item-1-flag').shadowRoot!.querySelector('button')!)
     await expect(onflag).toHaveBeenCalledWith(TODOS[0])
     await userEvent.click(canvas.getByTestId('todos-item-3-details'))
     await expect(onexpand).toHaveBeenCalledWith(TODOS[2])

@@ -56,7 +56,11 @@ outside the kit's footer is FORM-19, not COLOR-08).
 - Run `bun .agents/skills/design-review/scripts/lint-source.ts <folder>` for leads.
 - Do the journeys of [references/interact.md](references/interact.md) once per app: the keyboard alone, pointer then
   touch, a narrowing window, each form with wrong values, each delete and alert, slow and failing data. Operate the
-  built Storybook or read the handlers, and say which.
+  built Storybook with `scripts/drive.ts <book> <journey.ts>` (a journey of your own, in your scratchpad; `--width` narrows
+  the page, but an app story's window is a fixed box, so open it at `--frame 375x700` or call `resize(375, 700)` in the
+  journey to see a narrowing window), or read the
+  handlers, and say which. Driving finds what reading misses: Cancel that throws typed input away, Escape that does
+  nothing, focus left on the page after a view opens or closes.
 
 ## 6. Fix and verify
 - Fix every finding, blockers first, in the design language: `--type-*` with its `--tracking-*`, or `.ios-*` classes;

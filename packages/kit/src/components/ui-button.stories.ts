@@ -121,6 +121,27 @@ export const PressedAndRound: Story = {
     </div>`
 }
 
+/** A plain toggle, as in a bar: off has no fill (NAV-10), on has the tinted fill (CTRL-10). */
+export const PlainToggle: Story = {
+  parameters: { controls: { disable: true } },
+  render: () =>
+    html`<div style="display:flex;gap:12px">
+      <ui-button data-testid="bar-off" variant="plain" square bar toggle label="Show Sidebar"
+        ><ui-icon slot="icon" name="sidebar"></ui-icon
+      ></ui-button>
+      <ui-button data-testid="bar-on" variant="plain" square bar toggle pressed label="Show Sidebar"
+        ><ui-icon slot="icon" name="sidebar"></ui-icon
+      ></ui-button>
+    </div>`,
+  play: async ({ canvasElement }) => {
+    const fill = (id: string): string =>
+      getComputedStyle(within(canvasElement).getByTestId(id).shadowRoot!.querySelector('button')!)
+        .backgroundColor
+    await expect(fill('bar-off')).toBe('rgba(0, 0, 0, 0)')
+    await expect(fill('bar-on')).not.toBe('rgba(0, 0, 0, 0)')
+  }
+}
+
 export const Pressing: Story = {
   parameters: { controls: { disable: true } },
   render: () =>
@@ -178,5 +199,28 @@ export const HitAreas: Story = {
       canvas.getByTestId(id).shadowRoot!.querySelector('button')!.getBoundingClientRect()
     await expect(drawn('hit-small').height).toBe(28)
     await expect(drawn('hit-medium').height).toBe(34)
+  }
+}
+
+/** A bar's text items are Body in the tint (UIKit's bar buttons); the one that confirms is Body 600. They stay plain. */
+export const BarButtons: Story = {
+  parameters: { controls: { disable: true } },
+  render: () =>
+    html`<div
+      style="display:flex;align-items:center;justify-content:space-between;gap:48px;width:360px;padding:0 8px;background:var(--material-chrome)"
+    >
+      <ui-button data-testid="bar-cancel" variant="plain" bar hit>Cancel</ui-button>
+      <ui-button data-testid="bar-done" variant="plain" bar confirm hit>Done</ui-button>
+    </div>`,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const style = (id: string): CSSStyleDeclaration =>
+      getComputedStyle(canvas.getByTestId(id).shadowRoot!.querySelector('button')!)
+    await expect(style('bar-cancel').fontSize).toBe('17px')
+    await expect(style('bar-cancel').fontWeight).toBe('400')
+    await expect(style('bar-done').fontSize).toBe('17px')
+    await expect(style('bar-done').fontWeight).toBe('600')
+    // still a plain button: no fill, so the bar items stay borderless (NAV-10)
+    await expect(style('bar-done').backgroundColor).toBe('rgba(0, 0, 0, 0)')
   }
 }

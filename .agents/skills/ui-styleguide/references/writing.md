@@ -24,8 +24,8 @@ Two styles, chosen per element type and never mixed within one:
 | Section headers (shown in caps by the style) | Title | none | `Allowed Hosts` |
 | Table column headings | Title | none | `Last Modified` |
 | Empty-state titles | Title | none | `No Notes` |
-| Alert title that is a fragment | Title | none; a question keeps `?` | `Delete “Shopping”?` |
-| Alert title that is a full sentence | Sentence | period or `?` | `The host stopped responding.` |
+| Alert or action-sheet title that is a fragment | Title | none; a question keeps `?` | `Delete “Shopping”?` |
+| Alert or action-sheet title that is a full sentence | Sentence | period or `?` | `The host stopped responding.` |
 | Alert messages, section footers, empty-state messages | Sentence | full sentences end with a period | `Its todos are deleted with it.` |
 | Banner and toast text, banner headings | Sentence | headings none, sentences a period | `Could not save` |
 | Error text under a field or in a footer | Sentence | period | `Use a port from 1 to 65535.` |
@@ -44,7 +44,8 @@ sentence case on alert buttons; the pre-Liquid-Glass apps vos copies use title c
 - **Rule:** Window, bar, sheet, screen, sidebar and tab titles are title case with no ending punctuation.
 - **Why (iPadOS):** Writing; Toolbars.
 - **Check:** `auto`: a bar or window title (`NavigationBar` title, `[role=dialog]` heading, sidebar row title) in which
-  a word of four or more letters outside the lowercase list starts with a lowercase letter.
+  a word of four or more letters outside the lowercase list starts with a lowercase letter. An action sheet's heading
+  that ends in a period, `?` or `!` is a full sentence and follows WRITE-06, not this rule.
 - **Wrong / Right:** `Recently deleted` / `Recently Deleted`
 
 ### WRITE-02 Buttons and menu items are title case
@@ -78,11 +79,12 @@ sentence case on alert buttons; the pre-Liquid-Glass apps vos copies use title c
   three or more words after the first start with a capital and are not proper nouns or acronyms (flag for review).
 - **Wrong / Right:** `Changes Take Effect After A Restart.` / `Changes take effect after a restart.`
 
-### WRITE-06 An alert title's case follows its grammar
-- **Rule:** An alert title that is a fragment is title case without a period (a question fragment keeps its `?`); one
-  that is a complete sentence is sentence case with ending punctuation. Prefer the fragment.
-- **Why (iPadOS):** Alerts.
-- **Check:** `look`, `source`.
+### WRITE-06 An alert's or action sheet's title follows its grammar
+- **Rule:** An alert or action sheet title that is a fragment is title case without a period (a question fragment keeps
+  its `?`); one that is a complete sentence is sentence case with ending punctuation (an action sheet has a title and a
+  message, as UIKit's does, so `You have unsaved changes.` stands as its title). Prefer the fragment.
+- **Why (iPadOS):** Alerts; Action sheets.
+- **Check:** `look`, `source`; WRITE-01's `auto` leaves an action sheet's sentence heading to this rule.
 - **Wrong / Right:** `Delete this note?` / `Delete Note?`
 
 ## Tone and brevity

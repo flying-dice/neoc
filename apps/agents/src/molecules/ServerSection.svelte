@@ -98,7 +98,7 @@
         onremove={() => (server.env = server.env.filter((v) => v.key !== variable.key))}
       />
     {/each}
-    <ui-row heading="Add a variable" action tappable onpress={() => server.env.push(blankVariable())} data-testid="{testid}-add-env"></ui-row>
+    <ui-row heading="Add Variable" action tappable onpress={() => server.env.push(blankVariable())} data-testid="{testid}-add-env"></ui-row>
   {:else}
     <ui-row>
       <span class="key">URL</span>
@@ -126,9 +126,9 @@
         onremove={() => (server.headers = server.headers.filter((h) => h.key !== header.key))}
       />
     {/each}
-    <ui-row heading="Add a header" action tappable onpress={() => server.headers.push(blankVariable())} data-testid="{testid}-add-header"></ui-row>
+    <ui-row heading="Add Header" action tappable onpress={() => server.headers.push(blankVariable())} data-testid="{testid}-add-header"></ui-row>
   {/if}
-  <ui-row heading="Remove this server" destructive tappable onpress={onremove} data-testid="{testid}-remove"></ui-row>
+  <ui-row heading="Remove Server" destructive tappable onpress={onremove} data-testid="{testid}-remove"></ui-row>
 </ui-section>
 
 <style>

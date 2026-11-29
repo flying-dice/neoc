@@ -121,7 +121,7 @@ const LARGE_TEXT = 1.25
 /** Before any page script: browser dialogs are recorded (MODAL-02), and so are the elements given a contextmenu listener (MENU-02). */
 function instrument(): void {
   const w = window as unknown as Record<string, unknown>
-  const state = { dialogs: [] as string[], contextmenu: [] as EventTarget[], focusAtOpen: null as Element | null, blank: null as boolean | null }
+  const state = { dialogs: [] as string[], contextmenu: [] as EventTarget[], typed: [] as EventTarget[], focusAtOpen: null as Element | null, blank: null as boolean | null }
   w.__designReview = state
   for (const name of ['alert', 'confirm', 'prompt']) {
     w[name] = (message?: unknown): unknown => {
@@ -134,6 +134,8 @@ function instrument(): void {
     if (type === 'contextmenu' && this instanceof Element) state.contextmenu.push(this)
     return add.call(this, type, listener, opts)
   }
+  // what was typed (by a story's play function too) is the person's entry, not a value the view opens with (FORM-11)
+  add.call(document, 'input', (e: Event) => state.typed.push(e.composedPath()[0]), true)
 }
 
 /** Two frames, then until no finite animation runs (document and shadow roots) or 500 ms. */
@@ -155,6 +157,21 @@ async function settle(page: Page): Promise<void> {
       if (!running.length) break
       await new Promise((r) => setTimeout(r, 25))
     }
+  })
+}
+
+/** Whether a finite animation or transition is running now (document and shadow roots): a colour read now is mid-fade. */
+async function moving(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const roots: (Document | ShadowRoot)[] = [document]
+    const walk = (r: Document | ShadowRoot | Element): void => {
+      for (const el of Array.from(r.querySelectorAll('*'))) if (el.shadowRoot) {
+        roots.push(el.shadowRoot)
+        walk(el.shadowRoot)
+      }
+    }
+    walk(document)
+    return roots.flatMap((r) => r.getAnimations()).some((a) => a.playState === 'running' && Number(a.effect?.getComputedTiming().endTime ?? 0) < Infinity)
   })
 }
 
@@ -504,7 +521,8 @@ async function operate(page: Page, opts: AuditOptions): Promise<AuditFinding[]> 
 for (const name of ['shots', 'summary.md', 'styles.md', 'findings.json', 'texts.json']) rmSync(join(out, name), { recursive: true, force: true })
 mkdirSync(join(out, 'shots'), { recursive: true })
 const browser = await chromium.launch()
-const page = await browser.newPage({ deviceScaleFactor: 1 })
+// the locale and time zone of the e2e suite (playwright.config.ts), so a story reads as its tests expect
+const page = await browser.newPage({ deviceScaleFactor: 1, locale: 'en-GB', timezoneId: 'Europe/London' })
 await page.addInitScript(instrument)
 const cdp = await page.context().newCDPSession(page)
 await cdp.send('DOM.enable')
@@ -534,12 +552,20 @@ for (const story of stories) {
       const shot = join(out, 'shots', `${label}.png`)
       const target = p.size.frame ? page.getByTestId('app-window').first() : page.locator('#storybook-root')
       await target.screenshot({ path: shot, animations: 'disabled', timeout: 5000 }).catch(() => page.screenshot({ path: shot, fullPage: true }))
+      // read the page once nothing moves: a call a story answers late starts a fade (a button re-enabled) after the
+      // settling above, and the colours and names read mid-way are not the view's; read again, up to three times
       let names: Record<string, string> | undefined
-      if (p.run === 'default' || p.run === 'dark') {
-        await runAudit(page, { ...opts, mode: 'mark' })
-        names = await axNames(cdp).catch(() => undefined)
+      let result: AuditResult
+      for (let attempt = 0; ; attempt++) {
+        names = undefined
+        if (p.run === 'default' || p.run === 'dark') {
+          await runAudit(page, { ...opts, mode: 'mark' })
+          names = await axNames(cdp).catch(() => undefined)
+        }
+        result = await runAudit(page, { ...opts, mode: 'check', names })
+        if (attempt >= 3 || !(await moving(page))) break
+        await settle(page)
       }
-      const result = await runAudit(page, { ...opts, mode: 'check', names })
       if (first && interact) result.findings.push(...(await operate(page, { ...opts, names })))
       renders.push({ story: story.id, title: story.title, name: story.name, size: p.size.name, run: p.run, theme: p.run === 'dark' ? 'dark' : 'light', scale: p.run === 'large-text' ? LARGE_TEXT : 1, shot, findings: result.findings, texts: result.texts })
     } catch (e) {

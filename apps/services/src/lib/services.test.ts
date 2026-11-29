@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { NO_MANAGER, LAUNCHD, createFailingBackend, createFakeBackend, type FakeBackend } from './fakeApi'
 import { counts, matches, search, summary, unsaid } from './format'
-import { Services } from './services.svelte'
+import { Services, fieldOf } from './services.svelte'
 
 /** A window on a fake backend, loaded and listening. */
 async function opened(backend: FakeBackend = createFakeBackend()): Promise<Services> {
@@ -229,6 +229,11 @@ describe('registering a service', () => {
     expect(services.notice).toMatchObject({ status: 'invalid', label: '' })
     expect(services.registering).toBe(true)
     expect(services.draft.label).toBe('bad name')
+    // the field the sentence is about is the one marked wrong
+    expect(services.notice?.field).toBe('label')
+    services.edit({ label: 'good-name' })
+    expect(await services.register()).toBe(false)
+    expect(services.notice?.field).toBe('program')
     // typing again takes the sentence away
     services.edit({ label: 'good-name' })
     expect(services.notice).toBeNull()
@@ -249,6 +254,39 @@ describe('registering a service', () => {
     services.edit({ label: 'x', program: '/bin/x', description: 'nope' })
     expect(await services.register()).toBe(false)
     expect(services.notice?.status).toBe('unsupported')
+  })
+
+  test('Cancel with nothing typed leaves at once; with something typed it asks first', async () => {
+    const services = await opened()
+    services.openForm()
+    expect(services.changed).toBe(false)
+    services.cancelForm()
+    expect(services.registering).toBe(false)
+    services.openForm()
+    services.edit({ label: 'half' })
+    expect(services.changed).toBe(true)
+    services.cancelForm()
+    expect(services.registering).toBe(true)
+    expect(services.leaving).toBe(true)
+    // Keep Editing
+    services.leaving = false
+    expect(services.draft.label).toBe('half')
+    // Discard Changes
+    services.cancelForm()
+    services.closeForm()
+    expect(services.registering).toBe(false)
+    expect(services.leaving).toBe(false)
+    expect(services.draft.label).toBe('')
+    services.openForm()
+    expect(services.changed).toBe(false)
+  })
+
+  test('the field a refusal is about is read from its sentence', () => {
+    expect(fieldOf('label "x y" must be 1 to 200 letters')).toBe('label')
+    expect(fieldOf('A service called nginx is there already.')).toBe('label')
+    expect(fieldOf('option "program" must be an absolute path, not "r"')).toBe('program')
+    expect(fieldOf('The service manager cannot do that: it does not keep the option "working_directory"')).toBe('workingDirectory')
+    expect(fieldOf('The operating system did not allow this.')).toBeUndefined()
   })
 
   test('Cancel closes the form and forgets what was typed', async () => {

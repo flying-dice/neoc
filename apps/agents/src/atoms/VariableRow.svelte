@@ -17,7 +17,7 @@
     onremove: () => void
   }
 
-  let { variable = $bindable(), kind, placeholder = 'NAME', secrets, testid, onremove }: Props = $props()
+  let { variable = $bindable(), kind, placeholder = 'API_KEY', secrets, testid, onremove }: Props = $props()
 
   const valueOf = (e: Event): string => (e.currentTarget as unknown as { value: string }).value
   // the item the row has stays a choice, though the Keychain no longer lists it (or could not be read)
@@ -62,7 +62,7 @@
       <ui-text-field
         class="value"
         label="{kind} value"
-        placeholder="value"
+        placeholder="Value"
         autocapitalize="off"
         autocomplete="off"
         variant="bare"
@@ -113,6 +113,6 @@
   }
   .equals {
     flex: none;
-    color: var(--label-tertiary);
+    color: var(--label-secondary);
   }
 </style>

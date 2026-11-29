@@ -31,17 +31,17 @@
 </script>
 
 <section class="list" aria-label="Traces">
-  <header class="bar">
-    {#if back}
+  {#if back}
+    <header class="bar">
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to Telemetry" onclick={onback} data-testid="telemetry-traces-back">
+      <ui-button variant="plain" bar size="small" hit label="Back to Telemetry" onclick={onback} data-testid="telemetry-traces-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Telemetry
       </ui-button>
-    {/if}
-    <h1 class="ios-large-title" data-testid="telemetry-traces-title">Traces</h1>
-  </header>
+    </header>
+  {/if}
+  <h1 class="ios-large-title title" data-testid="telemetry-traces-title">Traces</h1>
   <div class="scroll">
     <div class="controls">
       <ui-text-field
@@ -92,10 +92,12 @@
   }
   .bar {
     flex: none;
-    padding: 4px 16px 8px 20px;
+    padding: 0 16px 0 12px;
   }
-  .bar h1 {
+  .title {
+    flex: none;
     margin: 0;
+    padding: 4px 16px 8px 20px;
   }
   .scroll {
     flex: 1;

@@ -27,6 +27,7 @@ export interface AgentsRpc {
   chats(): Promise<Chat[]>
   open(params: VosApp.Agents.OpenParams): Promise<Conversation>
   readItem(params: VosApp.Agents.ReadItemParams): Promise<Item>
+  earlier(params: VosApp.Agents.EarlierParams): Promise<VosApp.Agents.Earlier>
   send(params: VosApp.Agents.SendParams): Promise<Conversation>
   answer(params: VosApp.Agents.AnswerParams): Promise<Conversation>
   stop(params: VosApp.Agents.StopParams): Promise<Conversation>
@@ -97,8 +98,8 @@ export class Agents {
   picking = $state(false)
   /** The address typed for another Docker. */
   hostDraft = $state('')
-  /** What the person asked to delete, until they say yes or no: the open chat, or the agent in the form. */
-  asking = $state<'chat' | 'agent' | null>(null)
+  /** What the person asked to delete or end, until they say yes or no: the open chat, the agent in the form, or the open chat's work in the background. */
+  asking = $state<'chat' | 'agent' | 'work' | null>(null)
 
   readonly #rpc: AgentsRpc
   readonly #events: AgentsEvents
@@ -106,6 +107,8 @@ export class Agents {
   readonly #reading = new Map<string, { again: boolean }>()
   // how many whole conversations have been installed (an answer of the backend, not a change of the one shown)
   #installed = 0
+  // the earlier items of the open chat are being read
+  #reaching = false
 
   constructor(rpc: AgentsRpc, events: AgentsEvents) {
     this.#rpc = rpc
@@ -254,10 +257,35 @@ export class Agents {
     return () => stops.forEach((stop) => stop())
   }
 
-  /** Show a conversation the backend gave whole: what a read that began before it was made of is older than it. */
+  /**
+   * Show a conversation the backend gave: what a read that began before it was made of is older than it. A long chat
+   * gives its newest items; the earlier ones are read as the person scrolls back to them (`earlier`).
+   */
   #install(conversation: Conversation | null): void {
-    this.#open = conversation
     this.#installed++
+    this.#open = conversation
+  }
+
+  /**
+   * Read the items of the open chat before the first one shown, a stretch at a time, as the person scrolls back to
+   * them. A read that is out is not asked for again; what it gives is dropped when what is shown no longer starts
+   * where it did (another chat, or a conversation installed since that starts elsewhere).
+   */
+  async earlier(): Promise<void> {
+    const open = this.#open
+    const before = open?.items[0]?.id
+    if (open === null || !open.earlier || before === undefined || this.#reaching) return
+    this.#reaching = true
+    try {
+      const read = await this.#rpc.earlier({ chat: open.chat.id, before })
+      const now = this.#open
+      if (now?.chat.id !== open.chat.id || now.items[0]?.id !== before) return
+      this.#open = { ...now, items: [...read.items.filter((i) => i.id < before), ...now.items], earlier: read.earlier }
+    } catch (e) {
+      this.#failure = messageOf(e)
+    } finally {
+      this.#reaching = false
+    }
   }
 
   #change(changed: Changed): void {
@@ -271,6 +299,9 @@ export class Agents {
     const open = this.#open
     if (open?.chat.id !== chat) return
     const known = open.items.some((i) => i.id === item.id)
+    // an item before the first one shown, with earlier items not read yet, comes with them when the person scrolls back
+    const first = open.items[0]
+    if (!known && open.earlier && first !== undefined && item.id < first.id) return
     // a new item goes where its id puts it: one read later than a newer item that was sent whole still comes before it
     const after = open.items.findIndex((i) => i.id > item.id)
     const items = known
@@ -356,8 +387,10 @@ export class Agents {
     this.#open = {
       chat: { id: '', title: 'New chat', agent: agent.name, agent_id: agent.id, updated: '' },
       items: [],
+      earlier: false,
       busy: false,
-      waiting: false
+      waiting: false,
+      holding: false
     }
     if (needsDocker(agent.kind)) void this.#readEngine()
   }
@@ -380,8 +413,9 @@ export class Agents {
     if (!(await this.#show(this.#rpc.send({ ...where, text })))) this.draft = text
   }
 
-  /** Stop the agent's answer in the open chat; what it said so far stays. */
+  /** Stop the agent's answer in the open chat, what it said so far stays; or, when nothing is being answered, end the work it holds in the background. */
   async stop(): Promise<void> {
+    this.asking = null
     if (this.#open !== null) await this.#show(this.#rpc.stop({ chat: this.#open.chat.id }))
   }
 

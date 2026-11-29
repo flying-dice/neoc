@@ -1,5 +1,6 @@
 <!-- @page NotebooksPage — the whole app: a notebook's notes beside the one that is open or the notebook's graph, or one of the two in a narrow window, with the quick switcher over them; driven by one window's Notebooks state -->
 <script lang="ts">
+  import { tick } from 'svelte'
   import Switcher from '../molecules/Switcher.svelte'
   import GraphPane from '../organisms/GraphPane.svelte'
   import NotePane from '../organisms/NotePane.svelte'
@@ -18,6 +19,33 @@
   // in a window too narrow for both, the split view shows one column: the kit says when, the same for every app
   let narrow = $state(false)
   const note = $derived(notebooks.note)
+  let sidebar = $state<Sidebar>()
+
+  // the focus is not left on the page when the view it was in goes: it is put back on the list, on the note's row
+  async function removed(): Promise<void> {
+    await notebooks.remove()
+    await tick()
+    sidebar?.focusRow()
+  }
+  async function listed(graph: boolean): Promise<void> {
+    const id = note?.id
+    notebooks.back()
+    await tick()
+    if (graph) sidebar?.focusGraph()
+    else sidebar?.focusRow(id)
+  }
+
+  let root = $state<HTMLElement>()
+  // in a window with one column, a note or the graph that comes in front is where the focus goes: on its way back
+  // (INPUT-10), not on the row that was pressed in the column that has gone
+  let browsed = true
+  $effect(() => {
+    const browsing = notebooks.browsing
+    if (narrow && browsed && !browsing) {
+      void tick().then(() => root?.querySelector<HTMLElement>('[data-testid="notebooks-back"]')?.shadowRoot?.querySelector('button')?.focus())
+    }
+    browsed = browsing
+  })
 
   $effect(() => {
     void notebooks.load()
@@ -40,10 +68,11 @@
 
 <svelte:window onkeydown={keyed} />
 
-<main class="notebooks" data-testid="notebooks-app">
+<main class="notebooks" bind:this={root} data-testid="notebooks-app">
   <ui-split-view column={notebooks.browsing ? 'sidebar' : 'detail'} oncollapsedchange={(e) => (narrow = e.detail.collapsed)}>
     <div slot="sidebar">
       <Sidebar
+        bind:this={sidebar}
         notebooks={notebooks.notebooks}
         notebook={notebooks.notebook}
         notes={notebooks.notes}
@@ -66,7 +95,7 @@
         onopen={(id) => void notebooks.open(id)}
         ondraft={(name) => notebooks.nameNotebook(name)}
         onaddnotebook={() => notebooks.addNotebook()}
-        onremovenotebook={() => void notebooks.removeNotebook()}
+        onremovenotebook={() => notebooks.removeNotebook()}
       />
     </div>
     <div>
@@ -78,7 +107,7 @@
           selected={note?.id}
           back={narrow}
           onopen={(id) => void notebooks.open(id)}
-          onback={() => notebooks.back()}
+          onback={() => void listed(true)}
         />
       {:else if note}
         <NotePane
@@ -96,13 +125,13 @@
           onretitle={(title) => notebooks.retitle(title)}
           onrename={(title) => void notebooks.rename(title)}
           onpin={() => void notebooks.pin()}
-          onremove={() => void notebooks.remove()}
+          onremove={() => void removed()}
           onfollow={(title) => void notebooks.follow(title)}
           {onlink}
           ontag={(tag) => notebooks.filter(tag)}
           ontick={(line) => void notebooks.tick(line)}
           onopen={(id) => void notebooks.open(id)}
-          onback={() => notebooks.back()}
+          onback={() => void listed(false)}
         />
       {:else}
         <div class="none">

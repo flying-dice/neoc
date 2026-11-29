@@ -38,6 +38,9 @@ export function skillParamsOf(draft: SkillDraft): VosApp.Skills.AddSkillParams {
   }
 }
 
+/** The form's text as typed, to tell later whether anything of it changed (the files' keys are not text). */
+export const typedIn = (draft: SkillDraft): string => JSON.stringify([draft.name, draft.text, draft.files.map((f) => [f.path, f.text])])
+
 /** What a skill's row says of its files: its SKILL.md, and how many others. */
 export function filesOf(skill: Skill): string {
   const n = skill.files.length

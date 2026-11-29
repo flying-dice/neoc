@@ -28,6 +28,14 @@ const of = (page: Page, name: string, what: string): Locator =>
   rows(page)
     .filter({ has: page.locator('[data-testid$="-name"]', { hasText: name }) })
     .locator(`[data-testid$="-${what}"]`)
+/** The row of the site called `name`, which is the button that opens it: a tap in its top edge, clear of its addresses. */
+const openSite = (page: Page, name: string): Promise<void> =>
+  rows(page)
+    .filter({ has: page.locator('[data-testid$="-name"]', { hasText: name }) })
+    .getByRole('button', { name: new RegExp(`^${name},`) })
+    .click({ position: { x: 200, y: 5 } })
+/** What the form says under its rows: a note, or what is wrong. A section holds it as a property, not as text. */
+const footer = (page: Page, form: string): Promise<string> => part(page, form).evaluate((section) => (section as unknown as { footer: string }).footer)
 const NAME = 'vos-pages'
 /** nginx's configuration, as the container's environment carries it. */
 const config = (): string => (docker.container(NAME)?.env.find((variable) => variable.startsWith('VOS_NGINX_CONF=')) ?? '').slice('VOS_NGINX_CONF='.length)
@@ -72,7 +80,8 @@ async function openPages(page: Page): Promise<void> {
   await expect(part(page, 'sites-summary')).toBeVisible()
   // what an earlier test left behind
   for (let left = await rows(page).count(); left > 0; left -= 1) {
-    await rows(page).first().locator('[data-testid$="-remove"]').click()
+    await rows(page).first().getByRole('button', { name: /^[^,]+, \// }).click({ position: { x: 200, y: 5 } })
+    await part(page, 'site-remove').click()
     await expect(rows(page)).toHaveCount(left - 1)
   }
   await settled(page)
@@ -140,7 +149,7 @@ test.describe('Pages journeys', () => {
     expect(docker.container(NAME)?.mounts.map((mount) => mount.source)).toEqual(['/srv/sites/blog', '/srv/sites/wiki'])
 
     // the Blog moves to another port and drops a name
-    await of(page, 'Blog', 'edit').click()
+    await openSite(page, 'Blog')
     await expect(field(page, 'site-port')).toHaveValue('8081')
     await field(page, 'site-port').fill('9090')
     await field(page, 'site-hostnames').fill('blog.home')
@@ -148,7 +157,8 @@ test.describe('Pages journeys', () => {
     await expect.poll(() => docker.container(NAME)?.ports).toEqual({ '80/tcp': '80', '9090/tcp': '9090' })
     expect(config()).not.toContain('www.blog.home')
 
-    await of(page, 'Wiki', 'remove').click()
+    await openSite(page, 'Wiki')
+    await part(page, 'site-remove').click()
     await expect(names(page)).toHaveText(['Blog'])
     await expect.poll(config).not.toContain('wiki.home')
     // made again is made, then started: the start comes a moment after the container is there
@@ -161,27 +171,43 @@ test.describe('Pages journeys', () => {
     await expect(part(page, 'state')).toHaveText('Serving 1 site')
     const before = config()
 
+    // what is refused lands in the form's footer, with the field it is about marked, and never in a banner of the window
     await add(page, { name: 'Notes', folder: 'sites/notes', port: '8082' })
-    await expect(part(page, 'failure')).toContainText('The folder must be a full path')
+    await expect.poll(() => footer(page, 'site-form')).toContain('The folder must be a full path')
+    await expect(part(page, 'site-form')).toHaveJSProperty('footerTone', 'error')
+    await expect(part(page, 'site-folder')).toHaveJSProperty('invalid', true)
+    await expect(part(page, 'failure')).toHaveCount(0)
     await field(page, 'site-folder').fill('/srv/sites/notes')
+    await expect(part(page, 'site-form')).toHaveJSProperty('footerTone', 'note')
     await field(page, 'site-port').fill('8081')
     await part(page, 'site-save').click()
-    await expect(part(page, 'failure')).toContainText('Port 8081 is the port of Blog.')
+    await expect.poll(() => footer(page, 'site-form')).toContain('Port 8081 is the port of Blog.')
+    await expect(part(page, 'site-port')).toHaveJSProperty('invalid', true)
     await field(page, 'site-port').fill('')
     await field(page, 'site-hostnames').fill('blog.home')
     await part(page, 'site-save').click()
-    await expect(part(page, 'failure')).toContainText('blog.home is a hostname of Blog.')
+    await expect.poll(() => footer(page, 'site-form')).toContain('blog.home is a hostname of Blog.')
     // a name cannot say anything else to nginx
     await field(page, 'site-hostnames').fill('notes.home;')
     await part(page, 'site-save').click()
-    await expect(part(page, 'failure')).toContainText('is not a hostname')
+    await expect.poll(() => footer(page, 'site-form')).toContain('is not a hostname')
     expect(config()).toBe(before)
+    await expect(part(page, 'failure')).toHaveCount(0)
+
+    // a port that is none is said as it is typed; Add is not dimmed (a dimmed button drops the focus), and pressing it changes nothing
+    await field(page, 'site-port').fill('99999')
+    await expect.poll(() => footer(page, 'site-form')).toContain('1 to 65535')
+    await part(page, 'site-save').click()
+    await expect.poll(() => footer(page, 'site-form')).toContain('1 to 65535')
+    await expect(part(page, 'site-form')).toHaveJSProperty('footerTone', 'error')
+    expect(config()).toBe(before)
+    await field(page, 'site-port').fill('')
 
     // what was typed is still there to be put right
     await expect(field(page, 'site-name')).toHaveValue('Notes')
     await field(page, 'site-hostnames').fill('notes.home')
     await part(page, 'site-save').click()
-    await expect(part(page, 'failure')).toHaveCount(0)
+    await expect(part(page, 'site-form')).toHaveCount(0)
     await expect(names(page)).toHaveText(['Blog', 'Notes'])
   })
 
@@ -208,7 +234,7 @@ test.describe('Pages journeys', () => {
     await add(page, { name: 'Blog', folder: '/srv/sites/blog', port: '8081', hostnames: 'blog.home' })
     await expect(part(page, 'state')).toHaveText('Serving 1 site')
     await part(page, 'tab-settings').click()
-    await expect(part(page, 'image')).toHaveText(IMAGE)
+    await expect(part(page, 'image')).toHaveJSProperty('value', IMAGE)
     await expect(field(page, 'port')).toHaveValue('80')
     await field(page, 'port').fill('8080')
     await part(page, 'settings-save').click()
@@ -221,13 +247,14 @@ test.describe('Pages journeys', () => {
     await part(page, 'tab-settings').click()
     await field(page, 'port').fill('8081')
     await part(page, 'settings-save').click()
-    await expect(part(page, 'failure')).toContainText('Port 8081 is the own port of Blog.')
+    await expect.poll(() => footer(page, 'settings-form')).toContain('Port 8081 is the own port of Blog.')
+    await expect(part(page, 'failure')).toHaveCount(0)
     expect(config()).toContain('listen 8080 default_server;')
 
     // back as it comes, for the tests after this one
     await field(page, 'port').fill('80')
     await part(page, 'settings-save').click()
-    await expect(part(page, 'failure')).toHaveCount(0)
+    await expect(part(page, 'settings-form')).toHaveJSProperty('footerTone', 'note')
     await expect.poll(() => docker.container(NAME)?.ports).toEqual({ '80/tcp': '80', '8081/tcp': '8081' })
   })
 
@@ -306,6 +333,31 @@ test.describe('Pages journeys', () => {
     ])
     await callTool(`${ID}__remove_site`, { name: 'Lost' })
     await callTool(`${ID}__remove_site`, { name: 'Found' })
+  })
+
+  test('PG10: the form is a sheet: Cancel and Escape leave it at once when nothing is changed, and ask first when something is', async ({ page }) => {
+    await openPages(page)
+    await part(page, 'add').click()
+    await expect(field(page, 'site-name')).toBeFocused()
+    await expect(part(page, 'site-save')).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(part(page, 'site-form')).toHaveCount(0)
+    await expect(part(page, 'add')).toBeVisible()
+
+    await part(page, 'add').click()
+    await field(page, 'site-name').fill('Blog')
+    await page.keyboard.press('Escape')
+    await expect(part(page, 'discard')).toHaveJSProperty('open', true)
+    // Keep Editing keeps what was typed
+    await part(page, 'discard-keep').click()
+    await expect(part(page, 'discard')).toHaveJSProperty('open', false)
+    await expect(field(page, 'site-name')).toHaveValue('Blog')
+    // Discard Changes throws it away
+    await part(page, 'site-cancel').click()
+    await part(page, 'discard-discard').click()
+    await expect(part(page, 'site-form')).toHaveCount(0)
+    await expect(part(page, 'empty')).toBeVisible()
+    expect(docker.count(), 'nothing was added').toBe(0)
   })
 
   test('PG9: the Pages window at its smallest still works', async ({ page }) => {

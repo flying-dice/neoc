@@ -132,14 +132,14 @@
   }}
 />
 
-<!-- Nine digits is the most the keypad takes (a tenth is ignored), and the display shrinks to keep them in the column. -->
+<!-- Nine digits is the most the keypad takes (a tenth is ignored), and all of them show: the display steps down the type ramp only when the number does not fit its column at Display 64, so in this window it stays at 64. -->
 <Story
   name="A long number"
   play={async ({ canvas, userEvent }) => {
     await tap(canvas, userEvent, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'negate'])
     await shows(canvas, '-123,456,789', '')
     const display = canvas.getByTestId('calculator-display')
-    await expect(parseFloat(getComputedStyle(display).fontSize)).toBeLessThan(64)
+    await expect(parseFloat(getComputedStyle(display).fontSize)).toBeLessThanOrEqual(64)
     await expect(display.scrollWidth).toBeLessThanOrEqual(display.clientWidth)
   }}
 />

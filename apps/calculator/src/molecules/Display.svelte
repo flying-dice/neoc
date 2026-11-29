@@ -9,14 +9,36 @@
 
   let { display, caption }: Props = $props()
 
-  // the display shrinks to fit a long number in the column, as the iPadOS display does
-  const size = $derived(Math.floor((280 * 1.75) / Math.max(display.length, 1)))
+  // The number steps down the type ramp until it fits the column, as the iPadOS display does: Display 64, Large Title 34,
+  // Title 1 28, Title 2 22, Title 3 20, then Body 17; never a size in between. Only if Body does not fit is it cut.
+  const STEPS = ['display', 'large-title', 'title1', 'title2', 'title3', 'body'] as const
+
+  let el: HTMLElement | undefined = $state()
+  let width = $state(0) // the column's width: a window resize steps the number again
+
+  $effect(() => {
+    void display
+    void width
+    if (!el) return
+    const node = el
+    const fit = (): void => {
+      for (const step of STEPS) {
+        node.style.font = `var(--type-${step})`
+        node.style.letterSpacing = `var(--tracking-${step})`
+        if (node.scrollWidth <= node.clientWidth) return
+      }
+    }
+    fit()
+    // the face may load after the first measure
+    void document.fonts?.ready.then(fit)
+  })
 </script>
 
 <p class="caption" data-testid="calculator-caption">{caption}</p>
 <p
-  class="display"
-  style:font-size="min(calc(64px * var(--text-scale)), {size}px)"
+  bind:this={el}
+  bind:clientWidth={width}
+  class="display ios-display"
   aria-label="Result {display}"
   aria-live="polite"
   data-testid="calculator-display"
@@ -38,10 +60,6 @@
   }
   .display {
     margin: 0;
-    font-family: var(--font-display);
-    font-weight: 400;
-    letter-spacing: var(--tracking-large-title);
-    line-height: 1.1;
     text-align: end;
     white-space: nowrap;
     overflow: hidden;

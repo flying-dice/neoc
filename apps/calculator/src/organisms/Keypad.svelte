@@ -46,9 +46,6 @@
     grid-template-rows: repeat(5, minmax(44px, 1fr));
     gap: 8px;
   }
-  .keys > :global(ui-button) {
-    font: var(--type-title2);
-  }
   .keys > .zero {
     grid-column: span 2;
   }

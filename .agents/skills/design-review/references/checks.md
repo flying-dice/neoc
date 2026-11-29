@@ -59,15 +59,15 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | TYPE-02 | Text follows the Text Size setting | implemented | large-text vs default | error | Cross-run in capture.ts: each text of the large-text run against the same element and text at scale 1. |
 | TYPE-03 | Line height is the style's leading | implemented | default | error |  |
 | TYPE-04 | The smallest text is Caption 2 | implemented | default | error |  |
-| TYPE-07 | A large title is Large Title bold | implemented | default | error (weight), warn (more than one) |  |
-| TYPE-08 | An inline bar title is Headline | implemented | default | error |  |
+| TYPE-07 | A large title is Large Title bold | implemented | default | error (weight), warn (two in one column) | A readout (`.ios-display`) is not a title. |
+| TYPE-08 | An inline bar title is Headline | implemented | default | error | An `h1` at Large Title size in a header is the screen's large title (TYPE-07). |
 | TYPE-09 | A row title is Body | implemented | default | error |  |
-| TYPE-16 | Timestamps and metadata are quieter than the title | implemented | default | warn | **review**: confirm the metadata reads quieter. |
+| TYPE-16 | Timestamps and metadata are quieter than the title | implemented | default | warn | **review**: confirm the metadata reads quieter. At the title's size it must be in `--label-secondary` or lighter (a trailing value is). |
 | TYPE-18 | The confirming bar button is semibold | implemented | default | error |  |
 | TYPE-20 | Only four weights exist | implemented | default | error |  |
 | TYPE-21 | Emphasis is one step, by size class | implemented | default | error |  |
 | TYPE-23 | Text is in the vos font | implemented | default | error |  |
-| TYPE-24 | Monospace only for code and data | implemented | default | warn | **review**: is it code or a machine value? |
+| TYPE-24 | Monospace only for code and data | implemented | default | warn | **review**: is it code or a machine value? A hash, ID, UUID, path, address or port is skipped; other machine values (a trace ID, a person's own names) still warn. |
 | TYPE-25 | Letter spacing is the style's tracking | implemented | default | error |  |
 | TYPE-26 | Clipped text ends in an ellipsis | implemented | default, large-text, smallest | error | Only when the element's own text runs past its padding box (overflow from a child is not its text). |
 | TYPE-27 | Text never spills out of its box | implemented | default, large-text, smallest | error | Clause 2 judges only `overflow: hidden|clip` ancestors (a scroller shows the rest by scrolling), only text partly cut (text clipped away whole is not drawn), and not an ellipsis or line-clamp box (TYPE-26's). Clause 1 needs the element's own text past its box. |
@@ -84,7 +84,7 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | TYPE-43 | Tertiary label is never for reading | implemented | default | error |  |
 | TYPE-44 | Secondary text is secondary by colour, not opacity | implemented | default | error |  |
 | TYPE-47 | Heading levels follow the visual order | implemented | default | error |  |
-| WRITE-01 | Titles are title case | implemented | default | error | A sidebar row with custom content: its first text is the title. |
+| WRITE-01 | Titles are title case | implemented | default | error | A sidebar row with custom content: its first text is the title. An action sheet's heading that is a sentence (ends in `.`, `?`, `!`) is WRITE-06's. |
 | WRITE-02 | Buttons and menu items are title case | implemented | default | error |  |
 | WRITE-03 | Row titles and field labels are title case | implemented | default | warn | **review**: a person's own content may be a row title. |
 | WRITE-05 | Messages are sentence case | implemented | default | warn | **review** |
@@ -109,19 +109,19 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | COLOR-03 | Text colours come from the label set | implemented | default + dark | error | As COLOR-02 for slotted text and shell derivations. |
 | COLOR-04 | Semantic tokens keep their meaning | implemented | default + dark | error | White and black text are not judged as background tokens (white is COLOR-03's); a black terminal or media canvas is not a label-coloured panel. |
 | COLOR-05 | Red and blue are the accessible variants | implemented | default + dark | error |  |
-| COLOR-06 | Tint means it acts | implemented | default | error | Value equality: `--tint` is also `--ios-blue`, `--link` and `--focus-ring`, so a blue data colour is read as tint; confirm in the picture. |
-| COLOR-08 | Red is for destroying and for errors | implemented | default | error |  |
+| COLOR-06 | Tint means it acts | implemented | default | error | Value equality: `--tint` is also `--ios-blue`, `--link` and `--focus-ring`, so a blue data colour is read as tint (a labelled mark, COLOR-18, passes as a background); confirm in the picture. |
+| COLOR-08 | Red is for destroying and for errors | implemented | default | error | A labelled mark (COLOR-18) as a background is allowed. |
 | COLOR-09 | What destroys is red | implemented | default | error |  |
 | COLOR-10 | Grouped lists sit on a grouped background | implemented | default (view) | error | Light only: in dark `--bg` and `--bg-grouped` are both black and cannot be told apart. |
 | COLOR-11 | Surfaces above the desktop are elevated | implemented | dark | error | A transparent surface is judged by the opaque layer inside it covering 80% of it. |
-| COLOR-12 | Lines are separator hairlines | implemented | default + dark | error | A transparent border is no line. |
+| COLOR-12 | Lines are separator hairlines | implemented | default + dark | error | A transparent border is no line. A labelled mark of at most 24 × 24px (a status dot's ring) is not a line. |
 | COLOR-13 | Fills are for small shapes | implemented | default + dark | error |  |
 | COLOR-14 | Text holds 4.5:1 | implemented | default + dark | error, warn (unknown background) | A gradient is judged against every colour stop (all pass, all fail, or review). A backdrop filter (a material over moving content) makes the background unknown, as an image does. |
 | COLOR-15 | Large text holds 3:1 | implemented | default + dark | error, warn (unknown background) | As COLOR-14. |
 | COLOR-16 | Glyphs and control edges hold 3:1 | implemented | default + dark | error, warn (unknown background) | Inside a disabled control it is exempt (WCAG 1.4.11). |
 | COLOR-17 | Placeholders hold 4.5:1 | implemented | default + dark | error, warn (unknown background) |  |
-| COLOR-18 | Colour is never the only signal | implemented | default | error | `look` for red and green pairs remains. |
-| COLOR-20 | An app never forces a theme on its chrome | implemented | default | error |  |
+| COLOR-18 | Colour is never the only signal | implemented | default | error | A labelled mark (a mark in a row that has text, or with a name) passes; the check sees that there are words, not what they say, so `look` confirms they name the state, and for red and green pairs. |
+| COLOR-20 | An app never forces a theme on its chrome | implemented | default | error | **review**: the Calculator's always-dark face is allowed by the rule; confirm it is that and nothing else. |
 | LAYOUT-01 | Text keeps off the window's edge | implemented | default (view) | error | Text rects cut to what is seen (an ellipsised title is measured where it ends). |
 | LAYOUT-02 | Spacing is on the 4-point grid | implemented | default | error | Computed values from the Typed OM, so an `auto` margin is not a length. Only in an app's book: the kit's and the shell's own UIKit metrics are theirs (the rule says so), and kit hosts are skipped everywhere. |
 | LAYOUT-03 | Rows are at least 44 high | implemented | default | error | Explicit roles only (a prose `li` is not a row). |
@@ -143,7 +143,7 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | NAV-12 | Edit and Add sit trailing | implemented | default | error |  |
 | NAV-13 | Few items, grouped | implemented | default | warn | **review** |
 | CTRL-01 | Buttons are kit buttons | implemented | default | error | Only in an app's book (in the shell's, every button is inside a shell component). |
-| CTRL-02 | One prominent button per view | implemented | default | error | The content root in a view; every open modal dialog in any story. One finding per scope. |
+| CTRL-02 | One prominent button per view | implemented | default | error | The content root in a view; every open modal dialog in any story. One finding per scope. A button with a `fill` (a data colour) is content, not prominence. |
 | CTRL-03 | Style, not size, ranks a set | implemented | default (view) | error | Compares the size drawn (the label's size, and the height of buttons with a fill): a `small` and a `medium` plain button look the same. |
 | CTRL-04 | A destructive button is never the prominent one | implemented | default | error | The focus is read 300 ms after the story rendered; not when its play function has operated the page since (unless the focus is in an open modal). |
 | CTRL-07 | A switch lives in a list row | implemented | default (view) | error |  |
@@ -176,7 +176,7 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | LIST-11 | The kit draws the separators | implemented | default | error |  |
 | LIST-16 | An empty list says so | implemented | default | error |  |
 | MODAL-01 | One modal at a time | implemented | default (view) | error |  |
-| MODAL-02 | Modals are kit or shell elements | implemented | default | error | `alert`/`confirm`/`prompt` are replaced before the page runs. The overlay part runs in an app's book, and only for an overlay that lies over other content (an app's own root view covers the window too). |
+| MODAL-02 | Modals are kit or shell elements | implemented | default | error | `alert`/`confirm`/`prompt` are replaced before the page runs. The overlay part runs in an app's book, and only for an overlay that lies over other content (an app's own root view covers the window too). xterm.js's own parts (`.xterm`, its scrolling viewport) are skipped. |
 | MODAL-03 | A modal dims what it blocks | implemented | default | error | A shell scrim is `.ios-scrim`. |
 | MODAL-04 | Focus stays inside and comes back | partial | operate | error | Only a modal open when the story renders: the focus is inside it 300 ms after, and 20 Tabs keep it inside. Opening a modal from its control and the focus coming back to that control after Escape are not tried: open each modal from the keyboard in the app. |
 | MODAL-05 | Escape means Cancel | partial | operate | error | Only what is open when the story renders (the focus put inside it first). A confirm handler is detected for `ui-alert` only. Open each alert, popover and menu in the app and press Escape. |
@@ -190,7 +190,7 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | MODAL-19 | A popover points at what opened it | implemented | default | error | The opener is known from `aria-controls`, or a single `aria-expanded="true"` element; the last activated control is not tracked. |
 | MODAL-21 | Popovers are small and only in regular width | implemented | default | error | A shell `Window` (`.ios-window`, `role=dialog`) is not a popover. |
 | MENU-01 | Menus are the shell's menu | implemented | default | error (app), warn (shell) |  |
-| MENU-02 | A context menu opens three ways | implemented | default | error | Listeners are recorded by wrapping `addEventListener` before the page runs, plus `oncontextmenu` and Svelte's delegated `__contextmenu` (CDP's listener list misses delegated handlers). A menu's own press-catching layer is skipped. |
+| MENU-02 | A context menu opens three ways | implemented | default | error | Listeners are recorded by wrapping `addEventListener` before the page runs, plus `oncontextmenu` and Svelte's delegated `__contextmenu` (CDP's listener list misses delegated handlers). A menu's own press-catching layer is skipped, and so is xterm.js's own listener (`.xterm`: right-click selects a word). |
 | MENU-05 | Short, with few groups | implemented | default | error |  |
 | MENU-07 | Destructive items go last | implemented | default | error |  |
 | MENU-08 | Item labels are verbs without articles | implemented | default | error |  |
@@ -210,7 +210,7 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | A11Y-02 | Targets do not overlap | implemented | default | error | Within one layer, on the reachable parts of the hit boxes. |
 | A11Y-03 | Every control has a name | implemented | default | error | Names from Chromium's accessibility tree (CDP), a kit host's from its inner control. |
 | A11Y-04 | A glyph-only control has a real name | implemented | default | error |  |
-| A11Y-05 | The name contains the visible label | implemented | default | error | Compared without punctuation; fields (whose label is outside them) are not compared. |
+| A11Y-05 | The name contains the visible label | implemented | default | error | Compared without punctuation; fields (whose label is outside them) and scrollable regions (named for what they are, their text being the content) are not compared. |
 | A11Y-06 | What can be clicked is a control | implemented | default | error | Reported once, on the outermost pointer element (the cursor inherits). |
 | A11Y-07 | State is exposed, not only drawn | partial | default | error | (b) is complete. (a) needs `aria-controls` to know which popup is the element's; without it, look at each opener while its menu is open. |
 | A11Y-08 | Decorative images are hidden, meaningful ones described | implemented | default | error | `role=presentation|none` hides an svg as `aria-hidden` does. |

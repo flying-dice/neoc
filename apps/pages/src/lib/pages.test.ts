@@ -81,15 +81,31 @@ describe('a new site', () => {
     expect(named(pages, 'Notes').port).toBe(0)
   })
 
-  test('with a port that is none is refused before the backend is asked, and stays typed', async () => {
+  test('with a port that is none is not ready, is not sent, and stays typed', async () => {
     const backend = createFakeBackend()
     const pages = await opened(backend)
     pages.startAdding()
-    pages.editSite({ name: 'Notes', folder: '/srv/notes', port: '99999' })
+    pages.editSite({ name: 'Notes', folder: '/srv/notes', port: '8082' })
+    expect(pages.siteReady).toBe(true)
+    pages.editSite({ port: '99999' })
+    expect(pages.siteReady).toBe(false)
     expect(await pages.saveSite()).toBe(false)
-    expect(pages.failure).toContain('1 to 65535')
+    // the form says it as it is typed: there is no failure of the window
+    expect(pages.failure).toBeNull()
     expect(pages.editing?.draft.port).toBe('99999')
     expect(pages.sites).toHaveLength(3)
+  })
+
+  test('is not ready until it has a name, a folder and a way to be reached', async () => {
+    const pages = await opened()
+    pages.startAdding()
+    expect(pages.siteReady).toBe(false)
+    pages.editSite({ name: 'Notes', folder: '/srv/notes' })
+    expect(pages.siteReady).toBe(false)
+    pages.editSite({ hostnames: 'notes.home' })
+    expect(pages.siteReady).toBe(true)
+    pages.editSite({ name: '  ' })
+    expect(pages.siteReady).toBe(false)
   })
 
   test.each([
@@ -104,9 +120,36 @@ describe('a new site', () => {
     pages.startAdding()
     pages.editSite(typed)
     expect(await pages.saveSite()).toBe(false)
-    expect(pages.failure).toContain(why)
+    // a refusal stays with the form, not the window, and goes when the site is typed again
+    expect(pages.refused).toContain(why)
+    expect(pages.failure).toBeNull()
     expect(pages.editing).not.toBeNull()
     expect(pages.sites).toHaveLength(3)
+    pages.editSite({ name: 'Notes 2' })
+    expect(pages.refused).toBeNull()
+  })
+
+  test('names the field the backend refused, when its words do', async () => {
+    const pages = await opened()
+    pages.startAdding()
+    pages.editSite({ name: 'Notes', folder: '/srv/notes', port: '8081' })
+    await pages.saveSite()
+    expect(pages.refusedField).toBe('port')
+    pages.editSite({ port: '', hostnames: 'wiki.home' })
+    await pages.saveSite()
+    expect(pages.refusedField).toBe('hostnames')
+  })
+
+  test('a call that could not be made is the window\'s failure, not the form\'s refusal', async () => {
+    const backend = createFakeBackend()
+    const failing = createFailingBackend('The host is not answering.')
+    const pages = await opened({ ...backend, rpc: { ...backend.rpc, addSite: failing.rpc.addSite } })
+    pages.startAdding()
+    pages.editSite({ name: 'Notes', folder: '/srv/notes', port: '8082' })
+    expect(await pages.saveSite()).toBe(false)
+    expect(pages.failure).toBe('The host is not answering.')
+    expect(pages.refused).toBeNull()
+    expect(pages.editing).not.toBeNull()
   })
 
   test('that is given up leaves the list as it was', async () => {
@@ -117,9 +160,55 @@ describe('a new site', () => {
     expect(pages.editing).toBeNull()
     expect(pages.sites).toHaveLength(3)
   })
+
+  test('is left at once when nothing was typed, and asks first when something was', async () => {
+    const pages = await opened()
+    pages.startAdding()
+    expect(pages.siteChanged).toBe(false)
+    pages.leave()
+    expect(pages.editing).toBeNull()
+    expect(pages.leaving).toBe(false)
+
+    pages.startAdding()
+    pages.editSite({ name: 'Notes' })
+    expect(pages.siteChanged).toBe(true)
+    pages.leave()
+    expect(pages.leaving).toBe(true)
+    expect(pages.editing).not.toBeNull()
+    // Keep Editing
+    pages.leaving = false
+    expect(pages.editing?.draft.name).toBe('Notes')
+    // Discard Changes
+    pages.leave()
+    pages.cancelEditing()
+    expect(pages.editing).toBeNull()
+    expect(pages.leaving).toBe(false)
+    pages.startAdding()
+    expect(pages.editing?.draft.name).toBe('')
+  })
 })
 
 describe('a site of the list', () => {
+  test('is changed only once something is not what it was', async () => {
+    const pages = await opened()
+    pages.startEditing(named(pages, 'Blog'))
+    expect(pages.siteChanged).toBe(false)
+    pages.editSite({ name: 'Journal' })
+    expect(pages.siteChanged).toBe(true)
+    pages.editSite({ name: 'Blog' })
+    expect(pages.siteChanged).toBe(false)
+    pages.leave()
+    expect(pages.editing).toBeNull()
+  })
+
+  test('is removed from the form it was opened in, which is left', async () => {
+    const pages = await opened()
+    pages.startEditing(named(pages, 'Family Wiki'))
+    expect(await pages.removeSite(named(pages, 'Family Wiki'))).toBe(true)
+    expect(names(pages)).toEqual(['Blog', 'Old Portfolio'])
+    expect(pages.editing).toBeNull()
+  })
+
   test('is changed from what it is, and may keep its own port and names', async () => {
     const pages = await opened()
     pages.startEditing(named(pages, 'Blog'))
@@ -271,15 +360,21 @@ describe('the settings', () => {
     expect(backend.made()).toBe(1)
   })
 
-  test('refuse a port that is none, and the own port of a site', async () => {
+  test('are not ready with a port that is none, and the backend refuses the own port of a site, in the form', async () => {
     const pages = await opened()
     pages.editPort('http')
+    expect(pages.settingsReady).toBe(false)
     expect(await pages.saveSettings()).toBe(false)
-    expect(pages.failure).toBe('The port is a number from 1 to 65535.')
+    expect(pages.failure).toBeNull()
     pages.editPort('8081')
+    expect(pages.settingsReady).toBe(true)
     expect(await pages.saveSettings()).toBe(false)
-    expect(pages.failure).toBe('Port 8081 is the own port of Blog.')
+    expect(pages.portRefused).toBe('Port 8081 is the own port of Blog.')
+    expect(pages.failure).toBeNull()
     expect(pages.settings).toEqual({ port: 80 })
+    // it goes when the port is typed again
+    pages.editPort('8082')
+    expect(pages.portRefused).toBeNull()
   })
 
   test('choose another Docker, and say when it cannot be reached', async () => {

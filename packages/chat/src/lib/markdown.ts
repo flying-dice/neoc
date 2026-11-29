@@ -17,12 +17,14 @@ export function markdownOf(text: string): string {
       // a link out of the page opens outside it (the page's click handler sends it to the host), and gives it nothing of
       // the page; a link to a footnote stays in the page
       .replace(/<a href="(?!#)/g, '<a target="_blank" rel="noopener noreferrer" href="')
-      // a task's box says whether it is done (micromark's has no name)
-      .replace(/<input type="checkbox" disabled="" checked="" \/>/g, '<input type="checkbox" disabled="" checked="" aria-label="Done" />')
-      .replace(/<input type="checkbox" disabled="" \/>/g, '<input type="checkbox" disabled="" aria-label="Not done" />')
-      // a code block and a table scroll sideways rather than widen the chat, and a keyboard can reach them to scroll
-      .replace(/<pre>/g, '<pre data-scrolls-x tabindex="0">')
-      .replace(/<table>/g, '<div class="table" data-scrolls-x tabindex="0"><table>')
+      // a task's mark says whether it is done, as a round check (iPadOS has no square checkbox); it is only drawn, so it
+      // is an image with a name, not a control
+      .replace(/<input type="checkbox" disabled="" checked="" \/>/g, '<span class="task done" role="img" aria-label="Done"><ui-icon name="checkmark" size="14" weight="3.2"></ui-icon></span>')
+      .replace(/<input type="checkbox" disabled="" \/>/g, '<span class="task" role="img" aria-label="Not done"></span>')
+      // a code block and a table scroll sideways rather than widen the chat, and a keyboard can reach them to scroll: each
+      // is a region with a name, which a focusable element needs
+      .replace(/<pre>/g, '<pre data-scrolls-x tabindex="0" role="region" aria-label="Code">')
+      .replace(/<table>/g, '<div class="table" data-scrolls-x tabindex="0" role="region" aria-label="Table"><table>')
       .replace(/<\/table>/g, '</table></div>')
   )
 }

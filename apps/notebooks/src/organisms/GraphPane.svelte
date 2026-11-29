@@ -21,7 +21,7 @@
 
   let width = $state(600)
   let height = $state(400)
-  const graph = $derived(layout(nodes, links, Math.max(width, 120), Math.max(height, 120), 48))
+  const graph = $derived(layout(nodes, links, Math.max(width, 120), Math.max(height, 120), 76, 48))
 
   // A long title is cut after a whole word, with no mark of its own: what is shown stays part of the note's name.
   function short(name: string): string {
@@ -44,13 +44,15 @@
     {#if back}
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to the notes" onclick={onback} data-testid="notebooks-back">
+      <ui-button variant="plain" bar hit label="Back to the notes" onclick={onback} data-testid="notebooks-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Notes
       </ui-button>
     {/if}
-    <h1 data-testid="notebooks-graph-title">Graph</h1>
-    <p class="count" data-testid="notebooks-graph-count">{counted(nodes.length, 'note')}, {counted(graph.edges.length, 'link')}</p>
+    <div class="heading">
+      <h1 data-testid="notebooks-graph-title">Graph</h1>
+      <p class="count" data-testid="notebooks-graph-count">{counted(nodes.length, 'note')}, {counted(graph.edges.length, 'link')}</p>
+    </div>
   </header>
   <div class="canvas" bind:clientWidth={width} bind:clientHeight={height}>
     {#if nodes.length === 0}
@@ -92,20 +94,32 @@
     display: flex;
     flex-direction: column;
   }
+  /* the title is centred in the bar, between the way back and a spacer as wide as it */
   .bar {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
     min-height: 44px;
     padding: 0 16px 8px;
+  }
+  .bar > :global(ui-button[bar]) {
+    justify-self: start;
+    margin-inline-start: -8px;
+  }
+  .heading {
+    grid-column: 2;
+    min-width: 0;
+    text-align: center;
   }
   h1 {
     margin: 0;
     font: var(--type-headline);
+    letter-spacing: var(--tracking-body);
   }
   .count {
     margin: 0;
-    font: var(--type-subheadline);
+    font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     color: var(--label-secondary);
     white-space: nowrap;
     overflow: hidden;
@@ -117,13 +131,15 @@
     overflow: hidden;
   }
   svg {
+    /* what is not given a fill takes the dots' gray, not black */
+    fill: var(--ios-gray);
     display: block;
     width: 100%;
     height: 100%;
   }
   line {
-    stroke: var(--separator-opaque);
-    stroke-width: 1.5;
+    stroke: var(--ios-gray);
+    stroke-width: 1;
   }
   line.near {
     stroke: var(--tint);
@@ -142,13 +158,14 @@
   .selected .dot {
     fill: var(--tint);
   }
-  .node:focus-visible .hit {
-    stroke: var(--focus-ring);
-    stroke-width: 2;
+  .node:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
   text {
     fill: var(--label-secondary);
     font: var(--type-caption1);
+    letter-spacing: var(--tracking-caption);
     pointer-events: none;
   }
   .selected text {

@@ -1,6 +1,6 @@
 <!-- @page TelemetryPage — the whole app: the views and the probes beside the traces (or the logs), the trace or log that was picked in the next column; driven by one window's Telemetry state -->
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import LogInspector from '../organisms/LogInspector.svelte'
   import LogList from '../organisms/LogList.svelte'
   import TelemetrySidebar from '../organisms/TelemetrySidebar.svelte'
@@ -22,6 +22,26 @@
   let narrow = $state(false)
   let showing = $state(!document.hidden)
   const entry = $derived(telemetry.entry)
+
+  // In a window showing one column the kit hands the focus to the column itself when the one that had it goes. The
+  // person came from a control, so the focus goes to a control of the column now in front: the way back when a column
+  // opens, the row that opened it when the person goes back. (Beside the others the focus stays where it was.)
+  let opener: HTMLElement | null = null
+  const control = (id: string) => () => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+  const focusNext = (target: () => HTMLElement | null | undefined): void => {
+    if (!narrow) return
+    void tick().then(() => requestAnimationFrame(() => target()?.focus()))
+  }
+  const rememberOpener = (): void => {
+    const now = document.activeElement
+    opener = now instanceof HTMLElement && now !== document.body ? now : null
+  }
+  const goBack = (to: 'content' | 'sidebar'): void => {
+    const returning = opener
+    opener = null
+    telemetry.back()
+    focusNext(() => (to === 'sidebar' ? control(`telemetry-view-${telemetry.view}`)() : returning?.isConnected ? returning : control(`telemetry-${telemetry.view}-back`)()))
+  }
 
   $effect(() => {
     untrack(() => void telemetry.refresh())
@@ -51,7 +71,10 @@
         selected={narrow ? undefined : telemetry.view}
         count={telemetry.loaded ? telemetry.traceCount : undefined}
         probing={telemetry.probing}
-        onselect={(view) => telemetry.show(view)}
+        onselect={(view) => {
+          telemetry.show(view)
+          focusNext(control(`telemetry-${view}-back`))
+        }}
         onprobe={(probe) => void telemetry.probe(probe)}
       />
     </div>
@@ -66,8 +89,12 @@
           back={narrow}
           onsearch={(text) => telemetry.search(text)}
           onfailed={(on) => telemetry.onlyFailed(on)}
-          onopen={(trace) => void telemetry.open(trace.traceId)}
-          onback={() => telemetry.back()}
+          onopen={(trace) => {
+            rememberOpener()
+            void telemetry.open(trace.traceId)
+            focusNext(control('telemetry-trace-back'))
+          }}
+          onback={() => goBack('sidebar')}
         />
       {:else}
         <LogList
@@ -80,8 +107,12 @@
           onsearch={(text) => telemetry.search(text)}
           onlevel={(level) => telemetry.filter(level)}
           onsource={(source) => telemetry.from(source)}
-          onopen={(log) => telemetry.inspect(log)}
-          onback={() => telemetry.back()}
+          onopen={(log) => {
+            rememberOpener()
+            telemetry.inspect(log)
+            focusNext(control('telemetry-log-back'))
+          }}
+          onback={() => goBack('sidebar')}
         />
       {/if}
     </div>
@@ -104,7 +135,7 @@
           log={telemetry.pickedLog}
           copied={telemetry.copied}
           back={narrow}
-          onback={() => telemetry.back()}
+          onback={() => goBack('content')}
           onchoose={(choice) => telemetry.choose(choice)}
           oncopy={() => void telemetry.copyTrace()}
         />
@@ -113,8 +144,12 @@
           log={entry}
           copied={telemetry.copied}
           back={narrow}
-          onback={() => telemetry.back()}
-          ontrace={(traceId) => void telemetry.open(traceId)}
+          onback={() => goBack('content')}
+          ontrace={(traceId) => {
+            opener = null
+            void telemetry.open(traceId)
+            focusNext(control('telemetry-trace-back'))
+          }}
           oncopy={() => void telemetry.copyLog(entry)}
         />
       {:else}

@@ -92,7 +92,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   const findings: AuditFinding[] = []
   const texts: TextSample[] = []
   const W = window as unknown as {
-    __designReview?: { dialogs: string[]; contextmenu: EventTarget[]; focusAtOpen: Element | null; blank: boolean | null; hover?: Element[] }
+    __designReview?: { dialogs: string[]; contextmenu: EventTarget[]; typed?: EventTarget[]; focusAtOpen: Element | null; blank: boolean | null; hover?: Element[] }
   }
   const dr = W.__designReview ?? { dialogs: [], contextmenu: [], focusAtOpen: null, blank: null }
   const root = document.documentElement
@@ -103,6 +103,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   // the tracking is the page's own --tracking-* token, so the table follows tokens.css
   const tracking = (token: string): number => parseFloat(getComputedStyle(root).getPropertyValue(`--tracking-${token}`)) || 0
   const RAMP: [number, number, number, string][] = [
+    [64, 76, tracking('display'), 'display'],
     [34, 41, tracking('large-title'), 'large-title'],
     [28, 34, tracking('title1'), 'title1'],
     [22, 28, tracking('title2'), 'title2'],
@@ -177,11 +178,11 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   // ---- token values per theme ---------------------------------------------------------------------------------
   const COLOR_TOKENS = [
     '--ios-blue', '--ios-green', '--ios-indigo', '--ios-orange', '--ios-pink', '--ios-purple', '--ios-red', '--ios-teal', '--ios-yellow', '--ios-mint', '--ios-cyan', '--ios-brown',
-    '--ios-gray', '--ios-gray2', '--ios-gray3', '--ios-gray4', '--ios-gray5', '--ios-gray6', '--window-grip', '--focus-ring', '--tint', '--tint-fill',
+    '--ios-gray', '--ios-gray2', '--ios-gray3', '--ios-gray4', '--ios-gray5', '--ios-gray6', '--window-grip', '--focus-ring', '--tint', '--tint-fill', '--tint-ink',
     '--label', '--label-secondary', '--label-tertiary', '--label-quaternary', '--placeholder', '--link', '--separator', '--separator-opaque',
     '--fill', '--fill-secondary', '--fill-tertiary', '--fill-quaternary', '--bg', '--bg-secondary', '--bg-tertiary', '--bg-grouped', '--bg-grouped-secondary',
     '--bg-grouped-tertiary', '--bg-elevated', '--bg-grouped-elevated', '--bg-grouped-elevated-secondary', '--material-ultrathin', '--material-thin',
-    '--material-regular', '--material-thick', '--material-chrome', '--dimming', '--switch-off', '--segment-thumb', '--knob'
+    '--material-regular', '--material-thick', '--material-chrome', '--dimming', '--switch-off', '--segment-thumb', '--segment-track', '--knob'
   ]
   const SYSTEM = ['--ios-blue', '--ios-green', '--ios-indigo', '--ios-orange', '--ios-pink', '--ios-purple', '--ios-red', '--ios-teal', '--ios-yellow', '--ios-mint', '--ios-cyan', '--ios-brown', '--ios-gray', '--ios-gray2', '--ios-gray3', '--ios-gray4', '--ios-gray5', '--ios-gray6']
   const SHADOWS = ['--shadow-control', '--shadow-card', '--shadow-popover', '--shadow-window', '--shadow-slideover', '--shadow-window-inactive']
@@ -497,6 +498,8 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     for (let at: Element | null = el; at; at = parentOf(at)) if (interactiveish(at)) return true
     return false
   }
+  /** A link in running text that wraps is drawn as one box per line: only those lines can be met, not the box round both. */
+  const linesOf = (el: Element): DOMRect[] | null => (el.matches('a[href]') && el.getClientRects().length > 1 ? Array.from(el.getClientRects()) : null)
   function hitBox(el: Element): DOMRect {
     const r = el.getBoundingClientRect()
     const host = hostOf(el)
@@ -1274,13 +1277,24 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
         for (const p of pieces) {
           if (reported.has(p.t.el) || p.layer !== layer) continue
           if (contains(i, p.t.el) || contains(p.t.el, i) || labels.some((l) => contains(l, p.t.el))) continue
-          if (meet(p, hb)) {
+          if (meet(p, hb) && (linesOf(i) ?? [p.r]).some((q) => hit(p.r, q))) {
             reported.add(p.t.el)
             add('TYPE-28', 'error', p.t.el, p.t.text, `overlaps the hit box of ${describe(i)} (${Math.round(hl.width)}×${Math.round(hl.height)})`, p.r)
           }
         }
       }
     }
+  }
+  /**
+   * A mark with no text of its own (a status dot, a bar or segment of a chart) whose meaning is also in words: it has a
+   * name, or it sits in a row (a `ui-row`, list item, table row) that has text. Whether the words say the same as the
+   * colour is for the picture to show (COLOR-18, look).
+   */
+  function labelledMark(el: Element): boolean {
+    if (visibleText(el)) return false
+    if ((el.getAttribute('aria-label') ?? '').trim() || (el.getAttribute('title') ?? '').trim() || (el.getAttribute('role') === 'img' && nameOf(el))) return true
+    const row = inside(parentOf(el), 'ui-row, li, tr, [role=row], [role=listitem], [role=option], [role=treeitem]')
+    return !!row && collapse(rendered(row)).length > 0
   }
   function colourChecks(): void {
     // WRITE-31 placeholders; COLOR-17
@@ -1345,20 +1359,20 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
         const white = same(col, [255, 255, 255, 1])
         const black = same(col, [0, 0, 0, 1])
         if (!white && !black && is(col, t.st, BG_FILL_SEP) && !is(col, t.st, LABELS)) add('COLOR-04', 'error', el, t.text, `text colour ${tokenNames(col, t.st).filter((n) => BG_FILL_SEP.includes(n)).join(' = ')}: a background, fill or separator token as text`)
-        if (!is(col, t.st, ['--label', '--label-secondary', '--tint', '--link', '--ios-red', '--label-tertiary']) && !derived(col, t.st)) {
+        if (!is(col, t.st, ['--label', '--label-secondary', '--tint', '--tint-ink', '--link', '--ios-red', '--label-tertiary']) && !derived(col, t.st)) {
           const bd = backdrop(t.st)
           const behind = bd.color
           const onFill = white && bd.cands.every((b) => is(b, el, ['--tint', '--tint-fill', ...SYSTEM]))
           // white over a picture (a wallpaper) or a material: whether it is on a tint or system colour cannot be read
-          if (!onFill) add('COLOR-03', white && !bd.known ? 'warn' : 'error', el, t.text, `text colour ${hex(col)}${tokenNames(col, t.st).length ? ` (${tokenNames(col, t.st)[0]})` : ''}${white ? ` on ${hex(behind)}` : ''}; expected --label, --label-secondary, --tint, --link, --ios-red, or white on a tint or system colour`)
+          if (!onFill) add('COLOR-03', white && !bd.known ? 'warn' : 'error', el, t.text, `text colour ${hex(col)}${tokenNames(col, t.st).length ? ` (${tokenNames(col, t.st)[0]})` : ''}${white ? ` on ${hex(behind)}` : ''}; expected --label, --label-secondary, --tint, --tint-ink, --link, --ios-red, or white on a tint or system colour`)
         }
-        if (is(col, t.st, ['--tint', '--tint-fill']) && !tintOk(el)) add('COLOR-06', 'error', el, t.text, `tinted text (${hex(col)}) on something that does not act`)
+        if (is(col, t.st, ['--tint', '--tint-fill', '--tint-ink']) && !tintOk(el)) add('COLOR-06', 'error', el, t.text, `tinted text (${hex(col)}) on something that does not act`)
         if (is(col, t.st, ['--ios-red']) && !redOk(el)) add('COLOR-08', 'error', el, t.text, `red text (${hex(col)}) that is not destructive or an error`)
       }
       if (bg[3] > 0) {
         if (r.width >= 24 && r.height >= 24 && is(bg, el, LABELS) && !is(bg, el, COLOR_TOKENS.filter((n) => !LABELS.includes(n) && n !== '--placeholder')) && !inside(el, 'canvas, video, .xterm') && !el.querySelector('canvas, video, .xterm')) add('COLOR-04', 'error', el, '', `background ${tokenNames(bg, el).filter((n) => LABELS.includes(n)).join(' = ')} on a ${Math.round(r.width)}×${Math.round(r.height)} element: a label token as a background`)
-        if (is(bg, el, ['--tint', '--tint-fill']) && !tintOk(el)) add('COLOR-06', 'error', el, '', `tinted background (${hex(bg)}) on something that does not act`)
-        if (is(bg, el, ['--ios-red']) && !redOk(el)) add('COLOR-08', 'error', el, '', `red background (${hex(bg)}) that is not destructive or an error`)
+        if (is(bg, el, ['--tint', '--tint-fill']) && !tintOk(el) && !labelledMark(el)) add('COLOR-06', 'error', el, '', `tinted background (${hex(bg)}) on something that does not act`)
+        if (is(bg, el, ['--ios-red']) && !redOk(el) && !labelledMark(el)) add('COLOR-08', 'error', el, '', `red background (${hex(bg)}) that is not destructive or an error`)
         if (r.width * r.height > 40000 && is(bg, el, COLOR_TOKENS.filter((n) => n.startsWith('--fill')))) add('COLOR-13', 'error', el, '', `${tokenNames(bg, el).find((n) => n.startsWith('--fill'))} on a ${Math.round(r.width)}×${Math.round(r.height)} area; fills are for small shapes`)
       }
       // COLOR-12: lines
@@ -1367,7 +1381,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
         if (w <= 0 || w > 2 || c.getPropertyValue(`border-${sd}-style`) === 'none') continue
         const bc = rgba(c.getPropertyValue(`border-${sd}-color`))
         if (bc[3] === 0) continue
-        if (!is(bc, el, SEPARATORS)) {
+        if (!is(bc, el, SEPARATORS) && !(r.width <= 24 && r.height <= 24 && labelledMark(el))) {
           add('COLOR-12', 'error', el, '', `border-${sd} ${w}px ${hex(bc)}; expected --separator or --separator-opaque`)
           break
         }
@@ -1557,7 +1571,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     const weight = Number(c.fontWeight)
     const step = styleOf(size)
     const text = t.text
-    if (!step) add('TYPE-01', 'error', el, text, `font-size ${r1(size)}px${s !== 1 ? ` (${r1(size / s)}px at scale 1)` : ''}; expected a ramp size: 34, 28, 22, 20, 17, 16, 15, 13, 12 or 11`)
+    if (!step) add('TYPE-01', 'error', el, text, `font-size ${r1(size)}px${s !== 1 ? ` (${r1(size / s)}px at scale 1)` : ''}; expected a ramp size: 64, 34, 28, 22, 20, 17, 16, 15, 13, 12 or 11`)
     if (step) {
       if (c.lineHeight === 'normal') add('TYPE-03', 'error', el, text, `line-height normal; expected ${r1(step[1] * s)}px for ${step[0]}px text`)
       else if (Math.abs(px(c.lineHeight) / s - step[1]) > 0.5) add('TYPE-03', 'error', el, text, `line-height ${r1(px(c.lineHeight))}px; expected ${r1(step[1] * s)}px for ${step[0]}px text`)
@@ -1565,7 +1579,8 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
       if (Math.abs(ls - step[2]) > 0.02) add('TYPE-25', 'error', el, text, `letter-spacing ${r1(ls)}px; expected ${step[2]}px for ${step[0]}px text`)
       if (step[0] <= 20 && weight === 700) add('TYPE-21', 'error', el, text, `${step[0]}px text at weight 700; at 20px and under emphasis is 600`)
       if (step[0] >= 22 && (weight === 500 || weight === 600)) add('TYPE-21', 'error', el, text, `${step[0]}px text at weight ${weight}; at 22px and over emphasis is 700`)
-      if (step[0] === 34) {
+      // a readout (`.ios-display`: a calculator's display stepping down the ramp to fit) is not the title of a screen
+      if (step[0] === 34 && !inside(el, '.ios-display')) {
         if (weight !== 700) add('TYPE-07', 'error', el, text, `Large Title (34px) at weight ${weight}; expected 700`)
         largeTitles.push(t)
       }
@@ -1574,10 +1589,10 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     if (![400, 500, 600, 700].includes(weight)) add('TYPE-20', 'error', el, text, `font-weight ${weight}; expected 400, 500, 600 or 700`)
     const fam = firstFamily(c)
     if (fam !== 'InterVariable' && fam !== 'ui-monospace') add('TYPE-23', 'error', el, text, `first font family "${fam}"; expected InterVariable (--font-text, --font-display) or ui-monospace`)
-    if (fam === 'ui-monospace' && !inside(el, 'code, pre, kbd, samp, textarea, [role=log], canvas, .xterm')) add('TYPE-24', 'warn', el, text, 'monospace outside code, pre, kbd, samp or a log: is it code or a machine value?')
+    if (fam === 'ui-monospace' && !inside(el, 'code, pre, kbd, samp, textarea, [role=log], canvas, .xterm') && !machineValue(text)) add('TYPE-24', 'warn', el, text, 'monospace outside code, pre, kbd, samp or a log, and not a hash, ID, path, address or port: is it code or a machine value?')
     if (c.textAlign === 'center' && t.lines >= 2 && !inside(el, '[role=alertdialog], ui-empty-state, ui-button, button')) add('TYPE-33', 'warn', el, text, `${t.lines} lines centred; text aligns to the leading edge`)
     if (c.textAlign === 'justify') add('TYPE-34', 'error', el, text, 'text-align justify')
-    if (size <= 20 * s + 0.01 && t.lines >= 2 && el instanceof HTMLElement && el.clientWidth > 0) {
+    if (size <= 20 * s + 0.01 && t.lines >= 2 && c.whiteSpace !== 'pre' && c.whiteSpace !== 'nowrap' && el instanceof HTMLElement && el.clientWidth > 0) {
       const ec = cs(el)
       const w = el.clientWidth - px(ec.paddingLeft) - px(ec.paddingRight)
       if (w > 40 * size) add('TYPE-36', 'error', el, text, `measure ${Math.round(w)}px for ${r1(size)}px text (${r1(w / size)} em); keep it at most 40 em (${Math.round(40 * size)}px)`)
@@ -1599,7 +1614,24 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
       if (!animated) add('TYPE-44', 'error', el, text, `opacity ${r1(opa)} on the text or its ancestors; secondary text is --label-secondary, not opacity`)
     }
   }
-  if (largeTitles.length > 1) for (const t of largeTitles.slice(1)) add('TYPE-07', 'warn', t.el, t.text, `${largeTitles.length} Large Titles in the window: is there one per view?`)
+  /** A machine value a person compares character by character (TYPE-24): every word is a hash or ID, a UUID, a path, an address or a port. */
+  function machineValue(text: string): boolean {
+    const words = collapse(text).replace(/…$/, '').split(' ').filter(Boolean)
+    const one = (w: string): boolean =>
+      /^(sha\d+:|0x)?[0-9a-f]{7,}…?$/i.test(w) ||
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(w) ||
+      /^(~|\.{1,2})?\/[^\s]*$|^[a-z]:\\[^\s]*$/i.test(w) ||
+      /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\])?(:\d{1,5})?$/i.test(w) && /\d/.test(w) ||
+      /^\d{1,5}(\/(tcp|udp))?$/.test(w)
+    return words.length > 0 && words.every(one)
+  }
+  // one large title per column root (NAV-08): a split view has one per column, side by side; two in one column is wrong
+  const span = (e: Element): [number, number] => { const r = e.getBoundingClientRect(); return [r.left, r.right] }
+  for (const [i, t] of largeTitles.entries()) {
+    const [l, r] = span(t.el)
+    const above = largeTitles.slice(0, i).find((o) => { const [ol, or] = span(o.el); return ol < r && l < or })
+    if (above) add('TYPE-07', 'warn', t.el, t.text, `a second Large Title in the same column, under “${above.text}”: one per column root`)
+  }
 
   overflowChecks()
 
@@ -1613,6 +1645,8 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
       const c = ht ? ht.c : cs(h)
       const step = styleOf(px(c.fontSize))
       const name = collapse(h.textContent ?? '')
+      // a root list's large title sits in a header too: it is the screen's title (TYPE-07), not the bar's
+      if (step && step[0] === 34) continue
       if (!step || step[0] !== 17 || Number(c.fontWeight) !== 600) add('TYPE-08', 'error', h, name, `bar title ${r1(px(c.fontSize))}px at weight ${c.fontWeight}; expected Headline (17px, 600)`)
       const hr = h.getBoundingClientRect()
       const left = items.some((i) => hitBox(i).right <= hr.left + 1)
@@ -1701,7 +1735,12 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
       return f ? { c: f.c, el: f.el } : null
     })()
     if (!title || title.el === t.el) continue
-    if (px(t.c.fontSize) >= px(title.c.fontSize) || Number(t.c.fontWeight) > Number(title.c.fontWeight)) add('TYPE-16', 'warn', t.el, t.text, `metadata ${r1(px(t.c.fontSize))}px/${t.c.fontWeight} against the title's ${r1(px(title.c.fontSize))}px/${title.c.fontWeight}; metadata is smaller or lighter`)
+    // at the title's own size and weight the value is quieter by its colour: a row's trailing value is Body 400 in
+    // --label-secondary (TYPE-11); a lighter label colour counts the same
+    // (on a selected row the kit draws the value in white on the tint)
+    const quietColour = !!inside(t.el, 'ui-row[selected], [aria-selected=true]') || ['--label-secondary', '--label-tertiary', '--label-quaternary'].some((n) => same(rgba(t.c.color), tok(t.st, n)))
+    const bigger = px(t.c.fontSize) > px(title.c.fontSize) + 0.01 || (px(t.c.fontSize) >= px(title.c.fontSize) - 0.01 && !quietColour)
+    if (bigger || Number(t.c.fontWeight) > Number(title.c.fontWeight)) add('TYPE-16', 'warn', t.el, t.text, `metadata ${r1(px(t.c.fontSize))}px/${t.c.fontWeight}${quietColour ? '' : ` in ${hex(rgba(t.c.color))}`} against the title's ${r1(px(title.c.fontSize))}px/${title.c.fontWeight}; metadata is smaller, lighter or in a secondary label colour`)
   }
 
   // message elements (TYPE-32, WRITE-05)
@@ -1776,6 +1815,8 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   // ---- writing --------------------------------------------------------------------------------------------------
   for (const d of all.filter((e) => e.getAttribute('role') === 'dialog' && visible(e))) {
     const nm = nameOf(d)
+    // an action sheet has a title and a message, as an alert has: its heading that is a full sentence takes sentence case and a period (WRITE-06)
+    if (inside(d, 'ui-action-sheet') && /[.?!]$/.test(nm.trim())) continue
     const fails = titleCase(nm)
     if (nm && fails.length) add('WRITE-01', 'error', d, nm, `dialog title not in title case: ${fails.map((w) => `“${w}”`).join(', ')}`)
   }
@@ -1811,6 +1852,11 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   for (const row of all.filter((e) => e.localName === 'ui-row' && visible(e))) {
     const heading = (row as unknown as { heading?: string }).heading ?? ''
     if (/[.:!]$/.test(heading.trim()) && !/…$/.test(heading.trim())) add('WRITE-18', 'error', row, heading, `row heading ends in “${heading.trim().slice(-1)}”`)
+    // a tappable action or destructive row is a button drawn as a row (its button is inside the shadow root)
+    if (heading && row.hasAttribute('tappable') && (row.hasAttribute('action') || row.hasAttribute('destructive'))) {
+      const fails = titleCase(heading)
+      if (fails.length) add('WRITE-02', 'error', row, heading, `action row not in title case: ${fails.map((w) => `“${w}”`).join(', ')}`)
+    }
     const trailing = Array.from(row.children).filter((c) => c.getAttribute('slot') === 'trailing')
     const hasTrailingI = trailing.some((tr) => I.some((i) => contains(tr, i)))
     if (((row as unknown as { value?: string }).value || row.hasAttribute('chevron') || hasTrailingI) && heading) {
@@ -1900,7 +1946,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     if (r.width > 16 || r.height > 16) continue
     const bg = rgba(cs(el).backgroundColor)
     if (bg[3] === 0 || !is(bg, el, SYSTEM)) continue
-    if (visibleText(el) || el.getAttribute('aria-label') || el.getAttribute('title') || (el.getAttribute('role') === 'img' && nameOf(el))) continue
+    if (visibleText(el) || el.getAttribute('aria-label') || el.getAttribute('title') || (el.getAttribute('role') === 'img' && nameOf(el)) || labelledMark(el)) continue
     const p = parentOf(el)
     const siblingText = p ? Array.from(p instanceof HTMLSlotElement ? p.assignedElements() : p.children).some((sb) => sb !== el && visibleText(sb)) || Array.from(p.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim()) : false
     if (!siblingText) add('COLOR-18', 'error', el, '', `a ${Math.round(r.width)}×${Math.round(r.height)} ${tokenNames(bg, el).find((n) => SYSTEM.includes(n))} mark with no text, name or label beside it: colour is the only signal`)
@@ -2090,11 +2136,16 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     const detail = kids.filter((k) => !k.getAttribute('slot'))
     const shows = detail.some((d) => visible(d) && d.localName !== 'ui-empty-state' && !(d.querySelector('ui-empty-state') && !T.some((t) => contains(d, t.el) && !inside(t.el, 'ui-empty-state'))))
     if (!shows) continue
+    // a form for a new item (named New …, Add …) shows no item yet: there is no row to highlight
+    const creating = detail.some((d) => [d, ...descendants(d)].some((f) => f.matches('form, [role=form]') && visible(f) && /^(new|add|create|compose)\b/i.test((f.getAttribute('aria-label') ?? collapse(f.querySelector('h1')?.textContent ?? '')).trim())))
+    if (creating) continue
     for (const slot of ['sidebar', 'content']) {
       const col = kids.find((k) => k.getAttribute('slot') === slot)
-      const list = col ? (col.localName === 'ui-list' ? col : col.querySelector('ui-list')) : null
-      if (!list || !visible(list)) continue
-      if (!list.querySelector('ui-row[selected]')) add('NAV-02', 'error', list, '', `the ${slot} list has no selected row while the detail shows content; the path stays highlighted`)
+      // the lists of the column that choose something (`selection`, or tappable rows): a settings-style group of pickers
+      // above the results, or a list of actions beside the chosen scope, is not the path
+      const lists = col ? (col.localName === 'ui-list' ? [col] : Array.from(col.querySelectorAll('ui-list'))).filter((l) => visible(l) && ((l as HTMLElement & { selection?: string }).selection === 'single' || (l as HTMLElement & { selection?: string }).selection === 'multi' || l.getAttribute('selection') === 'single' || l.querySelector('ui-row[tappable]'))) : []
+      if (!lists.length) continue
+      if (!lists.some((l) => l.querySelector('ui-row[selected]'))) add('NAV-02', 'error', lists[0], '', `the ${slot} list has no selected row while the detail shows content; the path stays highlighted`)
     }
   }
   if (on('NAV-06')) {
@@ -2127,8 +2178,10 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   {
     const scopes: Element[] = [...modals]
     if (o.app) scopes.unshift(contentRoot)
+    // a button with a `fill` (a data colour; a property of the element, as Svelte sets it) is content, as a calculator's key is
+    const hasFill = (e: Element): boolean => e.hasAttribute('fill') || !!(e as Element & { fill?: string }).fill
     for (const sc of scopes) {
-      const filled = all.filter((e) => e.localName === 'ui-button' && visible(e) && contains(sc, e) && !(sc === contentRoot && modals.some((m) => contains(m, e))) && !['tinted', 'gray', 'plain'].includes(e.getAttribute('variant') ?? ''))
+      const filled = all.filter((e) => e.localName === 'ui-button' && visible(e) && contains(sc, e) && !(sc === contentRoot && modals.some((m) => contains(m, e))) && !['tinted', 'gray', 'plain'].includes(e.getAttribute('variant') ?? '') && !hasFill(e))
       if (filled.length > 1) add('CTRL-02', 'error', filled[1], filled.map((f) => visibleText(f)).join(', '), `${filled.length} filled buttons in ${sc === contentRoot ? 'the view' : 'one dialog'} (${filled.slice(0, 6).map((f) => `“${visibleText(f)}”`).join(', ')}${filled.length > 6 ? ', …' : ''}); one is prominent, the rest tinted, gray or plain`)
     }
   }
@@ -2262,7 +2315,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
       const ac = (inner.getAttribute('autocapitalize') ?? '').toLowerCase()
       if ((type === 'email' || type === 'url' || /\b(host|user ?name|path|domain|token|key|id|image|tag)\b/i.test(nm)) && ac !== 'off' && ac !== 'none') add('FORM-10', 'error', f, nm, `autocapitalize ${ac || 'unset'} on an identifier field; expected off`)
       if (/\b(password|passphrase|secret|token|api key|private key)\b/i.test(nm) && type !== 'password') add('FORM-11', 'error', f, nm, `type ${type} for a secret; expected password`)
-      if (type === 'password' && inner.value && run === 'default') add('FORM-11', 'error', f, nm, 'a password field already holds a value when its view opens')
+      if (type === 'password' && inner.value && run === 'default' && !(dr.typed ?? []).includes(inner)) add('FORM-11', 'error', f, nm, 'a password field already holds a value when its view opens')
     }
     for (const f of all.filter((e) => e.matches('input[type=password]') && visible(e))) {
       if (!(f.getAttribute('autocomplete') ?? '').trim()) {
@@ -2367,7 +2420,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   if (o.surface === 'app' && on('MODAL-02')) {
     const area = vp.width * vp.height
     for (const el of all) {
-      if (!isA(el) || el.localName.startsWith('ui-') || !visible(el) || !contains(contentRoot, el)) continue
+      if (!isA(el) || el.localName.startsWith('ui-') || !visible(el) || !contains(contentRoot, el) || inside(el, '.xterm')) continue // xterm.js's scrolling viewport is no overlay
       const c = cs(el)
       if (c.position !== 'fixed' && c.position !== 'absolute') continue
       const r = el.getBoundingClientRect()
@@ -2465,6 +2518,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     for (const el of all) if (Object.prototype.hasOwnProperty.call(el, '__contextmenu') || (el as HTMLElement).oncontextmenu) targets.add(el)
     for (const el of targets) {
       if (!el.isConnected || el === root || el === document.body || el === storyRoot || scaffold.has(el) || !visible(el)) continue
+      if (inside(el, '.xterm')) continue // xterm.js's own listener (right-click selects a word); the terminal has no menu of it
       if (menus.some((m) => contains(el, m) || contains(m, el))) continue // the menu's own press-catching layer
       const has = el.hasAttribute('aria-haspopup') || descendants(el).some((d) => d.hasAttribute('aria-haspopup') && interactiveish(d))
       if (!has) add('MENU-02', 'error', el, collapse(rendered(el)).slice(0, 80), 'a context menu on right-click with no aria-haspopup: how do the keyboard and a long press open it?')
@@ -2611,7 +2665,8 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     if (!nm) add('A11Y-03', 'error', i, '', `an interactive ${roleOf(i) || i.localName} with no accessible name`)
     const vt = visibleText(i)
     const field = i.matches('input, textarea, select, ui-text-field, ui-text-area, ui-picker, [contenteditable]') || /^(textbox|combobox|searchbox|spinbutton|slider)$/.test(roleOf(i))
-    if (vt && nm && !field) {
+    // a scrollable region is named for what it is (`Code`, `Log`), not by its own text, which is the content it holds
+    if (vt && nm && !field && roleOf(i) !== 'region') {
       const norm = (x: string): string => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
       if (!norm(nm).includes(norm(vt))) add('A11Y-05', 'error', i, nm, `the name “${clip80(nm)}” does not contain the visible label “${clip80(vt)}”`)
     }
@@ -2643,7 +2698,9 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
         if (!hb || !h1) continue
         const ix = Math.min(h1.right, hb.right) - Math.max(h1.left, hb.left)
         const iy = Math.min(h1.bottom, hb.bottom) - Math.max(h1.top, hb.top)
-        if (ix > 1 && iy > 1) {
+        const lines = [linesOf(I[a]), linesOf(I[b])]
+        const meetLines = !lines[0] && !lines[1] ? true : (lines[0] ?? [h1]).some((x) => (lines[1] ?? [hb]).some((y) => Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1))
+        if (ix > 1 && iy > 1 && meetLines) {
           reported.add(I[b])
           add('A11Y-02', 'error', I[b], nameOf(I[b]), `hit box overlaps “${clip80(nameOf(I[a]))}” (${describe(I[a])}) by ${Math.round(ix)}×${Math.round(iy)}`)
         }

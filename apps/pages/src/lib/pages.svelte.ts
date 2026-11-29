@@ -4,7 +4,7 @@ type Overview = VosApp.Pages.Overview
 type Server = VosApp.Pages.Server
 type Settings = VosApp.Pages.Settings
 type Site = VosApp.Pages.Site
-import { hostnamesOf, portOf } from './format'
+import { hostnamesOf, portOf, portProblem, refusedField, type SiteField } from './format'
 
 /**
  * What the window needs of the backend: the overview, each way of changing it, and the server's log (the app's private
@@ -48,6 +48,9 @@ export interface Editing {
   draft: SiteDraft
 }
 
+/** The backend refused what it was sent (`ctx:fail`), as against a call that could not be made at all. */
+const isRefusal = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === -32010
+
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 const NOTHING: Overview = {
@@ -84,6 +87,12 @@ export class Pages {
   // the ids of the sites a call is in flight for
   #busy = $state.raw<ReadonlySet<number>>(new Set())
   #editing = $state.raw<Editing | null>(null)
+  // the person asked to leave the form with something changed in it, and has not said whether to keep it
+  #leaving = $state(false)
+  // what the backend refused of the site as it was sent: it goes when the site is typed again
+  #refused = $state<string | null>(null)
+  // the same for the shared port
+  #portRefused = $state<string | null>(null)
   // what is typed for the shared port; nothing while it is as it is kept
   #port = $state<string | null>(null)
   #logs = $state.raw<Logs | null>(null)
@@ -129,6 +138,25 @@ export class Pages {
   get editing(): Editing | null {
     return this.#editing
   }
+  /** The person asked to leave the form with something changed in it, and has not said whether to keep it. */
+  get leaving(): boolean {
+    return this.#leaving
+  }
+  set leaving(leaving: boolean) {
+    this.#leaving = leaving
+  }
+  /** The backend's word on the site that was sent and not saved. */
+  get refused(): string | null {
+    return this.#refused
+  }
+  /** The field of the site the backend's refusal is about, when its words say. */
+  get refusedField(): SiteField | null {
+    return this.#refused === null ? null : refusedField(this.#refused)
+  }
+  /** The backend's word on the shared port that was sent and not saved. */
+  get portRefused(): string | null {
+    return this.#portRefused
+  }
   /** The server's log, once it is read; nothing while the server has no container. */
   get logs(): Logs | null {
     return this.#logs
@@ -136,6 +164,22 @@ export class Pages {
 
   /** The shared port as it is typed: what is kept, until something is. */
   readonly portDraft: string = $derived(this.#port ?? String(this.#overview.settings.port))
+  /** What is typed of the site is not what it was: leaving the form would lose that. */
+  readonly siteChanged: boolean = $derived.by(() => {
+    const editing = this.#editing
+    if (!editing) return false
+    const site = editing.site === null ? undefined : this.#overview.sites.find((s) => s.id === editing.site)
+    const was = site ? draftOf(site) : NO_SITE
+    const { name, folder, port, hostnames } = editing.draft
+    return name !== was.name || folder !== was.folder || port !== was.port || hostnames !== was.hostnames
+  })
+  /** A site is typed that can be sent: a name, a folder and a way to reach it, and a port that is one. */
+  readonly siteReady: boolean = $derived.by(() => {
+    const draft = this.#editing?.draft
+    if (!draft) return false
+    const unfinished = draft.name.trim() === '' || draft.folder.trim() === '' || (draft.port.trim() === '' && draft.hostnames.trim() === '')
+    return !unfinished && portProblem(draft.port) === null
+  })
   /** The shared port is typed and not saved. */
   readonly settingsChanged: boolean = $derived(this.#port !== null && portOf(this.#port) !== this.#overview.settings.port)
   /** New lines may arrive for what is shown: the log of a server that runs. */
@@ -154,23 +198,27 @@ export class Pages {
     this.#loaded = true
   }
 
-  /** Run a call that answers with the overview. It never rejects: a failure is kept, to be shown. */
-  async #show(call: () => Promise<Overview>): Promise<boolean> {
+  /**
+   * Run a call that answers with the overview. It never rejects: a failure is kept, to be shown. What the backend
+   * refused of what was typed goes to `refused`, to be said where it was typed; everything else is the window's.
+   */
+  async #show(call: () => Promise<Overview>, refused?: (message: string) => void): Promise<boolean> {
     try {
       this.#take(await call())
       this.#failure = null
       return true
     } catch (e) {
-      this.#failure = messageOf(e)
+      if (refused && isRefusal(e)) refused(messageOf(e))
+      else this.#failure = messageOf(e)
       return false
     }
   }
 
   /** The same, for a call that may make the container again: the window says it is working. */
-  async #change(call: () => Promise<Overview>): Promise<boolean> {
+  async #change(call: () => Promise<Overview>, refused?: (message: string) => void): Promise<boolean> {
     this.#working = true
     try {
-      return await this.#show(call)
+      return await this.#show(call, refused)
     } finally {
       this.#working = false
     }
@@ -222,37 +270,54 @@ export class Pages {
   /** Start typing a new site. */
   startAdding(): void {
     this.#editing = { site: null, draft: NO_SITE }
+    this.#refused = null
+    this.#leaving = false
   }
 
   /** Start changing a site of the list. */
   startEditing(site: Site): void {
     this.#editing = { site: site.id, draft: draftOf(site) }
+    this.#refused = null
+    this.#leaving = false
   }
 
   /** Type something of the site that is being typed. */
   editSite(change: Partial<SiteDraft>): void {
     if (this.#editing) this.#editing = { ...this.#editing, draft: { ...this.#editing.draft, ...change } }
+    this.#refused = null
   }
 
   /** Forget what is typed of the site, and show the list again. */
   cancelEditing(): void {
     this.#editing = null
+    this.#leaving = false
+    this.#refused = null
   }
 
-  /** Save the site that is typed; the list is shown again once it is. A port that is none is said here: the backend is not asked. */
+  /** Cancel, or Escape: leave the form at once, or, with something changed in it, ask first. */
+  leave(): void {
+    if (this.siteChanged) this.#leaving = true
+    else this.cancelEditing()
+  }
+
+  /**
+   * Save the site that is typed; the list is shown again once it is. A port that is none is not sent: the form says
+   * so as it is typed, and Save cannot be pressed. What the backend refuses stays with the form.
+   */
   async saveSite(): Promise<boolean> {
     const editing = this.#editing
     if (!editing) return false
     const { name, folder, port: typed, hostnames } = editing.draft
     const port = typed.trim() === '' ? 0 : portOf(typed)
-    if (port === undefined) {
-      this.#failure = 'The port is a number from 1 to 65535, or empty for a site with only hostnames.'
-      return false
-    }
+    if (port === undefined) return false
     const given = { name: name.trim(), folder: folder.trim(), port, hostnames: hostnamesOf(hostnames) }
     const id = editing.site
-    const saved = await this.#change(() => (id === null ? this.#rpc.addSite(given) : this.#rpc.updateSite({ site: id, ...given })))
-    if (saved) this.#editing = null
+    this.#refused = null
+    const saved = await this.#change(
+      () => (id === null ? this.#rpc.addSite(given) : this.#rpc.updateSite({ site: id, ...given })),
+      (message) => (this.#refused = message)
+    )
+    if (saved) this.cancelEditing()
     return saved
   }
 
@@ -261,30 +326,38 @@ export class Pages {
     return this.#changeSite(site, () => this.#rpc.setSiteEnabled({ site: site.id, enabled }))
   }
 
-  /** Stop hosting a site and forget it. */
-  removeSite(site: Site): Promise<boolean> {
-    return this.#changeSite(site, () => this.#rpc.removeSite({ site: site.id }))
+  /** Stop hosting a site and forget it; the form it was changed in is left. */
+  async removeSite(site: Site): Promise<boolean> {
+    const removed = await this.#changeSite(site, () => this.#rpc.removeSite({ site: site.id }))
+    if (removed && this.#editing?.site === site.id) this.cancelEditing()
+    return removed
   }
 
   /** Type the shared port. */
   editPort(typed: string): void {
     this.#port = typed
+    this.#portRefused = null
   }
 
   /** Forget what is typed of the settings. */
   resetSettings(): void {
     this.#port = null
+    this.#portRefused = null
   }
 
-  /** Save the shared port that is typed. A port that is none is said here: the backend is not asked. */
+  /** The shared port is typed and is one: it can be saved. */
+  readonly settingsReady: boolean = $derived(this.settingsChanged && portOf(this.portDraft) !== undefined)
+
+  /** Save the shared port that is typed. A port that is none is not sent: the form says so as it is typed. What the backend refuses stays with the form. */
   async saveSettings(): Promise<boolean> {
     const port = portOf(this.portDraft)
-    if (port === undefined) {
-      this.#failure = 'The port is a number from 1 to 65535.'
-      return false
-    }
-    const saved = await this.#change(() => this.#rpc.saveSettings({ port }))
-    if (saved) this.#port = null
+    if (port === undefined) return false
+    this.#portRefused = null
+    const saved = await this.#change(
+      () => this.#rpc.saveSettings({ port }),
+      (message) => (this.#portRefused = message)
+    )
+    if (saved) this.resetSettings()
     return saved
   }
 

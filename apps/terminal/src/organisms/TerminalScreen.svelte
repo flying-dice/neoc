@@ -45,6 +45,23 @@
     brightWhite: '#ffffff'
   }
 
+  /** Footnote, the style of text in this app: the grid's cells are this size and leading at Text Size 1. */
+  const SIZE = 13
+  const LEADING = 18
+
+  /** The person's Text Size, as `--text-scale` on the root (TYPE-02). */
+  function textScale(): number {
+    const scale = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--text-scale'))
+    return Number.isFinite(scale) && scale > 0 ? scale : 1
+  }
+
+  /** A row as tall as Footnote's leading (TYPE-03): the emulator's line height is a multiple of its own cell height. */
+  function leading(xterm: Xterm, element: HTMLElement): void {
+    xterm.options.lineHeight = 1
+    const natural = element.querySelector<HTMLElement>('.xterm-rows > div')?.getBoundingClientRect().height
+    if (natural) xterm.options.lineHeight = (LEADING * textScale()) / natural + 0.001
+  }
+
   let term: Xterm | undefined
 
   /** Give the emulator the keyboard. */
@@ -57,16 +74,22 @@
   function emulator(element: HTMLElement): () => void {
     const style = getComputedStyle(element)
     const xterm = new Xterm({
-      // dark whatever the appearance, as a terminal is; a steady cursor (a blinking one never looks the same twice)
+      // the canvas is dark whatever the appearance, as a terminal is; a steady cursor (a blinking one never looks the same twice)
       cursorBlink: false,
       fontFamily: style.getPropertyValue('--font-mono').trim() || 'ui-monospace, Menlo, Consolas, monospace',
-      fontSize: 13,
+      fontSize: SIZE * textScale(),
+      // emphasis at this size is one step, 600 (TYPE-21)
+      fontWeightBold: '600',
       scrollback: 5000,
       theme: THEME
     })
     const fit = new FitAddon()
     xterm.loadAddon(fit)
+    // with no shell to type to, Tab is the person's again (A11Y-14): it moves on to the bar's button, instead of
+    // being swallowed as input the emulator does not take
+    xterm.attachCustomKeyEventHandler((event) => interactive || event.key !== 'Tab')
     xterm.open(element)
+    leading(xterm, element)
     fit.fit()
     term = xterm
 
@@ -83,6 +106,15 @@
       frame = requestAnimationFrame(() => fit.fit())
     })
     observer.observe(element)
+    // the Text Size changes on the root: the emulator's font follows, and the grid is fitted again
+    const sizing = new MutationObserver(() => {
+      const size = SIZE * textScale()
+      if (xterm.options.fontSize === size) return
+      xterm.options.fontSize = size
+      leading(xterm, element)
+      fit.fit()
+    })
+    sizing.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-text-scale'] })
 
     onready({ write: (bytes, drawn) => xterm.write(bytes, drawn), reset: () => xterm.reset() }, xterm.rows, xterm.cols)
     if (document.hasFocus()) xterm.focus()
@@ -90,6 +122,7 @@
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
+      sizing.disconnect()
       subscriptions.forEach((subscription) => subscription.dispose())
       xterm.dispose()
       term = undefined
@@ -101,7 +134,7 @@
   })
 </script>
 
-<div class="screen" data-testid="terminal-screen" {@attach emulator}></div>
+<div class="screen" data-theme="dark" data-testid="terminal-screen" {@attach emulator}></div>
 
 <style>
   .screen {
@@ -110,7 +143,7 @@
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    background: #1c1c1e;
+    background: var(--ios-gray6);
   }
   /* the emulator fills the element; its own scrollbar is its scrollback */
   .screen :global(.xterm) {
@@ -118,6 +151,6 @@
   }
   /* the emulator's own sheet paints the strip under the last whole row black: it is part of the screen */
   .screen :global(.xterm .xterm-viewport) {
-    background-color: #1c1c1e;
+    background-color: var(--ios-gray6);
   }
 </style>

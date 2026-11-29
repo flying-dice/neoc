@@ -52,7 +52,7 @@
     }
   }
   const form = (draft: Draft, more: Partial<Form> = {}): Form => ({ mode: 'new', of: null, draft, failure: null, saving: false, pulling: null, ...more })
-  const REFUSED = "Port 2: the machine's port must be a number from 1 to 65535, or empty for one Docker chooses."
+  const REFUSED = "Port 2: the machine’s port must be a number from 1 to 65535, or empty for one Docker chooses."
   const input = (element: HTMLElement): HTMLInputElement => element.shadowRoot!.querySelector('input')!
 
   /** The form a container is made, changed or copied in. It keeps nothing: what is typed goes into the form it was given. */
@@ -151,5 +151,31 @@
     await expect(canvas.getByTestId('containers-form-recreate')).toHaveTextContent('saving makes it again')
     await expect(canvas.getByTestId('containers-form-recreate')).toHaveTextContent('Anything it keeps outside a volume is lost')
     await expect(canvas.getByTestId('containers-form-save')).toHaveTextContent('Save')
+  }}
+/>
+
+<!-- Cancel or Escape with something typed asks first: Keep Editing leaves the form as it is, Discard Changes leaves it. -->
+<Story
+  name="Leaving with something typed"
+  tags={['play-only']}
+  args={{ form: form(blankDraft()), savable: false }}
+  play={async ({ canvas, userEvent }) => {
+    const choice = (value: string): HTMLElement =>
+      canvas.getByTestId('containers-form-discard').shadowRoot!.querySelector<HTMLElement>('[data-testid="containers-form-discard-' + value + '"]')!
+    // nothing is typed: Cancel leaves at once
+    await userEvent.click(canvas.getByTestId('containers-form-cancel'))
+    await expect(oncancel).toHaveBeenCalledTimes(1)
+    oncancel.mockClear()
+    // something is typed: Escape asks, and leaving waits for the answer
+    await userEvent.type(input(canvas.getByTestId('containers-form-image')), 'x')
+    await userEvent.keyboard('{Escape}')
+    await expect(canvas.getByTestId('containers-form-discard')).toHaveProperty('open', true)
+    await expect(oncancel).not.toHaveBeenCalled()
+    await userEvent.click(choice('keep'))
+    await expect(canvas.getByTestId('containers-form-discard')).toHaveProperty('open', false)
+    await expect(input(canvas.getByTestId('containers-form-image')).value).toContain('x')
+    await userEvent.click(canvas.getByTestId('containers-form-cancel'))
+    await userEvent.click(choice('discard'))
+    await expect(oncancel).toHaveBeenCalledTimes(1)
   }}
 />

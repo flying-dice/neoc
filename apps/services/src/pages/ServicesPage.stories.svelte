@@ -11,6 +11,11 @@
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
 
+  /** A choice of an action sheet: the sheet draws its choices in its shadow root, so the canvas never finds them by id. */
+  function sheetChoice(canvas: { getByTestId(id: string): HTMLElement }, sheet: string, value: string): HTMLElement {
+    return canvas.getByTestId(sheet).shadowRoot!.querySelector<HTMLElement>(`[data-testid="${sheet}-${value}"]`)!
+  }
+
   interface Args {
     width: number
     height: number
@@ -141,6 +146,25 @@
   }}
 />
 
+<!-- Cancel with something typed asks first, as the form is a sheet: Keep Editing goes back to the form, Discard Changes leaves it. -->
+<Story
+  name="Cancelling with something typed"
+  tags={['play-only']}
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(await waitFor(() => canvas.getByTestId('services-register')))
+    await appears(canvas, 'services-form-label')
+    await userEvent.type(inner(canvas, 'services-form-label', 'input'), 'my-app')
+    await userEvent.click(canvas.getByTestId('services-form-cancel'))
+    await waitFor(() => expect(canvas.getByTestId('services-discard')).toHaveProperty('open', true))
+    await userEvent.click(sheetChoice(canvas, 'services-discard', 'keep'))
+    await waitFor(() => expect(canvas.getByTestId('services-discard')).toHaveProperty('open', false))
+    await expect(inner(canvas, 'services-form-label', 'input')).toHaveValue('my-app')
+    await userEvent.click(canvas.getByTestId('services-form-cancel'))
+    await userEvent.click(sheetChoice(canvas, 'services-discard', 'discard'))
+    await gone(canvas, 'services-form-label')
+  }}
+/>
+
 <!-- Unregistering asks first, names the service and says the program is kept. -->
 <Story
   name="Asked before unregistering"
@@ -150,7 +174,7 @@
     await userEvent.click(canvas.getByTestId('services-item-cups'))
     await userEvent.click(await waitFor(() => canvas.getByTestId('services-detail-remove')))
     const alert = (): Element | null => alertDialog(canvas.getByTestId('services-confirm'))
-    await waitFor(() => expect(alert()).toHaveTextContent('Unregister cups?'))
+    await waitFor(() => expect(alert()).toHaveTextContent('Unregister “cups”?'))
     await expect(alert()).toHaveTextContent('The program it ran is kept.')
   }}
 />

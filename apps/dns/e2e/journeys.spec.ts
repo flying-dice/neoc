@@ -19,8 +19,11 @@ const frame = (page: Page): FrameLocator => frameOf(page, ID)
 const part = (page: Page, name: string): Locator => frame(page).getByTestId(`${ID}-${name}`)
 // the kit's text field holds the real input in its shadow tree
 const field = (page: Page, name: string): Locator => part(page, name).locator('input')
-// the name of each row (`dns-record-<id>-name`), not the form's field for a new one (`dns-record-name`)
-const records = (page: Page): Locator => frame(page).locator(`[data-testid^="${ID}-record-"][data-testid$="-name"]:not([data-testid="${ID}-record-name"])`)
+// the name of each row of the list (a kit row says it in its own tree: its `heading`), not the form's field for a new one
+const rows = (page: Page): Locator => frame(page).locator(`ui-row[data-testid^="${ID}-record-"]`)
+const records = (page: Page): Promise<string[]> => rows(page).evaluateAll((all) => all.map((row) => (row as unknown as { heading: string }).heading))
+/** How the server is doing, as the first row says it (its `subheading`). */
+const stateIs = (page: Page, text: string): Promise<void> => expect(part(page, 'state')).toHaveJSProperty('subheading', text)
 const NAME = 'vos-dns'
 const cmd = (): string[] => docker.container(NAME)?.cmd ?? []
 
@@ -49,8 +52,9 @@ async function turn(page: Page, on: boolean): Promise<void> {
   await expect(part(page, 'working')).toHaveCount(0)
 }
 
-/** Type a name and its address, and add it. */
+/** Open the form with Add Name…, type a name and its address, and add it. */
 async function add(page: Page, name: string, address: string, subdomains = false): Promise<void> {
+  await part(page, 'add').click()
   await field(page, 'record-name').fill(name)
   await field(page, 'record-address').fill(address)
   if (subdomains) await part(page, 'record-subdomains').click()
@@ -63,15 +67,15 @@ async function openDns(page: Page): Promise<void> {
   await expect(part(page, 'app')).toBeVisible()
   await choose(page, docker.host)
   await part(page, 'tab-records').click()
-  await expect(part(page, 'records-summary')).toBeVisible()
+  await expect(part(page, 'records-summary').or(part(page, 'empty'))).toBeVisible()
   // what an earlier test left behind
   if (await part(page, 'enabled').evaluate((toggle) => (toggle as unknown as { checked: boolean }).checked)) await turn(page, false)
-  for (let left = await records(page).count(); left > 0; left -= 1) {
+  for (let left = (await records(page)).length; left > 0; left -= 1) {
     await frame(page).locator(`[data-testid^="${ID}-record-"][data-testid$="-remove"]`).first().click()
-    await expect(records(page)).toHaveCount(left - 1)
+    await expect.poll(async () => (await records(page)).length).toBe(left - 1)
   }
   docker.reset()
-  await expect(part(page, 'state')).toHaveText('Off')
+  await stateIs(page, 'Off')
 }
 
 test.afterAll(async ({ browser }) => {
@@ -97,7 +101,7 @@ test.describe('DNS journeys', () => {
     expect(docker.count(), 'a server that is off has no container').toBe(0)
 
     await turn(page, true)
-    await expect(part(page, 'state')).toHaveText('Answering on port 53')
+    await stateIs(page, 'Answering on port 53')
     await expect(part(page, 'attention')).toHaveCount(0)
     // the container is the server: dnsmasq, told everything on its command line, on the DNS port for both protocols
     expect(docker.pulled(), 'the image is pulled once, when Docker does not have it').toEqual([IMAGE])
@@ -119,19 +123,19 @@ test.describe('DNS journeys', () => {
     await turn(page, true)
     await add(page, 'NAS.home', '192.168.1.10')
     await expect(part(page, 'records-summary')).toHaveText('1 name')
-    await expect(records(page)).toHaveText(['nas.home'])
+    await expect.poll(() => records(page)).toEqual(['nas.home'])
     await expect.poll(cmd).toContain('--host-record=nas.home,192.168.1.10')
-    // the fields are empty for the next one; a name and every name under it is another kind of argument
-    await expect(field(page, 'record-name')).toHaveValue('')
+    // the sheet closed with the name added; a name and every name under it is another kind of argument
+    await expect(part(page, 'form')).toHaveCount(0)
     await add(page, 'apps.home', 'fd00::20', true)
-    await expect(records(page)).toHaveText(['apps.home and *.apps.home', 'nas.home'])
+    await expect.poll(() => records(page)).toEqual(['apps.home and *.apps.home', 'nas.home'])
     await expect.poll(cmd).toContain('--address=/apps.home/fd00::20')
     expect(docker.count(), 'made again, not made twice').toBe(1)
     expect(docker.pulled(), 'the image is there already').toEqual([IMAGE])
-    await expect(part(page, 'state')).toHaveText('Answering on port 53')
+    await stateIs(page, 'Answering on port 53')
 
     await frame(page).locator(`[data-testid^="${ID}-record-"][data-testid$="-remove"]`).last().click()
-    await expect(records(page)).toHaveText(['apps.home and *.apps.home'])
+    await expect.poll(() => records(page)).toEqual(['apps.home and *.apps.home'])
     await expect.poll(cmd).not.toContain('--host-record=nas.home,192.168.1.10')
     // made again is made, then started: the start comes a moment after the container is there
     await expect.poll(() => docker.container(NAME)?.running).toBe(true)
@@ -141,7 +145,10 @@ test.describe('DNS journeys', () => {
     await openDns(page)
     await turn(page, true)
     const before = cmd()
+    await part(page, 'add').click()
     const form = part(page, 'record-form')
+    // the first field has the focus when the sheet opens
+    await expect(field(page, 'record-name')).toBeFocused()
     // nothing typed: nothing is wrong, and there is nothing to add
     await expect(form).toHaveJSProperty('footerTone', 'note')
     await expect(part(page, 'record-add')).toHaveJSProperty('disabled', true)
@@ -168,8 +175,11 @@ test.describe('DNS journeys', () => {
     await field(page, 'record-address').fill('192.168.1.10')
     await expect(form).toHaveJSProperty('footerTone', 'note')
     await part(page, 'record-add').click()
-    await expect(records(page)).toHaveText(['nas.home'])
+    await expect.poll(() => records(page)).toEqual(['nas.home'])
     expect(cmd()).toContain('--host-record=nas.home,192.168.1.10')
+    // the sheet closed, and the focus is back on the button that opened it
+    await expect(part(page, 'form')).toHaveCount(0)
+    await expect(part(page, 'add')).toBeFocused()
 
     // what only the backend knows is said in the same place: the name has that address already
     await add(page, 'nas.home', '192.168.1.10')
@@ -178,21 +188,54 @@ test.describe('DNS journeys', () => {
     await expect(part(page, 'failure')).toHaveCount(0)
   })
 
+  test('DN3b: Cancel and Escape leave the form at once when nothing is typed, and ask first when something is', async ({ page }) => {
+    await openDns(page)
+    const before = cmd()
+    // nothing typed: Cancel leaves, and so does Escape
+    await part(page, 'add').click()
+    await expect(field(page, 'record-name')).toBeFocused()
+    await part(page, 'record-cancel').click()
+    await expect(part(page, 'form')).toHaveCount(0)
+    await expect(part(page, 'add')).toBeFocused()
+    await part(page, 'add').click()
+    await page.keyboard.press('Escape')
+    await expect(part(page, 'form')).toHaveCount(0)
+    await expect(part(page, 'discard')).toHaveCount(0)
+
+    // something typed: Escape asks first, and Keep Editing keeps what was typed
+    await part(page, 'add').click()
+    await field(page, 'record-name').fill('tv.home')
+    await page.keyboard.press('Escape')
+    await expect(part(page, 'discard-keep')).toBeVisible()
+    await part(page, 'discard-keep').click()
+    await expect(field(page, 'record-name')).toHaveValue('tv.home')
+    // Cancel asks the same, and Discard Changes leaves with nothing kept
+    await part(page, 'record-cancel').click()
+    await part(page, 'discard-discard').click()
+    await expect(part(page, 'form')).toHaveCount(0)
+    await expect(part(page, 'add')).toBeFocused()
+    await part(page, 'add').click()
+    await expect(field(page, 'record-name')).toHaveValue('')
+    await part(page, 'record-cancel').click()
+    expect(cmd()).toEqual(before)
+    await expect.poll(() => records(page)).toEqual([])
+  })
+
   test('DN4: a port that is taken says so in Docker\'s words, and "Try Again" starts the server once it is free', async ({ page }) => {
     await openDns(page)
     docker.takePort(true)
     await turn(page, true)
-    await expect(part(page, 'state')).toHaveText('Not running')
+    await stateIs(page, 'Not running')
     await expect(part(page, 'attention')).toContainText('port is already allocated')
     // not a failed call: the server is still wanted on, and a name is kept for when it runs
     await expect(part(page, 'failure')).toHaveCount(0)
     await add(page, 'nas.home', '192.168.1.10')
-    await expect(records(page)).toHaveText(['nas.home'])
-    await expect(part(page, 'state')).toHaveText('Not running')
+    await expect.poll(() => records(page)).toEqual(['nas.home'])
+    await stateIs(page, 'Not running')
 
     docker.takePort(false)
     await part(page, 'apply').click()
-    await expect(part(page, 'state')).toHaveText('Answering on port 53')
+    await stateIs(page, 'Answering on port 53')
     await expect(part(page, 'attention')).toHaveCount(0)
     // made again is made, then started: the start comes a moment after the container is there
     await expect.poll(() => docker.container(NAME)?.running).toBe(true)
@@ -203,13 +246,13 @@ test.describe('DNS journeys', () => {
     await openDns(page)
     await turn(page, true)
     await part(page, 'tab-settings').click()
-    await expect(part(page, 'image')).toHaveText(IMAGE)
+    await expect(part(page, 'image')).toHaveJSProperty('value', IMAGE)
     await expect(field(page, 'port')).toHaveValue('53')
     await field(page, 'port').fill('5353')
     await field(page, 'upstreams').fill('9.9.9.9, 2620:fe::fe')
     await part(page, 'log-queries').click()
     await part(page, 'settings-save').click()
-    await expect(part(page, 'state')).toHaveText('Answering on port 5353')
+    await stateIs(page, 'Answering on port 5353')
     await expect.poll(() => docker.container(NAME)?.ports).toEqual({ '53/udp': '5353', '53/tcp': '5353' })
     expect(cmd()).toEqual(expect.arrayContaining(['--server=9.9.9.9', '--server=2620:fe::fe', '--log-queries']))
     expect(cmd()).not.toContain('--server=1.1.1.1')
@@ -232,7 +275,7 @@ test.describe('DNS journeys', () => {
     await field(page, 'upstreams').fill('1.1.1.1, 1.0.0.1')
     await part(page, 'log-queries').click()
     await part(page, 'settings-save').click()
-    await expect(part(page, 'state')).toHaveText('Answering on port 53')
+    await stateIs(page, 'Answering on port 53')
     await expect(part(page, 'failure')).toHaveCount(0)
   })
 
@@ -245,17 +288,17 @@ test.describe('DNS journeys', () => {
     await expect(part(page, 'log')).toContainText('query[A] nas.home')
 
     docker.stop(NAME)
-    await expect(part(page, 'state')).toHaveText('Not running')
+    await stateIs(page, 'Not running')
     await expect(part(page, 'attention')).toContainText('Its container stopped')
     await part(page, 'apply').click()
-    await expect(part(page, 'state')).toHaveText('Answering on port 53')
+    await stateIs(page, 'Answering on port 53')
   })
 
   test('DN7: an agent reads the names, adds one and removes it, and the window and the container follow', async ({ page }) => {
     await openDns(page)
     await turn(page, true)
     await callTool(`${ID}__add_record`, { name: 'Printer.Home', address: '192.168.1.31' })
-    await expect(records(page)).toHaveText(['printer.home'])
+    await expect.poll(() => records(page)).toEqual(['printer.home'])
     await expect.poll(cmd).toContain('--host-record=printer.home,192.168.1.31')
 
     const listed = JSON.parse(await callTool(`${ID}__list_records`, {})) as {
@@ -270,7 +313,7 @@ test.describe('DNS journeys', () => {
     // what the app refuses a person it refuses an agent, in the same words
     await expect(callTool(`${ID}__add_record`, { name: 'printer.home', address: '192.168.1.31' })).rejects.toThrow('has the address 192.168.1.31 already')
     await callTool(`${ID}__remove_record`, { name: 'printer.home' })
-    await expect(part(page, 'records-summary')).toHaveText('No names')
+    await expect(part(page, 'empty')).toBeVisible()
     await expect.poll(cmd).not.toContain('--host-record=printer.home,192.168.1.31')
     await expect(callTool(`${ID}__remove_record`, { name: 'printer.home' })).rejects.toThrow('There is no such record.')
   })
@@ -279,11 +322,11 @@ test.describe('DNS journeys', () => {
     await openDns(page)
     await turn(page, true)
     await add(page, 'nas.home', '192.168.1.10')
-    await expect(records(page)).toHaveText(['nas.home'])
+    await expect.poll(() => records(page)).toEqual(['nas.home'])
     await turn(page, false)
-    await expect(part(page, 'state')).toHaveText('Off')
+    await stateIs(page, 'Off')
     expect(docker.count()).toBe(0)
-    await expect(records(page)).toHaveText(['nas.home'])
+    await expect.poll(() => records(page)).toEqual(['nas.home'])
     await part(page, 'tab-log').click()
     await expect(part(page, 'log-none')).toBeVisible()
     // on again, it is the same server
@@ -300,7 +343,7 @@ test.describe('DNS journeys', () => {
     expect(Math.round(win.width), 'the minimum width of the contract').toBe(420)
     expect(Math.round(win.height), 'the minimum height of the contract').toBe(440)
     await expectNoOverflow(page.getByTestId(`window-${ID}-content`))
-    await expect(records(page)).toHaveText(['nas.home'])
+    await expect.poll(() => records(page)).toEqual(['nas.home'])
     await part(page, 'tab-settings').click()
     await expect(part(page, 'settings-save')).toBeVisible()
     await expectNoOverflow(page.getByTestId(`window-${ID}-content`))

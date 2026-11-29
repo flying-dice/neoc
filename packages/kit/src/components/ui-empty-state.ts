@@ -7,6 +7,9 @@ import { base } from '../styles'
  * What a screen shows when there is nothing to show: a muted glyph, a title, an optional message and one call to
  * action.
  *
+ * The title is an `h2` in Headline 600: a pane's own title (its navigation bar's `h1`) is Headline too, and a heading
+ * below it is never larger (TYPE-47); the glyph and the message carry the empty state's weight.
+ *
  * @tag ui-empty-state
  * @slot - Extra content under the message.
  * @slot action - The one call to action, usually a `ui-button`.
@@ -48,9 +51,8 @@ export class UiEmptyState extends LitElement {
       }
       h2 {
         margin: 0;
-        font: var(--type-title3);
-        font-weight: 600;
-        letter-spacing: var(--tracking-title3);
+        font: var(--type-headline);
+        letter-spacing: var(--tracking-body);
         color: var(--label);
         overflow-wrap: anywhere;
       }

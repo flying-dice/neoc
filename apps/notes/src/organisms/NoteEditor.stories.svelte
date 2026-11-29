@@ -80,7 +80,7 @@
   name="A pinned note"
   args={{ note: { ...SHOPPING, pinned: true } }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('notes-pin')).toHaveAttribute('pressed')
+    await expect(canvas.getByTestId('notes-pin')).toHaveTextContent('Unpin')
   }}
 />
 
@@ -109,7 +109,8 @@
   name="A deleted note"
   args={{ note: { ...SHOPPING, deleted: true } }}
   play={async ({ canvas }) => {
-    await expect(textArea(canvas.getByTestId('notes-text'))).toHaveAttribute('readonly')
+    await expect(canvas.getByTestId('notes-text')).toHaveTextContent('Milk and bread')
+    await expect(canvas.getByTestId('notes-text').tagName).toBe('DIV')
     await expect(canvas.getByTestId('notes-restore')).toBeVisible()
     await expect(canvas.queryByTestId('notes-pin')).toBeNull()
   }}
@@ -147,6 +148,7 @@
   args={{ note: { ...SHOPPING, deleted: true } }}
   play={async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByTestId('notes-purge'))
+    await expect(alertDialog(canvas.getByTestId('notes-confirm-purge'))).toHaveTextContent('Delete “Shopping” for good?')
     await expect(alertDialog(canvas.getByTestId('notes-confirm-purge'))).toHaveTextContent('It cannot be brought back.')
     await expect(onpurge).not.toHaveBeenCalled()
     await userEvent.click(alertButton(canvas.getByTestId('notes-confirm-purge'), 'action'))

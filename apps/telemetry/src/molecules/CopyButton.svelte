@@ -22,7 +22,7 @@
 
 <div class="copy">
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <ui-button variant="tinted" {disabled} onclick={oncopy} data-testid={testid}>
+  <ui-button variant="tinted" hit {disabled} onclick={oncopy} data-testid={testid}>
     <ui-icon slot="icon" name={copied === 'copied' ? 'checkmark' : 'doc.on.doc'} size="16"></ui-icon>
     {copied === 'copied' ? 'Copied' : 'Copy Details'}
   </ui-button>
@@ -36,7 +36,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
+    gap: 8px;
   }
   p {
     margin: 0;

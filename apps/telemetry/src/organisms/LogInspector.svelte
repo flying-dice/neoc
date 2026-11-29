@@ -24,7 +24,7 @@
   {#if back}
     <header class="bar">
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to the logs" onclick={onback} data-testid="telemetry-log-back">
+      <ui-button variant="plain" bar size="small" hit label="Back to the logs" onclick={onback} data-testid="telemetry-log-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Logs
       </ui-button>
@@ -33,11 +33,11 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" tabindex="0" role="region" aria-label="Details of the log">
     <div class="head">
-      <h1 class="ios-large-title" class:ios-red={log.severity === 'error'} data-testid="telemetry-log-severity">{SEVERITY_LABEL[log.severity]}</h1>
+      <h1 class="ios-title1" class:ios-red={log.severity === 'error'} data-testid="telemetry-log-severity">{SEVERITY_LABEL[log.severity]}</h1>
       <div class="actions">
         {#if log.traceId}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <ui-button variant="tinted" onclick={() => log.traceId && ontrace(log.traceId)} data-testid="telemetry-log-trace">
+          <ui-button variant="tinted" hit onclick={() => log.traceId && ontrace(log.traceId)} data-testid="telemetry-log-trace">
             <ui-icon slot="icon" name="network" size="16"></ui-icon>
             Show Trace
           </ui-button>
@@ -84,6 +84,10 @@
   .head h1,
   .head p {
     margin: 0;
+  }
+  .scroll:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
   .actions {
     display: flex;

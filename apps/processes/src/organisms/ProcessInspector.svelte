@@ -41,7 +41,7 @@
     <header class="bar">
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <ui-button variant="plain" size="small" hit label="Back to the processes" onclick={onback} data-testid="processes-detail-back">
+      <ui-button variant="plain" bar size="small" hit label="Back to the processes" onclick={onback} data-testid="processes-detail-back">
         <ui-icon slot="icon" name="chevron.left"></ui-icon>
         Processes
       </ui-button>
@@ -49,7 +49,7 @@
   {/if}
   <!-- the pane scrolls and may have nothing to focus (a process that has quit): the keyboard scrolls it -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="scroll" tabindex="0" role="region" aria-label="Details of {detail.name}">
+  <div class="scroll" tabindex="0" role="region" aria-label="Details of {detail.name}" data-testid="processes-detail-scroll">
     <div class="head">
       <h1 class="ios-large-title" data-testid="processes-detail-name">{detail.name}</h1>
       <p class="ios-subheadline ios-secondary" data-testid="processes-detail-state">PID {detail.pid} · {state}</p>
@@ -75,14 +75,13 @@
       {/if}
       {#if refused}
         <ui-banner tone="error" data-testid="processes-refused">
-          <strong>Can’t Terminate {refused.name}</strong>
+          <strong>Can’t terminate “{refused.name}”</strong>
           {refused.message}
         </ui-banner>
+      {:else if !detail.alive}
+        <ui-banner tone="warning" data-testid="processes-quit">{detail.name} has quit. What is shown is what it was when it was last seen.</ui-banner>
       {:else if notice}
         <ui-banner tone="info" data-testid="processes-notice">{notice}</ui-banner>
-      {/if}
-      {#if !detail.alive}
-        <ui-banner tone="warning" data-testid="processes-quit">{detail.name} has quit. What is shown is what it was when it was last seen.</ui-banner>
       {/if}
     </div>
 
@@ -173,6 +172,10 @@
     min-height: 0;
     overflow: auto;
   }
+  .scroll:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
   .head {
     padding: 8px 20px 0;
     display: flex;
@@ -208,6 +211,7 @@
     gap: 4px;
   }
   strong {
+    display: block;
     font-weight: 600;
   }
   .mono {

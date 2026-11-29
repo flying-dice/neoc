@@ -23,9 +23,9 @@ const BLANK = { url: '', token: false, command: [], image: '', skills_dir: '', s
 /** A remote agent. */
 export const SCRIPTED: Agent = { ...BLANK, id: 'scripted', name: 'Scripted agent', kind: 'remote', url: 'ws://localhost:5424/acp', folder: '/home/ada/project', avatar: '' }
 
-/** A picture an agent can have: a sun over the sea, 24 pixels across. */
+/** A picture an agent can have: a white disc on a gradient, 96 pixels across. */
 export const PICTURE =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAARUlEQVR42mOIOvGLKohh1CDqGPT/DANFBgH1YyKSDcJqCh6zhopBeEzBZdaICyNy0hFD1X+CCKifsDJiDCIKjRo0kg0CANYoHLfSsIESAAAAAElFTkSuQmCC'
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAADyUlEQVR42u3a51YTURDA8XkcwAKiIlhAVHoR6VUEXgJQVLCC9N5774SE3kL1reJOLiFfuGPbu5flzJz/E/w+7EnuDASU/wwoP8MqzgIrTgMrsaDKk6C32I13x1jV8c2qI+z90S2jD4ei2x/dWLU7uPoguAYLqdkP+YTd+bwnCv1itBv6Fbv7bUd07/s2Vrt9v3YLq9sKq9sM+4E9qDfawBo2whvWwxuxiMa1iCbsYbMLa3E9anFirc7HRm2roiftDqzDEdmxEtmJRXUuR3VhT7uXRNE9RovRvdizvgXR8/55bGD+xcAcNjgXMzgbM4QB6xA6scMCiHUkOrHDM8A6hA4CsQ6hEztiALGOXCduZBpYh9CJG50G1iF0vECsI9eJH50C1iF04semgHUIHR8Q60h0EsYngXUIHQRiHUInYUIAsY5EJ3FiAliH0EEg1iF0EicNINaR6yRdALHOpTpJU+PAOoQOArEOoeMDYh2JTvL0GLAOoYNArEPoJM8YQKwj10mZGQXWIXRSZkeBdQgdLxDryHVSZ0eAdQid1LkR0Kvj+bPRpeMHsl7H8/djvc7L+WGwXsfzf2OlDgLZS+fcyCodAWSRjsfssUAnbcEAsqeOGNU6aQtDYF+dcyOVOmmLQ2CX745slOr4gWyqc26kTOfV0iDYXUeMIh0Eumq/Bv8ZSIWOD8jmOmJU6KQvD4D2/1mmASnQQaDroSPGdJ30FQGk4AVDD5DZOhkr/aDofUcLkOk6CKTo9UsPkNk6GQ4DSM3boEYgE3UyHX2g6OVUF5C5OpmrfaDoXVkLkOk6AkjJq7s2IFN1spwCSMFOQg+Q2TpZzl5QtLHRAmS6DgIp2mfpATJbJ8tlAKnZ9ukCMlcn29UDinahWoBM18le6wF1m+JroOMFUrZHtxpIgU7OWjcovTKwu07OejcovcGwEkiFjg9I5YWKrXVyN7rAgvsd++ogkAXXTUqBlOrkbgog9bdfNtXJ2+wEyy7j7KiDQBbfDdriu3Ohk7dlAFl+VWkjnfwLIOtvTq/Ur0GZTv52B+i9yNX7P+u3Oghkl3tlLTo+INaR6BTstAPrEDoIxDqETsGuAcQ6cp3C3TZgHUKncK8NWIfQ8QKxjlynaK8VWIfQKdpvBdYhdPxArHOpzuuDFmAdQgeBWIfQEUCsI9UpdhtArCPXKXY3A+sQOsWHzcA6hI4fiHUu1Xlz1ASsQ+ggEOsQOj4g1pHolBw3AusQOgjEOoROyYkAYh2JTulJA7AOoYNArEPolJ4aQKwj1yk7rQfWIXTKzup/AUhv+EYS+AOdAAAAAElFTkSuQmCC'
 
 /** An agent with a picture. */
 export const PICTURED: Agent = { ...BLANK, id: 'writer', name: 'Writer', kind: 'remote', url: 'wss://writer.example.com/acp', token: true, folder: '/srv/writing', avatar: PICTURE }
@@ -103,6 +103,8 @@ export interface FakeOptions {
   secrets?: readonly Secret[] | null
   /** The Skills app's skills; null for a Skills app that is not there. */
   skills?: readonly SkillSummary[] | null
+  /** The most items a conversation gives, and `earlier` a stretch of: a long chat's newest. Every item by default. */
+  page?: number
 }
 
 /** A failure the backend answers a call with (`ctx:fail`). */
@@ -138,8 +140,10 @@ export function conversation(
   return {
     chat: { id, title, agent: agent.name, agent_id: agent.id, updated: '2026-06-09T08:41:00.000Z' },
     items,
+    earlier: false,
     busy: false,
-    waiting: items.some((item) => item.kind === 'permission' && !item.done)
+    waiting: items.some((item) => item.kind === 'permission' && !item.done),
+    holding: false
   }
 }
 
@@ -166,13 +170,21 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     if (!found) throw new Refused('There is no such chat.')
     return found
   }
+  const page = options.page ?? Infinity
+  // the newest items before the item `before` (of all, without it), at most a page of them, and whether there are more
+  const stretch = (items: readonly Item[], before = Infinity): { items: Item[]; earlier: boolean } => {
+    const older = items.filter((item) => item.id < before)
+    const from = Math.max(0, older.length - page)
+    return { items: older.slice(from).map((item) => ({ ...item })), earlier: from > 0 }
+  }
   const view = (id: string): Conversation => {
     const found = find(id)
     return {
       chat: { ...found.chat },
-      items: found.items.map((item) => ({ ...item })),
+      ...stretch(found.items),
       busy: running.has(id),
-      waiting: found.items.some((item) => item.kind === 'permission' && !item.done)
+      waiting: found.items.some((item) => item.kind === 'permission' && !item.done),
+      holding: false
     }
   }
   let engine: Engine = structuredClone(options.engine ?? REACHABLE)
@@ -303,6 +315,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       if (!found) throw new Refused('There is no such item in that chat.')
       return { ...found }
     },
+    earlier: async ({ chat, before }) => stretch(find(chat).items, before),
     send: async ({ chat: given, agent, text }) => {
       if (text.trim() === '') throw new Refused('Write something first.')
       // a new chat is made by its first message
@@ -381,6 +394,7 @@ export function createFailingBackend(message: string): FakeBackend {
       chats: refuse,
       open: refuse,
       readItem: refuse,
+      earlier: refuse,
       send: refuse,
       answer: refuse,
       stop: refuse,

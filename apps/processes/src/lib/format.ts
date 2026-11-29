@@ -2,26 +2,33 @@
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const
 
-/** A size in bytes: `612 MB`, `1.2 GB`. One decimal under 10, none above. */
-export function bytes(n: number): string {
+/** A number in the person's locale (WRITE-21): the decimal mark and the grouping are theirs. A test names a locale. */
+const num = (n: number, digits: number, locale?: string): string =>
+  new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n)
+
+/** A size in bytes in decimal units, as Apple counts storage (WRITE-22): `612 MB`, `1.2 GB`. One decimal under 10, none above. */
+export function bytes(n: number, locale?: string): string {
   let value = Math.max(0, n)
   let unit = 0
-  while (value >= 1024 && unit < UNITS.length - 1) {
-    value /= 1024
+  while (value >= 1000 && unit < UNITS.length - 1) {
+    value /= 1000
     unit += 1
   }
-  const text = unit === 0 || value >= 10 ? String(Math.round(value)) : value.toFixed(1)
+  const text = unit === 0 || value >= 10 ? num(Math.round(value), 0, locale) : num(value, 1, locale)
   return `${text} ${UNITS[unit]}`
 }
 
 /** A rate in bytes per second; a dash when there is none yet (a rate needs two readings). */
-export const rate = (n: number | undefined): string => (n === undefined ? '—' : `${bytes(n)}/s`)
+export const rate = (n: number | undefined, locale?: string): string => (n === undefined ? '—' : `${bytes(n, locale)}/s`)
 
 /** A share, to a tenth (`38.2%`); a dash when there is none yet. A process of several threads passes 100. */
-export const percent = (n: number | undefined): string => (n === undefined ? '—' : `${n.toFixed(1)}%`)
+export const percent = (n: number | undefined, locale?: string): string => (n === undefined ? '—' : `${num(n, 1, locale)}%`)
 
 /** A share, whole (`34%`), for the tiles; a dash when there is none yet. */
-export const whole = (n: number | undefined): string => (n === undefined ? '—' : `${Math.round(n)}%`)
+export const whole = (n: number | undefined, locale?: string): string => (n === undefined ? '—' : `${num(Math.round(n), 0, locale)}%`)
+
+/** A figure with two decimals (a load average), in the person's locale. */
+export const twoDecimals = (n: number, locale?: string): string => num(n, 2, locale)
 
 /** `used` as a share of `total`, 0 to 100; 0 for a total of nothing (a machine with no swap). */
 export const share = (used: number, total: number): number => (total <= 0 ? 0 : Math.min(100, Math.max(0, (used / total) * 100)))
@@ -39,19 +46,20 @@ export function duration(secs: number): string {
   return `${s} s`
 }
 
-const pad = (n: number): string => String(n).padStart(2, '0')
-const clock = (d: Date): string => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 const startOfDay = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** When a process started, as people say it: `Today at 08:14`, `Yesterday at 22:03`, `3 Nov at 09:00`, `3 Nov 2025`. */
-export function started(startSecs: number, now: Date = new Date()): string {
+/** When a process started, as people say it: `Today at 08:14`, `Yesterday at 22:03`, `3 Nov at 09:00`, `3 Nov 2025`; the clock and the month are the person's locale's (WRITE-23). */
+export function started(startSecs: number, now: Date = new Date(), locale?: string): string {
   const at = new Date(startSecs * 1000)
   const days = Math.round((startOfDay(now) - startOfDay(at)) / 86400000)
-  if (days === 0) return `Today at ${clock(at)}`
-  if (days === 1) return `Yesterday at ${clock(at)}`
-  const day = `${at.getDate()} ${MONTHS[at.getMonth()]}`
-  return at.getFullYear() === now.getFullYear() ? `${day} at ${clock(at)}` : `${day} ${at.getFullYear()}`
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(at)
+  if (days === 0 || days === 1) {
+    const day = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-days, 'day')
+    return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)} at ${time}`
+  }
+  const sameYear = at.getFullYear() === now.getFullYear()
+  const date = new Intl.DateTimeFormat(locale, sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }).format(at)
+  return sameYear ? `${date} at ${time}` : date
 }
 
 const STATUS: Readonly<Record<string, string>> = {
@@ -74,13 +82,13 @@ const STATUS: Readonly<Record<string, string>> = {
 export const statusLabel = (status: string | undefined): string => (status === undefined ? 'Unknown' : (STATUS[status] ?? 'Unknown'))
 
 /** How many processes there are, as a section header. */
-export const processesSummary = (count: number): string => (count === 1 ? '1 Process' : `${count} Processes`)
+export const processesSummary = (count: number, locale?: string): string => {
+  const n = num(count, 0, locale)
+  return count === 1 ? `${n} Process` : `${n} Processes`
+}
 
 /** The command of a process as one line. */
 export const commandLine = (command: readonly string[]): string => command.join(' ')
 
-/** `HH:MM:SS` of a moment, for "Updated …". */
-export const clockTime = (at: number): string => {
-  const d = new Date(at)
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-}
+/** The time of a moment with its seconds, for "Updated …", in the person's locale. */
+export const clockTime = (at: number, locale?: string): string => new Intl.DateTimeFormat(locale, { timeStyle: 'medium' }).format(at)

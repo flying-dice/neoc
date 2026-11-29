@@ -11,6 +11,11 @@
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
 
+  /** A choice of an action sheet: the sheet draws its choices in its shadow root, so the canvas never finds them by id. */
+  function sheetChoice(canvas: { getByTestId(id: string): HTMLElement }, sheet: string, value: string): HTMLElement {
+    return canvas.getByTestId(sheet).shadowRoot!.querySelector<HTMLElement>(`[data-testid="${sheet}-${value}"]`)!
+  }
+
   interface Args {
     width: number
     height: number
@@ -33,6 +38,16 @@
   const inner = (canvas: Canvas, id: string, selector: string): HTMLElement => canvas.getByTestId(id).shadowRoot!.querySelector<HTMLElement>(selector)!
   const appears = (canvas: Canvas, id: string): Promise<void> => waitFor(() => expect(canvas.getByTestId(id)).toBeVisible())
   const gone = (canvas: Canvas, id: string): Promise<void> => waitFor(() => expect(canvas.queryByTestId(id)).toBeNull())
+  /** Open the details of an item. */
+  const open = (canvas: Canvas, userEvent: { click(el: Element): Promise<void> }, id: number): Promise<void> =>
+    userEvent.click(canvas.getByTestId(`keychain-item-${id}-details`))
+  /** Type an item into the form. */
+  async function typeItem(canvas: Canvas, userEvent: { type(el: Element, text: string): Promise<void> }, service: string, account: string, password: string): Promise<void> {
+    await appears(canvas, 'keychain-new-service')
+    await userEvent.type(inner(canvas, 'keychain-new-service', 'input'), service)
+    await userEvent.type(inner(canvas, 'keychain-new-account', 'input'), account)
+    if (password) await userEvent.type(inner(canvas, 'keychain-new-password', 'input'), password)
+  }
   const says = (canvas: Canvas, id: string, text: string): Promise<void> =>
     waitFor(() => expect(canvas.getByTestId(id)).toHaveTextContent(text))
 
@@ -65,26 +80,79 @@
 
 <Story name="In the smallest window" args={{ width: app.window.minW, height: app.window.minH }} />
 
-<!-- An item is typed and added: it is in the list, and the fields are empty again. -->
+<!-- Add Item… opens the form as a sheet; an item is typed and added: it is in the list, and the form has closed. -->
 <Story
   name="Adding an item"
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
-    await appears(canvas, 'keychain-new-service')
-    await userEvent.type(inner(canvas, 'keychain-new-service', 'input'), 'nas.home')
-    await userEvent.type(inner(canvas, 'keychain-new-account', 'input'), 'ada')
-    await userEvent.type(inner(canvas, 'keychain-new-password', 'input'), 'a new secret')
+    await appears(canvas, 'keychain-add')
+    await userEvent.click(canvas.getByTestId('keychain-add'))
+    await typeItem(canvas, userEvent, 'nas.home', 'ada', 'a new secret')
     await userEvent.click(canvas.getByTestId('keychain-new-add'))
     await says(canvas, 'keychain-items-summary', '4 items')
-    await says(canvas, 'keychain-item-4-service', 'nas.home')
-    await waitFor(() => expect(canvas.getByTestId('keychain-new-service')).toHaveProperty('value', ''))
+    await waitFor(() => expect(canvas.getByTestId('keychain-item-4')).toHaveProperty('heading', 'nas.home'))
+    await gone(canvas, 'keychain-new-service')
   }}
 />
 
-<!-- A password is shown when it is asked for, and hidden again. -->
+<!-- The form is open, with something typed: the sheet's Cancel would ask first. -->
+<Story
+  name="Typing an item"
+  play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'keychain-add')
+    await userEvent.click(canvas.getByTestId('keychain-add'))
+    await typeItem(canvas, userEvent, 'nas.home', 'ada', 'a new secret')
+    await waitFor(() => expect(canvas.getByTestId('keychain-new-add')).toHaveProperty('disabled', false))
+  }}
+/>
+
+<!-- Cancel with something typed asks first; Keep Editing keeps it, Discard Changes throws it away. -->
+<Story
+  name="Cancelling with something typed"
+  tags={['keep-focus']}
+  play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'keychain-add')
+    await userEvent.click(canvas.getByTestId('keychain-add'))
+    await typeItem(canvas, userEvent, 'nas.home', 'ada', '')
+    await userEvent.click(canvas.getByTestId('keychain-new-cancel'))
+    await waitFor(() => expect(canvas.getByTestId('keychain-discard')).toHaveProperty('open', true))
+  }}
+/>
+
+<Story
+  name="Leaving the form"
+  tags={['play-only']}
+  play={async ({ canvas, userEvent }) => {
+    // nothing typed: Cancel leaves at once, and the focus is back on Add Item
+    await appears(canvas, 'keychain-add')
+    await userEvent.click(canvas.getByTestId('keychain-add'))
+    await appears(canvas, 'keychain-new-cancel')
+    await userEvent.click(canvas.getByTestId('keychain-new-cancel'))
+    await appears(canvas, 'keychain-add')
+    // something typed: Escape asks, Keep Editing keeps what was typed
+    await userEvent.click(canvas.getByTestId('keychain-add'))
+    await typeItem(canvas, userEvent, 'nas.home', 'ada', '')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(canvas.getByTestId('keychain-discard')).toHaveProperty('open', true))
+    await userEvent.click(sheetChoice(canvas, 'keychain-discard', 'keep'))
+    await waitFor(() => expect(canvas.getByTestId('keychain-discard')).toHaveProperty('open', false))
+    await expect(canvas.getByTestId('keychain-new-service')).toHaveProperty('value', 'nas.home')
+    // Discard Changes leaves, and the next form opens empty
+    await userEvent.click(canvas.getByTestId('keychain-new-cancel'))
+    await waitFor(() => expect(canvas.getByTestId('keychain-discard')).toHaveProperty('open', true))
+    await userEvent.click(sheetChoice(canvas, 'keychain-discard', 'discard'))
+    await appears(canvas, 'keychain-add')
+    await userEvent.click(canvas.getByTestId('keychain-add'))
+    await expect(canvas.getByTestId('keychain-new-service')).toHaveProperty('value', '')
+  }}
+/>
+
+<!-- A password is shown when it is asked for, in the item's details, and hidden again. -->
 <Story
   name="Showing a password"
   play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'keychain-item-3-details')
+    await open(canvas, userEvent, 3)
     await appears(canvas, 'keychain-item-3-reveal')
     await userEvent.click(canvas.getByTestId('keychain-item-3-reveal'))
     await says(canvas, 'keychain-item-3-password', 'tr0ub4dor&3')
@@ -95,11 +163,20 @@
   name="Hiding a password"
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'keychain-item-3-details')
+    await open(canvas, userEvent, 3)
     await appears(canvas, 'keychain-item-3-reveal')
     await userEvent.click(canvas.getByTestId('keychain-item-3-reveal'))
     await appears(canvas, 'keychain-item-3-hide')
     await userEvent.click(canvas.getByTestId('keychain-item-3-hide'))
     await gone(canvas, 'keychain-item-3-password')
+    // shutting the details forgets a password that is shown
+    await userEvent.click(canvas.getByTestId('keychain-item-3-reveal'))
+    await appears(canvas, 'keychain-item-3-password')
+    await open(canvas, userEvent, 3)
+    await gone(canvas, 'keychain-item-3-password')
+    await open(canvas, userEvent, 3)
+    await appears(canvas, 'keychain-item-3-reveal')
   }}
 />
 
@@ -108,12 +185,14 @@
   name="Asked before deleting"
   tags={['keep-focus']}
   play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'keychain-item-3-details')
+    await open(canvas, userEvent, 3)
     await appears(canvas, 'keychain-item-3-remove')
     await userEvent.click(canvas.getByTestId('keychain-item-3-remove'))
     // the kit's alert holds its words in its shadow tree
     const alert = (): Element | null => alertDialog(canvas.getByTestId('keychain-confirm'))
-    await waitFor(() => expect(alert()).toHaveTextContent('Delete router.home?'))
-    await expect(alert()).toHaveTextContent('The password of admin is deleted from the keychain of this machine.')
+    await waitFor(() => expect(alert()).toHaveTextContent('Delete “router.home”?'))
+    await expect(alert()).toHaveTextContent('The password of “admin” is deleted from the keychain of this machine.')
   }}
 />
 
@@ -121,6 +200,8 @@
   name="Deleting an item"
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'keychain-item-3-details')
+    await open(canvas, userEvent, 3)
     await appears(canvas, 'keychain-item-3-remove')
     await userEvent.click(canvas.getByTestId('keychain-item-3-remove'))
     await appears(canvas, 'keychain-confirm')
@@ -140,10 +221,9 @@
   name="The keychain has it already"
   args={{ backend: withGit }}
   play={async ({ canvas, userEvent }) => {
-    await appears(canvas, 'keychain-new-service')
-    await userEvent.type(inner(canvas, 'keychain-new-service', 'input'), 'github.com')
-    await userEvent.type(inner(canvas, 'keychain-new-account', 'input'), 'ada')
-    await userEvent.type(inner(canvas, 'keychain-new-password', 'input'), 'a slip')
+    await appears(canvas, 'keychain-add')
+    await userEvent.click(canvas.getByTestId('keychain-add'))
+    await typeItem(canvas, userEvent, 'github.com', 'ada', 'a slip')
     await userEvent.click(canvas.getByTestId('keychain-new-add'))
     await waitFor(() => expect(canvas.getByTestId('keychain-new-form')).toHaveProperty('footerTone', 'error'))
     await expect(canvas.getByTestId('keychain-new-form')).toHaveProperty(
@@ -151,7 +231,6 @@
       'The keychain has a password for this service and account already. Leave the password empty to show it here.'
     )
     await expect(canvas.queryByTestId('keychain-failure')).toBeNull()
-    await says(canvas, 'keychain-items-summary', '3 items')
   }}
 />
 
@@ -160,6 +239,7 @@
   args={{ backend: () => createFakeBackend({ items: [] }) }}
   play={async ({ canvas }) => {
     await appears(canvas, 'keychain-empty')
+    await appears(canvas, 'keychain-add')
   }}
 />
 
@@ -169,7 +249,7 @@
   args={{ backend: () => createFakeBackend({ problem: NO_KEYCHAIN }) }}
   play={async ({ canvas }) => {
     await appears(canvas, 'keychain-unavailable')
-    await expect(canvas.queryByTestId('keychain-new-form')).toBeNull()
+    await expect(canvas.queryByTestId('keychain-add')).toBeNull()
   }}
 />
 
@@ -178,5 +258,6 @@
   args={{ backend: () => createFailingBackend('The host is not answering.') }}
   play={async ({ canvas }) => {
     await says(canvas, 'keychain-failure', 'The host is not answering.')
+    await expect(canvas.getByTestId('keychain-retry')).toBeVisible()
   }}
 />

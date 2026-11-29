@@ -26,11 +26,11 @@ describe('how a due day reads', () => {
     ['2026-06-11', '11 Jun 2026'],
     ['2025-12-01', '1 Dec 2025']
   ])('%p reads %p', (due, label) => {
-    expect(dueLabel(due, TODAY)).toBe(label)
+    expect(dueLabel(due, TODAY, 'en-GB')).toBe(label)
   })
 
   test('text that is not a day is shown as it is', () => {
-    expect(dueLabel('soon', TODAY)).toBe('soon')
+    expect(dueLabel('soon', TODAY, 'en-GB')).toBe('soon')
   })
 })
 

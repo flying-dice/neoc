@@ -85,8 +85,8 @@ class Refused extends Error {
 }
 
 const BASE = 1_700_000_000
-const GB = 1024 ** 3
-const MB = 1024 ** 2
+const GB = 1000 ** 3
+const MB = 1000 ** 2
 
 /** A process, for a story's or a test's starting point. */
 export const program = (pid: number, name: string, extra: Partial<Program> = {}): Program => ({
@@ -141,7 +141,7 @@ export const MACHINE: Required<NonNullable<FakeOptions['machine']>> = {
     { name: 'nvme1n1', mountPoint: '/data', fileSystem: 'ext4', totalBytes: 2048 * GB, availableBytes: 920 * GB, readRate: 0, writeRate: 0 }
   ],
   networks: [
-    { name: 'eth0', receiveRate: 1.2 * MB, transmitRate: 84 * 1024 },
+    { name: 'eth0', receiveRate: 1.2 * MB, transmitRate: 84 * 1000 },
     { name: 'wlan0', receiveRate: 0, transmitRate: 0 }
   ],
   machine: { name: 'homelab', osName: 'Ubuntu', osVersion: '24.04', uptimeSecs: 3 * 86400 + 4 * 3600, arch: 'x86_64' }

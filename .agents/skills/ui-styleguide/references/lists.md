@@ -116,7 +116,10 @@ selection, keyboard movement and list semantics. An app sets properties; it does
 
 ### LIST-12 Navigation highlights, choice checks
 - **Rule:** A list whose choice shows in the next column keeps the chosen row highlighted (`selection="single"`);
-  a list of options to pick one from marks the chosen row with a trailing tint checkmark and no fill.
+  a list of options to pick one from marks the chosen row with a trailing tint checkmark and no fill. A highlighted row
+  is filled with the tint, and the kit controls slotted into it (`ui-button`, `ui-check`, `ui-spinner`, `ui-meter`) read
+  white on that fill by themselves (COLOR-14, COLOR-16): an app sets no colour on them. A filled button has no place
+  in one; use a plain or gray one.
 - **Why (iPadOS):** Lists and tables.
 - **Check:** `look`, `interact`.
 - **Wrong / Right:** a "Restart Policy" option list with a filled blue row / the chosen option with a checkmark.

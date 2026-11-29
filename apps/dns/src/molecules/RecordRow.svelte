@@ -1,4 +1,4 @@
-<!-- @molecule RecordRow — one record in the list: the name, the address it answers with, whether every name under it does too, and the button that takes it away -->
+<!-- @molecule RecordRow — one record in the list: the name (with every name under it, when it answers for those too), the address it answers with, and the button that deletes it -->
 <script lang="ts">
   type DnsRecord = VosApp.Dns.Record
 
@@ -16,14 +16,10 @@
   const id = $derived(`dns-record-${record.id}`)
 </script>
 
-<ui-row data-testid={id}>
-  <span class="text">
-    <span class="name" data-testid="{id}-name">{record.subdomains ? `${record.name} and *.${record.name}` : record.name}</span>
-    <span class="address" data-testid="{id}-address">{record.address}</span>
-  </span>
+<ui-row heading={record.subdomains ? `${record.name} and *.${record.name}` : record.name} subheading={record.address} data-testid={id}>
   <span class="act" slot="trailing">
     {#if busy}
-      <ui-spinner label="Removing {record.name}" data-testid="{id}-busy"></ui-spinner>
+      <ui-spinner label="Deleting {record.name}" data-testid="{id}-busy"></ui-spinner>
     {:else}
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -33,8 +29,8 @@
         destructive
         hit
         {disabled}
-        title="Remove {record.name} at {record.address}"
-        label="Remove {record.name} at {record.address}"
+        title="Delete {record.name} at {record.address}"
+        label="Delete {record.name} at {record.address}"
         onclick={onremove}
         data-testid="{id}-remove"
       >
@@ -45,29 +41,6 @@
 </ui-row>
 
 <style>
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 0;
-  }
-  .name,
-  .address {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .name {
-    font: var(--type-body);
-    font-weight: 600;
-  }
-  .address {
-    font: var(--type-footnote);
-    font-family: var(--font-mono);
-    color: var(--label-secondary);
-  }
   /* the button and the spinner that stands in for it take the same room */
   .act {
     flex: none;

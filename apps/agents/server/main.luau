@@ -17,7 +17,8 @@
 -- notifications (text added to an item), or, when that is more than a notification may hold, an `item_changed`
 -- notification: the window reads that item with `_read_item`. A `turn` notification says the turn is over (complete,
 -- stopped or failed). A window that missed some reads the chat again with `_open`. A permission the agent asks for
--- during its turn is answered with `_answer`, and the turn goes on.
+-- during its turn is answered with `_answer`, and the turn goes on. A conversation carries a long chat's newest items;
+-- the window reads the earlier ones with `_earlier`, a stretch at a time, as the person scrolls back to them.
 local codec = require("./codec")
 local docker = require("vos:docker")
 local images = require("./images")
@@ -171,7 +172,15 @@ local function conversation(id: string): agents_Conversation?
   if not row then
     return nil
   end
-  return { chat = chatOf(row), items = timeline.items(id), busy = running[id] ~= nil, waiting = asking(id) }
+  local items, earlier = timeline.items(id)
+  return {
+    chat = chatOf(row),
+    items = items,
+    earlier = earlier,
+    busy = running[id] ~= nil,
+    waiting = asking(id),
+    holding = link.holding(id),
+  }
 end
 
 local function touch(chat: string, title: string?)
@@ -183,6 +192,11 @@ local function touch(chat: string, title: string?)
     { t = title or "", id = chat }
   )
 end
+
+-- a connection closed with background work in it is said in the chat: the page reads the chat again
+link.watch(function(chat: string)
+  RPC.send_notification("_turn", { chat = chat })
+end)
 
 local function busy(chat: string): boolean
   return running[chat] ~= nil
@@ -199,11 +213,11 @@ local function finish(chat: string, mine: Running)
 end
 
 -- End the turn in `chat` here and now: its task is cancelled, and its connection closed.
-local function halt(chat: string, mine: Running)
+local function halt(chat: string, mine: Running, why: string)
   mine.turn.stopped = true
   -- a cancelled task does not run again, so its own `finish` never happens: finish for it
   task.cancel(mine.task)
-  link.drop(chat)
+  link.drop(chat, why)
   finish(chat, mine)
 end
 
@@ -223,13 +237,13 @@ local function converse(chat: string, agent: roster.Agent, text: string, current
     if turn.take(chat, live, text, current, not live.fresh) ~= "lost" then
       return
     end
-    link.drop(chat)
+    link.drop(chat, link.CLOSED)
   end
 end
 
 -- Leave the agent's turn running in `chat`. Deferred: the caller has answered before the agent says anything.
 local function begin(chat: string, agent: roster.Agent, text: string)
-  local mine: Running = { task = nil, turn = { handle = nil, stopped = false } }
+  local mine: Running = { task = nil, turn = { session = nil, stopped = false } }
   running[chat] = mine
   mine.task = task.defer(function()
     local ok, problem = pcall(function(): string?
@@ -337,7 +351,7 @@ RPC.on_request(
     for _, row in threads do
       local mine = running[row.id]
       if mine then
-        halt(row.id, mine)
+        halt(row.id, mine, link.CHANGED)
       end
     end
     link.forget(agent.id, busy)
@@ -405,6 +419,14 @@ RPC.on_request("_read_item", function(params: agents_ReadItemParams, ctx: vos_ap
   return timeline.item(params.chat, params.item) or ctx:fail("There is no such item in that chat.")
 end)
 
+RPC.on_request("_earlier", function(params: agents_EarlierParams, ctx: vos_app_Context): agents_EarlierResult
+  if not db:one("select 1 as found from threads where id = :id", { id = params.chat }) then
+    return ctx:fail("There is no such chat.")
+  end
+  local items, earlier = timeline.items(params.chat, params.before)
+  return { items = items, earlier = earlier }
+end)
+
 -- A chat is made by the first thing said in it: a new one is `agent` instead of `chat`, so opening a chat and leaving
 -- it unsaid leaves nothing behind.
 RPC.on_request("_send", function(params: agents_SendParams, ctx: vos_app_Context): agents_SendResult
@@ -437,8 +459,8 @@ RPC.on_request("_answer", function(params: agents_AnswerParams, ctx: vos_app_Con
   local chat = params.chat
   local mine = running[chat]
   local row = timeline.get(chat, params.item)
-  local handle = if mine then mine.turn.handle else nil
-  if not row or row.kind ~= "permission" or row.done or not handle then
+  local session = if mine then mine.turn.session else nil
+  if not row or row.kind ~= "permission" or row.done or not session then
     return ctx:fail("That question is not open any more.")
   end
   local data = codec.decode(row.data) or {}
@@ -449,7 +471,7 @@ RPC.on_request("_answer", function(params: agents_AnswerParams, ctx: vos_app_Con
   if not offered then
     return ctx:fail("The agent did not offer that answer.")
   end
-  local answered = handle:respond_permission(row.key, { outcome = "selected", option_id = params.option })
+  local answered = session:respond_permission(row.key, { outcome = "selected", option_id = params.option })
   if not answered then
     return ctx:fail("That question is not open any more.")
   end
@@ -462,19 +484,26 @@ RPC.on_request("_stop", function(params: agents_StopParams, ctx: vos_app_Context
   local chat = params.chat
   local mine = running[chat]
   if mine then
+    -- the answer is stopped, which leaves work the agent started in the background going: that is stopped when the
+    -- chat is idle, after the person confirmed it
     mine.turn.stopped = true
     local live = link.get(chat)
     -- the agent is asked to stop (its open questions are answered `cancelled`), and ends its turn when it has
-    if mine.turn.handle and live and live.conn:cancel(live.session) then
+    local session = mine.turn.session
+    if session and live and live.cx:send_notification { session_id = session.session_id } then
       task.delay(STOP_GRACE, function()
         if running[chat] == mine then
-          link.drop(chat)
+          link.drop(chat, link.STOPPED)
         end
       end)
     else
       -- nothing to ask yet (it is still connecting), or the asking failed: the turn ends here
-      halt(chat, mine)
+      halt(chat, mine, link.STOPPED)
     end
+  elseif link.holding(chat) then
+    -- nothing is being answered: the work held in the background is stopped for good (the page asked first), and
+    -- the chat says so
+    link.drop(chat, link.STOPPED)
   end
   return conversation(chat) or ctx:fail("There is no such chat.")
 end)

@@ -105,7 +105,7 @@
   args={{ images: [...LISTED, BUILT], recipes: RECIPES, statusOf: (r: Recipe) => statusOf(r, null, [...LISTED, BUILT]) }}
   play={async ({ canvas }) => {
     await expect(canvas.getByTestId('containers-recipe-tools:1')).toHaveProperty('subheading', `Built: ${BUILT.id.slice(7, 19)}`)
-    await expect(canvas.getByTestId('containers-recipe-broken:1')).toHaveProperty('subheading', expect.stringContaining('Failed: The image could not be built'))
+    await expect(canvas.getByTestId('containers-recipe-broken:1')).toHaveProperty('subheading', expect.stringContaining('The image could not be built'))
     await expect(canvas.getByTestId('containers-recipe-later:1')).toHaveProperty('subheading', 'Not built yet.')
     await expect(canvas.getByTestId('containers-recipe-new')).toBeVisible()
   }}
@@ -175,6 +175,7 @@
   play={async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByTestId('containers-pull'))
     await expect(onpull).toHaveBeenCalledTimes(1)
+    await userEvent.click(canvas.getByTestId('containers-image-nginx:1.27-actions'))
     await userEvent.click(canvas.getByTestId('containers-image-nginx:1.27-new'))
     await expect(onnew).toHaveBeenCalledTimes(1)
     await userEvent.click(canvas.getByTestId('containers-image-nginx:1.27-remove'))

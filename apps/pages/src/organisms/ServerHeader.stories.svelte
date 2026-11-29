@@ -38,7 +38,7 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:560px;background:var(--bg);color:var(--label);font:var(--type-body)">
+  <div style="width:560px;background:var(--bg-elevated);color:var(--label);font:var(--type-body)">
     <ServerHeader {...args} />
   </div>
 {/snippet}

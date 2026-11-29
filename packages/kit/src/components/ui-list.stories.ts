@@ -194,6 +194,68 @@ export const FormWithAProblem: Story = {
   }
 }
 
+/** A section in a wide window: its footer is a note of a readable measure, not a line across the window. */
+export const FooterMeasure: Story = {
+  render: () =>
+    html`<div style="width:900px">
+      <ui-list data-testid="measure" label="Ports">
+        <ui-section
+          data-testid="measure-section"
+          header="Ports"
+          footer="The machine's port, then the container's. Leave the machine's port empty for Docker to pick one, and write each pair on its own row."
+        >
+          <ui-row heading="8080:80"></ui-row>
+        </ui-section>
+      </ui-list>
+    </div>`,
+  play: async ({ canvasElement }) => {
+    const footer = within(canvasElement)
+      .getByTestId('measure-section')
+      .shadowRoot!.querySelector<HTMLElement>('.footer')!
+    const style = getComputedStyle(footer)
+    const content =
+      footer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    // TYPE-36: at most 40 em of its own font size
+    await expect(content).toBeLessThanOrEqual(40 * parseFloat(style.fontSize) + 0.5)
+    await expect(footer.getBoundingClientRect().height).toBeGreaterThan(36) // it wraps
+  }
+}
+
+/**
+ * Kit controls in a selected, tint-filled row keep their contrast: the glyph, the ring and the spinner read on the fill.
+ * The rows are not options (a list with `selection` makes each one an option, which may hold no control): `selected` is
+ * only the look.
+ */
+export const SelectedRowWithControls: Story = {
+  render: () =>
+    html`<div style="width:420px">
+      <ui-list data-testid="selected-controls" label="Servers">
+        <ui-section header="Servers">
+          <ui-row heading="Selected, with a gray glyph" selected data-testid="sel-gray"
+            ><ui-button slot="trailing" variant="gray" square hit label="Restart"
+              ><ui-icon name="gear"></ui-icon></ui-button
+          ></ui-row>
+          <ui-row heading="Selected, with a plain action" selected data-testid="sel-plain"
+            ><ui-button slot="trailing" variant="plain" hit>Open</ui-button></ui-row
+          >
+          <ui-row heading="Selected, unchecked ring" selected data-testid="sel-ring"
+            ><ui-check slot="trailing" hit label="Monitor"></ui-check
+          ></ui-row>
+          <ui-row heading="Selected, checked ring" selected data-testid="sel-checked"
+            ><ui-check slot="trailing" hit checked label="Pinned"></ui-check
+          ></ui-row>
+          <ui-row heading="Selected, spinner" selected data-testid="sel-spinner"
+            ><ui-spinner slot="trailing" label="Starting"></ui-spinner
+          ></ui-row>
+          <ui-row heading="Not selected, with a gray glyph" data-testid="unsel-gray"
+            ><ui-button slot="trailing" variant="gray" square hit label="Restart"
+              ><ui-icon name="gear"></ui-icon></ui-button
+          ></ui-row>
+        </ui-section>
+      </ui-list>
+    </div>`
+}
+
 export const Navigating: Story = {
   render: () =>
     html`<div style="width:420px">

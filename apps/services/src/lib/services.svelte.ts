@@ -60,6 +60,25 @@ export interface Notice {
   message: string
   /** The service it was about; empty for a registration. */
   label: string
+  /** For a registration: the field of the form it refused, when it said which (that field is marked wrong). */
+  field?: Field
+}
+
+/** The fields of the form that are typed: the ones a refusal can be about. */
+export type Field = Exclude<keyof Draft, 'autostart' | 'restart'>
+const OPTIONS: Readonly<Record<string, Field>> = {
+  program: 'program',
+  args: 'args',
+  description: 'description',
+  working_directory: 'workingDirectory',
+  environment: 'environment',
+  restart_delay_secs: 'restartDelay'
+}
+/** The field of the form that a refusal of the service manager is about, when its sentence names it. */
+export function fieldOf(message: string): Field | undefined {
+  if (/^label "/.test(message) || /is there already\.?$/.test(message)) return 'label'
+  const option = /option "([a-z_]+)"/.exec(message)?.[1]
+  return option === undefined ? undefined : OPTIONS[option]
 }
 
 const NOTHING: Overview = {
@@ -86,6 +105,8 @@ export class Services {
   #selected = $state<string | null>(null)
   #pending = $state.raw<ReadonlySet<string>>(new Set())
   #registering = $state(false)
+  // the person asked to leave the form with something typed in it, and has not said whether to keep it
+  #leaving = $state(false)
   #draft = $state.raw<Draft>(NO_DRAFT)
   #asking = $state<string | null>(null)
 
@@ -129,6 +150,17 @@ export class Services {
   get draft(): Draft {
     return this.#draft
   }
+  /** The person asked to leave the form with something typed in it, and has not said whether to keep it. */
+  get leaving(): boolean {
+    return this.#leaving
+  }
+  set leaving(leaving: boolean) {
+    this.#leaving = leaving
+  }
+  /** Something is typed in the form: leaving it would lose that. */
+  get changed(): boolean {
+    return (Object.keys(NO_DRAFT) as (keyof Draft)[]).some((key) => this.#draft[key] !== NO_DRAFT[key])
+  }
   /** The service the person is asked about before it is removed. */
   get asking(): Service | undefined {
     return this.#overview.services.find((s) => s.label === this.#asking)
@@ -166,7 +198,7 @@ export class Services {
       const outcome = await call()
       this.#take(outcome.overview)
       this.#failure = null
-      this.#notice = outcome.status === 'done' ? null : { status: outcome.status, message: outcome.message, label }
+      this.#notice = outcome.status === 'done' ? null : { status: outcome.status, message: outcome.message, label, ...(label === '' && fieldOf(outcome.message) ? { field: fieldOf(outcome.message) } : {}) }
       return outcome.status === 'done'
     } catch (e) {
       this.#failure = messageOf(e)
@@ -219,12 +251,20 @@ export class Services {
 
   openForm(): void {
     this.#registering = true
+    this.#leaving = false
     this.#notice = null
   }
+  /** Leave the form, and what is typed in it. */
   closeForm(): void {
     this.#registering = false
+    this.#leaving = false
     this.#draft = NO_DRAFT
     this.#notice = null
+  }
+  /** Cancel, or Escape: leave the form at once, or, with something typed in it, ask first. */
+  cancelForm(): void {
+    if (this.changed) this.#leaving = true
+    else this.closeForm()
   }
   edit(change: Partial<Draft>): void {
     this.#draft = { ...this.#draft, ...change }
@@ -238,12 +278,12 @@ export class Services {
     const args = sent.args.split('\n').map((line) => line.trim()).filter((line) => line !== '')
     const environment = parseEnvironment(sent.environment)
     if ('bad' in environment) {
-      this.#notice = { status: 'invalid', message: `"${environment.bad}" is not a variable: write NAME=value, one to a line.`, label: '' }
+      this.#notice = { status: 'invalid', message: `“${environment.bad}” is not a variable: write NAME=value, one to a line.`, label: '', field: 'environment' }
       return false
     }
     const delay = sent.restartDelay.trim()
     if (delay !== '' && !/^\d{1,5}$/.test(delay)) {
-      this.#notice = { status: 'invalid', message: 'The restart delay is a whole number of seconds.', label: '' }
+      this.#notice = { status: 'invalid', message: 'The restart delay is a whole number of seconds.', label: '', field: 'restartDelay' }
       return false
     }
     const done = await this.#change('', () =>
@@ -261,6 +301,7 @@ export class Services {
     )
     if (done) {
       this.#registering = false
+      this.#leaving = false
       this.#draft = NO_DRAFT
       this.#selected = sent.label.trim()
     }

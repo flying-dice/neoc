@@ -83,10 +83,10 @@ export function bytes(count: number): string {
   return `${unit === 0 || n >= 100 ? Math.round(n) : n.toFixed(1)} ${units[unit]}`
 }
 
-/** A day as a person reads it, the same wherever the window is: `27 Nov 2026`. */
-export function day(when: Date): string {
+/** A day as a person reads it, in their locale (`27 Nov 2026`): the UTC day, the same wherever the window is. `locale` is for a test. */
+export function day(when: Date, locale?: Intl.LocalesArgument): string {
   if (Number.isNaN(when.getTime())) return ''
-  return when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  return when.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
 /** Names as a sentence says them: `a`, `a and b`, `a, b and c`. */

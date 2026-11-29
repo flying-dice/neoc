@@ -49,6 +49,49 @@ const stage = (page: Page, built: Built[], id: string, events: string[]): Promis
 const heard = (page: Page): Promise<string[]> =>
   page.evaluate(() => (window as unknown as { heard: string[] }).heard)
 
+test('an alert stacks its answers when a word does not fit its half, the one that goes ahead on top', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  await stage(
+    page,
+    [
+      el('ui-alert', {
+        'data-testid': 'alert',
+        open: '',
+        destructive: '',
+        heading: 'Force Terminate?',
+        message: 'Unsaved work is lost.',
+        'action-label': 'Force Terminate'
+      })
+    ],
+    'alert',
+    []
+  )
+  const cancel = page.getByTestId('alert-cancel')
+  const confirm = page.getByTestId('alert-confirm')
+  const box = async (l: typeof cancel): Promise<{ x: number; y: number; width: number }> =>
+    (await l.boundingBox())!
+  await expect(cancel).toBeFocused()
+  // at the default size both words fit: side by side, Cancel leading
+  expect((await box(cancel)).y).toBe((await box(confirm)).y)
+  expect((await box(cancel)).x).toBeLessThan((await box(confirm)).x)
+  // larger text: the word no longer fits its half, so they stack with the action on top, whole width, none cut
+  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.25'))
+  await page.getByTestId('alert').evaluate((el) => {
+    const alert = el as HTMLElement & { open: boolean }
+    alert.open = false
+    alert.open = true
+  })
+  await expect(cancel).toBeFocused()
+  expect((await box(confirm)).y).toBeLessThan((await box(cancel)).y)
+  expect((await box(confirm)).width).toBe((await box(cancel)).width)
+  await page.keyboard.press('Tab')
+  await expect(confirm).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(cancel).toBeFocused()
+})
+
 test('an alert keeps the keyboard inside and the page behind it still, answers Cancel to Escape every time, and gives the focus back', async ({
   page
 }) => {
@@ -95,9 +138,13 @@ test('an alert keeps the keyboard inside and the page behind it still, answers C
     await expect(cancel).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(confirm).toBeFocused()
+    // and round: after the last answer Tab is the first again, never the page behind
     await page.keyboard.press('Tab')
-    await expect(confirm).not.toBeFocused()
+    await expect(cancel).toBeFocused()
     await page.keyboard.press('Shift+Tab')
+    await expect(confirm).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(cancel).toBeFocused()
     await expect(page.getByTestId('behind')).not.toBeFocused()
     // the page behind is inert: a click on it reaches nothing
     await page
@@ -166,7 +213,10 @@ test('a split view shows one column under 700 wide and every column from 700, wh
         el('div', { slot: 'sidebar', 'data-testid': 'sidebar' }, [
           el('button', { 'data-testid': 'row' }, 'A row')
         ]),
-        el('div', { 'data-testid': 'detail' }, [el('button', { 'data-testid': 'back' }, 'Back')])
+        el('div', { 'data-testid': 'detail' }, [
+          el('button', { 'data-testid': 'back' }, 'Back'),
+          el('button', { 'data-testid': 'other' }, 'Other')
+        ])
       ]),
       el('button', { 'data-testid': 'outside' }, 'Outside')
     ],
@@ -187,12 +237,20 @@ test('a split view shows one column under 700 wide and every column from 700, wh
   await split.evaluate((el) => ((el as HTMLElement & { column: string }).column = 'detail'))
   await expect(page.getByTestId('sidebar')).toBeHidden()
   await expect(page.getByTestId('detail')).toBeVisible()
-  await expect(page.getByTestId('detail')).toBeFocused()
-  await page.keyboard.press('Tab')
+  // into the column that came: its first control (its Back)
   await expect(page.getByTestId('back')).toBeFocused()
+  // and back to the row it came from
   await split.evaluate((el) => ((el as HTMLElement & { column: string }).column = 'sidebar'))
-  await expect(page.getByTestId('sidebar')).toBeFocused()
-  await page.keyboard.press('Tab')
+  await expect(page.getByTestId('row')).toBeFocused()
+  // a focus the app puts in the column itself, after setting `column`, stays
+  await split.evaluate((el) => {
+    ;(el as HTMLElement & { column: string }).column = 'detail'
+    setTimeout(() => document.querySelector<HTMLElement>('[data-testid=other]')?.focus(), 0)
+  })
+  await expect(page.getByTestId('other')).toBeFocused()
+  await page.waitForTimeout(100)
+  await expect(page.getByTestId('other')).toBeFocused()
+  await split.evaluate((el) => ((el as HTMLElement & { column: string }).column = 'sidebar'))
   await expect(page.getByTestId('row')).toBeFocused()
   // with the focus elsewhere in the page, a change of column takes none
   await page.getByTestId('outside').focus()
@@ -205,6 +263,295 @@ test('a split view shows one column under 700 wide and every column from 700, wh
   await expect(page.getByTestId('sidebar')).toBeVisible()
   await expect(page.getByTestId('detail')).toBeVisible()
   expect(await heard(page)).toEqual(['collapsedchange', 'collapsedchange'])
+
+  // a view made in a narrow window is collapsed from its first frame: it is measured when it is put in the page
+  await page.setViewportSize({ width: 600, height: 500 })
+  const collapsedAtOnce = await page.evaluate(() => {
+    const view = document.createElement('ui-split-view')
+    document.body.append(view)
+    return view.hasAttribute('collapsed')
+  })
+  expect(collapsedAtOnce).toBe(true)
+})
+
+test('a text field and a text area take the focus from focus(), and the family of the element', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  await stage(
+    page,
+    [
+      el('style', {}, '.mono { font-family: var(--font-mono) }'),
+      el('ui-text-field', { 'data-testid': 'field', label: 'Name', class: 'mono' }),
+      el('ui-text-area', { 'data-testid': 'area', label: 'Notes', class: 'mono' })
+    ],
+    'field',
+    []
+  )
+  for (const [id, inner] of [
+    ['field', 'input'],
+    ['area', 'textarea']
+  ] as const) {
+    const host = page.getByTestId(id)
+    await host.evaluate((e) => (e as HTMLElement).focus())
+    expect(
+      await host.evaluate((e, tag) => e.shadowRoot?.activeElement?.localName === tag, inner)
+    ).toBe(true)
+    // the input draws the family the element was given, and the type of a field otherwise
+    const families = await host.evaluate((e, tag) => {
+      const inside = getComputedStyle(e.shadowRoot!.querySelector(tag)!)
+      return [inside.fontFamily, getComputedStyle(e).fontFamily, inside.fontSize]
+    }, inner)
+    expect(families[0]).toBe(families[1])
+    expect(families[0]).toContain('Consolas')
+    expect(families[2]).toBe('17px')
+  }
+})
+
+test('a row draws its own text beside a whitespace node, keeps a long value and a long title in its box, and is pressed by its text', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 360, height: 600 })
+  await page.goto(`${server.origin}/frame`)
+  await page.evaluate(() => {
+    document.body.style.margin = '0'
+    const make = (tag: string, set: Record<string, string> = {}, text = ''): HTMLElement => {
+      const node = document.createElement(tag)
+      for (const [name, value] of Object.entries(set)) node.setAttribute(name, value)
+      node.textContent = text
+      return node
+    }
+    const list = make('ui-list', { label: 'rows', style: 'width:340px' })
+    // 1: a space between a leading child and a trailing one, as a template leaves it
+    const spaced = make('ui-row', { 'data-testid': 'spaced', heading: 'Spaced', subheading: 'Sub' })
+    spaced.append(
+      make('span', { slot: 'leading' }, '*'),
+      ' ',
+      make('ui-button', { slot: 'trailing' }, 'Go')
+    )
+    // 2: a long value
+    const long = make('ui-row', {
+      'data-testid': 'long',
+      heading: 'Defined In',
+      value: '/usr/lib/systemd/system/some-very-long-service-name.service.d/override.conf'
+    })
+    // 3: a long title in a narrow row
+    const title = make('ui-row', {
+      'data-testid': 'title',
+      heading: 'Recently Deleted Items From Every Notebook'
+    })
+    // 4: a tappable row with its own content and a button in it
+    const own = make('ui-row', { 'data-testid': 'own', tappable: '' })
+    own.append(
+      make('div', { 'data-testid': 'own-text' }, 'The row text'),
+      make('ui-button', { 'data-testid': 'own-button' }, 'Edit')
+    )
+    list.append(spaced, long, title, own)
+    document.body.replaceChildren(list)
+    const w = window as unknown as { pressed: number; edited: number }
+    w.pressed = 0
+    w.edited = 0
+    own.addEventListener('press', () => w.pressed++)
+    own.querySelector('ui-button')!.addEventListener('click', () => w.edited++)
+  })
+  const box = (id: string): Promise<{ x: number; y: number; width: number; height: number }> =>
+    page.getByTestId(id).evaluate((e) => e.getBoundingClientRect().toJSON())
+  // the row's own heading is drawn, not replaced by the whitespace
+  await expect(page.getByTestId('spaced').getByText('Spaced')).toBeVisible()
+  await expect(page.getByTestId('spaced').getByText('Sub')).toBeVisible()
+  // a long value wraps inside the row: nothing spills past the list's box, and the title keeps its place
+  const list = await page.locator('ui-list').evaluate((e) => e.getBoundingClientRect().toJSON())
+  const longRow = await box('long')
+  expect(longRow.x + longRow.width).toBeLessThanOrEqual(list.x + list.width + 1)
+  expect(
+    await page
+      .getByTestId('long')
+      .evaluate(
+        (e) =>
+          e.scrollWidth <= e.clientWidth + 1 &&
+          e.shadowRoot!.querySelector('.value')!.getBoundingClientRect().right <=
+            e.getBoundingClientRect().right + 1
+      )
+  ).toBe(true)
+  await expect(page.getByTestId('long').getByText('Defined In')).toBeVisible()
+  // a long title wraps to two lines before it is cut
+  const lines = await page.getByTestId('title').evaluate((e) => {
+    const t = e.shadowRoot!.querySelector('.title') as HTMLElement
+    return Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight))
+  })
+  expect(lines).toBe(2)
+  // Tab reaches the row's own button before the button slotted in it
+  await page
+    .getByTestId('title')
+    .evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.evaluate(() =>
+    document.querySelector<HTMLElement>('[data-testid=spaced] ui-button')!.focus()
+  )
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('own')
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe(
+    'own-button'
+  )
+  // a tap on the row's text presses the row; a tap on the button in it is the button's
+  await page.getByTestId('own-text').click()
+  await page.getByTestId('own-button').click()
+  expect(
+    await page.evaluate(() => (window as unknown as { pressed: number; edited: number }).pressed)
+  ).toBe(1)
+  expect(
+    await page.evaluate(() => (window as unknown as { pressed: number; edited: number }).edited)
+  ).toBe(1)
+})
+
+test('a plain action in a banner holds 4.5:1 on the fill of every tone, in both themes', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  const tones = ['info', 'success', 'warning', 'error']
+  await stage(
+    page,
+    tones.map((tone) =>
+      el('ui-banner', { 'data-testid': tone, tone, heading: tone }, [
+        el('ui-button', { slot: 'action', variant: 'plain', size: 'small' }, 'Retry')
+      ])
+    ),
+    'info',
+    []
+  )
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
+    for (const tone of tones) {
+      const ratio = await page.getByTestId(tone).evaluate((banner) => {
+        // the computed colour of a colour-mix is in another colour space: a canvas reads it as sRGB
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+        const rgb = (c: string): number[] => {
+          ctx.clearRect(0, 0, 1, 1)
+          ctx.fillStyle = c
+          ctx.fillRect(0, 0, 1, 1)
+          return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+        }
+        const lum = (c: number[]): number => {
+          const [r, g, b] = c.map((v) => {
+            const x = v / 255
+            return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+        }
+        const face = banner.shadowRoot!.querySelector('.banner')!
+        const inner = banner.querySelector('ui-button')!.shadowRoot!.querySelector('button')!
+        const bg = lum(rgb(getComputedStyle(face).backgroundColor))
+        const fg = lum(rgb(getComputedStyle(inner).color))
+        return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05)
+      })
+      expect(ratio, `${tone} in ${theme}`).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+})
+
+test('a segmented control is a 44 pt target in its whole height, and its track is opaque under Reduce Transparency', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  await stage(
+    page,
+    [
+      el('ui-segmented', {
+        'data-testid': 'seg',
+        label: 'View',
+        value: 'a',
+        options: JSON.stringify([
+          { value: 'a', label: 'Write' },
+          { value: 'b', label: 'Read' }
+        ])
+      })
+    ],
+    'seg',
+    ['change']
+  )
+  const seg = page.getByTestId('seg')
+  expect((await seg.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // a press 7 pt above the drawn segment (inside the 44 pt box) is a press on it
+  const read = (await page.getByTestId('seg-b').boundingBox())!
+  await page.mouse.click(read.x + read.width / 2, read.y - 7)
+  await expect(seg).toHaveAttribute('value', 'b')
+  // the track is opaque with Reduce Transparency, as the bar it sits in must be
+  await page.evaluate(() => document.documentElement.classList.add('reduce-transparency'))
+  const alpha = await seg.evaluate((e) => {
+    const c = getComputedStyle(e.shadowRoot!.querySelector('.group')!).backgroundColor
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    ctx.fillStyle = c
+    ctx.fillRect(0, 0, 1, 1)
+    return ctx.getImageData(0, 0, 1, 1).data[3]
+  })
+  expect(alpha).toBe(255)
+})
+
+test('a picker draws one focus ring, round its field, so a section cannot cut a second one', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  await stage(page, [el('ui-picker', { 'data-testid': 'picker', label: 'Style' })], 'picker', [])
+  await page.keyboard.press('Tab')
+  const outline = await page
+    .getByTestId('picker')
+    .evaluate((e) => getComputedStyle(e.shadowRoot!.querySelector('select')!).outlineStyle)
+  expect(outline).toBe('none')
+  const ring = await page
+    .getByTestId('picker')
+    .evaluate(
+      (e) => getComputedStyle(e.shadowRoot!.querySelector('.box')!, '::before').outlineStyle
+    )
+  expect(ring).toBe('solid')
+})
+
+test('an icon with a name that is not in the set says so once in the console', async ({ page }) => {
+  const warnings: string[] = []
+  page.on('console', (m) => {
+    if (m.type() === 'warning') warnings.push(m.text())
+  })
+  await page.goto(`${server.origin}/frame`)
+  await stage(
+    page,
+    [
+      el('ui-icon', { name: 'gearshape.2' }),
+      el('ui-icon', { name: 'gearshape.2' }),
+      el('ui-icon', { name: 'gear' }),
+      el('ui-icon', {})
+    ],
+    'none',
+    []
+  )
+  await expect.poll(() => warnings.filter((w) => w.includes('gearshape.2')).length).toBe(1)
+  expect(warnings.filter((w) => w.includes('"gear"') || w.includes('""'))).toEqual([])
+})
+
+test('an empty state titles itself in Headline, never larger than the pane title above it', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  await stage(
+    page,
+    [
+      el('ui-empty-state', {
+        'data-testid': 'empty',
+        heading: 'No Notes',
+        message: 'Tap the pen to write one.'
+      })
+    ],
+    'empty',
+    []
+  )
+  const size = await page
+    .getByTestId('empty')
+    .evaluate((e) => getComputedStyle(e.shadowRoot!.querySelector('h2')!).fontSize)
+  const headline = await page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.font = 'var(--type-headline)'
+    document.body.append(probe)
+    return getComputedStyle(probe).fontSize
+  })
+  expect(size).toBe(headline)
 })
 
 test('a text area takes lines without submitting its form, and a picker takes a choice; both tell the form', async ({

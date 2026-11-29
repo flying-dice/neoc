@@ -1,6 +1,6 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
-  import { expect, fn } from 'storybook/test'
+  import { expect, fn, waitFor } from 'storybook/test'
   import ItemForm from './ItemForm.svelte'
   import type { ItemDraft } from '../lib/keychain.svelte'
 
@@ -11,29 +11,32 @@
     busy: boolean
     ondraft: (change: Partial<ItemDraft>) => void
     onadd: () => void
+    oncancel: () => void
   }
 
   const ondraft = fn<(change: Partial<ItemDraft>) => void>()
   const onadd = fn<() => void>()
+  const oncancel = fn<() => void>()
 
   const TYPED: ItemDraft = { service: 'router.home', account: 'admin', password: 'tr0ub4dor&3' }
 
-  /** The next item as it is typed. Add cannot be pressed until there is a service and an account. */
+  /** The next item as it is typed, in a sheet. Add cannot be pressed until there is a service and an account; Cancel and Escape leave. */
   const { Story } = defineMeta({
     title: 'Molecules/ItemForm',
     component: ItemForm,
     tags: ['autodocs'],
-    args: { draft: { service: '', account: '', password: '' }, ready: false, refused: null, busy: false, ondraft, onadd },
+    args: { draft: { service: '', account: '', password: '' }, ready: false, refused: null, busy: false, ondraft, onadd, oncancel },
     beforeEach: () => {
       ondraft.mockClear()
       onadd.mockClear()
+      oncancel.mockClear()
     },
     render: template
   })
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:520px;padding:16px 0;background:var(--bg);color:var(--label);font:var(--type-body)">
+  <div style="width:520px;height:420px;background:var(--bg);color:var(--label);font:var(--type-body)">
     <ItemForm {...args} />
   </div>
 {/snippet}
@@ -44,8 +47,24 @@
   play={async ({ canvas, userEvent }) => {
     await expect(canvas.getByTestId('keychain-new-add')).toHaveProperty('disabled', true)
     await expect(canvas.getByTestId('keychain-new-form')).toHaveProperty('footerTone', 'note')
+    // the first field has the focus when the sheet opens (pressing a disabled Add moves it, so this is looked at first)
+    await waitFor(() => expect(canvas.getByTestId('keychain-new-service').shadowRoot!.activeElement).not.toBeNull())
     await userEvent.click(canvas.getByTestId('keychain-new-add'))
     await expect(onadd).not.toHaveBeenCalled()
+  }}
+/>
+
+<!-- Cancel and Escape both leave: the page decides whether to ask first. -->
+<Story
+  name="Cancelled"
+  tags={['play-only']}
+  play={async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId('keychain-new-cancel'))
+    await expect(oncancel).toHaveBeenCalledTimes(1)
+    // Escape is Cancel while the focus is in the form: a click on a button leaves it on the page's body
+    canvas.getByTestId('keychain-new-service').shadowRoot!.querySelector('input')!.focus()
+    await userEvent.keyboard('{Escape}')
+    await expect(oncancel).toHaveBeenCalledTimes(2)
   }}
 />
 
@@ -95,7 +114,10 @@
 <Story
   name="While it is added"
   args={{ draft: TYPED, ready: true, busy: true }}
-  play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('keychain-new-add')).toHaveProperty('disabled', true)
+  play={async ({ canvas, userEvent }) => {
+    // Add stays enabled (a disabled button drops the focus): the spinner says it is being added, and pressing Add again adds nothing more
+    await expect(canvas.getByTestId('keychain-new-busy')).toBeVisible()
+    await userEvent.click(canvas.getByTestId('keychain-new-add'))
+    await expect(onadd).not.toHaveBeenCalled()
   }}
 />

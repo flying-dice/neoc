@@ -9,22 +9,26 @@
     password: string | null
     problem: string | null
     busy: boolean
+    expanded: boolean
+    onexpand: () => void
     onreveal: () => void
     onhide: () => void
     onremove: () => void
   }
 
+  const onexpand = fn<() => void>()
   const onreveal = fn<() => void>()
   const onhide = fn<() => void>()
   const onremove = fn<() => void>()
 
-  /** One item: what the password is for and whose it is. The password is there only once it is asked for. */
+  /** One item: what the password is for and whose it is, and the button that opens its details. The password is there only once it is asked for. */
   const { Story } = defineMeta({
     title: 'Molecules/ItemRow',
     component: ItemRow,
     tags: ['autodocs'],
-    args: { item: { id: 3, service: 'router.home', account: 'admin' }, password: null, problem: null, busy: false, onreveal, onhide, onremove },
+    args: { item: { id: 3, service: 'router.home', account: 'admin' }, password: null, problem: null, busy: false, expanded: true, onexpand, onreveal, onhide, onremove },
     beforeEach: () => {
+      onexpand.mockClear()
       onreveal.mockClear()
       onhide.mockClear()
       onremove.mockClear()
@@ -34,16 +38,28 @@
 </script>
 
 {#snippet template(args: Args)}
-  <ul style="width:420px;margin:0;padding:0;background:var(--bg-secondary);color:var(--label);font:var(--type-body)">
-    <ItemRow {...args} />
-  </ul>
+  <div style="width:420px;padding:16px 0;background:var(--bg);color:var(--label);font:var(--type-body);--list-inset:16px">
+    <ui-list variant="inset" label="Items"><ui-section><ItemRow {...args} /></ui-section></ui-list>
+  </div>
 {/snippet}
+
+<!-- The details are shut: the row, and the one button at its end. -->
+<Story
+  name="Details shut"
+  args={{ expanded: false }}
+  play={async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByTestId('keychain-item-3-reveal')).toBeNull()
+    await expect(canvas.queryByTestId('keychain-item-3-remove')).toBeNull()
+    await userEvent.click(canvas.getByTestId('keychain-item-3-details'))
+    await expect(onexpand).toHaveBeenCalledTimes(1)
+  }}
+/>
 
 <Story
   name="An item"
   play={async ({ canvas, userEvent }) => {
-    await expect(canvas.getByTestId('keychain-item-3-service')).toHaveTextContent('router.home')
-    await expect(canvas.getByTestId('keychain-item-3-account')).toHaveTextContent('admin')
+    await expect(canvas.getByTestId('keychain-item-3')).toHaveProperty('heading', 'router.home')
+    await expect(canvas.getByTestId('keychain-item-3')).toHaveProperty('subheading', 'admin')
     await expect(canvas.queryByTestId('keychain-item-3-password')).toBeNull()
     await userEvent.click(canvas.getByTestId('keychain-item-3-reveal'))
     await expect(onreveal).toHaveBeenCalledTimes(1)
@@ -64,7 +80,7 @@
   }}
 />
 
-<!-- Another program deleted it: said at the item, which can still be taken off the list. -->
+<!-- Another program deleted it: said at the item, which can still be deleted from the list. -->
 <Story
   name="Gone from the keychain"
   args={{ problem: 'The keychain no longer has this item.' }}
@@ -74,7 +90,14 @@
   }}
 />
 
-<Story name="While the keychain is asked" args={{ busy: true }} />
+<Story
+  name="While the keychain is asked"
+  args={{ busy: true }}
+  play={async ({ canvas }) => {
+    await expect(canvas.getByTestId('keychain-item-3-busy')).toBeVisible()
+    await expect(canvas.getByTestId('keychain-item-3-remove')).toHaveProperty('disabled', true)
+  }}
+/>
 
 <!-- A long service and account are cut; a long password is not: every character of it is there. -->
 <Story

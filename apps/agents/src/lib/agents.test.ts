@@ -124,6 +124,18 @@ describe('a chat', () => {
     expect(agents.open?.items.at(-1)?.done).toBe(true)
   })
 
+  test('stopping the work held in the background is asked first, and the question is gone once it is answered', async () => {
+    const agents = await opened()
+    agents.startChat(SCRIPTED)
+    agents.draft = 'slow'
+    await agents.send()
+    await until(() => said(agents).at(-1) === 'assistant: Thinking')
+    agents.asking = 'work'
+    await agents.stop()
+    expect(agents.asking).toBeNull()
+    expect(agents.open?.busy).toBe(false)
+  })
+
   test('opening another chat shows it; pieces of the one left behind are not added to it', async () => {
     const agents = await opened(createFakeBackend({ pace: 1, chats: [conversation('old', 'Old', [['user', 'Old'], ['assistant', 'echo: Old']])] }))
     agents.startChat(SCRIPTED)
@@ -634,6 +646,85 @@ describe('an item too large to be sent', () => {
     failures[0]!(new Error('too old to matter'))
     await until(() => failures.length === 2)
     expect(agents.failure).toBeNull()
+  })
+
+  describe('in a long chat', () => {
+    /** A window on a chat of five messages, whose backend gives two at a time; `reads` counts the earlier ones read. */
+    async function long(): Promise<{ agents: Agents; backend: FakeBackend; reads: number[]; gate: { ready: Promise<void> } }> {
+      const said = [1, 2, 3, 4, 5].map((n) => ['user', `message ${n}`] as const)
+      const backend = createFakeBackend({ pace: 1, page: 2, chats: [conversation('big', 'Big', said)] })
+      const reads: number[] = []
+      // a read answers once `ready` has
+      const gate = { ready: Promise.resolve() }
+      const rpc = {
+        ...backend.rpc,
+        earlier: async (params: VosApp.Agents.EarlierParams) => {
+          reads.push(params.before)
+          await gate.ready
+          return backend.rpc.earlier(params)
+        }
+      }
+      const agents = new Agents(rpc, backend.events)
+      agents.listen()
+      await agents.load()
+      await agents.openChat(agents.chats[0]!)
+      return { agents, backend, reads, gate }
+    }
+    const ids = (agents: Agents): number[] => agents.open?.items.map((i) => i.id) ?? []
+
+    test('opens with its newest items, and reads the earlier ones a stretch at a time, until there are none', async () => {
+      const { agents, reads } = await long()
+      expect(ids(agents)).toEqual([4, 5])
+      expect(agents.open?.earlier).toBe(true)
+      await agents.earlier()
+      expect(ids(agents)).toEqual([2, 3, 4, 5])
+      await agents.earlier()
+      expect(ids(agents)).toEqual([1, 2, 3, 4, 5])
+      expect(agents.open?.earlier).toBe(false)
+      // nothing is left to read
+      await agents.earlier()
+      expect(reads).toEqual([4, 2])
+      expect(agents.failure).toBeNull()
+    })
+
+    test('reads a stretch once while it is out', async () => {
+      const { agents, reads } = await long()
+      await Promise.all([agents.earlier(), agents.earlier()])
+      expect(reads).toEqual([4])
+      expect(ids(agents)).toEqual([2, 3, 4, 5])
+    })
+
+    test('drops a stretch that came after another chat was opened', async () => {
+      const { agents, backend, gate } = await long()
+      let release = (): void => {}
+      gate.ready = new Promise<void>((resolve) => (release = resolve))
+      const reading = agents.earlier()
+      const made = await backend.rpc.send({ agent: SCRIPTED.id, text: 'hello' })
+      await agents.openChat(made.chat)
+      release()
+      await reading
+      expect(agents.open?.chat.id).toBe(made.chat.id)
+      expect(said(agents)[0]).toBe('user: hello')
+    })
+
+    test('leaves out a change of an item before the first one shown, until the earlier ones are read', async () => {
+      const { agents, backend } = await long()
+      backend.emit('item', { chat: 'big', item: { id: 1, chat: 'big', kind: 'user', text: 'changed', name: '', data: '', done: true } })
+      expect(ids(agents)).toEqual([4, 5])
+      await agents.earlier()
+      await agents.earlier()
+      expect(said(agents)[0]).toBe('user: message 1')
+    })
+
+    test('says why it could not read the earlier ones', async () => {
+      const backend = createFakeBackend({ pace: 1, page: 1, chats: [conversation('big', 'Big', [['user', 'One'], ['user', 'Two']])] })
+      const agents = new Agents({ ...backend.rpc, earlier: () => Promise.reject(new Error('The host went away')) }, backend.events)
+      await agents.load()
+      await agents.openChat(agents.chats[0]!)
+      await agents.earlier()
+      expect(agents.failure).toBe('The host went away')
+      expect(said(agents)).toEqual(['user: Two'])
+    })
   })
 
   test('that the backend cannot give is said, when its chat is still open', async () => {

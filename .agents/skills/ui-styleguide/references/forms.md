@@ -54,7 +54,7 @@ have known. Worked example: `apps/dns` (`RecordForm`, `SettingsForm`).
 
 ### FORM-07 Offer a choice instead of text
 - **Rule:** Wherever the values are known, offer a choice instead of a field: a toggle, a segmented control, a picker,
-  a list.
+  a list; a date is `ui-date-field`, whose chooser keeps the person to real days (`min`, `max`).
 - **Why (iPadOS):** Entering data; Text fields.
 - **Check:** `look`.
 - **Wrong / Right:** a text field for the protocol (`tcp`/`udp`) / `ui-segmented` `TCP | UDP`.
@@ -87,7 +87,8 @@ have known. Worked example: `apps/dns` (`RecordForm`, `SettingsForm`).
   (show that one exists in the footer instead).
 - **Why (iPadOS):** Text fields; Entering data.
 - **Check:** `auto`: a field whose label matches `/\b(password|passphrase|secret|token|api key|private key)\b/i` and
-  whose `type` is not `password`; a `type=password` field with a non-empty value when its view opens.
+  whose `type` is not `password`; a `type=password` field with a non-empty value when its view opens (a value that
+  arrived by an `input` event, as a story that types into the form to show its typed state does, was typed, not prefilled).
 - **Wrong / Right:** `<ui-text-field label="Token" value="ghp_…">` / `<ui-text-field label="Token" type="password">`
 
 ### FORM-12 Sign-in fields say what they are

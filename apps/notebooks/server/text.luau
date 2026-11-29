@@ -70,6 +70,7 @@ local function plain(line: string): string
   local unmarked = string.gsub(unlinked, "%*%*", "")
   unmarked = string.gsub(unmarked, "~~", "")
   unmarked = string.gsub(unmarked, "==", "")
+  unmarked = string.gsub(unmarked, "%*([^%*%s][^%*]*)%*", "%1")
   return (string.gsub(unmarked, "`", ""))
 end
 

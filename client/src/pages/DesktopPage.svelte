@@ -31,8 +31,8 @@
 <script lang="ts">
   import { tick, untrack, type Snippet } from 'svelte'
   import type { AnchorRect, DockApp, MenuItem } from '@vos/ui'
-  import { SplitHandle, Toast } from '@vos/ui/atoms'
-  import { ContextMenu, SearchPill, Spotlight } from '@vos/ui/molecules'
+  import { SplitHandle } from '@vos/ui/atoms'
+  import { ContextMenu, SearchPill, Spotlight, Toast } from '@vos/ui/molecules'
   import { DesktopTemplate } from '@vos/ui/templates'
   import { StatusBar, Dock, HomeGrid, Window, StageStrip } from '@vos/ui/organisms'
   import ClockWidget from '../organisms/ClockWidget.svelte'

@@ -86,8 +86,8 @@ test.describe('Terminal journeys', () => {
     await screen(page).click()
     await run(page, sh.sum)
     expect(await printed(page, 'sum')).toBe('42')
-    // dark whatever the appearance
-    await expect(part(page, 'app')).toHaveAttribute('data-theme', 'dark')
+    // the canvas is dark whatever the appearance
+    await expect(screen(page)).toHaveAttribute('data-theme', 'dark')
   })
 
   test('TM2: the shell is the person\'s own, in their home folder, on a terminal that draws like xterm', async ({ page }) => {

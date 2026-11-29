@@ -103,11 +103,19 @@
     max-height: calc(100% - 32px);
     border-radius: var(--radius-lg);
     overflow: auto;
-    /* under the material: the dimmed window must not darken the surface below the 4.5:1 its red answer needs */
-    background: color-mix(in srgb, var(--bg-elevated) 50%, transparent);
+    isolation: isolate;
     color: var(--label);
     text-align: center;
     outline: 0;
+  }
+  /* under the material, which stays the surface's own background (MOTION-02): the dimmed window must not darken the
+     surface below the 4.5:1 its red answer needs */
+  .alert::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: color-mix(in srgb, var(--bg-elevated) 50%, transparent);
   }
   .body {
     padding: 19px 16px 18px;

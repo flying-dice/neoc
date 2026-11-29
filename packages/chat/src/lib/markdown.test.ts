@@ -8,18 +8,20 @@ describe('what the agent writes', () => {
     expect(markdownOf('## Plan')).toBe('<h2>Plan</h2>')
     expect(markdownOf('> said')).toContain('<blockquote>')
     expect(markdownOf('~~gone~~')).toBe('<p><del>gone</del></p>')
-    expect(markdownOf('- [x] done')).toContain('<input type="checkbox" disabled="" checked="" aria-label="Done" /> done')
-    expect(markdownOf('- [ ] to do')).toContain('<input type="checkbox" disabled="" aria-label="Not done" /> to do')
+    expect(markdownOf('- [x] done')).toContain('<span class="task done" role="img" aria-label="Done"><ui-icon name="checkmark" size="14" weight="3.2"></ui-icon></span> done')
+    expect(markdownOf('- [ ] to do')).toContain('<span class="task" role="img" aria-label="Not done"></span> to do')
+    // iPadOS has no square checkbox: none is made
+    expect(markdownOf('- [x] done\n- [ ] to do')).not.toContain('<input')
   })
 
   test('has its code blocks and tables scroll sideways', () => {
-    expect(markdownOf('```sh\nls\n```')).toBe('<pre data-scrolls-x tabindex="0"><code class="language-sh">ls\n</code></pre>')
-    expect(markdownOf('| a |\n|---|\n| 1 |')).toMatch(/^<div class="table" data-scrolls-x tabindex="0"><table>[\s\S]*<\/table><\/div>$/)
+    expect(markdownOf('```sh\nls\n```')).toBe('<pre data-scrolls-x tabindex="0" role="region" aria-label="Code"><code class="language-sh">ls\n</code></pre>')
+    expect(markdownOf('| a |\n|---|\n| 1 |')).toMatch(/^<div class="table" data-scrolls-x tabindex="0" role="region" aria-label="Table"><table>[\s\S]*<\/table><\/div>$/)
   })
 
   test('with a code fence not closed yet, as it streams in, runs the block to the end and closes it', () => {
     const html = markdownOf('Run this:\n\n```sh\ncargo test\n')
-    expect(html).toBe('<p>Run this:</p>\n<pre data-scrolls-x tabindex="0"><code class="language-sh">cargo test\n</code></pre>\n')
+    expect(html).toBe('<p>Run this:</p>\n<pre data-scrolls-x tabindex="0" role="region" aria-label="Code"><code class="language-sh">cargo test\n</code></pre>\n')
   })
 })
 

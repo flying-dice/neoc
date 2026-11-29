@@ -232,11 +232,11 @@ end
 function objects.create_volume(name: string, driver: string, labels: { containers_Entry }): string?
   local wanted = trim(name)
   if wanted ~= "" and not spec.isName(wanted) then
-    return "A volume's name starts with a letter or a digit, and has only letters, digits, _, . and -."
+    return "A volume’s name starts with a letter or a digit, and has only letters, digits, _, . and -."
   end
   local keeper = if trim(driver) == "" then "local" else trim(driver)
   if not is_driver(keeper) then
-    return `{keeper} is not the name of a driver: Docker's own is local.`
+    return `{keeper} is not the name of a driver: Docker’s own is local.`
   end
   local wrong = spec.entries(labels, "Label", "labels")
   if wrong then
@@ -374,7 +374,7 @@ function objects.create_network(asked: NetworkAsked): string?
     return "Say what the network is called."
   end
   if not spec.isName(name) then
-    return "A network's name starts with a letter or a digit, and has only letters, digits, _, . and -."
+    return "A network’s name starts with a letter or a digit, and has only letters, digits, _, . and -."
   end
   local driver = if trim(asked.driver) == "" then "bridge" else trim(asked.driver)
   if not is_driver(driver) then
@@ -386,7 +386,7 @@ function objects.create_network(asked: NetworkAsked): string?
   end
   if gateway ~= "" then
     if subnet == "" then
-      return "A gateway is an address in the network's subnet: say the subnet too."
+      return "A gateway is an address in the network’s subnet: say the subnet too."
     end
     if not spec.isAddress(gateway) then
       return `{gateway} is not an address, like 172.30.0.1.`
@@ -417,7 +417,7 @@ end
 -- it: those that are are named instead.
 function objects.remove_network(name: string): string?
   if PREDEFINED[name] then
-    return `{name} is Docker's own network: it cannot be removed.`
+    return `{name} is Docker’s own network: it cannot be removed.`
   end
   if not spec.isName(name) then
     return "There is no such network."

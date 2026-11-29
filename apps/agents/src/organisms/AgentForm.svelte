@@ -2,6 +2,7 @@
 <script lang="ts">
   type Secret = VosApp.Agents.Secret
   type SkillSummary = VosApp.Agents.SkillSummary
+  import { onMount } from 'svelte'
   import Avatar from '../atoms/Avatar.svelte'
   import VariableRow from '../atoms/VariableRow.svelte'
   import ServerSection from '../molecules/ServerSection.svelte'
@@ -45,6 +46,23 @@
     form.skills = on ? [...form.skills, skill] : form.skills.filter((s) => s !== skill)
   }
 
+  // what the form held when it opened: Cancel and Escape ask first once it differs
+  const opened = JSON.stringify($state.snapshot(form))
+  const changed = $derived(JSON.stringify($state.snapshot(form)) !== opened)
+  // the person asked to leave with something changed, and has not said whether to keep it
+  let leaving = $state(false)
+  function cancel(): void {
+    if (changed) leaving = true
+    else oncancel()
+  }
+
+  // the focus goes into the form when it opens: to its first field, once the kit has drawn it
+  let name = $state<(HTMLElement & { updateComplete: Promise<unknown> }) | undefined>()
+  onMount(async () => {
+    await name?.updateComplete
+    name?.shadowRoot?.querySelector('input')?.focus()
+  })
+
   let picker = $state<HTMLInputElement>()
   // the file chosen last is not a picture the browser can read
   let unreadable = $state(false)
@@ -66,10 +84,18 @@
   }
 </script>
 
+<!-- Escape is Cancel while the focus is in the form (a modal's own Escape, the alert's or the sheet's, is not in it) -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <form
   class="form"
-  aria-label={adding ? 'Add an agent' : 'Change the agent'}
+  aria-label={adding ? 'New Agent' : 'Edit Agent'}
   data-testid="agents-form"
+  onkeydown={(e) => {
+    if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) {
+      e.preventDefault()
+      cancel()
+    }
+  }}
   onsubmit={(e) => {
     e.preventDefault()
     onsave()
@@ -78,12 +104,12 @@
   <header class="bar">
     <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <ui-button variant="plain" hit onclick={oncancel} data-testid="agents-form-cancel">Cancel</ui-button>
-    <h1>{adding ? 'New Agent' : 'Agent'}</h1>
-    <ui-button type="submit" variant="plain" hit disabled={!savable} data-testid="agents-form-save">{adding ? 'Add' : 'Save'}</ui-button>
+    <ui-button id="agents-form-cancel-button" variant="plain" bar hit onclick={cancel} data-testid="agents-form-cancel">Cancel</ui-button>
+    <h1>{adding ? 'New Agent' : 'Edit Agent'}</h1>
+    <ui-button type="submit" variant="plain" bar confirm hit disabled={!savable} data-testid="agents-form-save">{adding ? 'Add' : 'Save'}</ui-button>
   </header>
   <div class="fields">
-    <ui-list variant="inset" label="The agent">
+    <ui-list variant="inset" label={adding ? 'A new agent' : 'The agent'}>
       <ui-section
         header="Agent"
         footer={failure ??
@@ -100,10 +126,11 @@
           <span class="key">Name</span>
           <ui-text-field
             label="Name"
-            placeholder="Name"
+            placeholder="Required"
             maxlength={80}
             autocomplete="off"
             variant="bare"
+            bind:this={name}
             value={form.name}
             oninput={(e: Event) => (form.name = valueOf(e))}
             data-testid="agents-form-name"
@@ -229,13 +256,15 @@
       {#if needs.address}
         <ui-section
           header="Token"
-          footer="Sent to the address as a bearer token when this app connects. It is kept in this machine's keychain, and is never shown again."
+          footer="Sent to the address as a bearer token when this app connects. It is kept in this machine's keychain, and is never shown again.{hasToken
+            ? ' Leave the field empty to keep the one it has.'
+            : ''}"
         >
           <ui-row>
             <span class="key">Token</span>
             <ui-text-field
               label="Token"
-              placeholder={hasToken ? 'Has a token: write a new one to replace it' : 'None'}
+              placeholder={hasToken ? 'Unchanged' : 'None'}
               type="password"
               autocapitalize="off"
               autocomplete="off"
@@ -248,10 +277,10 @@
             ></ui-text-field>
           </ui-row>
           {#if hasToken}
-            <ui-row heading="Remove the token">
+            <ui-row heading="Remove Token">
               <ui-toggle
                 slot="trailing"
-                label="Remove the token"
+                label="Remove Token"
                 checked={form.forget}
                 onchange={(e: Event) => (form.forget = (e.currentTarget as unknown as { checked: boolean }).checked)}
                 data-testid="agents-form-forget"
@@ -278,7 +307,7 @@
               onremove={() => (form.env = form.env.filter((v) => v.key !== variable.key))}
             />
           {/each}
-          <ui-row heading="Add a variable" action tappable onpress={() => form.env.push(blankVariable())} data-testid="agents-form-add-env"></ui-row>
+          <ui-row heading="Add Variable" action tappable onpress={() => form.env.push(blankVariable())} data-testid="agents-form-add-env"></ui-row>
         </ui-section>
       {/if}
 
@@ -292,8 +321,8 @@
         />
       {/each}
       <ui-section header={form.mcp.length === 0 ? 'MCP servers' : undefined} footer="Given to its sessions, besides this machine's own tools.">
-        <ui-row heading="Add a program server" action tappable onpress={() => form.mcp.push(blankServer('stdio'))} data-testid="agents-form-add-stdio"></ui-row>
-        <ui-row heading="Add a URL server" action tappable onpress={() => form.mcp.push(blankServer('http'))} data-testid="agents-form-add-http"></ui-row>
+        <ui-row heading="Add Program Server" action tappable onpress={() => form.mcp.push(blankServer('stdio'))} data-testid="agents-form-add-stdio"></ui-row>
+        <ui-row heading="Add URL Server" action tappable onpress={() => form.mcp.push(blankServer('http'))} data-testid="agents-form-add-http"></ui-row>
       </ui-section>
 
       {#if needs.image}
@@ -329,24 +358,22 @@
         data-testid="agents-form-picture"
       >
         <!-- no space between what goes in the row's slots: a space would be its content, in place of its heading -->
-        <ui-row heading={form.avatar === '' ? 'Its initials' : 'Its picture'}>
-          <span slot="leading" class="preview">
-            <Avatar id={form.agent?.id ?? ''} name={form.name.trim() || 'New Agent'} picture={form.avatar} size={44} />
-          </span><span slot="trailing" class="actions">
-            {#if form.avatar !== ''}
-              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-              <ui-button variant="plain" size="small" destructive hit onclick={() => (form.avatar = '')} data-testid="agents-form-remove-picture">Remove</ui-button>
-            {/if}
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <ui-button variant="plain" size="small" hit onclick={() => picker?.click()} data-testid="agents-form-choose-picture">
-              {form.avatar === '' ? 'Choose…' : 'Change…'}
-            </ui-button>
-          </span>
+        <ui-row heading={form.avatar === '' ? 'Initials' : 'Picture'}>
+          <span slot="leading" class="preview"
+            ><Avatar id={form.agent?.id ?? ''} name={form.name.trim() || 'New Agent'} picture={form.avatar} size={44} /></span
+          >
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <ui-button slot="trailing" variant="plain" size="small" hit onclick={() => picker?.click()} data-testid="agents-form-choose-picture"
+            >{form.avatar === '' ? 'Choose…' : 'Change…'}</ui-button
+          >
         </ui-row>
+        {#if form.avatar !== ''}
+          <ui-row heading="Remove Picture" destructive tappable onpress={() => (form.avatar = '')} data-testid="agents-form-remove-picture"></ui-row>
+        {/if}
       </ui-section>
       {#if !adding}
         <ui-section footer={form.kind === 'container' ? 'Its chats, with their containers and volumes, go with it. Its image stays, in Containers.' : 'Its chats stay, and can be read.'}>
-          <ui-row heading="Remove this agent" destructive tappable onpress={onremove} data-testid="agents-form-remove"></ui-row>
+          <ui-row heading="Remove Agent" destructive tappable onpress={onremove} data-testid="agents-form-remove"></ui-row>
         </ui-section>
       {/if}
     </ui-list>
@@ -354,6 +381,22 @@
     <input bind:this={picker} type="file" accept={PICTURE_TYPES} hidden onchange={choose} data-testid="agents-form-picture-file" />
   </div>
 </form>
+<!-- the form's own question: with something changed, Cancel and Escape ask first (the kit puts the focus back on Cancel) -->
+<ui-action-sheet
+  open={leaving}
+  anchor="agents-form-cancel-button"
+  heading="You have unsaved changes."
+  options={[
+    { value: 'discard', label: 'Discard Changes', destructive: true },
+    { value: 'keep', label: 'Keep Editing' }
+  ]}
+  onchoose={(e: CustomEvent<{ value: string }>) => {
+    leaving = false
+    if (e.detail.value === 'discard') oncancel()
+  }}
+  oncancel={() => (leaving = false)}
+  data-testid="agents-form-discard"
+></ui-action-sheet>
 
 <style>
   .form {
@@ -363,28 +406,39 @@
     padding-top: 28px;
     display: flex;
     flex-direction: column;
-    background: var(--bg-secondary);
   }
   .bar {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
     gap: 8px;
-    padding: 0 12px 4px;
+    /* a bar item draws 4px inside its box: 12 + 4 keeps its text 16 from the edge */
+    padding: 0 12px 8px;
     border-bottom: 1px solid var(--separator);
+  }
+  .bar > ui-button:first-child {
+    justify-self: start;
   }
   .bar > :last-child {
     justify-self: end;
   }
   h1 {
     margin: 0;
+    min-width: 0;
     font: var(--type-headline);
+    letter-spacing: var(--tracking-body);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .fields {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 16px 12px;
+    --list-inset: 16px;
+    padding: 16px 0;
+    /* a field the focus scrolls into view keeps its ring inside the box */
+    scroll-padding: 16px;
   }
   ui-row {
     --row-gap: 12px;
@@ -403,9 +457,5 @@
   .preview {
     display: flex;
     padding: 4px 0;
-  }
-  .actions {
-    display: flex;
-    gap: 4px;
   }
 </style>

@@ -27,7 +27,8 @@ items, and the menu keyboard pattern.
 - **Rule:** An item with a context menu opens it on a secondary click (or Ctrl+click), a long press, and from the
   keyboard (Menu key or Shift+F10), and its control says so (`aria-haspopup="menu"`).
 - **Why (iPadOS):** Context menus.
-- **Check:** `interact`; `auto`: an element with a `contextmenu` listener and no `aria-haspopup`.
+- **Check:** `interact`; `auto`: an element with a `contextmenu` listener and no `aria-haspopup`, except xterm.js's own
+  (`.xterm`), whose listener selects a word and opens nothing.
 - **Wrong / Right:** a menu reachable only by right-click / all three, like `AppIcon`.
 
 ### MENU-03 Context menus are everywhere or nowhere

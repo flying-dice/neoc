@@ -21,16 +21,16 @@
   const attention = $derived(working ? null : attentionOf(server, sites))
 </script>
 
-<header class="server">
-  <div class="bar">
-    <StateDot tone={working ? 'busy' : serverTone(server, sites)} {label} />
-    <div class="heading">
-      <h1>Web Server</h1>
+<div class="server">
+  <div class="heading">
+    <h1 class="ios-large-title">Web Server</h1>
+    <div class="line">
+      <StateDot tone={working ? 'busy' : serverTone(server, sites)} {label} />
       <p class="state" data-testid="pages-state">{working ? 'Working' : label}</p>
+      {#if working}
+        <ui-spinner label="Working on the server" data-testid="pages-working"></ui-spinner>
+      {/if}
     </div>
-    {#if working}
-      <ui-spinner label="Working on the server" data-testid="pages-working"></ui-spinner>
-    {/if}
   </div>
   {#if attention}
     <ui-banner tone="warning" heading={attention.heading} data-testid="pages-attention">
@@ -40,7 +40,7 @@
       <ui-button slot="action" variant="plain" size="small" onclick={onapply} data-testid="pages-apply">Try Again</ui-button>
     </ui-banner>
   {/if}
-</header>
+</div>
 
 <style>
   .server {
@@ -50,29 +50,26 @@
     /* the top clears the window's grabber, which the shell draws over the frame */
     padding: 28px 16px 8px;
   }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-  }
   .heading {
-    flex: 1;
     min-width: 0;
   }
   h1 {
     margin: 0;
-    font: var(--type-headline);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 22px;
+  }
   .state {
     margin: 0;
+    min-width: 0;
     font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     color: var(--label-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 </style>

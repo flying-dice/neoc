@@ -10,6 +10,11 @@
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
 
+  /** A choice of an action sheet: the sheet draws its choices in its shadow root, so the canvas never finds them by id. */
+  function sheetChoice(canvas: { getByTestId(id: string): HTMLElement }, sheet: string, value: string): HTMLElement {
+    return canvas.getByTestId(sheet).shadowRoot!.querySelector<HTMLElement>(`[data-testid="${sheet}-${value}"]`)!
+  }
+
   interface Args {
     width: number
     height: number
@@ -35,6 +40,9 @@
   const gone = (canvas: Canvas, id: string): Promise<void> => waitFor(() => expect(canvas.queryByTestId(id)).toBeNull())
   const says = (canvas: Canvas, id: string, text: string): Promise<void> =>
     waitFor(() => expect(canvas.getByTestId(id)).toHaveTextContent(text))
+  /** What a kit element holds as a property (a section's footer, a row's value). */
+  const holds = (canvas: Canvas, id: string, property: string, value: unknown): Promise<void> =>
+    waitFor(() => expect(canvas.getByTestId(id)).toHaveProperty(property, value))
   /** Bring a tab to the front. */
   async function show(canvas: Canvas, user: User, tab: string): Promise<void> {
     await appears(canvas, 'pages-tab')
@@ -86,32 +94,58 @@
   }}
 />
 
+<!-- The form is a sheet that takes the window: Add cannot be pressed until there is something to add. -->
 <Story
   name="The form for a new site"
   play={async ({ canvas, userEvent }) => {
     await appears(canvas, 'pages-add')
     await userEvent.click(canvas.getByTestId('pages-add'))
     await appears(canvas, 'pages-site-folder')
+    await expect(canvas.getByTestId('pages-site-save')).toBeDisabled()
+    await expect(canvas.queryByTestId('pages-tab')).toBeNull()
   }}
 />
 
-<!-- A port another site has is refused in the backend's words, and what was typed stays. -->
+<!-- Cancel with something typed asks first; nothing typed leaves at once. -->
+<Story
+  name="Leaving the form with something typed"
+  tags={['play-only']}
+  play={async ({ canvas, userEvent }) => {
+    await type(canvas, userEvent, { name: 'Photos', folder: '/Users/me/Sites/photos' })
+    await userEvent.click(canvas.getByTestId('pages-site-cancel'))
+    await holds(canvas, 'pages-discard', 'open', true)
+    await userEvent.click(sheetChoice(canvas, 'pages-discard', 'keep'))
+    await holds(canvas, 'pages-discard', 'open', false)
+    await expect(inner(canvas, 'pages-site-name', 'input')).toHaveValue('Photos')
+    await userEvent.click(canvas.getByTestId('pages-site-cancel'))
+    await userEvent.click(sheetChoice(canvas, 'pages-discard', 'discard'))
+    await appears(canvas, 'pages-add')
+    await says(canvas, 'pages-sites-summary', '3 sites')
+  }}
+/>
+
+<!-- A port that is none is said in the form's footer as it is typed; one another site has is refused in the backend's words, in the same footer, and what was typed stays. -->
 <Story
   name="A port that is taken by another site"
   play={async ({ canvas, userEvent }) => {
     await type(canvas, userEvent, { name: 'Photos', folder: '/Users/me/Sites/photos', port: '8081' })
     await userEvent.click(canvas.getByTestId('pages-site-save'))
-    await says(canvas, 'pages-failure', 'Port 8081 is the port of Blog.')
-    await appears(canvas, 'pages-site-name')
+    await holds(canvas, 'pages-site-form', 'footer', 'Port 8081 is the port of Blog.')
+    await holds(canvas, 'pages-site-form', 'footerTone', 'error')
+    await holds(canvas, 'pages-site-port', 'invalid', true)
+    await expect(canvas.queryByTestId('pages-failure')).toBeNull()
   }}
 />
 
+<!-- A site is chosen, and removed from the form it opens. -->
 <Story
   name="Removing a site"
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
-    await appears(canvas, 'pages-site-2-remove')
-    await userEvent.click(canvas.getByTestId('pages-site-2-remove'))
+    await appears(canvas, 'pages-site-2')
+    await userEvent.click(canvas.getByTestId('pages-site-2'))
+    await appears(canvas, 'pages-site-remove')
+    await userEvent.click(canvas.getByTestId('pages-site-remove'))
     await gone(canvas, 'pages-site-2')
     await says(canvas, 'pages-state', 'Serving 1 site')
   }}
@@ -151,7 +185,7 @@
   play={async ({ canvas, userEvent }) => {
     await show(canvas, userEvent, 'settings')
     await appears(canvas, 'pages-port')
-    await says(canvas, 'pages-engine', 'Docker 27.3.1')
+    await holds(canvas, 'pages-engine', 'value', '27.3.1')
   }}
 />
 

@@ -90,7 +90,7 @@
         {#if mount.fresh}
           <ui-text-field
             class="source"
-            label="The new volume's name"
+            label="The new volume’s name"
             placeholder="Name, or empty"
             autocapitalize="off"
             autocomplete="off"
@@ -148,7 +148,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 8px;
+    gap: 8px;
   }
   .source,
   .target {
@@ -157,6 +157,6 @@
   }
   .to {
     flex: none;
-    color: var(--label-tertiary);
+    color: var(--label-secondary);
   }
 </style>

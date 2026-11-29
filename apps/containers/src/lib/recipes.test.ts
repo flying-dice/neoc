@@ -34,7 +34,7 @@ describe("a recipe's status", () => {
     expect(statusOf(null, { lines: [], status: 'running' }, []).tone).toBe('running')
   })
   test("says why the last build failed, in the backend's words", () => {
-    expect(statusOf({ ...tools, problem: 'The image could not be built: no' }, null, [built])).toEqual({ tone: 'failed', text: 'Failed: The image could not be built: no' })
+    expect(statusOf({ ...tools, problem: 'The image could not be built: no' }, null, [built])).toEqual({ tone: 'failed', text: 'The image could not be built: no' })
   })
   test('says one never built, or one not saved yet, is not built', () => {
     expect(statusOf(recipe('later:1'), null, []).text).toBe('Not built yet.')
@@ -136,7 +136,7 @@ describe('the recipes', () => {
     await until(() => recipes.buildOf(id)?.status === 'failed' && recipes.editing?.problem !== '')
     const problem = "The image could not be built: The command '/bin/sh -c exit 3' returned a non-zero code: 3"
     expect(recipes.buildOf(id)?.lines.at(-1)).toBe(problem)
-    expect(statusOf(recipes.editing, recipes.buildOf(id), containers.resources.images)).toEqual({ tone: 'failed', text: `Failed: ${problem}` })
+    expect(statusOf(recipes.editing, recipes.buildOf(id), containers.resources.images)).toEqual({ tone: 'failed', text: problem })
     expect(tagsOf(containers)).not.toContain('broken:1')
   })
 
