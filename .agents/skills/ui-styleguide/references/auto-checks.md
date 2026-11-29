@@ -163,7 +163,7 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 - Scope: T inside a `ui-row` or `[role=listitem|option|row]` whose visible text matches
   `/\b\d{1,2}:\d{2}\b|\byesterday\b|\bago\b/i`. Fail: its `font-size` > the row title's (`ui-row` `.title`, or the first
   text element of the row), or equal and its colour is not `--label-secondary`, `--label-tertiary` or
-  `--label-quaternary` (a trailing value at Body 400 in `--label-secondary` is TYPE-11, and quieter); or its weight >
+  `--label-quaternary`, or the row is selected (white on the tint) (a trailing value at Body 400 in `--label-secondary` is TYPE-11, and quieter); or its weight >
   the title's. **review**
 
 ### TYPE-18 The confirming bar button is semibold
@@ -182,7 +182,9 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### TYPE-24 Monospace only for code and data
 - Scope: T whose first family is `ui-monospace`. Finding when it is not, and is not inside, `code, pre, kbd, samp,
-  textarea, [role=log], canvas, .xterm`. **review**
+  textarea, [role=log], canvas, .xterm`, and whose whole text is not a machine value the check can read: every word a
+  hex hash or ID of 7 or more digits (`sha256:` or `0x` first), a UUID, a path (`/…`, `~/…`, `./…`, `C:\…`), an
+  IPv4 address, `host:port` or a port. **review**
 
 ### TYPE-25 Letter spacing is the style's tracking
 - Scope: T with `style()`. Fail: `|ls − tracking| > 0.02`, where `ls` is `parseFloat(cs.letterSpacing)` (`normal` = 0).
@@ -199,7 +201,8 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 ### TYPE-28 Text never overlaps text or controls
 - Scope: all text rects. Fail: two text rects belonging to different elements, neither inside the other, intersect by
   more than 1px in both axes; or a text rect intersects by more than 1px the hit box of an interactive element that
-  does not contain it (the text's own control and its label excepted).
+  does not contain it (the text's own control and its label excepted). A link that wraps is judged by its line boxes
+  (`getClientRects()`), not by the bounding box round them.
 
 ### TYPE-32 Messages wrap, never truncate
 - Scope: the `.footer` of each `ui-section`, `#message` of each `ui-alert`, the default slot text of each `ui-banner`,
@@ -255,7 +258,8 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### WRITE-01 Titles are title case
 - Scope: the bar's `h1` (and the `NavigationBar` title), the accessible name of each `[role=dialog]`, and the visible
-  title of each row in a `ui-list[variant=sidebar]`. Fail: the title-case test fails.
+  title of each row in a `ui-list[variant=sidebar]`. Fail: the title-case test fails. A dialog inside a
+  `ui-action-sheet` whose name ends in `.`, `?` or `!` is a sentence title and is skipped (WRITE-06).
 
 ### WRITE-02 Buttons and menu items are title case
 - Scope: I with role `button`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `tab` or a `ui-button` host, that have
@@ -353,7 +357,8 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### COLOR-06 Tint means it acts
 - Scope: A whose `color` (T) or `background-color` equals `--tint`, `--tint-fill` or (T) `--tint-ink`. Fail: not inside I, `ui-segmented`,
-  `ui-toggle`, `ui-check`, `ui-row[action]`, `ui-row[selected]`, `[aria-selected=true]`, or a `ui-meter`.
+  `ui-toggle`, `ui-check`, `ui-row[action]`, `ui-row[selected]`, `[aria-selected=true]`, or a `ui-meter`; or, as a
+  background, a labelled mark (see COLOR-18).
 
 ### COLOR-08 Red is for destroying and for errors
 - Scope: A whose `color` or `background-color` equals `--ios-red`. Fail: not inside `[destructive]`, `.destructive`,
@@ -375,8 +380,8 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### COLOR-12 Lines are separator hairlines
 - Scope: A. Fail: a border side with width ≤ 2px and style not `none` whose colour is not `--separator`,
-  `--separator-opaque`, `--ios-red` or `--focus-ring`; or an element ≤ 2px high (or wide) and ≥ 24px long whose
-  background is not one of those.
+  `--separator-opaque`, `--ios-red` or `--focus-ring`, except on a labelled mark (COLOR-18) of at most 24 × 24px; or an
+  element ≤ 2px high (or wide) and ≥ 24px long whose background is not one of those.
 
 ### COLOR-13 Fills are for small shapes
 - Scope: A. Fail: `width × height > 40000` and `background-color` equals a `--fill*` value.
@@ -399,7 +404,10 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### COLOR-18 Colour is never the only signal
 - Scope: visible elements of at most 16 × 16px whose `background-color` is a system colour. Fail: no visible text, no
-  accessible name (`aria-label`, `title`, role `img` with a name), and no visible text in the parent's other children.
+  accessible name (`aria-label`, `title`, role `img` with a name), no visible text in the parent's other children, and
+  not a labelled mark: an element with no text of its own inside a `ui-row`, `li`, `tr`, `[role=row|listitem|option|
+  treeitem]` that has text. The same test, `labelledMark`, lets COLOR-06 and COLOR-08 pass a background on such a mark
+  of any size (a bar of a chart) and COLOR-12 pass a border on one of at most 24 × 24px (a status dot's ring).
 
 ### COLOR-20 An app never forces a theme on its chrome
 - Scope: A with a `data-theme` attribute, or with `cs.colorScheme` equal to `light` or `dark` (not `light dark`) that
@@ -466,8 +474,10 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### NAV-02 The path stays highlighted
 - Scope: each `ui-split-view` without `collapsed` whose default slot (the detail) holds visible content other than a
-  `ui-empty-state`. Fail: the `ui-list` in its `sidebar` slot (and in its `content` slot, if any) has no row with
-  `selected`.
+  `ui-empty-state`, and that is not a form named `New …`, `Add …`, `Create …` or `Compose …` (a new item is no row yet).
+  Fail: none of the `ui-list`s in its `sidebar` slot (and in its `content` slot, if any) that choose something (`selection`
+  `single` or `multi`, or a `ui-row[tappable]` inside) has a row with `selected`. A list that chooses nothing (a group
+  of pickers, a list of actions) is not the path.
 
 ### NAV-06 No floating action buttons
 - Scope: I with role `button` or `ui-button` hosts, whose own `position` or an ancestor's (up to the content root) is
@@ -576,7 +586,9 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### FORM-11 Secrets use secure entry
 - Scope: as FORM-09. Fail: name matches `/\b(password|passphrase|secret|token|api key|private key)\b/i` and `type` ≠
-  `password`; or `type` = `password` and the value is non-empty on the first check after its view opens.
+  `password`; or `type` = `password` and the value is non-empty on the first check after its view opens and no `input` event reached the field
+  (capture records them from the page's start: a story that types into the form has typed the value; it was not there
+  when the view opened).
 
 ### FORM-12 Sign-in fields say what they are
 - Scope: `type=password` fields. Fail: empty `autocomplete`.
@@ -635,7 +647,7 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 ### MODAL-02 Modals are kit or shell elements
 - Method: before the page runs, replace `window.alert`, `window.confirm`, `window.prompt` with recorders. Fail: any
   call; or an A with `position` `fixed` or `absolute` whose rect covers ≥ 80% of the viewport and whose background
-  alpha is ≥ 0.2, that is not a kit or shell component.
+  alpha is ≥ 0.2, that is not a kit or shell component and not inside `.xterm`.
 
 ### MODAL-03 A modal dims what it blocks
 - Scope: open modal dialogs; popovers; menus. Fail: a modal `dialog`'s `::backdrop` background (`cs(dialog,
@@ -691,8 +703,9 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
   the `ContextMenu` or `MultitaskingMenu` (their `data-testid`s). **review** in the shell.
 
 ### MENU-02 A context menu opens three ways
-- Method: list elements with a `contextmenu` listener (CDP `DOMDebugger.getEventListeners`). Fail: no `aria-haspopup`
-  on the element or its interactive descendant.
+- Method: list elements with a `contextmenu` listener (CDP `DOMDebugger.getEventListeners`), except inside `.xterm`
+  (xterm.js's right-click selects a word; it opens no menu). Fail: no `aria-haspopup` on the element or its
+  interactive descendant.
 
 ### MENU-05 Short, with few groups
 - Scope: menus. Fail: more than 12 `menuitem*` or more than 3 groups (groups are split by `[role=separator]` or by a
@@ -760,7 +773,7 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### A11Y-02 Targets do not overlap
 - Scope: pairs of I, neither inside the other (composed). Fail: their hit boxes intersect by more than 1px in both
-  axes.
+  axes; a link that wraps (several `getClientRects()`) is compared by its line boxes.
 
 ### A11Y-03 Every control has a name
 - Scope: I. Fail: empty accessible name.

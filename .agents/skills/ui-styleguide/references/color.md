@@ -77,12 +77,13 @@ person's, chosen in Settings as on macOS, not each app's own as on iPadOS (COLOR
 
 ### COLOR-06 Tint means it acts
 - **Rule:** `--tint` colours only what a person can act on: buttons, links, bar items, a selected control, the
-  checkmark of a chosen option. Static text, headings and decoration are never tinted.
+  checkmark of a chosen option. Static text, headings and decoration are never tinted. A data mark (a bar of a chart,
+  a status dot) may be drawn in a system or data colour when it is labelled (COLOR-18).
 - **Why (iPadOS):** Color; Buttons.
 - **Check:** `auto`: an element whose computed `color` or `background-color` equals `--tint` and that is not, and is
   not inside, an interactive element (`a[href]`, `button`, `[role=button|link|tab|menuitem|option|switch|checkbox|radio]`,
   `input`, `select`, `ui-button`, `ui-row[tappable]`, `ui-row[action]`, `ui-segmented`, `ui-toggle`, `ui-check`) or a
-  `ui-meter` fill.
+  `ui-meter` fill, or a labelled mark (COLOR-18) as a background: a data mark may be in the tint.
 - **Wrong / Right:** a blue section title / a blue `Edit` button.
 
 ### COLOR-07 The tint is the person's accent
@@ -101,7 +102,7 @@ person's, chosen in Settings as on macOS, not each app's own as on iPadOS (COLOR
 - **Why (iPadOS):** Color; Buttons.
 - **Check:** `auto`: an element in `--ios-red` that is not, and is not inside, `[destructive]`, `.destructive`,
   `[footer-tone=error]`, `[invalid]`, `[aria-invalid=true]`, `[role=alert]` or `ui-banner[tone=error]`; or an icon
-  tile or data mark (allowed).
+  tile or a labelled mark as a background (COLOR-18): a failed span in red or a status dot, with its state in words.
 - **Wrong / Right:** a red "New" label / a red `Delete` menu item.
 
 ### COLOR-09 What destroys is red
@@ -139,7 +140,8 @@ person's, chosen in Settings as on macOS, not each app's own as on iPadOS (COLOR
   at `--hairline` or 1px; never a gray of your own or a thicker rule.
 - **Why (iPadOS):** Color; Lists and tables.
 - **Check:** `auto`: an app element's visible border (width ≤ 2px) or 1px divider element whose colour is not
-  `--separator`, `--separator-opaque`, `--ios-red` (invalid) or `--focus-ring`.
+  `--separator`, `--separator-opaque`, `--ios-red` (invalid) or `--focus-ring`; a ring that is a labelled mark of
+  24 × 24px or less (COLOR-18: the off state of a status dot, drawn as an outline) is not a divider.
 - **Wrong / Right:** `border-bottom: 1px solid #ddd` / `box-shadow: 0 var(--hairline) 0 var(--separator)`
 
 ### COLOR-13 Fills are for small shapes
@@ -186,10 +188,13 @@ person's, chosen in Settings as on macOS, not each app's own as on iPadOS (COLOR
 
 ### COLOR-18 Colour is never the only signal
 - **Rule:** Every state shown by colour (error, success, running, stopped, selected, unread) is also shown by text, a
-  glyph's shape or position.
+  glyph's shape or position. A **labelled mark** is a mark with no text of its own (a status dot, a bar or segment of
+  a chart) whose meaning is also in words: it has an accessible name, or it sits in a row (`ui-row`, list item, table
+  row) whose text says it. A labelled mark is allowed its data colour: COLOR-06, COLOR-08 and COLOR-12 leave it alone.
 - **Why (iPadOS):** Color; Accessibility.
-- **Check:** `auto`: an element of 16×16px or less with a system-colour background, no text, no accessible name, and no
-  sibling text; `look` for red/green pairs.
+- **Check:** `auto`: an element of 16×16px or less with a system-colour background, no text, no accessible name, no
+  sibling text and not in a row that has text (a labelled mark); the check sees that there are words, not what they
+  say, so `look` confirms they name the state, and for red/green pairs.
 - **Wrong / Right:** a green or red dot alone / the dot plus the word `Running`.
 
 ### COLOR-19 Both themes, from one declaration
@@ -202,10 +207,12 @@ person's, chosen in Settings as on macOS, not each app's own as on iPadOS (COLOR
 
 ### COLOR-20 An app never forces a theme on its chrome
 - **Rule:** An app's bars, lists and controls follow the theme the person chose in Settings; only a content canvas
-  that shows media or a terminal may be always dark. (Offering a theme switch of its own is HELP-13.)
+  that shows media or a terminal, and the face of an app that is always dark on iPadOS (the Calculator), may be always
+  dark. (Offering a theme switch of its own is HELP-13.)
 - **Why (iPadOS):** Dark Mode.
 - **Check:** `auto`: an element inside an app's window with a `data-theme` attribute, or `color-scheme` fixed to one
-  value, that contains a bar, a `ui-list` or a `ui-button`.
+  value, that contains a bar, a `ui-list` or a `ui-button`; a finding on the Calculator's face is the allowed one:
+  confirm in the picture that it is that app's face and nothing else.
 - **Wrong / Right:** `<main data-theme="dark">` around the whole app / `data-theme="dark"` on the terminal canvas only.
 
 ### COLOR-21 Nothing relies on Increase Contrast

@@ -36,8 +36,10 @@ added to the kit before any app shows one.
 - **Rule:** While the split view shows more than one column, each column that leads to the detail keeps its chosen
   row selected (`selection="single"` and `selected` on that row).
 - **Why (iPadOS):** Split views.
-- **Check:** `auto`: in a `ui-split-view` that is not `collapsed`, a sidebar or content `ui-list` with no `selected` row
-  while the detail shows an item.
+- **Check:** `auto`: in a `ui-split-view` that is not `collapsed`, a sidebar or content column none of whose choosing
+  lists (`selection`, or tappable rows) has a `selected` row while the detail shows an item. A form for a new item (a
+  form named `New …`, `Add …`) is no item yet, and a settings-style group of pickers or a list of actions is not the
+  path.
 - **Wrong / Right:** the sidebar loses its highlight when a note opens / "Work" stays selected.
 
 ### NAV-03 Collapsed, the columns become a stack

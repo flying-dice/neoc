@@ -280,7 +280,9 @@ a gap in the tokens, not something an app works around.
   still takes a ramp size and leading (TYPE-01, TYPE-03), never `0.88em`.
 - **Why (iPadOS):** Typography.
 - **Check:** `source`, `look`; `auto` flags for review a mono element that is not `code`, `pre`, `kbd`, `samp`, a
-  terminal canvas, or inside one.
+  terminal canvas, or inside one, and whose text is not a machine value it can see: a hash or ID, a UUID, a path, an
+  IP address or a port. Other machine values (a trace ID in a form of its own, a shown password, a person's own
+  names) may be mono too; the finding is a warning, and the review decides.
 - **Wrong / Right:** a monospace section header "ENVIRONMENT" / `<code>sha256:4f2a…</code>` in a row value.
 
 ## Tracking

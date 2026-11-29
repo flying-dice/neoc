@@ -43,7 +43,7 @@ Two causes of what the pictures show are only found here:
 ## Text: words ([writing.md](../../ui-styleguide/references/writing.md))
 
 - [ ] **WRITE-04** Section headers and column headings are title case
-- [ ] **WRITE-06** An alert title's case follows its grammar
+- [ ] **WRITE-06** An alert's or action sheet's title follows its grammar
 - [ ] **WRITE-16** Delete destroys, Remove takes out
 - [ ] **WRITE-21** Numbers are numerals, formatted for the locale
 - [ ] **WRITE-34** One term for one thing
