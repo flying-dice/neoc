@@ -313,7 +313,10 @@ test.describe('Agents journeys', () => {
     await field(page, 'form-folder').fill('projects')
     await part(page, 'form-save').click()
     await expect(part(page, 'form-agent')).toContainText('The folder must be an absolute path')
+    // Cancel with what was typed asks first; Discard Changes leaves
     await part(page, 'form-cancel').click()
+    await part(page, 'form-discard-discard').click()
+    await expect(part(page, 'form')).toHaveCount(0)
     const name = await addAgent(page, endpoint, { token: 'a-secret-token', folder: '/home/ada' })
     await expect(agentRow(page, name)).toContainText(endpoint)
   })

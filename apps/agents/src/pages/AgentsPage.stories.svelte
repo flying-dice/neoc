@@ -169,6 +169,37 @@
   }}
 />
 
+<!-- Cancel leaves a form at once while nothing is changed, and asks first once something is: Keep Editing keeps it, Discard Changes throws it away; the focus goes into the form, and back to the row that opened it. -->
+<Story
+  name="Leaving the form"
+  tags={['play-only']}
+  play={async ({ canvas, userEvent }) => {
+    await appears(canvas, 'agents-edit-scripted')
+    await userEvent.click(canvas.getByTestId('agents-edit-scripted'))
+    await appears(canvas, 'agents-form')
+    // nothing changed: Cancel leaves at once
+    await userEvent.click(canvas.getByTestId('agents-form-cancel'))
+    await waitFor(() => expect(canvas.queryByTestId('agents-form')).toBeNull())
+    // something typed: Escape asks, and Keep Editing keeps what was typed
+    await userEvent.click(canvas.getByTestId('agents-edit-scripted'))
+    await appears(canvas, 'agents-form')
+    await userEvent.type(field(canvas, 'agents-form-name'), ' two')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(canvas.getByTestId('agents-form-discard')).toHaveProperty('open', true))
+    await appears(canvas, 'agents-form-discard-keep')
+    await userEvent.click(canvas.getByTestId('agents-form-discard-keep'))
+    await waitFor(() => expect(canvas.getByTestId('agents-form-discard')).toHaveProperty('open', false))
+    await expect(field(canvas, 'agents-form-name')).toHaveValue('Scripted agent two')
+    // Discard Changes leaves, and the agent is as it was
+    await userEvent.click(canvas.getByTestId('agents-form-cancel'))
+    await waitFor(() => expect(canvas.getByTestId('agents-form-discard')).toHaveProperty('open', true))
+    await appears(canvas, 'agents-form-discard-discard')
+    await userEvent.click(canvas.getByTestId('agents-form-discard-discard'))
+    await waitFor(() => expect(canvas.queryByTestId('agents-form')).toBeNull())
+    await expect(canvas.getByTestId('agents-agent-scripted')).toHaveProperty('heading', 'Scripted agent')
+  }}
+/>
+
 <!-- Chats from before are listed; none is open until one is picked. -->
 <Story
   name="Chats from before"
