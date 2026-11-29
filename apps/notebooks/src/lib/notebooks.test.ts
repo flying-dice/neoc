@@ -476,3 +476,16 @@ describe('a backend that cannot be reached', () => {
     expect(notebooks.failure).toBeNull()
   })
 })
+
+test('a read of the members that fails is said, and recorded once: it is not a bus call', async () => {
+  const backend = createFakeBackend()
+  const warned: unknown[] = []
+  const notebooks = new Notebooks(backend.rpc, backend.events, {
+    ...backend.members,
+    list: () => Promise.reject(new Error('The host went away')),
+    warn: (message, fields) => void warned.push([message, fields])
+  })
+  await notebooks.load()
+  expect(notebooks.failure).toBe('The host went away')
+  expect(warned).toEqual([['the members could not be read', { error: 'Error: The host went away' }]])
+})

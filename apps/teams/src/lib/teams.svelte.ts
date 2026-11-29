@@ -45,6 +45,8 @@ export interface TeamsMembers {
   list(): Promise<readonly VosMember[]>
   /** Hear that a member was added or changed; returns a function that stops listening. */
   onChange(fn: () => void): () => void
+  /** Record a read that failed (`vos.tracing.warn`): `vos.members` is not a bus call, so nothing else records it. */
+  warn?(message: string, fields: { readonly [key: string]: unknown }): void
 }
 
 /** Who can be mentioned in the open channel, in the order the list shows them. */
@@ -247,6 +249,7 @@ export class Teams {
       this.#me = me
     } catch (e) {
       this.#failure = messageOf(e)
+      this.#directory.warn?.('the members could not be read', { error: String(e) })
     }
   }
 

@@ -42,7 +42,8 @@
   }
   const members: AgentsMembers = {
     list: () => vos.members.list(),
-    onChange: (fn) => vos.members.on_change(() => fn())
+    onChange: (fn) => vos.members.on_change(() => fn()),
+    warn: (message, fields) => vos.tracing.warn(message, fields)
   }
   const agents = new Agents(rpc, events, members)
 </script>

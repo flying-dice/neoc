@@ -39,7 +39,8 @@
   const members: TeamsMembers = {
     me: () => vos.members.me(),
     list: () => vos.members.list(),
-    onChange: (fn) => vos.members.on_change(() => fn())
+    onChange: (fn) => vos.members.on_change(() => fn()),
+    warn: (message, fields) => vos.tracing.warn(message, fields)
   }
   const teams = new Teams(rpc, events, members)
 </script>

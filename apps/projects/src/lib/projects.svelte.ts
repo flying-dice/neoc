@@ -36,6 +36,8 @@ export interface ProjectsMembers {
   list(): Promise<readonly VosMember[]>
   /** Hear that a member was added or changed; returns a function that stops listening. */
   onChange(fn: () => void): () => void
+  /** Record a read that failed (`vos.tracing.warn`): `vos.members` is not a bus call, so nothing else records it. */
+  warn?(message: string, fields: { readonly [key: string]: unknown }): void
 }
 
 /** A new project as it is typed. */
@@ -269,6 +271,7 @@ export class Projects {
       this.#members = await this.#directory.list()
     } catch (e) {
       this.#failure = messageOf(e)
+      this.#directory.warn?.('the members could not be read', { error: String(e) })
     }
   }
 

@@ -38,6 +38,8 @@ export interface NotebooksMembers {
   list(): Promise<readonly VosMember[]>
   /** Hear that a member was added or changed; returns a function that stops listening. */
   onChange(fn: () => void): () => void
+  /** Record a read that failed (`vos.tracing.warn`): `vos.members` is not a bus call, so nothing else records it. */
+  warn?(message: string, fields: { readonly [key: string]: unknown }): void
 }
 
 /** How the open note is shown: its Markdown as it is written, or as it reads. */
@@ -259,6 +261,7 @@ export class Notebooks {
       this.#members = await this.#directory.list()
     } catch (e) {
       this.#failure = messageOf(e)
+      this.#directory.warn?.('the members could not be read', { error: String(e) })
     }
   }
 

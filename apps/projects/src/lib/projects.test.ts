@@ -449,3 +449,16 @@ describe('what happens behind the window', () => {
     await until(() => projects.project?.id === 2)
   })
 })
+
+test('a read of the members that fails is said, and recorded once: it is not a bus call', async () => {
+  const backend = createFakeBackend()
+  const warned: unknown[] = []
+  const projects = new Projects(backend.rpc, backend.events, {
+    ...backend.members,
+    list: () => Promise.reject(new Error('The host went away')),
+    warn: (message, fields) => void warned.push([message, fields])
+  })
+  await projects.load()
+  expect(projects.failure).toBe('The host went away')
+  expect(warned).toEqual([['the members could not be read', { error: 'Error: The host went away' }]])
+})
