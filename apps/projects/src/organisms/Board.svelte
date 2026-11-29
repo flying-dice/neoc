@@ -1,6 +1,6 @@
 <!-- @organism Board — a project's issues in the three columns of its board, the most pressing first, with the field the next one is typed in; an issue is moved by dragging its card to another column, or with the button on the card -->
 <script lang="ts">
-  import { Block, BlockTitle } from 'framework7-svelte'
+  import { Badge, Block, BlockTitle } from 'framework7-svelte'
   import { tick } from 'svelte'
   type Issue = VosApp.Projects.Issue
   type Status = VosApp.Projects.Status
@@ -75,10 +75,10 @@
       >
         <BlockTitle>
           {status.label}
-          <span class="count" data-testid="projects-column-{status.value}-count">{issues.length}</span>
+          <Badge data-testid="projects-column-{status.value}-count">{issues.length}</Badge>
         </BlockTitle>
         {#if issues.length > 0}
-          <div class="cards" data-testid="projects-column-{status.value}-cards">
+          <div data-testid="projects-column-{status.value}-cards">
             {#each issues as issue (issue.id)}
               <IssueCard
                 {issue}
@@ -97,7 +97,7 @@
             {/each}
           </div>
         {:else}
-          <Block class="none" data-testid="projects-column-{status.value}-empty">No Issues</Block>
+          <Block data-testid="projects-column-{status.value}-empty">No Issues</Block>
         {/if}
       </section>
     {/each}
@@ -105,6 +105,7 @@
 </section>
 
 <style>
+  /* the board's three columns: Framework7 has no board, so the columns are laid out here, and nothing else is styled */
   .board {
     container-type: inline-size;
   }
@@ -112,39 +113,15 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: start;
-    gap: 12px;
-    padding: 0 16px 16px;
   }
   .column {
     min-width: 0;
     min-height: 120px;
-    border-radius: 12px;
   }
+  /* where a dragged card would land */
   .column.over {
     outline: 2px solid var(--f7-theme-color);
-    outline-offset: 2px;
   }
-  .column :global(.block-title) {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin: 4px 4px 8px;
-  }
-  .count {
-    font-weight: 400;
-    color: var(--f7-block-footer-text-color, inherit);
-    font-variant-numeric: tabular-nums;
-  }
-  .cards :global(.card) {
-    margin-inline: 0;
-  }
-  .column :global(.none) {
-    margin: 0;
-    padding: 12px 8px 16px;
-    text-align: center;
-    color: var(--f7-block-footer-text-color);
-  }
-  /* too narrow for three columns side by side: one under the other */
   @container (max-width: 560px) {
     .columns {
       grid-template-columns: minmax(0, 1fr);

@@ -1,6 +1,6 @@
 <!-- @molecule Composer — a field something new is named in, with the button that adds it: the next issue of a project, or its next page -->
 <script lang="ts">
-  import { Button, Icon, List, ListInput } from 'framework7-svelte'
+  import { Link, List, ListInput } from 'framework7-svelte'
 
   interface Props {
     /** What is typed so far. */
@@ -22,7 +22,6 @@
   inset
   strong
   form
-  class="composer"
   onsubmit={(e?: SubmitEvent) => {
     e?.preventDefault()
     onadd()
@@ -38,36 +37,14 @@
     data-testid="{testid}-input"
   >
     {#snippet contentEnd()}
-      <Button
-        type="submit"
-        round
-        fill
-        small
+      <Link
+        iconF7="plus_circle_fill"
         aria-label={action}
         title={action}
         disabled={draft.trim() === ''}
-        aria-disabled={draft.trim() === ''}
+        onclick={onadd}
         data-testid="{testid}-add"
-      >
-        <Icon f7="plus" size={18} aria-hidden="true" />
-      </Button>
+      />
     {/snippet}
   </ListInput>
 </List>
-
-<style>
-  :global(.composer) {
-    margin-block: 12px;
-  }
-  :global(.composer .item-content) {
-    gap: 8px;
-    padding-right: 12px;
-  }
-  /* the button is round and keeps its size; the field takes the rest of the row */
-  :global(.composer .item-content > .button) {
-    flex: none;
-    width: 30px;
-    height: 30px;
-    padding: 0;
-  }
-</style>

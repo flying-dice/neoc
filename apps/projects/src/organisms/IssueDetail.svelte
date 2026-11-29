@@ -157,9 +157,3 @@
     oncancel={() => void kept()}
   />
 </Page>
-
-<style>
-  :global(.issue textarea.resizable) {
-    min-height: 120px;
-  }
-</style>

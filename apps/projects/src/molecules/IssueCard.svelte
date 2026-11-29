@@ -27,7 +27,6 @@
 
 <!-- dragging is a shortcut for a pointer: the button at the foot and the status in the issue do the same for everyone -->
 <Card
-  class="issue-card"
   draggable="true"
   ondragstart={(e: DragEvent) => {
     e.dataTransfer?.setData('text/plain', issue.key)
@@ -36,10 +35,10 @@
   ondragend={() => ondrag(false)}
 >
   <CardHeader>
-    <Link class="issue-title" onclick={onopen} data-testid={id}>{issue.title}</Link>
+    <Link onclick={onopen} data-testid={id}>{issue.title}</Link>
   </CardHeader>
   <CardFooter>
-    <span class="about">
+    <span>
       <Icon f7={iconOf(type.icon)} size={16} color={colorOf(type.color)} aria-hidden="true" />
       <span data-testid="{id}-about">{about}</span>
     </span>
@@ -50,34 +49,3 @@
     {/if}
   </CardFooter>
 </Card>
-
-<style>
-  :global(.issue-card) {
-    margin: 0 0 10px;
-    cursor: grab;
-  }
-  :global(.issue-card .card-header) {
-    min-height: 0;
-    padding-block: 10px 4px;
-  }
-  /* the title reads as the card's own, not as a link in the text */
-  :global(.issue-card .issue-title) {
-    display: block;
-    width: 100%;
-    color: var(--f7-text-color);
-    font-size: 15px;
-    font-weight: 600;
-    line-height: 1.3;
-    overflow-wrap: anywhere;
-  }
-  :global(.issue-card .card-footer) {
-    min-height: 36px;
-    padding-block: 2px;
-  }
-  .about {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-</style>

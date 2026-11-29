@@ -75,7 +75,7 @@
           <NavTitle>New Project</NavTitle>
           <NavRight>
             {#if busy}<Preloader size={18} role="status" aria-label="Adding the project" data-testid="projects-form-busy" />{/if}
-            <Link class="confirm" disabled={!ready || busy} aria-disabled={!ready || busy} onclick={submit} data-testid="projects-form-add">Add</Link>
+            <Link disabled={!ready || busy} aria-disabled={!ready || busy} onclick={submit} data-testid="projects-form-add">Add</Link>
           </NavRight>
         </Navbar>
       {/snippet}
@@ -128,15 +128,9 @@
           {#snippet label()}<label for="projects-form-key-input">Key</label>{/snippet}
         </ListInput>
       </List>
-      <BlockFooter class={problem ? 'problem' : 'note'} aria-live="polite" data-testid="projects-form">
+      <BlockFooter class={problem ? 'problem text-color-red' : 'note'} aria-live="polite" data-testid="projects-form">
         {problem ?? `Its issues are numbered under the key: ${example}-1, ${example}-2.`}
       </BlockFooter>
     </Page>
   </View>
 </Popup>
-
-<style>
-  :global(.block-footer.problem) {
-    color: var(--f7-input-error-text-color, #ff3b30);
-  }
-</style>

@@ -47,13 +47,6 @@
       {/each}
     </List>
   {:else}
-    <Block class="none" data-testid="projects-list-empty">No Projects</Block>
+    <Block data-testid="projects-list-empty">No Projects</Block>
   {/if}
 </Page>
-
-<style>
-  :global(.sidebar .none) {
-    text-align: center;
-    color: var(--f7-block-footer-text-color);
-  }
-</style>

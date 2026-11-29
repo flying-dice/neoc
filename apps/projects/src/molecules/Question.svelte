@@ -50,10 +50,8 @@
   data-testid={testid}
 >
   <ActionsGroup>
-    <ActionsLabel>
-      <span class="heading">{heading}</span>
-      {#if message}<span class="message">{message}</span>{/if}
-    </ActionsLabel>
+    <ActionsLabel strong>{heading}</ActionsLabel>
+    {#if message}<ActionsLabel>{message}</ActionsLabel>{/if}
     <ActionsButton
       color="red"
       role="button"
@@ -84,14 +82,3 @@
     </ActionsButton>
   </ActionsGroup>
 </Actions>
-
-<style>
-  .heading {
-    display: block;
-    font-weight: 600;
-  }
-  .message {
-    display: block;
-    margin-top: 2px;
-  }
-</style>

@@ -1,6 +1,6 @@
 <!-- @organism IssueList — every issue of a project in the order they were added, each with its key, the kind of work it is, its priority and the column it is in, and the field the next one is typed in; a tap opens an issue -->
 <script lang="ts">
-  import { Block, Icon, List, ListItem } from 'framework7-svelte'
+  import { Block, BlockTitle, Icon, List, ListItem } from 'framework7-svelte'
   type Issue = VosApp.Projects.Issue
   import Composer from '../molecules/Composer.svelte'
   import { priorityOf, statusOf, typeOf } from '../lib/catalog'
@@ -39,22 +39,7 @@
       {/each}
     </List>
   {:else}
-    <Block class="empty" data-testid="projects-issues-empty">
-      <p class="heading">No Issues</p>
-      <p>Type one above.</p>
-    </Block>
+    <BlockTitle>No Issues</BlockTitle>
+    <Block data-testid="projects-issues-empty">Type one above.</Block>
   {/if}
 </section>
-
-<style>
-  .issues :global(.empty) {
-    text-align: center;
-    color: var(--f7-block-footer-text-color);
-  }
-  .issues :global(.empty .heading) {
-    margin-bottom: 4px;
-    font-size: 20px;
-    font-weight: 600;
-    color: var(--f7-text-color);
-  }
-</style>

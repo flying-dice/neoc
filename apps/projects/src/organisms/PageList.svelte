@@ -1,6 +1,6 @@
 <!-- @organism PageList — a project's pages, each followed by the pages under it and saying what it is under, and the field the next one is named in; a tap opens a page -->
 <script lang="ts">
-  import { Block, Icon, List, ListItem } from 'framework7-svelte'
+  import { Block, BlockTitle, Icon, List, ListItem } from 'framework7-svelte'
   type Page = VosApp.Projects.Page
   import Composer from '../molecules/Composer.svelte'
   import type { Leaf } from '../lib/catalog'
@@ -36,22 +36,7 @@
       {/each}
     </List>
   {:else}
-    <Block class="empty" data-testid="projects-pages-empty">
-      <p class="heading">No Pages</p>
-      <p>Name one above, and write it.</p>
-    </Block>
+    <BlockTitle>No Pages</BlockTitle>
+    <Block data-testid="projects-pages-empty">Name one above, and write it.</Block>
   {/if}
 </section>
-
-<style>
-  .pages :global(.empty) {
-    text-align: center;
-    color: var(--f7-block-footer-text-color);
-  }
-  .pages :global(.empty .heading) {
-    margin-bottom: 4px;
-    font-size: 20px;
-    font-weight: 600;
-    color: var(--f7-text-color);
-  }
-</style>

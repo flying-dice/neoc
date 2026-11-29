@@ -1,6 +1,6 @@
 <!-- @page ProjectsPage — the whole app: the projects beside the one that is shown (its board, its issues or its pages, or the issue or the page that is open), or one of the two in a narrow window; driven by one window's Projects state -->
 <script lang="ts">
-  import { Block, Button, Page, View } from 'framework7-svelte'
+  import { Block, BlockTitle, Button, Page, View } from 'framework7-svelte'
   import { tick } from 'svelte'
   import ProjectForm from '../molecules/ProjectForm.svelte'
   import Question from '../molecules/Question.svelte'
@@ -169,10 +169,10 @@
       {:else}
         <Page class="nothing" noNavbar>
           {#if projects.loaded}
-            <Block class="empty" data-testid="projects-empty">
-              <p class="heading">No Projects</p>
+            <BlockTitle large>No Projects</BlockTitle>
+            <Block data-testid="projects-empty">
               <p>A project keeps issues on a board and pages of writing beside them.</p>
-              <Button fill round class="start" onclick={() => projects.begin()} data-testid="projects-empty-new">New Project</Button>
+              <Button fill round onclick={() => projects.begin()} data-testid="projects-empty-new">New Project</Button>
             </Block>
           {/if}
         </Page>
@@ -180,7 +180,7 @@
     </View>
     <!-- why the last call failed (the backend's own sentence, or the host's), whichever column is in front -->
     {#if projects.failure}
-      <Block strong inset class="failure" role="alert" data-testid="projects-failure">{projects.failure}</Block>
+      <Block strong inset class="failure text-color-red" role="alert" data-testid="projects-failure">{projects.failure}</Block>
     {/if}
   </div>
   <ProjectForm
@@ -220,6 +220,7 @@
 </Framework7Frame>
 
 <style>
+  /* the split view: Framework7 lays out each column; the two side by side, or one at a time, is laid out here */
   .projects {
     position: relative;
     display: flex;
@@ -229,36 +230,18 @@
     flex: 1;
     min-width: 0;
   }
-  /* the projects keep the width of an iPad's sidebar; a narrow window gives the one column it shows all of it */
   .projects:not(.narrow) :global(.sidebar-column) {
     flex: none;
     width: 320px;
-    border-right: 1px solid var(--f7-list-outline-border-color, rgba(0, 0, 0, 0.12));
+    border-right: 1px solid var(--f7-page-master-border-color);
   }
   .projects :global(.column.hidden) {
     display: none;
   }
-  .projects :global(.empty) {
-    margin-top: 30vh;
-    text-align: center;
-    color: var(--f7-block-footer-text-color);
-  }
-  .projects :global(.empty .heading) {
-    margin-bottom: 4px;
-    font-size: 22px;
-    font-weight: 700;
-    color: var(--f7-text-color);
-  }
-  .projects :global(.empty .start) {
-    display: inline-flex;
-    width: auto;
-    margin-top: 8px;
-    padding-inline: 20px;
-  }
+  /* why the last call failed, over the foot of the window */
   .projects :global(.failure) {
     position: absolute;
     inset: auto 0 0;
     z-index: 6000;
-    color: var(--f7-input-error-text-color);
   }
 </style>

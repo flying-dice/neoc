@@ -81,7 +81,7 @@
       <NavLeft>
         <Link aria-label="Back to {from}" onclick={onback} data-testid="projects-page-back">
           <Icon icon="icon-back" aria-hidden="true" />
-          <span class="from">{from}</span>
+          <span>{from}</span>
         </Link>
       </NavLeft>
       <NavRight>
@@ -98,7 +98,7 @@
       </NavRight>
     </Navbar>
   {/snippet}
-  <article class="text">
+  <article>
     {#if leaf.depth > 0}<BlockHeader data-testid="projects-page-path">{leaf.path.join(' › ')}</BlockHeader>{/if}
     <BlockTitle large role="heading" aria-level={1} data-testid="projects-page-title">{page.title}</BlockTitle>
     <BlockFooter data-testid="projects-page-edited">Edited {moment(page.updated)}</BlockFooter>
@@ -106,7 +106,7 @@
       {#if body === null}
         <Preloader role="status" aria-label="Reading the page" data-testid="projects-page-reading" />
       {:else if body.trim() === ''}
-        <p class="blank" data-testid="projects-page-blank">Nothing is written here yet.</p>
+        <p data-testid="projects-page-blank">Nothing is written here yet.</p>
       {:else}
         <p class="body" data-testid="projects-page-body">{body}</p>
       {/if}
@@ -169,7 +169,6 @@
           <NavTitle>Edit Page</NavTitle>
           <NavRight>
             <Link
-              class="confirm"
               disabled={shown.title.trim() === ''}
               aria-disabled={shown.title.trim() === ''}
               onclick={onsave}
@@ -178,7 +177,7 @@
           </NavRight>
         </Navbar>
       {/snippet}
-      <List inset strong dividers class="writing">
+      <List inset strong dividers>
         <ListInput
           type="text"
           placeholder="Title"
@@ -191,6 +190,7 @@
         />
         <ListInput
           type="textarea"
+          resizable
           placeholder="Start writing"
           maxlength={20000}
           value={shown.body}
@@ -203,41 +203,8 @@
 </Popup>
 
 <style>
-  .from {
-    display: inline-block;
-    max-width: 180px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* a column of text a line of which can be read in one go */
-  .text {
-    display: block;
-    max-width: 720px;
-    margin: 0 auto;
-  }
-  .text :global(.block-title-large) {
-    margin-bottom: 4px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .text :global(.block-footer) {
-    margin-top: 0;
-  }
+  /* the text keeps the lines it was written in */
   .body {
-    margin: 0;
     white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .blank {
-    margin: 0;
-    color: var(--f7-block-footer-text-color);
-  }
-  :global(.navbar .confirm) {
-    font-weight: 600;
-  }
-  /* the text takes the room the title leaves */
-  :global(.writing textarea) {
-    min-height: 320px;
   }
 </style>
