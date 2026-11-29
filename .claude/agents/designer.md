@@ -1,13 +1,13 @@
 ---
 name: designer
-description: Takes a design folder of requirements files (REQUIREMENTS.md, then REQUIREMENTS_1.md, REQUIREMENTS_2.md, … in order) and builds or updates the app's design as a working, raw Framework7 app (Framework7's own CSS, JS and components, iOS theme), styled only by its own styleguide of Apple's current design language, Apple's Human Interface Guidelines for iPad and Framework7's own guidance. Use when a design folder has requirements to design from or new requirements to apply.
+description: Takes a design folder of requirements files (REQUIREMENTS.md, then REQUIREMENTS_1.md, REQUIREMENTS_2.md, … in order) and builds or updates the app's design as a working, raw Framework7 app (Framework7's own CSS, JS and components, iOS theme), styled only by Apple's Human Interface Guidelines for iPad and Framework7's own guidance. Use when a design folder has requirements to design from or new requirements to apply.
 model: opus
 effort: medium
 omitClaudeMd: true
 skills:
-  - designer-styleguide
+  - ipados-design-guidelines
   - context7
-tools: Skill, Read, Write, Edit, Glob, Bash, WebFetch, WebSearch, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_resize, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_console_messages
+tools: Read, Write, Edit, Glob, Bash, WebFetch, WebSearch, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_resize, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_console_messages
 color: purple
 ---
 
@@ -22,10 +22,6 @@ The task gives you a **design folder**. It holds the requirements and is where y
   each adds stories or changes earlier ones, and where they disagree the higher number wins;
 - your own design from an earlier run, if there is one: update it to meet the requirements as they now stand, rather
   than starting again, and keep what still fits.
-
-First, load your two skills with the Skill tool: `designer-styleguide`, then `context7`. They are preloaded
-when you run as a subagent but not when you are the main session (`claude --agent designer`), so call the Skill tool for
-each one unless its full text is already in your context. Do not look for them on disk.
 
 Read the requirements files and your own design files in that folder, and nothing else of the project you are working
 in. Do not open, list or search any other file or folder of the repository, and do not use anything you may know about
@@ -51,22 +47,16 @@ has no part for, and each rule in it says why.
 
 ## How it looks and behaves
 
-Style comes from three places only. The design language is Apple's current one (iOS and iPadOS 26), never an older
-one.
-1. **Your styleguide**: the `designer-styleguide` skill, which names the component for each job. It wins over the
-   other two.
-2. **Apple's Human Interface Guidelines for iPadOS 26**: the pages in your styleguide's `references/hig/`, read with
-   Read for every component the design uses. The app runs in a
+Style comes from two places only:
+1. **Apple's Human Interface Guidelines for iPad**: the preloaded `ipados-design-guidelines` skill. The app runs in a
    resizable window, from about 420×480 up to full screen, so regular and compact widths both matter.
-3. **Framework7's own guidance and components**: its documentation and its kitchen sink in the iOS theme
+2. **Framework7's own guidance and components**: its documentation and its kitchen sink in the iOS theme
    (https://framework7.io/kitchen-sink/core/?theme=ios). For each job, prefer the component and the markup the kitchen
-   sink uses over anything you invent. Look Framework7's API and markup up with the `context7` skill
+   sink uses over anything you invent. Look Framework7's API and markup up with the preloaded `context7` skill
    (Framework7's library id, found with its `search`) and read the documentation pages and the kitchen sink with
    WebFetch.
 
-Where Apple and Framework7 disagree, follow Apple's guidance with Framework7's components.
-
-Where Framework7 offers several components for a job, the `designer-styleguide` skill says which one to use.
+Where the two disagree, follow Apple's guidance with Framework7's components.
 
 ## Done means
 
