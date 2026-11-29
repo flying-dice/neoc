@@ -943,7 +943,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "A button in the four iOS styles. It is a real `<button>` inside, so Enter and Space press it, and it submits or\nresets the form it sits in (`type`). A form control like the others (see `FormControl`): a disabled fieldset disables\nit. A native submit button is the `submitter` of the `submit` event; a kit button cannot be, so `event.submitter` is\nnull and the form's data carries the button's `name` and `value` instead.\n\n`fill` takes a data colour (a palette token such as `orange`, or `#rrggbb`) for a `filled` button; the text colour\nis picked for 4.5:1 on it. Unlike `tint`, which is the control's accent, a fill is content.\n\nDrawn 28 or 34 pt high. With `hit` it has a 44 x 44 pt hit area, as the shell's `hit` does (see `FormControl`).\n\nIn a navigation bar or toolbar a text button is `variant=\"plain\" bar`: Body in the tint, as UIKit's bar items are,\nnot the Subheadline of a button in content. The one that confirms (Done, Save, Add) is also `confirm`, which makes it\nBody 600; only one item of a bar is. `bar` and `confirm` change the type only, so the button stays plain.",
+          "description": "A button in the four iOS styles. It is a real `<button>` inside, so Enter and Space press it, and it submits or\nresets the form it sits in (`type`). A form control like the others (see `FormControl`): a disabled fieldset disables\nit. A native submit button is the `submitter` of the `submit` event; a kit button cannot be, so `event.submitter` is\nnull and the form's data carries the button's `name` and `value` instead.\n\n`fill` takes a data colour (a palette token such as `orange`, or `#rrggbb`) for a `filled` button; the text colour\nis picked for 4.5:1 on it. Unlike `tint`, which is the control's accent, a fill is content.\n\nDrawn 28 or 34 pt high. With `hit` it has a 44 x 44 pt hit area, as the shell's `hit` does (see `FormControl`).\n\nIn a navigation bar or toolbar a text button is `variant=\"plain\" bar`: Body in the tint, as UIKit's bar items are,\nnot the Subheadline of a button in content. The one that confirms (Done, Save, Add) is also `confirm`, which makes it\nBody 600; only one item of a bar is. `bar` and `confirm` change the type only, so the button stays plain.\n\nA glyph item of a bar is `square bar`: `bar` gives it the size of the text items beside it (without it the glyph\nbutton is drawn at Subheadline, and the two are different sizes, CTRL-03).",
           "name": "UiButton",
           "cssProperties": [
             {
@@ -1023,7 +1023,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "A text item of a navigation bar or toolbar (with `variant=\"plain\"`): Body 400 in the tint, at every size.",
+              "description": "An item of a navigation bar or toolbar (with `variant=\"plain\"`): Body 400 in the tint, at every size. A glyph item\n(`square`) in a bar has it too, so that it is the size of the text items beside it (CTRL-03).",
               "default": "false",
               "attribute": "bar",
               "reflects": true
@@ -1627,7 +1627,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "A text item of a navigation bar or toolbar (with `variant=\"plain\"`): Body 400 in the tint, at every size.",
+              "description": "An item of a navigation bar or toolbar (with `variant=\"plain\"`): Body 400 in the tint, at every size. A glyph item\n(`square`) in a bar has it too, so that it is the size of the text items beside it (CTRL-03).",
               "default": "false",
               "fieldName": "bar"
             },
@@ -3183,7 +3183,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "What a screen shows when there is nothing to show: a muted glyph, a title, an optional message and one call to\naction.",
+          "description": "What a screen shows when there is nothing to show: a muted glyph, a title, an optional message and one call to\naction.\n\nThe title is an `h2` in Headline 600: a pane's own title (its navigation bar's `h1`) is Headline too, and a heading\nbelow it is never larger (TYPE-47); the glyph and the message carry the empty state's weight.",
           "name": "UiEmptyState",
           "slots": [
             {
