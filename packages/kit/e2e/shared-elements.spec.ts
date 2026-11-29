@@ -213,7 +213,10 @@ test('a split view shows one column under 700 wide and every column from 700, wh
         el('div', { slot: 'sidebar', 'data-testid': 'sidebar' }, [
           el('button', { 'data-testid': 'row' }, 'A row')
         ]),
-        el('div', { 'data-testid': 'detail' }, [el('button', { 'data-testid': 'back' }, 'Back')])
+        el('div', { 'data-testid': 'detail' }, [
+          el('button', { 'data-testid': 'back' }, 'Back'),
+          el('button', { 'data-testid': 'other' }, 'Other')
+        ])
       ]),
       el('button', { 'data-testid': 'outside' }, 'Outside')
     ],
@@ -234,12 +237,20 @@ test('a split view shows one column under 700 wide and every column from 700, wh
   await split.evaluate((el) => ((el as HTMLElement & { column: string }).column = 'detail'))
   await expect(page.getByTestId('sidebar')).toBeHidden()
   await expect(page.getByTestId('detail')).toBeVisible()
-  await expect(page.getByTestId('detail')).toBeFocused()
-  await page.keyboard.press('Tab')
+  // into the column that came: its first control (its Back)
   await expect(page.getByTestId('back')).toBeFocused()
+  // and back to the row it came from
   await split.evaluate((el) => ((el as HTMLElement & { column: string }).column = 'sidebar'))
-  await expect(page.getByTestId('sidebar')).toBeFocused()
-  await page.keyboard.press('Tab')
+  await expect(page.getByTestId('row')).toBeFocused()
+  // a focus the app puts in the column itself, after setting `column`, stays
+  await split.evaluate((el) => {
+    ;(el as HTMLElement & { column: string }).column = 'detail'
+    setTimeout(() => document.querySelector<HTMLElement>('[data-testid=other]')?.focus(), 0)
+  })
+  await expect(page.getByTestId('other')).toBeFocused()
+  await page.waitForTimeout(100)
+  await expect(page.getByTestId('other')).toBeFocused()
+  await split.evaluate((el) => ((el as HTMLElement & { column: string }).column = 'sidebar'))
   await expect(page.getByTestId('row')).toBeFocused()
   // with the focus elsewhere in the page, a change of column takes none
   await page.getByTestId('outside').focus()
@@ -252,6 +263,15 @@ test('a split view shows one column under 700 wide and every column from 700, wh
   await expect(page.getByTestId('sidebar')).toBeVisible()
   await expect(page.getByTestId('detail')).toBeVisible()
   expect(await heard(page)).toEqual(['collapsedchange', 'collapsedchange'])
+
+  // a view made in a narrow window is collapsed from its first frame: it is measured when it is put in the page
+  await page.setViewportSize({ width: 600, height: 500 })
+  const collapsedAtOnce = await page.evaluate(() => {
+    const view = document.createElement('ui-split-view')
+    document.body.append(view)
+    return view.hasAttribute('collapsed')
+  })
+  expect(collapsedAtOnce).toBe(true)
 })
 
 test('a text area takes lines without submitting its form, and a picker takes a choice; both tell the form', async ({

@@ -5685,7 +5685,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "A sidebar beside a detail (UISplitViewController, SwiftUI's `NavigationSplitView`), with a `content` column between\nthem when one is slotted. Given 700 pt or more it shows every column; given less it is `collapsed` and shows one:\nthe one `column` names (`NavigationSplitView`'s `preferredCompactColumn`). The app sets `column` as the person goes\nin (they picked a row: `detail`) and back out.\n\nThe way back is the app's, in the header of what it shows, as a navigation bar's back button is: draw it while the\nsplit view is `collapsed`, and set `column` when it is pressed. Read `collapsed`, or hear `collapsedchange`, for that\nand for whether a selection is worth showing in the sidebar (collapsed, the sidebar is a list to pick from).\n\nWhen the column in front changes while the keyboard is in the one that goes, the focus moves to the column that\ncomes, as iPadOS moves it into the view that was pushed: Tab goes on from there, and a screen reader keeps its place.\nThe column's element takes it, and is given `tabindex=\"-1\"` for that, which it keeps (no ring is drawn around it).\n\nIt fills the height its parent gives it, and each column gives its one element its whole box.",
+          "description": "A sidebar beside a detail (UISplitViewController, SwiftUI's `NavigationSplitView`), with a `content` column between\nthem when one is slotted. Given 700 pt or more it shows every column; given less it is `collapsed` and shows one:\nthe one `column` names (`NavigationSplitView`'s `preferredCompactColumn`). The app sets `column` as the person goes\nin (they picked a row: `detail`) and back out.\n\nThe way back is the app's, in the header of what it shows, as a navigation bar's back button is: draw it while the\nsplit view is `collapsed`, and set `column` when it is pressed. Read `collapsed`, or hear `collapsedchange`, for that\nand for whether a selection is worth showing in the sidebar (collapsed, the sidebar is a list to pick from).\n\nWhen the column in front changes while the keyboard is in the one that goes, the focus moves into the column that\ncomes, as iPadOS moves it into the view that was pushed: going in, to the column's first control (its Back, which\nis first in its header); going back, to the control the person came from (the row they pressed), when it is still\nthere, else to the first control. Tab goes on from there, and a screen reader keeps its place. A column with no\ncontrol takes the focus itself, and is given `tabindex=\"-1\"` for that, which it keeps (no ring is drawn around it).\nAn app that puts the focus somewhere better (after its own work: a field to type in, the row beside a deleted one)\ndoes so after setting `column`, and the focus it sets stays: the split view moves it only when the focus is not\nalready in the column that came.\n\nIt fills the height its parent gives it, and each column gives its one element its whole box.",
           "name": "UiSplitView",
           "cssProperties": [
             {
@@ -5765,6 +5765,30 @@
             },
             {
               "kind": "field",
+              "name": "focusColumn",
+              "type": {
+                "text": "(typeof COLUMNS)[number] | undefined"
+              },
+              "privacy": "private",
+              "description": "The column the focus was last in, and in each column the element (in the app's tree) that last had it."
+            },
+            {
+              "kind": "field",
+              "name": "origin",
+              "privacy": "private",
+              "default": "new Map<(typeof COLUMNS)[number], WeakRef<Element>>()"
+            },
+            {
+              "kind": "field",
+              "name": "shown",
+              "type": {
+                "text": "(typeof COLUMNS)[number] | undefined"
+              },
+              "privacy": "private",
+              "description": "The column that was in front at the last update."
+            },
+            {
+              "kind": "field",
               "name": "observer",
               "type": {
                 "text": "ResizeObserver | undefined"
@@ -5801,6 +5825,89 @@
             },
             {
               "kind": "method",
+              "name": "columnOf",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "(typeof COLUMNS)[number] | undefined"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "node",
+                  "type": {
+                    "text": "Node"
+                  }
+                }
+              ],
+              "description": "The column of the view that holds `node`: the slot of the child of this element that is, or contains, it."
+            },
+            {
+              "kind": "field",
+              "name": "onFocusin",
+              "privacy": "private",
+              "description": "Remembers where the focus is, for the way back to it."
+            },
+            {
+              "kind": "method",
+              "name": "focusIn",
+              "privacy": "private",
+              "static": true,
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "el",
+                  "type": {
+                    "text": "Element"
+                  }
+                }
+              ],
+              "description": "The focus target of an element of the app: a row has one, a control is focused itself."
+            },
+            {
+              "kind": "method",
+              "name": "focusedIn",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "column",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ],
+              "description": "Whether the focus is in `column`, and not on the column itself."
+            },
+            {
+              "kind": "method",
+              "name": "focusFirst",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "column",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ],
+              "description": "The first control of the column (a Back is first in its header): the first element that takes the focus."
+            },
+            {
+              "kind": "method",
               "name": "keepFocus",
               "privacy": "private",
               "return": {
@@ -5808,7 +5915,7 @@
                   "text": "void"
                 }
               },
-              "description": "The focus was in a column that is no longer shown: the column in front takes it."
+              "description": "The focus was in a column that is no longer shown: it goes into the column in front."
             },
             {
               "kind": "field",
