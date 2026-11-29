@@ -165,22 +165,35 @@ impl MemberService {
             .ok_or_else(|| MemberError::NotFound(id.0.clone()))
     }
 
-    /// The owner adds a person called `name`, and gets the pairing code their first device signs in with.
+    /// The owner adds a person called `name`, and gets the pairing code their first device signs in with. The code
+    /// is stored first and the person only once it is: an invite that fails adds no one, so trying it again makes
+    /// no second person.
     pub async fn invite(&self, by: &MemberId, name: &str) -> Result<(Member, PairingCode), MemberError> {
         self.require_owner(by, "invite people")?;
-        let member = loop {
+        let (member, code) = loop {
             let candidate =
                 Member::user(MemberId(random_hex(&*self.random, 8)), name, self.clock.now_unix_ms());
             candidate.validate()?;
             // an id is random, so a clash is all but impossible; one with an agent contact is refused all the
             // same
-            if self.get(&candidate.id).await.is_err() && self.store.insert_user(&candidate).await? {
-                break candidate;
+            if self.get(&candidate.id).await.is_ok() {
+                continue;
+            }
+            let code = self.devices.issue_code(&candidate.id).await?;
+            match self.store.insert_user(&candidate).await {
+                Ok(true) => break (candidate, code),
+                // the code never signs anyone in: not someone who took the id meanwhile, not a person never stored
+                Ok(false) => self.devices.withdraw_code(&code).await?,
+                Err(e) => {
+                    if let Err(withdrawn) = self.devices.withdraw_code(&code).await {
+                        tracing::warn!(error = %withdrawn, "an invite's code could not be taken back");
+                    }
+                    return Err(e.into());
+                }
             }
         };
         self.users.write().push(member.clone());
         self.changed(&member.id).await;
-        let code = self.devices.issue_code_for(&member.id).await?;
         Ok((member, code))
     }
 

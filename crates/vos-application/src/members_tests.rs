@@ -3,6 +3,7 @@ use crate::{
     members::{owner_name, MemberError, MemberPatch, MemberService, ProvidedAgent},
     ports::{AgentStore, MemberStore, PortResult, ServerEvent},
     testing::{ManualClock, MemAgentStore, MemDevices, MemMembers, RecordingSink, SeededRandom},
+    PortError,
 };
 use std::sync::Arc;
 use vos_domain::{Agent, AgentId, AppId, Grants, Member, MemberId, MemberKind, MemberState};
@@ -10,6 +11,7 @@ use vos_domain::{Agent, AgentId, AppId, Grants, Member, MemberId, MemberKind, Me
 struct Rig {
     members: MemberService,
     devices: Arc<DeviceService>,
+    registry: Arc<MemDevices>,
     contacts: Arc<MemAgentStore>,
     events: Arc<RecordingSink>,
     clock: Arc<ManualClock>,
@@ -19,8 +21,9 @@ async fn rig() -> (Rig, Member) {
     let clock = Arc::new(ManualClock::new(1_000));
     let random = Arc::new(SeededRandom::default());
     let store = Arc::new(MemMembers::default());
+    let registry = Arc::new(MemDevices::default());
     let devices = Arc::new(DeviceService::new(
-        Arc::new(MemDevices::default()),
+        registry.clone(),
         store.clone(),
         clock.clone(),
         random.clone(),
@@ -31,7 +34,7 @@ async fn rig() -> (Rig, Member) {
     let members =
         MemberService::new(store, contacts.clone(), devices.clone(), events.clone(), clock.clone(), random);
     let owner = members.load("Ada").await.unwrap();
-    (Rig { members, devices, contacts, events, clock }, owner)
+    (Rig { members, devices, registry, contacts, events, clock }, owner)
 }
 
 fn changed(events: &RecordingSink) -> Vec<String> {
@@ -80,6 +83,21 @@ async fn the_owner_invites_a_person_whose_code_signs_their_device_in_as_them() {
     let refused = r.members.invite(&grace.id, "Mallory").await;
     assert!(matches!(refused, Err(MemberError::NotAllowed(m)) if m.contains("owner")));
     assert!(matches!(r.members.invite(&owner.id, " ").await, Err(MemberError::Domain(_))));
+}
+
+#[tokio::test]
+async fn an_invite_whose_code_cannot_be_made_adds_no_one_and_can_be_tried_again() {
+    let (r, owner) = rig().await;
+    r.registry.fail_codes(true);
+    let failed = r.members.invite(&owner.id, "Grace").await;
+    assert!(matches!(failed, Err(MemberError::Port(PortError::Internal(_)))), "{failed:?}");
+    assert_eq!(r.members.list().await.unwrap(), std::slice::from_ref(&owner), "no one was added");
+    assert!(changed(&r.events).is_empty());
+
+    r.registry.fail_codes(false);
+    let (grace, code) = r.members.invite(&owner.id, "Grace").await.unwrap();
+    assert_eq!(r.members.list().await.unwrap(), [owner, grace.clone()], "one Grace");
+    assert_eq!(r.devices.pair(None, &code.code, "Phone").await.unwrap().device.member, grace.id);
 }
 
 #[tokio::test]

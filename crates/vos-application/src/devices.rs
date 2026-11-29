@@ -168,7 +168,9 @@ impl DeviceService {
         }
     }
 
-    async fn issue_code(&self, member: &MemberId) -> Result<PairingCode, PortError> {
+    /// A code for `member`, unchecked: the caller knows they may have one (an invite's code is stored before the
+    /// person it signs in as, see [`crate::members::MemberService::invite`]).
+    pub(crate) async fn issue_code(&self, member: &MemberId) -> Result<PairingCode, PortError> {
         let now = self.clock.now_unix_ms();
         let code = self.random_code();
         let expires_at_ms = now + self.policy.code_ttl_ms;
@@ -177,6 +179,14 @@ impl DeviceService {
             code: format!("{}-{}", &code[..CODE_LEN / 2], &code[CODE_LEN / 2..]),
             expires_at_ms,
         })
+    }
+
+    /// Take back a code issued and not handed out: it pairs nothing any more.
+    pub(crate) async fn withdraw_code(&self, code: &PairingCode) -> Result<(), PortError> {
+        if let Some(normalised) = normalise_code(&code.code) {
+            self.registry.take_pairing_code(&hash_token(&normalised), self.clock.now_unix_ms()).await?;
+        }
+        Ok(())
     }
 
     /// The person `id`, when they are an active user.

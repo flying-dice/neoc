@@ -425,6 +425,8 @@ struct DeviceTables {
     codes: HashMap<String, (MemberId, u64)>,
     /// token hash -> device
     sessions: HashMap<String, Device>,
+    /// storing a code fails, as a database that cannot be written would
+    codes_fail: bool,
 }
 
 /// In-memory `DeviceRegistry`.
@@ -436,6 +438,10 @@ impl MemDevices {
         let t = self.0.lock().unwrap();
         format!("{:?} {:?}", t.codes, t.sessions)
     }
+    /// Make storing a pairing code fail (`true`), as a database that cannot be written would, or work again.
+    pub fn fail_codes(&self, fail: bool) {
+        self.0.lock().unwrap().codes_fail = fail;
+    }
 }
 #[async_trait]
 impl DeviceRegistry for MemDevices {
@@ -445,7 +451,11 @@ impl DeviceRegistry for MemDevices {
         member: &MemberId,
         expires_at_ms: u64,
     ) -> PortResult<()> {
-        self.0.lock().unwrap().codes.insert(code_hash.to_owned(), (member.clone(), expires_at_ms));
+        let mut t = self.0.lock().unwrap();
+        if t.codes_fail {
+            return Err(PortError::Internal("the database cannot be written".into()));
+        }
+        t.codes.insert(code_hash.to_owned(), (member.clone(), expires_at_ms));
         Ok(())
     }
     async fn take_pairing_code(&self, code_hash: &str, now_ms: u64) -> PortResult<Option<MemberId>> {
