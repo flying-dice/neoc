@@ -218,7 +218,12 @@ export class UiDateField extends FormControl {
       ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date)
       : this.placeholder
     return html`<div class="box">
-      <span class="capsule ${date ? '' : 'empty'}" part="capsule">
+      <!-- aria-disabled: the text is a sibling of the disabled input, and axe exempts a disabled control's text from contrast only where it sees the control disabled around it -->
+      <span
+        class="capsule ${date ? '' : 'empty'}"
+        part="capsule"
+        aria-disabled=${ifDefined(this.isDisabled ? 'true' : undefined)}
+      >
         <span class="text" aria-hidden="true">${text}</span>
         <input
           part="input"
