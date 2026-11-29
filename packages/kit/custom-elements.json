@@ -3284,7 +3284,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "A glyph from the vos icon set (the same set the shell draws).\n\nDecorative unless it has a `label`, then it is an image with that name. The markup comes only from the constant\nicon map, looked up by `name`; an unknown name draws nothing, and no app text is ever read as markup.",
+          "description": "A glyph from the vos icon set (the same set the shell draws).\n\nDecorative unless it has a `label`, then it is an image with that name. The markup comes only from the constant\nicon map, looked up by `name`; an unknown name draws nothing, and no app text is ever read as markup. It says so once\nper name in the console (`console.warn`), so a story, a dev build and a test show a blank tile before a person does.",
           "name": "UiIcon",
           "members": [
             {

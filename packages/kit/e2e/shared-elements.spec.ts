@@ -505,6 +505,27 @@ test('a picker draws one focus ring, round its field, so a section cannot cut a 
   expect(ring).toBe('solid')
 })
 
+test('an icon with a name that is not in the set says so once in the console', async ({ page }) => {
+  const warnings: string[] = []
+  page.on('console', (m) => {
+    if (m.type() === 'warning') warnings.push(m.text())
+  })
+  await page.goto(`${server.origin}/frame`)
+  await stage(
+    page,
+    [
+      el('ui-icon', { name: 'gearshape.2' }),
+      el('ui-icon', { name: 'gearshape.2' }),
+      el('ui-icon', { name: 'gear' }),
+      el('ui-icon', {})
+    ],
+    'none',
+    []
+  )
+  await expect.poll(() => warnings.filter((w) => w.includes('gearshape.2')).length).toBe(1)
+  expect(warnings.filter((w) => w.includes('"gear"') || w.includes('""'))).toEqual([])
+})
+
 test('a text area takes lines without submitting its form, and a picker takes a choice; both tell the form', async ({
   page
 }) => {
