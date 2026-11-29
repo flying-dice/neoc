@@ -600,14 +600,14 @@ test.describe('Agents journeys', () => {
     // change the agent: remove its picture, and its initials are shown everywhere it was
     await agentRow(page, name).getByTestId(/^agents-edit-/).click()
     await part(page, 'form-remove-picture').click()
-    await expect(part(page, 'form-picture').getByRole('img', { name })).toHaveAttribute('data-initials', initials)
+    await expect(part(page, 'form-picture').getByRole('img', { name })).toHaveText(initials)
     await part(page, 'form-save').click()
     await expect(part(page, 'form')).toHaveCount(0)
-    await expect(agentRow(page, name).getByRole('img', { name })).toHaveAttribute('data-initials', initials)
+    await expect(agentRow(page, name).getByRole('img', { name })).toHaveText(initials)
     await expect(agentRow(page, name).locator('img')).toHaveCount(0)
-    await expect(chatAvatar.locator('[data-initials]')).toHaveAttribute('data-initials', initials)
+    await expect(chatAvatar.getByRole('img')).toHaveText(initials)
     await expect(chatAvatar.locator('img')).toHaveCount(0)
-    await expect(part(page, 'avatar-thread').getByRole('img', { name })).toHaveAttribute('data-initials', initials)
+    await expect(part(page, 'avatar-thread').getByRole('img', { name })).toHaveText(initials)
 
     // the backend keeps only a PNG, JPEG or WebP picture: an SVG one is refused, in words
     const refused = await part(page, 'app').evaluate(async (_, url) => {

@@ -1,6 +1,5 @@
 <!-- @organism ChatSidebar — who can be chatted with (each with its address, Container, or its command under its name), and the chats so far; a tap on an agent starts a chat, on a chat opens it -->
 <script lang="ts">
-  import Avatar from '../atoms/Avatar.svelte'
   import { subheadingOf } from '../lib/kinds'
   type Agent = VosApp.Agents.Agent
   type Chat = VosApp.Agents.Chat
@@ -66,7 +65,7 @@
           >
             <ui-icon slot="icon" name="ellipsis"></ui-icon>
           </ui-button><span slot="leading" class="avatar" data-testid="agents-avatar-agent-{agent.id}"
-            ><Avatar id={agent.id} name={agent.name} picture={agent.avatar} size={32} /></span
+            ><ui-avatar name={agent.name} avatar={agent.avatar} agent size={32}></ui-avatar></span
           >
         </ui-row>
       {/each}
@@ -83,7 +82,7 @@
             data-testid="agents-chat-{chat.id}"
           >
             <span slot="leading" class="avatar" data-testid="agents-avatar-chat-{chat.id}">
-              <Avatar id={chat.agent_id} name={chat.agent} picture={pictures.get(chat.agent_id) ?? ''} size={32} />
+              <ui-avatar name={chat.agent} avatar={pictures.get(chat.agent_id) ?? ''} agent size={32}></ui-avatar>
             </span>
           </ui-row>
         {/each}

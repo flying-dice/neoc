@@ -1,6 +1,6 @@
 /**
- * An agent's picture: the small square image kept for it (a `data:` URL the page makes from a file the person
- * chose), or, for an agent without one, its initials on a circle of a tint of its own.
+ * An agent's picture: the small square image kept for it, a `data:` URL the page makes from a file the person chose.
+ * The kit's `ui-avatar` draws it, or, for an agent without one, its initials.
  */
 
 /** How many pixels across a picture is kept. */
@@ -8,27 +8,6 @@ export const PICTURE_SIZE = 256
 
 /** The kinds of file the form offers to choose from. A GIF is kept as its first frame. */
 export const PICTURE_TYPES = 'image/png,image/jpeg,image/webp,image/gif'
-
-/** The tints an agent's initials are drawn on: the palette's colours, without its grays and its red (red is for what destroys, or fails). */
-export const TINTS = ['blue', 'green', 'orange', 'yellow', 'purple', 'pink', 'indigo', 'teal', 'mint', 'cyan', 'brown'] as const
-
-/** The tint of the agent with that id: always the same one for it. */
-export function tintOf(id: string): (typeof TINTS)[number] {
-  // FNV-1a over the id's UTF-16 code units
-  let hash = 0x811c9dc5
-  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193)
-  return TINTS[(hash >>> 0) % TINTS.length]!
-}
-
-/** The first letter of the name's first two words, in capitals: `Scripted agent` is `SA`, `Writer` is `W`. */
-export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
-  return words
-    .slice(0, 2)
-    .map((word) => Array.from(word)[0]!)
-    .join('')
-    .toLocaleUpperCase()
-}
 
 /** The square in the middle of a `width` by `height` picture, the part that is kept: its corner and its side. */
 export function squareOf(width: number, height: number): { x: number; y: number; side: number } {

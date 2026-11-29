@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, waitFor } from 'storybook/test'
-  import { alertButton, alertDialog, readText } from '@vos/storybook/kit'
+  import { alertButton, alertDialog, avatarBox, readText } from '@vos/storybook/kit'
   import AppWindow from '@vos/storybook/AppWindow.svelte'
   import pkg from '../../package.json'
   import AgentsPage from './AgentsPage.svelte'
@@ -234,7 +234,7 @@
     await expect(canvas.getByTestId('agents-chat-a')).toHaveAttribute('selected', '')
     await expect(canvas.getByTestId('agents-title')).toHaveTextContent('What is 12 times 7?')
     // an agent without a picture: its initials beside its name in the chat's bar
-    await expect(canvas.getByTestId('agents-avatar-thread').querySelector('[role="img"]')).toHaveAttribute('data-initials', 'SA')
+    await expect(avatarBox(canvas.getByTestId('agents-avatar-thread').querySelector('ui-avatar')!)).toHaveTextContent('SA')
   }}
 />
 

@@ -3,7 +3,6 @@
   import { tick } from 'svelte'
   import { ChatThread } from '@vos/chat'
   import { EngineDown } from '@vos/docker'
-  import Avatar from '../atoms/Avatar.svelte'
   import TypePicker from '../molecules/TypePicker.svelte'
   import AgentForm from '../organisms/AgentForm.svelte'
   import ChatSidebar from '../organisms/ChatSidebar.svelte'
@@ -147,7 +146,7 @@
           {/snippet}
           {#snippet badge()}
             <span data-testid="agents-avatar-thread"
-              ><Avatar id={open.chat.agent_id} name={open.chat.agent} picture={agents.avatarOf(open.chat)} size={24} /></span
+              ><ui-avatar name={open.chat.agent} avatar={agents.avatarOf(open.chat)} agent size={24}></ui-avatar></span
             >
           {/snippet}
         </ChatThread>

@@ -3,7 +3,6 @@
   type Secret = VosApp.Agents.Secret
   type SkillSummary = VosApp.Agents.SkillSummary
   import { onMount } from 'svelte'
-  import Avatar from '../atoms/Avatar.svelte'
   import VariableRow from '../atoms/VariableRow.svelte'
   import ServerSection from '../molecules/ServerSection.svelte'
   import type { AgentForm, Choices } from '../lib/agents.svelte'
@@ -360,7 +359,7 @@
         <!-- no space between what goes in the row's slots: a space would be its content, in place of its heading -->
         <ui-row heading={form.avatar === '' ? 'Initials' : 'Picture'}>
           <span slot="leading" class="preview"
-            ><Avatar id={form.agent?.id ?? ''} name={form.name.trim() || 'New Agent'} picture={form.avatar} size={44} /></span
+            ><ui-avatar name={form.name.trim() || 'New Agent'} avatar={form.avatar} agent size={44}></ui-avatar></span
           >
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <ui-button slot="trailing" variant="plain" size="small" hit onclick={() => picker?.click()} data-testid="agents-form-choose-picture"

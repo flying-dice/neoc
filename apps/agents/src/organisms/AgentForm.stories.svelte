@@ -1,6 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn } from 'storybook/test'
+  import { avatarBox } from '@vos/storybook/kit'
   import AgentForm from './AgentForm.svelte'
   import type { AgentForm as Form, Choices } from '../lib/agents.svelte'
   import { CODER, ECHO, IMAGES, NO_SKILLS, PICTURE, PICTURED, SCRIPTED, SECRETS, SKILLS } from '../lib/fakeApi'
@@ -72,10 +73,12 @@
   name="An agent with a picture"
   args={{ form: formOf(PICTURED), savable: true }}
   play={async ({ canvas, userEvent }) => {
-    await expect(canvas.getByRole('img', { name: PICTURED.name })).toHaveAttribute('src', PICTURE)
+    const preview = (): HTMLElement => avatarBox(canvas.getByTestId('agents-form-picture').querySelector('ui-avatar')!)
+    await expect(preview()).toHaveAttribute('src', PICTURE)
+    await expect(preview()).toHaveAttribute('alt', PICTURED.name)
     await expect(canvas.getByTestId('agents-form-choose-picture')).toHaveTextContent('Change…')
     await userEvent.click(canvas.getByTestId('agents-form-remove-picture'))
-    await expect(canvas.getByRole('img', { name: PICTURED.name })).toHaveAttribute('data-initials', 'W')
+    await expect(preview()).toHaveTextContent('W')
     await expect(canvas.queryByTestId('agents-form-remove-picture')).toBeNull()
   }}
 />

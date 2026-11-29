@@ -26,6 +26,9 @@ export function alertButton(alert: HTMLElement, answer: 'cancel' | 'action'): HT
   return inside(alert, `[part=${answer}]`, `${answer} button`)
 }
 
+/** The box inside a `ui-avatar`: the `<img>` of a picture, or the colour with the initials or the icon. */
+export const avatarBox = (avatar: HTMLElement): HTMLElement => inside(avatar, '[part=avatar]', 'avatar')
+
 /**
  * The text an element reads as, a kit element's included: `toHaveTextContent` stops at a shadow root, so it misses the
  * name in a `ui-member`. A part a screen reader is not told (`aria-hidden`, such as the initials of an avatar beside a

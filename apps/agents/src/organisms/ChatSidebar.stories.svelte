@@ -1,6 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn } from 'storybook/test'
+  import { avatarBox } from '@vos/storybook/kit'
   type Agent = VosApp.Agents.Agent
   type Chat = VosApp.Agents.Chat
   import ChatSidebar from './ChatSidebar.svelte'
@@ -73,15 +74,18 @@
   }}
 />
 
-<!-- An agent with a picture shows it, in its row and in its chats'; one without shows its initials on a tint of its own. -->
+<!-- An agent with a picture shows it, in its row and in its chats'; one without shows its initials. An agent's avatar is a
+     rounded square. -->
 <Story
   name="Several agents"
   args={{ agents: [SCRIPTED, PICTURED], chats: [chat('w', 'Write a poem', PICTURED), CHATS[0]!] }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('agents-avatar-agent-writer').querySelector('img')).toHaveAttribute('src', PICTURE)
-    await expect(canvas.getByTestId('agents-avatar-chat-w').querySelector('img')).toHaveAttribute('src', PICTURE)
-    await expect(canvas.getByTestId('agents-avatar-agent-scripted').querySelector('[role="img"]')).toHaveAttribute('data-initials', 'SA')
-    await expect(canvas.getByTestId('agents-avatar-chat-a').querySelector('[role="img"]')).toHaveAttribute('data-initials', 'SA')
+    const avatar = (testid: string): HTMLElement => canvas.getByTestId(testid).querySelector('ui-avatar')!
+    await expect(avatarBox(avatar('agents-avatar-agent-writer'))).toHaveAttribute('src', PICTURE)
+    await expect(avatarBox(avatar('agents-avatar-chat-w'))).toHaveAttribute('src', PICTURE)
+    await expect(avatarBox(avatar('agents-avatar-agent-scripted'))).toHaveTextContent('SA')
+    await expect(avatarBox(avatar('agents-avatar-chat-a'))).toHaveTextContent('SA')
+    await expect(avatar('agents-avatar-agent-scripted')).toHaveAttribute('agent')
   }}
 />
 
