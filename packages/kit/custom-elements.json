@@ -586,7 +586,27 @@
                 "text": "ResizeObserver | undefined"
               },
               "privacy": "private",
-              "description": "Watches that the open alert is still drawn."
+              "description": "Watches that the open alert is still drawn, and that the two answers still fit side by side."
+            },
+            {
+              "kind": "field",
+              "name": "answers",
+              "type": {
+                "text": "HTMLElement | null"
+              },
+              "privacy": "private",
+              "readonly": true
+            },
+            {
+              "kind": "method",
+              "name": "fit",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "description": "The two answers share the width; when either word does not fit its half (a long word, a larger text size) they\nstack. Measured with them side by side: the stack is undone first, so a window that grew gets its row back."
             },
             {
               "kind": "field",
@@ -661,6 +681,25 @@
               "kind": "field",
               "name": "onKeydown",
               "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "onTab",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "e",
+                  "type": {
+                    "text": "KeyboardEvent"
+                  }
+                }
+              ],
+              "description": "Tab goes round the two answers, in the order they are drawn, and nowhere else: a modal dialog's own tab order\nleaves it for the page behind (the browser's chrome, the document) between its last answer and its first."
             },
             {
               "kind": "field",

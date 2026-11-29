@@ -64,10 +64,8 @@ export class UiAlert extends LitElement {
         padding: 0;
         border: 0;
         border-radius: var(--radius-xl);
-        /* the thick material over a half-opaque elevated base: the dimmed page behind must not darken the red answer below 4.5:1 */
-        background:
-          linear-gradient(var(--material-thick), var(--material-thick)),
-          color-mix(in srgb, var(--bg-elevated) 50%, transparent);
+        /* the surface is the thick material and nothing else (MOTION-02); its base is the dialog's ::before below */
+        background: var(--material-thick);
         backdrop-filter: var(--material-blur);
         color: var(--label);
         box-shadow: var(--shadow-popover);
@@ -76,6 +74,15 @@ export class UiAlert extends LitElement {
       dialog[open] {
         display: flex;
         flex-direction: column;
+      }
+      /* a half-opaque elevated base behind the text and the answers: the dimmed window must not grey the surface below
+         the 4.5:1 its red answer needs. A layer of its own, so the dialog's background stays the material itself. */
+      dialog::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: color-mix(in srgb, var(--bg-elevated) 50%, transparent);
       }
       dialog::backdrop {
         background: var(--dimming);
@@ -113,6 +120,18 @@ export class UiAlert extends LitElement {
       ui-button + ui-button {
         border-inline-start: 1px solid var(--separator);
       }
+      /* an answer whose word does not fit its half stacks them, as UIKit does: the answer that goes ahead on top,
+         Cancel under it (MODAL-11), each with the whole width */
+      .answers[stacked] {
+        grid-template-columns: 1fr;
+      }
+      .answers[stacked] ui-button + ui-button {
+        border-inline-start: 0;
+      }
+      .answers[stacked] ui-button[part='cancel'] {
+        order: 2;
+        border-top: 1px solid var(--separator);
+      }
       ui-button.preferred::part(button) {
         font-weight: 600;
       }
@@ -133,8 +152,24 @@ export class UiAlert extends LitElement {
   /** What had the focus when the alert opened, for the one case the dialog cannot give it back itself. */
   private opener: Element | null = null
 
-  /** Watches that the open alert is still drawn. */
+  /** Watches that the open alert is still drawn, and that the two answers still fit side by side. */
   private drawn: ResizeObserver | undefined
+
+  private get answers(): HTMLElement | null {
+    return this.renderRoot.querySelector('.answers')
+  }
+
+  /**
+   * The two answers share the width; when either word does not fit its half (a long word, a larger text size) they
+   * stack. Measured with them side by side: the stack is undone first, so a window that grew gets its row back.
+   */
+  private fit(): void {
+    const answers = this.answers
+    if (!answers) return
+    answers.removeAttribute('stacked')
+    const buttons = [...answers.querySelectorAll<HTMLElement>('ui-button')]
+    if (buttons.some((b) => b.scrollWidth > b.clientWidth)) answers.setAttribute('stacked', '')
+  }
 
   private get dialog(): HTMLDialogElement | null {
     return this.renderRoot.querySelector('dialog')
@@ -169,6 +204,7 @@ export class UiAlert extends LitElement {
   private watchDrawn(dialog: HTMLDialogElement): void {
     this.drawn?.disconnect()
     this.drawn = new ResizeObserver(() => {
+      if (this.open && dialog.open) this.fit()
       if (this.open && dialog.open && dialog.getClientRects().length === 0) this.answer('cancel')
     })
     this.drawn.observe(dialog)
@@ -189,6 +225,7 @@ export class UiAlert extends LitElement {
     }
     this.opener = UiAlert.focused()
     dialog.showModal()
+    this.fit()
     this.watchDrawn(dialog)
     const front = this.renderRoot.querySelector<UiButton>('ui-button.preferred')
     if (!front) return
@@ -213,9 +250,28 @@ export class UiAlert extends LitElement {
   }
 
   private onKeydown = (e: KeyboardEvent): void => {
+    if (e.key === 'Tab') return this.onTab(e)
     if (e.key !== 'Escape') return
     e.preventDefault()
     this.answer('cancel')
+  }
+
+  /**
+   * Tab goes round the two answers, in the order they are drawn, and nowhere else: a modal dialog's own tab order
+   * leaves it for the page behind (the browser's chrome, the document) between its last answer and its first.
+   */
+  private onTab(e: KeyboardEvent): void {
+    const answers = this.answers
+    if (!answers) return
+    const ring = [...answers.querySelectorAll<HTMLElement>('ui-button')]
+    if (answers.hasAttribute('stacked')) ring.reverse()
+    const at = ring.findIndex((b) => b.matches(':focus-within'))
+    const next =
+      at < 0
+        ? ring[e.shiftKey ? ring.length - 1 : 0]
+        : ring[(at + (e.shiftKey ? ring.length - 1 : 1)) % ring.length]
+    e.preventDefault()
+    next?.focus()
   }
 
   /** The browser asks to close a modal dialog (Escape, a back gesture): that is Cancel, and the alert closes itself. */

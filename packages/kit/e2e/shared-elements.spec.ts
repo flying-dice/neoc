@@ -49,6 +49,49 @@ const stage = (page: Page, built: Built[], id: string, events: string[]): Promis
 const heard = (page: Page): Promise<string[]> =>
   page.evaluate(() => (window as unknown as { heard: string[] }).heard)
 
+test('an alert stacks its answers when a word does not fit its half, the one that goes ahead on top', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  await stage(
+    page,
+    [
+      el('ui-alert', {
+        'data-testid': 'alert',
+        open: '',
+        destructive: '',
+        heading: 'Force Terminate?',
+        message: 'Unsaved work is lost.',
+        'action-label': 'Force Terminate'
+      })
+    ],
+    'alert',
+    []
+  )
+  const cancel = page.getByTestId('alert-cancel')
+  const confirm = page.getByTestId('alert-confirm')
+  const box = async (l: typeof cancel): Promise<{ x: number; y: number; width: number }> =>
+    (await l.boundingBox())!
+  await expect(cancel).toBeFocused()
+  // at the default size both words fit: side by side, Cancel leading
+  expect((await box(cancel)).y).toBe((await box(confirm)).y)
+  expect((await box(cancel)).x).toBeLessThan((await box(confirm)).x)
+  // larger text: the word no longer fits its half, so they stack with the action on top, whole width, none cut
+  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.25'))
+  await page.getByTestId('alert').evaluate((el) => {
+    const alert = el as HTMLElement & { open: boolean }
+    alert.open = false
+    alert.open = true
+  })
+  await expect(cancel).toBeFocused()
+  expect((await box(confirm)).y).toBeLessThan((await box(cancel)).y)
+  expect((await box(confirm)).width).toBe((await box(cancel)).width)
+  await page.keyboard.press('Tab')
+  await expect(confirm).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(cancel).toBeFocused()
+})
+
 test('an alert keeps the keyboard inside and the page behind it still, answers Cancel to Escape every time, and gives the focus back', async ({
   page
 }) => {
@@ -95,9 +138,13 @@ test('an alert keeps the keyboard inside and the page behind it still, answers C
     await expect(cancel).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(confirm).toBeFocused()
+    // and round: after the last answer Tab is the first again, never the page behind
     await page.keyboard.press('Tab')
-    await expect(confirm).not.toBeFocused()
+    await expect(cancel).toBeFocused()
     await page.keyboard.press('Shift+Tab')
+    await expect(confirm).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(cancel).toBeFocused()
     await expect(page.getByTestId('behind')).not.toBeFocused()
     // the page behind is inert: a click on it reaches nothing
     await page
