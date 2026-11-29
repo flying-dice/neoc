@@ -145,8 +145,9 @@
   --font-text: InterVariable, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-display: InterVariable, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-rounded: InterVariable, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  /* Consolas before ui-monospace: on Windows ui-monospace is Cascadia Mono, a variable font Chromium draws at 400 as if it were 600 */
-  --font-mono: 'SF Mono', SFMono-Regular, Menlo, Consolas, ui-monospace, monospace;
+  /* Consolas before ui-monospace: on Windows ui-monospace is Cascadia Mono, a variable font Chromium draws at 400 as if it
+     were 600. ui-monospace before Menlo: it is how Safari reaches SF Mono, which it does not offer by name. */
+  --font-mono: 'SF Mono', SFMono-Regular, Consolas, ui-monospace, Menlo, monospace;
 
   /*
    * Dynamic Type — "Large" (default) content size: size / line-height / tracking. Every size and line height is
