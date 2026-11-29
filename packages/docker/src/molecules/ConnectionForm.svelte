@@ -1,4 +1,4 @@
-<!-- @molecule ConnectionForm — which Docker the app uses: the address of one elsewhere, or empty for this machine's own -->
+<!-- @molecule ConnectionForm — which Docker the app uses: the address of one elsewhere, or empty for this machine's own. Its one button is Connect, whether the address is a new one or the one chosen already (then it tries that Docker again). -->
 <script lang="ts">
   interface Props {
     /** What is typed so far. */
@@ -11,10 +11,7 @@
     testid: string
   }
 
-  let { draft, host, ondraft, onconnect, testid }: Props = $props()
-
-  // nothing to do while what is typed is what is chosen already; the button then tries the same Docker again
-  const same = $derived(draft.trim() === host)
+  let { draft, ondraft, onconnect, testid }: Props = $props()
 </script>
 
 <form
@@ -38,7 +35,7 @@
     oninput={(e) => ondraft((e.currentTarget as unknown as { value: string }).value)}
     data-testid="{testid}-host-input"
   ></ui-text-field>
-  <ui-button type="submit" variant="tinted" hit data-testid="{testid}-host-connect">{same ? 'Try Again' : 'Connect'}</ui-button>
+  <ui-button type="submit" variant="tinted" hit data-testid="{testid}-host-connect">Connect</ui-button>
 </form>
 
 <style>

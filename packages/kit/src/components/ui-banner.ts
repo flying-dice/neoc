@@ -26,8 +26,7 @@ const COLORS: Record<BannerTone, string> = {
  * @tag ui-banner
  * @slot - The message.
  * @slot action - The action, usually `<ui-button slot="action" variant="plain" size="small">`: a plain button's text
- * takes `--tint-ink` here, which holds 4.5:1 on the fill of every tone, light and dark. Name it for what it does
- * (`Retry`, `Open Settings`), not `Try Again` or `OK`.
+ * takes `--tint-ink` here, which holds 4.5:1 on the fill of every tone, light and dark.
  * @csspart banner - The banner's box.
  */
 export class UiBanner extends LitElement {
