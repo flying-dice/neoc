@@ -5,7 +5,9 @@
  * what the person says to it, at the end of what Teams tells it, picks what it does.
  *
  * The channels live on the shared host, so each test starts channels and adds agents of its own, with names no other
- * run has.
+ * run has. What a test adds to the host beyond its channels is taken away when it ends, and only that: the agents it
+ * added to the Agents app are removed, and the people it invited are deactivated (a member stays in the directory,
+ * deactivated, so the messages that name them still do).
  */
 import type { FrameLocator, Locator, Page } from '@playwright/test'
 import { expect, frameOf, openDesktop, test } from '../../../e2e/fixtures'
@@ -68,6 +70,16 @@ test.afterEach(() => {
   for (const connection of [...agent.connections]) connection.wire.close()
 })
 
+// what the running test added to the shared host: the ids of its agents in the Agents app, and of the people it invited
+const addedAgents: string[] = []
+const invitedPeople: string[] = []
+test.afterEach(async ({ page }) => {
+  const agents = addedAgents.splice(0)
+  const people = invitedPeople.splice(0)
+  for (const id of agents) await hostCall(page, 'app.call', { app: 'agents', method: '_remove_agent', args: { agent: id } })
+  for (const id of people) await hostCall(page, 'host.members.deactivate', { id })
+})
+
 /** The host-management call the shell makes (`window.__vos.host.api`). */
 const hostCall = <T>(page: Page, method: string, params: Record<string, unknown>): Promise<T> =>
   page.evaluate(
@@ -75,6 +87,13 @@ const hostCall = <T>(page: Page, method: string, params: Record<string, unknown>
       (window as unknown as { __vos: { host: { api: { call(method: string, params?: unknown): Promise<unknown> } } } }).__vos.host.api.call(m as string, p),
     [method, params] as const
   ) as Promise<T>
+
+/** Invite a person of the test's own to the host: deactivated when the test ends. */
+async function invite(page: Page, name: string): Promise<{ member: { id: string; name: string }; code: string }> {
+  const invited = await hostCall<{ member: { id: string; name: string }; code: string }>(page, 'host.members.invite', { name })
+  invitedPeople.push(invited.member.id)
+  return invited
+}
 
 /** The person signed in, as the app's page knows them. */
 const me = (page: Page): Promise<{ id: string; name: string }> =>
@@ -108,6 +127,7 @@ async function addAgent(page: Page, url = endpoint): Promise<{ id: string; membe
   const name = unique('Scout')
   const added = await hostCall<{ id: string; name: string }[]>(page, 'app.call', { app: 'agents', method: '_add_agent', args: { kind: 'remote', name, url } })
   const id = added.find((a) => a.name === name)!.id
+  addedAgents.push(id)
   return { id, member: `agents:${id}`, name }
 }
 
@@ -192,7 +212,7 @@ test.describe('Teams journeys', () => {
     const owner = await me(page)
     // a second person of this host, on a browser of their own
     const name = unique('Grace')
-    const invited = await hostCall<{ member: { id: string; name: string }; code: string }>(page, 'host.members.invite', { name })
+    const invited = await invite(page, name)
     const theirs = await browser.newContext({ storageState: { cookies: [], origins: [] } })
     const other = await theirs.newPage()
     await other.goto('/')
@@ -310,7 +330,7 @@ test.describe('Teams journeys', () => {
     await expect(messageSaying(page, 'From my phone')).toBeVisible()
     // the mention list opens over the composer, across the whole width
     const name2 = unique('Linus')
-    await hostCall(page, 'host.members.invite', { name: name2 })
+    await invite(page, name2)
     await composer(page).pressSequentially(`@${name2}`)
     await expect(part(page, 'mentions')).toContainText(name2)
     const list = (await part(page, 'mentions').boundingBox())!

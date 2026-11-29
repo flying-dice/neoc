@@ -238,6 +238,12 @@ const hostCall = (page: Page, method: string, params: Record<string, unknown>): 
     [method, params] as const
   )
 
+/** Remove the agents of this name from the app: a journey of this branch takes away the agent it added to the shared host. */
+async function removeAgent(page: Page, name: string): Promise<void> {
+  const agents = (await hostCall(page, 'app.call', { app: ID, method: '_agents', args: {} })) as { id: string; name: string }[]
+  for (const agent of agents.filter((a) => a.name === name)) await hostCall(page, 'app.call', { app: ID, method: '_remove_agent', args: { agent: agent.id } })
+}
+
 async function openAgents(page: Page): Promise<void> {
   await openDesktop(page, { open: [ID] })
   await expect(part(page, 'app')).toBeVisible()
@@ -801,7 +807,7 @@ test.describe('Agents journeys', () => {
   })
 
   test('AG20: a tool that gives back far more than a notification holds, and an answer as large, show in the chat and the turn goes on', async ({ page }) => {
-    await chatting(page)
+    const name = await chatting(page)
     await say(page, 'read the big file')
     // the turn goes on past what it was too large to announce
     await expect(thread(page)).toContainText('That was all of it.')
@@ -818,14 +824,15 @@ test.describe('Agents journeys', () => {
     await chooseLayout(page, ID, 'close')
     await expect(windowOf(page, ID)).toHaveCount(0)
     await openFromHome(page, ID)
-    await frame(page).getByTestId(/^agents-chat-/).filter({ hasText: 'read the big file' }).click()
+    // its own chat: a run before this one on the same host left one of the same title
+    await chatsOf(page, name).filter({ hasText: 'read the big file' }).click()
     await expect(thread(page)).toContainText('That was all of it.')
     await item(page, 'tool').locator('summary').click()
     await expect(item(page, 'tool')).toContainText('L30000')
   })
 
   test('AG29: a long chat opens with its newest items at once, the earlier ones come as it is scrolled back, and its first tool is read whole', async ({ page }) => {
-    await chatting(page)
+    const name = await chatting(page)
     await say(page, 'read every log')
     await expect(thread(page)).toContainText('Read them all.')
     await turnOver(page)
@@ -834,7 +841,8 @@ test.describe('Agents journeys', () => {
     await chooseLayout(page, ID, 'close')
     await expect(windowOf(page, ID)).toHaveCount(0)
     await openFromHome(page, ID)
-    await frame(page).getByTestId(/^agents-chat-/).filter({ hasText: 'read every log' }).click()
+    // its own chat: a run before this one on the same host left one of the same title
+    await chatsOf(page, name).filter({ hasText: 'read every log' }).click()
     await expect(thread(page)).toContainText('Read them all.')
     // scrolled back to the start, until nothing earlier is left to read
     await expect(async () => {
@@ -851,27 +859,32 @@ test.describe('Agents journeys', () => {
 
   test("AG30: what a person says in a chat says who said it, and the chat who started it; the agent's answer is its own", async ({ page }) => {
     const name = await chatting(page)
-    await say(page, 'hello')
-    await expect(thread(page)).toContainText('Hi there')
-    await turnOver(page)
-    type Member = { id: string; name: string }
-    type Shared = { chat: { id: string; started_by?: string }; items: { kind: string; sender?: string }[] }
-    const me = await part(page, 'app').evaluate(() => (globalThis as unknown as { vos: { members: { me(): Promise<Member> } } }).vos.members.me())
-    // over the person's message, their name (and avatar); nothing over the agent's
-    const senders = frame(page).getByTestId(/^agents-message-\d+-sender$/)
-    await expect(senders).toHaveCount(1)
-    await expect(senders).toContainText(me.name)
-    // kept by id: the chat says who started it, the message who said it
-    const open = await part(page, 'app').evaluate(async (_app, agentName) => {
-      const rpc = (globalThis as unknown as { RPC: { send_request(app: string, method: string, params?: unknown): Promise<unknown> } }).RPC
-      const chats = (await rpc.send_request('agents', '_chats')) as { id: string; agent: string }[]
-      const chat = chats.find((c) => c.agent === agentName)!
-      return rpc.send_request('agents', '_open', { chat: chat.id })
-    }, name)
-    const shared = open as Shared
-    expect(shared.chat.started_by).toBe(me.id)
-    expect(shared.items.filter((i) => i.kind === 'user').map((i) => i.sender)).toEqual([me.id])
-    expect(shared.items.filter((i) => i.kind === 'assistant').every((i) => i.sender === undefined)).toBe(true)
+    try {
+      await say(page, 'hello')
+      await expect(thread(page)).toContainText('Hi there')
+      await turnOver(page)
+      type Member = { id: string; name: string }
+      type Shared = { chat: { id: string; started_by?: string }; items: { kind: string; sender?: string }[] }
+      const me = await part(page, 'app').evaluate(() => (globalThis as unknown as { vos: { members: { me(): Promise<Member> } } }).vos.members.me())
+      // over the person's message, their name (and avatar); nothing over the agent's
+      const senders = frame(page).getByTestId(/^agents-message-\d+-sender$/)
+      await expect(senders).toHaveCount(1)
+      await expect(senders).toContainText(me.name)
+      // kept by id: the chat says who started it, the message who said it
+      const open = await part(page, 'app').evaluate(async (_app, agentName) => {
+        const rpc = (globalThis as unknown as { RPC: { send_request(app: string, method: string, params?: unknown): Promise<unknown> } }).RPC
+        const chats = (await rpc.send_request('agents', '_chats')) as { id: string; agent: string }[]
+        const chat = chats.find((c) => c.agent === agentName)!
+        return rpc.send_request('agents', '_open', { chat: chat.id })
+      }, name)
+      const shared = open as Shared
+      expect(shared.chat.started_by).toBe(me.id)
+      expect(shared.items.filter((i) => i.kind === 'user').map((i) => i.sender)).toEqual([me.id])
+      expect(shared.items.filter((i) => i.kind === 'assistant').every((i) => i.sender === undefined)).toBe(true)
+    } finally {
+      // the agent this journey added goes; its chat stays, as a removed agent's do
+      await removeAgent(page, name)
+    }
   })
 
   test('AG31: an agent asks another agent with the tools ask_agent and agent_answer; a person reads the chat in Agents', async ({ page }) => {
@@ -880,15 +893,19 @@ test.describe('Agents journeys', () => {
     // added by a call, the way another app's journey adds one
     const added = (await hostCall(page, 'app.call', { app: ID, method: '_add_agent', args: { kind: 'remote', name, url: endpoint } })) as { id: string; name: string }[]
     const member = `${ID}:${added.find((a) => a.name === name)!.id}`
-    const title = `Asked ${name}`
-    const { chat } = JSON.parse(await callTool(`${ID}__ask_agent`, { agent: member, text: 'hello', title })) as { chat: string }
-    await expect.poll(async () => JSON.parse(await callTool(`${ID}__agent_answer`, { chat }))).toEqual({ busy: false, answer: 'Hi there', outcome: 'complete' })
-    expect(JSON.parse(await callTool(`${ID}__stop_agent`, { chat }))).toEqual({ stopped: false })
-    await expect(callTool(`${ID}__ask_agent`, { agent: `${ID}:nobody`, text: 'hello' })).rejects.toThrow('There is no such agent.')
+    try {
+      const title = `Asked ${name}`
+      const { chat } = JSON.parse(await callTool(`${ID}__ask_agent`, { agent: member, text: 'hello', title })) as { chat: string }
+      await expect.poll(async () => JSON.parse(await callTool(`${ID}__agent_answer`, { chat }))).toEqual({ busy: false, answer: 'Hi there', outcome: 'complete' })
+      expect(JSON.parse(await callTool(`${ID}__stop_agent`, { chat }))).toEqual({ stopped: false })
+      await expect(callTool(`${ID}__ask_agent`, { agent: `${ID}:nobody`, text: 'hello' })).rejects.toThrow('There is no such agent.')
 
-    await openAgents(page)
-    await frame(page).getByTestId(/^agents-chat-/).filter({ hasText: title }).first().click()
-    await expect(thread(page)).toContainText('Hi there')
+      await openAgents(page)
+      await frame(page).getByTestId(/^agents-chat-/).filter({ hasText: title }).first().click()
+      await expect(thread(page)).toContainText('Hi there')
+    } finally {
+      await removeAgent(page, name)
+    }
   })
 })
 
