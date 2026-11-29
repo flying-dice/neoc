@@ -16,8 +16,7 @@ violation even when it looks right.
 | On/off for a setting, in a list row | `ui-toggle` in the row's `trailing` slot |
 | On/off outside a list (a filter, a mode) | `ui-button toggle` |
 | Mark an item done, select rows | `ui-check`, or a list with `selection="multi"` |
-| One of 2 to 5 views of the same content, in a bar (`List`/`Grid`) | `ui-segmented` |
-| A value in a form (a kind, a priority, a status), however few the options | `ui-picker variant="bare"` as the row's trailing value (CTRL-29) |
+| One of 2 to 5 short choices, all visible | `ui-segmented` |
 | One of many, or of a changing set | `ui-picker` (a pop-up button) |
 | One of many, long, or with explanations | a pushed list with a checkmark on the chosen row |
 | A date | `ui-date-field` (the compact date picker: a gray capsule that opens the system's chooser; `variant="bare"` in a row), never a native `input type=date` |
@@ -260,12 +259,3 @@ violation even when it looks right.
 - **Why (iPadOS):** Icons.
 - **Check:** `auto`: `ui-icon`s in one bar or one list with different `size` or `weight`.
 - **Wrong / Right:** a 1.5-weight glyph beside a 2.5-weight one in the same bar / both 2.
-
-### CTRL-29 A form value is a picker, not segments
-- **Rule:** A value set in a form or an item's details (a kind, a priority, a status, a colour) is a row with the
-  label leading and the current value trailing, which opens the choices (`ui-picker variant="bare"`), even when
-  there are only two to five options. A segmented control is never a form field.
-- **Why (iPadOS):** Pop-up buttons; Lists and tables (Settings, Reminders' details).
-- **Check:** `look`, `source` (no `ui-segmented` inside a form list).
-- **Wrong / Right:** `Priority` above `Low | Medium | High` segments / a `Priority` row showing `High` that opens
-  the choices.

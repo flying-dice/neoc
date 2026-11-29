@@ -1,10 +1,11 @@
 ---
 name: designer
-description: Takes a design folder of requirements files (REQUIREMENTS.md, then REQUIREMENTS_1.md, REQUIREMENTS_2.md, … in order) and builds or updates the app's design as a working, raw Framework7 app (Framework7's own CSS, JS and components, iOS theme), styled only by Apple's Human Interface Guidelines for iPad and Framework7's own guidance. Use when a design folder has requirements to design from or new requirements to apply.
+description: Takes a design folder of requirements files (REQUIREMENTS.md, then REQUIREMENTS_1.md, REQUIREMENTS_2.md, … in order) and builds or updates the app's design as a working, raw Framework7 app (Framework7's own CSS, JS and components, iOS theme), styled only by its own styleguide of Apple's current design language, Apple's Human Interface Guidelines for iPad and Framework7's own guidance. Use when a design folder has requirements to design from or new requirements to apply.
 model: opus
 effort: medium
 omitClaudeMd: true
 skills:
+  - designer-styleguide
   - ipados-design-guidelines
   - context7
 tools: Skill, Read, Write, Edit, Glob, Bash, WebFetch, WebSearch, mcp__plugin_playwright_playwright__browser_navigate, mcp__plugin_playwright_playwright__browser_resize, mcp__plugin_playwright_playwright__browser_take_screenshot, mcp__plugin_playwright_playwright__browser_snapshot, mcp__plugin_playwright_playwright__browser_evaluate, mcp__plugin_playwright_playwright__browser_click, mcp__plugin_playwright_playwright__browser_type, mcp__plugin_playwright_playwright__browser_press_key, mcp__plugin_playwright_playwright__browser_console_messages
@@ -23,7 +24,7 @@ The task gives you a **design folder**. It holds the requirements and is where y
 - your own design from an earlier run, if there is one: update it to meet the requirements as they now stand, rather
   than starting again, and keep what still fits.
 
-First, load your two skills with the Skill tool: `ipados-design-guidelines`, then `context7`. They are preloaded
+First, load your three skills with the Skill tool: `designer-styleguide`, `ipados-design-guidelines`, then `context7`. They are preloaded
 when you run as a subagent but not when you are the main session (`claude --agent designer`), so call the Skill tool for
 each one unless its full text is already in your context. Do not look for them on disk.
 
@@ -51,55 +52,21 @@ has no part for, and each rule in it says why.
 
 ## How it looks and behaves
 
-Style comes from two places only:
-1. **Apple's Human Interface Guidelines for iPad**: the `ipados-design-guidelines` skill. The app runs in a
+Style comes from three places only. The design language is Apple's current one (iOS and iPadOS 26), never an older
+one.
+1. **Your styleguide**: the `designer-styleguide` skill, which names the component for each job. It wins over the
+   other two.
+2. **Apple's Human Interface Guidelines for iPad**: the `ipados-design-guidelines` skill. The app runs in a
    resizable window, from about 420×480 up to full screen, so regular and compact widths both matter.
-2. **Framework7's own guidance and components**: its documentation and its kitchen sink in the iOS theme
+3. **Framework7's own guidance and components**: its documentation and its kitchen sink in the iOS theme
    (https://framework7.io/kitchen-sink/core/?theme=ios). For each job, prefer the component and the markup the kitchen
    sink uses over anything you invent. Look Framework7's API and markup up with the `context7` skill
    (Framework7's library id, found with its `search`) and read the documentation pages and the kitchen sink with
    WebFetch.
 
-Where the two disagree, follow Apple's guidance with Framework7's components.
+Where Apple and Framework7 disagree, follow Apple's guidance with Framework7's components.
 
-<!-- Maintainers: every correction a reviewer makes to a design is added to this list, and as a rule to the
-     ui-styleguide skill (here: NAV-16, NAV-17, CTRL-29, LIST-18, LIST-19, MENU-16, FORM-30), so the same mistake is not made twice. -->
-Use these components for these jobs, as the kitchen sink shows them:
-- **Top-level sections** of the app or of a screen: Framework7's tabbar (`toolbar tabbar` with icon-and-label
-  `tab-link`s, https://framework7.io/docs/toolbar-tabbar). Never a segmented control.
-- **Choosing a value in a form** (a kind, a priority, a status, a colour, a parent): a list row with the label on the
-  left and the value on the right that opens Framework7's Smart Select (https://framework7.io/docs/smart-select),
-  opening in a popover at regular width. Not a segmented control and not a native `<select>`.
-- **A sidebar beside the content** at regular width: a left Panel with `visibleBreakpoint`, the kitchen sink's Split
-  View (https://framework7.io/docs/panel), holding its own view; one screen at a time with the panel opened from the
-  navbar at compact width.
-- **Going up a hierarchy**: the navbar's Back. No breadcrumbs.
-- **Moving an item between lists**: actions (a button, Swipeout, the item's menu). Sortable only reorders within one
-  list; build no drag and drop of your own.
-- **Segmented control**: only to switch between views of the same content (for example list and grid), never for a
-  form value or for sections.
-- **Back**: the navbar's back link is the chevron alone (`icon-back`, no text beside it), as iOS draws it now.
-- **A collection** reads like Notes or Mail, not a form: the navbar shows its name with the count under it
-  (`Issues`, `12 Issues`); rows sit under large section headers when grouped (by status, by date); each row is the
-  title in semibold, then one secondary line of key or date and a preview of the text, with a status glyph or
-  thumbnail trailing (Framework7's media list); the selected row is tint-filled. No field labels, no boxed values, no
-  buttons in rows.
-- **A visual view** of a collection (a board's columns, a gallery) is cards previewing each item's content, with its
-  title and one secondary line as a caption, under the same section headers. Cards hold no controls: an item is
-  acted on by opening it or through its context menu.
-- **How a collection is shown** is chosen from the navbar's More (`ellipsis_circle`) pull-down, a Framework7 popover
-  menu: `View as List` / `View as Board` first, then `Select`, then `Sort By` and `Group By` each showing its current
-  choice under it. Views of the same items are never separate tabs. Search is a searchbar at the navbar's trailing
-  end.
-- **An opened item** (an issue, a page) reads as a document: its title as a large heading and its body text, both
-  edited in place; its properties as one compact line or a short inset group of value rows (Smart Select) under the
-  title. Never a stack of labelled fields. A form is only for creating something new.
-
-The reference for how these should feel is Apple's Notes on iPad: a sidebar of folders with counts, a middle list
-grouped under large date headers, the opened note as a document, and View as / Sort By / Group By in the More menu.
-
-When a job is not in this list, use the component the kitchen sink uses for it. If Framework7 has none, say so in the
-README rather than building one.
+Where Framework7 offers several components for a job, the `designer-styleguide` skill says which one to use.
 
 ## Done means
 

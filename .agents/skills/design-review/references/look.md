@@ -101,7 +101,6 @@ the machine passed.
 - [ ] **NAV-13** A bar holds only the view's main actions, in at most three groups, text items apart; a rare or destructive command is in More or a context menu.
 - [ ] **CTRL-05** Buttons are medium; small inside a row or banner; large only for the one main action of an empty state, onboarding or a sheet's bottom.
 - [ ] **CTRL-27** A standard action has its standard glyph, and a glyph from the table means nothing else.
-- [ ] **CTRL-29** A form value is a row with its value trailing that opens the choices, never segments.
 - [ ] **CTRL-14** Segment labels are short nouns that fit at the narrowest width.
 - [ ] **CTRL-20** A stepper sits right by the value it changes.
 - [ ] **CTRL-21** A disclosure row names what it reveals and sits right above it.
@@ -134,10 +133,6 @@ Lists and forms ([lists.md](../../ui-styleguide/references/lists.md), [forms.md]
 - [ ] **LIST-09** A row shows a title and a short preview, never the whole content.
 - [ ] **LIST-10** A header is a short noun naming its group, a footer explains it; neither holds a control.
 - [ ] **LIST-17** A long list scrolls; no page numbers.
-- [ ] **LIST-18** A collection reads like Notes: name and count in the bar, large section headers, semibold title + one secondary line per row, no field labels or row buttons.
-- [ ] **LIST-19** A gallery or board shows content-preview cards with a caption and no controls.
-- [ ] **MENU-16** View as, Sort By and Group By are in the bar's More menu, each showing its current choice.
-- [ ] **FORM-30** An opened item reads as a document (large title, body text), not labelled fields.
 - [ ] **FORM-05** In a form row the label leads and the value trails on the same line; never a label over a field.
 - [ ] **FORM-06** Fields are grouped by what they describe, about seven rows to a section at most.
 - [ ] **FORM-08** Fields start with sensible defaults.
@@ -147,8 +142,7 @@ Lists and forms ([lists.md](../../ui-styleguide/references/lists.md), [forms.md]
 Navigation and menus ([navigation.md](../../ui-styleguide/references/navigation.md), [menus.md](../../ui-styleguide/references/menus.md))
 - [ ] **NAV-01** Areas in the sidebar, their items in a middle column, the chosen item in the detail; two levels at most in the sidebar.
 - [ ] **NAV-05** Sidebar rows are a glyph and a title, the selected one a tint-filled pill with white text; one icon style per sidebar.
-- [ ] **NAV-16** Segments switch views of one thing; the app's areas are sidebar rows, an item's sections a bottom tab bar.
-- [ ] **NAV-17** No breadcrumbs: up is the back button and the sidebar.
+- [ ] **NAV-16** Segments switch views of one thing; the app's areas are sidebar rows.
 - [ ] **NAV-07** Each view has a bar whose title says where the person is, in under about 15 characters (an open document may have none).
 - [ ] **NAV-09** A back button is the chevron and the title of the view it returns to: compare it with that view's picture.
 - [ ] **NAV-14** A search field that filters a list sits at the top of its column, under the title; a window-wide one at the bar's trailing end.

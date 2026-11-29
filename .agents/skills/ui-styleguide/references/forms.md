@@ -219,12 +219,3 @@ have known. Worked example: `apps/dns` (`RecordForm`, `SettingsForm`).
 - **Check:** `source`.
 - **Wrong / Right:** a journey that only checks the request failed / one that checks the footer, `invalid` and
   `disabled`.
-
-### FORM-30 An item's details read as a document
-- **Rule:** An opened item (an issue, a page, a note) reads as a document: its title as a large heading, then its body
-  text, both edited in place. Its properties (kind, priority, status) are one compact line or a short inset group of
-  value rows (CTRL-29) under the title, not a stack of labelled fields. A form is only for creating something new.
-- **Why (iPadOS):** Notes, Reminders' details; Entering data.
-- **Check:** `look`.
-- **Wrong / Right:** `Title` / `Description` labels over boxed text / `Contact form sends twice` as the heading, the
-  description as text, `Bug · High · To Do` under it.

@@ -154,17 +154,9 @@ added to the kit before any app shows one.
 - **Check:** `interact`.
 - **Wrong / Right:** a field with a `Go` button / results that narrow as you type.
 
-### NAV-16 Segments switch views, not areas
-- **Rule:** A segmented control in a bar switches between views of the same content (`List`/`Grid`, `Day`/`Week`).
-  The app's areas are sidebar rows; the sections of one item (a project's `Board`, `Issues`, `Pages`) are a tab bar
-  at the bottom, each tab a glyph beside its label. Neither is ever segments or hand-made tabs.
+### NAV-16 Segments switch views, not app areas
+- **Rule:** A segmented control in a bar switches between views of the same content (`List`/`Grid`, `Day`/`Week`);
+  top-level areas of an app are sidebar rows, never segments or hand-made tabs.
 - **Why (iPadOS):** Tab bars; Segmented controls.
 - **Check:** `look`, `source` (no hand-rolled tab bar).
-- **Wrong / Right:** `Board | Issues | Pages` segments under a project's title / a tab bar with those three tabs.
-
-### NAV-17 Back goes up, no breadcrumbs
-- **Rule:** A view returns up its hierarchy with the bar's back button (NAV-09) and the sidebar; it shows no
-  breadcrumb trail.
-- **Why (iPadOS):** Navigation bars. iPadOS apps have no breadcrumbs; they are a desktop web pattern.
-- **Check:** `look`, `source` (no breadcrumb element or trail).
-- **Wrong / Right:** `Project › Design › Colours` above a page / a back button titled `Design`.
+- **Wrong / Right:** `Containers | Images | Volumes` segments as the app's sections / three sidebar rows.
