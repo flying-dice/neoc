@@ -707,3 +707,20 @@ async fn an_app_is_installed_whatever_its_state_until_it_is_uninstalled() {
     s.uninstall(&notes, false).await.unwrap();
     assert!(!s.is_installed(&notes));
 }
+
+#[test]
+fn another_app_asking_an_app_that_is_not_there_is_a_debug_line_and_anyone_else_a_warning() {
+    use crate::services::refusal_level;
+    use tracing::Level;
+    use vos_domain::ActorKind::{Agent, App, User};
+    let absent = AppError::NotInstalled("keychain".into());
+    let stopped = AppError::NotRunning { app: "skills".into(), state: "disabled".into() };
+    assert_eq!(refusal_level(App, &absent), Level::DEBUG, "an app probing for an optional app");
+    assert_eq!(refusal_level(App, &stopped), Level::DEBUG);
+    for caller in [User, Agent] {
+        assert_eq!(refusal_level(caller, &absent), Level::WARN, "{caller:?}");
+        assert_eq!(refusal_level(caller, &stopped), Level::WARN, "{caller:?}");
+    }
+    let other = AppError::Domain(DomainError::InvalidMember("x".into()));
+    assert_eq!(refusal_level(App, &other), Level::WARN, "a refusal that is a real problem stays a warning");
+}

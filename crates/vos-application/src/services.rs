@@ -767,8 +767,8 @@ impl AppService {
     /// a tool (over MCP, or one an app runs it for), or another app. It records who (`actor.kind`, `actor.id`,
     /// `actor.name`), so what an app does is attributed in Telemetry without the app saying so; it joins `trace`
     /// (a trace id and a parent span id) when the caller started one, else the span it is made in. A call the host
-    /// refuses (the app is not installed or not running) is logged here too: an app's own failures are logged
-    /// by its runtime, where they happen.
+    /// refuses (the app is not installed or not running) is logged here too, at [`refusal_level`]: an app's own
+    /// failures are logged by its runtime, where they happen.
     async fn request_with(
         &self,
         caller: Actor,
@@ -779,6 +779,7 @@ impl AppService {
         trace: Option<(String, String)>,
     ) -> Result<Value, AppError> {
         let (trace_id, parent) = trace.unwrap_or_default();
+        let kind = caller.kind;
         let span = tracing::info_span!(
             "app.call",
             "otel.name" = format!("app.call {method}").as_str(),
@@ -803,7 +804,13 @@ impl AppService {
                     other => other.to_string(),
                 };
                 if !matches!(e, AppError::Port(_)) {
-                    span.in_scope(|| tracing::warn!(%app, %error, "{method} was refused"));
+                    span.in_scope(|| {
+                        if refusal_level(kind, e) == tracing::Level::DEBUG {
+                            tracing::debug!(%app, %error, "{method} was refused");
+                        } else {
+                            tracing::warn!(%app, %error, "{method} was refused");
+                        }
+                    });
                 }
                 span.record("outcome", "error").record("error", error.as_str())
             }
@@ -1290,6 +1297,19 @@ impl AppBus for AppService {
 
     async fn handlers_changed(&self, app: &AppId) {
         AppService::handlers_changed(self, app).await;
+    }
+}
+
+/// How loudly a request the host refused is logged. Another app asking an app that is not installed or not running
+/// is a debug line: apps probe for optional apps (Agents asks Keychain and Skills) and handle the refusal, and the
+/// call's span still says what happened. Anything else, and the same refusal to a person's page or an agent, is a
+/// warning: expected, and outside the caller's control.
+pub(crate) fn refusal_level(caller: vos_domain::ActorKind, error: &AppError) -> tracing::Level {
+    match (caller, error) {
+        (vos_domain::ActorKind::App, AppError::NotInstalled(_) | AppError::NotRunning { .. }) => {
+            tracing::Level::DEBUG
+        }
+        _ => tracing::Level::WARN,
     }
 }
 
