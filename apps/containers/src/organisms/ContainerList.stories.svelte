@@ -102,7 +102,7 @@
   args={{ title: 'blog', containers: of('blog'), stack: BLOG }}
   play={async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByTestId('containers-stack-remove'))
-    await expect(alertDialog(canvas.getByTestId('containers-stack-confirm'))).toHaveTextContent('Remove blog?')
+    await expect(alertDialog(canvas.getByTestId('containers-stack-confirm'))).toHaveTextContent('Remove “blog”?')
     await expect(onstack).not.toHaveBeenCalled()
   }}
 />
@@ -132,7 +132,7 @@
   play={async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByTestId('containers-item-media-jellyfin-1-stop'))
     await expect(ontoggle).toHaveBeenLastCalledWith(of('media')[0])
-    await userEvent.click(canvas.getByTestId('containers-item-media-transcoder-1-open'))
+    await userEvent.click(canvas.getByTestId('containers-item-media-transcoder-1'))
     await expect(onopen).toHaveBeenLastCalledWith(of('media')[1])
     await userEvent.click(canvas.getByTestId('containers-stack-restart'))
     await expect(onstack).toHaveBeenLastCalledWith(MEDIA, 'restart')

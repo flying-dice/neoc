@@ -33,7 +33,8 @@ until the kit has it.
 - **Why (iPadOS):** Alerts; Modality.
 - **Check:** `auto`: a call to `window.alert`, `window.confirm` or `window.prompt` (stub them in the test page); an
   app element with `position: fixed|absolute` covering 80% or more of its window with a background alpha of 0.2 or
-  more, outside kit and shell components.
+  more, outside kit and shell components and outside xterm.js's parts (`.xterm`, whose scrolling viewport is no
+  overlay).
 - **Wrong / Right:** `if (confirm('Delete?'))` / `<ui-alert heading="Delete “web”?" action-label="Delete" destructive>`;
   a hand-made popover of two buttons for a draft / `<ui-action-sheet anchor="cancel" heading="You have unsaved changes.">`
 

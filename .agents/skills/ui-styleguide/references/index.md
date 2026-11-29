@@ -82,7 +82,7 @@ themes; `interact` operate it (keyboard, pointer, resize, settings).
 | WRITE-03 | Row titles and field labels are title case | `auto`, `look` | [Writing](writing.md) | |
 | WRITE-04 | Section headers and column headings are title case | `source` | [Writing](writing.md) | |
 | WRITE-05 | Messages are sentence case | `auto` | [Writing](writing.md) | |
-| WRITE-06 | An alert title's case follows its grammar | `source`, `look` | [Writing](writing.md) | |
+| WRITE-06 | An alert's or action sheet's title follows its grammar | `source`, `look` | [Writing](writing.md) | |
 | WRITE-07 | Say it in the fewest plain words | `look` | [Writing](writing.md) | |
 | WRITE-08 | Neutral and calm, never cute | `auto` | [Writing](writing.md) | |
 | WRITE-09 | No "we", sparing "your" | `auto`, `look` | [Writing](writing.md) | |

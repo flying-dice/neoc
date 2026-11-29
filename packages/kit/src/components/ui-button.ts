@@ -23,6 +23,9 @@ const VARIANTS = ['filled', 'tinted', 'gray', 'plain']
  * not the Subheadline of a button in content. The one that confirms (Done, Save, Add) is also `confirm`, which makes it
  * Body 600; only one item of a bar is. `bar` and `confirm` change the type only, so the button stays plain.
  *
+ * A glyph item of a bar is `square bar`: `bar` gives it the size of the text items beside it (without it the glyph
+ * button is drawn at Subheadline, and the two are different sizes, CTRL-03).
+ *
  * @tag ui-button
  * @slot - The label.
  * @slot icon - A leading icon, for example `<ui-icon slot="icon" name="plus">`.
@@ -43,7 +46,10 @@ export class UiButton extends FormControl {
     tint: { type: String },
     /** A data colour for a `filled` button: a palette token or `#rrggbb`. */
     fill: { type: String },
-    /** A text item of a navigation bar or toolbar (with `variant="plain"`): Body 400 in the tint, at every size. */
+    /**
+     * An item of a navigation bar or toolbar (with `variant="plain"`): Body 400 in the tint, at every size. A glyph item
+     * (`square`) in a bar has it too, so that it is the size of the text items beside it (CTRL-03).
+     */
     bar: { type: Boolean, reflect: true },
     /** With `bar`: the item that confirms the bar's task (Done, Save, Add), Body 600. Only one item of a bar has it. */
     confirm: { type: Boolean, reflect: true },

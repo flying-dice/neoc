@@ -12,6 +12,10 @@ import { base } from '../styles'
  * It is `rows` lines high (with `hit`, never under 44 pt) and scrolls in itself past that; given a height by its
  * parent (a flex or grid item, a `height`), it fills it. There is no resize handle, as there is none on iPadOS.
  *
+ * The textarea draws Body in the family the element inherits: a `font-family` set on the element (a `mono` class) is
+ * the textarea's. Any other font property (the size and leading of code) goes on `::part(input)`. `focus()` on the
+ * element focuses the textarea.
+ *
  * @tag ui-text-area
  * @fires {InputEvent} input - The person typed. `value` is already updated (the native event, passed through).
  * @fires {Event} change - The person committed the text (blur). It has no `detail`: read `value`.
@@ -81,6 +85,8 @@ export class UiTextArea extends FormControl {
         resize: none;
         background: var(--fill-tertiary);
         font: var(--type-body);
+        /* the host's family: a font-family on the area (a mono class) reaches the textarea, which draws its own font */
+        font-family: inherit;
         letter-spacing: var(--tracking-body);
         color: var(--label);
         caret-color: var(--tint);

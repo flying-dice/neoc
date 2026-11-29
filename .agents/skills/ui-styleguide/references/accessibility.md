@@ -36,7 +36,8 @@ Rules that live in other files and are part of this checklist too:
 - **Rule:** No two controls' hit areas overlap, so a press always lands on one control.
 - **Why (iPadOS):** Accessibility.
 - **Check:** `auto`: the hit boxes of two interactive elements, neither containing the other, intersect by more than
-  1px in both axes.
+  1px in both axes. A link in running text that wraps is drawn as one box a line: its lines are compared, not the
+  box round all of them (which takes in the words before it).
 - **Wrong / Right:** two 44 px glyph buttons 30 px apart, centre to centre / 44 px apart.
 
 ## Names and roles

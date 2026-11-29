@@ -74,7 +74,7 @@
     await userEvent.click(canvas.getByTestId('containers-volumes-prune'))
     const dialog = alertDialog(canvas.getByTestId('containers-volumes-prune-confirm'))
     await expect(dialog).toHaveTextContent('Delete 2 unused volumes?')
-    await expect(dialog).toHaveTextContent('cache and old-uploads are deleted, and all the data in them. This cannot be undone.')
+    await expect(dialog).toHaveTextContent('“cache” and “old-uploads” are deleted, and all the data in them. This cannot be undone.')
   }}
 />
 

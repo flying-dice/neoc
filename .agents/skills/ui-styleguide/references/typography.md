@@ -69,7 +69,7 @@ a gap in the tokens, not something an app works around.
 | Alert title / message / buttons | Headline 600 / Footnote 400 / Body 400 (preferred 600), centred | `ui-alert`, `Alert` |
 | Menu item | Body 400 | `ContextMenu` |
 | Segment label | Footnote 500, selected 600 | `ui-segmented`, `SegmentedControl` |
-| Empty state | Title 3 600 + Subheadline `--label-secondary` | `ui-empty-state` |
+| Empty state | Headline 600 + Subheadline `--label-secondary` | `ui-empty-state` |
 | Summary tile | Footnote secondary label over a Title 2 tabular value | `ui-tile` |
 | Field text / placeholder | Body / Body at 4.5:1 (COLOR-17) | `ui-text-field`, `ui-text-area` |
 | Banner / toast | Subheadline (heading 600) | `ui-banner`, `Toast` |
@@ -134,7 +134,8 @@ a gap in the tokens, not something an app works around.
   that is a root (a sidebar and its list, as in Notes and Mail), never two in one column.
 - **Why (iPadOS):** Typography; Toolbars.
 - **Check:** `auto`: an element styled as the large title (34×`s` px) has weight 700; two in one column are flagged
-  for review.
+  for review. A readout (`.ios-display`, which steps down the ramp to fit and is Display 400) is not a title and is
+  skipped.
 - **Wrong / Right:** `<h1 style="font-size:32px;font-weight:800">Notes</h1>` / `<NavigationBar large title="Notes" />`
 
 ### TYPE-08 An inline bar title is Headline
@@ -142,7 +143,8 @@ a gap in the tokens, not something an app works around.
   bar's leading and trailing items.
 - **Why (iPadOS):** Toolbars; Typography.
 - **Check:** `auto`: a bar's `h1` whose style is not 17 at weight 600, or, when the bar has items on both sides, whose
-  centre is more than 2px from the bar's centre.
+  centre is more than 2px from the bar's centre. An `h1` drawn at Large Title size is the screen's large title
+  (TYPE-07), not the bar's, even when it sits in a `header`.
 - **Wrong / Right:** a 20px bold left-aligned bar title / `NavigationBar` inline title, or an app bar's `h1` in
   `--type-headline` between equal-width sides.
 
@@ -201,8 +203,9 @@ a gap in the tokens, not something an app works around.
 - **Rule:** A date, size, count or author shown beside a title is Subheadline, Footnote or Caption 1 in
   `--label-secondary`, never larger or heavier than the title it describes.
 - **Why (iPadOS):** Typography.
-- **Check:** `look`; `auto`: a time-like text (`/\b\d{1,2}:\d{2}\b|yesterday|ago\b/i`) in a row has a smaller
-  `font-size` than the row's title.
+- **Check:** `look`; `auto`: a time-like text (`/\b\d{1,2}:\d{2}\b|yesterday|ago\b/i`) in a row is larger or heavier
+  than the row's title, or at the title's size is not in `--label-secondary` (or a lighter label colour). A row's
+  trailing value is Body 400 in `--label-secondary` (TYPE-11): quieter by colour, so it passes.
 - **Wrong / Right:** `09:41` in Headline next to a Body title / `09:41` in Subheadline secondary.
 
 ### TYPE-17 Buttons take the kit's type
@@ -277,7 +280,9 @@ a gap in the tokens, not something an app works around.
   still takes a ramp size and leading (TYPE-01, TYPE-03), never `0.88em`.
 - **Why (iPadOS):** Typography.
 - **Check:** `source`, `look`; `auto` flags for review a mono element that is not `code`, `pre`, `kbd`, `samp`, a
-  terminal canvas, or inside one.
+  terminal canvas, or inside one, and whose text is not a machine value it can see: a hash or ID, a UUID, a path, an
+  IP address or a port. Other machine values (a trace ID in a form of its own, a shown password, a person's own
+  names) may be mono too; the finding is a warning, and the review decides.
 - **Wrong / Right:** a monospace section header "ENVIRONMENT" / `<code>sha256:4f2a…</code>` in a row value.
 
 ## Tracking

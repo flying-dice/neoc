@@ -202,9 +202,9 @@ export function refusal(spec: Spec): string | null {
   const port = (text: string): boolean => /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= 65535
   for (const [i, p] of spec.ports.entries()) {
     const which = spec.ports.length === 1 ? 'Port' : `Port ${i + 1}`
-    if (!port(p.container_port.trim())) return `${which}: the container's port must be a number from 1 to 65535.`
+    if (!port(p.container_port.trim())) return `${which}: the container’s port must be a number from 1 to 65535.`
     if (p.host_port.trim() !== '' && !port(p.host_port.trim())) {
-      return `${which}: the machine's port must be a number from 1 to 65535, or empty for one Docker chooses.`
+      return `${which}: the machine’s port must be a number from 1 to 65535, or empty for one Docker chooses.`
     }
   }
   for (const [i, m] of spec.mounts.entries()) {
@@ -452,7 +452,7 @@ ${dockerfile}`)
     connect: ({ host: address }) =>
       answered(() => {
         if (address !== '' && !ADDRESS.test(address)) {
-          throw new Refused("The address must start with unix:///, tcp:// or http://, or be empty for this machine's own Docker.")
+          throw new Refused("The address must start with unix:///, tcp:// or http://, or be empty for this machine’s own Docker.")
         }
         host = address
         // this machine's own Docker is there; nothing listens anywhere else
@@ -527,7 +527,7 @@ ${dockerfile}`)
     createVolume: ({ name, driver, labels }) =>
       answered(() => {
         reachable()
-        if (name !== '' && !NAME.test(name)) throw new Refused("A volume's name starts with a letter or a digit, and has only letters, digits, _, . and -.")
+        if (name !== '' && !NAME.test(name)) throw new Refused("A volume’s name starts with a letter or a digit, and has only letters, digits, _, . and -.")
         if (volumes.some((v) => v.name === name)) throw new Refused(`There is a volume named ${name} already.`)
         if (labels.some((l) => l.name.trim() === '')) throw new Refused(`${labels.length === 1 ? 'Label' : 'A label'} has no name.`)
         volumes = [...volumes, volume(name || `${'a'.repeat(56)}${String(volumes.length).padStart(8, '0')}`, { driver: driver || 'local' })]
@@ -558,11 +558,11 @@ ${dockerfile}`)
       answered(() => {
         reachable()
         if (name.trim() === '') throw new Refused('Say what the network is called.')
-        if (!NAME.test(name.trim())) throw new Refused("A network's name starts with a letter or a digit, and has only letters, digits, _, . and -.")
+        if (!NAME.test(name.trim())) throw new Refused("A network’s name starts with a letter or a digit, and has only letters, digits, _, . and -.")
         if (subnet.trim() !== '' && !/^\d+\.\d+\.\d+\.\d+\/\d+$/.test(subnet.trim())) {
           throw new Refused(`${subnet.trim()} is not a subnet. A subnet is an address and the size of its prefix, like 172.30.0.0/16.`)
         }
-        if (gateway.trim() !== '' && subnet.trim() === '') throw new Refused("A gateway is an address in the network's subnet: say the subnet too.")
+        if (gateway.trim() !== '' && subnet.trim() === '') throw new Refused("A gateway is an address in the network’s subnet: say the subnet too.")
         if (networks.some((n) => n.name === name.trim())) throw new Refused(`network with name ${name.trim()} already exists`)
         if (driver === 'overlay') {
           throw new Refused('This node is not a swarm manager. Use "docker swarm init" or "docker swarm join" to connect this node to swarm and try again.')
@@ -585,7 +585,7 @@ ${dockerfile}`)
         reachable()
         const found = networks.find((n) => n.name === name)
         if (!found) throw new Refused(`network ${name} not found`)
-        if (found.predefined) throw new Refused(`${name} is Docker's own network: it cannot be removed.`)
+        if (found.predefined) throw new Refused(`${name} is Docker’s own network: it cannot be removed.`)
         const running = namesOf(on(name).filter((c) => c.state === 'running'))
         if (running.length > 0) {
           throw new Refused(`${pretty(running)} ${running.length === 1 ? 'runs' : 'run'} on the network ${name}: Docker removes a network only once no running container is on it.`)

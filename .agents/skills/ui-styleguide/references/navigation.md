@@ -36,8 +36,10 @@ added to the kit before any app shows one.
 - **Rule:** While the split view shows more than one column, each column that leads to the detail keeps its chosen
   row selected (`selection="single"` and `selected` on that row).
 - **Why (iPadOS):** Split views.
-- **Check:** `auto`: in a `ui-split-view` that is not `collapsed`, a sidebar or content `ui-list` with no `selected` row
-  while the detail shows an item.
+- **Check:** `auto`: in a `ui-split-view` that is not `collapsed`, a sidebar or content column none of whose choosing
+  lists (`selection`, or tappable rows) has a `selected` row while the detail shows an item. A form for a new item (a
+  form named `New …`, `Add …`) is no item yet, and a settings-style group of pickers or a list of actions is not the
+  path.
 - **Wrong / Right:** the sidebar loses its highlight when a note opens / "Work" stays selected.
 
 ### NAV-03 Collapsed, the columns become a stack
@@ -102,7 +104,8 @@ added to the kit before any app shows one.
 ### NAV-10 Bar items are borderless
 - **Rule:** Bar items are plain tint text or glyphs (`ui-button variant="plain"`, `IconButton`), without fills,
   borders or circles around glyphs. A text item is `ui-button variant="plain" bar` (Body, TYPE-49), and the confirming
-  one `bar confirm` (Body 600, TYPE-18); `bar` changes the type, not the variant. A glyph item is in the tint, the
+  one `bar confirm` (Body 600, TYPE-18); `bar` changes the type, not the variant. A glyph item is `square bar` too, so
+  that it is the size of the text items beside it (CTRL-03), and is in the tint, the
   trash too (Notes, Mail, Files): COLOR-09's red is for text buttons, menu items, rows, swipe actions and alert
   buttons. A toggle that is on has the tinted fill (CTRL-10); at rest, off, it has none.
 - **Why (iPadOS):** Toolbars.

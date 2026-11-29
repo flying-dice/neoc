@@ -280,7 +280,7 @@ describe('the form', () => {
     containers.form!.draft.image = 'nginx:1.27'
     containers.form!.draft.ports.push({ ...blankPort(), host_port: '99999', container_port: '80' })
     await containers.save()
-    expect(containers.form?.failure).toBe("Port: the machine's port must be a number from 1 to 65535, or empty for one Docker chooses.")
+    expect(containers.form?.failure).toBe("Port: the machine’s port must be a number from 1 to 65535, or empty for one Docker chooses.")
     expect(containers.form?.saving).toBe(false)
     expect(containers.all).toHaveLength(CONTAINERS.length)
   })

@@ -98,7 +98,7 @@
       <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <ui-button
-        variant={choosing ? 'tinted' : 'plain'}
+        variant="plain"
         square
         hit
         toggle
@@ -137,6 +137,7 @@
   .none {
     margin: 16px 12px;
     font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     color: var(--label-secondary);
   }
   code {
@@ -163,10 +164,12 @@
   }
   .name {
     font: var(--type-subheadline);
+    letter-spacing: var(--tracking-subheadline);
     font-weight: 600;
   }
   .where {
     font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     color: var(--label-secondary);
     white-space: nowrap;
     overflow: hidden;

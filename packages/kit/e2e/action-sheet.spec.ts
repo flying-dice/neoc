@@ -152,6 +152,28 @@ test.describe('a regular-width window: a popover from the anchor', () => {
     expect(await focused(page)).toBe('ask')
   })
 
+  test('opened with the focus elsewhere (a field), Escape and Keep Editing put it back there, not on the anchor', async ({
+    page
+  }) => {
+    await page.getByTestId('elsewhere').focus()
+    await page.evaluate(() => {
+      const sheet = document.querySelector('ui-action-sheet') as HTMLElement & { open: boolean }
+      sheet.open = true
+    })
+    await expect.poll(() => focused(page)).toBe('sheet-keep')
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('sheet-keep')).toBeHidden()
+    expect(await focused(page)).toBe('elsewhere')
+    await page.evaluate(() => {
+      const sheet = document.querySelector('ui-action-sheet') as HTMLElement & { open: boolean }
+      sheet.open = true
+    })
+    await expect.poll(() => focused(page)).toBe('sheet-keep')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('sheet-keep')).toBeHidden()
+    expect(await focused(page)).toBe('elsewhere')
+  })
+
   test('a click outside cancels and does nothing else, not even on the anchor (which would open it again)', async ({
     page
   }) => {

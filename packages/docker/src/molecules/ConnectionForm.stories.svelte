@@ -38,12 +38,12 @@
   </div>
 {/snippet}
 
-<!-- This machine's own Docker is chosen and nothing else is typed: the button tries it again. -->
+<!-- This machine's own Docker is chosen and nothing else is typed: Connect tries it again. -->
 <Story
   name="This machine"
   play={async ({ canvas }) => {
     await expect(input(canvas)).toHaveValue('')
-    await expect(canvas.getByTestId('dns-host-connect')).toHaveTextContent('Try Again')
+    await expect(canvas.getByTestId('dns-host-connect')).toHaveTextContent('Connect')
   }}
 />
 

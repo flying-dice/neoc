@@ -32,7 +32,10 @@ Hover each kind of control with the pointer. Then go over the screen again as a 
 
 ## 3. Narrow the window
 
-Select an item, scroll, type into a field, then go from full width to half, to Slide Over (375) and back.
+Select an item, scroll, type into a field, then go from full width to half, to Slide Over (375) and back. In the built
+Storybook an app story's window is a fixed box: `drive.ts --width` does not narrow it. Start it at a size with
+`--frame 375x700` (half is `590x780`), or narrow it while the state is set up with `resize(375, 700)` in the journey,
+and `resize` back to the full size.
 - [ ] **NAV-03** Below 700px the columns become a stack: choosing a row shows the next column, whose back button returns to the one before.
 - [ ] **INPUT-18** The selection, the scroll position, the typed text and the column in front survive every resize.
 - [ ] **LAYOUT-11** Everything that can be done at full width can be done in Slide Over (moved into More or behind navigation).

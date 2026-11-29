@@ -47,8 +47,8 @@
   }
   /** Look at a container of what is shown. */
   async function inspect(canvas: Canvas, user: User, name: string): Promise<void> {
-    await appears(canvas, `containers-item-${name}-open`)
-    await user.click(canvas.getByTestId(`containers-item-${name}-open`))
+    await appears(canvas, `containers-item-${name}`)
+    await user.click(canvas.getByTestId(`containers-item-${name}`))
     await appears(canvas, 'containers-inspector-name')
   }
 </script>
@@ -346,6 +346,8 @@
   tags={['play-only']}
   play={async ({ canvas, userEvent }) => {
     await show(canvas, userEvent, 'containers-scope-images')
+    await appears(canvas, 'containers-image-redis:7-actions')
+    await userEvent.click(canvas.getByTestId('containers-image-redis:7-actions'))
     await appears(canvas, 'containers-image-redis:7-new')
     await userEvent.click(canvas.getByTestId('containers-image-redis:7-new'))
     await appears(canvas, 'containers-form')

@@ -25,10 +25,8 @@
   .pull {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 10px 16px;
-    border-radius: var(--radius-lg);
-    background: var(--bg);
+    gap: 8px;
+    padding: 4px 16px;
   }
   .pulling {
     margin: 0;
@@ -36,6 +34,7 @@
     justify-content: space-between;
     gap: 12px;
     font: var(--type-subheadline);
+    letter-spacing: var(--tracking-subheadline);
   }
   .pulling > :first-child {
     min-width: 0;

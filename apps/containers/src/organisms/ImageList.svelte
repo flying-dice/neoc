@@ -53,7 +53,6 @@
       variant="plain"
       square
       hit
-      destructive
       disabled={pruning || dangling.length === 0}
       label="Remove the dangling images"
       onclick={() => (asking = true)}
@@ -103,6 +102,8 @@
               maxlength={512}
               variant="bare"
               disabled={pull.busy}
+              invalid={pull.failure !== null}
+              description={pull.failure ?? undefined}
               value={pull.reference}
               oninput={(e: Event) => (pull.reference = valueOf(e))}
               data-testid="containers-pull-image"
@@ -135,14 +136,15 @@
             data-testid="containers-recipe-{recipe.tag}"
           ></ui-row>
         {/each}
-        <ui-row heading="New Recipe" action tappable onpress={onnewrecipe} data-testid="containers-recipe-new"></ui-row>
+        <ui-row heading="New Recipe…" action tappable onpress={onnewrecipe} data-testid="containers-recipe-new"></ui-row>
       </ui-section>
     </ui-list>
     {#if report}
       <ui-banner tone="success" data-testid="containers-images-report">{report}</ui-banner>
     {/if}
     {#if images.length > 0}
-      <ul class="items" data-testid="containers-images">
+      <ui-list variant="plain" label="Images" data-testid="containers-images">
+        <ui-section>
         {#each images as image (image.id)}
           {@const name = imageName(image)}
           <ResourceRow
@@ -157,13 +159,14 @@
             actions={[
               // a dangling image has no name to make a container of
               ...(image.tags.length > 0
-                ? [{ label: `New container from ${name}`, icon: 'plus', testid: `containers-image-${name}-new`, onclick: () => onnew(image) }]
+                ? [{ label: `New container from ${name}`, title: 'New Container…', icon: 'plus', testid: `containers-image-${name}-new`, onclick: () => onnew(image) }]
                 : []),
-              { label: `Remove ${name}`, icon: 'trash', destructive: true, testid: `containers-image-${image.tags[0] ?? shortId(image.id)}-remove`, onclick: () => onremove(image) }
+              { label: `Remove ${name}`, title: 'Remove Image', icon: 'trash', destructive: true, testid: `containers-image-${image.tags[0] ?? shortId(image.id)}-remove`, onclick: () => onremove(image) }
             ]}
           />
         {/each}
-      </ul>
+        </ui-section>
+      </ui-list>
     {:else}
       <ui-empty-state
         icon="doc"
@@ -189,10 +192,16 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 12px 12px;
+    --list-inset: 16px;
+    padding: 0 0 16px;
+    /* a control the focus scrolls into view keeps its ring inside the box */
+    scroll-padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
+  }
+  .scroll > :global(ui-banner) {
+    margin: 0 16px;
   }
   .pull-form {
     margin: 0;
@@ -206,9 +215,5 @@
     display: flex;
     align-items: center;
     gap: 4px;
-  }
-  .items {
-    margin: 0;
-    padding: 0;
   }
 </style>

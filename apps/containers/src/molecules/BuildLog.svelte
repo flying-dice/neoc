@@ -23,6 +23,7 @@
 <div class="build">
   <p class="status {status.tone}" role="status" data-testid="{testid}-status">
     {#if status.tone === 'running'}<ui-spinner label="Building"></ui-spinner>{/if}
+    {#if status.tone === 'failed'}<ui-icon class="warning" name="exclamationmark.triangle" label="Failed"></ui-icon>{/if}
     <span>{status.text}</span>
   </p>
   {#if lines.length > 0}
@@ -49,12 +50,16 @@
     min-width: 0;
     overflow-wrap: anywhere;
     font: var(--type-subheadline);
+    letter-spacing: var(--tracking-subheadline);
     color: var(--label-secondary);
   }
-  .done {
+  .done,
+  .failed {
     color: var(--label);
   }
-  .failed {
+  /* a failure is said in words, and marked with a red glyph beside them */
+  .warning {
+    flex: none;
     color: var(--ios-red);
   }
   pre {
@@ -65,9 +70,10 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     border-radius: var(--radius-sm);
-    background: var(--fill-quaternary);
+    background: var(--bg-secondary);
     color: var(--label);
     font: var(--type-footnote);
+    letter-spacing: var(--tracking-footnote);
     font-family: var(--font-mono);
   }
 </style>

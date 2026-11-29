@@ -64,7 +64,7 @@ violation even when it looks right.
   on the rest.
 - **Why (iPadOS):** Buttons.
 - **Check:** `auto`: more than one visible `ui-button` whose computed `variant` is `filled` in one window content root
-  or dialog.
+  or dialog. A button with a `fill` (a data colour: "a fill is content", as a calculator's keys) is not counted.
 - **Wrong / Right:** `<ui-button>Restart</ui-button><ui-button>Stop</ui-button>` / `<ui-button>Restart</ui-button>
   <ui-button variant="gray">Stop</ui-button>`
 
