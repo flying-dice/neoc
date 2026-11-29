@@ -56,7 +56,7 @@
 
 <main class="app" data-testid="app1">
   <header>
-    <h1>App 1</h1>
+    <h1 class="ios-large-title">App 1</h1>
     <p data-testid="app1-total">{total} {total === 1 ? 'item' : 'items'}</p>
   </header>
 
@@ -64,7 +64,7 @@
     <ui-banner tone="error" data-testid="app1-problem">{problem}</ui-banner>
   {/if}
 
-  <ui-section header="New item" footer="App 2, agents and this page all add through the same request on the bus.">
+  <ui-section header="New Item" footer="App 2, agents and this page all add through the same request on the bus.">
     <form
       class="composer"
       onsubmit={(e) => {
@@ -88,11 +88,11 @@
 
   <ui-section header="Items">
     {#if items.length === 0}
-      <ui-empty-state icon="doc" heading="No items" message="Add one here, or from App 2."></ui-empty-state>
+      <ui-empty-state icon="doc" heading="No Items" message="Add one here, or from App 2."></ui-empty-state>
     {:else}
       <ui-list variant="insetGrouped" label="Items" data-testid="app1-items">
         {#each items as item (item.id)}
-          <ui-row heading={item.text} subheading={who(item.by)} icon="checkmark"></ui-row>
+          <ui-row heading={item.text} subheading={who(item.by)}></ui-row>
         {/each}
       </ui-list>
       <div class="actions">
@@ -133,7 +133,6 @@
   }
   header h1 {
     margin: 0;
-    font: var(--type-large-title);
   }
   header p {
     margin: 2px 0 0;
