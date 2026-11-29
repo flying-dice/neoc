@@ -76,6 +76,19 @@ shows them:
   navbars hold them, and nothing else: no `button` of any kind, no badge, chip, status capsule, avatar or label in a
   navbar's `left` or `right`. Anything there sits on Framework7's glass group and becomes a surface on a surface. An
   on/off state is the link's icon (filled when on); an item's status is shown in the page, not in its bar.
+- **No glass capsule behind bar items.** Framework7 9.4's iOS theme draws each navbar and toolbar `left`, `right` and
+  pane as an imitation glass capsule. That is the one Framework7 look you remove, with exactly this rule in `app.css`
+  and nothing more:
+
+  ```css
+  /* The reviewer's decision: bar items sit on the bar, with no imitation glass capsule behind them. */
+  .ios .navbar .left, .ios .navbar .right, .ios .navbar .navbar-pane,
+  .ios .toolbar .left, .ios .toolbar .right, .ios .toolbar-pane {
+    background-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  ```
 - **An opened item** (an issue, a page) reads as a document: the navbar title is the item's name (not its key), then its
   body text straight under the title, both edited in place. Its properties come after the text, or behind the navbar's
   More button, as Smart Select rows; they never sit between the title and the text. Never a stack of labelled fields.
