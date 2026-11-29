@@ -56,7 +56,7 @@ window shows one screen at a time, with Back and swipe back. Pictures are at the
 and at 420 wide.
 
 **The board (R3, R5, R7, R11).** The projects on the left, with their open counts. The project's bar has **+** (new
-issue) and **⋯** (Delete Project), and below it Board, Issues and Pages. Cards open the issue; the button at a card's
+issue) and **⋯** (Delete Project); Board, Issues and Pages are the tab bar at the foot. Cards open the issue; the button at a card's
 foot moves it a column on; each column ends with **New Issue**.
 
 ![The board](screenshots/01-board.png)
@@ -107,7 +107,7 @@ under another.
 | D4 | Cards or rows on the board? | Cards. Three columns beside the list are about 208px wide, and list rows cut every title off; a card's text wraps. Rows stay in the Issues list. | Resolved (iteration 2) |
 | D5 | How is something added? | **+** in the bar opens a form sheet. The New Issue/New Page rows at the end of columns and lists are shortcuts to the same sheet. No always-visible field. | Resolved |
 | D6 | Where does deleting live? | In **⋯**, not as a bar button, and it always asks: an action sheet, a popover over the button on a wide window. A swipe that deletes asks too. | Resolved |
-| D7 | Board, Issues and Pages: a segmented control or a tab bar? | A segmented control under the project's bar. Board and Issues are two views of the same issues, and the bottom of the window stays for content. | Resolved |
+| D7 | Board, Issues and Pages: a segmented control or a tab bar? | Framework7's tab bar with icons, at the foot of the project's screen, as the kitchen sink has it. A segmented control under the bar was tried and dropped. | Resolved |
 | D8 | Can an issue start in any column, with a kind and priority? | Yes. The backend already takes them; the sheet asks for them. | Resolved |
 | O1 | Stock Framework7's secondary text, red and selected sidebar row fall short of WCAG AA contrast (4.5:1). 35 of the 50 Projects stories fail axe on that alone. Accept, override those colours, or relax the check? | — | Open |
 | O2 | Framework7 removes the outline from links and fields, so keyboard focus can't be seen. Restore a focus ring? | — | Open |

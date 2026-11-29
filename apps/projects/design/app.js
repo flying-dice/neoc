@@ -104,10 +104,16 @@ const ProjectPage = (props, { $h, $f7, $f7router, $f7route, $store, $update }) =
   let tab = $f7route.query.tab ?? 'board'
   const project = () => projects.value.find((p) => p.key === $f7route.params.key)
 
-  const show = (t) => {
+  // Framework7 switches the tabs (its tab links and tabs); the screen only follows which one is shown, for +
+  const shown = (t) => () => {
     tab = t
     $update()
   }
+  const TABS = [
+    ['board', 'Board', 'rectangle_split_3x1_fill'],
+    ['issues', 'Issues', 'list_bullet'],
+    ['pages', 'Pages', 'doc_text_fill']
+  ]
   const add = (status) => $f7router.navigate(tab === 'pages' ? `/projects/${$f7route.params.key}/new-page/` : `/projects/${$f7route.params.key}/new-issue/${status ? `?status=${status}` : ''}`)
   const more = (e) => {
     const p = project()
@@ -161,71 +167,76 @@ const ProjectPage = (props, { $h, $f7, $f7router, $f7route, $store, $update }) =
     if (!p) return $h`<div class="page"></div>`
     const mine = issues.value.filter((i) => i.project === p.id)
     const leaves = tree(pages.value.filter((x) => x.project === p.id))
+    const id = (t) => `tab-${t}-${p.key}`
     return $h`
-      <div class="page page-with-subnavbar">
+      <div class="page">
         <div class="navbar">
           <div class="navbar-bg"></div>
-          <div class="navbar-inner">
-            ${isWide($f7) ? '' : $h`<div class="left"><a href="#" class="link back"><i class="icon icon-back"></i><span>Projects</span></a></div>`}
+          <div class="navbar-inner sliding">
+            ${isWide($f7) ? '' : $h`<div class="left"><a href="#" class="link back" aria-label="Projects"><i class="icon icon-back"></i></a></div>`}
             <div class="title">${p.name}<span class="subtitle">${p.key}</span></div>
             <div class="right">
               <a href="#" class="link icon-only" aria-label=${tab === 'pages' ? 'New Page' : 'New Issue'} @click=${() => add()}><i class="icon f7-icons">plus</i></a>
               <a href="#" class="link icon-only" aria-label="More" @click=${more}><i class="icon f7-icons">ellipsis_circle</i></a>
             </div>
-            <div class="subnavbar">
-              <div class="subnavbar-inner">
-                <div class="segmented segmented-strong segmented-round">
-                  ${[['board', 'Board'], ['issues', 'Issues'], ['pages', 'Pages']].map(
-                    ([t, label]) => $h`<a href="#" class="button ${tab === t ? 'button-active' : ''}" @click=${() => show(t)}>${label}</a>`
-                  )}
-                  <span class="segmented-highlight"></span>
-                </div>
-              </div>
+          </div>
+        </div>
+        <div class="toolbar tabbar tabbar-icons toolbar-bottom">
+          <div class="toolbar-inner">
+            <div class="toolbar-pane">
+              ${TABS.map(
+                ([t, label, icon]) => $h`
+                  <a href="#${id(t)}" class="tab-link ${tab === t ? 'tab-link-active' : ''}">
+                    <i class="icon f7-icons">${icon}</i>
+                    <span class="tabbar-label">${label}</span>
+                  </a>`
+              )}
             </div>
           </div>
         </div>
-        <div class="page-content">
-          ${tab === 'board'
-            ? $h`
-              <div class="board-area"><div class="board">
-                ${STATUSES.map((s, at) => {
-                  const column = columnOf(mine, p.id, s.value)
-                  return $h`
-                    <div class="board-column">
-                      <div class="block-title">${s.label} <span class="badge">${column.length}</span></div>
-                      ${column.map((i) => issueCard(i, STATUSES[at + 1]))}
-                      <div class="block"><a href="#" class="button" @click=${() => add(s.value)}><i class="icon f7-icons">plus</i> New Issue</a></div>
-                    </div>`
-                })}
-              </div></div>`
-            : tab === 'issues'
-              ? $h`
-                <div class="list list-strong inset list-dividers media-list">
-                  <ul>
-                    ${mine.map((i) => issueRow(i, null, 'Issues'))}
-                    <li><a href="#" class="list-button" @click=${() => add()}>New Issue</a></li>
-                  </ul>
-                </div>`
-              : $h`
-                <div class="list list-strong inset list-dividers">
-                  <ul>
-                    ${leaves.map(
-                      (l) => $h`
-                        <li>
-                          <a href="/projects/${p.key}/pages/${l.page.id}/" class="item-link item-content">
-                            <div class="item-media"><i class="icon f7-icons ${l.depth ? 'color-gray' : 'color-orange'}">doc_text</i></div>
-                            <div class="item-inner">
-                              <div class="item-title">
-                                ${l.page.title}
-                                ${l.depth ? $h`<div class="item-footer">In ${l.path.join(' › ')}</div>` : ''}
-                              </div>
-                            </div>
-                          </a>
-                        </li>`
-                    )}
-                    <li><a href="#" class="list-button" @click=${() => add()}>New Page</a></li>
-                  </ul>
-                </div>`}
+        <div class="tabs">
+          <div id=${id('board')} class="page-content tab ${tab === 'board' ? 'tab-active' : ''}" @tab:show=${shown('board')}>
+            <div class="board-area"><div class="board">
+              ${STATUSES.map((s, at) => {
+                const column = columnOf(mine, p.id, s.value)
+                return $h`
+                  <div class="board-column">
+                    <div class="block-title">${s.label} <span class="badge">${column.length}</span></div>
+                    ${column.map((i) => issueCard(i, STATUSES[at + 1]))}
+                    <div class="block"><a href="#" class="button" @click=${() => add(s.value)}><i class="icon f7-icons">plus</i> New Issue</a></div>
+                  </div>`
+              })}
+            </div></div>
+          </div>
+          <div id=${id('issues')} class="page-content tab ${tab === 'issues' ? 'tab-active' : ''}" @tab:show=${shown('issues')}>
+            <div class="list list-strong inset list-dividers-ios media-list">
+              <ul>
+                ${mine.map((i) => issueRow(i, null, 'Issues'))}
+                <li><a href="#" class="list-button" @click=${() => add()}>New Issue</a></li>
+              </ul>
+            </div>
+          </div>
+          <div id=${id('pages')} class="page-content tab ${tab === 'pages' ? 'tab-active' : ''}" @tab:show=${shown('pages')}>
+            <div class="list list-strong inset list-dividers-ios">
+              <ul>
+                ${leaves.map(
+                  (l) => $h`
+                    <li>
+                      <a href="/projects/${p.key}/pages/${l.page.id}/" class="item-link item-content">
+                        <div class="item-media"><i class="icon f7-icons ${l.depth ? 'color-gray' : 'color-orange'}">doc_text</i></div>
+                        <div class="item-inner">
+                          <div class="item-title">
+                            ${l.page.title}
+                            ${l.depth ? $h`<div class="item-footer">In ${l.path.join(' › ')}</div>` : ''}
+                          </div>
+                        </div>
+                      </a>
+                    </li>`
+                )}
+                <li><a href="#" class="list-button" @click=${() => add()}>New Page</a></li>
+              </ul>
+            </div>
+          </div>
         </div>
       </div>`
   }
@@ -267,7 +278,7 @@ const IssuePage = (props, { $h, $f7, $f7router, $f7route, $store }) => {
         <div class="navbar">
           <div class="navbar-bg"></div>
           <div class="navbar-inner">
-            <div class="left"><a href="#" class="link back"><i class="icon icon-back"></i><span>${from}</span></a></div>
+            <div class="left"><a href="#" class="link back" aria-label=${from}><i class="icon icon-back"></i></a></div>
             <div class="title">${i.key}</div>
             <div class="right">
               <a href="#" class="link icon-only" aria-label="More" @click=${more}><i class="icon f7-icons">ellipsis_circle</i></a>
@@ -338,7 +349,7 @@ const PagePage = (props, { $h, $f7, $f7router, $f7route, $store }) => {
         <div class="navbar">
           <div class="navbar-bg"></div>
           <div class="navbar-inner">
-            <div class="left"><a href="#" class="link back"><i class="icon icon-back"></i><span>${l.path.at(-1) ?? 'Pages'}</span></a></div>
+            <div class="left"><a href="#" class="link back" aria-label=${l.path.at(-1) ?? 'Pages'}><i class="icon icon-back"></i></a></div>
             <div class="title">${l.page.title}</div>
             <div class="right">
               <a href="/projects/${$f7route.params.key}/pages/${l.page.id}/edit/" class="link">Edit</a>

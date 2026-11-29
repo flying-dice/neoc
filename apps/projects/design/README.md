@@ -52,8 +52,8 @@ What it got wrong:
   it onto the project.
 - **The list:** a large-title page with a menu list. One row per project: icon, name, and the count of open issues.
 - **A project's bar:** name with the key under it. On the right, **+** adds to the current tab (an issue, or a page)
-  and **⋯** holds Delete Project, which asks in an action sheet. Board, Issues and Pages stay in a segmented control
-  in the subnavbar.
+  and **⋯** holds Delete Project, which asks in an action sheet. Board, Issues and Pages are Framework7's tab bar
+  with icons at the foot of the screen (its `toolbar tabbar tabbar-icons`, with `tabs`), as on the kitchen sink.
 - **Adding:** the field across the top is gone. **+** opens a form sheet (**New Issue**: its title, then Type,
   Priority and Column as segmented choices, all of which the backend already takes). Each board column ends with a
   **New Issue** row that opens the same sheet with that column chosen. Lists end with a **New Issue** or **New Page**
@@ -81,7 +81,7 @@ replaced the last, so an issue replaced its project and Back no longer led to th
 | --- | --- | --- |
 | `/` (master) | **Projects**: a large title, **+** for a new project, a menu list of projects with open counts; the project that is open is selected | `navbar-large`, `menu-list`, `item-selected` |
 | `/welcome/` (detail) | **No Projects**: what a project is, and **New Project** | `block-title-large`, `block`, `button-fill` |
-| `/projects/:key/` (detail) | **A project**: name and key; **+** and **⋯**; Board, Issues, Pages | `navbar`, `subnavbar`, `segmented-strong segmented-round` |
+| `/projects/:key/` (detail) | **A project**: name and key; **+** and **⋯**; Board, Issues and Pages in the tab bar | `navbar`, `toolbar tabbar tabbar-icons toolbar-bottom`, `tab-link`, `tabs`, `tab` |
 | | Board: three columns, each a count, cards, and **New Issue** | `block-title`, `badge`, `card`, `card-header`, `card-footer`, `button` |
 | | Issues: every issue, with its type, key, priority and column; swipe to move or delete | `list-strong inset media-list`, `swipeout`, `list-button` |
 | | Pages: each page, followed by the pages under it (saying where it is) | `list-strong inset`, `item-footer`, `list-button` |
