@@ -1,7 +1,9 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
+  import { View } from 'framework7-svelte'
   import { expect, fn } from 'storybook/test'
   import ProjectSidebar from './ProjectSidebar.svelte'
+  import Framework7Frame from '../templates/Framework7Frame.svelte'
   type Project = VosApp.Projects.Project
   import { WEBSITE } from '../lib/fakeApi'
   import { APP } from '../lib/samples'
@@ -28,17 +30,22 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:280px;height:420px;background:var(--bg-grouped);color:var(--label);font:var(--type-body)">
-    <ProjectSidebar {...args} />
+  <div style="width:320px;height:460px">
+    <Framework7Frame>
+      <View init={false}>
+        <ProjectSidebar {...args} />
+      </View>
+    </Framework7Frame>
   </div>
 {/snippet}
 
 <Story
   name="Projects"
   play={async ({ canvas, userEvent }) => {
-    await expect(canvas.getByTestId('projects-project-WEB')).toHaveProperty('selected', true)
-    await expect(canvas.getByTestId('projects-project-WEB')).toHaveProperty('label', 'Website, WEB, 4 open')
-    await userEvent.click(canvas.getByTestId('projects-project-APP'))
+    const web = canvas.getByTestId('projects-project-WEB')
+    await expect(web).toHaveAttribute('aria-current', 'true')
+    await expect(web.querySelector('.item-after')).toHaveTextContent('4')
+    await userEvent.click(canvas.getByTestId('projects-project-APP').querySelector('a')!)
     await expect(onselect).toHaveBeenCalledWith(APP)
     await userEvent.click(canvas.getByTestId('projects-new'))
     await expect(onnew).toHaveBeenCalled()

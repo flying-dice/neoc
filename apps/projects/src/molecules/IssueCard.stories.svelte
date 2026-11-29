@@ -3,6 +3,7 @@
   import { expect, fn } from 'storybook/test'
   type Issue = VosApp.Projects.Issue
   import IssueCard from './IssueCard.svelte'
+  import Framework7Frame from '../templates/Framework7Frame.svelte'
   import { issue } from '../lib/fakeApi'
 
   interface Args {
@@ -32,12 +33,12 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:260px;padding:12px 0;background:var(--bg-grouped);color:var(--label)">
-    <ui-list variant="inset" label="To Do">
-      <ui-section>
+  <div style="width:260px;height:120px">
+    <Framework7Frame>
+      <div style="padding:12px">
         <IssueCard {...args} />
-      </ui-section>
-    </ui-list>
+      </div>
+    </Framework7Frame>
   </div>
 {/snippet}
 
@@ -48,8 +49,8 @@
     await expect(onopen).toHaveBeenCalledTimes(1)
     await userEvent.click(canvas.getByTestId('projects-card-WEB-1-advance'))
     await expect(onadvance).toHaveBeenCalledTimes(1)
-    await expect(canvas.getByTestId('projects-card-WEB-1')).toHaveProperty('subheading', 'WEB-1 · Task')
-    await expect(canvas.getByTestId('projects-card-WEB-1-advance')).toHaveProperty('label', 'Move WEB-1 to In Progress')
+    await expect(canvas.getByTestId('projects-card-WEB-1-about')).toHaveTextContent('WEB-1 · Task')
+    await expect(canvas.getByTestId('projects-card-WEB-1-advance')).toHaveAttribute('aria-label', 'Move WEB-1 to In Progress')
   }}
 />
 
@@ -58,7 +59,7 @@
   name="A pressing bug"
   args={{ issue: issue(2, 'Fix the footer links', { type: 'bug', priority: 'high' }) }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('projects-card-WEB-2')).toHaveProperty('subheading', 'WEB-2 · Bug · High')
+    await expect(canvas.getByTestId('projects-card-WEB-2-about')).toHaveTextContent('WEB-2 · Bug · High')
   }}
 />
 

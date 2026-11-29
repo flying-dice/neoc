@@ -1,12 +1,12 @@
 <!-- @molecule Composer — a field something new is named in, with the button that adds it: the next issue of a project, or its next page -->
 <script lang="ts">
+  import { Button, Icon, List, ListInput } from 'framework7-svelte'
+
   interface Props {
     /** What is typed so far. */
     draft: string
-    /** What the field is for: its accessible name. */
+    /** What the field is for: its name, shown in it while it is empty. */
     label: string
-    /** An example of what is typed, while it is empty (a hint, not the label again). */
-    placeholder: string
     /** What the button does, for a screen reader. */
     action: string
     /** The test id of the field; the button's is this with `-add` in place of `-input`. */
@@ -15,39 +15,59 @@
     onadd: () => void
   }
 
-  let { draft, label, placeholder, action, testid, ondraft, onadd }: Props = $props()
+  let { draft, label, action, testid, ondraft, onadd }: Props = $props()
 </script>
 
-<form
+<List
+  inset
+  strong
+  form
   class="composer"
-  onsubmit={(e) => {
-    e.preventDefault()
+  onsubmit={(e?: SubmitEvent) => {
+    e?.preventDefault()
     onadd()
   }}
 >
-  <ui-text-field
-    {label}
-    {placeholder}
-    enterkeyhint="done"
+  <ListInput
+    type="text"
+    placeholder={label}
     autocomplete="off"
-    hit
+    enterkeyhint="done"
     value={draft}
-    oninput={(e) => ondraft((e.currentTarget as unknown as { value: string }).value)}
+    oninput={(e?: Event) => ondraft((e!.target as HTMLInputElement).value)}
     data-testid="{testid}-input"
-  ></ui-text-field>
-  <ui-button type="submit" square shape="circle" hit label={action} title={action} disabled={draft.trim() === ''} data-testid="{testid}-add">
-    <ui-icon slot="icon" name="plus"></ui-icon>
-  </ui-button>
-</form>
+  >
+    {#snippet contentEnd()}
+      <Button
+        type="submit"
+        round
+        fill
+        small
+        aria-label={action}
+        title={action}
+        disabled={draft.trim() === ''}
+        aria-disabled={draft.trim() === ''}
+        data-testid="{testid}-add"
+      >
+        <Icon f7="plus" size={18} aria-hidden="true" />
+      </Button>
+    {/snippet}
+  </ListInput>
+</List>
 
 <style>
-  .composer {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  :global(.composer) {
+    margin-block: 12px;
   }
-  ui-text-field {
-    flex: 1;
-    min-width: 0;
+  :global(.composer .item-content) {
+    gap: 8px;
+    padding-right: 12px;
+  }
+  /* the button is round and keeps its size; the field takes the rest of the row */
+  :global(.composer .item-content > .button) {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    padding: 0;
   }
 </style>

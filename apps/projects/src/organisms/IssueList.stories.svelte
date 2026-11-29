@@ -1,7 +1,9 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
+  import { Page, View } from 'framework7-svelte'
   import { expect, fn } from 'storybook/test'
   import IssueList from './IssueList.svelte'
+  import Framework7Frame from '../templates/Framework7Frame.svelte'
   type Issue = VosApp.Projects.Issue
   import { ISSUES } from '../lib/samples'
 
@@ -29,16 +31,24 @@
 </script>
 
 {#snippet template(args: Args)}
-  <div style="width:640px;height:460px;background:var(--bg-grouped);color:var(--label);font:var(--type-body)">
-    <IssueList {...args} />
+  <div style="width:640px;height:460px">
+    <Framework7Frame>
+      <View init={false}>
+        <Page noNavbar>
+          <IssueList {...args} />
+        </Page>
+      </View>
+    </Framework7Frame>
   </div>
 {/snippet}
 
 <Story
   name="With issues"
   play={async ({ canvas, userEvent }) => {
-    await expect(canvas.getByTestId('projects-issue-row-WEB-2')).toHaveProperty('subheading', 'WEB-2 · Bug · High')
-    await userEvent.click(canvas.getByTestId('projects-issue-row-WEB-2'))
+    const row = canvas.getByTestId('projects-issue-row-WEB-2')
+    await expect(row.querySelector('.item-footer')).toHaveTextContent('WEB-2 · Bug · High')
+    await expect(row.querySelector('.item-after')).toHaveTextContent('To Do')
+    await userEvent.click(row.querySelector('a')!)
     await expect(onopen).toHaveBeenCalledWith(web[1])
   }}
 />

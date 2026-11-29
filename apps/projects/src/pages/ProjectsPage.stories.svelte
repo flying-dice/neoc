@@ -1,7 +1,6 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, waitFor } from 'storybook/test'
-  import { alertButton, pickerSelect, textArea } from '@vos/storybook/kit'
   import AppWindow from '@vos/storybook/AppWindow.svelte'
   import pkg from '../../package.json'
   import ProjectsPage from './ProjectsPage.svelte'
@@ -11,6 +10,14 @@
 
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
+
+  /**
+   * Wait (up to two seconds) until something holds. It asserts nothing: a failed try inside `waitFor` would be logged as
+   * an error, so the assertion comes after.
+   */
+  async function until(holds: () => boolean): Promise<void> {
+    for (let tries = 0; tries < 80 && !holds(); tries++) await new Promise((done) => setTimeout(done, 25))
+  }
 
   interface Args {
     width: number
@@ -31,23 +38,37 @@
 
   type Canvas = { getByTestId(id: string): HTMLElement; queryByTestId(id: string): HTMLElement | null }
   type User = { click(element: Element): Promise<void>; type(element: Element, text: string): Promise<void> }
-  /** The kit's text field holds the real input in its shadow tree. */
-  const input = (canvas: Canvas, id: string): HTMLInputElement => canvas.getByTestId(id).shadowRoot!.querySelector('input')!
+  /** A Framework7 field's real input, in the row its test id names. */
+  const input = (canvas: Canvas, id: string): HTMLInputElement => canvas.getByTestId(id).querySelector('input')!
+  const textArea = (canvas: Canvas, id: string): HTMLTextAreaElement => canvas.getByTestId(id).querySelector('textarea')!
+  /** A sheet (a form or an action sheet) slides in: wait until it is in place. */
+  async function up(canvas: Canvas, id: string): Promise<void> {
+    await until(() => canvas.getByTestId(id).classList.contains('modal-in'))
+    await expect(canvas.getByTestId(id)).toHaveClass('modal-in')
+  }
+  /** A choice of a smart select's popover, once it has opened over its row. */
+  async function option(label: string): Promise<HTMLElement> {
+    let found: HTMLElement | undefined
+    await until(() => {
+      const popover = document.querySelector<HTMLElement>('.smart-select-popover.modal-in')
+      found = [...(popover?.querySelectorAll<HTMLElement>('label.item-radio') ?? [])].find((l) => l.textContent?.trim() === label)
+      return found !== undefined
+    })
+    await expect(found, `the choice ${label}`).toBeDefined()
+    return found!
+  }
   const appears = (canvas: Canvas, id: string): Promise<void> => waitFor(() => expect(canvas.getByTestId(id)).toBeVisible())
   const gone = (canvas: Canvas, id: string): Promise<void> => waitFor(() => expect(canvas.queryByTestId(id)).toBeNull())
 
-  /** A segment of a kit segmented control: it is in the control's shadow tree. */
-  const segment = (canvas: Canvas, control: string, value: string): Element =>
-    canvas.getByTestId(control).shadowRoot!.querySelector(`[data-testid="${control}-${value}"]`)!
 
   /** A narrow window shows the projects first: pick one there. In a wide one the same tap only changes the project shown. */
   async function show(canvas: Canvas, user: User, id: string): Promise<void> {
     await appears(canvas, id)
-    await user.click(canvas.getByTestId(id))
+    await user.click(canvas.getByTestId(id).querySelector('a')!)
     await appears(canvas, 'projects-title')
   }
   async function tab(canvas: Canvas, user: User, name: string): Promise<void> {
-    await user.click(segment(canvas, 'projects-tab', name))
+    await user.click(canvas.getByTestId(`projects-tab-${name}`))
   }
 </script>
 
@@ -101,7 +122,7 @@
     await show(canvas, userEvent, 'projects-project-WEB')
     await userEvent.type(input(canvas, 'projects-new-issue-input'), 'Add a contact form{Enter}')
     await waitFor(() => expect(canvas.getByTestId('projects-column-todo-count')).toHaveTextContent('4'))
-    await expect(canvas.getByTestId('projects-card-WEB-6')).toHaveProperty('subheading', 'WEB-6 · Task')
+    await expect(canvas.getByTestId('projects-card-WEB-6-about')).toHaveTextContent('WEB-6 · Task')
   }}
 />
 
@@ -111,7 +132,7 @@
     await show(canvas, userEvent, 'projects-project-WEB')
     await tab(canvas, userEvent, 'issues')
     await appears(canvas, 'projects-issue-row-WEB-1')
-    await expect(canvas.getByTestId('projects-issue-row-WEB-3')).toHaveProperty('value', 'In Progress')
+    await expect(canvas.getByTestId('projects-issue-row-WEB-3').querySelector('.item-after')).toHaveTextContent('In Progress')
   }}
 />
 
@@ -123,7 +144,7 @@
     await userEvent.click(canvas.getByTestId('projects-card-WEB-2'))
     await appears(canvas, 'projects-issue-key')
     await expect(input(canvas, 'projects-issue-title')).toHaveValue('Fix the footer links')
-    await expect(canvas.getByTestId('projects-issue-status')).toHaveProperty('value', 'todo')
+    await expect(canvas.getByTestId('projects-issue-status')).toHaveTextContent('To Do')
   }}
 />
 
@@ -134,8 +155,9 @@
     await show(canvas, userEvent, 'projects-project-WEB')
     await userEvent.click(canvas.getByTestId('projects-card-WEB-2'))
     await appears(canvas, 'projects-issue-status')
-    await userEvent.selectOptions(pickerSelect(canvas.getByTestId('projects-issue-status')), 'done')
-    await waitFor(() => expect(canvas.getByTestId('projects-issue-status')).toHaveProperty('value', 'done'))
+    await userEvent.click(canvas.getByTestId('projects-issue-status').querySelector('a')!)
+    await userEvent.click(await option('Done'))
+    await waitFor(() => expect(canvas.getByTestId('projects-issue-status')).toHaveTextContent('Done'))
     await userEvent.click(canvas.getByTestId('projects-issue-back'))
     await waitFor(() => expect(canvas.getByTestId('projects-column-done-count')).toHaveTextContent('2'))
   }}
@@ -147,7 +169,7 @@
     await show(canvas, userEvent, 'projects-project-WEB')
     await tab(canvas, userEvent, 'pages')
     await appears(canvas, 'projects-page-row-1')
-    await expect(canvas.getByTestId('projects-page-row-2')).toHaveProperty('subheading', 'In Design')
+    await expect(canvas.getByTestId('projects-page-row-2').querySelector('.item-footer')).toHaveTextContent('In Design')
   }}
 />
 
@@ -158,7 +180,7 @@
     await show(canvas, userEvent, 'projects-project-WEB')
     await tab(canvas, userEvent, 'pages')
     await appears(canvas, 'projects-page-row-1')
-    await userEvent.click(canvas.getByTestId('projects-page-row-1'))
+    await userEvent.click(canvas.getByTestId('projects-page-row-1').querySelector('a')!)
     await appears(canvas, 'projects-page-body')
     await expect(canvas.getByTestId('projects-page-title')).toHaveTextContent('Design')
     await expect(canvas.getByTestId('projects-subpage-2')).toBeVisible()
@@ -173,8 +195,8 @@
     await show(canvas, userEvent, 'projects-project-WEB')
     await tab(canvas, userEvent, 'pages')
     await userEvent.type(input(canvas, 'projects-new-page-input'), 'Glossary{Enter}')
-    await appears(canvas, 'projects-page-text')
-    await userEvent.type(textArea(canvas.getByTestId('projects-page-text')), 'Words people use.')
+    await until(() => !!canvas.getByTestId('projects-page-text').closest('.popup')?.classList.contains('modal-in'))
+    await userEvent.type(textArea(canvas, 'projects-page-text'), 'Words people use.')
     await userEvent.click(canvas.getByTestId('projects-page-done'))
     await appears(canvas, 'projects-page-body')
     await expect(canvas.getByTestId('projects-page-body')).toHaveTextContent('Words people use.')
@@ -189,11 +211,11 @@
   play={async ({ canvas, userEvent }) => {
     await appears(canvas, 'projects-new')
     await userEvent.click(canvas.getByTestId('projects-new'))
-    await appears(canvas, 'projects-form-name')
-    await expect(canvas.getByTestId('projects-form-add')).toHaveProperty('disabled', true)
+    await up(canvas, 'projects-starting')
+    await expect(canvas.getByTestId('projects-form-add')).toHaveAttribute('aria-disabled', 'true')
     await userEvent.type(input(canvas, 'projects-form-name'), 'Web Site')
     await expect(input(canvas, 'projects-form-key')).toHaveValue('WS')
-    await expect(canvas.getByTestId('projects-form-add')).toHaveProperty('disabled', false)
+    await expect(canvas.getByTestId('projects-form-add')).not.toHaveAttribute('aria-disabled', 'true')
   }}
 />
 
@@ -204,7 +226,7 @@
   play={async ({ canvas, userEvent }) => {
     await appears(canvas, 'projects-new')
     await userEvent.click(canvas.getByTestId('projects-new'))
-    await appears(canvas, 'projects-form-name')
+    await up(canvas, 'projects-starting')
     await userEvent.type(input(canvas, 'projects-form-name'), 'Web Site{Enter}')
     await appears(canvas, 'projects-title')
     await expect(canvas.getByTestId('projects-key')).toHaveTextContent('WS')
@@ -219,11 +241,11 @@
   play={async ({ canvas, userEvent }) => {
     await appears(canvas, 'projects-new')
     await userEvent.click(canvas.getByTestId('projects-new'))
-    await appears(canvas, 'projects-form-name')
+    await up(canvas, 'projects-starting')
     await userEvent.type(input(canvas, 'projects-form-name'), 'Web')
     await userEvent.click(canvas.getByTestId('projects-form-add'))
-    await waitFor(() => expect(canvas.getByTestId('projects-form')).toHaveProperty('footer', 'Another project has the key WEB.'))
-    await expect(canvas.getByTestId('projects-form')).toHaveProperty('footerTone', 'error')
+    await waitFor(() => expect(canvas.getByTestId('projects-form')).toHaveTextContent('Another project has the key WEB.'))
+    await expect(canvas.getByTestId('projects-form')).toHaveClass('problem')
     await expect(canvas.queryByTestId('projects-failure')).toBeNull()
   }}
 />
@@ -235,7 +257,8 @@
   play={async ({ canvas, userEvent }) => {
     await show(canvas, userEvent, 'projects-project-APP')
     await userEvent.click(canvas.getByTestId('projects-delete'))
-    await userEvent.click(alertButton(canvas.getByTestId('projects-confirm'), 'action'))
+    await up(canvas, 'projects-confirm')
+    await userEvent.click(canvas.getByTestId('projects-confirm-confirm'))
     await gone(canvas, 'projects-project-APP')
   }}
 />
