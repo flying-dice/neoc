@@ -16,14 +16,12 @@
     /** The type picker or the form of a new agent is in front: Add Agent is marked. */
     adding?: boolean
     onstart: (agent: Agent) => void
-    /** Open the form to change the agent given. */
-    onedit: (agent: Agent) => void
     /** Add an agent: its type is chosen first. */
     onadd: () => void
     onopen: (chat: Chat) => void
   }
 
-  let { agents, chats, selected, front, adding = false, onstart, onedit, onadd, onopen }: Props = $props()
+  let { agents, chats, selected, front, adding = false, onstart, onadd, onopen }: Props = $props()
 
   // each agent's picture, by its id: a chat shows its agent's
   const pictures = $derived(new Map(agents.map((a) => [a.id, a.avatar])))
@@ -52,20 +50,7 @@
           data-testid="agents-agent-{agent.id}"
         >
           <!-- no space between what goes in the row's slots: a space would be its content, in place of its heading -->
-          <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <ui-button
-            slot="trailing"
-            variant="plain"
-            size="small"
-            square
-            hit
-            label="Change {agent.name}"
-            onclick={() => onedit(agent)}
-            data-testid="agents-edit-{agent.id}"
-          >
-            <ui-icon slot="icon" name="ellipsis"></ui-icon>
-          </ui-button><span slot="leading" class="avatar" data-testid="agents-avatar-agent-{agent.id}"
+          <span slot="leading" class="avatar" data-testid="agents-avatar-agent-{agent.id}"
             ><Avatar id={agent.id} name={agent.name} picture={agent.avatar} size={32} /></span
           >
         </ui-row>

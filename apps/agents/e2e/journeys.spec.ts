@@ -25,6 +25,11 @@ const input = (page: Page): Locator => field(page, 'composer-input')
 // the kit's picker holds the real select
 const picker = (page: Page, name: string): Locator => part(page, name).locator('select')
 const agentRow = (page: Page, name: string): Locator => frame(page).getByTestId(/^agents-agent-/).filter({ hasText: name })
+/** Open the form to change an agent: its row opens a chat with it, and the bar of that chat has the button that changes it. */
+const changeAgent = async (page: Page, name: string): Promise<void> => {
+  await agentRow(page, name).click()
+  await frame(page).getByTestId(/^agents-edit-/).click()
+}
 const item = (page: Page, kind: string): Locator => frame(page).getByTestId(new RegExp(`^agents-item-${kind}-\\d+$`))
 
 /** A result of some 170 KB, where the host takes at most 64 KiB in one notification: a numbered line, 30,000 times over. */
@@ -547,14 +552,14 @@ test.describe('Agents journeys', () => {
     await expect(thread(page)).toContainText('Hi there')
     await turnOver(page)
     const session = agent.sessionOf('hello')!
-    await agentRow(page, name).getByTestId(/^agents-edit-/).click()
+    await changeAgent(page, name)
     await expect(field(page, 'form-name')).toHaveValue(name)
     await field(page, 'form-name').fill(`${name} renamed`)
     await part(page, 'form-save').click()
     await expect(agentRow(page, `${name} renamed`)).toBeVisible()
     // changed: the next turn connects to it as it is now
     await expect.poll(() => session.connection.closed).toBe(true)
-    await agentRow(page, `${name} renamed`).getByTestId(/^agents-edit-/).click()
+    await changeAgent(page, `${name} renamed`)
     await part(page, 'form-remove').click()
     await part(page, 'confirm-confirm').click()
     await expect(agentRow(page, name)).toHaveCount(0)
@@ -598,7 +603,7 @@ test.describe('Agents journeys', () => {
     await expect(chatAvatar.locator('img')).toHaveAttribute('src', picture!)
 
     // change the agent: remove its picture, and its initials are shown everywhere it was
-    await agentRow(page, name).getByTestId(/^agents-edit-/).click()
+    await changeAgent(page, name)
     await part(page, 'form-remove-picture').click()
     await expect(part(page, 'form-picture').getByRole('img', { name })).toHaveAttribute('data-initials', initials)
     await part(page, 'form-save').click()
@@ -740,7 +745,8 @@ test.describe('Agents journeys', () => {
 
   test('AG24: change the agent whose chat holds work in the background, and remove it: each closes the connection, and the chat says the work ended', async ({ page }) => {
     const name = await holding(page)
-    await agentRow(page, name).getByTestId(/^agents-edit-/).click()
+    // the open chat is with this agent: the button in its bar changes it, and the chat stays open to say what happened
+    await frame(page).getByTestId(/^agents-edit-/).click()
     await field(page, 'form-name').fill(`${name} renamed`)
     await part(page, 'form-save').click()
     await expect(agentRow(page, `${name} renamed`)).toBeVisible()
@@ -753,7 +759,7 @@ test.describe('Agents journeys', () => {
     await expect(noted(page, 'ended with it')).toHaveCount(1)
     await expect(releaseButton(page)).toBeVisible()
     await expect.poll(opened, { timeout: 15000 }).toBe(1)
-    await agentRow(page, `${name} renamed`).getByTestId(/^agents-edit-/).click()
+    await frame(page).getByTestId(/^agents-edit-/).click()
     await part(page, 'form-remove').click()
     await part(page, 'confirm-confirm').click()
     await expect(agentRow(page, `${name} renamed`)).toHaveCount(0)
@@ -976,7 +982,7 @@ test.describe('Agents container journeys', () => {
     await expect(row).toHaveJSProperty('subheading', 'Container')
     id = await idOf(row, 'agents-agent-')
     // and what it was given is kept
-    await row.getByTestId(/^agents-edit-/).click()
+    await changeAgent(page, NAME)
     await expect(field(page, 'form-image')).toHaveValue(IMAGE)
     await expect(field(page, 'form-command')).toHaveValue('fake-acp-agent --stdio')
     await expect(part(page, `form-skill-${SKILL}`)).toHaveJSProperty('checked', true)
@@ -1054,7 +1060,7 @@ test.describe('Agents container journeys', () => {
     await openAgents(page)
     const other = await chatInBox(page, NAME)
     expect(docker.container(box(other))).toMatchObject({ labels: { 'vos.agent': id }, running: true })
-    await agentRow(page, NAME).getByTestId(/^agents-edit-/).click()
+    await changeAgent(page, NAME)
     await part(page, 'form-remove').click()
     await expect(part(page, 'confirm')).toHaveJSProperty('message', 'Its chats, with their containers and volumes, are removed with it. Its image stays, in Containers.')
     await part(page, 'confirm-confirm').click()

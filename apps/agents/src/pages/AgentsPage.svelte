@@ -82,10 +82,6 @@
           opener = `agents-agent-${agent.id}`
           void agents.startChat(agent)
         }}
-        onedit={(agent) => {
-          opener = `agents-edit-${agent.id}`
-          void agents.edit(agent)
-        }}
         onadd={() => {
           opener = 'agents-add'
           agents.add()
@@ -145,6 +141,26 @@
             <span data-testid="agents-avatar-thread"
               ><Avatar id={open.chat.agent_id} name={open.chat.agent} picture={agents.avatarOf(open.chat)} size={24} /></span
             >
+          {/snippet}
+          {#snippet actions()}
+            {#if partner}
+              <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <ui-button
+                variant="plain"
+                size="small"
+                square
+                hit
+                label="Change {partner.name}"
+                onclick={() => {
+                  opener = `agents-agent-${partner.id}`
+                  void agents.edit(partner)
+                }}
+                data-testid="agents-edit-{partner.id}"
+              >
+                <ui-icon slot="icon" name="ellipsis"></ui-icon>
+              </ui-button>
+            {/if}
           {/snippet}
         </ChatThread>
       {:else}
