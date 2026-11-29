@@ -72,6 +72,9 @@ shows them:
   menu: `View as List` / `View as Board` first, then `Select`, then `Sort By` and `Group By`, each showing its current
   choice under it.
 - **Search** is a searchbar at the navbar's trailing end.
+- **Navbar and toolbar items** are plain `link`s (an icon, or a word such as `Done`), exactly as the kitchen sink's
+  navbars hold them. Never a `button` of any kind (`button-fill`, `button-tonal`, `button-round`) in a navbar or
+  toolbar: it puts a second surface inside the bar's own. An on/off state there is the link's icon (filled when on).
 - **An opened item** (an issue, a page) reads as a document: the navbar title is the item's name (not its key), then its
   body text straight under the title, both edited in place. Its properties come after the text, or behind the navbar's
   More button, as Smart Select rows; they never sit between the title and the text. Never a stack of labelled fields.
