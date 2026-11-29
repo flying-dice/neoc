@@ -40,10 +40,10 @@
     </ui-section>
     {#if up}
       <ui-section footer="Docker removes a running container only when it is forced, and kills it first.">
-        <ui-row heading="Remove it while it runs">
+        <ui-row heading="Remove While Running">
           <ui-toggle
             slot="trailing"
-            label="Remove it while it runs"
+            label="Remove While Running"
             checked={removal.force}
             disabled={removal.busy}
             onchange={(e) => (removal.force = e.detail.checked)}
@@ -53,10 +53,10 @@
       </ui-section>
     {/if}
     <ui-section footer="The volumes Docker made for it alone, without a name. Named volumes always stay.">
-      <ui-row heading="Remove its anonymous volumes">
+      <ui-row heading="Remove Anonymous Volumes">
         <ui-toggle
           slot="trailing"
-          label="Remove its anonymous volumes"
+          label="Remove Anonymous Volumes"
           checked={removal.volumes}
           disabled={removal.busy}
           onchange={(e) => (removal.volumes = e.detail.checked)}

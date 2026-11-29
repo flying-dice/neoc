@@ -21,7 +21,7 @@
   let { title, summary, detail, back = false, backName = 'Back', backLabel = 'Back to the sidebar', onback, children }: Props = $props()
 </script>
 
-<header class="bar">
+<header class="head">
   <div class="top">
     <div class="lead">
       {#if back}
@@ -40,7 +40,7 @@
 </header>
 
 <style>
-  .bar {
+  .head {
     padding: 0 16px 8px;
   }
   /* a bar item draws 4px inside its box: 12 + 4 keeps its text 16 from the edge */

@@ -23,8 +23,7 @@
 <!-- the row's children are written with no space between them: a space would stand in for its text -->
 <ui-row
   tappable
-  chevron
-  label="{container.name}, {imageLabel(container.image)}, {container.status || stateLabel(container.state)}"
+  label={[container.name, `${imageLabel(container.image)} · ${container.status || stateLabel(container.state)}`, ...(container.ports.length > 0 ? [container.ports.join(', ')] : [])].join(' ')}
   onpress={onopen}
   data-testid={id}
 >
@@ -46,7 +45,9 @@
 </ui-row>
 
 <style>
+  /* the row's own text is under its tap: the tap goes through to the row */
   .text {
+    pointer-events: none;
     flex: 1;
     min-width: 0;
     display: flex;

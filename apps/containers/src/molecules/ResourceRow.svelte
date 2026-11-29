@@ -72,7 +72,7 @@
   {#each actions as action (action.testid)}
     <ui-row
       heading={action.title}
-      label={action.label}
+      label="{action.title}, {name}"
       action
       destructive={action.destructive ?? false}
       tappable

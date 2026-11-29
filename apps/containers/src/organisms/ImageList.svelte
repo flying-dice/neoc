@@ -103,6 +103,7 @@
               variant="bare"
               disabled={pull.busy}
               invalid={pull.failure !== null}
+              description={pull.failure ?? undefined}
               value={pull.reference}
               oninput={(e: Event) => (pull.reference = valueOf(e))}
               data-testid="containers-pull-image"

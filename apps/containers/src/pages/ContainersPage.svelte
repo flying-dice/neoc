@@ -88,6 +88,23 @@
     title.focus()
   }
 
+  // A window too narrow for both columns shows one, and the kit puts the focus on the column that came in: it goes on
+  // to the row the person chose (coming back to the sidebar) or to the way back (going to what the row shows).
+  let sidebarShown: boolean | null = null
+  $effect(() => {
+    const now = browsing
+    const before = sidebarShown
+    sidebarShown = now
+    if (before === null || before === now || !narrow) return
+    void settleColumn(now)
+  })
+  async function settleColumn(sidebar: boolean): Promise<void> {
+    await tick()
+    await new Promise((done) => requestAnimationFrame(done))
+    const id = !sidebar ? 'containers-back' : scope.kind === 'stack' ? `containers-stack-${scope.name}` : `containers-scope-${scope.kind}`
+    await focusOn(document.querySelector(`[data-testid="${id}"]`))
+  }
+
   $effect(() => {
     void containers.load()
     return containers.listen()
@@ -237,7 +254,11 @@
           back={narrow}
           onopen={(container) => void containers.inspect(container)}
           ontoggle={(container) => void containers.act(container, isUp(container) ? 'stop' : 'start')}
-          onstack={(stack, action) => void containers.actOnStack(stack, action)}
+          onstack={(stack, action) =>
+            void containers.actOnStack(stack, action).then(() => {
+              // a stack that is gone leaves the focus on nothing: it goes to the title of what is shown now
+              if (action === 'remove') void settle(null)
+            })}
           onback={() => containers.back()}
           onnew={() => void containers.compose()}
         />

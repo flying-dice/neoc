@@ -118,7 +118,7 @@
   }
   .to {
     flex: none;
-    color: var(--label-tertiary);
+    color: var(--label-secondary);
   }
   ui-segmented {
     flex: none;

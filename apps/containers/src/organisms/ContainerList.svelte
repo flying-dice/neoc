@@ -92,7 +92,7 @@
         size="small"
         destructive
         hit
-        disabled={stackBusy || confirming}
+        disabled={stackBusy}
         onclick={() => (asking = stack.name)}
         data-testid="containers-stack-remove"
       >

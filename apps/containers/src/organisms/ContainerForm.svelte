@@ -181,10 +181,10 @@
         onpress={() => form.draft.ports.push(blankPort())}
         data-testid="containers-form-add-port"
       ></ui-row>
-      <ui-row heading="Publish every exposed port">
+      <ui-row heading="Publish Every Exposed Port">
         <ui-toggle
           slot="trailing"
-          label="Publish every exposed port"
+          label="Publish Every Exposed Port"
           checked={draft.publish_all}
           disabled={saving}
           onchange={(e) => (form.draft.publish_all = e.detail.checked)}
@@ -336,10 +336,10 @@
     </ui-section>
 
     <ui-section>
-      <ui-row heading={form.mode === 'edit' ? 'Start it once it is made again' : 'Start it now'}>
+      <ui-row heading={form.mode === 'edit' ? 'Start After Saving' : 'Start Now'}>
         <ui-toggle
           slot="trailing"
-          label={form.mode === 'edit' ? 'Start it once it is made again' : 'Start it now'}
+          label={form.mode === 'edit' ? 'Start After Saving' : 'Start Now'}
           checked={draft.start}
           disabled={saving}
           onchange={(e) => (form.draft.start = e.detail.checked)}

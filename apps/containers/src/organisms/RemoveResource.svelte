@@ -52,10 +52,10 @@
     </ui-section>
     {#if removal.kind === 'image' && used}
       <ui-section footer="Its names go, and the image with them; the containers made from it stay, by its id.">
-        <ui-row heading="Remove it though containers were made from it">
+        <ui-row heading="Force Removal">
           <ui-toggle
             slot="trailing"
-            label="Remove it though containers were made from it"
+            label="Force Removal"
             checked={removal.force}
             disabled={removal.busy}
             onchange={(e) => (removal.force = e.detail.checked)}
