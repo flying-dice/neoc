@@ -91,7 +91,7 @@ premultiplied channel (C × A) differs by at most 2.
 --separator-opaque, --fill, --fill-secondary, --fill-tertiary, --fill-quaternary, --bg, --bg-secondary,
 --bg-tertiary, --bg-grouped, --bg-grouped-secondary, --bg-grouped-tertiary, --bg-elevated, --bg-grouped-elevated,
 --bg-grouped-elevated-secondary, --material-ultrathin, --material-thin, --material-regular, --material-thick,
---material-chrome, --dimming, --switch-off, --segment-thumb, --knob`, plus `transparent` and white (`#ffffff`).
+--material-chrome, --dimming, --switch-off, --segment-thumb, --segment-track, --knob`, plus `transparent` and white (`#ffffff`).
 **System colours** are the twelve `--ios-*` hues and the six grays.
 
 **Composited background(el)**: walk `parent()` from `el`, collecting each element's normalised `background-color`;

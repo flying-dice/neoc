@@ -182,7 +182,7 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
     '--label', '--label-secondary', '--label-tertiary', '--label-quaternary', '--placeholder', '--link', '--separator', '--separator-opaque',
     '--fill', '--fill-secondary', '--fill-tertiary', '--fill-quaternary', '--bg', '--bg-secondary', '--bg-tertiary', '--bg-grouped', '--bg-grouped-secondary',
     '--bg-grouped-tertiary', '--bg-elevated', '--bg-grouped-elevated', '--bg-grouped-elevated-secondary', '--material-ultrathin', '--material-thin',
-    '--material-regular', '--material-thick', '--material-chrome', '--dimming', '--switch-off', '--segment-thumb', '--knob'
+    '--material-regular', '--material-thick', '--material-chrome', '--dimming', '--switch-off', '--segment-thumb', '--segment-track', '--knob'
   ]
   const SYSTEM = ['--ios-blue', '--ios-green', '--ios-indigo', '--ios-orange', '--ios-pink', '--ios-purple', '--ios-red', '--ios-teal', '--ios-yellow', '--ios-mint', '--ios-cyan', '--ios-brown', '--ios-gray', '--ios-gray2', '--ios-gray3', '--ios-gray4', '--ios-gray5', '--ios-gray6']
   const SHADOWS = ['--shadow-control', '--shadow-card', '--shadow-popover', '--shadow-window', '--shadow-slideover', '--shadow-window-inactive']

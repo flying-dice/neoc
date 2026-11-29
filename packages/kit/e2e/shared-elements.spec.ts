@@ -449,6 +449,44 @@ test('a plain action in a banner holds 4.5:1 on the fill of every tone, in both 
   }
 })
 
+test('a segmented control is a 44 pt target in its whole height, and its track is opaque under Reduce Transparency', async ({
+  page
+}) => {
+  await page.goto(`${server.origin}/frame`)
+  await stage(
+    page,
+    [
+      el('ui-segmented', {
+        'data-testid': 'seg',
+        label: 'View',
+        value: 'a',
+        options: JSON.stringify([
+          { value: 'a', label: 'Write' },
+          { value: 'b', label: 'Read' }
+        ])
+      })
+    ],
+    'seg',
+    ['change']
+  )
+  const seg = page.getByTestId('seg')
+  expect((await seg.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // a press 7 pt above the drawn segment (inside the 44 pt box) is a press on it
+  const read = (await page.getByTestId('seg-b').boundingBox())!
+  await page.mouse.click(read.x + read.width / 2, read.y - 7)
+  await expect(seg).toHaveAttribute('value', 'b')
+  // the track is opaque with Reduce Transparency, as the bar it sits in must be
+  await page.evaluate(() => document.documentElement.classList.add('reduce-transparency'))
+  const alpha = await seg.evaluate((e) => {
+    const c = getComputedStyle(e.shadowRoot!.querySelector('.group')!).backgroundColor
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    ctx.fillStyle = c
+    ctx.fillRect(0, 0, 1, 1)
+    return ctx.getImageData(0, 0, 1, 1).data[3]
+  })
+  expect(alpha).toBe(255)
+})
+
 test('a text area takes lines without submitting its form, and a picker takes a choice; both tell the form', async ({
   page
 }) => {

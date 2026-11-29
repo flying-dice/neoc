@@ -67,7 +67,7 @@ export class UiSegmented extends FormControl {
         max-width: 100%;
         min-height: 32px;
         border-radius: 9px;
-        background: var(--fill-tertiary);
+        background: var(--segment-track);
         isolation: isolate;
       }
       :host([block]) .group {

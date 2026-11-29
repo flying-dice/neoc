@@ -132,6 +132,8 @@
   /* ── Control-specific ───────────────────────────────────────── */
   --switch-off: light-dark(rgb(120 120 128 / 0.16), rgb(120 120 128 / 0.32));
   --segment-thumb: light-dark(#ffffff, #636366);
+  /* the track a segmented control's thumb slides on */
+  --segment-track: var(--fill-tertiary);
   --knob: #ffffff;
 
   /* ── Typography ─────────────────────────────────────────────── */
@@ -224,4 +226,6 @@
   --material-chrome: var(--bg-grouped-elevated);
   /* the off track's own 16% alpha would let what is behind it show through: the grays it comes to over the grouped backgrounds */
   --switch-off: light-dark(var(--ios-gray5), var(--ios-gray4));
+  /* the same for a segmented control's track: it sits in bars, which are opaque */
+  --segment-track: var(--ios-gray5);
 }
