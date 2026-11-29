@@ -25,7 +25,7 @@ const EDGE = 8
  *
  * The destructive choice is red and first; the others follow in the order given. Focus goes to the first choice that
  * is not destructive (so a stray Return deletes nothing), Tab and the arrow keys stay inside the sheet, and when it
- * closes the focus goes back to the anchor, or to what had it when the sheet opened. Escape is Cancel.
+ * closes the focus goes back to what had it when the sheet opened (a field the person pressed Escape in, the control they pressed), or to the anchor when that is gone. Escape is Cancel.
  *
  * A choice closes the sheet (`open` becomes false, the focus goes back) and then raises `choose`. The choices have the
  * test ids `<data-testid of the sheet>-<value>`, and the compact Cancel `<data-testid of the sheet>-cancel`.
@@ -69,12 +69,13 @@ export class UiActionSheet extends LitElement {
         display: contents;
       }
 
-      /* the thick material, with a half-opaque elevated layer over it, so that the red choice keeps 4.5:1 over whatever is
-         behind (the dimmed page of the compact form too) */
+      /* the thick material, with a half-opaque layer of the tertiary background over it (the elevated one in light, a step
+         lighter than the window in dark, where the window is --bg-elevated itself), so that the red choice keeps 4.5:1
+         over whatever is behind (the dimmed page of the compact form too) and a popover stands off a dark window */
       :host {
         --sheet-material: linear-gradient(
-            color-mix(in srgb, var(--bg-elevated) 50%, transparent),
-            color-mix(in srgb, var(--bg-elevated) 50%, transparent)
+            color-mix(in srgb, var(--bg-tertiary) 50%, transparent),
+            color-mix(in srgb, var(--bg-tertiary) 50%, transparent)
           )
           var(--material-thick);
       }
@@ -116,6 +117,16 @@ export class UiActionSheet extends LitElement {
       ui-button.cancel::part(button) {
         font-weight: 600;
       }
+      /* the card's own corners round the first and last choice, so that the ring drawn inside it follows the curve and is
+         not cut by it (A11Y-11); under a title the first choice has square corners */
+      .card > ui-button:first-child::part(button) {
+        border-start-start-radius: var(--radius-lg);
+        border-start-end-radius: var(--radius-lg);
+      }
+      .card > ui-button:last-child::part(button) {
+        border-end-start-radius: var(--radius-lg);
+        border-end-end-radius: var(--radius-lg);
+      }
 
       /* the regular form: a popover in the top layer, placed by script next to its anchor */
       .pop {
@@ -141,8 +152,9 @@ export class UiActionSheet extends LitElement {
         transform-origin: var(--arrow-x, 50%) 100%;
       }
       .pop .card {
+        /* a hairline round the card: dark in light, light in dark, where the shadow alone does not set it off the window */
         box-shadow:
-          0 0 0 0.5px rgb(0 0 0 / 0.1),
+          0 0 0 0.5px light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.2)),
           var(--shadow-popover);
       }
       .arrow {
@@ -379,10 +391,18 @@ export class UiActionSheet extends LitElement {
     if (this.open && surface) this.place(surface)
   }
 
-  /** Where the focus goes when the sheet closes: the anchor, else what had it before. */
+  /**
+   * Where the focus goes when the sheet closes: where it was before the sheet opened (a field the person pressed
+   * Escape in, the control they pressed), when that is still there; else the anchor.
+   */
   private restoreFocus(): void {
-    const target = this.anchorElement ?? this.opener
-    if (target instanceof HTMLElement && target.isConnected) target.focus()
+    for (const target of [this.opener, this.anchorElement]) {
+      if (!(target instanceof HTMLElement) || !target.isConnected || target === document.body)
+        continue
+      target.focus()
+      const now = document.activeElement
+      if (now && now !== document.body && now !== this) return
+    }
   }
 
   /** Closes the sheet, puts the focus back, and then tells who is listening which way it was answered. */

@@ -8,7 +8,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "The choices about something the person just started (UIAlertController's action sheet), above all \"you have unsaved\nchanges\": `Discard Changes` and `Keep Editing`. It is not an alert (nothing went wrong) and not a menu (the person\nwas not asked to pick from a list).\n\nIn a regular-width window it is a popover pointing at the control that opened it (`anchor`), with no Cancel: a click\noutside it, or Escape, cancels. The page behind is not dimmed. In a compact window (under 700 px: Slide Over, a\nphone) it rises from the bottom of the window, dims what is behind it and has a Cancel of its own. `compact` forces\nthat form.\n\nThe destructive choice is red and first; the others follow in the order given. Focus goes to the first choice that\nis not destructive (so a stray Return deletes nothing), Tab and the arrow keys stay inside the sheet, and when it\ncloses the focus goes back to the anchor, or to what had it when the sheet opened. Escape is Cancel.\n\nA choice closes the sheet (`open` becomes false, the focus goes back) and then raises `choose`. The choices have the\ntest ids `<data-testid of the sheet>-<value>`, and the compact Cancel `<data-testid of the sheet>-cancel`.",
+          "description": "The choices about something the person just started (UIAlertController's action sheet), above all \"you have unsaved\nchanges\": `Discard Changes` and `Keep Editing`. It is not an alert (nothing went wrong) and not a menu (the person\nwas not asked to pick from a list).\n\nIn a regular-width window it is a popover pointing at the control that opened it (`anchor`), with no Cancel: a click\noutside it, or Escape, cancels. The page behind is not dimmed. In a compact window (under 700 px: Slide Over, a\nphone) it rises from the bottom of the window, dims what is behind it and has a Cancel of its own. `compact` forces\nthat form.\n\nThe destructive choice is red and first; the others follow in the order given. Focus goes to the first choice that\nis not destructive (so a stray Return deletes nothing), Tab and the arrow keys stay inside the sheet, and when it\ncloses the focus goes back to what had it when the sheet opened (a field the person pressed Escape in, the control they pressed), or to the anchor when that is gone. Escape is Cancel.\n\nA choice closes the sheet (`open` becomes false, the focus goes back) and then raises `choose`. The choices have the\ntest ids `<data-testid of the sheet>-<value>`, and the compact Cancel `<data-testid of the sheet>-cancel`.",
           "name": "UiActionSheet",
           "cssParts": [
             {
@@ -307,7 +307,7 @@
                   "text": "void"
                 }
               },
-              "description": "Where the focus goes when the sheet closes: the anchor, else what had it before."
+              "description": "Where the focus goes when the sheet closes: where it was before the sheet opened (a field the person pressed\nEscape in, the control they pressed), when that is still there; else the anchor."
             },
             {
               "kind": "method",

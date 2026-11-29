@@ -132,6 +132,20 @@ export class UiAlert extends LitElement {
         order: 2;
         border-top: 1px solid var(--separator);
       }
+      /* the alert's own corners round the answers at the bottom, so that the ring drawn inside them follows the curve and is
+         not cut by it (A11Y-11) */
+      ui-button[part='cancel']::part(button) {
+        border-end-start-radius: var(--radius-xl);
+      }
+      ui-button[part='action']::part(button) {
+        border-end-end-radius: var(--radius-xl);
+      }
+      .answers[stacked] ui-button[part='cancel']::part(button) {
+        border-end-end-radius: var(--radius-xl);
+      }
+      .answers[stacked] ui-button[part='action']::part(button) {
+        border-end-end-radius: 0;
+      }
       ui-button.preferred::part(button) {
         font-weight: 600;
       }
