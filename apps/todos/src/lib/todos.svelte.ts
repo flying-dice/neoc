@@ -1,5 +1,5 @@
 import { dayOf } from './dates'
-import { lookUp, type Who } from './members'
+import { lookUp, type Who } from '@vos/kit/members'
 import { COLORS, SMART, listView, sameView, shown, smart, type SmartId, type View } from './views'
 
 type Board = VosApp.Todos.Board

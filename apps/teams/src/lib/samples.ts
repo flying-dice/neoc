@@ -4,7 +4,7 @@
  */
 type Message = VosApp.Teams.Message
 import { createFakeBackend, type FakeBackend, type FakeOptions } from './fakeApi'
-import { lookUp, type Who } from './members'
+import { whoIs, type Who } from '@vos/kit/members'
 
 /** When everything in a story or a test happened, whatever the day it is looked at: the morning of 9 June 2026. */
 export const THEN = '2026-06-09T08:41:00.000Z'
@@ -30,7 +30,7 @@ export const CLAUDE = member('claude', 'Claude', { kind: 'agent' })
 export const MEMBERS: readonly VosMember[] = [ADA, GRACE, ALAN, LINUS, CODER, SCRIBE, CLAUDE]
 
 /** A member as the page shows them, from the sample directory. */
-export const who = (id: string): Who => lookUp(new Map(MEMBERS.map((m) => [m.id, m])), id)
+export const who = (id: string): Who => whoIs(new Map(MEMBERS.map((m) => [m.id, m])), id)
 
 /** A minute after `THEN`, `minutes` times over. */
 export const at = (minutes: number): string => new Date(Date.parse(THEN) + minutes * 60_000).toISOString()

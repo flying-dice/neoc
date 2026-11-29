@@ -1,7 +1,8 @@
 type Channel = VosApp.Teams.Channel
 type Message = VosApp.Teams.Message
 type Run = VosApp.Teams.Run
-import { described, isAgentsAgent, lookUp, whoOf, type Who } from './members'
+import { described, whoIs, whoOf, type Who } from '@vos/kit/members'
+import { isAgentsAgent } from './members'
 import { referenced } from './mentions'
 import { nameProblem } from './names'
 import { rows, type Row } from './timeline'
@@ -160,7 +161,7 @@ export class Teams {
   /** The member `id` names, as they are now. Until the members have been read, nobody is called unknown. */
   who(id: string): Who {
     if (this.#members === null) return { id, name: '', avatar: '', agent: id.includes(':'), state: 'active' }
-    return lookUp(this.#byId, id)
+    return whoIs(this.#byId, id)
   }
 
   /** The name of the member `id` names, for a mention and a heading. */

@@ -6,7 +6,7 @@
   type Note = VosApp.Notes.Note
   import NoteList from './NoteList.svelte'
   import { ADA, GONE, LINUS, SCRIBE, listed, note, who } from '../lib/fakeApi'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
   import { sections, type Section } from '../lib/views'
 
   interface Args {

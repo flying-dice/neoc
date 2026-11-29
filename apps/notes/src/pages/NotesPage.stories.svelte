@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, waitFor } from 'storybook/test'
-  import { alertButton, textArea } from '@vos/storybook/kit'
+  import { alertButton, readText, textArea } from '@vos/storybook/kit'
   import AppWindow from '@vos/storybook/AppWindow.svelte'
   import pkg from '../../package.json'
   import NotesPage from './NotesPage.svelte'
@@ -136,8 +136,8 @@
     await open(canvas, userEvent, 1)
     await says(canvas, 'Shopping\nMilk and bread\nEggs')
     await expect(canvas.getByTestId('notes-edited')).toHaveTextContent('Edited 9 June 2026 at 08:05')
-    await expect(canvas.getByTestId('notes-author')).toHaveTextContent('Written by Grace Hopper')
-    await expect(canvas.getByTestId('notes-changed-by')).toHaveTextContent('Changed by Scribe, an agent')
+    await expect(readText(canvas.getByTestId('notes-author'))).toContain('Written by Grace Hopper')
+    await expect(readText(canvas.getByTestId('notes-changed-by'))).toContain('Changed by Scribe, an agent')
   }}
 />
 

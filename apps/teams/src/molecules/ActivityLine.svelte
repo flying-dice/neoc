@@ -2,7 +2,7 @@
 <script lang="ts">
   import { StatusLine } from '@vos/chat'
   import { doing } from '../lib/activity'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
   type Run = VosApp.Teams.Run
 
   interface Props {

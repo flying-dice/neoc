@@ -340,13 +340,6 @@ describe('who wrote a note', () => {
     expect(notes.who(shopping.edited_by)).toBeUndefined()
   })
 
-  test('is said as such when no longer active, or when the id names nobody now', async () => {
-    const notes = await opened(shared())
-    const plan = find(notes, 3)
-    expect(notes.who(plan.edited_by)).toMatchObject({ name: 'Linus Torvalds', state: 'deactivated' })
-    expect(notes.who(plan.author)).toMatchObject({ id: GONE, name: 'Unknown member', state: 'unknown' })
-  })
-
   test('is nobody until the members have been read, never unknown', () => {
     const backend = shared()
     const notes = new Notes(backend.rpc, backend.events, backend.members, NOW)

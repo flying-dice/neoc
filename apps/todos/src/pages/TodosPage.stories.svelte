@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, waitFor } from 'storybook/test'
-  import { alertButton } from '@vos/storybook/kit'
+  import { alertButton, readText } from '@vos/storybook/kit'
   import AppWindow from '@vos/storybook/AppWindow.svelte'
   import pkg from '../../package.json'
   import TodosPage from './TodosPage.svelte'
@@ -135,7 +135,7 @@
     await show(canvas, userEvent, 'todos-smart-completed')
     await titled(canvas, 'Completed')
     await appears(canvas, 'todos-item-7')
-    await expect(canvas.getByTestId('todos-item-7-completed-by')).toHaveTextContent('Completed by Butler, an agent')
+    await expect(readText(canvas.getByTestId('todos-item-7-completed-by'))).toContain('Completed by Butler, an agent')
     await expect(canvas.queryByTestId('todos-new-input')).toBeNull()
   }}
 />

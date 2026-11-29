@@ -1,9 +1,8 @@
 <!-- @molecule IssueCard — one issue on the board, as a row of its column's list: its title over its key, the kind of work it is and, when it is not the usual one, its priority, then who it is assigned to, who reported it and who changed it last; a tap opens it, it can be dragged to another column, and the button at the end of the row moves it one column on -->
 <script lang="ts">
   type Issue = VosApp.Projects.Issue
-  import Member from '../atoms/Member.svelte'
   import { priorityOf, typeOf } from '../lib/catalog'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
 
   interface Props {
     issue: Issue
@@ -53,12 +52,12 @@
     <span class="title">{issue.title}</span>
     <span class="subtitle">{about}</span>
     {#if assignee}
-      <span class="assignee" data-testid="{id}-assignee">Assigned to <Member who={assignee} size={16} /></span>
+      <span class="assignee" data-testid="{id}-assignee">Assigned to <ui-member name={assignee.name} avatar={assignee.avatar} agent={assignee.agent} state={assignee.state} size={16}></ui-member></span>
     {/if}
     {#if reporter || changedBy}
       <span class="by">
-        {#if reporter}<span data-testid="{id}-reporter">Reported by <Member who={reporter} size={16} /></span>{/if}
-        {#if changedBy}<span data-testid="{id}-changed-by">Changed by <Member who={changedBy} size={16} /></span>{/if}
+        {#if reporter}<span data-testid="{id}-reporter">Reported by <ui-member name={reporter.name} avatar={reporter.avatar} agent={reporter.agent} state={reporter.state} size={16}></ui-member></span>{/if}
+        {#if changedBy}<span data-testid="{id}-changed-by">Changed by <ui-member name={changedBy.name} avatar={changedBy.avatar} agent={changedBy.agent} state={changedBy.state} size={16}></ui-member></span>{/if}
       </span>
     {/if}
   </span>

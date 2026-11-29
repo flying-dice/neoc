@@ -6,7 +6,7 @@
   import Composer from '../molecules/Composer.svelte'
   import IssueCard from '../molecules/IssueCard.svelte'
   import { STATUSES } from '../lib/catalog'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
 
   interface Props {
     /** The issues of each column, in the order they are shown. */

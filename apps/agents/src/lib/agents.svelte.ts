@@ -1,6 +1,6 @@
 import { addParamsOf, agentDraftOf, savable, updateParamsOf, type AgentDraft } from './form'
 import { needsDocker, type Kind } from './kinds'
-import { lookUp, type Who } from './members'
+import { lookUp, type Who } from '@vos/kit/members'
 
 type Agent = VosApp.Agents.Agent
 type Chat = VosApp.Agents.Chat

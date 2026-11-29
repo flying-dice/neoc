@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn } from 'storybook/test'
-  import { alertButton, alertDialog, textArea } from '@vos/storybook/kit'
+  import { alertButton, alertDialog, readText, textArea } from '@vos/storybook/kit'
   import type { ComponentProps } from 'svelte'
   type Note = VosApp.Notebooks.Note
   import NotePane from './NotePane.svelte'
@@ -80,8 +80,8 @@
   name="Created by a person, changed by an agent"
   args={{ createdBy: who(ADA.id), changedBy: who(SCRIBE.id) }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('notebooks-created-by')).toHaveTextContent('Created by Ada Lovelace')
-    await expect(canvas.getByTestId('notebooks-changed-by')).toHaveTextContent('Changed by Scribe, an agent')
+    await expect(readText(canvas.getByTestId('notebooks-created-by'))).toContain('Created by Ada Lovelace')
+    await expect(readText(canvas.getByTestId('notebooks-changed-by'))).toContain('Changed by Scribe, an agent')
   }}
 />
 

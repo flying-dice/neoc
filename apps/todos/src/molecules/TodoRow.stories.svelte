@@ -1,10 +1,11 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn } from 'storybook/test'
+  import { readText } from '@vos/storybook/kit'
   type Todo = VosApp.Todos.Todo
   import TodoRow from './TodoRow.svelte'
   import { ADA, BUTLER, todo, who } from '../lib/fakeApi'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
 
   interface Args {
     todo: Todo
@@ -103,7 +104,7 @@
   name="Completed by an agent"
   args={{ todo: todo(1, 'Buy milk', { done: true }), completedBy: who(BUTLER.id) }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('todos-item-1-completed-by')).toHaveTextContent('Completed by Butler, an agent')
+    await expect(readText(canvas.getByTestId('todos-item-1-completed-by'))).toContain('Completed by Butler, an agent')
   }}
 />
 
@@ -115,7 +116,7 @@
   args={{ todo: todo(1, 'Buy milk', { due: TODAY, notes: 'The blue carton' }), addedBy: who(ADA.id), expanded: true }}
   play={async ({ canvas }) => {
     await expect(input(canvas, 'todos-item-1-notes')).toHaveValue('The blue carton')
-    await expect(canvas.getByTestId('todos-item-1-added-by')).toHaveTextContent('Added by Ada Lovelace')
+    await expect(readText(canvas.getByTestId('todos-item-1-added-by'))).toContain('Added by Ada Lovelace')
     await expect(canvas.getByTestId('todos-item-1-due')).toHaveProperty('value', TODAY)
     await expect(canvas.getByTestId('todos-item-1-details')).toHaveAttribute('pressed')
   }}

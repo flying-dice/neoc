@@ -4,7 +4,6 @@
   import { ChatThread } from '@vos/chat'
   import { EngineDown } from '@vos/docker'
   import Avatar from '../atoms/Avatar.svelte'
-  import Member from '../atoms/Member.svelte'
   import TypePicker from '../molecules/TypePicker.svelte'
   import AgentForm from '../organisms/AgentForm.svelte'
   import ChatSidebar from '../organisms/ChatSidebar.svelte'
@@ -144,7 +143,7 @@
         >
           {#snippet sender(item)}
             {@const said = agents.who(item.sender)}
-            {#if said}<Member who={said} />{/if}
+            {#if said}<ui-member name={said.name} avatar={said.avatar} agent={said.agent} state={said.state}></ui-member>{/if}
           {/snippet}
           {#snippet badge()}
             <span data-testid="agents-avatar-thread"

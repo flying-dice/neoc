@@ -17,7 +17,7 @@ type Secret = VosApp.Agents.Secret
 type SkillSummary = VosApp.Agents.SkillSummary
 import { ASKING, OPTIONS, PLAN, TOOL, itemOf, type Said } from '@vos/chat/samples'
 import type { AgentsEvents, AgentsMembers, AgentsRpc } from './agents.svelte'
-import { lookUp, type Who } from './members'
+import { lookUp, type Who } from '@vos/kit/members'
 
 /** What an agent of a type that does not take them has of the other types' fields: nothing. */
 const BLANK = { url: '', token: false, command: [], image: '', skills_dir: '', skills: [], env: [], mcp: [] } satisfies Partial<Agent>

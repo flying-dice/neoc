@@ -6,7 +6,7 @@
   type Issue = VosApp.Projects.Issue
   import { ASSIGNABLE, ISSUES, who } from '../lib/samples'
   import { ADA } from '../lib/fakeApi'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
   import type { IssueChanges } from '../lib/projects.svelte'
 
   interface Args {

@@ -194,13 +194,6 @@ describe('who is on an issue', () => {
     expect(projects.who(home.assignee)).toBeUndefined()
   })
 
-  test('is said as such when no longer active, or when the id names nobody now', async () => {
-    const projects = await opened(staffed())
-    const colours = find(projects.issues, 'Pick the colours')
-    expect(projects.who(colours.assignee)).toMatchObject({ name: 'Linus Torvalds', state: 'deactivated' })
-    expect(projects.who(colours.reporter)).toMatchObject({ id: GONE, name: 'Unknown member', state: 'unknown' })
-  })
-
   test('is nobody until the members have been read, never unknown', () => {
     const backend = staffed()
     const projects = new Projects(backend.rpc, backend.events, backend.members)

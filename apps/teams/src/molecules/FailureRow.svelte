@@ -1,6 +1,6 @@
 <!-- @molecule FailureRow — where an agent could not answer in a channel: who, and why, in its own words, with Try again -->
 <script lang="ts">
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
 
   interface Props {
     /** The error row's message id: its test ids end with it. */

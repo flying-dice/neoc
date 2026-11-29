@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, waitFor } from 'storybook/test'
-  import { alertButton, alertDialog } from '@vos/storybook/kit'
+  import { alertButton, alertDialog, readText } from '@vos/storybook/kit'
   import AppWindow from '@vos/storybook/AppWindow.svelte'
   import pkg from '../../package.json'
   import AgentsPage from './AgentsPage.svelte'
@@ -246,11 +246,11 @@
     await appears(canvas, 'agents-chat-s')
     await userEvent.click(canvas.getByTestId('agents-chat-s'))
     await said(canvas, 'It is 21.')
-    await waitFor(() => expect(canvas.getByTestId('agents-message-1-sender')).toHaveTextContent('Ada Lovelace'))
-    await expect(canvas.getByTestId('agents-message-3-sender')).toHaveTextContent('Grace Hopper')
+    await waitFor(() => expect(readText(canvas.getByTestId('agents-message-1-sender'))).toContain('Ada Lovelace'))
+    await expect(readText(canvas.getByTestId('agents-message-3-sender'))).toContain('Grace Hopper')
     await say(canvas, userEvent, 'hello')
     await said(canvas, 'Hi there')
-    await expect(canvas.getByTestId('agents-message-5-sender')).toHaveTextContent('Ada Lovelace')
+    await expect(readText(canvas.getByTestId('agents-message-5-sender'))).toContain('Ada Lovelace')
   }}
 />
 

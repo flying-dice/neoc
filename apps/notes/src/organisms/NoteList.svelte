@@ -3,7 +3,7 @@
   type Folder = VosApp.Notes.Folder
   type Note = VosApp.Notes.Note
   import { stamp } from '../lib/dates'
-  import { described, standing, type Who } from '../lib/members'
+  import { described, standing, type Who } from '@vos/kit/members'
   import { NO_PREVIEW, UNTITLED, type Section } from '../lib/views'
 
   interface Props {

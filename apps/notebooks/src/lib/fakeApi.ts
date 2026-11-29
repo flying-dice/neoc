@@ -10,7 +10,7 @@ type Library = VosApp.Notebooks.Library
 type Note = VosApp.Notebooks.Note
 type Notebook = VosApp.Notebooks.Notebook
 type Summary = VosApp.Notebooks.Summary
-import { lookUp, type Who } from './members'
+import { lookUp, type Who } from '@vos/kit/members'
 import type { NotebooksEvents, NotebooksMembers, NotebooksRpc } from './notebooks.svelte'
 import { excerptOf, keyOf, lineWith, linksOf, mentionOf, retarget, tagsOf, titleProblem } from './wiki'
 

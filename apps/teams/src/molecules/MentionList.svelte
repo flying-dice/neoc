@@ -1,6 +1,6 @@
 <!-- @molecule MentionList — who can be mentioned, as a list over the composer while a name is typed after @: the channel's people, its agents, then the other people under Not in this channel; the arrow keys move the mark, which Enter or Tab picks -->
 <script lang="ts">
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
   import type { MentionGroup } from '../lib/mentions'
 
   interface Props {

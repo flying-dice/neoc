@@ -1,9 +1,8 @@
 <!-- @molecule TodoRow — one todo: the check that ticks it off, its title (typed over to rename it), when it is due, who completed it, its flag, and its details (notes, the day, who added it, delete) when they are open -->
 <script lang="ts">
   type Todo = VosApp.Todos.Todo
-  import Member from '../atoms/Member.svelte'
   import { dueLabel, isOverdue } from '../lib/dates'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
 
   interface Props {
     todo: Todo
@@ -80,7 +79,7 @@
         {#if listName}<span data-testid="{id}-list">{listName}</span>{/if}
         {#if todo.flagged}<span class="flagged" data-testid="{id}-flagged-label"><ui-icon name="flag" size="12"></ui-icon>Flagged</span>{/if}
         {#if due}<span class:overdue data-testid="{id}-due-label">{due}</span>{/if}
-        {#if todo.done && completedBy}<span class="by" data-testid="{id}-completed-by">Completed by <Member who={completedBy} size={16} /></span>{/if}
+        {#if todo.done && completedBy}<span class="by" data-testid="{id}-completed-by">Completed by <ui-member name={completedBy.name} avatar={completedBy.avatar} agent={completedBy.agent} state={completedBy.state} size={16}></ui-member></span>{/if}
         {#if todo.notes && !expanded}<span class="notes" data-testid="{id}-notes-label">{todo.notes}</span>{/if}
       </p>
     {/if}
@@ -149,7 +148,7 @@
   {#if addedBy}
     <ui-row data-testid="{id}-added-by-row">
       <span slot="leading" class="gutter" aria-hidden="true"></span>
-      <span class="added" data-testid="{id}-added-by">Added by <Member who={addedBy} size={16} /></span>
+      <span class="added" data-testid="{id}-added-by">Added by <ui-member name={addedBy.name} avatar={addedBy.avatar} agent={addedBy.agent} state={addedBy.state} size={16}></ui-member></span>
     </ui-row>
   {/if}
   <ui-row heading="Delete Todo" tappable destructive onpress={onremove} data-testid="{id}-remove">

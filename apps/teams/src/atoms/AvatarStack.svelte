@@ -1,6 +1,6 @@
 <!-- @atom AvatarStack — a channel's people as a stack of their avatars, the first few overlapping, and how many there are in all -->
 <script lang="ts">
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
 
   interface Props {
     people: readonly Who[]

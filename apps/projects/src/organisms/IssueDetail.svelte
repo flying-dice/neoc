@@ -7,7 +7,7 @@
   type Status = VosApp.Projects.Status
   import { PRIORITIES, STATUSES, TYPES } from '../lib/catalog'
   import { moment } from '../lib/dates'
-  import { UNKNOWN, type Who } from '../lib/members'
+  import { UNKNOWN, type Who } from '@vos/kit/members'
   import type { IssueChanges } from '../lib/projects.svelte'
 
   interface Props {

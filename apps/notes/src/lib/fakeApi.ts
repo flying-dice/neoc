@@ -9,7 +9,7 @@
 type Board = VosApp.Notes.Board
 type Folder = VosApp.Notes.Folder
 type Note = VosApp.Notes.Note
-import { lookUp, type Who } from './members'
+import { lookUp, type Who } from '@vos/kit/members'
 import type { NotesEvents, NotesMembers, NotesRpc } from './notes.svelte'
 
 export interface FakeBackend {

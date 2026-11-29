@@ -2,7 +2,7 @@ type Board = VosApp.Notes.Board
 type Folder = VosApp.Notes.Folder
 type Note = VosApp.Notes.Note
 import { folderProblem } from './folders'
-import { lookUp, type Who } from './members'
+import { lookUp, type Who } from '@vos/kit/members'
 import { ALL, DELETED, UNTITLED, folderView, sameView, sections, shown, type Section, type View } from './views'
 
 /**

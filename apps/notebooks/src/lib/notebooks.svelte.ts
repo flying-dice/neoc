@@ -8,7 +8,7 @@ type Summary = VosApp.Notebooks.Summary
 import { dayOf } from './dates'
 import type { GraphLink, GraphNode } from './graph'
 import { listed, named, tagCounts, type TagCount } from './library'
-import { lookUp, type Who } from './members'
+import { lookUp, type Who } from '@vos/kit/members'
 import { keyOf, titleProblem, toggleTask } from './wiki'
 
 /**

@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn, waitFor } from 'storybook/test'
-  import { alertButton, pickerSelect, textArea } from '@vos/storybook/kit'
+  import { alertButton, pickerSelect, readText, textArea } from '@vos/storybook/kit'
   import AppWindow from '@vos/storybook/AppWindow.svelte'
   import pkg from '../../package.json'
   import NotebooksPage from './NotebooksPage.svelte'
@@ -105,8 +105,8 @@
     await read(canvas, userEvent)
     await expect(canvas.getByTestId('notebooks-reading-link-Tomatoes')).toBeVisible()
     await expect(canvas.getByTestId('notebooks-backlink-3')).toHaveProperty('heading', 'Herbs')
-    await expect(canvas.getByTestId('notebooks-created-by')).toHaveTextContent('Created by Grace Hopper')
-    await expect(canvas.getByTestId('notebooks-changed-by')).toHaveTextContent('Changed by Scribe, an agent')
+    await expect(readText(canvas.getByTestId('notebooks-created-by'))).toContain('Created by Grace Hopper')
+    await expect(readText(canvas.getByTestId('notebooks-changed-by'))).toContain('Changed by Scribe, an agent')
   }}
 />
 

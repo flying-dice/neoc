@@ -4,7 +4,7 @@
  * message is typed, `@` opens a list of who can be mentioned: what is picked is written `@Name` in the field, and
  * becomes a reference when the message is sent.
  */
-import type { Who } from './members'
+import type { Who } from '@vos/kit/members'
 
 const TOKEN = /<@([^<>\s]+)>/g
 

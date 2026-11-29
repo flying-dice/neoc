@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, waitFor } from 'storybook/test'
-  import { alertButton, pickerSelect, textArea } from '@vos/storybook/kit'
+  import { alertButton, pickerSelect, readText, textArea } from '@vos/storybook/kit'
   import AppWindow from '@vos/storybook/AppWindow.svelte'
   import pkg from '../../package.json'
   import ProjectsPage from './ProjectsPage.svelte'
@@ -153,7 +153,7 @@
     await userEvent.selectOptions(canvas.getByTestId('projects-issue-assignee').shadowRoot!.querySelector('select')!, 'agents:builder')
     await waitFor(() => expect(canvas.getByTestId('projects-issue-changed-by')).toHaveProperty('heading', 'Ada Lovelace'))
     await userEvent.click(canvas.getByTestId('projects-issue-back'))
-    await waitFor(() => expect(canvas.getByTestId('projects-card-WEB-4-assignee')).toHaveTextContent('Builder, an agent'))
+    await waitFor(() => expect(readText(canvas.getByTestId('projects-card-WEB-4-assignee'))).toContain('Builder, an agent'))
   }}
 />
 

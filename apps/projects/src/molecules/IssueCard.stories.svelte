@@ -1,10 +1,11 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn } from 'storybook/test'
+  import { readText } from '@vos/storybook/kit'
   type Issue = VosApp.Projects.Issue
   import IssueCard from './IssueCard.svelte'
   import { issue } from '../lib/fakeApi'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
   import { ISSUES, who } from '../lib/samples'
 
   interface Args {
@@ -72,9 +73,9 @@
   name="Assigned to an agent"
   args={{ issue: ISSUES[1]!, assignee: who(ISSUES[1]!.assignee), reporter: who(ISSUES[1]!.reporter), changedBy: who(ISSUES[1]!.updated_by) }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('projects-card-WEB-2-assignee')).toHaveTextContent('Assigned to Builder, an agent')
-    await expect(canvas.getByTestId('projects-card-WEB-2-reporter')).toHaveTextContent('Reported by Grace Hopper')
-    await expect(canvas.getByTestId('projects-card-WEB-2-changed-by')).toHaveTextContent('Changed by Builder, an agent')
+    await expect(readText(canvas.getByTestId('projects-card-WEB-2-assignee'))).toContain('Assigned to Builder, an agent')
+    await expect(readText(canvas.getByTestId('projects-card-WEB-2-reporter'))).toContain('Reported by Grace Hopper')
+    await expect(readText(canvas.getByTestId('projects-card-WEB-2-changed-by'))).toContain('Changed by Builder, an agent')
   }}
 />
 
@@ -83,8 +84,8 @@
   name="People who are gone"
   args={{ issue: ISSUES[2]!, assignee: who(ISSUES[2]!.assignee), reporter: who(ISSUES[2]!.reporter), changedBy: who(ISSUES[2]!.updated_by) }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('projects-card-WEB-3-assignee')).toHaveTextContent('Linus Torvalds (no longer active)')
-    await expect(canvas.getByTestId('projects-card-WEB-3-reporter')).toHaveTextContent('Unknown member')
+    await expect(readText(canvas.getByTestId('projects-card-WEB-3-assignee'))).toContain('Linus Torvalds (no longer active)')
+    await expect(readText(canvas.getByTestId('projects-card-WEB-3-reporter'))).toContain('Unknown member')
   }}
 />
 

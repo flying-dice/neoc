@@ -5,7 +5,8 @@
  */
 type Project = VosApp.Projects.Project
 import { ADA, BUILDER, GONE, GRACE, LINUS, MEMBERS, WEBSITE, createFakeBackend, issue, page, type FakeBackend } from './fakeApi'
-import { assignable, lookUp, type Who } from './members'
+import { lookUp, type Who } from '@vos/kit/members'
+import { assignable } from './members'
 
 export const APP: Project = { id: 2, key: 'APP', name: 'Mobile App', color: 'purple' }
 

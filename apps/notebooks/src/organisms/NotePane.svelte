@@ -2,9 +2,8 @@
 <script lang="ts">
   type Backlink = VosApp.Notebooks.Backlink
   type Note = VosApp.Notebooks.Note
-  import Member from '../atoms/Member.svelte'
   import Markdown from '../molecules/Markdown.svelte'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
   import type { Mode, Status } from '../lib/notebooks.svelte'
 
   interface Props {
@@ -169,8 +168,8 @@
     </form>
     {#if createdBy || changedBy}
       <p class="by">
-        {#if createdBy}<span data-testid="notebooks-created-by">Created by <Member who={createdBy} size={16} /></span>{/if}
-        {#if changedBy}<span data-testid="notebooks-changed-by">Changed by <Member who={changedBy} size={16} /></span>{/if}
+        {#if createdBy}<span data-testid="notebooks-created-by">Created by <ui-member name={createdBy.name} avatar={createdBy.avatar} agent={createdBy.agent} state={createdBy.state} size={16}></ui-member></span>{/if}
+        {#if changedBy}<span data-testid="notebooks-changed-by">Changed by <ui-member name={changedBy.name} avatar={changedBy.avatar} agent={changedBy.agent} state={changedBy.state} size={16}></ui-member></span>{/if}
       </p>
     {/if}
   </div>

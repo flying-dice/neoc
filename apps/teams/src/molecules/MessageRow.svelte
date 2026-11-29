@@ -3,7 +3,7 @@
   import { Markdown } from '@vos/chat'
   import MentionText from '../atoms/MentionText.svelte'
   import { MENTION, markdownWithMentions } from '../lib/mentions'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
   type Message = VosApp.Teams.Message
 
   interface Props {

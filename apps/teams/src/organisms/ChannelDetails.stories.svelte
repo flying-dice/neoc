@@ -1,6 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn } from 'storybook/test'
+  import { readText } from '@vos/storybook/kit'
   import ChannelDetails from './ChannelDetails.svelte'
   import { ADA, ALAN, CODER, GRACE, LINUS, SCRIBE, who } from '../lib/samples'
 
@@ -40,7 +41,7 @@
 <Story
   name="People and agents"
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('teams-details-people')).toHaveTextContent('Linus Torvalds (no longer active)')
+    await expect(readText(canvas.getByTestId('teams-details-people'))).toContain('Linus Torvalds (no longer active)')
     await expect(canvas.getByTestId(`teams-details-remove-${CODER.id}`)).toBeVisible()
   }}
 />

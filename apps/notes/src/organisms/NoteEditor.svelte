@@ -2,9 +2,8 @@
 <script lang="ts">
   type Folder = VosApp.Notes.Folder
   type Note = VosApp.Notes.Note
-  import Member from '../atoms/Member.svelte'
   import { moment } from '../lib/dates'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
 
   interface Props {
     /** The note that is open; none shows that there is none. */
@@ -107,8 +106,8 @@
     <p class="edited" data-testid="notes-edited">{note.deleted ? 'Deleted. Edited' : 'Edited'} {moment(note.edited)}</p>
     {#if author || changedBy}
       <p class="by">
-        {#if author}<span data-testid="notes-author">Written by <Member who={author} size={16} /></span>{/if}
-        {#if changedBy}<span data-testid="notes-changed-by">Changed by <Member who={changedBy} size={16} /></span>{/if}
+        {#if author}<span data-testid="notes-author">Written by <ui-member name={author.name} avatar={author.avatar} agent={author.agent} state={author.state} size={16}></ui-member></span>{/if}
+        {#if changedBy}<span data-testid="notes-changed-by">Changed by <ui-member name={changedBy.name} avatar={changedBy.avatar} agent={changedBy.agent} state={changedBy.state} size={16}></ui-member></span>{/if}
       </p>
     {/if}
     {#if note.deleted}

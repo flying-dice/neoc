@@ -2,7 +2,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import MentionList from '../molecules/MentionList.svelte'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
   import { matches, pick, typing, type MentionGroup } from '../lib/mentions'
   import type { Mentionable } from '../lib/teams.svelte'
 

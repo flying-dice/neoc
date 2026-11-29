@@ -1,12 +1,13 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn } from 'storybook/test'
+  import { readText } from '@vos/storybook/kit'
   import Board from './Board.svelte'
   type Issue = VosApp.Projects.Issue
   type Status = VosApp.Projects.Status
   import { column } from '../lib/catalog'
   import { ISSUES, who } from '../lib/samples'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
 
   interface Args {
     columns: Readonly<Record<Status, readonly Issue[]>>
@@ -50,8 +51,8 @@
     await userEvent.click(canvas.getByTestId('projects-card-WEB-3-advance'))
     await expect(onmove).toHaveBeenCalledWith(web[2], 'done')
     // each card says who is on it: an agent is assigned the bug, and an agent that was removed raised another
-    await expect(canvas.getByTestId('projects-card-WEB-2-assignee')).toHaveTextContent('Builder, an agent')
-    await expect(canvas.getByTestId('projects-card-WEB-3-reporter')).toHaveTextContent('Unknown member')
+    await expect(readText(canvas.getByTestId('projects-card-WEB-2-assignee'))).toContain('Builder, an agent')
+    await expect(readText(canvas.getByTestId('projects-card-WEB-3-reporter'))).toContain('Unknown member')
     await expect(canvas.queryByTestId('projects-card-WEB-4-assignee')).toBeNull()
   }}
 />

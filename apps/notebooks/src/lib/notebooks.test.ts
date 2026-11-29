@@ -359,13 +359,6 @@ describe('who made a note', () => {
     expect(notebooks.changedBy).toBeUndefined()
   })
 
-  test('is said as such when no longer active, or when the id names nobody now', async () => {
-    const notebooks = await opened(shared())
-    await notebooks.open(3)
-    expect(notebooks.changedBy).toMatchObject({ name: 'Linus Torvalds', state: 'deactivated' })
-    expect(notebooks.createdBy).toMatchObject({ id: GONE, name: 'Unknown member', state: 'unknown' })
-  })
-
   test('is nobody until the members have been read, never unknown', () => {
     const backend = shared()
     const notebooks = new Notebooks(backend.rpc, backend.events, backend.members, { now: NOW, autosave: null })

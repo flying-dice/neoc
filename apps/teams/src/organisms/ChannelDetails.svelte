@@ -1,8 +1,7 @@
 <!-- @organism ChannelDetails — the open channel's details, as a sheet: its people (and the people who can be added), and its agents, each with Remove (and the Agents app's agents who can be added) -->
 <script lang="ts">
-  import Member from '../atoms/Member.svelte'
   import Sheet from '../atoms/Sheet.svelte'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
 
   interface Props {
     name: string
@@ -34,12 +33,12 @@
   <ui-list variant="insetGrouped" label="People and agents of #{name}">
     <ui-section header="People" data-testid="teams-details-people">
       {#each people as person (person.id)}
-        <ui-row data-testid="teams-details-person-{person.id}"><Member who={person} /></ui-row>
+        <ui-row data-testid="teams-details-person-{person.id}"><ui-member name={person.name} avatar={person.avatar} agent={person.agent} state={person.state} size={24}></ui-member></ui-row>
       {/each}
       {#if adding === 'people'}
         {#each addablePeople as person (person.id)}
           <ui-row tappable label="Add {person.name}" onpress={() => onaddperson(person)} data-testid="teams-details-add-person-{person.id}">
-            <Member who={person} />
+            <ui-member name={person.name} avatar={person.avatar} agent={person.agent} state={person.state} size={24}></ui-member>
             <ui-icon slot="trailing" name="plus" class="plus"></ui-icon>
           </ui-row>
         {:else}
@@ -52,7 +51,7 @@
     <ui-section header="Agents" footer="A message that mentions an agent of the channel has it answer there." data-testid="teams-details-agents">
       {#each agents as agent (agent.id)}
         <ui-row data-testid="teams-details-agent-{agent.id}">
-          <Member who={agent} />
+          <ui-member name={agent.name} avatar={agent.avatar} agent={agent.agent} state={agent.state} size={24}></ui-member>
           <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <ui-button
@@ -70,7 +69,7 @@
       {#if adding === 'agents'}
         {#each addableAgents as agent (agent.id)}
           <ui-row tappable label="Add {agent.name}" onpress={() => onaddagent(agent)} data-testid="teams-details-add-agent-{agent.id}">
-            <Member who={agent} />
+            <ui-member name={agent.name} avatar={agent.avatar} agent={agent.agent} state={agent.state} size={24}></ui-member>
             <ui-icon slot="trailing" name="plus" class="plus"></ui-icon>
           </ui-row>
         {:else}

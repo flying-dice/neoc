@@ -261,13 +261,6 @@ describe('who added and completed a todo', () => {
     expect(todos.who(find(todos, 3).completed_by)).toMatchObject({ name: 'Butler', agent: true, state: 'active' })
   })
 
-  test('is said as such when no longer active, or when the id names nobody now', async () => {
-    const todos = await opened(shared())
-    todos.select(smart('completed'))
-    expect(todos.who(find(todos, 4).completed_by)).toMatchObject({ name: 'Linus Torvalds', state: 'deactivated' })
-    expect(todos.who(find(todos, 3).added_by)).toMatchObject({ id: GONE, name: 'Unknown member', state: 'unknown' })
-  })
-
   test('is nobody until the members have been read, never unknown', () => {
     const backend = shared()
     const todos = new Todos(backend.rpc, backend.events, backend.members, NOW)

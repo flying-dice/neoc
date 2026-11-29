@@ -33,6 +33,7 @@
     "@types/bun": "1.4.4",
     "@vos/chat": "workspace:*",
     "@vos/docker": "workspace:*",
+    "@vos/kit": "workspace:*",
     "@vos/storybook": "workspace:*",
     "@vos/vite-plugin": "workspace:*",
     "storybook": "10.6.7",

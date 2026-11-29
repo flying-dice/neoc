@@ -5,7 +5,7 @@
  * and a board lists the open todos in the order they were added, then the completed ones, the latest first. It is the
  * host's directory of members too: a todo it adds or completes names the member the calls are made as (`me`).
  */
-import { lookUp, type Who } from './members'
+import { lookUp, type Who } from '@vos/kit/members'
 import type { TodosEvents, TodosMembers, TodosRpc } from './todos.svelte'
 
 type Board = VosApp.Todos.Board

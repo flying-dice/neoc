@@ -1,12 +1,12 @@
 <script module lang="ts">
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn } from 'storybook/test'
-  import { alertButton, alertDialog, pickerSelect, textArea } from '@vos/storybook/kit'
+  import { alertButton, alertDialog, pickerSelect, readText, textArea } from '@vos/storybook/kit'
   type Folder = VosApp.Notes.Folder
   type Note = VosApp.Notes.Note
   import NoteEditor from './NoteEditor.svelte'
   import { ADA, SCRIBE, listed, note, who } from '../lib/fakeApi'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
 
   interface Args {
     note?: Note
@@ -84,8 +84,8 @@
   name="Written by a person, changed by an agent"
   args={{ author: who(ADA.id), changedBy: who(SCRIBE.id) }}
   play={async ({ canvas }) => {
-    await expect(canvas.getByTestId('notes-author')).toHaveTextContent('Written by Ada Lovelace')
-    await expect(canvas.getByTestId('notes-changed-by')).toHaveTextContent('Changed by Scribe, an agent')
+    await expect(readText(canvas.getByTestId('notes-author'))).toContain('Written by Ada Lovelace')
+    await expect(readText(canvas.getByTestId('notes-changed-by'))).toContain('Changed by Scribe, an agent')
   }}
 />
 

@@ -2,7 +2,7 @@
 <script lang="ts">
   import AvatarStack from '../atoms/AvatarStack.svelte'
   import ChannelMenu from '../molecules/ChannelMenu.svelte'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
   type Channel = VosApp.Teams.Channel
 
   interface Props {

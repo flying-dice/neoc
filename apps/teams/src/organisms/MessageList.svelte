@@ -4,7 +4,7 @@
   import DayLine from '../atoms/DayLine.svelte'
   import FailureRow from '../molecules/FailureRow.svelte'
   import MessageRow from '../molecules/MessageRow.svelte'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
   import { timeOf, type Row } from '../lib/timeline'
 
   interface Props {

@@ -5,7 +5,7 @@
   type Todo = VosApp.Todos.Todo
   import Composer from '../molecules/Composer.svelte'
   import TodoRow from '../molecules/TodoRow.svelte'
-  import type { Who } from '../lib/members'
+  import type { Who } from '@vos/kit/members'
 
   interface Props {
     /** The name of the list. */

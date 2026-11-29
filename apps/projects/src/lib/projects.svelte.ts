@@ -6,7 +6,8 @@ type Project = VosApp.Projects.Project
 type Status = VosApp.Projects.Status
 type Workspace = VosApp.Projects.Workspace
 import { COLORS, column, suggestKey, tree, type Leaf, type Tab } from './catalog'
-import { assignable, lookUp, type Who } from './members'
+import { lookUp, type Who } from '@vos/kit/members'
+import { assignable } from './members'
 import { keyProblem, nameProblem } from './validate'
 
 /**
