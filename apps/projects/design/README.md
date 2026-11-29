@@ -81,14 +81,14 @@ replaced the last, so an issue replaced its project and Back no longer led to th
 | --- | --- | --- |
 | `/` (master) | **Projects**: a large title, **+** for a new project, a menu list of projects with open counts; the project that is open is selected | `navbar-large`, `menu-list`, `item-selected` |
 | `/welcome/` (detail) | **No Projects**: what a project is, and **New Project** | `block-title-large`, `block`, `button-fill` |
-| `/projects/:key/` (detail) | **A project**: name and key; **+** and **⋯**; Board, Issues, Pages | `navbar`, `subnavbar`, `segmented-strong` |
+| `/projects/:key/` (detail) | **A project**: name and key; **+** and **⋯**; Board, Issues, Pages | `navbar`, `subnavbar`, `segmented-strong segmented-round` |
 | | Board: three columns, each a count, cards, and **New Issue** | `block-title`, `badge`, `card`, `card-header`, `card-footer`, `button` |
 | | Issues: every issue, with its type, key, priority and column; swipe to move or delete | `list-strong inset media-list`, `swipeout`, `list-button` |
 | | Pages: each page, followed by the pages under it (saying where it is) | `list-strong inset`, `item-footer`, `list-button` |
 | `/projects/:key/issues/:id/` (pushed) | **An issue**: Back (to Board or Issues), its key; its title to type over; Status, Type and Priority as choices in a popover; its description; when it changed; **⋯** for Delete Issue | `item-input`, `smart-select` (`data-open-in="popover"`), `textarea.resizable`, `block-footer` |
 | `/projects/:key/pages/:id/` (pushed) | **A page**: Back (to the page above, or Pages); where it is; its title; when it changed; its text; the pages under it, and **New Page Under It**; **Edit** and **⋯** for Delete Page | `block-header`, `block-title-large`, `block`, `list` |
 | `/new-project/` (sheet) | **New Project**: Cancel, Add; Name and Key; the key's example, or why it is refused | routable `popup`, `item-input`, `item-input-invalid`, `block-footer` |
-| `/projects/:key/new-issue/` (sheet) | **New Issue**: its title; Type, Priority, Column | routable `popup`, `segmented-strong` |
+| `/projects/:key/new-issue/` (sheet) | **New Issue**: its title; Type, Priority, Column | routable `popup`, `segmented-strong segmented-round` |
 | `/projects/:key/new-page/` (sheet) | **New Page**, or **New Page Under It** | routable `popup` |
 | `/projects/:key/pages/:id/edit/` (sheet) | **Edit Page**: Cancel, Done; title and text | routable `popup`, `textarea.resizable` |
 

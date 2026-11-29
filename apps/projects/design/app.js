@@ -174,7 +174,7 @@ const ProjectPage = (props, { $h, $f7, $f7router, $f7route, $store, $update }) =
             </div>
             <div class="subnavbar">
               <div class="subnavbar-inner">
-                <div class="segmented segmented-strong">
+                <div class="segmented segmented-strong segmented-round">
                   ${[['board', 'Board'], ['issues', 'Issues'], ['pages', 'Pages']].map(
                     ([t, label]) => $h`<a href="#" class="button ${tab === t ? 'button-active' : ''}" @click=${() => show(t)}>${label}</a>`
                   )}
@@ -485,7 +485,7 @@ const NewIssueSheet = (props, { $h, $f7, $store, $update, $f7route }) => {
   const segmented = (label, options, value, set) => $h`
     <div class="block-title">${label}</div>
     <div class="block">
-      <div class="segmented segmented-strong">
+      <div class="segmented segmented-strong segmented-round">
         ${options.map((o) => $h`<a href="#" class="button ${o.value === value ? 'button-active' : ''}" @click=${() => (set(o.value), $update())}>${o.label}</a>`)}
         <span class="segmented-highlight"></span>
       </div>
