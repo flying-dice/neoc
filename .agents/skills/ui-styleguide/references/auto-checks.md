@@ -146,12 +146,13 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 - Scope: T, default run. Fail: `parseFloat(cs.fontSize) < 10.75`.
 
 ### TYPE-07 A large title is Large Title bold
-- Scope: T with `style()` = 34. Fail: `cs.fontWeight !== '700'`. Review: two such elements in one column (their
+- Scope: T with `style()` = 34, except a T inside `.ios-display` (a readout: Display 400 stepping down the ramp, as a
+  calculator's display does; it is no screen title). Fail: `cs.fontWeight !== '700'`. Review: two such elements in one column (their
   horizontal extents overlap); side by side, a split view's columns each have one (NAV-08).
 
 ### TYPE-08 An inline bar title is Headline
 - Scope: the `h1` of each bar (the inline title `h1` of `NavigationBar`; in large mode its visible inline echo is not
-  checked). Fail: `style()` ≠ 17 or weight ≠ 600; or the bar has an interactive item on each side of the `h1` and the
+  checked; an `h1` at `style()` = 34 is a large title in a header, judged by TYPE-07). Fail: `style()` ≠ 17 or weight ≠ 600; or the bar has an interactive item on each side of the `h1` and the
   `h1`'s horizontal centre is more than 2px from the bar's.
 
 ### TYPE-09 A row title is Body
@@ -160,8 +161,10 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### TYPE-16 Timestamps and metadata are quieter than the title
 - Scope: T inside a `ui-row` or `[role=listitem|option|row]` whose visible text matches
-  `/\b\d{1,2}:\d{2}\b|\byesterday\b|\bago\b/i`. Fail: its `font-size` ≥ the row title's (`ui-row` `.title`, or the first
-  text element of the row) or its weight > the title's. **review**
+  `/\b\d{1,2}:\d{2}\b|\byesterday\b|\bago\b/i`. Fail: its `font-size` > the row title's (`ui-row` `.title`, or the first
+  text element of the row), or equal and its colour is not `--label-secondary`, `--label-tertiary` or
+  `--label-quaternary` (a trailing value at Body 400 in `--label-secondary` is TYPE-11, and quieter); or its weight >
+  the title's. **review**
 
 ### TYPE-18 The confirming bar button is semibold
 - Scope: each bar. Fail: two or more interactive items with visible text whose computed weight (of the text) is 600.
@@ -498,7 +501,7 @@ kbd, samp, [role=log], [role=textbox], canvas` or a terminal (`.xterm`).
 
 ### CTRL-02 One prominent button per view
 - Scope: each window content root and each modal dialog. Fail: more than one visible `ui-button` whose `variant`
-  attribute is absent or not one of `tinted`, `gray`, `plain`.
+  attribute is absent or not one of `tinted`, `gray`, `plain`, and which has no `fill` (attribute or property).
 
 ### CTRL-03 Style, not size, ranks a set
 - Scope: groups of two or more visible `ui-button`s sharing a parent whose vertical centres are within 4px of each

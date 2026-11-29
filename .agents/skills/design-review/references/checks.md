@@ -59,10 +59,10 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | TYPE-02 | Text follows the Text Size setting | implemented | large-text vs default | error | Cross-run in capture.ts: each text of the large-text run against the same element and text at scale 1. |
 | TYPE-03 | Line height is the style's leading | implemented | default | error |  |
 | TYPE-04 | The smallest text is Caption 2 | implemented | default | error |  |
-| TYPE-07 | A large title is Large Title bold | implemented | default | error (weight), warn (two in one column) |  |
-| TYPE-08 | An inline bar title is Headline | implemented | default | error |  |
+| TYPE-07 | A large title is Large Title bold | implemented | default | error (weight), warn (two in one column) | A readout (`.ios-display`) is not a title. |
+| TYPE-08 | An inline bar title is Headline | implemented | default | error | An `h1` at Large Title size in a header is the screen's large title (TYPE-07). |
 | TYPE-09 | A row title is Body | implemented | default | error |  |
-| TYPE-16 | Timestamps and metadata are quieter than the title | implemented | default | warn | **review**: confirm the metadata reads quieter. |
+| TYPE-16 | Timestamps and metadata are quieter than the title | implemented | default | warn | **review**: confirm the metadata reads quieter. At the title's size it must be in `--label-secondary` or lighter (a trailing value is). |
 | TYPE-18 | The confirming bar button is semibold | implemented | default | error |  |
 | TYPE-20 | Only four weights exist | implemented | default | error |  |
 | TYPE-21 | Emphasis is one step, by size class | implemented | default | error |  |
@@ -143,7 +143,7 @@ content box is the window content root. LAYOUT-08 is partial for that reason, an
 | NAV-12 | Edit and Add sit trailing | implemented | default | error |  |
 | NAV-13 | Few items, grouped | implemented | default | warn | **review** |
 | CTRL-01 | Buttons are kit buttons | implemented | default | error | Only in an app's book (in the shell's, every button is inside a shell component). |
-| CTRL-02 | One prominent button per view | implemented | default | error | The content root in a view; every open modal dialog in any story. One finding per scope. |
+| CTRL-02 | One prominent button per view | implemented | default | error | The content root in a view; every open modal dialog in any story. One finding per scope. A button with a `fill` (a data colour) is content, not prominence. |
 | CTRL-03 | Style, not size, ranks a set | implemented | default (view) | error | Compares the size drawn (the label's size, and the height of buttons with a fill): a `small` and a `medium` plain button look the same. |
 | CTRL-04 | A destructive button is never the prominent one | implemented | default | error | The focus is read 300 ms after the story rendered; not when its play function has operated the page since (unless the focus is in an open modal). |
 | CTRL-07 | A switch lives in a list row | implemented | default (view) | error |  |

@@ -1566,7 +1566,8 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
       if (Math.abs(ls - step[2]) > 0.02) add('TYPE-25', 'error', el, text, `letter-spacing ${r1(ls)}px; expected ${step[2]}px for ${step[0]}px text`)
       if (step[0] <= 20 && weight === 700) add('TYPE-21', 'error', el, text, `${step[0]}px text at weight 700; at 20px and under emphasis is 600`)
       if (step[0] >= 22 && (weight === 500 || weight === 600)) add('TYPE-21', 'error', el, text, `${step[0]}px text at weight ${weight}; at 22px and over emphasis is 700`)
-      if (step[0] === 34) {
+      // a readout (`.ios-display`: a calculator's display stepping down the ramp to fit) is not the title of a screen
+      if (step[0] === 34 && !inside(el, '.ios-display')) {
         if (weight !== 700) add('TYPE-07', 'error', el, text, `Large Title (34px) at weight ${weight}; expected 700`)
         largeTitles.push(t)
       }
@@ -1620,6 +1621,8 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
       const c = ht ? ht.c : cs(h)
       const step = styleOf(px(c.fontSize))
       const name = collapse(h.textContent ?? '')
+      // a root list's large title sits in a header too: it is the screen's title (TYPE-07), not the bar's
+      if (step && step[0] === 34) continue
       if (!step || step[0] !== 17 || Number(c.fontWeight) !== 600) add('TYPE-08', 'error', h, name, `bar title ${r1(px(c.fontSize))}px at weight ${c.fontWeight}; expected Headline (17px, 600)`)
       const hr = h.getBoundingClientRect()
       const left = items.some((i) => hitBox(i).right <= hr.left + 1)
@@ -1708,7 +1711,11 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
       return f ? { c: f.c, el: f.el } : null
     })()
     if (!title || title.el === t.el) continue
-    if (px(t.c.fontSize) >= px(title.c.fontSize) || Number(t.c.fontWeight) > Number(title.c.fontWeight)) add('TYPE-16', 'warn', t.el, t.text, `metadata ${r1(px(t.c.fontSize))}px/${t.c.fontWeight} against the title's ${r1(px(title.c.fontSize))}px/${title.c.fontWeight}; metadata is smaller or lighter`)
+    // at the title's own size and weight the value is quieter by its colour: a row's trailing value is Body 400 in
+    // --label-secondary (TYPE-11); a lighter label colour counts the same
+    const quietColour = ['--label-secondary', '--label-tertiary', '--label-quaternary'].some((n) => same(rgba(t.c.color), tok(t.st, n)))
+    const bigger = px(t.c.fontSize) > px(title.c.fontSize) + 0.01 || (px(t.c.fontSize) >= px(title.c.fontSize) - 0.01 && !quietColour)
+    if (bigger || Number(t.c.fontWeight) > Number(title.c.fontWeight)) add('TYPE-16', 'warn', t.el, t.text, `metadata ${r1(px(t.c.fontSize))}px/${t.c.fontWeight}${quietColour ? '' : ` in ${hex(rgba(t.c.color))}`} against the title's ${r1(px(title.c.fontSize))}px/${title.c.fontWeight}; metadata is smaller, lighter or in a secondary label colour`)
   }
 
   // message elements (TYPE-32, WRITE-05)
@@ -2139,8 +2146,10 @@ export async function audit(o: AuditOptions): Promise<AuditResult> {
   {
     const scopes: Element[] = [...modals]
     if (o.app) scopes.unshift(contentRoot)
+    // a button with a `fill` (a data colour; a property of the element, as Svelte sets it) is content, as a calculator's key is
+    const hasFill = (e: Element): boolean => e.hasAttribute('fill') || !!(e as Element & { fill?: string }).fill
     for (const sc of scopes) {
-      const filled = all.filter((e) => e.localName === 'ui-button' && visible(e) && contains(sc, e) && !(sc === contentRoot && modals.some((m) => contains(m, e))) && !['tinted', 'gray', 'plain'].includes(e.getAttribute('variant') ?? ''))
+      const filled = all.filter((e) => e.localName === 'ui-button' && visible(e) && contains(sc, e) && !(sc === contentRoot && modals.some((m) => contains(m, e))) && !['tinted', 'gray', 'plain'].includes(e.getAttribute('variant') ?? '') && !hasFill(e))
       if (filled.length > 1) add('CTRL-02', 'error', filled[1], filled.map((f) => visibleText(f)).join(', '), `${filled.length} filled buttons in ${sc === contentRoot ? 'the view' : 'one dialog'} (${filled.slice(0, 6).map((f) => `“${visibleText(f)}”`).join(', ')}${filled.length > 6 ? ', …' : ''}); one is prominent, the rest tinted, gray or plain`)
     }
   }
