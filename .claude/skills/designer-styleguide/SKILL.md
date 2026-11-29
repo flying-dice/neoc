@@ -12,8 +12,10 @@ The design language is Apple's current one, iOS and iPadOS 26, as Framework7 9.4
 bar buttons, a chevron-only back button, inset grouped lists). Nothing here comes from older iPadOS versions or from
 the vos ui-styleguide; don't mix them.
 
-The reference for how an app should feel is Apple's Notes on iPad: a sidebar of folders with counts, a middle list
-grouped under large date headers, the opened note as a document, and View as / Sort By / Group By in the More menu.
+The reference for how an app should feel is Apple's Notes on iPad: a sidebar of folders with counts, a list grouped
+under large date headers, the opened note as a document, and View as / Sort By / Group By in the More menu. Notes is the
+reference for structure and behaviour only. The look is Framework7's out of the box: never set colours, backgrounds,
+widths or sizes to make it look more like Notes, and write no CSS to move a Framework7 part somewhere it doesn't go.
 
 Every correction a reviewer makes to a design is added here, so the same mistake is not made twice.
 
@@ -32,7 +34,12 @@ shows them:
   opening in a popover at regular width. Not a segmented control and not a native `<select>`.
 - **A sidebar beside the content** at regular width: a left Panel with `visibleBreakpoint`, the kitchen sink's Split
   View (https://framework7.io/docs/panel), holding its own view; one screen at a time with the panel opened from the
-  navbar at compact width.
+  navbar at compact width. Two columns only, sidebar and content: a list opens its item by pushing it in the content
+  view, never in a third column.
+- **The sidebar's bar** is a stock navbar with the sidebar's name as its title and its buttons in `right`; nothing
+  squeezed in beside the title.
+- **A tab bar belongs to the view it switches**: it sits inside that view (in the content view, under or over its
+  pages), never floating over a different column.
 - **Going up a hierarchy**: the navbar's back link. No breadcrumbs.
 - **Back**: the chevron alone (`icon-back`, no text beside it).
 - **Moving an item between lists**: actions (Swipeout, the item's context menu, a control on the opened item).
@@ -43,7 +50,8 @@ shows them:
   (`Issues`, `12 Issues`); rows sit under large section headers when grouped (by status, by date); each row is the
   title in semibold, then one secondary line of key or date and a preview of the text, with a status glyph or
   thumbnail trailing (Framework7's media list); the selected row is tint-filled. No field labels, no boxed values, no
-  buttons in rows.
+  buttons in rows, and nothing trailing that looks like a control (an empty circle reads as a radio button): state is
+  words in the secondary line or a stock `badge`.
 - **A visual view** of a collection (a board's columns, a gallery) is cards previewing each item's content, with its
   title and one secondary line as a caption, under the same section headers. Cards hold no controls: an item is
   acted on by opening it or through its context menu.
@@ -51,12 +59,19 @@ shows them:
   menu: `View as List` / `View as Board` first, then `Select`, then `Sort By` and `Group By`, each showing its current
   choice under it.
 - **Search** is a searchbar at the navbar's trailing end.
-- **An opened item** (an issue, a page) reads as a document: its title as a large heading and its body text, both
-  edited in place; its properties as one compact line or a short inset group of value rows (Smart Select) under the
-  title. Never a stack of labelled fields. A form is only for creating something new.
+- **An opened item** (an issue, a page) reads as a document: the navbar title is the item's name (not its key), then its
+  body text straight under the title, both edited in place. Its properties come after the text, or behind the navbar's
+  More button, as Smart Select rows; they never sit between the title and the text. Never a stack of labelled fields.
+  A form is only for creating something new.
 
 When a job is not in this list, use the component the kitchen sink uses for it. If Framework7 has none, say so in the
 README rather than building one.
+
+## Checking the look
+
+Before reporting done, put a screenshot of each screen at 1366×1024 beside the matching Notes reference and the
+kitchen sink page for its components. Fix what differs in structure (what is where, what is primary, what reads as a
+control). Differences of colour or size that come from Framework7's own look are expected; leave them.
 
 ## Apple's Human Interface Guidelines (iPadOS 26)
 
