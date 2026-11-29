@@ -49,7 +49,9 @@ shows them:
 - **Moving an item between lists**: actions (Swipeout, the item's context menu, a control on the opened item).
   Sortable only reorders within one list; build no drag and drop of your own.
 - **Segmented control**: only to switch between views of the same content inside a screen, never for a form value or
-  for sections.
+  for sections. When one is used it is always `segmented segmented-strong segmented-round`: iOS draws the track
+  and the selected segment as capsules, and without `segmented-round` Framework7 gives them the button's square-ish
+  8 px corners.
 - **A collection** reads like Notes or Mail, not a form: the navbar shows its name with the count under it
   (`Issues`, `12 Issues`); rows sit under large section headers when grouped (by status, by date); each row is the
   title in semibold, then one secondary line of key or date and a preview of the text, with a status glyph or
