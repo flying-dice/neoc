@@ -25,6 +25,13 @@ differently: a reference's segmented control for sections is still a tab bar her
 
 ## Components for jobs
 
+**Only what the kitchen sink shows.** Every component appears exactly as a kitchen sink page shows it: the same
+markup, the same classes, in the same kind of container. Never put one component inside another unless a kitchen sink
+page does (a segmented control inside an inset block or a list row, a card inside a list, a list inside a card), never
+leave off a class the kitchen sink uses, and never compose your own control out of Framework7 parts. If a reference
+app draws something Framework7's kitchen sink has no example of, use the nearest kitchen sink pattern as it stands and
+say so in the README. Before using a component, open its kitchen sink page and copy its markup.
+
 Use these components for these jobs, as Framework7's kitchen sink (https://framework7.io/kitchen-sink/core/?theme=ios)
 shows them:
 
