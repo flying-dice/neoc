@@ -21,7 +21,7 @@
   let { title, summary, detail, back = false, backName = 'Back', backLabel = 'Back to the sidebar', onback, children }: Props = $props()
 </script>
 
-<header class="head">
+<div class="head">
   <div class="top">
     <div class="lead">
       {#if back}
@@ -37,7 +37,7 @@
   </div>
   <h1 class="ios-large-title" data-testid="containers-title">{title}</h1>
   <p class="summary" data-testid="containers-summary">{summary}{#if detail}{' · '}<span class="detail">{detail}</span>{/if}</p>
-</header>
+</div>
 
 <style>
   .head {
