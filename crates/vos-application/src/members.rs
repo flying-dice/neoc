@@ -252,7 +252,8 @@ impl MemberService {
             member.state = MemberState::Deactivated;
             self.store_update(&member).await?;
         }
-        // after the state, so that a code taken in between pairs nothing
+        // after the state, so that a code taken in between pairs nothing, and a device that pairs in between ends
+        // its own session once it sees the state (`DeviceService::pair`)
         let signed_out = self.devices.revoke_member(id).await?;
         Ok((member, signed_out))
     }

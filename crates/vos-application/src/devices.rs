@@ -223,6 +223,12 @@ impl DeviceService {
             member,
         };
         self.registry.add_session(&device, &hash_token(&token)).await?;
+        // deactivating writes the state, then ends the person's sessions (`revoke_member`): a session stored after
+        // that end is seen here, and goes, so that activating them again finds no device of before
+        if self.active_user(&device.member).await?.is_none() {
+            self.registry.revoke_device(&device.id).await?;
+            return Err(PairError::InvalidCode);
+        }
         Ok(PairedDevice { device, token })
     }
 
@@ -262,7 +268,8 @@ impl DeviceService {
     }
 
     /// End every session of `member` and burn their outstanding codes. Returns the devices that were signed
-    /// out.
+    /// out. Called once they are no longer active (their state is written first): a device pairing at that moment
+    /// sees the state after it stored its session, and ends it itself ([`DeviceService::pair`]).
     pub async fn revoke_member(&self, member: &MemberId) -> Result<Vec<DeviceId>, PortError> {
         self.registry.revoke_member(member).await
     }
@@ -383,7 +390,10 @@ fn clean_device_name(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{ManualClock, MemDevices, MemMembers, SeededRandom};
+    use crate::{
+        ports::PortResult,
+        testing::{ManualClock, MemDevices, MemMembers, SeededRandom},
+    };
     use vos_domain::MemberState;
 
     struct Rig {
@@ -428,6 +438,70 @@ mod tests {
         assert_eq!(r.svc.pair(None, &code.code, "Phone").await, Err(PairError::InvalidCode));
         assert!(matches!(r.svc.issue_code_for(&grace.id).await, Err(PortError::Rejected(_))));
         assert!(r.svc.issue_code_for(&MemberId("nobody".into())).await.is_err());
+    }
+
+    /// The registry, with the owner deactivating `member` (their state, then their sessions and codes) just before
+    /// the next session is stored: what happens when the two meet.
+    struct DeactivatedWhilePairing {
+        inner: Arc<MemDevices>,
+        members: Arc<MemMembers>,
+        member: MemberId,
+    }
+
+    #[async_trait::async_trait]
+    impl DeviceRegistry for DeactivatedWhilePairing {
+        async fn add_pairing_code(&self, hash: &str, member: &MemberId, expires: u64) -> PortResult<()> {
+            self.inner.add_pairing_code(hash, member, expires).await
+        }
+        async fn take_pairing_code(&self, hash: &str, now: u64) -> PortResult<Option<MemberId>> {
+            self.inner.take_pairing_code(hash, now).await
+        }
+        async fn clear_pairing_codes(&self) -> PortResult<()> {
+            self.inner.clear_pairing_codes().await
+        }
+        async fn add_session(&self, device: &Device, token_hash: &str) -> PortResult<()> {
+            self.members.set_state(&self.member, MemberState::Deactivated);
+            self.inner.revoke_member(&self.member).await?;
+            self.inner.add_session(device, token_hash).await
+        }
+        async fn find_session(&self, token_hash: &str) -> PortResult<Option<Device>> {
+            self.inner.find_session(token_hash).await
+        }
+        async fn touch_session(&self, id: &DeviceId, now: u64) -> PortResult<()> {
+            self.inner.touch_session(id, now).await
+        }
+        async fn list_devices(&self) -> PortResult<Vec<Device>> {
+            self.inner.list_devices().await
+        }
+        async fn revoke_device(&self, id: &DeviceId) -> PortResult<bool> {
+            self.inner.revoke_device(id).await
+        }
+        async fn revoke_member(&self, member: &MemberId) -> PortResult<Vec<DeviceId>> {
+            self.inner.revoke_member(member).await
+        }
+    }
+
+    #[tokio::test]
+    async fn a_device_pairing_while_its_person_is_deactivated_is_not_signed_in() {
+        let members = Arc::new(MemMembers::with_owner("owner", "Ada"));
+        let grace = members.add_user("grace", "Grace");
+        let registry = Arc::new(MemDevices::default());
+        let svc = DeviceService::new(
+            Arc::new(DeactivatedWhilePairing {
+                inner: registry.clone(),
+                members: members.clone(),
+                member: grace.id.clone(),
+            }),
+            members.clone(),
+            Arc::new(ManualClock::new(1_000_000)),
+            Arc::new(SeededRandom::default()),
+            PairingPolicy::default(),
+        );
+        let code = svc.issue_code_for(&grace.id).await.unwrap();
+        assert_eq!(svc.pair(None, &code.code, "Phone").await, Err(PairError::InvalidCode));
+        // activated again, she signs in with a new code: nothing of the pairing that met her deactivation stays
+        members.set_state(&grace.id, MemberState::Active);
+        assert_eq!(registry.list_devices().await.unwrap(), []);
     }
 
     #[tokio::test]
