@@ -1,8 +1,8 @@
-<!-- @template Framework7Frame — the Framework7 app every screen of Projects is drawn in: its iOS theme, as it comes, in the app's tint, the window's light or dark, and room at the top for the window's grabber -->
+<!-- @template Framework7Frame — the Framework7 app every screen of Projects is drawn in: its iOS theme, as it comes, the window's light or dark, and room at the top for the window's grabber -->
 <script lang="ts">
   import { App } from 'framework7-svelte'
   import type { Snippet } from 'svelte'
-  import { TINT, followTheme } from '../lib/framework7'
+  import { followTheme } from '../lib/framework7'
 
   interface Props {
     children: Snippet
@@ -13,7 +13,7 @@
   $effect(() => followTheme())
 </script>
 
-<App class="projects-frame" name="Projects" theme="ios" colors={{ primary: TINT }}>
+<App class="projects-frame" name="Projects" theme="ios">
   {@render children()}
 </App>
 

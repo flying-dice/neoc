@@ -20,9 +20,6 @@ try {
 
 Framework7.use(Framework7Svelte)
 
-/** The app's tint (package.json `vos.tint`: indigo), as iOS draws it in light. */
-export const TINT = '#5856d6'
-
 /** A palette role of vos, as the Framework7 colour that draws it. */
 const COLORS: Readonly<Record<Color, string>> = {
   blue: 'blue',
