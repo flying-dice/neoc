@@ -280,8 +280,8 @@ test.describe('Projects journeys', () => {
     await addIssue(page, unique('Who is on it'), issue)
     // the person who added it reported it, and changed it last; nobody is assigned yet
     await expect(card(page, issue, 'reporter')).toContainText('Reported by')
-    // (the name is the card's own text; the avatar's initials are in its shadow tree, which toHaveText reads too)
-    const me = (await card(page, issue, 'reporter').textContent())!.replace('Reported by', '').trim()
+    // who that is: the name of the member the card shows (`ui-member`)
+    const me = await card(page, issue, 'reporter').locator('ui-member').evaluate((m) => (m as HTMLElement & { name: string }).name)
     await expect(card(page, issue, 'changed-by')).toContainText(me)
     await expect(card(page, issue, 'assignee')).toHaveCount(0)
     // assigned in the issue, from the people and the agents of the host

@@ -282,8 +282,8 @@ test.describe('Notebooks journeys', () => {
     await write(page, name, 'By a person.')
     // the person who made it created it, and changed it last
     await expect(part(page, 'created-by')).toContainText('Created by')
-    // (the name is the note's own text; the avatar's initials are in its shadow tree, which toHaveText reads too)
-    const me = (await part(page, 'created-by').textContent())!.replace('Created by', '').trim()
+    // who that is: the name of the member the note shows (`ui-member`)
+    const me = await part(page, 'created-by').locator('ui-member').evaluate((m) => (m as HTMLElement & { name: string }).name)
     await expect(part(page, 'changed-by')).toContainText(me)
     type Who = { id: string; name?: string; kind?: string; state: string }
     // an agent adds to it: it changed it last, and the person still created it

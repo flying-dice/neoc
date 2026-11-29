@@ -209,8 +209,8 @@ test.describe('Todos journeys', () => {
     // the person who typed it added it: its details say so
     await within(page, title, 'details').click()
     await expect(within(page, title, 'added-by')).toContainText('Added by')
-    // (the name is the row's own text; the avatar's initials are in its shadow tree, which toHaveText reads too)
-    const me = (await within(page, title, 'added-by').textContent())!.replace('Added by', '').trim()
+    // who that is: the name of the member the row shows (`ui-member`)
+    const me = await within(page, title, 'added-by').locator('ui-member').evaluate((m) => (m as HTMLElement & { name: string }).name)
     type Who = { id: string; name?: string; kind?: string; state: string }
     type Listed = { id: number; title: string; added_by?: Who; completed_by?: Who }
     const open = JSON.parse(await callTool(`${ID}__list_todos`, {})) as { todos: Listed[] }

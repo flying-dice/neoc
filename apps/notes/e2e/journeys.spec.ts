@@ -225,8 +225,8 @@ test.describe('Notes journeys', () => {
     await write(page, `${title}\nBy a person`)
     // the person who started it wrote it, and changed it last
     await expect(part(page, 'author')).toContainText('Written by')
-    // (the name is the note's own text; the avatar's initials are in its shadow tree, which toHaveText reads too)
-    const me = (await part(page, 'author').textContent())!.replace('Written by', '').trim()
+    // who that is: the name of the member the note shows (`ui-member`)
+    const me = await part(page, 'author').locator('ui-member').evaluate((m) => (m as HTMLElement & { name: string }).name)
     await expect(part(page, 'changed-by')).toContainText(me)
     type Who = { id: string; name?: string; kind?: string; state: string }
     const listed = JSON.parse(await callTool(`${ID}__list_notes`, { search: title })) as { notes: { id: number; author?: Who; edited_by?: Who }[] }
