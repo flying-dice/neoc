@@ -25,7 +25,7 @@ const row = (page: Page, title: string): Locator =>
     .filter({ has: frame(page).getByRole('checkbox', { name: `: ${title}` }) })
 const check = (page: Page, title: string): Locator => row(page, title).getByRole('checkbox')
 /** The parts of a todo's details are rows under its own, and only one todo's details are open: they are found in the whole list. */
-const DETAILS = new Set(['notes', 'due', 'no-due', 'flag', 'remove'])
+const DETAILS = new Set(['notes', 'due', 'no-due', 'flag', 'remove', 'added-by'])
 const within = (page: Page, title: string, name: string): Locator => {
   const id = new RegExp(`^todos-item-\\d+-${name}$`)
   return DETAILS.has(name) ? frame(page).getByTestId(id) : row(page, title).getByTestId(id)
