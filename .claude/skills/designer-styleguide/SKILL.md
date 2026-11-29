@@ -19,6 +19,10 @@ widths or sizes to make it look more like Notes, and write no CSS to move a Fram
 
 Every correction a reviewer makes to a design is added here, so the same mistake is not made twice.
 
+A reference app or screenshot (a native app to clone, Notes) sets the screens, their content, order, wording, flows and
+behaviour. Which component draws each control always comes from this styleguide, even when the reference draws it
+differently: a reference's segmented control for sections is still a tab bar here.
+
 ## Components for jobs
 
 Use these components for these jobs, as Framework7's kitchen sink (https://framework7.io/kitchen-sink/core/?theme=ios)
