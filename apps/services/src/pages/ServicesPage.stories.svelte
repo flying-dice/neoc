@@ -11,6 +11,11 @@
   // the window the app asks for (package.json), and the smallest it allows
   const app = pkg.vos
 
+  /** A choice of an action sheet: the sheet draws its choices in its shadow root, so the canvas never finds them by id. */
+  function sheetChoice(canvas: { getByTestId(id: string): HTMLElement }, sheet: string, value: string): HTMLElement {
+    return canvas.getByTestId(sheet).shadowRoot!.querySelector<HTMLElement>(`[data-testid="${sheet}-${value}"]`)!
+  }
+
   interface Args {
     width: number
     height: number
@@ -151,11 +156,11 @@
     await userEvent.type(inner(canvas, 'services-form-label', 'input'), 'my-app')
     await userEvent.click(canvas.getByTestId('services-form-cancel'))
     await waitFor(() => expect(canvas.getByTestId('services-discard')).toHaveProperty('open', true))
-    await userEvent.click(canvas.getByTestId('services-discard-keep'))
+    await userEvent.click(sheetChoice(canvas, 'services-discard', 'keep'))
     await waitFor(() => expect(canvas.getByTestId('services-discard')).toHaveProperty('open', false))
     await expect(inner(canvas, 'services-form-label', 'input')).toHaveValue('my-app')
     await userEvent.click(canvas.getByTestId('services-form-cancel'))
-    await userEvent.click(canvas.getByTestId('services-discard-discard'))
+    await userEvent.click(sheetChoice(canvas, 'services-discard', 'discard'))
     await gone(canvas, 'services-form-label')
   }}
 />
