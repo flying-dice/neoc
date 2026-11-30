@@ -75,7 +75,8 @@ Principles (Judgement):
 | Layer legend, glyphs, names | Story 005 | Seen in images; not in the self-test |
 | Footer text, gone-trace state | Story 016 | Seen in images; the footer string is not in the self-test |
 | Text ≥ 4.5:1 and graphics ≥ 3:1 on their real surface, both appearances | NFR Accessibility | **Measured**, 82 (tables below) |
-| Row height ≥ 44, search 36, segmented 36 | `LAYOUT-03` | Set in the Swift (`minHeight`); **not measured from pixels** |
+| Row height ≥ 44; search field drawn 36 with a 44 hit area; segmented control drawn 32 (28 segments in a 2 pt well) with a 44 hit area, vertical only | `LAYOUT-03`, `A11Y-01`, `A11Y-02` | Set in the Swift (`minHeight`, `contentShape`); **not measured from pixels**, and the self-test asserts no size |
+| Selected segment against its well (standard control, no outline) | `COLOR-16` | **Measured** and reported as a known limit, 1.33 to 1 light and 1.91 to 1 dark; the self-test prints it and neither passes nor fails it |
 | Every control reachable by keyboard; announcements | NFR Accessibility | **Not tested** |
 
 ## Develop
@@ -125,15 +126,15 @@ More states, each in light and dark (replace `light` with `dark`; `iphone` with 
 
 - **Sidebar** (`NAV-05`, `TYPE-13`): Large Title "Telemetry"; a Headline "Recorded" group with Traces (and its count) and Logs; a Headline "Try It" group with Probe, Failing Probe and Render Error. The chosen row is a tint-filled pill.
 - **Traces list** (`LIST-03`, `LAYOUT-03/04`): inline title; search "Search by call or app"; All and Failed; a header ("10 Traces", or "2 of 10 Traces"); rich rows on one inset-grouped card: a tile (red with ! when it failed, tint with a check otherwise), the call name, app and step count, duration and time, and "N failed" when above zero; the footer "Kept on this host, in memory, until it restarts."
-- **Trace** (detail): Copy Details in the bar; name (Title 2); app, duration, steps, start time; the full trace ID in monospace and selectable; a failure line (count, then the failed step and its error); a legend with each layer's glyph; **Timeline** (a 0 and total-duration scale, then one block per step: layer glyph, name, red and a glyph when failed, layer name and duration, and a bar); **Logs** oldest first with a severity tile, message, severity, layer and time to the millisecond.
+- **Trace** (detail): Copy Details in the bar; name (Title 3, 20 semibold, `TYPE-21`); app, duration, steps, start time; the full trace ID in monospace and selectable; a failure line (count, then the failed step and its error); a legend with each layer's glyph; **Timeline** (a 0 and total-duration scale, then one block per step: layer glyph, name, red and a glyph when failed, layer name and duration, and a bar); **Logs** oldest first with a severity tile, message, severity, layer and time to the millisecond.
 - **Logs list**: search; "Show" (Debug, Info, Warn, Error) and "Written By" (All, Page, Host, Backend); a header ("N Logs", or "X of N Logs" when the level, writer, search or the 300 cap hides some); rows with a severity tile, message, severity, layer and app, and time.
 - **Log** (detail): severity as the title (red for Error), layer, app and time; Message; Details (time, written by, app, trace, step); Attributes in name order; Show Trace, which says why it is unavailable for a log with no trace.
 - **Try It**: a card saying what the probe does, a Run button (disabled with the reason while another runs), a Last Run card with the result and Show Trace; the detail column asks to run a probe.
-- **Alert**: Render Error only.
+- **Alert** (`MODAL-09` to `MODAL-13`): Render Error only; 270 wide, radius 14, Headline title, Footnote message, 44 buttons, Cancel leading.
 
-**Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), 44 pt rows with 16 pt insets, a failure always said in words, destructive and failing text in red.
+**Never changes:** detail sections 24 apart (`LAYOUT-05`), a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), 44 pt rows with 16 pt insets, a failure always said in words, destructive and failing text in red.
 
-**Flexes:** column widths (240/340 at the widest, shrinking toward 190/300); from 700 to 899 the sidebar hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
+**Flexes:** column widths (sidebar `min(280, max(200, w * 0.286))`, list `min(300, max(220, w * 0.306))`; 280 and 300 at the widest, shrinking toward 200 and 220; the overlay sidebar is 280); from 700 to 899 the sidebar hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
 
 **Selection rule** (`NAV-02`): Show Trace clears a search or Failed that would hide the trace, so the open trace is in the listed 100 (**Measured**; a trace older than the newest 100 stays unlisted, which is a limit of the cap). The selection survives refreshes; a trace the host dropped stays on screen as its last copy with a note, and a dropped log is replaced by an explanation (**Measured**).
 
@@ -207,6 +208,25 @@ One read-only reviewer (Opus) was told not to read the shipped app (`src/`, `ser
 
 After the fixes the self-test was re-run (178 passing) and every image was re-rendered with `scripts/capture.sh`.
 
+## Consistency pass: the shared component sizes
+
+A cross-app pass applied one component size spec to every app's prototype. The images are the only output that changed visibly; the stories and decisions are unchanged. Nothing here was compared with the shipped app.
+
+| Finding | Disposition |
+| --- | --- |
+| The detail title was 22 semibold, off the ramp the other apps use and over `TYPE-21` | Fixed: 20 semibold (`T.title3`) in the trace and log details |
+| Columns were 240 and 340 at most, outside the styleguide's 280 and 300 (`LAYOUT-10`, `LAYOUT-13`) | Fixed: sidebar `min(280, max(200, w * 0.286))`, list `min(300, max(220, w * 0.306))`. Side effect: more truncation in the list at 1100 (Known limits) |
+| Segmented controls drew 40 tall (36 plus the well) with a 40 hit area, and scaled their labels to 11 pt | Fixed: drawn 32 (28 plus the 2 pt well), hit area 44 tall and vertical only so neighbours never overlap (`A11Y-01`, `A11Y-02`); labels stay 13 pt |
+| Search field hit area was 36 and its clear button 44 by 36 | Fixed: field drawn 36 with a 44 hit area (`contentShape` inset by 4); clear button 44 by 44 |
+| Detail sections were 20 apart | Fixed: 24 (`LAYOUT-05`), in both details and the Try It screen |
+| Layer legend glyphs were 12 pt | Fixed: 13 pt, no text or glyph under 13 pt in the legend |
+| Render Error alert was 280 wide | Fixed: 270, the UIKit alert width (`MODAL-09` to `MODAL-13`); its title now wraps to two lines at that width |
+| The selected segment is 1.33 to 1 (light) and 1.91 to 1 (dark) against its well | Accepted as a standard-control limit (D1): no stroke or darker fill; recorded as measured lines in `--selftest`, not asserted |
+| The failure banner keeps its 1 pt red-tinted stroke and Subheadline 600 action, where the shared banner is a 0.5 pt separator stroke and a Body 600 action | **Open, deviation from the spec:** the stroke is a redundant cue for failure (the glyph, the words and the colour already carry it) and is not a standard control, so it was left; the next pass can align it |
+| The selected sidebar and list tile keeps a 1.5 pt white outline on the selected row | Left: a tile, not a standard control; not in the pass's deltas |
+
+No action in this app turns glyph-only at narrow widths: the only action is Copy Details, already a glyph in the bar. After the pass the self-test passes (178 checks) and all 132 images were re-rendered from the changed Swift. The recipe was proved first: every committed image was reproduced byte-identically from the committed Swift with the keys, size and appearance taken from its filename (for example `telemetry-window-light.png` is 1100 by 700 with `section:traces,trace:0,span:3`), then the Swift changed and all 132 were re-rendered. Viewed after the change: the main window in light and dark, the minimum size (360 by 420) before and after, the Render Error alert and the phone detail, and the minimum Logs screen; nothing clips or overlaps.
+
 ## Handoff specs
 
 - **Layout:** `ui-split-view` with `sidebar`, `content` and `detail` slots (`LAYOUT-13`); one column below 700; the sidebar behind a button at 700 to 899.
@@ -230,7 +250,9 @@ After the fixes the self-test was re-run (178 passing) and every image was re-re
 - **Log identity:** the prototype identifies a log by its position; the real product needs a host-assigned log ID before links to a log or an agent `get_log` can be reliable.
 - **Refusal banner position:** a refused copy shows at the top of the detail, so it can be scrolled out of view.
 - **Hand-drawn controls:** see "How this was designed"; the port must use platform controls.
-- **Contrast:** the selected segment of the segmented control is 1.33 to 1 (light) and 1.91 to 1 (dark) against its track, as with the system control.
+- **Contrast, standard control (measured, not asserted):** the selected segment of the segmented control is 1.33 to 1 (light) and 1.91 to 1 (dark) against its well, below the 3 to 1 of `COLOR-16`. No outline or darker fill is added: this is how Apple's own control looks (consistency pass D1). `--selftest` prints both numbers as `MEASURED known limit` lines and neither passes nor fails them. The app has no switch and no action bar, so no other standard control carries a contrast limit.
+- **Narrower list column truncates more:** the list column now tops out at 300 (was 340), so at 1100 wide call names and subtitles truncate sooner ("rpc ad…_item", "keychain · 5…", "todos · 6 spa…"). The full text is in the detail. This follows the shared column rule; the wrap-or-truncate question above is now more pressing.
+- **Segment labels no longer scale:** the segmented control's labels stay at 13 pt (they used to shrink to 85%). At 360 wide all of Debug, Info, Warn, Error and All, Page, Host, Backend still fit; a longer label would truncate with an ellipsis.
 - **Not tested:** live keyboard and pointer input, VoiceOver, Dynamic Type, the real clipboard, the refresh timer, iOS and iPadOS rendering.
 
 ## Related

@@ -475,7 +475,7 @@ extension Color {
 }
 enum T {
     static let largeTitle = Font.system(size: 34, weight: .bold)
-    static let title2 = Font.system(size: 22, weight: .semibold)
+    static let title3 = Font.system(size: 20, weight: .semibold)   // item title in a detail (ramp as the other apps)
     static let headline = Font.system(size: 17, weight: .semibold)
     static let body = Font.system(size: 17)
     static let bodyBold = Font.system(size: 17, weight: .semibold)
@@ -559,11 +559,11 @@ struct SearchField: View {
             if renderMode { Text(text.isEmpty ? placeholder : text).font(T.body).foregroundStyle(text.isEmpty ? Color.label2 : Color.label).lineLimit(1); Spacer() }
             else { TextField(placeholder, text: $text).textFieldStyle(.plain).font(T.body).accessibilityLabel(label) }
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 36).contentShape(Rectangle()) }
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundStyle(Color.label2).accessibilityLabel("Clear search")
             }
         }
-        .padding(.leading, 8).padding(.trailing, text.isEmpty ? 8 : 0).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.leading, 8).padding(.trailing, text.isEmpty ? 8 : 0).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle().inset(by: -4))   // drawn 36, hit 44 (A11Y-01)
     }
 }
 struct Spinner: View {
@@ -624,9 +624,11 @@ struct Segmented: View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                 Button { selection = i } label: {
-                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).lineLimit(1).minimumScaleFactor(0.85).frame(maxWidth: .infinity, minHeight: 36)
+                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).lineLimit(1).frame(maxWidth: .infinity, minHeight: 28)
                         .background(i == selection ? Color(nsColor: Tok.thumb) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1).contentShape(Rectangle())
+                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1)
+                        // Drawn 32 with the 2 pt well (28 + 4); the hit area is 44 tall, vertical only so neighbours never overlap (A11Y-01, A11Y-02).
+                        .padding(.vertical, 8).contentShape(Rectangle()).padding(.vertical, -8)
                 }.buttonStyle(.plain).accessibilityAddTraits(i == selection ? [.isButton, .isSelected] : .isButton)
             }
         }.padding(2).background(Color.fill2, in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .contain).accessibilityLabel(label)
@@ -945,9 +947,9 @@ struct DetailColumn: View {
             if m.detailLoading { EmptyState(symbol: nil, title: "Reading what was recorded", message: "This takes a moment.") }
             else {
                 Scroller {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 24) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(t.name).font(T.title2).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                            Text(t.name).font(T.title3).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                             Text("\(t.app) · \(dur(t.duration)) · \(plural(t.spans.count, "span")) · \(clock(t.start))").font(T.sub).foregroundStyle(Color.label2)
                             Text(t.id).font(T.monoSmall).foregroundStyle(Color.label2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                                 .accessibilityLabel("Trace ID \(t.id)")
@@ -978,7 +980,7 @@ struct DetailColumn: View {
             ForEach(Src.allCases, id: \.rawValue) { s in
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 3).fill(Color.layer(s)).frame(width: 14, height: 8)
-                    Image(systemName: s.symbol).font(.system(size: 12)).foregroundStyle(Color.layer(s))
+                    Image(systemName: s.symbol).font(.system(size: 13)).foregroundStyle(Color.layer(s))
                     Text(s.title).font(T.foot).foregroundStyle(Color.label)
                 }.accessibilityElement(children: .combine)
             }
@@ -1061,9 +1063,9 @@ struct DetailColumn: View {
         return VStack(spacing: 0) {
             bar([copyItem(true, { m.copyLogDetails() })])
             Scroller {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(l.sev.title).font(T.title2).foregroundStyle(err ? Color.red : Color.label).accessibilityAddTraits(.isHeader)
+                        Text(l.sev.title).font(T.title3).foregroundStyle(err ? Color.red : Color.label).accessibilityAddTraits(.isHeader)
                         Text("\(l.src.title) · \(l.app) · \(clock(l.t, ms: true))").font(T.sub).foregroundStyle(Color.label2).monospacedDigit()
                     }.padding(.horizontal, 4)
                     if let b = m.banner { Banner(text: b, action: b == clipboardRefusal ? ("Try Again", { m.copyLogDetails() }) : nil) }
@@ -1106,7 +1108,7 @@ struct AlertView: View {
                 Button(action: perform) { Text(confirm).font(T.bodyBold).foregroundStyle(Color.tint).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
             }
         }
-        .frame(width: 280).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+        .frame(width: 270).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 }
@@ -1120,7 +1122,7 @@ struct TelemetryView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(240, max(190, w * 0.2)), cw = min(340, max(300, w * 0.34))
+            let sw = min(280, max(200, w * 0.286)), cw = min(300, max(220, w * 0.306))
             ZStack {
                 Color.grouped
                 Group {
@@ -1380,6 +1382,10 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
             let r1 = contrast(fg, bg, a); print(String(format: "INFO %@ %@ %.2f", nm, name, r1))
             check("NFR \(nm) \(name) >= 4.5", r1 >= 4.5)
         }
+        // Known limit, not a pass or a fail: the standard segmented control has no outline round its selected segment, so the
+        // thumb against its well is whatever Apple's control gives. Measured and reported, never asserted.
+        let well = flat(Tok.fill2, over: Tok.bgGroupedElevated, a)
+        print(String(format: "MEASURED known limit %@ selected segment (thumb) vs its well %.2f:1 (standard control, 3:1 not met; no outline added)", nm, contrast(Tok.thumb, well, a)))
     }
     print("\(n) checks")
     print(ok ? "ALL PASS" : "SOME FAILED")
