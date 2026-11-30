@@ -54,6 +54,10 @@ enum Kind { case terminate, force
 }
 enum Col { case sidebar, content, detail }
 enum Layout { case stack, intermediate, three }
+/// Sidebar and list widths in the three-column layout (LAYOUT-10, LAYOUT-13): sidebar 200 to 280 as the shared spec. The list
+/// keeps 300 to 360, not the shared 220 to 300: a row carries name, PID, user, CPU and memory (story 001), and at 300 the user
+/// and long names truncated on every row of the default window.
+func columnWidths(forWidth w: Double) -> (sidebar: Double, content: Double) { (min(280, max(200, w * 0.286)), min(360, max(300, w * 0.36))) }
 func layout(forWidth w: Double) -> Layout { w < 700 ? .stack : w < 900 ? .intermediate : .three }
 
 struct Machine: Equatable {
@@ -474,7 +478,7 @@ struct Row: View {
     var body: some View {
         let content = HStack(spacing: 12) {
             if let s = symbol { Image(systemName: s).font(.system(size: 17)).frame(width: 24).foregroundStyle(selected ? Color.white : Color.tint) }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(T.body).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(selected ? Color.white : danger ? Color.red : tintTitle ? Color.tint : Color.label)
                 if let s = subtitle { Text(s).font(T.sub).lineLimit(3).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(subtitleLines) }
@@ -483,7 +487,7 @@ struct Row: View {
             if let v = value { Text(v).font(T.body).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(1) }
             if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(selected ? Color.white : Color.label3) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
         .background(selected ? Color.tintFill : Color.clear)
         VStack(spacing: 0) {
             if let a = action { Button(action: a) { content }.buttonStyle(.plain) } else { content }
@@ -501,11 +505,11 @@ struct SearchField: View {
             if renderMode { Text(text.isEmpty ? "Search" : text).font(T.body).foregroundStyle(text.isEmpty ? Color.label2 : Color.label); Spacer() }
             else { TextField("Search", text: $text).textFieldStyle(.plain).font(T.body).accessibilityLabel("Search processes") }
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 36, height: 36).contentShape(Rectangle()) }
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundStyle(Color.label2).accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle().inset(by: -4))
     }
 }
 
@@ -559,12 +563,11 @@ func argument(_ name: String) -> String? {
 func tileGlyphNS(_ i: Int) -> NSColor { dyn(Tok.glyph(on: Tok.palette[i], .aqua), Tok.glyph(on: Tok.palette[i], .darkAqua)) }
 /// A coloured tile with a glyph: the row's icon (29 pt in a row, larger in the inspector header).
 struct IconTile: View {
-    var name: String; var symbol = "gearshape.fill"; var size: CGFloat = 29; var selected = false
+    var name: String; var symbol = "gearshape.fill"; var size: CGFloat = 29
     var body: some View {
         let i = tileIndex(name)
-        RoundedRectangle(cornerRadius: size * 0.22).fill(Color(nsColor: Tok.palette[i])).frame(width: size, height: size)
+        RoundedRectangle(cornerRadius: size > 30 ? 10 : 6).fill(Color(nsColor: Tok.palette[i])).frame(width: size, height: size)
             .overlay(Image(systemName: symbol).font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS(i))))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.22).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5))
             .accessibilityHidden(true)
     }
 }
@@ -590,7 +593,7 @@ struct KV: View {
     var action: (() -> Void)? = nil
     var body: some View {
         let content = HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(key).font(T.body).foregroundStyle(Color.label2).frame(width: 136, alignment: .leading)
+            Text(key).font(T.body).foregroundStyle(Color.label2).frame(width: 120, alignment: .leading)
             Text(value).font(mono ? T.monoSmall : T.body).foregroundStyle(tint ? Color.tint : Color.label)
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3) }
@@ -617,8 +620,37 @@ struct PullDown: View {
                 }.buttonStyle(.plain).accessibilityAddTraits(it.checked ? [.isButton, .isSelected] : .isButton)
             }
         }
-        .frame(width: 220).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).compositingGroup()
+        .frame(width: 250).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).compositingGroup()
         .shadow(color: .black.opacity(0.2), radius: 20, y: 10).overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.sep, lineWidth: 0.5))
+    }
+}
+
+struct ActionItem { var symbol: String; var title: String; var danger = false; var enabled = true; var hint = ""; var action: () -> Void }
+/// Actions in one row of medium (34 pt) bordered buttons, glyph and 13 pt label side by side (CTRL-05, CTRL-03: one size for the set).
+/// When the labels do not all fit the width, the same buttons draw as glyphs only, 44 pt wide, and keep their names for
+/// VoiceOver and the pointer help. The hit area is 44 pt tall (A11Y-01), added above and below the 34 pt drawing and taken
+/// back out of the layout, so neighbouring hit areas never overlap (A11Y-02). The destructive action is red and last (CTRL-04).
+struct ActionBar: View {
+    var items: [ActionItem]
+    func button(_ it: ActionItem, labelled: Bool) -> some View {
+        Button(action: it.action) {
+            HStack(spacing: 5) {
+                Image(systemName: it.symbol).font(.system(size: 14))
+                if labelled { Text(it.title).font(T.foot).lineLimit(1).fixedSize() }
+            }
+            .foregroundStyle(it.enabled ? (it.danger ? Color.red : Color.tint) : Color.label3)
+            .padding(.horizontal, labelled ? 8 : 0).frame(minWidth: labelled ? 0 : 44, minHeight: 34)
+            .background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 8))
+            .padding(.vertical, 5).contentShape(Rectangle()).padding(.vertical, -5)
+        }.buttonStyle(.plain).disabled(!it.enabled).accessibilityLabel(it.title).accessibilityHint(it.hint).help(it.title)
+    }
+    func row(labelled: Bool) -> some View {
+        HStack(spacing: labelled ? 6 : 10) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, it in button(it, labelled: labelled) }
+        }
+    }
+    var body: some View {
+        ViewThatFits(in: .horizontal) { row(labelled: true); row(labelled: false) }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -638,7 +670,7 @@ struct AlertView: View {
                 Button(action: perform) { Text(confirm).font(danger ? T.body : T.bodyBold).foregroundStyle(danger ? Color.red : Color.tint).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
             }
         }
-        .frame(width: 300).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+        .frame(width: 270).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 }
@@ -668,7 +700,7 @@ struct SidebarColumn: View {
         let on = !collapsed && m.place == p
         return Button { m.place = p; m.column = .content; m.sidebarOverlay = false; m.menu = nil } label: {
             HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint)
+                Image(systemName: symbol).font(.system(size: 17)).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint)
                 Text(title).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1)
                 Spacer(minLength: 4)
                 if let c = count { Text("\(c)").font(T.body).monospacedDigit().foregroundStyle(on ? Color.white : Color.label2) }
@@ -704,19 +736,19 @@ struct ContentColumn: View {
         return VStack(spacing: 0) {
             Button { if quitRow { m.column = .detail } else { m.choose(p.pid) } } label: {
                 HStack(spacing: 12) {
-                    IconTile(name: p.name, symbol: symbol(for: p), selected: on)
-                    VStack(alignment: .leading, spacing: 1) {
+                    IconTile(name: p.name, symbol: symbol(for: p))
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(p.name).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.tail)
                         Text(verbatim: quitRow ? "PID \(p.pid) · Has quit" : "PID \(p.pid) · \(p.user)").font(T.sub).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1)
                     }
                     Spacer(minLength: 4)
-                    VStack(alignment: .trailing, spacing: 1) {
+                    VStack(alignment: .trailing, spacing: 2) {
                         Text(quitRow ? "—" : fmtCPU(p.cpu)).font(p.cpu == nil && !quitRow ? T.foot : T.body).monospacedDigit().foregroundStyle(on ? Color.white : p.cpu == nil ? Color.label2 : Color.label).lineLimit(1)
                         Text(quitRow ? "—" : fmtBytes(p.mem)).font(T.foot).monospacedDigit().foregroundStyle(on ? Color.white : Color.label2).lineLimit(1)
                     }
                     if collapsed { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3) }
                 }
-                .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 56).contentShape(Rectangle()).background(on ? Color.tintFill : Color.clear)
+                .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle()).background(on ? Color.tintFill : Color.clear)
             }.buttonStyle(.plain)
             if !last { Hairline(inset: 57) }
         }.accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
@@ -816,16 +848,9 @@ struct DetailColumn: View {
     var back: [BarItem] { collapsed ? [BarItem(title: "‹ \(m.place == .processes ? "All Processes" : "This Machine")", label: "Back", action: { m.column = .content })] : [] }
 
     // MARK: inspector
-    func endButton(_ k: Kind) -> some View {
+    func endItem(_ k: Kind) -> ActionItem {
         let reason = m.unavailable
-        let on = reason == nil
-        return Button { m.request(k) } label: {
-            HStack(spacing: 8) {
-                Image(systemName: k == .force ? "xmark.octagon.fill" : "power").font(.system(size: 17, weight: .semibold))
-                Text(k.title).font(T.bodyBold).lineLimit(1).fixedSize()
-            }.foregroundStyle(!on ? Color.label3 : k == .force ? Color.red : Color.tint).frame(maxWidth: .infinity, minHeight: 50)
-            .background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!on).accessibilityHint(reason ?? "")
+        return ActionItem(symbol: k == .force ? "xmark.octagon.fill" : "power", title: k.title, danger: k == .force, enabled: reason == nil, hint: reason ?? "", action: { m.request(k) })
     }
     var endCaption: String {
         m.unavailable ?? (m.offered.count == 2 ? "Terminate asks the program to quit; it may save its work or ignore the request. Force Terminate stops it at once and it cannot save." : "This system can only stop a program at once. It cannot save.")
@@ -837,24 +862,21 @@ struct DetailColumn: View {
             Scroller {
                 VStack(alignment: .leading, spacing: 24) {
                     HStack(spacing: 14) {
-                        IconTile(name: p.name, symbol: symbol(for: p), size: 56)
+                        IconTile(name: p.name, symbol: symbol(for: p), size: 44)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(p.name).font(T.title3).foregroundStyle(Color.label).lineLimit(2)
                             HStack(spacing: 8) {
                                 Text(verbatim: "PID \(p.pid)").font(T.sub).foregroundStyle(Color.label2).monospacedDigit()
                                 HStack(spacing: 4) {
-                                    if s.quit { Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundStyle(Color.red).accessibilityHidden(true) }
+                                    if s.quit { Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Color.red).accessibilityHidden(true) }
                                     Text(s.quit ? "Has quit" : p.status).font(T.foot).foregroundStyle(Color.label)
-                                }.padding(.horizontal, 10).padding(.vertical, 3).background(Color.fill3, in: Capsule())
+                                }.padding(.horizontal, 10).padding(.vertical, 4).background(Color.fill3, in: Capsule())
                             }
                         }
                         Spacer(minLength: 0)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 12) { ForEach(Array(m.offered.enumerated()), id: \.offset) { _, k in endButton(k) } }
-                            VStack(spacing: 8) { ForEach(Array(m.offered.enumerated()), id: \.offset) { _, k in endButton(k) } }
-                        }
+                        ActionBar(items: m.offered.map { endItem($0) })
                         Text(endCaption).font(T.foot).foregroundStyle(Color.label2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
                             .accessibilityLabel(m.unavailable != nil ? "Ending is unavailable. \(endCaption)" : endCaption)
                     }
@@ -963,7 +985,7 @@ struct ProcessesView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let mode = layout(forWidth: w)
-            let sw = min(240, max(190, w * 0.24)), cw = min(360, max(300, w * 0.36))
+            let (sw, cw) = columnWidths(forWidth: w)
             ZStack {
                 Color.grouped
                 Group {
@@ -1138,6 +1160,8 @@ struct ProcessesView: View {
     let m14 = Model(); check("014 a stack opens on the list, as a wide window does", m14.column == .content)
     m14.choose(812); check("014 choosing moves to the detail", m14.column == .detail)
     m14.back(); check("014 Back goes to the list", m14.column == .content); m14.back(); check("014 then to the sidebar", m14.column == .sidebar)
+    let cw900 = columnWidths(forWidth: 900), cw980 = columnWidths(forWidth: 980), cw2000 = columnWidths(forWidth: 2000), cwLow = columnWidths(forWidth: 100)
+    check("014 columns: sidebar 200 to 280 (0.286 of the width), list 300 to 360; the detail keeps at least 300 from 900 wide", cw980.sidebar == 280 && cw900.sidebar == 900 * 0.286 && cw980.content == 980 * 0.36 && cw2000.sidebar == 280 && cw2000.content == 360 && cwLow.sidebar == 200 && cwLow.content == 300 && 900 - cw900.sidebar - cw900.content >= 300)
     // 015 no agent surface is a decision, not a feature: nothing to test
     // contrast: text 4.5:1 on its real surface, graphics 3:1, both appearances
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
@@ -1164,6 +1188,9 @@ struct ProcessesView: View {
             let r = contrast(fg, bg, a); print(String(format: "INFO %@ %@ %.2f", n, name, r))
             check("NFR \(n) \(name) >= \(need)", r >= need)
         }
+        // Standard-control limits (decision D1): drawn as Apple draws them, with no extra stroke or darker fill. Measured, not asserted.
+        let chev = contrast(Tok.label3, Tok.bgGroupedElevated2, a); print(String(format: "MEASURED KNOWN-LIMIT %@ chevron (label3) on row %.2f (graphic, below 3:1 as Apple's own chevron; not asserted)", n, chev))
+        let ringless = Tok.palette.map { contrast($0, Tok.tintFill, a) }.min() ?? 0; print(String(format: "MEASURED KNOWN-LIMIT %@ worst icon tile against the selected-row fill %.2f (the white selection ring is gone; not asserted)", n, ringless))
         let dis = contrast(Tok.label3, Tok.bgGroupedElevated2, a); print(String(format: "INFO %@ disabled label (label3) on row %.2f (disabled controls are exempt; the reason beside them is label2)", n, dis))
     }
     print(ok ? "ALL PASS" : "SOME FAILED")

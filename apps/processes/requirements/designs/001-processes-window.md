@@ -10,7 +10,7 @@ Design handover for the Processes window. The working prototype is [prototype/Pr
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Processes --selftest`, 130 checks, all passing) or a render produced it. |
+| **Measured** | The self-test (`Processes --selftest`, 131 checks, all passing; standard-control contrast limits are printed as `MEASURED KNOWN-LIMIT` lines, not asserted) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -22,7 +22,7 @@ Design handover for the Processes window. The working prototype is [prototype/Pr
 
 **Not done:** user research, usability testing, a VoiceOver pass, Dynamic Type, hardware keyboards and real iOS or iPadOS rendering. **Live-window input was not tested**: no window was opened and no key or pointer event was sent; the prototype was only built, self-tested and rendered. The prototype is a macOS app with the system font standing in for Inter. In `--render`, scroll views are static stand-ins that show the top of the content and clip the rest (the inspector's Related section is below the fold in the wide window), and text fields are drawn as text, so the images show layout, not live editing or scrolling. The machine is a small invented sample (15 processes, one 8-core machine), not a measurement of any real machine.
 
-**Images.** After the review fixes every image was re-rendered from the current Swift. The images that show something the fixes changed (the has-quit and reused states, the zombie, the pinned search result, the first-failure state, the Force alert) were viewed again; the others were re-rendered unchanged in layout and were viewed in the round before, not again. Each state was rendered in light and dark, and only the images that were looked at are kept and shown: the appearance shown for each state is the one that was viewed.
+**Images.** After the component-size pass (below) all 30 images were re-rendered from the changed Swift, with the keys, size and appearance each file name states; the recipe was first proved by rendering the 30 images from the Swift as committed and getting every file byte for byte. The main window in light and dark, the confirmation, the minimum size, an iPad mini and a phone image were viewed again. Before that, after the review fixes every image was re-rendered from the current Swift. The images that show something the fixes changed (the has-quit and reused states, the zombie, the pinned search result, the first-failure state, the Force alert) were viewed again; the others were re-rendered unchanged in layout and were viewed in the round before, not again. Each state was rendered in light and dark, and only the images that were looked at are kept and shown: the appearance shown for each state is the one that was viewed.
 
 ## Discover
 
@@ -69,7 +69,7 @@ Principles (Judgement):
 | Failed reading keeps the last good one and recovers | Story 013 | **Measured**, 2 |
 | Layout thresholds and Back chain | Story 014 | **Measured**, 5 |
 | Text 4.5:1 on its real surface, graphics 3:1, both appearances | Readability NFR | **Measured**, 52 (tables below) |
-| Rows at least 56 high, bar 50, section radius 10, 16 point inset | `LAYOUT` rules | **Measured by image** |
+| Rows at least 44 high (a two-line process row about 62), bar 50, section radius 10, 16 point inset | `LAYOUT` rules | **Measured by image** |
 | Every control reachable by keyboard; announcements | Accessibility NFR | **Not tested** |
 
 ## Develop
@@ -77,7 +77,7 @@ Principles (Judgement):
 | Decision | Options | Evidence | Verdict |
 | --- | --- | --- | --- |
 | Overall structure | A table of columns (name, PID, user, CPU, memory) with an inspector sheet; sidebar, list, inspector | The columns idea was reasoned, not built: five columns do not fit 360 points, and the brief wants a narrow window to work. The split view was built. | Sidebar, list and inspector ([decision](../decisions/006-three-columns-that-collapse-to-a-stack.md)) |
-| The list row | Name and PID only; the full row with user, CPU and memory | Built the full row: a tile, name, `PID · user`, CPU and memory right-aligned in tabular digits. It keeps the five columns of a Task Manager in 56 points. | Full row |
+| The list row | Name and PID only; the full row with user, CPU and memory | Built the full row: a tile, name, `PID · user`, CPU and memory right-aligned in tabular digits. It keeps the five columns of a Task Manager in two lines, about 62 points. | Full row |
 | What "This Machine" is | A dashboard of charts; usage tiles above a list of panes | Charts are out of scope (no history). The tiles give the four usage figures with a bar, and the rows below give the rest; each opens its detail in the third column, so the structure matches the Processes view. | Tiles and rows, detail in the third column |
 | Where Terminate and Force Terminate sit | A section at the foot of the inspector; the navigation bar; two buttons under the header | The foot version was built first and was below the fold in every render of the 980 by 640 window (**Measured by image**). The bar has no room for a reason line. | Two buttons under the header with the reason beneath ([decision](../decisions/012-actions-sit-under-the-header.md)) |
 | Confirmation | An alert for each; an action sheet; none for Terminate | HIG: an alert confirms an uncommon destructive action, and an action sheet offers choices about an action the person started. There is only one choice here (confirm or not). Terminate is reversible in effect (the program may ignore it) but still asks, as the brief requires. | Alert, Cancel leading, confirm trailing, Escape cancels |
@@ -127,14 +127,17 @@ Principles (Judgement):
 **Screens.**
 
 - **Sidebar** (`NAV-05`, `TYPE-13`): Large Title "Processes", two rows with glyphs (All Processes, carrying the count, and This Machine), named so that the title, the list and the back buttons do not all read "Processes"; the chosen row a tint pill.
-- **List** (`LIST-03`): title, Sort (`arrow.up.arrow.down`) and Refresh Every (`timer`) in the bar; a search field; a caption with the count and the interval; rich rows 56 points high on one inset-grouped card, the open process a full-width tint row; a banner above the search field when a reading failed.
-- **Inspector**: header (tile, name, `PID` and state chip); the two action buttons and their line; the result card; Usage (CPU, Memory, Virtual Memory, Running Time); Details (User, Command, Executable, monospaced); Related (Parent, Children, each a link).
+- **List** (`LIST-03`): title, Sort (`arrow.up.arrow.down`) and Refresh Every (`timer`) in the bar; a search field; a caption with the count and the interval; rich rows on one inset-grouped card (44 minimum, about 62 with two lines, a 29 tile, 10 point vertical padding, 2 points between the lines), the open process a full-width tint row; a banner above the search field when a reading failed.
+- **Inspector**: header (a 44 tile with radius 10, Title 3 name, `PID` and a state chip of Footnote text, 10 by 4 padding); the two action buttons, medium 34 point bordered buttons with a 14 point glyph and a 13 point label, 6 apart, with a 44 point hit area, glyph-only 44 wide when the labels do not fit (`CTRL-05`, `CTRL-03`, `A11Y-01`), and their line; the result card; Usage (CPU, Memory, Virtual Memory, Running Time); Details (User, Command, Executable, monospaced); Related (Parent, Children, each a link).
 - **This Machine**: a 2 by 2 grid of tiles (Processor, Memory, Swap, Disks), then rows (Load Average, Network, Machine). The chosen one opens in the third column: core bars, load figures, used, free and total, network rates, machine facts.
-- **Alert**: for Terminate and Force Terminate, 300 points wide.
+- **Alert**: for Terminate and Force Terminate, 270 points wide (`MODAL-09`).
+- **Menus**: the Sort By and Refresh Every pull-downs are 250 wide with 44 point rows (`MENU-13`).
+- **Details rows**: key column 120 points (the shared 112 wraps `Virtual Memory`, 115 points wide), values Body, commands and paths monospaced 13.
+- **Search field**: drawn 36 high, radius 10, with a hit area 44 high; the clear button is 44 by 44 (`A11Y-01`).
 
 **Never changes:** a 50 point bar with an inline Headline title, plain tint bar items, Cancel leading and confirm trailing, 44 point rows with 16 point insets, destructive text never red on a surface where it falls below 4.5:1.
 
-**Flexes:** column widths (sidebar 190 to 240, list 300 to 360); at 700 to 899 the sidebar hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons.
+**Flexes:** column widths (sidebar `min(280, max(200, w * 0.286))`, list `min(360, max(300, w * 0.36))`; the list is outside the shared 220 to 300 on purpose, see the consistency pass); at 700 to 899 the sidebar hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons.
 
 **Selection rule** (`NAV-02`): the chosen process is always in the list, pinned above the results when it has quit or a search hides it. Following a parent or child chooses it; sorting and searching never change the choice (**Measured**, story 003, 006).
 
@@ -154,6 +157,8 @@ Principles (Judgement):
 | White bar on its track in the selected tile (graphic, 3:1) | 3.86 | 3.60 |
 | Tile glyph on each of nine tiles (white or black, whichever is higher) | all at least 5.08 | all at least 5.06 |
 | Disabled button label on its row (disabled, exempt) | 1.73 | 2.41 |
+| Row chevron (`label3`) on its row (graphic; Apple's own chevron, **known limit**, not asserted) | 1.73 | 2.41 |
+| Worst icon tile against the selected-row fill (graphic; the white ring is gone, **known limit**, not asserted) | 1.01 | 1.05 |
 
 The `Has quit` chip first drew its text in red and measured 4.22:1 in light, below 4.5:1; it now uses the label colour with a red glyph (**Measured**, fixed). The selected tile's bar first used a 35% white track and measured 2.91:1 in light and 2.73:1 in dark against the white bar; the track is now 20% white (**Reviewed**, fixed).
 
@@ -189,10 +194,10 @@ The `Has quit` chip first drew its text in red and measured 4.22:1 in light, bel
 
 | Size | Layout | What was checked |
 | --- | --- | --- |
-| 980 by 640, 1032 by 1376 | Three columns | Rows 56 high; names truncate with an ellipsis (`postgres: checkpointer`) only in the list |
+| 980 by 640, 1032 by 1376 | Three columns | Rows about 62 high (two lines); names truncate with an ellipsis (`postgres: checkpointer`) only in the list |
 | 744 by 1133, 852 by 393 | List and inspector, sidebar behind a button | Sidebar opens over the list with a dim |
 | 393 by 852 | One column at a time | Back buttons name the previous screen (list: Processes; inspector: All Processes); chevrons on rows |
-| 360 by 420 | One column at a time | List and alert fit; the end buttons fit side by side (they stack when they do not, **not rendered below 360**) |
+| 360 by 420 | One column at a time | List and alert fit; the end buttons fit side by side (they turn glyph-only, 44 wide, when the labels do not fit, **not rendered below 360**) |
 
 ## External review
 
@@ -220,6 +225,21 @@ One read-only reviewer (Opus) was told not to read the shipped app. It built the
 | Sidebar overlay closes only by the dim; zombie pink tile; Related and None states not imaged; one appearance per state | Open: recorded under Known limits |
 | Text sizes at LAYOUT-12 minimum 320 by 240 against this vault's 360 by 420 | Open: the NFR stays at 360 by 420 and is a product choice for the owner |
 
+## Consistency pass: component sizes
+
+The shared component size spec was applied to this app, with the user's decisions D1 to D6. Evidence label: **Measured** by the self-test and the renders; the viewing is **Judgement**.
+
+| Finding | Disposition |
+| --- | --- |
+| The header tile was 56 and the two Terminate buttons were 50 high with 12 radius and a 17 semibold glyph, large for an inspector | Fixed: tile 44 (radius 10); Terminate and Force Terminate are the shared `ActionBar`: 34 drawn, radius 8, 14 glyph, 13 regular label, 6 apart, 44 hit area, glyph-only 44 wide when the labels do not fit |
+| Process rows were 56 high with 8 padding and 1 point between lines | Fixed: 44 minimum, 10 vertical padding, 2 between lines (a two-line row is about 62) |
+| Alert 300 wide, menu 220, key column 136, sidebar glyph at the default size, tile radius 22 percent of size, clear button 36 by 36, status chip 12 glyph and 3 padding | Fixed: 270, 250, 120 (112 in the spec; `Virtual Memory` wraps at 112), 17 point glyph, radius 6 or 10, 44 by 44 with the field hit area 44 high, 13 glyph and 4 padding |
+| Columns: sidebar 190 to 240, list 300 to 360 | Sidebar now `min(280, max(200, w * 0.286))` as the spec. **Deviation:** the list keeps `min(360, max(300, w * 0.36))`, not the spec's 220 to 300: at 300 every row of the default window truncated the user (`PID 5233 · jtu...`) and names such as `Docker Deskt...`, and story 001 puts name, PID, user, CPU and memory on the row. A decision for the owner if the shared width matters more than the user column |
+| The selected row drew a 1.5 point white ring round its icon tile for contrast | Removed (D1). The tile now sits on the selection fill as in Apple's Settings; the contrast is a known limit below |
+| Segmented control and switch | This app has neither, so those rules did not apply |
+| Self-test | The new column-width check passes; 131 checks, all pass |
+| Images | All 30 re-rendered; nothing clips or overlaps in the views checked. Truncation of `postgres: checkpointer` in the list is by design. No render goes below 360 wide, so the glyph-only action bar was not drawn |
+
 ## Handoff specs
 
 - **Layout:** `ui-split-view` with `sidebar`, `content` and `detail` slots; one column below 700; the sidebar behind a button at 700 to 899.
@@ -245,6 +265,7 @@ One read-only reviewer (Opus) was told not to read the shipped app. It built the
 - **The related image** does not show the Related section (it is below the fold in a static render), and the `None` and `Not running` parent states were not rendered.
 - **Image appearances:** each state has one appearance in this vault, unlike the Skills vault.
 - **Sample data:** the numbers are invented, so no claim about real machines follows from the images.
+- **Standard-control contrast (D1):** the row chevron is `label3` on the row, 1.73:1 in light and 2.41:1 in dark, under the 3:1 for a meaningful graphic; the icon tile of the selected row now has no ring and the worst tile reaches only 1.01:1 (light) and 1.05:1 (dark) against the selection fill. These are how Apple's own controls look; the app does not add strokes or darker fills, and the self-test prints them as `MEASURED KNOWN-LIMIT`, never as a pass.
 - **Open accessibility and keyboard work:** none of it is tested live.
 
 ## Related
