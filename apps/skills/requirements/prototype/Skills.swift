@@ -447,7 +447,7 @@ struct NavBar: View {
     var body: some View {
         GeometryReader { g in
             let lead = resolved(leading, available: g.size.width)
-            bar(lead)
+            bar(lead).frame(width: g.size.width, height: 50)
         }.frame(height: 50)
     }
     func bar(_ leading: [BarItem]) -> some View {
@@ -488,7 +488,7 @@ struct Row: View {
     var body: some View {
         let content = HStack(spacing: 12) {
             if let s = symbol { Image(systemName: s).font(.system(size: 17)).frame(width: 24).foregroundStyle(selected ? Color.white : Color.tint) }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(T.body).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(selected ? Color.white : danger ? Color.red : tintTitle ? Color.tint : Color.label)
                 if let s = subtitle { Text(s).font(T.sub).lineLimit(3).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(subtitleLines) }
@@ -497,7 +497,7 @@ struct Row: View {
             if let v = value { Text(v).font(T.body).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(1) }
             if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(selected ? Color.white : Color.label3) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
         .background(selected ? Color.tintFill : Color.clear)
         VStack(spacing: 0) {
             if let a = action { Button(action: a) { content }.buttonStyle(.plain) } else { content }
@@ -515,11 +515,11 @@ struct SearchField: View {
             if renderMode { Text(text.isEmpty ? "Search" : text).font(T.body).foregroundStyle(text.isEmpty ? Color.label2 : Color.label); Spacer() }
             else { TextField("Search", text: $text).textFieldStyle(.plain).font(T.body).accessibilityLabel("Search skills") }
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 36, height: 36).contentShape(Rectangle()) }
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundStyle(Color.label2).accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle().inset(by: -4))
     }
 }
 
@@ -567,7 +567,7 @@ struct MarkdownView: View {
             ForEach(Array(blocks(of: text).enumerated()), id: \.offset) { _, b in
                 switch b {
                 case .heading(let l, let s):
-                    inline(s).font(l == 1 ? Font.system(size: 22, weight: .semibold) : l == 2 ? T.title3 : T.headline).foregroundStyle(Color.label).padding(.top, l == 1 ? 0 : 6)
+                    inline(s).font(l == 1 ? Font.system(size: 22, weight: .bold) : l == 2 ? T.title3 : T.headline).foregroundStyle(Color.label).padding(.top, l == 1 ? 0 : 6)
                         .accessibilityAddTraits(.isHeader)
                 case .paragraph(let s): inline(s).font(T.body).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true)
                 case .bullets(let items):
@@ -683,7 +683,7 @@ struct SidebarColumn: View {
         let on = !collapsed && m.library == l
         return Button { m.chooseLibrary(l) } label: {
             HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint)
+                Image(systemName: symbol).font(.system(size: 17)).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint)
                 Text(title).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 4)
                 Text("\(m.count(l))").font(T.body).monospacedDigit().foregroundStyle(on ? Color.white : Color.label2)
@@ -856,9 +856,10 @@ struct Segmented: View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                 Button { selection = i } label: {
-                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 36)
+                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 28)
                         .background(i == selection ? Color(nsColor: Tok.thumb) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1).contentShape(Rectangle())
+                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1)
+                        .padding(.vertical, 8).contentShape(Rectangle()).padding(.vertical, -8)
                 }.buttonStyle(.plain).accessibilityAddTraits(i == selection ? [.isButton, .isSelected] : .isButton)
             }
         }.padding(2).background(Color.fill2, in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .contain).accessibilityLabel(label)
@@ -946,7 +947,7 @@ struct SheetView: View {
         VStack(spacing: 0) {
             NavBar(title: form.title, leading: [BarItem(title: "Cancel", label: "Cancel", shortcut: (.escape, []), action: { m.sheet = nil })],
                    trailing: [BarItem(title: form.confirm, label: form.confirm, confirm: true, enabled: m.sheetCanSave(form), shortcut: (.return, []), action: { m.sheet = form; m.commitSheet() })])
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 24) {
                 if form.isSkill {
                     Section_(footer: err ?? (form.kind == .newSkill ? "A skill is a folder with a SKILL.md. You can add files to it next." : nil), footerError: err != nil) {
                         field("Name", $form.name, "release-notes", "Skill name", invalid: err != nil)
@@ -976,7 +977,7 @@ struct AlertView: View {
                 Button(action: perform) { Text(confirm).font(T.body).foregroundStyle(Color.red).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
             }
         }
-        .frame(width: 280).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+        .frame(width: 270).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 }
@@ -1257,6 +1258,10 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
             let r = contrast(fg, bg, a); print(String(format: "INFO %@ %@ %.2f", n, name, r))
             check("NFR \(n) \(name) >= 4.5", r >= 4.5)
         }
+        // Standard-control look (no outline): the raised segment against its well is a graphic, 3:1 by COLOR-16, but Apple's own
+        // control does not meet it. Recorded as MEASURED, neither asserted nor failed (a known limit in the handover).
+        let well = flat(Tok.fill2, over: Tok.bgGroupedElevated, a)
+        print(String(format: "MEASURED %@ segment thumb/well %.2f (standard control, known limit; 3:1 not met)", n, contrast(Tok.thumb, well, a)))
         let sep = contrast(Tok.separator, Tok.bgGroupedElevated2, a); print(String(format: "INFO %@ separator/row %.2f (a divider, not required to be 3:1)", n, sep))
     }
     print(ok ? "ALL PASS" : "SOME FAILED")

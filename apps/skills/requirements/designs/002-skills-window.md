@@ -10,7 +10,7 @@ Design handover for the Skills window. The working prototype is [prototype/Skill
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Skills --selftest`, 119 checks, all passing) or a render produced it. |
+| **Measured** | The self-test (`Skills --selftest`, 119 checks, all passing, plus two MEASURED known-limit lines) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -70,7 +70,7 @@ Principles (Judgement):
 | Tags (flow, block, quoted, case), counts, library filtering, fallbacks | Story 012 | **Measured**, 13 |
 | Copy confirms; tile index stable | Story 013 | **Measured**, 2 |
 | Text ≥ 4.5:1 on its real surface; tile glyphs ≥ 3:1; both appearances | `COLOR-14/16`, accessibility NFR | **Measured**, 44 (tables below) |
-| Row height ≥ 44, inset 16, bar 50, section radius 10 | `LAYOUT-03/04/14` | **Measured by image** |
+| Row height ≥ 44, inset 16, bar 50 with its content centred, section radius 10, segmented control drawn 32, alert 270 wide, sheet sections 24 apart | `LAYOUT-03/04/14`, `NAV-10`, `CTRL-05`, `MODAL-09`, the shared component spec | **Measured by image** |
 | Every control reachable by keyboard; announcements | Accessibility NFR | **Not tested** |
 
 ## Develop
@@ -117,6 +117,8 @@ More states, each in light and dark (replace `light` with `dark`): [empty](image
 - **Skill** (detail): Copy, Edit and More in the bar; a Preview and Source switch; **Properties** (name, description in full, version, tags as chips, anything else); **Files** (other files with line counts, a chevron each, Add File…); then the rendered SKILL.md. Choosing a file pushes it inside the detail with a back button named for the skill. On Source, Files follow the numbered text.
 - **Editor**: a full-window cover; Cancel, the path, Save (semibold); Write and Preview for Markdown; a monospace text area; a footer with counts that turns into the reason Save is unavailable.
 - **Sheets, alert, action sheet, menus**: as in Develop.
+
+**Sizes** (the shared component spec, **Measured by image**): the bar is 50 pt with the title and the 44 pt items centred in it; rows are 44 minimum with 10 pt vertical padding and 2 pt between the title and subtitle lines; sidebar and row glyphs are 17 pt in a 24 pt frame; the search field is drawn 36 with a 44 pt hit area and a 44×44 clear button; the segmented control is drawn 32 (segments 28 plus the 2 pt well) with a 44 pt hit area added vertically only (`A11Y-01/02`), labels 13 medium, selected 13 semibold, and the raised thumb carries only its normal shadow, no outline; Markdown H1 is 22 bold (`TYPE-21`); sheets are `min(540, width - 32)` wide with sections 24 apart; the alert is 270 wide with 44 pt buttons; the action-sheet popover is 280 and the pull-down 250; the sidebar is `min(280, max(200, w × 0.286))` and the list `min(300, max(220, w × 0.306))`. Skills has no action bar, switch or prominent button inside a row, so those parts of the spec do not apply. At the 360 minimum and on a phone every bar fits with its labels; no action had to become glyph-only.
 
 **Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, destructive items red and last.
 
@@ -178,10 +180,11 @@ Three read-only reviewers (Opus) were told not to read the shipped app. The firs
 | Toast centred on the window, capsule shaped, not announced | Fixed: centred on the detail, radius 14, announced |
 | Sidebar title, headers and rows on three different lines; section gap 16 | Fixed: aligned at 24, gap 22 |
 | Files buried below a long SKILL.md | Fixed: Files follow Properties |
-| Clear-search button 36×36 (`A11Y-01`) | Open |
+| Clear-search button 36×36 (`A11Y-01`) | Fixed: 44×44 frame; the field's hit area is 44 tall (`.contentShape` inset -4) |
 | List loses its scroll position on Back in the stack (story 002's "never loses the place") | Open: needs persistent columns |
 | Arrow-key navigation in the Library and list; announcements for save and delete; field errors tied to fields (`FORM-21`); focus on open and return on close; cancelling a sheet with typed input does not ask (`MODAL-17`); banner has no Retry | Open: specified under Handoff specs |
 | Hand-drawn dialogs, segmented control and menus instead of platform controls | Accepted for the prototype (`ImageRenderer`); required at the port |
+| Consistency pass against the shared component spec (cross-app audit): segmented control 40 pt drawn, bar content 3 pt high, rows 8 pt padding with a 1 pt line gap, 36 pt clear button, unsized sidebar glyphs, Markdown H1 semibold, sheet sections 28 apart, alert 280 wide | Fixed: sizes in the Sizes paragraph above, all 140 images re-rendered from the changed Swift. The wide search-none images had carried a stray `nofm:select:triage` in the search text from an old capture run; they now show `zzz`. The segment-thumb contrast the 32 pt standard look leaves is a known limit |
 
 ## Handoff specs
 
@@ -193,6 +196,7 @@ Three read-only reviewers (Opus) were told not to read the shipped app. The firs
 
 ## Known limits and decisions needed
 
+- **Standard control contrast (Measured):** the segmented control uses Apple's look with no outline on the raised segment, so the thumb against its well is 1.33:1 in light and 1.91:1 in dark. `COLOR-16` asks 3:1 for a part that shows a control's state; Apple's own control does not meet it either, and the selected label is also semibold. The self-test prints these as `MEASURED` lines, neither asserted nor failed. The 1.5 pt white ring on the selected row's tile is a selection mark on a tile, not a standard control, and is unchanged.
 - **Status and age:** the reference shows Published and Drafts and "updated 3d ago". Skills has neither; adding them is a product decision.
 - **Download:** the reference has a download button; export is out of scope today.
 - **Writing aids:** no Markdown formatting bar and no check of malformed front matter.
