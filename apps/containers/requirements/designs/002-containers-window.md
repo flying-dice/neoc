@@ -76,9 +76,9 @@ Principles (Judgement):
 | Address forms and the bad-address sentence | Story 018 | **Measured**, 3 |
 | Failures: a newer replaces an older; success does not clear | Story 019 | **Measured**, 2 |
 | Text ≥ 4.5:1 on its surface; state glyphs, switches, icons, tile glyphs ≥ 3:1; both appearances | Accessibility and contrast NFRs | **Measured**, 68 (tables below) |
-| Row height ≥ 44, inset 16, bar 50, switch 51×31 in a 44 pt cell, action buttons 56 pt | `LAYOUT-03/04/14`, `A11Y-01` | **Measured (image)** |
+| Row height ≥ 44, inset 16, bar 50, switch 51×31 in a 44 pt cell, action buttons 48 pt | `LAYOUT-03/04/14`, `A11Y-01` | **Measured (image)** |
 | Refresh within about a second; logs every 2 seconds; spinner and meter animate; a build log that streams (the Building state is a static scripted state; builds finish at once) | Stories 020, 003, 014 | **Not tested** (static stand-ins) |
-| Segmented control, search field and its clear button at 44 pt; chevrons use the secondary label colour (≥ 4.85:1 on a row); selected segment has a 1 pt outline | `A11Y-01`, `COLOR-16` | **Measured (image)** and by the `label2/row` checks; the segment outline against its thumb was not computed |
+| Segmented control and search field drawn 36 pt tall with a 44 pt hit area (the drawing is as in Skills; `A11Y-01` is about the hit area), the clear button 44 × 44; chevrons use the secondary label colour (≥ 4.85:1 on a row); selected segment has a 1 pt outline | `A11Y-01`, `COLOR-16` | **Measured (image)** and by the `label2/row` checks; the segment outline against its thumb was not computed |
 | Keyboard reach, announcements, focus order | Accessibility NFR | **Not tested** |
 
 ## Develop
@@ -91,8 +91,8 @@ Principles (Judgement):
 | State | Colour dot only; dot plus status text; distinct glyphs | A dot of colour fails colour-blind users and is the only cue. Glyph shapes plus the written status. | Five glyphs and text (`A11Y` colour rule) |
 | Start and stop | A button; a switch; a menu | A switch shows state a second way and is one tap. Built as a hand-drawn switch (51×31 in a 44 pt cell). A paused container’s switch is off and Start resumes it. At narrow widths the chevron wins ([decision](../decisions/009-start-and-stop-from-the-row.md)). | Switch when wide; inspector when narrow |
 | Switch contrast | The stock iOS off track; an outlined off track | The stock off track is a fill at 12% that measures below 3:1 on a row, so an outline in the secondary label colour is added. On a selected row the outline is white. | Outlined (**Measured**) |
-| The inspector’s actions | A toolbar of icons; a menu; a row of labelled buttons | Five labelled buttons in one row, each 56 pt high, Remove red and last. A menu hides the most-used act. | Labelled row |
-| Logs and details | Both stacked; separate screens; a segmented control | A segmented control (36 pt) keeps both one tap away and the logs first. | Logs and Details |
+| The inspector’s actions | A toolbar of icons; a menu; a row of labelled buttons | Five labelled buttons in one row, each 48 pt high (a 16 pt glyph over a 13 pt label, so the drawn tile is the 44 pt target), Remove red and last. A menu hides the most-used act. | Labelled row |
+| Logs and details | Both stacked; separate screens; a segmented control | A segmented control (drawn 36 pt, 44 pt to hit) keeps both one tap away and the logs first. | Logs and Details |
 | Environment values | Shown; hidden until shown | [Decision](../decisions/010-environment-values-hidden-until-shown.md). | Dots, with Show Values |
 | Where the container form lives | A sheet; a full-window cover | Apple: prolonged entry suits a full-screen presentation, short tasks a form sheet (`MODAL-18/23`). The form has ten groups. | Full-window cover; sheets for short tasks |
 | Form rows | A grid with several fields per row; one field per row | A port has four values; on a phone they cannot sit in one row at 17 pt. One field per row with a label reads at every width. It makes the form long. | One field per row, grouped, with Remove per set |
@@ -229,7 +229,8 @@ Two rounds. The first build was reviewed by one independent read-only reviewer (
 | Sheets did not scroll (New Network cut off at 360 by 420) | Fixed in code with a scrolling fit; the render still clips (static), so scrolling is **Not tested** |
 | One error turned the whole group red | Fixed: only the field at fault; tested for the helper functions |
 | “VARIABLE 1 · Remove” read as the next row’s heading | Fixed: the label and Remove sit above their own fields |
-| Segmented control, search field and clear button were 36 pt | Fixed: 44 pt |
+| Segmented control, search field and clear button were 36 pt | Fixed: 44 pt. **Later reversed** (the product owner found the controls very large): drawn 36 pt again, as in Skills, with the 44 pt hit area kept by extending the hit shape (`A11Y-01` is about the hit area). The clear button stays 44 × 44. The 44 pt hit area is specified in the Swift but **Not tested**: no pointer events were sent |
+| Inputs, tabs and action tiles looked very large (product owner) | Fixed in the prototype: search field 44 → 36 pt drawn, segmented control 44 → 36 pt drawn (the total with its 2 pt well is 40), action tiles 56 → 48 pt with a 16 pt glyph. Form rows stay 44 pt with 17 pt text, the same as the Skills form (`LAYOUT-03`); if they still read as large, the next lever is the row height itself, which needs a styleguide decision. Every image was re-rendered; 45 of the 74 images changed; the other 29 do not show these controls and rendered identically |
 | Narrow-row chevrons 1.73:1 light / 2.41:1 dark | Fixed: secondary label colour |
 | Selected segment against its well 1.33:1 light / 1.91:1 dark | Mitigated with a 1 pt outline; not recomputed (see Known limits) |
 | Status text cut off even at 980 wide | Fixed: the status has its own line |

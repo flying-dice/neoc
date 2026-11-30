@@ -831,7 +831,8 @@ struct SearchField: View {
                     .buttonStyle(.plain).foregroundStyle(Color.label2).accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 8).frame(height: 44).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10))
+        // Drawn 36 pt tall like the Skills search field; the hit area is 44 pt (A11Y-01).
+        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle().inset(by: -4))
     }
 }
 
@@ -895,10 +896,11 @@ struct Segmented: View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                 Button { selection = i } label: {
-                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 44)
+                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 36)
                         .background(i == selection ? Color(nsColor: Tok.thumb) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(i == selection ? Color.label2 : Color.clear, lineWidth: 1))
-                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1).contentShape(Rectangle())
+                        // Drawn 36 pt tall like the Skills prototype; the hit area is 44 pt (A11Y-01 is about the hit area, not the drawing).
+                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1).contentShape(Rectangle().inset(by: -4))
                 }.buttonStyle(.plain).accessibilityAddTraits(i == selection ? [.isButton, .isSelected] : .isButton)
             }
         }.padding(2).background(Color.fill2, in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .contain).accessibilityLabel(label)
@@ -1083,17 +1085,17 @@ struct PropRow: View {
     }
 }
 struct ActionItem { var symbol: String; var title: String; var danger = false; var enabled = true; var action: () -> Void }
-/// Labelled actions in one row, each at least 44 pt tall (A11Y-01). The destructive one is red and last.
+/// Labelled actions in one row, each 48 pt tall, so the drawn tile is also the 44 pt target (A11Y-01). The destructive one is red and last.
 struct ActionBar: View {
     var items: [ActionItem]
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, it in
                 Button(action: it.action) {
-                    VStack(spacing: 3) {
-                        Image(systemName: it.symbol).font(.system(size: 19)).frame(height: 24)
+                    VStack(spacing: 2) {
+                        Image(systemName: it.symbol).font(.system(size: 16)).frame(height: 20)
                         Text(it.title).font(T.foot).lineLimit(1).minimumScaleFactor(0.85)
-                    }.foregroundStyle(it.enabled ? (it.danger ? Color.red : Color.tint) : Color.label3).frame(maxWidth: .infinity, minHeight: 56).contentShape(Rectangle())
+                    }.foregroundStyle(it.enabled ? (it.danger ? Color.red : Color.tint) : Color.label3).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                     .background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(.plain).disabled(!it.enabled).accessibilityLabel(it.title)
             }
