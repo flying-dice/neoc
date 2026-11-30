@@ -48,3 +48,7 @@ Help people get an answer, see how it was calculated, and correct an entry witho
 
 - What range of text scaling should keep both the keypad and the full result visible at the minimum window size?
 - Should `%` after an operator mean a percentage of the number on the left (`200 + 10%` is `220`), beyond story 004's wording, or only convert to a decimal? See [Known limits and decisions needed](designs/001-keypad-calculation.md#known-limits-and-decisions-needed).
+- Which operator colour: the darker orange that passes contrast, or the platform orange with a black glyph? See [Known limits and decisions needed](designs/001-keypad-calculation.md#known-limits-and-decisions-needed).
+- The keys' boundaries against the page are below the 3:1 non-text guideline (1.7:1 to 2.2:1 for digit and function keys). Accept, or add a border or a darker page?
+- How should very large and very small results read, given exponent form is hard to read and to hear?
+- What should `±` do after an operator, and what should a repeated `=` do?
