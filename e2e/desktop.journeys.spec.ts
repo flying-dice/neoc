@@ -51,8 +51,11 @@ test.describe('Desktop journeys', () => {
     // the landing window says what vos is
     await expect(windowOf(page, 'discover')).toBeVisible()
     await expect(page.getByTestId('window-discover-content')).toContainText('Find and install apps')
-    // the Home Screen opens another app, and Discover steps back into the recent-apps strip
-    await openFromHome(page, 'files')
+    // back to the Home Screen with the window's ··· menu, as a person does, and another app from there
+    await chooseLayout(page, 'discover', 'minimize')
+    await expect(page.getByTestId('home')).toBeVisible()
+    await page.getByTestId('home-files').click()
+    await expect(windowOf(page, 'files')).toBeVisible()
     await expect(page.getByTestId('stage-strip-discover')).toBeAttached()
   })
 
@@ -308,15 +311,18 @@ test.describe('Desktop journeys', () => {
   test('D16: an app that is open is brought back from its icon on the Home Screen, not opened twice', async ({ page }) => {
     await openDesktop(page, { open: [] })
     await openFromHome(page, 'calculator')
+    const windowId = (): Promise<string[]> =>
+      page.evaluate(() => window.__vos.wm.windows.filter((w) => w.appId === 'calculator').map((w) => w.id))
+    const first = await windowId()
+    expect(first).toHaveLength(1)
     await openFromHome(page, 'tasks-svelte')
-    await expect(windowOf(page, 'calculator')).toHaveCount(0) // stepped back into the recent-apps strip
+    // stepped back into the recent-apps strip: an installed app's window is kept, hidden, with its page
+    await expect(windowOf(page, 'calculator')).toBeHidden()
+    await expect(windowOf(page, 'calculator')).toBeAttached()
     await expect(page.getByTestId('stage-strip-calculator')).toBeAttached()
     await openFromHome(page, 'calculator')
     expect(await page.evaluate(() => window.__vos.wm.focused?.appId)).toBe('calculator')
-    expect(
-      await page.evaluate(() => window.__vos.wm.windows.filter((w) => w.appId === 'calculator').length),
-      'the same window, not a second one'
-    ).toBe(1)
+    expect(await windowId(), 'the same window, not a second one').toEqual(first)
     await expect(page.getByTestId('stage-strip-tasks-svelte')).toBeAttached()
   })
 })

@@ -507,8 +507,8 @@
   }
   .limit-note {
     position: absolute;
-    right: 56px; /* beside the grip, over the window's bottom edge: clear of the keys' margin */
-    bottom: -13px;
+    right: 56px; /* beside the grip, clear of the keys' margin */
+    bottom: 10px; /* inside the window: a window can reach the screen's bottom inset, where anything below it is cut off */
     padding: 4px 12px;
     border-radius: var(--radius-pill);
     background: var(--label); /* a fixed neutral pair: 4.5:1 whatever accent Settings chose */
