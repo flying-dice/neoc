@@ -163,7 +163,7 @@ test.describe('Spotlight journeys', () => {
     await expectAccessible(page, testInfo, { include: '[data-testid="spotlight"]' })
     await page.keyboard.press('Enter') // opens nothing
     await expect(dialog).toBeVisible()
-    expect(await page.evaluate(() => window.__vos.wm.windows.length)).toBe(1)
+    expect(await page.evaluate(() => window.__vos.wm.windows.length), 'nothing was opened').toBe(0)
 
     // accents do not matter
     await page.getByTestId('spotlight-clear').click()

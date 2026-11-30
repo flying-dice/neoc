@@ -68,8 +68,8 @@ export default defineConfig({
       use: { baseURL: ORIGIN, storageState: STATE }
     },
     {
-      // Installs and removes an app on the shared host, which every open page hears about (the Dock changes under
-      // the other journeys): it runs alone, after them.
+      // Installs and removes an app on the shared host, which every open page hears about (the Home Screen changes
+      // under the other journeys): it runs alone, after them.
       name: 'background',
       testMatch: 'e2e/background.journeys.spec.ts',
       dependencies: ['journeys'],
