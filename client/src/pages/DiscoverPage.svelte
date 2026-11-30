@@ -1,5 +1,5 @@
 <!--
-  @page DiscoverPage — the landing window: a store-style "Discover" app in an
+  @page DiscoverPage — a store-style "Discover" app in an
   iPadOS split view, introducing vos and the apps you can install.
 -->
 <script lang="ts">

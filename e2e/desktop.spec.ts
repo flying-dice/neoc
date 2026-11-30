@@ -57,12 +57,11 @@ const contentOf = (page: Page, id: string) => page.getByTestId(`window-${id}-con
 
 const APPS = [...builtinAppIds(), ...installedAppIds()]
 
-test('the desktop lands on Discover, with no Dock', async ({ page }, testInfo) => {
+test('the desktop lands on the Home Screen, with no window open and no Dock', async ({ page }, testInfo) => {
   await openDesktop(page)
-  await expect(windowOf(page, 'discover')).toBeVisible()
+  await expect(page.getByTestId('home')).toBeVisible()
+  expect(await page.evaluate(() => window.__vos.wm.windows.length), 'no window opens on its own').toBe(0)
   await expect(page.getByTestId('dock')).toHaveCount(0)
-  // the Home Screen is not under a window
-  await expect(page.getByTestId('home')).toHaveCount(0)
   // the status bar is a feature that is off until chosen (Settings > Features)
   await expect(page.getByTestId('status-bar-search')).toHaveCount(0)
   await expectAccessible(page, testInfo)

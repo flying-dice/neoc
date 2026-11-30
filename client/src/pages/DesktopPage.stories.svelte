@@ -62,18 +62,21 @@
     queryByTestId: (id: string) => HTMLElement | null
   }
 
-  /**
-   * The Home Screen with `apps` installed: the window the desktop lands on is closed, as a person closes it, and the
-   * grid of apps is what is left on the wallpaper.
-   */
+  /** The Home Screen, where the desktop lands, with `apps` installed. */
   const atHome = async (
     canvas: Canvas,
     apps: AppSummary[] = [FAKE_CALCULATOR]
   ): Promise<HTMLElement> => {
-    await canvas.findByTestId('window-discover')
+    await canvas.findByTestId('home')
     setInstalledApps(apps)
-    closeWindows()
     return canvas.findByTestId('home')
+  }
+
+  /** The desktop with Discover open, as a person opens it from its icon. */
+  const withDiscover = async (canvas: Canvas): Promise<HTMLElement> => {
+    await canvas.findByTestId('home')
+    windowManager.open('discover')
+    return canvas.findByTestId('window-discover')
   }
 
   /** The apps of the Home Screen, in the order they are drawn. */
@@ -94,13 +97,13 @@
   const searchClosed = (canvas: Canvas): Promise<void> =>
     waitFor(() => expect(canvas.queryByTestId('spotlight')).toBeNull())
 
-  /** On a compact screen the app opened at launch (Discover) has the whole screen, down to its bottom inset. */
+  /** On a compact screen an app (Discover) has the whole screen, down to its bottom inset. */
   const presentedFullScreen = async (
     canvasElement: HTMLElement,
     canvas: Canvas,
     width: number
   ): Promise<void> => {
-    const win = await canvas.findByTestId('window-discover')
+    const win = await withDiscover(canvas)
     await waitFor(() => expect(win.classList.contains('fullscreen')).toBe(true))
     const screen = canvasElement.querySelector<HTMLElement>('[data-testid="desktop-screen"]')
     const left = screen?.getBoundingClientRect().left ?? 0
@@ -131,7 +134,14 @@
   </div>
 {/snippet}
 
-<Story name="Landing" />
+<!-- The desktop lands on the Home Screen: no window opens on its own. -->
+<Story
+  name="Landing"
+  play={async ({ canvas }) => {
+    await canvas.findByTestId('home')
+    await expect(windowManager.windows).toHaveLength(0)
+  }}
+/>
 
 <Story
   name="Split View"
@@ -284,7 +294,7 @@
 <Story
   name="Spotlight, suggestions"
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     setInstalledApps(SEVERAL)
     windowManager.open('files')
     await canvas.findByTestId('window-files')
@@ -294,7 +304,7 @@
     const field = await searchField(canvas)
     await expect(field).toHaveValue('')
     await expect(canvas.getByTestId('spotlight')).toHaveAttribute('aria-modal', 'true')
-    // most recent first (Files, then the Discover the desktop landed on), then the first of the Home Screen
+    // most recent first (Files, then Discover), then the first of the Home Screen
     await expect(resultIds(canvas)).toEqual([
       'app-files',
       'app-discover',
@@ -316,7 +326,7 @@
 <Story
   name="Spotlight, results"
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     setInstalledApps(SEVERAL)
     await userEvent.click(canvas.getByTestId('status-bar-search'))
     const field = await searchField(canvas)
@@ -355,7 +365,7 @@
 <Story
   name="Spotlight, no results"
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     await userEvent.click(canvas.getByTestId('status-bar-search'))
     const field = await searchField(canvas)
     await userEvent.type(field, 'CÁLC')
@@ -379,7 +389,7 @@
   name="Spotlight, keyboard"
   tags={['play-only']}
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     setInstalledApps(SEVERAL)
     await userEvent.keyboard(`{${MOD}>}k{/${MOD}}`)
     await searchField(canvas)
@@ -507,7 +517,7 @@
 <Story
   name="Split View, choosing the second app"
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     setInstalledApps(SEVERAL)
     windowManager.open('files')
     windowManager.setLayout(
@@ -533,7 +543,7 @@
   name="Split View, the second app chosen"
   tags={['play-only']}
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     windowManager.open('files')
     windowManager.setLayout(
       windowManager.windows.find((w) => w.appId === 'files')!.id,

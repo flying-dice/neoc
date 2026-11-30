@@ -83,7 +83,7 @@ export const test = base.extend<{ errors: string[] }>({
 // ── Desktop (the real shell on the real host) ─────────────────────────────
 
 export interface DesktopOptions {
-  /** App ids to open, in order (default: the desktop's own landing window, Discover). */
+  /** App ids to open, in order (default: none, the Home Screen the desktop lands on). */
   open?: string[]
   theme?: 'light' | 'dark'
 }
@@ -107,9 +107,8 @@ declare global {
 }
 
 /**
- * Load the shell, paired (the project's storage state), and wait until the desktop has settled. With `open`,
- * the landing window is replaced by exactly these apps' windows, opened as an icon would (none, `open: []`, leaves the
- * Home Screen on show).
+ * Load the shell, paired (the project's storage state), and wait until the desktop has settled. It lands on the
+ * Home Screen; with `open`, exactly these apps' windows are opened, as an icon would.
  */
 export async function openDesktop(page: Page, options: DesktopOptions = {}): Promise<void> {
   const params = new URLSearchParams()

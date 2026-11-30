@@ -9,8 +9,8 @@ import { chooseLayout, expect, expectNoOverflow, openDesktop, test, windowOf } f
 const content = 'window-discover-content'
 
 test.describe('Discover journeys', () => {
-  test('V1: a newcomer can tell what vos does from the landing window', async ({ page }) => {
-    await openDesktop(page)
+  test('V1: a newcomer can tell what vos does from Discover', async ({ page }) => {
+    await openDesktop(page, { open: ['discover'] })
     await expect(windowOf(page, 'discover')).toBeVisible()
     const text = page.getByTestId(content)
     await expect(text).toContainText('Find and install apps')

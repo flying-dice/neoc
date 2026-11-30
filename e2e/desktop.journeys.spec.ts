@@ -48,7 +48,9 @@ async function expectWithin(page: Page, appId: string, width: number): Promise<v
 test.describe('Desktop journeys', () => {
   test('D1: first launch: see what vos is, then open an app from the Home Screen', async ({ page }) => {
     await openDesktop(page)
-    // the landing window says what vos is
+    // the desktop lands on the Home Screen: Discover, from its icon, says what vos is
+    await expect(page.getByTestId('home')).toBeVisible()
+    await page.getByTestId('home-discover').click()
     await expect(windowOf(page, 'discover')).toBeVisible()
     await expect(page.getByTestId('window-discover-content')).toContainText('Find and install apps')
     // back to the Home Screen with the window's ··· menu, as a person does, and another app from there
@@ -237,8 +239,8 @@ test.describe('Desktop journeys', () => {
 
   test('D13: on a phone, an app has the whole screen; go back home, open one from there, use it, open another', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await openDesktop(page)
-    // Discover, the first window, has the whole screen
+    await openDesktop(page, { open: ['discover'] })
+    // Discover has the whole screen
     await expect(windowOf(page, 'discover')).toHaveClass(/\bfullscreen\b/)
     await expectWithin(page, 'discover', 390)
     const box = (await windowOf(page, 'discover').boundingBox())!
