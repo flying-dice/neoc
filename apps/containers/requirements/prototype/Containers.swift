@@ -896,11 +896,14 @@ struct Segmented: View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                 Button { selection = i } label: {
-                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 36)
+                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 28)
                         .background(i == selection ? Color(nsColor: Tok.thumb) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(i == selection ? Color.label2 : Color.clear, lineWidth: 1))
-                        // Drawn 36 pt tall like the Skills prototype; the hit area is 44 pt (A11Y-01 is about the hit area, not the drawing).
-                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1).contentShape(Rectangle().inset(by: -4))
+                        // Drawn 32 pt tall with the 2 pt well (28 + 4), Apple's segmented control height. The hit area is 44 pt tall
+                        // (A11Y-01): 8 pt added above and below, then taken back out of the layout, so it adds no height and the
+                        // neighbouring segments' hit areas do not overlap (A11Y-02).
+                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1)
+                        .padding(.vertical, 8).contentShape(Rectangle()).padding(.vertical, -8)
                 }.buttonStyle(.plain).accessibilityAddTraits(i == selection ? [.isButton, .isSelected] : .isButton)
             }
         }.padding(2).background(Color.fill2, in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .contain).accessibilityLabel(label)
@@ -1085,21 +1088,31 @@ struct PropRow: View {
     }
 }
 struct ActionItem { var symbol: String; var title: String; var danger = false; var enabled = true; var action: () -> Void }
-/// Labelled actions in one row, each 48 pt tall, so the drawn tile is also the 44 pt target (A11Y-01). The destructive one is red and last.
+/// Actions in one row of medium (34 pt) bordered buttons, glyph and 13 pt label side by side (CTRL-05, CTRL-03: one size for the set).
+/// When the labels do not all fit the width, the same buttons draw as glyphs only, 44 pt wide, and keep their names for
+/// VoiceOver and the pointer help. The hit area is 44 pt tall (A11Y-01), added above and below the 34 pt drawing and taken
+/// back out of the layout, so neighbouring hit areas never overlap (A11Y-02). The destructive action is red and last (CTRL-04).
 struct ActionBar: View {
     var items: [ActionItem]
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, it in
-                Button(action: it.action) {
-                    VStack(spacing: 2) {
-                        Image(systemName: it.symbol).font(.system(size: 16)).frame(height: 20)
-                        Text(it.title).font(T.foot).lineLimit(1).minimumScaleFactor(0.85)
-                    }.foregroundStyle(it.enabled ? (it.danger ? Color.red : Color.tint) : Color.label3).frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-                    .background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 10))
-                }.buttonStyle(.plain).disabled(!it.enabled).accessibilityLabel(it.title)
+    func button(_ it: ActionItem, labelled: Bool) -> some View {
+        Button(action: it.action) {
+            HStack(spacing: 5) {
+                Image(systemName: it.symbol).font(.system(size: 14))
+                if labelled { Text(it.title).font(T.foot).lineLimit(1).fixedSize() }
             }
+            .foregroundStyle(it.enabled ? (it.danger ? Color.red : Color.tint) : Color.label3)
+            .padding(.horizontal, labelled ? 8 : 0).frame(minWidth: labelled ? 0 : 44, minHeight: 34)
+            .background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 8))
+            .padding(.vertical, 5).contentShape(Rectangle()).padding(.vertical, -5)
+        }.buttonStyle(.plain).disabled(!it.enabled).accessibilityLabel(it.title).help(it.title)
+    }
+    func row(labelled: Bool) -> some View {
+        HStack(spacing: labelled ? 6 : 10) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, it in button(it, labelled: labelled) }
         }
+    }
+    var body: some View {
+        ViewThatFits(in: .horizontal) { row(labelled: true); row(labelled: false) }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 struct MeterView: View {
@@ -1168,7 +1181,7 @@ struct SidebarColumn: View {
                         Text("Choose Another Docker…").font(T.foot).foregroundStyle(Color.tint)
                     }
                     Spacer(minLength: 0)
-                }.padding(.horizontal, 24).frame(minHeight: 56).contentShape(Rectangle())
+                }.padding(.horizontal, 24).padding(.vertical, 4).frame(minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Docker on \(m.addressLabel). Choose another Docker")
         }.background(Color.grouped)
     }
@@ -1521,8 +1534,10 @@ struct FormView: View {
     }
     func addButton(_ t: String, last: Bool = true, _ a: @escaping () -> Void) -> some View { Row(symbol: "plus.circle.fill", title: t, tintTitle: true, last: last, action: a) }
     func removeRow(_ title: String, _ a: @escaping () -> Void) -> some View {
-        HStack { Text(title).font(T.sub).foregroundStyle(Color.label2).textCase(.uppercase); Spacer(); Button("Remove", action: a).buttonStyle(.plain).font(T.sub).foregroundStyle(Color.red).frame(minHeight: 44) }
-            .padding(.horizontal, 16).padding(.top, 2).frame(minHeight: 36).accessibilityElement(children: .combine)
+        // Drawn 28 pt tall (a small button inside a row, CTRL-05); the 44 pt hit area is added vertically and taken back out of the layout.
+        HStack { Text(title).font(T.sub).foregroundStyle(Color.label2).textCase(.uppercase); Spacer()
+            Button("Remove", action: a).buttonStyle(.plain).font(T.sub).foregroundStyle(Color.red).frame(minHeight: 28).padding(.vertical, 8).contentShape(Rectangle()).padding(.vertical, -8) }
+            .padding(.horizontal, 16).padding(.top, 2).frame(minHeight: 32).accessibilityElement(children: .combine)
     }
     var body: some View {
         let imgF = footer("The image to run. Docker pulls it when it isn’t here yet.", .image)
