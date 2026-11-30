@@ -10,7 +10,7 @@ Design handover for the Notebooks window. The working prototype is [prototype/No
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Notebooks --selftest`, 336 checks, all passing) or a render produced it. |
+| **Measured** | The self-test (`Notebooks --selftest`, 336 checks, all passing, plus `MEASURED known limit` lines that are not checks) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -75,7 +75,7 @@ Principles (Judgement):
 | Agent operations: list, read, write, search, errors, limits | Stories 017–020 | **Measured**, 36 |
 | Text ≥ 4.5:1 on its real surface; graphics ≥ 3:1; both appearances | `COLOR-14/16`, accessibility NFR | **Measured**, 70 (table below) |
 | Row height ≥ 44, inset 16, bar 50, section radius 10 | `LAYOUT-03/04/14` | **Measured by image** |
-| Hit areas ≥ 44 | `A11Y-01` | **Judgement**: the visual controls are smaller; the hit regions are widened in the code, not measured |
+| Hit areas ≥ 44 | `A11Y-01`, `A11Y-02` | **Judgement**: the visual controls are smaller (segments 32 with the well, search field 36, chips about 24); the hit regions are widened in the code, vertically only for segments and chips so neighbours never overlap, and are not measured |
 | Every control reachable by keyboard; announcements | Accessibility NFR | **Not tested** |
 
 ## Develop
@@ -135,7 +135,7 @@ More states, each in light and dark (replace `light` with `dark`): [Write on a n
 
 **Never changes:** a 50 pt bar (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, destructive items red and last, a notice or error banner at the top of the note with the text still visible.
 
-**Flexes:** column widths (280 and 320 at 1000, shrinking toward the kit minimums); at 700–899 the Library hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the name would not fit (`NAV-09`); sheets and the switcher are 540 wide at most and sit at the top on a narrow window.
+**Flexes:** column widths (sidebar `min(280, max(200, w × 0.286))`, 280 at 1000; list `min(300, max(220, w × 0.306))`, 300 at 1000; both shrink toward the kit minimums); at 700–899 the Library hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the name would not fit (`NAV-09`); sheets and the switcher are 540 wide at most and sit at the top on a narrow window.
 
 **Selection rule** (`NAV-02`): a note that is open is in the list, with two exceptions the design accepts. Choosing a tag that excludes it closes it (after saving what was typed); removing the bookmark of the note open in Bookmarked leaves it listed until another entry is chosen; a tag nobody carries any more returns to All Notes (**Measured**). While searching, the list is the search result, so an open note that does not match is not shown; after another note is opened, the first one leaves a view it no longer belongs to.
 
@@ -212,7 +212,7 @@ Two read-only reviewers (Opus) were told not to read the shipped app or any app'
 | P2. Menus, alerts and sheets had no layering in dark (1.0:1) | Fixed for menus, alerts and the toast (raised surface); sheets and the switcher stay on grouped with a dim, **Judgement** |
 | P3. Bar titles floated 11 pt high with no bar items | Fixed: the bar is always 50 pt |
 | P3. The title appeared twice; the switch costs height | Fixed: once, in the text. The switch stays under the bar (**accepted**: the bar is crowded at 393 pt, **Judgement**) |
-| P3. The notebook menu covered its button and overhung the sidebar | Fixed: positioned under the card, 256 pt wide |
+| P3. The notebook menu covered its button and overhung the sidebar | Fixed: positioned under the card, 250 pt wide (the shared menu width) |
 | P3. A title hit showed the `# Title` heading as its snippet | Fixed; tested |
 | P3. Excerpts repeat tags that sit on the next line | **Accepted**: the excerpt is a line of the note ([story](../stories/001-browse-notes.md)) |
 | P3. Titles cut to nine characters at 744–834 pt | Fixed: time moved to the meta line |
@@ -254,6 +254,54 @@ A second Opus reviewer, with the same rules, checked the fixes, probed the engin
 | P3. Wording: a bare "Use 120 characters or fewer." for a link; the deleted-elsewhere message used the event's capitals; "Journal" as a placeholder; the delete alert; "host" in two stories; the conflict notice | Fixed: each message and placeholder changed; tested where it is logic (S9, S1) |
 
 
+## Sizes and the shared component spec
+
+A consistency pass (see [the finding below](#consistency-pass)) brought every size in the window to the cross-app component spec. Rule IDs are the [ui-styleguide](../../../../.claude/skills/ui-styleguide/SKILL.md)'s; the sizes are **Measured by image** (re-rendered from the Swift) and by the code, not by the self-test, which asserts no size.
+
+| Part | Size | Rule |
+| --- | --- | --- |
+| Navigation bar | 50, title centred, glyph items 19 regular, text items Body, hit 44 × 44 | `NAV-07`, `TYPE-08`, `NAV-10` |
+| Large title "Notebooks" | 34 bold, leading 24, 4 below before the "Notebook" header | `TYPE-07` |
+| Sidebar header | Headline 17 semibold, h24, top 22, bottom 4 | `TYPE-13` |
+| Sidebar row | min 44, selection pill inset 12, row h12, glyph 17 in a 24 frame (or a 29 tag tile), 10 to the title, count Body label2 | `NAV-05`, `LIST-05`, `TYPE-19` |
+| Notebook card | 52, radius 10, 29 tile, up-down chevrons label3 | `LIST-04` |
+| Rows (Linked from) | min 44, h16, v10, line gap 2, chevron 13 semibold label3 | `LAYOUT-03/04`, `TYPE-09/10/11` |
+| Note row | min 44 (renders 44 / about 60 / about 78), `HStack(alignment: .top)`, 29 tile, line gap 2, v10, star 13, separator at 57 | `LIST-09`, `LIST-11` |
+| Tag chip | Footnote 13, h10 v4, capsule `fill3`; hit 44 (v10 widened vertically) | `LAYOUT-02`, `A11Y-01` |
+| Search field | drawn 36, radius 10, `fill4`, Body; field hit 44 (inset 4); clear button 44 × 44 | `COLOR-17`, `A11Y-01` |
+| Read / Write control | drawn 32 (segments 28 + 2 pt well), well radius 8 on `fill2`, thumb radius 6 with its shadow, labels 13 medium, selected 13 semibold; hit 44 added vertically only; h16, b8 under the bar | `A11Y-01/02`, `LAYOUT-15` |
+| Detail column | padding h16, top 8, bottom 24; sections 24 apart; note title 28 bold; Markdown H1 22 bold, H2 20, H3 17 semibold; text at most 640 | `LAYOUT-05`, `TYPE-21`, `TYPE-36` |
+| Banner | radius 14, padding 14, `groupedRow` with a 0.5 `sep` stroke, Subheadline text, plain tint actions Body 600 (44 tall) | `FEED-16/17` |
+| Toast | 44, radius 14, 0.5 stroke, popover shadow | `FEED-18/19` |
+| Sheet | `min(540, w − 32)`, radius 14, bar 50, body h16 t8 b20, label column 96, sections 24 apart | `MODAL-16/18`, `FORM-05` |
+| Alert | 270 wide, radius 14, Headline title, Footnote message, 44 buttons, Cancel leading | `MODAL-09` to `MODAL-13` |
+| Pull-down menu | 250 wide, radius 14, rows 44, Body title with a 17 trailing glyph | `MENU-13` |
+| Columns | sidebar `min(280, max(200, w × 0.286))`, list `min(300, max(220, w × 0.306))`, one column below 700, overlay sidebar 280 | `LAYOUT-10/13` |
+
+Standard controls follow the iPadOS look with no contrast-driven stroke or darker fill: the segmented control's thumb has no outline, and the notebook card's chevrons are label3 like every other chevron. Their contrast is reported under Known limits, not patched. Two outlines stay because they are not standard controls: the white ring round a note tile on the highlighted row (the tile colours meet the tint fill) and the 1.5 pt outline on graph dots (a graphic, tested at 3:1).
+
+At narrow widths nothing needed to turn glyph-only: the window has no labelled action buttons (its actions are bar glyphs and a pull-down), and the banner's two text actions fit at the 360 minimum.
+
+## Consistency pass
+
+A cross-app audit of the fourteen prototypes found Notebooks out of family in a few sizes: a 40 pt segmented control (36 + the well, a fifth taller than Apple's 32), 42 pt tag-chip hit areas, 24 pt tiles in the Tags and Go to Note rows beside 29 pt tiles elsewhere, a 12 pt star under the 13 pt floor, 8 pt rows, 20 and 28 pt section gaps, a 64 pt form-label column, 280 pt alerts, 270 and 256 pt menus and a 320 pt list column. Read as a set with the other apps, those were the "huge" parts. Disposition of that pass:
+
+| Finding | Disposition |
+| --- | --- |
+| Segmented control 40 pt drawn | **Fixed**: 32 drawn, hit 44 vertically only |
+| Search field hit area 36 | **Fixed**: hit 44, drawing unchanged |
+| Tag chip hit 42 | **Fixed**: 44 |
+| The shared row (Linked from) at v8 with a 1 pt line gap | **Fixed**: v10, line gap 2 (the note rows already were) |
+| Tag and switcher tiles 24 pt, sidebar glyphs at the macOS default size | **Fixed**: 29 pt tiles (glyph 13.9), sidebar glyphs 17 pt |
+| Star 12 pt, Markdown H1 22 semibold | **Fixed**: 13 pt; 22 bold (`TYPE-21`) |
+| Section gaps 20 and 28; form label column 64 | **Fixed**: 24 and 24; 96 |
+| Alert 280, menus 270 and 256, list column 320 | **Fixed**: 270, 250, 250, and the list column `min(300, max(220, w × 0.306))` |
+| Banner without the shared 0.5 stroke and with Body (not 600) actions | **Fixed**: stroke and Body 600 |
+| Contrast-driven extras on standard controls (label2 chevrons on the notebook card) | **Removed** as decided: standard look. The ratios Apple's own controls have are in Known limits |
+| Notebook card 52, status bar 36, graph dots, task checkboxes, switcher field | **Accepted**: Notebooks' own parts, not in the spec |
+
+Side effect: at 1000 pt the list column is 20 pt narrower, so one more excerpt is cut with an ellipsis and a meta line such as "Yesterday · #meetings · #project" is cut after the second tag (it fits at 393 pt). Nothing is clipped or overlaps. The self-test is unchanged at 336 passing checks and now prints the known-limit contrast figures as `MEASURED` lines. Every image was re-rendered from the changed Swift; before that the recipe was proved by re-rendering all 130 committed images from the committed Swift, byte-identical.
+
 ## Handoff specs
 
 - **Layout:** `ui-split-view` with `sidebar`, `content` and `detail` slots (`LAYOUT-13`); one column below 700; the Library behind a button at 700–899 (Apple: ensure it is possible to navigate between panes in a logical way at narrow and intermediate widths).
@@ -268,7 +316,7 @@ A second Opus reviewer, with the same rules, checked the fixes, probed the engin
 
 - **Delete is final:** no Recently Deleted and no Undo. The alert says what stays. A product decision.
 - **The graph labels collide.** On the twelve-note sample, 1 pair of labels overlaps in the 1000×660 window, 1 on iPhone and 2 at 360×420 (see Verify); link lines also pass under labels. It needs label collision handling or a list fallback, and a larger notebook will be worse. At the minimum size the 44 pt dot targets overlap as well.
-- **Hit areas are wider than the visible controls** for chips, clear-search and segments (task rows are now 44 pt tall); wrapped chips' hit areas overlap by up to about 10 pt. Reviewed in code, not measured.
+- **Hit areas are wider than the visible controls** for chips, the search field, clear-search and segments (task rows are now 44 pt tall); wrapped chips' hit areas overlap by up to about 10 pt. Reviewed in code, not measured.
 - **Reading marks:** bold or italic that spans a link or a tag shows its marks as text, and double-backtick inline code and `~~~` fences are not treated as code, so a link or tag inside them is still found. Not fixed in the prototype.
 - **Live input, Dynamic Type, VoiceOver and real hardware keyboards were not tested.** The 0.8 s autosave and the key shortcuts are specified, not observed.
 - **Conflict handling asks, it does not merge:** Keep Mine overwrites the agent's text, Use Theirs drops the person's edits, and the person cannot navigate away until they choose.
@@ -277,6 +325,8 @@ A second Opus reviewer, with the same rules, checked the fixes, probed the engin
 - **Excerpts can repeat tags** that the row shows on its last line.
 - **Dates are fixed** at 30 Nov 2026 in the prototype so renders repeat; the app uses the person's clock.
 - **Text sizes:** at larger sizes the columns will need to collapse earlier.
+- **Contrast of standard controls (Measured, not asserted).** Following the iPadOS look, these are left as Apple's own controls have them and are below 3:1: the selected segment's thumb against its well is **1.33:1 light, 1.91:1 dark**; a navigating chevron (label3) on a row is **1.73 / 2.41** and on the grouped ground (sidebar and phone list) **1.71 / 2.48**; the notebook card's up-down chevrons match the row figure. The self-test prints them as `MEASURED known limit` lines; they are not counted as passes or failures. The selected segment is also set semibold, and each chevron sits beside a text label, so neither carries meaning alone (**Judgement**).
+- **The list column is 300 at 1000 pt** (the shared width), so a note's meta line can be cut with an ellipsis after two tags.
 
 ## Related
 

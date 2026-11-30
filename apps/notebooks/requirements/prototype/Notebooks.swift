@@ -829,7 +829,7 @@ struct Row: View {
     var body: some View {
         let content = HStack(spacing: 12) {
             if let s = symbol { Image(systemName: s).font(.system(size: 17)).frame(width: 24).foregroundStyle(selected ? Color.white : Color.tint) }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(T.body).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(selected ? Color.white : danger ? Color.red : tintTitle ? Color.tint : Color.label)
                 if let s = subtitle { Text(s).font(T.sub).lineLimit(3).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(subtitleLines) }
@@ -838,7 +838,7 @@ struct Row: View {
             if let v = value { Text(v).font(T.body).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(1) }
             if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(selected ? Color.white : Color.label3) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
         .background(selected ? Color.tintFill : Color.clear)
         VStack(spacing: 0) {
             if let a = action { Button(action: a) { content }.buttonStyle(.plain) } else { content }
@@ -860,7 +860,7 @@ struct SearchField: View {
                     .buttonStyle(.plain).foregroundStyle(Color.label2).padding(.vertical, -4).accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle().inset(by: -4))
     }
 }
 
@@ -895,12 +895,12 @@ struct Banner: View {
             if !actions.isEmpty {
                 HStack(spacing: 0) {
                     ForEach(Array(actions.enumerated()), id: \.offset) { _, a in
-                        Button(action: a.1) { Text(a.0).font(T.body).foregroundStyle(Color.tint).frame(minHeight: 44).padding(.trailing, 20).contentShape(Rectangle()) }.buttonStyle(.plain)
+                        Button(action: a.1) { Text(a.0).font(T.bodyBold).foregroundStyle(Color.tint).frame(minHeight: 44).padding(.trailing, 20).contentShape(Rectangle()) }.buttonStyle(.plain)
                     }
                     Spacer(minLength: 0)
                 }.padding(.leading, 28)
             }
-        }.padding(.horizontal, 14).padding(.top, 14).padding(.bottom, actions.isEmpty ? 14 : 2).background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(.horizontal, 14).padding(.top, 14).padding(.bottom, actions.isEmpty ? 14 : 2).background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.sep, lineWidth: 0.5))
         .accessibilityElement(children: actions.isEmpty ? .combine : .contain).accessibilityLabel("\(notice ? "Notice" : "Error"): \(text)")
     }
 }
@@ -945,9 +945,10 @@ struct Segmented: View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                 Button { selection = i } label: {
-                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 36)
+                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 28)
                         .background(i == selection ? Color(nsColor: Tok.thumb) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1).contentShape(Rectangle().inset(by: -4))
+                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1)
+                        .padding(.vertical, 8).contentShape(Rectangle()).padding(.vertical, -8)
                 }.buttonStyle(.plain).accessibilityAddTraits(i == selection ? [.isButton, .isSelected] : .isButton)
             }
         }.padding(2).background(Color.fill2, in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .contain).accessibilityLabel(label)
@@ -967,7 +968,7 @@ struct AlertView: View {
                 Button(action: perform) { Text(confirm).font(T.body).foregroundStyle(Color.red).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
             }
         }
-        .frame(width: 280).background(Color(nsColor: Tok.bgTertiary), in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+        .frame(width: 270).background(Color(nsColor: Tok.bgTertiary), in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 }
@@ -991,7 +992,7 @@ func tile(for n: Note) -> (Int, String) { (tileIndex(tags(of: n.text).first), is
 struct MenuItem { var title: String; var symbol: String; var detail: String? = nil; var divider = false; var danger = false; var enabled = true; var action: () -> Void }
 /// A pull-down menu: leading text, trailing glyph, destructive last and red, a divider before a new group (MENU rules).
 struct PullDown: View {
-    var items: [MenuItem]; var dismiss: () -> Void; var width: CGFloat = 270
+    var items: [MenuItem]; var dismiss: () -> Void; var width: CGFloat = 250
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { i, it in
@@ -1052,7 +1053,7 @@ struct MarkdownView: View {
             ForEach(Array(blocks(of: text).enumerated()), id: \.offset) { _, b in
                 switch b {
                 case .heading(let l, let s):
-                    inline(s).font(l == 1 ? Font.system(size: 22, weight: .semibold) : l == 2 ? T.title3 : T.headline).foregroundStyle(Color.label).padding(.top, l == 1 ? 0 : 6).accessibilityAddTraits(.isHeader)
+                    inline(s).font(l == 1 ? Font.system(size: 22, weight: .bold) : l == 2 ? T.title3 : T.headline).foregroundStyle(Color.label).padding(.top, l == 1 ? 0 : 6).accessibilityAddTraits(.isHeader)
                 case .paragraph(let s): inline(s).font(T.body).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true)
                 case .list(let items):
                     VStack(alignment: .leading, spacing: 0) {
@@ -1097,7 +1098,7 @@ struct SidebarColumn: View {
         let on = !collapsed && on
         return Button(action: action) {
             HStack(spacing: 10) {
-                if let t = tile { IconTile(index: t, symbol: symbol, size: 24) } else { Image(systemName: symbol).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint) }
+                if let t = tile { IconTile(index: t, symbol: symbol) } else { Image(systemName: symbol).font(.system(size: 17)).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint) }
                 Text(title).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 4)
                 if let c = count { Text("\(c)").font(T.body).monospacedDigit().foregroundStyle(on ? Color.white : Color.label2) }
@@ -1128,7 +1129,7 @@ struct SidebarColumn: View {
                                     Text("\(m.notes.count) note\(m.notes.count == 1 ? "" : "s")").font(T.foot).foregroundStyle(Color.label2)
                                 }
                                 Spacer(minLength: 4)
-                                Image(systemName: "chevron.up.chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label2)
+                                Image(systemName: "chevron.up.chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3)
                             }.padding(.horizontal, 12).frame(minHeight: 52).background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle())
                         }.buttonStyle(.plain).padding(.horizontal, 12).padding(.top, 4)
                             .accessibilityElement(children: .ignore).accessibilityLabel("Notebook: \(m.book.name), \(m.notes.count) notes. Choose another notebook").accessibilityAddTraits(.isButton)
@@ -1152,7 +1153,7 @@ struct SidebarColumn: View {
             }
         }.background(Color.grouped)
         .overlay(alignment: .topLeading) {
-            if m.menu == .notebook { PullDown(items: m.menuItems(.notebook), dismiss: { m.menu = nil }, width: 256).padding(.top, 204).padding(.leading, 12) }
+            if m.menu == .notebook { PullDown(items: m.menuItems(.notebook), dismiss: { m.menu = nil }, width: 250).padding(.top, 204).padding(.leading, 12) }
         }
     }
 }
@@ -1172,7 +1173,7 @@ struct ListColumn: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(n.title).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.tail)
-                            if n.bookmarked { Image(systemName: "star.fill").font(.system(size: 12)).foregroundStyle(on ? Color.white : Color.star) }
+                            if n.bookmarked { Image(systemName: "star.fill").font(.system(size: 13)).foregroundStyle(on ? Color.white : Color.star) }
                         }
                         if !ex.isEmpty { Text(ex).font(T.sub).foregroundStyle(on ? Color.white : Color.label2).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
                         Text(([stamp(n.changed)] + tg.map { "#\($0)" }).joined(separator: " · ")).font(T.foot).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1)
@@ -1334,11 +1335,11 @@ struct DetailColumn: View {
                 if let d = m.draft { StatusBar(d: d).background(Color.elevated) }
             } else {
                 Scroller {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 24) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(n.title).font(Font.system(size: 28, weight: .bold)).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                             Text("Changed \(stamp(n.changed).lowercased() == "yesterday" ? "yesterday" : stamp(n.changed))").font(T.foot).foregroundStyle(Color.label2)
-                            if !tg.isEmpty { FlowLayout { ForEach(tg, id: \.self) { t in Button { m.chooseLibrary(.tag(t)) } label: { Chip(text: "#\(t)").padding(.vertical, 9).contentShape(Rectangle()) }.buttonStyle(.plain).padding(.vertical, -9).accessibilityLabel("Tag \(t)") } } }
+                            if !tg.isEmpty { FlowLayout { ForEach(tg, id: \.self) { t in Button { m.chooseLibrary(.tag(t)) } label: { Chip(text: "#\(t)").padding(.vertical, 10).contentShape(Rectangle()) }.buttonStyle(.plain).padding(.vertical, -10).accessibilityLabel("Tag \(t)") } } }
                         }
                         if n.text.isEmpty {
                             EmptyState(symbol: "square.and.pencil", title: "Nothing Written", message: "Choose Write to start the note.").frame(height: 200)
@@ -1373,10 +1374,10 @@ struct SheetView: View {
         VStack(spacing: 0) {
             NavBar(title: form.title, leading: [BarItem(title: "Cancel", label: "Cancel", shortcut: (.escape, []), action: { m.sheet = nil })],
                    trailing: [BarItem(title: form.confirm, label: form.confirm, confirm: true, enabled: m.sheetCanSave(form), shortcut: (.return, []), action: { m.sheet = form; m.commitSheet() })])
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 24) {
                 Section_(footer: footer, footerError: err != nil) {
                     HStack(spacing: 12) {
-                        Text(form.label).font(T.body).foregroundStyle(Color.label).frame(width: 64, alignment: .leading)
+                        Text(form.label).font(T.body).foregroundStyle(Color.label).frame(width: 96, alignment: .leading)
                         if renderMode { Text(form.text.isEmpty ? form.placeholder : form.text).font(T.body).foregroundStyle(form.text.isEmpty ? Color.label2 : err != nil ? Color.red : Color.label).frame(maxWidth: .infinity, alignment: .leading) }
                         else { TextField(form.placeholder, text: $form.text).textFieldStyle(.plain).font(T.body).accessibilityLabel(form.label) }
                     }.padding(.horizontal, 16).frame(minHeight: 44)
@@ -1410,7 +1411,7 @@ struct SwitcherView: View {
                         VStack(spacing: 0) {
                             Button { m.commitSwitcher(n.title, make: false) } label: {
                                 HStack(spacing: 12) {
-                                    IconTile(index: ti, symbol: glyph, size: 24)
+                                    IconTile(index: ti, symbol: glyph)
                                     Text(n.title).font(T.body).foregroundStyle(Color.label).lineLimit(1).truncationMode(.tail)
                                     Spacer(minLength: 4)
                                     if i == m.switcherIndex { Image(systemName: "return").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label2) }
@@ -1445,7 +1446,7 @@ struct NotebooksView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(280, max(200, w * 0.286)), cw = min(320, max(240, w * 0.32))
+            let sw = min(280, max(200, w * 0.286)), cw = min(300, max(220, w * 0.306))
             ZStack {
                 Color.grouped
                 Group { if collapsed {
@@ -1929,6 +1930,14 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
         let g3 = contrast(Tok.label2, Tok.bgGroupedElevated2, a); check("NFR \(n) graph lines (label2) on the graph card >= 3 (graphic)", g3 >= 3)
         let star = contrast(Tok.star, Tok.bgGroupedElevated2, a); check("NFR \(n) star glyph >= 3 (graphic)", star >= 3)
         let mk = contrast(Tok.tint, flat(Tok.fill4, over: Tok.bgGroupedElevated2, a), a); print(String(format: "INFO %@ tint glyph on the marked switcher row %.2f", n, mk)); check("NFR \(n) tint glyph on the marked switcher row >= 3 (graphic)", mk >= 3)
+    }
+    // Standard controls are drawn as iPadOS draws them: no contrast-driven stroke or darker fill. Where Apple's own control
+    // is under 3:1, the figure is MEASURED here and reported as a known limit; it is neither asserted nor counted as a pass.
+    for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
+        let well = flat(Tok.fill2, over: Tok.bgGroupedElevated, a)
+        print(String(format: "MEASURED known limit %@ segmented selected thumb against its well %.2f (standard control, 3:1 not met)", n, contrast(Tok.thumb, well, a)))
+        print(String(format: "MEASURED known limit %@ navigating chevron (label3) on the row %.2f (standard glyph, 3:1 not met)", n, contrast(Tok.label3, Tok.bgGroupedElevated2, a)))
+        print(String(format: "MEASURED known limit %@ navigating chevron (label3) on the grouped ground (sidebar and phone list) %.2f (standard glyph, 3:1 not met)", n, contrast(Tok.label3, Tok.bgGroupedElevated, a)))
     }
     print(ok ? "ALL PASS (\(count) checks)" : "SOME FAILED (\(count) checks)")
     return ok
