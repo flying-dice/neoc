@@ -383,7 +383,7 @@ struct NavBar: View {
     var body: some View {
         GeometryReader { g in
             let lead = resolved(leading, available: g.size.width)
-            bar(lead)
+            bar(lead).frame(width: g.size.width, height: 50)
         }.frame(height: 50)
     }
     func bar(_ leading: [BarItem]) -> some View {
@@ -424,7 +424,7 @@ struct Row: View {
     var body: some View {
         let content = HStack(spacing: 12) {
             if let s = symbol { Image(systemName: s).font(.system(size: 17)).frame(width: 24).foregroundStyle(selected ? Color.white : Color.tint) }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(T.body).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(selected ? Color.white : danger ? Color.red : tintTitle ? Color.tint : Color.label)
                 if let s = subtitle { Text(s).font(T.sub).lineLimit(3).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(subtitleLines) }
@@ -433,7 +433,7 @@ struct Row: View {
             if let v = value { Text(v).font(T.body).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(1) }
             if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(selected ? Color.white : Color.label3) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
         .background(selected ? Color.tintFill : Color.clear)
         VStack(spacing: 0) {
             if let a = action { Button(action: a) { content }.buttonStyle(.plain) } else { content }
@@ -456,6 +456,7 @@ struct SearchField: View {
             }
         }
         .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle().inset(by: -4))   // the hit area is 44 pt tall (A11Y-01); the drawing is Apple's 36
     }
 }
 
@@ -478,16 +479,20 @@ struct FilledStyle: ButtonStyle {
             .background(Color.tintFill.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 12))
     }
 }
-/// A segmented control (height 32, well on fill-secondary, selected segment raised), drawn here so it renders.
+/// A segmented control (drawn 32, hit 44, well on fill-secondary, selected segment raised), drawn here so it renders.
 struct Segmented: View {
     var options: [String]; @Binding var selection: Int; var label = "View"
     var body: some View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                 Button { selection = i } label: {
-                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 44)
+                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 28)
                         .background(i == selection ? Color(nsColor: Tok.thumb) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1).contentShape(Rectangle())
+                        // Drawn 32 pt tall with the 2 pt well (28 + 4), Apple's segmented control height, with the standard look: no
+                        // outline on the thumb. The hit area is 44 pt tall (A11Y-01): 8 pt added above and below, then taken back out of
+                        // the layout, so it adds no height and the neighbouring segments' hit areas do not overlap (A11Y-02).
+                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1)
+                        .padding(.vertical, 8).contentShape(Rectangle()).padding(.vertical, -8)
                 }.buttonStyle(.plain).accessibilityAddTraits(i == selection ? [.isButton, .isSelected] : .isButton)
             }
         }.padding(2).background(Color.fill2, in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .contain).accessibilityLabel(label)
@@ -525,7 +530,7 @@ struct AlertView: View {
                 Button(action: perform) { Text(confirm).font(T.body).foregroundStyle(Color.red).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
             }
         }
-        .frame(width: 280).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+        .frame(width: 270).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 }
@@ -593,7 +598,7 @@ enum TileColor: CaseIterable {
         case .orange: dyn(rgb(0xff9500), rgb(0xff9f0a)); case .indigo: dyn(rgb(0x5856d6), rgb(0x5e5ce6)); case .teal: dyn(rgb(0x30b0c7), rgb(0x40c8e0))
         }
     }
-    /// The status dot and the switch track: a deeper tone so the shape holds 3:1 on a white row (COLOR-16).
+    /// The status dot: a deeper tone so the shape holds 3:1 on a white row (COLOR-16). Standard controls do not use it.
     var mark: NSColor {
         switch self {
         case .green: dyn(rgb(0x1f7a35), rgb(0x30d158)); case .gray: dyn(rgb(0x6e6e73), rgb(0x98989d)); case .red: dyn(rgb(0xd70015), rgb(0xff6961))
@@ -610,9 +615,9 @@ func tileGlyphNS(_ c: TileColor) -> NSColor { dyn(Tok.glyph(on: c.fill, .aqua), 
 struct IconTile: View {
     var color: TileColor; var symbol: String; var size: CGFloat = 29; var selected = false
     var body: some View {
-        RoundedRectangle(cornerRadius: size > 40 ? 14 : 6).fill(Color(nsColor: color.fill)).frame(width: size, height: size)
+        RoundedRectangle(cornerRadius: size > 40 ? 10 : 6).fill(Color(nsColor: color.fill)).frame(width: size, height: size)
             .overlay(Image(systemName: symbol).font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS(color))))
-            .overlay(RoundedRectangle(cornerRadius: size > 40 ? 14 : 6).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: size > 40 ? 10 : 6).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5))
             .accessibilityHidden(true)
     }
 }
@@ -627,35 +632,53 @@ struct StateLabel: View {
     }
 }
 struct Spinner: View {
-    var selected = false
+    var selected = false; var size: CGFloat = 20   // 20 inline, 28 for a pane that is loading (FEED-04)
     var body: some View {
-        Circle().trim(from: 0.12, to: 0.88).stroke(selected ? Color.white : Color.label2, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).frame(width: 18, height: 18)
+        Circle().trim(from: 0.12, to: 0.88).stroke(selected ? Color.white : Color.label2, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).frame(width: size, height: size)
             .accessibilityLabel("Waiting for the operating system")
     }
 }
-/// A switch drawn here so it renders (ImageRenderer cannot draw the AppKit one): 51 x 31, white thumb.
+/// A switch drawn here so it renders (ImageRenderer cannot draw the AppKit one), as the iPadOS switch looks: 51 x 31, system green
+/// when on, plain grey when off, no outline, a white thumb with its own shadow. The track alone does not reach 3:1 on a row;
+/// that is the platform control's own contrast (see Known limits), and the thumb's side carries Off and On. The hit area is 51 x 44.
 struct Switch: View {
     var on: Bool; var enabled = true; var label: String; var action: () -> Void
     var body: some View {
         Button(action: action) {
             ZStack(alignment: on ? .trailing : .leading) {
-                Capsule().fill(on ? Color(nsColor: TileColor.green.mark) : Color.fill).overlay(Capsule().stroke(on ? Color.clear : Color.label2, lineWidth: 1)).frame(width: 51, height: 31)
+                Capsule().fill(on ? Color(nsColor: TileColor.green.fill) : Color.fill).frame(width: 51, height: 31)
                 Circle().fill(Color.white).frame(width: 27, height: 27).shadow(color: .black.opacity(0.25), radius: 2, y: 1).padding(2)
             }.opacity(enabled ? 1 : 0.4).frame(minWidth: 51, minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(!enabled).accessibilityLabel(label).accessibilityValue(on ? "On" : "Off").accessibilityAddTraits(.isButton)
     }
 }
 
-struct ActionTile: View {
-    var symbol: String; var title: String; var danger = false; var enabled = true; var action: () -> Void
+struct ActionItem { var symbol: String; var title: String; var danger = false; var enabled = true; var action: () -> Void }
+/// Actions in one row of medium (34 pt) bordered buttons, glyph and 13 pt label side by side (CTRL-05, CTRL-03: one size for the set).
+/// When the labels do not all fit the width, the same buttons draw as glyphs only, 44 pt wide, and keep their names for
+/// VoiceOver and the pointer help. The hit area is 44 pt tall (A11Y-01), added above and below the 34 pt drawing and taken
+/// back out of the layout, so neighbouring hit areas never overlap (A11Y-02). The destructive action is red and last (CTRL-04).
+struct ActionBar: View {
+    var items: [ActionItem]
+    func button(_ it: ActionItem, labelled: Bool) -> some View {
+        Button(action: it.action) {
+            HStack(spacing: 5) {
+                Image(systemName: it.symbol).font(.system(size: 14))
+                if labelled { Text(it.title).font(T.foot).lineLimit(1).fixedSize() }
+            }
+            .foregroundStyle(it.enabled ? (it.danger ? Color.red : Color.tint) : Color.label3)
+            .padding(.horizontal, labelled ? 8 : 0).frame(minWidth: labelled ? 0 : 44, minHeight: 34)
+            .background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 8))
+            .padding(.vertical, 5).contentShape(Rectangle()).padding(.vertical, -5)
+        }.buttonStyle(.plain).disabled(!it.enabled).accessibilityLabel(it.title).help(it.title)
+    }
+    func row(labelled: Bool) -> some View {
+        HStack(spacing: labelled ? 6 : 10) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, it in button(it, labelled: labelled) }
+        }
+    }
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 20)).frame(height: 24)
-                Text(title).font(T.sub)
-            }.foregroundStyle(!enabled ? Color.label3 : danger ? Color.red : Color.tint).frame(maxWidth: .infinity, minHeight: 64)
-            .background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!enabled).accessibilityLabel(title)
+        ViewThatFits(in: .horizontal) { row(labelled: true); row(labelled: false) }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -757,7 +780,7 @@ struct ContentColumn: View {
                    trailing: [BarItem(symbol: "plus", label: "Register a service", enabled: m.manager.canInstall && m.phase == .ready, shortcut: ("n", .command), action: { m.openRegister() })])
             switch m.phase {
             case .loading:
-                VStack(spacing: 12) { Spinner(); Text("Asking the service manager").font(T.sub).foregroundStyle(Color.label2) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 12) { Spinner(size: 28); Text("Asking the service manager").font(T.sub).foregroundStyle(Color.label2) }.frame(maxWidth: .infinity, maxHeight: .infinity)
             case .loadFailed:
                 EmptyState(symbol: "exclamationmark.triangle", title: "Services Didn’t Load", message: "The host didn’t answer. Check that it is running, then try again.", action: ("Try Again", { m.phase = .ready }))
             case .ready:
@@ -789,7 +812,7 @@ struct DefRow: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(key).font(T.body).foregroundStyle(Color.label2).frame(width: 128, alignment: .leading)
+                Text(key).font(T.body).foregroundStyle(Color.label2).frame(width: 112, alignment: .leading)
                 Text(value).font(mono ? T.monoSmall : T.body).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
             }.padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44)
             if !last { Hairline() }
@@ -830,10 +853,10 @@ struct DetailColumn: View {
                    trailing: [BarItem(symbol: "ellipsis.circle", label: "More for service", enabled: can, action: { m.menu = true })])
             Scroller {
                 VStack(alignment: .leading, spacing: 24) {
-                    HStack(alignment: .center, spacing: 16) {
-                        IconTile(color: s.state.color, symbol: s.state.symbol, size: 60)
+                    HStack(alignment: .center, spacing: 12) {
+                        IconTile(color: s.state.color, symbol: s.state.symbol, size: 44)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(s.label).font(Font.system(size: 22, weight: .semibold)).foregroundStyle(Color.label).lineLimit(1).truncationMode(.middle).accessibilityAddTraits(.isHeader)
+                            Text(s.label).font(T.title3).foregroundStyle(Color.label).lineLimit(1).truncationMode(.middle).accessibilityAddTraits(.isHeader)
                             if busy {
                                 HStack(spacing: 8) { Spinner(); Text("Waiting for the operating system").font(T.sub).foregroundStyle(Color.label2) }
                             } else {
@@ -845,11 +868,11 @@ struct DetailColumn: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    HStack(spacing: 12) {
-                        ActionTile(symbol: s.state.isUp ? "stop.fill" : "play.fill", title: s.state.isUp ? "Stop" : "Start", enabled: can, action: { m.toggle(s.label) })
-                        ActionTile(symbol: "arrow.clockwise", title: "Restart", enabled: can, action: { m.restart(s.label) })
-                        ActionTile(symbol: "trash", title: "Unregister", danger: true, enabled: can, action: { m.alert = s.label })
-                    }
+                    ActionBar(items: [
+                        ActionItem(symbol: s.state.isUp ? "stop.fill" : "play.fill", title: s.state.isUp ? "Stop" : "Start", enabled: can, action: { m.toggle(s.label) }),
+                        ActionItem(symbol: "arrow.clockwise", title: "Restart", enabled: can, action: { m.restart(s.label) }),
+                        ActionItem(symbol: "trash", title: "Unregister", danger: true, enabled: can, action: { m.alert = s.label })
+                    ])
                     if let b = m.banner { ErrorBanner(outcome: b, dismiss: { m.banners[s.label] = nil }) }
                     settings(s, can: can, editing: editing)
                     definition(s)
@@ -979,7 +1002,7 @@ struct ServicesView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(280, max(200, w * 0.286)), cw = min(320, max(240, w * 0.33))
+            let sw = min(280, max(200, w * 0.286)), cw = min(300, max(220, w * 0.306))
             ZStack {
                 Color.grouped
                 Group { if collapsed {
@@ -990,7 +1013,7 @@ struct ServicesView: View {
                     }
                 } else if w < 900 {
                     HStack(spacing: 0) {
-                        ContentColumn(m: m, collapsed: false, sidebarButton: true).frame(width: 320)
+                        ContentColumn(m: m, collapsed: false, sidebarButton: true).frame(width: cw)
                         Rectangle().fill(Color.sep).frame(width: 0.5)
                         DetailColumn(m: m, collapsed: false).frame(maxWidth: .infinity)
                     }
@@ -1020,7 +1043,7 @@ struct ServicesView: View {
         }
         if let f = m.sheet {
             Color.black.opacity(0.4).ignoresSafeArea()
-            RegisterSheet(m: m, form: f).id("register").frame(maxWidth: min(560, geo.width - 32), maxHeight: compact ? .infinity : min(geo.height - 48, 720))
+            RegisterSheet(m: m, form: f).id("register").frame(maxWidth: min(540, geo.width - 32), maxHeight: compact ? .infinity : min(geo.height - 48, 720))
                 .overlay(alignment: .topLeading) { if m.discard && !compact { discardCard(compact: false).padding(.top, 48).padding(.leading, 12) } }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: compact ? .top : .center).padding(.top, compact ? 24 : 0)
         }
@@ -1188,10 +1211,15 @@ struct ServicesView: View {
             let r = contrast(fg, bg, a); print(String(format: "INFO %@ %@ %.2f", n, name, r))
             check("NFR \(n) \(name) >= 4.5", r >= 4.5)
         }
-        let sw = contrast(TileColor.green.mark, Tok.bgGroupedElevated2, a)
-        check("NFR \(n) switch on-track vs row >= 3", sw >= 3)
+        // Standard controls (switch, segmented control) are drawn as Apple draws them, with no contrast-driven stroke or
+        // darker fill. Their ratios are measured and reported as known limits of the platform control; they are neither
+        // asserted nor counted as failures (never tuned to pass).
+        let swOn = contrast(TileColor.green.fill, Tok.bgGroupedElevated2, a)
         let off = flat(Tok.fill, over: Tok.bgGroupedElevated2, a)
-        print(String(format: "INFO %@ switch off-track vs row %.2f (the thumb position carries Off, not the track)", n, contrast(off, Tok.bgGroupedElevated2, a)))
+        let well = flat(Tok.fill2, over: Tok.bgGroupedElevated, a)
+        print(String(format: "MEASURED %@ %@: switch on-track (system green) vs row %.2f (3 is asked for a part that shows state, COLOR-16)", n, swOn < 3 ? "known limit" : "standard control", swOn))
+        print(String(format: "MEASURED %@ %@: switch off-track vs row %.2f (the thumb's side also carries Off)", n, contrast(off, Tok.bgGroupedElevated2, a) < 3 ? "known limit" : "standard control", contrast(off, Tok.bgGroupedElevated2, a)))
+        print(String(format: "MEASURED %@ %@: selected segment thumb vs well %.2f (the selected label is also semibold)", n, contrast(Tok.thumb, well, a) < 3 ? "known limit" : "standard control", contrast(Tok.thumb, well, a)))
     }
     print(ok ? "ALL PASS" : "SOME FAILED")
     return ok

@@ -10,7 +10,7 @@ Design handover for the Services window. The working prototype is [prototype/Ser
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Services --selftest`, 134 checks, all passing) or a render produced it. |
+| **Measured** | The self-test (`Services --selftest`, 132 checks, all passing, plus three MEASURED standard-control lines per appearance) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -74,8 +74,8 @@ Principles (Judgement):
 | No manager, load failure, loading | Story 012 | **Measured**, 3 |
 | Agent list shape, state filter, no definition fields, null autostart | Story 013 | **Measured**, 4 (a stand-in function for the shape the proposal defines, not a call) |
 | Narrow: choosing moves to the right column | Story 014 | **Measured**, 3 |
-| Text ≥ 4.5:1 on its real surface; tile glyphs, status marks, switch ≥ 3:1; both appearances | `COLOR-14/16`, accessibility NFR | **Measured**, 52 (tables below) |
-| Row height ≥ 44, inset 16, bar 50, section radius 10, action tiles 64 | `LAYOUT-03/04/14` | **Measured by image** |
+| Text ≥ 4.5:1 on its real surface; tile glyphs and status marks ≥ 3:1; both appearances. The switch and the segmented control are standard controls and are measured, not asserted (Known limits) | `COLOR-14/16`, accessibility NFR | **Measured**, 50 asserted (tables below) |
+| Row height ≥ 44, inset 16, bar 50 (title and items centred in it), section radius 10, action buttons 34 drawn and 44 to hit, segmented 32 drawn and 44 to hit, sheet 540, alert 270 | `LAYOUT-03/04/14` | **Measured by image** |
 | Every control reachable by keyboard; announcements; focus return | Accessibility NFR | **Not tested** |
 
 ## Develop
@@ -85,23 +85,23 @@ Principles (Judgement):
 | Overall structure | A table of services with inline buttons; a list and a form; filters, list and detail | Only the third was built. It reuses Skills' structure, keeps list and detail side by side while acting, and gives “Failed” a one-tap home. The others were only reasoned (Judgement). | Filters → services → service |
 | What the sidebar holds | Everything in one flat list; state filters with counts; filters plus groups by program | Failure and automatic start are the questions people bring (Judgement). Groups by program need data the manager may not give. | Status (All, Running, Stopped, Failed) and Startup (Start Automatically), with counts |
 | The list row | Name and a state dot; a rich row | A state-coloured tile, the state in words, the description and the manager's detail tell a failed service from a stopped one without opening it. | Rich row (`LIST-03`) |
-| Where actions live | A bar button row; a menu only; three tiles under the header | Start, Stop, Restart and Unregister are the reason to open a service, so they sit under the header as large tiles (64 pt, labelled); the More menu repeats Restart and Unregister for the keyboard-first and for narrow bars. | Action tiles plus More menu |
+| Where actions live | A bar button row; a menu only; three tiles under the header | Start, Stop, Restart and Unregister are the reason to open a service, so they sit under the header as a bar of medium buttons (34 pt drawn, 44 pt to hit, glyph and 13 pt label side by side, `CTRL-05`; glyph-only 44 wide when the labels do not fit); the More menu repeats Restart and Unregister for the keyboard-first and for narrow bars. | Action bar plus More menu |
 | Unregister | Alert; action sheet; typing the name | Apple: an alert to confirm a destructive action, an action sheet for choices about an action the person started (`MODAL-12/14`). The answer is red and trailing to match the repo's rule, although Apple says a deliberately chosen destructive action need not be red (see Known limits). | Alert, Cancel leading, Unregister trailing and red |
 | Editing a description | A sheet; in place | One line of text does not need a sheet; Settings rows on iPadOS edit in place ([decision](../decisions/010-edit-the-description-in-place.md)). | In place, Save appears when it differs |
 | Restart policy control | Segmented control; pop-up menu | Three options fit a segmented control in the register form (it needs the width); in the detail a pop-up value row matches iPadOS Settings values and keeps the row quiet. Both were built. | Pop-up in the detail, segmented in the form |
-| Switch | The platform switch; a drawn switch | `ImageRenderer` cannot draw the AppKit switch, so it is drawn at 51 by 31 with a 1 pt outline when off. Apple: use a switch only in a list row, and do not rely on colour alone ([Toggles](https://developer.apple.com/design/human-interface-guidelines/toggles)); position of the thumb carries On and Off here (**Reviewed**, see below). | Drawn switch in list rows only |
+| Switch | The platform switch; a drawn switch | `ImageRenderer` cannot draw the AppKit switch, so it is drawn at 51 by 31 as the iPadOS switch looks: system green on, plain grey off, no outline, the thumb with its normal shadow, centred in a 44 pt row. Apple: use a switch only in a list row, and do not rely on colour alone ([Toggles](https://developer.apple.com/design/human-interface-guidelines/toggles)); position of the thumb carries On and Off here (**Reviewed**, see below). | Drawn switch in list rows only |
 | Register form | One long sheet; Basic and Advanced; a full-window cover | The form is short enough for a form sheet (`MODAL-18/23`); Name and Program are enough to start, the rest is grouped Service, Environment, Startup. Splitting into Basic and Advanced was reasoned, not built (open question). | One form sheet, three groups |
 | Narrow widths | Three columns always; hide filters; stack | As Skills: three columns at ≥ 900, filters behind a button 700–899, stack below 700. | As Skills ([decision](../decisions/005-filters-services-service-three-columns.md)) |
-| Tile colours | A fixed palette per service; state-coloured | The tile carries the state a second time, so it follows state. Glyph is white or black by contrast; the status dot and switch use a deeper tone so the shape holds 3:1 on a white row (**Measured**). | State colours from the `--ios-*` tokens |
+| Tile colours | A fixed palette per service; state-coloured | The tile carries the state a second time, so it follows state. Glyph is white or black by contrast; the status dot uses a deeper tone so the shape holds 3:1 on a white row (**Measured**); the switch does not, it is the standard control. | State colours from the `--ios-*` tokens |
 
 ## The design
 
-<img src="images/services-window-light.png" width="720" alt="Services at 980 by 640, light: the Status and Startup sidebar with counts, the list of ten services with state tiles, states in words and descriptions, and nginx open with its action tiles, Settings and Definition">
+<img src="images/services-window-light.png" width="720" alt="Services at 980 by 640, light: the Status and Startup sidebar with counts, the list of ten services with state tiles, states in words and descriptions, and nginx open with its action buttons, Settings and Definition">
 <img src="images/services-window-dark.png" width="720" alt="The same window, dark">
 
 <img src="images/services-window-failed-light.png" width="520" alt="The Failed filter, light: backup-sync is the only row; its detail shows a Didn't Work banner above Settings">
 <img src="images/services-window-denied-dark.png" width="520" alt="A refused change, dark: a Not Allowed banner above the settings says the app does not raise administrator rights; the service is still Running">
-<img src="images/services-window-busy-light.png" width="520" alt="A change in flight, light: the list row and the header show a spinner, and the action tiles, the switch and the More button are disabled">
+<img src="images/services-window-busy-light.png" width="520" alt="A change in flight, light: the list row and the header show a spinner, and the action buttons, the switch and the More button are disabled">
 
 <img src="images/services-window-restartmenu-dark.png" width="360" alt="The Restart pop-up, dark: Never, On Failure with a check, Always">
 <img src="images/services-window-menu-light.png" width="360" alt="The More menu under its button: Restart and Unregister in red">
@@ -123,11 +123,11 @@ Principles (Judgement):
 <img src="images/services-ipad-11-dark.png" width="260" alt="The same size, dark">
 <img src="images/services-iphone-library-dark.png" width="200" alt="iPhone: the filters as the first screen of a stack, dark">
 <img src="images/services-iphone-filter-running-light.png" width="200" alt="iPhone: the Running list with chevrons and a back button to Filters">
-<img src="images/services-iphone-light.png" width="200" alt="iPhone: nginx with action tiles, Settings and Definition">
+<img src="images/services-iphone-light.png" width="200" alt="iPhone: nginx with action buttons, Settings and Definition">
 <img src="images/services-iphone-partial-light.png" width="200" alt="iPhone: redis with a banner that says part of the change may already have been made">
 
 <img src="images/services-iphone-landscape-light.png" width="420" alt="iPhone landscape, light: list and service side by side">
-<img src="images/services-min-light.png" width="200" alt="The minimum, 360 by 420: nginx's header, tiles and the start of Settings">
+<img src="images/services-min-light.png" width="200" alt="The minimum, 360 by 420: nginx's header, action buttons and the start of Settings">
 
 More states, each in light and dark (replace `light` with `dark`): [empty](images/services-iphone-empty-light.png), [no matching services](images/services-iphone-search-none-light.png), [loading](images/services-iphone-loading-light.png), [host did not answer](images/services-iphone-loadfail-dark.png), [no service manager](images/services-iphone-nomanager-dark.png), [service gone](images/services-iphone-missing-light.png), [unregister on a phone](images/services-iphone-unregister-dark.png), [unsaved changes on a phone](images/services-iphone-discard-light.png), [register error on a phone](images/services-iphone-register-error-dark.png), [minimum register form](images/services-min-register-light.png), [minimum failure banner](images/services-min-failed-light.png).
 
@@ -135,13 +135,13 @@ More states, each in light and dark (replace `light` with `dark`): [empty](image
 
 - **Filters** (`NAV-05`, `TYPE-13`): Large Title, a Headline “Status” group (All Services, Running, Stopped, Failed) and “Startup” (Start Automatically); each row a state-coloured tile, name and count, the chosen one a tint-filled pill.
 - **Service list** (`LIST-03`, `LAYOUT-03/04`): title is the filter; Register (`plus`) trails and is disabled when the manager cannot install; search under it (`NAV-14`); a summary line; rich rows on one inset-grouped card, the open service a full-width tint row.
-- **Service** (detail): a 60 pt tile, the name, “State · detail”, three action tiles (Stop or Start, Restart, Unregister), a banner when the last change did not work, **Settings** (Start Automatically, Restart, Description) and the read-only **Definition**.
+- **Service** (detail): a 44 pt tile (radius 10) and the name in Title 3 (20 semibold), “State · detail”, an action bar of three 34 pt buttons (Stop or Start, Restart, Unregister; they stay labelled down to the 360 pt minimum and would turn glyph-only, 44 wide, below that), a banner when the last change did not work, **Settings** (Start Automatically, Restart, Description) and the read-only **Definition**.
 - **Register form**: a form sheet; Cancel, “New Service”, Register (semibold); groups Service, Environment, Startup; one-sentence footers that become the error.
 - **Alert, popover, menus**: as in Develop.
 
 **Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, state in words, destructive items red.
 
-**Flexes:** column widths (280 and 320 at 980); at 700–899 the filters hide behind a `sidebar.leading` button and open over the list with a dim; below 700 one column with Back buttons that fall back to “Back” when the title would not fit (`NAV-09`).
+**Flexes:** column widths: sidebar `min(280, max(200, w × 0.286))`, list `min(300, max(220, w × 0.306))` (280 and 300 at 980; the list takes the same width at 700–899), the register sheet `min(540, w − 32)` wide, the alert 270 wide; at 700–899 the filters hide behind a `sidebar.leading` button and open over the list with a dim; below 700 one column with Back buttons that fall back to “Back” when the title would not fit (`NAV-09`).
 
 **Selection rule** (`NAV-02`, [decision](../decisions/009-the-open-service-stays-listed.md)): the open service is always in the list while it is open. Choosing a filter that excludes it closes it; a change that moves it out of the filter does not (**Measured**); registering clears a search and filter that would hide the new service.
 
@@ -155,10 +155,10 @@ More states, each in light and dark (replace `light` with `dark`): [empty](image
 | Tint text on grouped / on row | 4.99 / 5.57 | 6.01 / 4.92 |
 | Red text on grouped / on row | 4.83 / 5.38 | 6.03 / 4.94 |
 | White on the selected-row tint fill | 5.57 | 5.31 |
-| Status dot and switch track on a row: green / gray / red / orange / indigo / teal | 5.39 / 5.07 / 5.38 / 5.20 / 5.65 / 4.66 | 6.89 / 4.85 / 4.94 / 6.78 / 4.79 / 7.01 |
+| Status dot on a row: green / gray / red / orange / indigo / teal | 5.39 / 5.07 / 5.38 / 5.20 / 5.65 / 4.66 | 6.89 / 4.85 / 4.94 / 6.78 / 4.79 / 7.01 |
 | Tile glyph on each of six tiles (white or black, whichever is higher) | all ≥ 3 | all ≥ 3 |
 
-The off switch is a grey track on a white row (1.27:1 light, 1.52:1 dark, **Measured**); it is told apart by the thumb at the leading end and by a 1 pt outline in the secondary label colour (about 5.2:1 on the row by the table above, **Reviewed**). The white thumb on the dark on-track is about 2.0:1 (**Reviewed**, not fixed).
+The switch and the segmented control are drawn as Apple draws them, with no outline, no darker track and no stroke added for contrast, so their ratios are the platform control's own. The self-test prints them as MEASURED lines and does not assert them: the off track against a white row is 1.27:1 light and 1.52:1 dark; the on track (system green) against a white row is 2.22:1 light and 6.89:1 dark; the selected segment's thumb against its well is 1.33:1 light and 1.91:1 dark (**Measured**). Position of the thumb, and the semibold selected label, carry the state (**Reviewed**).
 
 | State | Why |
 | --- | --- |
@@ -183,7 +183,7 @@ The off switch is a grey track on a white row (1.27:1 light, 1.52:1 dark, **Meas
 
 ## Verify
 
-**Self-test (Measured):** 134 checks pass (`Services --selftest`). The first run (126 checks) passed everything; the defects came from looking at the images and from the review (below), not from the self-test, which is why the review added checks.
+**Self-test (Measured):** 132 checks pass (`Services --selftest`). The first run (126 checks) passed everything; the defects came from looking at the images and from the review (below), not from the self-test, which is why the review added checks.
 
 **Live input:** not driven, and no window was opened. Shortcuts exist in the code (Escape, Return, ⌘N) and were not exercised with real key events.
 
@@ -215,6 +215,7 @@ One read-only reviewer (Opus) was told not to read the shipped app (`src/`, `ser
 | Empty filter message read badly; heading “No Matching Services” when nothing was searched | **Fixed** (per-filter sentences, tested); the heading is still “No Matching Services” for an empty filter (**open**) |
 | “Not Available” rows have no control, so a setting the manager can hold can never be set; dimming is uneven | **Open**: needs a product answer on whether an unreported setting can be set |
 | Return is bound to Register while Arguments and Variables are multi-line; Escape is bound to Cancel and to the discard popover | **Open**: likely conflict in a live window, not tested |
+| Component sizes differed from the other apps (60 pt header tile and 22 pt title, three 64 pt action tiles, 48 pt segments, 560 pt sheet, 280 pt alert, 320 pt list, bar content 3 pt high, 1 pt off-switch outline and a darker on-track) | **Fixed in the shared component pass**: 44 pt tile and Title 3, a 34 pt `ActionBar`, segments drawn 32 with a 44 pt hit, 540 sheet, 270 alert, list 220 to 300, bar content centred in 50, search hit 44, spinner 20 (28 for a loading pane), definition keys 112, row padding 10 with a 2 pt line gap, tile radius 10 at 44. The switch is now the standard look (system green, plain grey, no outline); its contrast, and the segmented thumb's, are Known limits, measured not asserted. The form's label column stays 152 (the longest label, “Working Directory”, is wider than the 96 minimum); the banner keeps its 14 radius without a stroke |
 
 ## Handoff specs
 
@@ -222,7 +223,7 @@ One read-only reviewer (Opus) was told not to read the shipped app (`src/`, `ser
 - **Platform controls to use:** `ui-list variant="sidebar"` and `insetGrouped`, `ui-row` with `icon` and `icon-color` for tiles, `ui-section` with `footer-tone="error"`, `ui-switch` in a row, a pop-up for Restart, `ui-empty-state`, `ui-banner` (needs a title, a dismiss button and an optional second line), `ui-alert`, `ui-action-sheet`, `ui-search-field`, a segmented control in the form, a form sheet for registering. In SwiftUI terms: `NavigationSplitView`, `List(selection:)`, `.searchable`, `Toggle`, `Picker` or `Menu`, `.alert`, `.confirmationDialog`, `.sheet`.
 - **Keyboard and assistive technology (Judgement, untested):** Return registers or saves a description; Escape cancels and, in the discard popover, means Keep Editing; ⌘N opens the register form; arrow keys move through filters, list and settings; focus goes to Name when the form opens and returns to the plus when it closes; after Unregister focus goes to a neighbouring row or the plus; every state change (started, stopped, refused, removed elsewhere) is announced; each error is its field's description; the busy state is announced as “Waiting for the operating system”; state is a word, never colour only. Dynamic Type must be adopted and Text Size scales every size here (`TYPE-02`).
 - **Editing fields:** names, programs, paths and variables are identifiers: no auto-capitalisation, correction or smart punctuation (`FORM-10`).
-- **UIKit mapping:** `NavBar` → `UINavigationBar`; the filters → a collection list in the sidebar appearance; `Section_` and `Row` → inset-grouped cells; `IconTile` → the row's icon tile; `Switch` → `UISwitch`; `ActionTile` → a plain `UIButton.Configuration` with an image above the title; `AlertView` and `ActionSheet` → `UIAlertController`; `FilledStyle` → a filled `UIButton.Configuration`.
+- **UIKit mapping:** `NavBar` → `UINavigationBar`; the filters → a collection list in the sidebar appearance; `Section_` and `Row` → inset-grouped cells; `IconTile` → the row's icon tile; `Switch` → `UISwitch`; `ActionBar` → a row of `UIButton.Configuration.gray()` buttons at medium size with the image beside the title (a `UIStackView` or a toolbar of bar button items); `AlertView` and `ActionSheet` → `UIAlertController`; `FilledStyle` → a filled `UIButton.Configuration`.
 
 ## Known limits and decisions needed
 
@@ -231,7 +232,8 @@ One read-only reviewer (Opus) was told not to read the shipped app (`src/`, `ser
 - **Unregister confirmation:** the red, trailing Unregister follows the repo's rule; Apple's guidance says a deliberately chosen destructive action need not take the destructive style. Whether to also require typing the name for a running service is open.
 - **Long names:** a 200-character name truncates in the list and the title; a way to read it in full is needed.
 - **Form length:** the register form has ten fields; at 980 by 640 the foot needs scrolling. A Basic and Advanced split is untried.
-- **Switch:** the off track is 1.27:1 against a white row and the dark on-state thumb about 2.0:1; both lean on position and the outline.
+- **Standard controls hold Apple's own contrast:** the switch and segmented control carry no outline or darker fill added for contrast. Off track against a white row 1.27:1 light and 1.52:1 dark; on track (system green) against a white row 2.22:1 light (6.89:1 dark); selected segment thumb against its well 1.33:1 light and 1.91:1 dark. All below the 3:1 `COLOR-16` asks of a part that shows state, as Apple's control has them; the thumb's side and the semibold selected label carry the state. Decision taken for every app in the shared component pass.
+- **Action bar labels:** 13 pt regular, as in the other apps' action bars; the styleguide's type table gives medium buttons 15 semibold. The bar turns glyph-only below roughly 340 pt of column.
 - **Busy and slow changes:** the prototype's operations are instant. A real stop can wait a long time; a slow-state message and a window-level “can’t reach the host” banner for a failed refresh are needed and not designed.
 - **Validation timing:** the form judges every keystroke; it should judge a field when the person leaves it (`FORM-22`).
 - **Tile glyphs:** black on red and gray where white would pass; the port should use white and deepen the green, orange and teal fills.
