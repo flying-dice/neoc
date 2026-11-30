@@ -55,8 +55,6 @@ export const icons = {
   'layout.slideover': '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><rect x="14" y="7.5" width="5" height="9" rx="1" fill="currentColor" stroke="none"/>',
   'layout.window': '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><rect x="7" y="8.5" width="10" height="7" rx="1" fill="currentColor" stroke="none"/>',
   'arrow.up.forward.square': '<path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5"/><path d="M15 4h5v5M20 4l-8.5 8.5"/>',
-  'dock.rectangle': '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><rect x="6" y="13" width="12" height="3.5" rx="1.2" fill="currentColor" stroke="none"/>',
-  'dock.rectangle.slash': '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><rect x="6" y="13" width="12" height="3.5" rx="1.2" fill="currentColor" stroke="none"/><path d="M4 3l16 18"/>',
 } as const
 
 export type IconName = keyof typeof icons

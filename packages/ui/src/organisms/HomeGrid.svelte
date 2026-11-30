@@ -18,11 +18,11 @@
 <script lang="ts">
   import AppIcon from '../molecules/AppIcon.svelte'
   import { gridIndex } from '../keys'
-  import type { DockApp } from '../types'
+  import type { HomeApp } from '../types'
 
   interface Props {
     testid: string
-    apps: DockApp[]
+    apps: HomeApp[]
     /** What the list is, for assistive technology. */
     label?: string
     onselect?: (id: string) => void

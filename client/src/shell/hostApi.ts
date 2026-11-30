@@ -59,7 +59,7 @@ const TINTS: Record<string, string> = {
   gray: 'var(--ios-gray)'
 }
 
-/** The Dock and library background for an app's tint (two stops, like the built-in apps). */
+/** The Home Screen and library background for an app's tint (two stops, like the built-in apps). */
 export function tintBackground(tint: string | undefined): string {
   const colour = TINTS[tint ?? ''] ?? TINTS.blue
   return `linear-gradient(180deg, color-mix(in srgb, ${colour} 78%, #fff), ${colour})`

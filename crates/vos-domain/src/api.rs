@@ -49,7 +49,7 @@ wire! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "codegen", ts(optional))]
         pub message: Option<String>,
-        /// A symbol name for the Dock and the library.
+        /// A symbol name for the Home Screen and the library.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "codegen", ts(optional))]
         pub icon: Option<String>,

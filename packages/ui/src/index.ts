@@ -10,5 +10,5 @@
  *   import { DesktopTemplate } from '@vos/ui/templates'
  */
 export { icons, type IconName } from './icons'
-export type { AnchorRect, DockApp, Frame, MenuItem, SpotlightItem, StageSummary, WindowLayout } from './types'
+export type { AnchorRect, Frame, HomeApp, MenuItem, SpotlightItem, StageSummary, WindowLayout } from './types'
 export { uniqueBy } from './unique'

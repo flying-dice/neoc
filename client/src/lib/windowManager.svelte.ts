@@ -20,15 +20,14 @@ import { randomId } from './randomId'
  * for any other caller), an app that will not fit beside the waiting one opens on its own (the waiting pane goes back
  * to floating and `notice` says so), and a screen that shrinks past that dissolves the split into floating windows.
  * Slide Over is the same: not offered where the app's minimum width does not fit the screen.
- * Where the screen is shorter than an app's minimum height (a waiting split and Slide Over stop above the Dock) the
- * minimum wins, as it does for a floating window.
+ * Where the screen is shorter than an app's minimum height the minimum wins, as it does for a floating window.
  *
  * Compact screens (a phone): floating windows, Split View and Slide Over are what iPadOS does on a regular-size screen;
  * on a compact one iOS shows one app at a time, full screen. A workspace narrower or shorter than the size-class
  * breakpoint (`COMPACT_BELOW`) is `compact`, and there every window is
- * presented full screen (`layoutOf`, `frameOf`), whatever layout it has, with the Dock put away: as on iOS, an app has
- * the whole screen, and the Dock is on the home screen, which the window's ··· menu goes back to (Minimise or Close)
- * (`dockHidden`). The recent-apps strip steps back to the screen's edge (`stripObscured`).
+ * presented full screen (`layoutOf`, `frameOf`), whatever layout it has: as on iOS, an app has the whole screen, and
+ * the other apps are on the home screen, which the window's ··· menu goes back to (Minimise or Close). The recent-apps
+ * strip steps back to the screen's edge (`stripObscured`).
  * An app's minimum size is a regular-size window's: on a compact screen the window is the screen's size. Nothing a
  * window remembers is used or changed while the screen is compact: its layout, its floating frame, a split and its
  * divider wait, untouched, and come back when the screen has room again (`setLayout` and `setFrame` do nothing, and a
@@ -59,8 +58,6 @@ interface Stage {
 const INSET = 8
 const GAP = 10
 const STRIP_WIDTH = 150
-/** Room kept clear for the Dock: 58px icons + 28px tray padding + 12px margin + 6px air. */
-const DOCK_SPACE = 104
 const SLIDE_OVER_WIDTH = 380
 
 const uid = (): string => randomId().slice(0, 8)
@@ -148,18 +145,9 @@ export class WindowManager {
       }))
   }
 
-  /** Full screen or split windows take the whole stage: hide strip and dock. */
+  /** Full screen or split windows take the whole stage: the strip steps back. */
   get immersive(): boolean {
     return this.onStage.some((w) => this.layoutOf(w) !== 'floating')
-  }
-
-  /**
-   * The dock hides when immersive, except while a split waits for its second app. On a compact screen it is only on the
-   * home screen: an app there has the whole screen.
-   */
-  get dockHidden(): boolean {
-    if (this.compact) return !this.atHome
-    return this.immersive && !this.activeStage?.awaitingSplit
   }
 
   /** Strip auto-hides when immersive, on a compact screen (iOS has no Stage Manager), or a floating window overlaps it. */
@@ -178,7 +166,7 @@ export class WindowManager {
 
   /**
    * The on-screen frame for a window, derived from its layout. A layout never gives less than the app's minimum size
-   * (a short screen's Dock edge or a narrow Slide Over does not cut the app off, as a floating window never is).
+   * (a short screen or a narrow Slide Over does not cut the app off, as a floating window never is).
    */
   frameOf(win: WindowState): Frame {
     if (this.compact) return this.#compactFrame(win)
@@ -201,8 +189,7 @@ export class WindowManager {
       case 'split-left':
       case 'split-right': {
         const ratio = this.stages.find((s) => s.id === win.stageId)?.splitRatio ?? 0.5
-        // while a split waits for its second app the Dock is up, so the first pane stops above it
-        return this.#splitPane(win.layout, ratio, this.dockHidden ? fullH : this.#heightAboveDock)
+        return this.#splitPane(win.layout, ratio, fullH)
       }
       case 'slideover': {
         const width = this.#slideOverWidth(win)
@@ -210,7 +197,7 @@ export class WindowManager {
           x: this.slideOverHidden ? W + 20 : Math.max(INSET, W - width - INSET), // never off the left of the screen
           y: INSET,
           width,
-          height: this.#heightAboveDock // above the Dock, which a narrow screen would otherwise cover it with
+          height: fullH
         }
       }
       default:
@@ -218,7 +205,7 @@ export class WindowManager {
     }
   }
 
-  /** The whole screen (the Dock is put away), whatever the app's minimum (a hidden Slide Over stays off screen). */
+  /** The whole screen, whatever the app's minimum (a hidden Slide Over stays off screen). */
   #compactFrame(win: WindowState): Frame {
     const { width: W, height: H } = this.bounds
     const width = Math.max(0, W - INSET * 2)
@@ -240,11 +227,6 @@ export class WindowManager {
     return this.bounds.width - INSET * 2 - GAP
   }
 
-  /** The height of a window that starts at the top inset and ends at the Dock's top edge, where floating windows stop too. */
-  get #heightAboveDock(): number {
-    return this.bounds.height - INSET - DOCK_SPACE
-  }
-
   /** The empty side of a split that waits for its second app: the pane the first one left, down to the same edge. */
   get splitPlaceholderFrame(): Frame | null {
     const stage = this.activeStage
@@ -253,7 +235,7 @@ export class WindowManager {
     return this.#splitPane(
       stage.awaitingSplit,
       stage.splitRatio,
-      first ? this.frameOf(first).height : this.#heightAboveDock // the Dock is up while a split waits
+      first ? this.frameOf(first).height : this.bounds.height - INSET * 2
     )
   }
 
@@ -286,7 +268,10 @@ export class WindowManager {
       const pending = this.activeStage
       if (pending?.awaitingSplit && !this.compact && existing.stageId !== pending.id) {
         const waiting = this.onStage.find((w) => w.layout.startsWith('split'))
-        if (waiting && this.#fits([this.#minOf(waiting).minWidth, this.#minOf(existing).minWidth])) {
+        if (
+          waiting &&
+          this.#fits([this.#minOf(waiting).minWidth, this.#minOf(existing).minWidth])
+        ) {
           this.#detach(existing)
           return this.#fillSplit(existing, pending)
         }
@@ -390,7 +375,7 @@ export class WindowManager {
 
   // ── Layout changes ─────────────────────────────────────────────────────
 
-  /** Floating windows stay on screen and clear of the Dock (never smaller than the app allows). */
+  /** Floating windows stay on screen (never smaller than the app allows). */
   setFrame(id: string, frame: Frame): void {
     const win = this.windows.find((w) => w.id === id)
     if (!win || win.layout !== 'floating' || this.compact) return
@@ -546,10 +531,7 @@ export class WindowManager {
     const frame = this.#cascade(this.onStage.length)
     const size = {
       width: Math.max(app.minWidth, Math.min(app.width, this.bounds.width - frame.x - INSET * 3)),
-      height: Math.max(
-        app.minHeight,
-        Math.min(app.height, this.bounds.height - frame.y - DOCK_SPACE)
-      )
+      height: Math.max(app.minHeight, Math.min(app.height, this.bounds.height - frame.y - INSET))
     }
     return {
       id: `${app.id}-${uid()}`,
@@ -566,9 +548,9 @@ export class WindowManager {
   #cascade(index: number): Frame {
     const { width: W, height: H } = this.bounds
     const width = Math.min(900, W - STRIP_WIDTH - 80)
-    const height = Math.min(600, H - DOCK_SPACE - 40)
+    const height = Math.min(600, H - INSET * 2 - 40)
     const x = Math.round(STRIP_WIDTH + (W - STRIP_WIDTH - width) / 2) + index * 36
-    const y = Math.max(INSET, Math.round((H - DOCK_SPACE - height) / 2)) + index * 28
+    const y = Math.max(INSET, Math.round((H - height) / 2)) + index * 28
     return { x, y, width, height }
   }
 
@@ -589,7 +571,7 @@ export class WindowManager {
       for (const w of floating) w.frame = { ...w.frame, x: w.frame.x - shift }
     }
     const x = Math.min(rightEdge() + GAP, W - frame.width - INSET)
-    const y = Math.max(INSET, Math.round((H - DOCK_SPACE - frame.height) / 2))
+    const y = Math.max(INSET, Math.round((H - frame.height) / 2))
     return { ...frame, x, y }
   }
 
@@ -599,7 +581,7 @@ export class WindowManager {
     return {
       ...frame,
       x: Math.max(INSET, Math.min(frame.x, W - frame.width - INSET)),
-      y: Math.max(INSET, Math.min(frame.y, H - frame.height - DOCK_SPACE))
+      y: Math.max(INSET, Math.min(frame.y, H - frame.height - INSET))
     }
   }
 
@@ -611,11 +593,11 @@ export class WindowManager {
     return appOf(win.appId) ?? { minWidth: 0, minHeight: 0 }
   }
 
-  /** `frame` inside the workspace, clear of the Dock and never smaller than the app's minimum (which wins over both). */
+  /** `frame` inside the workspace and never smaller than the app's minimum (which wins). */
   #fitFrame(win: WindowState, frame: Frame): Frame {
     const { minWidth, minHeight } = this.#minOf(win)
     const maxWidth = this.bounds.width - frame.x - INSET
-    const maxHeight = this.bounds.height - frame.y - (this.dockHidden ? INSET : DOCK_SPACE)
+    const maxHeight = this.bounds.height - frame.y - INSET
     return {
       ...frame,
       width: Math.max(minWidth, Math.min(frame.width, maxWidth)),

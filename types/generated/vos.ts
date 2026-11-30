@@ -50,7 +50,7 @@ export type AppSummary = { id: string, name: string, version: string, state: App
  */
 message?: string, 
 /**
- * A symbol name for the Dock and the library.
+ * A symbol name for the Home Screen and the library.
  */
 icon?: string, 
 /**

@@ -73,7 +73,7 @@ impl AppStatus {
     }
 }
 
-/// How an app presents itself in the Dock and the library, from its package manifest.
+/// How an app presents itself on the Home Screen and in the library, from its package manifest.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Display {
     pub icon: Option<String>,

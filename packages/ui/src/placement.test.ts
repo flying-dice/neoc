@@ -13,7 +13,7 @@ describe('placeMenu', () => {
     })
   })
 
-  test('above when there is no room below (an icon of the Dock)', () => {
+  test('above when there is no room below (an icon at the bottom of the screen)', () => {
     expect(placeMenu({ left: 300, top: 520, width: 60, height: 60 }, menu, screen)).toEqual({
       left: 230,
       top: 520 - MENU_GAP - 100,

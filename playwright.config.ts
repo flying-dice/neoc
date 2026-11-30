@@ -2,7 +2,7 @@
  * Headless UI tests for vos.
  *
  *   stories   every story of every Storybook: renders, axe, resize
- *   desktop   the real shell on the real host: every app from the Dock, resize, every layout, axe
+ *   desktop   the real shell on the real host: every app from the Home Screen, resize, every layout, axe
  *   journeys  each app's and the shell's key user journeys (apps/<app>/e2e, client/e2e, e2e/*.journeys.spec.ts)
  *   notifications  the notification journeys (e2e/notifications.journeys.spec.ts): one app raises banners on every open page, so they run alone, last
  *   background  the background-work journeys (e2e/background.journeys.spec.ts): they install an app that every open page hears about, so they run alone, after the journeys

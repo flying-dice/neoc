@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { type Page } from '@playwright/test'
 import { JOURNAL_APP_REF, JOURNAL_NEXT_APP_REF, REGISTRY } from './host/config'
-import { expect, expectRunning, frameOf, isRunning, openDesktop, test } from './fixtures'
+import { expect, expectRunning, frameOf, isRunning, openDesktop, openFromHome, test } from './fixtures'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -89,8 +89,8 @@ test.describe('Update journeys', () => {
       await expect(journal.getByTestId('journal-entry-1')).toHaveText(
         'Kept across the update (written in 0.1.0)'
       )
-      // and what is written now is 0.2.0's
-      await page.getByTestId('dock-journal').click()
+      // and what is written now is 0.2.0's (the Journal brought back from the Home Screen)
+      await openFromHome(page, 'journal')
       await journal.getByTestId('journal-body').fill('Written after it')
       await journal.getByTestId('journal-add').click()
       await expect(journal.getByTestId('journal-entry-2')).toHaveText('Written after it (written in 0.2.0)')

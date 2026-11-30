@@ -31,7 +31,7 @@ test.describe('Spotlight journeys', () => {
   test('S1: from the status bar, over a full screen app: find an app by name and open it', async ({ page }) => {
     await openDesktop(page, { open: ['files'] })
     await showStatusBar(page)
-    await chooseLayout(page, 'files', 'fullscreen') // the Dock is hidden and no icon of the Home Screen is on show
+    await chooseLayout(page, 'files', 'fullscreen') // no icon of the Home Screen is on show
     await page.mouse.move(640, 300)
     const button = page.getByTestId('status-bar-search')
     await expect(button).toBeVisible()
@@ -60,9 +60,9 @@ test.describe('Spotlight journeys', () => {
     await openDesktop(page, { open: [] })
     const pill = page.getByTestId('home-search')
     await expect(pill).toHaveAccessibleName('Search')
-    const dock = (await page.getByTestId('dock').boundingBox())!
     const box = (await pill.boundingBox())!
-    expect(box.y + box.height, 'the capsule is just above the Dock').toBeLessThanOrEqual(dock.y)
+    const home = (await page.getByTestId('home').boundingBox())!
+    expect(box.y, 'the capsule is under the grid of apps').toBeGreaterThanOrEqual(home.y + home.height)
     await pill.click()
     await expect(field(page)).toBeFocused()
 

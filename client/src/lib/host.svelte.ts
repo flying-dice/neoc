@@ -58,7 +58,7 @@ export class Host {
   /** Why `unreachable`, or the last error worth showing. */
   error = $state<string | null>(null)
   connection = $state<'connecting' | 'online' | 'offline' | 'incompatible'>('connecting')
-  /** Every installed app, whatever its state (the Dock shows the running ones). */
+  /** Every installed app, whatever its state (the Home Screen shows the running ones). */
   apps = $state<AppSummary[]>([])
   /** The last `app.list` failure (a host that is down, or answers in a shape the shell does not know). */
   appsError = $state<string | null>(null)
@@ -152,7 +152,7 @@ export class Host {
     this.session?.stop()
     this.session = null
     this.channel = null
-    this.setApps([]) // the registry and the Dock roster too: nothing of the revoked session stays on screen
+    this.setApps([]) // the registry and the Home Screen too: nothing of the revoked session stays on screen
     this.phase = 'unpaired'
   }
 

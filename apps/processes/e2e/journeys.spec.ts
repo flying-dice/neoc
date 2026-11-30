@@ -246,8 +246,7 @@ test.describe('Processes journeys', () => {
     expect(await readings()).toBeLessThanOrEqual(away + 1)
 
     // back on the stage: it is read at once, and again on its timer
-    await page.getByTestId(`dock-${ID}`).click()
-    await expect(windowOf(page, ID)).toBeVisible()
+    await openFromHome(page, ID)
     await expect(part(page, 'app')).toHaveAttribute('data-showing', 'true')
     await expect.poll(readings, { timeout: 15_000 }).toBeGreaterThan(away + 1)
   })

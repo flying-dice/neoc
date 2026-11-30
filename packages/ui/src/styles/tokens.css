@@ -192,7 +192,6 @@
   --radius-xl: 18px; /* windows */
   --radius-2xl: 22px; /* widgets */
   --radius-pill: 999px; /* capsules: a short label, a toggle track */
-  --radius-dock: 30px;
   --radius-icon: 22.37%; /* app icon squircle approximation */
 
   /* ── Elevation ──────────────────────────────────────────────── */

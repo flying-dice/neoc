@@ -1,6 +1,6 @@
 /**
  * The icon of an app's own page (`GET /apps/<id>`): what a browser tab shows, and what "Add to Home Screen" puts on a
- * phone. It is the app's icon as the Dock draws it (its symbol in white on its tint), drawn here as a picture: a home
+ * phone. It is the app's icon as the Home Screen draws it (its symbol in white on its tint), drawn here as a picture: a home
  * screen takes a PNG, the host has only the symbol's name, and so the page draws the symbol on a canvas and names the
  * result as its icon. Nothing is fetched: the picture is a `data:` URL, which the page's policy allows for images.
  */
@@ -38,7 +38,7 @@ export function lighten(colour: string, share: number): string {
 }
 
 /**
- * The icon as an SVG document: a full square of the tint (lighter at the top, as in the Dock; the home screen rounds
+ * The icon as an SVG document: a full square of the tint (lighter at the top, as on the Home Screen; a phone's home screen rounds
  * the corners itself) with the symbol in the middle half. An unknown symbol or tint is the generic one, as in the shell.
  */
 export function appIconSvg(icon: string | undefined, tint: string | undefined): string {

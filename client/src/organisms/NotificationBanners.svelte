@@ -9,7 +9,7 @@
   from the very top, or Shift+Tab back out of a window, reaches it); Escape or the dismiss button closes the focused banner.
   Focus is never dropped to the page: when the banner that has it goes (dismissed, expired, pushed out by newer ones,
   its app removed) it moves to the nearest banner that is left, else back to where the person was before they went to
-  the banners, else to `fallback` (the front window, or the Dock). Nothing moves or fades: a banner appears and goes
+  the banners, else to `fallback` (the front window, or the Home Screen). Nothing moves or fades: a banner appears and goes
   (Reduce Motion needs no special case).
   Test ids: `notifications` (the stack), `notifications-live`, `notification-<n>` (+ `-open`, `-dismiss`, see
   NotificationBanner).
@@ -23,7 +23,7 @@
     center: Notifications
     /** The height the stack takes, for what else sits at the top of the desktop (a notice moves down by it). */
     height?: number
-    /** Where focus goes when the banners had it and nothing better is left: the front window, or the Dock. */
+    /** Where focus goes when the banners had it and nothing better is left: the front window, or the Home Screen. */
     fallback?: () => HTMLElement | null | undefined
   }
 

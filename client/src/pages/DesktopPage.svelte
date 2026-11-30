@@ -1,20 +1,18 @@
 <!--
   @page DesktopPage — the vos desktop, iPadOS Stage Manager style: status
   bar, recent-apps strip, the current stage (floating / full screen / split
-  windows), Slide Over, widgets and the dock. On a compact screen (a phone) every window is shown full screen, one app
-  at a time, with the Dock put away until the home screen (`WindowManager.compact`). Window contents are supplied by
-  the composition root through the `windowContent` snippet.
+  windows), Slide Over and widgets. On a compact screen (a phone) every window is shown full screen, one app at a time,
+  and the home screen is the way to the others (`WindowManager.compact`). Window contents are supplied by the
+  composition root through the `windowContent` snippet.
 
   The Home Screen: while no window is on stage (`WindowManager.atHome`) the wallpaper shows every app that can be
   opened (the built-in pages, then the running installed apps by name: `appOrder`) as a grid of icons, with a
-  "Search" capsule above the Dock. It is not drawn at all under a window, so nothing of it takes a press or a key meant
+  "Search" capsule under it. It is not drawn at all under a window, so nothing of it takes a press or a key meant
   for the window. While a Split View waits for its second app, the same grid fills the empty half: that is where the
   app is chosen. Opening an app from the grid sends the keyboard to its window (the icon that had it is gone).
 
-  The Dock holds the apps the person pinned (`dockPins`), then, after a divider, up to three open apps that are not
-  pinned, most recent first (`recentApps`). An icon of the Dock or the Home Screen has a context menu (right-click, a
-  long press, the Menu key or Shift+F10): Open, and Add to Dock or Remove from Dock. Leaving the menu, or pinning,
-  gives focus back to the icon it was opened on (or the app's other icon when that one went with the change).
+  An app that is open is brought back from the recent-apps strip on a regular screen, and from its icon on the Home
+  Screen (or system search) on any screen.
 
   System search (`spotlight`): the magnifier in the status bar, the "Search" capsule, and Cmd+K (Ctrl+K off a Mac)
   from anywhere in the shell open it; opening a result sends the keyboard to that app's window. A key pressed inside
@@ -24,21 +22,19 @@
   Test ids: `status-bar` (+ `status-bar-search`), `desktop-stage`, `widget-clock`, `home-screen`, `home`
   (+ `home-${appId}`, see HomeGrid), `home-search`,
   `stage-strip` (+ `stage-strip-<appIds>`), `window-${appId}` (+ parts, see Window),
-  `split-divider`, `split-placeholder`, `slideover-tab`, `dock` (+ `dock-${appId}`, `dock-divider`), `app-menu`
-  (+ `-open`, `-pin`, `-unpin`, `-layer`), `spotlight` (+ parts, see Spotlight), `desktop-notice` (+ `-dismiss`), and
+  `split-divider`, `split-placeholder`, `slideover-tab`, `spotlight` (+ parts, see Spotlight), `desktop-notice` (+ `-dismiss`), and
   the system alerts (see NotificationBanners).
 -->
 <script lang="ts">
   import { tick, untrack, type Snippet } from 'svelte'
-  import type { AnchorRect, DockApp, MenuItem } from '@vos/ui'
+  import type { HomeApp } from '@vos/ui'
   import { SplitHandle } from '@vos/ui/atoms'
-  import { ContextMenu, SearchPill, Spotlight, Toast } from '@vos/ui/molecules'
+  import { SearchPill, Spotlight, Toast } from '@vos/ui/molecules'
   import { DesktopTemplate } from '@vos/ui/templates'
-  import { StatusBar, Dock, HomeGrid, Window, StageStrip } from '@vos/ui/organisms'
+  import { StatusBar, HomeGrid, Window, StageStrip } from '@vos/ui/organisms'
   import ClockWidget from '../organisms/ClockWidget.svelte'
   import NotificationBanners from '../organisms/NotificationBanners.svelte'
   import { appOf, appOrder, installedApp, onAppsRemoved, type AppId } from '../lib/apps.svelte'
-  import { dockPins, recentApps } from '../lib/dock.svelte'
   import { recentlyOpened, spotlight } from '../lib/search.svelte'
   import { isApplePlatform, isSearchShortcut, searchShortcut } from '../lib/shortcuts'
   import { windowManager as wm, type WindowState } from '../lib/windowManager.svelte'
@@ -63,12 +59,15 @@
     if (!settings.banners) untrack(() => notifications.clear())
   })
 
-  /** Where the keys go when a banner that had them leaves and nothing nearer is left: the front window, else the Dock. */
+  /**
+   * Where the keys go when a banner that had them leaves and nothing nearer is left: the front window, else the Home
+   * Screen's grid (its icon that holds the tab stop).
+   */
   function restingFocus(): HTMLElement | null {
     const front = wm.focused
       ? document.querySelector<HTMLElement>(`[data-testid="window-${wm.focused.appId}"]`)
       : null
-    return front ?? document.querySelector<HTMLElement>('[data-testid="dock"] button')
+    return front ?? document.querySelector<HTMLElement>('[data-testid="home"] button[tabindex="0"]')
   }
 
   let workspaceWidth = $state(0)
@@ -82,32 +81,14 @@
   // The link to the host: say so in the status bar while it's down.
   const connection = $derived(host.connection)
 
-  /** An app as an icon: `running` (the dot under it) is the Dock's to show, not the Home Screen's. */
-  function toIcon(id: AppId, inDock: boolean): DockApp[] {
+  /** An app as the Home Screen shows it (none for an id whose app is not there). */
+  function toIcon(id: AppId): HomeApp[] {
     const app = appOf(id)
-    return app
-      ? [
-          {
-            id,
-            name: app.name,
-            icon: app.icon,
-            background: app.background,
-            running: inDock && wm.isOpen(id)
-          }
-        ]
-      : []
+    return app ? [{ id, name: app.name, icon: app.icon, background: app.background }] : []
   }
 
-  // The Dock: what the person pinned (an id whose app is not there now is skipped, and kept), then the open apps
-  // that are not pinned.
-  const pinnedApps = $derived(
-    dockPins.shown((id) => appOf(id) !== undefined).flatMap((id) => toIcon(id, true))
-  )
-  const recentDockApps = $derived(
-    recentApps(wm.windows, (id) => dockPins.isPinned(id)).flatMap((id) => toIcon(id, true))
-  )
   // The Home Screen: every app, in the one order.
-  const homeApps = $derived(appOrder().flatMap((id) => toIcon(id, false)))
+  const homeApps = $derived(appOrder().flatMap(toIcon))
   const awaitingSplit = $derived(wm.activeStage?.awaitingSplit ?? null)
 
   const byTestId = (testid: string): HTMLElement | null =>
@@ -132,64 +113,6 @@
     void focusWindow(id)
   }
 
-  // ── The context menu of an app's icon ──
-  let menu = $state<{ appId: AppId; anchor: HTMLElement; rect: AnchorRect } | null>(null)
-  const menuApp = $derived(menu ? appOf(menu.appId) : undefined)
-  const menuItems = $derived<MenuItem[]>(
-    menu
-      ? [
-          { id: 'open', label: 'Open', icon: 'arrow.up.forward.square' },
-          dockPins.isPinned(menu.appId)
-            ? { id: 'unpin', label: 'Remove from Dock', icon: 'dock.rectangle.slash' }
-            : { id: 'pin', label: 'Add to Dock', icon: 'dock.rectangle' }
-        ]
-      : []
-  )
-
-  function askMenu(id: string, anchor: HTMLElement): void {
-    const { left, top, width, height } = anchor.getBoundingClientRect()
-    menu = { appId: id, anchor, rect: { left, top, width, height } }
-  }
-
-  /**
-   * Focus back on the icon the menu was opened on. Pinning can take that icon away (an app that is not open leaves the
-   * Dock when it is unpinned; one that is open moves across the divider): then the app's icon wherever it is now, the
-   * Home Screen's first, else where the keys rest.
-   */
-  async function focusIcon(anchor: HTMLElement, appId: AppId): Promise<void> {
-    await tick()
-    const icon = anchor.isConnected
-      ? anchor
-      : (byTestId(`home-${appId}`) ?? byTestId(`dock-${appId}`) ?? restingFocus())
-    icon?.focus({ preventScroll: true })
-  }
-
-  function dismissMenu(): void {
-    if (!menu) return
-    const { anchor, appId } = menu
-    menu = null
-    void focusIcon(anchor, appId)
-  }
-
-  function chooseFromMenu(item: string): void {
-    if (!menu) return
-    const { anchor, appId } = menu
-    menu = null
-    if (item === 'open') {
-      wm.open(appId)
-      void focusWindow(appId)
-      return
-    }
-    if (item === 'pin') dockPins.pin(appId)
-    else dockPins.unpin(appId)
-    void focusIcon(anchor, appId)
-  }
-
-  // an app that stops running takes its menu with it
-  $effect(() => {
-    if (menu && !menuApp) menu = null
-  })
-
   // ── System search ──
   const mac = isApplePlatform()
   // what was brought to the front, most recent first: what search suggests before anything is typed
@@ -199,7 +122,6 @@
   })
 
   function openSearch(): void {
-    menu = null
     spotlight.show()
   }
 
@@ -221,7 +143,6 @@
     if (!isSearchShortcut(e, mac)) return
     e.preventDefault()
     e.stopPropagation()
-    menu = null
     spotlight.toggle()
   }
 
@@ -278,15 +199,10 @@
 </script>
 
 {#snippet homeGrid()}
-  <HomeGrid testid="home" apps={homeApps} onselect={openFromHome} onmenu={askMenu} />
+  <HomeGrid testid="home" apps={homeApps} onselect={openFromHome} />
 {/snippet}
 
-<DesktopTemplate
-  bind:workspaceWidth
-  bind:workspaceHeight
-  dockHidden={wm.dockHidden}
-  statusBarHidden={!settings.statusBar}
->
+<DesktopTemplate bind:workspaceWidth bind:workspaceHeight statusBarHidden={!settings.statusBar}>
   {#snippet statusBar()}
     <div data-testid="status-bar">
       <StatusBar
@@ -439,28 +355,7 @@
     </div>
   {/snippet}
 
-  {#snippet dock()}
-    <Dock
-      available={workspaceWidth > 0 ? workspaceWidth - 24 : undefined}
-      testid="dock"
-      apps={pinnedApps}
-      recents={recentDockApps}
-      onselect={(id) => wm.open(id)}
-      onmenu={askMenu}
-    />
-  {/snippet}
-
   {#snippet overlay()}
-    {#if menu && menuApp}
-      <ContextMenu
-        testid="app-menu"
-        label={menuApp.name}
-        items={menuItems}
-        anchor={menu.rect}
-        onselect={chooseFromMenu}
-        ondismiss={dismissMenu}
-      />
-    {/if}
     {#if spotlight.open}
       <Spotlight
         testid="spotlight"
@@ -506,7 +401,7 @@
   .slot.away {
     display: none;
   }
-  /* The Home Screen: the grid of apps over the wallpaper, down to the "Search" capsule above the Dock. */
+  /* The Home Screen: the grid of apps over the wallpaper, down to the "Search" capsule. */
   .home {
     position: absolute;
     inset: 0;
@@ -515,7 +410,7 @@
     flex-direction: column;
     align-items: center;
     gap: 12px;
-    padding-bottom: 116px; /* the Dock's room (104) and some air above it */
+    padding-bottom: 24px;
     animation: home-in var(--duration) var(--ease-ios);
   }
   /* it comes back as the last window leaves (at once under Reduce Motion: base.css) */

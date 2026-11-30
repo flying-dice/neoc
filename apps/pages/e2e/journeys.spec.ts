@@ -103,7 +103,7 @@ test.afterAll(async ({ browser }) => {
 })
 
 test.describe('Pages journeys', () => {
-  test('PG1: open Pages from the Dock, choose a Docker, and host a folder on a port of its own', async ({ page }) => {
+  test('PG1: open Pages from the Home Screen, choose a Docker, and host a folder on a port of its own', async ({ page }) => {
     await openDesktop(page)
     await openFromHome(page, ID)
     await expect(windowOf(page, ID)).toBeVisible()

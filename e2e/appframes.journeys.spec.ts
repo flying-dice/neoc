@@ -52,9 +52,8 @@ for (const id of FIXTURE_APPS) {
       await hostCall(page, 'app.install', { url, sha256: preview.sha256 })
       await expectRunning(page, id)
 
-      // it is on the Home Screen (not in the Dock: nobody pinned it), and opens from there
+      // it is on the Home Screen, and opens from there
       await openFromHome(page, id)
-      await expect(page.getByTestId(`dock-${id}`), 'open and not pinned: one of the Dock’s recent apps').toBeVisible()
       await expect(frame(page).getByTestId(`${id}-framework`)).toHaveText(FRAMEWORK[id])
       await expect(page.getByTestId(`${id}-opening`)).toHaveCount(0)
       // the handshake told the app it is in the shell, which draws UI of its own
@@ -253,7 +252,7 @@ for (const id of FIXTURE_APPS) {
       await expect(page).toHaveTitle(FRAMEWORK[id] === 'Svelte' ? 'VOS - Tasks (Svelte)' : 'VOS - Tasks (React)')
       // the page is the app and nothing else: one frame, no chrome, no shell
       await expect(page.locator('iframe')).toHaveCount(1)
-      await expect(page.getByTestId('dock')).toHaveCount(0)
+      await expect(page.getByTestId('desktop-stage')).toHaveCount(0)
       await expect(frame(page).getByTestId(`${id}-where`)).toHaveText('on its own')
       const title = unique('On its own')
       await frame(page).getByTestId(`${id}-title`).fill(title)
@@ -395,9 +394,8 @@ for (const id of FIXTURE_APPS) {
       // a hidden frame takes no focus and is not in the accessibility tree
       expect(await page.getByTestId(`${id}-frame`).evaluate((el) => !!el.closest('[inert]') && !!el.closest('[aria-hidden="true"]'))).toBe(true)
 
-      // back, from the Dock's recent apps (it is open): the same document, with what was typed in it
-      await page.getByTestId(`dock-${id}`).click()
-      await expect(windowOf(page, id)).toBeVisible()
+      // back, from its icon on the Home Screen (it is open): the same document, with what was typed in it
+      await openFromHome(page, id)
       await expect(frame(page).getByTestId(`${id}-title`)).toHaveValue(typed)
       expect(await frame(page).locator('body').evaluate(() => (window as unknown as { __kept?: string }).__kept)).toBe(typed)
       // it still works: the call gate and the bridge are unaffected

@@ -32,7 +32,7 @@ test.describe('Devices journeys', () => {
     })
     const secondPage = await second.newPage()
     await secondPage.goto('/')
-    await expect(secondPage.getByTestId('dock')).toBeVisible()
+    await expect(secondPage.getByTestId('desktop-stage')).toBeVisible()
 
     // the first browser sees it and cancels the revoke once
     await openDevices(page)

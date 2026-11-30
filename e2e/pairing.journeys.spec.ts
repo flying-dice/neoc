@@ -14,7 +14,7 @@ test.describe('Pairing journeys', () => {
     await page.goto('/')
     await expect(page.getByTestId('pairing')).toBeVisible()
     await expect(page.getByTestId('pairing-submit')).toBeDisabled()
-    await expect(page.getByTestId('dock')).toHaveCount(0)
+    await expect(page.getByTestId('desktop-stage')).toHaveCount(0)
   })
 
   test('P2: a wrong code is refused with a clear message and the visitor can try again', async ({ page }) => {
@@ -23,7 +23,7 @@ test.describe('Pairing journeys', () => {
     await page.getByTestId('pairing-submit').click()
     await expect(page.getByTestId('pairing-error')).toContainText('did not work')
     await expect(page.getByTestId('pairing-error')).toContainText('10 minutes')
-    await expect(page.getByTestId('dock')).toHaveCount(0)
+    await expect(page.getByTestId('desktop-stage')).toHaveCount(0)
     // typing again clears the message: the visitor is not stuck
     await page.getByTestId('pairing-code').fill('')
     await expect(page.getByTestId('pairing-error')).toHaveCount(0)
@@ -36,7 +36,7 @@ test.describe('Pairing journeys', () => {
     await expect(page.getByTestId('pairing-code')).toHaveValue(code)
     await page.getByTestId('pairing-device-name').fill('Journey browser')
     await page.getByTestId('pairing-submit').click()
-    await expect(page.getByTestId('dock')).toBeVisible()
+    await expect(page.getByTestId('desktop-stage')).toBeVisible()
     await expect(page.getByTestId('status-connection')).toHaveCount(0)
 
     // paired for good: a reload goes straight to the desktop
@@ -49,7 +49,7 @@ test.describe('Pairing journeys', () => {
     await page.goto('/')
     await page.getByTestId('pairing-code').fill(code)
     await page.getByTestId('pairing-submit').click()
-    await expect(page.getByTestId('dock')).toBeVisible()
+    await expect(page.getByTestId('desktop-stage')).toBeVisible()
 
     const other = await browser.newPage({ storageState: { cookies: [], origins: [] } })
     await other.goto('/')
