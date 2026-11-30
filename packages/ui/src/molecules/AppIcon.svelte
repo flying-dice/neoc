@@ -1,5 +1,5 @@
 <!--
-  @molecule AppIcon — an app's icon (the Dock, the Home Screen): a picture only, named by its `aria-label`.
+  @molecule AppIcon — an app's icon (the Home Screen): a picture only, named by its `aria-label`.
   Atoms: IconTile, Icon. Test id: `testid`.
 
   With `onmenu` the icon has a context menu, asked for the three ways iPadOS and a desktop browser do: a secondary
@@ -21,8 +21,6 @@
     /** Any CSS background, typically a two-stop gradient. */
     background?: string
     size?: number
-    /** Small dot beneath the icon marking a running app. */
-    running?: boolean
     onclick?: () => void
     /** Ask for this icon's context menu; `anchor` is the icon's button. */
     onmenu?: (anchor: HTMLElement) => void
@@ -36,7 +34,6 @@
     icon,
     background = 'linear-gradient(180deg, #5ac8fa, #007aff)',
     size = 60,
-    running = false,
     onclick,
     onmenu,
     tabindex
@@ -125,7 +122,6 @@
       <Icon name={icon} size={Math.round(size * 0.52)} weight={1.9} color="#fff" />
     </IconTile>
   </span>
-  {#if running}<span class="running" aria-label="Running"></span>{/if}
 </button>
 
 <style>
@@ -156,7 +152,7 @@
     position: relative;
     display: block;
   }
-  /* The ring follows the tile's squircle (the button itself is a box that also holds the running dot). */
+  /* The ring follows the tile's squircle, not the button's box. */
   .ios-app-icon:focus-visible {
     outline: none;
   }
@@ -164,13 +160,5 @@
     outline: 3px solid var(--focus-ring);
     outline-offset: 3px;
     border-radius: var(--radius-icon);
-  }
-  .running {
-    position: absolute;
-    bottom: -8px;
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: var(--label-secondary);
   }
 </style>

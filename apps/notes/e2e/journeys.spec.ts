@@ -47,7 +47,7 @@ async function show(page: Page, name: 'all' | 'deleted', title: string): Promise
 }
 
 test.describe('Notes journeys', () => {
-  test('NT1: open Notes from the Dock and see the folders', async ({ page }) => {
+  test('NT1: open Notes from the Home Screen and see the folders', async ({ page }) => {
     await openDesktop(page)
     await openFromHome(page, ID)
     await expect(windowOf(page, ID)).toBeVisible()

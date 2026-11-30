@@ -4,7 +4,6 @@
   import { expect, userEvent, waitFor } from 'storybook/test'
   import { windowManager } from '../lib/windowManager.svelte'
   import { setInstalledApps } from '../lib/apps.svelte'
-  import { DEFAULT_PINS, dockPins } from '../lib/dock.svelte'
   import { spotlight } from '../lib/search.svelte'
   import { settings } from '../lib/settings.svelte'
   import { isApplePlatform } from '../lib/shortcuts'
@@ -15,12 +14,10 @@
     for (const win of [...windowManager.windows]) windowManager.close(win.id)
   }
 
-  /** Every story starts as a browser that never chose: no window, the default Dock, search closed, the Calculator installed. */
+  /** Every story starts as a browser that never chose: no window, search closed, the Calculator installed. */
   const reset = (): void => {
     closeWindows()
     spotlight.close()
-    for (const id of [...dockPins.pinned]) dockPins.unpin(id)
-    for (const id of DEFAULT_PINS) dockPins.pin(id)
     setInstalledApps([FAKE_CALCULATOR])
     // the status bar is a feature that is off until chosen (Settings > Features): these stories show the shell with it
     settings.statusBar = true
@@ -65,30 +62,26 @@
     queryByTestId: (id: string) => HTMLElement | null
   }
 
-  /**
-   * The Home Screen with `apps` installed: the window the desktop lands on is closed, as a person closes it, and the
-   * grid of apps is what is left on the wallpaper.
-   */
+  /** The Home Screen, where the desktop lands, with `apps` installed. */
   const atHome = async (
     canvas: Canvas,
     apps: AppSummary[] = [FAKE_CALCULATOR]
   ): Promise<HTMLElement> => {
-    await canvas.findByTestId('window-discover')
+    await canvas.findByTestId('home')
     setInstalledApps(apps)
-    closeWindows()
     return canvas.findByTestId('home')
+  }
+
+  /** The desktop with Discover open, as a person opens it from its icon. */
+  const withDiscover = async (canvas: Canvas): Promise<HTMLElement> => {
+    await canvas.findByTestId('home')
+    windowManager.open('discover')
+    return canvas.findByTestId('window-discover')
   }
 
   /** The apps of the Home Screen, in the order they are drawn. */
   const homeOrder = (home: HTMLElement): string[] =>
     [...home.querySelectorAll('li')].map((li) => li.dataset.app ?? '')
-  /** The icons of the Dock, in order, with `|` where the divider is. */
-  const dockOrder = (canvas: Canvas): string[] =>
-    [...canvas.getByTestId('dock').children].map((el) =>
-      el.getAttribute('data-testid') === 'dock-divider'
-        ? '|'
-        : (el.querySelector('button')?.getAttribute('data-testid')?.replace('dock-', '') ?? '?')
-    )
 
   /** The modifier of the shell's shortcuts on the machine the story runs on. */
   const MOD = isApplePlatform() ? 'Meta' : 'Control'
@@ -104,24 +97,24 @@
   const searchClosed = (canvas: Canvas): Promise<void> =>
     waitFor(() => expect(canvas.queryByTestId('spotlight')).toBeNull())
 
-  /** On a compact screen the app opened at launch (Discover) has the whole screen above the Dock, which stays up. */
+  /** On a compact screen an app (Discover) has the whole screen, down to its bottom inset. */
   const presentedFullScreen = async (
     canvasElement: HTMLElement,
     canvas: Canvas,
     width: number
   ): Promise<void> => {
-    const win = await canvas.findByTestId('window-discover')
+    const win = await withDiscover(canvas)
     await waitFor(() => expect(win.classList.contains('fullscreen')).toBe(true))
     const screen = canvasElement.querySelector<HTMLElement>('[data-testid="desktop-screen"]')
     const left = screen?.getBoundingClientRect().left ?? 0
     const box = win.getBoundingClientRect()
     await expect(box.left - left).toBe(8)
     await expect(box.right - left).toBe(width - 8) // never past the right edge
-    const dock = (await canvas.findByTestId('dock')).getBoundingClientRect()
-    await expect(box.bottom).toBeLessThanOrEqual(dock.top)
+    const bottom = screen?.getBoundingClientRect().bottom ?? 0
+    await expect(bottom - box.bottom).toBe(8)
   }
 
-  /** The whole desktop shell (status bar, strip, windows, Dock) as App.svelte composes it. */
+  /** The whole desktop shell (status bar, strip, windows, Home Screen) as App.svelte composes it. */
   const { Story } = defineMeta({
     title: 'Desktop/Shell',
     component: App,
@@ -141,7 +134,14 @@
   </div>
 {/snippet}
 
-<Story name="Landing" />
+<!-- The desktop lands on the Home Screen: no window opens on its own. -->
+<Story
+  name="Landing"
+  play={async ({ canvas }) => {
+    await canvas.findByTestId('home')
+    await expect(windowManager.windows).toHaveLength(0)
+  }}
+/>
 
 <Story
   name="Split View"
@@ -153,7 +153,7 @@
   }}
 />
 
-<!-- A phone held upright (390 px wide): one app at a time, full screen above the Dock, nothing past the right edge. -->
+<!-- A phone held upright (390 px wide): one app at a time, full screen, nothing past the right edge. -->
 <Story
   name="Phone width"
   args={{ width: 390, height: 844 }}
@@ -170,8 +170,7 @@
 <!--
   The Home Screen: with no window open the wallpaper shows every app that can be opened, an icon over its name: the
   built-in pages in their fixed order, then the installed apps by name (whatever order the host listed them in). The
-  "Search" capsule sits above the Dock, which holds only what is pinned (Discover, Files and Settings for someone who
-  never chose).
+  "Search" capsule sits under the grid. There is no Dock: apps are opened from the grid, or from search.
 -->
 <Story
   name="Home Screen"
@@ -190,20 +189,12 @@
     ])
     await expect(canvas.getByTestId('home-calculator')).toHaveAccessibleName('Calculator')
     await expect(canvas.getByTestId('home-calculator-name')).toHaveTextContent('Calculator')
-    // the Dock is the pinned apps, not every app
-    await expect(dockOrder(canvas)).toEqual(['discover', 'files', 'settings'])
-    // the capsule is above the Dock, and the grid above the capsule
+    // no Dock and no date widget: the grid is all there is on the wallpaper
+    await expect(canvas.queryByTestId('dock')).toBeNull()
+    await expect(canvas.queryByTestId('widget-clock')).toBeNull()
+    // the grid is above the capsule
     const pill = canvas.getByTestId('home-search').getBoundingClientRect()
-    await expect(pill.bottom).toBeLessThanOrEqual(
-      canvas.getByTestId('dock').getBoundingClientRect().top
-    )
     await expect(home.getBoundingClientRect().bottom).toBeLessThanOrEqual(pill.top)
-    // nothing of the grid is under the clock widget
-    const clock = canvas.getByTestId('widget-clock').getBoundingClientRect()
-    for (const id of homeOrder(home)) {
-      const icon = canvas.getByTestId(`home-${id}`).getBoundingClientRect()
-      await expect(icon.right <= clock.left || icon.top >= clock.bottom).toBe(true)
-    }
   }}
 />
 
@@ -216,7 +207,7 @@
   }}
 />
 
-<!-- More apps than the screen has rows for: the grid scrolls inside itself, above the capsule and the Dock, and every app can be reached. -->
+<!-- More apps than the screen has rows for: the grid scrolls inside itself, above the capsule, and every app can be reached. -->
 <Story
   name="Home Screen, more apps than fit"
   play={async ({ canvas }) => {
@@ -242,7 +233,7 @@
   }}
 />
 
-<!-- A phone (390 px wide): four columns under the clock, nothing past either edge, the capsule and the Dock below. -->
+<!-- A phone (390 px wide): four columns, nothing past either edge, the capsule below. -->
 <Story
   name="Home Screen, phone width"
   args={{ width: 390, height: 844 }}
@@ -251,19 +242,18 @@
     const screen = canvasElement
       .querySelector<HTMLElement>('[data-testid="desktop-screen"]')!
       .getBoundingClientRect()
-    const clock = canvas.getByTestId('widget-clock').getBoundingClientRect()
     const tops = new Set<number>()
     for (const id of homeOrder(home)) {
       const icon = canvas.getByTestId(`home-${id}`).getBoundingClientRect()
       tops.add(Math.round(icon.top))
       await expect(icon.left).toBeGreaterThanOrEqual(screen.left)
       await expect(icon.right).toBeLessThanOrEqual(screen.right)
-      await expect(icon.top).toBeGreaterThanOrEqual(clock.bottom) // the grid starts under the widget here
     }
     await expect(tops.size).toBe(2) // eight apps, four to a row
-    const dock = canvas.getByTestId('dock').getBoundingClientRect()
-    await expect(dock.left).toBeGreaterThanOrEqual(screen.left)
-    await expect(dock.right).toBeLessThanOrEqual(screen.right)
+    const pill = canvas.getByTestId('home-search').getBoundingClientRect()
+    await expect(pill.left).toBeGreaterThanOrEqual(screen.left)
+    await expect(pill.right).toBeLessThanOrEqual(screen.right)
+    await expect(pill.bottom).toBeLessThanOrEqual(screen.bottom)
   }}
 />
 
@@ -298,227 +288,13 @@
 />
 
 <!--
-  The Dock: the pinned apps, a divider, then the open apps that are not pinned, the most recent first, so the app in
-  front can always be reached from the Dock. Here Settings was taken out of the Dock and is open.
--->
-<Story
-  name="Dock, pinned and recent apps"
-  play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
-    dockPins.unpin('settings')
-    await waitFor(() => expect(dockOrder(canvas)).toEqual(['discover', 'files']))
-    windowManager.open('settings')
-    await canvas.findByTestId('window-settings')
-    await waitFor(() => expect(dockOrder(canvas)).toEqual(['discover', 'files', '|', 'settings']))
-    await expect(canvas.getByTestId('dock-divider')).toHaveAccessibleName('Recent apps')
-    // the recent app's icon brings its window forward, like any icon of the Dock
-    windowManager.open('files')
-    await canvas.findByTestId('window-files')
-    await userEvent.click(canvas.getByTestId('dock-settings'))
-    await waitFor(() => expect(windowManager.focused?.appId).toBe('settings'))
-    await expect(dockOrder(canvas)).toEqual(['discover', 'files', '|', 'settings'])
-  }}
-/>
-
-<!-- Only three recent apps are shown, the most recently used first; closing one makes room for the next. -->
-<Story
-  name="Dock, recent apps are capped"
-  tags={['play-only']}
-  play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
-    for (const id of [...dockPins.pinned]) dockPins.unpin(id)
-    setInstalledApps([])
-    // nothing pinned: the open app alone, with no divider
-    await waitFor(() => expect(dockOrder(canvas)).toEqual(['discover']))
-    windowManager.open('files')
-    windowManager.open('settings')
-    await waitFor(() => expect(dockOrder(canvas)).toEqual(['settings', 'files', 'discover']))
-    windowManager.open('files')
-    await waitFor(() => expect(dockOrder(canvas)).toEqual(['files', 'settings', 'discover']))
-    dockPins.pin('settings')
-    await waitFor(() => expect(dockOrder(canvas)).toEqual(['settings', '|', 'files', 'discover']))
-    windowManager.close(windowManager.windows.find((w) => w.appId === 'files')!.id)
-    await waitFor(() => expect(dockOrder(canvas)).toEqual(['settings', '|', 'discover']))
-  }}
-/>
-
-<!-- An icon's context menu, opened here on the Calculator on the Home Screen: Open, and Add to Dock (it is not pinned). -->
-<Story
-  name="App menu"
-  play={async ({ canvas }) => {
-    await atHome(canvas, SEVERAL)
-    const icon = canvas.getByTestId('home-calculator')
-    await expect(icon).toHaveAttribute('aria-haspopup', 'menu')
-    await userEvent.pointer({ keys: '[MouseRight]', target: icon })
-    const menu = await canvas.findByTestId('app-menu')
-    await expect(menu).toHaveAccessibleName('Calculator')
-    await expect(
-      [...menu.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent?.trim())
-    ).toEqual(['Open', 'Add to Dock'])
-    await waitFor(() => expect(canvas.getByTestId('app-menu-open')).toHaveFocus())
-    // beside the icon, on the screen
-    const box = menu.getBoundingClientRect()
-    await expect(box.top).toBeGreaterThanOrEqual(icon.getBoundingClientRect().bottom)
-  }}
-/>
-
-<!--
-  Pinning and unpinning with the pointer: a secondary click on an icon of the Home Screen offers Add to Dock; the app
-  joins the end of the Dock. The same on its icon in the Dock offers Remove from Dock, and the menu opens above it. A
-  click outside the menu closes it and presses nothing. Open opens the app.
--->
-<Story
-  name="Pin and unpin, by pointer"
-  tags={['play-only']}
-  play={async ({ canvas }) => {
-    await atHome(canvas, SEVERAL)
-    const right = (id: string): Promise<unknown> =>
-      userEvent.pointer({ keys: '[MouseRight]', target: canvas.getByTestId(id) })
-    const menuGone = (): Promise<void> =>
-      waitFor(() => expect(canvas.queryByTestId('app-menu')).toBeNull())
-
-    await right('home-calculator')
-    await userEvent.click(await canvas.findByTestId('app-menu-pin'))
-    await menuGone()
-    await waitFor(() =>
-      expect(dockOrder(canvas)).toEqual(['discover', 'files', 'settings', 'calculator'])
-    )
-    await expect(dockPins.pinned).toEqual(['discover', 'files', 'settings', 'calculator'])
-
-    // a second one goes after it: the order they were added in
-    await right('home-agents')
-    await userEvent.click(await canvas.findByTestId('app-menu-pin'))
-    await waitFor(() =>
-      expect(dockOrder(canvas)).toEqual(['discover', 'files', 'settings', 'calculator', 'agents'])
-    )
-
-    // on the Home Screen a pinned app now offers the way back
-    await right('home-calculator')
-    await expect(await canvas.findByTestId('app-menu-unpin')).toHaveTextContent('Remove from Dock')
-    await expect(canvas.queryByTestId('app-menu-pin')).toBeNull()
-    // a press outside closes the menu, and does not open the app under the pointer
-    await userEvent.pointer({ keys: '[MouseLeft]', target: canvas.getByTestId('app-menu-layer') })
-    await menuGone()
-    await expect(windowManager.windows).toHaveLength(0)
-    await expect(dockOrder(canvas)).toContain('calculator')
-
-    // from the Dock: the menu opens above the icon
-    await right('dock-calculator')
-    const menu = await canvas.findByTestId('app-menu')
-    await waitFor(() =>
-      expect(menu.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-        canvas.getByTestId('dock-calculator').getBoundingClientRect().top
-      )
-    )
-    await userEvent.click(canvas.getByTestId('app-menu-unpin'))
-    await menuGone()
-    await waitFor(() =>
-      expect(dockOrder(canvas)).toEqual(['discover', 'files', 'settings', 'agents'])
-    )
-
-    // a built-in page can be taken out too, and Open opens
-    await right('dock-files')
-    await userEvent.click(await canvas.findByTestId('app-menu-unpin'))
-    await waitFor(() => expect(dockOrder(canvas)).toEqual(['discover', 'settings', 'agents']))
-    await right('home-files')
-    await userEvent.click(await canvas.findByTestId('app-menu-open'))
-    const win = await canvas.findByTestId('window-files')
-    await waitFor(() => expect(win.contains(document.activeElement)).toBe(true))
-    // open and not pinned: it is in the Dock's recent apps
-    await waitFor(() =>
-      expect(dockOrder(canvas)).toEqual(['discover', 'settings', 'agents', '|', 'files'])
-    )
-  }}
-/>
-
-<!--
-  The same with the keyboard: Shift+F10 (or the Menu key) on an icon opens its menu with focus on the first item; the
-  arrows move, Enter chooses, Escape closes; focus comes back to the icon the menu was opened on. When unpinning takes
-  the Dock's icon away, focus goes to the app's icon on the Home Screen.
--->
-<Story
-  name="Pin and unpin, by keyboard"
-  tags={['play-only']}
-  play={async ({ canvas }) => {
-    await atHome(canvas, SEVERAL)
-    const menuGone = (): Promise<void> =>
-      waitFor(() => expect(canvas.queryByTestId('app-menu')).toBeNull())
-    const icon = canvas.getByTestId('home-calculator')
-    icon.focus()
-    await userEvent.keyboard('{Shift>}{F10}{/Shift}')
-    await canvas.findByTestId('app-menu')
-    await waitFor(() => expect(canvas.getByTestId('app-menu-open')).toHaveFocus())
-    await userEvent.keyboard('{ArrowDown}')
-    await expect(canvas.getByTestId('app-menu-pin')).toHaveFocus()
-    await userEvent.keyboard('{ArrowDown}') // the last item: stays
-    await expect(canvas.getByTestId('app-menu-pin')).toHaveFocus()
-    await userEvent.keyboard('{Escape}')
-    await menuGone()
-    await waitFor(() => expect(icon).toHaveFocus())
-    await expect(dockOrder(canvas)).toEqual(['discover', 'files', 'settings'])
-
-    // the Menu key; Enter on Add to Dock
-    await userEvent.keyboard('{ContextMenu}')
-    await canvas.findByTestId('app-menu')
-    await waitFor(() => expect(canvas.getByTestId('app-menu-open')).toHaveFocus())
-    await userEvent.keyboard('{ArrowDown}{Enter}')
-    await menuGone()
-    await waitFor(() =>
-      expect(dockOrder(canvas)).toEqual(['discover', 'files', 'settings', 'calculator'])
-    )
-    await waitFor(() => expect(icon).toHaveFocus())
-
-    // on the Dock's icon: Escape gives focus back to it
-    const docked = canvas.getByTestId('dock-calculator')
-    docked.focus()
-    await userEvent.keyboard('{Shift>}{F10}{/Shift}')
-    await canvas.findByTestId('app-menu')
-    await waitFor(() => expect(canvas.getByTestId('app-menu-open')).toHaveFocus())
-    await userEvent.keyboard('{Escape}')
-    await menuGone()
-    await waitFor(() => expect(docked).toHaveFocus())
-
-    // Remove from Dock: the icon the menu was opened on is gone, so focus goes to the app on the Home Screen
-    await userEvent.keyboard('{Shift>}{F10}{/Shift}')
-    await canvas.findByTestId('app-menu')
-    await waitFor(() => expect(canvas.getByTestId('app-menu-open')).toHaveFocus())
-    await userEvent.keyboard('{End}')
-    await expect(canvas.getByTestId('app-menu-unpin')).toHaveFocus()
-    await userEvent.keyboard('{Enter}')
-    await menuGone()
-    await waitFor(() => expect(dockOrder(canvas)).toEqual(['discover', 'files', 'settings']))
-    await waitFor(() => expect(canvas.getByTestId('home-calculator')).toHaveFocus())
-  }}
-/>
-
-<!-- An app that is not there (not installed yet, uninstalled) keeps its pin: it is skipped in the Dock, and back in its place when the app is. -->
-<Story
-  name="A pinned app that is not installed"
-  tags={['play-only']}
-  play={async ({ canvas }) => {
-    await atHome(canvas, SEVERAL)
-    for (const id of [...dockPins.pinned]) dockPins.unpin(id)
-    for (const id of ['discover', 'calculator', 'files']) dockPins.pin(id)
-    await waitFor(() => expect(dockOrder(canvas)).toEqual(['discover', 'calculator', 'files']))
-    setInstalledApps([]) // the host has nothing running (or has not answered yet)
-    await waitFor(() => expect(dockOrder(canvas)).toEqual(['discover', 'files']))
-    await expect(dockPins.pinned).toEqual(['discover', 'calculator', 'files']) // still the person's
-    dockPins.pin('settings')
-    setInstalledApps(SEVERAL)
-    await waitFor(() =>
-      expect(dockOrder(canvas)).toEqual(['discover', 'calculator', 'files', 'settings'])
-    )
-  }}
-/>
-
-<!--
   System search, opened from the status bar's magnifier (always there, whatever covers the screen): over the dimmed,
   blurred desktop, the field focused, and before anything is typed the apps opened most recently.
 -->
 <Story
   name="Spotlight, suggestions"
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     setInstalledApps(SEVERAL)
     windowManager.open('files')
     await canvas.findByTestId('window-files')
@@ -528,7 +304,7 @@
     const field = await searchField(canvas)
     await expect(field).toHaveValue('')
     await expect(canvas.getByTestId('spotlight')).toHaveAttribute('aria-modal', 'true')
-    // most recent first (Files, then the Discover the desktop landed on), then the first of the Home Screen
+    // most recent first (Files, then Discover), then the first of the Home Screen
     await expect(resultIds(canvas)).toEqual([
       'app-files',
       'app-discover',
@@ -550,7 +326,7 @@
 <Story
   name="Spotlight, results"
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     setInstalledApps(SEVERAL)
     await userEvent.click(canvas.getByTestId('status-bar-search'))
     const field = await searchField(canvas)
@@ -589,7 +365,7 @@
 <Story
   name="Spotlight, no results"
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     await userEvent.click(canvas.getByTestId('status-bar-search'))
     const field = await searchField(canvas)
     await userEvent.type(field, 'CÁLC')
@@ -613,7 +389,7 @@
   name="Spotlight, keyboard"
   tags={['play-only']}
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     setInstalledApps(SEVERAL)
     await userEvent.keyboard(`{${MOD}>}k{/${MOD}}`)
     await searchField(canvas)
@@ -741,7 +517,7 @@
 <Story
   name="Split View, choosing the second app"
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     setInstalledApps(SEVERAL)
     windowManager.open('files')
     windowManager.setLayout(
@@ -767,7 +543,7 @@
   name="Split View, the second app chosen"
   tags={['play-only']}
   play={async ({ canvas }) => {
-    await canvas.findByTestId('window-discover')
+    await withDiscover(canvas)
     windowManager.open('files')
     windowManager.setLayout(
       windowManager.windows.find((w) => w.appId === 'files')!.id,

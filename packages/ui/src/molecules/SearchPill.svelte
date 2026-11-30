@@ -1,5 +1,5 @@
 <!--
-  @molecule SearchPill — the Home Screen's "Search" capsule above the Dock, as on iOS: a button that opens system
+  @molecule SearchPill — the Home Screen's "Search" capsule under the apps, as on iOS: a button that opens system
   search. White on a dark translucent capsule, so the words and the glyph hold 4.5:1 on any wallpaper in either theme;
   with Reduce Transparency the capsule is solid.
   Atoms: Icon. Test id: `testid`.

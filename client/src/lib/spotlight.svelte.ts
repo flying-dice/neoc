@@ -184,7 +184,7 @@ export function builtinSources(shell: SpotlightShell): SpotlightSource[] {
 
 /**
  * The apps opened in this session, most recent first: what search suggests before anything is typed. Kept for the
- * page only (a reload starts again from the app the desktop lands on).
+ * page only (a reload starts again with none: the desktop lands on the Home Screen).
  */
 export class RecentlyOpened {
   #ids = $state<AppId[]>([])

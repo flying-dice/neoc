@@ -90,14 +90,14 @@ describe('opening', () => {
 })
 
 describe('frames', () => {
-  test('setFrame keeps a floating window on screen, clear of the Dock, and not below the minimum', () => {
+  test('setFrame keeps a floating window on screen, and not below the minimum', () => {
     wm.open('calculator')
     const id = win('calculator').id
     wm.setFrame(id, { x: 1200, y: 780, width: 900, height: 900 })
-    // room to the right edge is 72px and below the Dock is none: the app's minimum wins over both
+    // room to the right edge is 72px and below is 12px: the app's minimum wins over both
     expect(win('calculator').frame).toMatchObject({ width: 320, height: 500 })
     wm.setFrame(id, { x: 100, y: 20, width: 5000, height: 5000 })
-    expect(win('calculator').frame).toMatchObject({ width: 1280 - 100 - 8, height: 800 - 20 - 104 })
+    expect(win('calculator').frame).toMatchObject({ width: 1280 - 100 - 8, height: 800 - 20 - 8 })
   })
 
   test('shrinking the workspace pulls floating windows back inside', () => {
@@ -119,12 +119,11 @@ describe('frames', () => {
 })
 
 describe('layouts', () => {
-  test('full screen sends the stage’s companions to the strip and hides the Dock', () => {
+  test('full screen sends the stage’s companions to the strip', () => {
     wm.open('calculator')
     wm.open('notes', { alongside: true })
     wm.setLayout(win('notes').id, 'fullscreen')
     expect(wm.immersive).toBe(true)
-    expect(wm.dockHidden).toBe(true)
     expect(wm.onStage.map((w) => w.appId)).toEqual(['notes'])
     expect(wm.recentStages.flatMap((s) => s.apps.map((a) => a.id))).toEqual(['calculator'])
   })
@@ -133,7 +132,6 @@ describe('layouts', () => {
     wm.open('calculator')
     wm.setLayout(win('calculator').id, 'split-left')
     expect(wm.activeStage?.awaitingSplit).toBe('split-right')
-    expect(wm.dockHidden).toBe(false)
     wm.open('notes')
     expect(win('notes').layout).toBe('split-right')
     expect(wm.activeStage?.awaitingSplit).toBeNull()
@@ -177,10 +175,10 @@ describe('layouts', () => {
     expect(wm.frameOf(win('big')).width).toBeGreaterThanOrEqual(900)
   })
 
-  test('a split waiting for its second app stops above the Dock; a full split fills the screen', () => {
+  test('a split, waiting for its second app or full, fills the screen’s height', () => {
     wm.open('calculator')
     wm.setLayout(win('calculator').id, 'split-left')
-    expect(wm.frameOf(win('calculator')).y + wm.frameOf(win('calculator')).height).toBe(800 - 104)
+    expect(wm.frameOf(win('calculator')).height).toBe(800 - 16)
     wm.open('notes')
     expect(wm.frameOf(win('calculator')).height).toBe(800 - 16)
   })
@@ -200,11 +198,11 @@ describe('layouts', () => {
     expect(wm.splitPlaceholderFrame).toBeNull()
   })
 
-  test('Slide Over stops above the Dock', () => {
+  test('Slide Over runs the screen’s height', () => {
     wm.open('calculator')
     wm.setLayout(win('calculator').id, 'slideover')
     const f = wm.frameOf(win('calculator'))
-    expect(f.y + f.height).toBe(800 - 104)
+    expect(f.y + f.height).toBe(800 - 8)
   })
 
   test('leaving a split returns the partner to floating', () => {
@@ -241,7 +239,7 @@ describe('Split View: choosing the second app', () => {
     wm.open('calculator') // notes goes to the strip
     wm.setLayout(win('calculator').id, 'split-left')
     expect(wm.activeStage?.awaitingSplit).toBe('split-right')
-    wm.open('notes') // chosen from the empty side's grid, or the Dock
+    wm.open('notes') // chosen from the empty side's grid
     expect(wm.onStage.map((w) => w.appId).sort()).toEqual(['calculator', 'notes'])
     expect([win('calculator').layout, win('notes').layout]).toEqual(['split-left', 'split-right'])
     expect(wm.activeStage?.awaitingSplit).toBeNull()
@@ -341,15 +339,16 @@ describe('Split View sizing', () => {
   })
 
   test('a waiting split and Slide Over are never shorter than the app’s minimum, however short the screen', () => {
-    wm.bounds = { width: 1280, height: 560 } // 560 - 112 = 448: the calculator needs 500
-    wm.open('calculator')
-    wm.setLayout(win('calculator').id, 'split-left')
-    expect(wm.frameOf(win('calculator')).height).toBe(500)
-    expect(wm.splitPlaceholderFrame!.height).toBe(500) // the empty side lines up with it
-    wm.setLayout(win('calculator').id, 'slideover')
-    expect(wm.frameOf(win('calculator')).height).toBe(500)
-    wm.bounds = { width: 1280, height: 700 } // room enough: the Dock edge decides again
-    expect(wm.frameOf(win('calculator')).height).toBe(700 - 8 - 104)
+    setInstalledApps([summary('tall', { window: { w: 340, h: 640, minW: 320, minH: 600 } })])
+    wm.bounds = { width: 1280, height: 580 } // 580 - 16 = 564: the app needs 600
+    wm.open('tall')
+    wm.setLayout(win('tall').id, 'split-left')
+    expect(wm.frameOf(win('tall')).height).toBe(600)
+    expect(wm.splitPlaceholderFrame!.height).toBe(600) // the empty side lines up with it
+    wm.setLayout(win('tall').id, 'slideover')
+    expect(wm.frameOf(win('tall')).height).toBe(600)
+    wm.bounds = { width: 1280, height: 800 } // room enough: the screen's edge decides again
+    expect(wm.frameOf(win('tall')).height).toBe(800 - 16)
   })
 
   test('every layout is available on a screen with room, and a window that is gone has none disabled', () => {
@@ -575,8 +574,6 @@ describe('a compact screen (a phone): one app at a time, full screen', () => {
     else expect(f).toEqual(w.frame) // floating, where it was placed
     expect(f.x).toBeGreaterThanOrEqual(8)
     expect(f.x + f.width).toBeLessThanOrEqual(width - 8) // never past the right edge
-    // a compact screen gives the app the whole screen, the Dock is on the home screen; a regular one keeps it beside a window
-    expect(wm.dockHidden).toBe(compact)
   })
 
   test('the window is the screen’s size even for an app whose minimum is bigger', () => {
@@ -593,11 +590,10 @@ describe('a compact screen (a phone): one app at a time, full screen', () => {
     wm.open('calculator')
     expect(wm.onStage.map((w) => w.appId)).toEqual(['calculator'])
     expect(wm.stripObscured).toBe(true) // the recent-apps strip steps back while an app has the screen
-    expect(wm.dockHidden).toBe(true) // and the Dock is put away
     wm.minimize(win('calculator').id) // the ··· menu's Minimise: back to the home screen
     expect(wm.onStage).toEqual([])
-    expect(wm.dockHidden).toBe(false) // where the Dock is
-    expect(wm.stripObscured).toBe(true) // the home screen too: iOS has no Stage Manager strip, the Dock is the way back
+    expect(wm.atHome).toBe(true)
+    expect(wm.stripObscured).toBe(true) // the home screen too: iOS has no Stage Manager strip, the home screen is the way back
     expect(wm.recentStages.map((s) => s.apps.map((a) => a.id))).toEqual([['calculator']])
     wm.open('notes')
     expect(wm.onStage.map((w) => w.appId)).toEqual(['notes'])
@@ -682,10 +678,10 @@ describe('a compact screen (a phone): one app at a time, full screen', () => {
     wm.minimize(win('notes').id) // hides it
     wm.bounds = { width: 390, height: 810 }
     expect(wm.frameOf(win('notes')).x).toBeGreaterThanOrEqual(390)
-    expect(wm.dockHidden).toBe(false) // nothing has the screen: the home screen and its Dock
+    expect(wm.atHome).toBe(true) // nothing has the screen: the home screen
     wm.open('notes')
     expect(wm.frameOf(win('notes'))).toEqual({ x: 8, y: 8, width: 374, height: 794 })
-    expect(wm.dockHidden).toBe(true)
+    expect(wm.atHome).toBe(false)
   })
 })
 
@@ -733,7 +729,7 @@ describe('the Home Screen', () => {
     wm.setLayout(win('files').id, 'split-left')
     wm.open('notes')
     wm.showHome()
-    expect(wm.dockHidden).toBe(false)
+    expect(wm.atHome).toBe(true)
     expect(wm.splitDividerX).toBeNull()
     wm.activateStage(win('files').stageId!)
     expect(win('files').layout).toBe('split-left')

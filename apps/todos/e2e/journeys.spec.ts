@@ -70,7 +70,7 @@ const today = (page: Page): Promise<string> =>
     })
 
 test.describe('Todos journeys', () => {
-  test('TD1: open Todos from the Dock and see the lists', async ({ page }) => {
+  test('TD1: open Todos from the Home Screen and see the lists', async ({ page }) => {
     await openDesktop(page)
     await openFromHome(page, ID)
     await expect(windowOf(page, ID)).toBeVisible()

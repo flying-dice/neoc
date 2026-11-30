@@ -32,15 +32,6 @@
         if (ids.includes(win.appId)) windowManager.close(win.id)
     })
   )
-
-  // Land on the Discover window, once the desktop is up.
-  let landed = false
-  $effect(() => {
-    if (host.phase === 'ready' && !landed) {
-      landed = true
-      windowManager.open('discover')
-    }
-  })
 </script>
 
 {#snippet windowContent(win: WindowState)}

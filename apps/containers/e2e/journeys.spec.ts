@@ -90,7 +90,7 @@ test.afterAll(async ({ browser }) => {
 })
 
 test.describe('Containers journeys', () => {
-  test('CT1: open Containers from the Dock, choose a Docker, and see what it has', async ({ page }) => {
+  test('CT1: open Containers from the Home Screen, choose a Docker, and see what it has', async ({ page }) => {
     await openDesktop(page)
     await openFromHome(page, ID)
     await expect(windowOf(page, ID)).toBeVisible()

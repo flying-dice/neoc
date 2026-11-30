@@ -1,6 +1,6 @@
 /**
  * Every app, in the real shell on the real host (e2e/host/start.ts):
- *  • is on the Home Screen and opens from it (the Dock holds only what is pinned, and what is open),
+ *  • is on the Home Screen and opens from it,
  *  • floating at its preferred size, light and dark: axe + layout,
  *  • resized to its minimum and to a large window,
  *  • full screen, Split View and Slide Over,
@@ -57,14 +57,11 @@ const contentOf = (page: Page, id: string) => page.getByTestId(`window-${id}-con
 
 const APPS = [...builtinAppIds(), ...installedAppIds()]
 
-test('the desktop lands on Discover, with the pinned apps and the open ones in the Dock', async ({ page }, testInfo) => {
+test('the desktop lands on the Home Screen, with no window open and no Dock', async ({ page }, testInfo) => {
   await openDesktop(page)
-  // someone who never chose has Discover, Files and Settings in the Dock, and no other app
-  for (const id of ['discover', 'files', 'settings']) await expect(page.getByTestId(`dock-${id}`)).toBeVisible()
-  for (const id of APPS.filter((app) => !['discover', 'files', 'settings'].includes(app)))
-    await expect(page.getByTestId(`dock-${id}`)).toHaveCount(0)
-  // the Home Screen is not under a window
-  await expect(page.getByTestId('home')).toHaveCount(0)
+  await expect(page.getByTestId('home')).toBeVisible()
+  expect(await page.evaluate(() => window.__vos.wm.windows.length), 'no window opens on its own').toBe(0)
+  await expect(page.getByTestId('dock')).toHaveCount(0)
   // the status bar is a feature that is off until chosen (Settings > Features)
   await expect(page.getByTestId('status-bar-search')).toHaveCount(0)
   await expectAccessible(page, testInfo)
@@ -139,7 +136,6 @@ for (const id of APPS) {
       await settle(page)
       await expect(windowOf(page, id)).toBeVisible()
       await expect(page.getByTestId('home'), 'no icon is left under the window').toHaveCount(0)
-      await expect(page.getByTestId(`dock-${id}`), 'an open app is in the Dock, pinned or not').toBeVisible()
       // an installed app's window is a frame, which has no text of its own: wait for its page to draw
       if (installedAppIds().includes(id)) await expect(frameOf(page, id).getByTestId(`${id}-app`)).toBeVisible()
       else await expect(page.getByTestId(`window-${id}-content`)).not.toBeEmpty()
@@ -170,8 +166,8 @@ for (const id of APPS) {
 
       await resizeWindow(page, id, 1000, 680)
       const large = (await win.boundingBox())!
-      const dock = (await page.getByTestId('dock').boundingBox())!
-      expect(large.y + large.height, 'a resized window stays clear of the Dock').toBeLessThanOrEqual(dock.y)
+      const stage = (await page.getByTestId('desktop-stage').boundingBox())!
+      expect(large.y + large.height, 'a resized window stays on screen').toBeLessThanOrEqual(stage.y + stage.height)
       await expectNoOverflow(contentOf(page, id))
       await capture(win, ['desktop', `${id}-large.png`])
     })

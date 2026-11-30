@@ -1,12 +1,11 @@
 /**
- * Desktop shell journeys: the Home Screen, the Dock and what is pinned to it, windows,
+ * Desktop shell journeys: the Home Screen, windows,
  * the recent-apps strip, Split View and full screen, on the real host. (System search has its own:
  * spotlight.journeys.spec.ts.) Nothing here presses a Calculator key or installs anything, so these can run
  * beside the specs that do (see the `verify-change` skill, "The end-to-end host").
  */
 import type { Page } from '@playwright/test'
 import {
-  chooseFromAppMenu,
   chooseLayout,
   expect,
   frameOf,
@@ -17,16 +16,6 @@ import {
   test,
   windowOf
 } from './fixtures'
-
-/** The apps of the Dock in order, with `|` where the divider between the pinned and the recent ones is. */
-const dockOrder = (page: Page): Promise<string[]> =>
-  page.getByTestId('dock').evaluate((tray) =>
-    [...tray.children].map((el) =>
-      el.getAttribute('data-testid') === 'dock-divider'
-        ? '|'
-        : (el.querySelector('button')?.getAttribute('data-testid')?.replace('dock-', '') ?? '?')
-    )
-  )
 
 /**
  * Click an item of the recent-apps strip, as a person would. The strip auto-hides while a window covers it (its items then ignore
@@ -44,31 +33,30 @@ async function clickStripItem(page: Page, testid: string): Promise<void> {
   await item.click()
 }
 
-/**
- * A window wholly on a screen `width` wide, stopping above the Dock when the Dock is up, on a page that does not scroll
- * sideways: nothing of it is cut off.
- */
+/** A window wholly on a screen `width` wide, on a page that does not scroll sideways: nothing of it is cut off. */
 async function expectWithin(page: Page, appId: string, width: number): Promise<void> {
   await settle(page)
   const box = (await windowOf(page, appId).boundingBox())!
-  const dock = (await page.getByTestId('dock').boundingBox())!
   const height = page.viewportSize()!.height
   expect(box.x, 'not off the left edge').toBeGreaterThanOrEqual(0)
   expect(box.x + box.width, 'not off the right edge').toBeLessThanOrEqual(width)
   expect(box.y + box.height, 'not off the bottom edge').toBeLessThanOrEqual(height)
-  if (dock.y < height) expect(box.y + box.height, 'clear of the Dock').toBeLessThanOrEqual(dock.y)
   const scrollWidth = await page.evaluate(() => document.scrollingElement?.scrollWidth ?? 0)
   expect(scrollWidth, 'the page does not scroll sideways').toBeLessThanOrEqual(width)
 }
 
 test.describe('Desktop journeys', () => {
-  test('D1: first launch: see what vos is, then open an app from the Dock', async ({ page }) => {
+  test('D1: first launch: see what vos is, then open an app from the Home Screen', async ({ page }) => {
     await openDesktop(page)
-    // the landing window says what vos is
+    // the desktop lands on the Home Screen: Discover, from its icon, says what vos is
+    await expect(page.getByTestId('home')).toBeVisible()
+    await page.getByTestId('home-discover').click()
     await expect(windowOf(page, 'discover')).toBeVisible()
     await expect(page.getByTestId('window-discover-content')).toContainText('Find and install apps')
-    // the Dock opens another app, and Discover steps back into the recent-apps strip
-    await page.getByTestId('dock-files').click()
+    // back to the Home Screen with the window's ··· menu, as a person does, and another app from there
+    await chooseLayout(page, 'discover', 'minimize')
+    await expect(page.getByTestId('home')).toBeVisible()
+    await page.getByTestId('home-files').click()
     await expect(windowOf(page, 'files')).toBeVisible()
     await expect(page.getByTestId('stage-strip-discover')).toBeAttached()
   })
@@ -77,10 +65,9 @@ test.describe('Desktop journeys', () => {
     await openDesktop(page, { open: ['files'] })
     await chooseLayout(page, 'files', 'split-left')
     await expect(windowOf(page, 'files')).toHaveClass(/\bsplit-left\b/)
-    // the other half asks for an app, and shows them all: the Calculator is chosen there (it is not in the Dock)
+    // the other half asks for an app, and shows them all: the Calculator is chosen there
     await expect(page.getByTestId('split-placeholder')).toBeVisible()
     await expect(page.getByTestId('split-placeholder')).toContainText('Choose an app')
-    await expect(page.getByTestId('dock-calculator')).toHaveCount(0)
     await expect(page.getByTestId('split-placeholder').getByTestId('home-calculator')).toBeVisible()
     await openFromHome(page, 'calculator')
     await expect(page.getByTestId('split-placeholder')).toHaveCount(0)
@@ -106,13 +93,14 @@ test.describe('Desktop journeys', () => {
   test('D3: make a window bigger, smaller, then move it', async ({ page }) => {
     await openDesktop(page, { open: ['settings'] })
     const win = windowOf(page, 'settings')
-    const dock = (await page.getByTestId('dock').boundingBox())!
+    const stage = (await page.getByTestId('desktop-stage').boundingBox())!
+    const bottom = stage.y + stage.height
     const start = (await win.boundingBox())!
 
     await resizeWindow(page, 'settings', 1100, 700)
     const bigger = (await win.boundingBox())!
     expect(bigger.width).toBeGreaterThan(start.width)
-    expect(bigger.y + bigger.height, 'a resized window stays clear of the Dock').toBeLessThanOrEqual(dock.y)
+    expect(bigger.y + bigger.height, 'a resized window stays on screen').toBeLessThanOrEqual(bottom)
 
     await resizeWindow(page, 'settings', 600, 420)
     const smaller = (await win.boundingBox())!
@@ -132,7 +120,7 @@ test.describe('Desktop journeys', () => {
     expect(Math.round(moved.x - smaller.x)).toBe(60)
     expect(Math.round(moved.y - smaller.y)).toBe(40)
     expect(moved.x + moved.width, 'nothing is cut off at the right').toBeLessThanOrEqual(1280)
-    expect(moved.y + moved.height, 'nothing hides behind the Dock').toBeLessThanOrEqual(dock.y)
+    expect(moved.y + moved.height, 'nothing is cut off at the bottom').toBeLessThanOrEqual(bottom)
   })
 
   test('D4: switch back to an app from the recent-apps strip', async ({ page }) => {
@@ -160,9 +148,8 @@ test.describe('Desktop journeys', () => {
     await expect(windowOf(page, 'files')).toHaveCount(0)
     await expect(page.getByTestId('stage-strip-files')).toHaveCount(0)
     await expect(page.getByTestId('stage-strip-settings')).toBeAttached()
-    // the Dock still opens Files fresh
-    await page.getByTestId('dock-files').click()
-    await expect(windowOf(page, 'files')).toBeVisible()
+    // the Home Screen still opens Files fresh
+    await openFromHome(page, 'files')
   })
 
   test('D6: take one app full screen, then go back to a floating window', async ({ page }) => {
@@ -178,34 +165,6 @@ test.describe('Desktop journeys', () => {
     await expect(windowOf(page, 'discover')).toHaveClass(/\bfloating\b/)
     const back = (await windowOf(page, 'discover').boundingBox())!
     expect(Math.round(back.width)).toBe(Math.round(floating.width))
-    await expect(page.getByTestId('dock')).toBeVisible()
-  })
-
-  test('D7: tell the Dock icons apart by their names', async ({ page }) => {
-    await openDesktop(page)
-    const name = page.getByTestId('dock-settings-name')
-    await expect(name).toHaveText('Settings')
-    await expect(name, 'a name shows only for the icon being pointed at').toHaveCSS('opacity', '0')
-    await page.getByTestId('dock-settings').hover()
-    await expect(name).toHaveCSS('opacity', '1')
-    await expect(page.getByTestId('dock-files-name')).toHaveCSS('opacity', '0')
-    await page.mouse.move(1, 1)
-    await expect(name).toHaveCSS('opacity', '0')
-
-    // the keyboard gets the name too; a click that leaves focus on the icon does not keep it showing
-    await page.getByTestId('dock-files').focus()
-    await page.keyboard.press('Shift+Tab') // a key press makes the focus visible, as it is for a person who tabs
-    await page.keyboard.press('Tab')
-    await expect(page.getByTestId('dock-files')).toBeFocused()
-    await expect(page.getByTestId('dock-files-name')).toHaveCSS('opacity', '1')
-    await expect(page.getByTestId('dock-files')).toHaveAccessibleName('Files') // the capsule is for the eye only
-    // the focus ring is the shared 3px blue, drawn round the icon's squircle rather than a box round the button
-    const ring = await page.getByTestId('dock-files').evaluate((button) => {
-      const plate = getComputedStyle(button.querySelector('.plate')!)
-      return { width: plate.outlineWidth, style: plate.outlineStyle, radius: plate.borderTopLeftRadius }
-    })
-    expect(ring).toMatchObject({ width: '3px', style: 'solid' })
-    expect(parseFloat(ring.radius)).toBeGreaterThan(10)
   })
 
   test('D8: Slide Over, then Full Screen: the window stays on screen', async ({ page }) => {
@@ -278,30 +237,29 @@ test.describe('Desktop journeys', () => {
     await expect(windowOf(page, 'agents')).toHaveClass(/\bslideover\b/) // remembered, not dropped for the phone
   })
 
-  test('D13: on a phone, an app has the whole screen; go back home, open one from the Dock, use it, open another', async ({ page }) => {
+  test('D13: on a phone, an app has the whole screen; go back home, open one from there, use it, open another', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await openDesktop(page)
-    // Discover, the first window, has the whole screen: the Dock is put away
+    await openDesktop(page, { open: ['discover'] })
+    // Discover has the whole screen
     await expect(windowOf(page, 'discover')).toHaveClass(/\bfullscreen\b/)
     await expectWithin(page, 'discover', 390)
-    await expect(page.getByTestId('dock')).not.toBeInViewport()
     const box = (await windowOf(page, 'discover').boundingBox())!
     expect(box.y + box.height, 'down to the bottom of the screen').toBeGreaterThan(844 - 20)
-    // back to the home screen with the window's ··· menu, where the Dock is
+    // back to the home screen with the window's ··· menu
     await chooseLayout(page, 'discover', 'minimize')
-    await expect(page.getByTestId('dock')).toBeInViewport()
-    // an app from the Dock takes the screen, and can be used
-    await page.getByTestId('dock-files').click()
+    await expect(page.getByTestId('home')).toBeInViewport()
+    // an app from the Home Screen takes the screen, and can be used
+    await page.getByTestId('home-files').click()
     await expect(windowOf(page, 'files')).toHaveClass(/\bfullscreen\b/)
     await expectWithin(page, 'files', 390)
-    await expect(page.getByTestId('dock')).not.toBeInViewport()
+    await expect(page.getByTestId('home')).toHaveCount(0)
     await page.getByTestId('files-search').fill('report')
     await expect(page.getByTestId('files-search')).toHaveValue('report')
     await chooseLayout(page, 'files', 'minimize')
     await expect(windowOf(page, 'files')).toHaveCount(0)
-    await expect(page.getByTestId('dock')).toBeInViewport()
+    await expect(page.getByTestId('home')).toBeInViewport()
     // and another app
-    await page.getByTestId('dock-settings').click()
+    await page.getByTestId('home-settings').click()
     await expect(windowOf(page, 'settings')).toHaveClass(/\bfullscreen\b/)
     await expectWithin(page, 'settings', 390)
   })
@@ -311,11 +269,9 @@ test.describe('Desktop journeys', () => {
     const home = page.getByTestId('home')
     await expect(home).toBeVisible()
     await expect(home).toHaveAccessibleName('Apps')
-    // the Calculator is installed, and nobody pinned it: it is here, not in the Dock
+    // the Calculator is installed: it is here, an icon over its name
     await expect(page.getByTestId('home-calculator')).toHaveAccessibleName('Calculator')
     await expect(page.getByTestId('home-calculator-name')).toHaveText('Calculator')
-    await expect(page.getByTestId('dock-calculator')).toHaveCount(0)
-    expect(await dockOrder(page)).toEqual(['discover', 'files', 'settings'])
 
     await page.getByTestId('home-calculator').click()
     await expect(windowOf(page, 'calculator')).toBeVisible()
@@ -342,94 +298,33 @@ test.describe('Desktop journeys', () => {
     await expect(page.getByTestId('home-search')).toBeFocused()
     await page.keyboard.press('Shift+Tab')
     await expect(page.getByTestId('home-files')).toBeFocused()
+    // the focus ring is the shared 3px blue, drawn round the icon's squircle rather than a box round the button
+    const ring = await page.getByTestId('home-files').evaluate((button) => {
+      const plate = getComputedStyle(button.querySelector('.plate')!)
+      return { width: plate.outlineWidth, style: plate.outlineStyle, radius: plate.borderTopLeftRadius }
+    })
+    expect(ring).toMatchObject({ width: '3px', style: 'solid' })
+    expect(parseFloat(ring.radius)).toBeGreaterThan(10)
     await page.keyboard.press('Enter')
     await expect(windowOf(page, 'files')).toBeVisible()
     expect(await page.evaluate(() => !!document.activeElement?.closest('[data-testid="window-files"]')), 'the keyboard is in the window').toBe(true)
   })
 
-  test('D16: pin an app to the Dock, find it there after a reload, and unpin it', async ({ page }) => {
-    await openDesktop(page, { open: [] })
-    expect(await dockOrder(page)).toEqual(['discover', 'files', 'settings'])
-    // a secondary click on its icon: Open, and Add to Dock
-    await page.getByTestId('home-calculator').click({ button: 'right' })
-    await expect(page.getByTestId('app-menu')).toHaveAccessibleName('Calculator')
-    await expect(page.getByTestId('app-menu-open')).toBeFocused()
-    await expect(page.getByTestId('app-menu-unpin')).toHaveCount(0)
-    await page.getByTestId('app-menu-pin').click()
-    await expect(page.getByTestId('app-menu')).toHaveCount(0)
-    await expect(page.getByTestId('dock-calculator')).toBeVisible()
-    expect(await dockOrder(page), 'at the end: in the order they were added').toEqual(['discover', 'files', 'settings', 'calculator'])
-
-    // it is this browser's: still there after a reload
-    await openDesktop(page, { open: [] })
-    expect(await dockOrder(page)).toEqual(['discover', 'files', 'settings', 'calculator'])
-    expect(await page.evaluate(() => localStorage.getItem('vos.dock.v1'))).toBe(
-      JSON.stringify({ pinned: ['discover', 'files', 'settings', 'calculator'] })
-    )
-    // and it opens from the Dock now
-    await page.getByTestId('dock-calculator').click()
-    await expect(windowOf(page, 'calculator')).toBeVisible()
-    await chooseLayout(page, 'calculator', 'close')
-
-    // unpin it from its icon in the Dock, with the keyboard: Shift+F10, the last item, Enter
-    await page.getByTestId('dock-calculator').focus()
-    await page.keyboard.press('Shift+F10')
-    await expect(page.getByTestId('app-menu-open')).toBeFocused()
-    await page.keyboard.press('ArrowDown')
-    await expect(page.getByTestId('app-menu-unpin')).toBeFocused()
-    await expect(page.getByTestId('app-menu-unpin')).toHaveText('Remove from Dock')
-    await page.keyboard.press('Enter')
-    await expect(page.getByTestId('dock-calculator')).toHaveCount(0)
-    expect(await dockOrder(page)).toEqual(['discover', 'files', 'settings'])
-    // the icon the menu was opened on is gone: focus is on the app's icon on the Home Screen
-    await expect(page.getByTestId('home-calculator')).toBeFocused()
-    await openDesktop(page, { open: [] })
-    expect(await dockOrder(page), 'and it stays out after a reload').toEqual(['discover', 'files', 'settings'])
-  })
-
-  test('D17: leaving an icon’s menu without choosing: Escape and a click outside give focus back, and open nothing', async ({ page }) => {
-    await openDesktop(page, { open: [] })
-    await page.getByTestId('home-calculator').focus()
-    await page.keyboard.press('Shift+F10')
-    await expect(page.getByTestId('app-menu-open')).toBeFocused()
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('app-menu')).toHaveCount(0)
-    await expect(page.getByTestId('home-calculator')).toBeFocused()
-
-    await page.getByTestId('dock-files').click({ button: 'right' })
-    await expect(page.getByTestId('app-menu-unpin')).toBeVisible() // Files is pinned
-    const menu = (await page.getByTestId('app-menu').boundingBox())!
-    const icon = (await page.getByTestId('dock-files').boundingBox())!
-    expect(menu.y + menu.height, 'the menu of a Dock icon opens above it').toBeLessThanOrEqual(icon.y)
-    await page.mouse.click(300, 300) // on the wallpaper, where an icon of the Home Screen may be: the press only closes the menu
-    await expect(page.getByTestId('app-menu')).toHaveCount(0)
-    expect(await page.evaluate(() => window.__vos.wm.windows.length), 'nothing was opened').toBe(0)
-    expect(await dockOrder(page)).toEqual(['discover', 'files', 'settings'])
-  })
-
-  test('D18: an app that is open and not pinned is in the Dock’s recent apps, most recent first, three at most', async ({ page }) => {
+  test('D16: an app that is open is brought back from its icon on the Home Screen, not opened twice', async ({ page }) => {
     await openDesktop(page, { open: [] })
     await openFromHome(page, 'calculator')
-    // after the divider, with the dot of a running app; the pinned apps are as they were
-    expect(await dockOrder(page)).toEqual(['discover', 'files', 'settings', '|', 'calculator'])
-    await expect(page.getByTestId('dock-divider')).toHaveAccessibleName('Recent apps')
+    const windowId = (): Promise<string[]> =>
+      page.evaluate(() => window.__vos.wm.windows.filter((w) => w.appId === 'calculator').map((w) => w.id))
+    const first = await windowId()
+    expect(first).toHaveLength(1)
     await openFromHome(page, 'tasks-svelte')
-    expect(await dockOrder(page)).toEqual(['discover', 'files', 'settings', '|', 'tasks-svelte', 'calculator'])
-    // the recent icon brings its app back to the front, and to the front of the recent apps
-    await page.getByTestId('dock-calculator').click()
-    await expect(windowOf(page, 'calculator')).toBeVisible()
-    expect(await dockOrder(page)).toEqual(['discover', 'files', 'settings', '|', 'calculator', 'tasks-svelte'])
-    await openFromHome(page, 'tasks-react')
-    await openFromHome(page, 'agents')
-    expect(await dockOrder(page), 'the three used most recently').toEqual(['discover', 'files', 'settings', '|', 'agents', 'tasks-react', 'calculator'])
-    // pinned from there, it moves across the divider and stays when it is closed
-    await chooseFromAppMenu(page, 'dock-agents', 'pin')
-    expect(await dockOrder(page)).toEqual(['discover', 'files', 'settings', 'agents', '|', 'tasks-react', 'calculator', 'tasks-svelte'])
-    await chooseLayout(page, 'agents', 'close')
-    await expect(page.getByTestId('dock-agents')).toBeVisible()
-    // closed, an app that is not pinned leaves the Dock
-    await page.getByTestId('dock-calculator').click()
-    await chooseLayout(page, 'calculator', 'close')
-    await expect(page.getByTestId('dock-calculator')).toHaveCount(0)
+    // stepped back into the recent-apps strip: an installed app's window is kept, hidden, with its page
+    await expect(windowOf(page, 'calculator')).toBeHidden()
+    await expect(windowOf(page, 'calculator')).toBeAttached()
+    await expect(page.getByTestId('stage-strip-calculator')).toBeAttached()
+    await openFromHome(page, 'calculator')
+    expect(await page.evaluate(() => window.__vos.wm.focused?.appId)).toBe('calculator')
+    expect(await windowId(), 'the same window, not a second one').toEqual(first)
+    await expect(page.getByTestId('stage-strip-tasks-svelte')).toBeAttached()
   })
 })

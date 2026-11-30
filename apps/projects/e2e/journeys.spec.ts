@@ -63,7 +63,7 @@ async function addIssue(page: Page, title: string, issue: string): Promise<void>
 }
 
 test.describe('Projects journeys', () => {
-  test('PJ1: open Projects from the Dock, and start a project', async ({ page }) => {
+  test('PJ1: open Projects from the Home Screen, and start a project', async ({ page }) => {
     const name = unique('Website')
     const key = uniqueKey()
     await openDesktop(page)

@@ -129,7 +129,7 @@ test.describe('Calculator journeys', () => {
       await page.emulateMedia({ colorScheme: scheme })
       await page.goto(`/apps/${ID}`)
       await expect(page).toHaveTitle('VOS - Calculator')
-      await expect(page.getByTestId('dock')).toHaveCount(0)
+      await expect(page.getByTestId('desktop-stage')).toHaveCount(0)
       await expect(frame(page).locator('html')).toHaveAttribute('data-theme', scheme)
       // the page gives the app the keyboard once it is ready: a sum typed straight after load, no click first
       await expect(display(page)).toHaveText('0')

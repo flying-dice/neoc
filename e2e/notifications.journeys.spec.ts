@@ -52,7 +52,7 @@ const notifier = (page: Page) => frameOf(page, 'notifier')
 async function openNotifier(page: Page, theme?: 'light' | 'dark'): Promise<void> {
   await openDesktop(page, { theme })
   await installNotifier(page)
-  // not pinned: it is opened from the Home Screen, and is then in the Dock's recent apps for as long as it is open
+  // it is opened from the Home Screen
   await openFromHome(page, 'notifier')
   await expect(notifier(page).getByTestId('notifier-sent')).toBeVisible()
 }
@@ -61,15 +61,9 @@ async function openNotifier(page: Page, theme?: 'light' | 'dark'): Promise<void>
 const banners = (page: Page) => page.getByTestId(/^notification-\d+$/)
 const bannerParts = (page: Page, part: 'open' | 'dismiss') => page.getByTestId(new RegExp(`^notification-\\d+-${part}$`))
 
-/**
- * Bring another app forward, so the Notifier's window is no longer the one in front. On a phone the Dock is on the home
- * screen only, so the person goes back to it first, with the window's ··· menu.
- */
+/** Bring another app forward, so the Notifier's window is no longer the one in front: Files, from the Home Screen. */
 async function moveAway(page: Page): Promise<void> {
-  const dock = (await page.getByTestId('dock').boundingBox())!
-  if (dock.y >= page.viewportSize()!.height) await chooseLayout(page, 'notifier', 'minimize')
-  await page.getByTestId('dock-files').click()
-  await expect(windowOf(page, 'files')).toBeVisible()
+  await openFromHome(page, 'files')
 }
 
 const frontApp = (page: Page): Promise<string | undefined> =>
@@ -144,7 +138,7 @@ test.describe('Notification journeys', () => {
     await expect(bannerParts(page, 'open')).toHaveCount(0)
 
     // the second one: the same way in, and Enter opens the app
-    await page.getByTestId('dock-notifier').click()
+    await openFromHome(page, 'notifier')
     await notifier(page).getByTestId('notifier-later').click()
     await moveAway(page)
     await expect(banners(page)).toHaveCount(1)
@@ -167,7 +161,7 @@ test.describe('Notification journeys', () => {
     await expect(banners(page)).toHaveCount(0)
 
     // long text: the card stays small
-    await page.getByTestId('dock-notifier').click()
+    await openFromHome(page, 'notifier')
     await notifyWhileAway(page, 'long')
     await expect(banners(page)).toHaveCount(1)
     const long = (await banners(page).first().boundingBox())!
@@ -180,7 +174,7 @@ test.describe('Notification journeys', () => {
 
     // odd text: one line for the title (the break, the override and the zero-width space are gone); the body keeps its
     // line break and shows markup as the characters it is
-    await page.getByTestId('dock-notifier').click()
+    await openFromHome(page, 'notifier')
     await notifyWhileAway(page, 'odd')
     await expect(banners(page)).toHaveCount(1)
     const odd = banners(page).first()
@@ -210,7 +204,7 @@ test.describe('Notification journeys', () => {
     await expect(banners(page)).toHaveCount(1)
     await bannerParts(page, 'dismiss').first().click()
     await expect(banners(page)).toHaveCount(0)
-    // the click had put focus on the Dismiss control; with it gone, focus is on the front window or the Dock
+    // the click had put focus on the Dismiss control; with it gone, focus is on the front window or the Home Screen
     const where = await page.evaluate(() => {
       const active = document.activeElement
       if (!active || active === document.body) return 'the page'
@@ -248,7 +242,7 @@ test.describe('Notification journeys', () => {
     await openNotifier(page)
     await notifyWhileAway(page) // Files is in front, with its own controls
     await expect(banners(page)).toHaveCount(1)
-    // in the page's order, the first thing that takes Tab is the banner's control, before the widgets, the strip, the windows and the Dock
+    // in the page's order, the first thing that takes Tab is the banner's control, before the strip and the windows
     const first = await page.evaluate(() => {
       const tabbable = [...document.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]')].filter(
         (el) => el.tabIndex >= 0 && !el.closest('[inert], [hidden]') && el.getClientRects().length > 0
@@ -256,7 +250,7 @@ test.describe('Notification journeys', () => {
       return tabbable[0]?.getAttribute('data-testid')
     })
     expect(first).toMatch(/^notification-\d+-open$/)
-    // and by key, from inside the window that is in front: Shift+Tab goes back past the widgets and the strip to the banner
+    // and by key, from inside the window that is in front: Shift+Tab goes back past the strip to the banner
     await page.getByTestId('window-files').focus()
     let reached = false
     for (let i = 0; i < 40 && !reached; i++) {
@@ -306,7 +300,13 @@ test.describe('Notification journeys', () => {
       await notifyWhileAway(page)
       await expect(banners(page)).toHaveCount(1)
       await expect(banners(second)).toHaveCount(1)
-      await page.getByTestId('dock-settings').click()
+      // the banner lies over the top row of the Home Screen, so Settings is found by search while it is there
+      await page.keyboard.press('ControlOrMeta+K')
+      await expect(page.getByTestId('spotlight-field')).toBeFocused()
+      await page.keyboard.type('settings')
+      await expect(page.getByTestId('spotlight-field')).toHaveAttribute('aria-activedescendant', 'spotlight-result-app-settings')
+      await page.keyboard.press('Enter')
+      await expect(windowOf(page, 'settings')).toBeVisible()
       await expect(showBanners).toHaveAttribute('aria-checked', 'true')
       await showBanners.click()
       await expect(showBanners).toHaveAttribute('aria-checked', 'false')
@@ -315,7 +315,7 @@ test.describe('Notification journeys', () => {
       await expect(banners(second)).toHaveCount(0)
 
       // the next one reaches both browsers, and only the other draws it
-      await page.getByTestId('dock-notifier').click()
+      await openFromHome(page, 'notifier')
       await notifyWhileAway(page)
       await expect(banners(second)).toHaveCount(1)
       await page.waitForTimeout(500) // the same message has reached this page by now; there is nothing to poll for
@@ -323,11 +323,11 @@ test.describe('Notification journeys', () => {
       await bannerParts(second, 'dismiss').first().click()
 
       // on again: what was missed does not come back, and the next one shows
-      await page.getByTestId('dock-settings').click()
+      await openFromHome(page, 'settings')
       await showBanners.click()
       await expect(showBanners).toHaveAttribute('aria-checked', 'true')
       await expect(banners(page)).toHaveCount(0)
-      await page.getByTestId('dock-notifier').click()
+      await openFromHome(page, 'notifier')
       await notifyWhileAway(page)
       await expect(banners(page)).toHaveCount(1)
     } finally {

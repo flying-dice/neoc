@@ -2,7 +2,7 @@
   import { defineMeta } from '@storybook/addon-svelte-csf'
   import { expect, fn, userEvent, waitFor } from 'storybook/test'
   import HomeGrid from './HomeGrid.svelte'
-  import type { DockApp } from '../types'
+  import type { HomeApp } from '../types'
   import type { IconName } from '../icons'
 
   const { Story } = defineMeta({
@@ -12,14 +12,14 @@
     parameters: { layout: 'padded', controls: { disable: true } }
   })
 
-  const app = (id: string, name: string, icon: IconName, from: string, to: string): DockApp => ({
+  const app = (id: string, name: string, icon: IconName, from: string, to: string): HomeApp => ({
     id,
     name,
     icon,
     background: `linear-gradient(180deg, ${from}, ${to})`
   })
 
-  const apps: DockApp[] = [
+  const apps: HomeApp[] = [
     app('discover', 'Discover', 'star', '#4fc3ff', '#0a6cff'),
     app('files', 'Files', 'folder', '#5ac8fa', '#007aff'),
     app('settings', 'Settings', 'gear', '#a1a1aa', '#52525b'),
@@ -29,7 +29,7 @@
     app('terminal', 'Terminal', 'terminal', '#4a4a4c', '#1c1c1e')
   ]
   /** More apps than the box has rows for. */
-  const many: DockApp[] = Array.from({ length: 30 }, (_, i) =>
+  const many: HomeApp[] = Array.from({ length: 30 }, (_, i) =>
     app(`a${i + 1}`, i === 4 ? 'An app with a very long name' : `App ${i + 1}`, 'square.grid', '#5ac8fa', '#007aff')
   )
 
@@ -39,13 +39,13 @@
   type Canvas = { findByTestId: (id: string) => Promise<HTMLElement>; getByTestId: (id: string) => HTMLElement }
   const icon = (canvas: Canvas, id: string): HTMLElement => canvas.getByTestId(`home-${id}`)
   /** How many icons share the first one's row. */
-  const columnsOf = (canvas: Canvas, list: DockApp[]): number => {
+  const columnsOf = (canvas: Canvas, list: HomeApp[]): number => {
     const top = icon(canvas, list[0].id).getBoundingClientRect().top
     return list.filter((a) => Math.abs(icon(canvas, a.id).getBoundingClientRect().top - top) < 1).length
   }
 </script>
 
-{#snippet screen(list: DockApp[], width: number, height: number)}
+{#snippet screen(list: HomeApp[], width: number, height: number)}
   <div class="screen" data-testid="screen" style:width="{width}px" style:height="{height}px">
     <HomeGrid testid="home" apps={list} onselect={opened} onmenu={(id) => asked(id)} />
   </div>

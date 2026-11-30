@@ -13,7 +13,7 @@
 
   const items: MenuItem[] = [
     { id: 'open', label: 'Open', icon: 'arrow.up.forward.square' },
-    { id: 'pin', label: 'Add to Dock', icon: 'dock.rectangle' },
+    { id: 'share', label: 'Share App', icon: 'square.and.arrow.up' },
     { id: 'remove', label: 'Delete App', icon: 'trash', destructive: true }
   ]
 
@@ -90,7 +90,7 @@
   {@render screen('top')}
 </Story>
 
-<!-- An icon at the bottom of the screen (the Dock): there is no room below it, so the menu opens above. -->
+<!-- An icon at the bottom of the screen: there is no room below it, so the menu opens above. -->
 <Story
   name="Above, at the bottom of the screen"
   asChild
@@ -126,8 +126,8 @@
     await userEvent.keyboard('{ArrowUp}') // the ends do not wrap
     await expect(item('open')).toHaveFocus()
     await userEvent.keyboard('{ArrowDown}')
-    await expect(item('pin')).toHaveFocus()
-    await expect(item('pin')).toHaveAttribute('tabindex', '0')
+    await expect(item('share')).toHaveFocus()
+    await expect(item('share')).toHaveAttribute('tabindex', '0')
     await expect(item('open')).toHaveAttribute('tabindex', '-1')
     await userEvent.keyboard('{End}')
     await expect(item('remove')).toHaveFocus()
@@ -147,7 +147,7 @@
     await waitFor(() => expect(item('open')).toHaveFocus())
     await userEvent.keyboard('{ArrowDown}{Enter}')
     await gone(canvas)
-    await expect(chosen).toHaveBeenCalledWith('pin')
+    await expect(chosen).toHaveBeenCalledWith('share')
     await expect(icon).toHaveFocus()
 
     // Tab leaves the menu as Escape does

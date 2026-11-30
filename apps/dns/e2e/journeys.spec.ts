@@ -92,7 +92,7 @@ test.afterAll(async ({ browser }) => {
 })
 
 test.describe('DNS journeys', () => {
-  test('DN1: open DNS from the Dock, choose a Docker, and turn the server on', async ({ page }) => {
+  test('DN1: open DNS from the Home Screen, choose a Docker, and turn the server on', async ({ page }) => {
     await openDesktop(page)
     await openFromHome(page, ID)
     await expect(windowOf(page, ID)).toBeVisible()

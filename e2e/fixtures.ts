@@ -83,7 +83,7 @@ export const test = base.extend<{ errors: string[] }>({
 // ── Desktop (the real shell on the real host) ─────────────────────────────
 
 export interface DesktopOptions {
-  /** App ids to open, in order (default: the desktop's own landing window, Discover). */
+  /** App ids to open, in order (default: none, the Home Screen the desktop lands on). */
   open?: string[]
   theme?: 'light' | 'dark'
 }
@@ -107,9 +107,8 @@ declare global {
 }
 
 /**
- * Load the shell, paired (the project's storage state), and wait until the desktop has settled. With `open`,
- * the landing window is replaced by exactly these apps' windows, opened as an icon would (none, `open: []`, leaves the
- * Home Screen on show).
+ * Load the shell, paired (the project's storage state), and wait until the desktop has settled. It lands on the
+ * Home Screen; with `open`, exactly these apps' windows are opened, as an icon would.
  */
 export async function openDesktop(page: Page, options: DesktopOptions = {}): Promise<void> {
   const params = new URLSearchParams()
@@ -119,7 +118,7 @@ export async function openDesktop(page: Page, options: DesktopOptions = {}): Pro
   await page.waitForFunction(
     () => window.__vos.host.phase === 'ready' && window.__vos.host.apps.length > 0
   )
-  await page.getByTestId('dock').waitFor()
+  await page.getByTestId('desktop-stage').waitFor()
   await settle(page)
   if (options.open) {
     await page.evaluate((ids) => {
@@ -150,10 +149,9 @@ export async function showHome(page: Page): Promise<void> {
 }
 
 /**
- * Open an app as a person does when it is not in the Dock: from its icon on the Home Screen (going there first if a
- * window covers it). While a Split View waits for its second app the icons are in its empty half, and that is where
- * this clicks. The Dock holds only what is pinned (Discover, Files and Settings unless a test pins more) and the open
- * apps, so `dock-<appId>` is not a way to open any app.
+ * Open an app, or bring an open one forward, as a person does: from its icon on the Home Screen (going there first if
+ * a window covers it). While a Split View waits for its second app the icons are in its empty half, and that is where
+ * this clicks.
  */
 export async function openFromHome(page: Page, appId: string): Promise<void> {
   const icon = page.getByTestId(`home-${appId}`)
@@ -170,13 +168,6 @@ export const isRunning = (page: Page, appId: string): Promise<boolean> =>
 /** Wait until the shell has (or no longer has) an app: an install or a removal has reached this page. */
 export async function expectRunning(page: Page, appId: string, running = true): Promise<void> {
   await expect.poll(() => isRunning(page, appId), `${appId} is ${running ? '' : 'not '}running`).toBe(running)
-}
-
-/** Open an icon's context menu (a secondary click) and choose from it. `icon` is `home-<appId>` or `dock-<appId>`. */
-export async function chooseFromAppMenu(page: Page, icon: string, item: 'open' | 'pin' | 'unpin'): Promise<void> {
-  await page.getByTestId(icon).click({ button: 'right' })
-  await page.getByTestId(`app-menu-${item}`).click()
-  await expect(page.getByTestId('app-menu')).toHaveCount(0)
 }
 
 /** Wait for fonts, the network and two animation frames. */
@@ -205,7 +196,7 @@ export async function resizeWindow(page: Page, appId: string, width: number, hei
   await page.mouse.down()
   await page.mouse.move(sx + (width - box.width), sy + (height - box.height), { steps: 6 })
   await page.mouse.up()
-  // Park the pointer so nothing (the Dock, a hover state) stays highlighted.
+  // Park the pointer so nothing (a hover state) stays highlighted.
   await page.mouse.move(1, 1)
   // A drag that meets the minimum size or the screen's edge shows a label for about two seconds: wait it out, or a
   // snapshot taken now would catch it half faded.
@@ -261,7 +252,7 @@ export async function expectNoOverflow(container: Locator): Promise<void> {
     const frame = root.getBoundingClientRect()
     const label = (el: Element): string =>
       el.getAttribute('data-testid') ?? `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`
-    // Deliberately hidden UI (an auto-hidden strip or Dock, an inert layer) isn't "cut off".
+    // Deliberately hidden UI (an auto-hidden strip, an inert layer) isn't "cut off".
     const shown = (el: Element): boolean => {
       if (el.closest('[inert], [aria-hidden="true"]')) return false
       for (let n: Element | null = el; n; n = n.parentElement) {
@@ -274,7 +265,7 @@ export async function expectNoOverflow(container: Locator): Promise<void> {
       const style = getComputedStyle(el)
       if (style.display === 'none' || style.visibility === 'hidden') continue
       // A pager (scroll-snap on x: TabView pages, carousels) is meant to scroll sideways, and so is a tray that says it
-      // (`data-scrolls-x`: the Dock when more apps than fit are installed, a block of code or a log that is never folded).
+      // (`data-scrolls-x`: a block of code or a log that is never folded).
       const pager = style.scrollSnapType.startsWith('x') || el.hasAttribute('data-scrolls-x')
       if (!pager && ['auto', 'scroll'].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1) {
         out.push(`${label(el)} scrolls horizontally (${el.scrollWidth} > ${el.clientWidth})`)

@@ -204,7 +204,7 @@
     if (iframe && document.activeElement === iframe) windowManager.focus(windowId)
   }
 
-  // A window opened from a launcher (the Dock) takes the keyboard. Focus that is already somewhere meaningful (a
+  // A window that opens takes the keyboard. Focus that is already somewhere meaningful (a
   // field, a dialog, another window) stays put, so a window an agent opens never takes the keys from what the person
   // is typing.
   $effect(() => {

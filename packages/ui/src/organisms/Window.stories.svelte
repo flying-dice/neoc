@@ -148,6 +148,9 @@
     const note = canvas.getByTestId('win-limit-resize-note')
     await expect(note).toHaveTextContent('Narrowest')
     await waitFor(() => expect(note).toBeVisible())
+    // inside the window, so nothing of it is cut off when the window meets the screen's bottom edge
+    const win = canvas.getByTestId('win-limit').getBoundingClientRect()
+    await expect(note.getBoundingClientRect().bottom).toBeLessThanOrEqual(win.bottom)
     await waitFor(() => expect(gripColour(grip)).not.toBe(rest))
     await expect(contrast(gripColour(grip), body)).toBeGreaterThanOrEqual(3)
     await expect(contrast(gripColour(grip), 'rgb(0, 0, 0)')).toBeGreaterThanOrEqual(3)

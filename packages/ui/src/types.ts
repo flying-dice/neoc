@@ -6,12 +6,12 @@ export interface AlertAction {
   onclick?: () => void
 }
 
-export interface DockApp {
+/** An app as the Home Screen shows it: its icon over its name. */
+export interface HomeApp {
   id: string
   name: string
   icon: import('./icons').IconName
   background?: string
-  running?: boolean
 }
 
 /** One choice of a context menu. */

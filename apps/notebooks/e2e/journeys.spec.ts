@@ -55,7 +55,7 @@ async function read(page: Page): Promise<void> {
 }
 
 test.describe('Notebooks journeys', () => {
-  test('NB1: open Notebooks from the Dock and see the notebook', async ({ page }) => {
+  test('NB1: open Notebooks from the Home Screen and see the notebook', async ({ page }) => {
     await openDesktop(page)
     await openFromHome(page, ID)
     await expect(windowOf(page, ID)).toBeVisible()
