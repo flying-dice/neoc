@@ -10,7 +10,7 @@ Design handover for the Projects window. The working prototype is [prototype/Pro
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Projects --selftest`, 199 checks, all passing) or a render produced it. |
+| **Measured** | The self-test (`Projects --selftest`, 197 checks, all passing, plus the MEASURED known-limit lines) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -72,8 +72,8 @@ Principles (Judgement):
 | An agent write never overwrites an open editor; an editor cannot write into another project after its own was deleted; deletions elsewhere close the detail | Story 021 | **Measured**, 6 |
 | Text at 4.5:1 on its real surface, both appearances (21 pairs each) | Accessibility NFR | **Measured**, 42 (table below) |
 | Tile glyph at 3:1 on each of eight tiles, both appearances | Accessibility NFR | **Measured**, 16 |
-| Row height at least 44 (52 for a project row), bar 50, section radius 10 | Layout | **Measured from the code constants** and read from the renders; not measured on a device |
-| The Blue tile keeps a visible edge on a selected row (white ring on the row fill at least 3), the selected-column outline at least 3, a card told apart from its column (at least 1.1 plus a shadow) | Story 001, 004 | **Measured**, 6; the card edge is weak (1.22 light, 1.33 dark), see Known limits |
+| Row height at least 44 (project rows too, with 10 pt vertical padding), bar 50 with the title centred vertically, segmented control drawn 32, section radius 10 | Layout | **Measured from the code constants** and read from the renders; not measured on a device |
+| The selected-column outline at least 3, a card told apart from its column (at least 1.1 plus a shadow) | Story 001, 004 | **Measured**, 5; the card edge is weak (1.22 light, 1.33 dark), see Known limits |
 | Three board columns each at least 190 wide from 640 | Story 004 | **Judgement** (arithmetic on the layout, 584 / 3 = 195) |
 | Every control reachable by keyboard; announcements; drag | Accessibility NFR, story 006 | **Not tested** |
 
@@ -121,8 +121,8 @@ More states, each in light and dark (replace `light` with `dark`): [board in lan
 
 **Screens.**
 
-- **Projects** (sidebar): Large Title, a count, rich rows on one inset-grouped card: coloured tile, name, key, open count; the open project a tint-filled row with a white ring on its tile. Add (`plus`) trails in the bar.
-- **Project**: a 44 pt tile, the name, a key chip and "5 open · 2 done"; the Board, Issues, Pages control; a banner slot; then the view. More (`ellipsis.circle`) holds Delete Project.
+- **Projects** (sidebar): Large Title, a count, rich rows on one inset-grouped card: coloured tile, name, key, open count; the open project a tint-filled row (the tile has no outline; see Known limits). Add (`plus`) trails in the bar.
+- **Project**: a 44 pt tile (radius 10), the name, a key chip and "5 open · 2 done"; the Board, Issues, Pages control; a banner slot; then the view. More (`ellipsis.circle`) holds Delete Project.
 - **Board**: a New Issue field, then three columns, each a Headline with a status glyph, a count and cards. A card is key, priority, title (up to three lines), and type.
 - **Issues**: a New Issue field, a count ("7 issues, oldest first"), rows with a type glyph, title, key, status and a priority arrow.
 - **Pages**: a New Page field, a count, a tree of rows (page glyph, title, "In Parent › Child" for a subpage, the first line, "Updated … · 2 subpages").
@@ -131,9 +131,11 @@ More states, each in light and dark (replace `light` with `dark`): [board in lan
 - **Editor**: Cancel, "Edit Page" or "New Page", Save; the title; the text; a footer with the count that becomes the reason Save is unavailable.
 - **Sheet, alerts, action sheet, menus**: New Project as a sheet; delete as alerts; discard as an action sheet; the project, page and card menus and the three pickers as pull-downs.
 
+**Sizes (shared component spec, rules LAYOUT-03/04/10, CTRL-05, A11Y-01/02, TYPE-04/21, MODAL-09, NAV-10):** rows 44 minimum, 16 pt insets, 10 pt vertical padding and a 2 pt line gap; the segmented control is drawn 32 (28 segments in a 2 pt well, thumb radius 6, labels 13) with a 44 pt hit area added vertically only, 8 pt under the header; icon tiles 29 (radius 6), 44 (10) and 56 (12); key chip 13 mono with 4 pt vertical padding; priority, status and type glyphs 13; pop-up chevrons 13; undo bar 44; pull-down and picker menus 250 wide with 16 pt row insets; alert 270 wide; page and issue markdown H1 22 bold, editor and page titles 28 bold in a 44 pt row; form label column 96; search field (kit part, not used by a Projects screen) 36 drawn with a 44 hit area and a 44 clear button.
+
 **Never changes:** a 50 pt bar with plain tint bar items, Cancel leading and the confirming action trailing in sheets and the editor, 44 pt rows with 16 pt insets, one-sentence errors as a footer or banner, destructive items red and last.
 
-**Flexes:** the sidebar is 280 wide from 900; at 700 to 899 it hides behind a `sidebar.leading` button and opens over the content with a dim; below 700 the screens stack with back buttons ("‹ Projects", "‹ Board", "‹ Issues", "‹ Pages", "‹ Design"), falling back to "Back" when the title would not fit. The Board is three equal columns from 640 points of content width, and below that scrolls sideways with columns 78% wide so the next one peeks. Resizing across a threshold changes the arrangement, not the state: the open project, tab and detail are kept (**Judgement**: the state lives in the model, not in the layout, and no resize was observed because there is no live window).
+**Flexes:** the sidebar column is `min(280, max(200, width x 0.286))` from 900 (280 from 980; the overlay at 700 to 899 is 280); at 700 to 899 it hides behind a `sidebar.leading` button and opens over the content with a dim; below 700 the screens stack with back buttons ("‹ Projects", "‹ Board", "‹ Issues", "‹ Pages", "‹ Design"), falling back to "Back" when the title would not fit. The Board is three equal columns from 640 points of content width, and below that scrolls sideways with columns 78% wide so the next one peeks. Resizing across a threshold changes the arrangement, not the state: the open project, tab and detail are kept (**Judgement**: the state lives in the model, not in the layout, and no resize was observed because there is no live window).
 
 **Colours** (**Measured**, composited over the real surface):
 
@@ -169,7 +171,7 @@ More states, each in light and dark (replace `light` with `dark`): [board in lan
 
 ## Verify
 
-**Self-test (Measured):** 199 checks pass. They cover every story's criteria in the engine and the window's state, the agent operations and their failure sentences, and the contrast of text and tile glyphs in both appearances. Defects found while building and fixed: a self-test expectation that a two-letter word gives no key was wrong (it is a valid key); the Board's narrow layout rendered off-centre; the pull-downs were clipped by the card they sat in; the page list showed raw `**` marks in its first line. The independent review (below) then found, and the self-test now guards against, an editor writing into another project's page after its own project was deleted, stale typed text and undo surviving a project switch, Undo overriding a newer agent change, an exact key losing to a name, an ambiguous `under`, and a suggested key already in use.
+**Self-test (Measured):** 197 checks pass (the two Blue-tile edge checks were removed with the ring; see the consistency pass below). Contrast pairs that the standard controls leave below their bar are printed as `MEASURED known-limit` lines, not asserted and not failed. They cover every story's criteria in the engine and the window's state, the agent operations and their failure sentences, and the contrast of text and tile glyphs in both appearances. Defects found while building and fixed: a self-test expectation that a two-letter word gives no key was wrong (it is a valid key); the Board's narrow layout rendered off-centre; the pull-downs were clipped by the card they sat in; the page list showed raw `**` marks in its first line. The independent review (below) then found, and the self-test now guards against, an editor writing into another project's page after its own project was deleted, stale typed text and undo surviving a project switch, Undo overriding a newer agent change, an exact key losing to a name, an ambiguous `under`, and a suggested key already in use.
 
 **Live input:** not driven, and no window was opened. Shortcuts exist in the code (Escape, Return, ⌘N, ⌘E, ⌘S) and were not exercised. Dragging was not tested.
 
@@ -200,6 +202,7 @@ One independent read-only reviewer (Opus) was used, as instructed, and was told 
 | Handover: three failure sentences were checked only as non-empty; some Measured checks tested nothing (a count of statuses, a form compared with itself, fixed arithmetic, a Board back label contradicting story 010); rows did not add up; "4.83 on the card" and "lowest pairing 4.60" were wrong; the compact-sheet claim was overstated | Corrected: exact sentences are checked, weak checks replaced or removed (the column arithmetic is now labelled Judgement), the rows now add up to 199, the numbers were corrected and the claim reworded |
 | Open questions missing: agent provenance, Undo's lifetime, whether a picker change is a move, key against name, `under` with two titles, an editor whose project is deleted, a suggested key in use, the tile glyph rule | Added to the index (the last five are resolved as written in the design but are product choices) |
 | Hand-drawn dialogs, pickers and menus instead of platform controls | Accepted for the prototype (`ImageRenderer`); required at the port |
+| Consistency pass against the cross-app component spec: the segmented control drew 40 with a 40 hit area, project rows 52, bar title 3 pt high, 22 pt editor title, 11 and 12 pt glyphs, 280 alert, 230 picker, a white tile ring added for contrast | Applied (see Sizes under Screens): segmented 32 with a 44 hit area, rows 44, bar content centred in 50, glyphs 13, editor title 28, alert 270, picker 250, tile radius tokens, no tile ring; self-test 197 checks pass; all 156 images re-rendered from the changed Swift. The standard-look contrast figures are now Known limits, MEASURED not asserted |
 
 Dispositions were verified by re-running the self-test (199 checks pass) and re-rendering every image after the fixes.
 
@@ -215,7 +218,8 @@ Dispositions were verified by re-running the self-test (199 checks pass) and re-
 ## Known limits and decisions needed
 
 - **Drag was not tested.** See above; only its rendered states and the engine's `move` are checked.
-- **Selected-row tiles.** On a selected row the tile sits on the tint fill. Blue and indigo tiles are almost the same colour as the fill (1.39 and 1.01 in light), so a white ring marks the tile; orange, green and teal tiles are 2.5, 2.5 and 2.2 against the fill, below 3. The tile is decoration and the row's text carries the meaning, but the pairing is borderline.
+- **Selected-row tiles (standard look, no outline).** On a selected row the tile sits on the tint fill and has no ring any more (it was a contrast-only addition). MEASURED, not asserted: tile against the selected-row fill in light is Blue 1.39, Purple 1.35, Orange 2.53, Green 2.51, Pink 1.53, Teal 2.16, Indigo 1.01, Red 1.57, and in dark 1.46, 1.51, 2.58, 2.63, 1.51, 2.67, 1.05, 1.56. Indigo and Blue nearly disappear into the fill. The tile is decoration and the row's text carries the meaning.
+- **Segmented control (standard look, no outline).** The thumb against the well is 1.33:1 in light and 1.91:1 in dark (MEASURED, not asserted), as Apple's own control has it; the thumb colour and shadow tell the segments apart.
 - **Minimum size.** At 360×420 the bar, compacted header, tabs and New Issue field take about 210 of 420 points (read from the render) before the first card; at 852×393 they take more than half. A header that scrolls away was not designed.
 - **Card edge.** A card is told apart from its column by a 1.22 (light) or 1.33 (dark) fill difference and a faint shadow; neither is a strong edge.
 - **Drag wiring.** The live drag code records the dragged card at drag start and clears it on drop or leave; it has no end-of-drag callback, so a cancelled drag may leave the origin faded. Not run.

@@ -611,7 +611,7 @@ struct NavBar: View {
     var body: some View {
         GeometryReader { g in
             let lead = resolved(leading, available: g.size.width)
-            bar(lead)
+            bar(lead).frame(width: g.size.width, height: 50)
         }.frame(height: 50)
     }
     func bar(_ leading: [BarItem]) -> some View {
@@ -652,7 +652,7 @@ struct Row: View {
     var body: some View {
         let content = HStack(spacing: 12) {
             if let s = symbol { Image(systemName: s).font(.system(size: 17)).frame(width: 24).foregroundStyle(selected ? Color.white : Color.tint) }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(T.body).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(selected ? Color.white : danger ? Color.red : tintTitle ? Color.tint : Color.label)
                 if let s = subtitle { Text(s).font(T.sub).lineLimit(3).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(subtitleLines) }
@@ -661,7 +661,7 @@ struct Row: View {
             if let v = value { Text(v).font(T.body).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(1) }
             if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(selected ? Color.white : Color.label3) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
         .background(selected ? Color.tintFill : Color.clear)
         VStack(spacing: 0) {
             if let a = action { Button(action: a) { content }.buttonStyle(.plain) } else { content }
@@ -679,11 +679,11 @@ struct SearchField: View {
             if renderMode { Text(text.isEmpty ? "Search" : text).font(T.body).foregroundStyle(text.isEmpty ? Color.label2 : Color.label); Spacer() }
             else { TextField("Search", text: $text).textFieldStyle(.plain).font(T.body).accessibilityLabel("Search skills") }
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 36, height: 36).contentShape(Rectangle()) }
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundStyle(Color.label2).accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle().inset(by: -4))
     }
 }
 
@@ -730,7 +730,7 @@ struct MarkdownView: View {
             ForEach(Array(blocks(of: text).enumerated()), id: \.offset) { _, b in
                 switch b {
                 case .heading(let l, let s):
-                    inline(s).font(l == 1 ? Font.system(size: 22, weight: .semibold) : l == 2 ? T.title3 : T.headline).foregroundStyle(Color.label).padding(.top, l == 1 ? 0 : 6)
+                    inline(s).font(l == 1 ? Font.system(size: 22, weight: .bold) : l == 2 ? T.title3 : T.headline).foregroundStyle(Color.label).padding(.top, l == 1 ? 0 : 6)
                         .accessibilityAddTraits(.isHeader)
                 case .paragraph(let s): inline(s).font(T.body).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true)
                 case .bullets(let items):
@@ -754,9 +754,11 @@ struct Segmented: View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                 Button { selection = i } label: {
-                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 36)
+                    Text(o).font(.system(size: 13, weight: i == selection ? .semibold : .medium)).foregroundStyle(Color.label).frame(maxWidth: .infinity, minHeight: 28)
                         .background(i == selection ? Color(nsColor: Tok.thumb) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1).contentShape(Rectangle())
+                        .shadow(color: .black.opacity(i == selection ? 0.12 : 0), radius: 2, y: 1)
+                        // Drawn 32 pt (28 + the 2 pt well). Hit area 44 tall: 8 added above and below, then taken back out of the layout (A11Y-01, A11Y-02).
+                        .padding(.vertical, 8).contentShape(Rectangle()).padding(.vertical, -8)
                 }.buttonStyle(.plain).accessibilityAddTraits(i == selection ? [.isButton, .isSelected] : .isButton)
             }
         }.padding(2).background(Color.fill2, in: RoundedRectangle(cornerRadius: 8)).accessibilityElement(children: .contain).accessibilityLabel(label)
@@ -794,7 +796,7 @@ struct AlertView: View {
                 Button(action: perform) { Text(confirm).font(T.body).foregroundStyle(Color.red).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
             }
         }
-        .frame(width: 280).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+        .frame(width: 270).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 }
@@ -828,24 +830,23 @@ struct ActionSheet: View {
 func tileGlyphNS(_ i: Int) -> NSColor { dyn(Tok.glyph(on: Tok.palette[i], .aqua), Tok.glyph(on: Tok.palette[i], .darkAqua)) }
 /// A 29 pt icon tile on the project's assigned colour (COLOR-16: the glyph is white or black, by contrast).
 struct ProjectTile: View {
-    var colour: Int; var size: CGFloat = 29; var selected = false
+    var colour: Int; var size: CGFloat = 29
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.22).fill(Color(nsColor: Tok.palette[colour])).frame(width: size, height: size)
+        RoundedRectangle(cornerRadius: size >= 56 ? 12 : size >= 44 ? 10 : 6).fill(Color(nsColor: Tok.palette[colour])).frame(width: size, height: size)
             .overlay(Image(systemName: "folder.fill").font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS(colour))))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.22).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5))
             .accessibilityHidden(true)
     }
 }
 struct KeyChip: View {
     var text: String
-    var body: some View { Text(text).font(T.monoSmall).foregroundStyle(Color.label).padding(.horizontal, 8).padding(.vertical, 3).background(Color.fill3, in: RoundedRectangle(cornerRadius: 6)) }
+    var body: some View { Text(text).font(T.monoSmall).foregroundStyle(Color.label).padding(.horizontal, 8).padding(.vertical, 4).background(Color.fill3, in: RoundedRectangle(cornerRadius: 6)) }
 }
 /// Priority by shape and word, never by colour alone (A11Y colour rule); High is also red.
 struct PriorityMark: View {
     var p: Priority; var word = true
     var body: some View {
         HStack(spacing: 3) {
-            Image(systemName: p.symbol).font(.system(size: 11, weight: .bold))
+            Image(systemName: p.symbol).font(.system(size: 13, weight: .semibold))
             if word { Text(p.title).font(T.foot) }
         }.foregroundStyle(p == .high ? Color.red : Color.label2).accessibilityElement(children: .ignore).accessibilityLabel("\(p.title) priority")
     }
@@ -892,8 +893,8 @@ struct SidebarColumn: View {
         return VStack(spacing: 0) {
             Button { m.choose(p.key) } label: {
                 HStack(spacing: 12) {
-                    ProjectTile(colour: p.colour, selected: on)
-                    VStack(alignment: .leading, spacing: 1) {
+                    ProjectTile(colour: p.colour)
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(p.name).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.tail)
                         Text(p.key).font(T.monoSmall).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1)
                     }
@@ -901,7 +902,7 @@ struct SidebarColumn: View {
                     Text("\(open)").font(T.body).monospacedDigit().foregroundStyle(on ? Color.white : Color.label2)
                     if collapsed { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3) }
                 }
-                .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 52).contentShape(Rectangle()).background(on ? Color.tintFill : Color.clear)
+                .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle()).background(on ? Color.tintFill : Color.clear)
             }.buttonStyle(.plain)
             if !last { Hairline(inset: 57) }
         }
@@ -941,7 +942,7 @@ struct IssueCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack { Text(key).font(T.monoSmall).foregroundStyle(Color.label2); Spacer(minLength: 4); PriorityMark(p: i.priority) }
                 Text(i.title).font(T.body).foregroundStyle(Color.label).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 4) { Image(systemName: i.type.symbol).font(.system(size: 12)); Text(i.type.title).font(T.foot) }.foregroundStyle(Color.label2)
+                HStack(spacing: 4) { Image(systemName: i.type.symbol).font(.system(size: 13)); Text(i.type.title).font(T.foot) }.foregroundStyle(Color.label2)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(12).frame(minHeight: 44).contentShape(Rectangle())
             .background(Color.card, in: RoundedRectangle(cornerRadius: 10))
@@ -1052,7 +1053,7 @@ struct IssueListView: View {
                                         HStack(spacing: 6) {
                                             Text(key).font(T.monoSmall)
                                             Text("·").accessibilityHidden(true)
-                                            Image(systemName: i.status.symbol).font(.system(size: 11)).accessibilityHidden(true)
+                                            Image(systemName: i.status.symbol).font(.system(size: 13)).accessibilityHidden(true)
                                             Text(i.status.title).font(T.foot)
                                         }.foregroundStyle(Color.label2)
                                     }
@@ -1143,7 +1144,7 @@ struct ProjectScreen: View {
                 Spacer(minLength: 0)
             }.padding(.horizontal, 16).padding(.bottom, short ? 6 : 12)
             Segmented(options: Tab.allCases2.map(\.title), selection: Binding(get: { m.tab.rawValue }, set: { m.show(Tab(rawValue: $0) ?? .board) }), label: "Board, issues or pages")
-                .padding(.horizontal, 16).padding(.bottom, 12)
+                .padding(.horizontal, 16).padding(.bottom, 8)
             if let b = m.banner { Banner(text: b).padding(.horizontal, 16).padding(.bottom, 8) }
             Scroller {
                 VStack(alignment: .leading, spacing: 0) {
@@ -1172,7 +1173,7 @@ struct UndoBar: View {
             Spacer(minLength: 8)
             Button("Undo") { m.undoMove() }.buttonStyle(.plain).font(T.bodyBold).foregroundStyle(Color.tint).frame(minWidth: 44, minHeight: 44)
         }
-        .padding(.horizontal, 16).frame(height: 48).frame(maxWidth: 420)
+        .padding(.horizontal, 16).frame(height: 44).frame(maxWidth: 420)
         .background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.sep, lineWidth: 0.5)).compositingGroup()
         .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
         .task(id: m.undoToken) {
@@ -1196,7 +1197,7 @@ struct PickRow: View {
                     Spacer()
                     Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(Color.label2).accessibilityHidden(true)
                     Text(value).font(T.body).foregroundStyle(Color.label2)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.label3).accessibilityHidden(true)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3).accessibilityHidden(true)
                 }.padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel("\(label), \(value)").accessibilityHint("Opens a menu of choices").accessibilityAddTraits(.isButton)
             if !last { Hairline() }
@@ -1213,11 +1214,11 @@ struct PickerMenu: View {
                         Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).opacity(it.2 ? 1 : 0).frame(width: 18).foregroundStyle(Color.tint)
                         Text(it.0).font(T.body).foregroundStyle(Color.label); Spacer(minLength: 12)
                         Image(systemName: it.1).font(.system(size: 15)).foregroundStyle(Color.label2)
-                    }.padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
+                    }.padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(it.2 ? [.isButton, .isSelected] : .isButton)
                 if i < items.count - 1 { Rectangle().fill(Color.sep).frame(height: 0.5) }
             }
-        }.frame(width: 230).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).compositingGroup()
+        }.frame(width: 250).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).compositingGroup()
         .shadow(color: .black.opacity(0.2), radius: 20, y: 10).overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.sep, lineWidth: 0.5))
     }
 }
@@ -1346,9 +1347,9 @@ struct PageEditor: View {
             if let b = m.banner { Banner(text: b).padding(.horizontal, 16).padding(.bottom, 8) }
             Divider()
             HStack {
-                if renderMode { Text(draft.title.isEmpty ? "Title" : draft.title).font(Font.system(size: 22, weight: .bold)).foregroundStyle(draft.title.isEmpty ? Color.label2 : Color.label).frame(maxWidth: .infinity, alignment: .leading) }
-                else { TextField("Title", text: $draft.title).textFieldStyle(.plain).font(Font.system(size: 22, weight: .bold)).accessibilityLabel("Page title") }
-            }.padding(.horizontal, 16).frame(minHeight: 52)
+                if renderMode { Text(draft.title.isEmpty ? "Title" : draft.title).font(Font.system(size: 28, weight: .bold)).foregroundStyle(draft.title.isEmpty ? Color.label2 : Color.label).frame(maxWidth: .infinity, alignment: .leading) }
+                else { TextField("Title", text: $draft.title).textFieldStyle(.plain).font(Font.system(size: 28, weight: .bold)).accessibilityLabel("Page title") }
+            }.padding(.horizontal, 16).frame(minHeight: 44)
             Divider().padding(.leading, 16)
             Group {
                 if renderMode {
@@ -1379,7 +1380,7 @@ struct ProjectSheet: View {
     init(m: Model, form: ProjectForm) { self.m = m; _form = State(initialValue: form) }
     func field(_ label: String, _ text: Binding<String>, _ placeholder: String, mono: Bool = false, invalid: Bool = false) -> some View {
         HStack(spacing: 12) {
-            Text(label).font(T.body).foregroundStyle(Color.label).frame(width: 64, alignment: .leading)
+            Text(label).font(T.body).foregroundStyle(Color.label).frame(width: 96, alignment: .leading)
             Field(placeholder: placeholder, text: text, a11y: label, invalid: invalid, mono: mono)
         }.padding(.horizontal, 16).frame(minHeight: 44)
     }
@@ -1415,7 +1416,8 @@ struct ProjectsView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw: CGFloat = 280
+            let sw: CGFloat = 280                                    // the overlay sidebar
+            let swCol = min(280, max(200, w * 0.286))                // the sidebar column (LAYOUT-10)
             let modal = m.editor != nil || m.form != nil || m.ask != nil
             ZStack {
                 Color.grouped
@@ -1430,9 +1432,9 @@ struct ProjectsView: View {
                         }
                     } else {
                         HStack(spacing: 0) {
-                            SidebarColumn(m: m, collapsed: false).frame(width: sw)
+                            SidebarColumn(m: m, collapsed: false).frame(width: swCol)
                             Rectangle().fill(Color.sep).frame(width: 0.5)
-                            ContentColumn(m: m, collapsed: false, width: w - sw - 0.5).frame(maxWidth: .infinity)
+                            ContentColumn(m: m, collapsed: false, width: w - swCol - 0.5).frame(maxWidth: .infinity)
                         }
                     }
                 }.disabled(modal).accessibilityHidden(modal)
@@ -1760,8 +1762,8 @@ func argument(_ name: String) -> String? {
             let g = Tok.glyph(on: tile, a); let r = contrast(g, tile, a)
             check("NFR \(n) \(colourNames[i]) tile glyph >= 3 (graphic)", r >= 3)
             let ring = contrast(.white, tile, a); let fill = contrast(Tok.tintFill, tile, a)
-            if i == 0 { check("NFR \(n) the Blue tile on a selected row keeps a visible edge: white ring on the row fill >= 3", contrast(.white, Tok.tintFill, a) >= 3) }
-            print(String(format: "INFO %@ %@ tile vs selected fill %.2f, white ring vs tile %.2f", n, colourNames[i], fill, ring))
+            // Known limit, not asserted: the tile has no outline (standard iPadOS look), so on a selected row its edge is only as visible as its colour is against the row fill.
+            print(String(format: "MEASURED known-limit %@ %@ tile vs selected row fill %.2f:1 (no outline; white vs tile %.2f:1)", n, colourNames[i], fill, ring))
         }
         let pairs: [(String, NSColor, NSColor)] = [
             ("label/grouped", Tok.label, Tok.bgGroupedElevated), ("label/row", Tok.label, Tok.bgGroupedElevated2),
@@ -1780,6 +1782,8 @@ func argument(_ name: String) -> String? {
             let r = contrast(fg, bg, a); print(String(format: "INFO %@ %@ %.2f", n, name, r))
             check("NFR \(n) \(name) >= 4.5", r >= 4.5)
         }
+        // Known limit, not asserted: the standard segmented control draws no outline, so its selected thumb is told apart from the well by the thumb colour and shadow only.
+        print(String(format: "MEASURED known-limit %@ segmented thumb vs well %.2f:1 (no outline, Apple's own control)", n, contrast(Tok.thumb, flat(Tok.fill2, over: Tok.bgGroupedElevated, a), a)))
         // chevrons and the dashed empty-column outline are graphics: 3:1 is the bar, label3 is decorative and is not asked to meet it
         check("NFR \(n) selected-column outline (tint) on column >= 3", contrast(Tok.tint, flat(Tok.column, over: Tok.bgGroupedElevated, a), a) >= 3)
     }
