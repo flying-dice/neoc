@@ -378,7 +378,7 @@ struct NavBar: View {
     var body: some View {
         GeometryReader { g in
             let lead = resolved(leading, available: g.size.width)
-            bar(lead)
+            bar(lead).frame(width: g.size.width, height: 50)
         }.frame(height: 50)
     }
     func bar(_ leading: [BarItem]) -> some View {
@@ -419,7 +419,7 @@ struct Row: View {
     var body: some View {
         let content = HStack(spacing: 12) {
             if let s = symbol { Image(systemName: s).font(.system(size: 17)).frame(width: 24).foregroundStyle(selected ? Color.white : danger ? Color.red : Color.tint) }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(T.body).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(selected ? Color.white : danger ? Color.red : tintTitle ? Color.tint : Color.label)
                 if let s = subtitle { Text(s).font(T.sub).lineLimit(3).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(subtitleLines) }
@@ -428,7 +428,7 @@ struct Row: View {
             if let v = value { Text(v).font(T.body).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(1) }
             if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(selected ? Color.white : Color.label3) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
         .background(selected ? Color.tintFill : Color.clear)
         VStack(spacing: 0) {
             if let a = action { Button(action: a) { content }.buttonStyle(.plain) } else { content }
@@ -450,7 +450,7 @@ struct SearchField: View {
                     .buttonStyle(.plain).foregroundStyle(Color.label2).accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle().inset(by: -4))
     }
 }
 
@@ -476,12 +476,12 @@ struct FilledStyle: ButtonStyle {
 /// A stable coloured tile with a document glyph: a 29 pt icon tile on an --ios-* colour (LIST row anatomy, COLOR-16).
 func tileGlyphNS(_ i: Int) -> NSColor { dyn(Tok.glyph(on: Tok.palette[i], .aqua), Tok.glyph(on: Tok.palette[i], .darkAqua)) }
 struct IconTile: View {
-    var name: String; var symbol = "doc.text.fill"; var selected = false
+    var name: String; var symbol = "doc.text.fill"; var selected = false; var size: CGFloat = 29   // 29 in rows, 44 in a detail header (radius 6 / 10, glyph 14 / 21)
     var body: some View {
-        let i = tileIndex(name)
-        RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: Tok.palette[i])).frame(width: 29, height: 29)
-            .overlay(Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS(i))))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5))
+        let i = tileIndex(name), radius: CGFloat = size >= 44 ? 10 : 6
+        RoundedRectangle(cornerRadius: radius).fill(Color(nsColor: Tok.palette[i])).frame(width: size, height: size)
+            .overlay(Image(systemName: symbol).font(.system(size: size >= 44 ? 21 : 14, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS(i))))
+            .overlay(RoundedRectangle(cornerRadius: radius).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5))
             .accessibilityHidden(true)
     }
 }
@@ -525,7 +525,7 @@ struct AlertView: View {
                 Button(action: perform) { Text(confirm).font(T.body).foregroundStyle(Color.red).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
             }
         }
-        .frame(width: 280).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+        .frame(width: 270).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 }
@@ -585,7 +585,7 @@ struct SidebarColumn: View {
         let on = !collapsed && m.library == l
         return Button { m.chooseLibrary(l) } label: {
             HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint)
+                Image(systemName: symbol).font(.system(size: 17)).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint)
                 Text(title).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 Text("\(m.count(l))").font(T.body).monospacedDigit().foregroundStyle(on ? Color.white : Color.label2)
@@ -625,16 +625,16 @@ struct ContentColumn: View {
         let on = !collapsed && m.selected == it.id
         return VStack(spacing: 0) {
             Button { m.choose(it) } label: {
-                HStack(spacing: 12) {
-                    IconTile(name: it.service, symbol: "key.fill", selected: on)
+                HStack(alignment: .top, spacing: 12) {
+                    IconTile(name: it.service, symbol: "key.fill", selected: on).padding(.top, 2)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(it.service).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.middle)
                         Text(it.account).font(T.sub).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer(minLength: 4)
-                    if collapsed { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3) }
+                    if collapsed { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3).frame(maxHeight: .infinity) }
                 }
-                .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 56).contentShape(Rectangle())
+                .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
                 .background(on ? Color.tintFill : Color.clear)
             }.buttonStyle(.plain)
             if !last { Hairline(inset: 57) }
@@ -701,7 +701,7 @@ struct DetailColumn: View {
     func detailRow(_ key: String, _ value: String, last: Bool) -> some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(key).font(T.body).foregroundStyle(Color.label2).frame(width: 96, alignment: .leading)
+                Text(key).font(T.body).foregroundStyle(Color.label2).frame(width: 112, alignment: .leading)
                 Text(value).font(T.body).foregroundStyle(Color.label).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             }.padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44)
             if !last { Hairline() }
@@ -721,7 +721,7 @@ struct DetailColumn: View {
         return Section_(header: "Password", footer: footer, footerError: failed) {
             VStack(spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("Password").font(T.body).foregroundStyle(Color.label2).frame(width: 96, alignment: .leading)
+                    Text("Password").font(T.body).foregroundStyle(Color.label2).frame(width: 112, alignment: .leading)
                     switch m.reveal {
                     case .shown(let t): Text(t).font(T.mono).foregroundStyle(Color.label).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)   // wraps on any character
                     case .asking: HStack(spacing: 8) { Spinner(); Text("Asking the keychain…").font(T.body).foregroundStyle(Color.label2) }.frame(maxWidth: .infinity, alignment: .leading)
@@ -745,7 +745,7 @@ struct DetailColumn: View {
             Scroller {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(spacing: 8) {
-                        IconTile(name: it.service, symbol: "key.fill").scaleEffect(2.2).frame(width: 64, height: 64)
+                        IconTile(name: it.service, symbol: "key.fill", size: 44)
                         Text(it.service).font(T.title3).foregroundStyle(Color.label).lineLimit(2).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                         Text(it.account).font(T.sub).foregroundStyle(Color.label2).lineLimit(1).truncationMode(.middle)
                     }.frame(maxWidth: .infinity).padding(.top, 8)
@@ -824,7 +824,7 @@ struct KeychainView: View {
             NavBar(title: "")
             Text("Keychain").font(T.largeTitle).foregroundStyle(Color.label).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
             if spinner {
-                VStack(spacing: 14) { Spinner(size: 36); Text(title).font(T.headline).foregroundStyle(Color.label) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 14) { Spinner(size: 28); Text(title).font(T.headline).foregroundStyle(Color.label) }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else { EmptyState(symbol: symbol ?? "lock", title: title, message: message, action: action) }
         }.background(Color.grouped)
     }
@@ -833,7 +833,7 @@ struct KeychainView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(280, max(200, w * 0.286)), cw = min(320, max(240, w * 0.33))
+            let sw = min(280, max(200, w * 0.286)), cw = min(300, max(220, w * 0.306))
             let modal = m.sheet != nil || m.deleting
             ZStack {
                 Color.grouped
@@ -850,7 +850,7 @@ struct KeychainView: View {
                         }
                     } else if w < 900 {
                         HStack(spacing: 0) {
-                            ContentColumn(m: m, collapsed: false, sidebarButton: true).frame(width: 300)
+                            ContentColumn(m: m, collapsed: false, sidebarButton: true).frame(width: cw)
                             Rectangle().fill(Color.sep).frame(width: 0.5)
                             DetailColumn(m: m, collapsed: false).frame(maxWidth: .infinity)
                         }
