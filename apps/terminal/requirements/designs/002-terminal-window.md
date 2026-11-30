@@ -130,13 +130,14 @@ More states, each in light and dark (replace `light` with `dark`): [iPad mini](i
 
 **Screens.**
 
-- **Terminal**: a 50 pt bar with an inline Headline title (`NAV-07`), Session (`info.circle`, Command-I) and More (`ellipsis.circle`) as plain tint items (`NAV-10`); under it the canvas, black, 8 pt side margins and 4 pt top and bottom, 13 pt mono on 18 pt lines drawn from the top, the last line holding the cursor.
+- **Terminal**: a 50 pt bar with an inline Headline title centred vertically in it (`NAV-07`), Session (`info.circle`, Command-I) and More (`ellipsis.circle`) as plain tint items (`NAV-10`); under it the canvas, black, 8 pt side margins and 4 pt top and bottom, 13 pt mono on 18 pt lines drawn from the top, the last line holding the cursor.
 - **Key bar** (below 700, running): seven keys, 44 pt tall, a `fill3` chip each; Ctrl on is a tint fill with white text and turns off after the next key, including Return.
 - **Latest**: a tint capsule, 44 pt high, over the bottom right of the canvas while the person is scrolled back.
 - **Status bar**: only when the state needs it. Icon or spinner, one Subheadline sentence, a bold tint button where there is a next step. At narrow widths the button moves under the sentence.
 - **More menu**: Copy (Command-C), Paste (Command-V), New Session… (Command-N; no ellipsis when it starts at once); a pull-down anchored under its button.
 - **Session sheet**: a form sheet (`MODAL-18`), Done trailing, one inset-grouped card of six read-only rows, a Footnote footer; a floating card at compact widths, scrolling when short.
-- **Alerts**: two, as in Develop.
+- **Alerts**: two, as in Develop; 270 pt wide, radius 14, Headline title, Footnote message, 44 pt buttons with Cancel leading (`MODAL-09` to `MODAL-13`).
+- **Rows** (the Session sheet): minimum 44 pt, 16 pt side padding, 10 pt top and bottom, a 2 pt gap between a title and a value that goes under it (`LAYOUT-03`, `LIST-04`). The inline spinner is 20 pt (`FEED-04`).
 
 **Never changes:** the black canvas and its undimmed colours, 13 pt mono on 18 pt lines at the default Text Size, the bar’s height and items, one-sentence status messages, destructive items red.
 
@@ -237,6 +238,19 @@ Round 2 viewed the images (it sampled about 45 of the 66 then, both appearances 
 | Two alt texts were loose (min-ended, window-menu) | Fixed |
 | Everything in round 2 was a visual or evidence finding; none depended on the shipped app | Nothing discarded |
 
+### Shared component spec pass
+
+The cross-app component sizes were applied to this prototype. All 70 images were re-rendered from the changed Swift (the recipe was first proved by re-rendering committed images byte-identically) and the main window in both appearances, the key bar on a phone, the 320 minimum and the New Session alert were viewed; nothing clips, wraps or overlaps. The self-test still passes (127 checks; no size it asserts changed).
+
+| Finding | Disposition |
+| --- | --- |
+| The bar's title and items sat in the top of the 50 pt bar (title centre at 22 instead of 25) | Fixed: the bar content is centred in 50 pt (`NAV-10`); every image shows the title 3 pt lower |
+| Rows and Session rows used 8 pt vertical padding and a 1 pt line gap | Fixed: 10 pt and 2 pt (`LAYOUT-03`, `LIST-04`) |
+| Alerts were 280 pt wide | Fixed: 270 (`MODAL-09`, decision D5) |
+| The render's spinner stand-in was 16 pt | Fixed: 20 pt inline (`FEED-04`) |
+| Standard controls drawn with contrast-driven strokes or darker fills (decision D1) | None existed here: the key chips are a plain `fill3` and Ctrl on is the tint fill; nothing to remove. The terminal's ANSI palette and cursor contrast are the product's content and are kept |
+| Not applicable | Columns (D6), search, segmented control, switch, sidebar, tiles, action bar (D2: the app has none), banner (the status bar is a full-width bar, not a card), toast (already 44 pt, radius 14) |
+
 
 
 **Reproducing the images.** Each is `Terminal --render <name>-<light|dark>.png --size WxH --appearance <light|dark> --keys '<script>'`, prefixed `terminal-`. The name, size and `--keys` of each state:
@@ -271,6 +285,7 @@ min-failed        320x320   fail:8 terminals are open already. Close one first.
 
 ## Known limits and decisions needed
 
+- **Apple's own contrast (D1):** the standard controls take Apple's look with no extra strokes or darker fills. This app drew none, and every chrome pair the self-test asserts (key chips, tint items, red, Ctrl on) still reaches 4.5:1, so no failing ratio is added. The repo's token departures (`--label-secondary` 0.75, Increase Contrast red and blue) stay.
 - **Black is grey:** palette entry 0 (“black”) is drawn as mid-grey (6.44:1) so black text on a black canvas stays readable. Programs that print black on black will show grey on black. Whether to ship the true colour is a product decision.
 - **Close with a running command:** the prototype asks before New Session but nothing asks before closing the window while a command runs. The window manager owns closing; whether Terminal may ask is open.
 - **On-screen keyboard:** not designed. How a touch user brings it up, how many rows remain while it is up, and where the key bar sits above it are open (index).

@@ -384,7 +384,7 @@ struct NavBar: View {
     var body: some View {
         GeometryReader { g in
             let lead = resolved(leading, available: g.size.width)
-            bar(lead)
+            bar(lead).frame(width: g.size.width, height: 50)
         }.frame(height: 50)
     }
     func bar(_ leading: [BarItem]) -> some View {
@@ -424,7 +424,7 @@ struct Row: View {
     var body: some View {
         let content = HStack(spacing: 12) {
             if let s = symbol { Image(systemName: s).font(.system(size: 17)).frame(width: 24).foregroundStyle(selected ? Color.white : Color.tint) }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(T.body).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(selected ? Color.white : danger ? Color.red : tintTitle ? Color.tint : Color.label)
                 if let s = subtitle { Text(s).font(T.sub).lineLimit(3).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(subtitleLines) }
@@ -433,7 +433,7 @@ struct Row: View {
             if let v = value { Text(v).font(T.body).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(1) }
             if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(selected ? Color.white : Color.label3) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
         .background(selected ? Color.tintFill : Color.clear)
         VStack(spacing: 0) {
             if let a = action { Button(action: a) { content }.buttonStyle(.plain) } else { content }
@@ -565,7 +565,7 @@ struct KeyBar: View {
 
 struct Spinner: View {
     var body: some View {
-        if renderMode { Circle().trim(from: 0.05, to: 0.8).stroke(Color.label2, style: StrokeStyle(lineWidth: 2, lineCap: .round)).frame(width: 16, height: 16) }
+        if renderMode { Circle().trim(from: 0.05, to: 0.8).stroke(Color.label2, style: StrokeStyle(lineWidth: 2, lineCap: .round)).frame(width: 20, height: 20) }
         else { ProgressView().controlSize(.small) }
     }
 }
@@ -619,7 +619,7 @@ struct AlertView: View {
                 Button(action: perform) { Text(confirm).font(danger ? T.body : T.bodyBold).foregroundStyle(danger ? Color.red : Color.tint).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
             }
         }
-        .frame(width: 280).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+        .frame(width: 270).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 }
@@ -641,8 +641,8 @@ struct InfoRow: View {
             let glyph = Image(systemName: symbol).font(.system(size: 17)).frame(width: 24).foregroundStyle(Color.label2).accessibilityHidden(true)
             ViewThatFits(in: .horizontal) {   // identifiers stay on one line; a long value goes under its label (TYPE-30)
                 HStack(spacing: 12) { glyph; Text(title).font(T.body).foregroundStyle(Color.label); Spacer(minLength: 8); Text(value).font(T.body).foregroundStyle(Color.label2).lineLimit(1) }
-                HStack(alignment: .top, spacing: 12) { glyph; VStack(alignment: .leading, spacing: 1) { Text(title).font(T.body).foregroundStyle(Color.label); Text(value).font(T.body).foregroundStyle(Color.label2) }; Spacer(minLength: 0) }
-            }.padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44)
+                HStack(alignment: .top, spacing: 12) { glyph; VStack(alignment: .leading, spacing: 2) { Text(title).font(T.body).foregroundStyle(Color.label); Text(value).font(T.body).foregroundStyle(Color.label2) }; Spacer(minLength: 0) }
+            }.padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44)
             if !last { Hairline(inset: 52) }
         }.accessibilityElement(children: .combine)
     }
