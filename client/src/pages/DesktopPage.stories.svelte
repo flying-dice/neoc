@@ -179,16 +179,12 @@
     ])
     await expect(canvas.getByTestId('home-calculator')).toHaveAccessibleName('Calculator')
     await expect(canvas.getByTestId('home-calculator-name')).toHaveTextContent('Calculator')
+    // no Dock and no date widget: the grid is all there is on the wallpaper
     await expect(canvas.queryByTestId('dock')).toBeNull()
+    await expect(canvas.queryByTestId('widget-clock')).toBeNull()
     // the grid is above the capsule
     const pill = canvas.getByTestId('home-search').getBoundingClientRect()
     await expect(home.getBoundingClientRect().bottom).toBeLessThanOrEqual(pill.top)
-    // nothing of the grid is under the clock widget
-    const clock = canvas.getByTestId('widget-clock').getBoundingClientRect()
-    for (const id of homeOrder(home)) {
-      const icon = canvas.getByTestId(`home-${id}`).getBoundingClientRect()
-      await expect(icon.right <= clock.left || icon.top >= clock.bottom).toBe(true)
-    }
   }}
 />
 
@@ -227,7 +223,7 @@
   }}
 />
 
-<!-- A phone (390 px wide): four columns under the clock, nothing past either edge, the capsule below. -->
+<!-- A phone (390 px wide): four columns, nothing past either edge, the capsule below. -->
 <Story
   name="Home Screen, phone width"
   args={{ width: 390, height: 844 }}
@@ -236,14 +232,12 @@
     const screen = canvasElement
       .querySelector<HTMLElement>('[data-testid="desktop-screen"]')!
       .getBoundingClientRect()
-    const clock = canvas.getByTestId('widget-clock').getBoundingClientRect()
     const tops = new Set<number>()
     for (const id of homeOrder(home)) {
       const icon = canvas.getByTestId(`home-${id}`).getBoundingClientRect()
       tops.add(Math.round(icon.top))
       await expect(icon.left).toBeGreaterThanOrEqual(screen.left)
       await expect(icon.right).toBeLessThanOrEqual(screen.right)
-      await expect(icon.top).toBeGreaterThanOrEqual(clock.bottom) // the grid starts under the widget here
     }
     await expect(tops.size).toBe(2) // eight apps, four to a row
     const pill = canvas.getByTestId('home-search').getBoundingClientRect()

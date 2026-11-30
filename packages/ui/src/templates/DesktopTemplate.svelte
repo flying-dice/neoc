@@ -1,6 +1,6 @@
 <!--
   @template DesktopTemplate — the virtual-desktop layout: wallpaper, status bar,
-  a free-form workspace (strip, windows, widgets, the Home Screen). Layout only — every region is a snippet filled by
+  a free-form workspace (strip, windows, the Home Screen). Layout only — every region is a snippet filled by
   a page. `overlay` is a layer over all of it (the status bar too) for what the system presents: system search. It
   takes no presses itself; what is put in it does.
 -->

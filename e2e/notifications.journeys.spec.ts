@@ -242,7 +242,7 @@ test.describe('Notification journeys', () => {
     await openNotifier(page)
     await notifyWhileAway(page) // Files is in front, with its own controls
     await expect(banners(page)).toHaveCount(1)
-    // in the page's order, the first thing that takes Tab is the banner's control, before the widgets, the strip and the windows
+    // in the page's order, the first thing that takes Tab is the banner's control, before the strip and the windows
     const first = await page.evaluate(() => {
       const tabbable = [...document.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]')].filter(
         (el) => el.tabIndex >= 0 && !el.closest('[inert], [hidden]') && el.getClientRects().length > 0
@@ -250,7 +250,7 @@ test.describe('Notification journeys', () => {
       return tabbable[0]?.getAttribute('data-testid')
     })
     expect(first).toMatch(/^notification-\d+-open$/)
-    // and by key, from inside the window that is in front: Shift+Tab goes back past the widgets and the strip to the banner
+    // and by key, from inside the window that is in front: Shift+Tab goes back past the strip to the banner
     await page.getByTestId('window-files').focus()
     let reached = false
     for (let i = 0; i < 40 && !reached; i++) {

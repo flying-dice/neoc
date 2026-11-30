@@ -1,7 +1,7 @@
 <!--
   @page DesktopPage — the vos desktop, iPadOS Stage Manager style: status
   bar, recent-apps strip, the current stage (floating / full screen / split
-  windows), Slide Over and widgets. On a compact screen (a phone) every window is shown full screen, one app at a time,
+  windows) and Slide Over. On a compact screen (a phone) every window is shown full screen, one app at a time,
   and the home screen is the way to the others (`WindowManager.compact`). Window contents are supplied by the
   composition root through the `windowContent` snippet.
 
@@ -19,7 +19,7 @@
   an app's frame never reaches this page (the frame is sandboxed and its bridge sends no keys), so the shortcut does
   not work while an app has the keyboard: the status bar's button does.
 
-  Test ids: `status-bar` (+ `status-bar-search`), `desktop-stage`, `widget-clock`, `home-screen`, `home`
+  Test ids: `status-bar` (+ `status-bar-search`), `desktop-stage`, `home-screen`, `home`
   (+ `home-${appId}`, see HomeGrid), `home-search`,
   `stage-strip` (+ `stage-strip-<appIds>`), `window-${appId}` (+ parts, see Window),
   `split-divider`, `split-placeholder`, `slideover-tab`, `spotlight` (+ parts, see Spotlight), `desktop-notice` (+ `-dismiss`), and
@@ -32,7 +32,6 @@
   import { SearchPill, Spotlight, Toast } from '@vos/ui/molecules'
   import { DesktopTemplate } from '@vos/ui/templates'
   import { StatusBar, HomeGrid, Window, StageStrip } from '@vos/ui/organisms'
-  import ClockWidget from '../organisms/ClockWidget.svelte'
   import NotificationBanners from '../organisms/NotificationBanners.svelte'
   import { appOf, appOrder, installedApp, onAppsRemoved, type AppId } from '../lib/apps.svelte'
   import { recentlyOpened, spotlight } from '../lib/search.svelte'
@@ -173,29 +172,9 @@
     return () => clearTimeout(timer)
   })
 
-  // Widgets sit on the wallpaper; like iPadOS, they step back (fade out) as soon
-  // as a window covers any part of them, instead of peeking out from behind it.
-  let widgetsWidth = $state(0)
-  let widgetsHeight = $state(0)
-  // (The empty half of a waiting Split View, where the apps are listed to choose from, covers them like a window.)
-  const widgetsObscured = $derived(
-    [
-      ...wm.onStage.map((w) => wm.frameOf(w)),
-      ...(wm.slideOver && !wm.slideOverHidden ? [wm.frameOf(wm.slideOver)] : []),
-      ...(wm.splitPlaceholderFrame ? [wm.splitPlaceholderFrame] : [])
-    ].some((f) => f.x + f.width > wm.bounds.width - 24 - widgetsWidth && f.y < 16 + widgetsHeight)
-  )
-
   // The Home Screen's grid is centred between the strip's width at each side (the screen's edge on a compact screen,
-  // where there is no strip). Where it would run under the widgets it starts below them instead.
-  const HOME_GRID_MAX = 736 // HomeGrid's eight columns
+  // where there is no strip).
   const homeSide = $derived(wm.compact ? 16 : 150)
-  const homeTop = $derived.by(() => {
-    const width = wm.bounds.width
-    const gridRight = (width + Math.min(HOME_GRID_MAX, width - homeSide * 2)) / 2
-    const clearOfWidgets = widgetsWidth === 0 || gridRight <= width - 24 - widgetsWidth - 16
-    return clearOfWidgets ? 24 : 16 + widgetsHeight + 16
-  })
 </script>
 
 {#snippet homeGrid()}
@@ -236,27 +215,11 @@
       />
 
       {#if wm.atHome}
-        <div
-          class="home"
-          data-testid="home-screen"
-          style:padding-top="{homeTop}px"
-          style:padding-inline="{homeSide}px"
-        >
+        <div class="home" data-testid="home-screen" style:padding-inline="{homeSide}px">
           <div class="home-apps">{@render homeGrid()}</div>
           <SearchPill testid="home-search" shortcut={searchShortcut(mac)} onclick={openSearch} />
         </div>
       {/if}
-
-      <div
-        class="widgets"
-        class:obscured={widgetsObscured}
-        aria-hidden={widgetsObscured}
-        inert={widgetsObscured}
-        bind:clientWidth={widgetsWidth}
-        bind:clientHeight={widgetsHeight}
-      >
-        <ClockWidget testid="widget-clock" />
-      </div>
 
       <StageStrip
         testid="stage-strip"
@@ -410,6 +373,7 @@
     flex-direction: column;
     align-items: center;
     gap: 12px;
+    padding-top: 24px;
     padding-bottom: 24px;
     animation: home-in var(--duration) var(--ease-ios);
   }
@@ -425,19 +389,6 @@
     width: 100%;
     display: flex;
     justify-content: center;
-  }
-  .widgets {
-    position: absolute;
-    top: 16px;
-    right: 24px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 20px;
-    transition: opacity var(--duration) var(--ease-ios);
-  }
-  .widgets.obscured {
-    opacity: 0;
   }
   .divider {
     position: absolute;
