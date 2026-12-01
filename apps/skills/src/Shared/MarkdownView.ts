@@ -3,43 +3,162 @@ import {
   NSMutableAttributedString,
   NSMutableParagraphStyle,
   NSTextTab,
-  UIAction,
   UIColor,
   UIFont,
   UILabel,
   UIScrollView,
   UIStackView,
-  UITextView,
+  UIView,
   define,
-  type NSAttributes,
-  type UITextItem,
-  type UITextViewDelegate
+  type NSAttributes
 } from 'uikit-lit'
-import { blocksOf, spansOf, type Block } from '../lib/skill'
 import { HostBridge } from '../App/HostBridge'
+import { blocksOf, spansOf } from '../lib/skill'
+
+/** The fonts the reading views use (`Fonts` in MarkdownView.swift). */
+export const Fonts = {
+  style: (s: Parameters<typeof UIFont.preferredFont>[0]) => UIFont.preferredFont(s),
+  styleWeight: (s: Parameters<typeof UIFont.preferredFont>[0], weight: Parameters<typeof UIFont.systemFont>[1]) => UIFont.systemFont(UIFont.preferredFont(s).pointSize, weight),
+  get mono() {
+    return UIFont.monospacedSystemFont(15)
+  },
+  get monoDigits() {
+    return UIFont.monospacedDigitSystemFont(15)
+  }
+}
+
+/** The font with the italic trait added (UIFontDescriptor.withSymbolicTraits). */
+function italic(font: UIFont): UIFont {
+  const d = font.fontDescriptor.withSymbolicTraits([...font.fontDescriptor.symbolicTraits, 'traitItalic'])
+  return d ? UIFont.fontWithDescriptor(d, 0) : font
+}
+
+/** Inline runs: **strong**, *emphasis*, `code` (on quaternary fill) and https:// links in the tint. */
+export function inlineMarkdown(s: string, font: UIFont, color: UIColor = UIColor.label): NSAttributedString {
+  const out = new NSMutableAttributedString()
+  for (const span of spansOf(s)) {
+    const a: NSAttributes = { font, foregroundColor: color }
+    if (span.kind === 'strong') a.font = font.bold()
+    if (span.kind === 'em') a.font = italic(font)
+    if (span.kind === 'code') {
+      a.font = UIFont.monospacedSystemFont(font.pointSize * 0.9)
+      a.backgroundColor = UIColor.quaternarySystemFill
+    }
+    if (span.kind === 'link') {
+      a.link = span.text
+      a.foregroundColor = UIColor.tintColor
+    }
+    out.append(new NSAttributedString(span.text, a))
+  }
+  return out
+}
+
+/** A label that wraps by word, breaking inside a word only when the word alone is wider than the line (decision 009). */
+export function wrappingLabel(text: NSAttributedString): UILabel {
+  const l = new UILabel()
+  l.attributedText = text
+  l.numberOfLines = 0
+  l.lineBreakMode = 'byWordWrapping'
+  l.setContentCompressionResistancePriority(250, 'horizontal')
+  return l
+}
 
 /**
- * A block of text wider than its column (a fenced code block, a table): one label at its natural width inside a
- * horizontal `UIScrollView`, so it scrolls sideways in its own box and never widens the page (decision 009). The
- * content size is the label's fitting size, measured whenever the box is laid out (a box first laid out while hidden
- * measures nothing, so it measures again when it gets a size).
+ * Rendered Markdown (`MarkdownView.swift`): a vertical stack of wrapping labels — Title 2 bold, Title 3 semibold and
+ * Headline headings, Body paragraphs, bullets with a hanging indent — and code blocks and tables in a `ScrollBox`. A
+ * label's links are not tappable in UIKit; a tap on a paragraph with a link opens it through the host.
  */
-export class WideTextView extends UIScrollView {
-  readonly label = new UILabel()
-  #measuredWidth = -1
-  readonly #observer = new ResizeObserver(() => this.measure())
-
-  constructor(text: NSAttributedString, options: { accessibilityLabel: string }) {
+export class MarkdownView extends UIStackView {
+  constructor(text: string) {
     super()
+    this.axis = 'vertical'
+    this.alignment = 'fill'
+    this.spacing = 12
+    for (const b of blocksOf(text)) {
+      switch (b.kind) {
+        case 'heading': {
+          const font = b.level === 1 ? Fonts.styleWeight('title2', 'bold') : b.level === 2 ? Fonts.styleWeight('title3', 'semibold') : Fonts.style('headline')
+          const l = wrappingLabel(inlineMarkdown(b.text, font))
+          l.accessibilityTraits = ['header']
+          const last = this.arrangedSubviews.at(-1)
+          if (b.level > 1 && last) this.setCustomSpacing(18, { after: last })
+          this.addArrangedSubview(l)
+          break
+        }
+        case 'paragraph':
+          this.addArrangedSubview(MarkdownView.linked(wrappingLabel(inlineMarkdown(b.text, Fonts.style('body'))), b.text))
+          break
+        case 'bullets': {
+          const list = new UIStackView()
+          list.axis = 'vertical'
+          list.spacing = 6
+          for (const item of b.items) {
+            const para = new NSMutableParagraphStyle({ headIndent: 20, tabStops: [new NSTextTab('left', 20)], lineBreakMode: 'byWordWrapping' })
+            const s = new NSMutableAttributedString()
+            s.append(new NSAttributedString('•\t', { font: Fonts.style('body'), foregroundColor: UIColor.secondaryLabel, paragraphStyle: para }))
+            const rest = inlineMarkdown(item, Fonts.style('body'))
+            for (const run of rest.runs) s.append(new NSAttributedString(run.text, { ...run.attributes, paragraphStyle: para }))
+            list.addArrangedSubview(MarkdownView.linked(wrappingLabel(s), item))
+          }
+          this.addArrangedSubview(list)
+          break
+        }
+        case 'code':
+          this.addArrangedSubview(new ScrollBox(b.text))
+          break
+        case 'table':
+          this.addArrangedSubview(new ScrollBox([b.head, b.head.map(() => '---'), ...b.rows].map((r) => `| ${r.join(' | ')} |`).join('\n')))
+          break
+      }
+    }
+  }
+
+  /** A paragraph with an address opens it through the host when tapped. */
+  private static linked(label: UILabel, source: string): UILabel {
+    const link = spansOf(source).find((s) => s.kind === 'link')?.text
+    if (link) label.addEventListener('click', () => HostBridge.openLink(link))
+    return label
+  }
+}
+define('skills-markdown-view', MarkdownView)
+
+/**
+ * A code block or table (`ScrollBox`): a monospaced 15 pt label at its natural width inside a horizontal
+ * `UIScrollView`, on a secondary background, radius 8, 12 pt inside; it scrolls sideways in its box (decision 009). The
+ * reference sizes the label with the scroll view's content layout guide; the kit's scroll view takes `contentSize`
+ * from the label's fitting size, measured when the box is laid out.
+ */
+export class ScrollBox extends UIView {
+  readonly scrollView = new UIScrollView()
+  readonly label = new UILabel()
+  #measured = -1
+  #frame = 0
+  // The box is as tall as one unwrapped label: without it the label's wrapped height would size the box.
+  readonly #height = this.heightAnchor.constraint({ equalToConstant: 44 })
+  // Measured on the next frame: measuring changes the content size, which the observer would otherwise see in a loop.
+  readonly #observer = new ResizeObserver(() => {
+    cancelAnimationFrame(this.#frame)
+    this.#frame = requestAnimationFrame(() => this.measure())
+  })
+
+  constructor(text: string) {
+    super()
+    this.backgroundColor = UIColor.secondarySystemBackground
+    this.layer.cornerRadius = 8
+    this.layer.cornerCurve = 'continuous'
+    this.clipsToBounds = true
+    this.label.font = Fonts.mono
+    this.label.textColor = UIColor.label
     this.label.numberOfLines = 0
     this.label.lineBreakMode = 'byClipping'
-    this.label.attributedText = text
-    this.showsVerticalScrollIndicator = false
-    this.backgroundColor = UIColor.tertiarySystemFill
-    this.layer.cornerRadius = 8
-    this.contentInset = { top: 10, left: 12, bottom: 10, right: 12 }
-    this.accessibilityLabel = options.accessibilityLabel
-    this.addSubview(this.label)
+    this.label.text = text
+    this.label.accessibilityLabel = `Scrolls sideways: ${text}`
+    this.scrollView.showsHorizontalScrollIndicator = true
+    this.scrollView.showsVerticalScrollIndicator = false
+    this.scrollView.contentInset = { top: 12, left: 12, bottom: 12, right: 12 }
+    this.scrollView.addSubview(this.label)
+    this.addSubview(this.scrollView)
+    this.#height.isActive = true
   }
 
   override connectedCallback(): void {
@@ -52,152 +171,64 @@ export class WideTextView extends UIScrollView {
     this.#observer.disconnect()
   }
 
-  /** The label's natural size is the content size (UIScrollView.contentSize). */
   measure(): void {
     if (this.clientWidth === 0) return
     const size = this.label.sizeThatFits({ width: Number.POSITIVE_INFINITY, height: Number.POSITIVE_INFINITY })
-    if (size.width === this.#measuredWidth) return
-    this.#measuredWidth = size.width
-    this.contentSize = { width: Math.ceil(size.width), height: Math.ceil(size.height) }
+    const width = Math.max(Math.ceil(size.width), this.clientWidth - 24)
+    if (width === this.#measured) return
+    this.#measured = width
+    this.scrollView.contentSize = { width, height: Math.ceil(size.height) }
+    this.#height.constant = Math.ceil(size.height) + 24
   }
 }
-define('skills-wide-text-view', WideTextView)
+define('skills-scroll-box', ScrollBox)
 
 /**
- * The reading view of a Markdown file (story 002): headings, paragraphs and bullet lists as non-editable text views
- * (selectable, links open through the host), and code blocks and tables in their own sideways-scrolling boxes. Built
- * from the kit's views only; the blocks come from `blocksOf` in lib/skill.ts. Long unbroken words wrap inside their
- * text view (UITextView breaks anywhere when a word is wider than its line).
+ * Source (`SourceLinesView`): one row per line, the number in monospaced digits (secondary, right-aligned, as wide as
+ * the largest number, hidden from assistive technology) and the line in SF Mono 15, wrapping at any character.
  */
-export class MarkdownView extends UIStackView implements UITextViewDelegate {
-  constructor(markdown: string) {
+export class SourceLinesView extends UIStackView {
+  constructor(text: string) {
     super()
     this.axis = 'vertical'
-    this.spacing = 12
-    this.alignment = 'fill'
-    for (const block of blocksOf(markdown)) this.addArrangedSubview(this.view(block))
-    if (this.arrangedSubviews.length === 0) {
-      const empty = new UILabel()
-      empty.text = 'Empty'
-      empty.textColor = UIColor.secondaryLabel
-      this.addArrangedSubview(empty)
-    }
-  }
-
-  private view(block: Block): HTMLElement {
-    switch (block.kind) {
-      case 'heading': {
-        const font = block.level === 1 ? UIFont.preferredFont('title2').bold() : block.level === 2 ? UIFont.preferredFont('title3').bold() : UIFont.preferredFont('headline')
-        return this.textView(MarkdownView.inline(block.text, font), { heading: block.level })
-      }
-      case 'paragraph':
-        return this.textView(MarkdownView.inline(block.text, UIFont.preferredFont('body')))
-      case 'bullets': {
-        const text = new NSMutableAttributedString()
-        const style = new NSMutableParagraphStyle({ headIndent: 18, firstLineHeadIndent: 0, tabStops: [new NSTextTab('natural', 18)], paragraphSpacing: 4 })
-        block.items.forEach((item, i) => {
-          text.append(new NSAttributedString(`•\t`, { font: UIFont.preferredFont('body'), paragraphStyle: style }))
-          text.append(MarkdownView.inline(item, UIFont.preferredFont('body'), style))
-          if (i < block.items.length - 1) text.append(new NSAttributedString('\n', { paragraphStyle: style }))
-        })
-        return this.textView(text)
-      }
-      case 'code':
-        return new WideTextView(new NSAttributedString(block.text, { font: UIFont.monospacedSystemFont(15) }), { accessibilityLabel: 'Code' })
-      case 'table':
-        return new WideTextView(MarkdownView.table(block.head, block.rows), { accessibilityLabel: 'Table' })
-    }
-  }
-
-  private textView(text: NSAttributedString, options: { heading?: number } = {}): UITextView {
-    const view = new UITextView()
-    view.isEditable = false
-    view.isSelectable = true
-    view.isScrollEnabled = false
-    view.backgroundColor = UIColor.clear
-    view.textContainerInset = { top: 0, left: 0, bottom: 0, right: 0 }
-    view.textContainer.lineFragmentPadding = 0
-    view.attributedText = text
-    view.delegate = this
-    if (options.heading) view.accessibilityTraits = ['header']
-    return view
-  }
-
-  /** Inline runs: **strong**, *emphasis*, `code` and bare https:// addresses (links). Nothing is HTML. */
-  static inline(text: string, font: UIFont, paragraphStyle?: NSMutableParagraphStyle): NSAttributedString {
-    const out = new NSMutableAttributedString()
-    for (const span of spansOf(text)) {
-      const attributes: NSAttributes = { font, foregroundColor: UIColor.label }
-      if (paragraphStyle) attributes.paragraphStyle = paragraphStyle
-      switch (span.kind) {
-        case 'strong':
-          attributes.font = font.bold()
-          break
-        case 'em':
-          attributes.font = MarkdownView.italic(font)
-          break
-        case 'code':
-          attributes.font = UIFont.monospacedSystemFont(font.pointSize * 0.9)
-          attributes.backgroundColor = UIColor.tertiarySystemFill
-          break
-        case 'link':
-          attributes.link = span.text
-          delete attributes.foregroundColor
-          break
-        case 'text':
-          break
-      }
-      out.append(new NSAttributedString(span.text, attributes))
-    }
-    return out
-  }
-
-  /** The font with the italic trait added (UIFontDescriptor.withSymbolicTraits), or the font when it has none. */
-  private static italic(font: UIFont): UIFont {
-    const descriptor = font.fontDescriptor.withSymbolicTraits([...font.fontDescriptor.symbolicTraits, 'traitItalic'])
-    return descriptor ? UIFont.fontWithDescriptor(descriptor, 0) : font
-  }
-
-  /** A table as text: one paragraph per row, columns at tab stops as wide as their widest cell, the header bold. */
-  static table(head: string[], rows: string[][]): NSAttributedString {
-    const body = UIFont.preferredFont('subheadline')
-    const bold = body.bold()
-    const columns = Math.max(head.length, ...rows.map((r) => r.length))
-    const widths: number[] = []
-    for (let c = 0; c < columns; c++) {
-      const cells = [new NSAttributedString(head[c] ?? '', { font: bold }), ...rows.map((r) => new NSAttributedString(r[c] ?? '', { font: body }))]
-      widths.push(Math.max(...cells.map((cell) => MarkdownView.width(cell))))
-    }
-    const gap = 20
-    const stops: NSTextTab[] = []
-    let x = 0
-    for (let c = 0; c < columns - 1; c++) {
-      x += (widths[c] ?? 0) + gap
-      stops.push(new NSTextTab('natural', x))
-    }
-    const style = new NSMutableParagraphStyle({ tabStops: stops, paragraphSpacing: 6 })
-    const text = new NSMutableAttributedString()
-    const row = (cells: string[], font: UIFont, last: boolean): void => {
-      const line = Array.from({ length: columns }, (_, c) => cells[c] ?? '').join('\t')
-      text.append(new NSAttributedString(last ? line : `${line}\n`, { font, paragraphStyle: style, foregroundColor: UIColor.label }))
-    }
-    row(head, bold, rows.length === 0)
-    rows.forEach((r, i) => row(r, body, i === rows.length - 1))
-    return text
-  }
-
-  private static width(text: NSAttributedString): number {
-    const label = new UILabel()
-    label.attributedText = text
-    return label.sizeThatFits({ width: Number.POSITIVE_INFINITY, height: Number.POSITIVE_INFINITY }).width
-  }
-
-  // MARK: - UITextViewDelegate (links open in the host, never in this frame)
-
-  primaryActionFor(_textView: UITextView, textItem: UITextItem, _defaultAction: UIAction): UIAction | null {
-    const link = textItem.link
-    if (link === null) return null
-    return new UIAction({ title: 'Open Link', image: 'safari', handler: () => HostBridge.openLink(link) })
+    this.spacing = 2
+    const lines = text.split('\n')
+    const digits = String(lines.length).length
+    const probe = new UILabel()
+    probe.font = Fonts.monoDigits
+    probe.text = '0'
+    const gutter = Math.ceil(probe.sizeThatFits({ width: Number.POSITIVE_INFINITY, height: Number.POSITIVE_INFINITY }).width * digits) + 2
+    lines.forEach((line, i) => {
+      const row = new UIStackView()
+      row.axis = 'horizontal'
+      row.alignment = 'firstBaseline'
+      row.spacing = 12
+      const n = new UILabel()
+      n.font = Fonts.monoDigits
+      n.textColor = UIColor.secondaryLabel
+      n.textAlignment = 'right'
+      n.text = String(i + 1)
+      n.isAccessibilityElement = false
+      n.setContentHuggingPriority(1000, 'horizontal')
+      NSLayoutConstraintLite.width(n, gutter)
+      const t = new UILabel()
+      t.font = Fonts.mono
+      t.textColor = UIColor.label
+      t.numberOfLines = 0
+      t.lineBreakMode = 'byCharWrapping'
+      t.text = line === '' ? ' ' : line
+      t.setContentCompressionResistancePriority(250, 'horizontal')
+      row.addArrangedSubview(n)
+      row.addArrangedSubview(t)
+      this.addArrangedSubview(row)
+    })
   }
 }
-define('skills-markdown-view', MarkdownView)
+define('skills-source-lines-view', SourceLinesView)
+
+/** `view.widthAnchor.constraint(equalToConstant:)`, activated. */
+const NSLayoutConstraintLite = {
+  width(view: UIView, width: number): void {
+    view.widthAnchor.constraint({ equalToConstant: width }).isActive = true
+  }
+}

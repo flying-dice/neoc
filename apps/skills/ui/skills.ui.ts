@@ -36,12 +36,10 @@ test.describe('layout', () => {
     await expect(page.getByRole('heading', { name: 'Properties' })).toHaveCount(0)
   })
 
-  test('in between: the Library is behind the sidebar button and a tag narrows the list', async ({ page }) => {
+  test('in between: the three columns tile and a tag narrows the list (decision 005, as the reference)', async ({ page }) => {
     await page.setViewportSize({ width: 834, height: 900 })
     await open(page)
-    const show = button(page, 'Show Sidebar')
-    await expect(show).toBeVisible()
-    await show.click()
+    await expect(button(page, 'Hide Sidebar')).toBeVisible()
     await libraryRow(page, 'review').click()
     await expect(bar(page, 'review')).toBeVisible()
     await expect(count(page)).toHaveText('2 skills')
@@ -70,7 +68,7 @@ test.describe('layout', () => {
     await expect(page.getByRole('button', { name: 'Try Again' }).first()).toBeVisible()
     await open(page)
     await page.getByRole('textbox', { name: 'Search' }).fill('zzz')
-    await expect(page.getByText('No skill matches “zzz”.')).toBeVisible()
+    await expect(page.getByText('No Results for “zzz”')).toBeVisible()
   })
 
   test('the page follows the host’s appearance', async ({ page }) => {

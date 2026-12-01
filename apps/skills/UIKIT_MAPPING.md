@@ -33,27 +33,47 @@ bun install                                         # back to the GitHub depende
 
 ## Files
 
-| Web (`src/`) | Kit classes | UIKit reference (`requirements/prototype/uikit/Sources/`) |
-| --- | --- | --- |
-| `main.ts`, `App/AppDelegate.ts` | | `App/App.swift` (`@main`, scene connection) |
-| `App/SceneDelegate.ts` | `UIWindow` (the page's own window: `<ui-window>` in `<body>`), `userInterfaceStyle` from `vos.host.theme`, `userInterfaceIdiom` | `App/App.swift` (scene delegate) |
-| `App/HostBridge.ts` | | none: the host's `RPC` / `vos` globals (the backend calls, links, tracing) |
-| `App/SkillsSplitViewController.ts` | `UISplitViewController(style: .tripleColumn)`, column width fractions, `preferredSplitBehavior`, the `.compact` column's `UINavigationController` | `Screens/RootSplitViewController.swift` |
-| `Screens/Library/LibraryViewController.ts` | `UICollectionView` + `UICollectionLayoutListConfiguration(.sidebar / .insetGrouped)`, `sidebarCell` / `sidebarHeader`, `UICellAccessory.label`, `UIContentUnavailableConfiguration` | `Screens/LibraryViewController.swift` |
-| `Screens/SkillList/SkillListViewController.ts` | `.insetGrouped` list, `subtitleCell` rows, `UISearchController`, `UIBarButtonItem(systemItem: .add)`, `.loading()` / `.search()` / `.empty()` | `Screens/SkillListViewController.swift`, `Shared/SkillRow.swift` |
-| `Shared/SkillTile.ts` | `UIGraphicsImageRenderer`, `UIBezierPath(roundedRect:)`, `UIImageAsset` | `Shared/IconTile.swift` |
-| `Screens/SkillDetail/SkillDetailViewController.ts` | compositional layout with plain and inset-grouped sections, `UIBackgroundConfiguration.listCell()`, `UIBarButtonItem(menu:)`, `UIMenu` | `Screens/SkillDetailViewController.swift` |
-| `Screens/SkillDetail/DetailCells.ts` | `UICollectionViewListCell` subclasses with Auto Layout: `UISegmentedControl`, a property row (`UIStackView`, `UILabel`), the body | `Shared/Pieces.swift` |
-| `Shared/MarkdownView.ts` | `UIStackView` of non-editable `UITextView`s (`NSAttributedString`, `NSParagraphStyle` tab stops, links through the delegate), code and tables in a horizontal `UIScrollView` sized by `sizeThatFits` | `Shared/MarkdownView.swift` |
-| `Shared/SourceView.ts` | one non-editable `UITextView`, numbered lines with a hanging indent | `Shared/MarkdownView.swift` (source) |
-| `Screens/Editor/EditorViewController.ts` | `UINavigationController`, `.fullScreen`, `UITextView` (no autocorrection or spell checking), `UIKeyCommand` (⌘S, Escape), Auto Layout to `keyboardLayoutGuide` | `Screens/EditorViewController.swift` |
-| `Screens/NameSheet/NameSheetViewController.ts` | `.formSheet` / `.pageSheet`, `UITextField` in a list cell, footer `UIListContentConfiguration` in red for an error | `Screens/FormSheetViewController.swift` |
-| `Shared/Alerts.ts` | `UIAlertController` (`.alert`; `.actionSheet` with a popover from a bar item) | `Screens/*` (alerts in place) |
-| `Shared/Toast.ts` | `UIVisualEffectView` + `UILabel`, Auto Layout, `UIAccessibility.post(.announcement)` | `Shared/Pieces.swift` (custom view) |
-| `lib/skill.ts`, `lib/skills.ts` | none (DOM-free, unit-tested) | `Engine/SkillsEngine.swift` |
-| `lib/skill.test.ts`, `lib/skills.test.ts` | | `Tests/EngineTests.swift` |
+Every Swift file of the reference has a TypeScript file of the same name (`src/Screens/*`, `src/Shared/*`); the
+engine is `src/lib`. The notes say what reads differently.
 
-Phase 2 completes this table against the reference's sources (names, structure, the states it captures).
+| Swift (`requirements/prototype/uikit/Sources/`) | TypeScript (`src/`) | Kit classes | Notes |
+| --- | --- | --- | --- |
+| `App/App.swift` (`AppDelegate`, `SceneDelegate`, `LaunchOptions`) | `main.ts`, `App/AppDelegate.ts`, `App/SceneDelegate.ts` | `UIWindow` (the page's own window: `<ui-window>` in `<body>`) | The window's style is the host's theme (`vos.host.theme`), not the OS's; the idiom is phone for a phone-sized touch screen, else pad. Launch arguments (`-state`) are the capture harness's job (scratch), not the app's |
+| none | `App/HostBridge.ts` | | The host's `RPC` / `vos` globals: backend calls, theme, links, tracing |
+| `Screens/RootSplitViewController.swift` | `App/RootSplitViewController.ts` | `UISplitViewController(style: .tripleColumn)`, `.twoBesideSecondary`, `.tile`, `.sidebar`; `UIAlertController(.alert)` | UIKit collapses the three columns into the primary's stack (`topColumnForCollapsingToProposedTopColumn`); the kit's split view shows a `.compact` column instead, so the compact stack is its own controllers kept in step with the state. Presentations go from the visible column's navigation controller (the kit's split view is not a presenter) |
+| `Screens/LibraryViewController.swift` | `Screens/LibraryViewController.ts` | `UICollectionViewCompositionalLayout.list(.sidebar)`, `.cell()` with `secondaryText` side by side, `.header()` | Compact: `.insetGrouped` with disclosure indicators |
+| `Screens/SkillListViewController.swift` | `Screens/SkillListViewController.ts` | `.list(.insetGrouped)`, `UISearchController` (`.stacked`), `UIBarButtonItem(systemItem: .add)`, `UICellAccessory.label`, content-unavailable configurations | The version label's font is Footnote (the kit's label accessory takes a text style, not `monospacedDigitSystemFont`) |
+| `Shared/SkillRow.swift` | `Shared/SkillRow.ts` | `UICollectionViewListCell` subclass, Auto Layout, `UIStackView`, `UILabel` | The reference is a `UIContentConfiguration`; here the cell holds the views. Its separator starts at the content margin: the kit has no `separatorLayoutGuide` |
+| `Shared/IconTile.swift` | `Shared/IconTile.ts` | `UIGraphicsImageRenderer`, `UIBezierPath(roundedRect:)`, `UIImageAsset` | The kit's `UIColor` has no `getRed`: the resolved colour string is parsed for the contrast choice |
+| `Screens/SkillDetailViewController.swift` | `Screens/SkillDetailViewController.ts` | compositional `.insetGrouped` sections on `systemBackground`, `.valueCell()`, `.subtitleCell()` with `byTruncatingMiddle`, `UIBackgroundConfiguration.listCell()`, `UIBarButtonItem(menu:)` | A pushed file returns to SKILL.md when its controller leaves the stack (`isMovingFromParent` in Swift) |
+| `Shared/Pieces.swift` (+ the cells at the end of SkillDetailViewController.swift) | `Shared/Pieces.ts` | `SegmentCell`, `TagsCell` + `TagChipsView` (`UIButton.Configuration.gray()`), `BodyCell`, `BannerView` and `ToastView` (`UIListContentView`, `UIVisualEffectView`) | The chips stay on one row and shrink (the reference flows them onto more rows) |
+| `Shared/MarkdownView.swift` | `Shared/MarkdownView.ts` | `UIStackView` of `UILabel`s, `NSParagraphStyle` tab stops, `UIScrollView` (`ScrollBox`), `SourceLinesView` | `ScrollBox` sets `contentSize` from the label's fitting size (the kit's scroll view has no content layout guide). A paragraph with an address opens it through the host on a tap |
+| `Screens/EditorViewController.swift` | `Screens/EditorViewController.ts` | `.fullScreen`, `UITextView`, `UIBarButtonItem(customView:)` in the toolbar, `UIAlertController(.actionSheet)` from Cancel, `UIKeyCommand` | Bottom pinned to `keyboardLayoutGuide` |
+| `Screens/FormSheetViewController.swift` | `Screens/FormSheetViewController.ts` | `.formSheet` 540 × 340, detents `.medium()` / `.large()`, `TextFieldCell` (104 pt label + `UITextField`) | |
+| `Engine/SkillsEngine.swift` | `lib/skill.ts`, `lib/skills.ts`, `lib/fakeApi.ts` | none (DOM-free) | The backend is the host's bus, so the state class makes calls that answer with every skill |
+| `Tests/EngineTests.swift` | `lib/skill.test.ts`, `lib/skills.test.ts` | | bun test |
+| `Shared/LayoutDump.swift`, `capture.sh` | none in the repo | | The web capture and comparison harness lives in the scratchpad (`skills-uikit-diff/harness`): Playwright WebKit at the device size, pixelmatch, anchors from the dumps |
+
+## Comparison with the reference
+
+Phase 2 renders every reference state (`designStates` in `SkillsEngine.swift`) headlessly in Playwright WebKit in a
+`<ui-window device="iPad Pro 13-inch (M4)">` / `"iPhone 16 Pro"` at the screenshot's scale, with the kit's local Apple
+fonts and symbols, and compares it with the simulator screenshot (pixelmatch, threshold 0.1) and with the layout dump
+(each label's leading edge and vertical centre). The harness is not in the repo (it needs the Apple assets and
+pixelmatch, which stay local); it lives in the scratchpad `skills-uikit-diff/harness`.
+
+Known differences left, and why:
+
+- **Collapse.** UIKit collapses the three columns into the primary's stack; the kit shows a `.compact` column, so this
+  page keeps its own compact controllers. Same screens, different mechanism.
+- **Dynamic Island.** The kit draws it on an iPhone 16 Pro window; simulator screenshots leave it out.
+- **Status bar date** (Sun 29 Nov against the simulator's Wed 29 Nov) and **the sidebar of an empty Library in dark**
+  (black in UIKit, the sidebar colour here).
+- **Tag chips flow.** The reference flows chips onto more rows; here they stay on one row and shrink.
+- **Row separator.** The reference starts a skill row's separator at its text (`separatorLayoutGuide`); the kit has no
+  such guide, so it starts at the content margin.
+- **Version label font.** `monospacedDigitSystemFont` Footnote in the reference; Footnote here (the kit's label accessory
+  takes a text style).
 
 ## Differences and why
 

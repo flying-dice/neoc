@@ -153,7 +153,7 @@ export const isMarkdown = (path: string): boolean => path.toLowerCase().endsWith
 /** The SF Symbol of a file, by its kind. */
 export function glyphOf(path: string): string {
   if (path === SKILL_MD) return 'doc.text.fill'
-  if (path.endsWith('.sh')) return 'chevron.left.forwardslash.chevron.right'
+  if (path.endsWith('.sh')) return 'terminal'
   if (isMarkdown(path)) return 'doc.richtext'
   return 'doc.plaintext'
 }

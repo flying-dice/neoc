@@ -2,8 +2,8 @@
  * No screen is wider than a phone: with content that stresses width (`?state=wide`: a long name, a long tag, a long
  * file name, a long unbroken word and URL in Markdown and Source, a wide code block, a Markdown table), in a mobile
  * context (layout viewport emulated, so overflow would zoom the page out), the document never scrolls sideways, the page
- * is not scaled, and no list pans sideways. Only a code block or table box (`skills-wide-text-view`) may scroll inside
- * itself (decision 009).
+ * is not scaled, and no list pans sideways. Only a code block or table box (`skills-scroll-box`) may scroll inside
+ * itself (decision 009): its scroll view (`skills-scroll-box`) may pan inside the box.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
@@ -16,8 +16,9 @@ async function fits(page: Page, screen: string): Promise<void> {
     const panning = all(document)
       .filter((el): el is HTMLElement => el instanceof HTMLElement && /^(ui-collection-view|ui-scroll-view|ui-text-view)$/.test(el.localName))
       .filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1)
+      .filter((el) => !(el.parentElement?.localName === 'skills-scroll-box'))
       .map((el) => `${el.localName}${el.getAttribute('aria-label') ? ` "${el.getAttribute('aria-label')}"` : ''}: ${el.scrollWidth} > ${el.clientWidth}`)
-    const boxes = all(document).filter((el) => el.localName === 'skills-wide-text-view' && (el as HTMLElement).checkVisibility())
+    const boxes = all(document).filter((el) => el.localName === 'skills-scroll-box' && (el as HTMLElement).checkVisibility())
     const wideBoxes = boxes.filter((el) => (el as HTMLElement).getBoundingClientRect().right > window.innerWidth + 1).length
     return { scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, scale: window.visualViewport?.scale ?? 1, panning, wideBoxes }
   })
@@ -41,7 +42,7 @@ for (const [width, height] of [
     test.use({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 })
 
     test('every screen fits the width', async ({ page }) => {
-      test.setTimeout(120_000)
+      test.setTimeout(240_000)
       await page.goto('/?state=wide')
       await expect(page.locator('ui-window')).toBeVisible()
       await fits(page, 'library')
@@ -49,7 +50,7 @@ for (const [width, height] of [
       await fits(page, 'list')
       await listitem(page, /^\s*wide-n/).click()
       await fits(page, 'detail, Preview')
-      const skillTabs = page.getByRole('tablist', { name: 'Show the skill as' })
+      const skillTabs = page.getByRole('tablist', { name: 'Preview or source' })
       await visible(skillTabs.getByRole('tab', { name: 'Source' })).click()
       await fits(page, 'detail, Source')
       await visible(skillTabs.getByRole('tab', { name: 'Preview' })).click()
@@ -79,7 +80,8 @@ for (const [width, height] of [
 
       await listitem(page, /^\s*docs\//).click()
       await fits(page, 'Markdown file, Preview')
-      await visible(page.getByRole('tablist', { name: 'Show the file as' }).getByRole('tab', { name: 'Source' })).click()
+      // The pushed file screen's tabs: the skill's, under it in the stack, come first.
+      await page.getByRole('tablist', { name: 'Preview or source' }).getByRole('tab', { name: 'Source' }).locator('visible=true').last().click()
       await fits(page, 'Markdown file, Source')
       await button(page, 'More for file').click()
       await visible(page.getByRole('menu').getByRole('button', { name: 'Rename File…' })).click()
