@@ -134,6 +134,20 @@ export function linesOf(file: SkillFile): string {
   return n === 0 ? 'Empty' : `${n} ${n === 1 ? 'line' : 'lines'}`
 }
 
+/**
+ * A path split for a middle cut (decision 009): the head is cut with an ellipsis where it must, the tail (its last
+ * characters, so `.md` and the end of the name) always shows. A short path is all head.
+ */
+export function middleCut(path: string, tail = 16): { head: string; tail: string } {
+  return path.length <= tail * 2 ? { head: path, tail: '' } : { head: path.slice(0, -tail), tail: path.slice(-tail) }
+}
+
+/**
+ * Text cut after each `/`, so a path or an address can break there (a `<wbr>` between the parts) before it has to
+ * break inside a word, as the design's text does. The parts joined are the text.
+ */
+export const breakable = (text: string): string[] => text.split(/(?<=\/)/)
+
 export const isMarkdown = (path: string): boolean => path.toLowerCase().endsWith('.md')
 
 /** The Framework7 Icons glyph of a file, by its kind. */
@@ -189,13 +203,27 @@ export type Block =
   | { kind: 'paragraph'; text: string }
   | { kind: 'bullets'; items: string[] }
   | { kind: 'code'; text: string }
+  | { kind: 'table'; head: string[]; rows: string[][] }
 
-/** Headings, bullet lists, fenced code and paragraphs: as much Markdown as a skill needs to be read. */
+/** The cells of a Markdown table row (`| a | b |`). */
+const cellsOf = (line: string): string[] =>
+  line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((c) => c.trim())
+
+/** A table's separator row (`| --- | :-: |`). */
+const isSeparator = (line: string): boolean => /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/.test(line.trim())
+
+/** Headings, bullet lists, fenced code, tables and paragraphs: as much Markdown as a skill needs to be read. */
 export function blocksOf(md: string): Block[] {
   const out: Block[] = []
   let para: string[] = []
   let items: string[] = []
   let code: string[] = []
+  let table: string[] = []
   let inCode = false
   const flushPara = (): void => {
     if (para.length) out.push({ kind: 'paragraph', text: para.join(' ') })
@@ -204,6 +232,11 @@ export function blocksOf(md: string): Block[] {
   const flushItems = (): void => {
     if (items.length) out.push({ kind: 'bullets', items })
     items = []
+  }
+  const flushTable = (): void => {
+    if (table.length >= 2 && isSeparator(table[1]!)) out.push({ kind: 'table', head: cellsOf(table[0]!), rows: table.slice(2).map(cellsOf) })
+    else if (table.length) para.push(...table.map((l) => l.trim()))
+    table = []
   }
   for (const line of md.replace(/\r\n/g, '\n').split('\n')) {
     if (line.startsWith('```')) {
@@ -222,6 +255,13 @@ export function blocksOf(md: string): Block[] {
       continue
     }
     const t = line.trim()
+    if (t.startsWith('|')) {
+      flushPara()
+      flushItems()
+      table.push(t)
+      continue
+    }
+    flushTable()
     if (t === '') {
       flushPara()
       flushItems()
@@ -243,27 +283,30 @@ export function blocksOf(md: string): Block[] {
     para.push(t)
   }
   if (inCode) out.push({ kind: 'code', text: code.join('\n') })
+  flushTable()
   flushPara()
   flushItems()
   return out
 }
 
-/** A run of inline text: plain, `**strong**`, `*emphasis*` or `` `code` ``. */
+/** A run of inline text: plain, `**strong**`, `*emphasis*`, `` `code` `` or a bare `https://` address. */
 export interface Span {
-  kind: 'text' | 'strong' | 'em' | 'code'
+  kind: 'text' | 'strong' | 'em' | 'code' | 'link'
   text: string
 }
 
 /** The inline runs of a line of Markdown. Nothing here is HTML: each run is rendered as text. */
 export function spansOf(text: string): Span[] {
   const out: Span[] = []
-  const re = /`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*]+)\*|_([^_]+)_/g
+  // an address ends before trailing punctuation (`see https://x.org/a.` links `https://x.org/a`)
+  const re = /(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])|`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*]+)\*|_([^_]+)_/g
   let last = 0
   for (let m = re.exec(text); m; m = re.exec(text)) {
     if (m.index > last) out.push({ kind: 'text', text: text.slice(last, m.index) })
-    if (m[1] !== undefined) out.push({ kind: 'code', text: m[1] })
-    else if (m[2] !== undefined || m[3] !== undefined) out.push({ kind: 'strong', text: (m[2] ?? m[3])! })
-    else out.push({ kind: 'em', text: (m[4] ?? m[5])! })
+    if (m[1] !== undefined) out.push({ kind: 'link', text: m[1] })
+    else if (m[2] !== undefined) out.push({ kind: 'code', text: m[2] })
+    else if (m[3] !== undefined || m[4] !== undefined) out.push({ kind: 'strong', text: (m[3] ?? m[4])! })
+    else out.push({ kind: 'em', text: (m[5] ?? m[6])! })
     last = m.index + m[0].length
   }
   if (last < text.length) out.push({ kind: 'text', text: text.slice(last) })

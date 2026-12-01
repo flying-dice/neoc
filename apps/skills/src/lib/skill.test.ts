@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import {
   blocksOf,
+  breakable,
   checkName,
   checkPath,
   frontMatter,
   keyLabel,
   linesOf,
+  middleCut,
   metaOf,
   newSkillText,
   spansOf,
@@ -120,6 +122,34 @@ describe('markdown for reading', () => {
       { kind: 'code', text: 'code()' },
       { kind: 'heading', level: 3, text: 'Deep' }
     ])
+  })
+
+  test('a table keeps its header and rows; pipes with no separator row are a paragraph', () => {
+    expect(blocksOf('| Name | Owner |\n| --- | :-: |\n| nightly | platform |\n\nafter')).toEqual([
+      { kind: 'table', head: ['Name', 'Owner'], rows: [['nightly', 'platform']] },
+      { kind: 'paragraph', text: 'after' }
+    ])
+    expect(blocksOf('| just | pipes |')).toEqual([{ kind: 'paragraph', text: '| just | pipes |' }])
+  })
+
+  test('a bare address is a link, without the punctuation after it', () => {
+    expect(spansOf('Read https://example.com/a_b/c*d. Then go.')).toEqual([
+      { kind: 'text', text: 'Read ' },
+      { kind: 'link', text: 'https://example.com/a_b/c*d' },
+      { kind: 'text', text: '. Then go.' }
+    ])
+  })
+
+  test('a path or address can break after each slash, and its parts are the text', () => {
+    expect(breakable('https://a.org/b/c?d=1')).toEqual(['https:/', '/', 'a.org/', 'b/', 'c?d=1'])
+    expect(breakable('plain')).toEqual(['plain'])
+  })
+
+  test('a long path is cut in the middle, keeping its end', () => {
+    expect(middleCut('scripts/check.sh')).toEqual({ head: 'scripts/check.sh', tail: '' })
+    const cut = middleCut('references/deeply/nested/folder/with-an-unreasonably-long-file-name-that-cannot-fit-in-a-row.md')
+    expect(cut.tail).toBe('-fit-in-a-row.md')
+    expect(cut.head + cut.tail).toBe('references/deeply/nested/folder/with-an-unreasonably-long-file-name-that-cannot-fit-in-a-row.md')
   })
 
   test('inline runs are text, never HTML', () => {

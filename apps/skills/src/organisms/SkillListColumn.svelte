@@ -5,7 +5,7 @@
   import SkillTile from '../atoms/SkillTile.svelte'
   import StateMessage from '../molecules/StateMessage.svelte'
   import { labelField, markCurrent } from '../lib/a11y'
-  import { metaOf, versionOf } from '../lib/skill'
+  import { breakable, metaOf, versionOf } from '../lib/skill'
   import type { Skills } from '../lib/skills.svelte'
 
   interface Props {
@@ -95,12 +95,12 @@
               title={skill.name}
               after={version ? `v${version}` : undefined}
               subtitle={metaOf(skill)}
-              text={skill.description || undefined}
               {selected}
               onClick={() => skills.choose(skill.id)}
               data-testid="skills-skill-{skill.id}"
             >
               <span slot="media"><SkillTile name={skill.name} /></span>
+              <span slot="text">{#each breakable(skill.description) as part, k (k)}{part}<wbr />{/each}</span>
             </ListItem>
           {/each}
         </List>

@@ -1,5 +1,7 @@
 <!-- @atom SourceLines — a file's exact text with line numbers: each line its own row, so a wrapped line keeps its number beside its first line; the numbers are hidden from screen readers -->
 <script lang="ts">
+  import { breakable } from '../lib/skill'
+
   interface Props {
     text: string
     /** What the text is, for screen readers. */
@@ -14,7 +16,7 @@
 
 <div class="source" role="region" aria-label={label} style:--gutter={gutter} data-testid="skills-source">
   {#each lines as line, i (i)}
-    <div class="line"><span class="number" aria-hidden="true">{i + 1}</span><span class="text">{line === '' ? ' ' : line}</span></div>
+    <div class="line"><span class="number" aria-hidden="true">{i + 1}</span><span class="text">{#if line === ''}{' '}{:else}{#each breakable(line) as part, k (k)}{part}<wbr />{/each}{/if}</span></div>
   {/each}
 </div>
 
@@ -24,7 +26,7 @@
     min-width: 0;
     font-family: ui-monospace, 'SF Mono', Menlo, monospace;
     font-size: 15px;
-    line-height: 1.4;
+    line-height: 19px;
     display: flex;
     flex-direction: column;
     gap: 2px;

@@ -206,6 +206,13 @@
     flex: 0 0 clamp(280px, 34vw, 340px);
     border-right: 0.5px solid var(--f7-list-item-border-color);
   }
+  /* the skill pane, bar included, is on the primary ground; its Properties and Files cards are grey (decision 010) */
+  :global(.skills-app .skills-col-detail) {
+    --f7-page-bg-color: var(--skills-body-bg);
+    --f7-bars-bg-color: var(--skills-body-bg);
+    --f7-bars-bg-color-rgb: var(--skills-body-rgb);
+    --f7-list-strong-bg-color: var(--skills-card-bg);
+  }
   :global(.skills-app .skills-columns.medium .skills-col-list) {
     flex-basis: 300px;
   }

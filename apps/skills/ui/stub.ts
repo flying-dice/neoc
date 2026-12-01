@@ -72,11 +72,25 @@ const wide: Skill[] = [
   ...many
 ]
 
+/** The design's long-content skill (`?state=longcontent`, prototype `longSkill`), beside the seven. */
+const LONG_NAME = 'an-unusually-long-skill-name-that-reaches-the-sixty-four-limit-x'
+const LONG_DESCRIPTION = 'https://example.com/an/extremely/long/address/that/has/no/spaces/at/all/and/keeps/going/until/the/end/of/the/line/index.html?utm=1234567890'
+const longcontent: Skill[] = [
+  {
+    id: 'long',
+    name: LONG_NAME,
+    description: LONG_DESCRIPTION,
+    text: `---\nname: ${LONG_NAME}\ndescription: ${LONG_DESCRIPTION}\nversion: 12.34.56\ntags: [a-tag-that-is-far-too-long-to-fit-beside-anything-on-a-phone-screen, review]\n---\n# A long unbroken line\n${'Unbroken'.repeat(14)} ends here.\n\nRead https://example.com/docs/a/very/long/path/without/any/break/in/it/at/all/and/more/and/more/and/more/please.\n\n\`\`\`\nlet result = try await client.send(request, retries: 3, timeout: .seconds(30), headers: ["X-Trace": traceID, "X-Tenant": tenantID])\n\`\`\`\n\n| Name | Owner | Last run | Duration | Result | Notes |\n| --- | --- | --- | --- | --- | --- |\n| nightly-integration | platform | 2026-11-30 02:00 | 41m12s | passed | none |\n`,
+    files: [{ path: 'references/deeply/nested/folder/with-an-unreasonably-long-file-name-that-cannot-fit-in-a-row.md', text: '# A file with a long name\nThe row truncates its name in the middle.' }]
+  },
+  ...many
+]
+
 const state = params.get('state')
 const backend =
   state === 'loadfail'
     ? createFailingBackend('The host didn’t answer. Check that it is running, then try again.')
-    : createFakeBackend({ skills: state === 'empty' ? [] : state === 'wide' ? wide : many })
+    : createFakeBackend({ skills: state === 'empty' ? [] : state === 'wide' ? wide : state === 'longcontent' ? longcontent : many })
 const methods: Record<string, (p: never) => Promise<unknown>> = {
   _skills: () => backend.rpc.skills(),
   _add_skill: (p) => backend.rpc.addSkill(p),
@@ -87,6 +101,6 @@ const theme = params.get('theme') === 'dark' ? 'dark' : 'light'
 const g = globalThis as Record<string, unknown>
 g.RPC = { send_request: (_app: string, method: string, p: never) => methods[method]!(p) }
 g.vos = {
-  host: { theme, on: backend.events.on, on_context: () => () => {} },
+  host: { theme, on: backend.events.on, on_context: () => () => {}, open_link: async () => {} },
   tracing: { warn: (...a: unknown[]) => console.warn('tracing.warn', ...a) }
 }

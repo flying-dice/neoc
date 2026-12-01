@@ -5,7 +5,7 @@
   import SourceLines from '../atoms/SourceLines.svelte'
   import MarkdownView from '../molecules/MarkdownView.svelte'
   import StateMessage from '../molecules/StateMessage.svelte'
-  import { SKILL_MD, frontMatter, glyphOf, isMarkdown, keyLabel, linesOf, othersOf, tagsOf } from '../lib/skill'
+  import { SKILL_MD, breakable, frontMatter, glyphOf, isMarkdown, keyLabel, linesOf, middleCut, othersOf, tagsOf } from '../lib/skill'
   import { drive } from '../lib/modals'
   import type { Skills } from '../lib/skills.svelte'
 
@@ -29,6 +29,19 @@
   const source = $derived(!readable || skills.tab === 'source')
   const fm = $derived(file && isSkill ? frontMatter(file.text) : null)
 
+  let width = $state(typeof window === 'undefined' ? 980 : window.innerWidth)
+  const title = $derived(skill && file ? (isSkill ? skill.name : file.path) : '')
+  /**
+   * The back button names where it goes, unless that would squeeze the title: then it is just Back (NAV-09, the
+   * design's rule: the title keeps room for up to 22 characters beside the bar's items).
+   */
+  function backLabel(to: string): string {
+    if (!compact) return to
+    const items = (n: number): number => n * 9.5 + 8
+    const space = width - (32 + items(to.length + 1) + items(4) + 44 + 8)
+    return space < Math.min(title.length, 22) * 9.5 ? 'Back' : to
+  }
+
   /** Close the menu, then do what its item says. */
   const fromMenu = (act: () => void) => (): void => {
     menuOpen = false
@@ -36,20 +49,29 @@
   }
 </script>
 
+<svelte:window bind:innerWidth={width} />
+
 <Page name="skill" data-testid="skills-detail">
   <Navbar outline={false}>
     <NavLeft>
       {#if skill && file && !isSkill}
         <Link onClick={() => skills.open(SKILL_MD)} role="button" aria-label="Back to {skill.name}" data-testid="skills-detail-back">
-          <i class="icon icon-back" aria-hidden="true"></i><span class="back-text">{compact ? 'Back' : skill.name}</span>
+          <i class="icon icon-back" aria-hidden="true"></i><span class="back-text">{backLabel(skill.name)}</span>
         </Link>
       {:else if compact}
         <Link onClick={() => skills.back()} role="button" aria-label="Back to {skills.title}" data-testid="skills-detail-back">
-          <i class="icon icon-back" aria-hidden="true"></i><span class="back-text">{skills.title}</span>
+          <i class="icon icon-back" aria-hidden="true"></i><span class="back-text">{backLabel(skills.title)}</span>
         </Link>
       {/if}
     </NavLeft>
-    <NavTitle>{skill && file ? (isSkill ? skill.name : file.path) : ''}</NavTitle>
+    <NavTitle>
+      {#if file && !isSkill}
+        {@const cut = middleCut(title)}
+        <span class="cut"><span class="head">{cut.head}</span><span class="tail">{cut.tail}</span></span>
+      {:else}
+        {title}
+      {/if}
+    </NavTitle>
     <NavRight>
       {#if skill && file}
         {#if !compact}
@@ -114,7 +136,7 @@
                             {#each tagsOf(file.text) as tag (tag)}<Chip text={tag} />{/each}
                           </span>
                         {:else}
-                          <span class="value">{key === 'version' && value ? `v${value}` : value}</span>
+                          <span class="value">{#each breakable(key === 'version' && value ? `v${value}` : value) as part, k (k)}{part}<wbr />{/each}</span>
                         {/if}
                       </div>
                     </div>
@@ -131,8 +153,11 @@
             <BlockTitle id="skills-files">Files</BlockTitle>
             <List inset strong dividersIos>
               {#each othersOf(skill) as other (other.path)}
-                <ListItem link title={other.path} footer={linesOf(other)} onClick={() => skills.open(other.path)} data-testid="skills-file-{other.path}">
+                {@const cut = middleCut(other.path)}
+                <ListItem link footer={linesOf(other)} onClick={() => skills.open(other.path)} data-testid="skills-file-{other.path}">
                   <span slot="media" class="glyph"><Glyph name={glyphOf(other.path)} size={22} /></span>
+                  <!-- a file name is cut in the middle, so its ending shows (decision 009) -->
+                  <span slot="title" class="cut"><span class="head">{cut.head}</span><span class="tail">{cut.tail}</span></span>
                 </ListItem>
               {/each}
               <ListItem link noChevron title="Add File…" class="add-file" onClick={() => skills.openSheet('new-file')} data-testid="skills-add-file">
@@ -203,8 +228,7 @@
   .body {
     flex: 1;
     min-width: 0;
-    padding: 16px 16px 32px;
-    background: var(--skills-body-bg);
+    padding: 0 16px 32px;
     overflow-wrap: anywhere;
   }
   .cards > :global(*) {
@@ -290,6 +314,20 @@
   .glyph {
     display: inline-flex;
     color: var(--f7-theme-color);
+  }
+  .cut {
+    display: inline-flex;
+    max-width: 100%;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .head {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tail {
+    flex: none;
   }
   .back-text {
     max-width: 160px;
