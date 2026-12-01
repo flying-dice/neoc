@@ -30,6 +30,6 @@
     "vite": "^8.3.4"
   },
   "dependencies": {
-    "uikit-lit": "github:flying-dice/uikit-lit"
+    "uikit-lit": "github:flying-dice/uikit-lit#1669306"
   }
 }

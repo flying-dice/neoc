@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vite'
-import { uikitResolve } from '../vite.config'
+import { uikit } from '../vite.config'
 
 /** Where uikit-lit really is (a git install, or a developer's local link): Vite may serve its sources and fonts. */
 const kit = realpathSync(join(import.meta.dirname, '../node_modules/uikit-lit'))
@@ -12,7 +12,7 @@ const kit = realpathSync(join(import.meta.dirname, '../node_modules/uikit-lit'))
  */
 export default defineConfig({
   root: import.meta.dirname,
-  resolve: uikitResolve,
+  ...uikit,
   server: { port: Number(process.env.SKILLS_UI_PORT ?? 5391), strictPort: true, fs: { allow: ['../../..', kit] } },
   logLevel: 'warn'
 })

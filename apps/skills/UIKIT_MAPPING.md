@@ -17,11 +17,13 @@ bun run check:css      # no app CSS outside the allowlist below; no vos kit toke
 
 ## The kit dependency
 
-`package.json` depends on `"uikit-lit": "github:flying-dice/uikit-lit"` (bun.lock pins the commit). The kit is not on
-npm and `dist/` is not committed, so the page compiles the kit's TypeScript: `vite.config.ts` asks for the kit's
-`source` export condition and `tsconfig.json` sets `customConditions: ["source"]` and `useDefineForClassFields: false`
-(Lit's reactive properties need it). That condition is a kit change on the `skills-adoption` branch; until it is on
-GitHub, a fresh install builds only with a local link (below).
+`package.json` depends on `"uikit-lit": "github:flying-dice/uikit-lit#1669306"` (bun.lock pins the commit). The kit is
+not on npm and `dist/` is not committed, so the page compiles the kit's TypeScript: `vite.config.ts` (`uikit`, shared
+with `ui/vite.config.ts`) asks for the kit's `source` export condition, and `tsconfig.json` sets
+`customConditions: ["source"]`. Lit's reactive properties need `useDefineForClassFields: false`, and Vite does not read
+a tsconfig for files inside node_modules, so `uikit.oxc` sets the same thing for every file (set public class fields,
+remove fields without an initializer) and the dev server does not pre-bundle the kit. Without it, the kit installed
+from GitHub renders empty lists with no error, while a linked kit (outside node_modules) works.
 
 Developing against a local kit checkout (local only, never committed):
 
