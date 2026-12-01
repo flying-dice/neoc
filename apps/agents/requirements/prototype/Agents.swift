@@ -490,7 +490,7 @@ struct NavBar: View {
     var body: some View {
         GeometryReader { g in
             let lead = resolved(leading, available: g.size.width)
-            bar(lead)
+            bar(lead).frame(width: g.size.width, height: 50)
         }.frame(height: 50)
     }
     func bar(_ leading: [BarItem]) -> some View {
@@ -584,7 +584,7 @@ struct MarkdownView: View {
             ForEach(Array(blocks(of: text).enumerated()), id: \.offset) { _, b in
                 switch b {
                 case .heading(let l, let s):
-                    inline(s).font(l == 1 ? Font.system(size: 22, weight: .semibold) : l == 2 ? T.title3 : T.headline).foregroundStyle(Color.label).padding(.top, l == 1 ? 0 : 6)
+                    inline(s).font(l == 1 ? Font.system(size: 22, weight: .bold) : l == 2 ? T.title3 : T.headline).foregroundStyle(Color.label).padding(.top, l == 1 ? 0 : 6)
                         .accessibilityAddTraits(.isHeader)
                 case .paragraph(let s): inline(s).font(T.body).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true)
                 case .bullets(let items):
@@ -637,7 +637,7 @@ struct AlertView: View {
                 Button(action: perform) { Text(confirm).font(T.body).foregroundStyle(Color.red).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
             }
         }
-        .frame(width: 280).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+        .frame(width: 270).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 }
@@ -723,7 +723,7 @@ struct Avatar: View {
                     Circle().fill(LinearGradient(colors: [Color(nsColor: Tok.palette[(i + 3) % 9]), Color(nsColor: Tok.palette[(i + 5) % 9])], startPoint: .topLeading, endPoint: .bottomTrailing))
                         .overlay(Image(systemName: "photo").font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(Color.white))
                 } else {
-                    Text(initials(name)).font(.system(size: max(11, size * 0.42), weight: .bold)).foregroundStyle(Color(nsColor: tileGlyphNS(i)))
+                    Text(initials(name)).font(.system(size: max(13, size * 0.42), weight: .bold)).foregroundStyle(Color(nsColor: tileGlyphNS(i)))
                 }
             }.accessibilityHidden(true)
     }
@@ -737,7 +737,7 @@ struct SidebarColumn: View {
     @ObservedObject var m: Model
     var collapsed: Bool
     func header(_ t: String) -> some View {
-        Text(t).font(T.headline).foregroundStyle(Color.label).padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+        Text(t).font(T.headline).foregroundStyle(Color.label).padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
     }
     func agentRow(_ a: Agent) -> some View {
         let on = !collapsed && m.blankAgent == a.id
@@ -745,16 +745,16 @@ struct SidebarColumn: View {
             Button { m.startBlank(a.id) } label: {
                 HStack(spacing: 12) {
                     Avatar(agent: a)
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(a.name).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1)
                         Text(a.subtitle).font(T.sub).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer(minLength: 4)
-                }.padding(.leading, 12).frame(minHeight: 56).contentShape(Rectangle())
+                }.padding(.leading, 12).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("\(a.name), \(a.kind.title) agent, \(a.subtitle). Starts a new chat.")
             .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             Button { m.info = m.info == a.id ? nil : a.id } label: {
-                Image(systemName: "info.circle").font(.system(size: 19)).foregroundStyle(on ? Color.white : Color.tint).frame(width: 48, height: 56).contentShape(Rectangle())
+                Image(systemName: "info.circle").font(.system(size: 19)).foregroundStyle(on ? Color.white : Color.tint).frame(width: 44, height: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Details of \(a.name)")
         }.background(on ? Color.tintFill : Color.clear, in: RoundedRectangle(cornerRadius: 10))
     }
@@ -763,7 +763,7 @@ struct SidebarColumn: View {
         return Button { m.open(c.id) } label: {
             HStack(spacing: 12) {
                 Image(systemName: "bubble.left").font(.system(size: 17)).frame(width: 36).foregroundStyle(on ? Color.white : Color.tint).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(c.title).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.tail)
                     Text(m.agentName(c)).font(T.sub).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1)
                 }
@@ -771,7 +771,7 @@ struct SidebarColumn: View {
                 if c.background { Image(systemName: "gearshape.2").font(.system(size: 13)).foregroundStyle(on ? Color.white : Color.label2).accessibilityHidden(true) }
                 Text(relative(m, c)).font(T.foot).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1)
                 if collapsed { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3) }
-            }.padding(.horizontal, 12).frame(minHeight: 56).contentShape(Rectangle()).background(on ? Color.tintFill : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+            }.padding(.horizontal, 12).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle()).background(on ? Color.tintFill : Color.clear, in: RoundedRectangle(cornerRadius: 10))
         }.buttonStyle(.plain).accessibilityLabel("\(c.title), \(m.agentName(c)), \(relative(m, c))\(c.background ? ", working in the background" : "")")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -810,13 +810,13 @@ struct SidebarColumn: View {
                                     Image(systemName: "plus.circle.fill").font(.system(size: 22)).foregroundStyle(Color.tint).frame(width: 36)
                                     Text("Add Agent…").font(T.body).foregroundStyle(Color.tint)
                                     Spacer()
-                                }.padding(.leading, 12).frame(minHeight: 52).contentShape(Rectangle())
+                                }.padding(.leading, 12).frame(minHeight: 44).contentShape(Rectangle())
                             }.buttonStyle(.plain).keyboardShortcut("n", modifiers: .command)
                         }.padding(.horizontal, 12)
                         header("Chats")
                         VStack(spacing: 2) {
                             if m.sortedChats.isEmpty {
-                                Text("No Chats").font(T.body).foregroundStyle(Color.label2).frame(maxWidth: .infinity, minHeight: 56).accessibilityLabel("No chats yet")
+                                Text("No Chats").font(T.body).foregroundStyle(Color.label2).frame(maxWidth: .infinity, minHeight: 44).accessibilityLabel("No chats yet")
                             } else { ForEach(m.sortedChats) { chatRow($0) } }
                         }.padding(.horizontal, 12)
                     }.padding(.bottom, 24)
@@ -1048,15 +1048,15 @@ struct TypePicker: View {
                     ForEach(Array(Kind.allCases.enumerated()), id: \.element) { i, k in
                         Button { m.chooseType(k) } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: k.symbol).font(.system(size: 17)).foregroundStyle(Color(nsColor: tileGlyphNS([8, 4, 3][i]))).frame(width: 29, height: 29)
+                                Image(systemName: k.symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS([8, 4, 3][i]))).frame(width: 29, height: 29)
                                     .background(Color(nsColor: Tok.palette[[8, 4, 3][i]]), in: RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 1) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text(k.title).font(T.body).foregroundStyle(Color.label)
                                     Text(k.blurb).font(T.sub).foregroundStyle(Color.label2).fixedSize(horizontal: false, vertical: true)
                                 }
                                 Spacer(minLength: 4)
                                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3)
-                            }.padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 56).contentShape(Rectangle())
+                            }.padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityLabel("\(k.title). \(k.blurb)")
                         if i < 2 { Hairline(inset: 57) }
                     }
@@ -1120,12 +1120,12 @@ struct FormView: View {
                     HStack(spacing: 10) {
                         Image(systemName: s.stdio ? "terminal" : "network").foregroundStyle(Color.label2).frame(width: 24)
                         if renderMode {
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(s.name.isEmpty ? "Name" : s.name).font(T.body).foregroundStyle(s.name.isEmpty ? Color.label2 : Color.label)
                                 Text(s.stdio ? (s.command.isEmpty ? "Command" : "\(s.command) \(s.args)") : s.url).font(T.sub).foregroundStyle(Color.label2).lineLimit(1).truncationMode(.middle)
                             }
                         } else {
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 TextField("Name", text: $f.mcp[i].name).textFieldStyle(.plain).font(T.body).accessibilityLabel("MCP server name")
                                 if s.stdio {
                                     TextField("Command", text: $f.mcp[i].command).textFieldStyle(.plain).font(T.sub).accessibilityLabel("MCP command")
@@ -1135,7 +1135,7 @@ struct FormView: View {
                         }
                         Spacer(minLength: 4)
                         Button { f.mcp.remove(at: i) } label: { Image(systemName: "minus.circle.fill").foregroundStyle(Color.red).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Remove \(s.name)")
-                    }.padding(.leading, 16).frame(minHeight: 52)
+                    }.padding(.leading, 16).padding(.vertical, 10).frame(minHeight: 44)
                     Hairline(inset: 50)
                 }
             }
@@ -1147,7 +1147,7 @@ struct FormView: View {
     }
     var body: some View {
         let identity = footer([.name, .picture])
-        VStack(alignment: .leading, spacing: 28) {
+        VStack(alignment: .leading, spacing: 24) {
             Section_(footer: identity.0, footerError: identity.1) {
                 field("Name", $f.name, "Required", "Agent name", invalid: m.issue?.field == .name)
                 Hairline()

@@ -68,7 +68,7 @@ Principles (Judgement):
 | Environment, MCP, skills | Stories 015, 016 | **Measured**, 10 |
 | Docker down, failure | Stories 017, 018 | **Measured**, 7 |
 | Text ≥ 4.5:1 on its real surface, both appearances; initials ≥ 4.5:1 on each of nine colours | `COLOR-14/16`, accessibility NFR | **Measured**, 50 (tables below) |
-| Row height ≥ 44 (agent and chat rows 56, info button 48×56, bar items 44), inset 16, bar 50 | `LAYOUT-03/04/14` | **Measured by image** |
+| Row height ≥ 44 (agent and chat rows min 44 with 10 pt vertical padding, so 58 with the 36 pt avatar; info button 44×44; type-picker and MCP rows 44; bar items 44), inset 16, bar 50 with its content centred | `LAYOUT-03/04/14` | **Measured by image** |
 | Every control reachable by keyboard; announcements; the real wait for a silent agent; streaming itself; a link opening outside the app; a send failure other than Docker; a loading state | Accessibility and reliability NFRs | **Not tested or not designed** |
 
 ## Develop
@@ -135,7 +135,7 @@ More states, each in light and dark (replace `light` with `dark`): [delete a con
 
 **Screens.**
 
-- **Sidebar** (`NAV-05`, `LIST-08`): Large Title "Agents". Agent rows with a 36 pt avatar (picture or initials on a colour), the name, a subtitle (address, "Container" or the command) and an ⓘ button that opens a details popover with Edit Agent…, then Add Agent…. A Chats group headed in Headline, newest first, each a chat glyph, a title, the agent's name, a gear when the agent holds background work, and the age; the open chat, or the agent of a blank chat, is a tint pill (`NAV-02`).
+- **Sidebar** (`NAV-05`, `LIST-08`): Large Title "Agents". Agent rows (minimum 44, 10 pt vertical padding, a 2 pt line gap) with a 36 pt avatar (picture or initials on a colour), the name, a subtitle (address, "Container" or the command) and an ⓘ button that opens a details popover with Edit Agent…, then Add Agent…. A Chats group headed in Headline, newest first, each a chat glyph, a title, the agent's name, a gear when the agent holds background work, and the age; the open chat, or the agent of a blank chat, is a tint pill (`NAV-02`).
 - **Chat** (detail): the chat's title in the bar, a menu (Edit Agent…, Delete Chat); a strip naming the agent and its kind; the transcript; the composer. A blank chat shows an invitation instead of the transcript. Your messages are tint bubbles trailing; the agent's text is Markdown without a frame; thoughts are small secondary text; a plan is a card with a state glyph per step; a file change is a row with the path, lines added and removed, and a chevron; tools are one quiet row; a permission request is a card.
 - **Type picker, form** (sheets): Cancel leading and Save trailing in semibold, 540 pt wide at most, top-anchored below 700. Sections: name and picture; the type's own (Connection, Container, Program); Environment; Workspace; Skills; MCP servers; and, when editing, a red Remove Agent row.
 - **Alerts, action sheet, menu:** as in Develop.
@@ -143,7 +143,7 @@ More states, each in light and dark (replace `light` with `dark`): [delete a con
 
 **Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt or taller rows with 16 pt insets, one-sentence errors as section footers, destructive items red and last, the composer at the bottom with a 44 pt send or Stop button.
 
-**Flexes:** the sidebar's width (280 to 340 from 700 up); below 700 the columns become a stack with a back button, falling back to "Back" when the title would not fit (`NAV-09`); sheets narrow to the window less 32 and anchor to the top.
+**Flexes:** the sidebar's width (280 to 340 from 700 up, `min(340, max(280, w × 0.34))`: a deliberate departure from the shared 200 to 280 column, see Known limits); below 700 the columns become a stack with a back button, falling back to "Back" when the title would not fit (`NAV-09`); sheets narrow to the window less 32 and anchor to the top.
 
 **Colours** (**Measured**, composited over the real surface):
 
@@ -221,6 +221,7 @@ One read-only reviewer (Opus) was told not to read the shipped app's `src/`, `se
 | Story criteria without a check or design: a link opening outside the app, a send failure other than Docker, a loading state, MCP headers and environment | The timeout, fresh-session and stopped notes were added with checks. The rest are **not designed** and listed in Known limits |
 | Product questions not recorded (background work, a waiting request on Stop or restart, sending while working, requests in other chats, Return, attachments, sign-in, modes, file access, the Docker address's home, masking environment values) | Recorded in the index's Open questions |
 | `INPUT-08`: Return starts a new line in a text area | **Open**: the prototype's Return sends; recorded in the index |
+| Cross-app component size pass (shared spec): rows ran 52 to 56 with 8 pt or no vertical padding, the info button 48×56, the alert 280, the sidebar 280 to 340, the bar content sat 3 pt high, markdown H1 22 semibold, initials could be 11 pt, sidebar header gap 20, form gap 28 | **Fixed** against the spec: rows min 44 with v10 and a 2 pt line gap, info button 44×44, alert 270, bar content centred in its 50, H1 22 bold, initials at least 13 pt, header top 22, form gap 24, type-picker glyph 14 semibold. All 148 images re-rendered from the changed Swift after a byte-identical reproduction of the committed ones. One deviation: the shared sidebar width (`min(280, max(200, w × 0.286))`) was tried and rejected, because at 980 it cut chat titles to about 14 characters ("Why is the ni…") and the Build Bot address to "ws://buil…5424/acp", so a person could no longer tell chats apart (stories 001 and 004); the wider 280 to 340 sidebar is kept. Left alone as one-app components: avatar 36, permission card, composer, transcript bubbles |
 
 
 ## Handoff specs
@@ -248,6 +249,8 @@ One read-only reviewer (Opus) was told not to read the shipped app's `src/`, `se
 - **Sidebar:** it cannot be hidden at wide widths, and chats are one list, not grouped by agent or day.
 - **Narrow height:** at 360×420 the forms show about three sections at a time; they scroll.
 - **Text sizes:** Dynamic Type was not tested; at larger sizes the stack will need to start at a wider width.
+- **Sidebar wider than the shared column (deviation):** 280 to 340 against the shared `min(280, max(200, w × 0.286))`. The chat's title is how a person recognises it (decision 004), and the narrow column truncated every title in the default state. The port should keep the wider sidebar or let titles take two lines.
+- **Contrast of Apple's own controls (Measured, not asserted):** this window draws no switch, segmented control or icon tile, so no stroke, ring or darker fill was removed or is needed; its controls (plain tint bar items, the tint-fill pill, the grey secondary button) were not changed. Where the shared spec removes contrast-driven strokes on standard controls, the ratios belong to Apple's control; none is measured here because none is drawn. The repo's token departures (`--label-secondary` at 0.75, Increase Contrast red and blue) are unchanged.
 - **Hand-drawn dialogs, segmented controls and menus** instead of platform controls: accepted for the prototype (`ImageRenderer`); required at the port.
 
 ## Related
