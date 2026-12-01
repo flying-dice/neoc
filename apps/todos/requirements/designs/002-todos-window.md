@@ -10,7 +10,7 @@ Design handover for the Todos window. The working prototype is [prototype/Todos.
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Todos --selftest`, 142 checks, all passing) or a render produced it. |
+| **Measured** | The self-test (`Todos --selftest`, 140 checks, all passing, plus four MEASURED standard-control lines) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -70,9 +70,9 @@ Principles (Judgement):
 | Failure: a refused change keeps the typed text and changes nothing, banner, Retry, load failure | Story 009 | **Measured**, 8 |
 | Agent changes close the open todo | Story 010 | **Measured**, 1 |
 | Agent list, add, complete: every sentence, limits, 500 cap, no change on refusal | Stories 011 to 013 | **Measured**, 19 |
-| Text at least 4.5:1 on its real surface; tile glyphs, checkbox ring, switch at least 3:1; both appearances | Accessibility NFR | **Measured**, 48 (table below) |
-| Row at least 44 high, checkbox 44 by 44, inset 16, bar 50, card radius 10 | `LAYOUT-03/04/14` | **Judgement**: set in the Swift and seen in the images, not measured by script |
-| Swatches and calendar days at least 44 wide at 360 | `A11Y-01` | **Judgement**: (360 − 32 − 16) / 7 = 44.6 by arithmetic, not measured by script |
+| Text at least 4.5:1 on its real surface; tile glyphs and checkbox ring at least 3:1; both appearances | Accessibility NFR | **Measured**, 46 (table below). The switch is drawn as Apple draws it and is reported under Known limits, not asserted |
+| Row at least 44 high, checkbox 44 by 44, inset 16, bar 50, card radius 10, switch 51 by 31 in a 51 by 44 target, alert 270 wide, form-label column 96, smart-list count 28 bold, sheet body margin 16 | `LAYOUT-03/04/14` | **Judgement**: set in the Swift and seen in the images, not measured by script |
+| Swatches and calendar days at least 44 wide at 360 | `A11Y-01` | **Judgement, not met**: with the shared 16 pt sheet margin, (360 − 32 − 32) / 7 = 42.3 wide (44 tall); see Known limits |
 | Every control reachable by keyboard; announcements | Accessibility NFR | **Not tested** |
 
 ## Develop
@@ -125,7 +125,7 @@ More states, each in light and dark (replace `light` with `dark`): [empty list](
 
 **Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, destructive actions red.
 
-**Flexes:** column widths (about 30 percent, 36 percent, the rest, capped at 300 and 360); at 700 to 899 the Lists column hides behind a `sidebar.leading` button and opens over the todos with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
+**Flexes:** column widths (Lists `min(280, max(200, w × 0.286))`, todos 36 percent capped at 260 to 360, details the rest; the Lists overlay is 280); at 700 to 899 the Lists column hides behind a `sidebar.leading` button and opens over the todos with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
 
 **Selection rule** (`NAV-02`): the open todo is always in the list. Completing it, clearing its flag in Flagged, or moving its day out of Today closes it; deleting a list shows All. All **Measured** in the self-test.
 
@@ -139,7 +139,8 @@ More states, each in light and dark (replace `light` with `dark`): [empty list](
 | Red text (overdue, destructive) on row / grouped | 5.38 / 4.83 | 4.94 / 6.03 |
 | White on the selected-row tint fill | 5.57 | 5.31 |
 | Checkbox ring on row | 5.16 | 5.27 |
-| Switch on-track against row | 4.21 | 6.89 |
+| Switch on-track (system green) against row, **MEASURED known limit** in light | 2.22 | 6.89 |
+| Switch off-track against row, **MEASURED known limit** | 1.27 | 1.52 |
 | Tile glyph on each of eight tiles (white or black, whichever is higher) | all 3 or more | all 3 or more |
 
 | State | Why |
@@ -160,7 +161,7 @@ More states, each in light and dark (replace `light` with `dark`): [empty list](
 
 ## Verify
 
-**Self-test (Measured):** 142 checks pass (`Todos --selftest`). The first run found one wrong expectation (the next list colour after four lists is green, not yellow: the test, not the engine). The review then found tests that proved nothing and a missing failure path (see External review), which are fixed.
+**Self-test (Measured):** 140 checks pass (`Todos --selftest`; two switch checks became MEASURED lines in the component size pass). The first run found one wrong expectation (the next list colour after four lists is green, not yellow: the test, not the engine). The review then found tests that proved nothing and a missing failure path (see External review), which are fixed.
 
 **Live input:** not driven. Shortcuts exist in the code (Escape and Return in sheets, ⌘⇧N for New List, ⌘Z for Undo Delete) and were not exercised with real key events. No window was opened.
 
@@ -172,7 +173,7 @@ One independent read-only reviewer (Opus) ran, told not to read the shipped app,
 
 | Finding | Disposition |
 | --- | --- |
-| The handover still had placeholders, and seven Define counts did not match the self-test | **Fixed**: counts taken from the check-name prefixes; the self-test now has 142 checks |
+| The handover still had placeholders, and seven Define counts did not match the self-test | **Fixed**: counts taken from the check-name prefixes; the self-test then had 142 checks |
 | Six Due-sheet images were not from the current Swift, and the sheet filled the whole window | **Fixed**: the sheet is the size of its content and scrolls only when the window is shorter; every image was deleted and re-rendered |
 | Overdue day in the details was colour only | **Fixed**: semibold as well, in the details and the list |
 | Title and notes saved only on Return; moving away lost them | **Fixed**: saved as typed (a blank title keeps the old one); stated in decision 004 and here |
@@ -195,6 +196,20 @@ One independent read-only reviewer (Opus) ran, told not to read the shipped app,
 | Sheets are cards floating at the top on compact widths, not bottom sheets (`MODAL-18`); cancelling New List with a typed name does not ask (`MODAL-17`) | **Accepted** for the prototype (`ImageRenderer`); open question in the index for the second |
 | Hand-drawn switch, segmented swatches, calendar, alert and menus instead of platform controls | **Accepted** for the prototype; required at the port (Handoff specs) |
 
+## Component size pass
+
+Sized to the shared component spec; a committed image was first reproduced byte for byte, then all 114 images were re-rendered from the changed Swift.
+
+| Finding | Disposition |
+| --- | --- |
+| Smart-list counts were 26 bold, off the type ramp | **Fixed**: 28 bold (Title 1) |
+| Alert 280 wide | **Fixed**: 270 |
+| New List and Due sheet bodies inset 8 from the sheet edge; Name label column 64 | **Fixed**: 16 and 96 |
+| Switch used a darker green and a grey off track; selected-row tiles had a white ring | **Fixed**: system green, plain grey, no outline, thumb with shadow centred in its row; ring removed; contrast measured under Known limits |
+| Lists column 30 percent, 220 to 300 | **Fixed**: `min(280, max(200, w × 0.286))`, overlay 280 |
+| Todos column to `min(300, max(220, w × 0.306))` | **Not applied**: truncates a row's list name; kept 36 percent, 260 to 360 |
+| Calendar days and swatches 42.3 wide at 360 | **Accepted**: Known limits |
+
 ## Handoff specs
 
 - **Layout:** `ui-split-view` with `sidebar`, `content` and `detail` slots (`LAYOUT-13`); one column below 700; Lists behind a button at 700 to 899 (HIG split views at intermediate widths).
@@ -216,6 +231,9 @@ One independent read-only reviewer (Opus) ran, told not to read the shipped app,
 - **Minimum size:** at 360 by 420 the Due sheet is taller than the window, so it fills it and scrolls; the image shows only its top. Not tested live.
 - **Disabled controls:** a disabled Add or Save is label-tertiary at 1.73:1 (light) and 2.41:1 (dark); disabled controls are exempt from contrast, but it is faint.
 - **Open accessibility and keyboard work:** listed under Handoff specs; none of it is tested live.
+- **Standard-control contrast (component size pass, user decision D1):** the switch is Apple's look (system green on, plain grey off, no outline), so its parts are below the 3:1 that `COLOR-16` asks for a part that shows state. Measured and reported, not asserted: on-track against the row 2.22 (light) and 6.89 (dark); off-track 1.27 (light) and 1.52 (dark). The thumb's side also carries On and Off, and the row label names the setting. The selected-row icon tiles no longer have a white ring.
+- **Due sheet and swatches at 360:** the shared 16 pt sheet margin leaves calendar days and colour swatches 42.3 wide (44 tall) at the 360 minimum, under the 44 of `A11Y-01`; wider windows are unaffected.
+- **Todos column width:** kept at 36 percent, 260 to 360 instead of the shared `min(300, max(220, w × 0.306))`, because at 300 the selected row's "Reminders · Flagged · Today" line truncates to "Remind…" (story 001: a row names its list). Deviation from the shared spec.
 - **Text sizes:** Dynamic Type was not tested; at larger sizes the columns will need to collapse earlier.
 
 ## Related
