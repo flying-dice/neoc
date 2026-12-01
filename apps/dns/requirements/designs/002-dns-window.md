@@ -71,7 +71,7 @@ Principles (Judgement):
 | Agent list, add, remove: normalising, duplicates, errors, state fields, open window follows | Stories 011 to 013 | **Measured**, 21 |
 | Search by name or address, ignoring case | Story 014 | **Measured**, 6 |
 | Text 4.5:1 on its real surface, glyphs and dots 3:1, both appearances | NFR Accessibility | **Measured**, 50 (table below); the standard switch and the selected tile are measured and reported, not asserted (Known limits) |
-| Column widths: sidebar `min(280, max(200, w * 0.286))`, content `min(300, max(220, w * 0.306))`, never narrower than the 280 overlay below 900 | `LAYOUT-10`, `LAYOUT-13` | **Measured**, 3 |
+| Column widths: sidebar `min(280, max(200, w * 0.286))`, content `min(340, max(280, w * 0.34))`, never narrower than the 280 overlay below 900 | `LAYOUT-10`, `LAYOUT-13` | **Measured**, 3 |
 | Row height at least 44, inset 16, bar 50, section radius 10 | `LAYOUT-03/04/14` | **Measured by image** |
 | Every control reachable by keyboard; announcements; field-error timing in the live window | NFR Accessibility, story 004 | **Not tested** |
 | The 2 second freshness | Story 015 | **Not tested** (the prototype has no host) |
@@ -134,7 +134,7 @@ More states, each in light and dark (replace `light` with `dark`): [names list](
 
 **Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, destructive items red.
 
-**Flexes:** from 900 points the sidebar (200 to 280), list (220 to 300) and detail are all shown (Overview and Log use one wide pane in place of the last two); from 700 the sidebar hides behind a `sidebar.leading` button and opens over the list, 280 wide, with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
+**Flexes:** from 900 points the sidebar (200 to 280), list (280 to 340) and detail are all shown (Overview and Log use one wide pane in place of the last two); from 700 the sidebar hides behind a `sidebar.leading` button and opens over the list, 280 wide, with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
 
 **Selection rule** (`NAV-02`): choosing an address of a name from Also Answers With opens it; deleting closes the detail; a record that an agent removes while it is open closes it; adding clears a search that would hide the new name (**Measured**).
 
@@ -207,15 +207,27 @@ One read-only reviewer (Opus) was told not to read the shipped app. It read the 
 | The search clear button was 36 and the field hit 36 | Fixed: clear 44 by 44, the field hit area 4 pt larger on every side, so 44 tall (`A11Y-01`) |
 | The sidebar glyphs had no font set and drew at the platform default of 13 | Fixed: 17 in a 24 frame, as the list rows (`TYPE-19`) |
 | The switch had a darker on-colour, and a selected tile a white ring, both added for contrast | Removed: the standard iPadOS switch (system green on, plain grey off, no outline) and a plain tile on the selected row. The contrast they do not reach is measured and listed in Known limits, not hidden with a stroke |
-| Columns were 200 to 260 and 320 to 360 | Fixed: sidebar `min(280, max(200, w * 0.286))`, content `min(300, max(220, w * 0.306))`, so at 980 the sidebar grows from 260 to 280, the list shrinks from 320 to 300 and the detail stays about 400 |
+| Columns were 200 to 260 and 320 to 360 | Fixed: sidebar `min(280, max(200, w * 0.286))`, content `min(300, max(220, w * 0.306))`, so at 980 the sidebar grows from 260 to 280, the list shrinks from 320 to 300 and the detail stays about 400. Superseded by the final pass below |
 | At 700 to 899 the sidebar overlay (280) lay over the detail's left edge once the list became 251 wide: the card looked cut | **Deviation from the spec, on purpose:** below 900 the list is never narrower than the 280 overlay, so the overlay covers the list exactly. Measured (3 checks) and seen in the 820 image |
 | With the 300 list, "Upstream Servers" was cut in the middle in the default Settings image (the row spent 56 pt on gaps) | Fixed: a row gives 12 from glyph to text and 8 before the value and the chevron, and the title keeps its room while the value gives way. Checked at 700 wide (list 280), 820, 900 and 980: the title fits everywhere; at 900 and below the Docker value ("This machine") is shortened at its end, as a list value is |
+
+### Final consistency pass
+
+Two user-approved decisions were applied to every app. Disposition for DNS:
+
+| Finding | Disposition |
+| --- | --- |
+| Content column `min(300, max(220, w * 0.306))` was too narrow for dense lists | **Fixed**: `min(340, max(280, w * 0.34))` (`LAYOUT-10`, `LAYOUT-13`): 333 at 980, 340 from 1000, 280 at 700 to 823. Names, addresses and "Also *.name" lines fit; no row wrapped or broke. At 980 the detail is 366 (was 400), and the self-test's detail check now asks for 360 |
+| White ring on the tile of the selected row | **Already gone** in the shared component pass; the unused `selected` parameter of `IconTile` is removed so the ring cannot return. The contrast stays **Measured** in Known limits |
+| Row spacing tightened so "Upstream Servers" was not cut at 300: can it go back? | **Nothing to relax.** Vertical spacing was already the standard 10 pad and 2 gap; what was tightened is only the horizontal gaps (12 glyph to text, 8 before value and chevron), which are the list's standard gaps. With the 340 column "Upstream Servers" and "This machine" both fit in full at 980 and 820, so the title no longer depends on them, but they stay as they are |
+
+The self-test still passes all 190 checks (the column-width check now states the new values). Before changing the Swift the recipe was proved by re-rendering all 150 committed images byte-identical; then every image was re-rendered from the changed Swift into `designs/images/` (30 changed, 120 identical because the column width does not show in single-column phone and minimum images or in sheets over them).
 
 ## Handoff specs
 
 - **Layout:** a split view with `sidebar`, `content` and `detail` slots (`LAYOUT-13`); Overview and Log use one wide pane; the sidebar behind a button at 700 to 899; one column below 700.
 - **Sizes (Measured by the self-test and the images; rules in brackets):**
-  - Columns (`LAYOUT-10`, `LAYOUT-13`): sidebar `min(280, max(200, w * 0.286))`; list `min(300, max(220, w * 0.306))`, at least 280 below 900 so the 280 overlay covers it; detail the rest; one column below 700. Detail content readable to 640 on Overview.
+  - Columns (`LAYOUT-10`, `LAYOUT-13`): sidebar `min(280, max(200, w * 0.286))`; list `min(340, max(280, w * 0.34))` (the shared content width; never under 280, so the 280 overlay covers it below 900); detail the rest, 366 at 980; one column below 700. Detail content readable to 640 on Overview.
   - Bar and title (`NAV-07`, `TYPE-08`): bar 50 with the title centred in it, items 44 by 44, glyphs 19, text items Body 17, the confirming item Body 600. Large Title 34 bold at leading 24, 4 above the first sidebar header (`TYPE-07`). Sidebar header Headline 17 semibold, h24, top 22, bottom 4 (`TYPE-13`).
   - Rows (`LAYOUT-03`, `LAYOUT-04`): min 44, h16, v10, glyph 17 in a 24 frame, 12 to the text, 8 before the value and before the chevron, 2 between lines; hairline 0.5 from 52 after a glyph, 57 after the 29 tile, 16 with none. Sidebar row min 44, pill inset 12, glyph 17 in 24, 10 to the title, two-line Overview row v10 (`NAV-05`, `LIST-05`). Key column 112, form label column 96 (`FORM-05`).
   - Controls: search field drawn 36, radius 10, hit 44 (4 added each side), clear button 44 by 44 (`A11Y-01`); switch 51 by 31 in a 51 by 44 hit area, system green on, plain `fill` grey off, no outline (`CTRL-07`, `CTRL-08`); Retry a plain tint action, Body 600, 44 by 44 (`CTRL-05`); the empty state's single action stays the 50 pt filled button (`CTRL-02`); no segmented control or action bar in DNS.
@@ -229,7 +241,8 @@ One read-only reviewer (Opus) was told not to read the shipped app. It read the 
 ## Known limits and decisions needed
 
 - **The standard switch** is drawn as iPadOS draws it, with no outline and no darker fill, so it does not reach 3:1 (`COLOR-16`). **Measured** by the self-test (it reports, and asserts nothing): the on track (system green) on its row is 2.22:1 light and 6.89:1 dark; the white thumb on the on track is 2.22:1 light and 2.02:1 dark; the off track on its row is 1.27:1 light and 1.52:1 dark. The thumb position, the "On" and "Off" value and the status sentence carry the state.
-- **The selected-row tile** has no ring, so its edge against the tint fill is, **measured**, 1.01 to 2.63 (light) and 1.05 to 3.53 (dark) over the nine tiles. The row is also selected by its tint fill and white text.
+- **The selected-row tile** has no ring, so its edge against the tint fill is, **measured**, 1.01 to 2.63 (light) and 1.05 to 3.53 (dark) over the nine tiles. The row is also selected by its tint fill and white text. The self-test prints this as a `MEASURED known limit` line, not a pass or a fail.
+- **The detail column is 366 at 980 pt** (it was about 400 with the 300 list), and about 336 at 900, because the content column is now the shared `min(340, max(280, w * 0.34))`. Record rows, cards and footers still fit; the detail check in the self-test now asks for 360.
 - **Kept token departures:** `--label-secondary` at 0.75 and the Increase Contrast red and blue stay (the repo's own); the status dots and their darker green stay, as they are the design's own marks and not a standard control.
 - **Status when the sidebar is hidden** (below 900 points): the sentence is one step away, not visible from Names or Settings. Decide whether the Names and Settings bars should carry a small status.
 - **Retry** is now a plain tint action in the card; whether it should say "Restart Server" is open.

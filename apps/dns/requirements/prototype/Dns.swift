@@ -421,9 +421,9 @@ enum T {   // the ramp: size / leading
 }
 let renderMode = CommandLine.arguments.contains("--render")
 let railWidth: CGFloat = 700   // one column below this (LAYOUT-10)
-/// The column widths, from the window width (the styleguide's split view: sidebar up to 280, content up to 300).
+/// The column widths, from the window width (the styleguide's split view: sidebar up to 280, content up to 340).
 func sidebarWidth(_ w: CGFloat) -> CGFloat { min(280, max(200, w * 0.286)) }
-func contentWidth(_ w: CGFloat) -> CGFloat { min(300, max(220, w * 0.306)) }
+func contentWidth(_ w: CGFloat) -> CGFloat { min(340, max(280, w * 0.34)) }
 /// The sidebar opened over the content below 900. The list beside the detail is never narrower than it, so the overlay covers the
 /// list exactly and never cuts into the detail's card.
 let overlayWidth: CGFloat = 280
@@ -569,7 +569,7 @@ struct FilledStyle: ButtonStyle {
 /// A stable coloured tile with a document glyph: a 29 pt icon tile on an --ios-* colour (LIST row anatomy, COLOR-16).
 func tileGlyphNS(_ i: Int) -> NSColor { dyn(Tok.glyph(on: Tok.palette[i], .aqua), Tok.glyph(on: Tok.palette[i], .darkAqua)) }
 struct IconTile: View {
-    var name: String; var symbol = "doc.text.fill"; var selected = false
+    var name: String; var symbol = "doc.text.fill"
     var body: some View {
         let i = tileIndex(name)
         RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: Tok.palette[i])).frame(width: 29, height: 29)
@@ -798,7 +798,7 @@ struct NamesColumn: View {
         return VStack(spacing: 0) {
             Button { m.choose(r.id) } label: {
                 HStack(alignment: .center, spacing: 12) {
-                    IconTile(name: r.name, symbol: "network", selected: on)
+                    IconTile(name: r.name, symbol: "network")
                     VStack(alignment: .leading, spacing: 2) {
                         Text(r.name).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.middle)
                         Text(r.address).font(T.sub).monospacedDigit().foregroundStyle(on ? Color.white : Color.label2).lineLimit(1).truncationMode(.middle)
@@ -1379,10 +1379,10 @@ struct DnsView: View {
         print(String(format: "MEASURED known limit %@: icon tile on the selected row's tint fill, no ring: lowest %.2f, highest %.2f over 9 tiles (graphic, 3:1 asked)", n, ring.min()!, ring.max()!))
     }
     // sizes
-    check("LAYOUT column widths follow the shared spec: sidebar min(280, max(200, w * 0.286)), content min(300, max(220, w * 0.306))",
-          sidebarWidth(980) == 280 && abs(contentWidth(980) - 299.88) < 0.01 && abs(sidebarWidth(700) - 200.2) < 0.01 && contentWidth(700) == 220 && sidebarWidth(1600) == 280 && contentWidth(1600) == 300 && sidebarWidth(500) == 200)
+    check("LAYOUT column widths follow the shared spec: sidebar min(280, max(200, w * 0.286)), content min(340, max(280, w * 0.34))",
+          sidebarWidth(980) == 280 && abs(contentWidth(980) - 333.2) < 0.01 && abs(sidebarWidth(700) - 200.2) < 0.01 && contentWidth(700) == 280 && sidebarWidth(1600) == 280 && contentWidth(1600) == 340 && sidebarWidth(500) == 200)
     check("LAYOUT the sidebar overlay is 280 and the list beside the detail below 900 is never narrower, so the overlay never cuts the detail", overlayWidth == 280 && (700..<900).allSatisfy { listWidth(CGFloat($0), overlay: true) >= 280 } && listWidth(980, overlay: false) == contentWidth(980))
-    check("LAYOUT the detail column keeps at least 400 at the default window", 980 - sidebarWidth(980) - 0.5 - contentWidth(980) - 0.5 >= 399)
+    check("LAYOUT the detail column keeps at least 360 at the default window (365.8 with the 340 content column)", 980 - sidebarWidth(980) - 0.5 - contentWidth(980) - 0.5 >= 360)
     print(ok ? "ALL PASS (\(count) checks)" : "SOME FAILED (\(count) checks)")
     return ok
 }
