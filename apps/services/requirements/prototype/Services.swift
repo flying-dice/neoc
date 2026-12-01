@@ -1191,6 +1191,7 @@ struct ServicesView: View {
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
         for c in TileColor.allCases {
             let g = tileGlyphNS(c); let r = contrast(g, c.fill, a)
+            print(String(format: "INFO %@ %@ tile glyph %@ %.2f (white %.2f, black %.2f)", n, "\(c)", Tok.glyph(on: c.fill, a) == .white ? "white" : "black", r, contrast(.white, c.fill, a), contrast(.black, c.fill, a)))
             check("NFR \(n) \(c) tile glyph >= 3 (graphic)", r >= 3)
             let d = contrast(c.mark, Tok.bgGroupedElevated2, a); print(String(format: "INFO %@ %@ mark on row %.2f", n, "\(c)", d))
             check("NFR \(n) \(c) status mark >= 3 on a row", d >= 3)

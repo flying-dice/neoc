@@ -83,3 +83,4 @@ Grounded in the user's brief (a Services app in the same family as Skills, with 
 - Should Unregister require typing the name for a service that is running? See [Known limits](designs/002-services-window.md#known-limits-and-decisions-needed).
 - How should a 200-character name read in the list and the detail title? See [Known limits](designs/002-services-window.md#known-limits-and-decisions-needed).
 - Should the register form be split into Basic and Advanced, with only Name and Program first? See [Known limits](designs/002-services-window.md#known-limits-and-decisions-needed).
+- Should the state word move under the name when the list column is narrower than about 300 pt, to give the name the full width? The prototype keeps it beside the name and truncates the name; the alternative was not designed. See [Known limits](designs/002-services-window.md#known-limits-and-decisions-needed).
