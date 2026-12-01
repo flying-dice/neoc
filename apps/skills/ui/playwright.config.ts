@@ -6,6 +6,7 @@ import { defineConfig } from '@playwright/test'
  *
  *  - `skills.ui.ts`: the page from source (Vite), for layout, states, focus and the keyboard;
  *  - `overflow.ui.ts`: no screen wider than a phone;
+ *  - `stability.ui.ts`: no window error (a ResizeObserver loop included) and no iOS text autosizing;
  *  - `sandbox.ui.ts`: the built page (`vite build`) in a frame sandboxed as the host frames it.
  */
 const PORT = Number(process.env.SKILLS_UI_PORT ?? 5391)
