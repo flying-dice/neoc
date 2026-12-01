@@ -15,9 +15,11 @@ As a person using VOS, I want my notes listed with the newest first under date h
 - All Notes lists every note outside Recently Deleted and each row names its folder; choosing a folder lists only that folder's notes.
 - A count under the list reads "1 Note" or "N Notes".
 - With no notes, the list says how to start one.
+- A title, preview or folder name too long for its row is cut with an ellipsis on its own single line (the whole first line is in the note), a row is never taller for it, and the list never scrolls or scales sideways at any width down to 360.
 
 ## Related
 
 - Design: [Notes window](../designs/002-notes-window.md)
 - Decision: [The first line is the title](../decisions/003-the-first-line-is-the-title.md)
+- Decision: [Long content stays inside its box](../decisions/010-long-content-stays-inside-its-box.md)
 - Decision: [Folders, notes and note: three columns that collapse to a stack](../decisions/007-three-columns-that-collapse-to-a-stack.md)

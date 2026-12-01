@@ -70,6 +70,7 @@ Principles (Judgement):
 | Agent list, read, create, append: results, errors and limits | Stories 011 to 014 | **Measured**, 25 |
 | Text ≥ 4.5:1 on its real surface, both appearances | `COLOR-14`, accessibility NFR | **Measured**, 32 (table below) |
 | Row height ≥ 44, inset 16, bar 50, section radius 10 | `LAYOUT-03/04/14` | **Measured by image** |
+| Long content never widens the page down to 360: note text wraps, row and folder names cut, search and name fields one line | Index NFR "No sideways overflow"; stories 001, 002, 003, 005 | **Measured by image** (13 images, 3 sizes); engine rules **Measured**, 9 checks; real touch scrolling and pinch zoom **not tested** |
 | Every control reachable by keyboard; announcements; autosave timing | Accessibility NFR, story 002 | **Not tested** |
 
 ## Develop
@@ -113,6 +114,26 @@ Principles (Judgement):
 <img src="images/notes-iphone-empty-dark.png" width="200" alt="iPhone: no notes, dark, with a New Note button">
 
 More states, each in light and dark (replace `light` with `dark`): [no notes](images/notes-empty-window-light.png), [no results](images/notes-iphone-search-none-light.png), [load failed](images/notes-iphone-loadfail-light.png), [a new blank note](images/notes-newnote-window-light.png), [folders and notes failed to load](images/notes-loadfail-window-light.png), [search results in the stack](images/notes-min-search-light.png), [landscape](images/notes-iphone-landscape-light.png), [minimum 360×420](images/notes-min-light.png), [minimum, failed save](images/notes-min-failed-light.png), [minimum, delete forever](images/notes-min-forever-light.png).
+
+### Long content
+
+The rules are in [Long content stays inside its box](../decisions/010-long-content-stays-inside-its-box.md); `--keys longcontent` adds a folder with a 60-character name and a note whose 137-character first line, 140-character link and 80-character token have no space to break at.
+
+<img src="images/notes-window-longcontent-light.png" width="520" alt="Notes at 980 by 640 with long content, light: a folder with a 60-character name is cut to Quarterly-planning… in the sidebar and in the rows; the long note's title and link are single cut lines in the list, and the note on the right shows the whole first line, link and token wrapped inside the column">
+<img src="images/notes-window-longcontent-dark.png" width="520" alt="The same window, dark">
+
+<img src="images/notes-iphone-longcontent-light.png" width="200" alt="iPhone: the long note, with its first line, link and token wrapping within the screen">
+<img src="images/notes-iphone-longcontent-dark.png" width="200" alt="The same note, dark">
+<img src="images/notes-iphone-longcontent-list-light.png" width="200" alt="iPhone: the list with the long note's title, preview and folder each cut with an ellipsis on one line">
+<img src="images/notes-iphone-longcontent-sidebar-light.png" width="200" alt="iPhone: the Folders screen with the long folder name cut with an ellipsis">
+<img src="images/notes-iphone-longcontent-menu-light.png" width="200" alt="iPhone: the Folders pull-down with the long folder name cut and ticked">
+<img src="images/notes-iphone-longcontent-alert-light.png" width="200" alt="iPhone: the Delete Folder alert naming the long folder in full, wrapped, with the cut name in the title bar behind it">
+<img src="images/notes-iphone-longcontent-search-none-light.png" width="200" alt="iPhone: a 90-character search stays on one line in the field showing its end, and No Results repeats the whole search, wrapped">
+<img src="images/notes-iphone-longcontent-newfolder-light.png" width="200" alt="iPhone: New Folder with a 70-character name: one line showing the end, red, and the one-sentence error under it">
+<img src="images/notes-min-longcontent-light.png" width="180" alt="Minimum 360 by 420: the long note wraps inside the screen">
+<img src="images/notes-min-longcontent-list-light.png" width="180" alt="Minimum 360 by 420: the list with the long rows cut to one line each">
+
+Dark versions of the list, folder and alert screens are not rendered; the light ones carry the layout.
 
 **Screens.**
 
@@ -159,7 +180,7 @@ The row chevron (tertiary label) is 1.73:1 in light and 2.41:1 in dark; it is dr
 
 ## Verify
 
-**Self-test (Measured):** 147 checks pass (four assert the shared sizes: the alert width and the column formulas, now 280 to 340), and two `MEASURED known limit` lines record the chevron contrast. Defects found by the self-test and renders on the way, before the review: the 7 and 30 day boundary of the group headings (the 12 May sample note fell into Previous 30 Days, not May); a day-30 deleted note being swept one day early in the test, which showed the rule is "more than 30 days"; the navigation bar's title floating to the top when a bar had no items.
+**Self-test (Measured):** 156 checks pass (four assert the shared sizes: the alert width and the column formulas, now 280 to 340; nine assert the long-content rules in the engine: the 60-character folder name accepted and 70 refused, the title cut to 120 with the whole line kept in the note, the preview and an agent's read left whole, search finding the unbroken line), and two `MEASURED known limit` lines record the chevron contrast. Wrapping, the ellipsis and the absence of sideways scrolling are layout: the self-test cannot measure them and says so (an `INFO` line); they are **Measured by image** in the 13 long-content images. Defects found by the self-test and renders on the way, before the review: the 7 and 30 day boundary of the group headings (the 12 May sample note fell into Previous 30 Days, not May); a day-30 deleted note being swept one day early in the test, which showed the rule is "more than 30 days"; the navigation bar's title floating to the top when a bar had no items.
 
 **Live input:** not driven. Shortcuts exist in the code (⌘N compose, Escape and Return in the sheet) and were not exercised with real key events. The 0.6 second save delay is in the code and was not timed.
 
@@ -196,6 +217,8 @@ No finding was discarded for relying on implementation details.
 
 **Component size pass (shared spec).** Finding: row line gap 1 and vertical padding 8, sidebar glyphs without a font (13 pt), 36 pt clear button, search field hit area 36, alert 280, note padding 20, list column 320 / 240 to 33 percent, and a Large Title gap of 8 were off the shared spec. Disposition: **fixed**, all re-rendered (88 images) from the changed Swift after reproducing 88 of 88 committed images byte-identically from the old Swift. Note rows already used 10 / 2. The note list's Headline group headers and bold row titles stay (Notes' own pattern, a component in one app only). The banner stays on `fill4` without a stroke (no stroke is added for contrast). No story needed a deviation.
 
+**Long content (overflow rule).** Finding: the design said nothing about content wider than the screen (the open question about a very long first line was the only mention), and the Skills build showed that the omission lets one long word widen a phone page. Disposition: **fixed in the design**: decision 010, an index requirement and a criterion on stories 001, 002, 003 and 005. The prototype already wrapped note text and cut rows, but the pull-down items, the search stand-in and the New Folder name stand-in could wrap or grow: they are now one line each (cut with an ellipsis, or showing the end of the text), 13 images were added. The edits only touch the long-text paths, so the 88 existing images (short text) should be unchanged: six that exercise those paths (search, no results, the Folders pull-down, New Folder) were re-rendered from the new Swift and matched byte for byte; the other 82 were **not** re-rendered in this pass. The alert keeps the whole folder name on purpose. Self-test 147 to 156.
+
 ## Handoff specs
 
 - **Layout:** `ui-split-view` with `sidebar`, `content` and `detail` slots (`LAYOUT-13`); one column below 700; the folders behind a button at 700 to 899.
@@ -209,7 +232,8 @@ No finding was discarded for relying on implementation details.
 
 - **Last save wins:** if a person types in a note an agent appends to, the person's next save replaces the whole text and the agent's line is lost; the self-test records this as current behaviour. A warning or a merge is a product decision.
 - **Search in Recently Deleted:** the search field is not offered there, so a deleted note can only be found by scrolling. Whether it should be searchable is open.
-- **Long first line:** a title is clipped to 120 characters and a row shows one line, so very long lines read as a truncated title; the full line is in the note.
+- **Long first line:** settled by [decision 010](../decisions/010-long-content-stays-inside-its-box.md): a row title is at most 120 characters and one cut line; the note shows the whole first line, wrapped. The remaining limit is that the full text of a cut row or folder name is one tap away, not shown on hover or in a tooltip.
+- **Long content, not tested:** the ellipsis and wrapping are seen in static renders (ImageRenderer draws a stand-in for the text fields and scroll views); a real text field's scrolling, touch panning and pinch zoom on a phone, and Safari's own zoom-out, were not tested. Dark versions of the long list, folder and alert screens were not rendered.
 - **Wide windows:** the folders column cannot be hidden at 900 points and over, which Apple's guidance suggests allowing.
 - **Row chevron contrast:** 1.73:1 in light and 2.41:1 in dark (3:1 asked by `COLOR-16`); it follows the platform's tertiary label and is no longer strengthened, as Apple's own control has the same ratio. Measured, not asserted.
 - **List column:** at 980 the list is 333 wide, 284 at 834; previews are one truncated line ("Oat milk, eggs, spinach, l…"); the title, time and folder stay whole and no story depends on the preview length. The column is not narrowed to fit more.
@@ -237,3 +261,4 @@ No finding was discarded for relying on implementation details.
 - Decision: [Folders, notes and note: three columns that collapse to a stack](../decisions/007-three-columns-that-collapse-to-a-stack.md)
 - Decision: [A blank note is not kept](../decisions/008-a-blank-note-is-not-kept.md)
 - Decision: [Deleting a folder sends its notes to Recently Deleted](../decisions/009-deleting-a-folder-deletes-its-notes-into-recently-deleted.md)
+- Decision: [Long content stays inside its box](../decisions/010-long-content-stays-inside-its-box.md)

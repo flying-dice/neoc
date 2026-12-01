@@ -11,7 +11,8 @@
 //   many (the sample notes) | empty | loadfail | view:<all|deleted|folder name> | select:<note id>
 //   | col:sidebar|content|detail (narrow windows) | search:<text> | sidebar (intermediate widths)
 //   | newnote | failed (a save that failed) | menu:move|more | alert:deletefolder|forever
-//   | newfolder | newfolder-error
+//   | newfolder | newfolder-error | newfolder-long (a name over the limit, one unbroken word)
+//   | longcontent (a 60-character folder name and a note whose first line, link and token are longer than any screen; opens it)
 //
 // Built from the vault's stories, decisions and index, and the vos ui-styleguide (tokens, type ramp, rule ids in
 // comments). Colours are the tokens in packages/ui/src/styles/tokens.css, written out here because SwiftUI cannot read
@@ -106,6 +107,19 @@ let sampleNotes: [Note] = [
     Note(id: 8, folder: 3, body: "Pancakes\nOne cup flour, one egg, one cup milk, a pinch of salt.", edited: at(2026, 6, 9, 7, 50)),
     Note(id: 9, folder: 1, body: "Old shopping list\nBatteries, string, tape", edited: at(2026, 6, 3, 12, 0), deleted: at(2026, 6, 4, 9, 0)),
     Note(id: 10, folder: 2, body: "Draft email to the landlord\nHi, the boiler has been making a noise since Monday.", edited: at(2026, 5, 18, 16, 20), deleted: at(2026, 5, 20, 9, 0)),
+]
+
+/// The long-content fixture (decision 010 and the index's "No sideways overflow"): a folder name at the 60-character
+/// limit, and a note whose first line (137 characters), second line (a 140-character link) and body hold strings no
+/// screen can show on one line. None of it has a space to break at.
+let longFolderName = "Quarterly-planning-roadmap-reviews-and-retrospectives-2026-1"
+let longFirstLine = "ThisIsOneVeryLongFirstLineWithNoSpacesInItAtAllSoItRunsFarPastTheEdgeOfAnyPhoneScreenAndHasToBeCutShortInTheListRowButShownWholeInTheNote"
+let longLink = "https://example.com/projects/quarterly-planning/roadmap/reviews?owner=sam&from=2026-04-01&to=2026-06-30&view=timeline&include=retrospectives"
+let longToken = "a3f9c2e1b7d84056a3f9c2e1b7d84056a3f9c2e1b7d84056a3f9c2e1b7d84056a3f9c2e1b7d84056"
+let longNewFolderName = String(repeating: "x", count: 70)
+let longNotes: [Note] = [
+    Note(id: 11, folder: 4, body: longFirstLine + "\n" + longLink + "\n\nThe plan is in the link above. Keep this token somewhere safe:\n" + longToken + "\n\nNothing else changes until the review.", edited: at(2026, 6, 9, 10, 5)),
+    Note(id: 12, folder: 4, body: "Short note\nIn the folder with the long name", edited: at(2026, 6, 9, 9, 55)),
 ]
 
 @MainActor final class Model: ObservableObject {
@@ -243,6 +257,12 @@ let sampleNotes: [Note] = [
         return .success((id, noteTitle(of: joined)))
     }
 
+    /// The long-content fixture: the folder with the 60-character name and its two notes.
+    func addLongContent() {
+        guard !folders.contains(where: { $0.id == 4 }) else { return }
+        folders.append(Folder(id: 4, name: longFolderName)); notes.append(contentsOf: longNotes)
+    }
+
     func apply(script: String) {
         for t in script.split(separator: ",").map(String.init) {
             let k = t.split(separator: ":", maxSplits: 1).first.map(String.init) ?? t
@@ -264,6 +284,8 @@ let sampleNotes: [Note] = [
                 if v == "forever", let s = selected { alert = .deleteForever(s) }
             case "newfolder": sheet = ""
             case "newfolder-error": sheet = "recipes"
+            case "newfolder-long": sheet = longNewFolderName
+            case "longcontent": addLongContent(); selected = 11; column = .detail
             default: break
             }
         }
@@ -432,7 +454,7 @@ struct SearchField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.label2)
-            if renderMode { Text(text.isEmpty ? "Search" : text).font(T.body).foregroundStyle(text.isEmpty ? Color.label2 : Color.label); Spacer() }
+            if renderMode { Text(text.isEmpty ? "Search" : text).font(T.body).foregroundStyle(text.isEmpty ? Color.label2 : Color.label).lineLimit(1).truncationMode(.head); Spacer(minLength: 0) }
             else { TextField("Search", text: $text).textFieldStyle(.plain).font(T.body).accessibilityLabel("Search notes") }
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
@@ -496,7 +518,7 @@ struct PullDown: View {
         VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { i, it in
                 Button { dismiss(); it.action() } label: {
-                    HStack { Text(it.title).font(T.body); Spacer(); Image(systemName: it.symbol).font(.system(size: 17)) }
+                    HStack(spacing: 8) { Text(it.title).font(T.body).lineLimit(1).truncationMode(.tail); Spacer(minLength: 4); Image(systemName: it.symbol).font(.system(size: 17)) }
                         .foregroundStyle(it.danger ? Color.red : Color.label).padding(.horizontal, 16).frame(minHeight: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 if i < items.count - 1 { Rectangle().fill(Color.sep).frame(height: 0.5) }
@@ -757,7 +779,7 @@ struct SheetView: View {
             Section_(footer: err ?? "Folders keep related notes together.", footerError: err != nil) {
                 HStack(spacing: 12) {
                     Text("Name").font(T.body).foregroundStyle(Color.label).frame(width: 96, alignment: .leading)
-                    if renderMode { Text(name.isEmpty ? "Recipes" : name).font(T.body).foregroundStyle(name.isEmpty ? Color.label2 : err != nil ? Color.red : Color.label).frame(maxWidth: .infinity, alignment: .leading) }
+                    if renderMode { Text(name.isEmpty ? "Recipes" : name).font(T.body).foregroundStyle(name.isEmpty ? Color.label2 : err != nil ? Color.red : Color.label).lineLimit(1).truncationMode(.head).frame(maxWidth: .infinity, alignment: .leading) }
                     else { TextField("Recipes", text: $name).textFieldStyle(.plain).font(T.body).accessibilityLabel("Folder name") }
                 }.padding(.horizontal, 16).frame(minHeight: 44)
             }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 20).frame(maxWidth: .infinity, alignment: .leading)
@@ -997,6 +1019,19 @@ struct NotesView: View {
     check("size columns at 980: sidebar 280, content 333.2", Size.columns(980).sidebar == 280 && abs(Size.columns(980).content - 333.2) < 0.01)
     check("size columns at 700: sidebar 200.2, content 280", abs(Size.columns(700).sidebar - 200.2) < 0.01 && Size.columns(700).content == 280)
     check("size columns never exceed 280 and 340", Size.columns(2000).sidebar == 280 && Size.columns(2000).content == 340)
+    // NFR: long content stays inside its box (decision 010). The engine rules are asserted here; wrapping, the ellipsis and the
+    // absence of any sideways scroll are layout, which this self-test cannot measure: they are seen in the longcontent images.
+    check("NFR overflow: the fixture folder name is exactly 60 characters and is accepted", longFolderName.count == Limits.folder && checkFolder(longFolderName, others: []) == nil)
+    check("NFR overflow: a 70-character folder name is refused with the 60-character sentence", checkFolder(longNewFolderName, others: []) == "Use 60 characters or fewer.")
+    check("NFR overflow: the fixture first line is over 120 characters with no space to break at", longFirstLine.count > Limits.title && !longFirstLine.contains(" "))
+    check("NFR overflow: a row gets a title of at most 120 characters, the note keeps the whole line", noteTitle(of: longNotes[0].body).count == Limits.title && lines(longNotes[0].body).first == longFirstLine)
+    check("NFR overflow: the preview is the whole second line; the row, not the engine, cuts it", notePreview(of: longNotes[0].body) == longLink && longLink.count > 120)
+    check("NFR overflow: the long note is inside the 20,000-character limit", longNotes[0].body.count <= Limits.body)
+    check("NFR overflow: a search for the unbroken first line finds the note", matchesWords(longNotes[0].body, longFirstLine))
+    let mlong = Model(); mlong.apply(script: "longcontent")
+    check("NFR overflow: longcontent adds the long-named folder with two notes and opens the long note", mlong.folderName(4) == longFolderName && mlong.count(.folder(4)) == 2 && mlong.selected == 11)
+    if case .success(let n) = mlong.agentRead(11) { check("NFR overflow: an agent reads the whole long note unchanged", n.body == longNotes[0].body) } else { check("NFR overflow: an agent reads the long note", false) }
+    print("INFO overflow: wrapping, the ellipsis and the absence of sideways scrolling are layout, checked in the images, not here")
     // contrast: text 4.5:1 on its real surface, both appearances
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
         let pairs: [(String, NSColor, NSColor)] = [

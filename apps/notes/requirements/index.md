@@ -50,6 +50,7 @@ Grounded in one read of the current app, done at the owner's request, and in iPa
 - [Folders, notes and note: three columns that collapse to a stack](decisions/007-three-columns-that-collapse-to-a-stack.md)
 - [A blank note is not kept](decisions/008-a-blank-note-is-not-kept.md)
 - [Deleting a folder sends its notes to Recently Deleted](decisions/009-deleting-a-folder-deletes-its-notes-into-recently-deleted.md)
+- [Long content stays inside its box](decisions/010-long-content-stays-inside-its-box.md)
 
 ## Non-functional requirements
 
@@ -60,6 +61,7 @@ Grounded in one read of the current app, done at the owner's request, and in iPa
 - **Limits.** A note holds at most 20,000 characters, a folder name 60, a title shows 120, and an agent's search words at most 100. Lengths count characters as a person sees them (a letter with an accent, or an emoji, is one). Each limit is enforced the same way whoever makes the change.
 - **Time.** Dates and times use the person's own locale and clock.
 - **Content.** Notes are plain text only.
+- **No sideways overflow.** At every supported width, down to 360 by 420, the page never scrolls or scales sideways, whatever a note, a folder name or a search holds, and pinch zoom stays available. Long unbroken text (a word, link or token) wraps within the note; a title, preview or folder name in a row, the sidebar, the title bar or the Folders menu is cut with an ellipsis, and its full text is in the note or the delete confirmation; a search or folder name too long for its field stays on one line showing its end. Notes is plain text, so there are no code blocks or tables to scroll. See [Long content stays inside its box](decisions/010-long-content-stays-inside-its-box.md).
 
 ## Out of Scope
 
@@ -79,7 +81,6 @@ Grounded in one read of the current app, done at the owner's request, and in iPa
 - Should search reach Recently Deleted? See [Known limits](designs/002-notes-window.md#known-limits-and-decisions-needed).
 - Should the list stop at the 2,000 most recently edited notes, and should the person be told when it does?
 - Should Recently Deleted show how many days each note has left, and should the 30 days be changeable?
-- Should a very long first line be kept to 120 characters in the title, or wrap? See [Known limits](designs/002-notes-window.md#known-limits-and-decisions-needed).
 - Should the folders column be hideable at wide widths too? See [Known limits](designs/002-notes-window.md#known-limits-and-decisions-needed).
 - Should agents be able to read the folder list, and to pass a note's pinned state to `create_note`? See [Agent notes](designs/001-agent-notes.md).
 - Should a note's body offer any formatting, such as checklists? Out of scope for now. See [Plain text only](decisions/001-plain-text-only.md).
