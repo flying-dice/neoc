@@ -1,6 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { vos } from '@vos/vite-plugin'
 import { defineConfig, type Plugin } from 'vite'
+import { sandboxSafeFramework7 } from './vite.sandbox'
 
 /**
  * The page is built with Framework7, not the kit: keep the host's bridge (`/apps/bridge.js`, the globals `RPC` and
@@ -22,5 +23,5 @@ function withoutKit(): Plugin {
 // `vos()` reads package.json (what the app is) and openrpc.json (its API), writes their types into types/ (nothing it
 // generates runs), puts the host's tags into the page, and builds the app ref into dist/.
 export default defineConfig({
-  plugins: [svelte({ configFile: false }), vos(), withoutKit()]
+  plugins: [sandboxSafeFramework7(), svelte({ configFile: false }), vos(), withoutKit()]
 })
