@@ -134,7 +134,7 @@ More states, each in light and dark (replace `light` with `dark`; `iphone` with 
 
 **Never changes:** detail sections 24 apart (`LAYOUT-05`), a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), 44 pt rows with 16 pt insets, a failure always said in words, destructive and failing text in red.
 
-**Flexes:** column widths (sidebar `min(280, max(200, w * 0.286))`, list `min(300, max(220, w * 0.306))`; 280 and 300 at the widest, shrinking toward 200 and 220; the overlay sidebar is 280); from 700 to 899 the sidebar hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
+**Flexes:** column widths (sidebar `min(280, max(200, w * 0.286))`, list `min(340, max(280, w * 0.34))`; 280 and 340 at the widest, shrinking toward 200 and 280; the overlay sidebar is 280; the 700 to 899 band keeps its fixed 360 list beside the detail); from 700 to 899 the sidebar hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
 
 **Selection rule** (`NAV-02`): Show Trace clears a search or Failed that would hide the trace, so the open trace is in the listed 100 (**Measured**; a trace older than the newest 100 stays unlisted, which is a limit of the cap). The selection survives refreshes; a trace the host dropped stays on screen as its last copy with a note, and a dropped log is replaced by an explanation (**Measured**).
 
@@ -223,7 +223,18 @@ A cross-app pass applied one component size spec to every app's prototype. The i
 | Render Error alert was 280 wide | Fixed: 270, the UIKit alert width (`MODAL-09` to `MODAL-13`); its title now wraps to two lines at that width |
 | The selected segment is 1.33 to 1 (light) and 1.91 to 1 (dark) against its well | Accepted as a standard-control limit (D1): no stroke or darker fill; recorded as measured lines in `--selftest`, not asserted |
 | The failure banner keeps its 1 pt red-tinted stroke and Subheadline 600 action, where the shared banner is a 0.5 pt separator stroke and a Body 600 action | **Open, deviation from the spec:** the stroke is a redundant cue for failure (the glyph, the words and the colour already carry it) and is not a standard control, so it was left; the next pass can align it |
-| The selected sidebar and list tile keeps a 1.5 pt white outline on the selected row | Left: a tile, not a standard control; not in the pass's deltas |
+| The selected sidebar and list tile keeps a 1.5 pt white outline on the selected row | Superseded by the final pass below |
+
+**Final consistency pass (content column, tile rings).**
+
+| Finding | Disposition |
+| --- | --- |
+| The list column topped out at 300 and truncated call names and subtitles ("rpc ad…_item", "keychain · 5…") | Fixed: list `min(340, max(280, w * 0.34))` (the sidebar stays `min(280, max(200, w * 0.286))`, the overlay 280). At 1100 and 1032 wide the call name and subtitles now read "rpc add_…ain_item", "keychain · 5 spans"; the long name still truncates in the middle on one line. The 700 to 899 band is two columns, not three, and keeps its fixed 360 list |
+| A selected trace or log row drew a 1.5 pt white ring round its tile | Fixed: the ring is removed; selection is the row highlight only. The `selected` parameter of `Tile` is gone |
+| The failure banner keeps its 1 pt red-tinted stroke | Kept: it is a redundant cue for failure on a banner, not a contrast-only stroke on a standard control. The deviation from the shared banner's 0.5 pt separator stroke stays open |
+| The red outline on a failed timeline bar | Kept: data (it marks a failed step), unchanged |
+
+After the pass the self-test passes (178 checks). The recipe was proved first: all 132 committed images were reproduced byte-identically from the committed Swift, then the Swift changed and all 132 were re-rendered into this folder; git shows 18 modified (the wide, iPad and landscape screens with a selected row or a wider list) and the rest byte-identical because the change does not reach them. Viewed after: the main window light, the Logs window dark, iPad 13 dark; the phone and minimum images are unchanged and were viewed in the earlier pass. Nothing clips, wraps badly or overlaps.
 
 No action in this app turns glyph-only at narrow widths: the only action is Copy Details, already a glyph in the bar. After the pass the self-test passes (178 checks) and all 132 images were re-rendered from the changed Swift. The recipe was proved first: every committed image was reproduced byte-identically from the committed Swift with the keys, size and appearance taken from its filename (for example `telemetry-window-light.png` is 1100 by 700 with `section:traces,trace:0,span:3`), then the Swift changed and all 132 were re-rendered. Viewed after the change: the main window in light and dark, the minimum size (360 by 420) before and after, the Render Error alert and the phone detail, and the minimum Logs screen; nothing clips or overlaps.
 
@@ -251,7 +262,8 @@ No action in this app turns glyph-only at narrow widths: the only action is Copy
 - **Refusal banner position:** a refused copy shows at the top of the detail, so it can be scrolled out of view.
 - **Hand-drawn controls:** see "How this was designed"; the port must use platform controls.
 - **Contrast, standard control (measured, not asserted):** the selected segment of the segmented control is 1.33 to 1 (light) and 1.91 to 1 (dark) against its well, below the 3 to 1 of `COLOR-16`. No outline or darker fill is added: this is how Apple's own control looks (consistency pass D1). `--selftest` prints both numbers as `MEASURED known limit` lines and neither passes nor fails them. The app has no switch and no action bar, so no other standard control carries a contrast limit.
-- **Narrower list column truncates more:** the list column now tops out at 300 (was 340), so at 1100 wide call names and subtitles truncate sooner ("rpc ad…_item", "keychain · 5…", "todos · 6 spa…"). The full text is in the detail. This follows the shared column rule; the wrap-or-truncate question above is now more pressing.
+- **List column:** the column is back to 340 at the widest (shared rule `min(340, max(280, w * 0.34))`), so only the longest call names truncate, in the middle, on one line ("rpc add_…ain_item"); the full name is in the detail.
+- **Contrast, tiles on the selected row (measured, not asserted):** with the ring gone, a tile against the selected row's fill is, light: failed trace and error 1.03, trace and debug 1.71, warn 1.15, info 1.00; dark: failed trace, error and info 1.88, trace and debug 1.85, warn 2.58 (all to 1). `--selftest` prints each as a `MEASURED known limit` line; none passes or fails. The glyph on each tile and the tile on an unselected row still pass 3 to 1.
 - **Segment labels no longer scale:** the segmented control's labels stay at 13 pt (they used to shrink to 85%). At 360 wide all of Debug, Info, Warn, Error and All, Page, Host, Backend still fit; a longer label would truncate with an ellipsis.
 - **Not tested:** live keyboard and pointer input, VoiceOver, Dynamic Type, the real clipboard, the refresh timer, iOS and iPadOS rendering.
 

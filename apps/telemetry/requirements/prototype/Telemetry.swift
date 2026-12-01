@@ -655,14 +655,14 @@ struct FlowLayout: Layout {
         }
     }
 }
-/// A 29 pt tile on a colour, glyph white or black by contrast.
+/// A 29 pt tile on a colour, glyph white or black by contrast. No ring on a selected row: selection is the row highlight only.
 struct Tile: View {
-    var fill: NSColor; var symbol: String; var selected = false
+    var fill: NSColor; var symbol: String
     var body: some View {
         let g = dyn(Tok.glyph(on: fill, .aqua), Tok.glyph(on: fill, .darkAqua))
         RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: fill)).frame(width: 29, height: 29)
             .overlay(Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(nsColor: g)))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5)).accessibilityHidden(true)
+            .accessibilityHidden(true)
     }
 }
 struct KV: View {
@@ -757,7 +757,7 @@ struct ContentColumn: View {
         return PickRow(selected: on, collapsed: collapsed, last: last,
                        label: "\(t.name), \(t.app), \(dur(t.duration)), \(plural(t.spans.count, "span")), \(failed ? "\(t.errors) failed, " : "")started \(clock(t.start))",
                        action: { m.chooseTrace(t.id) }) {
-            Tile(fill: failed ? Tok.red : Tok.gray, symbol: failed ? "exclamationmark" : "checkmark", selected: on)
+            Tile(fill: failed ? Tok.red : Tok.gray, symbol: failed ? "exclamationmark" : "checkmark")
         } content: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -782,7 +782,7 @@ struct ContentColumn: View {
         return PickRow(selected: on, collapsed: collapsed, last: last,
                        label: "\(l.sev.title), \(l.body), written by \(l.src.title), \(l.app), \(clock(l.t))\(l.trace == nil ? ", no trace" : "")",
                        action: { m.chooseLog(l.id) }) {
-            Tile(fill: Tok.severity(l.sev), symbol: l.sev.symbol, selected: on)
+            Tile(fill: Tok.severity(l.sev), symbol: l.sev.symbol)
         } content: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(l.body).font(T.sub).foregroundStyle(on ? Color.white : Color.label).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -1122,7 +1122,7 @@ struct TelemetryView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(280, max(200, w * 0.286)), cw = min(300, max(220, w * 0.306))
+            let sw = min(280, max(200, w * 0.286)), cw = min(340, max(280, w * 0.34))
             ZStack {
                 Color.grouped
                 Group {
@@ -1385,6 +1385,10 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
         // Known limit, not a pass or a fail: the standard segmented control has no outline round its selected segment, so the
         // thumb against its well is whatever Apple's control gives. Measured and reported, never asserted.
         let well = flat(Tok.fill2, over: Tok.bgGroupedElevated, a)
+        // Known limit: a selected row has no ring round its tile, so the tile against the selected row's fill is whatever the colours give.
+        for (tn, tile) in [("failed trace", Tok.red), ("trace", Tok.gray), ("error", Tok.severity(.error)), ("warn", Tok.severity(.warn)), ("info", Tok.severity(.info)), ("debug", Tok.severity(.debug))] {
+            print(String(format: "MEASURED known limit %@ %@ tile vs the selected row fill %.2f:1 (no ring; 3:1 not asserted)", nm, tn, contrast(tile, Tok.tintFill, a)))
+        }
         print(String(format: "MEASURED known limit %@ selected segment (thumb) vs its well %.2f:1 (standard control, 3:1 not met; no outline added)", nm, contrast(Tok.thumb, well, a)))
     }
     print("\(n) checks")
