@@ -15,7 +15,8 @@ Choices, each one the rule for its kind of content:
 
 - **Prose** (paragraphs, headings, list items, Properties values, the source view): wraps anywhere, including inside a word or URL with no break.
 - **Names and tags in a row, a title or a chip**: one line, cut with an ellipsis; a file name is cut in the middle so its ending (`.md`) stays. The full text is in Properties or the file.
-- **Code blocks and tables**: they keep their lines and scroll sideways inside their own box, with the scroll indicator showing there is more. Wrapping a code line or a table row would change what it says.
+- **Code blocks and tables** as rendered in Preview (reading view and the editor's Preview): they keep their lines and scroll sideways inside their own box, with the scroll indicator showing there is more. Wrapping a code line or a table row would change what it says.
+- **Plain text** (the Source tab and the editor's Write): every line wraps and keeps its line number beside its first row, a code block's lines included, because here the file is shown as text, not as a code block. Nothing in them scrolls sideways.
 - **Pinch zoom stays available**; the rule is about the layout never being wider than the screen, not about disabling zoom.
 
 ## Related

@@ -211,6 +211,7 @@ let longPath = "references/deeply/nested/folder/with-an-unreasonably-long-file-n
 let longSkill = Skill(name: longName, files: [
     SkillFile(path: skillFile, text: "---\nname: \(longName)\ndescription: https://example.com/an/extremely/long/address/that/has/no/spaces/at/all/and/keeps/going/until/the/end/of/the/line/index.html?utm=1234567890\nversion: 12.34.56\ntags: [\(longTag), review]\n---\n# A long unbroken line\nUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbroken ends here.\n\nRead https://example.com/docs/a/very/long/path/without/any/break/in/it/at/all/and/more/and/more/and/more/please.\n\n```\nlet result = try await client.send(request, retries: 3, timeout: .seconds(30), headers: [\"X-Trace\": traceID, \"X-Tenant\": tenantID])\n```\n\n| Name | Owner | Last run | Duration | Result | Notes |\n| --- | --- | --- | --- | --- | --- |\n| nightly-integration | platform | 2026-11-30 02:00 | 41m12s | passed | none |\n"),
     SkillFile(path: longPath, text: "# A file with a long name\nThe row truncates its name in the middle."),
+    SkillFile(path: "wide.md", text: "# Wide content\nA code block and a table, each wider than the screen, scroll inside their own box.\n\n```\nlet result = try await client.send(request, retries: 3, timeout: .seconds(30), headers: [\"X-Trace\": traceID, \"X-Tenant\": tenantID])\n```\n\n| Name | Owner | Last run | Duration | Result | Notes |\n| --- | --- | --- | --- | --- | --- |\n| nightly-integration | platform | 2026-11-30 02:00 | 41m12s | passed | none |\n\nProse around them still wraps."),
 ])
 func quick(_ name: String, _ desc: String, _ version: String, _ tags: String) -> Skill {
     Skill(name: name, files: [SkillFile(path: skillFile, text: "---\nname: \(name)\ndescription: \(desc)\nversion: \(version)\ntags: [\(tags)]\n---\n# \(name)\nFollow the steps in order.\n\n- Read the input\n- Do the work\n- Report back")])
@@ -289,6 +290,7 @@ let many: [Skill] = (sample + [
             switch k {
             case "many": skills = many
             case "longcontent": skills = many + [longSkill]; selected = longName; file = skillFile; column = .detail
+            case "longcontent-code": skills = many + [longSkill]; selected = longName; file = "wide.md"; column = .detail
             case "library": library = .tag(v); column = .content
             case "source": tab = 1
             case "copied": copied = true
@@ -1325,6 +1327,9 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
     check("009 a chip wider than its row is cut to the row", chipRows.cells[0].w == 300 && chipRows.cells.allSatisfy { $0.x + $0.w <= 300 } && chipRows.width <= 300)
     check("009 chips wrap onto further rows (the cut chip takes a row; the next two share the second)", chipRows.rows == 2 && chipRows.cells.map(\.row) == [0, 1, 1] && flowPlacement(widths: [90, 70, 60], container: 300).rows == 1)
     check("009 no chip row is ever wider than its container, at any width", [360, 330, 300, 200, 100].allSatisfy { w in let p = flowPlacement(widths: [400, 123, 77, 250, 41], container: CGFloat(w)); return p.cells.allSatisfy { $0.x + $0.w <= CGFloat(w) + 0.001 } && p.width <= CGFloat(w) + 0.001 })
+    let wide = blocks(of: longSkill.files.first(where: { $0.path == "wide.md" })!.text)
+    check("009 the wide.md Preview has a code block and a table, both scroll inside their box, and its prose wraps", wide.contains(where: isC) && wide.contains(where: isT) && wide.filter { isC($0) || isT($0) }.allSatisfy { $0.overflow == .scrollInside } && wide.filter(isP).allSatisfy { $0.overflow == .wrap })
+    check("009 longcontent-code opens wide.md on Preview", { let m = Model(); m.apply(script: "longcontent-code"); return m.selected == longName && m.file == "wide.md" && m.tab == 0 }())
     check("009 longcontent selects the long skill and shows it", { let m = Model(); m.apply(script: "longcontent"); return m.selected == longName && m.skills.contains { $0.name == longName } && m.column == .detail }())
     check("009 the long skill's long tag stays whole in the data (the chip truncates, Properties keeps it)", tags(of: lc) == [longTag, "review"])
     // contrast: text 4.5:1 on its real surface, both appearances

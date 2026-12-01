@@ -10,7 +10,7 @@ Design handover for the Skills window. The working prototype is [prototype/Skill
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Skills --selftest`, 146 checks, all passing, plus four MEASURED known-limit lines) or a render produced it. |
+| **Measured** | The self-test (`Skills --selftest`, 148 checks, all passing, plus four MEASURED known-limit lines) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -118,6 +118,8 @@ More states, each in light and dark (replace `light` with `dark`): [empty](image
 <img src="images/skills-min-longcontent-light.png" width="200" alt="Minimum 360 by 420, light: the same skill; nothing runs past the right edge">
 <img src="images/skills-min-longcontent-source-light.png" width="200" alt="Minimum 360 by 420, light, Source tab">
 <img src="images/skills-window-longcontent-light.png" width="520" alt="The wide window with the long-content skill open">
+<img src="images/skills-iphone-longcontent-code-light.png" width="200" alt="iPhone, light, Preview of wide.md: the code line runs past the right edge of its box and is clipped there, with a scroll indicator under it; the table is clipped the same way; the prose around them wraps">
+<img src="images/skills-min-longcontent-code-light.png" width="200" alt="Minimum 360 by 420, light: the same file; the code line and the table are clipped at their boxes">
 
 **Screens.**
 
@@ -163,7 +165,7 @@ More states, each in light and dark (replace `light` with `dark`): [empty](image
 
 ## Verify
 
-**Self-test (Measured):** 146 checks pass. Defects found and fixed on the way: a quoted description with `#` and an escaped quote parsed wrongly; 75% white on the selected row missed 4.5:1; the search placeholder was 4.36:1; saving into a removed skill recreated it; a tag could be left open with nothing highlighted.
+**Self-test (Measured):** 148 checks pass. Defects found and fixed on the way: a quoted description with `#` and an escaped quote parsed wrongly; 75% white on the selected row missed 4.5:1; the search placeholder was 4.36:1; saving into a removed skill recreated it; a tag could be left open with nothing highlighted.
 
 **Live input:** not driven. Shortcuts exist in the code (Escape, Return, ⌘N, ⌘E, ⌘S) and were not exercised with real key events.
 
@@ -197,7 +199,7 @@ Three read-only reviewers (Opus) were told not to read the shipped app. The firs
 | Final consistency pass: content column `min(340, max(280, w × 0.34))` in place of 300 (also at 700–899); no white ring or outline on a selected row's tile | Fixed: the list widens to 333 at 980 and no row had to change; the ring and the `selected` parameter are removed from `IconTile`. The tile against the selected fill is a known limit (Known limits). All 144 images re-rendered from the committed Swift after reproducing three committed images byte-identically; the wide no-results images carry only `zzz` in the search |
 | The skill pane was on the grouped grey, and Source put the whole body in a grey card (the reader's view on a phone: the body should not be on grey) | Fixed: the pane is on the primary ground, Properties and Files are secondary-grey cards, Source has no card (decision 010). The tile ring, the segmented thumb and chips are unchanged. 56 existing images changed (dark is the same colour on both grounds) |
 | Source put the Files card after the text; Preview had it before the body | Fixed: Files comes first in both tabs, so the cards never move and the body is always last (decision 010) |
-| **Gap in the design:** nothing said what happens to content wider than the screen. The first phone build let one long unbroken word or URL make the detail about 1,980 pt wide on a 393 pt screen, so the page could be panned and scaled sideways | Fixed in the design: a no-sideways-overflow requirement on the index, acceptance criteria on stories 001, 002, 003, 004 and 011, decision 009, a `longcontent` state with a 64-character name, a long tag, path, word and URL, a wide code line and a wide table, handled by wrapping, ellipsis and a scroll box, and 12 new images. Self-test: 13 new checks on the engine rules (which blocks wrap and which scroll inside, chip rows never wider than their container at five widths). The wrapping inside a box is the platform's and is checked by image, not measured (Known limits) |
+| **Gap in the design:** nothing said what happens to content wider than the screen. The first phone build let one long unbroken word or URL make the detail about 1,980 pt wide on a 393 pt screen, so the page could be panned and scaled sideways | Fixed in the design: a no-sideways-overflow requirement on the index, acceptance criteria on stories 001, 002, 003, 004 and 011, decision 009, a `longcontent` state with a 64-character name, a long tag, path, word and URL, a wide code line and a wide table, handled by wrapping, ellipsis and a scroll box, and 12 new images. Preview scrolls code blocks and tables in their box and Source wraps every line (decision 009 says so for both; the prototype before this pass wrapped the code line in Preview, which contradicted the decision and is fixed, shown in the `wide.md` images). Self-test: 15 new checks on the engine rules (which blocks wrap and which scroll inside, chip rows never wider than their container at five widths). The wrapping inside a box is the platform's and is checked by image, not measured (Known limits) |
 
 ## Handoff specs
 
