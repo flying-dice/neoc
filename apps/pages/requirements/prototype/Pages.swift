@@ -1063,9 +1063,9 @@ struct SiteSheet: View {
 
 // MARK: - Root
 
-/// Sidebar `min(280, max(200, w * 0.286))` (D6). The content column keeps `min(330, max(240, w * 0.32))`, not the spec's 300: at 300 a row's address line
-/// truncates ("blog.ho…"), and story 002 says each row shows its addresses (LAYOUT-10, LAYOUT-13).
-func columnWidths(_ w: CGFloat) -> (sidebar: CGFloat, content: CGFloat) { (min(280, max(200, w * 0.286)), min(330, max(240, w * 0.32))) }
+/// Sidebar `min(280, max(200, w * 0.286))` (D6). The content column is the shared `min(340, max(280, w * 0.34))`; at 280 and up a row's address line
+/// still shows its addresses (story 002; LAYOUT-10, LAYOUT-13).
+func columnWidths(_ w: CGFloat) -> (sidebar: CGFloat, content: CGFloat) { (min(280, max(200, w * 0.286)), min(340, max(280, w * 0.34))) }
 
 struct PagesView: View {
     @StateObject var m: Model
@@ -1340,8 +1340,8 @@ struct PagesView: View {
     test("018 the folder is untouched", { let m = model(); let f = m.fs; _ = m.agentRemove(name: "Blog"); return m.fs == f }())
 
     // component sizes (the shared component spec)
-    test("layout columns at 980 are sidebar 280 and content 313.6", { let c = columnWidths(980); return c.sidebar == 280 && abs(c.content - 313.6) < 0.01 }())
-    test("layout columns stop at 200 and 240, and at 280 and 330", { let lo = columnWidths(500), hi = columnWidths(1400); return lo.sidebar == 200 && lo.content == 240 && hi.sidebar == 280 && hi.content == 330 }())
+    test("layout columns at 980 are sidebar 280 and content 333.2", { let c = columnWidths(980); return c.sidebar == 280 && abs(c.content - 333.2) < 0.01 }())
+    test("layout columns stop at 200 and 280, and at 280 and 340", { let lo = columnWidths(500), hi = columnWidths(1400); return lo.sidebar == 200 && lo.content == 280 && hi.sidebar == 280 && hi.content == 340 }())
 
     // contrast (WCAG): text 4.5:1, graphics 3:1, on the surface each sits on, both appearances
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
