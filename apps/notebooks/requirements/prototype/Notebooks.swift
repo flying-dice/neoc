@@ -979,11 +979,10 @@ extension Color { static let star = Color(nsColor: Tok.star) }
 /// A stable coloured tile with a glyph: a 29 pt icon tile on an --ios-* colour (COLOR-16 picks the glyph colour by contrast).
 func tileGlyphNS(_ i: Int) -> NSColor { dyn(Tok.glyph(on: Tok.palette[i], .aqua), Tok.glyph(on: Tok.palette[i], .darkAqua)) }
 struct IconTile: View {
-    var index: Int; var symbol = "doc.text.fill"; var selected = false; var size: CGFloat = 29
+    var index: Int; var symbol = "doc.text.fill"; var size: CGFloat = 29
     var body: some View {
         RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: Tok.palette[index])).frame(width: size, height: size)
             .overlay(Image(systemName: symbol).font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS(index))))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5))
             .accessibilityHidden(true)
     }
 }
@@ -1169,7 +1168,7 @@ struct ListColumn: View {
         return VStack(spacing: 0) {
             Button { m.openNote(n.title) } label: {
                 HStack(alignment: .top, spacing: 12) {
-                    IconTile(index: ti, symbol: glyph, selected: on).padding(.top, 2)
+                    IconTile(index: ti, symbol: glyph).padding(.top, 2)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(n.title).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.tail)
@@ -1446,7 +1445,7 @@ struct NotebooksView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(280, max(200, w * 0.286)), cw = min(300, max(220, w * 0.306))
+            let sw = min(280, max(200, w * 0.286)), cw = min(340, max(280, w * 0.34))
             ZStack {
                 Color.grouped
                 Group { if collapsed {
@@ -1457,7 +1456,7 @@ struct NotebooksView: View {
                     }
                 } else if w < 900 {
                     HStack(spacing: 0) {
-                        ListColumn(m: m, collapsed: false, sidebarButton: true).frame(width: 300)
+                        ListColumn(m: m, collapsed: false, sidebarButton: true).frame(width: cw)
                         Rectangle().fill(Color.sep).frame(width: 0.5)
                         DetailColumn(m: m, collapsed: false).frame(maxWidth: .infinity)
                     }
@@ -1937,6 +1936,8 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
         let well = flat(Tok.fill2, over: Tok.bgGroupedElevated, a)
         print(String(format: "MEASURED known limit %@ segmented selected thumb against its well %.2f (standard control, 3:1 not met)", n, contrast(Tok.thumb, well, a)))
         print(String(format: "MEASURED known limit %@ navigating chevron (label3) on the row %.2f (standard glyph, 3:1 not met)", n, contrast(Tok.label3, Tok.bgGroupedElevated2, a)))
+        let tl = Tok.palette.map { contrast($0, Tok.tintFill, a) }
+        print(String(format: "MEASURED known limit %@ note tile against the selected-row fill (no ring, selection is the row highlight alone): %.2f to %.2f over the ten tile colours, %d of 10 under 3:1", n, tl.min()!, tl.max()!, tl.filter { $0 < 3 }.count))
         print(String(format: "MEASURED known limit %@ navigating chevron (label3) on the grouped ground (sidebar and phone list) %.2f (standard glyph, 3:1 not met)", n, contrast(Tok.label3, Tok.bgGroupedElevated, a)))
     }
     print(ok ? "ALL PASS (\(count) checks)" : "SOME FAILED (\(count) checks)")

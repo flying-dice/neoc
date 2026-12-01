@@ -135,7 +135,7 @@ More states, each in light and dark (replace `light` with `dark`): [Write on a n
 
 **Never changes:** a 50 pt bar (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, destructive items red and last, a notice or error banner at the top of the note with the text still visible.
 
-**Flexes:** column widths (sidebar `min(280, max(200, w × 0.286))`, 280 at 1000; list `min(300, max(220, w × 0.306))`, 300 at 1000; both shrink toward the kit minimums); at 700–899 the Library hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the name would not fit (`NAV-09`); sheets and the switcher are 540 wide at most and sit at the top on a narrow window.
+**Flexes:** column widths (sidebar `min(280, max(200, w × 0.286))`, 280 at 1000; list `min(340, max(280, w × 0.34))`, 340 at 1000 and 280 to 306 at 700–899; both shrink toward the kit minimums); at 700–899 the Library hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the name would not fit (`NAV-09`); sheets and the switcher are 540 wide at most and sit at the top on a narrow window.
 
 **Selection rule** (`NAV-02`): a note that is open is in the list, with two exceptions the design accepts. Choosing a tag that excludes it closes it (after saving what was typed); removing the bookmark of the note open in Bookmarked leaves it listed until another entry is chosen; a tag nobody carries any more returns to All Notes (**Measured**). While searching, the list is the search result, so an open note that does not match is not shown; after another note is opened, the first one leaves a view it no longer belongs to.
 
@@ -276,9 +276,9 @@ A consistency pass (see [the finding below](#consistency-pass)) brought every si
 | Sheet | `min(540, w − 32)`, radius 14, bar 50, body h16 t8 b20, label column 96, sections 24 apart | `MODAL-16/18`, `FORM-05` |
 | Alert | 270 wide, radius 14, Headline title, Footnote message, 44 buttons, Cancel leading | `MODAL-09` to `MODAL-13` |
 | Pull-down menu | 250 wide, radius 14, rows 44, Body title with a 17 trailing glyph | `MENU-13` |
-| Columns | sidebar `min(280, max(200, w × 0.286))`, list `min(300, max(220, w × 0.306))`, one column below 700, overlay sidebar 280 | `LAYOUT-10/13` |
+| Columns | sidebar `min(280, max(200, w × 0.286))`, content `min(340, max(280, w × 0.34))` (the shared width), one column below 700, overlay sidebar 280 | `LAYOUT-10/13` |
 
-Standard controls follow the iPadOS look with no contrast-driven stroke or darker fill: the segmented control's thumb has no outline, and the notebook card's chevrons are label3 like every other chevron. Their contrast is reported under Known limits, not patched. Two outlines stay because they are not standard controls: the white ring round a note tile on the highlighted row (the tile colours meet the tint fill) and the 1.5 pt outline on graph dots (a graphic, tested at 3:1).
+Standard controls follow the iPadOS look with no contrast-driven stroke or darker fill: the segmented control's thumb has no outline, and the notebook card's chevrons are label3 like every other chevron. Their contrast is reported under Known limits, not patched. One outline stays because it is data, not a control: the 1.5 pt outline on graph dots (a graphic, tested at 3:1). The white ring that a note tile wore on the highlighted row is gone: selection is the row highlight alone, and the tile's contrast against the fill is reported under Known limits.
 
 At narrow widths nothing needed to turn glyph-only: the window has no labelled action buttons (its actions are bar glyphs and a pull-down), and the banner's two text actions fit at the 360 minimum.
 
@@ -300,7 +300,18 @@ A cross-app audit of the fourteen prototypes found Notebooks out of family in a 
 | Contrast-driven extras on standard controls (label2 chevrons on the notebook card) | **Removed** as decided: standard look. The ratios Apple's own controls have are in Known limits |
 | Notebook card 52, status bar 36, graph dots, task checkboxes, switcher field | **Accepted**: Notebooks' own parts, not in the spec |
 
-Side effect: at 1000 pt the list column is 20 pt narrower, so one more excerpt is cut with an ellipsis and a meta line such as "Yesterday · #meetings · #project" is cut after the second tag (it fits at 393 pt). Nothing is clipped or overlaps. The self-test is unchanged at 336 passing checks and now prints the known-limit contrast figures as `MEASURED` lines. Every image was re-rendered from the changed Swift; before that the recipe was proved by re-rendering all 130 committed images from the committed Swift, byte-identical.
+Side effect of the first pass: at 1000 pt the list column was 20 pt narrower, so one more excerpt is cut with an ellipsis and a meta line such as "Yesterday · #meetings · #project" is cut after the second tag (it fits at 393 pt). Nothing is clipped or overlaps. The self-test is unchanged at 336 passing checks and now prints the known-limit contrast figures as `MEASURED` lines. Every image was re-rendered from the changed Swift; before that the recipe was proved by re-rendering all 130 committed images from the committed Swift, byte-identical.
+
+### Final consistency pass
+
+Two user-approved decisions were applied to every app. Disposition for Notebooks:
+
+| Finding | Disposition |
+| --- | --- |
+| Content column `min(300, max(220, w × 0.306))` was too narrow for dense lists | **Fixed**: `min(340, max(280, w × 0.34))`, also used for the list at 700–899 pt. Excerpts and meta lines fit better at 1000 pt (the meta line of Meeting notes now shows all of "#meetings · #project"); no row wrapped or broke, so no row change was needed |
+| White 1.5 pt ring round the note tile on the highlighted row | **Removed**: selection is the row highlight alone (`IconTile` no longer has a selected state). The graph-dot outline is data and stays. Low contrast of tile against fill is **Measured** in Known limits |
+
+The self-test still passes all 336 checks and prints one more `MEASURED known limit` line per appearance. Before changing the Swift the recipe was proved by re-rendering all 130 committed images byte-identical; then every image was re-rendered from the changed Swift into `designs/images/` (92 changed, 38 identical because the column width and the tile ring do not show in them).
 
 ## Handoff specs
 
@@ -326,7 +337,8 @@ Side effect: at 1000 pt the list column is 20 pt narrower, so one more excerpt i
 - **Dates are fixed** at 30 Nov 2026 in the prototype so renders repeat; the app uses the person's clock.
 - **Text sizes:** at larger sizes the columns will need to collapse earlier.
 - **Contrast of standard controls (Measured, not asserted).** Following the iPadOS look, these are left as Apple's own controls have them and are below 3:1: the selected segment's thumb against its well is **1.33:1 light, 1.91:1 dark**; a navigating chevron (label3) on a row is **1.73 / 2.41** and on the grouped ground (sidebar and phone list) **1.71 / 2.48**; the notebook card's up-down chevrons match the row figure. The self-test prints them as `MEASURED known limit` lines; they are not counted as passes or failures. The selected segment is also set semibold, and each chevron sits beside a text label, so neither carries meaning alone (**Judgement**).
-- **The list column is 300 at 1000 pt** (the shared width), so a note's meta line can be cut with an ellipsis after two tags.
+- **Note tiles on the selected row (Measured, not asserted).** With the ring removed, the tile colour against the selected-row tint fill is **1.01 to 2.63 light (all ten under 3:1) and 1.05 to 3.53 dark (eight under 3:1)**; the tile's glyph still passes 3:1 on its own colour, and the row is told apart by its highlight, its title and its position, not by the tile. The self-test prints this as a `MEASURED known limit` line.
+- **The content column is `min(340, max(280, w × 0.34))`** (340 at 1000 pt, the shared width), so a long meta line can still be cut with an ellipsis (single line); at 700–899 pt it is 280 to 306.
 
 ## Related
 
