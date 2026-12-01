@@ -36,7 +36,7 @@ Grounded in the user's brief (people browse, read, author and edit; agents also 
 ## Designs
 
 - [Agent skills](designs/001-agent-skills.md) (API proposal)
-- [Skills window](designs/002-skills-window.md) (UI; Swift prototype in [prototype/Skills.swift](prototype/Skills.swift))
+- [Skills window](designs/002-skills-window.md) (UI; UIKit reference app on iOS 18 in [prototype/uikit](prototype/uikit/))
 
 ## Decisions
 
@@ -82,3 +82,5 @@ Grounded in the user's brief (people browse, read, author and edit; agents also 
 - Should a skill have a status (published or draft), as the owner's reference design shows, and should the list show when it last changed? Neither is stored today. See [Known limits](designs/002-skills-window.md#known-limits-and-decisions-needed).
 - Should a skill be downloadable (the reference design has a download button)? Export is out of scope for now. See [Known limits](designs/002-skills-window.md#known-limits-and-decisions-needed).
 - Should agents get tags and version in `list_skills`, so they can filter? See [Agent skills](designs/001-agent-skills.md).
+- On a 13-inch iPad in portrait, three columns leave the skill 336 points wide, while UIKit's own default shows fewer columns there. Does the 900-point threshold for three columns stand? See [Findings](designs/002-skills-window.md#findings-where-uikits-native-behaviour-differs-from-the-earlier-design).
+- Should the web build keep UIKit's `systemBlue` and `systemRed`, as the UIKit reference does, or the styleguide's darker accessible blue and red? See [Known limits](designs/002-skills-window.md#known-limits-and-decisions-needed).
