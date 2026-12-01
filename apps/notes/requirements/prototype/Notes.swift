@@ -320,6 +320,11 @@ enum T {   // the ramp: size / leading
 }
 let renderMode = CommandLine.arguments.contains("--render")
 let railWidth: CGFloat = 700   // one column below this (LAYOUT-10)
+/// The shared component sizes (apps/*/requirements shared spec): sidebar and content columns, the alert.
+enum Size {
+    static let alert: CGFloat = 270
+    static func columns(_ w: CGFloat) -> (sidebar: CGFloat, content: CGFloat) { (min(280, max(200, w * 0.286)), min(300, max(220, w * 0.306))) }
+}
 
 // MARK: - Building blocks
 
@@ -403,7 +408,7 @@ struct Row: View {
     var body: some View {
         let content = HStack(spacing: 12) {
             if let s = symbol { Image(systemName: s).font(.system(size: 17)).frame(width: 24).foregroundStyle(selected ? Color.white : Color.tint) }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(T.body).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(selected ? Color.white : danger ? Color.red : tintTitle ? Color.tint : Color.label)
                 if let s = subtitle { Text(s).font(T.sub).lineLimit(3).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(subtitleLines) }
@@ -412,7 +417,7 @@ struct Row: View {
             if let v = value { Text(v).font(T.body).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(1) }
             if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(selected ? Color.white : Color.label3) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
         .background(selected ? Color.tintFill : Color.clear)
         VStack(spacing: 0) {
             if let a = action { Button(action: a) { content }.buttonStyle(.plain) } else { content }
@@ -430,11 +435,11 @@ struct SearchField: View {
             if renderMode { Text(text.isEmpty ? "Search" : text).font(T.body).foregroundStyle(text.isEmpty ? Color.label2 : Color.label); Spacer() }
             else { TextField("Search", text: $text).textFieldStyle(.plain).font(T.body).accessibilityLabel("Search notes") }
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 36, height: 36).contentShape(Rectangle()) }
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundStyle(Color.label2).accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle().inset(by: -4))
     }
 }
 
@@ -516,7 +521,7 @@ struct AlertView: View {
                 Button(action: perform) { Text(confirm).font(T.body).foregroundStyle(Color.red).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
             }
         }
-        .frame(width: 280).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+        .frame(width: Size.alert).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 }
@@ -570,7 +575,7 @@ struct SidebarColumn: View {
         let on = !collapsed && m.location == w, n = m.count(w)
         return Button { m.show(w) } label: {
             HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint)
+                Image(systemName: symbol).font(.system(size: 17)).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint)
                 Text(title).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 4)
                 Text("\(n)").font(T.body).monospacedDigit().foregroundStyle(on ? Color.white : Color.label2)
@@ -585,7 +590,7 @@ struct SidebarColumn: View {
         VStack(spacing: 0) {
             NavBar(title: "")
             Text("Folders").font(T.largeTitle).foregroundStyle(Color.label).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 24).padding(.bottom, 12).accessibilityAddTraits(.isHeader)
             if m.loadFailed {
                 // Shown once: in this column when it is the only one on screen, otherwise in the list
                 if collapsed { EmptyState(symbol: "exclamationmark.triangle", title: "Notes Didn’t Load", message: "Notes couldn’t be reached. Check your connection, then try again.", action: ("Try Again", { m.loadFailed = false })) }
@@ -731,7 +736,7 @@ struct DetailColumn: View {
                             .overlay(alignment: .topLeading) { if m.shown.isEmpty { Text("Start writing").font(T.body).foregroundStyle(Color.label2).padding(.leading, 5).allowsHitTesting(false) } }
                             .task(id: m.draft) { if m.draft != nil, m.banner == nil { try? await Task.sleep(for: .milliseconds(600)); if !Task.isCancelled { m.save() } } }
                     }
-                }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
@@ -772,7 +777,7 @@ struct NotesView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(280, max(200, w * 0.286)), cw = min(320, max(240, w * 0.33))
+            let (sw, cw) = Size.columns(w)
             ZStack {
                 Color.grouped
                 Group { if collapsed {
@@ -784,7 +789,7 @@ struct NotesView: View {
                 } else if w < 900 {
                     // Intermediate: the sidebar is hidden, a button shows it over the content (HIG: split views at intermediate widths)
                     HStack(spacing: 0) {
-                        ContentColumn(m: m, collapsed: false, sidebarButton: true).frame(width: 320)
+                        ContentColumn(m: m, collapsed: false, sidebarButton: true).frame(width: cw)
                         Rectangle().fill(Color.sep).frame(width: 0.5)
                         DetailColumn(m: m, collapsed: false).frame(maxWidth: .infinity)
                     }
@@ -987,6 +992,11 @@ struct NotesView: View {
     check("002 the limit note appears from 19,000 and at the cap", limitNote(18_999) == nil && limitNote(19_000) == "19,000 of 20,000 characters" && limitNote(20_000)?.hasPrefix("The limit is") == true)
     let rd = Model(); rd.show(.folder(3)); rd.newNote(); rd.deleteFolder(3)
     check("005 delete folder with an open blank note leaves nothing behind", !rd.notes.contains { isBlank($0.body) && $0.deleted == nil } )
+    // sizes (shared component spec)
+    check("size alert is 270 wide", Size.alert == 270)
+    check("size columns at 980: sidebar 280, content 299.88", Size.columns(980).sidebar == 280 && abs(Size.columns(980).content - 299.88) < 0.01)
+    check("size columns at 700: sidebar 200.2, content 220", abs(Size.columns(700).sidebar - 200.2) < 0.01 && Size.columns(700).content == 220)
+    check("size columns never exceed 280 and 300", Size.columns(2000).sidebar == 280 && Size.columns(2000).content == 300)
     // contrast: text 4.5:1 on its real surface, both appearances
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
         let pairs: [(String, NSColor, NSColor)] = [
@@ -1003,7 +1013,8 @@ struct NotesView: View {
             let r = contrast(fg, bg, a); print(String(format: "INFO %@ %@ %.2f", n, name, r))
             check("NFR \(n) \(name) >= 4.5", r >= 4.5)
         }
-        let gl = contrast(Tok.label3, Tok.bgGroupedElevated2, a); print(String(format: "INFO %@ chevron (label3)/row %.2f (a decoration, not text)", n, gl))
+        // Known limit (D1): the chevron is Apple's standard label3 glyph, drawn as iPadOS draws it; its ratio is measured, not asserted.
+        let gl = contrast(Tok.label3, Tok.bgGroupedElevated2, a); print(String(format: "MEASURED known limit %@ chevron (label3)/row %.2f (COLOR-16 asks 3:1 of a meaningful glyph; Apple draws it the same)", n, gl))
     }
     print(ok ? "ALL PASS" : "SOME FAILED")
     return ok

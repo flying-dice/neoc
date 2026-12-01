@@ -123,7 +123,9 @@ More states, each in light and dark (replace `light` with `dark`): [no notes](im
 
 **Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, destructive items red.
 
-**Flexes:** column widths (280 and 320 at 980); at 700 to 899 the folders hide behind a `sidebar.leading` button and open over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
+**Sizes (shared component spec):** sidebar `min(280, max(200, w × 0.286))` and list column `min(300, max(220, w × 0.306))` (280 and 299.88 at 980; the same list formula applies at 700 to 899); standard row 44 minimum with 16 inset, 10 vertical padding and a 2 point line gap; sidebar glyph 17 pt in a 24 frame; the "Folders" Large Title 12 above the first row; search field drawn 36 with radius 10, a 44 tall hit area and a 44 × 44 clear button; note page padding 16; alert 270 wide with 44 pt buttons; sheet `min(540, w − 32)`; Footnote 13 is the smallest text. No stroke or darker fill is added for contrast, and the standard controls are drawn as iPadOS draws them (`CTRL-07`, `COLOR-16` limits below). Notes has no segmented control, switch, action bar or icon tile.
+
+**Flexes:** column widths (280 and 300 at 980); at 700 to 899 the folders hide behind a `sidebar.leading` button and open over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
 
 **Selection rule** (`NAV-02`): the open note is highlighted in the list when it is shown. Leaving a note (choosing another, changing place, going back) saves what was typed, or deletes the note if it is blank (**Measured**).
 
@@ -140,7 +142,7 @@ Composited over the real surface:
 | Red text on grouped / row / note | 4.83 / 5.38 / 5.38 | 6.03 / 4.94 / 6.03 |
 | White on the selected-row tint fill | 5.57 | 5.31 |
 
-The row chevron (tertiary label) is 1.73:1 in light and 2.41:1 in dark; it is a decoration beside a tappable row, as on iPadOS, and is under 3:1 (**accepted**, see [Known limits](#known-limits-and-decisions-needed)).
+The row chevron (tertiary label) is 1.73:1 in light and 2.41:1 in dark; it is drawn as iPadOS draws it, is under the 3:1 `COLOR-16` asks of a meaningful glyph, and the self-test prints it as a `MEASURED known limit` line, neither a pass nor a fail (**accepted**, see [Known limits](#known-limits-and-decisions-needed)).
 
 | State | Why |
 | --- | --- |
@@ -157,7 +159,7 @@ The row chevron (tertiary label) is 1.73:1 in light and 2.41:1 in dark; it is a 
 
 ## Verify
 
-**Self-test (Measured):** 143 checks pass. Defects found by the self-test and renders on the way, before the review: the 7 and 30 day boundary of the group headings (the 12 May sample note fell into Previous 30 Days, not May); a day-30 deleted note being swept one day early in the test, which showed the rule is "more than 30 days"; the navigation bar's title floating to the top when a bar had no items.
+**Self-test (Measured):** 147 checks pass (four assert the shared sizes: the alert width and the column formulas), and two `MEASURED known limit` lines record the chevron contrast. Defects found by the self-test and renders on the way, before the review: the 7 and 30 day boundary of the group headings (the 12 May sample note fell into Previous 30 Days, not May); a day-30 deleted note being swept one day early in the test, which showed the rule is "more than 30 days"; the navigation bar's title floating to the top when a bar had no items.
 
 **Live input:** not driven. Shortcuts exist in the code (⌘N compose, Escape and Return in the sheet) and were not exercised with real key events. The 0.6 second save delay is in the code and was not timed.
 
@@ -191,6 +193,8 @@ One read-only reviewer (Opus) was told not to read the shipped app, to run only 
 
 No finding was discarded for relying on implementation details.
 
+**Component size pass (shared spec).** Finding: row line gap 1 and vertical padding 8, sidebar glyphs without a font (13 pt), 36 pt clear button, search field hit area 36, alert 280, note padding 20, list column 320 / 240 to 33 percent, and a Large Title gap of 8 were off the shared spec. Disposition: **fixed**, all re-rendered (88 images) from the changed Swift after reproducing 88 of 88 committed images byte-identically from the old Swift. Note rows already used 10 / 2. The note list's Headline group headers and bold row titles stay (Notes' own pattern, a component in one app only). The banner stays on `fill4` without a stroke (no stroke is added for contrast). No story needed a deviation.
+
 ## Handoff specs
 
 - **Layout:** `ui-split-view` with `sidebar`, `content` and `detail` slots (`LAYOUT-13`); one column below 700; the folders behind a button at 700 to 899.
@@ -206,7 +210,8 @@ No finding was discarded for relying on implementation details.
 - **Search in Recently Deleted:** the search field is not offered there, so a deleted note can only be found by scrolling. Whether it should be searchable is open.
 - **Long first line:** a title is clipped to 120 characters and a row shows one line, so very long lines read as a truncated title; the full line is in the note.
 - **Wide windows:** the folders column cannot be hidden at 900 points and over, which Apple's guidance suggests allowing.
-- **Row chevron contrast:** 1.73:1 in light and 2.41:1 in dark; it follows the platform's tertiary label.
+- **Row chevron contrast:** 1.73:1 in light and 2.41:1 in dark (3:1 asked by `COLOR-16`); it follows the platform's tertiary label and is no longer strengthened, as Apple's own control has the same ratio. Measured, not asserted.
+- **Narrower list column:** at 980 the list is 300 wide (was 320), so previews truncate a little earlier ("Oat milk, eggs, spin…"); the title, time and folder stay whole and no story depends on the preview length.
 - **Text sizes:** Dynamic Type was not tested; at larger sizes the columns will need to collapse earlier.
 - **Recovery folder:** Recently Deleted rows do not say which folder a note will return to; whether they should is open.
 - **Not tested:** live typing, autosave timing, the 0.6 second delay, VoiceOver, hardware keyboards, real device rendering.
