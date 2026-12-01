@@ -598,12 +598,11 @@ struct SourceView: View {
 /// A stable coloured tile with a document glyph: a 29 pt icon tile on an --ios-* colour (LIST row anatomy, COLOR-16).
 func tileGlyphNS(_ i: Int) -> NSColor { dyn(Tok.glyph(on: Tok.palette[i], .aqua), Tok.glyph(on: Tok.palette[i], .darkAqua)) }
 struct IconTile: View {
-    var name: String; var symbol = "doc.text.fill"; var selected = false
+    var name: String; var symbol = "doc.text.fill"
     var body: some View {
         let i = tileIndex(name)
         RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: Tok.palette[i])).frame(width: 29, height: 29)
             .overlay(Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS(i))))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5))
             .accessibilityHidden(true)
     }
 }
@@ -730,7 +729,7 @@ struct ContentColumn: View {
         return VStack(spacing: 0) {
             Button { m.choose(s.name) } label: {
                 HStack(alignment: .top, spacing: 12) {
-                    IconTile(name: s.name, selected: on).padding(.top, 2)
+                    IconTile(name: s.name).padding(.top, 2)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(s.name).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.tail)
@@ -1016,7 +1015,7 @@ struct SkillsView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(280, max(200, w * 0.286)), cw = min(300, max(220, w * 0.306))
+            let sw = min(280, max(200, w * 0.286)), cw = min(340, max(280, w * 0.34))
             ZStack {
                 Color.grouped
                 Group { if collapsed {
@@ -1028,7 +1027,7 @@ struct SkillsView: View {
                 } else if w < 900 {
                     // Intermediate: the sidebar is hidden, a button shows it over the content (HIG: split views at intermediate widths)
                     HStack(spacing: 0) {
-                        ContentColumn(m: m, collapsed: false, sidebarButton: true).frame(width: 300)
+                        ContentColumn(m: m, collapsed: false, sidebarButton: true).frame(width: min(340, max(280, w * 0.34)))
                         Rectangle().fill(Color.sep).frame(width: 0.5)
                         DetailColumn(m: m, collapsed: false).frame(maxWidth: .infinity)
                     }
@@ -1262,6 +1261,10 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
         // control does not meet it. Recorded as MEASURED, neither asserted nor failed (a known limit in the handover).
         let well = flat(Tok.fill2, over: Tok.bgGroupedElevated, a)
         print(String(format: "MEASURED %@ segment thumb/well %.2f (standard control, known limit; 3:1 not met)", n, contrast(Tok.thumb, well, a)))
+        // No ring on a selected row's tile: the tile against the selected row's tint fill is a known limit, measured per tile.
+        let tileOnSel = Tok.palette.indices.map { (i: $0, c: contrast(Tok.palette[$0], Tok.tintFill, a)) }
+        let low = tileOnSel.min { $0.c < $1.c }!
+        print(String(format: "MEASURED %@ tile/selected-row fill: lowest %.2f (tile %d), highest %.2f (no ring; known limit, 3:1 not asserted)", n, low.c, low.i, tileOnSel.map(\.c).max()!))
         let sep = contrast(Tok.separator, Tok.bgGroupedElevated2, a); print(String(format: "INFO %@ separator/row %.2f (a divider, not required to be 3:1)", n, sep))
     }
     print(ok ? "ALL PASS" : "SOME FAILED")
