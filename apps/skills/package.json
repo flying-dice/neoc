@@ -2,7 +2,7 @@
   "name": "@vos-apps/skills",
   "private": true,
   "type": "module",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "The skills agents are given: each a SKILL.md and the files beside it, kept here for the apps that run agents to read.",
   "vos": {
     "title": "Skills",
