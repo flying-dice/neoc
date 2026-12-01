@@ -58,6 +58,7 @@ Grounded in a brief of what the current app does (people write and read notes, l
 - [Titles name notes](decisions/009-titles-name-notes.md)
 - [Today's note is named by the local date](decisions/010-todays-note-is-named-by-the-date.md)
 - [Renaming a note updates the links to it](decisions/011-renaming-updates-links.md)
+- [Long content stays inside its box](decisions/012-long-content-stays-inside-its-box.md)
 
 ## Non-functional requirements
 
@@ -68,6 +69,7 @@ Grounded in a brief of what the current app does (people write and read notes, l
 - **Names.** Titles and notebook names are matched ignoring capitals and outer spaces. Titles cannot contain `[`, `]`, `|`, `#` or `^`.
 - **Safety.** Raw HTML in a note is never interpreted. Links and tags inside code are text.
 - **Content.** Notes are text only.
+- **No sideways overflow.** At every supported width, down to 360 by 420, the page never scrolls or scales sideways, whatever a note contains, and pinch zoom stays available. Long unbroken text (a long word, path, URL or link label) wraps within its box wherever it must; a title in a row, a tag or a notebook name is cut with an ellipsis, and the whole text is in the note; a code block or table wider than the screen scrolls sideways inside its own box and does not move the page; Write wraps every line. See [Long content stays inside its box](decisions/012-long-content-stays-inside-its-box.md).
 
 ## Out of Scope
 

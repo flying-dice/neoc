@@ -15,8 +15,10 @@ As a person using VOS, I want separate notebooks, so that unrelated notes and th
 - A new notebook opens empty.
 - Delete Notebook asks first, saying its notes are deleted with it; it is unavailable when only one notebook is left.
 - There is always at least one notebook.
+- A notebook name too long for its row (up to 60 characters) is cut with an ellipsis, and a message that quotes it wraps within the screen.
 
 ## Related
 
 - Design: [Notebooks window](../designs/002-notebooks-window.md)
 - Decision: [Notebooks keep notes and links apart](../decisions/002-notebooks-keep-notes-apart.md)
+- Decision: [Long content stays inside its box](../decisions/012-long-content-stays-inside-its-box.md)

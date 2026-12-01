@@ -10,7 +10,7 @@ Design handover for the Notebooks window. The working prototype is [prototype/No
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Notebooks --selftest`, 350 checks, all passing, plus `MEASURED known limit` lines that are not checks) or a render produced it. |
+| **Measured** | The self-test (`Notebooks --selftest`, 367 checks, all passing, plus `MEASURED known limit` lines that are not checks) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -179,6 +179,21 @@ More states, each in light and dark (replace `light` with `dark`): [Write on a n
 | Rename | A sheet; one-sentence error; Save off until valid; says how many other notes change; says why when a failed save blocks it |
 | Missing link | Fainter and dotted; following it makes the note and opens Write |
 | Copied | A short confirmation at the foot of the note |
+| Long content | Nothing is wider than the screen: prose wraps, titles, tags and notebook names are cut with an ellipsis, code and tables scroll inside their own box, Write wraps every line (decision 012) |
+
+**Long content** (decision 012; the phone states also in dark, replace `light` with `dark`). One note has a title at the 120-character limit, a very long unbroken run, a heading that is one long word, a long URL, a long link label, a task and a quote that are long runs, and a tag too long for any chip; a second note, Wide content, has a code block and a table wider than the screen; the notebook has a name at the 60-character limit. Nothing is wider than the screen.
+
+<img src="images/notebooks-iphone-longcontent-light.png" width="200" alt="iPhone, light, the long-content note in Read: the title wraps over five lines, the long tag chip ends in an ellipsis, the unbroken run, the long heading, the URL and the link label wrap inside the screen">
+<img src="images/notebooks-iphone-longcontent-code-light.png" width="200" alt="iPhone, light, the Wide content note: the code block and the table keep their lines and are clipped at the box edge with a scroll indicator under each, and the prose around them wraps">
+<img src="images/notebooks-iphone-longcontent-write-light.png" width="200" alt="iPhone, light, Write: the title is cut to two lines with an ellipsis, and every line of the text wraps, the unbroken runs included, with the footer below">
+<img src="images/notebooks-iphone-longcontent-list-light.png" width="200" alt="iPhone, light, the list: the long title is cut with an ellipsis in its row, as are the excerpt and the line of time and tags">
+<img src="images/notebooks-iphone-longcontent-sidebar-light.png" width="200" alt="iPhone, light, the Library: the 60-character notebook name and the long tag are cut with an ellipsis in their rows">
+<img src="images/notebooks-iphone-longcontent-search-light.png" width="200" alt="iPhone, light: a very long search term, cut at the start in the field so its end stays in view, and the Nothing Found message wrapping inside the screen">
+<img src="images/notebooks-min-longcontent-light.png" width="200" alt="Minimum 360 by 420, light: the long-content note; nothing runs past the right edge">
+<img src="images/notebooks-min-longcontent-code-light.png" width="200" alt="Minimum 360 by 420, light: the Wide content note with its clipped code block and table">
+<img src="images/notebooks-min-longcontent-write-light.png" width="200" alt="Minimum 360 by 420, light, Write with the long-content note">
+<img src="images/notebooks-window-longcontent-light.png" width="520" alt="The wide window with the long-content note open: the notebook name and the long tag are cut in the Library, the title is cut in its list row, the title wraps in full in Read">
+<img src="images/notebooks-window-longcontent-code-light.png" width="520" alt="The wide window with the Wide content note open: the code block and the table scroll inside their boxes">
 
 ## Verify
 
@@ -331,6 +346,21 @@ The user asked whether the note should be on a grey background.
 
 The self-test passes all 350 checks (14 new pairs for the note on the primary ground, light and dark) and prints one more `MEASURED known limit` for the selected segment's thumb against its well on the primary ground (**1.21:1** light). The recipe was proved first (130 of 130 identical), then all 130 images were re-rendered into `designs/images/`; git shows 54 changed (all light) and the other 76 are identical. The Linked from card sits below the fold of every render (the renders show the top of the note), so its fill is **Measured** by the self-test only, not seen in an image.
 
+### Long content pass
+
+The user asked that problems found in a built app are settled in the design first. The Skills page's first phone build let one long unbroken word or URL make the page pan and scale sideways, because the Skills design had no rule for content wider than the screen. Notebooks has the same exposure (a note is written by people and agents), so the rule is settled here before any build.
+
+| Finding | Disposition |
+| --- | --- |
+| **Gap in the design:** nothing said what happens to content wider than the screen: a long unbroken run or URL, a wide code block or table, a long link label, a tag too long for a chip, a title or notebook name at its limit, or a long search term | **Fixed in the design:** a no-sideways-overflow requirement in the index, new criteria on stories 001, 002, 003, 004, 006, 007, 013 and 014, and [decision 012](../decisions/012-long-content-stays-inside-its-box.md). Prose wraps anywhere; titles in rows, tags and notebook names are cut with an ellipsis; code and tables scroll inside their own box; Write wraps every line; pinch zoom stays available |
+| Read had no tables: a pipe table showed as a paragraph of pipes, and there was nothing to scroll | **Fixed:** a run of lines that start with `\|` is one table block; story 003 now lists tables. The table keeps its lines and scrolls inside its box |
+| A fenced code line wrapped in Read, which changes what code says | **Fixed:** code blocks scroll inside their own box (a static clipped stand-in with a scroll indicator in `--render`; the live window uses a horizontal scroll view). 22 existing images that show a code block changed by a few points of height |
+| A tag chip wider than its line would have been placed past the edge | **Fixed:** `flowPlacement` cuts a chip to its line and wraps the rest; checked at five widths |
+| A long search term ran off the field | **Fixed:** the field shows one line cut at the start, so the end stays in view; the empty-result message wraps |
+| Graph labels and the overlaps between them | **Unchanged and still open:** labels are cut at 96 pt, but pairs of labels still overlap on the sample notebook (see Known limits) |
+
+The self-test passes all 367 checks (17 new, named `OVF`: the long-content fixtures at the limits, which blocks wrap and which scroll, the table block, chip placement at five widths, the `longcontent`, `longcontent-code` and `longsearch` states). The recipe was proved first (all 130 committed images reproduced byte-identically from the committed Swift); then all 130 were re-rendered from the changed Swift, 22 changed, and 17 new long-content images were added (`--keys longcontent`, `longcontent-code`, `longcontent,write`, `longcontent,col:content`, `longcontent,col:sidebar`, `longcontent,longsearch`).
+
 ## Handoff specs
 
 - **Layout:** `ui-split-view` with `sidebar`, `content` and `detail` slots (`LAYOUT-13`); one column below 700; the Library behind a button at 700–899 (Apple: ensure it is possible to navigate between panes in a logical way at narrow and intermediate widths).
@@ -338,12 +368,15 @@ The self-test passes all 350 checks (14 new pairs for the note on the primary gr
 - **Autosave:** debounce 0.8 s after the last keystroke; save when leaving, when switching to Read, when changing notebook, when choosing a Library entry; pause while a conflict notice is showing; a failed save, an unresolved conflict and text being rescued from a deleted note each block leaving; typing past the limit is a failed state at once, with its message.
 - **Keyboard and assistive technology (Judgement, untested):** ⌘N new note, ⌘O Go to Note, ⌘E Read and Write, Escape cancels a sheet or the switcher, Return confirms a sheet or opens the marked row, Up and Down move the marked row; arrow keys move through the Library, list and Linked from; focus goes to the first field when a sheet opens and returns to its button on close; save status, copy, delete, errors and notices are announced; a task button says `Done` or `Not done` with its words; a graph dot says how many notes link to it; each error is the field's description; Dynamic Type must be adopted and Text Size scales every size here (`TYPE-02`).
 - **Editing fields:** titles and notebook names are identifiers, so no auto-capitalisation or correction (`FORM-10`); the text area offers no smart punctuation, so `[[` and `--` stay as typed.
+- **Long content (decision 012):** nothing is allowed to size its parent past the screen. In a web port: `min-width: 0` on every flex or grid child that holds text, `overflow-wrap: anywhere` on prose, link labels and Write, one-line `text-overflow: ellipsis` on titles in rows, chips, tag rows and notebook names, `overflow-x: auto` on a code block or table inside its own box (with the box, not the page, scrolling), and a viewport of `width=device-width, initial-scale=1` with pinch zoom left on. A table is a run of lines that start with `|`.
 - **Graph:** layout is a force layout kept inside the frame (the prototype's `graph(of:)`); labels need collision handling or a list alternative at narrow widths.
 - **UIKit mapping:** `NavBar` → `UINavigationBar`; the Library → a collection list in the sidebar appearance; `Section_` and `Row` → inset-grouped cells; `IconTile` → the row's icon tile; `AlertView` → `UIAlertController`; `PullDown` → `UIMenu`; `Segmented` → `UISegmentedControl`; `Banner` → a banner with actions; `FilledStyle` → a filled `UIButton.Configuration`.
 
 ## Known limits and decisions needed
 
 - **Delete is final:** no Recently Deleted and no Undo. The alert says what stays. A product decision.
+- **Overflow is checked by image, not measured (Measured / Judgement):** the self-test asserts which blocks wrap and which scroll inside a box, that a chip is cut to its row at five widths, and that the long-content notes, notebook and search select. It cannot lay out text, so that long words wrap inside their box and that rows end in an ellipsis are seen in the long-content images only. The scroll boxes are static, clipped stand-ins in the renders; real touch scrolling and pinch zoom were not tested.
+- **Title in a row is cut at the end:** a long title shows its start and an ellipsis; a title whose ending matters (a date or a number) would need a middle cut, which the prototype does not do. The whole title is in Read.
 - **The graph labels collide.** On the twelve-note sample, 1 pair of labels overlaps in the 1000×660 window, 1 on iPhone and 2 at 360×420 (see Verify); link lines also pass under labels. It needs label collision handling or a list fallback, and a larger notebook will be worse. At the minimum size the 44 pt dot targets overlap as well.
 - **Hit areas are wider than the visible controls** for chips, the search field, clear-search and segments (task rows are now 44 pt tall); wrapped chips' hit areas overlap by up to about 10 pt. Reviewed in code, not measured.
 - **Reading marks:** bold or italic that spans a link or a tag shows its marks as text, and double-backtick inline code and `~~~` fences are not treated as code, so a link or tag inside them is still found. Not fixed in the prototype.

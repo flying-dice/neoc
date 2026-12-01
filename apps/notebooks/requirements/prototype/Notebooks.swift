@@ -138,14 +138,19 @@ func rewriteLinks(_ text: String, from old: String, to new: String) -> String {
 // MARK: Reading view blocks
 
 struct Item: Equatable { var depth: Int; var ordered: Int?; var task: Bool?; var text: String; var taskIndex: Int? }
-enum Block: Equatable { case heading(Int, String), paragraph(String), list([Item]), quote(String), code(String), rule }
+enum Block: Equatable { case heading(Int, String), paragraph(String), list([Item]), quote(String), code(String), table(String), rule }
+/// What a block does when its content is wider than the page (NFR, decision 012): prose wraps anywhere; code and tables
+/// keep their lines and scroll sideways inside their own box.
+enum Overflow: Equatable { case wrap, scrollInside }
+extension Block { var overflow: Overflow { switch self { case .code, .table: .scrollInside; default: .wrap } } }
 let itemRE = try! NSRegularExpression(pattern: "^(\\s*)([-*+]|\\d+\\.)\\s+(.*)$")
 func blocks(of md: String) -> [Block] {
-    var out: [Block] = [], para: [String] = [], items: [Item] = [], quote: [String] = [], code: [String] = [], inCode = false, tasks = 0
+    var out: [Block] = [], para: [String] = [], items: [Item] = [], quote: [String] = [], code: [String] = [], table: [String] = [], inCode = false, tasks = 0
     func flush() {
         if !para.isEmpty { out.append(.paragraph(para.joined(separator: "\n"))); para = [] }
         if !items.isEmpty { out.append(.list(items)); items = [] }
         if !quote.isEmpty { out.append(.quote(quote.joined(separator: "\n"))); quote = [] }
+        if !table.isEmpty { out.append(.table(table.joined(separator: "\n"))); table = [] }
     }
     for l in md.components(separatedBy: "\n") {
         if l.trimmingCharacters(in: .whitespaces).hasPrefix("```") { if inCode { out.append(.code(code.joined(separator: "\n"))); code = [] } else { flush() }; inCode.toggle(); continue }
@@ -153,19 +158,20 @@ func blocks(of md: String) -> [Block] {
         let t = l.trimmingCharacters(in: .whitespaces)
         if t.isEmpty { flush(); continue }
         if t.range(of: "^(-{3,}|\\*{3,}|_{3,})$", options: .regularExpression) != nil { flush(); out.append(.rule); continue }
+        if t.hasPrefix("|") { if !para.isEmpty || !items.isEmpty || !quote.isEmpty { flush() }; table.append(t); continue }
         if t.hasPrefix("#"), let sp = t.firstIndex(of: " "), t[..<sp].allSatisfy({ $0 == "#" }), t.distance(from: t.startIndex, to: sp) <= 6 {
             flush(); out.append(.heading(min(t.distance(from: t.startIndex, to: sp), 3), String(t[t.index(after: sp)...]))); continue
         }
-        if t.hasPrefix(">") { if !para.isEmpty || !items.isEmpty { flush() }; quote.append(String(t.dropFirst()).trimmingCharacters(in: .whitespaces)); continue }
+        if t.hasPrefix(">") { if !para.isEmpty || !items.isEmpty || !table.isEmpty { flush() }; quote.append(String(t.dropFirst()).trimmingCharacters(in: .whitespaces)); continue }
         if let m = itemRE.firstMatch(in: l, range: NSRange(location: 0, length: (l as NSString).length)) {
-            if !para.isEmpty || !quote.isEmpty { flush() }
+            if !para.isEmpty || !quote.isEmpty || !table.isEmpty { flush() }
             let ns = l as NSString
             let indent = ns.substring(with: m.range(at: 1)).replacingOccurrences(of: "\t", with: "  ").count
             let marker = ns.substring(with: m.range(at: 2)); var text = ns.substring(with: m.range(at: 3)); var task: Bool? = nil; var ti: Int? = nil
             if let tm = text.range(of: "^\\[([ xX])\\]\\s+", options: .regularExpression) { task = text[text.index(after: text.startIndex)] != " "; text = String(text[tm.upperBound...]); ti = tasks; tasks += 1 }
             items.append(Item(depth: min(indent / 2, 4), ordered: marker.last == "." ? Int(marker.dropLast()) : nil, task: task, text: text, taskIndex: ti)); continue
         }
-        if !items.isEmpty || !quote.isEmpty { flush() }
+        if !items.isEmpty || !quote.isEmpty || !table.isEmpty { flush() }
         para.append(t)
     }
     if inCode { out.append(.code(code.joined(separator: "\n"))) }
@@ -327,6 +333,19 @@ func extraNotes() -> [Note] {
             n("Retro Q3", "What went well, what to change. #meetings", date(2026, 10, 2, 14, 0)),
             n("Formatting sampler", "A paragraph with *italic*, **bold**, ~~strikethrough~~, `inline code` and a [web link](https://example.com).\nA second line in the same paragraph.\n\n1. First\n   1. Nested first\n   2. Nested second\n2. Second\n\n---\n\n<b>Raw HTML</b> stays text. #reference", date(2026, 11, 22, 12, 0)),
             n("Customer calls", "Notes from calls with early users; themes go to [[Ideas]]. #research", date(2026, 11, 20, 10, 15))]
+}
+/// Content that does not fit (decision 012): a note with a title at the 120-character limit, a very long unbroken line,
+/// a long URL, a long link label, a tag too long for any chip, a long task and quote; a second note with a code block
+/// and a table wider than the screen; and a notebook name at the 60-character limit. Shown by `--keys longcontent`.
+let longTitle = "A very long note title that reaches the one hundred and twenty character limit, so every row that shows it has to cut it"
+let longNotebook = "A notebook name that is exactly the sixty characters allowed"
+let longTag = "a-tag-that-is-far-too-long-to-fit-beside-anything-on-a-phone-screen"
+let unbroken = String(repeating: "Unbroken", count: 14)
+let longQuery = String(repeating: "searching", count: 12)
+let wideTitle = "Wide content"
+func longNotes() -> [Note] {
+    [Note(title: longTitle, text: "# \(longTitle)\nUnbroken run: \(unbroken) ends here.\n\n## Heading-with-one-very-long-word-that-has-no-break-in-it-anywhere-at-all-and-keeps-going-on\n\nRead https://example.com/docs/a/very/long/path/without/any/break/in/it/at/all/and/more/and/more/and/more/please.\n\nSee [[Glossary|a-link-label-with-no-spaces-that-is-much-too-long-to-fit-on-one-line-of-a-phone]] and [[Launch plan]].\n\n- [ ] A task whose text is one very long run \(unbroken)\n\n> A quote with a very long unbroken word: \(unbroken)\n\n#project #\(longTag)", changed: date(2026, 11, 30, 14, 5)),
+     Note(title: wideTitle, text: "# \(wideTitle)\nA code block and a table, each wider than the screen, scroll inside their own box.\n\n```\nlet result = try await client.send(request, retries: 3, timeout: .seconds(30), headers: [\"X-Trace\": traceID, \"X-Tenant\": tenantID])\n```\n\n| Name | Owner | Last run | Duration | Result | Notes |\n| --- | --- | --- | --- | --- | --- |\n| nightly-integration | platform | 2026-11-30 02:00 | 41m12s | passed | none |\n\nProse around them still wraps. #reference", changed: date(2026, 11, 30, 13, 55))]
 }
 func sampleNotebooks() -> [Notebook] {
     [Notebook(name: "Projects", notes: sampleNotes()),
@@ -650,6 +669,9 @@ func sampleNotebooks() -> [Notebook] {
             switch k {
             case "many": setNotes(sampleNotes() + extraNotes())
             case "select": openNote(v)
+            case "longcontent": setNotes(sampleNotes() + extraNotes() + longNotes()); notebooks[nb].name = longNotebook; openNote(longTitle)
+            case "longcontent-code": setNotes(sampleNotes() + extraNotes() + longNotes()); notebooks[nb].name = longNotebook; openNote(wideTitle)
+            case "longsearch": query = longQuery; column = .content
             case "library": chooseLibrary(v == "all" ? .all : v == "bookmarked" ? .bookmarked : .tag(v))
             case "graph": chooseGraph()
             case "notebook": switchNotebook(notebooks.firstIndex { key($0.name) == key(v) } ?? 0)
@@ -859,7 +881,7 @@ struct SearchField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.label2)
-            if renderMode { Text(text.isEmpty ? "Search" : text).font(T.body).foregroundStyle(text.isEmpty ? Color.label2 : Color.label); Spacer() }
+            if renderMode { Text(text.isEmpty ? "Search" : text).font(T.body).foregroundStyle(text.isEmpty ? Color.label2 : Color.label).lineLimit(1).truncationMode(.head); Spacer(minLength: 0) }
             else { TextField("Search", text: $text).textFieldStyle(.plain).font(T.body).accessibilityLabel("Search notes") }
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
@@ -911,31 +933,40 @@ struct Banner: View {
         .accessibilityElement(children: actions.isEmpty ? .combine : .contain).accessibilityLabel("\(notice ? "Notice" : "Error"): \(text)")
     }
 }
-/// Chips that wrap onto further lines.
+/// Where a row of chips goes in a container: a chip wider than the container is cut to it, chips wrap onto further rows
+/// (NFR, decision 012). Pure, so the self-test can check it at any width.
+func flowPlacement(widths: [CGFloat], container: CGFloat, spacing: CGFloat = 8) -> (cells: [(x: CGFloat, row: Int, w: CGFloat)], rows: Int, width: CGFloat) {
+    var x: CGFloat = 0, row = 0, widest: CGFloat = 0, cells: [(x: CGFloat, row: Int, w: CGFloat)] = []
+    for raw in widths {
+        let w = min(raw, container)
+        if x > 0, x + w > container { x = 0; row += 1 }
+        cells.append((x, row, w)); widest = max(widest, x + w); x += w + spacing
+    }
+    return (cells, widths.isEmpty ? 0 : row + 1, widest)
+}
+/// Chips that wrap onto further lines; a chip too long for the line is cut to it.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    private func widths(_ subviews: Subviews, _ container: CGFloat) -> [CGFloat] {
+        subviews.map { min($0.sizeThatFits(ProposedViewSize(width: container, height: nil)).width, container) }
+    }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let w = proposal.width ?? .infinity; var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, maxW: CGFloat = 0
-        for v in subviews {
-            let sz = v.sizeThatFits(.unspecified)
-            if x + sz.width > w, x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
-            x += sz.width + spacing; rowH = max(rowH, sz.height); maxW = max(maxW, x - spacing)
-        }
-        return CGSize(width: maxW, height: y + rowH)
+        let w = proposal.width ?? .infinity
+        let p = flowPlacement(widths: widths(subviews, w), container: w, spacing: spacing)
+        let h = subviews.map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }.max() ?? 0
+        return CGSize(width: p.width, height: p.rows == 0 ? 0 : CGFloat(p.rows) * h + CGFloat(p.rows - 1) * spacing)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
-        for v in subviews {
-            let sz = v.sizeThatFits(.unspecified)
-            if x + sz.width > bounds.width, x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
-            v.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(sz))
-            x += sz.width + spacing; rowH = max(rowH, sz.height)
+        let p = flowPlacement(widths: widths(subviews, bounds.width), container: bounds.width, spacing: spacing)
+        let h = subviews.map { $0.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height }.max() ?? 0
+        for (v, c) in zip(subviews, p.cells) {
+            v.place(at: CGPoint(x: bounds.minX + c.x, y: bounds.minY + CGFloat(c.row) * (h + spacing)), proposal: ProposedViewSize(width: c.w, height: h))
         }
     }
 }
 struct Chip: View {
     var text: String
-    var body: some View { Text(text).font(T.foot).foregroundStyle(Color.label).padding(.horizontal, 10).padding(.vertical, 4).background(Color.fill3, in: Capsule()) }
+    var body: some View { Text(text).font(T.foot).foregroundStyle(Color.label).lineLimit(1).truncationMode(.tail).padding(.horizontal, 10).padding(.vertical, 4).background(Color.fill3, in: Capsule()) }
 }
 struct Toast: View {
     var text: String
@@ -1079,8 +1110,8 @@ struct MarkdownView: View {
                         Rectangle().fill(Color.tint).frame(width: 3)
                         inline(s).font(T.body).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true)
                     }.fixedSize(horizontal: false, vertical: true)
-                case .code(let s):
-                    Text(s).font(T.mono).foregroundStyle(Color.label).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Color.fill4, in: RoundedRectangle(cornerRadius: 8))
+                case .code(let s): ScrollBox(text: s)
+                case .table(let s): ScrollBox(text: s)
                 case .rule: Rectangle().fill(Color.sep).frame(height: 0.5).padding(.vertical, 4)
                 }
             }
@@ -1091,6 +1122,33 @@ struct MarkdownView: View {
             if kind == "note" { follow(v) } else if kind == "tag" { tag(v) }
             return .handled
         })
+    }
+}
+
+/// A code block or table: it keeps its lines and scrolls sideways inside its own box, so a wide line never widens the page
+/// (decision 012). ImageRenderer cannot draw a ScrollView, so the render shows the box clipped at its edge with a scroll
+/// indicator whose length is the share of the line that is visible.
+struct ScrollBox: View {
+    var text: String
+    static let font = NSFont.monospacedSystemFont(ofSize: 15, weight: .regular)
+    var lines: Int { max(1, text.components(separatedBy: "\n").count) }
+    var lineWidth: CGFloat { text.components(separatedBy: "\n").map { ($0 as NSString).size(withAttributes: [.font: Self.font]).width }.max() ?? 0 }
+    var body: some View {
+        let t = Text(text).font(T.mono).foregroundStyle(Color.label).fixedSize(horizontal: true, vertical: true)
+        Group {
+            if renderMode {
+                GeometryReader { g in
+                    VStack(alignment: .leading, spacing: 4) {
+                        t.frame(width: g.size.width, alignment: .leading).clipped()
+                        if lineWidth > g.size.width { Capsule().fill(Color.label3).frame(width: max(24, g.size.width * g.size.width / lineWidth), height: 3) }
+                    }
+                }.frame(height: ceil(Self.font.ascender - Self.font.descender + Self.font.leading) * CGFloat(lines) + 7)
+            } else {
+                ScrollView(.horizontal) { t.textSelection(.enabled).padding(.bottom, 4) }
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.fill4, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine).accessibilityLabel("Scrolls sideways: \(text.components(separatedBy: "\n").first ?? "")")
     }
 }
 
@@ -1908,6 +1966,32 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
     check("NAV copy confirms", { pasteboardEnabled = false; let m = fresh("select:Home"); m.copy(m.open!.text); return m.copied }())
     check("NAV Write for a note with a failed save is not left by Read", { let m = fresh("select:Home,write,hostdown"); m.type("x"); m.setMode(.read); return m.mode == .write }())
     check("MD the empty notebook has no tags and no graph", fresh("empty").tagCounts.isEmpty && graph(of: fresh("empty").notes).titles.isEmpty)
+    // Overflow (NFR, decision 012): what the engine and the layout rules decide. Text wrapping inside a box is the platform's;
+    // it is shown in the long-content images and cannot be measured here (no window, no layout pass).
+    let lcNote = longNotes()[0], wideNote = longNotes()[1]
+    let lcBlocks = blocks(of: withoutTitleHeading(lcNote.text, title: lcNote.title)), wideBlocks = blocks(of: withoutTitleHeading(wideNote.text, title: wideNote.title))
+    func isP(_ b: Block) -> Bool { if case .paragraph = b { return true }; return false }
+    func isC(_ b: Block) -> Bool { if case .code = b { return true }; return false }
+    func isT(_ b: Block) -> Bool { if case .table = b { return true }; return false }
+    check("OVF the long-content note has a title at the limit and its notebook a name at the limit", longTitle.count == Limits.title && checkTitle(longTitle, others: []) == nil && longNotebook.count == Limits.notebook && checkNotebook(longNotebook, others: []) == nil)
+    check("OVF it has a very long unbroken run, a long URL and a tag too long for any chip", lcNote.text.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(\.count).max()! > 100 && lcNote.text.contains("https://example.com/docs/a/very/long") && Set(tags(of: lcNote.text)) == Set(["project", longTag]) && longTag.count > 60)
+    check("OVF the long-content text and the long search are within the limits", lcNote.text.count < Limits.text && longQuery.count <= Limits.query && longQuery.count > 100)
+    check("OVF prose, headings, task lists and quotes wrap", lcBlocks.contains(where: isP) && lcBlocks.contains { if case .heading = $0 { return true }; return false } && lcBlocks.contains { if case .list = $0 { return true }; return false } && lcBlocks.contains { if case .quote = $0 { return true }; return false } && lcBlocks.allSatisfy { $0.overflow == .wrap })
+    check("OVF a fenced code block scrolls inside its box", wideBlocks.filter(isC).count == 1 && wideBlocks.filter(isC).allSatisfy { $0.overflow == .scrollInside })
+    check("OVF a table is one block that scrolls inside its box, its lines kept together in order", wideBlocks.filter(isT).count == 1 && wideBlocks.filter(isT).allSatisfy { $0.overflow == .scrollInside } && { if case .table(let t)? = wideBlocks.first(where: isT) { return t.components(separatedBy: "\n").count == 3 && t.hasPrefix("| Name") } else { return false } }())
+    check("OVF the prose around them wraps", wideBlocks.filter(isP).count == 2 && wideBlocks.filter(isP).allSatisfy { $0.overflow == .wrap })
+    check("OVF the table row and the code line are wider than a phone's measure (so they must scroll)", ScrollBox(text: "| nightly-integration | platform | 2026-11-30 02:00 | 41m12s | passed | none |").lineWidth > 330 && ScrollBox(text: "let result = try await client.send(request, retries: 3, timeout: .seconds(30), headers: [:])").lineWidth > 330)
+    check("OVF a pipe inside a wiki link is not a table, and a table ends and starts around a paragraph", blocks(of: "[[a|b]] text").allSatisfy { !isT($0) } && blocks(of: "text\n| a | b |\n| - | - |\nmore").map { isP($0) ? "p" : isT($0) ? "t" : "?" } == ["p", "t", "p"])
+    let chipRows = flowPlacement(widths: [400, 90, 70], container: 300)
+    check("OVF a chip wider than its row is cut to the row", chipRows.cells[0].w == 300 && chipRows.cells.allSatisfy { $0.x + $0.w <= 300 } && chipRows.width <= 300)
+    check("OVF chips wrap onto further rows (the cut chip takes a row; the next two share the second)", chipRows.rows == 2 && chipRows.cells.map(\.row) == [0, 1, 1] && flowPlacement(widths: [90, 70, 60], container: 300).rows == 1)
+    check("OVF no chip row is ever wider than its container, at any width", [360, 330, 300, 200, 100].allSatisfy { w in let p = flowPlacement(widths: [400, 123, 77, 250, 41], container: CGFloat(w)); return p.cells.allSatisfy { $0.x + $0.w <= CGFloat(w) + 0.001 } && p.width <= CGFloat(w) + 0.001 })
+    check("OVF longcontent opens the long note in a notebook with the long name", { let m = fresh("longcontent"); return m.selected == longTitle && m.book.name == longNotebook && m.notes.count == 14 && m.column == .detail && m.mode == .read }())
+    check("OVF longcontent-code opens the wide note", { let m = fresh("longcontent-code"); return m.selected == wideTitle && m.mode == .read }())
+    check("OVF the long tag stays whole in the sidebar's data (the row cuts it, the note keeps it)", fresh("longcontent").tagCounts.contains { $0.name == longTag && $0.count == 1 })
+    check("OVF a long search finds nothing and keeps its whole query (the field cuts the start, the message wraps)", { let m = fresh("longcontent,longsearch"); return m.query == longQuery && m.visible.isEmpty && m.searching }())
+    check("OVF the long-content note's wiki links resolve (the long label is only a label)", links(in: lcNote.text).count == 2 && links(in: lcNote.text).contains { $0.target == "Glossary" && ($0.shown?.count ?? 0) > 60 })
+    print("INFO overflow: wrapping inside a box and cutting with an ellipsis are the platform's and are checked by image; the self-test asserts which blocks wrap or scroll, the chip placement at five widths and the fixtures")
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
         for (i, tile) in Tok.palette.enumerated() {
             let g = Tok.glyph(on: tile, a); let r = contrast(g, tile, a)
