@@ -603,7 +603,10 @@ struct ContentColumn: View {
                                 HStack(spacing: 4) {
                                     ForEach(Array(parts.enumerated()), id: \.offset) { i, p in
                                         if i > 0 { Text("·").foregroundStyle(on ? Color.white : Color.label2) }
+                                        // A long line gives way in the list name only (single line, tail); Flagged and the day always show whole.
+                                        let isList = m.mixed && i == 0
                                         Text(p.0).font(p.1 ? T.subBold : T.sub).foregroundStyle(on ? Color.white : p.1 ? Color.red : Color.label2)
+                                            .lineLimit(1).truncationMode(.tail).fixedSize(horizontal: !isList, vertical: false).layoutPriority(isList ? 0 : 1)
                                     }
                                 }.lineLimit(1)
                             }
@@ -892,9 +895,8 @@ struct TodosView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            // Lists is the shared column width (D6). The todos column keeps its own, wider width: at the shared 300 the selected row's
-            // "Reminders · Flagged · Today" line truncates to "Remind…" (story 001 says a row names its list), so it stays 36 percent, 260 to 360.
-            let sw = min(280, max(200, w * 0.286)), cw = min(360, max(260, w * 0.36))
+            // The shared column widths: Lists min(280, max(200, w * 0.286)), the todos column min(340, max(280, w * 0.34)).
+            let sw = min(280, max(200, w * 0.286)), cw = min(340, max(280, w * 0.34))
             ZStack {
                 Color.grouped
                 Group { if m.loadFailed && !collapsed {
@@ -1148,6 +1150,9 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
         let ring = contrast(Tok.label2, Tok.bgGroupedElevated2, ap); print(String(format: "INFO %@ checkbox ring (label2)/row %.2f", n, ring))
         check("NFR \(n) checkbox ring >= 3 (graphic)", ring >= 3)
         let done = contrast(.white, Tok.tintFill, ap); check("NFR \(n) checked circle check >= 3", done >= 3)
+        // With no ring, a selected row's icon tile (blue Today, any list colour) sits on the tint fill. Measured and reported, not asserted.
+        let tl = (0..<Tok.palette.count).map { contrast(Tok.palette[$0], Tok.tintFill, ap) }
+        print(String(format: "MEASURED %@ known limit: icon tile vs selected-row fill %.2f (blue, lowest) to %.2f (highest); the row highlight and its text carry the selection", n, tl.min()!, tl.max()!))
         let off = contrast(Tok.label3, Tok.bgGroupedElevated2, ap); print(String(format: "INFO %@ disabled label3/row %.2f (disabled controls are exempt)", n, off))
         // The switch is drawn as Apple draws it (system green on, plain grey off, no outline). Its ratios are measured and
         // reported as known limits of the platform control; they are neither asserted nor counted as failures (never tuned to pass).

@@ -10,7 +10,7 @@ Design handover for the Todos window. The working prototype is [prototype/Todos.
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Todos --selftest`, 140 checks, all passing, plus four MEASURED standard-control lines) or a render produced it. |
+| **Measured** | The self-test (`Todos --selftest`, 140 checks, all passing, plus six MEASURED lines: four standard-control, two icon-tile) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -125,7 +125,7 @@ More states, each in light and dark (replace `light` with `dark`): [empty list](
 
 **Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, destructive actions red.
 
-**Flexes:** column widths (Lists `min(280, max(200, w × 0.286))`, todos 36 percent capped at 260 to 360, details the rest; the Lists overlay is 280); at 700 to 899 the Lists column hides behind a `sidebar.leading` button and opens over the todos with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
+**Flexes:** column widths (Lists `min(280, max(200, w × 0.286))`, todos `min(340, max(280, w × 0.34))`, details the rest; the Lists overlay is 280); at 700 to 899 the Lists column hides behind a `sidebar.leading` button and opens over the todos with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
 
 **Selection rule** (`NAV-02`): the open todo is always in the list. Completing it, clearing its flag in Flagged, or moving its day out of Today closes it; deleting a list shows All. All **Measured** in the self-test.
 
@@ -207,8 +207,16 @@ Sized to the shared component spec; a committed image was first reproduced byte 
 | New List and Due sheet bodies inset 8 from the sheet edge; Name label column 64 | **Fixed**: 16 and 96 |
 | Switch used a darker green and a grey off track; selected-row tiles had a white ring | **Fixed**: system green, plain grey, no outline, thumb with shadow centred in its row; ring removed; contrast measured under Known limits |
 | Lists column 30 percent, 220 to 300 | **Fixed**: `min(280, max(200, w × 0.286))`, overlay 280 |
-| Todos column to `min(300, max(220, w × 0.306))` | **Not applied**: truncates a row's list name; kept 36 percent, 260 to 360 |
 | Calendar days and swatches 42.3 wide at 360 | **Accepted**: Known limits |
+
+## Final consistency pass
+
+A committed image was first reproduced byte for byte (114 of 114) from the committed Swift, then all 114 images were re-rendered from the changed Swift.
+
+| Finding | Disposition |
+| --- | --- |
+| Todos column deviated to 36 percent, 260 to 360 | **Fixed**: the shared `min(340, max(280, w × 0.34))`; the list name no longer truncates; the row's list name is single-line with tail truncation and the day never truncates |
+| White ring on selected-row icon tiles | **Confirmed gone**; no other contrast-only stroke on a control remains; tile against selected fill measured under Known limits |
 
 ## Handoff specs
 
@@ -233,7 +241,9 @@ Sized to the shared component spec; a committed image was first reproduced byte 
 - **Open accessibility and keyboard work:** listed under Handoff specs; none of it is tested live.
 - **Standard-control contrast (component size pass, user decision D1):** the switch is Apple's look (system green on, plain grey off, no outline), so its parts are below the 3:1 that `COLOR-16` asks for a part that shows state. Measured and reported, not asserted: on-track against the row 2.22 (light) and 6.89 (dark); off-track 1.27 (light) and 1.52 (dark). The thumb's side also carries On and Off, and the row label names the setting. The selected-row icon tiles no longer have a white ring.
 - **Due sheet and swatches at 360:** the shared 16 pt sheet margin leaves calendar days and colour swatches 42.3 wide (44 tall) at the 360 minimum, under the 44 of `A11Y-01`; wider windows are unaffected.
-- **Todos column width:** kept at 36 percent, 260 to 360 instead of the shared `min(300, max(220, w × 0.306))`, because at 300 the selected row's "Reminders · Flagged · Today" line truncates to "Remind…" (story 001: a row names its list). Deviation from the shared spec.
+- **Todos column width:** the shared `min(340, max(280, w × 0.34))`, no deviation. At 280 the row's text area is about 216 wide and the longest usual line, "Reminders · Flagged · Today", is about 193, so the list name no longer truncates to "Remind…". If a long list name must truncate, the line is one line and only the list name gives way (tail); Flagged and the day always show whole.
+- **Selected-row icon tiles (final pass, user decision 2):** no ring, so the tile sits directly on the row's tint fill. Measured and reported, not asserted: tile against the selected fill 1.35 (blue, the lowest) to 3.68 (light) and 1.46 to 3.76 (dark). The row highlight and its text carry the selection. The checkbox circle is the control itself and keeps its outline; the 0.5 pt separator on the banner, toast and sheet is the standard floating-surface edge, not a contrast stroke on a control.
+- **Smart-list card labels at about 900:** with the Lists column at 257 wide, "Scheduled" and "Completed" truncate to one line with an ellipsis; at 980 and above they fit. Single-line truncation, accepted.
 - **Text sizes:** Dynamic Type was not tested; at larger sizes the columns will need to collapse earlier.
 
 ## Related
