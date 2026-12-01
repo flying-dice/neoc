@@ -121,19 +121,37 @@ func glyph(_ path: String) -> String {
 }
 func isMarkdown(_ path: String) -> Bool { path.lowercased().hasSuffix(".md") }
 
-enum Block: Equatable { case heading(Int, String), paragraph(String), bullets([String]), code(String) }
-/// A small Markdown block parser for the preview: headings, bullet lists, fenced code, paragraphs.
+enum Block: Equatable { case heading(Int, String), paragraph(String), bullets([String]), code(String), table(String) }
+/// What a block does when its content is wider than the page (NFR, decision 009): prose wraps anywhere; code and tables
+/// scroll sideways inside their own box. Nothing ever widens the page.
+enum Overflow: Equatable { case wrap, scrollInside }
+extension Block { var overflow: Overflow { switch self { case .code, .table: .scrollInside; default: .wrap } } }
+/// Where chips land in a wrapping row: a chip wider than the row is cut to the row (the chip truncates its text), so a
+/// row never exceeds `container`. Pure so the self-test can assert it; FlowLayout places the real chips with it.
+func flowPlacement(widths: [CGFloat], container: CGFloat, spacing: CGFloat = 8) -> (cells: [(x: CGFloat, row: Int, w: CGFloat)], rows: Int, width: CGFloat) {
+    var x: CGFloat = 0, row = 0, widest: CGFloat = 0, cells: [(x: CGFloat, row: Int, w: CGFloat)] = []
+    for raw in widths {
+        let w = min(raw, container)
+        if x > 0, x + w > container { x = 0; row += 1 }
+        cells.append((x, row, w)); widest = max(widest, x + w); x += w + spacing
+    }
+    return (cells, widths.isEmpty ? 0 : row + 1, widest)
+}
+/// A small Markdown block parser for the preview: headings, bullet lists, fenced code, tables, paragraphs.
 func blocks(of md: String) -> [Block] {
-    var out: [Block] = [], para: [String] = [], items: [String] = [], code: [String] = [], inCode = false
+    var out: [Block] = [], para: [String] = [], items: [String] = [], code: [String] = [], table: [String] = [], inCode = false
     func flush() {
         if !para.isEmpty { out.append(.paragraph(para.joined(separator: " "))); para = [] }
         if !items.isEmpty { out.append(.bullets(items)); items = [] }
+        if !table.isEmpty { out.append(.table(table.joined(separator: "\n"))); table = [] }
     }
     for line in md.components(separatedBy: "\n") {
         if line.hasPrefix("```") { if inCode { out.append(.code(code.joined(separator: "\n"))); code = [] } else { flush() }; inCode.toggle(); continue }
         if inCode { code.append(line); continue }
         let t = line.trimmingCharacters(in: .whitespaces)
         if t.isEmpty { flush(); continue }
+        if t.hasPrefix("|") { if !para.isEmpty || !items.isEmpty { flush() }; table.append(t); continue }
+        if !table.isEmpty { flush() }
         if let h = t.firstIndex(where: { $0 != "#" }), t.hasPrefix("#"), t[h] == " " {
             flush(); out.append(.heading(min(t.distance(from: t.startIndex, to: h), 3), String(t[t.index(after: h)...]))); continue
         }
@@ -185,6 +203,15 @@ let sample: [Skill] = [
     Skill(name: "triage", files: [SkillFile(path: skillFile, text: "# Triage\nSort incoming reports by severity, then by age.")]),
 ]
 
+/// A skill with content that does not fit: a 64-character name (the limit), a long unbroken description and tag, a long
+/// path, a very long unbroken line, a long URL, a wide code block and a wide table. Shown by `--keys longcontent`.
+let longName = "an-unusually-long-skill-name-that-reaches-the-sixty-four-limit-x"
+let longTag = "a-tag-that-is-far-too-long-to-fit-beside-anything-on-a-phone-screen"
+let longPath = "references/deeply/nested/folder/with-an-unreasonably-long-file-name-that-cannot-fit-in-a-row.md"
+let longSkill = Skill(name: longName, files: [
+    SkillFile(path: skillFile, text: "---\nname: \(longName)\ndescription: https://example.com/an/extremely/long/address/that/has/no/spaces/at/all/and/keeps/going/until/the/end/of/the/line/index.html?utm=1234567890\nversion: 12.34.56\ntags: [\(longTag), review]\n---\n# A long unbroken line\nUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbrokenUnbroken ends here.\n\nRead https://example.com/docs/a/very/long/path/without/any/break/in/it/at/all/and/more/and/more/and/more/please.\n\n```\nlet result = try await client.send(request, retries: 3, timeout: .seconds(30), headers: [\"X-Trace\": traceID, \"X-Tenant\": tenantID])\n```\n\n| Name | Owner | Last run | Duration | Result | Notes |\n| --- | --- | --- | --- | --- | --- |\n| nightly-integration | platform | 2026-11-30 02:00 | 41m12s | passed | none |\n"),
+    SkillFile(path: longPath, text: "# A file with a long name\nThe row truncates its name in the middle."),
+])
 func quick(_ name: String, _ desc: String, _ version: String, _ tags: String) -> Skill {
     Skill(name: name, files: [SkillFile(path: skillFile, text: "---\nname: \(name)\ndescription: \(desc)\nversion: \(version)\ntags: [\(tags)]\n---\n# \(name)\nFollow the steps in order.\n\n- Read the input\n- Do the work\n- Report back")])
 }
@@ -261,6 +288,7 @@ let many: [Skill] = (sample + [
             let v = t.contains(":") ? String(t[t.index(after: t.firstIndex(of: ":")!)...]) : ""
             switch k {
             case "many": skills = many
+            case "longcontent": skills = many + [longSkill]; selected = longName; file = skillFile; column = .detail
             case "library": library = .tag(v); column = .content
             case "source": tab = 1
             case "copied": copied = true
@@ -378,6 +406,8 @@ enum Tok {
     static let bgGroupedElevated2 = dyn(rgb(0xffffff), rgb(0x2c2c2e))
     static let thumb = dyn(rgb(0xffffff), rgb(0x636366))
     static let bgTertiary = dyn(rgb(0xffffff), rgb(0x2c2c2e))
+    /// secondarySystemBackground: the card fill on the primary (white) ground, where the grouped-row white would vanish.
+    static let bgSecondary = dyn(rgb(0xf2f2f7), rgb(0x2c2c2e))
     /// The --ios-* tile colours, indexed by tileIndex.
     static let palette: [NSColor] = [
         dyn(rgb(0x5856d6), rgb(0x5e5ce6)), dyn(rgb(0xaf52de), rgb(0xbf5af2)), dyn(rgb(0xff2d55), rgb(0xff375f)),
@@ -390,8 +420,11 @@ extension Color {
     static let tint = Color(nsColor: Tok.tint), tintFill = Color(nsColor: Tok.tintFill), red = Color(nsColor: Tok.red)
     static let label = Color(nsColor: Tok.label), label2 = Color(nsColor: Tok.label2), label3 = Color(nsColor: Tok.label3)
     static let sep = Color(nsColor: Tok.separator), fill = Color(nsColor: Tok.fill), fill2 = Color(nsColor: Tok.fill2), fill3 = Color(nsColor: Tok.fill3), fill4 = Color(nsColor: Tok.fill4)
-    static let elevated = Color(nsColor: Tok.bgElevated), grouped = Color(nsColor: Tok.bgGroupedElevated), groupedRow = Color(nsColor: Tok.bgGroupedElevated2)
+    static let elevated = Color(nsColor: Tok.bgElevated), grouped = Color(nsColor: Tok.bgGroupedElevated), groupedRow = Color(nsColor: Tok.bgGroupedElevated2), secondaryBg = Color(nsColor: Tok.bgSecondary)
 }
+/// True inside the skill pane, which sits on the primary ground (white) instead of the grouped grey: cards there use the secondary fill.
+private struct OnPrimaryKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var onPrimary: Bool { get { self[OnPrimaryKey.self] } set { self[OnPrimaryKey.self] = newValue } } }
 enum T {   // the ramp: size / leading
     static let largeTitle = Font.system(size: 34, weight: .bold)
     static let title3 = Font.system(size: 20, weight: .semibold)
@@ -465,12 +498,13 @@ struct NavBar: View {
 
 /// An inset-grouped section: Footnote caps header, rows on the grouped-row fill, Footnote footer (TYPE-12/14, LIST-10).
 struct Section_<Content: View>: View {
+    @Environment(\.onPrimary) var onPrimary
     var header: String?; var footer: String?; var footerError = false
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let h = header { Text(h.uppercased()).font(T.foot).foregroundStyle(Color.label2).padding(.horizontal, 16).accessibilityAddTraits(.isHeader) }
-            VStack(spacing: 0) { content }.background(Color.groupedRow).clipShape(RoundedRectangle(cornerRadius: 10))
+            VStack(spacing: 0) { content }.background(onPrimary ? Color.secondaryBg : Color.groupedRow).clipShape(RoundedRectangle(cornerRadius: 10))
             if let f = footer {
                 Text(f).font(T.foot).foregroundStyle(footerError ? Color.red : Color.label2).padding(.horizontal, 16)
                     .fixedSize(horizontal: false, vertical: true).accessibilityLabel(footerError ? "Error: \(f)" : f)
@@ -543,13 +577,14 @@ struct FilledStyle: ButtonStyle {
     }
 }
 struct Banner: View {
+    @Environment(\.onPrimary) var onPrimary
     var text: String; var retry: (() -> Void)? = nil
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.red).accessibilityHidden(true)
             Text(text).font(T.sub).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-        }.padding(14).background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(14).background(onPrimary ? Color.secondaryBg : Color.groupedRow, in: RoundedRectangle(cornerRadius: 14))
         .accessibilityLabel("Error: \(text)")
     }
 }
@@ -576,12 +611,37 @@ struct MarkdownView: View {
                             HStack(alignment: .firstTextBaseline, spacing: 8) { Text("•").font(T.body).foregroundStyle(Color.label2); inline(i).font(T.body).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true) }
                         }
                     }
-                case .code(let s):
-                    Text(s).font(T.mono).foregroundStyle(Color.label).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Color.fill4, in: RoundedRectangle(cornerRadius: 8))
+                case .code(let s): ScrollBox(text: s)
+                case .table(let s): ScrollBox(text: s)
                 }
             }
         }.frame(maxWidth: 640, alignment: .leading)   // a readable measure (TYPE-36)
+    }
+}
+/// A code block or table: it keeps its lines and scrolls sideways inside its own box, so a wide line never widens the page
+/// (decision 009). ImageRenderer cannot draw a ScrollView, so the render shows the box clipped at its edge with a scroll
+/// indicator whose length is the share of the line that is visible.
+struct ScrollBox: View {
+    var text: String
+    static let font = NSFont.monospacedSystemFont(ofSize: 15, weight: .regular)
+    var lines: Int { max(1, text.components(separatedBy: "\n").count) }
+    var lineWidth: CGFloat { text.components(separatedBy: "\n").map { ($0 as NSString).size(withAttributes: [.font: Self.font]).width }.max() ?? 0 }
+    var body: some View {
+        let t = Text(text).font(T.mono).foregroundStyle(Color.label).fixedSize(horizontal: true, vertical: true)
+        Group {
+            if renderMode {
+                GeometryReader { g in
+                    VStack(alignment: .leading, spacing: 4) {
+                        t.frame(width: g.size.width, alignment: .leading).clipped()
+                        if lineWidth > g.size.width { Capsule().fill(Color.label3).frame(width: max(24, g.size.width * g.size.width / lineWidth), height: 3) }
+                    }
+                }.frame(height: ceil(Self.font.ascender - Self.font.descender + Self.font.leading) * CGFloat(lines) + 7)
+            } else {
+                ScrollView(.horizontal) { t.padding(.bottom, 4) }
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.fill4, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine).accessibilityLabel("Scrolls sideways: \(text.components(separatedBy: "\n").first ?? "")")
     }
 }
 /// Source of a non-Markdown file: monospace, selectable (TYPE-24, TYPE-48).
@@ -610,33 +670,32 @@ struct IconTile: View {
 /// Chips that wrap onto further lines.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    private func widths(_ subviews: Subviews, _ container: CGFloat) -> [CGFloat] {
+        subviews.map { min($0.sizeThatFits(ProposedViewSize(width: container, height: nil)).width, container) }
+    }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let w = proposal.width ?? .infinity; var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, maxW: CGFloat = 0
-        for v in subviews {
-            let sz = v.sizeThatFits(.unspecified)
-            if x + sz.width > w, x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
-            x += sz.width + spacing; rowH = max(rowH, sz.height); maxW = max(maxW, x - spacing)
-        }
-        return CGSize(width: maxW, height: y + rowH)
+        let w = proposal.width ?? .infinity
+        let p = flowPlacement(widths: widths(subviews, w), container: w, spacing: spacing)
+        let h = subviews.map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }.max() ?? 0
+        return CGSize(width: p.width, height: p.rows == 0 ? 0 : CGFloat(p.rows) * h + CGFloat(p.rows - 1) * spacing)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
-        for v in subviews {
-            let sz = v.sizeThatFits(.unspecified)
-            if x + sz.width > bounds.width, x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
-            v.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(sz))
-            x += sz.width + spacing; rowH = max(rowH, sz.height)
+        let p = flowPlacement(widths: widths(subviews, bounds.width), container: bounds.width, spacing: spacing)
+        let h = subviews.map { $0.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height }.max() ?? 0
+        for (v, c) in zip(subviews, p.cells) {
+            v.place(at: CGPoint(x: bounds.minX + c.x, y: bounds.minY + CGFloat(c.row) * (h + spacing)), proposal: ProposedViewSize(width: c.w, height: h))
         }
     }
 }
 struct Chip: View {
     var text: String
-    var body: some View { Text(text).font(T.foot).foregroundStyle(Color.label).padding(.horizontal, 10).padding(.vertical, 4).background(Color.fill3, in: Capsule()) }
+    var body: some View { Text(text).font(T.foot).foregroundStyle(Color.label).lineLimit(1).truncationMode(.tail).padding(.horizontal, 10).padding(.vertical, 4).background(Color.fill3, in: Capsule()) }
 }
 
 /// Source with line numbers; every line is its own row so a wrapped line keeps its number aligned. The gutter is sized to
 /// the last line's digits, and is hidden from VoiceOver. Selecting runs across lines and numbers (not yet separated).
 struct SourceLines: View {
+    @Environment(\.onPrimary) var onPrimary
     var text: String
     var body: some View {
         let lines = text.components(separatedBy: "\n"); let gutter = CGFloat(String(lines.count).count) * 9.5 + 4
@@ -647,7 +706,8 @@ struct SourceLines: View {
                     Text(l.isEmpty ? " " : l).font(T.mono).foregroundStyle(Color.label).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-        }.textSelection(.enabled).padding(12).background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 10)).frame(maxWidth: .infinity, alignment: .leading)
+        }.textSelection(.enabled).padding(onPrimary ? EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0) : EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+            .background(onPrimary ? Color.clear : Color.groupedRow, in: RoundedRectangle(cornerRadius: 10)).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -790,7 +850,8 @@ struct DetailColumn: View {
                 else { EmptyState(symbol: "bolt", title: "No Skill Selected", message: "Choose a skill to read it.") }
             }
         }
-        .background(Color.grouped)
+        .environment(\.onPrimary, true)
+        .background(Color.elevated)
         .overlay(alignment: .bottom) {
             if m.copied {
                 Toast(text: "Copied").padding(.bottom, 24)
@@ -825,6 +886,9 @@ struct DetailColumn: View {
                     if isSkill || isMarkdown(f.path) {
                         Segmented(options: ["Preview", "Source"], selection: Binding(get: { m.tab }, set: { m.tab = $0 }), label: "Preview or source")
                     }
+                    // The cards come first in both tabs, so the long-form body (rendered or source) is always the last thing and
+                    // sits on the primary ground below them (decision 010).
+                    if isSkill && m.tab == 1 { filesSection(s) }
                     if m.tab == 1 || (!isSkill && !isMarkdown(f.path)) {
                         SourceLines(text: f.text.isEmpty ? " " : f.text)
                     } else if isSkill {
@@ -839,7 +903,6 @@ struct DetailColumn: View {
                     } else {
                         MarkdownView(text: f.text)
                     }
-                    if isSkill && m.tab == 1 { filesSection(s) }
                 }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -903,6 +966,7 @@ struct EditorView: View {
                 Spacer()
             }.padding(.horizontal, 16).frame(height: 36)
         }
+        .environment(\.onPrimary, true)
         .background(Color.elevated)
         .onChange(of: draft) { _, d in m.editor = d }
         .disabled(m.discard)
@@ -1242,6 +1306,27 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
     check("012 quoted flow tags lose their quotes", tags(of: "---\ntags: [\"a\", 'b']\n---\nx") == ["a", "b"])
     check("012 tags are lowercased so Writing and writing are one", tags(of: "---\ntags: [Writing, writing]\n---\nx") == ["writing", "writing"] && { let m = Model(); m.skills = [Skill(name: "a", files: [SkillFile(path: skillFile, text: "---\ntags: [Writing]\n---\n")]), Skill(name: "b", files: [SkillFile(path: skillFile, text: "---\ntags: [writing]\n---\n")])]; return m.allTags.count == 1 && m.allTags[0].count == 2 }())
     check("001 file count means other files", sample[0].others.count == 1 && tri.others.isEmpty)
+    // Overflow (NFR, decision 009): what the engine and the layout rules decide. Text wrapping inside a box is the platform's;
+    // it is shown in the long-content images and cannot be measured here (no window, no layout pass).
+    let lc = longSkill.files[0].text
+    let lcBlocks = blocks(of: frontMatter(of: lc).body)
+    func isP(_ b: Block) -> Bool { if case .paragraph = b { return true }; return false }
+    func isC(_ b: Block) -> Bool { if case .code = b { return true }; return false }
+    func isT(_ b: Block) -> Bool { if case .table = b { return true }; return false }
+    check("009 the long-content skill has a 64-character name (the limit)", longName.count == Limits.name && checkName(longName, others: []) == nil)
+    check("009 the long-content skill has a long path and a very long unbroken run", longPath.count > 80 && longPath.count <= Limits.path && lc.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(\.count).max()! > 100)
+    check("009 prose blocks wrap", lcBlocks.contains(where: isP) && lcBlocks.filter(isP).allSatisfy { $0.overflow == .wrap })
+    check("009 headings and bullets wrap", Block.heading(1, "x").overflow == .wrap && Block.bullets(["x"]).overflow == .wrap)
+    check("009 a fenced code block scrolls inside its box", lcBlocks.contains(where: isC) && lcBlocks.filter(isC).allSatisfy { $0.overflow == .scrollInside })
+    check("009 a table is one block that scrolls inside its box", lcBlocks.filter(isT).count == 1 && lcBlocks.filter(isT).allSatisfy { $0.overflow == .scrollInside })
+    check("009 table lines stay together, in order", { if case .table(let t)? = lcBlocks.first(where: isT) { return t.components(separatedBy: "\n").count == 3 && t.hasPrefix("| Name") } else { return false } }())
+    check("009 the table row and the code line are wider than a phone's measure (so they must scroll)", ScrollBox(text: "| nightly-integration | platform | 2026-11-30 02:00 | 41m12s | passed | none |").lineWidth > 330 && ScrollBox(text: "let result = try await client.send(request, retries: 3, timeout: .seconds(30), headers: [:])").lineWidth > 330)
+    let chipRows = flowPlacement(widths: [400, 90, 70], container: 300)
+    check("009 a chip wider than its row is cut to the row", chipRows.cells[0].w == 300 && chipRows.cells.allSatisfy { $0.x + $0.w <= 300 } && chipRows.width <= 300)
+    check("009 chips wrap onto further rows (the cut chip takes a row; the next two share the second)", chipRows.rows == 2 && chipRows.cells.map(\.row) == [0, 1, 1] && flowPlacement(widths: [90, 70, 60], container: 300).rows == 1)
+    check("009 no chip row is ever wider than its container, at any width", [360, 330, 300, 200, 100].allSatisfy { w in let p = flowPlacement(widths: [400, 123, 77, 250, 41], container: CGFloat(w)); return p.cells.allSatisfy { $0.x + $0.w <= CGFloat(w) + 0.001 } && p.width <= CGFloat(w) + 0.001 })
+    check("009 longcontent selects the long skill and shows it", { let m = Model(); m.apply(script: "longcontent"); return m.selected == longName && m.skills.contains { $0.name == longName } && m.column == .detail }())
+    check("009 the long skill's long tag stays whole in the data (the chip truncates, Properties keeps it)", tags(of: lc) == [longTag, "review"])
     // contrast: text 4.5:1 on its real surface, both appearances
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
         let pairs: [(String, NSColor, NSColor)] = [
@@ -1252,6 +1337,11 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
             ("white/tint-fill", .white, Tok.tintFill),
             ("label2/search field (fill4 over grouped)", Tok.label2, flat(Tok.fill4, over: Tok.bgGroupedElevated, a)),
             ("label/code chip (fill4 over elevated)", Tok.label, flat(Tok.fill4, over: Tok.bgElevated, a)),
+            ("label/skill body on the primary ground", Tok.label, Tok.bgElevated),
+            ("label2/Properties key on the secondary card", Tok.label2, Tok.bgSecondary), ("label/Properties value on the secondary card", Tok.label, Tok.bgSecondary),
+            ("label2/Files subtitle on the secondary card", Tok.label2, Tok.bgSecondary), ("tint/Add File on the secondary card", Tok.tint, Tok.bgSecondary),
+            ("label2/source line numbers on the primary ground", Tok.label2, Tok.bgElevated),
+            ("label/chip in Properties (fill3 over the secondary card)", Tok.label, flat(Tok.fill3, over: Tok.bgSecondary, a)),
         ]
         for (name, fg, bg) in pairs {
             let r = contrast(fg, bg, a); print(String(format: "INFO %@ %@ %.2f", n, name, r))
@@ -1259,8 +1349,8 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
         }
         // Standard-control look (no outline): the raised segment against its well is a graphic, 3:1 by COLOR-16, but Apple's own
         // control does not meet it. Recorded as MEASURED, neither asserted nor failed (a known limit in the handover).
-        let well = flat(Tok.fill2, over: Tok.bgGroupedElevated, a)
-        print(String(format: "MEASURED %@ segment thumb/well %.2f (standard control, known limit; 3:1 not met)", n, contrast(Tok.thumb, well, a)))
+        let well = flat(Tok.fill2, over: Tok.bgElevated, a)
+        print(String(format: "MEASURED %@ segment thumb/well on the primary ground (the skill pane) %.2f (standard control, known limit; 3:1 not met)", n, contrast(Tok.thumb, well, a)))
         // No ring on a selected row's tile: the tile against the selected row's tint fill is a known limit, measured per tile.
         let tileOnSel = Tok.palette.indices.map { (i: $0, c: contrast(Tok.palette[$0], Tok.tintFill, a)) }
         let low = tileOnSel.min { $0.c < $1.c }!

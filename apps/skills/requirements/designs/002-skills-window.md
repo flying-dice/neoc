@@ -10,7 +10,7 @@ Design handover for the Skills window. The working prototype is [prototype/Skill
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Skills --selftest`, 119 checks, all passing, plus four MEASURED known-limit lines) or a render produced it. |
+| **Measured** | The self-test (`Skills --selftest`, 146 checks, all passing, plus four MEASURED known-limit lines) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -92,7 +92,7 @@ Principles (Judgement):
 <img src="images/skills-window-light.png" width="720" alt="Skills at 980 by 640, light: the Library and Tags sidebar, the list of seven skills with tiles, versions, tags and descriptions, and code-review open with its Properties card and rendered text">
 <img src="images/skills-window-dark.png" width="720" alt="The same window, dark">
 
-<img src="images/skills-window-detail-source-dark.png" width="520" alt="The Source tab, dark: SKILL.md with line numbers, then the Files list">
+<img src="images/skills-window-detail-source-dark.png" width="520" alt="The Source tab, dark: the Files card first, then SKILL.md with line numbers directly on the ground">
 <img src="images/skills-window-list-tag-light.png" width="520" alt="The review tag chosen: the list shows the two skills that carry it and the tag is highlighted">
 <img src="images/skills-window-editor-preview-dark.png" width="520" alt="The editor on Preview, dark">
 
@@ -110,11 +110,20 @@ Principles (Judgement):
 
 More states, each in light and dark (replace `light` with `dark`): [empty](images/skills-window-empty-light.png), [no results](images/skills-window-search-none-light.png), [load failed](images/skills-iphone-loadfail-light.png), [a file pushed inside a skill](images/skills-window-file-light.png), [editor with a refused save](images/skills-iphone-editor-refused-light.png), [new file error](images/skills-min-newfile-error-light.png), [delete skill](images/skills-window-delete-skill-light.png), [landscape](images/skills-iphone-landscape-light.png), [minimum 360×420](images/skills-min-light.png), [minimum editor](images/skills-min-editor-light.png), [compact discard sheet](images/skills-iphone-editor-discard-light.png).
 
+**Long content** (decision 009; each also in dark, replace `light` with `dark`). One skill with a 64-character name, a description that is one long URL, a tag too long for any chip, a long file path, a very long unbroken word, a long URL in the text, a wide code line and a wide table. Nothing is wider than the screen: prose wraps inside the word, the name is cut in the bar and wraps in Properties, the tag chip and the file name are cut with an ellipsis, and the code block and table are clipped at their box with a scroll indicator. The render shows the boxes as static, clipped stand-ins because `ImageRenderer` cannot draw a scroll view; the live prototype scrolls them.
+
+<img src="images/skills-iphone-longcontent-light.png" width="200" alt="iPhone, light: the long-content skill. The name wraps in Properties and is cut in the bar, the long URL description wraps, the tag chip ends in an ellipsis, the file name is cut in the middle, and the unbroken word wraps inside itself">
+<img src="images/skills-iphone-longcontent-source-light.png" width="200" alt="iPhone, light, Source tab: the Files card first, then the numbered source on the white ground; every long line wraps and keeps its number">
+<img src="images/skills-iphone-longcontent-list-light.png" width="200" alt="iPhone, light: the list with the 64-character name cut with an ellipsis in its row">
+<img src="images/skills-min-longcontent-light.png" width="200" alt="Minimum 360 by 420, light: the same skill; nothing runs past the right edge">
+<img src="images/skills-min-longcontent-source-light.png" width="200" alt="Minimum 360 by 420, light, Source tab">
+<img src="images/skills-window-longcontent-light.png" width="520" alt="The wide window with the long-content skill open">
+
 **Screens.**
 
 - **Library** (`NAV-05`, `TYPE-13`): Large Title, a Headline "Library" group with All Skills, a Headline "Tags" group with one row per tag in use; each row a glyph, name and count, the chosen one a tint-filled pill.
 - **Skill list** (`LIST-03`, `LAYOUT-03/04`): title is the chosen library; Add (`plus`) trails; search under it (`NAV-14`); a "7 skills" count; rich rows on one inset-grouped card, the open skill a full-width tint row.
-- **Skill** (detail): Copy, Edit and More in the bar; a Preview and Source switch; **Properties** (name, description in full, version, tags as chips, anything else); **Files** (other files with line counts, a chevron each, Add File…); then the rendered SKILL.md. Choosing a file pushes it inside the detail with a back button named for the skill. On Source, Files follow the numbered text.
+- **Skill** (detail): Copy, Edit and More in the bar; a Preview and Source switch; **Properties** (name, description in full, version, tags as chips, anything else); **Files** (other files with line counts, a chevron each, Add File…); then the rendered SKILL.md. Properties and Files are secondary-grey cards on the **white** ground, and the text of the skill is on that ground below them (decision 010). Choosing a file pushes it inside the detail with a back button named for the skill. On Source the Files card comes first, then the numbered text with no card of its own, so the cards never move between tabs.
 - **Editor**: a full-window cover; Cancel, the path, Save (semibold); Write and Preview for Markdown; a monospace text area; a footer with counts that turns into the reason Save is unavailable.
 - **Sheets, alert, action sheet, menus**: as in Develop.
 
@@ -154,7 +163,7 @@ More states, each in light and dark (replace `light` with `dark`): [empty](image
 
 ## Verify
 
-**Self-test (Measured):** 119 checks pass. Defects found and fixed on the way: a quoted description with `#` and an escaped quote parsed wrongly; 75% white on the selected row missed 4.5:1; the search placeholder was 4.36:1; saving into a removed skill recreated it; a tag could be left open with nothing highlighted.
+**Self-test (Measured):** 146 checks pass. Defects found and fixed on the way: a quoted description with `#` and an escaped quote parsed wrongly; 75% white on the selected row missed 4.5:1; the search placeholder was 4.36:1; saving into a removed skill recreated it; a tag could be left open with nothing highlighted.
 
 **Live input:** not driven. Shortcuts exist in the code (Escape, Return, ⌘N, ⌘E, ⌘S) and were not exercised with real key events.
 
@@ -186,23 +195,29 @@ Three read-only reviewers (Opus) were told not to read the shipped app. The firs
 | Hand-drawn dialogs, segmented control and menus instead of platform controls | Accepted for the prototype (`ImageRenderer`); required at the port |
 | Consistency pass against the shared component spec (cross-app audit): segmented control 40 pt drawn, bar content 3 pt high, rows 8 pt padding with a 1 pt line gap, 36 pt clear button, unsized sidebar glyphs, Markdown H1 semibold, sheet sections 28 apart, alert 280 wide | Fixed: sizes in the Sizes paragraph above, all 140 images re-rendered from the changed Swift. The wide search-none images had carried a stray `nofm:select:triage` in the search text from an old capture run; they now show `zzz`. The segment-thumb contrast the 32 pt standard look leaves is a known limit |
 | Final consistency pass: content column `min(340, max(280, w × 0.34))` in place of 300 (also at 700–899); no white ring or outline on a selected row's tile | Fixed: the list widens to 333 at 980 and no row had to change; the ring and the `selected` parameter are removed from `IconTile`. The tile against the selected fill is a known limit (Known limits). All 144 images re-rendered from the committed Swift after reproducing three committed images byte-identically; the wide no-results images carry only `zzz` in the search |
+| The skill pane was on the grouped grey, and Source put the whole body in a grey card (the reader's view on a phone: the body should not be on grey) | Fixed: the pane is on the primary ground, Properties and Files are secondary-grey cards, Source has no card (decision 010). The tile ring, the segmented thumb and chips are unchanged. 56 existing images changed (dark is the same colour on both grounds) |
+| Source put the Files card after the text; Preview had it before the body | Fixed: Files comes first in both tabs, so the cards never move and the body is always last (decision 010) |
+| **Gap in the design:** nothing said what happens to content wider than the screen. The first phone build let one long unbroken word or URL make the detail about 1,980 pt wide on a 393 pt screen, so the page could be panned and scaled sideways | Fixed in the design: a no-sideways-overflow requirement on the index, acceptance criteria on stories 001, 002, 003, 004 and 011, decision 009, a `longcontent` state with a 64-character name, a long tag, path, word and URL, a wide code line and a wide table, handled by wrapping, ellipsis and a scroll box, and 12 new images. Self-test: 13 new checks on the engine rules (which blocks wrap and which scroll inside, chip rows never wider than their container at five widths). The wrapping inside a box is the platform's and is checked by image, not measured (Known limits) |
 
 ## Handoff specs
 
 - **Layout:** `ui-split-view` with `sidebar`, `content` and `detail` slots (`LAYOUT-13`); one column below 700; the Library behind a button at 700–899 (HIG split views at intermediate widths).
 - **Platform controls to use:** `ui-list variant="sidebar"` and `insetGrouped`, `ui-row` with `icon` and `icon-color` for tiles, `ui-section` with `footer-tone="error"`, `ui-empty-state`, `ui-banner`, `ui-alert`, `ui-action-sheet`, a pull-down menu, `ui-search-field`, a segmented control, and a form sheet for names and paths. The editor is a full-window cover. In SwiftUI terms: `NavigationSplitView`, `List(selection:)`, `.searchable`, `.alert`, `.confirmationDialog`, `.fullScreenCover`.
 - **Keyboard and assistive technology (Judgement, untested):** Return adds or saves in a sheet; Escape cancels and means Keep Editing in the discard popover; ⌘S saves; ⌘N adds a skill; ⌘E edits; arrow keys move through the Library, list and file rows; focus goes to the first field when a sheet opens and returns to its button when it closes; save, delete, copy and errors are announced; each error is the field's description; Dynamic Type must be adopted and Text Size scales every size here (`TYPE-02`). In Source, the line numbers are hidden from VoiceOver, and a drag selection currently runs across numbers and text, which needs separating at the port (`TYPE-48`).
+- **Long content (decision 009):** nothing is allowed to size its parent past the screen. In a web port: `min-width: 0` on every flex or grid child that holds text, `overflow-wrap: anywhere` on prose, source and Properties values, one-line `text-overflow: ellipsis` on names, chips and titles (middle cut for file names needs a split span), `overflow-x: auto` on code and table boxes with their own scroll indicator, and no `overflow-x: hidden` on the page used to hide a wide child (that hides the symptom; headless browsers will not show it). Keep pinch zoom enabled.
 - **Editing fields:** names and paths are identifiers, so no auto-capitalisation or correction (`FORM-10`); the editor offers no smart punctuation.
 - **UIKit mapping:** `NavBar` → `UINavigationBar`; the Library → a collection list in the sidebar appearance; `Section_` and `Row` → inset-grouped cells; `IconTile` → the row's icon tile; `ActionSheet` and `AlertView` → `UIAlertController`; `FilledStyle` → a filled `UIButton.Configuration`.
 
 ## Known limits and decisions needed
 
-- **Standard control contrast (Measured):** the segmented control uses Apple's look with no outline on the raised segment, so the thumb against its well is 1.33:1 in light and 1.91:1 in dark. `COLOR-16` asks 3:1 for a part that shows a control's state; Apple's own control does not meet it either, and the selected label is also semibold. The self-test prints these as `MEASURED` lines, neither asserted nor failed.
+- **Standard control contrast (Measured):** the segmented control uses Apple's look with no outline on the raised segment, so on the white skill pane the thumb against its well is 1.21:1 in light and 1.91:1 in dark. `COLOR-16` asks 3:1 for a part that shows a control's state; Apple's own control does not meet it either, and the selected label is also semibold. The self-test prints these as `MEASURED` lines, neither asserted nor failed.
 - **Selected-row tile contrast (Measured):** with the white ring removed, a tile is no longer separated from the selected row's tint fill by an outline. Measured per tile against that fill, the lowest is 1.01:1 in light and 1.05:1 in dark (tile 0), the highest 2.63 and 3.53. `COLOR-16` asks 3:1 for a graphic that carries meaning; the tile is decoration beside the name and selection is carried by the row highlight, so this is recorded, not fixed. The self-test prints it as a `MEASURED` line.
 - **Status and age:** the reference shows Published and Drafts and "updated 3d ago". Skills has neither; adding them is a product decision.
 - **Download:** the reference has a download button; export is out of scope today.
 - **Writing aids:** no Markdown formatting bar and no check of malformed front matter.
 - **Long names:** a 64-character skill name truncates in the list and the Library title; the full name is in Properties.
+- **Overflow is checked by image, not measured (Measured / Judgement):** the self-test asserts which blocks wrap and which scroll inside a box, that a chip is cut to its row at five widths, and that the long-content skill selects. It cannot lay out text, so that long words wrap inside their box and that the page is never wider than the screen is shown by the long-content images only. The scroll boxes are static, clipped stand-ins in the renders; real touch scrolling, the scroll indicator and pinch zoom were not tested.
+- **Row name cut:** a 64-character name is cut with an ellipsis in its row and in the bar title; the full name is in Properties (decision 009).
 - **Open accessibility and keyboard work:** listed under External review; none of it is tested live.
 - **Text sizes:** Dynamic Type was not tested; at larger sizes the columns will need to collapse earlier.
 

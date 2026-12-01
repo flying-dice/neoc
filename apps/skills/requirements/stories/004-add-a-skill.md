@@ -18,6 +18,8 @@ As a person using VOS, I want to add a skill, or a file to a skill, so that agen
 - Adding a file opens it straight in the editor.
 - After adding a skill, a search or tag that would hide it is cleared, so the new skill is shown.
 
+- A name or path longer than its field scrolls inside the field, and the sheet never widens.
+
 ## Related
 
 - Design: [Skills window](../designs/002-skills-window.md)

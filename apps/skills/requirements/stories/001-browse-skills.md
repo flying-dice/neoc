@@ -12,6 +12,7 @@ As a person using VOS, I want to see every skill agents can be given with enough
 - The list shows each skill in name order as a row with a coloured tile, its name, its version when it has one, its tags and how many other files it has (or "No files"), and the first two lines of its description.
 - The open skill stays highlighted in the list, and its Library entry stays highlighted beside it.
 - The count above the list says how many skills it shows.
+- A skill name too long for its row is cut with an ellipsis (the full name is in Properties), a tag too long for the row is cut to it, and the list never scrolls or scales sideways at any width down to 360.
 - With no skills, the window explains what skills are and offers Add Skill.
 - The list reloads without action when the app reconnects to the host.
 

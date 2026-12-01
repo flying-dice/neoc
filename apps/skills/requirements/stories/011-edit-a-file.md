@@ -14,6 +14,7 @@ As a person writing a skill, I want a dedicated editor for each file, with a pre
 - Save is unavailable until the text differs from what was saved, and for SKILL.md until it is not blank.
 - Save writes that file at once and returns to the reading view showing the new text.
 - Editing one file never changes another.
+- A line longer than the screen wraps in the editor and in its Preview; neither scrolls sideways, and a wide code block or table in Preview scrolls inside its own box.
 
 ## Related
 
