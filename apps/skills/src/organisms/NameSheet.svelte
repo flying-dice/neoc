@@ -11,6 +11,14 @@
   let { skills }: Props = $props()
 
   let popup = $state<Popup | undefined>()
+  // the form sheet is as tall as what it holds (the design: a card, not a 630-point square)
+  let fieldsHeight = $state(0)
+  // set on the popup element itself, beside Framework7's own inline styles (a `style` prop would replace them)
+  $effect(() => {
+    const el = (popup as { instance?: () => { el?: HTMLElement } | undefined } | undefined)?.instance?.()?.el
+    if (!el || fieldsHeight === 0) return
+    el.style.setProperty('--f7-popup-tablet-height', `${fieldsHeight + 50}px`)
+  })
   $effect(() => drive(popup, skills.sheet !== null))
 
   const TITLES = { 'new-skill': 'New Skill', 'rename-skill': 'Rename Skill', 'new-file': 'New File', 'rename-file': 'Rename File' } as const
@@ -71,7 +79,7 @@
 >
   {#if form}
     <Page>
-      <Navbar>
+      <Navbar outline={false}>
         <NavLeft>
           <Link onClick={() => skills.closeSheet()} role="button" data-testid="skills-sheet-cancel">Cancel</Link>
         </NavLeft>
@@ -86,8 +94,8 @@
           >
         </NavRight>
       </Navbar>
-      <div class="fields" {onkeydown} use:describe={invalid} role="presentation">
-        <List inset strong>
+      <div class="fields" bind:offsetHeight={fieldsHeight} {onkeydown} use:describe={invalid} role="presentation">
+        <List inset strong dividersIos>
           {#if isSkill}
             <ListInput
               type="text"
@@ -142,13 +150,25 @@
 
 <style>
   .fields {
-    padding-top: 8px;
+    padding: 8px 0 20px;
+  }
+  .fields :global(.list) {
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+  .fields :global(.list + .block-footer) {
+    margin-top: 8px;
   }
   .fields :global(input[aria-invalid='true']) {
     color: var(--skills-red);
   }
   .fields :global(.block-footer.error) {
     color: var(--skills-red);
+  }
+  /* a form sheet: 540 wide, as tall as its fields (set beside), corners of 14 */
+  :global(.skills-app .skills-sheet) {
+    --f7-popup-tablet-width: 540px;
+    --f7-popup-tablet-border-radius: 14px;
   }
   :global(.skills-app .skills-sheet .confirm) {
     font-weight: 600;

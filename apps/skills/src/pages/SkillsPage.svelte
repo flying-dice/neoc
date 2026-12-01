@@ -203,7 +203,7 @@
     min-width: 0;
   }
   :global(.skills-app .skills-columns.regular .skills-col-list) {
-    flex: 0 0 clamp(220px, 30.6vw, 300px);
+    flex: 0 0 clamp(280px, 34vw, 340px);
     border-right: 0.5px solid var(--f7-list-item-border-color);
   }
   :global(.skills-app .skills-columns.medium .skills-col-list) {

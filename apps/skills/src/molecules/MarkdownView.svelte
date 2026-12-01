@@ -32,7 +32,7 @@
   .markdown {
     max-width: 640px;
     font-size: 17px;
-    line-height: 1.35;
+    line-height: 20px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -49,10 +49,12 @@
   }
   .h1 {
     font-size: 22px;
+    line-height: 26px;
     font-weight: 600;
   }
   .h2 {
     font-size: 20px;
+    line-height: 24px;
     font-weight: 600;
     margin-top: 6px;
   }
@@ -62,7 +64,7 @@
     margin-top: 6px;
   }
   ul {
-    padding-left: 20px;
+    padding-left: 17px;
     display: flex;
     flex-direction: column;
     gap: 6px;

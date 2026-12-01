@@ -37,7 +37,7 @@
 </script>
 
 <Page name="skill" data-testid="skills-detail">
-  <Navbar>
+  <Navbar outline={false}>
     <NavLeft>
       {#if skill && file && !isSkill}
         <Link onClick={() => skills.open(SKILL_MD)} role="button" aria-label="Back to {skill.name}" data-testid="skills-detail-back">
@@ -104,7 +104,7 @@
         <section aria-labelledby="skills-properties" data-testid="skills-properties">
           <BlockTitle id="skills-properties">Properties</BlockTitle>
           {#if fm.props.length > 0}
-            <List inset strong>
+            <List inset strong dividersIos>
               {#each fm.props as [key, value], i (i)}
                 <li>
                   <div class="item-content">
@@ -133,7 +133,7 @@
       {#if isSkill}
         <section aria-labelledby="skills-files" data-testid="skills-files">
           <BlockTitle id="skills-files">Files</BlockTitle>
-          <List inset strong>
+          <List inset strong dividersIos>
             {#each othersOf(skill) as other (other.path)}
               <ListItem link title={other.path} footer={linesOf(other)} onClick={() => skills.open(other.path)} data-testid="skills-file-{other.path}">
                 <span slot="media" class="glyph"><Glyph name={glyphOf(other.path)} size={22} /></span>
@@ -203,11 +203,39 @@
   .detail :global(.list.inset) {
     --f7-list-inset-side-margin: 0px;
   }
+  /* an inset-grouped section's header, as iOS draws it: Footnote, upper case, secondary, over the row text */
+  .detail {
+    --f7-block-title-font-size: 13px;
+    --f7-block-title-font-weight: 400;
+    --f7-block-title-line-height: 18px;
+    --f7-block-title-text-color: var(--f7-list-item-text-text-color);
+    --f7-block-title-margin-bottom: 6px;
+    --f7-list-item-footer-font-size: 15px;
+    --f7-list-item-footer-line-height: 20px;
+    --f7-chip-font-size: 13px;
+    --f7-chip-height: 24px;
+    --f7-chip-padding-horizontal: 10px;
+    --f7-chip-bg-color: rgba(118, 118, 128, 0.12);
+    --f7-chip-text-color: var(--f7-text-color);
+  }
+  :global(html.dark) .detail {
+    --f7-chip-bg-color: rgba(118, 118, 128, 0.24);
+  }
   .detail :global(.block-title) {
-    margin-top: 0;
+    margin: 0 16px 7px;
+    text-transform: uppercase;
+  }
+  .detail :global(.block-footer) {
+    margin: 0;
+  }
+  .chips :global(.chip) {
+    margin: 0;
   }
   .detail :global(.list + .block-footer) {
     margin-top: 8px;
+  }
+  .detail :global(.item-footer) {
+    margin-top: 1px;
   }
   .prop {
     display: flex;
@@ -215,6 +243,9 @@
     gap: 12px;
     padding-top: 10px;
     padding-bottom: 10px;
+    min-height: 44px;
+    box-sizing: border-box;
+    line-height: 20px;
   }
   .key {
     flex: none;

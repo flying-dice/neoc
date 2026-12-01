@@ -4,14 +4,12 @@
 
   interface Props {
     name: string
-    /** The row is the open one: the tile gets a white edge on the tint. */
-    selected?: boolean
   }
 
-  let { name, selected = false }: Props = $props()
+  let { name }: Props = $props()
 </script>
 
-<span class="tile t{tileIndex(name)}" class:selected aria-hidden="true">
+<span class="tile t{tileIndex(name)}" aria-hidden="true">
   <i class="f7-icons" data-icon="doc_text_fill"></i>
 </span>
 
@@ -27,9 +25,6 @@
     box-sizing: border-box;
     background: var(--tile);
     color: var(--glyph);
-  }
-  .selected {
-    box-shadow: 0 0 0 1.5px #fff;
   }
   i {
     font-size: 16px;

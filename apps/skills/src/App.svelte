@@ -50,6 +50,24 @@
     --f7-list-item-footer-text-color: rgba(60, 60, 67, 0.78);
     --f7-block-footer-text-color: rgba(60, 60, 67, 0.78);
     --f7-panel-left-width: 280px;
+    /*
+     * The design's surfaces and bars (Framework7's variables, not new rules): the grouped background under every
+     * column, bars 50 points high on that same background with no hairline, rows on the grouped-row fill.
+     */
+    --f7-page-bg-color: #f2f2f7;
+    --f7-list-strong-bg-color: #fff;
+    --f7-bars-bg-color: #f2f2f7;
+    --f7-bars-bg-color-rgb: 242, 242, 247;
+    --f7-bars-translucent-opacity: 1;
+    --f7-navbar-height: 50px;
+    --f7-navbar-title-font-size: 17px;
+    /* the Library's large title, at the sidebar's 24-point margin (the bar lives in its view, outside the page) */
+    --f7-navbar-large-title-padding-left: 24px;
+    --f7-navbar-large-title-height: 44px;
+    --f7-navbar-large-title-padding-vertical: 4px;
+    --f7-block-footer-font-size: 13px;
+    --skills-hairline: rgba(60, 60, 67, 0.29);
+    --f7-list-item-border-color: var(--skills-hairline);
   }
   :global(html.dark .skills-app) {
     --f7-theme-color: #409cff;
@@ -62,6 +80,11 @@
     --f7-list-item-after-text-color: rgba(235, 235, 245, 0.6);
     --f7-list-item-footer-text-color: rgba(235, 235, 245, 0.6);
     --f7-block-footer-text-color: rgba(235, 235, 245, 0.6);
+    --f7-page-bg-color: #1c1c1e;
+    --f7-list-strong-bg-color: #2c2c2e;
+    --f7-bars-bg-color: #1c1c1e;
+    --f7-bars-bg-color-rgb: 28, 28, 30;
+    --skills-hairline: rgba(84, 84, 88, 0.6);
   }
   :global(.skills-app .color-red) {
     --f7-theme-color: var(--skills-red);

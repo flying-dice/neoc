@@ -24,7 +24,7 @@
 </script>
 
 <Page name="skills" data-testid="skills-list">
-  <Navbar>
+  <Navbar outline={false}>
     <NavLeft>
       {#if compact}
         <Link onClick={() => skills.back()} role="button" aria-label="Back to Skills" data-testid="skills-list-back">
@@ -86,7 +86,7 @@
     {:else}
       <p class="count" role="status" data-testid="skills-count">{count}</p>
       <div class="rows" use:markCurrent>
-        <List mediaList inset strong noChevron={!compact}>
+        <List mediaList inset strong dividersIos noChevron={!compact}>
           {#each visible as skill (skill.id)}
             {@const version = versionOf(skill.text)}
             {@const selected = !compact && skills.skill?.id === skill.id}
@@ -100,7 +100,7 @@
               onClick={() => skills.choose(skill.id)}
               data-testid="skills-skill-{skill.id}"
             >
-              <span slot="media"><SkillTile name={skill.name} {selected} /></span>
+              <span slot="media"><SkillTile name={skill.name} /></span>
             </ListItem>
           {/each}
         </List>
@@ -110,16 +110,42 @@
 </Page>
 
 <style>
+  /* the design's search field: 36 high, Body text, radius 10 */
   .search {
     padding: 0 16px 8px;
+    --f7-searchbar-input-height: 36px;
+    --f7-searchbar-input-font-size: 17px;
+    --f7-searchbar-input-border-radius: 10px;
+    --f7-searchbar-input-padding-horizontal: 30px;
+  }
+  .search :global(.searchbar) {
+    height: auto;
   }
   .count {
     margin: 0 32px 8px;
     font-size: 13px;
     color: var(--f7-list-item-text-text-color);
   }
+  /*
+   * The design's rich row: the name in Body (regular), the version and the tags and files in Footnote, two lines of
+   * description in Subheadline, the tile at the top beside the name, a hairline inset to the text.
+   */
+  .rows {
+    --f7-list-media-item-title-font-weight: 400;
+    --f7-list-media-item-padding-vertical: 10px;
+    --f7-list-item-subtitle-font-size: 13px;
+    --f7-list-item-subtitle-line-height: 18px;
+    --f7-list-item-subtitle-text-color: var(--f7-list-item-text-text-color);
+    --f7-list-item-text-font-size: 15px;
+    --f7-list-item-text-line-height: 19px;
+    --f7-list-item-title-line-height: 22px;
+  }
   .rows :global(.list) {
     margin-top: 0;
+  }
+  .rows :global(.item-media) {
+    align-self: flex-start;
+    padding-top: 12px;
   }
   .rows :global(.item-after) {
     font-size: 13px;

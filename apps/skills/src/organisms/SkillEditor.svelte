@@ -68,7 +68,7 @@
 >
   {#if draft}
     <Page>
-      <Navbar>
+      <Navbar outline={false}>
         <NavLeft>
           <Link class="skills-editor-cancel" onClick={() => skills.cancelEditor()} role="button" data-testid="skills-editor-cancel">Cancel</Link>
         </NavLeft>
@@ -190,7 +190,7 @@
     color: var(--f7-text-color);
     font-family: ui-monospace, 'SF Mono', Menlo, monospace;
     font-size: 15px;
-    line-height: 1.4;
+    line-height: 19px;
   }
   .preview {
     padding: 20px;
@@ -218,6 +218,18 @@
     padding: 14px 16px;
     font-size: 13px;
     text-align: center;
+  }
+  /* the editor is a full-window cover on the elevated background, its footer bar 36 high */
+  :global(.skills-app .skills-editor) {
+    --f7-page-bg-color: #fff;
+    --f7-bars-bg-color: #fff;
+    --f7-bars-bg-color-rgb: 255, 255, 255;
+    --f7-toolbar-height: 36px;
+  }
+  :global(html.dark .skills-app .skills-editor) {
+    --f7-page-bg-color: #1c1c1e;
+    --f7-bars-bg-color: #1c1c1e;
+    --f7-bars-bg-color-rgb: 28, 28, 30;
   }
   :global(.skills-app .skills-editor .save) {
     font-weight: 600;

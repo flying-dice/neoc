@@ -22,8 +22,8 @@
   }
 </script>
 
-<Page name="library" data-testid="skills-library">
-  <Navbar large title="Skills" titleLarge="Skills" />
+<Page name="library" class="skills-library-page" data-testid="skills-library">
+  <Navbar large outline={false} title="Skills" titleLarge="Skills" />
   {#if skills.loadFailure}
     <StateMessage
       icon="exclamationmark_triangle"
@@ -34,7 +34,7 @@
       testid="skills-library-failure"
     />
   {:else}
-    <div use:markCurrent>
+    <div class="sections" class:compact use:markCurrent>
       <BlockTitle>Library</BlockTitle>
       <List menuList={!compact} inset={compact} strong={compact} noChevron={!compact}>
         <ListItem
@@ -70,6 +70,34 @@
 </Page>
 
 <style>
+  /* the design's sidebar: a 24-point margin, Headline group titles, Body rows 44 high with 2 between, a filled pill */
+  :global(.skills-app .skills-library-page) {
+    --f7-menu-list-font-size: 17px;
+    --f7-menu-list-item-title-font-size: 17px;
+    --f7-menu-list-item-title-font-weight: 400;
+    --f7-menu-list-item-after-font-size: 17px;
+    --f7-menu-list-offset: 12px;
+    --f7-menu-list-border-radius: 10px;
+    --f7-block-title-font-size: 17px;
+    --f7-block-title-line-height: 22px;
+    --f7-block-title-text-color: var(--f7-text-color);
+  }
+  .sections :global(.block-title) {
+    margin: 21px 24px 3px;
+  }
+  .sections:not(.compact) :global(.list) {
+    margin: 0;
+    --f7-list-item-padding-horizontal: 12px;
+    --f7-list-item-media-margin: 10px;
+  }
+  .sections:not(.compact) :global(.item-media) {
+    min-width: 24px;
+    justify-content: center;
+  }
+  .sections :global(.menu-list li:not(.list-group-title)) {
+    padding-top: 1px;
+    padding-bottom: 1px;
+  }
   .glyph {
     display: inline-flex;
     color: var(--f7-theme-color);
