@@ -10,7 +10,7 @@ Design handover for the Services window. The working prototype is [prototype/Ser
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Services --selftest`, 132 checks, all passing, plus three MEASURED standard-control lines per appearance) or a render produced it. |
+| **Measured** | The self-test (`Services --selftest`, 132 checks, all passing, plus three MEASURED standard-control lines and six MEASURED tile-on-selected-row lines per appearance) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -141,7 +141,7 @@ More states, each in light and dark (replace `light` with `dark`): [empty](image
 
 **Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, state in words, destructive items red.
 
-**Flexes:** column widths: sidebar `min(280, max(200, w × 0.286))`, list `min(300, max(220, w × 0.306))` (280 and 300 at 980; the list takes the same width at 700–899), the register sheet `min(540, w − 32)` wide, the alert 270 wide; at 700–899 the filters hide behind a `sidebar.leading` button and open over the list with a dim; below 700 one column with Back buttons that fall back to “Back” when the title would not fit (`NAV-09`).
+**Flexes:** column widths: sidebar `min(280, max(200, w × 0.286))`, list `min(340, max(280, w × 0.34))` (280 and 333 at 980; the list takes the same width at 700–899, 284 at 834), the register sheet `min(540, w − 32)` wide, the alert 270 wide; at 700–899 the filters hide behind a `sidebar.leading` button and open over the list with a dim; below 700 one column with Back buttons that fall back to “Back” when the title would not fit (`NAV-09`).
 
 **Selection rule** (`NAV-02`, [decision](../decisions/009-the-open-service-stays-listed.md)): the open service is always in the list while it is open. Choosing a filter that excludes it closes it; a change that moves it out of the filter does not (**Measured**); registering clears a search and filter that would hide the new service.
 
@@ -216,6 +216,7 @@ One read-only reviewer (Opus) was told not to read the shipped app (`src/`, `ser
 | “Not Available” rows have no control, so a setting the manager can hold can never be set; dimming is uneven | **Open**: needs a product answer on whether an unreported setting can be set |
 | Return is bound to Register while Arguments and Variables are multi-line; Escape is bound to Cancel and to the discard popover | **Open**: likely conflict in a live window, not tested |
 | Component sizes differed from the other apps (60 pt header tile and 22 pt title, three 64 pt action tiles, 48 pt segments, 560 pt sheet, 280 pt alert, 320 pt list, bar content 3 pt high, 1 pt off-switch outline and a darker on-track) | **Fixed in the shared component pass**: 44 pt tile and Title 3, a 34 pt `ActionBar`, segments drawn 32 with a 44 pt hit, 540 sheet, 270 alert, list 220 to 300, bar content centred in 50, search hit 44, spinner 20 (28 for a loading pane), definition keys 112, row padding 10 with a 2 pt line gap, tile radius 10 at 44. The switch is now the standard look (system green, plain grey, no outline); its contrast, and the segmented thumb's, are Known limits, measured not asserted. The form's label column stays 152 (the longest label, “Working Directory”, is wider than the 96 minimum); the banner keeps its 14 radius without a stroke |
+| Final consistency pass: list column 220 to 300 was too narrow for dense lists, and selected-row tiles had a white 1.5 pt ring | **Fixed in the final pass**: content column `min(340, max(280, w × 0.34))` in every three-column app; the tile ring is removed (selection is the row highlight only) and the resulting tile-on-row ratios are MEASURED lines in `--selftest` and Known limits. All 160 images re-rendered from the committed Swift (the recipe first reproduced the old set byte for byte). The wider column makes “docker-helper” truncate at 834 wide, recorded under Known limits |
 
 ## Handoff specs
 
@@ -236,6 +237,8 @@ One read-only reviewer (Opus) was told not to read the shipped app (`src/`, `ser
 - **Action bar labels:** 13 pt regular, as in the other apps' action bars; the styleguide's type table gives medium buttons 15 semibold. The bar turns glyph-only below roughly 340 pt of column.
 - **Busy and slow changes:** the prototype's operations are instant. A real stop can wait a long time; a slow-state message and a window-level “can’t reach the host” banner for a failed refresh are needed and not designed.
 - **Validation timing:** the form judges every keystroke; it should judge a field when the person leaves it (`FORM-22`).
+- **Tiles on a selected row carry no ring:** selection is the row highlight only. Tile fill against the selected-row fill, measured not asserted: light green 2.51, gray 1.71, red 1.57, orange 2.53, indigo 1.01, teal 2.16; dark 2.63, 1.85, 1.56, 2.58, 1.05, 2.67. The glyph inside each tile still holds 3:1 on its own fill and the row's words carry the state.
+- **Narrow list column:** at 834 wide the list is 284 pt; a long name beside the state (“docker-helper”) truncates to “docker-hel…” and the meta line is one truncated line. The column is not narrowed to fix this; the build should drop the state word under the name below about 300 pt.
 - **Tile glyphs:** black on red and gray where white would pass; the port should use white and deepen the green, orange and teal fills.
 - **Return and Escape:** Return is bound to Register although Arguments and Variables are multi-line, and Escape to both Cancel and the discard popover; not tested live.
 - **Unreported settings:** “Not Available” rows have no control, so a setting the manager can hold but did not report cannot be set.

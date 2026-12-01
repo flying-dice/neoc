@@ -617,7 +617,6 @@ struct IconTile: View {
     var body: some View {
         RoundedRectangle(cornerRadius: size > 40 ? 10 : 6).fill(Color(nsColor: color.fill)).frame(width: size, height: size)
             .overlay(Image(systemName: symbol).font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS(color))))
-            .overlay(RoundedRectangle(cornerRadius: size > 40 ? 10 : 6).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5))
             .accessibilityHidden(true)
     }
 }
@@ -1002,7 +1001,7 @@ struct ServicesView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(280, max(200, w * 0.286)), cw = min(300, max(220, w * 0.306))
+            let sw = min(280, max(200, w * 0.286)), cw = min(340, max(280, w * 0.34))
             ZStack {
                 Color.grouped
                 Group { if collapsed {
@@ -1217,6 +1216,12 @@ struct ServicesView: View {
         let swOn = contrast(TileColor.green.fill, Tok.bgGroupedElevated2, a)
         let off = flat(Tok.fill, over: Tok.bgGroupedElevated2, a)
         let well = flat(Tok.fill2, over: Tok.bgGroupedElevated, a)
+        // The icon tile carries no ring on a selected row (selection is the row highlight only); its ratio against that fill is
+        // measured, never tuned (a known limit where it is low).
+        for c in TileColor.allCases {
+            let t = contrast(c.fill, Tok.tintFill, a)
+            print(String(format: "MEASURED %@ %@: %@ tile fill vs selected-row fill %.2f (no ring; the glyph inside is checked above)", n, t < 3 ? "known limit" : "standard control", "\(c)", t))
+        }
         print(String(format: "MEASURED %@ %@: switch on-track (system green) vs row %.2f (3 is asked for a part that shows state, COLOR-16)", n, swOn < 3 ? "known limit" : "standard control", swOn))
         print(String(format: "MEASURED %@ %@: switch off-track vs row %.2f (the thumb's side also carries Off)", n, contrast(off, Tok.bgGroupedElevated2, a) < 3 ? "known limit" : "standard control", contrast(off, Tok.bgGroupedElevated2, a)))
         print(String(format: "MEASURED %@ %@: selected segment thumb vs well %.2f (the selected label is also semibold)", n, contrast(Tok.thumb, well, a) < 3 ? "known limit" : "standard control", contrast(Tok.thumb, well, a)))
