@@ -1,8 +1,8 @@
 /**
- * A stand-in for the Services app's backend, for stories and unit tests: a service manager kept in the page, with no
- * host and no operating system. Its services start, stop and are removed as a real manager's do, it refuses a change of
- * a service it keeps for another user, it cannot start one whose program exits at once, and it can be changed behind
- * the app's back, as a terminal would change the real one.
+ * A stand-in for the Services app's backend, for unit tests and the headless UI checks: a service manager kept in the
+ * page, with no host and no operating system. Its services start, stop and are removed as a real manager's do, it
+ * refuses a change of a service it keeps for another user, it cannot start one whose program exits at once, and it can
+ * be changed behind the app's back, as a terminal would change the real one.
  */
 type Manager = VosApp.Services.Manager
 type Outcome = VosApp.Services.Outcome
@@ -10,6 +10,7 @@ type Overview = VosApp.Services.Overview
 type Restart = VosApp.Services.Restart
 type Service = VosApp.Services.Service
 type Status = VosApp.Services.Status
+import { PARTIAL } from './format'
 import type { ServicesEvents, ServicesRpc } from './services.svelte'
 
 export interface FakeBackend {
@@ -31,6 +32,10 @@ export interface FakeOptions {
   pace?: number
   /** The labels the system refuses to change, as the services of another user. */
   locked?: readonly string[]
+  /** Every change is refused for want of rights. */
+  denyAll?: boolean
+  /** A refused configure says part of it may have been made. */
+  partial?: boolean
   /** The labels that cannot be started. */
   broken?: readonly string[]
   /** What the manager keeps and says (default: everything, like the mock). */
@@ -78,6 +83,21 @@ export const SERVICES: readonly Service[] = [
   service('systemd-logind', { description: 'Login management', state: 'running', autostart: undefined })
 ]
 
+const unit = (label: string): string => `/etc/systemd/system/${label}.service`
+/** The design's ten services (prototype `sample`): invented, every state and an unreported one (legacy-vpn). */
+export const DESIGN_SERVICES: readonly Service[] = [
+  { label: 'nginx', description: 'Web server and reverse proxy', state: 'running', stateDetail: 'Up 3 days', autostart: true, program: '/usr/sbin/nginx', args: ['-g', 'daemon off;'], workingDirectory: '/', environment: [{ name: 'TZ', value: 'UTC' }, { name: 'NGINX_ENV', value: 'production' }], restart: 'on_failure', restartDelaySecs: 5, user: 'www-data', path: unit('nginx') },
+  { label: 'postgres', description: 'Database server for the notes and projects apps', state: 'running', stateDetail: 'Up 12 days', autostart: true, program: '/usr/lib/postgresql/16/bin/postgres', args: ['-D', '/var/lib/postgresql/16/main'], workingDirectory: '/var/lib/postgresql', environment: [], restart: 'always', restartDelaySecs: 2, user: 'postgres', path: unit('postgres') },
+  { label: 'backup-sync', description: 'Copy the nightly backup to the second disk', state: 'failed', stateDetail: 'Exited with code 1 at 02:14', autostart: true, program: '/usr/local/bin/backup-sync', args: ['--target', '/mnt/backup'], workingDirectory: '/var/lib/backup', environment: [], restart: 'on_failure', restartDelaySecs: 30, user: 'backup', path: unit('backup-sync') },
+  { label: 'cron-reports', description: 'Weekly usage report mailer', state: 'stopped', stateDetail: 'By you, yesterday', autostart: false, program: '/opt/reports/run', args: [], workingDirectory: '/opt/reports', environment: [], restart: 'never', restartDelaySecs: 0, user: 'reports', path: unit('cron-reports') },
+  { label: 'redis', description: 'In-memory cache', state: 'starting', stateDetail: 'Waiting for the socket', autostart: true, program: '/usr/bin/redis-server', args: ['/etc/redis/redis.conf'], workingDirectory: '/var/lib/redis', environment: [], restart: 'always', restartDelaySecs: 1, user: 'redis', path: unit('redis') },
+  { label: 'metrics-agent', description: 'Sends host metrics to the dashboard', state: 'running', stateDetail: 'Up 6 hours', autostart: true, program: '/usr/local/bin/metrics-agent', args: ['--interval', '15s'], workingDirectory: '/', environment: [], restart: 'on_failure', restartDelaySecs: 10, user: 'metrics', path: unit('metrics-agent') },
+  { label: 'print-spooler', description: 'Queues documents for the office printer', state: 'paused', stateDetail: 'By an administrator', autostart: true, program: '/usr/sbin/cupsd', args: ['-f'], workingDirectory: '/', environment: [], restart: 'on_failure', restartDelaySecs: 5, user: 'root', path: unit('print-spooler') },
+  { label: 'legacy-vpn', description: '', state: 'stopped', program: '/opt/vpn/bin/vpnd', args: [], environment: [], path: unit('legacy-vpn') },
+  { label: 'sshd', description: 'Remote login', state: 'stopped', autostart: true, program: '/usr/sbin/sshd', args: ['-D'], workingDirectory: '/', environment: [], restart: 'always', restartDelaySecs: 1, user: 'root', path: unit('sshd') },
+  { label: 'docker-helper', description: 'Prunes unused container images each night', state: 'stopping', stateDetail: 'Waiting for the program to exit', autostart: false, program: '/usr/local/bin/docker-helper', args: ['prune'], workingDirectory: '/', environment: [], restart: 'never', restartDelaySecs: 0, user: 'root', path: unit('docker-helper') }
+]
+
 /** What a manager may leave out of a service it reports, by the name its `reported` list gives it. */
 const FIELDS: Record<string, 'description' | 'stateDetail' | 'autostart' | 'args' | 'workingDirectory' | 'environment' | 'restart' | 'restartDelaySecs' | 'user'> = {
   description: 'description',
@@ -94,7 +114,7 @@ const FIELDS: Record<string, 'description' | 'stateDetail' | 'autostart' | 'args
 export const NO_MANAGER = 'This machine has no service manager the app can use: systemd is not running on this machine.'
 
 /** The backend answered no, in its own words. */
-const denied = 'The operating system did not allow this. Changing a service needs administrator rights, which this app does not raise on its own.'
+export const DENIED = 'The operating system did not allow this. Changing a service needs administrator rights, which this app does not raise on its own.'
 
 export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   let services: Service[] = (options.services ?? SERVICES).map((s) => ({ ...s }))
@@ -102,7 +122,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     ? { ...SYSTEMD, available: false, problem: options.problem, kind: '', installOptions: [], configurable: [], reported: [] }
     : { ...SYSTEMD, ...options.manager }
   const locked = new Set(options.locked ?? ['systemd-logind'])
-  const broken = new Set(options.broken ?? ['backup'])
+  const broken = new Set(options.broken ?? ['backup', 'backup-sync'])
   const listeners = new Map<string, Set<() => void>>()
   const calls: string[] = []
 
@@ -119,23 +139,25 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     return call()
   }
   const find = (label: string): Service | undefined => services.find((s) => s.label === label)
-  const change = (label: string, apply: (s: Service) => Outcome | void): Outcome => {
+  const change = (label: string, apply: (s: Service) => Outcome | void, partial = false): Outcome => {
+    if (!manager.available) return outcome('failed', manager.problem)
     const found = find(label)
     if (!found) return outcome('missing', 'This service is not there any more.')
-    if (locked.has(label)) return outcome('denied', denied)
+    if (options.denyAll || locked.has(label)) return outcome('denied', partial && options.partial ? `${DENIED} ${PARTIAL}` : DENIED)
     return apply(found) ?? outcome('done')
   }
-  const control = (name: string, label: string, apply: (s: Service) => Outcome | void): Promise<Outcome> => {
+  const control = (name: string, label: string, apply: (s: Service) => Outcome | void, partial = false): Promise<Outcome> => {
     calls.push(`${name} ${label}`)
-    return later(() => change(label, apply))
+    return later(() => change(label, apply, partial))
   }
   const start = (s: Service): Outcome | void => {
     if (broken.has(s.label)) {
       s.state = 'failed'
-      return outcome('failed', `The service manager could not start: ${s.label} exited with code 1 at once`)
+      s.stateDetail = 'Exited with code 1 just now'
+      return outcome('failed', 'The service started and then stopped straight away. It is now Failed.')
     }
     s.state = 'running'
-    delete s.stateDetail
+    s.stateDetail = 'Up a few seconds'
   }
 
   const rpc: ServicesRpc = {
@@ -147,7 +169,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     stop: ({ label }) =>
       control('stop', label, (s) => {
         s.state = 'stopped'
-        delete s.stateDetail
+        s.stateDetail = 'Stopped just now'
       }),
     restart: ({ label }) =>
       control('restart', label, (s) => {
@@ -155,26 +177,47 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         return start(s)
       }),
     configure: ({ label, autostart, description, restart }) =>
-      control('configure', label, (s) => {
-        for (const [field] of Object.entries({ autostart, description, restart })) {
-          const need = field === 'restart' ? 'restart' : field
-          if ({ autostart, description, restart }[field as 'autostart'] !== undefined && !manager.configurable.includes(need)) {
-            return outcome('unsupported', `This machine's service manager cannot do that: it does not keep the option "${need}"`)
+      control(
+        'configure',
+        label,
+        (s) => {
+          const given = { autostart, description, restart }
+          for (const [field, value] of Object.entries(given)) {
+            if (value !== undefined && !manager.configurable.includes(field)) {
+              return outcome('unsupported', `This machine's service manager cannot do that: it does not keep the option "${field}"`)
+            }
           }
-        }
-        if (autostart !== undefined) s.autostart = autostart
-        if (description !== undefined) s.description = description
-        if (restart !== undefined) s.restart = restart as Restart
-      }),
+          if (autostart !== undefined) s.autostart = autostart
+          if (description !== undefined) s.description = description
+          if (restart !== undefined) s.restart = restart as Restart
+        },
+        true
+      ),
     register: ({ label, program, args, description, workingDirectory, environment, autostart, restart, restartDelaySecs }) => {
       calls.push(`register ${label}`)
       return later(() => {
+        if (!manager.available) return outcome('failed', manager.problem)
+        if (options.denyAll) return outcome('denied', DENIED)
         if (!/^[A-Za-z0-9_][A-Za-z0-9_.@:-]{0,199}$/.test(label)) return outcome('invalid', `label "${label}" must be 1 to 200 letters, digits or \`_ . - @ :\`, starting with a letter, a digit or \`_\``)
         if (!program.startsWith('/')) return outcome('invalid', `option "program" must be an absolute path, not "${program}"`)
         if (find(label)) return outcome('invalid', `A service called ${label} is there already.`)
         if (description !== undefined && !manager.installOptions.includes('description')) return outcome('unsupported', 'This machine\'s service manager cannot do that: it does not keep the option "description"')
         if (environment !== undefined && !manager.installOptions.includes('environment')) return outcome('unsupported', 'This machine\'s service manager cannot do that: it does not keep the option "environment"')
-        services.push(service(label, { program, args: args ?? [], description, workingDirectory, environment, autostart: autostart ?? false, restart, restartDelaySecs }))
+        services.push(
+          service(label, {
+            program,
+            args: args ?? [],
+            description,
+            stateDetail: 'Registered, not started yet',
+            workingDirectory,
+            environment,
+            autostart: autostart ?? false,
+            restart,
+            restartDelaySecs,
+            user: 'you',
+            path: unit(label)
+          })
+        )
         return outcome('done')
       })
     },
@@ -203,6 +246,18 @@ export function createFailingBackend(message: string): FakeBackend {
   const fail = (): Promise<never> => Promise.reject(new Error(message))
   return {
     rpc: { overview: fail, start: fail, stop: fail, restart: fail, configure: fail, register: fail, unregister: fail },
+    events: { on: () => () => {} },
+    calls: [],
+    emit: () => {},
+    outside: () => {}
+  }
+}
+
+/** A backend whose first answer never comes (the loading state). */
+export function createSilentBackend(): FakeBackend {
+  const never = (): Promise<never> => new Promise(() => {})
+  return {
+    rpc: { overview: never, start: never, stop: never, restart: never, configure: never, register: never, unregister: never },
     events: { on: () => () => {} },
     calls: [],
     emit: () => {},
