@@ -476,12 +476,11 @@ struct FilledStyle: ButtonStyle {
 /// A stable coloured tile with a document glyph: a 29 pt icon tile on an --ios-* colour (LIST row anatomy, COLOR-16).
 func tileGlyphNS(_ i: Int) -> NSColor { dyn(Tok.glyph(on: Tok.palette[i], .aqua), Tok.glyph(on: Tok.palette[i], .darkAqua)) }
 struct IconTile: View {
-    var name: String; var symbol = "doc.text.fill"; var selected = false; var size: CGFloat = 29   // 29 in rows, 44 in a detail header (radius 6 / 10, glyph 14 / 21)
+    var name: String; var symbol = "doc.text.fill"; var size: CGFloat = 29   // 29 in rows, 44 in a detail header (radius 6 / 10, glyph 14 / 21)
     var body: some View {
         let i = tileIndex(name), radius: CGFloat = size >= 44 ? 10 : 6
         RoundedRectangle(cornerRadius: radius).fill(Color(nsColor: Tok.palette[i])).frame(width: size, height: size)
             .overlay(Image(systemName: symbol).font(.system(size: size >= 44 ? 21 : 14, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS(i))))
-            .overlay(RoundedRectangle(cornerRadius: radius).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5))
             .accessibilityHidden(true)
     }
 }
@@ -626,7 +625,7 @@ struct ContentColumn: View {
         return VStack(spacing: 0) {
             Button { m.choose(it) } label: {
                 HStack(alignment: .top, spacing: 12) {
-                    IconTile(name: it.service, symbol: "key.fill", selected: on).padding(.top, 2)
+                    IconTile(name: it.service, symbol: "key.fill").padding(.top, 2)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(it.service).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.middle)
                         Text(it.account).font(T.sub).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1).truncationMode(.middle)
@@ -833,7 +832,7 @@ struct KeychainView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(280, max(200, w * 0.286)), cw = min(300, max(220, w * 0.306))
+            let sw = min(280, max(200, w * 0.286)), cw = min(340, max(280, w * 0.34))
             let modal = m.sheet != nil || m.deleting
             ZStack {
                 Color.grouped
@@ -1092,6 +1091,14 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
             check("NFR \(n) \(name) >= 4.5", r >= 4.5)
         }
         let sep = contrast(Tok.separator, Tok.bgGroupedElevated2, a); print(String(format: "INFO %@ separator/row %.2f (a divider, not required to be 3:1)", n, sep))
+    }
+    // Known limit (MEASURED, not asserted): a selected row has no ring round its tile, so the tile meets the row's tint fill
+    // with whatever contrast the two colours happen to have. Printed for the handover; the selection itself is the row fill.
+    for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
+        let lows = Tok.palette.enumerated().map { (i, t) in (i, contrast(t, Tok.tintFill, a)) }
+        let worst = lows.min { $0.1 < $1.1 }!
+        print(String(format: "MEASURED %@ tile/selected-row fill: lowest %.2f (tile %d), highest %.2f; no ring, selection is the row fill (a graphic would want 3:1)", n, worst.1, worst.0, lows.map(\.1).max()!))
+        for (i, r) in lows { print(String(format: "MEASURED %@ tile %d / selected-row fill %.2f", n, i, r)) }
     }
     print(ok ? "ALL PASS" : "SOME FAILED")
     return ok

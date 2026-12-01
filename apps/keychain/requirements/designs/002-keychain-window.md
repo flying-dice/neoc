@@ -123,7 +123,7 @@ More states, each in light and dark (replace `light` with `dark`): [empty](image
 
 **Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt-minimum rows with 16 pt insets, one-sentence errors as footers, destructive items red and last, passwords never in the list.
 
-**Flexes:** column widths: sidebar `min(280, max(200, w × 0.286))` and content `min(300, max(220, w × 0.306))` (about 280 and 300 at 980; the content column follows the same rule at 700–899, where the Library is hidden), the Library overlay 280; at 700–899 the Library hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons named for where they go ("Back" is not used as a label).
+**Flexes:** column widths: sidebar `min(280, max(200, w × 0.286))` and content `min(340, max(280, w × 0.34))` (about 280 and 333 at 980; the content column follows the same rule at 700–899, where the Library is hidden), the Library overlay 280; at 700–899 the Library hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons named for where they go ("Back" is not used as a label).
 
 **Selection and secrecy rules** (**Measured**): the open item is always in the list (`NAV-02`): choosing an account that excludes it, or a search that hides it, closes it. Going back to the list, choosing another item and closing the window forget a shown password, and take its copy off the clipboard (the flag is tested; the live clipboard was not).
 
@@ -195,6 +195,9 @@ One read-only reviewer (Opus) was told not to read the shipped app and to read t
 | Toast covers part of the password at 360×420; `min-revealfail` shows no error above the fold; 201-character render over nine red lines | Accepted: stand-in and scroll artefacts of `ImageRenderer`; the 201-character image was removed and the limit is covered by the self-test |
 | Service and account appear three times; empty-state detail column is blank (`FEED-09`); compact sheet is a card not a page sheet (`MODAL-18`); the popover has no arrow (`MODAL-19`) | Accepted for the prototype; port to the platform's sheet and popover |
 | Hand-drawn dialogs, menus and sheets instead of platform controls | Accepted for the prototype (`ImageRenderer`); required at the port |
+| Final consistency pass: content column too narrow for dense lists; white ring on the selected-row tile | Fixed: content `min(340, max(280, w × 0.34))` (about 333 at 980), ring removed; rows still truncate on one line at 280, so no row change; the self-test passes (145 checks) and every image was re-rendered from the committed Swift |
+| Without the ring the tile meets the selected-row fill at low contrast (tile 0 is the tint blue itself) | Known limit: **Measured** by `--selftest` as `MEASURED` lines (light 1.01 to 2.63, dark 1.05 to 3.53), not asserted; the glyph on the tile still passes 3:1 and the row fill marks the selection |
+| The Add Item… row is still cut at the fold of the static 980 × 640 render | Known limit: the wider column does not change row height (about 61 pt, fixed by the spec), so about half the row shows; the live window scrolls, and the 834 × 1194 iPad image shows it whole |
 | Sizes differed from the shared component spec (56 pt item rows, 64 pt hero tile, 280 alert, 320 content column, bar content 3 pt high, 96 key column, 36 pt spinner) | Fixed: see Consistency pass; the self-test still passes (145 checks) and every image was re-rendered |
 
 ## Consistency pass: shared component sizes
@@ -211,10 +214,11 @@ Keychain was sized to the cross-app component spec (the same sizes in every app 
 | Hero tile | 44 pt, radius 10, glyph 21 (was the 29 pt tile scaled 2.2 times to 64) | `LAYOUT-14` |
 | Details and Password key column | 112 (was 96); the New Item labels stay 96 | `FORM-05` |
 | Alert | 270 wide (was 280) | `MODAL-09` to `MODAL-13` |
-| Content column | `min(300, max(220, w × 0.306))` (was `min(320, max(240, w × 0.33))`, and a fixed 300 at 700–899) | `LAYOUT-10`, `LAYOUT-13` |
+| Content column | `min(340, max(280, w × 0.34))`, about 333 at 980 (final pass; the 300 of the first pass was `min(300, max(220, w × 0.306))`, before that `min(320, max(240, w × 0.33))` and a fixed 300 at 700–899) | `LAYOUT-10`, `LAYOUT-13` |
+| Selected-row icon tile | no white ring: selection is the row's tint fill only (was a 1.5 pt white outline) | `LIST-09`, `COLOR-16` |
 | Pane spinner | 28 (was 36) | `FEED-06` |
 
-This app draws no segmented control, switch, action bar, prominent-button row or chip, so the sizes for those do not apply, and it had no contrast-driven stroke or darker fill on a standard control to remove. Not changed because they already followed the spec: the sheet (540 wide, 50 bar), the toast, the banner, the menu (250 wide) and the action sheet. The hero stays centred (the spec centres a Title 3 title here) rather than becoming a leading header. Side effect: with the taller rows the Add Item… row falls below the fold of the static 980 × 640 render (a live window scrolls). No action turns glyph-only at any width, because there is no labelled action row.
+This app draws no segmented control, switch, action bar, prominent-button row or chip, so the sizes for those do not apply, and it had no contrast-driven stroke or darker fill on a standard control to remove (the final pass then removed the white ring on the selected-row tile). Not changed because they already followed the spec: the sheet (540 wide, 50 bar), the toast, the banner, the menu (250 wide) and the action sheet. The hero stays centred (the spec centres a Title 3 title here) rather than becoming a leading header. Side effect: with the taller rows the Add Item… row is cut by the fold of the static 980 × 640 render (a live window scrolls; the wider column of the final pass did not bring it back). No action turns glyph-only at any width, because there is no labelled action row.
 
 ## Handoff specs
 
