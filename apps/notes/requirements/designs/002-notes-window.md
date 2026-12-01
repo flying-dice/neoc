@@ -123,9 +123,9 @@ More states, each in light and dark (replace `light` with `dark`): [no notes](im
 
 **Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, destructive items red.
 
-**Sizes (shared component spec):** sidebar `min(280, max(200, w × 0.286))` and list column `min(300, max(220, w × 0.306))` (280 and 299.88 at 980; the same list formula applies at 700 to 899); standard row 44 minimum with 16 inset, 10 vertical padding and a 2 point line gap; sidebar glyph 17 pt in a 24 frame; the "Folders" Large Title 12 above the first row; search field drawn 36 with radius 10, a 44 tall hit area and a 44 × 44 clear button; note page padding 16; alert 270 wide with 44 pt buttons; sheet `min(540, w − 32)`; Footnote 13 is the smallest text. No stroke or darker fill is added for contrast, and the standard controls are drawn as iPadOS draws them (`CTRL-07`, `COLOR-16` limits below). Notes has no segmented control, switch, action bar or icon tile.
+**Sizes (shared component spec):** sidebar `min(280, max(200, w × 0.286))` and list column `min(340, max(280, w × 0.34))` (280 and 333.2 at 980; the same list formula applies at 700 to 899, 283.6 at 834); standard row 44 minimum with 16 inset, 10 vertical padding and a 2 point line gap; sidebar glyph 17 pt in a 24 frame; the "Folders" Large Title 12 above the first row; search field drawn 36 with radius 10, a 44 tall hit area and a 44 × 44 clear button; note page padding 16; alert 270 wide with 44 pt buttons; sheet `min(540, w − 32)`; Footnote 13 is the smallest text. No stroke or darker fill is added for contrast, and the standard controls are drawn as iPadOS draws them (`CTRL-07`, `COLOR-16` limits below). Notes has no segmented control, switch, action bar or icon tile, so there is no tile ring to remove.
 
-**Flexes:** column widths (280 and 300 at 980); at 700 to 899 the folders hide behind a `sidebar.leading` button and open over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
+**Flexes:** column widths (280 and 333 at 980); at 700 to 899 the folders hide behind a `sidebar.leading` button and open over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
 
 **Selection rule** (`NAV-02`): the open note is highlighted in the list when it is shown. Leaving a note (choosing another, changing place, going back) saves what was typed, or deletes the note if it is blank (**Measured**).
 
@@ -159,7 +159,7 @@ The row chevron (tertiary label) is 1.73:1 in light and 2.41:1 in dark; it is dr
 
 ## Verify
 
-**Self-test (Measured):** 147 checks pass (four assert the shared sizes: the alert width and the column formulas), and two `MEASURED known limit` lines record the chevron contrast. Defects found by the self-test and renders on the way, before the review: the 7 and 30 day boundary of the group headings (the 12 May sample note fell into Previous 30 Days, not May); a day-30 deleted note being swept one day early in the test, which showed the rule is "more than 30 days"; the navigation bar's title floating to the top when a bar had no items.
+**Self-test (Measured):** 147 checks pass (four assert the shared sizes: the alert width and the column formulas, now 280 to 340), and two `MEASURED known limit` lines record the chevron contrast. Defects found by the self-test and renders on the way, before the review: the 7 and 30 day boundary of the group headings (the 12 May sample note fell into Previous 30 Days, not May); a day-30 deleted note being swept one day early in the test, which showed the rule is "more than 30 days"; the navigation bar's title floating to the top when a bar had no items.
 
 **Live input:** not driven. Shortcuts exist in the code (⌘N compose, Escape and Return in the sheet) and were not exercised with real key events. The 0.6 second save delay is in the code and was not timed.
 
@@ -190,6 +190,7 @@ One read-only reviewer (Opus) was told not to read the shipped app, to run only 
 | Keyboard support is ⌘N, Escape and Return; the custom menus could not be closed from the keyboard | Partly fixed: Escape closes the menu and the folders overlay; arrow-key navigation is specified under Handoff specs and **not built** |
 | Hand-drawn alert, sheet and menus instead of platform controls | **Accepted** for the prototype (`ImageRenderer`); required at the port |
 | Reviewer confirmed the images were rendered after the Swift; 10 re-rendered byte-identical | Confirmed for that earlier build; every image was re-rendered after the fixes with `capture.sh` |
+| Final consistency pass: list column 220 to 300 was too narrow for dense lists; selected-row tiles carried a white ring in other apps | **Fixed in the final pass**: content column `min(340, max(280, w × 0.34))`; Notes has no icon tiles and no contrast-only stroke (checked in the Swift), so nothing to remove. All 88 images re-rendered from the committed Swift (the recipe first reproduced the old set 88 of 88 byte for byte); 32 changed, the stack and phone images do not use the column. No row truncated or wrapped differently in a way that breaks a story |
 
 No finding was discarded for relying on implementation details.
 
@@ -211,7 +212,7 @@ No finding was discarded for relying on implementation details.
 - **Long first line:** a title is clipped to 120 characters and a row shows one line, so very long lines read as a truncated title; the full line is in the note.
 - **Wide windows:** the folders column cannot be hidden at 900 points and over, which Apple's guidance suggests allowing.
 - **Row chevron contrast:** 1.73:1 in light and 2.41:1 in dark (3:1 asked by `COLOR-16`); it follows the platform's tertiary label and is no longer strengthened, as Apple's own control has the same ratio. Measured, not asserted.
-- **Narrower list column:** at 980 the list is 300 wide (was 320), so previews truncate a little earlier ("Oat milk, eggs, spin…"); the title, time and folder stay whole and no story depends on the preview length.
+- **List column:** at 980 the list is 333 wide, 284 at 834; previews are one truncated line ("Oat milk, eggs, spinach, l…"); the title, time and folder stay whole and no story depends on the preview length. The column is not narrowed to fit more.
 - **Text sizes:** Dynamic Type was not tested; at larger sizes the columns will need to collapse earlier.
 - **Recovery folder:** Recently Deleted rows do not say which folder a note will return to; whether they should is open.
 - **Not tested:** live typing, autosave timing, the 0.6 second delay, VoiceOver, hardware keyboards, real device rendering.

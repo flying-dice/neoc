@@ -323,7 +323,7 @@ let railWidth: CGFloat = 700   // one column below this (LAYOUT-10)
 /// The shared component sizes (apps/*/requirements shared spec): sidebar and content columns, the alert.
 enum Size {
     static let alert: CGFloat = 270
-    static func columns(_ w: CGFloat) -> (sidebar: CGFloat, content: CGFloat) { (min(280, max(200, w * 0.286)), min(300, max(220, w * 0.306))) }
+    static func columns(_ w: CGFloat) -> (sidebar: CGFloat, content: CGFloat) { (min(280, max(200, w * 0.286)), min(340, max(280, w * 0.34))) }
 }
 
 // MARK: - Building blocks
@@ -994,9 +994,9 @@ struct NotesView: View {
     check("005 delete folder with an open blank note leaves nothing behind", !rd.notes.contains { isBlank($0.body) && $0.deleted == nil } )
     // sizes (shared component spec)
     check("size alert is 270 wide", Size.alert == 270)
-    check("size columns at 980: sidebar 280, content 299.88", Size.columns(980).sidebar == 280 && abs(Size.columns(980).content - 299.88) < 0.01)
-    check("size columns at 700: sidebar 200.2, content 220", abs(Size.columns(700).sidebar - 200.2) < 0.01 && Size.columns(700).content == 220)
-    check("size columns never exceed 280 and 300", Size.columns(2000).sidebar == 280 && Size.columns(2000).content == 300)
+    check("size columns at 980: sidebar 280, content 333.2", Size.columns(980).sidebar == 280 && abs(Size.columns(980).content - 333.2) < 0.01)
+    check("size columns at 700: sidebar 200.2, content 280", abs(Size.columns(700).sidebar - 200.2) < 0.01 && Size.columns(700).content == 280)
+    check("size columns never exceed 280 and 340", Size.columns(2000).sidebar == 280 && Size.columns(2000).content == 340)
     // contrast: text 4.5:1 on its real surface, both appearances
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
         let pairs: [(String, NSColor, NSColor)] = [
