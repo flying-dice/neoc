@@ -150,12 +150,12 @@ export const breakable = (text: string): string[] => text.split(/(?<=\/)/)
 
 export const isMarkdown = (path: string): boolean => path.toLowerCase().endsWith('.md')
 
-/** The Framework7 Icons glyph of a file, by its kind. */
+/** The SF Symbol of a file, by its kind. */
 export function glyphOf(path: string): string {
-  if (path === SKILL_MD) return 'doc_text_fill'
-  if (path.endsWith('.sh')) return 'chevron_left_slash_chevron_right'
-  if (isMarkdown(path)) return 'doc_richtext'
-  return 'doc_plaintext'
+  if (path === SKILL_MD) return 'doc.text.fill'
+  if (path.endsWith('.sh')) return 'chevron.left.forwardslash.chevron.right'
+  if (isMarkdown(path)) return 'doc.richtext'
+  return 'doc.plaintext'
 }
 
 /** A stable tile colour for a skill, from its name: an index into the nine tile colours. */

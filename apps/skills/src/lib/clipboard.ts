@@ -12,9 +12,10 @@ export async function copyText(text: string, doc: Document = document): Promise<
     const field = doc.createElement('textarea')
     field.value = text
     field.setAttribute('readonly', '')
-    field.style.position = 'fixed'
-    field.style.opacity = '0'
+    field.setAttribute('aria-hidden', 'true')
+    // added, selected, copied and removed in one task: it is never painted, so it needs no styles of its own
     doc.body.append(field)
+    field.focus({ preventScroll: true })
     field.select()
     const copied = doc.execCommand('copy')
     field.remove()

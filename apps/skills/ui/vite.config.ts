@@ -1,6 +1,10 @@
-import { svelte } from '@sveltejs/vite-plugin-svelte'
+import { realpathSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig } from 'vite'
-import { sandboxSafeFramework7 } from '../vite.sandbox'
+import { uikitResolve } from '../vite.config'
+
+/** Where uikit-lit really is (a git install, or a developer's local link): Vite may serve its sources and fonts. */
+const kit = realpathSync(join(import.meta.dirname, '../node_modules/uikit-lit'))
 
 /**
  * The page on its own, for the headless UI checks (`bun run test:ui`): the app's own `src/main.ts` after `stub.ts`, which
@@ -8,7 +12,7 @@ import { sandboxSafeFramework7 } from '../vite.sandbox'
  */
 export default defineConfig({
   root: import.meta.dirname,
-  plugins: [sandboxSafeFramework7(), svelte({ configFile: false })],
-  server: { port: Number(process.env.SKILLS_UI_PORT ?? 5391), strictPort: true, fs: { allow: ['../../..'] } },
+  resolve: uikitResolve,
+  server: { port: Number(process.env.SKILLS_UI_PORT ?? 5391), strictPort: true, fs: { allow: ['../../..', kit] } },
   logLevel: 'warn'
 })

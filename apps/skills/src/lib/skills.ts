@@ -13,7 +13,7 @@ import {
 type Skill = VosApp.Skills.Skill
 type SkillFile = VosApp.Skills.SkillFile
 
-/** What the window needs of the backend: the skills and the ways of changing them (`App.svelte` sends them on the bus). */
+/** What the window needs of the backend: the skills and the ways of changing them (`main.ts` sends them on the bus). */
 export interface SkillsRpc {
   skills(): Promise<Skill[]>
   addSkill(params: VosApp.Skills.AddSkillParams): Promise<Skill[]>
@@ -67,30 +67,114 @@ const NO_FILE = 'This file was renamed or removed elsewhere, so it can’t be sa
  * skills are the backend's: every change is a call that answers with all of them, and this holds the last answer.
  */
 export class Skills {
-  // `raw`: the list is replaced whole by each answer, never edited in place
-  #skills = $state.raw<Skill[]>([])
-  #loaded = $state(false)
+  // the list is replaced whole by each answer, never edited in place
+  #skills: Skill[] = []
+  #loaded = false
+  #loadFailure: string | null = null
+  #library: string | null = null
+  #query = ''
+  #selected: string | null = null
+  #file: string | null = null
+  #column: Column = 'library'
+  #tab: Tab = 'preview'
+  #editor: EditorDraft | null = null
+  #discarding = false
+  #banner: string | null = null
+  #sheet: SheetForm | null = null
+  #sheetFailure: string | null = null
+  #confirm: Confirm | null = null
+  #notice: Notice | null = null
+  #busy = false
+  readonly #observers = new Set<() => void>()
+  #pending = false
+
+  /**
+   * Be told when anything here changes (the view controllers read what they show from this object, as a Swift view
+   * controller observes its store's change notification). Changes made together are told once, after them. Returns a
+   * function that stops it.
+   */
+  observe(observer: () => void): () => void {
+    this.#observers.add(observer)
+    return () => this.#observers.delete(observer)
+  }
+  #changed(): void {
+    if (this.#pending) return
+    this.#pending = true
+    queueMicrotask(() => {
+      this.#pending = false
+      for (const observer of [...this.#observers]) observer()
+    })
+  }
   /** Why the first load failed, in the backend's words. */
-  loadFailure = $state<string | null>(null)
+  get loadFailure(): string | null {
+    return this.#loadFailure
+  }
   /** The chosen tag, or null for All Skills. */
-  library = $state<string | null>(null)
-  query = $state('')
-  #selected = $state<string | null>(null)
-  #file = $state<string | null>(null)
-  column = $state<Column>('library')
-  tab = $state<Tab>('preview')
-  editor = $state<EditorDraft | null>(null)
+  get library(): string | null {
+    return this.#library
+  }
+  get query(): string {
+    return this.#query
+  }
+  set query(query: string) {
+    this.#query = query
+    this.#changed()
+  }
+  /** Which column a narrow window shows. */
+  get column(): Column {
+    return this.#column
+  }
+  set column(column: Column) {
+    this.#column = column
+    this.#changed()
+  }
+  get tab(): Tab {
+    return this.#tab
+  }
+  set tab(tab: Tab) {
+    this.#tab = tab
+    this.#changed()
+  }
+  get editor(): EditorDraft | null {
+    return this.#editor
+  }
   /** Cancel was asked for with changes in the editor: Discard Changes or Keep Editing. */
-  discarding = $state(false)
+  get discarding(): boolean {
+    return this.#discarding
+  }
+  set discarding(discarding: boolean) {
+    this.#discarding = discarding
+    this.#changed()
+  }
   /** Why the editor's last save was refused; it clears when the text changes. */
-  banner = $state<string | null>(null)
-  sheet = $state<SheetForm | null>(null)
+  get banner(): string | null {
+    return this.#banner
+  }
+  get sheet(): SheetForm | null {
+    return this.#sheet
+  }
   /** Why the sheet's last change was refused by the backend; it clears when the sheet is typed in. */
-  sheetFailure = $state<string | null>(null)
-  confirm = $state<Confirm | null>(null)
-  notice = $state<Notice | null>(null)
+  get sheetFailure(): string | null {
+    return this.#sheetFailure
+  }
+  get confirm(): Confirm | null {
+    return this.#confirm
+  }
+  set confirm(confirm: Confirm | null) {
+    this.#confirm = confirm
+    this.#changed()
+  }
+  get notice(): Notice | null {
+    return this.#notice
+  }
+  set notice(notice: Notice | null) {
+    this.#notice = notice
+    this.#changed()
+  }
   /** A change is on its way: nothing is sent twice. */
-  busy = $state(false)
+  get busy(): boolean {
+    return this.#busy
+  }
 
   readonly #rpc: SkillsRpc
   readonly #events: SkillsEvents
@@ -141,15 +225,16 @@ export class Skills {
 
   /** Take a new answer: a tag nobody carries is left for All Skills, and a skill or file that went is closed. */
   #take(skills: Skill[]): void {
+    this.#changed()
     this.#skills = skills
     this.#loaded = true
-    this.loadFailure = null
-    if (this.library !== null && this.count(this.library) === 0) this.library = null
+    this.#loadFailure = null
+    if (this.library !== null && this.count(this.library) === 0) this.#library = null
     const skill = this.skill
     if (!skill) {
       this.#selected = null
       this.#file = null
-      if (this.column === 'detail') this.column = 'list'
+      if (this.column === 'detail') this.#column = 'list'
     } else if (!fileOf(skill, this.#file ?? SKILL_MD)) this.#file = SKILL_MD
   }
 
@@ -158,7 +243,8 @@ export class Skills {
     try {
       this.#take(await this.#rpc.skills())
     } catch (e) {
-      if (!this.#loaded) this.loadFailure = messageOf(e)
+      if (!this.#loaded) this.#loadFailure = messageOf(e)
+      this.#changed()
     }
   }
 
@@ -169,8 +255,9 @@ export class Skills {
 
   /** Choose All Skills (null) or a tag. The open skill stays open only while the list shows it (NAV-02). */
   chooseLibrary(library: string | null): void {
-    this.library = library
-    this.column = 'list'
+    this.#changed()
+    this.#library = library
+    this.#column = 'list'
     const skill = this.skill
     if (skill && !this.#inLibrary(skill)) {
       this.#selected = null
@@ -180,43 +267,55 @@ export class Skills {
 
   /** Open a skill, on its SKILL.md and Preview. */
   choose(id: string): void {
+    this.#changed()
     this.#selected = id
     this.#file = SKILL_MD
-    this.tab = 'preview'
-    this.column = 'detail'
+    this.#tab = 'preview'
+    this.#column = 'detail'
   }
 
   /** Open a file of the open skill (SKILL.md is the way back to the skill). */
   open(path: string): void {
+    this.#changed()
     this.#file = path
-    this.tab = 'preview'
-    this.column = 'detail'
+    this.#tab = 'preview'
+    this.#column = 'detail'
   }
 
   /** Back, in a narrow window: from a file to its skill, from the skill to the list, from the list to the Library. */
   back(): void {
+    this.#changed()
     if (this.column === 'detail' && this.#file !== null && this.#file !== SKILL_MD) this.#file = SKILL_MD
-    else if (this.column === 'detail') this.column = 'list'
-    else this.column = 'library'
+    else if (this.column === 'detail') this.#column = 'list'
+    else this.#column = 'library'
   }
 
   // the editor
 
   /** Edit the open file in the full-window editor. */
   startEdit(): void {
+    this.#changed()
     const skill = this.skill
     const file = this.file
     if (!skill || !file) return
-    this.editor = { skill: skill.id, path: file.path, original: file.text, text: file.text, preview: false }
-    this.banner = null
-    this.discarding = false
+    this.#editor = { skill: skill.id, path: file.path, original: file.text, text: file.text, preview: false }
+    this.#banner = null
+    this.#discarding = false
   }
 
   /** Type into the editor: a refusal shown for the last save goes. */
   type(text: string): void {
+    this.#changed()
     if (!this.editor) return
     this.editor.text = text
-    this.banner = null
+    this.#banner = null
+  }
+
+  /** Write or Preview, in the editor of a Markdown file. */
+  setPreview(preview: boolean): void {
+    if (!this.#editor) return
+    this.#editor.preview = preview
+    this.#changed()
   }
 
   get dirty(): boolean {
@@ -243,6 +342,14 @@ export class Skills {
 
   /** Save the file being edited, and only it, into the skill as the backend has it now. */
   async saveEditor(): Promise<boolean> {
+    try {
+      return await this.#saveEditor()
+    } finally {
+      this.#changed()
+    }
+  }
+  async #saveEditor(): Promise<boolean> {
+    this.#changed()
     const e = this.editor
     if (!e || !this.canSave) return false
     const refused = await this.#change(e.skill, (skill) => {
@@ -251,7 +358,7 @@ export class Skills {
       return { files: skill.files.map((f) => (f.path === e.path ? { path: f.path, text: e.text } : f)) }
     })
     if (refused !== null) {
-      if (this.editor === e) this.banner = refused
+      if (this.editor === e) this.#banner = refused
       return false
     }
     if (this.editor === e) this.closeEditor()
@@ -260,32 +367,36 @@ export class Skills {
 
   /** Cancel or Escape: leave at once, or with changes, ask first. */
   cancelEditor(): void {
-    if (this.dirty) this.discarding = true
+    this.#changed()
+    if (this.dirty) this.#discarding = true
     else this.closeEditor()
   }
 
   /** Leave the editor, keeping nothing of the draft. */
   closeEditor(): void {
-    this.editor = null
-    this.banner = null
-    this.discarding = false
+    this.#changed()
+    this.#editor = null
+    this.#banner = null
+    this.#discarding = false
   }
 
   // sheets for names and paths
 
   /** Open a sheet: a new skill, or a new file of the open skill, or a rename with the current value filled in. */
   openSheet(kind: SheetKind): void {
+    this.#changed()
     const name = kind === 'rename-skill' ? (this.skill?.name ?? '') : ''
     const path = kind === 'rename-file' ? (this.file?.path ?? '') : ''
     if ((kind === 'new-file' || kind === 'rename-skill') && !this.skill) return
     if (kind === 'rename-file' && (path === '' || path === SKILL_MD)) return
-    this.sheet = { kind, name, description: '', path, original: name || path }
-    this.sheetFailure = null
+    this.#sheet = { kind, name, description: '', path, original: name || path }
+    this.#sheetFailure = null
   }
 
   closeSheet(): void {
-    this.sheet = null
-    this.sheetFailure = null
+    this.#changed()
+    this.#sheet = null
+    this.#sheetFailure = null
   }
 
   /** The sheet's problem, in one sentence: the rule a value breaks, else what the backend said. */
@@ -322,13 +433,29 @@ export class Skills {
     return value.trim() !== '' && this.sheetError === null
   }
 
+  /** A field of the sheet was typed in. */
+  setSheetField(field: 'name' | 'description' | 'path', value: string): void {
+    if (!this.#sheet) return
+    this.#sheet[field] = value
+    this.edited()
+  }
+
   /** Something was typed in the sheet: what the backend said of the last value goes. */
   edited(): void {
-    this.sheetFailure = null
+    this.#changed()
+    this.#sheetFailure = null
   }
 
   /** Add or rename. A new skill is selected and shown; a new file opens in the editor. */
   async commitSheet(): Promise<boolean> {
+    try {
+      return await this.#commitSheet()
+    } finally {
+      this.#changed()
+    }
+  }
+  async #commitSheet(): Promise<boolean> {
+    this.#changed()
     const f = this.sheet
     if (!f || !this.sheetCanSave) return false
     const name = f.name.trim()
@@ -339,8 +466,8 @@ export class Skills {
         refused = await this.#call(() => this.#rpc.addSkill({ name, text: newSkillText(name, f.description), files: [] }))
         if (refused === null) {
           // a search or tag that would hide it is cleared, so the new skill is shown
-          this.query = ''
-          this.library = null
+          this.#query = ''
+          this.#library = null
           const added = this.#skills.find((s) => s.name === name)
           if (added) this.choose(added.id)
         }
@@ -370,7 +497,7 @@ export class Skills {
         break
     }
     if (refused !== null) {
-      if (this.sheet === f) this.sheetFailure = refused
+      if (this.sheet === f) this.#sheetFailure = refused
       return false
     }
     if (this.sheet === f) this.closeSheet()
@@ -380,33 +507,43 @@ export class Skills {
   // deleting
 
   askDeleteSkill(): void {
-    if (this.skill) this.confirm = { kind: 'delete-skill', name: this.skill.name }
+    this.#changed()
+    if (this.skill) this.#confirm = { kind: 'delete-skill', name: this.skill.name }
   }
   askDeleteFile(): void {
+    this.#changed()
     const path = this.file?.path
-    if (path && path !== SKILL_MD) this.confirm = { kind: 'delete-file', path }
+    if (path && path !== SKILL_MD) this.#confirm = { kind: 'delete-file', path }
   }
 
   /** The answer to the question was Delete. */
   async confirmDelete(): Promise<boolean> {
+    try {
+      return await this.#confirmDelete()
+    } finally {
+      this.#changed()
+    }
+  }
+  async #confirmDelete(): Promise<boolean> {
+    this.#changed()
     const c = this.confirm
-    this.confirm = null
+    this.#confirm = null
     const skill = this.skill
     if (!c || !skill) return false
     if (c.kind === 'delete-skill') {
       const refused = await this.#call(() => this.#rpc.removeSkill({ skill: skill.id }))
       if (refused !== null) {
-        this.notice = { title: `“${c.name}” wasn’t deleted`, message: refused }
+        this.#notice = { title: `“${c.name}” wasn’t deleted`, message: refused }
         return false
       }
       this.#selected = null
       this.#file = null
-      this.column = 'list'
+      this.#column = 'list'
       return true
     }
     const refused = await this.#change(skill.id, (s) => ({ files: s.files.filter((f) => f.path !== c.path) }))
     if (refused !== null) {
-      this.notice = { title: `“${c.path}” wasn’t deleted`, message: refused }
+      this.#notice = { title: `“${c.path}” wasn’t deleted`, message: refused }
       return false
     }
     this.#file = SKILL_MD
@@ -418,14 +555,15 @@ export class Skills {
   /** Make a call that answers with the skills; the reason when it is refused, else null. */
   async #call(call: () => Promise<Skill[]>): Promise<string | null> {
     if (this.busy) return 'Another change is still being saved.'
-    this.busy = true
+    this.#busy = true
     try {
       this.#take(await call())
       return null
     } catch (e) {
       return messageOf(e)
     } finally {
-      this.busy = false
+      this.#busy = false
+      this.#changed()
     }
   }
 

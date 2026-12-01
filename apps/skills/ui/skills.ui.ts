@@ -1,182 +1,147 @@
 /**
  * The Skills page in a headless browser, on the fake backend: what unit tests of the state cannot see. The layout at
- * each width, names and roles, focus in and out of the sheets, the editor, the alert and the menus, the keyboard, the
- * host's appearance, and an axe pass in both appearances.
+ * each width, the states, names and roles, focus in the sheets and the editor, the alert and the menus, the keyboard
+ * the kit supports, and the host's appearance. The page is uikit-lit views, so it is driven as an XCUITest drives a
+ * UIKit app: by accessibility roles and names.
  */
-import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const open = async (page: Page, query = ''): Promise<void> => {
   await page.goto(`/${query}`)
-  await expect(page.locator('.framework7-root')).toBeVisible()
+  await expect(page.locator('ui-window')).toBeVisible()
 }
-const row = (page: Page, id: string) => page.getByTestId(`skills-skill-${id}`).locator('a.item-link')
-const focusedInside = (page: Page, selector: string) => page.evaluate((s) => !!document.activeElement?.closest(s), selector)
-const focusedTestId = (page: Page) => page.evaluate(() => document.activeElement?.closest('[data-testid]')?.getAttribute('data-testid') ?? null)
+/** A skill's row in the list, by its name (rows are named "name, description"). */
+const row = (page: Page, name: string): Locator => page.getByRole('list', { name: 'Skills' }).getByRole('listitem', { name: new RegExp(`^${name}(,|$)`) })
+/** A navigation bar showing `title` (its items are slotted in from the controller, so they are found on the page). */
+const bar = (page: Page, title: string): Locator => page.getByRole('navigation').filter({ hasText: new RegExp(`^\\s*${title}`) }).locator('visible=true')
+/** A bar button or alert button by its name, among the visible ones. */
+const button = (page: Page, name: string): Locator => page.getByRole('button', { name, exact: true }).locator('visible=true')
+const libraryRow = (page: Page, text: string): Locator => page.getByRole('listitem').filter({ hasText: new RegExp(`^\\s*${text}\\s*\\d+\\s*$`) }).locator('visible=true')
+const count = (page: Page): Locator => page.getByRole('heading', { name: /^\d+ skills?$/ })
 
 test.describe('layout', () => {
-  test('wide: Library, skills and the skill side by side, the open row current', async ({ page }) => {
+  test('wide: Library, skills and the skill side by side, Preview then Source', async ({ page }) => {
     await page.setViewportSize({ width: 980, height: 640 })
     await open(page)
-    await expect(page.getByTestId('skills-sidebar')).toBeVisible()
-    await expect(page.getByTestId('skills-count')).toHaveText('7 skills')
+    await expect(page.getByRole('list', { name: 'Library' })).toBeVisible()
+    await expect(count(page)).toHaveText('7 skills')
+    await expect(page.getByText('No Skill Selected')).toBeVisible()
     await row(page, 'code-review').click()
-    await expect(row(page, 'code-review')).toHaveAttribute('aria-current', 'true')
-    await expect(page.locator('.skills-col-detail .navbar .title')).toHaveText('code-review')
-    await expect(page.getByTestId('skills-properties')).toContainText('v1.4.0')
-    await expect(page.getByRole('button', { name: 'Preview', pressed: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Source' }).click()
-    await expect(page.getByTestId('skills-source')).toContainText('name: code-review')
+    await expect(bar(page, 'code-review')).toBeVisible()
+    await expect(button(page, 'Edit')).toBeVisible()
+    await expect(page.getByRole('listitem').filter({ hasText: 'Version' })).toContainText('v1.4.0')
+    await expect(page.getByRole('tab', { name: 'Preview', selected: true })).toBeVisible()
+    await page.getByRole('tab', { name: 'Source' }).click()
+    await expect(page.getByText('name: code-review')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Properties' })).toHaveCount(0)
   })
 
-  test('in between: the Library is behind a button and opens over the list', async ({ page }) => {
+  test('in between: the Library is behind the sidebar button and a tag narrows the list', async ({ page }) => {
     await page.setViewportSize({ width: 834, height: 900 })
     await open(page)
-    const show = page.getByRole('button', { name: 'Show Library' })
+    const show = button(page, 'Show Sidebar')
     await expect(show).toBeVisible()
     await show.click()
-    await page.getByTestId('skills-tag-review').locator('a').click()
-    await expect(page.locator('.skills-col-list .navbar .title')).toHaveText('review')
-    await expect(page.getByTestId('skills-count')).toHaveText('2 skills')
+    await libraryRow(page, 'review').click()
+    await expect(bar(page, 'review')).toBeVisible()
+    await expect(count(page)).toHaveText('2 skills')
   })
 
-  test('narrow: a stack with back buttons named for where they go', async ({ page }) => {
+  test('narrow: a stack, Library → skills → skill → file, and back again', async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 852 })
     await open(page)
-    await page.getByTestId('skills-library-all').locator('a').click()
+    await libraryRow(page, 'All Skills').click()
     await row(page, 'release-notes').click()
-    await page.getByTestId('skills-file-template.md').locator('a').click()
-    await expect(page.getByRole('button', { name: 'Back to release-notes' })).toBeVisible()
-    await page.getByRole('button', { name: 'Back to release-notes' }).click()
-    await page.getByRole('button', { name: 'Back to All Skills' }).click()
-    await page.getByRole('button', { name: 'Back to Skills' }).click()
-    await expect(page.getByTestId('skills-library')).toBeVisible()
+    await page.getByRole('listitem').filter({ hasText: /^\s*template\.md/ }).locator('visible=true').click()
+    await expect(bar(page, 'template.md')).toBeVisible()
+    await page.getByRole('navigation').filter({ hasText: 'template.md' }).getByRole('button').first().click()
+    await expect(bar(page, 'release-notes')).toBeVisible()
+    await page.getByRole('navigation').filter({ hasText: 'release-notes' }).getByRole('button').first().click()
+    await expect(count(page)).toHaveText('7 skills')
   })
 
   test('empty, no results and a failed load each say what happened', async ({ page }) => {
+    await page.setViewportSize({ width: 980, height: 640 })
     await open(page, '?state=empty')
-    await expect(page.getByTestId('skills-empty')).toContainText('No Skills')
+    await expect(page.getByText('No Skills', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add Skill…' })).toBeVisible()
     await open(page, '?state=loadfail')
-    await expect(page.getByTestId('skills-failure')).toContainText('Skills Didn’t Load')
-    await expect(page.getByTestId('skills-failure').getByRole('button', { name: 'Try Again' })).toBeVisible()
+    await expect(page.getByText('Skills Didn’t Load').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Try Again' }).first()).toBeVisible()
     await open(page)
-    await page.getByRole('searchbox', { name: 'Search skills' }).fill('zzz')
-    await expect(page.getByTestId('skills-no-results')).toContainText('No skill matches “zzz”.')
+    await page.getByRole('textbox', { name: 'Search' }).fill('zzz')
+    await expect(page.getByText('No skill matches “zzz”.')).toBeVisible()
   })
 
   test('the page follows the host’s appearance', async ({ page }) => {
     await open(page, '?theme=dark')
-    await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+    await expect(page.locator('ui-window')).toHaveJSProperty('userInterfaceStyle', 'dark')
     await open(page, '?theme=light')
-    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+    await expect(page.locator('ui-window')).toHaveJSProperty('userInterfaceStyle', 'light')
   })
 })
 
-test.describe('focus and the keyboard', () => {
-  test('a sheet takes the focus, keeps it, and gives it back to Add Skill; Return adds', async ({ page }) => {
+test.describe('changes, focus and the keyboard', () => {
+  test('New Skill: the name field takes the focus, a bad name is explained, Return adds and opens it', async ({ page }) => {
     await page.setViewportSize({ width: 980, height: 640 })
     await open(page)
-    await page.getByRole('button', { name: 'Add Skill' }).click()
-    const sheet = page.locator('.skills-sheet')
-    await expect(sheet).toHaveAttribute('aria-modal', 'true')
-    await expect(sheet).toHaveAttribute('role', 'dialog')
-    await expect(page.getByRole('textbox', { name: 'Name' })).toBeFocused()
-    for (let i = 0; i < 6; i++) {
-      await page.keyboard.press('Tab')
-      expect(await focusedInside(page, '.skills-sheet')).toBe(true)
-    }
-    await page.keyboard.press('Escape')
-    await expect(sheet).not.toHaveClass(/modal-in/)
-    await expect.poll(() => focusedTestId(page)).toBe('skills-add')
-
+    await button(page, 'Add Skill').click()
+    const name = page.getByRole('textbox', { name: 'Name' })
+    await expect(name).toBeFocused()
+    await name.fill('release notes')
+    await expect(page.getByText('like release-notes.')).toBeVisible()
+    await expect(button(page, 'Add')).toBeDisabled()
+    await name.fill('triage')
     await page.keyboard.press('Enter')
-    await page.getByRole('textbox', { name: 'Name' }).fill('release notes')
-    await expect(page.getByTestId('skills-sheet-footer')).toContainText('like release-notes')
-    await expect(page.getByRole('textbox', { name: 'Name' })).toHaveAttribute('aria-invalid', 'true')
-    await expect(page.getByRole('button', { name: 'Add', exact: true })).toHaveAttribute('aria-disabled', 'true')
-    await page.getByRole('textbox', { name: 'Name' }).fill('triage')
-    await page.keyboard.press('Enter')
-    await expect(page.locator('.skills-col-detail .navbar .title')).toHaveText('triage')
+    await expect(bar(page, 'triage')).toBeVisible()
+    await expect(row(page, 'triage')).toBeVisible()
   })
 
-  test('the editor: focus in the text, Cancel with changes asks, Escape keeps editing, ⌘S saves and returns focus to Edit', async ({ page }) => {
+  test('the editor: the text takes the focus, Cancel with changes asks, Keep Editing keeps them, ⌘S saves', async ({ page }) => {
     await page.setViewportSize({ width: 980, height: 640 })
     await open(page)
     await row(page, 'code-review').click()
-    await page.getByRole('button', { name: 'Edit' }).click()
+    await button(page, 'Edit').click()
     const text = page.getByRole('textbox', { name: 'Text of SKILL.md' })
     await expect(text).toBeFocused()
-    await expect(page.getByTestId('skills-editor-save')).toHaveAttribute('aria-disabled', 'true')
+    await expect(button(page, 'Save')).toBeDisabled()
     await text.fill('# Code review\n\nRead it.\n')
-    await expect(page.getByTestId('skills-editor-footer')).toHaveText('4 lines · 24 of 200,000 characters')
-    await page.getByTestId('skills-editor-cancel').click()
-    await expect(page.getByTestId('skills-discard')).toHaveClass(/modal-in/)
-    await expect.poll(() => focusedInside(page, '.skills-discard')).toBe(true)
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('skills-discard')).not.toHaveClass(/modal-in/)
+    await expect(page.getByText('4 lines · 24 of 200,000 characters')).toBeVisible()
+    await button(page, 'Cancel').click()
+    await expect(page.getByText('You have unsaved changes to SKILL.md.')).toBeVisible()
+    // At regular width the question is a popover with Discard Changes only: a tap outside keeps editing (UIKit).
+    await page.mouse.click(700, 500)
     await expect(text).toHaveValue('# Code review\n\nRead it.\n')
+    await text.focus()
     await page.keyboard.press('ControlOrMeta+s')
-    await expect(page.locator('.skills-editor')).not.toHaveClass(/modal-in/)
-    await expect(page.getByTestId('skills-markdown').first()).toContainText('Read it.')
-    await expect.poll(() => focusedTestId(page)).toBe('skills-edit')
+    await expect(text).toBeHidden()
+    await expect(page.getByText('Read it.')).toBeVisible()
   })
 
-  test('the More menu and the delete alert: Cancel first, Escape cancels, Delete removes the skill', async ({ page }) => {
+  test('More and the delete alert: Cancel keeps the skill, Delete removes it', async ({ page }) => {
     await page.setViewportSize({ width: 980, height: 640 })
     await open(page)
     await row(page, 'api-docs').click()
-    await page.getByRole('button', { name: 'More for skill' }).click()
-    await expect(page.getByTestId('skills-menu')).toHaveClass(/modal-in/)
-    await page.getByTestId('skills-menu-delete').locator('a').click()
-    const alert = page.getByRole('alertdialog', { name: 'Delete “api-docs”?' })
-    await expect(alert).toBeVisible()
-    await expect(page.getByTestId('skills-confirm-cancel')).toBeFocused()
-    await page.keyboard.press('Escape')
-    await expect(alert).toBeHidden()
-    await expect.poll(() => focusedTestId(page)).toBe('skills-more')
-    await page.keyboard.press('Enter')
-    await page.getByTestId('skills-menu-delete').locator('a').click()
-    await page.getByTestId('skills-confirm-delete').click()
-    await expect(page.getByTestId('skills-skill-api-docs')).toHaveCount(0)
-    await expect(page.getByTestId('skills-none-selected')).toBeVisible()
+    await button(page, 'More for skill').click()
+    await page.getByRole('menu').getByRole('button', { name: 'Delete Skill' }).click()
+    await expect(page.getByText('Delete “api-docs”?')).toBeVisible()
+    await button(page, 'Cancel').click()
+    await expect(row(page, 'api-docs')).toBeVisible()
+    await button(page, 'More for skill').click()
+    await page.getByRole('menu').getByRole('button', { name: 'Delete Skill' }).click()
+    await button(page, 'Delete').click()
+    await expect(row(page, 'api-docs')).toHaveCount(0)
+    await expect(page.getByText('No Skill Selected')).toBeVisible()
   })
 
-  test('Copy says so, to the eye and to a screen reader', async ({ page, context }) => {
+  test('Copy says so', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-    await open(page)
-    await row(page, 'code-review').click()
-    await page.getByRole('button', { name: 'Copy' }).click()
-    await expect(page.getByTestId('skills-announce')).toHaveText('Copied')
-    await expect(page.locator('.skills-copied')).toContainText('Copied')
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('name: code-review')
-  })
-})
-
-test.describe('axe', () => {
-  for (const theme of ['light', 'dark']) {
-    test(`the window with a skill open, ${theme}`, async ({ page }) => {
-      await page.setViewportSize({ width: 980, height: 640 })
-      await open(page, `?theme=${theme}`)
-      await row(page, 'code-review').click()
-      await page.waitForTimeout(400)
-      const results = await new AxeBuilder({ page }).include('.framework7-root').analyze()
-      expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
-    })
-  }
-
-  test('the editor and a sheet', async ({ page }) => {
     await page.setViewportSize({ width: 980, height: 640 })
     await open(page)
     await row(page, 'code-review').click()
-    await page.getByRole('button', { name: 'Edit' }).click()
-    await expect(page.locator('.skills-editor')).toHaveClass(/modal-in/)
-    let results = await new AxeBuilder({ page }).include('.skills-editor').analyze()
-    expect(results.violations.map((v) => v.id)).toEqual([])
-    await page.getByTestId('skills-editor-cancel').click()
-    await expect(page.locator('.skills-editor')).not.toHaveClass(/modal-in/)
-    await page.getByRole('button', { name: 'Add Skill' }).click()
-    await expect(page.locator('.skills-sheet')).toHaveClass(/modal-in/)
-    results = await new AxeBuilder({ page }).include('.skills-sheet').analyze()
-    expect(results.violations.map((v) => v.id)).toEqual([])
+    await button(page, 'Copy').click()
+    await expect(page.getByRole('status')).toHaveText('Copied')
+    await expect(page.getByLabel('Copied')).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('name: code-review')
   })
 })

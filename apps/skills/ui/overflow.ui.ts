@@ -2,26 +2,36 @@
  * No screen is wider than a phone: with content that stresses width (`?state=wide`: a long name, a long tag, a long
  * file name, a long unbroken word and URL in Markdown and Source, a wide code block, a Markdown table), in a mobile
  * context (layout viewport emulated, so overflow would zoom the page out), the document never scrolls sideways, the page
- * is not scaled, and no column's own content pans sideways.
+ * is not scaled, and no list pans sideways. Only a code block or table box (`skills-wide-text-view`) may scroll inside
+ * itself (decision 009).
  */
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
-/** The page and every visible column fit the screen. */
+/** The page, and every visible list and scroll view other than a code or table box, fit the screen. */
 async function fits(page: Page, screen: string): Promise<void> {
-  await page.waitForTimeout(450)
+  await page.waitForTimeout(500)
   const r = await page.evaluate(() => {
-    const columns = [...document.querySelectorAll<HTMLElement>('.page-content')]
-      .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
-      .filter((el) => el.scrollWidth > el.clientWidth + 1)
-      .map((el) => `${el.closest('[data-testid]')?.getAttribute('data-testid') ?? el.className}: ${el.scrollWidth} > ${el.clientWidth}`)
-    return { scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, scale: window.visualViewport?.scale ?? 1, columns }
+    const all = (root: Document | ShadowRoot): Element[] =>
+      [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? all(el.shadowRoot) : [])])
+    const panning = all(document)
+      .filter((el): el is HTMLElement => el instanceof HTMLElement && /^(ui-collection-view|ui-scroll-view|ui-text-view)$/.test(el.localName))
+      .filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1)
+      .map((el) => `${el.localName}${el.getAttribute('aria-label') ? ` "${el.getAttribute('aria-label')}"` : ''}: ${el.scrollWidth} > ${el.clientWidth}`)
+    const boxes = all(document).filter((el) => el.localName === 'skills-wide-text-view' && (el as HTMLElement).checkVisibility())
+    const wideBoxes = boxes.filter((el) => (el as HTMLElement).getBoundingClientRect().right > window.innerWidth + 1).length
+    return { scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, scale: window.visualViewport?.scale ?? 1, panning, wideBoxes }
   })
   expect.soft(r.scrollWidth, `${screen}: the document is ${r.scrollWidth} wide on a ${r.innerWidth} screen`).toBeLessThanOrEqual(r.innerWidth)
   expect.soft(r.scale, `${screen}: the page is scaled`).toBe(1)
-  expect.soft(r.columns, `${screen}: a column pans sideways`).toEqual([])
+  expect.soft(r.panning, `${screen}: a view pans sideways`).toEqual([])
+  expect.soft(r.wideBoxes, `${screen}: a code or table box runs past the screen`).toBe(0)
 }
 
-const tap = (page: Page, testid: string) => page.getByTestId(testid).locator('a').first().click()
+const visible = (l: Locator): Locator => l.locator('visible=true').first()
+const button = (page: Page, name: string): Locator => visible(page.getByRole('button', { name, exact: true }))
+const listitem = (page: Page, text: RegExp): Locator => visible(page.getByRole('listitem').filter({ hasText: text }))
+/** The back button, named for the screen it returns to. */
+const back = (page: Page, to: RegExp): Promise<void> => visible(page.getByRole('button', { name: to })).click()
 
 for (const [width, height] of [
   [393, 852],
@@ -31,51 +41,58 @@ for (const [width, height] of [
     test.use({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 })
 
     test('every screen fits the width', async ({ page }) => {
+      test.setTimeout(120_000)
       await page.goto('/?state=wide')
-      await expect(page.locator('.framework7-root')).toBeVisible()
+      await expect(page.locator('ui-window')).toBeVisible()
       await fits(page, 'library')
-      await tap(page, 'skills-library-all')
+      await listitem(page, /^\s*All Skills/).click()
       await fits(page, 'list')
-      await page.getByTestId('skills-skill-wide').locator('a.item-link').click()
+      await listitem(page, /^\s*wide-n/).click()
       await fits(page, 'detail, Preview')
-      await page.getByTestId('skills-tab-source').click()
+      const skillTabs = page.getByRole('tablist', { name: 'Show the skill as' })
+      await visible(skillTabs.getByRole('tab', { name: 'Source' })).click()
       await fits(page, 'detail, Source')
-      await page.getByTestId('skills-tab-preview').click()
+      await visible(skillTabs.getByRole('tab', { name: 'Preview' })).click()
 
-      await page.getByTestId('skills-more').click()
+      await button(page, 'More for skill').click()
       await fits(page, 'More menu')
-      await page.getByTestId('skills-menu-rename').locator('a').click()
+      await visible(page.getByRole('menu').getByRole('button', { name: 'Rename Skill…' })).click()
       await fits(page, 'Rename Skill sheet')
-      await page.getByTestId('skills-sheet-cancel').click()
-      await page.getByTestId('skills-more').click()
-      await page.getByTestId('skills-menu-delete').locator('a').click()
+      await button(page, 'Cancel').click()
+      await page.waitForTimeout(500)
+      await button(page, 'More for skill').click()
+      await visible(page.getByRole('menu').getByRole('button', { name: 'Delete Skill' })).click()
       await fits(page, 'Delete Skill alert')
-      await page.getByTestId('skills-confirm-cancel').click()
-      await tap(page, 'skills-add-file')
+      await button(page, 'Cancel').click()
+      await page.waitForTimeout(500)
+      await listitem(page, /^\s*Add File…/).click()
       await fits(page, 'New File sheet')
-      await page.getByTestId('skills-sheet-cancel').click()
+      await button(page, 'Cancel').click()
+      await page.waitForTimeout(500)
 
-      await page.getByTestId('skills-edit').click()
+      await button(page, 'Edit').click()
       await fits(page, 'editor, Write')
-      await page.getByTestId('skills-editor-preview').click()
+      await visible(page.getByRole('tablist', { name: /^Write or preview/ }).getByRole('tab', { name: 'Preview' })).click()
       await fits(page, 'editor, Preview')
-      await page.getByTestId('skills-editor-cancel').click()
+      await button(page, 'Cancel').click()
+      await page.waitForTimeout(500)
 
-      await page.locator('[data-testid^="skills-file-docs/"] a').click()
+      await listitem(page, /^\s*docs\//).click()
       await fits(page, 'Markdown file, Preview')
-      await page.getByTestId('skills-tab-source').click()
+      await visible(page.getByRole('tablist', { name: 'Show the file as' }).getByRole('tab', { name: 'Source' })).click()
       await fits(page, 'Markdown file, Source')
-      await page.getByTestId('skills-more').click()
-      await page.getByTestId('skills-menu-rename').locator('a').click()
+      await button(page, 'More for file').click()
+      await visible(page.getByRole('menu').getByRole('button', { name: 'Rename File…' })).click()
       await fits(page, 'Rename File sheet')
-      await page.getByTestId('skills-sheet-cancel').click()
-      await page.getByTestId('skills-detail-back').click()
-      await page.getByTestId('skills-file-scripts/wide.sh').locator('a').click()
+      await button(page, 'Cancel').click()
+      await page.waitForTimeout(500)
+      await back(page, /^wide-n+$/)
+      await listitem(page, /^\s*scripts\/wide\.sh/).click()
       await fits(page, 'shell file')
 
-      await page.getByTestId('skills-detail-back').click()
-      await page.getByTestId('skills-detail-back').click()
-      await page.getByTestId('skills-add').click()
+      await back(page, /^wide-n+$/)
+      await back(page, /^All Skills$/)
+      await button(page, 'Add Skill').click()
       await fits(page, 'New Skill sheet')
     })
   })

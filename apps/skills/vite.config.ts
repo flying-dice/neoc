@@ -1,12 +1,10 @@
-import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { vos } from '@vos/vite-plugin'
-import { defineConfig, type Plugin } from 'vite'
-import { sandboxSafeFramework7 } from './vite.sandbox'
+import { defaultClientConditions, defineConfig, type Plugin } from 'vite'
 
 /**
- * The page is built with Framework7, not the kit: keep the host's bridge (`/apps/bridge.js`, the globals `RPC` and
- * `vos`) and leave out the kit's stylesheet and script that `vos()` puts into every page, so that nothing of the kit's
- * styles reaches this frame and nothing of Framework7's leaves it.
+ * The page is built with uikit-lit, not the vos kit: keep the host's bridge (`/apps/bridge.js`, the globals `RPC` and
+ * `vos`) and leave out the vos kit's stylesheet and script that `vos()` puts into every page, so that nothing of its
+ * styles reaches this frame.
  */
 function withoutKit(): Plugin {
   return {
@@ -20,8 +18,17 @@ function withoutKit(): Plugin {
   }
 }
 
+/**
+ * uikit-lit is a git dependency with no built `dist/`: its `source` export condition hands Vite the TypeScript, which
+ * Vite compiles with the kit's own tsconfig (`useDefineForClassFields: false`, which Lit's reactive properties need).
+ * Its fonts are bundled as files of this page (`new URL(…, import.meta.url)` in the kit), so they load under the
+ * host's `font-src 'self'`.
+ */
+export const uikitResolve = { conditions: ['source', ...defaultClientConditions] }
+
 // `vos()` reads package.json (what the app is) and openrpc.json (its API), writes their types into types/ (nothing it
 // generates runs), puts the host's tags into the page, and builds the app ref into dist/.
 export default defineConfig({
-  plugins: [sandboxSafeFramework7(), svelte({ configFile: false }), vos(), withoutKit()]
+  resolve: uikitResolve,
+  plugins: [vos(), withoutKit()]
 })

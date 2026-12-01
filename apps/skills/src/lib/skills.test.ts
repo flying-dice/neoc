@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { DEPLOY, REVIEW, createFailingBackend, createFakeBackend, type FakeBackend } from './fakeApi'
-import { Skills } from './skills.svelte'
+import { Skills } from './skills'
 
 type Skill = VosApp.Skills.Skill
 
@@ -208,15 +208,15 @@ describe('adding and renaming', () => {
     skills.query = 'zzz'
     skills.openSheet('new-skill')
     expect(skills.sheetCanSave).toBe(false)
-    skills.sheet!.name = 'release notes'
+    skills.setSheetField('name', 'release notes')
     expect(skills.sheetError).toContain('like release-notes')
     expect(skills.sheetCanSave).toBe(false)
-    skills.sheet!.name = 'review'
+    skills.setSheetField('name', 'review')
     expect(skills.sheetError).toBe('There is a skill named “review” already.')
-    skills.sheet!.name = 'changelog'
-    skills.sheet!.description = 'x'.repeat(1001)
+    skills.setSheetField('name', 'changelog')
+    skills.setSheetField('description', 'x'.repeat(1001))
     expect(skills.sheetError).toBe('Use 1,000 characters or fewer for the description.')
-    skills.sheet!.description = 'Write the "changelog".'
+    skills.setSheetField('description', 'Write the "changelog".')
     expect(skills.sheetCanSave).toBe(true)
     expect(await skills.commitSheet()).toBe(true)
     expect(skills.sheet).toBeNull()
@@ -231,11 +231,11 @@ describe('adding and renaming', () => {
     const skills = await opened()
     skills.choose('review')
     skills.openSheet('new-file')
-    skills.sheet!.path = '../outside.sh'
+    skills.setSheetField('path', '../outside.sh')
     expect(skills.sheetError).toBe('A path cannot have empty parts, “.” or “..”.')
-    skills.sheet!.path = 'scripts/check.sh'
+    skills.setSheetField('path', 'scripts/check.sh')
     expect(skills.sheetError).toContain('Another file already has this path')
-    skills.sheet!.path = 'checklist.md'
+    skills.setSheetField('path', 'checklist.md')
     expect(await skills.commitSheet()).toBe(true)
     expect(skills.sheet).toBeNull()
     expect(skills.file?.path).toBe('checklist.md')
@@ -250,12 +250,12 @@ describe('adding and renaming', () => {
     skills.openSheet('rename-skill')
     expect(skills.sheet?.name).toBe('review')
     expect(skills.sheetError).toBeNull()
-    skills.sheet!.name = 'code-review'
+    skills.setSheetField('name', 'code-review')
     // another window takes the name first: the backend's sentence is shown
     backend.elsewhere('code-review', '# Taken')
     expect(await skills.commitSheet()).toBe(false)
     expect(skills.sheetError).toBe('There is a skill named code-review already.')
-    skills.sheet!.name = 'pr-review'
+    skills.setSheetField('name', 'pr-review')
     skills.edited()
     expect(await skills.commitSheet()).toBe(true)
     expect(skills.skill?.name).toBe('pr-review')
@@ -268,7 +268,7 @@ describe('adding and renaming', () => {
     skills.open('scripts/check.sh')
     skills.openSheet('rename-file')
     expect(skills.sheet?.path).toBe('scripts/check.sh')
-    skills.sheet!.path = 'scripts/lint.sh'
+    skills.setSheetField('path', 'scripts/lint.sh')
     expect(await skills.commitSheet()).toBe(true)
     expect(skills.file?.path).toBe('scripts/lint.sh')
     expect(skills.file?.text).toBe('#!/bin/sh\nbun run lint\n')

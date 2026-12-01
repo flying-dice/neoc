@@ -4,7 +4,8 @@ import { defineConfig } from '@playwright/test'
  * The Skills page's headless UI checks: the page alone on the fake backend (`ui/stub.ts`), in a headless Chromium of
  * its own. They need no host and run nothing of another app: `bun run test:ui` in apps/skills.
  *
- *  - `skills.ui.ts`: the page from source (Vite), for layout, focus, keyboard and axe;
+ *  - `skills.ui.ts`: the page from source (Vite), for layout, states, focus and the keyboard;
+ *  - `overflow.ui.ts`: no screen wider than a phone;
  *  - `sandbox.ui.ts`: the built page (`vite build`) in a frame sandboxed as the host frames it.
  */
 const PORT = Number(process.env.SKILLS_UI_PORT ?? 5391)

@@ -3,8 +3,12 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "customConditions": ["source"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "strict": true,
     "verbatimModuleSyntax": true,
+    "useDefineForClassFields": false,
+    "noImplicitOverride": true,
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["bun"]
