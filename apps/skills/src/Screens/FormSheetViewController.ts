@@ -124,6 +124,8 @@ export class FormSheetViewController extends UIViewController {
     const config = new UICollectionLayoutListConfiguration('insetGrouped')
     config.footerMode = 'supplementary'
     this.collectionView = new UICollectionView({ collectionViewLayout: UICollectionViewCompositionalLayout.list(config) })
+    // A form's rows hold fields; the rows themselves do nothing on tap, so a finger on them gives no highlight.
+    this.collectionView.allowsSelection = false
     this.view.addSubview(this.collectionView)
 
     const cell = new UICollectionView.CellRegistration<TextFieldCell, Field>((cell, _ip, f) => {

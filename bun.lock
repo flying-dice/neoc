@@ -262,7 +262,7 @@
     },
     "apps/skills": {
       "name": "@vos-apps/skills",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "dependencies": {
         "uikit-lit": "github:flying-dice/uikit-lit#0074ce0",
       },

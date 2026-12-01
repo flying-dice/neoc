@@ -321,6 +321,15 @@ export class SkillDetailViewController extends UIViewController implements UICol
 
   // MARK: - UICollectionViewDelegate
 
+  /**
+   * Only the rows that act (a file, Add File…) light up under a finger: the segmented row, the properties and the body
+   * do nothing on tap, so touching them gives no feedback. The reference leaves this to `shouldSelectItemAt`, which in
+   * UIKit still highlights the row on touch-down.
+   */
+  shouldHighlightItemAt(cv: UICollectionView, indexPath: IndexPath): boolean {
+    return this.shouldSelectItemAt(cv, indexPath)
+  }
+
   shouldSelectItemAt(_cv: UICollectionView, indexPath: IndexPath): boolean {
     const item = this.dataSource.itemIdentifier(indexPath)
     return item === 'addFile' || (item?.startsWith('file:') ?? false)
