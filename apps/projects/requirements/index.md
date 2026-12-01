@@ -58,14 +58,17 @@ Grounded in the owner's brief (an issue board plus pages beside each project; ag
 - [An agent never overwrites what is being edited](decisions/008-an-agent-never-overwrites-what-is-being-edited.md)
 - [Deleting says what goes with it](decisions/009-deleting-says-what-goes-with-it.md)
 - [Limits apply the same to everyone](decisions/010-limits-apply-the-same-to-everyone.md)
+- [Long content stays inside its box](decisions/011-long-content-stays-inside-its-box.md)
+- [Long-form text sits on white, the cards beside it](decisions/012-long-form-text-sits-on-white.md)
 
 ## Non-functional requirements
 
 - **Accessibility.** Every action is reachable by keyboard. Screen reader users hear each project's name, key and open count, each card's key, title, priority, type and status, field errors, and the result of a move, a save and a delete. Priority and status are never shown by colour alone. Moving a card never requires dragging ([decision](decisions/007-every-move-has-a-way-that-is-not-dragging.md)).
 - **Responsive layout.** Two columns from 900 points wide, the project list behind a button from 700, a stack of full-width screens below that, down to 360 by 420. Every function stays available at every width.
+- **No sideways overflow.** At every supported width, down to 360 by 420, the page never scrolls or scales sideways, whatever a project holds, and pinch zoom stays available. Long unbroken text (a long word, path or address) wraps within its box wherever it must; a name or title in a row, card, header or alert is cut with an ellipsis (one line for a project name and a page row, two for an issue row, three for a Board card, and the middle of a long title in a delete alert); a code block in a page scrolls sideways inside its own box and does not move the page; the editor wraps every line. See [Long content stays inside its box](decisions/011-long-content-stays-inside-its-box.md).
 - **Reliability.** A refused or failed save never loses what was typed. Projects, issues and pages persist across closing and reopening the window. A write by an agent never replaces text the person is typing.
 - **Limits.** Project name at most 60 characters; key two to five letters or digits with a letter first; issue title at most 200; issue description at most 5,000; page title at most 120; page text at most 20,000. Each limit holds the same for the person and for an agent ([decision](decisions/010-limits-apply-the-same-to-everyone.md)).
-- **Content.** Pages and descriptions are text. Whether pages are rendered as Markdown is an open question.
+- **Content.** Pages and descriptions are text. Whether pages are rendered as Markdown is an open question. Long-form text (a page, an issue's description) sits on the primary ground with its cards in the secondary grey ([decision](decisions/012-long-form-text-sits-on-white.md)).
 - **Consistency of order.** Cards run from high priority to low and then by creation; issues in a list by creation; pages as a tree by creation. The same order is what an agent receives.
 
 ## Out of Scope

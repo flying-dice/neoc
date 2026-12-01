@@ -14,6 +14,8 @@
 //   | edit | edit-dirty | edit-stale | newpage | discard | newproject | newproject-error | newproject-name-error
 //   | delete-project | delete-issue | delete-page | banner | loadfail
 //   | blank (adds an empty project, Garden Planner, and opens it)
+//   | longcontent (adds a project whose names, titles, pages and code are wider than the screen, and opens its Board)
+//   | longissue | longpage | longedit (open the long project's first issue, its long page, or that page in the editor)
 //
 // Built from the vault's stories, decisions and index, and the vos ui-styleguide (tokens, type ramp, rule ids in
 // comments). Colours are the tokens in packages/ui/src/styles/tokens.css, written out here because SwiftUI cannot read
@@ -305,7 +307,56 @@ func sampleStore() -> Store {
     page("APP", "Release checklist", "# Release checklist\n- Bump the version\n- Archive\n- Upload", ago: 400)
     return s
 }
+
+/// A project whose content does not fit: a 60-character name (the limit), a key of five, a 180-character issue title with a URL in
+/// it, a title that is one 120-character word, a 200-character-class title, a description with a long address and an unbroken run,
+/// pages with 116- and 120-character titles, and a body with a very long unbroken line, a long URL and a wide code block.
+/// Shown by `--keys longcontent`.
+let longKey = "LONGK"
+let longProjectName = "The Quarterly Website Redesign And Migration Programme 2027."
+let longIssueTitle = "Intermittent failure when the checkout page loads https://example.com/shop/checkout/step-two/payment/confirm?session=abcdef0123456789abcdef0123456789 and the footer links disappear"
+let longWordTitle = String(repeating: "Unbroken", count: 15) + " title with no spaces at all in the first word"
+let longPlainTitle = "Rewrite the onboarding emails so that each one says what happens next, who to ask, and how long it will take, in plain words that a new customer can follow without a call"
+let longUnbroken = String(repeating: "Unbroken", count: 14)
+let longURL = "https://example.com/docs/a/very/long/path/without/any/break/in/it/at/all/and/more/and/more/and/more/please"
+let longCode = "let result = try await client.send(request, retries: 3, timeout: .seconds(30), headers: [\"X-Trace\": traceID, \"X-Tenant\": tenantID])"
+let longPageTitle = "Quarterly planning notes for the website redesign and the migration of the blog to the new template and hosting 2027"
+let longSubpageTitle = "Decisions about the footer, the cookie banner, the pricing page and the redirect map for every address we published"
+let longPageBody = "# A long unbroken line\n\(longUnbroken) ends here.\n\nRead \(longURL).\n\n## Steps\n- First, a bullet with an unbroken word: \(longUnbroken)\n- Then a plain bullet\n\n```\n\(longCode)\n```\n\nThe code above keeps its line and scrolls inside its box; this text wraps."
+extension Store {
+    /// Adds the long-content project to a store (names and sizes are within the limits: only the width is the problem).
+    mutating func addLongProject() {
+        guard case .success(let k) = addProject(name: longProjectName, key: longKey), let pi = projectIndex(key: k) else { return }
+        func issue(_ title: String, _ st: Status, _ pr: Priority, _ ty: IssueType, _ d: String = "") {
+            _ = quickAdd(project: pi, title: title)
+            _ = update("\(k)-\(projects[pi].nextIssue - 1)", desc: d, type: ty, priority: pr, status: st)
+        }
+        issue(longIssueTitle, .todo, .high, .bug, "Steps: open the checkout, pick express shipping, then reload. The log shows \(longURL) and then nothing. \(longUnbroken)")
+        issue("Short one", .todo, .medium, .task, "A short description.")
+        issue(longWordTitle, .doing, .medium, .task, "")
+        issue(longPlainTitle, .doing, .low, .story, "")
+        issue("Done and dusted", .done, .low, .task, "")
+        if case .success(let id) = addPage(project: pi, title: longPageTitle, body: longPageBody) {
+            _ = addPage(project: pi, title: longSubpageTitle, parent: id, body: "Short body.")
+        }
+        _ = addPage(project: pi, title: "Notes", body: "Ideas to sort later.")
+    }
+}
 enum Block: Equatable { case heading(Int, String), paragraph(String), bullets([String]), code(String) }
+/// What each kind of content does when it is wider than its box (NFR "No sideways overflow", decision 011). The views take their
+/// line limits from here, so the self-test asserts the rule the screens draw. Nothing ever widens the page.
+enum Fit: Equatable {
+    case wrap                      // prose: wraps wherever it must, inside a word or URL with no break
+    case ellipsis(lines: Int)      // names, keys and titles in rows, cards and the bar: cut with an ellipsis after this many lines
+    case scrollInside              // code, as rendered when a page is read: it keeps its lines and scrolls inside its own box
+    var lines: Int? { if case .ellipsis(let n) = self { return n }; return nil }
+    static let projectName = Fit.ellipsis(lines: 1)     // the sidebar row and the project header
+    static let boardCardTitle = Fit.ellipsis(lines: 3)
+    static let issueRowTitle = Fit.ellipsis(lines: 2)
+    static let pageRowTitle = Fit.ellipsis(lines: 1)    // and its "In Parent › Child" line, cut in the middle so the child shows
+    static let alertTitle = Fit.ellipsis(lines: 3)      // a long title in "Delete “…”?", cut in the middle
+}
+extension Block { var fit: Fit { if case .code = self { return .scrollInside }; return .wrap } }
 /// A small Markdown block parser for the preview: headings, bullet lists, fenced code, paragraphs.
 func blocks(of md: String) -> [Block] {
     var out: [Block] = [], para: [String] = [], items: [String] = [], code: [String] = [], inCode = false
@@ -488,6 +539,10 @@ struct DragState: Equatable { var key: String; var over: Status? }
             case "tab": show(v == "issues" ? .issues : v == "pages" ? .pages : .board); column = .content
             case "issue": openIssue(v)
             case "page": if let p = project?.pages.first(where: { $0.title == v }) { openPage(p.id, from: p.parent) }
+            case "longcontent": store = sampleStore(); store.addLongProject(); choose(longKey); column = .content
+            case "longissue": openIssue("\(longKey)-1")
+            case "longpage": if let p = project?.pages.first(where: { $0.title == longPageTitle }) { openPage(p.id, from: p.parent) }
+            case "longedit": if let p = project?.pages.first(where: { $0.title == longPageTitle }) { openPage(p.id, from: p.parent); startEdit() }
             case "col": column = v == "sidebar" ? .sidebar : v == "content" ? .content : .detail
             case "sidebar": sidebarOverlay = true
             case "adding": addText = v
@@ -539,6 +594,8 @@ enum Tok {
     static let bgGroupedElevated2 = dyn(rgb(0xffffff), rgb(0x2c2c2e))
     static let thumb = dyn(rgb(0xffffff), rgb(0x636366))
     static let bgTertiary = dyn(rgb(0xffffff), rgb(0x2c2c2e))
+    /// secondarySystemBackground: the card fill on the primary (white) ground, where the grouped-row white would vanish.
+    static let bgSecondary = dyn(rgb(0xf2f2f7), rgb(0x2c2c2e))
     /// A board card: the grouped row colour. The column behind it is darker than the page in dark mode, so cards read as surfaces.
     static let bgCard = dyn(rgb(0xffffff), rgb(0x2c2c2e))
     static let column = dyn(NSColor(srgbRed: 116 / 255, green: 116 / 255, blue: 128 / 255, alpha: 0.08), NSColor(white: 0, alpha: 0.30))
@@ -554,8 +611,11 @@ extension Color {
     static let tint = Color(nsColor: Tok.tint), tintFill = Color(nsColor: Tok.tintFill), red = Color(nsColor: Tok.red)
     static let label = Color(nsColor: Tok.label), label2 = Color(nsColor: Tok.label2), label3 = Color(nsColor: Tok.label3)
     static let sep = Color(nsColor: Tok.separator), fill = Color(nsColor: Tok.fill), fill2 = Color(nsColor: Tok.fill2), fill3 = Color(nsColor: Tok.fill3), fill4 = Color(nsColor: Tok.fill4)
-    static let card = Color(nsColor: Tok.bgCard), column = Color(nsColor: Tok.column), elevated = Color(nsColor: Tok.bgElevated), grouped = Color(nsColor: Tok.bgGroupedElevated), groupedRow = Color(nsColor: Tok.bgGroupedElevated2)
+    static let card = Color(nsColor: Tok.bgCard), column = Color(nsColor: Tok.column), elevated = Color(nsColor: Tok.bgElevated), grouped = Color(nsColor: Tok.bgGroupedElevated), groupedRow = Color(nsColor: Tok.bgGroupedElevated2), secondaryBg = Color(nsColor: Tok.bgSecondary)
 }
+/// True inside the issue and page panes, which sit on the primary ground (white) instead of the grouped grey: cards there use the secondary fill.
+private struct OnPrimaryKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var onPrimary: Bool { get { self[OnPrimaryKey.self] } set { self[OnPrimaryKey.self] = newValue } } }
 enum T {   // the ramp: size / leading
     static let largeTitle = Font.system(size: 34, weight: .bold)
     static let title3 = Font.system(size: 20, weight: .semibold)
@@ -629,12 +689,15 @@ struct NavBar: View {
 
 /// An inset-grouped section: Footnote caps header, rows on the grouped-row fill, Footnote footer (TYPE-12/14, LIST-10).
 struct Section_<Content: View>: View {
-    var header: String?; var footer: String?; var footerError = false
+    @Environment(\.onPrimary) var onPrimary
+    var header: String?; var footer: String?; var footerError = false; var framed = true
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let h = header { Text(h.uppercased()).font(T.foot).foregroundStyle(Color.label2).padding(.horizontal, 16).accessibilityAddTraits(.isHeader) }
-            VStack(spacing: 0) { content }.background(Color.groupedRow).clipShape(RoundedRectangle(cornerRadius: 10))
+            // framed: a card (grouped-row fill, or the secondary fill on the primary ground); unframed: long-form text on the ground itself
+            if framed { VStack(spacing: 0) { content }.background(onPrimary ? Color.secondaryBg : Color.groupedRow).clipShape(RoundedRectangle(cornerRadius: 10)) }
+            else { VStack(spacing: 0) { content } }
             if let f = footer {
                 Text(f).font(T.foot).foregroundStyle(footerError ? Color.red : Color.label2).padding(.horizontal, 16)
                     .fixedSize(horizontal: false, vertical: true).accessibilityLabel(footerError ? "Error: \(f)" : f)
@@ -707,13 +770,14 @@ struct FilledStyle: ButtonStyle {
     }
 }
 struct Banner: View {
+    @Environment(\.onPrimary) var onPrimary
     var text: String; var retry: (() -> Void)? = nil
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.red).accessibilityHidden(true)
             Text(text).font(T.sub).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-        }.padding(14).background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(14).background(onPrimary ? Color.secondaryBg : Color.groupedRow, in: RoundedRectangle(cornerRadius: 14))
         .accessibilityLabel("Error: \(text)")
     }
 }
@@ -739,12 +803,36 @@ struct MarkdownView: View {
                             HStack(alignment: .firstTextBaseline, spacing: 8) { Text("•").font(T.body).foregroundStyle(Color.label2); inline(i).font(T.body).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true) }
                         }
                     }
-                case .code(let s):
-                    Text(s).font(T.mono).foregroundStyle(Color.label).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Color.fill4, in: RoundedRectangle(cornerRadius: 8))
+                case .code(let s): ScrollBox(text: s)
                 }
             }
         }.frame(maxWidth: 640, alignment: .leading)   // a readable measure (TYPE-36)
+    }
+}
+/// A code block: it keeps its lines and scrolls sideways inside its own box, so a wide line never widens the page (decision 011).
+/// ImageRenderer cannot draw a ScrollView, so the render shows the box clipped at its edge with a scroll indicator whose length
+/// is the share of the line that is visible.
+struct ScrollBox: View {
+    var text: String
+    static let font = NSFont.monospacedSystemFont(ofSize: 15, weight: .regular)
+    var lines: Int { max(1, text.components(separatedBy: "\n").count) }
+    var lineWidth: CGFloat { text.components(separatedBy: "\n").map { ($0 as NSString).size(withAttributes: [.font: Self.font]).width }.max() ?? 0 }
+    var body: some View {
+        let t = Text(text).font(T.mono).foregroundStyle(Color.label).fixedSize(horizontal: true, vertical: true)
+        Group {
+            if renderMode {
+                GeometryReader { g in
+                    VStack(alignment: .leading, spacing: 4) {
+                        t.frame(width: g.size.width, alignment: .leading).clipped()
+                        if lineWidth > g.size.width { Capsule().fill(Color.label3).frame(width: max(24, g.size.width * g.size.width / lineWidth), height: 3) }
+                    }
+                }.frame(height: ceil(Self.font.ascender - Self.font.descender + Self.font.leading) * CGFloat(lines) + 7)
+            } else {
+                ScrollView(.horizontal) { t.padding(.bottom, 4) }
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.fill4, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine).accessibilityLabel("Scrolls sideways: \(text.components(separatedBy: "\n").first ?? "")")
     }
 }
 /// A segmented control (height 32, well on fill-secondary, selected segment raised), drawn here so it renders.
@@ -787,7 +875,7 @@ struct AlertView: View {
     var title: String; var message: String; var confirm: String; var cancel: () -> Void; var perform: () -> Void
     var body: some View {
         VStack(spacing: 0) {
-            Text(title).font(T.headline).foregroundStyle(Color.label).multilineTextAlignment(.center).padding(.top, 20).padding(.horizontal, 20)
+            Text(title).font(T.headline).foregroundStyle(Color.label).multilineTextAlignment(.center).lineLimit(Fit.alertTitle.lines).truncationMode(.middle).padding(.top, 20).padding(.horizontal, 20)
             Text(message).font(T.foot).foregroundStyle(Color.label2).multilineTextAlignment(.center).padding(.top, 4).padding(.bottom, 18).padding(.horizontal, 20)
             Rectangle().fill(Color.sep).frame(height: 0.5)
             HStack(spacing: 0) {
@@ -895,7 +983,7 @@ struct SidebarColumn: View {
                 HStack(spacing: 12) {
                     ProjectTile(colour: p.colour)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(p.name).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.tail)
+                        Text(p.name).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(Fit.projectName.lines).truncationMode(.tail)
                         Text(p.key).font(T.monoSmall).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1)
                     }
                     Spacer(minLength: 4)
@@ -941,7 +1029,7 @@ struct IssueCard: View {
         let card = Button { m.openIssue(key) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack { Text(key).font(T.monoSmall).foregroundStyle(Color.label2); Spacer(minLength: 4); PriorityMark(p: i.priority) }
-                Text(i.title).font(T.body).foregroundStyle(Color.label).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Text(i.title).font(T.body).foregroundStyle(Color.label).lineLimit(Fit.boardCardTitle.lines).truncationMode(.tail).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 4) { Image(systemName: i.type.symbol).font(.system(size: 13)); Text(i.type.title).font(T.foot) }.foregroundStyle(Color.label2)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(12).frame(minHeight: 44).contentShape(Rectangle())
@@ -1049,7 +1137,7 @@ struct IssueListView: View {
                                 HStack(alignment: .top, spacing: 12) {
                                     Image(systemName: i.type.symbol).font(.system(size: 17)).frame(width: 24).foregroundStyle(Color.tint).padding(.top, 2)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(i.title).font(T.body).foregroundStyle(Color.label).lineLimit(2).multilineTextAlignment(.leading)
+                                        Text(i.title).font(T.body).foregroundStyle(Color.label).lineLimit(Fit.issueRowTitle.lines).truncationMode(.tail).multilineTextAlignment(.leading)
                                         HStack(spacing: 6) {
                                             Text(key).font(T.monoSmall)
                                             Text("·").accessibilityHidden(true)
@@ -1105,7 +1193,7 @@ struct PageListView: View {
                                 HStack(alignment: .top, spacing: 12) {
                                     Image(systemName: r.depth == 0 ? "doc.text" : "arrow.turn.down.right").font(.system(size: 17)).frame(width: 24).foregroundStyle(Color.tint).padding(.top, 2)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(r.page.title).font(T.body).foregroundStyle(Color.label).lineLimit(1).truncationMode(.tail)
+                                        Text(r.page.title).font(T.body).foregroundStyle(Color.label).lineLimit(Fit.pageRowTitle.lines).truncationMode(.tail)
                                         if let par = parent { Text("In \(par.title) › \(r.page.title)").font(T.foot).foregroundStyle(Color.label2).lineLimit(1).truncationMode(.middle) }
                                         if !sn.isEmpty { Text(sn).font(T.sub).foregroundStyle(Color.label2).lineLimit(1) }
                                         Text("Updated \(ago(m.store.now - r.page.updated))\(subs > 0 ? " · \(subs) subpage\(subs == 1 ? "" : "s")" : "")").font(T.foot).foregroundStyle(Color.label2).lineLimit(1)
@@ -1135,7 +1223,7 @@ struct ProjectScreen: View {
             HStack(spacing: 12) {
                 ProjectTile(colour: p.colour, size: short ? 28 : 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(p.name).font(short ? T.headline : T.title3).foregroundStyle(Color.label).lineLimit(1).truncationMode(.tail).accessibilityAddTraits(.isHeader)
+                    Text(p.name).font(short ? T.headline : T.title3).foregroundStyle(Color.label).lineLimit(Fit.projectName.lines).truncationMode(.tail).accessibilityAddTraits(.isHeader)
                     HStack(spacing: 6) {
                         KeyChip(text: p.key)
                         Text("\(m.store.open(p)) open · \(p.issues.count - m.store.open(p)) done").font(T.foot).foregroundStyle(Color.label2).lineLimit(1)
@@ -1256,7 +1344,7 @@ struct IssueDetail: View {
                                 .offset(x: -12, y: idx == 2 ? 24 + 2 * 44 - 3 * 44.5 - 8 : 24 + CGFloat(idx + 1) * 44 + 4)
                         }
                     }.zIndex(m.overlay == nil ? 0 : 1)
-                    Section_(header: "Description", footer: "Updated \(ago(m.store.now - i.updated)).") {
+                    Section_(header: "Description", footer: "Updated \(ago(m.store.now - i.updated)).", framed: false) {
                         Group {
                             if renderMode { Text(i.desc.isEmpty ? "Add a description" : i.desc).font(T.body).foregroundStyle(i.desc.isEmpty ? Color.label2 : Color.label).frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 96, alignment: .topLeading) }
                             else { TextEditor(text: $desc).font(T.body).scrollContentBackground(.hidden).frame(minHeight: 96).accessibilityLabel("Description").onChange(of: desc) { _, d in if d != i.desc { m.updateIssue(key, desc: d) } } }
@@ -1265,7 +1353,8 @@ struct IssueDetail: View {
                 }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32).frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .background(Color.grouped)
+        .environment(\.onPrimary, true)
+        .background(Color.elevated)
         .onAppear { title = i.title; desc = i.desc }
         .onChange(of: focus) { _, f in if !f { commitTitle() } }
         .onChange(of: i.title) { _, t in if !focus { title = t } }
@@ -1300,7 +1389,8 @@ struct PageDetail: View {
                 }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32).frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .background(Color.grouped)
+        .environment(\.onPrimary, true)
+        .background(Color.elevated)
         .overlay { if case .page = m.overlay { Color.clear.contentShape(Rectangle()).onTapGesture { m.overlay = nil }.accessibilityHidden(true) } }
         .overlay(alignment: .topTrailing) {
             if case .page(let id) = m.overlay, id == pg.id {
@@ -1367,6 +1457,7 @@ struct PageEditor: View {
                 Spacer()
             }.padding(.horizontal, 16).frame(height: 36)
         }
+        .environment(\.onPrimary, true)
         .background(Color.elevated)
         .onChange(of: draft) { _, d in m.editor = d }
         .onChange(of: m.editor?.remoteChanged) { _, r in if r == true { draft.remoteChanged = true } }
@@ -1756,6 +1847,29 @@ func argument(_ name: String) -> String? {
     let r9 = Model(); r9.choose("WEB"); r9.openIssue("WEB-1"); r9.move("WEB-1", to: .done)
     check("006 a status chosen in the issue's picker is a move with Undo", r9.undo?.to == .done)
     check("015 a refused subpage add shows its reason", { let m = Model(); m.choose("WEB"); m.openPage(design.id); m.subpageText = String(repeating: "t", count: 121); m.submitPage(parent: design.id); return m.addError == "A title is at most 120 characters." && m.subpageText.count == 121 }())
+    // Overflow (NFR "No sideways overflow", decision 011): what the engine and the layout rules decide. Text wrapping inside a box is the
+    // platform's; it is shown in the long-content images and cannot be measured here (no window, no layout pass).
+    var lcs = fresh(); lcs.addLongProject()
+    let lcp = lcs.projects[lcs.projectIndex(key: longKey)!]
+    let lcBlocks = blocks(of: longPageBody)
+    func isP(_ b: Block) -> Bool { if case .paragraph = b { return true }; return false }
+    func isC(_ b: Block) -> Bool { if case .code = b { return true }; return false }
+    check("011 the long project is within every limit and reaches the name limit", longProjectName.count == Limits.name && validKey(longKey) && lcp.name == longProjectName && lcp.key == longKey)
+    check("011 the long titles are within their limits", [longIssueTitle, longWordTitle, longPlainTitle].allSatisfy { $0.count > 150 && $0.count <= Limits.issueTitle } && [longPageTitle, longSubpageTitle].allSatisfy { $0.count > 100 && $0.count <= Limits.pageTitle })
+    check("011 the long project holds five issues over three columns and two titled-long pages in a tree", lcp.issues.count == 5 && lcs.board(lcp, .todo).count == 2 && lcs.board(lcp, .doing).count == 2 && lcs.flat(lcp).map { $0.depth } == [0, 1, 0])
+    check("011 the long issue's description holds a long address and an unbroken run within the limit", lcp.issues[0].desc.contains(longURL) && lcp.issues[0].desc.contains(longUnbroken) && lcp.issues[0].desc.count <= Limits.issueDesc)
+    check("011 the long page's body is within the limit and has an unbroken run longer than 100 characters", longPageBody.count <= Limits.pageBody && longPageBody.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(\.count).max()! > 100)
+    check("011 prose, headings and bullets wrap", lcBlocks.contains(where: isP) && lcBlocks.filter { !isC($0) }.allSatisfy { $0.fit == .wrap })
+    check("011 a fenced code block scrolls inside its box", lcBlocks.filter(isC).count == 1 && lcBlocks.filter(isC).allSatisfy { $0.fit == .scrollInside })
+    check("011 the code line is wider than a phone's measure (so it must scroll)", ScrollBox(text: longCode).lineWidth > 330)
+    check("011 pages are a Markdown subset without tables: a table row is prose and wraps", blocks(of: "| a | b |\n| - | - |").allSatisfy { $0.fit == .wrap })
+    check("011 names and titles are cut with an ellipsis: one line for a project name and a page row, three for a board card, two for an issue row, three for an alert title", Fit.projectName.lines == 1 && Fit.pageRowTitle.lines == 1 && Fit.boardCardTitle.lines == 3 && Fit.issueRowTitle.lines == 2 && Fit.alertTitle.lines == 3 && Fit.wrap.lines == nil && Fit.scrollInside.lines == nil)
+    check("011 the long project's name is longer than one phone line, so the row and header must cut it", (longProjectName as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 17)]).width > 393 - 32 - 44 - 12 - 40)
+    check("011 longcontent opens the long project's Board", { let m = Model(); m.apply(script: "longcontent"); return m.selected == longKey && m.tab == .board && m.detail == nil && m.column == .content && m.store.projects.last?.name == longProjectName }())
+    check("011 longissue and longpage open the long issue and the long page; longedit opens its editor", {
+        let a = Model(); a.apply(script: "longcontent,longissue"); let b = Model(); b.apply(script: "longcontent,longpage"); let c = Model(); c.apply(script: "longcontent,longedit")
+        return a.issue?.title == longIssueTitle && b.page?.title == longPageTitle && c.editor?.title == longPageTitle && c.editor?.body == longPageBody }())
+    check("011 the editor keeps the whole title and text (Write wraps every line, nothing is cut)", { let m = Model(); m.apply(script: "longcontent,longedit"); return m.editor?.body.count == longPageBody.count && m.editor?.canSave == false }())
     // contrast and geometry, both appearances, every state that carries text
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
         for (i, tile) in Tok.palette.enumerated() {
@@ -1777,6 +1891,11 @@ func argument(_ name: String) -> String? {
             ("white/tint-fill (selected row)", .white, Tok.tintFill),
             ("label/key chip (fill3 over grouped)", Tok.label, flat(Tok.fill3, over: Tok.bgGroupedElevated, a)),
             ("label/code block (fill4 over grouped)", Tok.label, flat(Tok.fill4, over: Tok.bgGroupedElevated, a)),
+            ("label/page body on the primary ground", Tok.label, Tok.bgElevated), ("label/issue description on the primary ground", Tok.label, Tok.bgElevated),
+            ("label2/updated line and footers on the primary ground", Tok.label2, Tok.bgElevated), ("red/error footer on the primary ground", Tok.red, Tok.bgElevated),
+            ("label/Title and Details on the secondary card", Tok.label, Tok.bgSecondary), ("label2/Details value on the secondary card", Tok.label2, Tok.bgSecondary),
+            ("label2/Pages Under It subtitle on the secondary card", Tok.label2, Tok.bgSecondary), ("tint/New Page Under It on the secondary card", Tok.tint, Tok.bgSecondary),
+            ("label/code block on the primary ground (fill4 over elevated)", Tok.label, flat(Tok.fill4, over: Tok.bgElevated, a)),
         ]
         for (name, fg, bg) in pairs {
             let r = contrast(fg, bg, a); print(String(format: "INFO %@ %@ %.2f", n, name, r))
