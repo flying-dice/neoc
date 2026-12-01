@@ -1,0 +1,13 @@
+import { svelte } from '@sveltejs/vite-plugin-svelte'
+import { defineConfig } from 'vite'
+
+/**
+ * The page on its own, for the headless UI checks (`bun run test:ui`): the app's own `src/main.ts` after `stub.ts`, which
+ * stands in for the host's bridge over the fake backend. No host, no `vos()` plugin, nothing of another app.
+ */
+export default defineConfig({
+  root: import.meta.dirname,
+  plugins: [svelte({ configFile: false })],
+  server: { port: Number(process.env.SKILLS_UI_PORT ?? 5391), strictPort: true, fs: { allow: ['../../..'] } },
+  logLevel: 'warn'
+})

@@ -4,6 +4,10 @@
  * `list_skills` and `get_skill`; here they are called as an agent calls them, through the host's MCP endpoint (each
  * public request is a tool), and answer the same.
  *
+ * The page is built with Framework7: the window opens wide (980 by 640), so the Library, the skills and the open skill
+ * are side by side. A skill is added in a sheet with its name, its SKILL.md is written in the full-window editor, and
+ * each file is added and saved on its own.
+ *
  * The journeys are one person's story, one after another on the shared host: add a skill with a file, change it and
  * remove it, and have another app read them. Each skill’s name ends in this run's own mark, so what another run or
  * another app's journeys left behind is not in the way.
@@ -15,11 +19,13 @@ import { callTool } from '../../../e2e/host/pair'
 const ID = 'skills'
 const frame = (page: Page): FrameLocator => frameOf(page, ID)
 const part = (page: Page, name: string): Locator => frame(page).getByTestId(`${ID}-${name}`)
-// the kit's text field holds the real input in its shadow tree, its text area the real textarea
-const field = (page: Page, name: string): Locator => part(page, name).locator('input')
-const area = (page: Page, name: string): Locator => part(page, name).locator('textarea')
-// a skill’s row, by its name (the row's heading, in its shadow tree)
+// a skill’s row in the list, by its name
 const rowOf = (page: Page, name: string): Locator => frame(page).getByTestId(/^skills-skill-/).filter({ hasText: name })
+// the open skill's (or file's) title, in the bar of the third column
+const detailTitle = (page: Page): Locator => frame(page).locator('.skills-col-detail .navbar .title')
+const sheetField = (page: Page, field: 'name' | 'description' | 'path'): Locator => frame(page).locator(`#skills-sheet-${field}`)
+const editorText = (page: Page): Locator => frame(page).locator('#skills-editor-text')
+const editor = (page: Page): Locator => frame(page).locator('.skills-editor')
 
 const RUN = `${Date.now()}`
 const NAME = `release-notes-${RUN}`
@@ -29,33 +35,46 @@ const FILE = { path: 'scripts/log.sh', text: '#!/bin/sh\ngit log --merges --onel
 
 test.describe.configure({ mode: 'serial' })
 
-/** Fill the open skill form: its name, its SKILL.md, and a file at each of `files`. */
-async function fill(page: Page, name: string, text: string, files: { path: string; text: string }[] = []): Promise<void> {
-  await field(page, 'form-name').fill(name)
-  await area(page, 'form-text').fill(text)
-  for (const [i, file] of files.entries()) {
-    await part(page, 'form-add-file').click()
-    await field(page, `form-file-${i}-path`).fill(file.path)
-    await area(page, `form-file-${i}-text`).fill(file.text)
-  }
+/** Write the open file in the editor and save it. */
+async function write(page: Page, text: string): Promise<void> {
+  await expect(editor(page)).toHaveClass(/modal-in/)
+  await editorText(page).fill(text)
+  await part(page, 'editor-save').click()
+  await expect(editor(page)).not.toHaveClass(/modal-in/)
 }
 
-/** Add a skill from the list, and wait until it is listed. */
+/** Add a file to the open skill: its path in the sheet, then its text in the editor it opens in. */
+async function addFile(page: Page, file: { path: string; text: string }): Promise<void> {
+  await part(page, 'add-file').click()
+  await sheetField(page, 'path').fill(file.path)
+  await part(page, 'sheet-confirm').click()
+  await write(page, file.text)
+  // the file is shown once saved; back to its skill
+  await expect(detailTitle(page)).toHaveText(file.path)
+  await part(page, 'detail-back').click()
+  await expect(part(page, `file-${file.path}`)).toBeVisible()
+}
+
+/** Add a skill from the list, write its SKILL.md and add its files; it is open and listed. */
 async function add(page: Page, name: string, text: string, files: { path: string; text: string }[] = []): Promise<void> {
   await part(page, 'add').click()
-  await fill(page, name, text, files)
-  await part(page, 'form-save').click()
+  await sheetField(page, 'name').fill(name)
+  await part(page, 'sheet-confirm').click()
+  await expect(detailTitle(page)).toHaveText(name)
   await expect(rowOf(page, name)).toBeVisible()
+  await part(page, 'edit').click()
+  await write(page, text)
+  for (const file of files) await addFile(page, file)
 }
 
-/** Remove a skill from its form, answering the question. */
+/** Delete a skill from its More menu, answering the alert. */
 async function remove(page: Page, name: string): Promise<void> {
   await rowOf(page, name).click()
-  await part(page, 'form-remove').click()
-  await part(page, 'confirm-confirm').click()
-  // the form is in place of the list: its row is not there until the backend has removed it and the list is back
-  await expect(part(page, 'form')).toHaveCount(0)
-  await expect(part(page, 'library')).toBeVisible()
+  await expect(detailTitle(page)).toHaveText(name)
+  await part(page, 'more').click()
+  await part(page, 'menu-delete').click()
+  await expect(part(page, 'confirm')).toContainText(`Delete “${name}”?`)
+  await part(page, 'confirm-delete').click()
   await expect(rowOf(page, name)).toHaveCount(0)
 }
 
@@ -66,73 +85,88 @@ test.describe('Skills journeys', () => {
     await expect(part(page, 'library')).toBeVisible()
 
     await part(page, 'add').click()
-    // nothing to add until it has a name and its SKILL.md
-    await expect(part(page, 'form-save')).toHaveJSProperty('disabled', true)
-    // a name that cannot be a folder's is refused, with the reason, and the form stays
-    await fill(page, 'release notes', TEXT)
-    await part(page, 'form-save').click()
-    await expect(part(page, 'form-failure')).toContainText("A skill’s name is the name of its folder")
-    // and so is a file whose path leaves the skill’s folder
-    await field(page, 'form-name').fill(NAME)
-    await part(page, 'form-add-file').click()
-    await field(page, 'form-file-0-path').fill('../outside.sh')
-    await part(page, 'form-save').click()
-    await expect(part(page, 'form-failure')).toContainText("../outside.sh must be a path in the skill’s folder")
-    await field(page, 'form-file-0-path').fill(FILE.path)
-    await area(page, 'form-file-0-text').fill(FILE.text)
-    await part(page, 'form-save').click()
+    // nothing to add until it has a name, and a name that cannot be a folder's says why, with an example
+    await expect(part(page, 'sheet-confirm')).toHaveAttribute('aria-disabled', 'true')
+    await sheetField(page, 'name').fill('release notes')
+    await expect(part(page, 'sheet-footer')).toContainText('like release-notes')
+    await expect(part(page, 'sheet-confirm')).toHaveAttribute('aria-disabled', 'true')
+    await sheetField(page, 'name').fill(NAME)
+    await sheetField(page, 'description').fill('Write release notes from the merged pull requests.')
+    await part(page, 'sheet-confirm').click()
 
-    // the list again, the skill in it by the description of its front matter
-    await expect(part(page, 'form')).toHaveCount(0)
-    await expect(rowOf(page, NAME)).toHaveJSProperty('subheading', 'Write release notes from the merged pull requests.')
+    // the skill is open, and listed by the description of its front matter
+    await expect(detailTitle(page)).toHaveText(NAME)
+    await expect(rowOf(page, NAME)).toContainText('Write release notes from the merged pull requests.')
+    await expect(part(page, 'properties')).toContainText('Write release notes from the merged pull requests.')
+
+    // its SKILL.md is written in the editor, and a file whose path leaves the skill’s folder is refused beside the field
+    await part(page, 'edit').click()
+    await write(page, TEXT)
+    await part(page, 'add-file').click()
+    await sheetField(page, 'path').fill('../outside.sh')
+    await expect(part(page, 'sheet-footer')).toHaveText('A path cannot have empty parts, “.” or “..”.')
+    await sheetField(page, 'path').fill(FILE.path)
+    await part(page, 'sheet-confirm').click()
+    await write(page, FILE.text)
+    await expect(detailTitle(page)).toHaveText(FILE.path)
+    await part(page, 'detail-back').click()
+    await expect(part(page, `file-${FILE.path}`)).toContainText('3 lines')
 
     // it is kept by the host, not by the page: a window opened again shows it, with its file
     await openDesktop(page, { open: [ID] })
     await rowOf(page, NAME).click()
-    await expect(field(page, 'form-name')).toHaveValue(NAME)
-    await expect(area(page, 'form-text')).toHaveValue(TEXT)
-    await expect(field(page, 'form-file-0-path')).toHaveValue(FILE.path)
-    await expect(area(page, 'form-file-0-text')).toHaveValue(FILE.text)
-    await part(page, 'form-cancel').click()
-    await expect(part(page, 'library')).toBeVisible()
+    await part(page, 'tab-source').click()
+    await expect(part(page, 'source')).toContainText('Run scripts/log.sh first.')
+    await part(page, `file-${FILE.path}`).click()
+    await expect(detailTitle(page)).toHaveText(FILE.path)
+    await expect(part(page, 'source')).toContainText('git log --merges --oneline')
   })
 
-  test('SK2: change the skill, its name and its files, and remove it', async ({ page }) => {
+  test('SK2: rename the skill, delete its file, keep or discard an edit, and delete it', async ({ page }) => {
     await openDesktop(page, { open: [ID] })
     await add(page, `other-${RUN}`, '# Other')
 
     // another skill’s name is refused
     await rowOf(page, NAME).click()
-    await field(page, 'form-name').fill(`other-${RUN}`)
-    await part(page, 'form-save').click()
-    await expect(part(page, 'form-failure')).toHaveText(`There is a skill named other-${RUN} already.`)
-
-    // renamed, its SKILL.md without front matter, its file taken out
-    await field(page, 'form-name').fill(RENAMED)
-    await area(page, 'form-text').fill('# Changelog')
-    await part(page, 'form-file-0-remove').click()
-    await part(page, 'form-save').click()
+    await part(page, 'more').click()
+    await part(page, 'menu-rename').click()
+    await sheetField(page, 'name').fill(`other-${RUN}`)
+    await expect(part(page, 'sheet-footer')).toHaveText(`There is a skill named “other-${RUN}” already.`)
+    await sheetField(page, 'name').fill(RENAMED)
+    await part(page, 'sheet-confirm').click()
+    await expect(detailTitle(page)).toHaveText(RENAMED)
     await expect(rowOf(page, NAME)).toHaveCount(0)
-    await expect(rowOf(page, RENAMED)).toHaveJSProperty('subheading', 'SKILL.md')
 
-    // Cancel with something typed asks first; Keep Editing keeps it, Escape and Discard Changes leave it
-    await rowOf(page, RENAMED).click()
-    await field(page, 'form-name').fill(`typed-${RUN}`)
-    await part(page, 'form-cancel').click()
-    await part(page, 'discard-keep').click()
-    await expect(field(page, 'form-name')).toHaveValue(`typed-${RUN}`)
+    // its file is deleted after an alert naming it
+    await part(page, `file-${FILE.path}`).click()
+    await part(page, 'more').click()
+    await part(page, 'menu-delete').click()
+    await expect(part(page, 'confirm')).toContainText(`Delete “${FILE.path}”?`)
+    await part(page, 'confirm-delete').click()
+    await expect(detailTitle(page)).toHaveText(RENAMED)
+    await expect(part(page, `file-${FILE.path}`)).toHaveCount(0)
+    await expect(rowOf(page, RENAMED)).toContainText('No files')
+
+    // Cancel with changes asks first; Escape keeps editing, Discard Changes leaves the file as it was saved
+    await part(page, 'edit').click()
+    await editorText(page).fill('# Typed')
+    await part(page, 'editor-cancel').click()
+    await expect(part(page, 'discard')).toHaveClass(/modal-in/)
     await page.keyboard.press('Escape')
+    await expect(part(page, 'discard')).not.toHaveClass(/modal-in/)
+    await expect(editorText(page)).toHaveValue('# Typed')
+    await part(page, 'editor-cancel').click()
     await part(page, 'discard-discard').click()
-    await expect(part(page, 'form')).toHaveCount(0)
-    await expect(rowOf(page, RENAMED)).toBeVisible()
+    await expect(editor(page)).not.toHaveClass(/modal-in/)
+    await part(page, 'tab-source').click()
+    await expect(part(page, 'source')).toContainText('Run scripts/log.sh first.')
 
     // deleting asks first; Cancel keeps it
-    await rowOf(page, RENAMED).click()
-    await part(page, 'form-remove').click()
+    await part(page, 'more').click()
+    await part(page, 'menu-delete').click()
     await expect(part(page, 'confirm')).toContainText(`Delete “${RENAMED}”?`)
     await part(page, 'confirm-cancel').click()
     await expect(part(page, 'confirm')).toHaveCount(0)
-    await part(page, 'form-cancel').click()
     await expect(rowOf(page, RENAMED)).toBeVisible()
 
     await remove(page, RENAMED)

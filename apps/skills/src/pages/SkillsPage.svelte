@@ -1,118 +1,235 @@
-<!-- @page SkillsPage — the whole app: the skills, or the form one is added or changed in, with the question before one is removed; driven by one window's Skills state -->
+<!-- @page SkillsPage — the whole app: Library, skills and skill side by side when wide (the Library behind a button at 700–899 points, a stack below 700), the editor and sheets on top, and the questions before anything is deleted or discarded; driven by one window's Skills state -->
 <script lang="ts">
   import { tick } from 'svelte'
-  import SkillForm from '../organisms/SkillForm.svelte'
-  import SkillLibrary from '../organisms/SkillLibrary.svelte'
+  import { f7, f7ready, Panel, View, Views } from 'framework7-svelte'
+  import LibraryColumn from '../organisms/LibraryColumn.svelte'
+  import NameSheet from '../organisms/NameSheet.svelte'
+  import SkillDetailColumn from '../organisms/SkillDetailColumn.svelte'
+  import SkillEditor from '../organisms/SkillEditor.svelte'
+  import SkillListColumn from '../organisms/SkillListColumn.svelte'
+  import { escapeHtml, pressWithSpace } from '../lib/a11y'
+  import { drive } from '../lib/modals'
+  import { copyText } from '../lib/clipboard'
+  import { manageModalFocus, type ModalEvents, type ModalFocus } from '../lib/focus'
   import type { Skills } from '../lib/skills.svelte'
 
   interface Props {
-    /** This window's state; the composition root builds it with the real `rpc` and `events`, a story with a fake. */
+    /** This window's state; the composition root builds it with the real `rpc` and `events`. */
     skills: Skills
   }
 
   let { skills }: Props = $props()
+
+  /** Three columns from here up (decision 005). */
+  const WIDE = 900
+  /** One column below here. */
+  const REGULAR = 700
+
+  let width = $state(typeof window === 'undefined' ? 980 : window.innerWidth)
+  const compact = $derived(width < REGULAR)
+  const medium = $derived(width >= REGULAR && width < WIDE)
+  let libraryShown = $state(false)
+  let sidebar = $state<Panel | undefined>()
+  $effect(() => {
+    if (medium) drive(sidebar, libraryShown)
+  })
+  /** What a screen reader is told (Copied, and why a copy failed). */
+  let announcement = $state('')
+  let modals: ModalFocus | undefined
 
   $effect(() => {
     void skills.load()
     return skills.listen()
   })
 
-  // what opened the form, so that the focus goes back to it when the form closes (the form puts it in its first field)
-  let library = $state<SkillLibrary | undefined>()
-  let opener = 'skills-add'
-  let opened = false
+  // the Library overlay belongs to the in-between width only
   $effect(() => {
-    const open = skills.form !== null
-    if (opened && !open) void tick().then(() => library?.focusOn(opener))
-    opened = open
+    if (!medium) libraryShown = false
   })
+
+  f7ready(() => {
+    modals = manageModalFocus(f7 as unknown as ModalEvents, document, () => document.querySelector<HTMLElement>('[data-testid="skills-add"], [data-testid="skills-list-back"]'))
+  })
+  $effect(() => {
+    const space = pressWithSpace(document.body)
+    return () => {
+      space.destroy()
+      modals?.stop()
+    }
+  })
+
+  // Framework7 centres an iOS bar's title by measuring it: measure again when a title, a column or the width changes
+  $effect(() => {
+    void [skills.title, skills.skill?.name, skills.file?.path, skills.column, width, skills.editor?.path, skills.sheet?.kind]
+    void tick().then(() => {
+      if (!f7) return
+      for (const navbar of document.querySelectorAll('.skills-app .navbar')) f7.navbar.size(navbar as HTMLElement)
+    })
+  })
+
+  // the question before a skill or a file is deleted: an alert, Cancel leading, Delete trailing and red
+  $effect(() => {
+    const confirm = skills.confirm
+    if (!confirm || !f7) return
+    const name = confirm.kind === 'delete-skill' ? confirm.name : confirm.path
+    const dialog = f7.dialog.create({
+      title: `Delete “${escapeHtml(name)}”?`,
+      text:
+        confirm.kind === 'delete-skill'
+          ? 'Agents that ask for it are told there is no such skill. An agent given it before keeps its copy.'
+          : 'Agents given this skill earlier keep their copy.',
+      cssClass: 'skills-confirm',
+      destroyOnClose: true,
+      buttons: [
+        { text: 'Cancel', cssClass: 'skills-confirm-cancel' },
+        { text: 'Delete', color: 'red', cssClass: 'skills-confirm-delete', onClick: () => void skills.confirmDelete() }
+      ],
+      on: {
+        closed: () => {
+          if (skills.confirm === confirm) skills.confirm = null
+        }
+      }
+    })
+    dialog.el.dataset.testid = 'skills-confirm'
+    dialog.el.querySelector('.skills-confirm-cancel')?.setAttribute('data-testid', 'skills-confirm-cancel')
+    dialog.el.querySelector('.skills-confirm-delete')?.setAttribute('data-testid', 'skills-confirm-delete')
+    dialog.open()
+  })
+
+  // a delete the backend refused: said in an alert
+  $effect(() => {
+    const notice = skills.notice
+    if (!notice || !f7) return
+    const dialog = f7.dialog.create({
+      title: escapeHtml(notice.title),
+      text: escapeHtml(notice.message),
+      cssClass: 'skills-notice',
+      destroyOnClose: true,
+      buttons: [{ text: 'OK', strong: true }],
+      on: { closed: () => (skills.notice = null) }
+    })
+    dialog.el.dataset.testid = 'skills-notice'
+    dialog.open()
+  })
+
+  /** Copy the shown file's text, and say so briefly (shown and announced). */
+  async function copy(text: string): Promise<void> {
+    try {
+      await copyText(text)
+      announcement = 'Copied'
+      f7.toast.create({ text: 'Copied', position: 'bottom', closeTimeout: 1600, cssClass: 'skills-copied', destroyOnClose: true }).open()
+    } catch (error) {
+      vos.tracing.warn('could not copy the file’s text', { error: String(error) })
+      announcement = 'The text could not be copied.'
+      skills.notice = { title: 'Couldn’t Copy', message: 'This window isn’t allowed to use the clipboard. Select the text and copy it instead.' }
+    }
+    setTimeout(() => (announcement = ''), 2000)
+  }
+
+  /** The keyboard: Escape answers the modal on top, ⌘S saves the editor, ⌘N adds a skill, ⌘E edits the open file. */
+  function onkeydown(event: KeyboardEvent): void {
+    const top = modals?.top() ?? null
+    if (event.key === 'Escape') {
+      if (top?.type === 'dialog') {
+        event.preventDefault()
+        f7.dialog.close()
+      } else if (top?.el.classList.contains('skills-editor') && !skills.discarding) {
+        event.preventDefault()
+        skills.cancelEditor()
+      } else if (top?.el.classList.contains('skills-sheet')) {
+        event.preventDefault()
+        skills.closeSheet()
+      } else if (!top && libraryShown) libraryShown = false
+      return
+    }
+    if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+    const key = event.key.toLowerCase()
+    if (key === 's' && skills.editor) {
+      event.preventDefault()
+      void skills.saveEditor()
+    } else if (key === 'n' && !top && skills.loaded) {
+      event.preventDefault()
+      skills.openSheet('new-skill')
+    } else if (key === 'e' && !top && skills.file) {
+      event.preventDefault()
+      skills.startEdit()
+    }
+  }
 </script>
 
-<main class="app" data-testid="skills-app">
-  {#if !skills.loaded}
-    <div class="waiting">
-      {#if skills.failure}
-        <ui-banner tone="error" data-testid="skills-failure">{skills.failure}</ui-banner>
-      {:else}
-        <ui-spinner size="large" label="Loading" data-testid="skills-loading"></ui-spinner>
-      {/if}
-    </div>
-  {:else if skills.form}
-    <SkillForm
-      bind:form={skills.form}
-      failure={skills.failure}
-      savable={skills.savable}
-      onsave={() => void skills.save()}
-      oncancel={() => skills.cancel()}
-      onremove={() => (skills.asking = true)}
-    />
-  {:else}
-    <div class="rest">
-      {#if skills.failure}
-        <ui-banner tone="error" data-testid="skills-failure">{skills.failure}</ui-banner>
-      {/if}
-      <SkillLibrary
-        bind:this={library}
-        skills={skills.skills}
-        onedit={(skill) => {
-          opener = skill ? `skills-skill-${skill.id}` : 'skills-add'
-          skills.edit(skill)
-        }}
-      />
-    </div>
+<svelte:window bind:innerWidth={width} {onkeydown} />
+
+{#if !compact}
+  <Panel
+    left
+    cover
+    visibleBreakpoint={WIDE}
+    bind:this={sidebar}
+    onPanelClosed={() => (libraryShown = false)}
+    class="skills-sidebar {medium ? 'overlay' : ''}"
+    data-testid="skills-sidebar"
+  >
+    <View>
+      <LibraryColumn {skills} compact={false} onchoose={() => (libraryShown = false)} />
+    </View>
+  </Panel>
+{/if}
+
+<Views class="skills-columns {compact ? 'compact' : 'regular'} {medium ? 'medium' : ''} show-{skills.column}">
+  {#if compact}
+    <View class="skills-col skills-col-library">
+      <LibraryColumn {skills} compact onchoose={() => {}} />
+    </View>
   {/if}
-  {#if skills.asking && skills.form?.skill}
-    <ui-alert
-      open
-      destructive
-      action-label="Delete"
-      heading="Delete “{skills.form.skill.name}”?"
-      message="An app that asks for it is told there is no such skill. An agent given it before keeps its copy."
-      data-testid="skills-confirm"
-      onconfirm={() => void skills.remove()}
-      oncancel={() => (skills.asking = false)}
-    ></ui-alert>
-  {/if}
-  {#if skills.form}
-    <!-- the form's own questions: with something typed, Cancel and Escape ask first (the kit puts the focus back on Cancel) -->
-    <ui-action-sheet
-      open={skills.leaving}
-      anchor="skills-cancel"
-      heading="You have unsaved changes."
-      options={[
-        { value: 'discard', label: 'Discard Changes', destructive: true },
-        { value: 'keep', label: 'Keep Editing' }
-      ]}
-      onchoose={(e: CustomEvent<{ value: string }>) => (e.detail.value === 'discard' ? skills.close() : (skills.leaving = false))}
-      oncancel={() => (skills.leaving = false)}
-      data-testid="skills-discard"
-    ></ui-action-sheet>
-  {/if}
-</main>
+  <View class="skills-col skills-col-list">
+    <SkillListColumn {skills} {compact} sidebarButton={medium} onshowlibrary={() => (libraryShown = true)} />
+  </View>
+  <View class="skills-col skills-col-detail">
+    <SkillDetailColumn {skills} {compact} oncopy={(text) => void copy(text)} />
+  </View>
+</Views>
+
+<SkillEditor {skills} {compact} />
+<NameSheet {skills} />
+
+<div class="announce" role="status" aria-live="polite" data-testid="skills-announce">{announcement}</div>
 
 <style>
-  .app {
+  :global(.skills-app .skills-columns) {
     display: flex;
-    flex-direction: column;
-    height: 100%;
-    background: var(--bg);
-    color: var(--label);
-    font: var(--type-body);
   }
-  .rest {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
+  :global(.skills-app .skills-col) {
+    flex: 1 1 0;
+    min-width: 0;
   }
-  .rest > :global(:last-child) {
-    flex: 1;
-    min-height: 0;
+  :global(.skills-app .skills-columns.regular .skills-col-list) {
+    flex: 0 0 clamp(220px, 30.6vw, 300px);
+    border-right: 0.5px solid var(--f7-list-item-border-color);
   }
-  .waiting {
-    flex: 1;
-    display: grid;
-    place-items: center;
-    padding: 16px;
+  :global(.skills-app .skills-columns.medium .skills-col-list) {
+    flex-basis: 300px;
+  }
+  :global(.skills-app .skills-columns.compact .skills-col) {
+    display: none;
+  }
+  :global(.skills-app .skills-columns.compact.show-library .skills-col-library),
+  :global(.skills-app .skills-columns.compact.show-list .skills-col-list),
+  :global(.skills-app .skills-columns.compact.show-detail .skills-col-detail) {
+    display: block;
+  }
+  :global(.skills-app .skills-sidebar) {
+    --f7-panel-left-width: clamp(200px, 28.6vw, 280px);
+    border-right: 0.5px solid var(--f7-list-item-border-color);
+  }
+  :global(.skills-app .skills-sidebar.overlay) {
+    --f7-panel-left-width: 280px;
+  }
+  .announce {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 </style>
