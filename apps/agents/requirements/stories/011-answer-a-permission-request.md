@@ -16,8 +16,10 @@ As a person using VOS, I want to decide what an agent may do when it asks, so th
 - A request stays until it is answered, however far the person scrolls or however many items follow it.
 - While a request waits the agent counts as working: the composer offers Stop, no message can be sent, and Stop marks the request "Stopped before you answered."
 - The request is announced to assistive technology when it appears.
+- The request's command is shown whole and scrolls sideways inside its box when it is wider than the card; it is never cut, because the person must be able to read all of it before allowing it; a long title wraps.
 
 ## Related
 
 - Design: [Agents window](../designs/001-agents-window.md)
 - Decision: [Permission requests are answered in the conversation](../decisions/009-permission-requests-are-answered-in-the-conversation.md)
+- Decision: [Long content stays inside its box](../decisions/013-long-content-stays-inside-its-box.md)

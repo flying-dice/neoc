@@ -16,9 +16,11 @@ As a person using VOS, I want to register an agent that already runs somewhere, 
 - Remove Token appears only when one is stored; after Save the field shows "None".
 - Saving an edit that does not touch Token keeps the stored token.
 - The work folder starts as "/" and must be absolute.
+- A long address scrolls inside its field and is kept whole when saved; where it is only shown (the agent's row and its details) it is cut in the middle so the port and path stay.
 
 ## Related
 
 - Design: [Agents window](../designs/001-agents-window.md)
 - Decision: [Secrets stay in the keychain](../decisions/006-secrets-stay-in-the-keychain.md)
 - Decision: [Check the form as you go, and the world on Save](../decisions/007-check-the-form-as-you-go-and-the-world-on-save.md)
+- Decision: [Long content stays inside its box](../decisions/013-long-content-stays-inside-its-box.md)

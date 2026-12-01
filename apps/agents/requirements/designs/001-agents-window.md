@@ -10,7 +10,7 @@ Design handover for the Agents window. The working prototype is [prototype/Agent
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Agents --selftest`, 160 checks, all passing) or a render produced it. |
+| **Measured** | The self-test (`Agents --selftest`, 175 checks, all passing) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -67,6 +67,7 @@ Principles (Judgement):
 | Delete chat, two questions, mid-turn | Story 014 | **Measured**, 7 |
 | Environment, MCP, skills | Stories 015, 016 | **Measured**, 10 |
 | Docker down, failure | Stories 017, 018 | **Measured**, 7 |
+| Long content: the rule for each kind (prose wraps, names and titles cut at the end, paths, addresses and tool rows cut in the middle, code, tables and a request's command scroll inside their box, a field scrolls its own text); a reply with a code block and a table has one of each and both scroll; a wide line needs to scroll at 360; the fixtures sit at the limits; the usual state has none of it | Stories 001, 002, 003, 004, 009, 010, 011, 015; the no-sideways-overflow NFR; [decision 013](../decisions/013-long-content-stays-inside-its-box.md) | **Measured**, 15 checks on the rules, the fixtures, the composer's placeholder and the scroll test; how SwiftUI wraps and cuts text **by image** only |
 | Text ≥ 4.5:1 on its real surface, both appearances; initials ≥ 4.5:1 on each of nine colours | `COLOR-14/16`, accessibility NFR | **Measured**, 50 (tables below) |
 | Row height ≥ 44 (agent and chat rows min 44 with 10 pt vertical padding, so 58 with the 36 pt avatar; info button 44×44; type-picker and MCP rows 44; bar items 44), inset 16, bar 50 with its content centred | `LAYOUT-03/04/14` | **Measured by image** |
 | Every control reachable by keyboard; announcements; the real wait for a silent agent; streaming itself; a link opening outside the app; a send failure other than Docker; a loading state | Accessibility and reliability NFRs | **Not tested or not designed** |
@@ -88,6 +89,7 @@ Principles (Judgement):
 | Discard | One dialog; action sheet narrow, popover wide | Same as the other vaults (`MODAL-14/15`): a popover under Cancel, no Cancel button. | Action sheet / popover |
 | Delete and remove | An action sheet; an alert | Destructive confirmation is an alert (`MODAL-12`); a second alert asks about background work. | Alerts |
 | Docker down | A banner above the chat; a panel in place of the transcript; a panel in place of the composer | The transcript can still be read, so only the composer is replaced (**Reviewed**: the first build hid the transcript). | Panel with field and Try Again in place of the composer |
+| Long content | Let the content set the width and let the page scale; cut everything with an ellipsis; wrap, cut or scroll by kind | The Skills page's first phone build let one long URL widen the page about five times over. In this prototype the first code box let its text set the width and every paragraph widened with it (**Measured by image**, fixed). Cutting a command hides what the person is asked to allow; wrapping a code line or a table row changes what it says. | Wrap prose, cut names, titles and paths, scroll code, tables and commands inside their box ([decision](../decisions/013-long-content-stays-inside-its-box.md)) |
 | Title of a blank chat | An empty header; "New chat" | The title says what the chat is before it exists ([decision](../decisions/004-the-first-line-names-the-chat.md)). | "New chat" |
 
 ## The design
@@ -131,6 +133,20 @@ Principles (Judgement):
 <img src="images/agents-ipad-mini-light.png" width="260" alt="iPad mini portrait, light: sidebar and chat side by side">
 <img src="images/agents-iphone-landscape-dark.png" width="420" alt="iPhone landscape, dark: two columns at 852 wide">
 
+<img src="images/agents-iphone-longcontent-light.png" width="200" alt="iPhone, long content, light: a chat whose agent has an 80-character name; the title is cut at the end, the agent strip is cut, a changed file and a tool row are cut in the middle, a request's long command scrolls inside its box, and the composer reads Message the agent">
+<img src="images/agents-iphone-longcontent-dark.png" width="200" alt="The same, dark">
+<img src="images/agents-iphone-longcontent-code-light.png" width="200" alt="iPhone, long content, light: a thought and a reply whose long URL and unbroken word wrap anywhere, a code block and a table that scroll sideways inside their own box with a scroll indicator, a bullet with a long URL, and a tool row whose first tool is cut in the middle while 'and 1 more' stays">
+<img src="images/agents-iphone-longcontent-code-dark.png" width="200" alt="The same, dark">
+<img src="images/agents-iphone-longcontent-list-light.png" width="200" alt="iPhone, long content: the sidebar with an agent whose name is cut at the end, one whose address is cut in the middle, and a chat whose title is cut at the end">
+<img src="images/agents-iphone-longcontent-form-light.png" width="200" alt="iPhone, long content: the long container agent's form, each field one line cut in the middle in the static render (a field scrolls its own text), environment rows with a long name and value and a keychain item with a long service">
+<img src="images/agents-min-longcontent-light.png" width="200" alt="Minimum 360 by 420, long content: the end of the chat, the request's command scrolling inside its box">
+<img src="images/agents-min-longcontent-code-light.png" width="200" alt="Minimum 360 by 420, long content: a code block and a table scrolling inside their box, a long URL wrapping in a bullet">
+<img src="images/agents-min-longcontent-list-light.png" width="200" alt="Minimum 360 by 420, long content: the sidebar with long names cut">
+<img src="images/agents-min-longcontent-form-light.png" width="200" alt="Minimum 360 by 420, long content: the long container agent's form">
+<img src="images/agents-window-longcontent-light.png" width="520" alt="980 by 680, long content: the long chat open beside the sidebar">
+<img src="images/agents-window-longcontent-code-light.png" width="520" alt="980 by 680, long content: the reply with a code block and a table scrolling inside their boxes">
+<img src="images/agents-window-longcontent-form-light.png" width="520" alt="980 by 680, long content: the long container agent's form sheet">
+
 More states, each in light and dark (replace `light` with `dark`): [delete a container agent's chat](images/agents-iphone-delete-container-chat-light.png), [container form with Docker down](images/agents-iphone-dockerdown-form-light.png), [container form, phone](images/agents-iphone-form-container-light.png), [remote form error on a wide window](images/agents-window-form-error-light.png), [empty list, phone](images/agents-iphone-empty-light.png), [no chats, phone](images/agents-iphone-nochats-light.png), [streaming, phone](images/agents-iphone-streaming-light.png), [blank chat, phone](images/agents-iphone-blank-light.png), [Docker down chat, phone](images/agents-iphone-dockerdown-light.png), [the minimum for every state](images/agents-min-discard-light.png), [iPad 11 inch](images/agents-ipad-11-light.png).
 
 **Screens.**
@@ -138,6 +154,7 @@ More states, each in light and dark (replace `light` with `dark`): [delete a con
 - **Sidebar** (`NAV-05`, `LIST-08`): Large Title "Agents". Agent rows (minimum 44, 10 pt vertical padding, a 2 pt line gap) with a 36 pt avatar (picture or initials on a colour), the name, a subtitle (address, "Container" or the command) and an ⓘ button that opens a details popover with Edit Agent…, then Add Agent…. A Chats group headed in Headline, newest first, each a chat glyph, a title, the agent's name, a gear when the agent holds background work, and the age; the open chat, or the agent of a blank chat, is a tint pill (`NAV-02`).
 - **Chat** (detail): the chat's title in the bar, a menu (Edit Agent…, Delete Chat); a strip naming the agent and its kind; the transcript; the composer. A blank chat shows an invitation instead of the transcript. Your messages are tint bubbles trailing; the agent's text is Markdown without a frame; thoughts are small secondary text; a plan is a card with a state glyph per step; a file change is a row with the path, lines added and removed, and a chevron; tools are one quiet row; a permission request is a card.
 - **Type picker, form** (sheets): Cancel leading and Save trailing in semibold, 540 pt wide at most, top-anchored below 700. Sections: name and picture; the type's own (Connection, Container, Program); Environment; Workspace; Skills; MCP servers; and, when editing, a red Remove Agent row.
+- **Long content** (`--keys longcontent`, [decision 013](../decisions/013-long-content-stays-inside-its-box.md)): prose wraps anywhere, a name or title is cut at the end, a path, an address, an image name and a tool row are cut in the middle, a code block, a table and a request's command scroll sideways inside their box (a static clipped box with a scroll indicator in the renders), and a field keeps its value whole. The transcript and composer are on the white ground and the sidebar and forms on the grey.
 - **Alerts, action sheet, menu:** as in Develop.
 - **Panels:** Docker down, No Chat Open, No Chats and the load banner.
 
@@ -184,7 +201,7 @@ More states, each in light and dark (replace `light` with `dark`): [delete a con
 
 ## Verify
 
-**Self-test (Measured):** 160 checks pass (110 on the stories, 50 on colour). Defects found by the self-test and by looking, and fixed: the secondary permission button in dark mode was 3.77:1 (tint on grey) and now uses the label colour; a Menu cannot render with `ImageRenderer`, so `--render` draws only its label; "Choose…" wrapped onto two lines at 360 points and the picture's value was cut to a stroke at 320, so an empty picture now shows only the button; a blank send left spaces in the composer; the discard popover overlapped the form at wide widths and is now anchored under Cancel. The independent review's findings are below.
+**Self-test (Measured):** 175 checks pass (125 on the stories, 50 on colour). Defects found by the self-test and by looking, and fixed: the secondary permission button in dark mode was 3.77:1 (tint on grey) and now uses the label colour; a Menu cannot render with `ImageRenderer`, so `--render` draws only its label; "Choose…" wrapped onto two lines at 360 points and the picture's value was cut to a stroke at 320, so an empty picture now shows only the button; a blank send left spaces in the composer; the discard popover overlapped the form at wide widths and is now anchored under Cancel. The independent review's findings are below.
 
 **Live input:** not driven. Shortcuts exist in the code (⌘N, ⌘S, Escape, ⌘.) and were not exercised with real key events.
 
@@ -221,6 +238,7 @@ One read-only reviewer (Opus) was told not to read the shipped app's `src/`, `se
 | Story criteria without a check or design: a link opening outside the app, a send failure other than Docker, a loading state, MCP headers and environment | The timeout, fresh-session and stopped notes were added with checks. The rest are **not designed** and listed in Known limits |
 | Product questions not recorded (background work, a waiting request on Stop or restart, sending while working, requests in other chats, Return, attachments, sign-in, modes, file access, the Docker address's home, masking environment values) | Recorded in the index's Open questions |
 | `INPUT-08`: Return starts a new line in a text area | **Open**: the prototype's Return sends; recorded in the index |
+| Long content had no rule in the design, and the first render of the new state showed two faults (**Measured by image**, found by the designer's own look, not by the external reviewer): the code box's text set its width and widened every paragraph of the reply beyond the phone, and a long agent name made the composer's placeholder wrap to three lines | Fixed: the box takes the width it is given and clips its text; past 28 characters the placeholder says "Message the agent" and the strip above names the agent (cutting it to one line would have lost "or stop" in the other placeholder, so it was not done). Decision 013 and the NFR record the rule; 15 checks assert it |
 | Cross-app component size pass (shared spec): rows ran 52 to 56 with 8 pt or no vertical padding, the info button 48×56, the alert 280, the sidebar 280 to 340, the bar content sat 3 pt high, markdown H1 22 semibold, initials could be 11 pt, sidebar header gap 20, form gap 28 | **Fixed** against the spec: rows min 44 with v10 and a 2 pt line gap, info button 44×44, alert 270, bar content centred in its 50, H1 22 bold, initials at least 13 pt, header top 22, form gap 24, type-picker glyph 14 semibold. All 148 images re-rendered from the changed Swift after a byte-identical reproduction of the committed ones. One deviation: the shared sidebar width (`min(280, max(200, w × 0.286))`) was tried and rejected, because at 980 it cut chat titles to about 14 characters ("Why is the ni…") and the Build Bot address to "ws://buil…5424/acp", so a person could no longer tell chats apart (stories 001 and 004); the wider 280 to 340 sidebar is kept. Left alone as one-app components: avatar 36, permission card, composer, transcript bubbles |
 
 
@@ -246,6 +264,7 @@ One read-only reviewer (Opus) was told not to read the shipped app's `src/`, `se
 - **Return sends:** `INPUT-08` says Return starts a new line in a text area; the prototype sends on Return.
 - **Long chat:** "Show Earlier Messages" is drawn; loading, "read the whole item", and the cut-off item are not.
 - **Long text:** a 48-character title truncates in the sidebar and header; the full title is the chat's title (not editable).
+- **Long content, what is not measured:** the self-test asserts the rules, the fixtures and whether a line needs to scroll; it cannot measure how SwiftUI wraps or cuts text, so wrapping, the middle cut and the scroll boxes are judged from the images. The scroll boxes are static clipped stand-ins in the renders (`ImageRenderer` cannot draw a `ScrollView`); real touch scrolling and pinch zoom were not tested. A form field is a static one-line cut in the middle in the renders; the live field scrolls its own text. An 80-character name hides the agent's kind in the chat strip (the sidebar and the details still show it). SwiftUI breaks a long word at any character, so a URL wraps mid-word rather than at a slash.
 - **Sidebar:** it cannot be hidden at wide widths, and chats are one list, not grouped by agent or day.
 - **Narrow height:** at 360×420 the forms show about three sections at a time; they scroll.
 - **Text sizes:** Dynamic Type was not tested; at larger sizes the stack will need to start at a wider width.
@@ -285,3 +304,4 @@ One read-only reviewer (Opus) was told not to read the shipped app's `src/`, `se
 - Decision: [Consecutive tool calls collapse into one row](../decisions/010-consecutive-tool-calls-collapse-into-one-row.md)
 - Decision: [A tap starts a chat, an info button edits](../decisions/011-a-tap-starts-a-chat-an-info-button-edits.md)
 - Decision: [Docker matters only to container agents](../decisions/012-docker-matters-only-to-container-agents.md)
+- Decision: [Long content stays inside its box](../decisions/013-long-content-stays-inside-its-box.md)

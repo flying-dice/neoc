@@ -19,9 +19,11 @@ As a person using VOS, I want to see my agents and my chats in one window, so th
 - With nothing open, the detail reads "No Chat Open": with agents it says to pick one in the sidebar; with none it says what kinds of agent can be added and offers Add Agent.
 - From 700 points wide the sidebar and the chat sit side by side; below that one column shows at a time, and the chat has a back button named Agents.
 - Each agent row is announced with its name, kind and subtitle, and each chat row with its title, agent and time.
+- A name longer than its row is cut at the end with an ellipsis; an address, an image or a command in a subtitle is cut in the middle so its ending stays; a chat's title (48 characters at most) is cut at the end; nothing widens the page at any width down to 360.
 
 ## Related
 
 - Design: [Agents window](../designs/001-agents-window.md)
 - Decision: [Agents and chats, then the chat: two columns that collapse to a stack](../decisions/005-two-columns-that-collapse-to-a-stack.md)
 - Decision: [A tap starts a chat, an info button edits](../decisions/011-a-tap-starts-a-chat-an-info-button-edits.md)
+- Decision: [Long content stays inside its box](../decisions/013-long-content-stays-inside-its-box.md)

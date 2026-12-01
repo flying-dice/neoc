@@ -12,6 +12,8 @@
 //   | streaming | permission | thoughts | earlier | blank-send | dockerdown
 //   | add | form:remote|container|program | form-error | form-picture | edit:<agent id> | edit-dirty | discard
 //   | menu | delete-chat | delete-container-chat | stop-bg | remove-agent | remove-remote
+//   | longcontent (a chat whose content is wider than the screen, decision 013; `upto:5` stops at the reply that holds
+//     the code block and table) | edit:21 (the long container agent's form)
 //
 // Built from the vault's stories, decisions and index, and the vos ui-styleguide (tokens, type ramp, rule ids in
 // comments). Colours are the tokens in packages/ui/src/styles/tokens.css, written out here because SwiftUI cannot read
@@ -64,6 +66,31 @@ func transcriptRows(_ items: [Item]) -> [TranscriptRow] {
     flush(); return out
 }
 
+/// What the page does with content wider than the screen (NFR, decision 013): nothing ever widens the page. Prose wraps
+/// anywhere; a name, title or path is cut with an ellipsis (in the middle where the ending matters); a code block, table
+/// or command scrolls sideways inside its own box; a text field scrolls its own text.
+enum Fit: Equatable { case wrap, ellipsisTail, ellipsisMiddle, scrollInside, scrollsOwn }
+enum Content: CaseIterable { case message, thought, planStep, note, codeBlock, table, command, toolRow, filePath, chatTitle, agentName, address, imageName, fieldText }
+func fit(_ c: Content) -> Fit {
+    switch c {
+    case .message, .thought, .planStep, .note: .wrap
+    case .codeBlock, .table, .command: .scrollInside
+    case .chatTitle, .agentName: .ellipsisTail
+    case .toolRow, .filePath, .address, .imageName: .ellipsisMiddle
+    case .fieldText: .scrollsOwn
+    }
+}
+/// A tool row's text in three parts: only the middle part (the first tool, a command or a path) is cut; the count and
+/// "and N more" never are.
+func toolSummary(_ tools: [String]) -> (lead: String, first: String, tail: String) {
+    guard let first = tools.first else { return ("", "", "") }
+    return tools.count == 1 ? ("", first, "") : ("\(tools.count) tools: ", first, " and \(tools.count - 1) more")
+}
+/// The composer's placeholder. A long agent name would make it wrap to several lines and the composer tall, so past 28
+/// characters it says "the agent" (the strip above the transcript names the agent).
+func composerPlaceholder(agent name: String, answering: Bool) -> String {
+    answering ? "Answer the request above, or stop" : name.count <= 28 ? "Message \(name)" : "Message the agent"
+}
 enum Limits { static let name = 80, url = 2000, token = 4000, title = 48, chats = 200, avatar = 200_000 }
 let defaultTitle = "New chat"
 let defaultSkillsDir = "/root/.claude/skills"
@@ -221,6 +248,36 @@ let sampleTranscripts: [Int: [Item]] = [
     14: [.user("Rename the settings module"), .assistant("Done: `settings` is now `preferences`, with imports updated.")],
 ]
 
+// MARK: Long content (decision 013): data that does not fit, shown by `--keys longcontent`. The default state never has it.
+let longAgentName = "The Platform Engineering Release Build And Deployment Assistant For All Our Team"   // exactly the 80-character limit
+let longAddress = "ws://build-agents-eu-west-1.internal.example.com:5424/acp/v2/sessions/default-workspace-agent-endpoint-1"
+let longImage = "registry.example.com/platform/engineering/release-tools/agent-runtime:2026.11.30-rc2-linux-arm64"
+let longCommand = "/usr/local/lib/node_modules/@example/agent-cli/bin/agent-acp --workspace /Users/sam/Projects/platform --verbose"
+let longUrl = "https://example.com/an/extremely/long/address/that/has/no/spaces/at/all/and/keeps/going/until/the/end/of/the/line/index.html?utm=1234567890"
+let longWord = "AnUnbrokenWordThatHasNoSpacesAtAllAndKeepsGoingPastTheEdgeOfAnyPhoneScreenWithoutEverBreaking"
+let longPath = "packages/platform/engineering/release-tools/src/deployment/pipelines/stages/verify/very-long-file-name.test.ts"
+let longPermissionCommand = "docker run --rm -it -v $(pwd):/workspace -e API_TOKEN=\"$API_TOKEN\" registry.example.com/platform/tools:latest sh -c 'npm ci && npm test'"
+let wideCodeLine = "let result = try await client.send(request, retries: 3, timeout: .seconds(30), headers: [\"X-Trace\": traceID, \"X-Tenant\": tenantID])"
+let longAgents: [Agent] = [
+    Agent(id: 21, kind: .container, name: longAgentName, folder: "/workspace/platform/engineering/release-tools/with/a/deeply/nested/folder", command: longCommand, image: longImage, skills: ["code-review"],
+          env: [EnvRow(name: "AN_UNREASONABLY_LONG_ENVIRONMENT_VARIABLE_NAME", value: longUrl),
+                EnvRow(name: "GITHUB_TOKEN", keychain: true, service: "github-enterprise-platform-engineering-service", account: "release-bot-account-with-a-long-name")],
+          mcp: [McpServer(name: "a-docs-server-with-a-long-name", stdio: false, url: longUrl)]),
+    Agent(id: 22, kind: .remote, name: "Build Bot EU", url: longAddress, hasToken: true, folder: "/"),
+]
+let longChat = Chat(id: 19, title: chatTitle("Please read \(longUrl) and tell me what changed"), agent: 21, updated: 998)
+let longTranscript: [Item] = [
+    .user("Please read \(longUrl) and tell me what changed, especially \(longWord)."),
+    .thought("Checking \(longUrl) and \(longWord) against the release notes before I answer."),
+    .tool("Read \(longPath)"), .tool("Read packages/platform/engineering/release-tools/README.md"),
+    .assistant("The page at \(longUrl) lists three changes. The key word is \(longWord).\n\n```\n\(wideCodeLine)\n```\n\n| Name | Owner | Last run | Duration | Result | Notes |\n| --- | --- | --- | --- | --- | --- |\n| nightly-integration | platform | 2026-11-30 02:00 | 41m12s | passed | none |\n\n- Read \(longUrl)\n- The prose around the code and the table still wraps."),
+    .tool("Ran TZ=UTC npm test -- --runInBand --coverage --reporters=default --reporters=jest-junit --testPathPattern=packages/platform"),
+    .file(longPath, 12, 4),
+    .permission(PermissionRequest(title: "Run a command that is far too long to read on one line?", detail: longPermissionCommand, options: [
+        PermissionOption(id: "once", label: "Allow Once", allow: true), PermissionOption(id: "always", label: "Always Allow", allow: true),
+        PermissionOption(id: "no", label: "Refuse", allow: false)])),
+]
+
 @MainActor final class Model: ObservableObject {
     @Published var agents: [Agent] = sampleAgents
     @Published var chats: [Chat] = sampleChats
@@ -356,6 +413,7 @@ let sampleTranscripts: [Int: [Item]] = [
             case "loadfail": loadFailed = true
             case "streaming": streaming = true
             case "permission": break
+            case "longcontent": agents = sampleAgents + longAgents; chats = sampleChats + [longChat]; transcripts[longChat.id] = longTranscript; open(longChat.id)
             case "orphan": removeAgent(2); open(12)
             case "timeout": streaming = true; timeout()
             case "fresh": freshSession()
@@ -544,19 +602,23 @@ struct FilledStyle: ButtonStyle {
     }
 }
 
-enum Block: Equatable { case heading(Int, String), paragraph(String), bullets([String]), code(String) }
-/// A small Markdown block parser for the preview: headings, bullet lists, fenced code, paragraphs.
+enum Block: Equatable { case heading(Int, String), paragraph(String), bullets([String]), code(String), table(String) }
+extension Block { var fit: Fit { switch self { case .code, .table: .scrollInside; default: .wrap } } }
+/// A small Markdown block parser for the preview: headings, bullet lists, fenced code, tables, paragraphs.
 func blocks(of md: String) -> [Block] {
-    var out: [Block] = [], para: [String] = [], items: [String] = [], code: [String] = [], inCode = false
+    var out: [Block] = [], para: [String] = [], items: [String] = [], code: [String] = [], table: [String] = [], inCode = false
     func flush() {
         if !para.isEmpty { out.append(.paragraph(para.joined(separator: " "))); para = [] }
         if !items.isEmpty { out.append(.bullets(items)); items = [] }
+        if !table.isEmpty { out.append(.table(table.joined(separator: "\n"))); table = [] }
     }
     for line in md.components(separatedBy: "\n") {
         if line.hasPrefix("```") { if inCode { out.append(.code(code.joined(separator: "\n"))); code = [] } else { flush() }; inCode.toggle(); continue }
         if inCode { code.append(line); continue }
         let t = line.trimmingCharacters(in: .whitespaces)
         if t.isEmpty { flush(); continue }
+        if t.hasPrefix("|") { if !para.isEmpty || !items.isEmpty { flush() }; table.append(t); continue }
+        if !table.isEmpty { flush() }
         if let h = t.firstIndex(where: { $0 != "#" }), t.hasPrefix("#"), t[h] == " " {
             flush(); out.append(.heading(min(t.distance(from: t.startIndex, to: h), 3), String(t[t.index(after: h)...]))); continue
         }
@@ -593,12 +655,47 @@ struct MarkdownView: View {
                             HStack(alignment: .firstTextBaseline, spacing: 8) { Text("•").font(T.body).foregroundStyle(Color.label2); inline(i).font(T.body).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true) }
                         }
                     }
-                case .code(let s):
-                    Text(s).font(T.mono).foregroundStyle(Color.label).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Color.fill4, in: RoundedRectangle(cornerRadius: 8))
+                case .code(let s): ScrollBox(text: s)
+                case .table(let s): ScrollBox(text: s)
                 }
             }
         }.frame(maxWidth: 640, alignment: .leading)   // a readable measure (TYPE-36)
+    }
+}
+
+/// The monospace line width, to decide whether a box has to scroll (the self-test asserts it).
+func monoWidth(_ text: String, size: CGFloat) -> CGFloat {
+    let f = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+    return text.components(separatedBy: "\n").map { ($0 as NSString).size(withAttributes: [.font: f]).width }.max() ?? 0
+}
+func needsScroll(_ text: String, size: CGFloat, container: CGFloat) -> Bool { monoWidth(text, size: size) > container }
+/// A code block, table or command: it keeps its lines and scrolls sideways inside its own box, so a wide line never widens
+/// the page (decision 013). ImageRenderer cannot draw a ScrollView, so the render shows the box clipped at its edge with a
+/// scroll indicator inside the bottom padding whose length is the share of the line that is visible.
+struct ScrollBox: View {
+    var text: String; var small = false
+    var size: CGFloat { small ? 13 : 15 }
+    var pad: CGFloat { small ? 8 : 12 }
+    var body: some View {
+        let t = Text(text).font(small ? T.monoSmall : T.mono).foregroundStyle(Color.label).fixedSize(horizontal: true, vertical: true)
+        Group {
+            // The text has zero layout width (it overflows to the right, unclipped) so it cannot widen the page; the box takes the
+            // width it is given and clips the text at its edge.
+            if renderMode { t.frame(width: 0, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading).clipped() }
+            else { ScrollView(.horizontal) { t.padding(.bottom, 4) } }
+        }
+        .padding(pad).frame(maxWidth: .infinity, alignment: .leading).background(Color.fill4, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(alignment: .bottomLeading) {
+            if renderMode {
+                GeometryReader { g in
+                    let visible = g.size.width - 2 * pad
+                    if monoWidth(text, size: size) > visible {
+                        Capsule().fill(Color.label3).frame(width: max(24, visible * visible / monoWidth(text, size: size)), height: 3).offset(x: pad, y: g.size.height - 6)
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .combine).accessibilityLabel("Scrolls sideways: \(text.components(separatedBy: "\n").first ?? "")")
     }
 }
 
@@ -846,7 +943,7 @@ struct DetailColumn: View {
             switch it {
             case .user(let t):
                 HStack { Spacer(minLength: 56)
-                    Text(t).font(T.body).foregroundStyle(Color.white).padding(.horizontal, 14).padding(.vertical, 9).background(Color.tintFill, in: RoundedRectangle(cornerRadius: 18))
+                    Text(t).font(T.body).foregroundStyle(Color.white).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.vertical, 9).background(Color.tintFill, in: RoundedRectangle(cornerRadius: 18))
                         .textSelection(.enabled)
                 }.accessibilityLabel("You: \(t)")
             case .assistant(let t): MarkdownView(text: t).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
@@ -854,7 +951,7 @@ struct DetailColumn: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Thought", systemImage: "lightbulb").font(T.foot).foregroundStyle(Color.label2)
                     Text(t).font(T.sub).foregroundStyle(Color.label2).fixedSize(horizontal: false, vertical: true)
-                }.accessibilityElement(children: .combine)
+                }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
             case .note(let t):
                 Text(t).font(T.foot).foregroundStyle(Color.label2).multilineTextAlignment(.center).frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
             case .plan(let steps):
@@ -875,7 +972,7 @@ struct DetailColumn: View {
                     Image(systemName: "doc.badge.gearshape").foregroundStyle(Color.tint).frame(width: 24)
                     Text(p).font(T.monoSmall).foregroundStyle(Color.label).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 4)
-                    Text("+\(a) −\(d)").font(T.foot).monospacedDigit().foregroundStyle(Color.label2)
+                    Text("+\(a) −\(d)").font(T.foot).monospacedDigit().foregroundStyle(Color.label2).fixedSize()
                 }.padding(.horizontal, 16).frame(minHeight: 44).background(Color.grouped, in: RoundedRectangle(cornerRadius: 10))
                     .accessibilityElement(children: .combine).accessibilityLabel("Changed \(p), \(a) added, \(d) removed")
             case .permission(let p): PermissionCard(m: m, p: p, index: idx)
@@ -889,7 +986,7 @@ struct DetailColumn: View {
             if let e = m.composerError { Text(e).font(T.foot).foregroundStyle(Color.red).padding(.horizontal, 20).accessibilityLabel("Error: \(e)") }
             HStack(alignment: .bottom, spacing: 8) {
                 let name = m.current?.name ?? "agent"
-                let placeholder = m.pendingPermission && !m.streaming ? "Answer the request above, or stop" : "Message \(name)"
+                let placeholder = composerPlaceholder(agent: name, answering: m.pendingPermission && !m.streaming)
                 Group {
                     if renderMode { Text(m.composer.trimmingCharacters(in: .whitespaces).isEmpty ? placeholder : m.composer).font(T.body).foregroundStyle(m.composer.trimmingCharacters(in: .whitespaces).isEmpty ? Color.label2 : Color.label).frame(maxWidth: .infinity, alignment: .leading) }
                     else { TextField(placeholder, text: $m.composer, axis: .vertical).textFieldStyle(.plain).font(T.body).lineLimit(1...5).onSubmit { m.send() }.accessibilityLabel("Message") }
@@ -968,9 +1065,18 @@ struct DetailColumn: View {
 struct ToolsRow: View {
     var tools: [String]
     var body: some View {
+        let sm = toolSummary(tools)
         HStack(spacing: 8) {
             Image(systemName: "wrench.and.screwdriver").font(.system(size: 13)).foregroundStyle(Color.label2)
-            Text(tools.count == 1 ? tools[0] : "\(tools.count) tools: \(tools.first ?? "") and \(tools.count - 1) more").font(T.foot).foregroundStyle(Color.label2).lineLimit(1).truncationMode(.tail)
+            Group {
+                if tools.count == 1 { Text(sm.first).lineLimit(1).truncationMode(.middle) }
+                else {   // whole when it fits; otherwise the first tool is cut in the middle and "and N more" stays
+                    ViewThatFits(in: .horizontal) {
+                        Text(sm.lead + sm.first + sm.tail).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                        HStack(spacing: 0) { Text(sm.lead).fixedSize(); Text(sm.first).lineLimit(1).truncationMode(.middle); Text(sm.tail).fixedSize() }
+                    }
+                }
+            }.font(T.foot).foregroundStyle(Color.label2)
             Spacer(minLength: 0)
         }.frame(minHeight: 28).accessibilityElement(children: .combine).accessibilityLabel(tools.count == 1 ? "Tool: \(tools[0])" : "\(tools.count) tools")
     }
@@ -982,7 +1088,7 @@ struct PermissionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(p.title, systemImage: "hand.raised").font(T.headline).foregroundStyle(Color.label)
-            Text(p.detail).font(T.monoSmall).foregroundStyle(Color.label).padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Color.fill4, in: RoundedRectangle(cornerRadius: 8))
+            ScrollBox(text: p.detail, small: true)
             if let c = p.chosen {
                 Text(c == "__stopped" ? "Stopped before you answered." : "You chose \(p.options.first { $0.id == c }?.label ?? c).").font(T.sub).foregroundStyle(Color.label2)
             } else {
@@ -1089,7 +1195,7 @@ struct FormView: View {
             ForEach(Array(f.env.enumerated()), id: \.offset) { i, r in
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
-                        if renderMode { Text(r.name.isEmpty ? "NAME" : r.name).font(T.monoSmall).foregroundStyle(r.name.isEmpty ? Color.label2 : Color.label).frame(width: 112, alignment: .leading) }
+                        if renderMode { Text(r.name.isEmpty ? "NAME" : r.name).font(T.monoSmall).foregroundStyle(r.name.isEmpty ? Color.label2 : Color.label).lineLimit(1).truncationMode(.middle).frame(width: 112, alignment: .leading) }
                         else { TextField("NAME", text: $f.env[i].name).textFieldStyle(.plain).font(T.monoSmall).frame(width: 112).accessibilityLabel("Variable name") }
                         if r.keychain && !renderMode {
                             HStack(spacing: 6) {
@@ -1099,7 +1205,7 @@ struct FormView: View {
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         } else if r.keychain {
                             Label(r.service.isEmpty ? "Keychain item" : "\(r.service) / \(r.account)", systemImage: "key.fill").font(T.sub).foregroundStyle(Color.label2).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                        } else if renderMode { Text(r.value.isEmpty ? "Value" : r.value).font(T.sub).foregroundStyle(r.value.isEmpty ? Color.label2 : Color.label).frame(maxWidth: .infinity, alignment: .leading) }
+                        } else if renderMode { Text(r.value.isEmpty ? "Value" : r.value).font(T.sub).foregroundStyle(r.value.isEmpty ? Color.label2 : Color.label).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading) }
                         else { TextField("Value", text: $f.env[i].value).textFieldStyle(.plain).font(T.sub).accessibilityLabel("Value") }
                         Button { f.env.remove(at: i) } label: { Image(systemName: "minus.circle.fill").foregroundStyle(Color.red).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Remove variable")
                     }.padding(.leading, 16).frame(minHeight: 44)
@@ -1517,6 +1623,37 @@ struct AgentsView: View {
     let mb = Model(); mb.startBlank(3); mb.composer = "   "; mb.send()
     check("010 a blank send clears the spaces so the placeholder returns", mb.composer == "" && mb.composerError == "Write something first.")
     check("001 the details popover is per agent and clears when a chat starts", { let m = Model(); m.info = 2; m.startBlank(3); return m.info == nil }())
+
+    // long content (decision 013): the rules, the fixtures that exercise them, and what the engine can measure.
+    // What the self-test cannot measure is how SwiftUI wraps and cuts text; the images show it.
+    check("013 the rules: prose wraps; names and titles are cut at the end; paths, addresses, tool rows and image names in the middle; code, tables and commands scroll in their box; fields scroll their own text",
+          fit(.message) == .wrap && fit(.thought) == .wrap && fit(.planStep) == .wrap && fit(.note) == .wrap
+          && fit(.chatTitle) == .ellipsisTail && fit(.agentName) == .ellipsisTail
+          && fit(.filePath) == .ellipsisMiddle && fit(.address) == .ellipsisMiddle && fit(.toolRow) == .ellipsisMiddle && fit(.imageName) == .ellipsisMiddle
+          && fit(.codeBlock) == .scrollInside && fit(.table) == .scrollInside && fit(.command) == .scrollInside && fit(.fieldText) == .scrollsOwn)
+    check("013 every kind of content has a rule, and none of them widens the page", Content.allCases.count == 14 && Content.allCases.allSatisfy { [.wrap, .ellipsisTail, .ellipsisMiddle, .scrollInside, .scrollsOwn].contains(fit($0)) })
+    let longReply = longTranscript.compactMap { item -> [Block]? in if case .assistant(let t) = item { return blocks(of: t) } else { return nil } }.first ?? []
+    func isCode(_ b: Block) -> Bool { if case .code = b { return true } else { return false } }
+    func isTable(_ b: Block) -> Bool { if case .table = b { return true } else { return false } }
+    func isProse(_ b: Block) -> Bool { switch b { case .paragraph, .bullets, .heading: return true; default: return false } }
+    check("013 a reply with a fenced code block and a table has one of each, and both scroll inside their box", longReply.filter(isCode).count == 1 && longReply.filter(isTable).count == 1 && longReply.filter { isCode($0) || isTable($0) }.allSatisfy { $0.fit == .scrollInside })
+    check("013 prose, headings and bullets in a reply wrap", !longReply.filter(isProse).isEmpty && longReply.filter(isProse).allSatisfy { $0.fit == .wrap })
+    check("013 a table row is not read as prose", blocks(of: "| a | b |\n| - | - |\n| 1 | 2 |\nafter").map { $0.fit } == [.scrollInside, .wrap])
+    check("013 a tool row cuts only the first tool: one tool is cut whole, a group keeps its count and 'and N more'", toolSummary(["Read x"]) == ("", "Read x", "") && toolSummary(["a", "b", "c"]) == ("3 tools: ", "a", " and 2 more") && toolSummary([]) == ("", "", ""))
+    check("013 the long fixtures sit at the limits, not past them", longAgentName.count == Limits.name && longAddress.count <= Limits.url && longChat.title.count <= Limits.title && longChat.title.count > 40 && longUrl.count > 100 && longWord.count > 80)
+    check("013 a wide code line needs to scroll at the narrowest width (360 less 16 margins and 12 box padding each side)", needsScroll(wideCodeLine, size: 15, container: 360 - 32 - 24) && !needsScroll("npm test", size: 15, container: 360 - 32 - 24))
+    check("013 a long command in a permission request needs to scroll; a short one does not", needsScroll(longPermissionCommand, size: 13, container: 360 - 32 - 28 - 16) && !needsScroll("npm test", size: 13, container: 360 - 32 - 28 - 16))
+    check("013 a long path in a changed-file row is wider than the row, so the row cuts it in the middle", monoWidth(longPath, size: 13) > 360 - 32 - 24 - 32 - 60)
+    check("013 the composer's placeholder names a short agent, says 'the agent' past 28 characters so the composer never grows, and keeps 'or stop' whole", composerPlaceholder(agent: "Build Bot", answering: false) == "Message Build Bot" && composerPlaceholder(agent: longAgentName, answering: false) == "Message the agent"
+          && composerPlaceholder(agent: String(repeating: "a", count: 28), answering: false).hasPrefix("Message a") && composerPlaceholder(agent: longAgentName, answering: true) == "Answer the request above, or stop")
+    let mlc = Model(); mlc.apply(script: "longcontent")
+    check("013 longcontent opens the long chat with the long agents beside the usual ones", mlc.openChat == 19 && mlc.agents.count == 5 && mlc.agent(21)?.name == longAgentName && mlc.chat?.agent == 21 && mlc.column == .detail)
+    check("013 the usual state has none of it", Model().agents.count == 3 && Model().chats.count == 4 && Model().transcripts[19] == nil && !Model().agents.contains { $0.name == longAgentName })
+    check("013 the long transcript has the content kinds the rule covers: a message with a URL and an unbroken word, a thought, tool rows, a changed file and a pending request",
+          longTranscript.contains { if case .user(let t) = $0 { return t.contains(longUrl) && t.contains(longWord) } else { return false } } && longTranscript.contains { if case .thought = $0 { return true } else { return false } }
+          && longTranscript.contains { if case .file = $0 { return true } else { return false } } && mlc.pendingPermission && transcriptRows(longTranscript).filter { if case .tools = $0 { return true } else { return false } }.count == 2)
+    let mlf = Model(); mlf.apply(script: "longcontent,edit:21")
+    check("013 the long container agent's form opens with every long value kept whole (the fields cut or scroll them; nothing is shortened)", mlf.form?.name == longAgentName && mlf.form?.image == longImage && mlf.form?.command == longCommand && mlf.form?.env.first?.value == longUrl)
 
     // contrast, computed from the real colours
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {

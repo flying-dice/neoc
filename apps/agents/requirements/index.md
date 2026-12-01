@@ -59,11 +59,14 @@ There is no API proposal: see [Agents has no agent-facing tools](decisions/001-n
 - [Consecutive tool calls collapse into one row](decisions/010-consecutive-tool-calls-collapse-into-one-row.md)
 - [A tap starts a chat, an info button edits](decisions/011-a-tap-starts-a-chat-an-info-button-edits.md)
 - [Docker matters only to container agents](decisions/012-docker-matters-only-to-container-agents.md)
+- [Long content stays inside its box](decisions/013-long-content-stays-inside-its-box.md)
 
 ## Non-functional requirements
 
 - **Accessibility.** Every action is reachable by keyboard. Screen reader users hear each agent's and chat's name and kind, each field error and failure, each new permission request, and the result of Stop, Send and Delete.
 - **Responsive layout.** Two columns from 700 points wide; below that one column at a time with a back button. Every function stays available at every width, down to 360 by 420.
+- **No sideways overflow.** At every supported width, down to 360 by 420, the page never scrolls or scales sideways, whatever an agent writes or a person types, and pinch zoom stays available. Prose (a message, a reply, a thought, a note) wraps wherever it must, including inside a long word or URL; an agent's name and a chat's title are cut with an ellipsis; a path, an address, an image name and a tool row are cut in the middle so the ending stays; a code block, a table and a permission request's command keep their lines and scroll sideways inside their own box; a field scrolls its own text and keeps it whole. See [Long content stays inside its box](decisions/013-long-content-stays-inside-its-box.md).
+- **Reading ground.** The chat transcript and its composer sit on the primary (white) ground, because the transcript is long reading; the sidebar and the forms are grouped cards on the grey. See the same decision.
 - **Security.** A token or any keychain-backed value is stored in the keychain, never shown after it is saved, and never appears in a log, an error sentence or a screenshot. An agent address cannot carry a user name or password.
 - **Limits.** Name at most 80 characters; address at most 2,000; token at most 4,000; picture PNG, JPEG or WebP only and at most 200,000 characters stored; the chat list shows at most the 200 newest chats; a chat title is at most 48 characters. Each limit holds whatever the entry point.
 - **Reliability.** A refused or failed Save never loses what was typed; a failed Send never loses the message. A chat survives closing the window and restarting the app, and reconnects to its agent session when it can.
