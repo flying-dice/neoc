@@ -10,7 +10,7 @@ Design handover for the Notebooks window. The working prototype is [prototype/No
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Notebooks --selftest`, 336 checks, all passing, plus `MEASURED known limit` lines that are not checks) or a render produced it. |
+| **Measured** | The self-test (`Notebooks --selftest`, 350 checks, all passing, plus `MEASURED known limit` lines that are not checks) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -98,6 +98,7 @@ Only the chosen option of each decision was built, except where it says otherwis
 | Delete | An action sheet; an alert | Apple: an alert for a destructive confirmation (`MODAL-12`); no undo, so the alert says what stays. | Alert for a note and for a notebook |
 | An outside change to a note being written | Overwrite silently; merge; ask | Silent overwrite loses text. Merging is out of scope. The first review found that keeping the person's text and saving it later replaced the agent's text with no choice; the second found the choice could still be skipped by navigating away (**Reviewed**). | A notice with Keep Mine and Use Theirs; autosave pauses and leaving is blocked until chosen |
 | A note deleted while it is being written | Drop the text; keep it | The second review found the typing was lost (**Reviewed**). | The text is kept; Save as New Note (under a free title) or Discard, and leaving is blocked until chosen |
+| The note's ground | The grouped grey like the list and sidebar; the primary ground (white) | A note is a long reading and writing surface, not a stack of cards, and Apple Notes sets its note on the primary ground. On grouped grey the code block, chips and quote read as grey on grey (**Judgement**, from looking at the render). | The note pane (Read, Write, its empty and failed states) is on the primary ground; the graph stays a card on the grouped ground; cards inside a note (Linked from, the notice) use the secondary fill because the grouped-row white would vanish on white |
 | Surfaces in dark | Everything one dark gray; a raised surface for floating things | The first review measured menus and alerts at 1.0:1 against the window (**Reviewed**). | Menus, alerts and the toast use the raised tertiary surface; sheets sit on the grouped surface with a dim behind them |
 | Narrow widths | Three columns always; hide the Library; stack | Same breakpoints as Skills. | Three columns at ≥900, Library behind a button 700–899, stack below 700 |
 
@@ -151,6 +152,11 @@ More states, each in light and dark (replace `light` with `dark`): [Write on a n
 | White on the selected-row tint fill | 5.57 | 5.31 |
 | Bookmark star on grouped / on row | 4.66 / 5.20 | 8.28 / 6.78 |
 | Label under `==highlight==` (30% amber) | 16.90 | 7.83 |
+| Note text on the primary ground | 21.00 | 17.01 |
+| Tag chip text in the note (fill3 over the primary ground) | 18.21 | 12.84 |
+| Label under `==highlight==` over the primary ground | 18.33 | 7.83 |
+| Missing-link text in the note (secondary label on the primary ground) | 5.16 | 5.95 |
+| Linked-from title / subtitle on the secondary card | 18.82 / 4.85 | 13.94 / 5.27 |
 | Graph dot outline and link lines on the graph card | 5.16 | 5.27 |
 | Glyph on each of ten tiles (white or black, whichever is higher) | all ≥ 3 | all ≥ 3 |
 | Tint glyph on the marked row of Go to Note (graphic) | 5.06 | 4.04 |
@@ -312,6 +318,18 @@ Two user-approved decisions were applied to every app. Disposition for Notebooks
 | White 1.5 pt ring round the note tile on the highlighted row | **Removed**: selection is the row highlight alone (`IconTile` no longer has a selected state). The graph-dot outline is data and stays. Low contrast of tile against fill is **Measured** in Known limits |
 
 The self-test still passes all 336 checks and prints one more `MEASURED known limit` line per appearance. Before changing the Swift the recipe was proved by re-rendering all 130 committed images byte-identical; then every image was re-rendered from the changed Swift into `designs/images/` (92 changed, 38 identical because the column width and the tile ring do not show in them).
+
+### Note ground pass
+
+The user asked whether the note should be on a grey background.
+
+| Finding | Disposition |
+| --- | --- |
+| The note pane sat on the grouped grey, so the code block, chips and quote read grey on grey and the note looked like part of the list rather than a page | **Fixed**: the note (Read and Write, with its empty and failed states) is on the primary ground, as Apple Notes sets it. The graph and the sidebar and list stay on the grouped ground |
+| Cards inside the note would vanish: the grouped-row fill is white, the same as the new ground | **Fixed**: inside the note the Linked from section and the conflict and deleted notices use the secondary fill (`secondarySystemBackground`); the Read/Write control and the chips keep their standard fills, which read on white |
+| Dark appearance | **No visible change**: the shared dark tokens give the primary and grouped grounds the same 1c1c1e, so the 54 images that changed are all light. A true black primary would be a token change for every app (**Open**) |
+
+The self-test passes all 350 checks (14 new pairs for the note on the primary ground, light and dark) and prints one more `MEASURED known limit` for the selected segment's thumb against its well on the primary ground (**1.21:1** light). The recipe was proved first (130 of 130 identical), then all 130 images were re-rendered into `designs/images/`; git shows 54 changed (all light) and the other 76 are identical. The Linked from card sits below the fold of every render (the renders show the top of the note), so its fill is **Measured** by the self-test only, not seen in an image.
 
 ## Handoff specs
 

@@ -718,6 +718,8 @@ enum Tok {
     /// ==highlight== in a note: amber at 30% under the text.
     static let highlight = NSColor(srgbRed: 1, green: 0.8, blue: 0, alpha: 0.3)
     static let bgTertiary = dyn(rgb(0xffffff), rgb(0x2c2c2e))
+    /// secondarySystemBackground: the card fill on the primary (white) ground, where the grouped-row white would vanish.
+    static let bgSecondary = dyn(rgb(0xf2f2f7), rgb(0x2c2c2e))
     /// The --ios-* tile colours, indexed by tileIndex.
     static let palette: [NSColor] = [
         dyn(rgb(0x5856d6), rgb(0x5e5ce6)), dyn(rgb(0xaf52de), rgb(0xbf5af2)), dyn(rgb(0xff2d55), rgb(0xff375f)),
@@ -731,8 +733,11 @@ extension Color {
     static let tint = Color(nsColor: Tok.tint), tintFill = Color(nsColor: Tok.tintFill), red = Color(nsColor: Tok.red)
     static let label = Color(nsColor: Tok.label), label2 = Color(nsColor: Tok.label2), label3 = Color(nsColor: Tok.label3)
     static let sep = Color(nsColor: Tok.separator), fill = Color(nsColor: Tok.fill), fill2 = Color(nsColor: Tok.fill2), fill3 = Color(nsColor: Tok.fill3), fill4 = Color(nsColor: Tok.fill4)
-    static let elevated = Color(nsColor: Tok.bgElevated), grouped = Color(nsColor: Tok.bgGroupedElevated), groupedRow = Color(nsColor: Tok.bgGroupedElevated2)
+    static let elevated = Color(nsColor: Tok.bgElevated), grouped = Color(nsColor: Tok.bgGroupedElevated), groupedRow = Color(nsColor: Tok.bgGroupedElevated2), secondaryBg = Color(nsColor: Tok.bgSecondary)
 }
+/// True inside the note pane, which sits on the primary ground (white) instead of the grouped grey: cards there use the secondary fill.
+private struct OnPrimaryKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var onPrimary: Bool { get { self[OnPrimaryKey.self] } set { self[OnPrimaryKey.self] = newValue } } }
 enum T {   // the ramp: size / leading
     static let largeTitle = Font.system(size: 34, weight: .bold)
     static let title3 = Font.system(size: 20, weight: .semibold)
@@ -806,12 +811,13 @@ struct NavBar: View {
 
 /// An inset-grouped section: Footnote caps header, rows on the grouped-row fill, Footnote footer (TYPE-12/14, LIST-10).
 struct Section_<Content: View>: View {
+    @Environment(\.onPrimary) var onPrimary
     var header: String?; var footer: String?; var footerError = false
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let h = header { Text(h.uppercased()).font(T.foot).foregroundStyle(Color.label2).padding(.horizontal, 16).accessibilityAddTraits(.isHeader) }
-            VStack(spacing: 0) { content }.background(Color.groupedRow).clipShape(RoundedRectangle(cornerRadius: 10))
+            VStack(spacing: 0) { content }.background(onPrimary ? Color.secondaryBg : Color.groupedRow).clipShape(RoundedRectangle(cornerRadius: 10))
             if let f = footer {
                 Text(f).font(T.foot).foregroundStyle(footerError ? Color.red : Color.label2).padding(.horizontal, 16)
                     .fixedSize(horizontal: false, vertical: true).accessibilityLabel(footerError ? "Error: \(f)" : f)
@@ -884,6 +890,7 @@ struct FilledStyle: ButtonStyle {
     }
 }
 struct Banner: View {
+    @Environment(\.onPrimary) var onPrimary
     var text: String; var notice = false; var actions: [(String, () -> Void)] = []
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -900,7 +907,7 @@ struct Banner: View {
                     Spacer(minLength: 0)
                 }.padding(.leading, 28)
             }
-        }.padding(.horizontal, 14).padding(.top, 14).padding(.bottom, actions.isEmpty ? 14 : 2).background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.sep, lineWidth: 0.5))
+        }.padding(.horizontal, 14).padding(.top, 14).padding(.bottom, actions.isEmpty ? 14 : 2).background(onPrimary ? Color.secondaryBg : Color.groupedRow, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.sep, lineWidth: 0.5))
         .accessibilityElement(children: actions.isEmpty ? .combine : .contain).accessibilityLabel("\(notice ? "Notice" : "Error"): \(text)")
     }
 }
@@ -1271,6 +1278,8 @@ struct DetailColumn: View {
     @ObservedObject var m: Model
     var collapsed: Bool
     @State var saveItem: DispatchWorkItem? = nil
+    /// The graph is a card on the grouped ground; every other state of the pane (a note, empty, failed) is on the primary ground.
+    var graphGround: Bool { m.showGraph && !m.loadFailed }
     func scheduleSave() {
         guard !renderMode else { return }
         saveItem?.cancel()
@@ -1292,7 +1301,8 @@ struct DetailColumn: View {
                 else { EmptyState(symbol: "note.text", title: "No Note Open", message: "Pick a note, or start one with New Note.") }
             }
         }
-        .background(Color.grouped)
+        .environment(\.onPrimary, !graphGround)
+        .background(graphGround ? Color.grouped : Color.elevated)
         .overlay(alignment: .bottom) {
             if m.copied { Toast(text: "Copied").padding(.bottom, 56).onAppear { if !renderMode { AccessibilityNotification.Announcement("Copied").post(); DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { m.copied = false } } } }
         }
@@ -1920,6 +1930,11 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
             ("label2/search field (fill4 over grouped)", Tok.label2, flat(Tok.fill4, over: Tok.bgGroupedElevated, a)),
             ("label/code chip (fill4 over elevated)", Tok.label, flat(Tok.fill4, over: Tok.bgElevated, a)),
             ("label/chip (fill3 over grouped)", Tok.label, flat(Tok.fill3, over: Tok.bgGroupedElevated, a)),
+            ("label/chip in the note (fill3 over the primary ground)", Tok.label, flat(Tok.fill3, over: Tok.bgElevated, a)),
+            ("label/highlight in the note (30% amber over the primary ground)", Tok.label, flat(Tok.highlight, over: Tok.bgElevated, a)),
+            ("label2/missing link in the note (primary ground)", Tok.label2, Tok.bgElevated),
+            ("label/note text on the primary ground", Tok.label, Tok.bgElevated),
+            ("label2/Linked-from subtitle on the secondary card", Tok.label2, Tok.bgSecondary), ("label/Linked-from title on the secondary card", Tok.label, Tok.bgSecondary), ("tint/secondary card", Tok.tint, Tok.bgSecondary),
             ("label/switcher first row (fill4 over row)", Tok.label, flat(Tok.fill4, over: Tok.bgGroupedElevated2, a)),
         ]
         for (name, fg, bg) in pairs {
@@ -1934,6 +1949,7 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
     // is under 3:1, the figure is MEASURED here and reported as a known limit; it is neither asserted nor counted as a pass.
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
         let well = flat(Tok.fill2, over: Tok.bgGroupedElevated, a)
+        print(String(format: "MEASURED known limit %@ segmented selected thumb against its well on the primary ground (note pane) %.2f (standard control, 3:1 not met)", n, contrast(Tok.thumb, flat(Tok.fill2, over: Tok.bgElevated, a), a)))
         print(String(format: "MEASURED known limit %@ segmented selected thumb against its well %.2f (standard control, 3:1 not met)", n, contrast(Tok.thumb, well, a)))
         print(String(format: "MEASURED known limit %@ navigating chevron (label3) on the row %.2f (standard glyph, 3:1 not met)", n, contrast(Tok.label3, Tok.bgGroupedElevated2, a)))
         let tl = Tok.palette.map { contrast($0, Tok.tintFill, a) }
