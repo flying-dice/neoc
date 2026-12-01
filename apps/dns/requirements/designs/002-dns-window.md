@@ -10,7 +10,7 @@ Design handover for the DNS window. The working prototype is [prototype/Dns.swif
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Dns --selftest`, 189 checks, all passing) or a render produced it. |
+| **Measured** | The self-test (`Dns --selftest`, 190 checks, all passing, plus four contrast lines it reports without asserting) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -70,7 +70,8 @@ Principles (Judgement):
 | Docker address forms, refused connection, connect gating | Story 010 | **Measured**, 10 |
 | Agent list, add, remove: normalising, duplicates, errors, state fields, open window follows | Stories 011 to 013 | **Measured**, 21 |
 | Search by name or address, ignoring case | Story 014 | **Measured**, 6 |
-| Text 4.5:1 on its real surface, glyphs and dots 3:1, both appearances | NFR Accessibility | **Measured**, 52 (table below) |
+| Text 4.5:1 on its real surface, glyphs and dots 3:1, both appearances | NFR Accessibility | **Measured**, 50 (table below); the standard switch and the selected tile are measured and reported, not asserted (Known limits) |
+| Column widths: sidebar `min(280, max(200, w * 0.286))`, content `min(300, max(220, w * 0.306))`, never narrower than the 280 overlay below 900 | `LAYOUT-10`, `LAYOUT-13` | **Measured**, 3 |
 | Row height at least 44, inset 16, bar 50, section radius 10 | `LAYOUT-03/04/14` | **Measured by image** |
 | Every control reachable by keyboard; announcements; field-error timing in the live window | NFR Accessibility, story 004 | **Not tested** |
 | The 2 second freshness | Story 015 | **Not tested** (the prototype has no host) |
@@ -82,7 +83,8 @@ Principles (Judgement):
 | Overall structure | One long page with tabs; sidebar, list, detail | A tabbed page (the shape of a settings form) hides the names behind the server controls. The sidebar pattern keeps Overview, Names, Settings and Log one step apart, and puts a long list beside its detail. Reasoned, not built as a tab page. | Sidebar → list → detail ([decision](../decisions/006-sidebar-list-detail-that-collapses-to-a-stack.md)) |
 | Overview and Log | Three columns with an empty third; one wide pane | They have no list. A third column would be empty. Built both; the wide pane reads better (Measured by image). | One wide pane with a readable 640 pt measure |
 | Where status lives | Only on Overview; also in the sidebar row | The person asked "is it answering?" from any section. The sidebar row shows the sentence under its title at 900 and above; below that the sidebar is hidden and the sentence is one step away (**Reviewed**: an open limit). | Dot and sentence on the sidebar row |
-| Status colours | Standard system green and orange; darker tokens | The system green fails 3:1 as a dot on white. The tokens pass in both appearances (**Measured**, table). The dot turns white on the selected row, where a coloured dot nearly vanishes (**Reviewed**, fixed). | Darker tokens, white when selected |
+| Status colours | Standard system green and orange; darker tokens | The system green fails 3:1 as a dot on white. The tokens pass in both appearances (**Measured**, table). The dot turns white on the selected row, where a coloured dot nearly vanishes (**Reviewed**, fixed). A status dot is the design's own mark, so it keeps the darker tokens; the switch is a standard control and uses the platform's own green (see Switch below). | Darker tokens for dots, white when selected |
+| Switch | A darker green track and a thumb that holds 3:1; the iPadOS switch | The standard control is the safer promise to a person who knows it, so it is drawn as the platform draws it: system green when on, a plain grey track when off, no outline, a white thumb with its shadow, centred in its row. What that costs in contrast is measured and listed in Known limits, not hidden with a stroke or a darker fill. | The iPadOS switch, 51 by 31 in a 51 by 44 hit area |
 | Server warning | A red banner at the foot; a card under the switch | The warning belongs to the switch it is about. A card with the title, Docker's reason and Retry sits directly under it. Built the card. | Card under the switch |
 | Add a name | Inline row at the end of the list; form sheet | Two fields and a switch is a short task: a form sheet (`MODAL-18`). | Form sheet with Cancel, title, Add |
 | Discard | Alert; action sheet | A choice about the person's own action: an action sheet, a popover at regular width. | Action sheet (popover wide) |
@@ -132,7 +134,7 @@ More states, each in light and dark (replace `light` with `dark`): [names list](
 
 **Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, destructive items red.
 
-**Flexes:** from 900 points the sidebar, list and detail are all shown (Overview and Log use one wide pane in place of the last two); from 700 the sidebar hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
+**Flexes:** from 900 points the sidebar (200 to 280), list (220 to 300) and detail are all shown (Overview and Log use one wide pane in place of the last two); from 700 the sidebar hides behind a `sidebar.leading` button and opens over the list, 280 wide, with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
 
 **Selection rule** (`NAV-02`): choosing an address of a name from Also Answers With opens it; deleting closes the detail; a record that an agent removes while it is open closes it; adding clears a search that would hide the new name (**Measured**).
 
@@ -147,10 +149,9 @@ More states, each in light and dark (replace `light` with `dark`): [names list](
 | Red text on grouped / on row | 4.83 / 5.38 | 6.03 / 4.94 |
 | White on the selected-row tint fill (also the white dot) | 5.57 | 5.31 |
 | Status dot on a row: on / warn / bad / off | 5.39 / 5.50 / 5.38 / 5.16 | 6.89 / 6.78 / 4.94 / 5.27 |
-| Switch thumb on the on-track | 5.39 | 5.39 |
 | Tile glyph on each of nine tiles | all ≥ 3 | all ≥ 3 |
 
-The switch's **off** track on a row is 1.27 (light) and 1.52 (dark): it fails 3:1, as the platform's own switch does, and the thumb's position carries the state (see Known limits).
+The standard switch and the selected-row tile are not in this table: they do not reach 3:1, as Apple's own controls do not, and are listed as measured in Known limits.
 
 | State | Why |
 | --- | --- |
@@ -170,7 +171,7 @@ The switch's **off** track on a row is 1.27 (light) and 1.52 (dark): it fails 3:
 
 ## Verify
 
-**Self-test (Measured):** 189 checks pass: 137 on behaviour, 52 on contrast and tiles. Defects found and fixed on the way: a log line read "7 addresss"; a Delete confirmation named only the name when two addresses existed; IPv6 spelled two ways was stored twice; a leading zero in an IPv4 part was accepted; an IPv6 address in the Name field got the characters error; the switch could be flipped during work; a saved change never showed the older-settings state.
+**Self-test (Measured):** 190 checks pass: 137 on behaviour, 3 on column widths, 50 on contrast and tiles; four more lines (the switch and the selected tile, light and dark) print `MEASURED known limit` and assert nothing. Defects found and fixed on the way: a log line read "7 addresss"; a Delete confirmation named only the name when two addresses existed; IPv6 spelled two ways was stored twice; a leading zero in an IPv4 part was accepted; an IPv6 address in the Name field got the characters error; the switch could be flipped during work; a saved change never showed the older-settings state.
 
 **Live input:** not driven (see Not done). Shortcuts are in the code (Escape, Return, ⌘N, ⌘S, ⌘Z for Undo) and were not exercised.
 
@@ -188,28 +189,50 @@ One read-only reviewer (Opus) was told not to read the shipped app. It read the 
 | Delete had no Undo and a vanishing message; label ambiguous for a name with several addresses | Fixed: Undo for 7 s with ⌘Z, names the address, "Delete This Address"; tested ([decision](../decisions/009-the-switch-and-the-delete-button-do-not-ask.md)). Keeping the message while the pointer is on it is specified, not built |
 | The switch could be flipped during work; "older settings" never reached; errors not tied to leaving a field; Overview Connect bypassed gating; 2 second freshness unmodelled | Fixed and tested for the first three. Connect on Overview retries the Docker already chosen, so its gate differs on purpose (**accepted**). Freshness **open**: the prototype has no host |
 | `checkHost` rejected real Docker forms, accepted port 99999, no refused-connection state | Fixed: `tcp://`, `ssh://`, `unix:///` and port range; a refused state is designed and rendered; tested |
-| Selected-row status dot vanished into the blue; switch track not the kit's green | Dot fixed (white when selected). The track is a darker green on purpose so a white thumb holds 5.39:1; **accepted**, with the dark off-track and on-track-on-row numbers in Known limits |
+| Selected-row status dot vanished into the blue; switch track not the kit's green | Dot fixed (white when selected). The switch track was a darker green so a white thumb held 5.39:1; the shared component pass replaced it with the platform's own green (below), and the lower contrast is listed in Known limits |
 | Upstream field validated while typing; one field for up to eight values; gap above Revert | Fixed: validate after Return or leaving the field; the gap. Rows with Add Server **open** (product choice) |
 | Stories disagreed (eighth status, switch disappears, sidebar status "from every section", freshness wording, no fallback text) | Fixed in stories 001, 002, 006, the Freshness NFR |
-| Retry is a large filled button; "Retry" for older settings does not say what it does; the warning glyph and dot differ in tone | **Open**: a smaller plain button labelled for what it does ("Restart Server") is the likely fix; not built |
+| Retry is a large filled button; "Retry" for older settings does not say what it does; the warning glyph and dot differ in tone | Size fixed by the shared component pass (below): Retry is a plain tint action, Body 600, 44 by 44, never the 50 pt filled button inside a card (`CTRL-05`). The label **open**: "Restart Server" is the likely fix; not built |
 | Truncated "Upstream Servers" at 360; chevron mismatch between Settings and Names; popover has no arrow and covers fields; sheet is a card over a dim at compact width; the name appears four times; three address styles; sidebar 7 vs list 6; "records" in an error | Truncation, status truncation and 7 vs 6 fixed. The rest **accepted for the prototype** (a real popover has an arrow; chevrons only show on rows that push in the compact stack) or **open** as polish |
 | Toast image showed a literal underscore and an impossible state; add-error placeholder looked like entered text; no renders for busy, a refused connection or nine servers | Toast and busy and refused renders fixed. The placeholder is a `--render` stand-in limit (stated above). A nine-server render **open** |
 | "Asked in This Order" claimed an order; the cost of each remake was unstated | Fixed: heading removed, [decision](../decisions/011-query-order-is-not-promised.md) and [decision](../decisions/012-every-change-remakes-the-server.md) added |
 | Live window gives no evidence for keyboard or VoiceOver | **Accepted** and stated as Not tested |
 
+**Shared component sizes pass.** DNS was set to the cross-app component spec in one change (rule citations in the Sizes list below), with no live window and no event sent. Findings and dispositions:
+
+| Finding | Disposition |
+| --- | --- |
+| Rows used 8 pt vertical padding and a 1 pt line gap; the server row was 56 high with 6 pt padding | Fixed: rows pad 10 and stack 2 apart, server row min 44 (`LAYOUT-03`); a two-line row renders about 60 |
+| The Retry button was a 50 pt filled button inside a card | Fixed: a plain tint action, Body 600, 44 by 44 (`CTRL-05`) |
+| The search clear button was 36 and the field hit 36 | Fixed: clear 44 by 44, the field hit area 4 pt larger on every side, so 44 tall (`A11Y-01`) |
+| The sidebar glyphs had no font set and drew at the platform default of 13 | Fixed: 17 in a 24 frame, as the list rows (`TYPE-19`) |
+| The switch had a darker on-colour, and a selected tile a white ring, both added for contrast | Removed: the standard iPadOS switch (system green on, plain grey off, no outline) and a plain tile on the selected row. The contrast they do not reach is measured and listed in Known limits, not hidden with a stroke |
+| Columns were 200 to 260 and 320 to 360 | Fixed: sidebar `min(280, max(200, w * 0.286))`, content `min(300, max(220, w * 0.306))`, so at 980 the sidebar grows from 260 to 280, the list shrinks from 320 to 300 and the detail stays about 400 |
+| At 700 to 899 the sidebar overlay (280) lay over the detail's left edge once the list became 251 wide: the card looked cut | **Deviation from the spec, on purpose:** below 900 the list is never narrower than the 280 overlay, so the overlay covers the list exactly. Measured (3 checks) and seen in the 820 image |
+| With the 300 list, "Upstream Servers" was cut in the middle in the default Settings image (the row spent 56 pt on gaps) | Fixed: a row gives 12 from glyph to text and 8 before the value and the chevron, and the title keeps its room while the value gives way. Checked at 700 wide (list 280), 820, 900 and 980: the title fits everywhere; at 900 and below the Docker value ("This machine") is shortened at its end, as a list value is |
+
 ## Handoff specs
 
 - **Layout:** a split view with `sidebar`, `content` and `detail` slots (`LAYOUT-13`); Overview and Log use one wide pane; the sidebar behind a button at 700 to 899; one column below 700.
+- **Sizes (Measured by the self-test and the images; rules in brackets):**
+  - Columns (`LAYOUT-10`, `LAYOUT-13`): sidebar `min(280, max(200, w * 0.286))`; list `min(300, max(220, w * 0.306))`, at least 280 below 900 so the 280 overlay covers it; detail the rest; one column below 700. Detail content readable to 640 on Overview.
+  - Bar and title (`NAV-07`, `TYPE-08`): bar 50 with the title centred in it, items 44 by 44, glyphs 19, text items Body 17, the confirming item Body 600. Large Title 34 bold at leading 24, 4 above the first sidebar header (`TYPE-07`). Sidebar header Headline 17 semibold, h24, top 22, bottom 4 (`TYPE-13`).
+  - Rows (`LAYOUT-03`, `LAYOUT-04`): min 44, h16, v10, glyph 17 in a 24 frame, 12 to the text, 8 before the value and before the chevron, 2 between lines; hairline 0.5 from 52 after a glyph, 57 after the 29 tile, 16 with none. Sidebar row min 44, pill inset 12, glyph 17 in 24, 10 to the title, two-line Overview row v10 (`NAV-05`, `LIST-05`). Key column 112, form label column 96 (`FORM-05`).
+  - Controls: search field drawn 36, radius 10, hit 44 (4 added each side), clear button 44 by 44 (`A11Y-01`); switch 51 by 31 in a 51 by 44 hit area, system green on, plain `fill` grey off, no outline (`CTRL-07`, `CTRL-08`); Retry a plain tint action, Body 600, 44 by 44 (`CTRL-05`); the empty state's single action stays the 50 pt filled button (`CTRL-02`); no segmented control or action bar in DNS.
+  - Tiles, cards and feedback: tile 29, radius 6, glyph 14 semibold, no ring on the selected row; grouped card radius 10, margin 16, sections 24 apart, page padding h16 t8 b24 (`LAYOUT-02`, `LAYOUT-05`); banner radius 14, padding 14; toast 44 high, radius 14, 24 above the foot (`FEED-16`, `FEED-18`); log text mono 13, lines 2 apart; sheet `min(540, w - 32)` wide, radius 14, bar 50, sections 24 apart (`MODAL-16`, `MODAL-18`); discard action sheet a 280 popover with 44 rows, compact up to 360 with 56 rows (`MODAL-14`, `MODAL-15`); state dot 10 in a 24 frame (`COLOR-18`).
+  - Smallest text is Footnote 13; nothing is set below it (`TYPE-04`).
 - **Platform controls to use:** `ui-list variant="sidebar"` and `insetGrouped`, `ui-row` with `icon`, `ui-section` with `footer-tone="error"`, `ui-switch`, `ui-search-field`, `ui-action-sheet` (a popover at regular width), a form sheet for New Name, `ui-empty-state`. In SwiftUI terms: `NavigationSplitView`, `List(selection:)`, `.searchable`, `Toggle`, `.sheet`, `.confirmationDialog`.
 - **Keyboard and assistive technology (Judgement, untested):** Return adds or saves; Escape cancels and means Keep Editing in the discard popover; ⌘N adds a name; ⌘S saves a setting; ⌘Z undoes a delete; arrow keys move through the sidebar and list; focus goes to the Name field when the sheet opens and returns to its button when it closes; add, delete, save and Docker results are announced; the status sentence is the switch's description; each field error is that field's description; the Undo message stays while the pointer or focus is on it (`A11Y-20`). The log's text is selectable.
 - **Editing fields:** names, addresses and Docker addresses are identifiers: no auto-capitalisation, correction or smart punctuation (`FORM-10`). A field's error appears after Return or when it loses focus.
-- **UIKit mapping:** `NavBar` → `UINavigationBar`; the sidebar → a collection list in the sidebar appearance; `Section_` and `Row` → inset-grouped cells; `SwitchView` → `UISwitch`; `ActionSheet` → `UIAlertController` (a popover at regular width); `FilledStyle` → a filled `UIButton.Configuration`.
+- **UIKit mapping:** `NavBar` → `UINavigationBar`; the sidebar → a collection list in the sidebar appearance; `Section_` and `Row` → inset-grouped cells; `SwitchView` → `UISwitch`; `ActionSheet` → `UIAlertController` (a popover at regular width); `FilledStyle` (the empty state's action only) → a filled `UIButton.Configuration`; Retry → a plain `UIButton`.
 
 ## Known limits and decisions needed
 
-- **The switch's off track** is 1.27:1 (light) and 1.52:1 (dark) against its row, and the on track in dark was reviewed at about 2.6:1 against its row; the thumb position and the status sentence carry the state. Decide whether the vos switch should be darker.
+- **The standard switch** is drawn as iPadOS draws it, with no outline and no darker fill, so it does not reach 3:1 (`COLOR-16`). **Measured** by the self-test (it reports, and asserts nothing): the on track (system green) on its row is 2.22:1 light and 6.89:1 dark; the white thumb on the on track is 2.22:1 light and 2.02:1 dark; the off track on its row is 1.27:1 light and 1.52:1 dark. The thumb position, the "On" and "Off" value and the status sentence carry the state.
+- **The selected-row tile** has no ring, so its edge against the tint fill is, **measured**, 1.01 to 2.63 (light) and 1.05 to 3.53 (dark) over the nine tiles. The row is also selected by its tint fill and white text.
+- **Kept token departures:** `--label-secondary` at 0.75 and the Increase Contrast red and blue stay (the repo's own); the status dots and their darker green stay, as they are the design's own marks and not a standard control.
 - **Status when the sidebar is hidden** (below 900 points): the sentence is one step away, not visible from Names or Settings. Decide whether the Names and Settings bars should carry a small status.
-- **Retry** is a large button in a card; a smaller, plainly labelled button is probably right.
+- **Retry** is now a plain tint action in the card; whether it should say "Restart Server" is open.
 - **Upstream servers** are one field with a preview; a list with Add Server rows may suit people better.
 - **A name's addresses** are one row each; grouping by name is open.
 - **Port:** the design does not warn about a port other than 53 or below 1024.

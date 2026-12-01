@@ -391,6 +391,8 @@ enum Tok {
     static let bgGroupedElevated = dyn(rgb(0xf2f2f7), rgb(0x1c1c1e))
     static let bgGroupedElevated2 = dyn(rgb(0xffffff), rgb(0x2c2c2e))
     static let thumb = dyn(rgb(0xffffff), rgb(0x636366))
+    /// The standard switch's on colour: iOS system green (the same as palette tile 4).
+    static let switchOn = dyn(rgb(0x34c759), rgb(0x30d158))
     static let bgTertiary = dyn(rgb(0xffffff), rgb(0x2c2c2e))
     /// The --ios-* tile colours, indexed by tileIndex.
     static let palette: [NSColor] = [
@@ -419,6 +421,13 @@ enum T {   // the ramp: size / leading
 }
 let renderMode = CommandLine.arguments.contains("--render")
 let railWidth: CGFloat = 700   // one column below this (LAYOUT-10)
+/// The column widths, from the window width (the styleguide's split view: sidebar up to 280, content up to 300).
+func sidebarWidth(_ w: CGFloat) -> CGFloat { min(280, max(200, w * 0.286)) }
+func contentWidth(_ w: CGFloat) -> CGFloat { min(300, max(220, w * 0.306)) }
+/// The sidebar opened over the content below 900. The list beside the detail is never narrower than it, so the overlay covers the
+/// list exactly and never cuts into the detail's card.
+let overlayWidth: CGFloat = 280
+func listWidth(_ w: CGFloat, overlay: Bool) -> CGFloat { overlay ? max(contentWidth(w), overlayWidth) : contentWidth(w) }
 
 // MARK: - Building blocks
 
@@ -500,18 +509,19 @@ struct Row: View {
     var chevron = false; var selected = false; var tintTitle = false; var danger = false; var last = false; var subtitleLines: Int? = 2
     var action: (() -> Void)? = nil
     var body: some View {
-        let content = HStack(spacing: 12) {
-            if let s = symbol { Image(systemName: s).font(.system(size: 17)).frame(width: 24).foregroundStyle(selected ? Color.white : Color.tint) }
-            VStack(alignment: .leading, spacing: 1) {
+        // 12 from the glyph to the text, 8 before the value and before the chevron; the title keeps its room, the value gives way.
+        let content = HStack(spacing: 0) {
+            if let s = symbol { Image(systemName: s).font(.system(size: 17)).frame(width: 24).foregroundStyle(selected ? Color.white : Color.tint).padding(.trailing, 12) }
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(T.body).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(selected ? Color.white : danger ? Color.red : tintTitle ? Color.tint : Color.label)
                 if let s = subtitle { Text(s).font(T.sub).lineLimit(3).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(subtitleLines) }
-            }
-            Spacer(minLength: 8)
-            if let v = value { Text(v).font(T.body).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(1) }
-            if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(selected ? Color.white : Color.label3) }
+            }.layoutPriority(1)
+            Spacer(minLength: 0)
+            if let v = value { Text(v).font(T.body).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(1).padding(.leading, 8) }
+            if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(selected ? Color.white : Color.label3).padding(.leading, 8) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
         .background(selected ? Color.tintFill : Color.clear)
         VStack(spacing: 0) {
             if let a = action { Button(action: a) { content }.buttonStyle(.plain) } else { content }
@@ -529,11 +539,11 @@ struct SearchField: View {
             if renderMode { Text(text.isEmpty ? "Search" : text).font(T.body).foregroundStyle(text.isEmpty ? Color.label2 : Color.label); Spacer() }
             else { TextField("Search", text: $text).textFieldStyle(.plain).font(T.body).accessibilityLabel("Search names") }
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 36, height: 36).contentShape(Rectangle()) }
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundStyle(Color.label2).accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle().inset(by: -4))
     }
 }
 
@@ -564,7 +574,6 @@ struct IconTile: View {
         let i = tileIndex(name)
         RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: Tok.palette[i])).frame(width: 29, height: 29)
             .overlay(Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS(i))))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5))
             .accessibilityHidden(true)
     }
 }
@@ -658,7 +667,6 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
 enum Dot {
     static let on = dyn(rgb(0x1f7a35), rgb(0x30d158))
     static let warn = dyn(rgb(0xb34700), rgb(0xff9f0a))
-    static let track = rgb(0x1f7a35)
     static let off = dyn(NSColor(srgbRed: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: 0.75), NSColor(srgbRed: 235 / 255, green: 235 / 255, blue: 245 / 255, alpha: 0.6))
     static func color(_ i: Indicator) -> NSColor { switch i { case .on: on; case .warn: warn; case .bad: Tok.red; case .off, .waiting: off } }
 }
@@ -681,13 +689,14 @@ struct Spinner: View {
             .onAppear { if !renderMode { withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) { turn = true } } }
     }
 }
-/// A switch (51 x 31) drawn here so it renders: green when on, the thumb always white.
+/// A switch (51 x 31) drawn here so it renders, as iPadOS draws it: system green when on, a plain grey track when off, no outline,
+/// a white thumb with its shadow. It sits vertically centred in a 44 pt hit area.
 struct SwitchView: View {
     var on: Bool; var label: String; var disabled = false; var action: () -> Void
     var body: some View {
         Button(action: action) {
             ZStack(alignment: on ? .trailing : .leading) {
-                Capsule().fill(on ? Color(nsColor: Dot.track) : Color.fill).frame(width: 51, height: 31)
+                Capsule().fill(on ? Color(nsColor: Tok.switchOn) : Color.fill).frame(width: 51, height: 31)
                 Circle().fill(Color.white).frame(width: 27, height: 27).shadow(color: .black.opacity(0.25), radius: 2, y: 1).padding(2)
             }.frame(width: 51, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(disabled).opacity(disabled ? 0.5 : 1).accessibilityLabel(label).accessibilityValue(on ? "On" : "Off").accessibilityAddTraits(.isToggle)
@@ -696,7 +705,7 @@ struct SwitchView: View {
 struct Banner: View {
     var title: String; var text: String; var retry: (() -> Void)? = nil
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(nsColor: Dot.warn)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -705,8 +714,8 @@ struct Banner: View {
                 }
                 Spacer(minLength: 0)
             }
-            if let r = retry { Button("Retry", action: r).buttonStyle(FilledStyle()).accessibilityHint("Makes the server again and starts it") }
-        }.padding(14).background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 12)).accessibilityElement(children: .contain)
+            if let r = retry { Button("Retry", action: r).buttonStyle(.plain).font(T.bodyBold).foregroundStyle(Color.tint).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()).accessibilityHint("Makes the server again and starts it") }
+        }.padding(14).background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 14)).accessibilityElement(children: .contain)
     }
 }
 struct FieldRow: View {
@@ -747,7 +756,7 @@ struct SidebarColumn: View {
         return Button { m.chooseSection(s) } label: {
             HStack(spacing: 10) {
                 if s == .overview { StateDot(indicator: m.dockerReachable ? m.server.indicator : .bad, selected: on) }
-                else { Image(systemName: s.symbol).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint) }
+                else { Image(systemName: s.symbol).font(.system(size: 17)).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint) }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(s.title).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1)
                     if s == .overview, let v = value(s) { Text(v).font(T.foot).foregroundStyle(on ? Color.white : Color.label2).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
@@ -756,7 +765,7 @@ struct SidebarColumn: View {
                 if s != .overview, let v = value(s) { Text(v).font(T.body).monospacedDigit().foregroundStyle(on ? Color.white : Color.label2).lineLimit(1) }
                 if collapsed { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3) }
             }
-            .padding(.horizontal, 12).padding(.vertical, s == .overview ? 4 : 0).frame(minHeight: 44).contentShape(Rectangle())
+            .padding(.horizontal, 12).padding(.vertical, s == .overview ? 10 : 0).frame(minHeight: 44).contentShape(Rectangle())
             .background(on ? Color.tintFill : Color.clear, in: RoundedRectangle(cornerRadius: 10))
         }.buttonStyle(.plain).accessibilityElement(children: .ignore)
         .accessibilityLabel("\(s.title)\(value(s).map { ", \($0)" } ?? "")").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
@@ -790,14 +799,14 @@ struct NamesColumn: View {
             Button { m.choose(r.id) } label: {
                 HStack(alignment: .center, spacing: 12) {
                     IconTile(name: r.name, symbol: "network", selected: on)
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(r.name).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.middle)
                         Text(r.address).font(T.sub).monospacedDigit().foregroundStyle(on ? Color.white : Color.label2).lineLimit(1).truncationMode(.middle)
                         if r.wildcard { Text("Also *.\(r.name)").font(T.foot).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1).truncationMode(.middle) }
                     }
                     Spacer(minLength: 4)
                     if collapsed { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3) }
-                }.padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle()).background(on ? Color.tintFill : Color.clear)
+                }.padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle()).background(on ? Color.tintFill : Color.clear)
             }.buttonStyle(.plain)
             if !last { Hairline(inset: 57) }
         }.accessibilityElement(children: .ignore)
@@ -994,13 +1003,13 @@ struct OverviewPane: View {
                         Section_ {
                             HStack(spacing: 12) {
                                 StateDot(indicator: m.server.indicator)
-                                VStack(alignment: .leading, spacing: 1) {
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text("DNS Server").font(T.body).foregroundStyle(Color.label)
                                     Text(m.server.status(port: m.port)).font(T.sub).foregroundStyle(Color.label2)
                                 }
                                 Spacer()
                                 SwitchView(on: m.server.enabled, label: "DNS Server", disabled: m.server.busy != .none) { m.setEnabled(!m.server.enabled) }
-                            }.padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 56)
+                            }.padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44)
                         }
                         if let w = m.server.warning { Banner(title: w.0, text: w.1, retry: { m.retry() }) }
                         Section_(header: "At a Glance", footer: "The server is dnsmasq, in a container this app makes and keeps. It is removed when the server is turned off, and made again when something changes. Your names and settings are kept either way.") {
@@ -1031,7 +1040,7 @@ struct LogPane: View {
                 Scroller {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Container log".uppercased()).font(T.foot).foregroundStyle(Color.label2).padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 2) {
                             ForEach(Array(m.logLines.enumerated()), id: \.offset) { _, l in Text(l).font(T.monoSmall).foregroundStyle(Color.label).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
                         }.padding(12).background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 10)).textSelection(.enabled)
                         Text(m.logQueries ? "Every question is listed. It updates every 2 seconds while the server runs." : "Only start-up is listed. Turn on Log Every Question in Settings to see each question. It updates every 2 seconds while the server runs.")
@@ -1101,9 +1110,9 @@ struct DnsView: View {
     @ViewBuilder func detail(collapsed: Bool) -> some View {
         if m.section == .names { NameDetail(m: m, collapsed: collapsed) } else { SettingDetail(m: m, collapsed: collapsed) }
     }
-    @ViewBuilder func tier(w: CGFloat, sidebarButton: Bool) -> some View {
+    @ViewBuilder func tier(window: CGFloat, sidebarButton: Bool) -> some View {
         let two = m.section.twoTier
-        let cw: CGFloat = two ? min(360, max(320, w * 0.42)) : .infinity
+        let cw: CGFloat = two ? listWidth(window, overlay: sidebarButton) : .infinity
         HStack(spacing: 0) {
             content(collapsed: false, sidebarButton: sidebarButton).frame(width: two ? cw : nil).frame(maxWidth: two ? nil : .infinity, maxHeight: .infinity)
             if two { Rectangle().fill(Color.sep).frame(width: 0.5); detail(collapsed: false).frame(maxWidth: .infinity, maxHeight: .infinity) }
@@ -1114,7 +1123,7 @@ struct DnsView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(260, max(200, w * 0.27))
+            let sw = sidebarWidth(w)
             ZStack {
                 Color.grouped
                 Group { if collapsed {
@@ -1124,16 +1133,16 @@ struct DnsView: View {
                     case .detail: if m.section.twoTier { detail(collapsed: true) } else { content(collapsed: true, sidebarButton: false) }
                     }
                 } else if w < 900 {
-                    tier(w: w, sidebarButton: true)
+                    tier(window: w, sidebarButton: true)
                     if m.sidebarOverlay {
                         Color.black.opacity(0.4).ignoresSafeArea().onTapGesture { m.sidebarOverlay = false }
-                        SidebarColumn(m: m, collapsed: false).frame(width: 280).compositingGroup().shadow(color: .black.opacity(0.3), radius: 20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        SidebarColumn(m: m, collapsed: false).frame(width: overlayWidth).compositingGroup().shadow(color: .black.opacity(0.3), radius: 20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     }
                 } else {
                     HStack(spacing: 0) {
                         SidebarColumn(m: m, collapsed: false).frame(width: sw)
                         Rectangle().fill(Color.sep).frame(width: 0.5)
-                        tier(w: w - sw, sidebarButton: false).frame(maxWidth: .infinity)
+                        tier(window: w, sidebarButton: false).frame(maxWidth: .infinity)
                     }
                 } }
                 .disabled(m.form != nil).accessibilityHidden(m.form != nil)
@@ -1361,10 +1370,19 @@ struct DnsView: View {
             let c = contrast(Dot.color(ind), Tok.bgGroupedElevated2, a); print(String(format: "INFO %@ status dot %@ %.2f", n, name, c))
             check("NFR \(n) status dot \(name) >= 3 (graphic)", c >= 3)
         }
-        let sw = contrast(.white, Dot.track, a); print(String(format: "INFO %@ switch thumb on track %.2f", n, sw))
-        check("NFR \(n) switch thumb on the on-track >= 3", sw >= 3)
-        let off = contrast(Tok.fill, Tok.bgGroupedElevated2, a); print(String(format: "INFO %@ switch off-track on row %.2f (the thumb position carries the state)", n, off))
+        // The standard iPadOS look (no outline, no darker fill added for contrast): these are what Apple's own controls measure,
+        // reported, not asserted. The thumb position and the "On" / "Off" value carry the state too.
+        let swOn = contrast(Tok.switchOn, Tok.bgGroupedElevated2, a), swThumb = contrast(.white, Tok.switchOn, a)
+        let swOff = contrast(flat(Tok.fill, over: Tok.bgGroupedElevated2, a), Tok.bgGroupedElevated2, a)
+        print(String(format: "MEASURED known limit %@: switch on-track (system green) on row %.2f, thumb on on-track %.2f, off-track on row %.2f (graphics, 3:1 asked)", n, swOn, swThumb, swOff))
+        let ring = Tok.palette.map { contrast($0, Tok.tintFill, a) }
+        print(String(format: "MEASURED known limit %@: icon tile on the selected row's tint fill, no ring: lowest %.2f, highest %.2f over 9 tiles (graphic, 3:1 asked)", n, ring.min()!, ring.max()!))
     }
+    // sizes
+    check("LAYOUT column widths follow the shared spec: sidebar min(280, max(200, w * 0.286)), content min(300, max(220, w * 0.306))",
+          sidebarWidth(980) == 280 && abs(contentWidth(980) - 299.88) < 0.01 && abs(sidebarWidth(700) - 200.2) < 0.01 && contentWidth(700) == 220 && sidebarWidth(1600) == 280 && contentWidth(1600) == 300 && sidebarWidth(500) == 200)
+    check("LAYOUT the sidebar overlay is 280 and the list beside the detail below 900 is never narrower, so the overlay never cuts the detail", overlayWidth == 280 && (700..<900).allSatisfy { listWidth(CGFloat($0), overlay: true) >= 280 } && listWidth(980, overlay: false) == contentWidth(980))
+    check("LAYOUT the detail column keeps at least 400 at the default window", 980 - sidebarWidth(980) - 0.5 - contentWidth(980) - 0.5 >= 399)
     print(ok ? "ALL PASS (\(count) checks)" : "SOME FAILED (\(count) checks)")
     return ok
 }
