@@ -19,10 +19,9 @@
 </div>
 
 <style>
+  /* on the body's primary background, as the editor shows it */
   .source {
-    padding: 12px;
-    border-radius: 10px;
-    background: var(--f7-list-strong-bg-color, #fff);
+    min-width: 0;
     font-family: ui-monospace, 'SF Mono', Menlo, monospace;
     font-size: 15px;
     line-height: 1.4;

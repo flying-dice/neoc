@@ -67,6 +67,9 @@
     --f7-navbar-large-title-padding-vertical: 4px;
     --f7-block-footer-font-size: 13px;
     --skills-hairline: rgba(60, 60, 67, 0.29);
+    /* long-form text (a skill's body, its source, the editor) on the primary background; code on the secondary fill */
+    --skills-body-bg: #fff;
+    --skills-code-fill: rgba(120, 120, 128, 0.16);
     --f7-list-item-border-color: var(--skills-hairline);
   }
   :global(html.dark .skills-app) {
@@ -85,6 +88,8 @@
     --f7-bars-bg-color: #1c1c1e;
     --f7-bars-bg-color-rgb: 28, 28, 30;
     --skills-hairline: rgba(84, 84, 88, 0.6);
+    --skills-body-bg: #000;
+    --skills-code-fill: rgba(120, 120, 128, 0.32);
   }
   :global(.skills-app .color-red) {
     --f7-theme-color: var(--skills-red);

@@ -15,5 +15,8 @@
   code {
     font-family: ui-monospace, 'SF Mono', Menlo, monospace;
     font-size: 0.94em;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--skills-code-fill);
   }
 </style>

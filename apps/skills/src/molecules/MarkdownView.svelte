@@ -29,8 +29,11 @@
 </div>
 
 <style>
+  /* prose wraps anywhere rather than widen the column; a code block scrolls inside its own box */
   .markdown {
     max-width: 640px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-size: 17px;
     line-height: 20px;
     display: flex;
@@ -72,16 +75,18 @@
   li::marker {
     color: var(--f7-list-item-text-text-color);
   }
+  .markdown > :global(*) {
+    min-width: 0;
+  }
   pre {
     padding: 12px;
     border-radius: 8px;
-    background: rgba(116, 116, 128, 0.08);
+    background: var(--skills-code-fill);
     font-family: ui-monospace, 'SF Mono', Menlo, monospace;
     font-size: 15px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  :global(html.dark) pre {
-    background: rgba(118, 118, 128, 0.18);
+    white-space: pre;
+    overflow-x: auto;
+    overflow-wrap: normal;
+    max-width: 100%;
   }
 </style>

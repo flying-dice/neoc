@@ -35,11 +35,48 @@ const many: Skill[] = [
 ]
 
 const params = new URLSearchParams(location.search)
+/** Skills whose content stresses width (`?state=wide`): every kind of long thing a skill can hold. */
+const LONG_WORD = 'supercalifragilisticexpialidocious'.repeat(6)
+const LONG_URL = `https://example.com/a/very/long/path/${'segment-'.repeat(30)}end?query=${'x'.repeat(80)}`
+const wide: Skill[] = [
+  {
+    id: 'wide',
+    name: `wide-${'n'.repeat(56)}`,
+    description: `A description with ${LONG_WORD} in it`,
+    text: [
+      '---',
+      `name: wide`,
+      `description: A description with ${LONG_WORD} in it`,
+      'version: 1.0.0',
+      `tags: [${'longtag'.repeat(12)}, short]`,
+      `homepage: ${LONG_URL}`,
+      '---',
+      `# Heading ${LONG_WORD}`,
+      `A paragraph with ${LONG_WORD} and a link ${LONG_URL} and \`${LONG_WORD}\` inline.`,
+      '',
+      '```',
+      `const line = '${'x'.repeat(300)}'`,
+      '```',
+      '',
+      '| Column one | Column two | Column three | Column four | Column five | Column six |',
+      '| --- | --- | --- | --- | --- | --- |',
+      `| ${LONG_WORD} | b | c | d | e | f |`,
+      '',
+      `- A bullet with ${LONG_URL}`
+    ].join('\n'),
+    files: [
+      { path: `docs/${'very-long-folder-name/'.repeat(6)}${'file'.repeat(20)}.md`, text: `# ${LONG_WORD}\n\n${LONG_URL}\n\n\`\`\`\n${'y'.repeat(400)}\n\`\`\`\n` },
+      { path: 'scripts/wide.sh', text: `#!/bin/sh\necho ${'z'.repeat(500)}\n` }
+    ]
+  },
+  ...many
+]
+
 const state = params.get('state')
 const backend =
   state === 'loadfail'
     ? createFailingBackend('The host didn’t answer. Check that it is running, then try again.')
-    : createFakeBackend({ skills: state === 'empty' ? [] : many })
+    : createFakeBackend({ skills: state === 'empty' ? [] : state === 'wide' ? wide : many })
 const methods: Record<string, (p: never) => Promise<unknown>> = {
   _skills: () => backend.rpc.skills(),
   _add_skill: (p) => backend.rpc.addSkill(p),

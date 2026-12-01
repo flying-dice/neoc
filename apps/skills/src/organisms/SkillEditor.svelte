@@ -219,15 +219,15 @@
     font-size: 13px;
     text-align: center;
   }
-  /* the editor is a full-window cover on the elevated background, its footer bar 36 high */
+  /* the editor is a full-window cover: its text on the primary background, its footer bar 36 high */
   :global(.skills-app .skills-editor) {
-    --f7-page-bg-color: #fff;
+    --f7-page-bg-color: var(--skills-body-bg);
     --f7-bars-bg-color: #fff;
     --f7-bars-bg-color-rgb: 255, 255, 255;
     --f7-toolbar-height: 36px;
   }
   :global(html.dark .skills-app .skills-editor) {
-    --f7-page-bg-color: #1c1c1e;
+    --f7-page-bg-color: var(--skills-body-bg);
     --f7-bars-bg-color: #1c1c1e;
     --f7-bars-bg-color-rgb: 28, 28, 30;
   }

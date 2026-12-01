@@ -76,79 +76,81 @@
 
   {#if skill && file}
     <div class="detail">
-      {#if readable}
-        <!-- a block around it: the switch spans the column, as the design has it -->
-        <div>
-          <Segmented strong tag="div" role="group" aria-label={isSkill ? 'Show the skill as' : 'Show the file as'}>
-            <Button
-              type="button"
-              active={skills.tab === 'preview'}
-              aria-pressed={skills.tab === 'preview'}
-              onClick={() => (skills.tab = 'preview')}
-              data-testid="skills-tab-preview">Preview</Button
-            >
-            <Button
-              type="button"
-              active={skills.tab === 'source'}
-              aria-pressed={skills.tab === 'source'}
-              onClick={() => (skills.tab = 'source')}
-              data-testid="skills-tab-source">Source</Button
-            >
-          </Segmented>
-        </div>
-      {/if}
-
-      {#if source}
-        <SourceLines text={file.text} label="Source of {file.path}" />
-      {:else if isSkill && fm}
-        <section aria-labelledby="skills-properties" data-testid="skills-properties">
-          <BlockTitle id="skills-properties">Properties</BlockTitle>
-          {#if fm.props.length > 0}
-            <List inset strong dividersIos>
-              {#each fm.props as [key, value], i (i)}
-                <li>
-                  <div class="item-content">
-                    <div class="item-inner prop">
-                      <span class="key">{keyLabel(key)}</span>
-                      {#if key === 'tags'}
-                        <span class="value chips">
-                          {#each tagsOf(file.text) as tag (tag)}<Chip text={tag} />{/each}
-                        </span>
-                      {:else}
-                        <span class="value">{key === 'version' && value ? `v${value}` : value}</span>
-                      {/if}
-                    </div>
-                  </div>
-                </li>
-              {/each}
-            </List>
-          {:else}
-            <BlockFooter data-testid="skills-no-front-matter">SKILL.md has no front matter. Add a description there to show it in the list.</BlockFooter>
-          {/if}
-        </section>
-      {:else}
-        <MarkdownView text={file.text} />
-      {/if}
-
-      {#if isSkill}
-        <section aria-labelledby="skills-files" data-testid="skills-files">
-          <BlockTitle id="skills-files">Files</BlockTitle>
-          <List inset strong dividersIos>
-            {#each othersOf(skill) as other (other.path)}
-              <ListItem link title={other.path} footer={linesOf(other)} onClick={() => skills.open(other.path)} data-testid="skills-file-{other.path}">
-                <span slot="media" class="glyph"><Glyph name={glyphOf(other.path)} size={22} /></span>
-              </ListItem>
-            {/each}
-            <ListItem link noChevron title="Add File…" class="add-file" onClick={() => skills.openSheet('new-file')} data-testid="skills-add-file">
-              <span slot="media" class="glyph"><Glyph name="plus_circle_fill" size={22} /></span>
-            </ListItem>
-          </List>
-          <BlockFooter>Agents given this skill earlier keep their copy.</BlockFooter>
-        </section>
-        {#if !source && fm}
-          <MarkdownView text={fm.body} />
+      <!-- the cards on the grouped background: the switch, Properties and Files -->
+      <div class="cards">
+        {#if readable}
+          <!-- a block around it: the switch spans the column, as the design has it -->
+          <div>
+            <Segmented strong tag="div" role="group" aria-label={isSkill ? 'Show the skill as' : 'Show the file as'}>
+              <Button
+                type="button"
+                active={skills.tab === 'preview'}
+                aria-pressed={skills.tab === 'preview'}
+                onClick={() => (skills.tab = 'preview')}
+                data-testid="skills-tab-preview">Preview</Button
+              >
+              <Button
+                type="button"
+                active={skills.tab === 'source'}
+                aria-pressed={skills.tab === 'source'}
+                onClick={() => (skills.tab = 'source')}
+                data-testid="skills-tab-source">Source</Button
+              >
+            </Segmented>
+          </div>
         {/if}
-      {/if}
+        {#if isSkill && fm && !source}
+          <section aria-labelledby="skills-properties" data-testid="skills-properties">
+            <BlockTitle id="skills-properties">Properties</BlockTitle>
+            {#if fm.props.length > 0}
+              <List inset strong dividersIos>
+                {#each fm.props as [key, value], i (i)}
+                  <li>
+                    <div class="item-content">
+                      <div class="item-inner prop">
+                        <span class="key">{keyLabel(key)}</span>
+                        {#if key === 'tags'}
+                          <span class="value chips">
+                            {#each tagsOf(file.text) as tag (tag)}<Chip text={tag} />{/each}
+                          </span>
+                        {:else}
+                          <span class="value">{key === 'version' && value ? `v${value}` : value}</span>
+                        {/if}
+                      </div>
+                    </div>
+                  </li>
+                {/each}
+              </List>
+            {:else}
+              <BlockFooter data-testid="skills-no-front-matter">SKILL.md has no front matter. Add a description there to show it in the list.</BlockFooter>
+            {/if}
+          </section>
+        {/if}
+        {#if isSkill}
+          <section aria-labelledby="skills-files" data-testid="skills-files">
+            <BlockTitle id="skills-files">Files</BlockTitle>
+            <List inset strong dividersIos>
+              {#each othersOf(skill) as other (other.path)}
+                <ListItem link title={other.path} footer={linesOf(other)} onClick={() => skills.open(other.path)} data-testid="skills-file-{other.path}">
+                  <span slot="media" class="glyph"><Glyph name={glyphOf(other.path)} size={22} /></span>
+                </ListItem>
+              {/each}
+              <ListItem link noChevron title="Add File…" class="add-file" onClick={() => skills.openSheet('new-file')} data-testid="skills-add-file">
+                <span slot="media" class="glyph"><Glyph name="plus_circle_fill" size={22} /></span>
+              </ListItem>
+            </List>
+            <BlockFooter>Agents given this skill earlier keep their copy.</BlockFooter>
+          </section>
+        {/if}
+      </div>
+      <!-- the long-form text on the primary background, as a note is read -->
+      <div class="body" data-testid="skills-body">
+        {#if source}
+          <SourceLines text={file.text} label="Source of {file.path}" />
+        {:else}
+          <MarkdownView text={isSkill && fm ? fm.body : file.text} />
+        {/if}
+      </div>
     </div>
   {:else if skills.loaded && skills.skills.length > 0}
     <StateMessage icon="bolt" title="No Skill Selected" message="Choose a skill to read it." testid="skills-none-selected" />
@@ -184,11 +186,29 @@
 </Page>
 
 <style>
+  /* the cards on the grouped background, then the body on the primary background down to the foot of the column */
   .detail {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    min-width: 0;
+  }
+  .cards {
     padding: 8px 16px 24px;
     display: flex;
     flex-direction: column;
     gap: 24px;
+    min-width: 0;
+  }
+  .body {
+    flex: 1;
+    min-width: 0;
+    padding: 16px 16px 32px;
+    background: var(--skills-body-bg);
+    overflow-wrap: anywhere;
+  }
+  .cards > :global(*) {
+    min-width: 0;
   }
   .detail :global(.list),
   .detail :global(.block-title),
@@ -261,6 +281,11 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    min-width: 0;
+  }
+  /* a tag longer than the card is cut short with an ellipsis (Framework7's chip label truncates) */
+  .chips :global(.chip) {
+    max-width: 100%;
   }
   .glyph {
     display: inline-flex;
