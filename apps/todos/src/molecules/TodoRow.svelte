@@ -1,212 +1,188 @@
-<!-- @molecule TodoRow — one todo: the check that ticks it off, its title (typed over to rename it), when it is due, its flag, and its details (notes, the day, delete) when they are open -->
+<!-- @molecule TodoRow — one todo in a list: a 44-point checkbox, then the title, a line with its list, Flagged and its day (red and semibold when overdue), and a line of notes; the open one a full-width tint row -->
 <script lang="ts">
-  type Todo = VosApp.Todos.Todo
-  import { dueLabel, isOverdue } from '../lib/dates'
+  import Glyph from '../atoms/Glyph.svelte'
 
   interface Props {
-    todo: Todo
-    /** Today, as `2026-06-09`: what the due day is read against. */
-    today: string
-    /** The name of the list it is in, shown where todos of several lists are together. */
-    listName?: string
-    /** The details are open. */
-    expanded?: boolean
+    todo: VosApp.Todos.Todo
+    /** The name of its list, shown in a smart list (empty in a list of the person's own). */
+    listName: string
+    /** How its day reads (Today, 27 Nov 2026), empty for none. */
+    day: string
+    overdue: boolean
+    /** The open todo, highlighted (never on a stack, where the row leads on with a chevron). */
+    selected: boolean
+    compact: boolean
     ontoggle: () => void
-    onflag: () => void
-    onexpand: () => void
-    onrename: (title: string) => void
-    onnotes: (notes: string) => void
-    /** A day as `2026-06-09`, or empty for none. */
-    ondue: (due: string) => void
-    onremove: () => void
+    onopen: () => void
   }
 
-  let { todo, today, listName = '', expanded = false, ontoggle, onflag, onexpand, onrename, onnotes, ondue, onremove }: Props =
-    $props()
+  let { todo, listName, day, overdue, selected, compact, ontoggle, onopen }: Props = $props()
 
-  const id = $derived(`todos-item-${todo.id}`)
-  const due = $derived(dueLabel(todo.due, today))
-  const overdue = $derived(!todo.done && isOverdue(todo.due, today))
-
-  /** A kit field: the text it holds. */
-  type Field = HTMLElement & { value: string }
-
-  // A field commits when it is left, and on Enter (its form is submitted). A title cannot be blank: the field takes back
-  // the one the todo has. Text the todo already has goes nowhere.
-  function rename(field: Field): void {
-    if (field.value.trim() === '') field.value = todo.title
-    else if (field.value.trim() !== todo.title) onrename(field.value)
-  }
-  function annotate(field: Field): void {
-    if (field.value !== todo.notes) onnotes(field.value)
-  }
-  /** Enter in a field: commit what it holds, and stay in it. */
-  function entered(event: SubmitEvent, commit: (field: Field) => void): void {
-    event.preventDefault()
-    const field = (event.currentTarget as HTMLFormElement).querySelector<Field>('ui-text-field')
-    if (field) commit(field)
-  }
+  const flagged = $derived(todo.flagged && !todo.done)
+  const hasMeta = $derived(listName !== '' || flagged || day !== '')
 </script>
 
-<ui-row class="todo" class:done={todo.done} data-testid={id}>
-  <ui-check
-    slot="leading"
-    hit
-    checked={todo.done}
-    label="{todo.done ? 'Completed' : 'Complete'}: {todo.title}"
-    onchange={ontoggle}
-    data-testid="{id}-check"
-  ></ui-check>
-  <div class="text" class:about-below={Boolean(listName || due || todo.flagged || (todo.notes && !expanded))}>
-    <form onsubmit={(e) => entered(e, rename)}>
-      <ui-text-field
-        variant="bare"
-        label="Title"
-        autocomplete="off"
-        enterkeyhint="done"
-        maxlength={500}
-        value={todo.title}
-        onchange={(e) => rename(e.currentTarget as Field)}
-        data-testid="{id}-title"
-      ></ui-text-field>
-    </form>
-    {#if listName || due || todo.flagged || (todo.notes && !expanded)}
-      <p class="about">
-        {#if listName}<span data-testid="{id}-list">{listName}</span>{/if}
-        {#if todo.flagged}<span class="flagged" data-testid="{id}-flagged-label"><ui-icon name="flag" size="12"></ui-icon>Flagged</span>{/if}
-        {#if due}<span class:overdue data-testid="{id}-due-label">{due}</span>{/if}
-        {#if todo.notes && !expanded}<span class="notes" data-testid="{id}-notes-label">{todo.notes}</span>{/if}
-      </p>
-    {/if}
+<li class="todo" class:selected class:done={todo.done} data-testid="todos-row-{todo.id}">
+  <div class="item-content">
+    <label class="check checkbox">
+      <input
+        type="checkbox"
+        checked={todo.done}
+        onchange={(event) => {
+          // the board answers with the new state: until then the box shows what it was
+          ;(event.currentTarget as HTMLInputElement).checked = todo.done
+          ontoggle()
+        }}
+        aria-label={todo.done ? `Mark ${todo.title} not done` : `Mark ${todo.title} done`}
+        data-testid="todos-check-{todo.id}"
+      />
+      <i class="icon-checkbox" aria-hidden="true"></i>
+    </label>
+    <button type="button" class="item-inner open" aria-current={selected ? 'true' : undefined} onclick={onopen} data-testid="todos-open-{todo.id}">
+      <span class="text">
+        <span class="title">{todo.title}</span>
+        {#if hasMeta}
+          <span class="meta">
+            {#if listName !== ''}<span class="list-name">{listName}</span>{/if}
+            {#if flagged}{#if listName !== ''}<span class="dot" aria-hidden="true">·</span>{/if}<span class="whole">Flagged</span>{/if}
+            {#if day !== ''}{#if listName !== '' || flagged}<span class="dot" aria-hidden="true">·</span>{/if}<span class="whole" class:overdue
+                >{day}{#if overdue}<span class="sr">, overdue</span>{/if}</span
+              >{/if}
+          </span>
+        {/if}
+        {#if todo.notes !== ''}<span class="notes">{todo.notes}</span>{/if}
+      </span>
+      {#if compact}<span class="chevron"><Glyph name="chevron_right" size={14} /></span>{/if}
+    </button>
   </div>
-  <!-- ui-button is a button (its own role and keys); Svelte cannot see inside it -->
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <ui-button
-    slot="trailing"
-    variant={expanded ? 'tinted' : 'plain'}
-    square
-    toggle
-    pressed={expanded}
-    hit
-    label="Details: {todo.title}"
-    title="Details"
-    onclick={onexpand}
-    data-testid="{id}-details"
-  >
-    <ui-icon slot="icon" name="info.circle"></ui-icon>
-  </ui-button>
-</ui-row>
-{#if expanded}
-  <ui-row data-testid="{id}-notes-row">
-    <span slot="leading" class="gutter" aria-hidden="true"></span>
-    <span class="key">Notes</span>
-    <form class="field" onsubmit={(e) => entered(e, annotate)}>
-      <ui-text-field
-        variant="bare"
-        label="Notes"
-        placeholder="Optional"
-        autocomplete="off"
-        enterkeyhint="done"
-        maxlength={2000}
-        value={todo.notes}
-        onchange={(e) => annotate(e.currentTarget as Field)}
-        data-testid="{id}-notes"
-      ></ui-text-field>
-    </form>
-  </ui-row>
-  <ui-row data-testid="{id}-due-row">
-    <span slot="leading" class="gutter" aria-hidden="true"></span>
-    <span class="key">Due</span>
-    <ui-date-field
-      variant="bare"
-      label="Due"
-      value={todo.due}
-      onchange={(e) => ondue((e.currentTarget as unknown as Field).value)}
-      data-testid="{id}-due"
-    ></ui-date-field>
-  </ui-row>
-  {#if todo.due}
-    <ui-row heading="Clear Date" tappable action onpress={() => ondue('')} data-testid="{id}-no-due">
-      <span slot="leading" class="gutter" aria-hidden="true"></span>
-    </ui-row>
-  {/if}
-  <!-- no space between the two: a text node in the row's slot would take the place of its heading -->
-  <ui-row heading="Flagged"
-    ><span slot="leading" class="gutter" aria-hidden="true"></span><ui-toggle
-      slot="trailing"
-      label="Flagged: {todo.title}"
-      checked={todo.flagged}
-      onchange={onflag}
-      data-testid="{id}-flag"
-    ></ui-toggle></ui-row
-  >
-  <ui-row heading="Delete Todo" tappable destructive onpress={onremove} data-testid="{id}-remove">
-    <span slot="leading" class="gutter" aria-hidden="true"></span>
-  </ui-row>
-{/if}
+</li>
 
 <style>
-  .done ui-text-field[variant='bare']::part(input) {
-    color: var(--label-secondary);
+  .todo {
+    --f7-checkbox-size: 24px;
+    --f7-checkbox-border-width: 1.5px;
+    --f7-checkbox-inactive-color: var(--todos-label2);
+    --f7-checkbox-active-color: var(--todos-selection);
+    --f7-checkbox-icon-color: #fff;
+  }
+  .todo.selected {
+    background: var(--todos-selection);
+    --f7-checkbox-inactive-color: #fff;
+    --f7-checkbox-active-color: #fff;
+    --f7-checkbox-icon-color: var(--todos-selection);
+  }
+  .item-content {
+    padding-left: 4px;
+    align-items: flex-start;
+  }
+  /* the checkbox: its own 44-point target, apart from the row's; the native box stays reachable from the keyboard */
+  .check {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .check input[type='checkbox'] {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    z-index: 1;
+    cursor: pointer;
+  }
+  .check:focus-within {
+    outline: 2px solid var(--f7-theme-color);
+    outline-offset: -4px;
+    border-radius: 50%;
+  }
+  .selected .check:focus-within,
+  .selected .open:focus-visible {
+    outline-color: #fff;
+  }
+  .open {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    margin: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    align-items: flex-start;
+    padding: 10.5px 16px 10.5px 0;
+    gap: 8px;
   }
   .text {
     flex: 1;
     min-width: 0;
-  }
-  /* the field is 44 high around one line of text: the line sits on the row's padding. Under it, the line of what the todo
-     is about starts below the field's box, so that no text lies over a control's hit area (TYPE-28) */
-  .text ui-text-field {
-    margin-block: -11px;
-  }
-  .about-below ui-text-field {
-    margin-bottom: 0;
-  }
-  .about {
     display: flex;
-    gap: 8px;
-    margin: 0;
-    font: var(--type-footnote);
-    letter-spacing: var(--tracking-footnote);
-    color: var(--label-secondary);
-    white-space: nowrap;
-  }
-  .about span {
-    flex: none;
-  }
-  .about .flagged {
-    display: inline-flex;
-    align-items: center;
+    flex-direction: column;
     gap: 2px;
   }
-  /* overdue is said by weight and the strongest ink, not by red: red is for errors and for destroying (COLOR-08) */
-  .about .overdue {
-    font-weight: 600;
-    color: var(--label);
+  .title {
+    font-size: 17px;
+    line-height: 20px;
+    color: var(--todos-label);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
-  /* the notes take what room is left, and are cut short */
-  .about .notes {
-    flex: 0 1 auto;
+  .done .title {
+    color: var(--todos-label2);
+  }
+  .meta {
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+    font-size: 15px;
+    line-height: 18px;
+    color: var(--todos-label2);
+    white-space: nowrap;
+  }
+  /* a long line gives way in the list name only; Flagged and the day always show whole */
+  .list-name {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* the details sit under the title, clear of the check: the width of the check and its gap to the text */
-  .gutter {
-    display: block;
-    width: 30px;
-  }
-  .key {
+  .whole {
     flex: none;
-    width: 4.5em;
   }
-  .field {
-    flex: 1;
-    min-width: 0;
+  .overdue {
+    color: var(--todos-red);
+    font-weight: 600;
   }
-  .field ui-text-field {
-    margin-block: -11px;
+  .notes {
+    font-size: 15px;
+    line-height: 19px;
+    color: var(--todos-label2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  ui-text-field {
-    display: block;
+  .selected :is(.title, .meta, .notes, .overdue) {
+    color: #fff;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .chevron {
+    flex: none;
+    padding-top: 4px;
+    color: var(--todos-label3);
   }
 </style>
