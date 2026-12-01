@@ -988,11 +988,11 @@ func tileIndex(_ name: String) -> Int { name.unicodeScalars.reduce(0) { ($0 &* 3
 func tileGlyphNS(_ i: Int) -> NSColor { dyn(Tok.glyph(on: Tok.palette[i], .aqua), Tok.glyph(on: Tok.palette[i], .darkAqua)) }
 /// A 29 pt tile on an --ios-* colour with a glyph chosen for contrast (COLOR-16).
 struct IconTile: View {
-    var index: Int; var symbol: String; var selected = false
+    var index: Int; var symbol: String
     var body: some View {
         RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: Tok.palette[index])).frame(width: 29, height: 29)
             .overlay(Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(nsColor: tileGlyphNS(index))))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? Color.white : Color.clear, lineWidth: 1.5)).accessibilityHidden(true)
+            .accessibilityHidden(true)
     }
 }
 
@@ -1092,30 +1092,31 @@ struct PropRow: View {
 }
 struct ActionItem { var symbol: String; var title: String; var danger = false; var enabled = true; var action: () -> Void }
 /// Actions in one row of medium (34 pt) bordered buttons, glyph and 13 pt label side by side (CTRL-05, CTRL-03: one size for the set).
-/// When the labels do not all fit the width, the same buttons draw as glyphs only, 44 pt wide, and keep their names for
+/// When the labels do not all fit the width, the buttons first tighten (6 pt side padding, 4 pt gaps; the four-button list bar needs
+/// 318 pt at 8 pt padding but 292 pt tightened), and only when they still do not fit draw as glyphs only, 44 pt wide, and keep their names for
 /// VoiceOver and the pointer help. The hit area is 44 pt tall (A11Y-01), added above and below the 34 pt drawing and taken
 /// back out of the layout, so neighbouring hit areas never overlap (A11Y-02). The destructive action is red and last (CTRL-04).
 struct ActionBar: View {
     var items: [ActionItem]
-    func button(_ it: ActionItem, labelled: Bool) -> some View {
+    func button(_ it: ActionItem, labelled: Bool, tight: Bool = false) -> some View {
         Button(action: it.action) {
-            HStack(spacing: 5) {
+            HStack(spacing: tight ? 4 : 5) {
                 Image(systemName: it.symbol).font(.system(size: 14))
                 if labelled { Text(it.title).font(T.foot).lineLimit(1).fixedSize() }
             }
             .foregroundStyle(it.enabled ? (it.danger ? Color.red : Color.tint) : Color.label3)
-            .padding(.horizontal, labelled ? 8 : 0).frame(minWidth: labelled ? 0 : 44, minHeight: 34)
+            .padding(.horizontal, labelled ? (tight ? 6 : 8) : 0).frame(minWidth: labelled ? 0 : 44, minHeight: 34)
             .background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 8))
             .padding(.vertical, 5).contentShape(Rectangle()).padding(.vertical, -5)
         }.buttonStyle(.plain).disabled(!it.enabled).accessibilityLabel(it.title).help(it.title)
     }
-    func row(labelled: Bool) -> some View {
-        HStack(spacing: labelled ? 6 : 10) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, it in button(it, labelled: labelled) }
+    func row(labelled: Bool, tight: Bool = false) -> some View {
+        HStack(spacing: labelled ? (tight ? 4 : 6) : 10) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, it in button(it, labelled: labelled, tight: tight) }
         }
     }
     var body: some View {
-        ViewThatFits(in: .horizontal) { row(labelled: true); row(labelled: false) }.frame(maxWidth: .infinity, alignment: .leading)
+        ViewThatFits(in: .horizontal) { row(labelled: true); row(labelled: true, tight: true); row(labelled: false) }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 struct MeterView: View {
@@ -1234,8 +1235,8 @@ struct ContentColumn: View {
             },
             text: {
                 Text(c.name).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1).truncationMode(.middle)
-                Text(c.status).font(T.foot).foregroundStyle(on ? Color.white : Color.label2).lineLimit(2)
-                Text(ports.isEmpty ? c.image : "\(c.image) · \(ports)").font(T.foot).foregroundStyle(on ? Color.white : Color.label2).lineLimit(2)
+                Text(c.status).font(T.foot).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1).truncationMode(.tail)
+                Text(ports.isEmpty ? c.image : "\(c.image) · \(ports)").font(T.foot).foregroundStyle(on ? Color.white : Color.label2).lineLimit(1).truncationMode(.tail)
             })
     }
     var stackBar: some View {
@@ -1784,7 +1785,7 @@ struct ContainersView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw: CGFloat = min(280, max(200, w * 0.286)), cw: CGFloat = min(300, max(220, w * 0.306))
+            let sw: CGFloat = min(280, max(200, w * 0.286)), cw: CGFloat = min(340, max(280, w * 0.34))
             ZStack {
                 Color.grouped
                 VStack(spacing: 0) {
