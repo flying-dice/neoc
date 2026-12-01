@@ -137,7 +137,7 @@ Principles (Judgement):
 
 **Never changes:** a 50 point bar with an inline Headline title, plain tint bar items, Cancel leading and confirm trailing, 44 point rows with 16 point insets, destructive text never red on a surface where it falls below 4.5:1.
 
-**Flexes:** column widths (sidebar `min(280, max(200, w * 0.286))`, list `min(360, max(300, w * 0.36))`; the list is outside the shared 220 to 300 on purpose, see the consistency pass); at 700 to 899 the sidebar hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons.
+**Flexes:** column widths (sidebar `min(280, max(200, w * 0.286))`, content column `min(340, max(280, w * 0.34))`, the shared value; the Key column stays 120); at 700 to 899 the sidebar hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons.
 
 **Selection rule** (`NAV-02`): the chosen process is always in the list, pinned above the results when it has quit or a search hides it. Following a parent or child chooses it; sorting and searching never change the choice (**Measured**, story 003, 006).
 
@@ -234,8 +234,9 @@ The shared component size spec was applied to this app, with the user's decision
 | The header tile was 56 and the two Terminate buttons were 50 high with 12 radius and a 17 semibold glyph, large for an inspector | Fixed: tile 44 (radius 10); Terminate and Force Terminate are the shared `ActionBar`: 34 drawn, radius 8, 14 glyph, 13 regular label, 6 apart, 44 hit area, glyph-only 44 wide when the labels do not fit |
 | Process rows were 56 high with 8 padding and 1 point between lines | Fixed: 44 minimum, 10 vertical padding, 2 between lines (a two-line row is about 62) |
 | Alert 300 wide, menu 220, key column 136, sidebar glyph at the default size, tile radius 22 percent of size, clear button 36 by 36, status chip 12 glyph and 3 padding | Fixed: 270, 250, 120 (112 in the spec; `Virtual Memory` wraps at 112), 17 point glyph, radius 6 or 10, 44 by 44 with the field hit area 44 high, 13 glyph and 4 padding |
-| Columns: sidebar 190 to 240, list 300 to 360 | Sidebar now `min(280, max(200, w * 0.286))` as the spec. **Deviation:** the list keeps `min(360, max(300, w * 0.36))`, not the spec's 220 to 300: at 300 every row of the default window truncated the user (`PID 5233 · jtu...`) and names such as `Docker Deskt...`, and story 001 puts name, PID, user, CPU and memory on the row. A decision for the owner if the shared width matters more than the user column |
+| Columns: sidebar 190 to 240, list 300 to 360 | Sidebar now `min(280, max(200, w * 0.286))` as the spec. The list had deviated to `min(360, max(300, w * 0.36))`; superseded by the final pass below (shared 280 to 340) |
 | The selected row drew a 1.5 point white ring round its icon tile for contrast | Removed (D1). The tile now sits on the selection fill as in Apple's Settings; the contrast is a known limit below |
+| **Final consistency pass:** content column `min(340, max(280, w * 0.34))` (LAYOUT-10, LAYOUT-13), no ring on selected-row tiles | Fixed: the list moved from 300 to 360 to the shared 280 to 340 (333 at the 980 default: `0.34 * 980`). Rows stay single-line (name and `PID · user` `lineLimit(1)`); every visible row of the 980 window reads whole; `postgres: checkpointer` truncates in the 1032 iPad list (single-line tail truncation, accepted; the inspector shows the whole name). The tile ring was already gone (D1), nothing to remove. Key column stays 120. Self-test: the column check now asserts 280 to 340; all pass. Images: all 30 re-rendered from the committed Swift (recipe first proved byte for byte on the 30 before the change); 19 changed, the 11 stack-layout images (phone, minimum, mini) do not use the content width and are identical |
 | Segmented control and switch | This app has neither, so those rules did not apply |
 | Self-test | The new column-width check passes; 131 checks, all pass |
 | Images | All 30 re-rendered; nothing clips or overlaps in the views checked. Truncation of `postgres: checkpointer` in the list is by design. No render goes below 360 wide, so the glyph-only action bar was not drawn |
@@ -265,7 +266,7 @@ The shared component size spec was applied to this app, with the user's decision
 - **The related image** does not show the Related section (it is below the fold in a static render), and the `None` and `Not running` parent states were not rendered.
 - **Image appearances:** each state has one appearance in this vault, unlike the Skills vault.
 - **Sample data:** the numbers are invented, so no claim about real machines follows from the images.
-- **Standard-control contrast (D1):** the row chevron is `label3` on the row, 1.73:1 in light and 2.41:1 in dark, under the 3:1 for a meaningful graphic; the icon tile of the selected row now has no ring and the worst tile reaches only 1.01:1 (light) and 1.05:1 (dark) against the selection fill. These are how Apple's own controls look; the app does not add strokes or darker fills, and the self-test prints them as `MEASURED KNOWN-LIMIT`, never as a pass.
+- **Standard-control contrast (D1):** the row chevron is `label3` on the row, 1.73:1 in light and 2.41:1 in dark, under the 3:1 for a meaningful graphic; the icon tile of the selected row has no ring (also after the final pass) and the worst tile reaches only 1.01:1 (light) and 1.05:1 (dark) against the selection fill. These are how Apple's own controls look; the app does not add strokes or darker fills, and the self-test prints them as `MEASURED KNOWN-LIMIT`, never as a pass.
 - **Open accessibility and keyboard work:** none of it is tested live.
 
 ## Related

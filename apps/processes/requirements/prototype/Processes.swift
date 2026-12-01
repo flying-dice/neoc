@@ -55,9 +55,9 @@ enum Kind { case terminate, force
 enum Col { case sidebar, content, detail }
 enum Layout { case stack, intermediate, three }
 /// Sidebar and list widths in the three-column layout (LAYOUT-10, LAYOUT-13): sidebar 200 to 280 as the shared spec. The list
-/// keeps 300 to 360, not the shared 220 to 300: a row carries name, PID, user, CPU and memory (story 001), and at 300 the user
-/// and long names truncated on every row of the default window.
-func columnWidths(forWidth w: Double) -> (sidebar: Double, content: Double) { (min(280, max(200, w * 0.286)), min(360, max(300, w * 0.36))) }
+/// takes the shared 280 to 340 (0.34 of the width). A row carries name, PID, user, CPU and memory (story 001); at 340 the name
+/// and the user truncate to one line where they are long, which is accepted (the inspector shows them whole).
+func columnWidths(forWidth w: Double) -> (sidebar: Double, content: Double) { (min(280, max(200, w * 0.286)), min(340, max(280, w * 0.34))) }
 func layout(forWidth w: Double) -> Layout { w < 700 ? .stack : w < 900 ? .intermediate : .three }
 
 struct Machine: Equatable {
@@ -1161,7 +1161,7 @@ struct ProcessesView: View {
     m14.choose(812); check("014 choosing moves to the detail", m14.column == .detail)
     m14.back(); check("014 Back goes to the list", m14.column == .content); m14.back(); check("014 then to the sidebar", m14.column == .sidebar)
     let cw900 = columnWidths(forWidth: 900), cw980 = columnWidths(forWidth: 980), cw2000 = columnWidths(forWidth: 2000), cwLow = columnWidths(forWidth: 100)
-    check("014 columns: sidebar 200 to 280 (0.286 of the width), list 300 to 360; the detail keeps at least 300 from 900 wide", cw980.sidebar == 280 && cw900.sidebar == 900 * 0.286 && cw980.content == 980 * 0.36 && cw2000.sidebar == 280 && cw2000.content == 360 && cwLow.sidebar == 200 && cwLow.content == 300 && 900 - cw900.sidebar - cw900.content >= 300)
+    check("014 columns: sidebar 200 to 280 (0.286 of the width), list 280 to 340 (0.34 of the width); the detail keeps at least 300 from 900 wide", cw980.sidebar == 280 && cw900.sidebar == 900 * 0.286 && cw980.content == 980 * 0.34 && cw2000.sidebar == 280 && cw2000.content == 340 && cwLow.sidebar == 200 && cwLow.content == 280 && 900 - cw900.sidebar - cw900.content >= 300)
     // 015 no agent surface is a decision, not a feature: nothing to test
     // contrast: text 4.5:1 on its real surface, graphics 3:1, both appearances
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
