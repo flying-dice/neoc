@@ -10,7 +10,7 @@ Design handover for the Pages window. The working prototype is [prototype/Pages.
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Pages --selftest`, 171 checks, all passing) or a render produced it. |
+| **Measured** | The self-test (`Pages --selftest`, 171 checks, all passing; standard-control contrast limits are printed as `MEASURED KNOWN-LIMIT` lines, not asserted) or a render produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -82,7 +82,7 @@ Principles (Judgement):
 | Overall structure | Three tabs in one window; a sidebar with sections; a sidebar, list and detail | The brief's window has three tabs and no depth. A site has more to show than a row holds. The sidebar and list and detail version was built and rendered; the tabs were only reasoned about. | Sidebar, sites and one site ([decision](../decisions/005-sidebar-sites-and-one-site.md)); open question |
 | Where the status lives | Above the tabs; in the sidebar; a toolbar item | In the sidebar it is visible beside every section on a wide window and is the first screen on a narrow one. The warning needs room, so it is a separate banner across the content columns. | Status card in the sidebar, banner above the content |
 | The row | Name and folder; plus addresses; plus the state | The addresses are the point of a site, but only when it is served; otherwise the state says why. One line each keeps every row at three lines. | Name, folder, then the addresses, "Off", "Not served yet" or the reason |
-| The switch | A platform toggle; a drawn one that also renders | `Toggle` does not render in `ImageRenderer`. The drawn switch is 51 by 31 inside a 44 point target, replaced by a spinner while working. | Drawn here; use the platform toggle at the port |
+| The switch | A platform toggle; a drawn one that also renders | `Toggle` does not render in `ImageRenderer`. The drawn switch is 51 by 31 inside a 51 by 44 point target, in iPadOS system green when on and plain grey when off, with no outline and the thumb's normal shadow, centred vertically in its row and ending 16 points from the row's edge (`CTRL-07`, `CTRL-08`); it is replaced by a spinner while working. | Drawn here; use the platform toggle at the port |
 | Add and edit | Inline fields in the detail; a sheet | Apple: a short task with required fields suits a form sheet (`MODAL-18`). | Sheet, one form for both |
 | Where Remove lives | In the edit sheet; at the foot of the detail | The sheet is for changing; a destructive item belongs apart in its own section with its consequence as the footer. | Foot of the detail, asks first |
 | Warnings | A toast; an alert; a banner | The state persists until fixed and has an action, so a banner. | Banner with one button |
@@ -131,7 +131,7 @@ More states, each in light and dark (replace `light` with `dark`): [edit sheet](
 
 **Never changes:** a 50 pt bar with an inline Headline title and plain tint items (`NAV-07`, `NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, destructive items red and last, status shown in words.
 
-**Flexes:** column widths (260 and 330 at 980); from 700 to 899 the sidebar hides behind a `sidebar.leading` button and opens over the content with a dim; below 700 the columns become a stack with back buttons ("‹ Pages", "‹ Sites"). Settings and Log use the content and detail columns together, with a measure of 640 points.
+**Flexes:** column widths (sidebar 280 and content 313.6 at 980: sidebar `min(280, max(200, w * 0.286))`, content `min(330, max(240, w * 0.32))`, a deviation from the shared spec's 300 recorded under Known limits); from 700 to 899 the sidebar hides behind a `sidebar.leading` button and opens over the content with a dim; below 700 the columns become a stack with back buttons ("‹ Pages", "‹ Sites"). Settings and Log use the content and detail columns together, with a measure of 640 points.
 
 **Selection rule** (`NAV-02`): the open site is always in the list. Removing it closes its detail; adding a site clears any search that would hide it.
 
@@ -147,9 +147,10 @@ More states, each in light and dark (replace `light` with `dark`): [edit sheet](
 | White on the selected-row tint fill | 5.57 | 5.31 |
 | Status dot: green / amber / red / idle on the card | 4.40 / 5.28 / 5.38 / 5.16 | 6.89 / 6.78 / 4.94 / 5.27 |
 | Warning triangle on row | 5.28 | 6.78 |
-| Switch on-track green on the row | 4.40 | 6.89 |
-| White thumb on the green track (not required) | 4.40 | 2.02 |
-| Switch off-track on the row (not required) | 1.27 | 1.52 |
+| Switch on-track (system green) on the row, measured known limit | 2.22 | 6.89 |
+| White thumb on the green track, measured known limit | 2.22 | 2.02 |
+| Switch off-track on the row, measured known limit | 1.27 | 1.52 |
+| Chevron (label3) on the row, measured known limit | 1.73 | 2.41 |
 
 | State | Why |
 | --- | --- |
@@ -168,11 +169,15 @@ More states, each in light and dark (replace `light` with `dark`): [edit sheet](
 
 ## Verify
 
-**Self-test (Measured):** 171 checks pass. Run it after every change. Defects found while building: the first draft of the hostname length test used a name shorter than the limit; the navigation bar of a section with no bar items drew its title at the top edge rather than centred (found in the render, fixed); the first thumb-on-track check failed at 2.02:1 in dark and is now reported as a measured limit, not a pass.
+**Self-test (Measured):** 171 checks pass. Run it after every change. Defects found while building: the first draft of the hostname length test used a name shorter than the limit; the navigation bar of a section with no bar items drew its title at the top edge rather than centred (found in the render, fixed); the first thumb-on-track check failed at 2.02:1 in dark and is now reported as a measured limit, not a pass. After the component-size pass the on-track check is also a measured limit, and two checks on the column widths were added (still 171).
 
 **Live input:** **not driven.** Shortcuts exist in the code (Escape, Return, ⌘N, ⌘E) and were not exercised with real key events; no window was opened.
 
 **Layout (looked at, not measured):** window 980 by 640, iPhone 393 by 852, landscape 852 by 393, iPad mini 744 by 1133, iPad 11 inch 834 by 1194, iPad 13 inch 1032 by 1376, minimum 360 by 420, light and dark; forms, dialogs and banners rendered over the screen that owns them. 202 images; every one embedded here was viewed, and a sample of the linked ones.
+
+**Component-size pass (shared spec; Measured by the self-test where asserted, else by the render):** after it all 202 images were re-rendered from the changed Swift with the keys, size and appearance each file name states; the recipe was first proved by rendering the 202 images from the Swift as committed and getting every file byte for byte. The main window in light and dark, the New Site sheet, the Remove alert, the minimum-size sheet and a phone list were viewed again; nothing clips, wraps or overlaps. Sizes now: rows 44 minimum with 10 point vertical padding and a 2 point line gap (`LAYOUT-03`); sidebar glyph 17 in a 24 frame; large title 12 below; search field 36 drawn with a 44 hit (field inset by -4, clear button 44 by 44); form label column 96; switch ends 16 from the edge, not 8; log line gap 2; settings section gap 24; alert 270 wide (`MODAL-09`; the action-sheet popover stays 280); sidebar 280 wide at 980; the system-green switch with no outline. Not applicable here: segmented control, action bar, icon tiles, header tile (the app has none).
+
+**Finding, this pass:** the shared spec's 300 pt content column truncates the row address lines. Disposition: the wider column is kept (see Known limits). The earlier darker switch green and its outline-free off track were contrast aids; D1 replaced the green with system green and moved the ratios to Known limits.
 
 ## External review
 
@@ -214,14 +219,15 @@ One read-only reviewer (Opus) was told not to read the shipped app, to build and
 - **Folder checks on another Docker:** none; a wrong path is silent.
 - **Hostnames and DNS:** nothing tells the person whether a hostname resolves.
 - **No warning about exposure:** plain HTTP, no access control; the window does not say so.
-- **The off switch** is faint, by the platform's own design (1.27:1 light, 1.52:1 dark); the row's words say "Off", so colour is not the only signal, but it fails a strict 3:1 reading. The white thumb on the green track is 2.02:1 in dark.
+- **Standard controls drawn as Apple draws them (decision D1: no outline, darker fill or extra stroke added for contrast).** The self-test prints these as `MEASURED KNOWN-LIMIT` lines and does not assert them. Switch on-track (system green) on the row 2.22:1 light, 6.89:1 dark; off-track 1.27:1 light, 1.52:1 dark (the row's words say "Off", so colour is not the only signal); white thumb on the green track 2.22:1 light, 2.02:1 dark; chevron (label3) 1.73:1 light, 2.41:1 dark. Each is below the 3:1 that `COLOR-16` asks for graphics, as Apple's own control is. The status dot and warning triangle keep their darker status colours: they are not standard controls.
+- **Content column wider than the shared spec:** the spec's `min(300, max(220, w * 0.306))` makes the address line of a row truncate ("blog.ho…") at 980 and 1032, and story 002 says each row shows its addresses, so the content column stays `min(330, max(240, w * 0.32))` (313.6 at 980). The sidebar follows the spec.
 - **Machine name:** addresses use a placeholder, `studio.local`; the real name's source is undecided.
 - **Open accessibility and keyboard work:** specified under Handoff specs; none is tested live.
 - **Text sizes:** Dynamic Type was not tested; at larger sizes the columns will need to collapse earlier.
 - **Failed load:** the last sites and a green status remain visible behind the failure state.
 - **Refusals and Docker switches:** a refused folder stays refused until its text changes (it cannot be retried once the folder exists); switching Docker does not say what happens to the old container; "unsaved changes" compares raw text, so `/blog/` against `/blog` counts as a change.
 - **Older settings:** every enabled site reads "Not served yet", though the old server may still serve most of them.
-- **Selected row:** the green switch track on the blue selected row is 1.27:1 in light and 2.63:1 in dark.
+- **Selected row:** the green switch track on the blue selected row is 2.51:1 in light and 2.63:1 in dark (measured known limit, no outline added).
 - **Platform controls the port should use:** a folder chooser (`.fileImporter`) instead of typed paths, sheet detents on iPhone, `LabeledContent` rows, a Copy Address menu, a popover arrow, `Toggle`.
 - **Keyboard:** Escape is bound by both the sheet and the discard popover while the popover is open; the port must resolve the order.
 - **Row text:** at 980 the addresses of a site with several hostnames truncate in the row (`blog.ho…`); the full list is in the detail.

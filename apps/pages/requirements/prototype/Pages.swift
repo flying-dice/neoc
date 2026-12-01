@@ -515,7 +515,7 @@ struct Row: View {
     var body: some View {
         let content = HStack(spacing: 12) {
             if let s = symbol { Image(systemName: s).font(.system(size: 17)).frame(width: 24).foregroundStyle(selected ? Color.white : Color.tint) }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(T.body).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(selected ? Color.white : danger ? Color.red : tintTitle ? Color.tint : Color.label)
                 if let s = subtitle { Text(s).font(T.sub).lineLimit(3).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(subtitleLines) }
@@ -524,7 +524,7 @@ struct Row: View {
             if let v = value { Text(v).font(T.body).foregroundStyle(selected ? Color.white : Color.label2).lineLimit(1) }
             if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(selected ? Color.white : Color.label3) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
         .background(selected ? Color.tintFill : Color.clear)
         VStack(spacing: 0) {
             if let a = action { Button(action: a) { content }.buttonStyle(.plain) } else { content }
@@ -609,7 +609,7 @@ struct AlertView: View {
                 Button(action: perform) { Text(confirm).font(T.body).foregroundStyle(Color.red).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
             }
         }
-        .frame(width: 280).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
+        .frame(width: 270).background(Color.elevated, in: RoundedRectangle(cornerRadius: 14)).shadow(color: .black.opacity(0.2), radius: 20, y: 10)
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
 }
@@ -672,9 +672,11 @@ func contrast(_ fg: NSColor, _ bg: NSColor, _ appearance: NSAppearance.Name) -> 
 extension Tok {
     static let green = dyn(rgb(0x248a3d), rgb(0x30d158))
     static let orange = dyn(rgb(0xa65b00), rgb(0xff9f0a))
+    /// The switch's on colour: iPadOS system green, as Apple draws it (decision D1: no darker fill for contrast).
+    static let switchOn = dyn(rgb(0x34c759), rgb(0x30d158))
 }
 extension Color {
-    static let ok = Color(nsColor: Tok.green), warn = Color(nsColor: Tok.orange)
+    static let ok = Color(nsColor: Tok.green), warn = Color(nsColor: Tok.orange), switchOn = Color(nsColor: Tok.switchOn)
     static func light(_ l: Light) -> Color { switch l { case .idle: Color.label2; case .green: Color.ok; case .orange: Color.warn; case .red: Color.red } }
 }
 
@@ -694,7 +696,7 @@ struct Switch: View {
             ZStack {
                 if working { Spinner() }
                 else {
-                    Capsule().fill(on ? Color.ok : Color.fill).frame(width: 51, height: 31)
+                    Capsule().fill(on ? Color.switchOn : Color.fill).frame(width: 51, height: 31)
                     Circle().fill(Color.white).frame(width: 27, height: 27).shadow(color: .black.opacity(0.25), radius: 2, y: 1)
                         .frame(width: 47, alignment: on ? .trailing : .leading)
                 }
@@ -780,7 +782,7 @@ struct ButtonRow: View {
     }
 }
 struct FieldRow: View {
-    var label: String; @Binding var text: String; var placeholder: String; var a11y: String; var invalid = false; var labelWidth: CGFloat = 100
+    var label: String; @Binding var text: String; var placeholder: String; var a11y: String; var invalid = false; var labelWidth: CGFloat = 96
     var body: some View {
         HStack(spacing: 12) {
             Text(label).font(T.body).foregroundStyle(invalid ? Color.red : Color.label).frame(width: labelWidth, alignment: .leading)
@@ -801,7 +803,7 @@ struct SearchField: View {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundStyle(Color.label2).accessibilityLabel("Clear search")
             }
-        }.padding(.leading, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10))
+        }.padding(.leading, 8).frame(height: 36).background(Color.fill4, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle().inset(by: -4))
     }
 }
 
@@ -815,7 +817,7 @@ struct SidebarColumn: View {
         let on = !collapsed && m.section == s
         return Button { m.go(s) } label: {
             HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint)
+                Image(systemName: symbol).font(.system(size: 17)).frame(width: 24).foregroundStyle(on ? Color.white : Color.tint)
                 Text(title).font(T.body).foregroundStyle(on ? Color.white : Color.label).lineLimit(1)
                 Spacer(minLength: 4)
                 if let c = count { Text("\(c)").font(T.body).monospacedDigit().foregroundStyle(on ? Color.white : Color.label2) }
@@ -831,7 +833,7 @@ struct SidebarColumn: View {
         VStack(spacing: 0) {
             NavBar(title: "")
             Text("Pages").font(T.largeTitle).foregroundStyle(Color.label).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 24).padding(.bottom, 12).accessibilityAddTraits(.isHeader)
             StatusCard(m: m).padding(.horizontal, 16)
             VStack(spacing: 2) {
                 row("globe", "Sites", .sites, count: m.sites.count)
@@ -869,10 +871,10 @@ struct SitesColumn: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.leading, 16).padding(.vertical, 8).frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                    .padding(.leading, 16).padding(.vertical, 10).frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain)
-                Switch(on: s.enabled, working: m.busy.contains(s.id), label: s.name, enabled: !m.inFlight) { m.toggle(s.id) }.padding(.horizontal, 8)
-                if collapsed { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3).padding(.trailing, 12) }
+                Switch(on: s.enabled, working: m.busy.contains(s.id), label: s.name, enabled: !m.inFlight) { m.toggle(s.id) }.padding(.trailing, 16)
+                if collapsed { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.label3).padding(.trailing, 16) }
             }
             .background(on ? Color.tintFill : Color.clear)
             if !last { Hairline() }
@@ -941,7 +943,7 @@ struct SiteDetail: View {
                             Text("Serve this site").font(T.body).foregroundStyle(Color.label)
                             Spacer()
                             Switch(on: s.enabled, working: m.busy.contains(s.id), label: "Serve \(s.name)", enabled: !m.inFlight) { m.toggle(s.id) }
-                        }.padding(.leading, 16).padding(.trailing, 8).frame(minHeight: 44)
+                        }.padding(.leading, 16).padding(.trailing, 16).frame(minHeight: 44)
                     }
                     Section_(header: "Addresses", footer: missing != nil ? "Addresses work once the folder is back." : s.enabled ? "Each opens in your browser." : "Addresses work once the site is on.") {
                         ForEach(Array(addrs.enumerated()), id: \.offset) { i, a in
@@ -976,7 +978,7 @@ struct SettingsPane: View {
             NavBar(title: "Settings",
                    leading: collapsed ? [BarItem(title: "‹ Pages", label: "Pages", action: { m.column = .sidebar })] : sidebarButton ? [BarItem(symbol: "sidebar.leading", label: "Show sidebar", action: { m.sidebarOverlay = true })] : [])
             Scroller {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 24) {
                     Section_(header: "Hostnames", footer: m.portError ?? "Sites with a hostname are served on this port. Port 80 is left out of their addresses.", footerError: m.portError != nil) {
                         FieldRow(label: "Port", text: $m.draftPort, placeholder: "80", a11y: "Port for hostnames", invalid: m.portError != nil)
                         Hairline()
@@ -1013,7 +1015,7 @@ struct LogPane: View {
                     VStack(alignment: .leading, spacing: 8) {
                         if m.logFailed && m.banner == nil { ProblemBanner(problem: Problem(title: "The log could not be read", detail: "Docker did not answer."), button: "Retry") { m.logFailed = false } }
                         Text("Server log").font(T.foot).foregroundStyle(Color.label2).textCase(.uppercase).padding(.horizontal, 16)
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 2) {
                             ForEach(Array(m.log.enumerated()), id: \.offset) { _, l in Text(l).font(T.monoSmall).foregroundStyle(Color.label).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }
                         }.textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.groupedRow, in: RoundedRectangle(cornerRadius: 10))
                         Text("The end of the server’s log. It refreshes while the server runs.").font(T.foot).foregroundStyle(Color.label2).padding(.horizontal, 16)
@@ -1061,6 +1063,10 @@ struct SiteSheet: View {
 
 // MARK: - Root
 
+/// Sidebar `min(280, max(200, w * 0.286))` (D6). The content column keeps `min(330, max(240, w * 0.32))`, not the spec's 300: at 300 a row's address line
+/// truncates ("blog.ho…"), and story 002 says each row shows its addresses (LAYOUT-10, LAYOUT-13).
+func columnWidths(_ w: CGFloat) -> (sidebar: CGFloat, content: CGFloat) { (min(280, max(200, w * 0.286)), min(330, max(240, w * 0.32))) }
+
 struct PagesView: View {
     @StateObject var m: Model
     init(script: String) { let model = Model(); model.apply(script: script); _m = StateObject(wrappedValue: model) }
@@ -1098,7 +1104,7 @@ struct PagesView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let collapsed = w < railWidth
-            let sw = min(260, max(200, w * 0.27)), cw = min(330, max(240, w * 0.32))
+            let (sw, cw) = columnWidths(w)
             ZStack {
                 Color.grouped
                 Group { if collapsed {
@@ -1333,6 +1339,10 @@ struct PagesView: View {
     test("018 every site with that name is removed", { let m = model(); _ = add(m, "Blog", "/Users/me/Sites/blog", "8085"); if case .ok(let o) = m.agentRemove(name: "Blog") { return o.removed == 2 && m.sites.count == 2 }; return false }())
     test("018 the folder is untouched", { let m = model(); let f = m.fs; _ = m.agentRemove(name: "Blog"); return m.fs == f }())
 
+    // component sizes (the shared component spec)
+    test("layout columns at 980 are sidebar 280 and content 313.6", { let c = columnWidths(980); return c.sidebar == 280 && abs(c.content - 313.6) < 0.01 }())
+    test("layout columns stop at 200 and 240, and at 280 and 330", { let lo = columnWidths(500), hi = columnWidths(1400); return lo.sidebar == 200 && lo.content == 240 && hi.sidebar == 280 && hi.content == 330 }())
+
     // contrast (WCAG): text 4.5:1, graphics 3:1, on the surface each sits on, both appearances
     for (n, a) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
         let text: [(String, NSColor, NSColor)] = [
@@ -1351,18 +1361,22 @@ struct PagesView: View {
             ("status dot green/grouped row", Tok.green, Tok.bgGroupedElevated2), ("status dot orange/grouped row", Tok.orange, Tok.bgGroupedElevated2),
             ("status dot red/grouped row", Tok.red, Tok.bgGroupedElevated2), ("status dot idle (label2)/grouped row", Tok.label2, Tok.bgGroupedElevated2),
             ("warning triangle orange/row", Tok.orange, Tok.bgGroupedElevated2), ("warning triangle orange/grouped", Tok.orange, Tok.bgGroupedElevated),
-            ("switch on track green/row", Tok.green, Tok.bgGroupedElevated2),
             ("white warning triangle/selected row", .white, Tok.tintFill),
         ]
         for (name, fg, bg) in graphics {
             let r = contrast(fg, bg, a); print(String(format: "INFO %@ %@ %.2f", n, name, r)); test("NFR \(n) \(name) >= 3", r >= 3)
         }
+        // Standard-control limits (decision D1): drawn as Apple draws them, with no outline, darker fill or extra stroke. Measured, not asserted.
+        let onTrack = contrast(Tok.switchOn, Tok.bgGroupedElevated2, a)
+        print(String(format: "MEASURED KNOWN-LIMIT %@ switch on track (system green) on row %.2f (graphic, as Apple's own switch; not asserted)", n, onTrack))
         let off = contrast(flat(Tok.fill, over: Tok.bgGroupedElevated2, a), Tok.bgGroupedElevated2, a)
-        print(String(format: "INFO %@ switch off track/row %.2f (iPadOS draws it faint; the row's words say Off, so colour is not the only signal)", n, off))
-        let thumb = contrast(.white, Tok.green, a)
-        print(String(format: "INFO %@ white thumb/green track %.2f (the thumb's position and the row's words carry the state; not required to be 3:1)", n, thumb))
-        let onSel = contrast(Tok.green, Tok.tintFill, a)
-        print(String(format: "INFO %@ switch track green on the selected row %.2f (below 3:1 in light: recorded as a limit)", n, onSel))
+        print(String(format: "MEASURED KNOWN-LIMIT %@ switch off track on row %.2f (graphic, plain grey with no outline; the row's words say Off; not asserted)", n, off))
+        let thumb = contrast(.white, Tok.switchOn, a)
+        print(String(format: "MEASURED KNOWN-LIMIT %@ white thumb on the green track %.2f (the thumb's position and the row's words carry the state; not asserted)", n, thumb))
+        let onSel = contrast(Tok.switchOn, Tok.tintFill, a)
+        print(String(format: "MEASURED KNOWN-LIMIT %@ green track on the selected row's tint fill %.2f (graphic; not asserted)", n, onSel))
+        let chev = contrast(Tok.label3, Tok.bgGroupedElevated2, a)
+        print(String(format: "MEASURED KNOWN-LIMIT %@ chevron (label3) on row %.2f (graphic, below 3:1 as Apple's own chevron; not asserted)", n, chev))
         let orangeText = contrast(Tok.orange, Tok.bgGroupedElevated2, a)
         print(String(format: "INFO %@ orange as text/row %.2f", n, orangeText))
     }
