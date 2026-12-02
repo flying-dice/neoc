@@ -11,6 +11,13 @@ fn main() -> std::io::Result<()> {
         println!("cargo:rerun-if-changed={path}");
     }
     println!("cargo:rerun-if-env-changed=NEOCLOUD_SKIP_CONSOLE_BUILD");
+    // a native module leaves the Luau C API undefined and is bound to the binary that loads it (a library the
+    // operator installs where the node's `LUA_CPATH` names), so the binary exports the symbols of the Luau it carries, as `neoc` does
+    match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => println!("cargo:rustc-link-arg-bins=-Wl,-export_dynamic"),
+        Ok("linux") => println!("cargo:rustc-link-arg-bins=-Wl,--export-dynamic"),
+        _ => {}
+    }
     let console = Path::new("console");
     let dist = console.join("dist");
     let skip = std::env::var("NEOCLOUD_SKIP_CONSOLE_BUILD").is_ok_and(|v| v == "1");

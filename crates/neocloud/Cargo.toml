@@ -22,29 +22,29 @@ embedded-postgres = ["dep:postgresql_embedded"]
 embedded-postgres-bundled = ["embedded-postgres", "postgresql_embedded/bundled"]
 
 [dependencies]
-neoc-vm = { workspace = true }   # the Luau runtime; mlua is reached through its re-export
-neoc-vm-lib-json = { workspace = true }   # JSON values reach scripts as lib:json handles
-mlua-ir = { workspace = true }            # the neocloud:* modules are mlua-ir modules
+neocloud-adapter-kafka = { path = "crates/adapter-kafka" }
+neocloud-adapter-telemetry = { path = "crates/adapter-telemetry" }
+neocloud-adapter-valkey = { path = "crates/adapter-valkey" }
+neocloud-api = { path = "crates/api" }
+neocloud-domain = { path = "crates/domain" }
+neocloud-ports = { path = "crates/ports" }
+neocloud-runtime = { path = "crates/runtime" }
+neocloud-sandbox = { path = "crates/sandbox" }
+neocloud-source = { path = "crates/source" }
+neocloud-store = { path = "crates/store" }
+neoc-package = { workspace = true }
+neoc-vm = { workspace = true }   # the Luau runtime: the node's threads need its VM stack size
 anyhow = { workspace = true }
-axum = { workspace = true }
 jiff = "1.0"
-parking_lot = { workspace = true }
-serde = { workspace = true }
+axum = { workspace = true }
 serde_json = { workspace = true }
-sha2 = { workspace = true }
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "json"] }
 tokio = { workspace = true, features = ["signal", "net"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-redis = { version = "1.8.3", default-features = false, features = ["tokio-comp", "aio"] }
-getrandom.workspace = true
-chacha20poly1305 = "0.11"
-rskafka = { version = "0.6.0", default-features = false }
-reqwest = { workspace = true, default-features = false, features = ["rustls", "json"] }
-notify = { workspace = true }
 postgresql_embedded = { version = "0.22.0", default-features = false, features = ["tokio", "theseus", "tls-rustls-ring"], optional = true }
 rust-embed = { version = "8", features = ["interpolate-folder-path", "include-exclude"] }
-mime_guess = "2.0.5"
+reqwest = { workspace = true, default-features = false, features = ["rustls", "json"] }
+notify = { workspace = true }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 
 [lints]

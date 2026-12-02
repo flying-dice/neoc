@@ -1,0 +1,79 @@
+//! The control API as the command line uses it: one authenticated HTTP client for a node (or its load balancer).
+
+use crate::package;
+use anyhow::{Context as _, bail};
+use serde_json::{Value, json};
+use std::path::Path;
+
+#[derive(Clone)]
+pub struct Client {
+    base: String,
+    token: Option<String>,
+    http: reqwest::Client,
+}
+
+/// An app revision a deploy made live.
+pub struct Deployed {
+    pub app: String,
+    pub revision: String,
+    /// The modules the app declares in `neocloud.json`'s `apis` that aren't granted to it.
+    pub pending: Vec<String>,
+}
+
+/// Whether a deploy grants the modules the app declares.
+#[derive(Clone, Copy)]
+pub enum Grant {
+    /// No: they stay pending until someone grants them.
+    Nothing,
+    /// Yes, recorded as granted by the command line (`cli`) or by `dev`.
+    Declared(&'static str),
+}
+
+impl Client {
+    pub fn new(url: &str, token: Option<String>) -> Self {
+        Self { base: url.trim_end_matches('/').to_owned(), token, http: reqwest::Client::new() }
+    }
+
+    pub async fn send(&self, method: &str, path: &str, body: Option<Value>) -> anyhow::Result<Value> {
+        let method = reqwest::Method::from_bytes(method.as_bytes())?;
+        let mut request = self.http.request(method, format!("{}{path}", self.base));
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
+        }
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        let response = request.send().await.with_context(|| format!("no NeoCloud node answered at {}", self.base))?;
+        let status = response.status();
+        let text = response.text().await?;
+        let value: Value = if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::String(text)) };
+        if !status.is_success() {
+            let message = value["error"].as_str().map_or_else(|| value.to_string(), str::to_owned);
+            if status == reqwest::StatusCode::UNAUTHORIZED {
+                bail!("{message} — pass --token or set NEOCLOUD_TOKEN");
+            }
+            bail!("{message} ({status})");
+        }
+        Ok(value)
+    }
+
+    /// Package the app (a directory, a `.zip`, a `.tar.gz` or a bundle file) and deploy it, making it live.
+    pub async fn deploy(&self, dir: &Path, label: &str, grant: Grant) -> anyhow::Result<Deployed> {
+        let (app, mut body) = package::read_app(dir)?;
+        body.insert("label".to_owned(), json!(label));
+        if let Grant::Declared(by) = grant {
+            body.insert("grant_declared".to_owned(), json!(true));
+            body.insert("granted_by".to_owned(), json!(by));
+        }
+        let result = self.send("POST", &format!("/api/apps/{app}/deployments"), Some(Value::Object(body))).await?;
+        let revision = result["revision"].as_str().unwrap_or_default().to_owned();
+        let pending = result["pending"].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(str::to_owned)).collect();
+        Ok(Deployed { app, revision, pending })
+    }
+
+    /// An app's log lines after the line `after`, at most `limit`.
+    pub async fn log_lines(&self, app: &str, after: i64, limit: i64) -> anyhow::Result<Vec<Value>> {
+        let result = self.send("GET", &format!("/api/apps/{app}/logs?after={after}&limit={limit}"), None).await?;
+        Ok(result["lines"].as_array().cloned().unwrap_or_default())
+    }
+}

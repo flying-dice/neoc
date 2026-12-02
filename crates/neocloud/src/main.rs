@@ -1,4 +1,4 @@
-//! `neocloud`: one binary that is a whole NeoCloud. `neocloud serve` runs a node (with an embedded Postgres when no
+//! `neocloud`: one binary that is a whole `NeoCloud`. `neocloud serve` runs a node (with an embedded Postgres when no
 //! database is given, or as one of many identical nodes sharing a Postgres); `neocloud dev` runs a local node and
 //! redeploys app directories on save; the other commands talk to a node's control API.
 //!
@@ -6,28 +6,28 @@
 //! platform store, consumes queues and runs cron. Nodes share nothing but Postgres, so they can be added or lost at any
 //! time.
 
-mod api;
+// The debug binary links every VM and adapter crate, so Apple's linker warns its unwind table is large; it is not about
+// this code, and the release profile is unaffected.
+#![allow(linker_messages)]
+
 mod assets;
-mod bundle;
-mod cache;
 mod cli;
+mod client;
 mod config;
-mod cron;
+mod dev;
+mod init;
+mod package;
+mod remote;
+mod terminal;
 #[cfg(feature = "embedded-postgres")]
 mod embedded;
-mod kafka;
-mod logs;
-mod mcp;
-mod modules;
-mod ports;
-mod runtime;
-mod sealed;
-mod sql;
-mod store;
-mod telemetry;
-mod vm;
-mod workers;
 
+use neocloud_domain::sealed::Sealer;
+use neocloud_ports::{CachePort, QueuePort};
+use neocloud_runtime::{Runtime, workers};
+use neocloud_sandbox::Platform;
+use neocloud_source::{Catalog, Providers, http_client};
+use neocloud_store::Store;
 use std::sync::Arc;
 use tokio::sync::oneshot;
 
@@ -44,20 +44,20 @@ fn main() -> anyhow::Result<()> {
         .with_writer(std::io::stderr)
         .init();
     // every thread that polls a VM must have the stack the engine needs
-    let runtime = tokio::runtime::Builder::new_multi_thread()
+    let async_runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .thread_stack_size(neoc_vm::VM_THREAD_STACK)
         .build()?;
-    runtime.block_on(async { tokio::spawn(cli::run(cli)).await? })
+    async_runtime.block_on(async { tokio::spawn(cli::run(cli)).await? })
 }
 
 /// Run one node until Ctrl-C or SIGTERM. `ready` gets the bound address once it is listening.
-pub async fn serve(cfg: config::Config, ready: Option<oneshot::Sender<String>>) -> anyhow::Result<()> {
-    let sealer = sealed::Sealer::new(cfg.cluster_key.as_deref())?;
+async fn serve(cfg: config::Config, ready: Option<oneshot::Sender<String>>) -> anyhow::Result<()> {
+    let sealer = Sealer::new(cfg.cluster_key.as_deref())?;
     if !sealer.is_encrypting() && !is_loopback(&cfg.listen) {
         tracing::warn!("no cluster key (NEOCLOUD_CLUSTER_KEY): secrets are stored unencrypted");
     }
-    if cfg.api_token.is_none() && !is_loopback(&cfg.listen) {
+    if cfg.api.token.is_none() && !is_loopback(&cfg.listen) {
         tracing::warn!("no API token (NEOCLOUD_API_TOKEN): the control API and MCP accept unauthenticated requests");
     }
     // a cluster shares one Postgres; a single node may run its own
@@ -84,22 +84,24 @@ pub async fn serve(cfg: config::Config, ready: Option<oneshot::Sender<String>>) 
 
 async fn run_node(
     cfg: config::Config,
-    sealer: sealed::Sealer,
+    sealer: Sealer,
     database_url: &str,
     ready: Option<oneshot::Sender<String>>,
 ) -> anyhow::Result<()> {
-    let store = store::Store::connect(database_url, sealer).await?;
+    let store = Store::connect(database_url, sealer).await?;
     let (telemetry_tx, telemetry_rx) = tokio::sync::mpsc::channel(256);
-    let logs = logs::Logs::start(store.pool.clone(), telemetry_tx);
+    let logs = store.start_logs(telemetry_tx);
 
     // Adapters, chosen by config: Postgres for every port unless a backing service is configured.
-    let cache: Arc<dyn cache::CachePort> = match &cfg.valkey_url {
-        Some(url) => Arc::new(cache::ValkeyCache::connect(url).await?),
-        None => Arc::new(cache::PostgresCache(store.pool.clone())),
+    let cache: Arc<dyn CachePort> = match &cfg.valkey_url {
+        Some(url) => Arc::new(neocloud_adapter_valkey::ValkeyCache::connect(url).await?),
+        None => Arc::new(store.cache()),
     };
-    let queue: Arc<dyn ports::QueuePort> = match &cfg.kafka_brokers {
-        Some(brokers) => Arc::new(kafka::KafkaQueue::connect(brokers, cfg.kafka_partitions, &cfg.node, store.pool.clone()).await?),
-        None => Arc::new(ports::PostgresQueue(store.pool.clone())),
+    let queue: Arc<dyn QueuePort> = match &cfg.kafka_brokers {
+        Some(brokers) => {
+            Arc::new(neocloud_adapter_kafka::KafkaQueue::connect(brokers, cfg.kafka_partitions, &cfg.settings.node, Arc::new(store.clone())).await?)
+        }
+        None => Arc::new(store.queue()),
     };
     let adapters = serde_json::json!({
         "store": if cfg.database_url.is_some() { "postgres" } else { "embedded postgres" },
@@ -109,24 +111,34 @@ async fn run_node(
         "queue": queue.name(),
         "secrets": "postgres",
         "bundles": "postgres",
+        "source": ["github releases", "gitlab releases"],
         "telemetry": ["postgres"],
     });
-    let platform = Arc::new(vm::Platform {
-        node: cfg.node.clone(),
-        kv: Arc::new(ports::PostgresKv(store.pool.clone())),
+    let platform = Arc::new(Platform {
+        node: cfg.settings.node.clone(),
+        kv: Arc::new(store.kv()),
         queue,
         cache,
-        sql: Arc::new(sql::PostgresSql::new(store.pool.clone())),
+        sql: Arc::new(store.sql()),
         logs,
-        call_budget: cfg.call_budget,
-        vm_memory_bytes: cfg.vm_memory_bytes,
+        call_budget: cfg.settings.call_budget,
+        vm_memory_bytes: cfg.settings.vm_memory_bytes,
         adapters,
+        adapter_validator: Arc::new(neocloud_adapter_telemetry::LuauValidator),
+        native: Arc::new(neocloud_sandbox::native::NativeModules::from_env()),
     });
-    telemetry::start(store.clone(), platform.clone(), telemetry_rx);
+    neocloud_adapter_telemetry::start(
+        Arc::new(store.clone()),
+        platform.node.clone(),
+        std::env::var("NEOCLOUD_TELEMETRY_STDOUT").is_ok_and(|v| v == "1"),
+        telemetry_rx,
+    );
     let listen = cfg.listen.clone();
-    let node = cfg.node.clone();
-    let runtime = Arc::new(runtime::Runtime::new(cfg, store, platform));
-    workers::spawn_all(&runtime);
+    let node = cfg.settings.node.clone();
+    let node_runtime = Arc::new(Runtime::new(cfg.settings, store, platform));
+    workers::spawn_all(&node_runtime);
+    let catalog = Arc::new(Catalog::new(node_runtime.clone(), Providers::standard(&http_client()), cfg.source_poll));
+    tokio::spawn(neocloud_source::catalog::poll(catalog.clone()));
 
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     let address = listener.local_addr()?.to_string();
@@ -134,7 +146,7 @@ async fn run_node(
     if let Some(ready) = ready {
         let _ = ready.send(address);
     }
-    axum::serve(listener, api::router(runtime)).with_graceful_shutdown(shutdown()).await?;
+    axum::serve(listener, neocloud_api::router(node_runtime, catalog, Arc::new(assets::Embedded), cfg.api)).with_graceful_shutdown(shutdown()).await?;
     Ok(())
 }
 
@@ -143,12 +155,11 @@ fn is_loopback(listen: &str) -> bool {
 }
 
 /// Ctrl-C or SIGTERM (what `docker stop` sends).
-pub async fn shutdown() {
+async fn shutdown() {
     #[cfg(unix)]
     {
-        let mut terminate = match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            Ok(signal) => signal,
-            Err(_) => return std::future::pending().await,
+        let Ok(mut terminate) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) else {
+            return std::future::pending().await;
         };
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {}

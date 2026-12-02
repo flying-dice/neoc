@@ -1,0 +1,413 @@
+//! What a deployment uploads: the app's Luau, its static files and its platform settings.
+
+use neoc_package::Package;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// One uploaded revision. Content-addressed: its id is the hash of this value, so the same bundle deployed twice is
+/// one revision, and a node's cached copy can never be stale.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Bundle {
+    /// The Luau module run when a VM loads; it registers the app's handlers.
+    #[serde(default = "default_entry")]
+    pub entry: String,
+    /// Luau modules and `public/` static files, by path.
+    pub files: BTreeMap<String, String>,
+    /// Plain-text environment variables (`require("neocloud:env")`).
+    #[serde(default)]
+    pub vars: BTreeMap<String, String>,
+    /// UTC cron expressions that call `cron.on_schedule`.
+    #[serde(default)]
+    pub crons: Vec<String>,
+    /// Queues the app consumes, with their settings.
+    #[serde(default)]
+    pub queues: BTreeMap<String, QueueSettings>,
+    /// Resources the app owns besides its defaults: named KV namespaces and SQL databases, each private unless shared.
+    /// (Left out of the bundle when empty, so a bundle without them keeps its revision id.)
+    #[serde(default, skip_serializing_if = "Resources::is_empty")]
+    pub resources: Resources,
+    /// Resources this app reaches by name, its own or another app's that shares them (see `bindings`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub bindings: BTreeMap<String, Binding>,
+    /// The modules the app `require`s (`"neocloud:kv"`, `"lib:json"`). A request: its VM can use only those that are
+    /// also granted (see `apis`). (Left out of the bundle when empty, so a bundle without them keeps its revision id.)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apis: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct QueueSettings {
+    /// Deliveries after the first before a message is dead-lettered (default 3).
+    #[serde(default)]
+    pub max_retries: Option<i32>,
+    /// Other apps that may send to this queue through a binding (`"*"` or a list of apps); only the owner consumes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share: Option<Share>,
+}
+
+/// Named resources an app owns. Its default KV namespace, queues and SQL schema need no declaring.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Resources {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kv: BTreeMap<String, Grant>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sql: BTreeMap<String, Grant>,
+}
+
+impl Resources {
+    pub fn is_empty(&self) -> bool {
+        self.kv.is_empty() && self.sql.is_empty()
+    }
+}
+
+/// Who besides the owner may bind a resource, and how.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Grant {
+    /// `"*"` for every app, or a list of apps. Left out: private to the owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share: Option<Share>,
+    /// What other apps may do: `"write"` (the default: read and write) or `"read"`.
+    #[serde(default, skip_serializing_if = "Access::is_write")]
+    pub access: Access,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Share {
+    /// Must be `"*"`: every app.
+    Everyone(String),
+    Apps(Vec<String>),
+}
+
+impl Share {
+    pub fn allows(&self, app: &str) -> bool {
+        match self {
+            Self::Everyone(star) => star == "*",
+            Self::Apps(apps) => apps.iter().any(|a| a == app),
+        }
+    }
+
+    fn check(&self) -> Result<(), String> {
+        match self {
+            Self::Everyone(star) if star == "*" => Ok(()),
+            Self::Everyone(other) => Err(format!("share `{other}`: use \"*\" or a list of apps")),
+            Self::Apps(apps) => apps.iter().find(|a| !valid_app(a)).map_or(Ok(()), |a| Err(format!("share: `{a}` isn't an app name"))),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Access {
+    #[default]
+    Write,
+    Read,
+}
+
+impl Access {
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+    fn is_write(&self) -> bool {
+        *self == Self::Write
+    }
+}
+
+/// A binding: exactly one of `kv`, `queue` or `sql`, naming `"<owner>/<resource>"`, or `"<resource>"` for the
+/// app's own.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Binding {
+    /// The app deploys even when this binding can't resolve (the owner isn't on this node, or doesn't share it); using
+    /// it then fails with the reason. For something an app can do without, like appearing on a desktop.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sql: Option<String>,
+}
+
+/// The three kinds of resource a binding can reach.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Kv,
+    Queue,
+    Sql,
+}
+
+impl Kind {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Kv => "KV namespace",
+            Self::Queue => "queue",
+            Self::Sql => "SQL database",
+        }
+    }
+}
+
+impl Binding {
+    /// The kind and the target (`owner/name` or `name`), when exactly one is given.
+    pub fn target(&self) -> Result<(Kind, &str), String> {
+        match (&self.kv, &self.queue, &self.sql) {
+            (Some(t), None, None) => Ok((Kind::Kv, t)),
+            (None, Some(t), None) => Ok((Kind::Queue, t)),
+            (None, None, Some(t)) => Ok((Kind::Sql, t)),
+            _ => Err("give exactly one of kv, queue or sql".into()),
+        }
+    }
+
+    /// The owner and the resource's name, the owner defaulting to `app` itself.
+    pub fn owner_and_name<'a>(&'a self, app: &'a str) -> Result<(Kind, &'a str, &'a str), String> {
+        let (kind, target) = self.target()?;
+        let (owner, name) = target.split_once('/').unwrap_or((app, target));
+        if !valid_app(owner) || !valid_name(name) {
+            return Err(format!("`{target}`: name it <app>/<resource>, or <resource> for the app's own"));
+        }
+        Ok((kind, owner, name))
+    }
+}
+
+fn default_entry() -> String {
+    "main.luau".to_owned()
+}
+
+/// The largest bundle (file paths and bodies together) a node accepts.
+pub const MAX_BUNDLE_BYTES: usize = 8 * 1024 * 1024;
+
+impl Bundle {
+    /// The revision id: the first 16 hex digits of the SHA-256 of the canonical JSON (maps are ordered).
+    pub fn revision(&self) -> anyhow::Result<String> {
+        let mut digest = crate::token::sha256_hex(&serde_json::to_vec(self)?);
+        digest.truncate(16);
+        Ok(digest)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if !self.files.contains_key(&self.entry) {
+            return Err(format!("the bundle has no entry `{}`", self.entry));
+        }
+        let size: usize = self.files.iter().map(|(path, body)| path.len() + body.len()).sum();
+        if size > MAX_BUNDLE_BYTES {
+            return Err("the bundle exceeds 8 MiB".to_owned());
+        }
+        crate::apis::check_declared(&self.apis)?;
+        for cron in &self.crons {
+            crate::cron::Schedule::parse(cron).map_err(|error| format!("cron `{cron}`: {error}"))?;
+        }
+        if let Some(name) = self.queues.keys().find(|name| !valid_name(name)) {
+            return Err(format!("queue `{name}`: use letters, digits, - and _"));
+        }
+        for (name, settings) in &self.queues {
+            if let Some(share) = &settings.share {
+                share.check().map_err(|e| format!("queue `{name}`: {e}"))?;
+            }
+        }
+        for (kind, resources) in [("kv", &self.resources.kv), ("sql", &self.resources.sql)] {
+            for (name, grant) in resources {
+                if !valid_name(name) {
+                    return Err(format!("{kind} `{name}`: use letters, digits, - and _"));
+                }
+                if let Some(share) = &grant.share {
+                    share.check().map_err(|e| format!("{kind} `{name}`: {e}"))?;
+                }
+            }
+        }
+        // a database's Postgres schema and role are named from its name with hyphens as underscores: two names that
+        // agree after that would be one database
+        let mut roles = std::collections::BTreeMap::new();
+        for name in self.resources.sql.keys() {
+            if let Some(other) = roles.insert(name.replace('-', "_"), name) {
+                return Err(format!("sql `{name}` and `{other}` are the same database to Postgres: rename one"));
+            }
+        }
+        for (name, binding) in &self.bindings {
+            if !valid_name(name) {
+                return Err(format!("binding `{name}`: use letters, digits, - and _"));
+            }
+            binding.target().map_err(|e| format!("binding `{name}`: {e}"))?;
+        }
+        Ok(())
+    }
+
+    pub fn max_retries(&self, queue: &str) -> i32 {
+        self.queues.get(queue).and_then(|settings| settings.max_retries).unwrap_or(3)
+    }
+
+    /// A static file under `public/` for a GET of `path`, with its content type.
+    pub fn asset(&self, path: &str) -> Option<(&'static str, &str)> {
+        let name =
+            if path.ends_with('/') { format!("public{path}index.html") } else { format!("public{path}") };
+        let body = self.files.get(&name)?;
+        let kind = match name.rsplit('.').next().unwrap_or_default() {
+            "html" => "text/html; charset=utf-8",
+            "css" => "text/css; charset=utf-8",
+            "js" | "mjs" => "text/javascript; charset=utf-8",
+            "json" => "application/json",
+            "svg" => "image/svg+xml",
+            _ => "text/plain; charset=utf-8",
+        };
+        Some((kind, body.as_str()))
+    }
+}
+
+/// An app's files as a deployment body, the same whether they come from a directory, an archive, a bundle file or a
+/// release.
+#[derive(Debug)]
+pub struct AppFiles {
+    /// The name `neocloud.json` gives (`app`), if it gives one.
+    pub app: Option<String>,
+    /// The manifest's catalog fields: a display name, the version and a description.
+    pub name: Option<String>,
+    pub version: Option<String>,
+    pub description: Option<String>,
+    /// `neocloud.json`'s settings with `files` added: a `DeployBody` without its label.
+    pub body: serde_json::Map<String, serde_json::Value>,
+    /// Files that were left out because they aren't UTF-8 text.
+    pub skipped: Vec<String>,
+}
+
+/// Whether a file (a path relative to the app's root, `/`-separated) is a Luau module: what `package.path` finds by
+/// default (`.luau` and `.lua`).
+pub fn is_module(path: &str) -> bool {
+    #[allow(clippy::case_sensitive_file_extension_comparisons)] // module names are case-sensitive, like `require`
+    let module = path.ends_with(".luau") || path.ends_with(".lua");
+    module
+}
+
+/// Whether a file (a path relative to the app's root, `/`-separated) belongs in a bundle: Luau modules and everything
+/// under `public/`. (The manifest is read from the package, and nothing hidden is in a package: see `neoc-package`.)
+pub fn wanted(path: &str) -> bool {
+    is_module(path) || path.starts_with("public/")
+}
+
+impl AppFiles {
+    /// Build the body from an app's package (a directory, archive or bundle file read by `neoc-package`). Fails when the
+    /// package holds a native library, the manifest isn't valid JSON, or the entry module is missing.
+    pub fn from_package(package: Package) -> Result<Self, String> {
+        if let Some(native) = package.natives().first() {
+            return Err(format!(
+                "`{native}` is a native library: native modules are installed by the node operator (in the node's LUA_CPATH \
+                 on every node), not deployed with an app; see \"Native modules\" in the NeoCloud README"
+            ));
+        }
+        let mut settings = package.manifest(&["neocloud.json", "neoc.json"]).map_err(|e| e.to_string())?.unwrap_or_default();
+        // a neoc project's `allow` is what an app declares in `apis`; `main` is its `entry`
+        if let Some(allow) = settings.remove("allow") {
+            settings.entry("apis").or_insert(allow);
+        }
+        settings.insert("entry".to_owned(), serde_json::json!(Package::entry(&settings)));
+        settings.remove("main");
+        let mut texts = BTreeMap::new();
+        let mut skipped = Vec::new();
+        for (path, bytes) in package.into_files() {
+            if !wanted(&path) {
+                continue;
+            }
+            match String::from_utf8(bytes) {
+                Ok(text) => {
+                    texts.insert(path, text);
+                }
+                Err(_) => skipped.push(path),
+            }
+        }
+        let mut text = |key: &str| match settings.remove(key) {
+            Some(serde_json::Value::String(value)) => Some(value),
+            _ => None,
+        };
+        let (app, name, version, description) = (text("app"), text("name"), text("version"), text("description"));
+        let entry = settings.get("entry").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+        if !texts.contains_key(&entry) {
+            return Err(format!("there is no {entry}"));
+        }
+        settings.insert("files".to_owned(), serde_json::json!(texts));
+        Ok(Self { app, name, version, description, body: settings, skipped })
+    }
+}
+
+/// App, queue and secret names: 1–48 letters, digits, `-` or `_`.
+pub fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 48
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// `Ok` for a valid app name, else the one message every seam shows for it.
+pub fn check_app(name: &str) -> Result<(), &'static str> {
+    if valid_app(name) { Ok(()) } else { Err("use a lowercase app name (letters, digits, inner hyphens)") }
+}
+
+/// App names are also hostnames: lowercase, digits and inner hyphens.
+pub fn valid_app(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    !name.is_empty()
+        && name.len() <= 48
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && bytes.first() != Some(&b'-')
+        && bytes.last() != Some(&b'-')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bundle(json: &str) -> Bundle {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn sql_databases_that_share_a_role_are_refused() {
+        let clash = bundle(r#"{"files":{"main.luau":""},"resources":{"sql":{"a-b":{},"a_b":{}}}}"#);
+        assert!(clash.validate().unwrap_err().contains("same database"));
+        let fine = bundle(r#"{"files":{"main.luau":""},"resources":{"sql":{"a-b":{},"c_d":{}}}}"#);
+        assert!(fine.validate().is_ok());
+    }
+
+    #[test]
+    fn apis_are_validated_and_leave_the_revision_alone_when_empty() {
+        let none = bundle(r#"{"files":{"main.luau":""}}"#);
+        let empty = bundle(r#"{"files":{"main.luau":""},"apis":[]}"#);
+        assert_eq!(none.revision().unwrap(), empty.revision().unwrap());
+        let declared = bundle(r#"{"files":{"main.luau":""},"apis":["neocloud:http","lib:json"]}"#);
+        assert!(declared.validate().is_ok() && declared.revision().unwrap() != none.revision().unwrap());
+        let never = bundle(r#"{"files":{"main.luau":""},"apis":["lib:compile"]}"#);
+        assert!(never.validate().unwrap_err().contains("`lib:compile`"));
+    }
+
+    #[test]
+    fn only_modules_and_public_files_are_wanted() {
+        assert!(!wanted("README.md") && !wanted("neocloud.json") && wanted("lib/util.luau") && wanted("public/a.css"));
+    }
+
+    fn package(files: &[(&str, &str)]) -> Package {
+        Package::from_files(files.iter().map(|(p, s)| ((*p).to_owned(), s.as_bytes().to_vec())))
+    }
+
+    #[test]
+    fn an_apps_files_come_from_a_package_with_its_manifest_and_a_native_library_is_refused() {
+        let app = AppFiles::from_package(package(&[
+            ("neocloud.json", r#"{"app":"hi","name":"Hi","version":"1","main":"src/app.luau","allow":["lib:json"]}"#),
+            ("src/app.luau", "return 1"),
+            ("lib/util.luau", "return 2"),
+            ("public/index.html", "x"),
+            ("README.md", "x"),
+        ]))
+        .unwrap();
+        assert_eq!((app.app.as_deref(), app.name.as_deref(), app.version.as_deref()), (Some("hi"), Some("Hi"), Some("1")));
+        assert_eq!(app.body["entry"], "src/app.luau");
+        assert_eq!(app.body["apis"], serde_json::json!(["lib:json"]));
+        assert_eq!(app.body["files"].as_object().map(|f| f.keys().cloned().collect::<Vec<_>>()), Some(vec!["lib/util.luau".into(), "public/index.html".into(), "src/app.luau".into()]));
+        assert!(AppFiles::from_package(package(&[("main.luau", "x")])).is_ok());
+        assert!(AppFiles::from_package(package(&[("neoc.json", "{}")])).unwrap_err().contains("no main.luau"));
+        let native = AppFiles::from_package(package(&[("main.luau", "x"), ("native/m.dylib", "elf")])).unwrap_err();
+        assert!(native.contains("installed by the node operator") && native.contains("native/m.dylib"), "{native}");
+    }
+
+    #[test]
+    fn app_names_have_one_message() {
+        assert!(check_app("notes-2").is_ok());
+        assert!(check_app("Notes").unwrap_err().contains("lowercase"));
+    }
+}

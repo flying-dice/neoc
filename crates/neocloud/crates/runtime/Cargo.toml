@@ -1,0 +1,25 @@
+[package]
+name = "neocloud-runtime"
+description = "NeoCloud's runtime service: lazy per-app VM pools, hot swap on deploy, previews, idle eviction, deploy and rollback, and the node's background workers."
+version = "1.0.0-rc.1"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+neocloud-domain = { path = "../domain" }
+neocloud-ports = { path = "../ports" }
+neocloud-store = { path = "../store" }
+neocloud-sandbox = { path = "../sandbox" }
+anyhow = { workspace = true }
+jiff = "1.0"
+parking_lot = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

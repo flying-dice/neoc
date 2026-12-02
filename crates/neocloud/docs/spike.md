@@ -14,6 +14,8 @@ Status: spike, 2026-12-02. Source: a read of `~/Projects/neoc` at `c8a7bd79` aga
 >   adapters chosen by config.
 > - **A single node needs no external Postgres** (embedded `postgresql_embedded`).
 > - **The console** is Svelte + shadcn-svelte + Vite, styled after DarkSpark's.
+> - **Zero trust:** an app VM gets no modules; it declares `apis` in `neocloud.json` and a person grants them, so the
+>   module allowlist below is per app, not global.
 
 ## The target
 

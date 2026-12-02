@@ -27,7 +27,7 @@ services:
       - "${NEOCLOUD_BIND:-127.0.0.1}:${NEOCLOUD_API_PORT:-3100}:8080"
     stop_grace_period: 20s
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/healthz"]
       interval: 3s
       timeout: 2s
       start_period: 120s

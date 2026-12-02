@@ -105,7 +105,7 @@ const started = Date.now();
 const v2 = await json(`${api}/api/apps/${app}/deployments`, {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ label: "v2", files, ...JSON.parse(readFileSync(join(appDir, "neocloud.json"), "utf8")) }),
+  body: JSON.stringify({ label: "v2", files, ...JSON.parse(readFileSync(join(appDir, "neocloud.json"), "utf8")), grant_declared: true }),
 });
 const allV2 = await until("v2 on every node", async () => {
   const nodes = new Map<string, string>();

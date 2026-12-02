@@ -1,0 +1,107 @@
+//! The commands that talk to a running node: `deploy`, `apps`, `logs`, `secret` and `rollback`.
+
+#![allow(clippy::print_stdout)]
+
+use crate::{
+    cli::SecretAction,
+    client::{Client, Grant},
+    terminal::{paint, print_line},
+};
+use serde_json::json;
+use std::{
+    io::{BufRead as _, IsTerminal as _, Read as _, Write as _},
+    path::Path,
+    time::Duration,
+};
+
+pub async fn deploy(client: &Client, url: &str, dir: &Path, label: &str, grant: Grant) -> anyhow::Result<()> {
+    let deployed = client.deploy(dir, label, grant).await?;
+    println!("{} {} is live as {}", paint("32", "✓"), deployed.app, deployed.revision);
+    println!("  {}/apps/{}/", url.trim_end_matches('/'), deployed.app);
+    if !deployed.pending.is_empty() {
+        offer_grants(client, &deployed.app, &deployed.pending).await?;
+    }
+    Ok(())
+}
+
+/// The app declares modules it hasn't been granted, so it can't use them yet: ask once (when there is a person to ask)
+/// whether to grant them, otherwise say how.
+async fn offer_grants(client: &Client, app: &str, pending: &[String]) -> anyhow::Result<()> {
+    let list = pending.join(", ");
+    println!("{} {app} declares modules that aren't granted: {list}", paint("33", "!"));
+    if std::io::stdin().is_terminal() {
+        print!("  Grant them to {app}? [y/N] ");
+        std::io::stdout().flush()?;
+        let mut answer = String::new();
+        std::io::stdin().lock().read_line(&mut answer)?;
+        if matches!(answer.trim().to_lowercase().as_str(), "y" | "yes") {
+            client.send("POST", &format!("/api/apps/{app}/grants"), Some(json!({ "modules": pending, "by": "cli" }))).await?;
+            println!("{} granted {list} to {app}", paint("32", "✓"));
+            return Ok(());
+        }
+    }
+    println!("  grant them with `neocloud deploy --grant-declared`, or in the console (Environment)");
+    Ok(())
+}
+
+pub async fn rollback(client: &Client, app: &str, revision: &str) -> anyhow::Result<()> {
+    client.send("POST", &format!("/api/apps/{app}/rollback"), Some(json!({ "revision": revision }))).await?;
+    println!("{} {app} is live as {revision}", paint("32", "✓"));
+    Ok(())
+}
+
+pub async fn apps(client: &Client) -> anyhow::Result<()> {
+    let result = client.send("GET", "/api/projects", None).await?;
+    let projects = result["projects"].as_array().cloned().unwrap_or_default();
+    if projects.is_empty() {
+        println!("no apps yet: `neocloud deploy <dir>`");
+    }
+    for project in projects {
+        let name = project["name"].as_str().unwrap_or_default();
+        let revision = project["revision"].as_str().unwrap_or("not deployed");
+        let label = project["label"].as_str().unwrap_or_default();
+        println!("{:<24} {}  {}", paint("1", name), revision, paint("2", label));
+    }
+    Ok(())
+}
+
+pub async fn logs(client: &Client, app: &str, follow: bool) -> anyhow::Result<()> {
+    let mut after = 0;
+    loop {
+        for line in client.log_lines(app, after, 200).await? {
+            print_line(None, &line);
+            after = line["id"].as_i64().unwrap_or(after);
+        }
+        if !follow {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(700)).await;
+    }
+}
+
+pub async fn secret(action: SecretAction) -> anyhow::Result<()> {
+    match action {
+        SecretAction::Set { app, name, value, remote } => {
+            let value = if let Some(value) = value {
+                value
+            } else {
+                let mut value = String::new();
+                std::io::stdin().read_to_string(&mut value)?;
+                value.trim_end_matches(['\n', '\r']).to_owned()
+            };
+            remote.client().send("PUT", &format!("/api/apps/{app}/secrets/{name}"), Some(json!({ "value": value }))).await?;
+            println!("{} set {name} on {app}", paint("32", "✓"));
+        }
+        SecretAction::List { app, remote } => {
+            let result = remote.client().send("GET", &format!("/api/apps/{app}/secrets"), None).await?;
+            for name in result["secrets"].as_array().into_iter().flatten() {
+                println!("{}", name.as_str().unwrap_or_default());
+            }
+        }
+        SecretAction::Delete { app, name, remote } => {
+            remote.client().send("DELETE", &format!("/api/apps/{app}/secrets/{name}"), None).await?;
+            println!("{} deleted {name} from {app}", paint("32", "✓"));
+        }
+    }
+    Ok(())
+}

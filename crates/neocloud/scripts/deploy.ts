@@ -21,7 +21,8 @@ export async function deploy(api: string, app: string, dir: string, label = "dep
   const response = await fetch(`${api}/api/apps/${app}/deployments`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${process.env.NEOCLOUD_TOKEN ?? "dev-token"}` },
-    body: JSON.stringify({ label, files, ...settings, ...overrides }),
+    // zero trust: an app declares the modules it requires in neocloud.json's "apis"; deploying it here grants them
+    body: JSON.stringify({ label, files, ...settings, grant_declared: true, ...overrides }),
   });
   const body = await response.json();
   if (!response.ok) throw new Error(`deploy ${app}: ${response.status} ${JSON.stringify(body)}`);

@@ -1,13 +1,8 @@
 //! Everything the binary carries with it: the console (built by `build.rs`) and the app templates that
-//! `neocloud init` writes out (the `examples/` directory).
+//! `neocloud init` writes out (the `examples/` directory). The control API reaches them through its `Assets` trait.
 
-use axum::{
-    body::Body,
-    http::{HeaderValue, StatusCode, Uri, header},
-    response::{IntoResponse, Response},
-};
+use neocloud_api::Assets;
 use rust_embed::RustEmbed;
-use std::path::PathBuf;
 
 #[derive(RustEmbed)]
 #[folder = "$CARGO_MANIFEST_DIR/console/dist"]
@@ -17,35 +12,6 @@ struct Console;
 #[folder = "$CARGO_MANIFEST_DIR/examples"]
 #[exclude = "*/node_modules/*"]
 pub struct Templates;
-
-/// Serve the console at `/console/*`: the embedded build, or `NEOCLOUD_CONSOLE_DIR` when set (a console under
-/// development). Unknown paths get `index.html`, so the console's own routes survive a reload.
-pub async fn console(dir: Option<PathBuf>, uri: Uri) -> Response {
-    let path = uri.path().trim_start_matches("/console").trim_start_matches('/');
-    let path = if path.is_empty() { "index.html" } else { path };
-    let (bytes, served) = match &dir {
-        Some(dir) => match tokio::fs::read(dir.join(path)).await {
-            Ok(bytes) => (Some(bytes), path),
-            Err(_) => (tokio::fs::read(dir.join("index.html")).await.ok(), "index.html"),
-        },
-        None => match Console::get(path) {
-            Some(file) => (Some(file.data.into_owned()), path),
-            None => (Console::get("index.html").map(|f| f.data.into_owned()), "index.html"),
-        },
-    };
-    let Some(bytes) = bytes else {
-        return (StatusCode::NOT_FOUND, "the console is not available").into_response();
-    };
-    let mime = mime_guess::from_path(served).first_or_octet_stream();
-    // hashed assets never change; index.html must always be fresh
-    let cache = if served.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
-    let mut response = Response::new(Body::from(bytes));
-    if let Ok(value) = HeaderValue::from_str(mime.as_ref()) {
-        response.headers_mut().insert(header::CONTENT_TYPE, value);
-    }
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
-    response
-}
 
 /// The template names `neocloud init --template` accepts (each top-level directory under `examples/`).
 pub fn template_names() -> Vec<String> {
@@ -81,7 +47,7 @@ pub fn template_bundle(name: &str) -> Option<serde_json::Value> {
             if let Ok(serde_json::Value::Object(settings)) = serde_json::from_slice(&bytes) {
                 body.extend(settings.into_iter().filter(|(key, _)| key != "app"));
             }
-        } else if (path.ends_with(".luau") || path.starts_with("public/"))
+        } else if neocloud_domain::bundle::wanted(&path)
             && let Ok(text) = String::from_utf8(bytes)
         {
             sources.insert(path, serde_json::Value::String(text));
@@ -89,4 +55,21 @@ pub fn template_bundle(name: &str) -> Option<serde_json::Value> {
     }
     body.insert("files".to_owned(), serde_json::Value::Object(sources));
     Some(serde_json::Value::Object(body))
+}
+
+/// The assets embedded in this binary, offered to the control API.
+pub struct Embedded;
+
+impl Assets for Embedded {
+    fn console_file(&self, path: &str) -> Option<Vec<u8>> {
+        Console::get(path).map(|file| file.data.into_owned())
+    }
+
+    fn template_names(&self) -> Vec<String> {
+        template_names()
+    }
+
+    fn template_bundle(&self, name: &str) -> Option<serde_json::Value> {
+        template_bundle(name)
+    }
 }

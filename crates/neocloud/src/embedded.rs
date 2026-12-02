@@ -20,9 +20,7 @@ impl EmbeddedPostgres {
         let password = match tokio::fs::read_to_string(&password_path).await {
             Ok(password) if !password.trim().is_empty() => password.trim().to_owned(),
             _ => {
-                let mut bytes = [0u8; 18];
-                getrandom::fill(&mut bytes).map_err(|e| anyhow::anyhow!("no randomness for a password: {e}"))?;
-                let password: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+                let password = neocloud_domain::token::random_hex(18)?;
                 tokio::fs::write(&password_path, &password).await?;
                 password
             }

@@ -13,7 +13,7 @@ export default defineConfig({
   resolve: { alias: { $lib: path.resolve("./src/lib") } },
   server: {
     port: 5173,
-    proxy: { "/api": node, "/mcp": node, "/apps": node, "/healthz": node },
+    proxy: { "/api": node, "/mcp": node, "/apps": node },
   },
   build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 1500 },
 });

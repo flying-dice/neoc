@@ -73,7 +73,7 @@ await sleep(500);
 
 // sandbox and budgets
 const fs = await call(`${apps}/apps/${app}/fs`);
-check("std:fs is not offered to apps", fs.data.allowed === false && String(fs.data.error).includes("unknown module"));
+check("std:fs is not offered to apps", fs.data.allowed === false && String(fs.data.error).includes("not found"));
 const started = Date.now();
 const spin = await call(`${apps}/apps/${app}/spin`);
 const spun = Date.now() - started;
@@ -121,8 +121,9 @@ if (stored) {
 }
 
 // previews
+const platformApis = JSON.parse(readFileSync(join(here, "../examples/platform/neocloud.json"), "utf8")).apis;
 const v2files = { "main.luau": readFileSync(join(here, "../examples/platform/main.luau"), "utf8").replace('version = "v1"', 'version = "v2"') };
-const v2 = (await call(`${api}/api/apps/${app}/deployments`, { method: "POST", json: { label: "v2", files: v2files } })).data;
+const v2 = (await call(`${api}/api/apps/${app}/deployments`, { method: "POST", json: { label: "v2", files: v2files, apis: platformApis, grant_declared: true } })).data;
 await call(`${api}/api/apps/${app}/rollback`, { method: "POST", json: { revision: v1.revision } });
 await until("v1 active again", async () => (await call(`${apps}/apps/${app}/version`)).data.version === "v1");
 const byPath = (await call(`${apps}/apps/${app}@${v2.revision}/version`)).data;

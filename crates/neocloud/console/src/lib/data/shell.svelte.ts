@@ -1,0 +1,38 @@
+import { auth } from "./auth.svelte";
+import { token } from "./client";
+import { poll } from "./poll.svelte";
+import { router } from "./route.svelte";
+import { resetSettings, settings, updateSettings } from "./settings.svelte";
+import { plural } from "$lib/format";
+import type { Cluster, Project } from "$lib/types";
+
+/** What the sidebar and the header show: the route, the open project's revision, the cluster's health, the token and settings. */
+export function shellData() {
+  const route = $derived(router.route);
+  const app = $derived(route.page === "project" ? route.app : null);
+  const projects = poll<{ projects: Project[] }>(() => (app ? "/api/projects" : null), 10_000, { projects: "array" });
+  const cluster = poll<Cluster>(() => "/api/cluster", 5000, { nodes: "array" });
+  const healthy = $derived(cluster.data?.nodes.filter((n) => n.healthy).length ?? 0);
+  const total = $derived(cluster.data?.nodes.length ?? 0);
+  return {
+    get route() { return route; },
+    get revision() { return projects.data?.projects.find((p) => p.name === app)?.revision; },
+    get healthy() { return healthy; },
+    get unreachable() { return Boolean(cluster.error); },
+    get status() {
+      return cluster.error ? "Unreachable" : !cluster.data ? "Connecting…" : `${healthy}/${plural(total, "node")} ready`;
+    },
+    settings,
+    updateSettings,
+    resetSettings,
+    get tokenNeeded() { return auth.needed; },
+    setTokenNeeded(open: boolean) { auth.needed = open; },
+    get token() { return token.get(); },
+    saveToken(value: string) {
+      token.set(value);
+      auth.needed = false;
+      window.location.reload();
+    },
+    forgetToken() { token.set(""); },
+  };
+}

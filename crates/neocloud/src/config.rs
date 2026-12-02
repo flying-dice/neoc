@@ -3,6 +3,8 @@
 //! other adapters: `--valkey-url` moves `cache` onto Valkey, `--kafka-brokers` moves `queue` onto Kafka. With no
 //! `--database-url` the node runs an embedded Postgres (one node).
 
+use neocloud_api::ApiSettings;
+use neocloud_runtime::Settings;
 use std::{path::PathBuf, time::Duration};
 
 /// Flags shared by `serve` and `dev`.
@@ -11,7 +13,7 @@ pub struct NodeArgs {
     /// This node's name, shown in responses (`x-neocloud-node`) and in the cluster view [default: the hostname].
     #[arg(long, env = "NEOCLOUD_NODE")]
     pub node: Option<String>,
-    /// Where the node listens: control API, MCP, console, apps and /healthz.
+    /// Where the node listens: the control API (/api, health included), MCP (/mcp), console and apps.
     #[arg(long, env = "NEOCLOUD_LISTEN", default_value = "127.0.0.1:8080")]
     pub listen: String,
     /// The shared platform store. Without it the node runs an embedded Postgres in --data-dir (one node).
@@ -59,28 +61,28 @@ pub struct NodeArgs {
     /// Serve the console from this directory instead of the embedded build (console development).
     #[arg(long, env = "NEOCLOUD_CONSOLE_DIR")]
     pub console_dir: Option<PathBuf>,
+    /// Seconds between syncs of each catalog app's releases, the backstop for a missed or unreachable webhook
+    /// (0: webhooks and "sync now" only).
+    #[arg(long, env = "NEOCLOUD_SOURCE_POLL_SECS", default_value_t = 60)]
+    pub source_poll_secs: u64,
 }
 
+/// What a node runs with: the runtime's [`Settings`], the API's and the catalog's, and the choices only the binary
+/// acts on (where to listen, which database and adapters).
 #[derive(Clone, Debug)]
 pub struct Config {
-    pub node: String,
+    pub settings: Settings,
+    pub api: ApiSettings,
+    /// How often each catalog app's releases are re-read (`None`: only on a webhook or "sync now").
+    pub source_poll: Option<Duration>,
     pub listen: String,
     /// `None`: run an embedded Postgres (one node).
     pub database_url: Option<String>,
     pub data_dir: PathBuf,
-    pub app_domain: String,
-    pub bundle_cache: PathBuf,
-    pub pool_size: usize,
-    pub idle_evict: Duration,
-    pub poll: Duration,
-    pub call_budget: Duration,
-    pub vm_memory_bytes: usize,
     pub cluster_key: Option<String>,
-    pub api_token: Option<String>,
     pub valkey_url: Option<String>,
     pub kafka_brokers: Option<Vec<String>>,
     pub kafka_partitions: i32,
-    pub console_dir: Option<PathBuf>,
 }
 
 /// An empty value counts as unset, so compose files can pass `${VAR:-}` through.
@@ -99,24 +101,29 @@ impl Config {
         let node = set(args.node)
             .or_else(|| set(std::env::var("HOSTNAME").ok()))
             .unwrap_or_else(|| "node".to_owned());
+        let cluster_key = set(args.cluster_key);
         let brokers: Vec<String> = args.kafka_brokers.into_iter().map(|b| b.trim().to_owned()).filter(|b| !b.is_empty()).collect();
-        Self {
+        let settings = Settings {
             node,
-            listen: args.listen,
-            database_url: set(args.database_url),
-            bundle_cache: args.bundle_cache.unwrap_or_else(|| data_dir.join("bundles")),
             app_domain: args.app_domain.to_lowercase(),
+            bundle_cache: args.bundle_cache.unwrap_or_else(|| data_dir.join("bundles")),
             pool_size: usize::from(args.pool_size),
             idle_evict: Duration::from_secs(args.idle_evict_secs),
             poll: Duration::from_secs(args.poll_secs.max(1)),
             call_budget: Duration::from_millis(args.call_budget_ms),
             vm_memory_bytes: usize::try_from(args.vm_memory_mb * 1024 * 1024).unwrap_or(64 * 1024 * 1024),
-            cluster_key: set(args.cluster_key),
-            api_token: set(args.api_token),
+        };
+        let api = ApiSettings { token: set(args.api_token), console_dir: args.console_dir, secrets_encrypted: cluster_key.is_some() };
+        Self {
+            settings,
+            api,
+            source_poll: (args.source_poll_secs > 0).then(|| Duration::from_secs(args.source_poll_secs.max(10))),
+            listen: args.listen,
+            database_url: set(args.database_url),
+            cluster_key,
             valkey_url: set(args.valkey_url),
             kafka_brokers: (!brokers.is_empty()).then_some(brokers),
             kafka_partitions: args.kafka_partitions,
-            console_dir: args.console_dir,
             data_dir,
         }
     }

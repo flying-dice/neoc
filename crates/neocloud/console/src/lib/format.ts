@@ -12,3 +12,6 @@ export const time = (seconds: number) => new Date(seconds * 1000).toLocaleString
 export const clock = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString([], { hour12: false });
 export const mib = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MiB`;
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** "48.2 KiB" or "1.5 MiB". */
+export const bytes = (count: number) => (count < 1024 * 1024 ? `${(count / 1024).toFixed(1)} KiB` : `${(count / 1024 / 1024).toFixed(1)} MiB`);
