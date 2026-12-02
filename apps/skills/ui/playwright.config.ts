@@ -8,6 +8,7 @@ import { defineConfig } from '@playwright/test'
  *  - `overflow.ui.ts`: no screen wider than a phone;
  *  - `stability.ui.ts`: no window error (a ResizeObserver loop included) and no iOS text autosizing;
  *  - `touch.ui.ts`: touch feedback as UIKit gives it (rows that act, delayed highlight, no text selection);
+ *  - `scroll.ui.ts`: a touch drag scrolls wherever it starts (CDP scroll gestures);
  *  - `sandbox.ui.ts`: the built page (`vite build`) in a frame sandboxed as the host frames it.
  */
 const PORT = Number(process.env.SKILLS_UI_PORT ?? 5391)
