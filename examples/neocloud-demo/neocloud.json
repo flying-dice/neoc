@@ -1,0 +1,5 @@
+{
+  "app": "neocloud-demo",
+  "entry": "main.luau",
+  "apis": ["neocloud:http", "lib:json", "lib:unicode", "fast_hash"]
+}
