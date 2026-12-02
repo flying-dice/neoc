@@ -1,0 +1,62 @@
+---
+type: design
+---
+# neoc init flow
+
+## UX mockup
+
+```
+$ neoc init my-app
+What do you want to make?
+  1. app       a script and the modules it may load
+  2. luau-lib  a Luau library other scripts require
+  3. rust-lib  a native module in Rust
+  4. app-rust  an app with a Rust module of its own
+> 1
+wrote 6 files in my-app:
+  main.luau
+  greet.luau
+  greet.test.lua
+  neoc.json
+  README.md
+  .luaurc
+
+$ neoc init fast-hash --kind rust-lib
+wrote 7 files in fast-hash:
+  ...
+
+$ neoc init fresh < /dev/null
+error: say what to make with --kind app|luau-lib|rust-lib|app-rust
+```
+
+The question goes to stderr and is asked only when stdin is a terminal; it takes a number or a name and asks again on anything else. The mockup is neoc's output today. neoc prints no "next step": the README tells which command follows each kind.
+
+## Notes
+
+| Kind | Files | Then |
+|---|---|---|
+| `app` | `main.luau`, `greet.luau`, `greet.test.lua`, `neoc.json` (`{ "allow": [] }`), `.luaurc` (strict), `README.md` | `neoc run main.luau` |
+| `luau-lib` | `<module>.luau`, `example.luau`, `<module>.test.lua`, `neoc.json` (`{ "allow": ["lib:test"] }`), `.luaurc`, `README.md` | `neoc run example.luau` |
+| `rust-lib` | `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json` (the module), `example.luau`, `README.md` | `cargo build --release`, then `neoc run example.luau` |
+| `app-rust` | `main.luau`, `neoc.json` (the module), `.cargo/config.toml`, `README.md`, and the crate in `rust/` (`Cargo.toml`, `src/lib.rs`, `.gitignore`) | `cargo build --release --manifest-path rust/Cargo.toml`, then `neoc run main.luau` or `neoc compile` |
+
+- The name is the folder's unless `--name` is given; a folder with no name (`/`) needs `--name`. A module's name is the name with `-` replaced by `_`.
+- Names for kinds with a module must be letters, digits, `_` and `-`, not start with a digit, not be a Rust or Luau keyword and not be `mlua`, `neoc_module`, `std`, `core`, `alloc` or `_`. The `app` kind checks nothing.
+- If any file it would write already exists, nothing is written and the files are named (`already there, and not overwritten: ...`). The folder is made when missing.
+- The luau-lib module is a flat `<module>.luau`; `<module>/init.luau` also loads but is not generated.
+- `neoc init` never runs the next step. The `neoc-module` dependency is a relative path inside a checkout of this repository and otherwise a git dependency on the revision this neoc was built from, by decision, with the user's own Rust toolchain.
+
+### Rust files
+
+- `Cargo.toml`: `cdylib`; `mlua` pinned to this neoc's version (`=x.y.z`) with `luau`, `module`, `macros`; `neoc-module`; its own `[workspace]`; no `Cargo.lock`.
+- `src/lib.rs`: plain mlua, `#[mlua::lua_module]` and `neoc_module::abi!();`.
+- `.cargo/config.toml`: `-undefined dynamic_lookup` on macOS.
+- `example.luau` and `main.luau` begin by pointing `package.cpath` at cargo's output.
+- Comments name the footguns; the generated `README.md` names `RUSTFLAGS` too.
+
+## Related
+
+- Story: [Start a project of the right kind](../stories/012-start-a-project.md)
+- Story: [Build my native module with cargo and no surprises](../stories/013-build-a-native-module-with-cargo.md)
+- Decision: [neoc is not a Rust toolchain: it never runs cargo](../decisions/008-never-run-cargo.md)
+- Decision: [Offer four project kinds](../decisions/013-offer-four-project-kinds.md)

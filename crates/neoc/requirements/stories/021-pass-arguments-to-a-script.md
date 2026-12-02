@@ -1,0 +1,28 @@
+---
+type: story
+importance: "Should have"
+---
+
+# Pass arguments to a script
+
+As a product engineer or home-lab user, I want to hand a script command-line arguments, so that one script serves many uses, whether I run it from a path, a package or a compiled executable.
+
+## Acceptance criteria
+
+- `neoc run script.lua -- a b` gives the script a global table `_NEOC_ARGS` holding `"a"` and `"b"`, counted from 1.
+- With no arguments the global `_NEOC_ARGS` is absent (nil), not an empty table.
+- A package (`neoc run app.zip -- a b`) and `neoc run -e` receive arguments the same way.
+- A compiled executable takes every argument after its own name as the script's arguments, with no `--`, and does not interpret them as neoc flags (`./app --allow x` passes `--allow` and `x` to the script).
+- Arguments after `--` are not read as neoc flags.
+
+**Status today:** met 1, 2, 3, 4, 5.
+
+*Inferred from the code and its tests (`_NEOC_ARGS`, the compiled-executable test); the README mentions `[-- script args]` only.*
+
+## Notes
+
+The name is `_NEOC_ARGS`, not Lua's `arg`. Whether to add `arg` is not decided.
+
+## Related
+
+- Story: [Compile an app to one executable](015-compile-an-app-to-one-executable.md)

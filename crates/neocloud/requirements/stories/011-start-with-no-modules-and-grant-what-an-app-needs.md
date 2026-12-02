@@ -1,0 +1,36 @@
+---
+type: story
+importance: "Must have"
+---
+
+# Start with no modules and grant what an app needs
+
+As an operator, I want an app to have no module until I grant it, so that a mistake or a malicious app cannot reach anything I did not allow.
+
+## Acceptance criteria
+
+- An app with no grants can run pure Luau and nothing else: `require` of any `neocloud:`, `lib:`, `std:` or `vnd:` module fails with a message saying to declare it in `apis` and grant it.
+- An app can use a module when it is granted. A module it declares but is not granted stays pending and its `require` fails.
+- A grant belongs to the app and stays across revisions.
+- A grant is for one module; there is no grant for a group of modules or for everything.
+- Revoking a grant stops the next `require` on every node within 1 second.
+- Values the platform hands an app (requests, KV values, SQL rows, queue messages and cache replies as `lib:json` handles) need no grant; only `require` is gated, so building documents with `require("lib:json")` still needs that grant.
+- Every grant, revoke and acceptance is logged for the app with who or what made it (`mcp`, `console`, `cli`, `dev`, `install`).
+- Apps are never offered the filesystem, processes, raw sockets, the host environment, Docker, the keyring or raw database drivers.
+- A module NeoCloud never offers (`lib:compile`, `std:fs`) cannot be declared, granted or required: it is refused naming the module.
+
+**Status today:** criteria 1, 2, 3, 4, 5, 8, 9 met; criterion 6 partly met (decided by the user on 2026-12-02; the handles come from modules the app was granted anyway, and no script checks an app that reads a handle without `lib:json`); criterion 7 partly met (decided by the user on 2026-12-02; the log names what changed but not who, a revoke records no one, and a change made through MCP is recorded as `console`).
+
+Evidence from the code: (2) corrects the earlier "declared and granted; either alone is not enough": a granted module is usable even when `apis` does not list it (see Open Questions). (5) an app that cannot load without the module stops serving rather than keeping the old VMs. (8) 44 modules are on offer, plus the operator's native modules.
+
+## Notes
+
+From the code: every grant records who made it: `console`, `cli`, `dev`, `install` (accepting a release) or `migration` ([Record who granted each module](../decisions/033-record-who-granted-each-module.md)). The 44 offered modules are 8 platform, 5 standard, 26 library and 5 vendor ones.
+
+## Related
+
+- Design: [Console: Environment modules](../designs/005-console-environment-modules.md)
+- Design: [Control API and MCP operations](../designs/002-control-api-and-mcp.md)
+- Decision: [Record who granted each module](../decisions/033-record-who-granted-each-module.md)
+- Decision: [Hand platform values to apps without a grant](../decisions/034-hand-platform-values-to-apps-without-a-grant.md)
+- Decision: [Let MCP change grants, and log who did](../decisions/037-let-mcp-change-grants-and-log-who-did.md)

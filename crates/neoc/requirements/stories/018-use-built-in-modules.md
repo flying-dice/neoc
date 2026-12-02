@@ -1,0 +1,27 @@
+---
+type: story
+importance: "Must have"
+---
+
+# Use the built-in modules for common needs
+
+As a product engineer or home-lab user, I want a curated library of modules ready to require, so that my Luau is the business logic and each small idea needs no dependency of its own.
+
+## Acceptance criteria
+
+- Built-in modules are required by name in three namespaces: `std:` (for example `std:fs`), `lib:` (for example `lib:http`, `lib:json`, `lib:unicode`, `lib:test`) and `vnd:` (for example `vnd:sqlx_postgres`); the [catalogue](../designs/006-built-in-module-catalogue.md) lists all 60.
+- A built-in module is an entry of `package.preload`, so it follows the same loading and permission rules as any other module.
+- Every module of the catalogue is present in the released binary.
+- A built-in module needs nothing installed on the machine beyond neoc (a module that talks to a service, such as `vnd:bollard` to Docker, needs that service).
+- A built-in module that does not exist is an error that lists the closest names.
+
+**Status today:** met 1, 2, 3, 4, 5. The namespaces mean: `std:` mirrors the Rust standard library, `lib:` fills gaps and holds neoc's own modules, `vnd:` vendors a crate and is named after it.
+
+## Notes
+
+A module joins the catalogue by being added to neoc's own source and shipped in a release; there is no plug-in mechanism other than [native modules](010-use-a-native-module.md).
+
+## Related
+
+- Design: [Built-in module catalogue and the script environment](../designs/006-built-in-module-catalogue.md)
+- Design: [Native module contract](../designs/004-native-module-contract.md)
