@@ -2,13 +2,13 @@
 
 # Handover: NeoCloud (`crates/neocloud`), state at 2 December 2026
 
-This branch (`feat/neocloud`, worktree `~/Projects/neoc-darkspark`) adds **NeoCloud**: one binary that hot-deploys
+`crates/neocloud` is **NeoCloud**: one binary that hot-deploys
 Luau apps onto the neoc VM, from a laptop to a multi-node cluster. Positioning: between Lambda and Cloudflare Workers.
 It began as a spike of "DarkSpark on neoc"; DarkSpark itself is a separate repo (`~/Projects/celld-test`,
 `git@github.com:flying-dice/DarkSpark.git`) that runs JS Workers on celld.
 
-**Nothing on this branch is committed yet.** `git status` shows `Cargo.toml` and `Cargo.lock` modified (the workspace
-member and `[profile.release-neocloud]`), and `crates/neocloud/` untracked. Commits in neoc are made as
+It is merged into `develop` (built on the `feat/neocloud` branch, since deleted). The workspace root `Cargo.toml`
+lists the crate and adds `[profile.release-neocloud]`. NeoCloud commits are made as
 `fd-shockwave-bot <shockwave@flying-dice.com>`, only when the user asks.
 
 `crates/neocloud/README.md` is the user-facing manual: the command line, the app format, the platform modules,
@@ -111,13 +111,14 @@ Rules for these runs:
   committed offsets past the end of the new log, and queues stopped silently. Fixed: `kafka.rs` `committed()` checks
   the offset against the broker's earliest and latest offsets and rewinds, overwriting the stored value, because
   commits only move it forward.
-- **The playwright MCP browser may be held by another session.** For screenshots, run playwright-core directly. A
-  script lives in this session's scratchpad (`shots.mjs`) and uses `~/Projects/celld-test/node_modules/playwright-core`.
+- **The playwright MCP browser may be held by another session.** For screenshots, run playwright-core directly from a
+  small script (`chromium.launch()`, one page per colour scheme, `page.screenshot`). A copy of playwright-core is in
+  `~/Projects/celld-test/node_modules/playwright-core`.
 
 ## Open before rc1
 
-1. **Commit** (when asked), then decide whether NeoCloud stays a crate in neoc or moves to its own repo. It depends on
-   `neoc-vm`, `neoc-vm-lib-json` and `mlua-ir` from this workspace.
+1. **Decide whether NeoCloud stays a crate in neoc or moves to its own repo.** It depends on `neoc-vm`,
+   `neoc-vm-lib-json` and `mlua-ir` from this workspace.
 2. **Initialise the embedded Postgres with a Unicode locale** (builtin provider `C.UTF-8`), so `lower()` is
    accent-aware for every app and not only where `COLLATE pg_c_utf8` is written out.
 3. **Binary assets in bundles.** Files are text only today; `neocloud deploy` and `dev` skip anything that isn't
@@ -134,11 +135,12 @@ Rules for these runs:
    - the old `darkspark-node` Docker image is still on disk;
    - the notes app cuts titles at 120 code points, not graphemes.
 
-## Running right now
+## Running it
 
-The default cluster runs under compose project `neocloud`:
+`bun run up` in `crates/neocloud` starts the cluster (compose project `neocloud`). Then deploy the notes app with
+`neocloud deploy examples/notes --url http://127.0.0.1:3100 --token dev-token`:
 
 - apps: http://127.0.0.1:8788/apps/notes/
 - console: http://127.0.0.1:3100/console/ (token `dev-token`)
 
-Stop it with `docker compose down` in `crates/neocloud`; add `-v` to drop its data.
+Stop it with `bun run down`; add `-v` to drop its data.
