@@ -1,0 +1,5 @@
+{
+  "vars": { "GREETING": "hello from a variable" },
+  "crons": ["* * * * *"],
+  "queues": { "jobs": { "max_retries": 1 } }
+}

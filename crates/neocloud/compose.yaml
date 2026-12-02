@@ -1,0 +1,98 @@
+# NeoCloud on neoc: three identical nodes behind a load balancer, sharing one Postgres.
+#
+#   docker compose -f crates/neocloud/compose.yaml up -d --build --wait
+#
+# Apps:    http://127.0.0.1:8788/apps/<app>/   (or http://<app>.localhost:8788/)
+# Control: http://127.0.0.1:3100/api/…   (bearer token: NEOCLOUD_API_TOKEN, default "dev-token")
+# Console: http://127.0.0.1:3100/console/
+#
+# Swap adapters with an override file:
+#   -f compose.valkey.yaml   cache port on Valkey
+#   -f compose.kafka.yaml    queue port on Kafka (Redpanda)
+#
+# Ports 8788 and 3100 keep it clear of the celld-based DarkSpark stack (8787 and 3000).
+name: neocloud
+
+x-node: &node
+  build:
+    context: ../..
+    dockerfile: crates/neocloud/Dockerfile
+  image: neocloud
+  init: true
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+  networks: [fleet]
+  mem_limit: "${NEOCLOUD_NODE_MEMORY:-1g}"
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+    interval: 3s
+    timeout: 2s
+    start_period: 20s
+    retries: 10
+
+x-node-env: &node-env
+  NEOCLOUD_DATABASE_URL: postgres://neocloud:neocloud@postgres/neocloud
+  NEOCLOUD_APP_DOMAIN: "${NEOCLOUD_APP_DOMAIN:-localhost}"
+  NEOCLOUD_POOL_SIZE: "${NEOCLOUD_POOL_SIZE:-2}"
+  NEOCLOUD_IDLE_EVICT_SECS: "${NEOCLOUD_IDLE_EVICT_SECS:-120}"
+  NEOCLOUD_CLUSTER_KEY: "${NEOCLOUD_CLUSTER_KEY:-dev-cluster-key-change-me}"
+  NEOCLOUD_API_TOKEN: "${NEOCLOUD_API_TOKEN:-dev-token}"
+  NEOCLOUD_CALL_BUDGET_MS: "${NEOCLOUD_CALL_BUDGET_MS:-5000}"
+  NEOCLOUD_VM_MEMORY_MB: "${NEOCLOUD_VM_MEMORY_MB:-64}"
+  NEOCLOUD_VALKEY_URL: "${NEOCLOUD_VALKEY_URL:-}"
+  NEOCLOUD_KAFKA_BROKERS: "${NEOCLOUD_KAFKA_BROKERS:-}"
+  RUST_LOG: "${RUST_LOG:-info,sqlx=warn,rskafka=warn}"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: neocloud
+      POSTGRES_PASSWORD: neocloud
+      POSTGRES_DB: neocloud
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    networks: [fleet]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neocloud"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  node-a:
+    <<: *node
+    environment: { <<: *node-env, NEOCLOUD_NODE: node-a }
+    volumes: [node-a-data:/var/lib/neocloud]
+
+  node-b:
+    <<: *node
+    environment: { <<: *node-env, NEOCLOUD_NODE: node-b }
+    volumes: [node-b-data:/var/lib/neocloud]
+
+  node-c:
+    <<: *node
+    environment: { <<: *node-env, NEOCLOUD_NODE: node-c }
+    volumes: [node-c-data:/var/lib/neocloud]
+
+  ingress:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    depends_on: [node-a, node-b, node-c]
+    volumes: [./nginx.conf:/etc/nginx/nginx.conf:ro]
+    ports:
+      - "${NEOCLOUD_BIND:-127.0.0.1}:${NEOCLOUD_APPS_PORT:-8788}:8787"
+      - "${NEOCLOUD_BIND:-127.0.0.1}:${NEOCLOUD_API_PORT:-3100}:3000"
+    networks: [fleet, ingress]
+
+networks:
+  fleet:
+    internal: true
+  ingress: {}
+
+volumes:
+  postgres-data: {}
+  node-a-data: {}
+  node-b-data: {}
+  node-c-data: {}

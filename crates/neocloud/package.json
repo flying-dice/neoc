@@ -1,0 +1,19 @@
+{
+  "name": "neocloud",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "NeoCloud: the neocloud binary (Rust, ../../), its console (console/) and the end-to-end checks (scripts/).",
+  "scripts": {
+    "dev": "cargo run -p neocloud -- dev examples/hello examples/notes",
+    "console": "bun run --cwd console dev",
+    "build": "cargo build -p neocloud --profile release-neocloud && echo ../../target/release-neocloud/neocloud",
+    "deploy": "cargo run -q -p neocloud -- deploy",
+    "check": "bun run --cwd console check && cargo clippy -p neocloud --all-targets && cargo test -p neocloud",
+    "test": "bun scripts/poc.ts --failover --cron && bun scripts/mvp.ts && bun scripts/conformance.ts",
+    "test:single": "NEOCLOUD_SINGLE=1 bun scripts/mvp.ts",
+    "up": "docker compose up -d --build --wait",
+    "up:single": "docker compose -f compose.single.yaml up -d --build --wait",
+    "down": "docker compose down"
+  }
+}

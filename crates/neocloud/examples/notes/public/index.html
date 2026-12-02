@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:,">
+  <title>Notes</title>
+  <!--
+    Notes, a Framework7 v9 app in Apple's current design language (iOS / iPadOS 26, Liquid Glass).
+
+    Framework7 does the structure and the look: a Main App Component holding a floating left Panel (Folders, always
+    visible from 900px) next to the main View, whose Router uses Master-Detail from 700px (list | note) and plain
+    navigation below. Pages are Router Components over a Framework7 Store. Navbar, Searchbar, Lists with Swipeout,
+    Popover, Popup, Dialog and Toast are Framework7's own, so bars, the sidebar, popovers and alerts are Liquid Glass.
+
+    Following Apple's HIG: glass is for navigation and controls, never the content layer (so note rows and text stay
+    solid); the Back button is the standard symbol with no text; bars carry no custom backgrounds; colours are the
+    system's, so light, dark and the accent follow the device. The few rules below are layout, not skin.
+
+    The requirements this was first built against (a Swift prototype) draw the pre-Liquid Glass iOS 18.2 look. The
+    design comparison against that prototype lives with the original in DarkSpark's examples/ipad-notes/design/.
+
+    ?demo=1  runs offline on the prototype's sample notes with a fixed clock
+    ?keys=   scripts a state in demo mode, with the Swift prototype's --keys tokens
+  -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/framework7@9/framework7-bundle.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/framework7-icons@5/css/framework7-icons.css">
+  <style>
+    /* Layout only. Colour, material, bars, radii and type come from Framework7 v9's iOS 26 theme and the system. */
+    :root {
+      --f7-page-master-width: clamp(300px, 34vw, 360px);
+      --f7-panel-width: clamp(240px, 28vw, 300px);
+      --soft: color-mix(in srgb, currentColor 56%, transparent);        /* secondary text */
+      --wash: color-mix(in srgb, currentColor 8%, transparent);         /* a quiet fill */
+      --pick: color-mix(in srgb, var(--f7-theme-color) 16%, transparent); /* a selected row */
+    }
+    @media (min-width: 700px) and (max-width: 899px) { :root { --f7-panel-width: 280px; } }   /* Folders over the list */
+    @media (max-width: 699px) { :root { --f7-panel-width: min(86vw, 320px); } }               /* one column: a drawer */
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .f7-icons { font-size: 22px; }
+
+    /* In Master-Detail the list is always beside the note; the sidebar button is only for when the panel is hidden. */
+    .view-master-detail .page-master-detail .navbar .left { display: none; }
+    .view-master-detail .page-master-detail .navbar .navbar-inner { justify-content: flex-end; }   /* actions sit on the trailing edge */
+    @media (min-width: 900px) { .sidebar-slot { display: none !important; } }   /* the whole glass button, not just its icon */
+
+    /* Folders (the panel's view) */
+    .folders-list { margin-top: 0; margin-bottom: 8px; }
+    .folders-list a.item-content { color: inherit; }
+    .folders-list .item-media { min-width: 28px; color: var(--f7-theme-color); display: flex; justify-content: center; }
+    .folders-list .item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .folders-list .item-after { font-variant-numeric: tabular-nums; }
+    .folders-list a.on { background: var(--pick); border-radius: 12px; }
+    .page-folders .toolbar .link { gap: 8px; }
+
+    /* The notes list */
+    .group-heading { display: flex; align-items: center; gap: 6px; margin: 20px 32px 8px; font-size: 20px; font-weight: 700; }
+    .group-heading .f7-icons { font-size: 14px; color: var(--soft); }
+    .notes-list.list { margin-top: 0; }
+    .page-master .page-content > .group-heading:first-child, .page-master .results-note + .group-heading { margin-top: 8px; }
+    .notes-list .item-inner { min-width: 0; }
+    .notes-list .item-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .notes-list .item-subtitle { display: flex; gap: 8px; min-width: 0; }
+    .notes-list .item-subtitle .when { flex: none; white-space: nowrap; }
+    .notes-list .item-subtitle .preview { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .notes-list .item-text { display: flex; align-items: center; gap: 6px; -webkit-line-clamp: 1; }
+    .notes-list .item-text .f7-icons { font-size: 13px; }
+    .notes-list .item-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .notes-list .pin { font-size: 14px; color: var(--f7-theme-color); margin-left: 4px; }
+    /* v9's glass rows are translucent, so closed swipe actions sit under the row and would eat taps */
+    .notes-list .swipeout:not(.swipeout-opened) .swipeout-actions-right { pointer-events: none; }
+    .notes-list .swipeout.swipeout-opened .swipeout-actions-right, .notes-list .swipeout-actions-right a { pointer-events: auto; }
+    .notes-list li.on > a, .notes-list li.on .swipeout-content { background: var(--pick); }
+    .list-foot { text-align: center; font-size: 13px; color: var(--soft); margin: 20px 16px 0; }
+    .results-note { font-size: 13px; color: var(--soft); margin: 12px 32px -8px; }
+
+    /* The note: plain text, a readable column */
+    .stamps { text-align: center; font-size: 13px; color: var(--soft); padding: 8px 16px 0; }
+    .readable { display: block; width: calc(100% - 32px); max-width: 640px; margin: 12px 16px 0; }
+    .note-text { min-height: 400px; resize: none; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; padding: 0; overflow-wrap: anywhere; caret-color: var(--f7-theme-color); }
+    .note-text::placeholder { color: var(--soft); opacity: 1; }
+    .note-read { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+    .limit { font-size: 13px; color: var(--soft); }
+    .banner { display: flex; gap: 10px; margin: 8px 16px 0; padding: 14px 14px 2px; background: var(--wash); border-radius: 20px; }
+    .banner .f7-icons { color: var(--f7-color-red, #ff3b30); margin-top: 2px; }
+    .banner p { margin: 0; font-size: 15px; }
+    .banner a { display: block; min-height: 44px; line-height: 44px; }
+
+    /* Empty states */
+    .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 32px; text-align: center; min-height: 50%; }
+    .empty .f7-icons { font-size: 48px; color: var(--soft); }
+    .empty h3 { margin: 0; font-size: 20px; font-weight: 600; }
+    .empty p { margin: 0; color: var(--soft); overflow-wrap: anywhere; }
+
+    /* Overlays */
+    .popover-move .item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .popup-folder { --f7-popup-tablet-width: 540px; --f7-popup-tablet-height: 240px; }
+    .popup-folder .item-inner { flex-direction: row; align-items: center; min-width: 0; }
+    .popup-folder .item-label { width: 96px; flex: none; margin: 0; }
+    .popup-folder .item-input-wrap { flex: 1; min-width: 0; margin: 0; }
+    .popup-folder .foot { margin: 8px 32px 0; font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
+    .popup-folder .foot.error, .popup-folder input.bad { color: var(--f7-color-red, #ff3b30); }
+    .popup-folder .navbar .button-fill { border-radius: 999px; }   /* the prominent action is a capsule */
+    .popup-folder input { white-space: nowrap; text-overflow: clip; }
+    .dialog-title, .dialog-text { overflow-wrap: anywhere; }
+    .toast .toast-text { display: flex; align-items: center; gap: 8px; }
+    .toast .toast-button { text-transform: none; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="live" class="sr-only" aria-live="polite"></div>
+  <script src="https://cdn.jsdelivr.net/npm/framework7@9/framework7-bundle.min.js"></script>
+  <script>
+    "use strict";
+    const params = new URLSearchParams(location.search);
+    const demo = params.has("demo");
+    if (!location.pathname.endsWith("/") && !/\.[a-z0-9]+$/i.test(location.pathname)) {
+      history.replaceState(null, "", location.pathname + "/" + location.search);
+    }
+
+    // ======== rules (the same as the API's, so a limit holds whoever changes a note) ========
+    const LIMIT = { body: 20000, folder: 60, title: 120, keepDays: 30 };
+    const DAY = 86400000;
+    const segmenter = new Intl.Segmenter();
+    const length = (text) => { let n = 0; for (const _ of segmenter.segment(text)) n++; return n; };
+    const clipChars = (text, max) => { let out = "", n = 0; for (const { segment } of segmenter.segment(text)) { if (n++ === max) break; out += segment; } return out; };
+    const linesOf = (body) => body.split(/\r\n|[\n\r\u2028\u2029]/).map((l) => l.trim()).filter(Boolean);
+    const titleOf = (body) => clipChars(linesOf(body)[0] || "", LIMIT.title) || "New Note";
+    const previewOf = (body) => linesOf(body)[1] || "No additional text";
+    const isBlank = (body) => body.trim() === "";
+    const wordsOf = (q) => q.toLowerCase().split(/\s+/).filter(Boolean);
+    function checkFolder(raw, others) {
+      const name = raw.trim();
+      if (!name) return null;
+      if (length(name) > LIMIT.folder) return "Use " + LIMIT.folder + " characters or fewer.";
+      if (["all notes", "recently deleted"].includes(name.toLowerCase())) return "“" + name + "” is already a place in Notes. Choose another name.";
+      if (others.some((o) => o.toLowerCase() === name.toLowerCase())) return "There is already a folder called “" + name + "”.";
+      return null;
+    }
+    const limitNote = (n) => (n >= LIMIT.body ? "The limit is 20,000 characters. Text beyond it is not kept." : n >= 19000 ? n.toLocaleString("en-GB") + " of 20,000 characters" : null);
+
+    // ======== clock and formatting: a fixed UTC clock and en-GB in the demo, the person's own otherwise ========
+    const CLOCK = Date.UTC(2026, 5, 9, 10, 30);
+    const tz = demo ? "UTC" : undefined, locale = demo ? "en-GB" : undefined;
+    const now = () => (demo ? CLOCK : Date.now());
+    const dtf = (opts) => new Intl.DateTimeFormat(locale, { timeZone: tz, ...opts });
+    const dayStart = (ms) => { const p = dtf({ year: "numeric", month: "numeric", day: "numeric" }).formatToParts(ms); const g = (t) => Number(p.find((x) => x.type === t).value); return Date.UTC(g("year"), g("month") - 1, g("day")); };
+    const dayGap = (ms) => Math.round((dayStart(now()) - dayStart(Math.min(ms, now()))) / DAY);
+    const hhmm = (ms) => dtf({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ms);
+    const rowTime = (ms) => { const g = dayGap(ms); return g === 0 ? hhmm(ms) : g === 1 ? "Yesterday" : g > 1 && g < 7 ? dtf({ weekday: "long" }).format(ms) : dtf({ day: "2-digit", month: "2-digit", year: "numeric" }).format(ms); };
+    const longDate = (ms) => dtf({ day: "numeric", month: "long", year: "numeric" }).format(ms);
+    const editedLine = (ms) => "Edited " + longDate(ms) + " at " + hhmm(ms);
+    function headingOf(n) {
+      if (n.pinned) return "Pinned";
+      const g = dayGap(n.edited);
+      if (g === 0) return "Today"; if (g === 1) return "Yesterday"; if (g <= 7) return "Previous 7 Days"; if (g <= 30) return "Previous 30 Days";
+      const year = (ms) => dtf({ year: "numeric" }).format(ms);
+      return year(n.edited) === year(now()) ? dtf({ month: "long" }).format(n.edited) : year(n.edited);
+    }
+    function grouped(notes) {
+      const sorted = notes.slice().sort((a, b) => b.edited - a.edited);
+      const out = [];
+      for (const n of sorted.filter((x) => x.pinned).concat(sorted.filter((x) => !x.pinned))) {
+        const h = headingOf(n); let g = out.find((x) => x.heading === h);
+        if (!g) out.push(g = { heading: h, notes: [] });
+        g.notes.push(n);
+      }
+      return out;
+    }
+
+    // ======== data: the API, or the offline fixture (the Swift prototype's sample notes) ========
+    class RemoteStore {
+      async call(path, options = {}) {
+        const response = await fetch(new URL("api/" + path, document.baseURI), { ...options, headers: options.body ? { "content-type": "application/json" } : undefined });
+        if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.error || "Notes couldn’t be reached."); }
+        return response.status === 204 ? null : response.json();
+      }
+      board() { return this.call("board"); }
+      search(q) { return this.call("search?q=" + encodeURIComponent(q)).then((r) => r.ids); }
+      get(id) { return this.call("notes/" + id); }
+      create(folder) { return this.call("notes", { method: "POST", body: JSON.stringify({ folder }) }); }
+      save(id, text) { return this.call("notes/" + id, { method: "PUT", body: JSON.stringify({ text }) }); }
+      pin(id, pinned) { return this.call("notes/" + id + "/pin", { method: "POST", body: JSON.stringify({ pinned }) }); }
+      move(id, folder) { return this.call("notes/" + id + "/move", { method: "POST", body: JSON.stringify({ folder }) }); }
+      trash(id) { return this.call("notes/" + id + "/trash", { method: "POST" }); }
+      recover(id) { return this.call("notes/" + id + "/recover", { method: "POST" }); }
+      purge(id) { return this.call("notes/" + id, { method: "DELETE" }); }
+      addFolder(name) { return this.call("folders", { method: "POST", body: JSON.stringify({ name }) }); }
+      deleteFolder(id) { return this.call("folders/" + id, { method: "DELETE" }); }
+    }
+    const at = (y, m, d, h = 9, mi = 0) => Date.UTC(y, m - 1, d, h, mi);
+    const longFolderName = "Quarterly-planning-roadmap-reviews-and-retrospectives-2026-1";
+    const longFirst = "ThisIsOneVeryLongFirstLineWithNoSpacesInItAtAllSoItRunsFarPastTheEdgeOfAnyPhoneScreenAndHasToBeCutShortInTheListRowButShownWholeInTheNote";
+    const longLink = "https://example.com/projects/quarterly-planning/roadmap/reviews?owner=sam&from=2026-04-01&to=2026-06-30&view=timeline&include=retrospectives";
+    const longToken = "a3f9c2e1b7d84056a3f9c2e1b7d84056a3f9c2e1b7d84056a3f9c2e1b7d84056a3f9c2e1b7d84056";
+    class DemoStore {
+      constructor() {
+        this.folders = [{ id: 1, name: "Notes" }, { id: 2, name: "Work" }, { id: 3, name: "Recipes" }];
+        const n = (id, folder, text, edited, extra = {}) => ({ id, folder, text, pinned: false, edited, deleted: null, ...extra });
+        this.notes = [
+          n(1, 1, "Groceries\nOat milk, eggs, spinach, lemons\n\n- Sourdough from the market\n- Coffee beans (the dark roast)\n- Candles for Sunday", at(2026, 6, 9, 9, 41), { pinned: true }),
+          n(2, 1, "Trip to Lisbon\nFlights Thursday 18:40, hotel near Alfama\n\nPack: adapter, walking shoes, the good camera.\nBook the tram 28 early, it gets crowded after ten.", at(2026, 6, 8, 20, 5)),
+          n(3, 2, "Standup notes\nBlocked on the API review until Wednesday\n\n- Ship the export fix\n- Ask Priya about the rollout window", at(2026, 6, 9, 8, 15), { pinned: true }),
+          n(4, 3, "Sourdough starter\nFeed twice a day at 1:1:1 until it doubles in four hours.\n\nDiscard half before each feed.", at(2026, 6, 6, 18, 30)),
+          n(5, 2, "Quarterly goals\nFewer meetings, longer focus blocks\n\n1. Finish the migration\n2. Write the onboarding guide\n3. Mentor two people", at(2026, 5, 28, 14, 0)),
+          n(6, 1, "Book list\nThe Overstory, Piranesi, The Dispossessed", at(2026, 4, 2, 21, 10)),
+          n(7, 1, "Gift ideas for Sam\nA field notebook, good pencils, the print from the market", at(2025, 12, 3, 19, 0)),
+          n(8, 3, "Pancakes\nOne cup flour, one egg, one cup milk, a pinch of salt.", at(2026, 6, 9, 7, 50)),
+          n(9, 1, "Old shopping list\nBatteries, string, tape", at(2026, 6, 3, 12, 0), { deleted: at(2026, 6, 4, 9, 0) }),
+          n(10, 2, "Draft email to the landlord\nHi, the boiler has been making a noise since Monday.", at(2026, 5, 18, 16, 20), { deleted: at(2026, 5, 20, 9, 0) }),
+        ];
+        this.next = 100;
+      }
+      clear() { this.notes = []; }
+      addLongContent() {
+        if (this.folders.some((f) => f.id === 4)) return;
+        this.folders.push({ id: 4, name: longFolderName });
+        this.notes.push({ id: 11, folder: 4, text: longFirst + "\n" + longLink + "\n\nThe plan is in the link above. Keep this token somewhere safe:\n" + longToken + "\n\nNothing else changes until the review.", pinned: false, edited: at(2026, 6, 9, 10, 5), deleted: null });
+        this.notes.push({ id: 12, folder: 4, text: "Short note\nIn the folder with the long name", pinned: false, edited: at(2026, 6, 9, 9, 55), deleted: null });
+      }
+      find(id) { const n = this.notes.find((x) => x.id === id); if (!n) throw new Error("There is no such note."); return n; }
+      async board() { return { folders: this.folders.map((f) => ({ ...f })), notes: this.notes.filter((n) => !isBlank(n.text)).map((n) => ({ id: n.id, folder: n.folder, title: titleOf(n.text), preview: previewOf(n.text), pinned: n.pinned, edited: n.edited, deleted: n.deleted })) }; }
+      async search(q) { const w = wordsOf(q); return this.notes.filter((n) => n.deleted === null && w.length && w.every((x) => n.text.toLowerCase().includes(x))).map((n) => n.id); }
+      async get(id) { return { ...this.find(id) }; }
+      async create(folder) { const f = this.folders.find((x) => x.id === folder) || this.folders[0]; const n = { id: ++this.next, folder: f.id, text: "", pinned: false, edited: now(), deleted: null }; this.notes.push(n); return { ...n }; }
+      async save(id, text) { const n = this.find(id); if (n.text !== text) { n.text = text; n.edited = now(); } return { ...n }; }
+      async pin(id, pinned) { const n = this.find(id); n.pinned = pinned; return { ...n }; }
+      async move(id, folder) { const n = this.find(id); n.folder = folder; return { ...n }; }
+      async trash(id) { const n = this.find(id); if (isBlank(n.text)) { this.notes = this.notes.filter((x) => x !== n); return null; } n.deleted = now(); n.pinned = false; return { ...n }; }
+      async recover(id) { const n = this.find(id); n.deleted = null; if (!this.folders.some((f) => f.id === n.folder)) n.folder = this.folders[0].id; return { ...n }; }
+      async purge(id) { this.notes = this.notes.filter((n) => n.id !== id); return null; }
+      async addFolder(name) { const f = { id: ++this.next, name: name.trim() }; this.folders.push(f); return f; }
+      async deleteFolder(id) {
+        for (const n of this.notes) if (n.folder === id && n.deleted === null) { n.deleted = now(); n.pinned = false; }
+        this.notes = this.notes.filter((n) => !(n.folder === id && n.deleted !== null && isBlank(n.text)));
+        this.folders = this.folders.filter((f) => f.id !== id);
+        return null;
+      }
+    }
+    const data = demo ? new DemoStore() : new RemoteStore();
+
+    // ======== state: a Framework7 Store for what the pages draw; plain variables for what must not redraw while typing ========
+    const store = Framework7.createStore({
+      state: { folders: [], notes: [], loc: { kind: "all" }, query: "", searchIds: null, selected: null, loadFailed: false, banner: null, sheet: null, sheetError: null, bump: 0 },
+      getters: Object.fromEntries(["folders", "notes", "loc", "query", "searchIds", "selected", "loadFailed", "banner", "sheet", "sheetError", "bump"].map((k) => [k, ({ state }) => state[k]])),
+      actions: { patch({ state }, p) { Object.assign(state, p); } },
+    });
+    const patch = (p) => store.dispatch("patch", p);
+    const E = { note: null, draft: null, failNext: false, undo: null, saveTimer: null, toastTimer: null };   // the open note and its unsaved text
+
+    const S = () => store.state;
+    const esc = (t) => String(t);
+    const announce = (text) => { const el = document.getElementById("live"); el.textContent = ""; setTimeout(() => { el.textContent = text; }, 30); };
+    const firstFolder = () => S().folders[0];
+    const folderName = (id) => (S().folders.find((f) => f.id === id) || firstFolder() || { name: "" }).name;
+    const live = () => S().notes.filter((n) => n.deleted === null);
+    const trashed = () => S().notes.filter((n) => n.deleted !== null);
+    const same = (a, b) => a.kind === b.kind && a.id === b.id;
+    const countOf = (l) => (l.kind === "all" ? live().length : l.kind === "deleted" ? trashed().length : live().filter((n) => n.folder === l.id).length);
+    const searching = () => S().query.trim() !== "" && S().loc.kind !== "deleted";
+    function visible() {
+      if (searching()) return live().filter((n) => (S().searchIds || []).includes(n.id));
+      const l = S().loc;
+      return l.kind === "all" ? live() : l.kind === "folder" ? live().filter((n) => n.folder === l.id) : trashed();
+    }
+    const placeTitle = () => (S().loc.kind === "all" ? "All Notes" : S().loc.kind === "deleted" ? "Recently Deleted" : folderName(S().loc.id));
+    const canDeleteFolder = () => S().loc.kind === "folder" && firstFolder() && S().loc.id !== firstFolder().id;
+    const shown = () => (E.draft !== null ? E.draft : E.note ? E.note.text : "");
+    const wide = () => innerWidth >= 700;                       // Master-Detail from 700, as the spec's bands
+    const mainRouter = () => f7.views.main.router;
+    // In Master-Detail the detail pane shows one page at a time: replace it rather than stacking another. Below 700 it's a normal push.
+    let detailOpen = false;
+    const go = (url) => { const replace = wide() && detailOpen; detailOpen = true; mainRouter().navigate(url, { reloadCurrent: replace }); };
+    // Anything that changes what's open runs one at a time, so a quick second tap can't interleave with the first.
+    let queue = Promise.resolve();
+    const serial = (fn) => (...args) => (queue = queue.then(() => fn(...args)).catch((e) => console.error(e)));
+
+    async function refresh() {
+      try {
+        const board = await data.board();
+        const p = { folders: board.folders, notes: board.notes, loadFailed: false };
+        if (S().loc.kind === "folder" && !board.folders.some((f) => f.id === S().loc.id)) p.loc = { kind: "all" };
+        patch(p);
+        if (searching()) patch({ searchIds: await data.search(S().query) });
+        // An agent's change to the open note appears, unless the person has typed something unsaved.
+        if (E.note && E.draft === null) {
+          const fresh = S().notes.find((n) => n.id === E.note.id);
+          if (fresh && fresh.edited !== E.note.edited) { E.note = await data.get(E.note.id); patch({ bump: S().bump + 1 }); }
+        }
+      } catch (e) { patch({ loadFailed: true }); }
+    }
+
+    // Leaving a note: a blank one is deleted for good; a failed save keeps the person where they are.
+    async function leave() {
+      if (!E.note) { patch({ selected: null }); E.draft = null; return true; }
+      const n = E.note;
+      if (n.deleted === null && isBlank(shown())) {
+        try { await data.purge(n.id); } catch (e) {}
+        patch({ notes: S().notes.filter((x) => x.id !== n.id) });
+      } else if (E.draft !== null && !(await save())) return false;
+      E.note = null; E.draft = null; patch({ selected: null, banner: null });
+      return true;
+    }
+    const choose = serial(async (id) => {
+      if (E.note && E.note.id === id) return f7.panel.close("left");   // already open: tapping its row again changes nothing
+      if (S().selected !== id && !(await leave())) return;
+      try { E.note = await data.get(id); } catch (e) { return toast(e.message); }
+      E.draft = null; patch({ selected: id, banner: null, bump: S().bump + 1 });
+      f7.panel.close("left");
+      go("/note/" + id + "/");
+    });
+    const show = serial(async (loc) => {
+      const hadNote = Boolean(E.note);
+      if (!(await leave())) return;
+      patch({ loc, query: "", searchIds: null });
+      f7.panel.close("left");
+      if (hadNote) showEmptyDetail();
+      const search = document.querySelector(".page-master input[type=search]"); if (search) search.value = "";
+    });
+    function showEmptyDetail() {
+      const r = mainRouter();
+      if (wide()) { if (r.currentRoute.path !== "/none/") go("/none/"); }
+      else { detailOpen = false; r.back("/", { force: true }); }
+    }
+    const newNote = serial(async () => {
+      if (S().loc.kind === "deleted" || !(await leave())) return;
+      patch({ query: "", searchIds: null });
+      try {
+        E.note = await data.create(S().loc.kind === "folder" ? S().loc.id : firstFolder().id); E.draft = null;
+        patch({ selected: E.note.id, bump: S().bump + 1 }); await refresh();
+        go("/note/" + E.note.id + "/");
+        setTimeout(() => { const t = document.querySelector(".page-detail textarea"); if (t) t.focus(); }, 350);
+      } catch (e) { toast(e.message); }
+    });
+
+    // Saving: about 0.6s after typing stops, on blur, on leaving.
+    function type(text) {
+      if (!E.note || E.note.deleted !== null) return;
+      E.draft = clipChars(text, LIMIT.body);
+      const l = limitNote(length(E.draft)), el = document.querySelector(".page-detail .limit"); if (el) { el.textContent = l || ""; el.hidden = !l; }
+      clearTimeout(E.saveTimer);
+      if (!S().banner) E.saveTimer = setTimeout(save, 600);
+    }
+    async function save() {
+      clearTimeout(E.saveTimer);
+      if (E.draft === null || !E.note) return true;
+      const text = E.draft, id = E.note.id;
+      try {
+        if (E.failNext) { E.failNext = false; throw new Error("fail"); }
+        const saved = await data.save(id, text);
+        if (E.note && E.note.id === id) { E.note = saved; if (E.draft === text) E.draft = null; }
+        patch({ banner: null }); await refresh();
+        return true;
+      } catch (e) {
+        patch({ banner: "Your note couldn’t be saved. The text is still here." });
+        announce("Error: " + S().banner);
+        return false;
+      }
+    }
+    async function togglePin() {
+      if (!E.note || E.note.deleted !== null) return;
+      if (E.draft !== null && !(await save())) return;
+      try { E.note = await data.pin(E.note.id, !E.note.pinned); await refresh(); patch({ bump: S().bump + 1 }); } catch (e) { toast(e.message); }
+    }
+    async function moveTo(folder) {
+      if (!E.note || E.note.deleted !== null) return;
+      f7.popover.close(".popover-move");
+      try { E.note = await data.move(E.note.id, folder); await refresh(); patch({ bump: S().bump + 1 }); toast("Moved to " + folderName(folder)); } catch (e) { toast(e.message); }
+    }
+    async function leaveDetail() { E.note = null; E.draft = null; patch({ selected: null, bump: S().bump + 1 }); showEmptyDetail(); }
+    const trash = serial(async (id) => {
+      const target = id !== undefined && (!E.note || E.note.id !== id) ? null : E.note;
+      if (target || id === undefined) {
+        const n = E.note; if (!n) return;
+        if (isBlank(shown())) { try { await data.purge(n.id); } catch (e) {} } else {
+          if (E.draft !== null && !(await save())) return;
+          try { await data.trash(n.id); E.undo = n.id; toast("Note deleted", "Undo"); } catch (e) { return toast(e.message); }
+        }
+        await leaveDetail();
+      } else {
+        try { await data.trash(id); E.undo = id; toast("Note deleted", "Undo"); } catch (e) { return toast(e.message); }
+      }
+      await refresh();
+    });
+    const recover = serial(async () => {
+      if (!E.note || E.note.deleted === null) return;
+      try { const r = await data.recover(E.note.id); await refresh(); toast("Recovered to " + folderName(r.folder)); } catch (e) { return toast(e.message); }
+      await leaveDetail();
+    });
+    async function undo() {
+      if (E.undo === null) return;
+      const id = E.undo; E.undo = null;
+      try { await data.recover(id); await refresh(); patch({ loc: { kind: "all" }, query: "", searchIds: null }); await choose(id); } catch (e) { toast(e.message); }
+    }
+    const purge = serial(async (id) => {
+      try { await data.purge(id); } catch (e) { return toast(e.message); }
+      await leaveDetail(); await refresh();
+    });
+    async function addFolder() {
+      const name = S().sheet;
+      try { const folder = await data.addFolder(name); f7.popup.close(".popup-folder"); await refresh(); await show({ kind: "folder", id: folder.id }); } catch (e) { patch({ sheetError: e.message }); }
+    }
+    const deleteFolder = serial(async (id) => {
+      if (!(await leave())) return;
+      try { await data.deleteFolder(id); } catch (e) { return toast(e.message); }
+      patch({ loc: { kind: "all" } }); await refresh(); showEmptyDetail();
+    });
+    async function runSearch() {
+      if (!searching()) return patch({ searchIds: null });
+      try { patch({ searchIds: await data.search(S().query) }); } catch (e) { patch({ searchIds: [] }); }
+    }
+
+    // ======== Framework7 overlays: Toast (with Undo), Dialog (the iOS alert) ========
+    function toast(text, action) {
+      announce(text);
+      if (E.toastObj && E.toastObj.opened) E.toastObj.close();   // close, not destroy: its auto-close timer would still fire on a destroyed toast
+      E.toastObj = f7.toast.create({
+        text: '<i class="f7-icons">checkmark_circle_fill</i><span>' + text.replace(/[<>&]/g, "") + "</span>",
+        position: "bottom", horizontalPosition: "center", closeTimeout: 4000, closeButton: Boolean(action), closeButtonText: action || "", closeButtonColor: "blue",
+        on: { closeButtonClick: () => { if (action === "Undo") undo(); } },
+      });
+      E.toastObj.open();
+    }
+    function alertFor(kind, arg) {
+      let title, text, run;
+      if (kind === "deleteFolder") {
+        const n = live().filter((x) => x.folder === arg).length;
+        title = "Delete “" + folderName(arg) + "”?";
+        text = n === 0 ? "The folder is empty." : "Its " + n + " note" + (n === 1 ? "" : "s") + " go to Recently Deleted for " + LIMIT.keepDays + " days.";
+        run = () => deleteFolder(arg);
+      } else { title = "Delete This Note Forever?"; text = "It cannot be brought back."; run = () => purge(arg); }
+      f7.dialog.create({ title, text, buttons: [{ text: "Cancel" }, { text: "Delete", color: "red", onClick: run }] }).open();
+    }
+    function openNewFolder(initial = "") { patch({ sheet: initial, sheetError: null }); f7.popup.open(".popup-folder"); }
+
+    // ======== components (Router Components, rendered with $h over the Store) ========
+    const I = (name, extra = "") => `<i class="icon f7-icons ${extra}">${name}</i>`;
+
+    const FoldersPage = (props, { $h, $store }) => {
+      const folders = $store.getters.folders, notes = $store.getters.notes, loc = $store.getters.loc, failed = $store.getters.loadFailed;
+      const row = (icon, title, l) => {
+        const on = wide() && same(loc.value, l), n = countOf(l);   // one column: Folders is a plain list, nothing is selected
+        return $h`<li>
+          <a class="item-content ${on ? "on" : ""}" href="#" @click=${(e) => { e.preventDefault(); show(l); }} aria-label="${title}, ${n} note${n === 1 ? "" : "s"}" ${on ? 'aria-current="true"' : ""}>
+            <div class="item-media"><i class="icon f7-icons">${icon}</i></div>
+            <div class="item-inner"><div class="item-title">${title}</div><div class="item-after">${n}</div></div>
+          </a></li>`;
+      };
+      return () => $h`
+        <div class="page page-folders" data-name="folders">
+          <div class="navbar navbar-large">
+            <div class="navbar-bg"></div>
+            <div class="navbar-inner"><div class="title-large"><div class="title-large-text">Folders</div></div></div>
+          </div>
+          <div class="toolbar toolbar-bottom">
+            <div class="toolbar-inner">
+              <a href="#" class="link" aria-label="New Folder" @click=${(e) => { e.preventDefault(); openNewFolder(); }}><i class="icon f7-icons">folder_badge_plus</i>New Folder</a>
+            </div>
+          </div>
+          <div class="page-content">
+            ${failed.value ? $h`<div></div>` : $h`
+              <div class="list inset folders-list no-hairlines"><ul>${row("doc_plaintext", "All Notes", { kind: "all" })}</ul></div>
+              <div class="list inset folders-list no-hairlines"><ul>${folders.value.map((f) => row("folder", f.name, { kind: "folder", id: f.id }))}</ul></div>
+              <div class="list inset folders-list no-hairlines"><ul>${row("trash", "Recently Deleted", { kind: "deleted" })}</ul></div>`}
+          </div>
+        </div>`;
+    };
+
+    const ListPage = (props, { $h, $store, $onMounted, $el }) => {
+      const notes = $store.getters.notes, folders = $store.getters.folders, loc = $store.getters.loc, query = $store.getters.query;
+      const ids = $store.getters.searchIds, selected = $store.getters.selected, failed = $store.getters.loadFailed;
+      $onMounted(() => {
+        const input = $el.value.find("input[type=search]");
+        input.on("input", (e) => { patch({ query: e.target.value }); clearTimeout(E.searchTimer); E.searchTimer = setTimeout(runSearch, 200); });
+        $el.value.find(".searchbar").on("searchbar:clear", () => { patch({ query: "", searchIds: null }); });
+      });
+      const empty = (icon, title, text, action) => $h`<div class="empty"><i class="icon f7-icons">${icon}</i><h3>${title}</h3><p>${text}</p>${action ? $h`<a href="#" class="button" @click=${(e) => { e.preventDefault(); newNote(); }}>${action}</a>` : ""}</div>`;
+      return () => {
+        void query.value; void ids.value; void notes.value; void loc.value;
+        const vis = visible(), showFolder = S().loc.kind === "all" || searching(), deleted = S().loc.kind === "deleted";
+        const groups = grouped(vis);
+        return $h`
+        <div class="page page-master" data-name="list">
+          <div class="navbar">
+            <div class="navbar-bg"></div>
+            <div class="navbar-inner">
+              <div class="left sidebar-slot"><a href="#" class="link icon-only panel-open sidebar-button" data-panel="left" aria-label="Show Folders"><i class="icon f7-icons">sidebar_left</i></a></div>
+              <div class="title">${placeTitle()}</div>
+              <div class="right">
+                ${canDeleteFolder() && !failed.value ? $h`<a href="#" class="link icon-only" aria-label="Delete folder" @click=${(e) => { e.preventDefault(); alertFor("deleteFolder", S().loc.id); }}><i class="icon f7-icons">trash</i></a>` : ""}
+                ${!deleted && !failed.value ? $h`<a href="#" class="link icon-only" aria-label="New Note" @click=${(e) => { e.preventDefault(); newNote(); }}><i class="icon f7-icons">square_pencil</i></a>` : ""}
+              </div>
+              ${deleted ? "" : $h`<div class="subnavbar"><form class="searchbar searchbar-init" @submit=${(e) => e.preventDefault()}>
+                <div class="searchbar-inner"><div class="searchbar-input-wrap"><input type="search" placeholder="Search" aria-label="Search notes" autocomplete="off"/><i class="searchbar-icon"></i><span class="input-clear-button"></span></div></div>
+              </form></div>`}
+            </div>
+          </div>
+          <div class="page-content">
+            ${failed.value ? empty("exclamationmark_triangle", "Notes Didn’t Load", "Notes couldn’t be reached. Check your connection, then try again.", null) && $h`<div class="empty"><i class="icon f7-icons">exclamationmark_triangle</i><h3>Notes Didn’t Load</h3><p>Notes couldn’t be reached. Check your connection, then try again.</p><a href="#" class="button" @click=${(e) => { e.preventDefault(); refresh(); }}>Try Again</a></div>`
+              : vis.length === 0 && !searching()
+                ? (deleted ? empty("trash", "No Deleted Notes", "Notes you delete are kept here for " + LIMIT.keepDays + " days.", null) : empty("doc_plaintext", "No Notes", S().loc.kind === "folder" ? "Start one with the pencil above." : "Notes you write appear here.", "New Note"))
+                : vis.length === 0 ? empty("search", "No Results", "No note says “" + S().query + "”.", null) : $h`
+                  ${searching() ? $h`<div class="results-note">Results from all folders</div>` : ""}
+                  ${groups.map((g) => $h`
+                    <div class="group-heading">${g.heading === "Pinned" ? $h`<i class="icon f7-icons">pin_fill</i>` : ""}<span>${g.heading}</span></div>
+                    <div class="list inset list-strong media-list notes-list ${wide() ? "no-chevron" : ""}"><ul>${g.notes.map((n) => {
+                      const on = selected.value === n.id && wide(), time = rowTime(n.edited);
+                      return $h`<li class="swipeout ${on ? "on" : ""}" key="${n.id}">
+                        <a href="#" class="item-content item-link swipeout-content" @click=${(e) => { e.preventDefault(); choose(n.id); }} aria-label="${n.title}, ${time}, ${n.preview}${showFolder ? ", in " + folderName(n.folder) : ""}${n.pinned ? ", pinned" : ""}">
+                          <div class="item-inner">
+                            <div class="item-title-row"><div class="item-title">${n.title}</div>${n.pinned ? $h`<i class="icon f7-icons pin">pin_fill</i>` : ""}</div>
+                            <div class="item-subtitle"><span class="when">${time}</span><span class="preview">${n.preview}</span></div>
+                            ${showFolder ? $h`<div class="item-text"><i class="icon f7-icons">folder</i><span>${folderName(n.folder)}</span></div>` : ""}
+                          </div>
+                        </a>
+                        ${deleted ? "" : $h`<div class="swipeout-actions-right">
+                          <a href="#" class="swipeout-close color-orange" @click=${(e) => { e.preventDefault(); (async () => { try { await data.pin(n.id, !n.pinned); await refresh(); } catch (er) { toast(er.message); } })(); }}>${n.pinned ? "Unpin" : "Pin"}</a>
+                          <a href="#" class="swipeout-close color-red" @click=${(e) => { e.preventDefault(); trash(n.id); }}>Delete</a>
+                        </div>`}
+                      </li>`;
+                    })}</ul></div>`)}
+                  <div class="list-foot">${vis.length} Note${vis.length === 1 ? "" : "s"}</div>
+                  ${deleted ? $h`<div class="list-foot" style="margin-top:8px">Deleted notes are removed after ${LIMIT.keepDays} days.</div>` : ""}
+                `}
+          </div>
+        </div>`;
+      };
+    };
+
+    const NotePage = (props, { $h, $store }) => {
+      const banner = $store.getters.banner, bump = $store.getters.bump;
+      let last = null;   // leaving clears the open note: keep drawing it until Framework7 removes this page, so its root never changes mid-transition
+      return () => {
+        void banner.value; void bump.value;
+        if (E.note) last = E.note;
+        const n = E.note || last;
+        if (!n) return $h`<div class="page page-detail" data-name="note"><div class="navbar"><div class="navbar-bg"></div><div class="navbar-inner"></div></div><div class="page-content"></div></div>`;
+        const gone = n.deleted !== null, lim = limitNote(length(shown()));
+        return $h`
+        <div class="page page-detail" data-name="note">
+          <div class="navbar">
+            <div class="navbar-bg"></div>
+            <div class="navbar-inner">
+              <div class="left"><a href="#" class="link back" @click=${(e) => { e.preventDefault(); (async () => { if (await leave()) mainRouter().back(); })(); }} aria-label="Back to ${placeTitle()}"><i class="icon icon-back"></i></a></div>
+              <div class="right">
+                ${gone ? $h`
+                  <a href="#" class="link" aria-label="Recover note" @click=${(e) => { e.preventDefault(); recover(); }}>Recover</a>
+                  <a href="#" class="link danger" aria-label="Delete note forever" @click=${(e) => { e.preventDefault(); alertFor("forever", n.id); }}>Delete</a>` : $h`
+                  <a href="#" class="link icon-only" aria-label="Move to folder" @click=${(e) => { e.preventDefault(); f7.popover.open(".popover-move", e.currentTarget); }}><i class="icon f7-icons">folder</i></a>
+                  <a href="#" class="link icon-only" aria-label="${n.pinned ? "Unpin note" : "Pin note"}" @click=${(e) => { e.preventDefault(); togglePin(); }}><i class="icon f7-icons">${n.pinned ? "pin_slash" : "pin"}</i></a>
+                  <a href="#" class="link icon-only" aria-label="Delete note" @click=${(e) => { e.preventDefault(); trash(); }}><i class="icon f7-icons">trash</i></a>`}
+              </div>
+            </div>
+          </div>
+          <div class="page-content">
+            ${banner.value ? $h`<div class="banner" role="alert"><i class="icon f7-icons">exclamationmark_triangle_fill</i><div><p>${banner.value}</p><a href="#" @click=${(e) => { e.preventDefault(); save(); }}>Try Saving Again</a></div></div>` : ""}
+            <div class="stamps">${gone ? $h`<div>Deleted ${longDate(n.deleted)} at ${hhmm(n.deleted)}</div>` : ""}<div>${editedLine(n.edited)}</div></div>
+            ${gone ? "" : $h`<div class="readable limit" ${lim ? "" : "hidden"}>${lim || ""}</div>`}
+            ${gone ? $h`<div class="readable note-read">${n.text}</div>`
+              : $h`<textarea class="readable note-text" aria-label="Note text" placeholder="Start writing" spellcheck="true" @input=${(e) => type(e.target.value)} @blur=${() => { if (E.draft !== null && !S().banner) save(); }}>${shown()}</textarea>`}
+          </div>
+        </div>`;
+      };
+    };
+
+    const NoNotePage = (props, { $h }) => () => $h`
+      <div class="page page-detail page-detail-empty" data-name="none">
+        <div class="navbar"><div class="navbar-bg"></div><div class="navbar-inner"></div></div>
+        <div class="page-content"><div class="empty"><i class="icon f7-icons">doc_plaintext</i><h3>No Note Selected</h3><p>Pick a note, or start one.</p></div></div>
+      </div>`;
+
+    // The Move popover and the New Folder popup are their own components: only they redraw when their state changes,
+    // so the root below can stay static (redrawing it would reset the classes Framework7 sets on the panel and views).
+    const MovePopover = (props, { $h, $store }) => {
+      const folders = $store.getters.folders, bump = $store.getters.bump;
+      return () => {
+        void bump.value;
+        return $h`<div class="popover popover-move"><div class="popover-inner"><div class="list no-chevron"><ul>
+          ${folders.value.map((f) => $h`<li key="${f.id}"><a href="#" class="item-link item-content popover-close" @click=${(e) => { e.preventDefault(); moveTo(f.id); }}>
+            <div class="item-inner"><div class="item-title">${f.name}</div><div class="item-after"><i class="icon f7-icons">${E.note && E.note.folder === f.id ? "checkmark" : "folder"}</i></div></div></a></li>`)}
+        </ul></div></div></div>`;
+      };
+    };
+    const FolderPopup = (props, { $h, $store }) => {
+      const folders = $store.getters.folders, sheet = $store.getters.sheet, sheetError = $store.getters.sheetError;
+      return () => {
+        const name = sheet.value || "", err = checkFolder(name, folders.value.map((f) => f.name)) || sheetError.value;
+        const canAdd = name.trim() !== "" && !err;
+        return $h`
+        <div class="popup popup-folder" data-swipe-to-close="false" @popup:closed=${() => patch({ sheet: null, sheetError: null })}>
+          <div class="view"><div class="page">
+            <div class="navbar"><div class="navbar-bg"></div><div class="navbar-inner">
+              <div class="left"><a href="#" class="link" aria-label="Cancel" @click=${(e) => { e.preventDefault(); f7.popup.close(".popup-folder"); }}>Cancel</a></div>
+              <div class="title">New Folder</div>
+              <div class="right"><a href="#" class="link button button-fill ${canAdd ? "" : "disabled"}" aria-label="Add" @click=${(e) => { e.preventDefault(); if (canAdd) addFolder(); }}>Add</a></div>
+            </div></div>
+            <div class="page-content">
+              <div class="list inset list-strong inline-labels no-hairlines"><ul><li class="item-content item-input"><div class="item-inner">
+                <div class="item-title item-label">Name</div>
+                <div class="item-input-wrap"><input id="folder-name" type="text" class="${err ? "bad" : ""}" placeholder="Recipes" aria-label="Folder name" autocomplete="off" value="${name}" @input=${(e) => patch({ sheet: e.target.value, sheetError: null })} @keydown=${(e) => { if (e.key === "Enter") { e.preventDefault(); if (canAdd) addFolder(); } }}/></div>
+              </div></li></ul></div>
+              <div class="foot ${err ? "error" : ""}" ${err ? 'role="alert"' : ""}>${err || "Folders keep related notes together."}</div>
+            </div>
+          </div></div>
+        </div>`;
+      };
+    };
+    Framework7.registerComponent("move-popover", MovePopover);
+    Framework7.registerComponent("folder-popup", FolderPopup);
+
+    // The app: a left Panel (Folders) and the main View, with the two overlays above. Nothing here is reactive.
+    const App = (props, { $h }) => () => $h`
+      <div id="app">
+        <div class="panel panel-left panel-floating panel-init">
+          <div class="view view-init" id="view-folders" data-url="/folders/"></div>
+        </div>
+        <div class="view view-main view-init" id="view-main" data-url="/"></div>
+        <move-popover></move-popover>
+        <folder-popup></folder-popup>
+      </div>`;
+
+    // ======== start ========
+    const f7 = new Framework7({
+      el: "#app", component: App, name: "Notes", theme: "ios", darkMode: "auto", store,
+      view: { masterDetailBreakpoint: 700 },
+      panel: { visibleBreakpoint: 900 },
+      popup: { closeOnEscape: true },
+      routes: [
+        { path: "/folders/", component: FoldersPage },
+        { path: "/", component: ListPage, master: true, detailRoutes: [
+          { path: "/note/:id/", component: NotePage, beforeLeave({ from, resolve, reject }) {
+            // Swiping or tapping back saves what was typed first; moving to another note has already done so.
+            if (!E.note || String(E.note.id) !== from.params.id) return resolve();
+            (async () => (await leave()) ? resolve() : reject())();
+          } },
+          { path: "/none/", component: NoNotePage },
+        ] },
+      ],
+    });
+
+    // ---- scripted states with the Swift prototype's --keys tokens (demo mode) ----
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    async function applyKeys(script) {
+      await sleep(500);   // let Framework7 settle the panel breakpoint and master-detail before opening anything over them
+      for (const token of script.split(",").filter(Boolean)) {
+        const i = token.indexOf(":"), k = i < 0 ? token : token.slice(0, i), v = i < 0 ? "" : token.slice(i + 1);
+        if (k === "empty") { data.clear(); await refresh(); }
+        else if (k === "loadfail") patch({ loadFailed: true });
+        else if (k === "view") { const f = S().folders.find((x) => x.name === v); await show(v === "all" ? { kind: "all" } : v === "deleted" ? { kind: "deleted" } : f ? { kind: "folder", id: f.id } : { kind: "all" }); }
+        else if (k === "select") await choose(Number(v));
+        else if (k === "col") { if (v === "sidebar") f7.panel.open("left", false); }
+        else if (k === "search") { patch({ query: v, searchIds: await data.search(v) }); const input = document.querySelector(".page-master input[type=search]"); if (input) { input.value = v; input.scrollLeft = input.scrollWidth; } }
+        else if (k === "sidebar") f7.panel.open("left", false);
+        else if (k === "newnote") await newNote();
+        else if (k === "failed") { if (E.note) { E.draft = shown() + "\nAnd one more line I was typing"; E.failNext = true; await save(); patch({ bump: S().bump + 1 }); } }
+        else if (k === "menu") { await sleep(200); f7.popover.open(".popover-move", document.querySelector('a[aria-label="Move to folder"]'), false); }
+        else if (k === "toast" && v === "deleted") { await choose(2); await trash(); }
+        else if (k === "newfolder") openNewFolder("");
+        else if (k === "newfolder-error") openNewFolder("recipes");
+        else if (k === "newfolder-long") openNewFolder("x".repeat(70));
+        else if (k === "longcontent") { data.addLongContent(); await refresh(); await choose(11); }
+        await sleep(30);
+      }
+      const a = /alert:(deletefolder|forever)/.exec(script);
+      if (a) { if (a[1] === "deletefolder" && S().loc.kind === "folder") alertFor("deleteFolder", S().loc.id); if (a[1] === "forever" && S().selected !== null) alertFor("forever", S().selected); }
+    }
+
+    f7.on("init", async () => {
+      await refresh();
+      const script = params.get("keys") || "";
+      if (demo && script) await applyKeys(script);
+      else if (wide() && !params.has("keys")) {
+        const first = visible().slice().sort((a, b) => b.edited - a.edited)[0];
+        if (first) await choose(first.id); else showEmptyDetail();
+      } else if (wide()) showEmptyDetail();
+      setInterval(() => { if (!document.hidden && S().sheet === null) refresh(); }, 5000);   // an agent's notes appear within 5 seconds
+      await sleep(400);
+      window.__ready = true;
+    });
+  </script>
+</body>
+</html>

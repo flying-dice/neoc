@@ -3,7 +3,7 @@ resolver = "3"
 # The runtime's `lib:*` and `vnd:*` modules are one crate each, in `crates/neoc-vm-lib/<module>` and `crates/neoc-vm-vnd/<module>`:
 # those folders hold crates and are not crates, so `crates/*` would fail on them, and the patterns name what is directly
 # under `crates/`.
-members = ["crates/neoc", "crates/neoc-net", "crates/neoc-vm", "crates/neoc-vm-core", "crates/neoc-vm-std", "crates/vos-*", "crates/neoc-vm-lib/*", "crates/neoc-vm-vnd/*"]
+members = ["crates/neocloud", "crates/neoc", "crates/neoc-net", "crates/neoc-vm", "crates/neoc-vm-core", "crates/neoc-vm-std", "crates/vos-*", "crates/neoc-vm-lib/*", "crates/neoc-vm-vnd/*"]
 
 [workspace.package]
 # neoc's crates and vos's crates share the repository. The neoc crates are edition 2024; the vos crates
@@ -144,6 +144,13 @@ strip = "symbols"
 # `cargo run --profile release-host -p vos-host`. It unwinds on panic (Rust's default, inherited from `release`),
 # so a panic in one app's module fails that call, not the host: `vos-host` refuses to build with `panic = "abort"`
 # (NEOC-125, Decision NEOC-258).
+# NeoCloud's POC image: a release build that compiles quickly (no LTO, parallel codegen), so the three-node
+# compose stack rebuilds in reasonable time.
+[profile.release-neocloud]
+inherits = "release"
+lto = false
+codegen-units = 16
+
 [profile.release-host]
 inherits = "release"
 opt-level = "z"
