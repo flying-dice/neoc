@@ -7,13 +7,13 @@ use mlua::chunk::{AsChunk, Chunk, ChunkMode};
 use mlua::{Lua, StdLib, Value};
 
 use crate::lifecycle::Life;
-use crate::modules;
+use crate::package::PackageConfig;
 use crate::scheduler::Scheduler;
 
 /// Globals removed after the standard libraries load. Each is a sandbox hazard: runtime code loading
 /// (`loadstring`, which mlua adds to Luau), environment and identity tampering (`getfenv`, `setfenv`, `newproxy`),
 /// GC control (`collectgarbage`, `gcinfo`) and mlua's file-system `require` (the engine's own is installed by
-/// [`modules::install`]). The `io`, `os`, `package`, `debug`, `utf8`, `vector` and `integer` libraries are not opened
+/// [`package::install`](crate::package::install)). The `io`, `os`, `package`, `debug`, `utf8`, `vector` and `integer` libraries are not opened
 /// either and stay on the list so a library a future mlua opens by default is removed. Paths are dotted; the last
 /// segment is the key removed from its parent table. `coroutine.close` goes too: it kills a suspended thread
 /// whoever made it (a task's thread, whose `await` would then return nothing at all). The function is kept for a
@@ -43,8 +43,8 @@ const STRIPPED_GLOBALS: &[&str] = &[
 ];
 
 /// A fresh engine: the language libraries only (`coroutine`, `table`, `string`, `math`, `bit32`, `buffer`, and the
-/// base library mlua always opens), the unsafe globals stripped, the string metatable locked, every module behind
-/// `require("<namespace>:<name>")`.
+/// base library mlua always opens), the unsafe globals stripped, the string metatable locked, `package` and `require`
+/// over every module (`require("<namespace>:<name>")`).
 ///
 /// # Errors
 /// Fails when the engine or a module cannot be set up.
@@ -58,21 +58,16 @@ pub fn make_engine() -> mlua::Result<Lua> {
 /// # Errors
 /// Fails when the engine or a module cannot be set up.
 pub fn make_engine_in(life: Life) -> mlua::Result<Lua> {
-    let lua = make_bare_engine()?;
-    install_runtime_state(&lua, life);
-    modules::install(&lua)?;
-    // a worker of this script is a full engine like it, joining the registry it is given
-    set_worker_engine(&lua, Arc::new(make_engine_in));
-    Ok(lua)
+    make_engine_with(life, &PackageConfig::default())
 }
 
-/// The engine of a worker script offered only the `allowed` modules: what `std:thread` builds for a worker whose
-/// parent used [`modules::install_allowed`].
-pub fn make_engine_with(life: Life, allowed: &[&str]) -> mlua::Result<Lua> {
-    let lua = make_bare_engine()?;
-    install_runtime_state(&lua, life);
-    modules::install_allowed(&lua, allowed)?;
-    Ok(lua)
+/// [`make_engine_in`] whose `package` and `require` are as `config` says: which built-in modules are offered, who is
+/// asked before one loads, where files and native libraries come from. A worker the script starts is built the same way.
+///
+/// # Errors
+/// Fails when the engine or a module cannot be set up.
+pub fn make_engine_with(life: Life, config: &PackageConfig) -> mlua::Result<Lua> {
+    crate::package::make_engine(life, config)
 }
 
 /// How an embedder builds the engine of a `std:thread` worker its script starts: given the script's [`Life`] (the
@@ -81,8 +76,8 @@ pub type WorkerEngineFn = Arc<dyn Fn(Life) -> mlua::Result<Lua> + Send + Sync>;
 
 struct WorkerEngine(WorkerEngineFn);
 
-/// Install the [`WorkerEngineFn`] of this engine's scripts. [`make_engine_in`] installs one that builds a full
-/// engine and [`modules::install_allowed`] one that builds the same subset. A bare engine ([`make_bare_engine`])
+/// Install the [`WorkerEngineFn`] of this engine's scripts. [`package::install`](crate::package::install) installs one that
+/// builds an engine like it. A bare engine ([`make_bare_engine`])
 /// has none, and `std:thread` refuses to start a worker on it until this is called: a worker is never offered more
 /// than its parent without the embedder saying so. An embedder that replaces the `require` of a [`make_engine_in`]
 /// engine with a narrower one must call this too.
@@ -98,7 +93,7 @@ pub fn worker_engine(lua: &Lua) -> Option<WorkerEngineFn> {
 }
 
 /// What the modules keep per engine: the registry of what the script spawns and the `std:task` scheduler over it.
-/// [`make_engine`] sets it; an embedder that builds its own engine from [`make_bare_engine`] and offers the modules
+/// [`make_engine_in`] sets it; an embedder that builds its own engine from [`make_bare_engine`] and offers the modules
 /// itself calls this first.
 pub fn install_runtime_state(lua: &Lua, life: Life) {
     Life::adopt(lua, life.clone());
@@ -106,9 +101,9 @@ pub fn install_runtime_state(lua: &Lua, life: Life) {
 }
 
 /// An engine with the curated standard library and nothing else: no modules, no scheduler and no `require`. For an
-/// embedder that offers some of the modules itself ([`modules::build`], after [`install_runtime_state`]) and runs
+/// embedder that offers some of the modules itself ([`modules::build`](crate::modules::build), after [`install_runtime_state`]) and runs
 /// each script in its own [environment](crate::script_env). A script on it cannot start a `std:thread` worker
-/// until the embedder says how to build one ([`set_worker_engine`], which [`modules::install_allowed`] calls). A
+/// until the embedder says how to build one ([`set_worker_engine`], which [`package::install`](crate::package::install) calls). A
 /// worker runs on its engine's globals, not in a script environment: an embedder that keeps a library from its
 /// scripts removes it there too, in every worker engine it builds.
 ///

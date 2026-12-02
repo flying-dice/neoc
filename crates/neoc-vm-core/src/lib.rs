@@ -2,7 +2,8 @@
 //! host that makes every module call a traced, lifecycle-aware one, and the helpers the modules share. It declares no
 //! module: `neoc-vm-std`, `neoc-vm-lib-*` and `neoc-vm-vnd-*` do, and `neoc-vm` links them all.
 //!
-//! - [`make_engine`] gives a ready VM; [`modules`] is the `require` registry; [`lifecycle`] is what a script starts
+//! - [`make_engine`] gives a ready VM; [`package`] is its `package` and `require`, and [`modules`] the registry of the
+//!   built-in modules they offer; [`lifecycle`] is what a script starts
 //!   and who may run its code; [`host`] makes every module call a traced, lifecycle-aware one.
 //! - [`scheduler`] runs a script's tasks (`std:task`); [`script_env`] is the environment an embedder runs an
 //!   untrusted script in; [`panics`] ends a host function's panic as an error of the call that reached it.
@@ -20,16 +21,19 @@ pub mod limits;
 pub mod log_sink;
 pub mod modules;
 pub mod osstr;
+pub mod package;
 pub mod panics;
 pub mod random;
+pub mod resolve;
 pub mod scheduler;
 pub mod script_env;
 pub mod span;
 
 pub use engine::{
-    WorkerEngineFn, install_runtime_state, load_source, make_bare_engine, make_engine, make_engine_in,
+    WorkerEngineFn, install_runtime_state, load_source, make_bare_engine, make_engine, make_engine_in, make_engine_with,
     prepare_script, set_worker_engine, worker_engine,
 };
+pub use package::PackageConfig;
 pub use lifecycle::{Life, VM_THREAD_STACK};
 
 /// The `mlua` this crate is built on, re-exported so an embedder names the one binding the engine and the hooks in

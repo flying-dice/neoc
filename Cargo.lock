@@ -3142,6 +3142,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "libloading"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10"
+dependencies = [
+ "cfg-if",
+ "windows-link",
+]
+
+[[package]]
 name = "libredox"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3444,15 +3454,45 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "cucumber",
+ "flate2",
  "futures",
  "globset",
  "miette",
  "mlua",
+ "neoc-abi",
+ "neoc-native",
+ "neoc-package",
  "neoc-vm",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "walkdir",
+ "zip",
+]
+
+[[package]]
+name = "neoc-abi"
+version = "0.1.0"
+
+[[package]]
+name = "neoc-module"
+version = "0.1.0"
+dependencies = [
+ "neoc-abi",
+]
+
+[[package]]
+name = "neoc-native"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "mlua",
+ "neoc-abi",
+ "neoc-vm-core",
 ]
 
 [[package]]
@@ -3474,6 +3514,20 @@ dependencies = [
  "tower-service",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "neoc-package"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "mlua",
+ "neoc-vm-core",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "zip",
 ]
 
 [[package]]
@@ -3636,6 +3690,7 @@ dependencies = [
  "mlua-ir",
  "neoc-vm-core",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -4320,28 +4375,180 @@ version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "axum",
- "chacha20poly1305",
  "clap",
- "getrandom 0.4.3",
  "jiff 1.0.1",
- "mime_guess",
- "mlua-ir",
+ "neoc-package",
  "neoc-vm",
- "neoc-vm-lib-json",
+ "neocloud-adapter-kafka",
+ "neocloud-adapter-telemetry",
+ "neocloud-adapter-valkey",
+ "neocloud-api",
+ "neocloud-domain",
+ "neocloud-ports",
+ "neocloud-runtime",
+ "neocloud-sandbox",
+ "neocloud-source",
+ "neocloud-store",
  "notify",
- "parking_lot 0.12.5",
  "postgresql_embedded",
- "redis",
  "reqwest",
- "rskafka",
  "rust-embed",
- "serde",
  "serde_json",
- "sha2 0.10.9",
- "sqlx",
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "neocloud-adapter-kafka"
+version = "1.0.0-rc.1"
+dependencies = [
+ "anyhow",
+ "neocloud-ports",
+ "parking_lot 0.12.5",
+ "rskafka",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "neocloud-adapter-telemetry"
+version = "1.0.0-rc.1"
+dependencies = [
+ "anyhow",
+ "mlua-ir",
+ "neoc-vm",
+ "neoc-vm-lib-json",
+ "neocloud-ports",
+ "neocloud-sandbox",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "neocloud-adapter-valkey"
+version = "1.0.0-rc.1"
+dependencies = [
+ "anyhow",
+ "neocloud-ports",
+ "redis",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "neocloud-api"
+version = "1.0.0-rc.1"
+dependencies = [
+ "anyhow",
+ "axum",
+ "mime_guess",
+ "neoc-package",
+ "neocloud-domain",
+ "neocloud-ports",
+ "neocloud-runtime",
+ "neocloud-sandbox",
+ "neocloud-source",
+ "neocloud-store",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "neocloud-domain"
+version = "1.0.0-rc.1"
+dependencies = [
+ "anyhow",
+ "chacha20poly1305",
+ "getrandom 0.4.3",
+ "jiff 1.0.1",
+ "neoc-package",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "neocloud-ports"
+version = "1.0.0-rc.1"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "neocloud-runtime"
+version = "1.0.0-rc.1"
+dependencies = [
+ "anyhow",
+ "jiff 1.0.1",
+ "neocloud-domain",
+ "neocloud-ports",
+ "neocloud-sandbox",
+ "neocloud-store",
+ "parking_lot 0.12.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "neocloud-sandbox"
+version = "1.0.0-rc.1"
+dependencies = [
+ "anyhow",
+ "mlua-ir",
+ "neoc-native",
+ "neoc-vm",
+ "neoc-vm-lib-json",
+ "neocloud-domain",
+ "neocloud-ports",
+ "parking_lot 0.12.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "neocloud-source"
+version = "1.0.0-rc.1"
+dependencies = [
+ "anyhow",
+ "neoc-package",
+ "neocloud-domain",
+ "neocloud-ports",
+ "neocloud-runtime",
+ "neocloud-store",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "neocloud-store"
+version = "1.0.0-rc.1"
+dependencies = [
+ "anyhow",
+ "neocloud-domain",
+ "neocloud-ports",
+ "parking_lot 0.12.5",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -11,7 +11,13 @@ repository.workspace = true
 [dependencies]
 # The runtime library: engine construction and script execution.
 neoc-vm = { workspace = true }
+neoc-abi = { workspace = true }
+neoc-native = { workspace = true }
+neoc-package = { workspace = true }
+sha2 = { workspace = true }
 thiserror = "2"
+serde = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 
 # `mlua::Error` surfaces when a script fails; the bin maps it to a plain
 # diagnostic. `miette` renders the runtime's `NeocError`. Both are the runtime's
@@ -28,6 +34,10 @@ walkdir = "2"
 
 [dev-dependencies]
 tempfile = "3"
+# build the archives the package tests run
+flate2 = "1"
+tar = "0.4"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 # Behavioural CLI spec: Gherkin features in `tooling/cli/` driven against the
 # built `neoc` binary as a subprocess. cucumber supplies its own runner (default

@@ -1,0 +1,182 @@
+//! What runs a script once the command line is out of the way: the engine, the runtime it is driven on, the
+//! shutdown signal, and the executable that carries its script (`neoc compile`, `lib:compile`).
+
+use std::env;
+use std::sync::Arc;
+
+use neoc_vm::modules::lib::compile::{Embedded, TrailerError, detect_embedded_from};
+use neoc_vm::modules::std::workers::workers::ShutdownSignal;
+use neoc_native::DynamicLoader;
+use neoc_vm::PackageConfig;
+use neoc_vm::resolve::{FsSource, ModuleSource};
+
+use crate::errors::NeocError;
+use crate::native;
+use crate::permissions::{Context, Permissions};
+
+pub fn report_error(err: NeocError) -> ! {
+    eprintln!("{:?}", miette::Report::new(err));
+    neoc_vm::exit(1);
+}
+
+
+pub fn install_shutdown_handler() {
+    tokio::spawn(async {
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{SignalKind, signal};
+            match signal(SignalKind::terminate()) {
+                Ok(mut term) => {
+                    tokio::select! {
+                        _ = tokio::signal::ctrl_c() => {}
+                        _ = term.recv() => {}
+                    }
+                }
+                Err(_) => {
+                    let _ = tokio::signal::ctrl_c().await;
+                }
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+        }
+        ShutdownSignal::current().fire();
+    });
+}
+
+
+/// What `package` and `require` are made of for a script run here: Luau files read from `source` (`./` is its root),
+/// native libraries opened by `neoc-native`, and every module asked about through `policy`. Where `require` looks is
+/// `package.path` and `package.cpath`, which start from `LUA_PATH` and `LUA_CPATH`.
+pub fn package_config(source: Arc<dyn ModuleSource>, policy: Option<Arc<Permissions>>) -> PackageConfig {
+    let config = PackageConfig::default().reading(source).loading_native(Arc::new(DynamicLoader::new()));
+    match policy {
+        Some(policy) => config.policed(policy),
+        None => config,
+    }
+}
+
+/// [`package_config`] over the file system, `./` being the working directory: what a script run from a path gets.
+pub fn fs_package_config(policy: Option<Arc<Permissions>>) -> PackageConfig {
+    package_config(Arc::new(FsSource), policy)
+}
+
+/// Builds the Lua engine (unsafe globals stripped, `package` and `require` as `config` says),
+/// binding `user_args` as the `_NEOC_ARGS` global when any were supplied. Exits the process on engine-init
+/// failure.
+pub fn engine_with_args(user_args: &[String], config: &PackageConfig) -> mlua::Lua {
+    let made = neoc_vm::make_engine_with(neoc_vm::Life::new(), config);
+    let engine = made.unwrap_or_else(|e| {
+        report_error(NeocError::EngineInit(e.to_string()));
+    });
+    if !user_args.is_empty() {
+        let tbl = engine.create_table().unwrap();
+        for (i, arg) in user_args.iter().enumerate() {
+            tbl.set(i + 1, arg.as_str()).unwrap();
+        }
+        engine.globals().set("_NEOC_ARGS", tbl).unwrap();
+    }
+    engine
+}
+
+/// Drains any tasks spawned via `std:task` that outlive the main script. Exits
+/// with code 1 if any of them errored.
+pub async fn drain_scheduler(engine: &mlua::Lua) {
+    if let Some(scheduler) = engine.app_data_ref::<neoc_vm::scheduler::Scheduler>() {
+        scheduler.wait_all();
+        if scheduler.had_task_errors() {
+            neoc_vm::exit(1);
+        }
+    }
+}
+
+
+/// Check for an embedded payload in the current executable. If found, run it
+/// directly and skip the normal filesystem-based entry path.
+fn detect_embedded_payload() -> Option<Embedded> {
+    let exe = std::env::current_exe().ok()?;
+    match detect_embedded_from(&exe) {
+        Ok(payload) => payload,
+        Err(TrailerError::UnknownVersion(version)) => {
+            report_error(NeocError::CorruptPayload {
+                detail: format!(
+                    "compiled with a newer version of neoc (trailer version {version:#04x}); \
+                     please upgrade your neoc installation"
+                ),
+            });
+        }
+        Err(TrailerError::CorruptHeader) => {
+            report_error(NeocError::CorruptPayload {
+                detail: "embedded module list is corrupt".to_string(),
+            });
+        }
+        Err(TrailerError::CorruptBounds { .. }) => {
+            report_error(NeocError::CorruptPayload {
+                detail: "embedded payload descriptor is corrupt (offset or length out of range)"
+                    .to_string(),
+            });
+        }
+    }
+}
+
+/// Runs the in-memory payload bundled into a self-contained executable. It loads the modules it was built with and
+/// never asks for more; an executable built before permissions existed carries no list and loads any module. The
+/// native libraries it carries are extracted to the cache and put first on `package.cpath`. The bundled Luau is in
+/// `package.preload`; any other file is found as for any script, so a script that is not a bundle (`lib:compile`'s)
+/// finds the files it requires where it runs.
+async fn run_embedded(embedded: &Embedded) {
+    install_shutdown_handler();
+
+    let user_args: Vec<String> = env::args().skip(1).collect();
+
+    let policy = embedded.allow.as_ref().map(|allow| {
+        let dir = env::current_dir().unwrap_or_default();
+        Arc::new(Permissions::new(allow.iter().cloned(), false, Context::Compiled, dir))
+    });
+    let libraries = embedded.natives.iter().map(|native| (native.file.as_str(), native.bytes.as_slice()));
+    let cpath = native::extract(libraries).unwrap_or_else(|e| report_error(NeocError::Runtime(e)));
+    let config = PackageConfig { cpath_first: cpath, ..fs_package_config(policy) };
+    let engine = engine_with_args(&user_args, &config);
+
+    if let Err(e) = neoc_vm::load_source(&engine, embedded.source.as_slice()).exec_async().await {
+        report_error(NeocError::Runtime(e.to_string()));
+    }
+
+    drain_scheduler(&engine).await;
+}
+
+
+/// Builds the multi-thread tokio runtime the Lua engine paths drive on, then
+/// blocks on `fut`.
+///
+/// The workers have `VM_THREAD_STACK` of stack, and `fut` runs on a worker (not on the main thread, whose stack the
+/// operating system decides), so every thread that polls the VM is known to have it.
+pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(fut: F) {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_stack_size(neoc_vm::VM_THREAD_STACK)
+        .build()
+        .unwrap_or_else(|e| report_error(NeocError::EngineInit(e.to_string())));
+    runtime.block_on(async move {
+        if let Err(e) = tokio::spawn(fut).await {
+            match e.try_into_panic() {
+                Ok(panic) => std::panic::resume_unwind(panic),
+                Err(e) => report_error(NeocError::Runtime(e.to_string())),
+            }
+        }
+    });
+    // an engine that outlives the run (a worker thread still has it) must not leave its processes behind
+    neoc_vm::kill_processes();
+}
+
+
+/// Runs the script this executable carries, if it carries one. Returns whether there was a script: a plain `neoc` has
+/// none and goes on to parse its command line, so a bundled executable never sees a CLI surface.
+pub fn run_if_embedded() -> bool {
+    let Some(embedded) = detect_embedded_payload() else {
+        return false;
+    };
+    block_on_runtime(async move { run_embedded(&embedded).await });
+    true
+}

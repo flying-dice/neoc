@@ -1,0 +1,4 @@
+# A native module leaves the Luau C API undefined: the `neoc` that loads it provides it. Linux allows that in a
+# shared library; macOS has to be told. Cargo reads this from the folder it is run in, so build this crate from here.
+[target.'cfg(target_os = "macos")']
+rustflags = ["-C", "link-args=-undefined dynamic_lookup"]

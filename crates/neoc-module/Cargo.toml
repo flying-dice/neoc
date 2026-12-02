@@ -1,0 +1,15 @@
+[package]
+name = "neoc-module"
+description = "The one line a native neoc module adds to a plain mlua module: the ABI it was built for"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+neoc-abi = { workspace = true }
+
+[lints.cargo]
+missing_lints_inheritance = "allow"

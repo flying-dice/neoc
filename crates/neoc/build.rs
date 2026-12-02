@@ -1,0 +1,25 @@
+//! A native module leaves the Luau C API undefined and is bound to the `neoc` that loads it, so the binary exports
+//! the symbols of the Luau it carries (`lua_*`, `luaL_*`) from its dynamic symbol table.
+
+/// The commit this neoc is built from, for the dependency lines of the projects `neoc init` writes when the checkout
+/// is not there to point at. Empty outside a git checkout.
+fn git_rev() -> String {
+    std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        .unwrap_or_default()
+}
+
+fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=../../.git/logs/HEAD");
+    println!("cargo:rustc-env=NEOC_GIT_REV={}", git_rev());
+    match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => println!("cargo:rustc-link-arg-bins=-Wl,-export_dynamic"),
+        Ok("linux") => println!("cargo:rustc-link-arg-bins=-Wl,--export-dynamic"),
+        _ => {}
+    }
+}

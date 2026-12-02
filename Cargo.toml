@@ -3,7 +3,9 @@ resolver = "3"
 # The runtime's `lib:*` and `vnd:*` modules are one crate each, in `crates/neoc-vm-lib/<module>` and `crates/neoc-vm-vnd/<module>`:
 # those folders hold crates and are not crates, so `crates/*` would fail on them, and the patterns name what is directly
 # under `crates/`.
-members = ["crates/neocloud", "crates/neoc", "crates/neoc-net", "crates/neoc-vm", "crates/neoc-vm-core", "crates/neoc-vm-std", "crates/vos-*", "crates/neoc-vm-lib/*", "crates/neoc-vm-vnd/*"]
+members = ["crates/neocloud", "crates/neocloud/crates/*", "crates/neoc", "crates/neoc-abi", "crates/neoc-module", "crates/neoc-native", "crates/neoc-package", "crates/neoc-net", "crates/neoc-vm", "crates/neoc-vm-core", "crates/neoc-vm-std", "crates/vos-*", "crates/neoc-vm-lib/*", "crates/neoc-vm-vnd/*"]
+# built on its own (mlua module mode clashes with the workspace's `send` feature): see crates/neoc/tests/modules.rs; the examples/ crates are native modules too
+exclude = ["crates/neoc-module/tests/fixture", "examples/fast_hash", "examples/hash-tool/rust"]
 
 [workspace.package]
 # neoc's crates and vos's crates share the repository. The neoc crates are edition 2024; the vos crates
@@ -17,6 +19,9 @@ publish = false
 
 # One place for versions. Crates say `tokio = { workspace = true }` and add features only if they need more.
 [workspace.dependencies]
+neoc-abi = { path = "crates/neoc-abi" }
+neoc-native = { path = "crates/neoc-native" }
+neoc-package = { path = "crates/neoc-package" }
 neoc-net = { path = "crates/neoc-net" }
 neoc-vm = { path = "crates/neoc-vm" }
 neoc-vm-core = { path = "crates/neoc-vm-core" }

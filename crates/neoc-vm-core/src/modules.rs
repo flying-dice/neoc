@@ -1,4 +1,5 @@
-//! The `require` registry: every module an mlua-ir `#[module]` declares in a crate the program links, by name.
+//! The registry of the runtime's modules: every module an mlua-ir `#[module]` declares in a crate the program links, by
+//! name. `package.preload` (see [`package`](crate::package)) is made from it.
 //!
 //! Three namespaces: `std:*` mirrors the Rust standard library, `lib:*` is gap-fillers and neoc's
 //! own modules, `vnd:*` is vendored crates named after the crate. A script reaches a module only through
@@ -9,17 +10,19 @@
 //! links that crate. `neoc-vm` links every module of the runtime.
 
 use ::std::cmp::max;
-use ::std::collections::HashMap;
+use ::std::sync::Arc;
 
 use mlua::{Lua, Table};
 use mlua_ir::ModuleEntry;
 use mlua_ir::ir::ModuleKind;
+
+use crate::package::{PackageConfig, install as install_package};
 use strsim::levenshtein;
 
 /// Soft cap on how many namespace members a `require` error inlines before it truncates with a `(+N more)` tail.
 const MAX_AVAILABLE_LIST: usize = 50;
 
-fn entries() -> impl Iterator<Item = &'static ModuleEntry> {
+pub(crate) fn entries() -> impl Iterator<Item = &'static ModuleEntry> {
     mlua_ir::modules().into_iter().filter(|entry| entry.kind == ModuleKind::Require)
 }
 
@@ -36,46 +39,105 @@ pub fn build(lua: &Lua, name: &str) -> Option<mlua::Result<Table>> {
     entries().find(|entry| entry.name == name).map(|entry| (entry.install)(lua))
 }
 
-/// Installs `require` over every module.
+/// Installs `package` and `require` over every module (and no files: see [`PackageConfig`] for those).
 ///
 /// # Errors
 /// Fails when a module cannot be built.
 pub fn install(lua: &Lua) -> mlua::Result<()> {
-    install_with(lua, |_| true)
+    install_package(lua, &PackageConfig::default())
 }
 
-/// Installs `require` over only the modules named in `allowed`; any other name is unknown. A `std:thread` worker
-/// the script starts is built with the same subset (this installs the engine's
+/// Installs `package` and `require` over only the modules named in `allowed`; any other name is not found. A
+/// `std:thread` worker the script starts is built with the same subset (this installs the engine's
 /// [worker engine](crate::engine::set_worker_engine); call that afterwards to replace it).
 ///
 /// # Errors
 /// Fails when a module cannot be built.
 pub fn install_allowed(lua: &Lua, allowed: &[&str]) -> mlua::Result<()> {
-    install_with(lua, |name| allowed.contains(&name))?;
-    let allowed: Vec<String> = allowed.iter().map(|name| (*name).to_owned()).collect();
-    crate::engine::set_worker_engine(
-        lua,
-        ::std::sync::Arc::new(move |life| {
-            let names: Vec<&str> = allowed.iter().map(String::as_str).collect();
-            crate::engine::make_engine_with(life, &names)
-        }),
-    );
-    Ok(())
+    install_package(lua, &PackageConfig::default().allowing(allowed))
 }
 
-fn install_with(lua: &Lua, allowed: impl Fn(&str) -> bool) -> mlua::Result<()> {
-    let mut modules: HashMap<String, Table> = HashMap::new();
-    for entry in entries().filter(|entry| allowed(entry.name)) {
-        modules.insert(entry.name.to_owned(), (entry.install)(lua)?);
+/// Where in a script a `require` was made: the first frame outside the loader that has a line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallSite {
+    /// The chunk name the script was loaded under (a path, or `<eval>`); `?` when the stack has none.
+    pub chunk: String,
+    /// The 1-based line of the `require`; `0` when unknown.
+    pub line: usize,
+}
+
+impl ::std::fmt::Display for CallSite {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        write!(f, "{}:{}", self.chunk, self.line)
     }
-    let known: Vec<String> = modules.keys().cloned().collect();
-    let require = lua.create_function(move |_, name: String| -> mlua::Result<Table> {
-        modules.get(&name).cloned().ok_or_else(|| {
-            let known: Vec<&str> = known.iter().map(String::as_str).collect();
-            unknown_module(&name, &known)
+}
+
+/// An embedder's say over which modules a script may load. Consulted by `require` for every module that exists, at
+/// each call (the policy remembers what it decided: a policy that asks a person asks once). A script on an engine
+/// made by [`make_engine`](crate::make_engine) is offered everything; only [`install_policed`] consults one.
+pub trait RequirePolicy: Send + Sync {
+    /// Whether `module` may load at `site`. `Err` is the reason it may not, shown after the error's message: it
+    /// should say how to allow the module.
+    ///
+    /// # Errors
+    /// The reason the module is refused.
+    fn permit(&self, module: &str, site: &CallSite) -> Result<(), String>;
+
+    /// Whether the native library `module` (a bare name), found at `file`, may load at `site`. A native library runs
+    /// with the process's full power, so a policy may ask about it differently from a built-in. By default it is
+    /// decided as any module is.
+    ///
+    /// # Errors
+    /// The reason the library is refused.
+    fn permit_native(&self, module: &str, file: &str, site: &CallSite) -> Result<(), String> {
+        let _ = file;
+        self.permit(module, site)
+    }
+
+    /// The modules the policy has granted for good, or `None` when it grants everything. What a compiled executable
+    /// of this script is given to carry: a grant for this run only (an "allow once" answer) is not among them.
+    fn granted(&self) -> Option<Vec<String>> {
+        None
+    }
+}
+
+/// The policy of an engine, kept in its app data so a module (`lib:compile`) can read what the script was granted.
+pub(crate) struct PolicyHandle(pub(crate) Arc<dyn RequirePolicy>);
+
+/// The [`RequirePolicy`] `lua`'s `require` consults, or `None` for an engine that offers every module.
+#[must_use]
+pub fn policy(lua: &Lua) -> Option<Arc<dyn RequirePolicy>> {
+    lua.app_data_ref::<PolicyHandle>().map(|handle| handle.0.clone())
+}
+
+/// [`install`] with `policy` consulted when a module loads. A `std:thread` worker the script starts is built the same
+/// way, under the same policy.
+///
+/// # Errors
+/// Fails when a module cannot be built.
+pub fn install_policed(lua: &Lua, policy: Arc<dyn RequirePolicy>) -> mlua::Result<()> {
+    install_package(lua, &PackageConfig::default().policed(policy))
+}
+
+/// The first frame at or above the `require`'s caller that has a line: a Lua frame, not `pcall` or another host
+/// function between the script and the loader.
+pub(crate) fn call_site(lua: &Lua) -> CallSite {
+    (1..16)
+        .find_map(|level| {
+            lua.inspect_stack(level, |debug| {
+                let line = debug.current_line().filter(|line| *line > 0)?;
+                let source = debug.source();
+                let chunk = source.source.as_deref().or(source.short_src.as_deref()).unwrap_or("?");
+                let chunk = chunk.strip_prefix(['=', '@']).unwrap_or(chunk);
+                Some(CallSite { chunk: chunk.to_owned(), line })
+            })
+            .flatten()
         })
-    })?;
-    lua.globals().set("require", require)
+        .unwrap_or(CallSite { chunk: "?".to_owned(), line: 0 })
+}
+
+pub(crate) fn permission_denied(module: &str, site: &CallSite, reason: &str) -> mlua::Error {
+    mlua::Error::external(format!("require: permission denied for module {module:?} at {site} — {reason}"))
 }
 
 fn find_closest<'a>(requested: &str, candidates: &[&'a str], threshold: usize) -> Option<&'a str> {
@@ -108,16 +170,17 @@ fn truncate_list(members: &[&str], cap: usize) -> String {
     }
 }
 
-/// The error `require(name)` raises for a name that is not a module: what was meant, and what exists.
+/// What a "not found" message adds to a name that is not a module: what was meant, and what exists, each led by a
+/// space (so `""` when there is nothing to add).
 #[must_use]
-pub fn unknown_module(name: &str, known: &[&str]) -> mlua::Error {
+pub fn hint(name: &str, known: &[&str]) -> String {
     let namespace = name.find(':').map(|pos| &name[..pos]);
     let suggestion = if namespace.is_some() {
         find_closest(name, known, max(1, name.len() / 3))
     } else {
         find_by_suffix(name, known)
     };
-    let mut message = format!("require: unknown module {name:?}");
+    let mut message = String::new();
     if let Some(suggestion) = suggestion {
         message.push_str(&format!(" — did you mean {suggestion:?}?"));
     }
@@ -134,12 +197,58 @@ pub fn unknown_module(name: &str, known: &[&str]) -> mlua::Error {
     if let Some(list) = available {
         message.push_str(&format!(" available: {list}"));
     }
-    mlua::Error::external(message)
+    message
+}
+
+/// The error an embedder with its own `require` raises for a name that is not a module: what was meant, and what exists.
+#[must_use]
+pub fn unknown_module(name: &str, known: &[&str]) -> mlua::Error {
+    mlua::Error::external(format!("require: unknown module {name:?}{}", hint(name, known)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn site_seen_from(chunk: &str, source: &str) -> CallSite {
+        let lua = Lua::new();
+        let here = lua.create_function(|lua, ()| Ok(call_site(lua).to_string())).unwrap();
+        lua.globals().set("here", here).unwrap();
+        let seen: String = lua.load(source).set_name(chunk).eval().unwrap();
+        let (chunk, line) = seen.rsplit_once(':').unwrap();
+        CallSite { chunk: chunk.to_owned(), line: line.parse().unwrap() }
+    }
+
+    #[test]
+    fn the_call_site_is_the_line_of_the_script_that_called() {
+        let site = site_seen_from("scripts/a.lua", "local x = 1\n\nreturn here()");
+        assert_eq!(site, CallSite { chunk: "scripts/a.lua".into(), line: 3 });
+        assert_eq!(site.to_string(), "scripts/a.lua:3");
+    }
+
+    #[test]
+    fn a_host_function_between_the_script_and_the_loader_is_looked_through() {
+        let site = site_seen_from("<eval>", "local x = 1\nlocal _, seen = pcall(here)\nreturn seen");
+        assert_eq!(site, CallSite { chunk: "<eval>".into(), line: 2 });
+    }
+
+    struct Deny;
+
+    impl RequirePolicy for Deny {
+        fn permit(&self, module: &str, site: &CallSite) -> Result<(), String> {
+            Err(format!("{module} at {site} refused"))
+        }
+    }
+
+    #[test]
+    fn a_policy_is_kept_with_the_engine_and_a_refusal_names_the_site() {
+        let error = permission_denied("lib:x", &CallSite { chunk: "a.lua".into(), line: 4 }, "no");
+        assert_eq!(error.to_string(), "require: permission denied for module \"lib:x\" at a.lua:4 — no");
+        let lua = Lua::new();
+        assert!(policy(&lua).is_none());
+        install_policed(&lua, Arc::new(Deny)).unwrap();
+        assert!(policy(&lua).is_some_and(|policy| policy.granted().is_none()));
+    }
 
     #[test]
     fn the_closest_name_wins_and_ties_break_alphabetically() {

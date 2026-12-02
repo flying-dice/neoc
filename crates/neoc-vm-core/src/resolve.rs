@@ -1,0 +1,191 @@
+//! What the loaders of [`package`](crate::package) share: where module files are read from, the search path
+//! templates (Lua 5.1 manual §5.3) and the names a native library is opened by.
+//!
+//! A *path* is a `;`-separated list of templates, `?` in each is the module name with `.` turned into `/`, and the
+//! first template that names a file wins. `package.path` names Luau files, `package.cpath` native libraries. Both
+//! start from an environment variable (`LUA_PATH`, `LUA_CPATH`) or a default, and a script may change them at any time.
+//!
+//! Files are read through a [`ModuleSource`] (the file system, an archive, a map in memory), so the CLI, a compiled
+//! executable and a hosted app search the same way, each in its own namespace: `./` is the working directory for
+//! [`FsSource`], the package's root for a package, an app's root for an app. Loading a native library is not here: it
+//! is a [`NativeLoader`] the embedder may supply (`neoc-native`), and a host that forbids native code supplies none.
+//!
+//! Paths are strings with `/` separators, normalised lexically ([`normalize`]).
+
+use ::std::collections::HashMap;
+use ::std::path::Path;
+
+use mlua::{Function, Lua};
+
+/// `package.path` when `LUA_PATH` is not set: Lua's default, with the file extensions Luau scripts have.
+pub const DEFAULT_PATH: &str = "./?.luau;./?.lua;./?/init.luau;./?/init.lua";
+
+/// `package.cpath` when `LUA_CPATH` is not set. (`./?.dll` is reserved: mlua's module mode is not available for Luau on
+/// Windows.)
+#[cfg(unix)]
+pub const DEFAULT_CPATH: &str = "./?.so;./?.dylib";
+#[cfg(not(unix))]
+pub const DEFAULT_CPATH: &str = "./?.dll";
+
+/// Where module files are read from.
+pub trait ModuleSource: Send + Sync {
+    /// The bytes of the file at `path`, or `None` when there is no such file.
+    fn read(&self, path: &str) -> Option<Vec<u8>>;
+
+    /// Whether there is a file at `path`.
+    fn exists(&self, path: &str) -> bool {
+        self.read(path).is_some()
+    }
+}
+
+/// The file system: `path` is handed to the operating system as it is.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FsSource;
+
+impl ModuleSource for FsSource {
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        ::std::fs::read(path).ok()
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        Path::new(path).is_file()
+    }
+}
+
+/// Files held in memory, by normalised path: what an embedder that unpacks an archive or keeps a bundle in a
+/// database offers.
+#[derive(Debug, Clone, Default)]
+pub struct MemorySource(HashMap<String, Vec<u8>>);
+
+impl MemorySource {
+    /// The files, keyed by path (normalised here).
+    pub fn new(files: impl IntoIterator<Item = (String, Vec<u8>)>) -> Self {
+        Self(files.into_iter().map(|(path, bytes)| (normalize(&path), bytes)).collect())
+    }
+}
+
+impl ModuleSource for MemorySource {
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        self.0.get(&normalize(path)).cloned()
+    }
+}
+
+/// An embedder's loader of native libraries, behind `package.cpath` and `package.loadlib`.
+pub trait NativeLoader: Send + Sync {
+    /// Whether there is a library file at `path`.
+    fn exists(&self, path: &str) -> bool;
+
+    /// Opens the library at `path` and returns the C function `symbol` it exports, or `None` when it exports no such
+    /// function. Loading the library is where an embedder checks that it may.
+    ///
+    /// # Errors
+    /// The library cannot be opened, is not a compatible module, or may not be loaded.
+    fn open(&self, lua: &Lua, path: &str, symbol: &str) -> mlua::Result<Option<Function>>;
+
+    /// Links the library at `path` without calling anything in it (`package.loadlib(path, "*")`).
+    ///
+    /// # Errors
+    /// As [`open`](Self::open).
+    fn link(&self, path: &str) -> mlua::Result<()>;
+}
+
+/// `path` with `.` and `a/..` segments removed and repeated slashes collapsed. A `..` that has nothing to remove
+/// stays, and a leading `/` stays.
+#[must_use]
+pub fn normalize(path: &str) -> String {
+    let absolute = path.starts_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|last| *last != "..") => {
+                parts.pop();
+            }
+            ".." if absolute => {}
+            other => parts.push(other),
+        }
+    }
+    let joined = parts.join("/");
+    if absolute { format!("/{joined}") } else { joined }
+}
+
+/// The initial `package.path` / `package.cpath`: the environment variable's value when it is set, with every `;;` in it
+/// replaced by `default` (manual §5.3), else `default`.
+#[must_use]
+pub fn initial_path(variable: Option<&str>, default: &str) -> String {
+    variable.map_or_else(|| default.to_owned(), |value| value.replace(";;", &format!(";{default};")))
+}
+
+/// The non-empty templates of a `;`-separated path.
+pub fn templates(path: &str) -> impl Iterator<Item = &str> {
+    path.split(';').filter(|template| !template.is_empty())
+}
+
+/// The file `template` names for the module `name`: every `?` is the name with `.` turned into `/`.
+#[must_use]
+pub fn expand(template: &str, name: &str) -> String {
+    template.replace('?', &name.replace('.', "/"))
+}
+
+/// Whether `name` cannot be looked up as a file: it is empty, or has a path separator or NUL. A module name is dotted
+/// identifiers (`a.b` is `a/b`), never a path; `:` is left to the runtime's own namespaces (`lib:json`), which are
+/// preloaded and never files.
+#[must_use]
+pub fn not_a_file_name(name: &str) -> bool {
+    name.is_empty() || name.contains(['/', '\\', '\0', ':'])
+}
+
+/// The `luaopen_` function a native library of module `name` exports, by Lua's rules: dots become underscores, and
+/// everything up to and including the first `-` is dropped (`v2-my.lib` opens `luaopen_my_lib`).
+#[must_use]
+pub fn luaopen_symbol(name: &str) -> String {
+    let name = name.split_once('-').map_or(name, |(_, rest)| rest);
+    format!("luaopen_{}", name.replace('.', "_"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_are_normalised_lexically() {
+        assert_eq!(normalize("./a//b/../c.luau"), "a/c.luau");
+        assert_eq!(normalize("../x/./y"), "../x/y");
+        assert_eq!(normalize("a/../../b"), "../b");
+        assert_eq!(normalize("/a/../.."), "/");
+    }
+
+    #[test]
+    fn a_template_names_the_file_with_dots_as_folders() {
+        assert_eq!(expand("./?.luau", "util"), "./util.luau");
+        assert_eq!(expand("./?/init.luau", "a.b"), "./a/b/init.luau");
+        assert_eq!(expand("/opt/lib/?.so", "a.b"), "/opt/lib/a/b.so");
+        assert_eq!(templates("a;;b;").collect::<Vec<_>>(), ["a", "b"]);
+    }
+
+    #[test]
+    fn the_environment_value_keeps_its_own_templates_and_a_double_semicolon_stands_for_the_default() {
+        assert_eq!(initial_path(None, "d"), "d");
+        assert_eq!(initial_path(Some("x/?.luau"), "d"), "x/?.luau");
+        assert_eq!(initial_path(Some("x;;y"), "d"), "x;d;y");
+        assert_eq!(initial_path(Some(";;y"), "d"), ";d;y");
+        assert_eq!(initial_path(Some("x;;"), "d"), "x;d;");
+        assert_eq!(initial_path(Some(""), "d"), "");
+    }
+
+    #[test]
+    fn names_are_dotted_and_never_paths() {
+        assert!(!not_a_file_name("a.b"));
+        for bad in ["", "a/b", "../a", "a\\b", "a:b"] {
+            assert!(not_a_file_name(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_entry_point_follows_luas_rules() {
+        assert_eq!(luaopen_symbol("my_lib"), "luaopen_my_lib");
+        assert_eq!(luaopen_symbol("a.b"), "luaopen_a_b");
+        assert_eq!(luaopen_symbol("v2-my.lib"), "luaopen_my_lib");
+        assert_eq!(luaopen_symbol("a-b-c"), "luaopen_b-c");
+    }
+}

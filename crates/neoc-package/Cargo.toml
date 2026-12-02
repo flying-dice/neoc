@@ -1,0 +1,25 @@
+[package]
+name = "neoc-package"
+description = "Packages of Luau files: read from a directory, .zip, .tar.gz or bundle file under one set of safety limits, and write a bundle"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+neoc-vm-core = { workspace = true }
+flate2 = "1"
+serde_json = { workspace = true }
+tar = "0.4"
+thiserror = { workspace = true }
+# DEFLATE alone, through the flate2 already here: the same features `lib:archive` uses, so the features unify
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+mlua = { version = "0.12", features = ["luau"] }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

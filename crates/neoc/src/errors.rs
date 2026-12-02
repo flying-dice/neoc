@@ -15,6 +15,33 @@ pub enum NeocError {
         span: miette::SourceSpan,
     },
 
+    #[error("{message}")]
+    #[diagnostic(code(neoc::E0004))]
+    PermissionDenied {
+        message: String,
+        #[help]
+        help: String,
+        #[source_code]
+        src: miette::NamedSource<String>,
+        #[label("loaded here")]
+        span: miette::SourceSpan,
+    },
+
+    #[error("{message}")]
+    #[diagnostic(code(neoc::E0005))]
+    UnknownAllowed {
+        message: String,
+        #[help]
+        help: Option<String>,
+    },
+
+    #[error("{0}")]
+    #[diagnostic(
+        code(neoc::E0006),
+        help("neoc.json is {{ \"allow\": [\"lib:http\", \"std:fs\"] }}")
+    )]
+    Config(String),
+
     #[error("embedded payload corrupt")]
     #[diagnostic(code(neoc::E0002))]
     CorruptPayload {
@@ -31,34 +58,67 @@ pub enum NeocError {
     Runtime(String),
 }
 
+/// The error `require` raises for a module the script may not load, as a diagnostic at the `require`.
+pub fn extract_permission_error(
+    error: &mlua::Error,
+    source: &str,
+    path: &str,
+) -> Option<NeocError> {
+    let msg = format!("{error}");
+    let inner = msg[msg.find("require: permission denied for module")?..]
+        .lines()
+        .next()?;
+    let (message, help) = inner.split_once(" — ")?;
+    // the loader names the call site itself: `... module "lib:http" at scripts/a.lua:12`
+    let (message, site) = message.rsplit_once(" at ")?;
+    let line = site
+        .rsplit(':')
+        .next()
+        .and_then(|line| line.parse::<usize>().ok())
+        .unwrap_or(0);
+    Some(NeocError::PermissionDenied {
+        message: message.to_string(),
+        help: help.to_string(),
+        src: miette::NamedSource::new(path, source.to_string()),
+        span: require_span_at(source, line),
+    })
+}
+
+/// The error for a module named in `--allow` or `neoc.json` that does not exist, with the closest names.
+pub fn unknown_allowed(name: &str, origin: &str, known: &[&str]) -> NeocError {
+    let detail = neoc_vm::modules::unknown_module(name, known).to_string();
+    let (suggestion, available) = parse_require_message(&detail);
+    let help: Vec<String> = suggestion.into_iter().chain(available).collect();
+    NeocError::UnknownAllowed {
+        message: format!("unknown module {name:?} in {origin}"),
+        help: (!help.is_empty()).then(|| help.join("\n")),
+    }
+}
+
+/// The error `require` raises for a module no loader found (`module 'x' not found:` and a line from each loader), as a
+/// diagnostic at the `require`, with the closest names and the files that were looked for.
 pub fn extract_require_error(error: &mlua::Error, source: &str, path: &str) -> Option<NeocError> {
     let msg = format!("{error}");
+    let start = msg[..msg.find("' not found:")?].rfind("module '")?;
+    // what `require` says ends where the traceback starts
+    let said = msg[start..].split("\nstack traceback:").next()?;
+    let mut lines = said.lines();
+    let message = lines.next()?.trim_end_matches(':').to_string();
 
-    let idx = msg.find("require: unknown module")?;
-    let inner = &msg[idx..];
-
-    let (suggestion, available) = parse_require_message(inner);
-
-    let mut help_parts = Vec::new();
-    if let Some(ref s) = suggestion {
-        help_parts.push(s.clone());
+    let (suggestion, available) = parse_require_message(said);
+    let mut help_parts: Vec<String> = suggestion.into_iter().chain(available).collect();
+    // what the loaders after the preload one said: the places looked for a file or library, or why not
+    let tried: Vec<&str> = lines.map(str::trim).filter(|line| !line.starts_with("no field")).collect();
+    if !tried.is_empty() {
+        help_parts.push(format!("tried:\n  {}", tried.join("\n  ")));
     }
-    if let Some(ref a) = available {
-        help_parts.push(a.clone());
-    }
-    let help = if help_parts.is_empty() {
-        None
-    } else {
-        Some(help_parts.join("\n"))
-    };
-
-    let span = find_require_span(source, &msg);
+    let help = (!help_parts.is_empty()).then(|| help_parts.join("\n"));
 
     Some(NeocError::ModuleNotFound {
-        message: inner.split(" — ").next().unwrap_or(inner).to_string(),
+        message,
         suggestion: help,
         src: miette::NamedSource::new(path, source.to_string()),
-        span,
+        span: find_require_span(source, &msg),
     })
 }
 
@@ -70,15 +130,23 @@ fn parse_require_message(msg: &str) -> (Option<String>, Option<String>) {
             .unwrap_or_else(|| rest.to_string())
     });
 
-    let available = msg.find("available: ").map(|i| msg[i..].to_string());
+    // what is available ends with the line
+    let available = msg
+        .find("available: ")
+        .map(|i| msg[i..].lines().next().unwrap_or("").to_string());
 
     (suggestion, available)
 }
 
 fn find_require_span(source: &str, traceback: &str) -> miette::SourceSpan {
-    let Some(line_num) = extract_line_number(traceback) else {
-        return (0, 0).into();
-    };
+    match extract_line_number(traceback) {
+        Some(line_num) => require_span_at(source, line_num),
+        None => (0, 0).into(),
+    }
+}
+
+/// The `require(...)` call on the 1-based `line_num`, or the whole line when it has none.
+fn require_span_at(source: &str, line_num: usize) -> miette::SourceSpan {
     let mut offset = 0;
     for (i, line) in source.split_inclusive('\n').enumerate() {
         if i + 1 == line_num {
@@ -108,6 +176,42 @@ fn extract_line_number(traceback: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_permission_error_becomes_a_diagnostic_with_the_fixes_as_help() {
+        let raw = r#"[string "t.lua"]:2: require: permission denied for module "lib:http" at t.lua:2 — not allowed. Add it to neoc.json"#;
+        let err = mlua::Error::external(raw);
+        let src = "local x = 1\nlocal h = require(\"lib:http\")\n";
+        let Some(NeocError::PermissionDenied {
+            message,
+            help,
+            span,
+            ..
+        }) = extract_permission_error(&err, src, "t.lua")
+        else {
+            panic!("expected PermissionDenied");
+        };
+        assert_eq!(
+            message,
+            r#"require: permission denied for module "lib:http""#
+        );
+        assert_eq!(help, "not allowed. Add it to neoc.json");
+        assert_eq!(
+            &src[span.offset()..span.offset() + span.len()],
+            r#"require("lib:http")"#
+        );
+    }
+
+    #[test]
+    fn a_misspelled_allowed_module_lists_the_close_one() {
+        let NeocError::UnknownAllowed { message, help } =
+            unknown_allowed("lib:jsn", "--allow", &["lib:json", "lib:base64"])
+        else {
+            panic!("expected UnknownAllowed");
+        };
+        assert_eq!(message, r#"unknown module "lib:jsn" in --allow"#);
+        assert!(help.unwrap().contains(r#"did you mean "lib:json"?"#));
+    }
 
     #[test]
     fn extract_line_number_parses_mlua_traceback() {
@@ -184,8 +288,7 @@ mod tests {
 
     #[test]
     fn extract_require_error_builds_module_not_found_with_help() {
-        let raw =
-            r#"require: unknown module "lib:jsn" — did you mean "lib:json"? available: lib:json"#;
+        let raw = "module 'lib:jsn' not found:\n\tno field package.preload['lib:jsn'] — did you mean \"lib:json\"? available: lib:json\n\tno file './lib:jsn.luau'";
         let err = mlua::Error::external(raw);
         let src = "require(\"lib:jsn\")\n";
         let neoc = extract_require_error(&err, src, "t.lua").expect("should classify");
@@ -197,9 +300,10 @@ mod tests {
         else {
             panic!("expected ModuleNotFound");
         };
-        assert!(message.starts_with(r#"require: unknown module "lib:jsn""#));
+        assert_eq!(message, "module 'lib:jsn' not found");
         let help = suggestion.expect("help present");
         assert!(help.contains(r#"did you mean "lib:json"?"#));
-        assert!(help.contains("available: lib:json"));
+        assert!(help.contains("available: lib:json\n"));
+        assert!(help.contains("tried:\n  no file './lib:jsn.luau'"));
     }
 }

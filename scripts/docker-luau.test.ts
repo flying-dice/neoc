@@ -27,7 +27,12 @@ test.each(suites)(
     try {
       const bundle = join(scratch, suite)
       writeFileSync(bundle, toLuau(requireDarklua(), join(dir, suite)))
-      const run = spawnSync('cargo', ['run', '-q', '-p', 'neoc', '--', 'run', bundle], { cwd: root, encoding: 'utf8' })
+      // neoc loads only the modules it is allowed: the test framework and what the declaration hashes with
+      const allow = 'lib:test,lib:hash,lib:hex'
+      const run = spawnSync('cargo', ['run', '-q', '-p', 'neoc', '--', 'run', '--allow', allow, bundle], {
+        cwd: root,
+        encoding: 'utf8'
+      })
       expect(`${run.stdout}${run.stderr}`).toContain('passed')
       expect(`${run.stdout}${run.stderr}`).not.toContain('failed')
       expect(run.status).toBe(0)

@@ -2,8 +2,8 @@ Feature: CLI
 
   The `neoc` binary runs Lua. `run` executes one or more `.lua` scripts (globs
   expand) or an inline `--eval` snippet in the runtime (unsafe Lua globals
-  stripped, only registered modules load; not a security boundary). A clean
-  script exits 0; a script that faults, a path that matches nothing, a `.neoc`
+  stripped; a script loads only the modules it was allowed, as under Deno).
+  A clean script exits 0; a script that faults, a path that matches nothing, a `.neoc`
   source file or an unknown subcommand exits non-zero.
 
   Scenario: run executes a Lua script
@@ -28,7 +28,7 @@ Feature: CLI
         t.expect(1 + 2):toBe(3)
       end)
       """
-    When I run "neoc run ok.test.lua"
+    When I run "neoc run --allow lib:test ok.test.lua"
     Then it exits successfully
     And stdout contains "1 passed"
 
@@ -41,7 +41,7 @@ Feature: CLI
         t.expect(1):toBe(2)
       end)
       """
-    When I run "neoc run bad.test.lua"
+    When I run "neoc run --allow lib:test bad.test.lua"
     Then it exits with an error
     And stdout contains "1 failed"
 
@@ -80,3 +80,38 @@ Feature: CLI
   Scenario: an unknown subcommand is refused
     When I run "neoc frobnicate"
     Then it exits with an error
+
+  Scenario: a module that is not allowed is refused with its call site and the fixes
+    Given a file "load.lua" with:
+      """
+      local json = require("lib:json")
+      """
+    When I run "neoc run --no-prompt load.lua"
+    Then it exits with an error
+    And stderr contains "permission denied for module"
+    And stderr contains "load.lua:1"
+    And stderr contains "--allow"
+
+  Scenario: --allow lets a script load the module
+    Given a file "load.lua" with:
+      """
+      local json = require("lib:json")
+      print("loaded")
+      """
+    When I run "neoc run --allow lib:json load.lua"
+    Then it exits successfully
+    And stdout contains "loaded"
+
+  Scenario: neoc.json lets a script load the module
+    Given a file "neoc.json" with:
+      """
+      { "allow": ["lib:json"] }
+      """
+    And a file "load.lua" with:
+      """
+      local json = require("lib:json")
+      print("loaded")
+      """
+    When I run "neoc run load.lua"
+    Then it exits successfully
+    And stdout contains "loaded"

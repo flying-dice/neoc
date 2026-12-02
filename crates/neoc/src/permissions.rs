@@ -1,0 +1,526 @@
+//! Zero trust for `neoc run`: a script loads only the modules it was allowed.
+//!
+//! [`Permissions`] is the [`RequirePolicy`] the CLI installs. A module is allowed by `neoc.json`, by `--allow`, by `-A`
+//! or, when a person is at the terminal, by answering the prompt. The same module is never asked about twice in a run.
+//!
+//! Built-in modules are named with their namespace (`lib:http`); a native module is named bare (`my_lib`), and the
+//! prompt says it is native and where its file is. Luau files are not asked about: they run in the same sandbox and
+//! can only use what was granted.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use neoc_vm::modules::{CallSite, RequirePolicy};
+
+use crate::config::{self, Config};
+
+/// What is asked about: the module, and where in the script it was required.
+#[derive(Debug)]
+pub struct Request<'a> {
+    pub module: &'a str,
+    /// The library file, when the module is a native one.
+    pub native_file: Option<&'a str>,
+    pub site: &'a CallSite,
+    /// The text of the line at `site`, when it can be read.
+    pub line_text: Option<&'a str>,
+    /// The file "allow always" writes.
+    pub config: &'a Path,
+}
+
+/// A person's answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    No,
+    Once,
+    Always,
+}
+
+/// Whoever is asked. Injectable, so the policy is tested without a terminal.
+pub trait Prompter: Send {
+    fn ask(&mut self, request: &Request<'_>) -> Answer;
+}
+
+/// Asks on `output` and reads answers from `input` (stderr and stdin in the CLI), asking again on anything it does not
+/// understand. End of input is "no".
+pub struct LinePrompter<R, W> {
+    input: R,
+    output: W,
+}
+
+impl<R, W> LinePrompter<R, W> {
+    pub fn new(input: R, output: W) -> Self {
+        Self { input, output }
+    }
+}
+
+impl<R: BufRead + Send, W: Write + Send> Prompter for LinePrompter<R, W> {
+    fn ask(&mut self, request: &Request<'_>) -> Answer {
+        let Request {
+            module,
+            native_file,
+            site,
+            line_text,
+            config,
+        } = request;
+        let what = match native_file {
+            Some(file) => format!("native module {module} ({file})"),
+            None => (*module).to_owned(),
+        };
+        let _ = writeln!(self.output, "\u{26a0} neoc wants to load {what}");
+        match line_text {
+            Some(text) => {
+                let _ = writeln!(self.output, "  at {site}   {text}");
+            }
+            None => {
+                let _ = writeln!(self.output, "  at {site}");
+            }
+        }
+        loop {
+            let _ = write!(
+                self.output,
+                "Allow? [n]o / allow [o]nce / allow [a]lways (writes {}) \u{203a} ",
+                config.display()
+            );
+            let _ = self.output.flush();
+            let mut line = String::new();
+            if !matches!(self.input.read_line(&mut line), Ok(n) if n > 0) {
+                let _ = writeln!(self.output);
+                return Answer::No;
+            }
+            match line.trim().to_ascii_lowercase().as_str() {
+                "" | "n" | "no" => return Answer::No,
+                "o" | "once" => return Answer::Once,
+                "a" | "always" => return Answer::Always,
+                _ => {}
+            }
+        }
+    }
+}
+
+/// How a refusal tells the person to fix it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Context {
+    /// `neoc run`: allow it in `neoc.json`, with `--allow`, or with `-A`.
+    Run,
+    /// A compiled executable, which was built with a fixed list and asks no one.
+    Compiled,
+}
+
+#[derive(Default)]
+struct State {
+    /// Allowed for good: `neoc.json`, `--allow` and "allow always".
+    granted: BTreeSet<String>,
+    /// Allowed for this run by an "allow once" answer: never carried into a compiled executable.
+    once: BTreeSet<String>,
+    denied: BTreeSet<String>,
+    /// The file "allow always" writes: the one named, or the one it created.
+    config: Option<PathBuf>,
+}
+
+/// The CLI's require policy.
+pub struct Permissions {
+    allow_all: bool,
+    context: Context,
+    /// The directory a new `neoc.json` goes in.
+    dir: PathBuf,
+    /// The source of `<eval>`, which is not a file.
+    eval_source: Option<String>,
+    prompter: Option<Mutex<Box<dyn Prompter>>>,
+    state: Mutex<State>,
+}
+
+impl Permissions {
+    /// A policy that grants `allow` (from `neoc.json` and `--allow`) and, with `allow_all`, everything.
+    #[must_use]
+    pub fn new(
+        allow: impl IntoIterator<Item = String>,
+        allow_all: bool,
+        context: Context,
+        dir: PathBuf,
+    ) -> Self {
+        let state = State {
+            granted: allow.into_iter().collect(),
+            ..State::default()
+        };
+        Self {
+            allow_all,
+            context,
+            dir,
+            eval_source: None,
+            prompter: None,
+            state: Mutex::new(state),
+        }
+    }
+
+    /// Records the file "allow always" writes (made if it is not there), so it updates that one rather than starting
+    /// another: the `neoc.json` that was found, a package's own, or an archive's file in the trust store.
+    #[must_use]
+    pub fn with_config(self, path: Option<PathBuf>) -> Self {
+        self.lock().config = path;
+        self
+    }
+
+    /// Asks `prompter` about a module that is not granted.
+    #[must_use]
+    pub fn with_prompter(mut self, prompter: Box<dyn Prompter>) -> Self {
+        self.prompter = Some(Mutex::new(prompter));
+        self
+    }
+
+    /// The source of the `<eval>` chunk, shown at the call site.
+    #[must_use]
+    pub fn with_eval_source(mut self, source: &str) -> Self {
+        self.eval_source = Some(source.to_owned());
+        self
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn line_text(&self, site: &CallSite) -> Option<String> {
+        let text = if site.chunk == "<eval>" {
+            self.eval_source.clone()?
+        } else {
+            fs::read_to_string(&site.chunk).ok()?
+        };
+        let line = text.lines().nth(site.line.checked_sub(1)?)?.trim();
+        (!line.is_empty()).then(|| line.to_owned())
+    }
+
+    fn refusal(&self, module: &str) -> String {
+        match self.context {
+            Context::Run => format!(
+                "not allowed. Add \"{module}\" to \"allow\" in {}, run with --allow {module}, or run with -A",
+                config::FILE_NAME
+            ),
+            Context::Compiled => format!(
+                "this executable was built without it. Rebuild it with \"{module}\" allowed ({}, --allow {module} or -A)",
+                config::FILE_NAME
+            ),
+        }
+    }
+
+    /// The file "allow always" writes.
+    fn config_path(&self, state: &State) -> PathBuf {
+        state.config.clone().unwrap_or_else(|| self.dir.join(config::FILE_NAME))
+    }
+
+    /// Adds `module` to the config file ("allow always"), creating it when it is not there yet: `neoc.json` in the
+    /// working directory unless [`Permissions::with_config`] named another file.
+    fn remember(&self, state: &mut State, module: &str) {
+        let path = self.config_path(state);
+        let saved = if path.is_file() {
+            Config::load(&path).and_then(|mut config| config.add_and_save(module))
+        } else {
+            config::create_with(&path, module)
+        };
+        match saved {
+            Ok(()) => state.config = Some(path),
+            Err(e) => eprintln!("warning: {e}; {module} is allowed for this run only"),
+        }
+    }
+}
+
+impl Permissions {
+    /// The decision for `module`, a native one when `native_file` is its file.
+    fn decide(&self, module: &str, native_file: Option<&str>, site: &CallSite) -> Result<(), String> {
+        if self.allow_all {
+            return Ok(());
+        }
+        // held while asking: one prompt at a time, and a second require of the module waits for the answer
+        let mut state = self.lock();
+        if state.granted.contains(module) || state.once.contains(module) {
+            return Ok(());
+        }
+        if state.denied.contains(module) {
+            return Err(self.refusal(module));
+        }
+        let Some(prompter) = &self.prompter else {
+            return Err(self.refusal(module));
+        };
+        let config = self.config_path(&state);
+        // `neoc.json` when it sits in the working directory, as that is what the person knows it by
+        let config = config
+            .strip_prefix(&self.dir)
+            .map_or(config.clone(), Path::to_path_buf);
+        let line_text = self.line_text(site);
+        let answer = prompter
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .ask(&Request {
+                module,
+                native_file,
+                site,
+                line_text: line_text.as_deref(),
+                config: &config,
+            });
+        match answer {
+            Answer::No => {
+                state.denied.insert(module.to_owned());
+                return Err(self.refusal(module));
+            }
+            Answer::Once => {
+                state.once.insert(module.to_owned());
+            }
+            Answer::Always => {
+                self.remember(&mut state, module);
+                state.granted.insert(module.to_owned());
+            }
+        }
+        Ok(())
+    }
+}
+
+impl RequirePolicy for Permissions {
+    fn permit(&self, module: &str, site: &CallSite) -> Result<(), String> {
+        self.decide(module, None, site)
+    }
+
+    fn permit_native(&self, module: &str, file: &str, site: &CallSite) -> Result<(), String> {
+        self.decide(module, Some(file), site)
+    }
+
+    /// What a compiled executable may carry: `neoc.json`, `--allow` and "allow always", never "allow once".
+    fn granted(&self) -> Option<Vec<String>> {
+        (!self.allow_all).then(|| self.lock().granted.iter().cloned().collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+    use std::sync::Arc;
+
+    use super::*;
+
+    fn site(line: usize) -> CallSite {
+        CallSite {
+            chunk: "a.lua".into(),
+            line,
+        }
+    }
+
+    /// A prompter that answers from a script and counts its questions.
+    struct Scripted(Arc<Mutex<Vec<Answer>>>, Arc<Mutex<u32>>);
+
+    impl Prompter for Scripted {
+        fn ask(&mut self, _: &Request<'_>) -> Answer {
+            *self.1.lock().unwrap() += 1;
+            self.0.lock().unwrap().remove(0)
+        }
+    }
+
+    fn asked(dir: &Path, answers: Vec<Answer>) -> (Permissions, Arc<Mutex<u32>>) {
+        let count = Arc::new(Mutex::new(0));
+        let policy = Permissions::new([], false, Context::Run, dir.to_path_buf()).with_prompter(
+            Box::new(Scripted(Arc::new(Mutex::new(answers)), count.clone())),
+        );
+        (policy, count)
+    }
+
+    #[test]
+    fn granted_modules_load_and_others_are_refused_with_the_fixes() {
+        let policy = Permissions::new(["lib:json".to_owned()], false, Context::Run, PathBuf::new());
+        assert!(policy.permit("lib:json", &site(1)).is_ok());
+        let reason = policy.permit("lib:http", &site(2)).unwrap_err();
+        assert!(
+            reason.contains("neoc.json")
+                && reason.contains("--allow lib:http")
+                && reason.contains("-A"),
+            "{reason}"
+        );
+        assert_eq!(policy.granted().unwrap(), ["lib:json"]);
+    }
+
+    #[test]
+    fn allow_all_grants_everything_and_carries_no_list() {
+        let policy = Permissions::new([], true, Context::Run, PathBuf::new());
+        assert!(policy.permit("std:fs", &site(1)).is_ok());
+        assert_eq!(policy.granted(), None);
+    }
+
+    #[test]
+    fn a_compiled_executable_says_it_was_built_without_the_module() {
+        let policy = Permissions::new([], false, Context::Compiled, PathBuf::new());
+        assert!(
+            policy
+                .permit("std:fs", &site(1))
+                .unwrap_err()
+                .contains("built without it")
+        );
+    }
+
+    #[test]
+    fn once_allows_for_the_run_and_asks_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (policy, count) = asked(dir.path(), vec![Answer::Once]);
+        assert!(policy.permit("lib:http", &site(1)).is_ok());
+        assert!(policy.permit("lib:http", &site(9)).is_ok());
+        assert_eq!(*count.lock().unwrap(), 1);
+        assert!(!dir.path().join(config::FILE_NAME).exists());
+    }
+
+    #[test]
+    fn a_native_module_is_asked_about_by_its_bare_name_and_file() {
+        let mut out = Vec::new();
+        let answer = LinePrompter::new(Cursor::new("o\n".to_owned()), &mut out).ask(&Request {
+            module: "my_lib",
+            native_file: Some("./my_lib.dylib"),
+            site: &site(3),
+            line_text: None,
+            config: Path::new("neoc.json"),
+        });
+        assert_eq!(answer, Answer::Once);
+        let shown = String::from_utf8(out).unwrap();
+        assert!(
+            shown.starts_with("\u{26a0} neoc wants to load native module my_lib (./my_lib.dylib)\n"),
+            "{shown}"
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let (policy, _) = asked(dir.path(), vec![Answer::Always]);
+        assert!(policy.permit_native("my_lib", "./my_lib.so", &site(1)).is_ok());
+        assert_eq!(Config::load(&dir.path().join(config::FILE_NAME)).unwrap().allow, ["my_lib"]);
+    }
+
+    #[test]
+    fn a_compiled_executable_carries_what_is_allowed_for_good_and_never_a_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (policy, _) = asked(dir.path(), vec![Answer::Once, Answer::Always]);
+        let policy = Permissions {
+            state: Mutex::new(State {
+                granted: ["std:fs".to_owned()].into(),
+                ..State::default()
+            }),
+            ..policy
+        };
+        assert!(policy.permit("lib:http", &site(1)).is_ok());
+        assert!(policy.permit("lib:json", &site(2)).is_ok());
+        // the once answer loads for the run but is not carried
+        assert!(policy.permit("lib:http", &site(3)).is_ok());
+        assert_eq!(policy.granted().unwrap(), ["lib:json", "std:fs"]);
+    }
+
+    #[test]
+    fn no_refuses_and_is_remembered_for_the_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let (policy, count) = asked(dir.path(), vec![Answer::No]);
+        assert!(policy.permit("lib:http", &site(1)).is_err());
+        assert!(policy.permit("lib:http", &site(2)).is_err());
+        assert_eq!(*count.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn always_creates_the_config_and_then_updates_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (policy, _) = asked(dir.path(), vec![Answer::Always, Answer::Always]);
+        assert!(policy.permit("std:fs", &site(1)).is_ok());
+        assert!(policy.permit("lib:http", &site(2)).is_ok());
+        let written = Config::load(&dir.path().join(config::FILE_NAME)).unwrap();
+        assert_eq!(written.allow, ["lib:http", "std:fs"]);
+    }
+
+    #[test]
+    fn always_updates_the_config_that_was_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(config::FILE_NAME);
+        fs::write(&path, r#"{"name":"x","allow":["std:fs"]}"#).unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let (policy, _) = asked(elsewhere.path(), vec![Answer::Always]);
+        let policy = policy.with_config(Some(path.clone()));
+        assert!(policy.permit("lib:json", &site(1)).is_ok());
+        assert_eq!(Config::load(&path).unwrap().allow, ["lib:json", "std:fs"]);
+        assert!(!elsewhere.path().join(config::FILE_NAME).exists());
+    }
+
+    /// A script on a real policed engine: the answer to the prompt decides the `require`, `always` writes `neoc.json`,
+    /// and the call site the prompt shows is the line of the `require`.
+    #[test]
+    fn a_policed_engine_asks_at_the_require_and_always_writes_the_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("a.lua");
+        fs::write(
+            &script,
+            "local x = 1\nlocal json = require(\"lib:json\")\nreturn json ~= nil\n",
+        )
+        .unwrap();
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        struct Sink(Arc<Mutex<Vec<u8>>>);
+        impl Write for Sink {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        // the site names the script as it was loaded, so run from its path
+        let chunk = script.to_string_lossy().into_owned();
+        let policy = Arc::new(
+            Permissions::new([], false, Context::Run, dir.path().to_path_buf()).with_prompter(
+                Box::new(LinePrompter::new(Cursor::new("a\n"), Sink(shown.clone()))),
+            ),
+        );
+        let lua = neoc_vm::make_engine_with(neoc_vm::Life::new(), &neoc_vm::PackageConfig::default().policed(policy.clone())).unwrap();
+        let ran: bool = neoc_vm::load_source(&lua, fs::read_to_string(&script).unwrap())
+            .set_name(chunk.as_str())
+            .eval()
+            .unwrap();
+        assert!(ran);
+        let shown = String::from_utf8(shown.lock().unwrap().clone()).unwrap();
+        assert!(
+            shown.contains(&format!(
+                "at {chunk}:2   local json = require(\"lib:json\")"
+            )),
+            "{shown}"
+        );
+        assert!(shown.contains("(writes neoc.json)"), "{shown}");
+        assert_eq!(
+            Config::load(&dir.path().join(config::FILE_NAME))
+                .unwrap()
+                .allow,
+            ["lib:json"]
+        );
+        assert_eq!(policy.granted().unwrap(), ["lib:json"]);
+    }
+
+    fn line_prompt(input: &str) -> (Answer, String) {
+        let mut out = Vec::new();
+        let answer = LinePrompter::new(Cursor::new(input.to_owned()), &mut out).ask(&Request {
+            module: "lib:http",
+            native_file: None,
+            site: &site(12),
+            line_text: Some("local http = require(\"lib:http\")"),
+            config: Path::new("neoc.json"),
+        });
+        (answer, String::from_utf8(out).unwrap())
+    }
+
+    #[test]
+    fn the_prompt_names_the_module_the_call_site_and_the_choices() {
+        let (answer, shown) = line_prompt("a\n");
+        assert_eq!(answer, Answer::Always);
+        assert_eq!(
+            shown,
+            "\u{26a0} neoc wants to load lib:http\n  at a.lua:12   local http = require(\"lib:http\")\n\
+             Allow? [n]o / allow [o]nce / allow [a]lways (writes neoc.json) \u{203a} "
+        );
+    }
+
+    #[test]
+    fn answers_map_enter_and_eof_to_no_and_invalid_input_asks_again() {
+        assert_eq!(line_prompt("\n").0, Answer::No);
+        assert_eq!(line_prompt("n\n").0, Answer::No);
+        assert_eq!(line_prompt("").0, Answer::No);
+        assert_eq!(line_prompt("O\n").0, Answer::Once);
+        let (answer, shown) = line_prompt("maybe\nonce\n");
+        assert_eq!(answer, Answer::Once);
+        assert_eq!(shown.matches("Allow?").count(), 2);
+    }
+}

@@ -1,0 +1,18 @@
+[package]
+name = "neoc-native"
+description = "Loads native neoc modules (shared libraries built with neoc-module) into an engine"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+neoc-abi = { workspace = true }
+neoc-vm-core = { workspace = true }
+mlua = { version = "0.12", features = ["luau", "async", "send", "serialize", "macros"] }
+libloading = "0.9"
+
+[lints.cargo]
+missing_lints_inheritance = "allow"
