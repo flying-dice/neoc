@@ -50,6 +50,7 @@ Grounded in the user's brief (people browse, read, author and edit; agents also 
 - [Tags and version come from front matter](decisions/008-tags-and-version-come-from-front-matter.md)
 - [Long content stays inside its box](decisions/009-long-content-stays-inside-its-box.md)
 - [Reading text sits on white, the cards above it](decisions/010-reading-text-sits-on-white.md)
+- [Only rows that act respond to a touch](decisions/011-only-rows-that-act-respond-to-a-touch.md)
 
 ## Non-functional requirements
 

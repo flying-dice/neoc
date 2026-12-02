@@ -13,8 +13,8 @@ final class SkillDetailViewController: UIViewController, UICollectionViewDelegat
     private var model: SkillsModel { root!.model }
     /// nil: the skill's SKILL.md (the column's root); a path: a file pushed inside the skill.
     let filePath: String?
-    private var collectionView: UICollectionView!
-    private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
+    private(set) var collectionView: UICollectionView!
+    private(set) var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
     private var toast: ToastView?
 
     init(root: RootSplitViewController, filePath: String?) {
@@ -60,6 +60,14 @@ final class SkillDetailViewController: UIViewController, UICollectionViewDelegat
         view.addSubview(collectionView)
 
         let card = UIBackgroundConfiguration.listCell()
+        // A card row that acts (a file, Add File…): the card's grey at rest, and the list cell's own highlighted or
+        // selected background under a finger. A fixed background colour would hide UIKit's highlight (Measured: the
+        // cell is highlighted but stays grey), so the colour is set only for the resting state.
+        let actingCard: UICollectionViewListCell.ConfigurationUpdateHandler = { cell, state in
+            var bg = UIBackgroundConfiguration.listCell().updated(for: state)
+            if !state.isHighlighted && !state.isSelected { bg.backgroundColor = .secondarySystemBackground }
+            cell.backgroundConfiguration = bg
+        }
         let segmentCell = UICollectionView.CellRegistration<SegmentCell, Item> { [weak self] cell, _, _ in
             guard let self else { return }
             cell.configure(items: ["Preview", "Source"], selected: model.tab, label: "Preview or source") { [weak self] i in self?.model.tab = i }
@@ -94,8 +102,7 @@ final class SkillDetailViewController: UIViewController, UICollectionViewDelegat
             c.secondaryText = subtitle(f)
             cell.contentConfiguration = c
             cell.accessories = [.disclosureIndicator()]
-            var bg = card; bg.backgroundColor = .secondarySystemBackground
-            cell.backgroundConfiguration = bg
+            cell.configurationUpdateHandler = actingCard
         }
         let addCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, _ in
             var c = UIListContentConfiguration.cell()
@@ -103,8 +110,7 @@ final class SkillDetailViewController: UIViewController, UICollectionViewDelegat
             c.text = "Add File…"
             c.textProperties.color = .tintColor
             cell.contentConfiguration = c
-            var bg = card; bg.backgroundColor = .secondarySystemBackground
-            cell.backgroundConfiguration = bg
+            cell.configurationUpdateHandler = actingCard
         }
         let bodyCell = UICollectionView.CellRegistration<BodyCell, Item> { [weak self] cell, _, _ in
             guard let self, let f = file else { return }
@@ -304,8 +310,26 @@ final class SkillDetailViewController: UIViewController, UICollectionViewDelegat
         if let i = more, let host = i.view { presentMenu(of: i, at: CGPoint(x: host.bounds.midX, y: host.bounds.midY)) }
     }
 
+    /// Only rows that act respond to a touch: a file row opens the file, Add File… opens the sheet. Properties, the
+    /// Tags row (its chips are buttons of their own), the Preview/Source row and the body do nothing as rows, so they
+    /// neither highlight under a finger nor select.
+    static func acts(_ item: Item?) -> Bool {
+        switch item { case .file, .addFile: true; default: false }
+    }
+    func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
+        Self.acts(dataSource.itemIdentifier(for: indexPath))
+    }
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
-        switch dataSource.itemIdentifier(for: indexPath) { case .file, .addFile: true; default: false }
+        Self.acts(dataSource.itemIdentifier(for: indexPath))
+    }
+
+    /// Shows a file row as it looks under a resting finger (capture only): the cell's public `isHighlighted`, the
+    /// state UIKit sets on touch-down once `shouldHighlightItemAt` allows it. Nothing is selected.
+    func pressFile(_ path: String) {
+        guard let ip = dataSource.indexPath(for: .file(path)),
+              collectionView(collectionView, shouldHighlightItemAt: ip),
+              let cell = collectionView.cellForItem(at: ip) else { return }
+        cell.isHighlighted = true
     }
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: true)

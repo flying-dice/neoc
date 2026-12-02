@@ -18,8 +18,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
 BUILD=${BUILD:-$OUT/build}
 BUNDLE=dev.vos.skills-reference
-DEFAULT_PAD="main source file nofm list-tag search-none empty loading loadfail menu copied editor editor-preview editor-refused editor-overlimit editor-discard newskill newskill-error newfile-error rename delete-skill delete-file longcontent longcontent-source longcontent-code landscape automatic"
-DEFAULT_PHONE="main source file nofm library list list-tag search-none empty loading loadfail menu copied editor editor-preview editor-refused editor-overlimit editor-discard newskill newskill-error newfile-error rename delete-skill delete-file longcontent longcontent-source longcontent-code longcontent-list landscape"
+DEFAULT_PAD="main source file nofm list-tag search-none empty loading loadfail menu copied editor editor-preview editor-refused editor-overlimit editor-discard newskill newskill-error newfile-error rename delete-skill delete-file longcontent longcontent-source longcontent-code landscape automatic touch-highlight-file"
+DEFAULT_PHONE="main source file nofm library list list-tag search-none empty loading loadfail menu copied editor editor-preview editor-refused editor-overlimit editor-discard newskill newskill-error newfile-error rename delete-skill delete-file longcontent longcontent-source longcontent-code longcontent-list landscape touch-highlight-file"
 STATUS_BAR=(--time 2026-11-29T09:41:00.000Z --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4)
 
 if [ "${SKIP_BUILD:-}" != 1 ]; then

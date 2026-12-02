@@ -36,7 +36,7 @@ Each state is reached with a launch argument (`-state <name>`, the table in `Ski
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The engine tests (`EngineTests`, 12 test cases, all passing), a layout dump, or a simulator screenshot produced it. |
+| **Measured** | The unit tests (`EngineTests`, 12 test cases, and `TouchFeedbackTests`, 4, all passing), a layout dump, or a simulator screenshot produced it. |
 | **Reviewed** | An independent reviewer found or confirmed it. No reviewer was used for this pilot, so nothing new carries this label; the earlier design's reviewed findings are carried where they still apply. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
@@ -92,6 +92,7 @@ Principles (Judgement), unchanged from the earlier design:
 | Every design state applies consistently (an open file belongs to the open skill, which is in the list) | All | **Measured**, engine tests |
 | Nothing wider than the screen; long words wrap; names cut; code and tables scroll in a box | Decision 009, NFR | **Measured by image** and dump (longcontent states) |
 | Layout, controls and type are UIKit's | Principle 7 | **Measured** by the dumps (class names, text styles, colours) |
+| Only rows that act highlight under a finger: Library and skill rows, file rows and Add File; not Properties, Tags, the Preview/Source row, the body or a sheet's rows | Decision 011; stories 001, 002, 004, 005 | **Measured**, `TouchFeedbackTests` (the controllers' `shouldHighlightItemAt` asked of every row) and the `touch-highlight-file` image |
 | Keyboard, VoiceOver announcements, Dynamic Type | Accessibility NFR | **Not tested** |
 
 ## The design
@@ -137,6 +138,12 @@ More states, each in light and dark (replace `light` with `dark`), each on both 
 [landscape](images/skills-phone-landscape-light.png),
 [iPad with UIKit's automatic display mode](images/skills-pad-automatic-light.png) (iPad only; see Findings).
 
+**A pressed row** (decision 011). The finger is down on template.md and not yet lifted: the row shows the list cell's own highlighted background. It is a press, not a selection, and nothing has opened. Only rows that act show this; touching Properties, the Preview and Source row or the text shows nothing. The state sets the cell's public `isHighlighted` as UIKit does on touch-down, after asking the controller's `shouldHighlightItemAt`; nothing is tapped.
+
+<img src="images/skills-phone-touch-highlight-file-light.png" width="200" alt="iPhone, light: release-notes with the template.md row in the Files card pressed: its background is the list's darker highlight grey; nothing else is highlighted">
+<img src="images/skills-phone-touch-highlight-file-dark.png" width="200" alt="The same, dark: the pressed row is a lighter grey than the card">
+<img src="images/skills-pad-touch-highlight-file-light.png" width="360" alt="iPad, light: the same pressed file row in the skill column; the grey release-notes row in the list is its selection, not a press">
+
 **Long content** (decision 009). One skill with a 64-character name, a description that is one long URL, a tag too long for any chip, a long file path, a very long unbroken word, a long URL in the text, a wide code line and a wide table. Nothing is wider than the screen: prose wraps inside the word, the name is cut in the bar and wraps in Properties, the tag chip is cut with an ellipsis, the file name is cut in the middle so `.md` stays, and the code block and table keep their lines inside a box that scrolls sideways. Source wraps every line and keeps its number beside its first row.
 
 <img src="images/skills-phone-longcontent-light.png" width="200" alt="iPhone, light: the long-content skill: the name cut in the bar with a bare back chevron, wrapped in Properties; the URL description wrapped; the long tag chip cut with an ellipsis; the long path cut in the middle">
@@ -156,7 +163,7 @@ Each line names the UIKit class and configuration; the kit's element for it is i
 | Skill list | `UICollectionView`, `.insetGrouped`, one section with a `.header()` count ("7 SKILLS"); `UISearchController` in the navigation item, `preferredSearchBarPlacement = .stacked`, `hidesSearchBarWhenScrolling = false`; Add is `UIBarButtonItem(systemItem: .add)` | Row: a custom `UIContentConfiguration` (below) plus `UICellAccessory.label` for the version and `.disclosureIndicator()` when compact. Selection is the list cell's standard selected background |
 | Skill row | `SkillRowConfiguration`: a 29 pt tile `UIImageView`, then Body name (1 line), Footnote meta (1 line), Subheadline description (2 lines), the last two `secondaryLabel`, 2 pt apart, 10 pt top and bottom, separator from the text's leading edge | Composed because `UIListContentConfiguration` has one secondary text and the three lines must truncate separately |
 | Empty, no results, loading, load failed | `UIContentUnavailableConfiguration.empty()` with a symbol, text, secondary text and a filled button (No Skills / Add Skill…; Skills Didn't Load / Try Again); `.search()` with "No Results for “…”"; `.loading()` with "Loading Skills…" [`ui-content-unavailable-view`] | Set through `contentUnavailableConfiguration` on the list's controller; the detail shows "No Skill Selected" the same way |
-| Skill (reading) | One `UICollectionView` of `.insetGrouped` list sections on `systemBackground`: a `UISegmentedControl` (Preview, Source) in a cell with `.clear()` background; **Properties** (`.valueCell()` rows, value wraps; the Tags row's chips are `UIButton.Configuration.gray()`, `.small`, `.capsule`); **Files** (`.subtitleCell()` with the file's symbol, middle truncation, line count, disclosure indicator; "Add File…" in the tint); the body in a cell with `.clear()` background | Card rows use `UIBackgroundConfiguration.listCell()` with `secondarySystemBackground` (decision 010). Headers `.header()`, footers `.footer()` |
+| Skill (reading) | One `UICollectionView` of `.insetGrouped` list sections on `systemBackground`: a `UISegmentedControl` (Preview, Source) in a cell with `.clear()` background; **Properties** (`.valueCell()` rows, value wraps; the Tags row's chips are `UIButton.Configuration.gray()`, `.small`, `.capsule`); **Files** (`.subtitleCell()` with the file's symbol, middle truncation, line count, disclosure indicator; "Add File…" in the tint); the body in a cell with `.clear()` background | Card rows use `UIBackgroundConfiguration.listCell()` with `secondarySystemBackground` (decision 010); on the rows that act (files, Add File…) a `configurationUpdateHandler` sets that grey for the resting state only, so the list's highlighted and selected backgrounds show. Headers `.header()`, footers `.footer()` |
 | Bar | Copy (`doc.on.doc`) at regular width only, Edit (plain), More (`ellipsis.circle` with a `UIMenu`) as `rightBarButtonItems` | Compact: Copy is the menu's first item |
 | More menu | `UIMenu` of `UIAction`s: [Copy], Add File…, Rename Skill…, Delete Skill (`.destructive`), or for a file [Copy], Rename File…, Delete File [`ui-menu`] | Opened from its bar button as a pull-down |
 | Rendered Markdown | A vertical `UIStackView`: `UILabel`s in Title 2 bold (H1), Title 3 semibold (H2), Headline (H3), Body (paragraphs, word wrap, which breaks inside a word only when it must), bullets as Body with a hanging indent; inline bold, italic, code and links from `AttributedString(markdown:)`; a code block or table is a `UIScrollView` (horizontal) holding a monospaced 15 pt label in a `secondarySystemBackground` box, radius 8 | The body's edges line up with the cards' edges |
@@ -167,6 +174,7 @@ Each line names the UIKit class and configuration; the kit's element for it is i
 | Discard | `UIAlertController(preferredStyle: .actionSheet)`: message "You have unsaved changes to …", Discard Changes (`.destructive`), Keep Editing (`.cancel`); `popoverPresentationController.barButtonItem` = Cancel [`ui-alert-controller`, `ui-popover`] | Regular width: a popover from Cancel without the cancel action |
 | New Skill, Rename Skill, New File, Rename File | `UINavigationController` presented `.formSheet` (`preferredContentSize` 540 × 340), detents `.medium()` and `.large()` on iPhone; an `.insetGrouped` list of rows with a 104 pt label and a `UITextField` (no capitalisation, correction or smart punctuation, clear button while editing); the hint or the first error in the section `.footer()`, the error in `systemRed` with the field's text red; Cancel and Add or Save (`.done`, disabled until valid) [`ui-sheet`] | The first field takes focus when the sheet opens (not in the captures: see Known limits) |
 | Delete | `UIAlertController(preferredStyle: .alert)`: "Delete “…”?", the message, Cancel (`.cancel`) and Delete (`.destructive`) | |
+| Touch feedback | `collectionView(_:shouldHighlightItemAt:)` on every list: true for every Library and skill row; on the skill, true (and `shouldSelectItemAt` true) only for file rows and Add File…; false on the sheets, whose lists also set `allowsSelection = false` (decision 011). The highlight waits for the finger to rest about 150 ms (`delaysContentTouches`, UIKit's default in a scroll view, which the kit copies): the platform's behaviour, not to be tuned or restyled | The web build found every row lit under a finger, which read as a stuck press (Findings) |
 | Copied | A capsule of `UIBlurEffect(.systemThickMaterial)` with a `UIListContentView` (green `checkmark.circle.fill`, "Copied", Subheadline semibold), 24 pt above the reading view's bottom safe area, announced, gone after 1.6 s | UIKit has no toast; the one freely composed view |
 
 **Measured by dump** (iPad portrait unless stated; `skills-pad-main.dump.json` and its neighbours): columns 320 (Library) + 375 (list) + 336.5 (skill) in portrait, 320 + 375 + 680.5 in landscape; navigation bars 50 pt on iPad and 44 pt on iPhone; sidebar and list rows 44 pt; section headers 39 pt with Footnote caps; the segmented control 32 pt high; the skill row 98.5 pt with a two-line description and the 29 pt tile; text styles as listed in the table. iPhone content inset 20 pt from the screen edge, iPad 16 pt within the column.
@@ -175,7 +183,7 @@ Each line names the UIKit class and configuration; the kit's element for it is i
 
 ## Findings: where UIKit's native behaviour differs from the earlier design
 
-Each is recorded, not silently followed. Decisions 001 to 010 stand; the ones a finding touches say so.
+Each is recorded, not silently followed. Decisions 001 to 011 stand; the ones a finding touches say so.
 
 | Finding | Evidence | Disposition |
 | --- | --- | --- |
@@ -189,13 +197,17 @@ Each is recorded, not silently followed. Decisions 001 to 010 stand; the ones a 
 | The status bar on iPhone in landscape is hidden by the system | **Measured** (`skills-phone-landscape`) | Accepted |
 | On iPhone the sheets open at the medium detent (half the screen) and can be pulled to large | **Measured** (image) | Accepted: UISheetPresentationController |
 | Tint and red are UIKit's `systemBlue` and `systemRed`, not the styleguide's darker accessible tokens | **Measured** (dumps: `#007AFF`) | Decision needed (Known limits) |
+| **Every row highlights under a finger unless the app says otherwise.** UIKit's list highlights any row on touch-down, even one whose `shouldSelectItemAt` is false, so the Properties rows, the segmented row and the body lit up though they do nothing. The web build (uikit-lit) found the same on a touch screen: it read as a stuck long press | **Measured**: the web build on touch; `TouchFeedbackTests` | Decision 011: `shouldHighlightItemAt` answers true only for rows that act; the sheets set `allowsSelection = false` |
+| **A card row with a fixed background never shows its highlight.** The Files card's rows set `secondarySystemBackground` on their background configuration (decision 010); pressed, the cell reported `isHighlighted == true` but stayed grey, because a colour set on the configuration overrides the state's | **Measured**: a console log of the cell's state and the first `touch-highlight-file` capture | Fixed in the reference: the grey is set for the resting state only (`configurationUpdateHandler`), so the list's own highlight shows. The resting images are unchanged |
 | A sheet's single text field, a toast and a banner have no UIKit control; the toast and the banner are composed (table above) | Judgement | Accepted, named |
 
 ## Verify
 
-**Engine tests (Measured):** `xcodebuild test` on the iPhone 16 Pro simulator (iOS 18.2): 12 test cases, 0 failures. They carry over the earlier self-test's story checks (browse, read, search, add, edit, rename, discard, delete, failure, tags, copy, tiles, overflow rules) and add the design states' consistency. What they cannot show: anything about layout, wrapping inside a box, the platform controls or the appearance; those are in the images and dumps only.
+**Unit tests (Measured):** `xcodebuild test` on the iPhone 16 Pro simulator (iOS 18.2): 16 test cases, 0 failures: 12 in `EngineTests` and 4 in `TouchFeedbackTests`, which loads the Library, list, skill and sheet controllers off screen and asks their `collectionView(_:shouldHighlightItemAt:)` about every row they show (no UI automation). They carry over the earlier self-test's story checks (browse, read, search, add, edit, rename, discard, delete, failure, tags, copy, tiles, overflow rules) and add the design states' consistency. What they cannot show: anything about layout, wrapping inside a box, the platform controls or the appearance; those are in the images and dumps only.
 
-**Images (Measured):** 27 states on iPad (26 plus the automatic-display-mode comparison) and 29 on iPhone, each in light and dark: 112 screenshots, PNG data re-deflated losslessly. Each was looked at. Layout dumps: one per state and device (from the light run; colours in it are light), 56 files, `skills-<device>-<state>.dump.json` beside the images. The dump format: `screen`, `scale`, `orientation`, `horizontalSizeClass`, `systemVersion`, then `windows`, a tree of views with `class`, `frame` (screen points), `backgroundColor`, `cornerRadius`, and for labels `text`, `font` (name, size, weight, text style) and `color`; for images the SF Symbol name and tint; for text fields, text views and segmented controls their content. Hidden, transparent and empty views are left out.
+**Images (Measured):** 28 states on iPad (26, the automatic-display-mode comparison and the pressed row) and 30 on iPhone, each in light and dark: 116 screenshots. Each was looked at. Layout dumps: one per state and device (from the light run; colours in it are light), 58 files, `skills-<device>-<state>.dump.json` beside the images. The dump format: `screen`, `scale`, `orientation`, `horizontalSizeClass`, `systemVersion`, then `windows`, a tree of views with `class`, `frame` (screen points), `backgroundColor`, `cornerRadius`, and for labels `text`, `font` (name, size, weight, text style) and `color`; for images the SF Symbol name and tint; for text fields, text views and segmented controls their content. Hidden, transparent and empty views are left out.
+
+**Re-rendering is reproducible to a small noise floor (Measured).** Rendering the committed Swift again on new simulators gave the same pixels for 98 of the 112 images and the same bytes for 54 of the 56 dumps; the rest differed only in the home indicator strip (it adapts to what is behind it, up to about 7,600 pixels in a strip 11 px high), the loading spinner's frame, the Dynamic Island area of one phone image, and an off-screen section background's frame in one dump. An image is replaced only when it differs beyond that.
 
 **Live input:** not driven. The menu states are opened by the same private call the kit's probe uses (`_presentMenuAtLocation:`), and the sheets are captured without the keyboard.
 
@@ -213,6 +225,7 @@ Each is recorded, not silently followed. Decisions 001 to 010 stand; the ones a 
 - **Keyboard in captures:** the sheets are captured without the software keyboard because whether it shows depends on the simulator's hardware-keyboard setting; in use the first field is focused. The kit draws a keyboard skeleton instead.
 - **Dynamic Type, Bold Text, Increase Contrast:** not captured; the kit has none of them, so the comparison is at the default size only. At larger sizes the columns will need to collapse earlier.
 - **VoiceOver:** labels and announcements are set in the reference, not tested.
+- **Touch feedback:** a screenshot cannot show a touch. The pressed-row image sets the highlighted state directly; the 150 ms rest before the highlight, a scroll that cancels it, and the feel on a real device were not tested (no real device was used). The delegate answers are unit-tested.
 - **Status and age, Download, writing aids:** unchanged from the earlier design (owner's reference showed Published/Drafts, "updated 3d ago" and Download; Markdown formatting bar and malformed front matter warnings are open).
 - **Long names:** a 64-character name is cut in the list, in the bar and in the back button; the full name is in Properties.
 
@@ -238,3 +251,4 @@ Each is recorded, not silently followed. Decisions 001 to 010 stand; the ones a 
 - Decision: [Tags and version come from front matter](../decisions/008-tags-and-version-come-from-front-matter.md)
 - Decision: [Long content stays inside its box](../decisions/009-long-content-stays-inside-its-box.md)
 - Decision: [Reading text sits on white, the cards above it](../decisions/010-reading-text-sits-on-white.md)
+- Decision: [Only rows that act respond to a touch](../decisions/011-only-rows-that-act-respond-to-a-touch.md)

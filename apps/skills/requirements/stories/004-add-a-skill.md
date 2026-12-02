@@ -19,8 +19,10 @@ As a person using VOS, I want to add a skill, or a file to a skill, so that agen
 - After adding a skill, a search or tag that would hide it is cleared, so the new skill is shown.
 
 - A name or path longer than its field scrolls inside the field, and the sheet never widens.
+- A sheet's rows only hold their fields: touching a row never highlights or selects it.
 
 ## Related
 
 - Design: [Skills window](../designs/002-skills-window.md)
 - Decision: [Save each file on its own](../decisions/006-save-each-file-on-its-own.md)
+- Decision: [Only rows that act respond to a touch](../decisions/011-only-rows-that-act-respond-to-a-touch.md)

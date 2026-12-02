@@ -6,8 +6,8 @@ import UIKit
 final class SkillListViewController: UIViewController, UICollectionViewDelegate, UISearchResultsUpdating {
     private weak var root: RootSplitViewController?
     private var model: SkillsModel { root!.model }
-    private var collectionView: UICollectionView!
-    private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
+    private(set) var collectionView: UICollectionView!
+    private(set) var dataSource: UICollectionViewDiffableDataSource<Int, String>!
     private let search = UISearchController(searchResultsController: nil)
 
     init(root: RootSplitViewController) {
@@ -140,6 +140,10 @@ final class SkillListViewController: UIViewController, UICollectionViewDelegate,
         if text != model.query { model.query = text }
     }
 
+    /// Every row opens its skill, so every row answers a touch.
+    func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
+        dataSource.itemIdentifier(for: indexPath) != nil
+    }
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         guard let name = dataSource.itemIdentifier(for: indexPath) else { return }
         root?.chooseSkill(name)

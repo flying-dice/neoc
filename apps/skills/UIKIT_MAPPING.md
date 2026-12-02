@@ -56,6 +56,24 @@ engine is `src/lib`. The notes say what reads differently.
 | `Tests/EngineTests.swift` | `lib/skill.test.ts`, `lib/skills.test.ts` | | bun test |
 | `Shared/LayoutDump.swift`, `capture.sh` | none in the repo | | The web capture and comparison harness lives in the scratchpad (`skills-uikit-diff/harness`): Playwright WebKit at the device size, pixelmatch, anchors from the dumps |
 
+## Touch feedback
+
+Decision 011 ([Only rows that act respond to a touch](requirements/decisions/011-only-rows-that-act-respond-to-a-touch.md)),
+with native delegate calls only:
+
+| Screen | Swift reference | TypeScript page |
+| --- | --- | --- |
+| Library, skill list | `collectionView(_:shouldHighlightItemAt:)` true for every row (each opens something) | UIKit's default (every row highlights), the same result |
+| Skill detail | `shouldHighlightItemAt` and `shouldSelectItemAt` true only for file rows and Add File; Properties, Tags, the Preview/Source row and the body never highlight | `shouldHighlightItemAt`, the same rows |
+| Form sheets | `allowsSelection = false`, and `shouldHighlightItemAt` false: the rows only host text fields | `allowsSelection = false` |
+
+The highlight waits for the finger to rest about 150 ms (`delaysContentTouches`), so a scroll never flashes the row it
+starts on: UIKit's default in a scroll view, which the kit copies; not something to tune or restyle. The reference
+tests the delegate answers in `Tests/TouchFeedbackTests.swift`; its `touch-highlight-file` state shows a file row
+pressed (the cell's `isHighlighted`), not selected. In the reference, a Files card row with a fixed
+`secondarySystemBackground` stayed grey when highlighted, so the acting card rows set the grey for the resting state
+only (`configurationUpdateHandler`) and let the list cell draw its highlighted and selected backgrounds.
+
 ## Comparison with the reference
 
 Phase 2 renders every reference state (`designStates` in `SkillsEngine.swift`) headlessly in Playwright WebKit in a

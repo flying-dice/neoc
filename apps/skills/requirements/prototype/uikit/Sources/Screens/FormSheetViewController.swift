@@ -8,7 +8,7 @@ final class FormSheetViewController: UIViewController, UICollectionViewDelegate 
     private weak var root: RootSplitViewController?
     private var model: SkillsModel { root!.model }
     private var form: SheetForm
-    private var collectionView: UICollectionView!
+    private(set) var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Int, Field>!
     private weak var footerView: UICollectionViewListCell?
     private var fields: [Field: UITextField] = [:]
@@ -34,6 +34,8 @@ final class FormSheetViewController: UIViewController, UICollectionViewDelegate 
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: config))
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.delegate = self
+        // The rows only host text fields: a row is never selected and never highlights under a finger.
+        collectionView.allowsSelection = false
         view.addSubview(collectionView)
 
         let cell = UICollectionView.CellRegistration<TextFieldCell, Field> { [weak self] cell, _, f in
@@ -75,6 +77,8 @@ final class FormSheetViewController: UIViewController, UICollectionViewDelegate 
         // depends on the simulator's hardware-keyboard setting, so the images show the sheet without it.
         if LaunchOptions.dumpPath == nil { (fields[.name] ?? fields[.path])?.becomeFirstResponder() }
     }
+
+    func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool { false }
 
     private func changed(_ f: Field, _ t: String) {
         switch f { case .name: form.name = t; case .description: form.description = t; case .path: form.path = t }

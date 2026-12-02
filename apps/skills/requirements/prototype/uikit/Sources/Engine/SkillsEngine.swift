@@ -239,6 +239,8 @@ final class SkillsModel {
     var library: Library = .all { didSet { changed() } }
     var tab = 0 { didSet { changed() } }          // 0 Preview, 1 Source
     var copied = false
+    /// A file row shown pressed (finger down, not yet lifted): the capture of the touch highlight. Not a selection.
+    var pressed: String?
     var loadFailed = false { didSet { changed() } }
     var loading = false { didSet { changed() } }
     var banner: String?
@@ -352,7 +354,7 @@ final class SkillsModel {
     ///   many | longcontent | longcontent-code | library:<tag> | source | copied | select:<skill> | file:<path>
     ///   | col:sidebar|content|detail | search:<text> | empty | loadfail | loading | sidebar | edit | edit-dirty
     ///   | preview | refused | over-limit | discard | newskill | newskill-error | newfile | newfile-error
-    ///   | renameskill | renamefile | delete-skill | delete-file | menu:skill|file
+    ///   | renameskill | renamefile | delete-skill | delete-file | menu:skill|file | press:<path>
     func apply(script: String) {
         batch {
             for t in script.split(separator: ",").map(String.init) {
@@ -390,6 +392,7 @@ final class SkillsModel {
                 case "delete-skill": alert = .deleteSkill(selected ?? "")
                 case "delete-file": alert = .deleteFile(file ?? "")
                 case "menu": menu = v == "file" ? .file : .skill
+                case "press": pressed = v
                 default: break
                 }
             }
@@ -432,6 +435,8 @@ let designStates: [String: String] = [
     "longcontent-code": "longcontent-code",
     "longcontent-list": "longcontent,col:content",
     "landscape": "many,select:code-review",
+    // A file row pressed under a finger (the touch highlight), not selected: only rows that act highlight.
+    "touch-highlight-file": "many,select:release-notes,press:template.md",
     // The main state with UIKit's automatic display mode, for comparison with decision 005 (the split view reads the name).
     "automatic": "many,select:code-review",
 ]

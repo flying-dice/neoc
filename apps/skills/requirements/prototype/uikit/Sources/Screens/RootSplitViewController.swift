@@ -145,6 +145,8 @@ final class RootSplitViewController: UISplitViewController, UISplitViewControlle
                 topDetail.openMoreMenu()
             } else if model.copied {
                 topDetail.showCopied()
+            } else if let p = model.pressed {
+                topDetail.pressFile(p)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [self] in
                 if let editor = (presentedViewController as? UINavigationController)?.topViewController as? EditorViewController, model.discard {

@@ -6,8 +6,8 @@ final class LibraryViewController: UIViewController, UICollectionViewDelegate {
     enum Section: Int { case library, tags }
     private weak var root: RootSplitViewController?
     private var model: SkillsModel { root!.model }
-    private var collectionView: UICollectionView!
-    private var dataSource: UICollectionViewDiffableDataSource<Section, Library>!
+    private(set) var collectionView: UICollectionView!
+    private(set) var dataSource: UICollectionViewDiffableDataSource<Section, Library>!
 
     init(root: RootSplitViewController) {
         self.root = root
@@ -77,6 +77,10 @@ final class LibraryViewController: UIViewController, UICollectionViewDelegate {
         }
     }
 
+    /// Every row opens its library, so every row answers a touch.
+    func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
+        dataSource.itemIdentifier(for: indexPath) != nil
+    }
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         guard let l = dataSource.itemIdentifier(for: indexPath) else { return }
         root?.chooseLibrary(l)
