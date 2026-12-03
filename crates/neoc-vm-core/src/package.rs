@@ -1,0 +1,695 @@
+//! `package` and `require`, as the Lua 5.1 manual's §5.3 "Modules" has them, once, for every engine neoc makes.
+//!
+//! - `package.loaded`: the modules loaded so far, by name. `require(name)` returns `package.loaded[name]` when it is
+//!   there, and otherwise asks each of `package.loaders`, in order, for a loader of `name`: a function (which
+//!   `require` calls with `name`; what it returns is stored in `package.loaded`, or `true` when it returns nothing and
+//!   stored nothing), or a string saying why not. When no loader has one, the error lists what each said.
+//! - `package.loaders`: the preload loader (`package.preload[name]`), the Lua loader (files, by `package.path`), the C
+//!   loader (native libraries, by `package.cpath`) and the all-in-one loader (the library of the name's root).
+//! - `package.path` and `package.cpath` start from `LUA_PATH` and `LUA_CPATH` (a `;;` in the value stands for the
+//!   default, see [`resolve`](crate::resolve)); a script may assign them, and the loaders use what they hold then.
+//! - `package.loadlib` and `package.seeall`.
+//!
+//! The runtime's own modules (`std:*`, `lib:*`, `vnd:*`) are entries of `package.preload`. Where `require` finds files
+//! is the [`ModuleSource`] of the [`PackageConfig`]; whether a built-in module or a native library may be loaded is the
+//! [`RequirePolicy`]'s, asked as the entry is about to load and never when a name is only looked up. Luau files run
+//! on the engine's globals, and their top level cannot wait on an async host function.
+
+use ::std::sync::{Arc, Mutex, PoisonError};
+
+use mlua::{Function, Lua, MultiValue, Table, Value};
+
+use crate::engine::{load_source, make_bare_engine, install_runtime_state};
+use crate::modules::{CallSite, PolicyHandle, RequirePolicy, call_site, entries, hint, permission_denied, policy};
+use crate::resolve::{
+    DEFAULT_CPATH, DEFAULT_PATH, MemorySource, ModuleSource, NativeLoader, expand, initial_path, luaopen_symbol,
+    normalize, not_a_file_name, templates,
+};
+
+/// The names of the libraries the engine opens, which `package.loaded` holds from the start.
+const OPENED: &[&str] = &["coroutine", "table", "string", "math", "bit32", "buffer"];
+
+/// What an engine's `package` is made of. The default offers every built-in module, reads no files and loads no
+/// native libraries; the embedder says where files come from and whether native code may load.
+#[derive(Clone)]
+pub struct PackageConfig {
+    /// The built-in modules `package.preload` offers (`None`: every one the program links).
+    pub allowed: Option<Vec<String>>,
+    /// Asked before a built-in module or a native library loads. `None` offers everything.
+    pub policy: Option<Arc<dyn RequirePolicy>>,
+    /// Where the Lua loader reads files from; `./` in `package.path` is this source's root.
+    pub source: Arc<dyn ModuleSource>,
+    /// What the C loaders open libraries with; with none, no library is ever found.
+    pub native: Option<Arc<dyn NativeLoader>>,
+    /// The value of `LUA_PATH`, for an embedder that carries its own environment; `None` reads the process's.
+    pub lua_path: Option<String>,
+    /// The value of `LUA_CPATH`, likewise.
+    pub lua_cpath: Option<String>,
+    /// Templates `package.cpath` starts with, before `LUA_CPATH` or its default: where libraries the embedder unpacked are.
+    pub cpath_first: Vec<String>,
+}
+
+impl Default for PackageConfig {
+    fn default() -> Self {
+        Self {
+            allowed: None,
+            policy: None,
+            source: Arc::new(MemorySource::default()),
+            native: None,
+            lua_path: None,
+            lua_cpath: None,
+            cpath_first: Vec::new(),
+        }
+    }
+}
+
+impl PackageConfig {
+    /// Offers only the built-in modules named in `allowed`.
+    #[must_use]
+    pub fn allowing(mut self, allowed: &[&str]) -> Self {
+        self.allowed = Some(allowed.iter().map(|name| (*name).to_owned()).collect());
+        self
+    }
+
+    /// Asks `policy` before a built-in module or a native library loads.
+    #[must_use]
+    pub fn policed(mut self, policy: Arc<dyn RequirePolicy>) -> Self {
+        self.policy = Some(policy);
+        self
+    }
+
+    /// Reads Luau files from `source`.
+    #[must_use]
+    pub fn reading(mut self, source: Arc<dyn ModuleSource>) -> Self {
+        self.source = source;
+        self
+    }
+
+    /// Opens native libraries with `native`.
+    #[must_use]
+    pub fn loading_native(mut self, native: Arc<dyn NativeLoader>) -> Self {
+        self.native = Some(native);
+        self
+    }
+
+    /// The initial `package.path`: `LUA_PATH` (a `;;` in it is the default) or the default.
+    #[must_use]
+    pub fn path(&self) -> String {
+        let variable = self.lua_path.clone().or_else(|| ::std::env::var("LUA_PATH").ok());
+        initial_path(variable.as_deref(), DEFAULT_PATH)
+    }
+
+    /// The initial `package.cpath`: the templates of `cpath_first`, then `LUA_CPATH` or the default.
+    #[must_use]
+    pub fn cpath(&self) -> String {
+        let variable = self.lua_cpath.clone().or_else(|| ::std::env::var("LUA_CPATH").ok());
+        let mut cpath = self.cpath_first.join(";");
+        if !cpath.is_empty() {
+            cpath.push(';');
+        }
+        cpath + &initial_path(variable.as_deref(), DEFAULT_CPATH)
+    }
+}
+
+/// The engine `config` describes: the curated standard library, the runtime's state, and `package` and `require`. A
+/// worker the script starts (`std:thread`) is built the same way.
+///
+/// # Errors
+/// Fails when the engine or a module cannot be set up.
+pub fn make_engine(life: crate::Life, config: &PackageConfig) -> mlua::Result<Lua> {
+    let lua = make_bare_engine()?;
+    install_runtime_state(&lua, life);
+    install(&lua, config)?;
+    Ok(lua)
+}
+
+/// Installs `package` and `require` as `config` says, and makes the engine of a `std:thread` worker the script starts
+/// the same.
+///
+/// # Errors
+/// Fails when a module cannot be built.
+pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
+    if let Some(policy) = &config.policy {
+        lua.set_app_data(PolicyHandle(policy.clone()));
+    }
+    let package = lua.create_table()?;
+    let loaded = lua.create_table()?;
+    let globals = lua.globals();
+    loaded.raw_set("_G", globals.clone())?;
+    for name in OPENED {
+        let library: Value = globals.raw_get(*name)?;
+        if !library.is_nil() {
+            loaded.raw_set(*name, library)?;
+        }
+    }
+    package.raw_set("loaded", loaded.clone())?;
+    package.raw_set("preload", preload(lua, config)?)?;
+    package.raw_set("path", config.path())?;
+    package.raw_set("cpath", config.cpath())?;
+    let loaders = lua.create_table()?;
+    let natives = Arc::new(Natives { native: config.native.clone(), policy: config.policy.clone() });
+    loaders.raw_push(preload_loader(lua, &package)?)?;
+    loaders.raw_push(lua_loader(lua, &package, config.source.clone())?)?;
+    loaders.raw_push(c_loader(lua, &package, &natives)?)?;
+    loaders.raw_push(all_in_one_loader(lua, &package, &natives)?)?;
+    package.raw_set("loaders", loaders)?;
+    package.raw_set("loadlib", loadlib(lua, &natives)?)?;
+    package.raw_set("seeall", seeall(lua)?)?;
+    globals.raw_set("require", require(lua, &package, loaded)?)?;
+    globals.raw_set("package", package)?;
+    let config = config.clone();
+    crate::engine::set_worker_engine(lua, Arc::new(move |life| make_engine(life, &config)));
+    Ok(())
+}
+
+/// `package.preload`: one entry for each built-in module offered. The policy is asked when the entry runs, which is
+/// when a `require` loads the module.
+fn preload(lua: &Lua, config: &PackageConfig) -> mlua::Result<Table> {
+    let preload = lua.create_table()?;
+    let offered = entries().filter(|entry| config.allowed.as_ref().is_none_or(|allowed| allowed.iter().any(|name| name == entry.name)));
+    for entry in offered {
+        let (name, module, policy) = (entry.name, (entry.install)(lua)?, config.policy.clone());
+        let loader = lua.create_function(move |lua, _modname: Value| {
+            if let Some(policy) = &policy {
+                let site = call_site(lua);
+                policy.permit(name, &site).map_err(|reason| permission_denied(name, &site, &reason))?;
+            }
+            Ok(module.clone())
+        })?;
+        preload.raw_set(name, loader)?;
+    }
+    Ok(preload)
+}
+
+/// A field of `package` that must be a table, as `require` and the loaders read it each time they run.
+fn table_of(package: &Table, field: &str) -> mlua::Result<Table> {
+    package.get(field).map_err(|_| mlua::Error::runtime(format!("'package.{field}' must be a table")))
+}
+
+/// A field of `package` that must be a string.
+fn string_of(package: &Table, field: &str) -> mlua::Result<String> {
+    package.get(field).map_err(|_| mlua::Error::runtime(format!("'package.{field}' must be a string")))
+}
+
+fn message(lua: &Lua, text: &str) -> mlua::Result<Value> {
+    Ok(Value::String(lua.create_string(text)?))
+}
+
+fn preload_loader(lua: &Lua, package: &Table) -> mlua::Result<Function> {
+    let package = package.clone();
+    lua.create_function(move |lua, name: String| {
+        let preload = table_of(&package, "preload")?;
+        let entry: Value = preload.get(name.as_str())?;
+        if !entry.is_nil() {
+            return Ok(entry);
+        }
+        let known: Vec<String> = preload.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key)).collect();
+        let known: Vec<&str> = known.iter().map(String::as_str).collect();
+        message(lua, &format!("\n\tno field package.preload['{name}']{}", hint(&name, &known)))
+    })
+}
+
+fn lua_loader(lua: &Lua, package: &Table, source: Arc<dyn ModuleSource>) -> mlua::Result<Function> {
+    let package = package.clone();
+    lua.create_function(move |lua, name: String| {
+        if not_a_file_name(&name) {
+            return not_a_file(lua, &name);
+        }
+        let path = string_of(&package, "path")?;
+        let mut tried = String::new();
+        for template in templates(&path) {
+            let file = expand(template, &name);
+            let Some(bytes) = source.read(&file) else {
+                tried.push_str(&format!("\n\tno file '{file}'"));
+                continue;
+            };
+            let chunk = load_source(lua, bytes.as_slice()).set_name(normalize(&file)).into_function();
+            return chunk.map(Value::Function).map_err(|e| {
+                mlua::Error::external(format!("error loading module '{name}' from file '{file}':\n\t{e}"))
+            });
+        }
+        message(lua, &tried)
+    })
+}
+
+/// What a loader says of a name that cannot be a file: nothing for the runtime's `std:`/`lib:`/`vnd:` names, and for a
+/// path, that a module name is not one.
+fn not_a_file(lua: &Lua, name: &str) -> mlua::Result<Value> {
+    if name.contains(['/', '\\']) {
+        return message(lua, &format!("\n\t'{name}' is a path, not a module name: use dots for folders (\"a.b\" is a/b)"));
+    }
+    Ok(Value::Nil)
+}
+
+/// What the C loaders and `loadlib` open libraries with, and who may.
+struct Natives {
+    native: Option<Arc<dyn NativeLoader>>,
+    policy: Option<Arc<dyn RequirePolicy>>,
+}
+
+impl Natives {
+    /// The first library `cpath` names for `name`, or the lines saying where there was none.
+    fn find(&self, cpath: &str, name: &str) -> Result<String, String> {
+        let mut tried = String::new();
+        for template in templates(cpath) {
+            let file = expand(template, name);
+            if self.native.as_ref().is_some_and(|native| native.exists(&normalize(&file))) {
+                return Ok(normalize(&file));
+            }
+            tried.push_str(&format!("\n\tno file '{file}'"));
+        }
+        Err(tried)
+    }
+
+    /// Whether the library `file` may load as `module`, at the `require` or `loadlib` being run.
+    fn permit(&self, lua: &Lua, module: &str, file: &str) -> mlua::Result<()> {
+        if let Some(policy) = &self.policy {
+            let site: CallSite = call_site(lua);
+            policy.permit_native(module, file, &site).map_err(|reason| permission_denied(module, &site, &reason))?;
+        }
+        Ok(())
+    }
+
+    /// The function `luaopen_` of `name` in `file`, as a loader returns it, or what to say when the library has none.
+    fn entry(&self, lua: &Lua, name: &str, file: &str) -> mlua::Result<Value> {
+        self.permit(lua, name, file)?;
+        let native = self.native.as_ref().ok_or_else(|| mlua::Error::runtime("native libraries are not available here"))?;
+        match native.open(lua, file, &luaopen_symbol(name))? {
+            Some(function) => Ok(Value::Function(function)),
+            None => message(lua, &format!("\n\tno module '{name}' in file '{file}'")),
+        }
+    }
+}
+
+fn c_loader(lua: &Lua, package: &Table, natives: &Arc<Natives>) -> mlua::Result<Function> {
+    let (package, natives) = (package.clone(), natives.clone());
+    lua.create_function(move |lua, name: String| {
+        if not_a_file_name(&name) {
+            return not_a_file(lua, &name);
+        }
+        match natives.find(&string_of(&package, "cpath")?, &name) {
+            Ok(file) => natives.entry(lua, &name, &file),
+            Err(tried) => message(lua, &tried),
+        }
+    })
+}
+
+/// The library of the name's root (`a` for `a.b.c`) opened for the function of the whole name.
+fn all_in_one_loader(lua: &Lua, package: &Table, natives: &Arc<Natives>) -> mlua::Result<Function> {
+    let (package, natives) = (package.clone(), natives.clone());
+    lua.create_function(move |lua, name: String| {
+        let Some((root, _)) = name.split_once('.') else { return Ok(Value::Nil) };
+        if not_a_file_name(&name) {
+            return Ok(Value::Nil);
+        }
+        match natives.find(&string_of(&package, "cpath")?, root) {
+            Ok(file) => natives.entry(lua, &name, &file),
+            Err(tried) => message(lua, &tried),
+        }
+    })
+}
+
+/// The module a library file is named for: its name up to the first dot, without the `lib` cargo puts in front
+/// (`libmy_lib.dylib` is `my_lib`, as `require("my_lib")` finds it through `lib?.dylib`). What is allowed for `require` covers
+/// `loadlib` of the same library.
+fn module_of_file(file: &str) -> &str {
+    let name = file.rsplit('/').next().unwrap_or(file);
+    let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
+    stem.strip_prefix("lib").filter(|module| !module.is_empty()).unwrap_or(stem)
+}
+
+/// `package.loadlib(path, funcname)`: the C function `funcname` of the library at `path`, or `nil` and why. `"*"` only
+/// links the library. A library may load here only if the policy would let the module its file is named for (see
+/// [`module_of_file`]).
+fn loadlib(lua: &Lua, natives: &Arc<Natives>) -> mlua::Result<Function> {
+    let natives = natives.clone();
+    lua.create_function(move |lua, (path, symbol): (String, String)| -> mlua::Result<MultiValue> {
+        let failure = |text: String, stage: &str| {
+            Ok(MultiValue::from_iter([Value::Nil, message(lua, &text)?, message(lua, stage)?]))
+        };
+        let Some(native) = &natives.native else {
+            return failure("native libraries are not available here".to_owned(), "absent");
+        };
+        let file = normalize(&path);
+        natives.permit(lua, module_of_file(&file), &file)?;
+        if symbol == "*" {
+            return match native.link(&file) {
+                Ok(()) => Ok(MultiValue::from_iter([Value::Boolean(true)])),
+                Err(error) => failure(error.to_string(), "open"),
+            };
+        }
+        match native.open(lua, &file, &symbol) {
+            Ok(Some(function)) => Ok(MultiValue::from_iter([Value::Function(function)])),
+            Ok(None) => failure(format!("undefined symbol: {symbol}"), "init"),
+            Err(error) => failure(error.to_string(), "open"),
+        }
+    })
+}
+
+/// `package.seeall(module)`: gives `module` a metatable whose `__index` is the global environment.
+fn seeall(lua: &Lua) -> mlua::Result<Function> {
+    lua.create_function(|lua, module: Table| {
+        let meta = match module.metatable() {
+            Some(meta) => meta,
+            None => {
+                let meta = lua.create_table()?;
+                module.set_metatable(Some(meta.clone()))?;
+                meta
+            }
+        };
+        meta.set("__index", lua.globals())
+    })
+}
+
+/// The names being loaded now, so a module that requires itself is an error and not a loop.
+#[derive(Default)]
+struct Loading(Mutex<Vec<String>>);
+
+impl Loading {
+    fn enter(&self, name: &str) -> bool {
+        let mut loading = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let fresh = !loading.iter().any(|loading| loading == name);
+        if fresh {
+            loading.push(name.to_owned());
+        }
+        fresh
+    }
+
+    fn leave(&self, name: &str) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).retain(|loading| loading != name);
+    }
+}
+
+fn require(lua: &Lua, package: &Table, loaded: Table) -> mlua::Result<Function> {
+    let (package, loading) = (package.clone(), Arc::new(Loading::default()));
+    lua.create_function(move |lua, name: String| {
+        let value: Value = loaded.get(name.as_str())?;
+        if value.as_boolean() != Some(false) && !value.is_nil() {
+            return Ok(value);
+        }
+        if !loading.enter(&name) {
+            return Err(mlua::Error::runtime(format!("loop or previous error loading module '{name}'")));
+        }
+        let result = load(lua, &package, &loaded, &name);
+        loading.leave(&name);
+        result
+    })
+}
+
+/// Finds the loader of `name` among `package.loaders` and runs it, as `require` does after the cache.
+fn load(lua: &Lua, package: &Table, loaded: &Table, name: &str) -> mlua::Result<Value> {
+    let loaders = table_of(package, "loaders")?;
+    let mut said = String::new();
+    let mut index = 1;
+    loop {
+        match loaders.get::<Value>(index)? {
+            Value::Nil => {
+                if let Some(advice) = policy(lua).and_then(|policy| policy.not_found(name)) {
+                    said.push_str(&format!("\n\t{advice}"));
+                }
+                return Err(mlua::Error::runtime(format!("module '{name}' not found:{said}")));
+            }
+            Value::Function(loader) => match loader.call::<Value>(name)? {
+                Value::Function(module) => return run(&module, loaded, name),
+                Value::String(text) => said.push_str(&text.to_string_lossy()),
+                _ => {}
+            },
+            _ => return Err(mlua::Error::runtime(format!("'package.loaders[{index}]' must be a function"))),
+        }
+        index += 1;
+    }
+}
+
+/// Runs the loader `module` with `name`: what it returns is the module, or `true` when it returns nothing and the
+/// module has not stored itself in `package.loaded`.
+fn run(module: &Function, loaded: &Table, name: &str) -> mlua::Result<Value> {
+    let value: Value = module.call(name)?;
+    if !value.is_nil() {
+        loaded.set(name, value)?;
+    }
+    let stored: Value = loaded.get(name)?;
+    if stored.is_nil() {
+        loaded.set(name, true)?;
+        return Ok(Value::Boolean(true));
+    }
+    Ok(stored)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn files(files: &[(&str, &str)]) -> Arc<dyn ModuleSource> {
+        Arc::new(MemorySource::new(files.iter().map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec()))))
+    }
+
+    fn engine(config: &PackageConfig) -> Lua {
+        make_engine(crate::Life::new(), config).expect("engine")
+    }
+
+    fn config(source: &[(&str, &str)]) -> PackageConfig {
+        PackageConfig { lua_path: Some(";;".to_owned()), lua_cpath: Some(";;".to_owned()), ..PackageConfig::default() }
+            .reading(files(source))
+    }
+
+    fn run(config: &PackageConfig, main: &str) -> mlua::Result<String> {
+        engine(config).load(main).set_name("main.luau").eval::<String>()
+    }
+
+    #[test]
+    fn package_has_what_the_manual_lists() {
+        let out = run(
+            &config(&[]),
+            r#"
+            local names = {}
+            for _, key in ipairs({ "loaded", "preload", "loaders", "path", "cpath", "loadlib", "seeall" }) do
+                if package[key] == nil then table.insert(names, key) end
+            end
+            return table.concat(names, ",") .. "|" .. #package.loaders .. "|" .. type(package.loaded.string)
+            "#,
+        );
+        assert_eq!(out.unwrap(), "|4|table");
+    }
+
+    #[test]
+    fn the_initial_paths_come_from_lua_path_and_lua_cpath_with_the_default_where_there_is_a_double_semicolon() {
+        let config = PackageConfig {
+            lua_path: Some("vendor/?.luau;;".to_owned()),
+            lua_cpath: Some("native/?.so".to_owned()),
+            ..PackageConfig::default()
+        };
+        let out = run(&config, "return package.path .. '|' .. package.cpath").unwrap();
+        assert_eq!(out, format!("vendor/?.luau;{DEFAULT_PATH};|native/?.so"));
+        let default = PackageConfig { cpath_first: vec!["/cache/?.so".to_owned()], ..PackageConfig::default() };
+        // the process's own LUA_PATH decides the rest, so only what is ours is checked
+        assert!(run(&default, "return package.cpath").unwrap().starts_with("/cache/?.so;"));
+    }
+
+    #[test]
+    fn preload_comes_first_then_files_and_a_module_is_loaded_once() {
+        let config = config(&[("m.luau", "COUNT = (COUNT or 0) + 1\nreturn 'file'")]);
+        let out = run(&config, "return require('m') .. require('m') .. COUNT").unwrap();
+        assert_eq!(out, "filefile1");
+        let out = run(&config, "package.preload.m = function(name) return 'preloaded ' .. name end return require('m')").unwrap();
+        assert_eq!(out, "preloaded m");
+        // what a loader returns is stored in package.loaded, and a module that returns nothing is `true`
+        let out = run(&config, "package.preload.n = function() end local a = require('n') return tostring(a) .. tostring(package.loaded.n)");
+        assert_eq!(out.unwrap(), "truetrue");
+        let out = run(&config, "package.preload.k = function(name) package.loaded[name] = 'self' end return require('k')");
+        assert_eq!(out.unwrap(), "self");
+    }
+
+    #[test]
+    fn dots_are_folders_and_init_files_are_found() {
+        let config = config(&[("a/b.luau", "return 'ab'"), ("pkg/init.luau", "return 'init:' .. ..."), ("c.lua", "return 'lua'")]);
+        assert_eq!(run(&config, "return require('a.b')").unwrap(), "ab");
+        assert_eq!(run(&config, "return require('pkg')").unwrap(), "init:pkg");
+        assert_eq!(run(&config, "return require('c')").unwrap(), "lua");
+    }
+
+    #[test]
+    fn a_module_can_require_its_neighbours_whichever_folder_the_script_is_in() {
+        let config = config(&[("util.luau", "return 'util'"), ("sub/x.luau", "return require('util') .. 'x'")]);
+        assert_eq!(run(&config, "return require('sub.x')").unwrap(), "utilx");
+    }
+
+    #[test]
+    fn package_path_can_be_assigned_and_the_loaders_use_the_current_value() {
+        let config = config(&[("vendor/m.luau", "return 'vendored'")]);
+        assert!(run(&config, "return require('m')").is_err());
+        assert_eq!(run(&config, "package.path = 'vendor/?.luau;' .. package.path return require('m')").unwrap(), "vendored");
+    }
+
+    #[test]
+    fn a_missing_module_lists_what_every_loader_tried() {
+        let config = config(&[]);
+        let error = run(&config, "return require('zzz.y')").unwrap_err().to_string();
+        let wanted = [
+            "module 'zzz.y' not found:",
+            "\n\tno field package.preload['zzz.y']",
+            "\n\tno file './zzz/y.luau'",
+            "\n\tno file './zzz/y/init.lua'",
+            "\n\tno file './zzz/y.so'",
+            "\n\tno file './zzz/y.dylib'",
+            "\n\tno file './zzz.so'",
+        ];
+        let at = |part: &str| error.find(part).unwrap_or_else(|| panic!("{part:?} is not in {error}"));
+        assert!(wanted.windows(2).all(|pair| at(pair[0]) < at(pair[1])), "{error}");
+    }
+
+    #[test]
+    fn a_loader_can_say_why_not_or_be_added() {
+        let config = config(&[]);
+        let out = run(
+            &config,
+            "table.insert(package.loaders, 2, function(name) if name == 'virtual' then return function() return 'v' end end \
+             return '\\n\\tno virtual ' .. name end) return require('virtual')",
+        );
+        assert_eq!(out.unwrap(), "v");
+        let error = run(&config, "table.insert(package.loaders, 2, function(name) return '\\n\\tnope' end) return require('q')");
+        assert!(error.unwrap_err().to_string().contains("\n\tnope"));
+    }
+
+    #[test]
+    fn a_failing_module_names_its_file_and_a_cycle_is_named() {
+        let config = config(&[("boom.luau", "local x = 1\nerror('boom')"), ("a.luau", "return require('b')"), ("b.luau", "return require('a')")]);
+        assert!(run(&config, "return require('boom')").unwrap_err().to_string().contains("boom.luau\"]:2"));
+        let cycle = run(&config, "return require('a')").unwrap_err().to_string();
+        assert!(cycle.contains("loop or previous error loading module 'a'"), "{cycle}");
+        // the failure is not remembered
+        assert!(run(&config, "pcall(require, 'boom') return tostring(pcall(require, 'boom'))").unwrap() == "false");
+    }
+
+    #[test]
+    fn a_name_is_a_module_name_and_never_a_path() {
+        let error = run(&config(&[("x.luau", "return 1")]), "return require('./x')").unwrap_err().to_string();
+        assert!(error.contains("is a path, not a module name"), "{error}");
+        assert!(!run(&config(&[]), "return require('lib:nothing')").unwrap_err().to_string().contains("no file"));
+    }
+
+    #[test]
+    fn seeall_exposes_the_globals() {
+        let out = run(&config(&[]), "local m = {} package.seeall(m) return tostring(m.string == string)").unwrap();
+        assert_eq!(out, "true");
+    }
+
+    /// A loader of "libraries" that are files in a map, each exporting the functions it is told to.
+    struct Fake(Vec<(&'static str, &'static [&'static str])>);
+
+    impl NativeLoader for Fake {
+        fn exists(&self, path: &str) -> bool {
+            self.0.iter().any(|(file, _)| *file == path)
+        }
+
+        fn open(&self, lua: &Lua, path: &str, symbol: &str) -> mlua::Result<Option<Function>> {
+            let exports = self.0.iter().find(|(file, _)| *file == path).map_or(&[][..], |(_, exports)| *exports);
+            if !exports.contains(&symbol) {
+                return Ok(None);
+            }
+            let label = format!("{path}:{symbol}");
+            lua.create_function(move |_, name: String| Ok(format!("{label}({name})"))).map(Some)
+        }
+
+        fn link(&self, _: &str) -> mlua::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn native(libraries: Vec<(&'static str, &'static [&'static str])>) -> PackageConfig {
+        PackageConfig { lua_cpath: Some("lib/?.so;./?.so".to_owned()), ..config(&[]) }.loading_native(Arc::new(Fake(libraries)))
+    }
+
+    #[test]
+    fn the_c_loader_searches_cpath_and_calls_luaopen_with_the_name() {
+        let config = native(vec![("lib/fast.so", &["luaopen_fast"]), ("lib/a/b.so", &["luaopen_a_b"])]);
+        assert_eq!(run(&config, "return require('fast')").unwrap(), "lib/fast.so:luaopen_fast(fast)");
+        assert_eq!(run(&config, "return require('a.b')").unwrap(), "lib/a/b.so:luaopen_a_b(a.b)");
+    }
+
+    #[test]
+    fn the_hyphen_rule_drops_everything_up_to_the_first_hyphen() {
+        let config = native(vec![("lib/v2-my.so", &["luaopen_my"])]);
+        assert_eq!(run(&config, "return require('v2-my')").unwrap(), "lib/v2-my.so:luaopen_my(v2-my)");
+    }
+
+    #[test]
+    fn the_all_in_one_loader_opens_the_roots_library_for_the_whole_name() {
+        let config = native(vec![("lib/a.so", &["luaopen_a_b_c"])]);
+        assert_eq!(run(&config, "return require('a.b.c')").unwrap(), "lib/a.so:luaopen_a_b_c(a.b.c)");
+        let error = run(&config, "return require('a.b.d')").unwrap_err().to_string();
+        assert!(error.contains("no module 'a.b.d' in file 'lib/a.so'"), "{error}");
+    }
+
+    #[test]
+    fn a_native_library_is_never_found_where_no_loader_was_given() {
+        let error = run(&config(&[]), "package.cpath = 'lib/?.so' return require('x')").unwrap_err().to_string();
+        assert!(error.contains("no file 'lib/x.so'"), "{error}");
+    }
+
+    #[test]
+    fn loadlib_returns_the_function_or_nil_and_why() {
+        let config = native(vec![("lib/fast.so", &["luaopen_fast"])]);
+        let out = run(
+            &config,
+            "local f = package.loadlib('lib/fast.so', 'luaopen_fast') local n, why, where = package.loadlib('lib/fast.so', 'other') \
+             return f('x') .. tostring(n) .. why .. where .. tostring(package.loadlib('lib/fast.so', '*'))",
+        );
+        assert_eq!(out.unwrap(), "lib/fast.so:luaopen_fast(x)nilundefined symbol: otherinittrue");
+        let (nil, _, stage) = engine(&PackageConfig::default())
+            .load("return package.loadlib('x.so', 'f')")
+            .eval::<(Value, String, String)>()
+            .unwrap();
+        assert!(nil.is_nil() && stage == "absent");
+    }
+
+    #[test]
+    fn a_policy_is_asked_before_a_native_library_loads() {
+        struct Never;
+        impl RequirePolicy for Never {
+            fn permit(&self, _: &str, _: &CallSite) -> Result<(), String> {
+                Ok(())
+            }
+
+            fn permit_native(&self, module: &str, file: &str, _: &CallSite) -> Result<(), String> {
+                Err(format!("{module} ({file}) is refused"))
+            }
+        }
+        let config = native(vec![("lib/fast.so", &["luaopen_fast"])]).policed(Arc::new(Never));
+        let error = run(&config, "return require('fast')").unwrap_err().to_string();
+        assert!(error.contains("fast (lib/fast.so) is refused"), "{error}");
+        let error = run(&config, "return package.loadlib('lib/fast.so', 'luaopen_fast')").unwrap_err().to_string();
+        assert!(error.contains("fast (lib/fast.so) is refused"), "{error}");
+    }
+
+    #[test]
+    fn loadlib_is_asked_about_under_the_name_require_uses() {
+        for (file, module) in [("lib/libmy_lib.dylib", "my_lib"), ("my_lib.so", "my_lib"), ("libmy_lib.so", "my_lib"), ("lib.so", "lib"), ("a/libx.y.so", "x")] {
+            assert_eq!(module_of_file(file), module, "{file}");
+        }
+    }
+
+    #[test]
+    fn a_policy_may_add_advice_to_a_module_not_found() {
+        struct Advises;
+        impl RequirePolicy for Advises {
+            fn permit(&self, _: &str, _: &CallSite) -> Result<(), String> {
+                Ok(())
+            }
+
+            fn not_found(&self, module: &str) -> Option<String> {
+                (module == "built_later").then(|| "build it first".to_owned())
+            }
+        }
+        let config = config(&[]).policed(Arc::new(Advises));
+        assert!(run(&config, "return require('built_later')").unwrap_err().to_string().contains("\n\tbuild it first"));
+        assert!(!run(&config, "return require('other')").unwrap_err().to_string().contains("build it first"));
+    }
+
+    #[test]
+    fn a_worker_engine_resolves_files_as_its_parent_does() {
+        let config = config(&[("m.luau", "return 'm'")]);
+        let parent = engine(&config);
+        let worker = crate::worker_engine(&parent).expect("worker engine")(crate::Life::new()).expect("worker");
+        assert_eq!(worker.load("return require('m')").eval::<String>().unwrap(), "m");
+    }
+}

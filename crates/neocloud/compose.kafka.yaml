@@ -1,0 +1,26 @@
+# The queue port on Kafka (Redpanda, Kafka-compatible) instead of Postgres:
+#   docker compose -f crates/neocloud/compose.yaml -f crates/neocloud/compose.kafka.yaml up -d --wait
+services:
+  kafka:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.7
+    restart: unless-stopped
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=1
+      - --memory=512M
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=0.0.0.0:9092
+      - --advertise-kafka-addr=kafka:9092
+    networks: [fleet]
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  node:
+    environment: { NEOCLOUD_KAFKA_BROKERS: "kafka:9092" }
+    depends_on: { kafka: { condition: service_healthy } }

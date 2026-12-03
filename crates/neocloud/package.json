@@ -1,0 +1,25 @@
+{
+  "name": "neocloud",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "NeoCloud: the neocloud binary (Rust, ../../), its console (console/) and the end-to-end checks (scripts/).",
+  "scripts": {
+    "dev": "cargo run -p neocloud -- dev examples/hello examples/notes",
+    "console": "bun run --cwd console dev",
+    "storybook": "bun run --cwd console storybook",
+    "build-storybook": "bun run --cwd console build-storybook",
+    "build": "cargo build -p neocloud --profile release-neocloud && echo ../../target/release-neocloud/neocloud",
+    "deploy": "cargo run -q -p neocloud -- deploy",
+    "check": "bun run --cwd console check && cargo clippy -p neocloud -p neocloud-adapter-kafka -p neocloud-adapter-telemetry -p neocloud-adapter-valkey -p neocloud-api -p neocloud-domain -p neocloud-ports -p neocloud-runtime -p neocloud-sandbox -p neocloud-source -p neocloud-store -p neoc-package --all-targets && cargo test -p neoc-package -p neocloud -p neocloud-adapter-kafka -p neocloud-adapter-telemetry -p neocloud-adapter-valkey -p neocloud-api -p neocloud-domain -p neocloud-ports -p neocloud-runtime -p neocloud-sandbox -p neocloud-source -p neocloud-store",
+    "test": "bun scripts/poc.ts --failover --cron && bun scripts/mvp.ts && bun scripts/conformance.ts",
+    "test:single": "NEOCLOUD_SINGLE=1 bun scripts/mvp.ts",
+    "test:source": "cargo build -p neocloud && bun scripts/source.ts",
+    "test:bindings": "cargo build -p neocloud && bun scripts/bindings.ts",
+    "test:grants": "cargo build -p neocloud && bun scripts/grants.ts",
+    "test:native": "cargo build -p neocloud -p neoc && bun scripts/native.ts",
+    "up": "docker compose up -d --build --wait --scale node=3",
+    "up:single": "docker compose -f compose.single.yaml up -d --build --wait",
+    "down": "docker compose down"
+  }
+}

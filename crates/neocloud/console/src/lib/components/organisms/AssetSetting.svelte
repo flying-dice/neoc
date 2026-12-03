@@ -1,0 +1,26 @@
+<script lang="ts">
+  import { Button } from "$lib/components/ui/button";
+  import { Input } from "$lib/components/ui/input";
+  import { Label } from "$lib/components/ui/label";
+
+  /** Which archive of a release the app takes: a name pattern, saved on its own. */
+  let { asset, disabled = false, onsave }: {
+    /** The saved pattern. */
+    asset: string;
+    disabled?: boolean;
+    onsave: (pattern: string) => Promise<void>;
+  } = $props();
+
+  let pattern = $state<string>();
+  const shown = $derived(pattern ?? asset);
+</script>
+
+<div data-testid="asset-setting" class="grid gap-2">
+  <Label for="asset">Asset</Label>
+  <div class="flex gap-2">
+    <Input id="asset" data-testid="asset-setting-input" value={shown} oninput={(e) => (pattern = e.currentTarget.value)} placeholder="the release's only .tar.gz" class="font-mono text-xs" />
+    <Button data-testid="asset-setting-save" size="sm" variant="outline" disabled={disabled || pattern === undefined || pattern === asset}
+      onclick={() => pattern !== undefined && onsave(pattern).then(() => (pattern = undefined))}>Save</Button>
+  </div>
+  <p class="text-xs text-muted-foreground">Which archive this app takes when a release has several: <code>*</code> matches anything, like <code>notes-*.tar.gz</code>.</p>
+</div>

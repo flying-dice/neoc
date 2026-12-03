@@ -1,0 +1,28 @@
+[package]
+name = "neocloud-api"
+description = "NeoCloud's control API: axum routes, webhooks, MCP, the console and app routing."
+version = "1.0.0-rc.1"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+neoc-package = { workspace = true }
+neocloud-domain = { path = "../domain" }
+neocloud-ports = { path = "../ports" }
+neocloud-store = { path = "../store" }
+neocloud-sandbox = { path = "../sandbox" }
+neocloud-runtime = { path = "../runtime" }
+neocloud-source = { path = "../source" }
+anyhow = { workspace = true }
+axum = { workspace = true }
+mime_guess = "2.0.5"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

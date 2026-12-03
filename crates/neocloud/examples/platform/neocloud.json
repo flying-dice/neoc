@@ -1,0 +1,10 @@
+{
+  "apis": [
+    "neocloud:http",
+    "neocloud:cache",
+    "neocloud:sql",
+    "neocloud:node",
+    "lib:json",
+    "lib:log"
+  ]
+}

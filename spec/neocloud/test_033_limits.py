@@ -1,0 +1,114 @@
+"""Story 033: Keep an app within limits."""
+import concurrent.futures
+import subprocess
+import time
+
+import pytest
+
+from neocloud.helpers import HTTP, clean_env, echo_app, routed, until
+
+STORY = "033"
+HOG = routed('''
+  if req.path == "/spin" then while true do end end
+  if req.path == "/memory" then
+    local t = {}
+    for i = 1, 1e8 do t[i] = string.rep("x", 1024) .. i end
+    return "allocated"
+  end
+  if req.path == "/ok" then return "fine" end
+  if req.path == "/size" then return tostring(#req:text()) end''', 'local _ = 0')
+
+
+@pytest.fixture(scope="module")
+def hog(limits_node):
+    name = limits_node.unique("hog")
+    assert limits_node.deploy(name, {"main.luau": HOG}, apis=HTTP).status == 201
+    return name
+
+
+@pytest.mark.story("neocloud", STORY, ac=1)
+def test_a_call_over_the_time_budget_is_stopped_and_answered_with_an_error(limits_node, hog):
+    """A call over the time budget (10 seconds by default; here 1) is stopped and answered with an error."""
+    began = time.time()
+    r = limits_node.app(hog, "/spin")
+    took = time.time() - began
+    assert r.status == 500 and "time budget exceeded" in r.error, r
+    assert 0.8 <= took <= 6, took
+    assert limits_node.app(hog, "/ok").text == "fine", "the app keeps serving"
+
+
+@pytest.mark.story("neocloud", STORY, ac=1)
+def test_the_default_call_budget_is_ten_seconds(node):
+    """A call over the time budget (10 seconds by default ...)."""
+    assert node.get("/api/platform").data["limits"]["call_budget_ms"] == 10000
+
+
+@pytest.mark.story("neocloud", STORY, ac=2)
+def test_a_vm_over_its_heap_budget_is_stopped_without_affecting_other_apps(limits_node, hog):
+    """A VM over its heap budget (64 MiB by default; here 16) is stopped without affecting other apps."""
+    other = limits_node.unique("neighbour")
+    limits_node.deploy(other, {"main.luau": echo_app("neighbour")}, apis=HTTP)
+    with concurrent.futures.ThreadPoolExecutor(2) as ex:
+        bad = ex.submit(lambda: limits_node.app(hog, "/memory"))
+        time.sleep(0.2)
+        assert limits_node.app(other).text == "neighbour"
+        r = bad.result(60)
+    assert r.status == 500 and "memory" in r.error.lower(), r
+    assert limits_node.app(hog, "/ok").text == "fine"
+    assert limits_node.app(other).text == "neighbour"
+
+
+@pytest.mark.story("neocloud", STORY, ac=2)
+def test_the_default_heap_is_64_mib(node):
+    """(the default heap budget)"""
+    assert node.get("/api/platform").data["limits"]["vm_memory_mb"] == 64
+
+
+@pytest.mark.story("neocloud", STORY, ac=3)
+def test_at_most_two_vms_per_app_per_node_by_default(node, limits_node, hog):
+    """At most 2 VMs per app per node by default."""
+    assert node.get("/api/platform").data["limits"]["pool_size"] == 2
+    app = node.unique("pool")
+    node.deploy(app, {"main.luau": echo_app("p")}, apis=HTTP)
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        assert all(r.status == 200 for r in ex.map(lambda _: node.app(app), range(24)))
+    vms = until(lambda: node.get("/api/cluster").data["nodes"][0]["loaded"].get(app, {}).get("vms"), 15, 0.5)
+    assert vms and vms <= 2, vms
+    assert limits_node.get("/api/platform").data["limits"]["pool_size"] == 1
+
+
+@pytest.mark.story("neocloud", STORY, ac=4)
+def test_limits_are_settable_by_flag_or_environment_variable(fresh_node):
+    """Limits are settable by flag or environment variable (and keep their floors: call budget at least 100 ms, heap 8 MiB
+    to 4 GiB, 1 to 32 VMs)."""
+    n = fresh_node("spec-limitflags", args=["--call-budget-ms", "2500", "--pool-size", "3"], env={"NEOCLOUD_VM_MEMORY_MB": "32"})
+    assert n.get("/api/platform").data["limits"] == {"call_budget_ms": 2500, "vm_memory_mb": 32, "pool_size": 3, "idle_evict_secs": 120,
+                                                    "bundle_bytes": 8 * 1024 * 1024}
+
+
+@pytest.mark.story("neocloud", STORY, ac=4)
+@pytest.mark.parametrize("flag,value", [("--call-budget-ms", "99"), ("--vm-memory-mb", "7"), ("--vm-memory-mb", "4097"),
+                                        ("--pool-size", "0"), ("--pool-size", "33")])
+def test_a_limit_outside_its_range_is_refused_at_start(neocloud_bin, tmp_path, flag, value):
+    """...the call budget has a floor of 100 ms, the heap runs from 8 MiB to 4 GiB, VMs per app 1 to 32."""
+    r = subprocess.run([str(neocloud_bin), "serve", "--listen", "127.0.0.1:0", "--data-dir", str(tmp_path), flag, value],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, env=clean_env(), timeout=30)
+    assert r.returncode != 0 and flag in r.stderr, r.stderr
+
+
+@pytest.mark.story("neocloud", STORY, ac=5)
+def test_a_request_body_over_8_mib_is_refused_with_413(node, hog):
+    """A request body over 8 MiB is refused with 413."""
+    app = node.unique("body")
+    node.deploy(app, {"main.luau": HOG}, apis=HTTP)
+    big = node.app(app, "/size", method="POST", data=b"a" * (9 * 1024 * 1024))
+    assert big.status == 413, big
+    ok = node.app(app, "/size", method="POST", data=b"a" * (7 * 1024 * 1024))
+    assert ok.status == 200 and ok.text == str(7 * 1024 * 1024)
+
+
+@pytest.mark.story("neocloud", STORY, ac=5)
+def test_one_revisions_files_over_8_mib_are_refused_at_deploy(node):
+    """...one revision's Luau and `public/` files over 8 MiB are refused at deploy."""
+    r = node.deploy(node.unique("heavy"), {"main.luau": echo_app(), "public/a.txt": "a" * (5 * 1024 * 1024), "public/b.txt": "b" * (4 * 1024 * 1024)})
+    assert r.status == 400 and "the bundle exceeds 8 MiB" in r.error, r

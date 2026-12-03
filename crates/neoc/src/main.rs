@@ -1,16 +1,36 @@
+// The binary exports the Luau C API from its dynamic symbol table for native modules (see build.rs), and Apple's
+// linker warns about the unwind table that exporting makes large; it is not about this code.
+#![allow(linker_messages)]
+
+mod compile;
+mod config;
+mod dirs;
 mod errors;
+mod host;
+mod init;
+mod native;
+mod package;
+mod permissions;
 
+use config::Config;
 use errors::NeocError;
-use neoc_vm::modules::lib::compile::{TrailerError, detect_embedded_payload_from};
-use neoc_vm::modules::std::workers::workers::ShutdownSignal;
+use host::{block_on_runtime, drain_scheduler, engine_with_args, fs_package_config, install_shutdown_handler, report_error};
 
+use std::io::{BufReader, IsTerminal};
 use std::path::Path;
+use std::sync::Arc;
+
+use neoc_vm::PackageConfig;
 use std::{env, fs};
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
+use permissions::{Context, LinePrompter, Permissions};
 
 /// neoc — a Lua runtime with a curated standard library. Unsafe Lua globals are
-/// stripped and only registered modules load; this is not a security boundary.
+/// stripped, and a script loads only the modules it is allowed (`neoc.json`,
+/// `--allow`, or the prompt): zero trust, as Deno is. Allowing a module trusts
+/// the script with everything that module can do; this is not an operating
+/// system sandbox.
 #[derive(Debug, Parser)]
 #[command(name = "neoc", version, about, long_about = None)]
 struct Cli {
@@ -30,21 +50,55 @@ enum Commands {
         /// files.
         #[arg(short = 'e', long = "eval", value_name = "SOURCE")]
         eval: Option<String>,
+        #[command(flatten)]
+        permissions: PermissionFlags,
         /// Arguments passed through to the script(s) as `_NEOC_ARGS`.
         #[arg(last = true)]
         args: Vec<String>,
     },
+    /// Start a project: an app, a Luau library, a native module in Rust, or an app with one. Writes files; never
+    /// runs cargo.
+    Init(init::Init),
+    /// Make one executable of an app: neoc, the app's Luau, and the native libraries it needs, already built.
+    Compile(compile::Compile),
+    /// Make one `.luau` file of a script and the Luau files it requires, which `neoc run` runs as it is.
+    Bundle(package::Bundle),
 }
 
-fn report_error(err: NeocError) -> ! {
-    eprintln!("{:?}", miette::Report::new(err));
-    neoc_vm::exit(1);
+/// A subcommand's failure, as the plain line the others print.
+fn ok_or_exit<T>(result: Result<T, String>) -> T {
+    result.unwrap_or_else(|e| {
+        eprintln!("error: {e}");
+        neoc_vm::exit(1);
+    })
+}
+
+/// Which modules a script may load. Anything else is asked about at a terminal
+/// and refused elsewhere; `neoc.json` (found upward from the current
+/// directory) lists what is always allowed.
+#[derive(Debug, Args)]
+struct PermissionFlags {
+    /// Allow a module for this run (repeatable, or comma-separated), for
+    /// example `--allow lib:http,std:fs`. A native module is named bare:
+    /// `--allow my_lib`.
+    #[arg(long = "allow", value_name = "MODULE", value_delimiter = ',')]
+    allow: Vec<String>,
+    /// Allow every module, without asking.
+    #[arg(short = 'A', long = "allow-all")]
+    allow_all: bool,
+    /// Never ask: refuse a module that is not allowed, even at a terminal.
+    #[arg(long = "no-prompt")]
+    no_prompt: bool,
 }
 
 /// Reports a runtime fault from a script. A `require` fault takes the dedicated
 /// module-not-found path first.
-fn report_script_error(e: &mlua::Error, source: &str, path: &str) -> ! {
-    if let Some(neoc_err) = errors::extract_require_error(e, source, path) {
+/// `files` reads the text of another file of the script (one the `require` that failed is in), by the name its chunk has.
+fn report_script_error(e: &mlua::Error, source: &str, path: &str, files: &dyn Fn(&str) -> Option<String>) -> ! {
+    if let Some(neoc_err) = errors::extract_permission_error(e, source, path, files) {
+        report_error(neoc_err);
+    }
+    if let Some(neoc_err) = errors::extract_require_error(e, source, path, files) {
         report_error(neoc_err);
     }
     eprintln!("{e}");
@@ -56,7 +110,10 @@ fn report_script_error(e: &mlua::Error, source: &str, path: &str) -> ! {
 /// (bad pattern, walk failure, or no matches) rather than exiting — the caller
 /// owns the exit policy.
 fn glob_expand(pattern: &str) -> Result<Vec<String>, String> {
-    let matcher = globset::Glob::new(pattern)
+    // a `*` stays within one folder: only `**` goes through them
+    let matcher = globset::GlobBuilder::new(pattern)
+        .literal_separator(true)
+        .build()
         .map_err(|e| format!("invalid pattern {pattern}: {e}"))?
         .compile_matcher();
 
@@ -69,7 +126,9 @@ fn glob_expand(pattern: &str) -> Result<Vec<String>, String> {
     let mut paths = Vec::new();
     for entry in walkdir::WalkDir::new(base).sort_by_file_name() {
         let entry = entry.map_err(|e| e.to_string())?;
-        if entry.file_type().is_file() && matcher.is_match(entry.path()) {
+        // a pattern without a leading `./` names paths without one, which the walk from `.` has
+        let named = if pattern.starts_with("./") { entry.path() } else { entry.path().strip_prefix(".").unwrap_or(entry.path()) };
+        if entry.file_type().is_file() && matcher.is_match(named) {
             paths.push(entry.path().to_string_lossy().into_owned());
         }
     }
@@ -95,59 +154,6 @@ fn expand_args(args: impl Iterator<Item = String>) -> Vec<String> {
         }
     }
     paths
-}
-
-fn install_shutdown_handler() {
-    tokio::spawn(async {
-        #[cfg(unix)]
-        {
-            use tokio::signal::unix::{SignalKind, signal};
-            match signal(SignalKind::terminate()) {
-                Ok(mut term) => {
-                    tokio::select! {
-                        _ = tokio::signal::ctrl_c() => {}
-                        _ = term.recv() => {}
-                    }
-                }
-                Err(_) => {
-                    let _ = tokio::signal::ctrl_c().await;
-                }
-            }
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = tokio::signal::ctrl_c().await;
-        }
-        ShutdownSignal::current().fire();
-    });
-}
-
-/// Builds the Lua engine (unsafe globals stripped, registered modules only),
-/// binding `user_args` as the `_NEOC_ARGS` global when any were supplied. Exits
-/// the process on engine-init failure.
-fn engine_with_args(user_args: &[String]) -> mlua::Lua {
-    let engine = neoc_vm::make_engine().unwrap_or_else(|e| {
-        report_error(NeocError::EngineInit(e.to_string()));
-    });
-    if !user_args.is_empty() {
-        let tbl = engine.create_table().unwrap();
-        for (i, arg) in user_args.iter().enumerate() {
-            tbl.set(i + 1, arg.as_str()).unwrap();
-        }
-        engine.globals().set("_NEOC_ARGS", tbl).unwrap();
-    }
-    engine
-}
-
-/// Drains any tasks spawned via `std:task` that outlive the main script. Exits
-/// with code 1 if any of them errored.
-async fn drain_scheduler(engine: &mlua::Lua) {
-    if let Some(scheduler) = engine.app_data_ref::<neoc_vm::scheduler::Scheduler>() {
-        scheduler.wait_all();
-        if scheduler.had_task_errors() {
-            neoc_vm::exit(1);
-        }
-    }
 }
 
 /// Wrap `s` in the ANSI green SGR codes used for passing test output.
@@ -178,7 +184,7 @@ fn reject_neoc_paths(paths: &[String]) {
     }
 }
 
-async fn run(paths: &[String], user_args: &[String]) {
+async fn run(paths: &[String], user_args: &[String], config: &PackageConfig) {
     reject_neoc_paths(paths);
     install_shutdown_handler();
 
@@ -192,14 +198,14 @@ async fn run(paths: &[String], user_args: &[String]) {
             neoc_vm::exit(1);
         });
 
-        let engine = engine_with_args(user_args);
+        let engine = engine_with_args(user_args, config);
 
         if let Err(e) = neoc_vm::load_source(&engine, &source)
             .set_name(path.as_str())
             .exec_async()
             .await
         {
-            report_script_error(&e, &source, path);
+            report_script_error(&e, &source, path, &|chunk| fs::read_to_string(chunk).ok());
         }
 
         drain_scheduler(&engine).await;
@@ -244,104 +250,148 @@ async fn run(paths: &[String], user_args: &[String]) {
 
 /// Evaluates an inline Lua snippet in-process, with no file on disk, under the
 /// chunk name `<eval>`. Script arguments after `--` are bound as `_NEOC_ARGS`.
-async fn run_eval(source: &str, user_args: &[String]) {
+async fn run_eval(source: &str, user_args: &[String], config: &PackageConfig) {
     install_shutdown_handler();
 
-    let engine = engine_with_args(user_args);
+    let engine = engine_with_args(user_args, config);
 
     if let Err(e) = neoc_vm::load_source(&engine, source)
         .set_name("<eval>")
         .exec_async()
         .await
     {
-        report_script_error(&e, source, "<eval>");
+        report_script_error(&e, source, "<eval>", &|_| None);
     }
 
     drain_scheduler(&engine).await;
 }
 
-/// Check for an embedded payload in the current executable. If found, run it
-/// directly and skip the normal filesystem-based entry path.
-fn detect_embedded_payload() -> Option<Vec<u8>> {
-    let exe = std::env::current_exe().ok()?;
-    match detect_embedded_payload_from(&exe) {
-        Ok(payload) => payload,
-        Err(TrailerError::UnknownVersion(version)) => {
-            report_error(NeocError::CorruptPayload {
-                detail: format!(
-                    "compiled with a newer version of neoc (trailer version {version:#04x}); \
-                     please upgrade your neoc installation"
-                ),
-            });
-        }
-        Err(TrailerError::CorruptBounds { .. }) => {
-            report_error(NeocError::CorruptPayload {
-                detail: "embedded payload descriptor is corrupt (offset or length out of range)"
-                    .to_string(),
-            });
-        }
+/// A namespaced module name that is not one of the runtime's is an error that lists the close ones. A bare name is a
+/// native module, which is looked for only when it is required.
+fn check_known(modules: &[String], origin: &str) -> Result<(), Box<NeocError>> {
+    let known: Vec<&str> = neoc_vm::modules::names().collect();
+    let namespaced = modules.iter().filter(|name| name.contains(':'));
+    match namespaced.into_iter().find(|name| !known.contains(&name.as_str())) {
+        Some(name) => Err(Box::new(errors::unknown_allowed(name, origin, &known))),
+        None => Ok(()),
     }
 }
 
-/// Runs the in-memory payload bundled into a self-contained executable.
-async fn run_embedded(payload: &[u8]) {
-    install_shutdown_handler();
-
-    let user_args: Vec<String> = env::args().skip(1).collect();
-
-    let engine = engine_with_args(&user_args);
-
-    if let Err(e) = neoc_vm::load_source(&engine, payload).exec_async().await {
-        report_error(NeocError::Runtime(e.to_string()));
+/// What `package` and `require` are made of for this run: `neoc.json` and `--allow` grant modules, `-A` grants
+/// them all, and a person at a terminal is asked about the rest.
+fn build_package_config(
+    flags: &PermissionFlags,
+    eval_source: Option<&str>,
+) -> Result<PackageConfig, Box<NeocError>> {
+    let dir = env::current_dir().map_err(|e| {
+        Box::new(NeocError::Runtime(format!(
+            "cannot read the working directory: {e}"
+        )))
+    })?;
+    let config = Config::discover(&dir).map_err(|e| Box::new(NeocError::Config(e.to_string())))?;
+    if let Some(config) = &config {
+        check_known(&config.allow, &config.path.display().to_string())?;
     }
+    check_known(&flags.allow, "--allow")?;
 
-    drain_scheduler(&engine).await;
+    let allow: Vec<String> = config
+        .iter()
+        .flat_map(|c| c.allow.clone())
+        .chain(flags.allow.clone())
+        .collect();
+    let mut policy = policy_for(flags, allow, dir, config.map(|c| c.path));
+    if let Some(source) = eval_source {
+        policy = policy.with_eval_source(source);
+    }
+    Ok(fs_package_config(Some(Arc::new(policy))))
 }
 
-/// Builds the multi-thread tokio runtime the Lua engine paths drive on, then
-/// blocks on `fut`.
-///
-/// The workers have `VM_THREAD_STACK` of stack, and `fut` runs on a worker (not on the main thread, whose stack the
-/// operating system decides), so every thread that polls the VM is known to have it.
-fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(fut: F) {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .thread_stack_size(neoc_vm::VM_THREAD_STACK)
-        .build()
-        .unwrap_or_else(|e| report_error(NeocError::EngineInit(e.to_string())));
-    runtime.block_on(async move {
-        if let Err(e) = tokio::spawn(fut).await {
-            match e.try_into_panic() {
-                Ok(panic) => std::panic::resume_unwind(panic),
-                Err(e) => report_error(NeocError::Runtime(e.to_string())),
-            }
-        }
-    });
-    // an engine that outlives the run (a worker thread still has it) must not leave its processes behind
-    neoc_vm::kill_processes();
+/// The policy of a run: `allow` and `-A` grant modules, and a person at a terminal is asked about the rest ("allow
+/// always" writes `config`, or a new `neoc.json` in `dir` when there is none).
+fn policy_for(
+    flags: &PermissionFlags,
+    allow: impl IntoIterator<Item = String>,
+    dir: std::path::PathBuf,
+    config: Option<std::path::PathBuf>,
+) -> Permissions {
+    let mut policy = Permissions::new(allow, flags.allow_all, Context::Run, dir).with_config(config);
+    if let Some(prompter) = terminal_prompter(flags) {
+        policy = policy.with_prompter(Box::new(prompter));
+    }
+    policy
+}
+
+/// Whoever is at the terminal, if anyone is: stdin and stderr are both a terminal and `--no-prompt` was not given.
+fn terminal_prompter(flags: &PermissionFlags) -> Option<LinePrompter<BufReader<std::io::Stdin>, std::io::Stderr>> {
+    let interactive = !flags.no_prompt && std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    // one byte at a time: stdin's own buffer is shared, so what the script reads next is not swallowed
+    interactive.then(|| LinePrompter::new(BufReader::with_capacity(1, std::io::stdin()), std::io::stderr()))
 }
 
 fn main() {
-    // A self-contained executable carries its payload in a trailer and is
-    // invoked as `<exe> [script args]` — no subcommand. Detect and run it
-    // before clap parses, so bundled binaries never see a CLI surface.
-    if let Some(payload) = detect_embedded_payload() {
-        block_on_runtime(async move { run_embedded(&payload).await });
+    // A self-contained executable carries its payload in a trailer and is invoked as `<exe> [script args]`, with no
+    // subcommand: run it before clap parses, so bundled binaries never see a CLI surface.
+    if host::run_if_embedded() {
         return;
     }
 
     match Cli::parse().command {
-        Commands::Run { paths, eval, args } => {
+        Commands::Init(args) => ok_or_exit(init::run(&args)),
+        Commands::Compile(args) => {
+            let output = ok_or_exit(compile::run(&args));
+            println!("built {}", output.display());
+        }
+        Commands::Bundle(args) => {
+            let output = ok_or_exit(package::bundle(&args));
+            println!("built {}", output.display());
+        }
+        Commands::Run {
+            paths,
+            eval,
+            permissions,
+            args,
+        } => {
+            // a directory, a .zip or a .tar.gz is a package: its own entry, files and permissions
+            if let ([path], None) = (paths.as_slice(), &eval)
+                && package::is_package_path(path)
+            {
+                package::run(path, args, &permissions);
+                return;
+            }
+            let config = build_package_config(&permissions, eval.as_deref())
+                .unwrap_or_else(|e| report_error(*e));
             if let Some(source) = eval {
-                block_on_runtime(async move { run_eval(&source, &args).await });
+                block_on_runtime(async move { run_eval(&source, &args, &config).await });
             } else {
                 let resolved = expand_args(paths.into_iter());
                 if resolved.is_empty() {
                     eprintln!("error: no scripts to run");
                     neoc_vm::exit(1);
                 }
-                block_on_runtime(async move { run(&resolved, &args).await });
+                block_on_runtime(async move { run(&resolved, &args, &config).await });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_single_star_stays_in_one_folder_and_a_double_star_goes_through_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_string_lossy().into_owned();
+        for file in ["t/a.luau", "t/sub/b.luau", "t/sub/deeper/c.luau"] {
+            let path = dir.path().join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "").unwrap();
+        }
+        let names = |pattern: String| -> Vec<String> {
+            glob_expand(&pattern).unwrap().iter().map(|path| path.trim_start_matches(&root).trim_start_matches('/').to_owned()).collect()
+        };
+        assert_eq!(names(format!("{root}/t/*.luau")), ["t/a.luau"]);
+        assert_eq!(names(format!("{root}/t/**/*.luau")), ["t/a.luau", "t/sub/b.luau", "t/sub/deeper/c.luau"]);
+        assert_eq!(names(format!("{root}/t/*/*.luau")), ["t/sub/b.luau"]);
     }
 }

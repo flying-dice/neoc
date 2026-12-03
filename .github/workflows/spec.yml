@@ -1,0 +1,105 @@
+name: Spec
+
+# The executable requirements (spec/: pytest) against the Docker images and Compose stacks, not local builds:
+# `pytest --target docker` runs neoc with `docker run` and every NeoCloud node as a container of a Compose stack
+# of its own (unique project, ephemeral volumes, random ports), all removed at the end.
+# The images are built from the commit under test (amd64, layer cache shared with the Images workflow).
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    paths:
+      - spec/**
+      - Dockerfile
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/spec.yml
+  workflow_dispatch:
+
+concurrency:
+  group: spec-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  spec:
+    name: spec (docker target)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the neoc image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          load: true
+          tags: neoc:spec-ci
+          cache-from: type=gha,scope=neoc-amd64
+          cache-to: type=gha,mode=max,scope=neoc-amd64
+
+      # the `native-test` stage: toolchain, sources and the fixture crate; the native-module tests build their libraries in it
+      - name: Build the native-module builder (a stage of the neoc Dockerfile)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          target: native-test
+          load: true
+          tags: neoc-native-builder:spec-ci
+          cache-from: type=gha,scope=neoc-amd64
+
+      - name: Build the neocloud image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: crates/neocloud/Dockerfile
+          load: true
+          tags: neocloud:spec-ci
+          cache-from: type=gha,scope=neocloud-amd64
+          cache-to: type=gha,mode=max,scope=neocloud-amd64
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: spec/requirements.txt
+      - run: pip install -r spec/requirements.txt
+
+      - name: neoc (spec/neoc) and NeoCloud API (spec/neocloud)
+        working-directory: spec
+        env:
+          NEOC_IMAGE: neoc:spec-ci
+          NEOCLOUD_IMAGE: neocloud:spec-ci
+          NEOC_NATIVE_BUILDER_IMAGE: neoc-native-builder:spec-ci
+        run: pytest neoc neocloud --ignore=neocloud/ui --target docker --spec-report -p no:cacheprovider | tee ../spec-report.txt
+
+      - name: NeoCloud console (spec/neocloud/ui, Playwright)
+        working-directory: spec
+        env:
+          NEOC_IMAGE: neoc:spec-ci
+          NEOCLOUD_IMAGE: neocloud:spec-ci
+          NEOC_NATIVE_BUILDER_IMAGE: neoc-native-builder:spec-ci
+        run: |
+          playwright install --with-deps chromium
+          pytest neocloud/ui --target docker --spec-report -p no:cacheprovider | tee ../spec-report-ui.txt
+
+      - name: Nothing is left behind
+        if: always()
+        run: |
+          docker compose ls -a | grep -E '^spec-' && { echo "::error::compose projects left behind"; exit 1; } || true
+          docker volume ls -q | grep -E '^spec-' && { echo "::error::volumes left behind"; exit 1; } || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spec-report
+          path: |
+            spec-report.txt
+            spec-report-ui.txt

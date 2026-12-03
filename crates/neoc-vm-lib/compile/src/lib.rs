@@ -8,11 +8,19 @@
 //!
 //! ```text
 //! [0..7]   magic   b"NEOC_BL" (7 bytes)
-//! [7]      version u8 0x01
+//! [7]      version u8 0x01 (the payload is the source) or 0x02 (the payload has a header, see below)
 //! [8..16]  offset  u64 little-endian: byte offset of payload start
 //! [16..20] length  u32 little-endian: byte length of payload
 //! ```
 //! Total: 20 bytes, the last 20 of the file.
+//!
+//! A version 2 payload is `[u32 LE n][n bytes: a JSON header][source][native libraries]`. The header is
+//! `{"allow": [module names], "natives": [{"file": name, "len": bytes}]}`: the modules the executable may `require`,
+//! which it never asks anyone to widen, and the native libraries it carries, whose bytes follow the source in the order
+//! listed (`neoc compile` writes them; the executable extracts them when it starts). A version 1 payload (every
+//! executable built before permissions) is the source alone and runs with every module, as it always did. A script
+//! that builds an executable on an engine with a require policy gets version 2 with the modules that policy has
+//! granted; on an engine without one, version 1.
 //!
 //! The module reads and writes whatever paths it is given: an embedder that runs scripts it does not trust leaves
 //! it out of what it offers (`modules::install_allowed`).
@@ -44,6 +52,8 @@ use compile::BundleError;
 
 pub const TRAILER_MAGIC: &[u8; 7] = b"NEOC_BL";
 pub const TRAILER_VERSION: u8 = 0x01;
+/// The trailer version whose payload starts with a header: the module allowlist and the native libraries carried.
+pub const TRAILER_VERSION_ALLOW: u8 = 0x02;
 pub const TRAILER_SIZE: u64 = 20;
 const TRAILER_LEN: usize = 20;
 
@@ -55,11 +65,18 @@ const TRAILER_LEN: usize = 20;
 #[derive(Debug, PartialEq)]
 pub enum TrailerError {
     UnknownVersion(u8),
-    CorruptBounds { offset: u64, length: u32, file_len: u64 },
+    CorruptBounds {
+        offset: u64,
+        length: u32,
+        file_len: u64,
+    },
+    /// A version 2 payload whose header is cut short, is not what a header is, or lists more than the payload holds.
+    CorruptHeader,
 }
 
 #[derive(Clone, Copy)]
 struct TrailerHeader {
+    version: u8,
     offset: u64,
     length: u32,
 }
@@ -78,7 +95,7 @@ fn parse_trailer(bytes: &[u8]) -> Result<Option<TrailerHeader>, u8> {
         return Ok(None);
     }
     let version = trailer[7];
-    if version != TRAILER_VERSION {
+    if version != TRAILER_VERSION && version != TRAILER_VERSION_ALLOW {
         return Err(version);
     }
     // `trailer` is exactly 20 bytes, so these fixed-width reads cannot truncate.
@@ -87,6 +104,7 @@ fn parse_trailer(bytes: &[u8]) -> Result<Option<TrailerHeader>, u8> {
     let mut length_bytes = [0u8; 4];
     length_bytes.copy_from_slice(&trailer[16..20]);
     Ok(Some(TrailerHeader {
+        version,
         offset: u64::from_le_bytes(offset_bytes),
         length: u32::from_le_bytes(length_bytes),
     }))
@@ -110,7 +128,7 @@ fn extract_payload(
     header: TrailerHeader,
     file_len: u64,
 ) -> Result<Option<Vec<u8>>, TrailerError> {
-    let TrailerHeader { offset, length } = header;
+    let TrailerHeader { offset, length, .. } = header;
     // widened: a malformed trailer must not wrap
     let end = u128::from(offset) + u128::from(length) + u128::from(TRAILER_SIZE);
     let (true, Ok(len)) = (end <= u128::from(file_len), usize::try_from(length)) else {
@@ -134,6 +152,46 @@ fn extract_payload(
 /// # Errors
 /// The magic matched but the trailer is malformed.
 pub fn detect_embedded_payload_from(exe: &Path) -> Result<Option<Vec<u8>>, TrailerError> {
+    Ok(detect_embedded_from(exe)?.map(|embedded| embedded.source))
+}
+
+/// A native library an executable carries: its file's name (`libx.dylib`) and its bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Native {
+    pub file: String,
+    pub bytes: Vec<u8>,
+}
+
+/// What a compiled executable carries: the script, the modules it may load, and the native libraries it needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Embedded {
+    /// The Lua source the executable runs.
+    pub source: Vec<u8>,
+    /// The modules the script may `require`; `None` for an executable built before permissions, which loads any.
+    pub allow: Option<Vec<String>>,
+    /// The native libraries the script's modules are in; none for an executable built before there were any.
+    pub natives: Vec<Native>,
+}
+
+/// What a version 2 payload starts with.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Header {
+    allow: Vec<String>,
+    #[serde(default)]
+    natives: Vec<NativeEntry>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct NativeEntry {
+    file: String,
+    len: usize,
+}
+
+/// [`detect_embedded_payload_from`], with the allowlist and libraries a version 2 payload carries.
+///
+/// # Errors
+/// The magic matched but the trailer is malformed, or its header is.
+pub fn detect_embedded_from(exe: &Path) -> Result<Option<Embedded>, TrailerError> {
     let Ok(mut f) = std::fs::File::open(exe) else {
         return Ok(None);
     };
@@ -145,7 +203,53 @@ pub fn detect_embedded_payload_from(exe: &Path) -> Result<Option<Vec<u8>>, Trail
         Ok(None) => return Ok(None),
         Err(version) => return Err(TrailerError::UnknownVersion(version)),
     };
-    extract_payload(&mut f, header, file_len)
+    let version = header.version;
+    let Some(payload) = extract_payload(&mut f, header, file_len)? else {
+        return Ok(None);
+    };
+    if version == TRAILER_VERSION {
+        return Ok(Some(Embedded { source: payload, allow: None, natives: Vec::new() }));
+    }
+    split_header(&payload).map(Some)
+}
+
+/// A version 2 payload split into its header's parts and its source.
+fn split_header(payload: &[u8]) -> Result<Embedded, TrailerError> {
+    let corrupt = || TrailerError::CorruptHeader;
+    let head: [u8; 4] = payload.get(..4).and_then(|head| head.try_into().ok()).ok_or_else(corrupt)?;
+    let end = 4usize.checked_add(u32::from_le_bytes(head) as usize).ok_or_else(corrupt)?;
+    let header: Header = serde_json::from_slice(payload.get(4..end).ok_or_else(corrupt)?).map_err(|_| corrupt())?;
+    let carried = header.natives.iter().try_fold(0usize, |sum, native| sum.checked_add(native.len)).ok_or_else(corrupt)?;
+    let source_end = payload.len().checked_sub(carried).filter(|source_end| *source_end >= end).ok_or_else(corrupt)?;
+    // the libraries are the last `carried` bytes, so each `split_at` below is inside them
+    let mut rest = &payload[source_end..];
+    let natives = header
+        .natives
+        .into_iter()
+        .map(|native| {
+            let (bytes, after) = rest.split_at(native.len);
+            rest = after;
+            Native { file: native.file, bytes: bytes.to_vec() }
+        })
+        .collect();
+    Ok(Embedded { source: payload[end..source_end].to_vec(), allow: Some(header.allow), natives })
+}
+
+/// A version 2 payload: the header, the source, then the libraries.
+fn join_header(allowed: &Allowed<'_>, source: &[u8]) -> Result<Vec<u8>, BundleError> {
+    let header = Header {
+        allow: allowed.allow.to_vec(),
+        natives: allowed.natives.iter().map(|native| NativeEntry { file: native.file.clone(), len: native.bytes.len() }).collect(),
+    };
+    let list = serde_json::to_vec(&header).map_err(|_| BundleError::TooLarge)?;
+    let len = u32::try_from(list.len()).map_err(|_| BundleError::TooLarge)?;
+    let mut payload = len.to_le_bytes().to_vec();
+    payload.extend_from_slice(&list);
+    payload.extend_from_slice(source);
+    for native in allowed.natives {
+        payload.extend_from_slice(&native.bytes);
+    }
+    Ok(payload)
 }
 
 // ---------------------------------------------------------------------------
@@ -155,11 +259,20 @@ pub fn detect_embedded_payload_from(exe: &Path) -> Result<Option<Vec<u8>>, Trail
 /// Append `payload` and its trailer to a writer. `stub_len` is the length of the stub already written: the
 /// payload's offset.
 fn write_trailer(f: &mut impl Write, payload: &[u8], stub_len: u64) -> Result<(), BundleError> {
+    write_trailer_as(f, payload, stub_len, TRAILER_VERSION)
+}
+
+fn write_trailer_as(
+    f: &mut impl Write,
+    payload: &[u8],
+    stub_len: u64,
+    version: u8,
+) -> Result<(), BundleError> {
     let length = u32::try_from(payload.len()).map_err(|_| BundleError::TooLarge)?;
     let written = (|| {
         f.write_all(payload)?;
         f.write_all(TRAILER_MAGIC)?;
-        f.write_all(&[TRAILER_VERSION])?;
+        f.write_all(&[version])?;
         f.write_all(&stub_len.to_le_bytes())?;
         f.write_all(&length.to_le_bytes())
     })();
@@ -180,25 +293,56 @@ fn strip_existing_trailer(bytes: &mut Vec<u8>) {
     }
 }
 
-/// Bundle the source at `entrypoint` with the binary at `stub` into `output`: the stub (without a payload it may
-/// carry), the source, the trailer; executable on Unix. The output is built in memory and written at once, so a
-/// failure leaves no half-written file.
-fn bundle_with(stub: &Path, entrypoint: &Path, output: &Path) -> Result<(), BundleError> {
-    let source = std::fs::read(entrypoint).map_err(|e| BundleError::EntrypointUnreadable {
-        path: entrypoint.display().to_string(),
-        reason: e.to_string(),
-    })?;
+/// What a version 2 executable is allowed and carries, besides its source.
+#[derive(Debug, Clone, Copy)]
+pub struct Allowed<'a> {
+    /// The modules the script may `require`.
+    pub allow: &'a [String],
+    /// The native libraries it needs, extracted when it starts.
+    pub natives: &'a [Native],
+}
+
+/// Writes `output`: the binary at `stub` (without a payload it may carry), `source`, the trailer; executable on Unix.
+/// The output is built in memory and written at once, so a failure leaves no half-written file. With `allowed` the
+/// executable is version 2 and refuses any other module; without, version 1 and loads any. `lib:compile` passes the
+/// running binary as `stub`, and so does `neoc compile`.
+///
+/// # Errors
+/// The stub cannot be read, the payload is too large, or the output cannot be written.
+pub fn pack(stub: &Path, source: &[u8], allowed: Option<Allowed<'_>>, output: &Path) -> Result<(), BundleError> {
     let mut out_bytes = std::fs::read(stub).map_err(|e| BundleError::StubUnreadable {
         reason: format!("cannot read stub {}: {e}", stub.display()),
     })?;
     strip_existing_trailer(&mut out_bytes);
     let stub_len = out_bytes.len() as u64;
-    write_trailer(&mut out_bytes, &source, stub_len)?;
+    match allowed {
+        None => write_trailer(&mut out_bytes, source, stub_len)?,
+        Some(allowed) => {
+            write_trailer_as(&mut out_bytes, &join_header(&allowed, source)?, stub_len, TRAILER_VERSION_ALLOW)?;
+        }
+    }
 
     let unwritable =
         |reason: String| BundleError::OutputUnwritable { path: output.display().to_string(), reason };
     std::fs::write(output, &out_bytes).map_err(|e| unwritable(e.to_string()))?;
     set_executable(output).map_err(|e| unwritable(format!("cannot set the executable bit: {e}")))
+}
+
+/// [`pack`] for the source in the file `entrypoint`, with no native libraries.
+///
+/// # Errors
+/// The entrypoint cannot be read, or see [`pack`].
+pub fn bundle_with(
+    stub: &Path,
+    entrypoint: &Path,
+    output: &Path,
+    allow: Option<&[String]>,
+) -> Result<(), BundleError> {
+    let source = std::fs::read(entrypoint).map_err(|e| BundleError::EntrypointUnreadable {
+        path: entrypoint.display().to_string(),
+        reason: e.to_string(),
+    })?;
+    pack(stub, &source, allow.map(|allow| Allowed { allow, natives: &[] }), output)
 }
 
 /// Sets the executable bits on `output`. Unix only; nothing elsewhere.
@@ -266,16 +410,20 @@ pub mod compile {
         pub output: String,
     }
 
-    /// Build a standalone executable: a copy of the running binary that runs the source at `entrypoint`.
+    /// Build a standalone executable: a copy of the running binary that runs the source at `entrypoint`. When the
+    /// running script is under a permission policy (`neoc run`), the executable carries the modules granted for good (never an "allow once" answer)
+    /// and refuses any other at run time.
     ///
     /// ```luau
     /// assert(compile.bundle({ entrypoint = "main.lua", output = "my-app" }))
     /// ```
-    pub fn bundle(bundle: Bundle) -> Result<(), BundleError> {
+    pub fn bundle(lua: &mlua::Lua, bundle: Bundle) -> Result<(), BundleError> {
         let stub = std::env::current_exe().map_err(|e| BundleError::StubUnreadable {
             reason: format!("cannot resolve current executable: {e}"),
         })?;
-        bundle_with(&stub, Path::new(&bundle.entrypoint), Path::new(&bundle.output))
+        // the executable carries what this script was granted, and never asks for more
+        let allow = neoc_vm_core::modules::policy(lua).and_then(|policy| policy.granted());
+        bundle_with(&stub, Path::new(&bundle.entrypoint), Path::new(&bundle.output), allow.as_deref())
     }
 }
 
@@ -410,7 +558,7 @@ mod tests {
             (dir.path().join("stub"), dir.path().join("main.lua"), dir.path().join("app"));
         std::fs::write(&stub, b"fake-neoc-binary").unwrap();
         std::fs::write(&entry, b"print('bundled')").unwrap();
-        bundle_with(&stub, &entry, &output).unwrap();
+        bundle_with(&stub, &entry, &output, None).unwrap();
 
         let written = std::fs::read(&output).unwrap();
         assert_eq!(written.len(), b"fake-neoc-binary".len() + b"print('bundled')".len() + TRAILER_LEN);
@@ -432,8 +580,8 @@ mod tests {
         std::fs::write(path("stub"), b"fake-neoc-binary").unwrap();
         std::fs::write(path("a.lua"), b"first-script").unwrap();
         std::fs::write(path("b.lua"), b"second-script").unwrap();
-        bundle_with(&path("stub"), &path("a.lua"), &path("first")).unwrap();
-        bundle_with(&path("first"), &path("b.lua"), &path("second")).unwrap();
+        bundle_with(&path("stub"), &path("a.lua"), &path("first"), None).unwrap();
+        bundle_with(&path("first"), &path("b.lua"), &path("second"), None).unwrap();
 
         let second = std::fs::read(path("second")).unwrap();
         assert_eq!(second.len(), b"fake-neoc-binary".len() + b"second-script".len() + TRAILER_LEN);
@@ -449,23 +597,74 @@ mod tests {
         assert_eq!(odd, before);
     }
 
+    /// An executable built under a policy carries its allowlist and the source; one built without keeps the old
+    /// format, which reads back with no list.
+    #[test]
+    fn a_bundle_carries_its_allowlist_and_an_old_one_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        std::fs::write(path("stub"), b"stub").unwrap();
+        std::fs::write(path("main.lua"), b"print('x')").unwrap();
+        let allow = vec!["lib:json".to_owned(), "std:fs".to_owned()];
+        bundle_with(&path("stub"), &path("main.lua"), &path("v2"), Some(&allow)).unwrap();
+        bundle_with(&path("stub"), &path("main.lua"), &path("v1"), None).unwrap();
+
+        let v2 = detect_embedded_from(&path("v2")).unwrap().unwrap();
+        assert_eq!(v2, Embedded { source: b"print('x')".to_vec(), allow: Some(allow), natives: Vec::new() });
+        assert_eq!(detect_embedded_payload_from(&path("v2")).unwrap().unwrap(), b"print('x')");
+        let v1 = detect_embedded_from(&path("v1")).unwrap().unwrap();
+        assert_eq!(v1, Embedded { source: b"print('x')".to_vec(), allow: None, natives: Vec::new() });
+        // rebundling a version 2 executable replaces its payload too
+        bundle_with(&path("v2"), &path("main.lua"), &path("again"), None).unwrap();
+        assert_eq!(detect_embedded_from(&path("again")).unwrap().unwrap().allow, None);
+    }
+
+    /// The libraries follow the source, in the order the header lists them, and come back whole.
+    #[test]
+    fn a_bundle_carries_its_native_libraries() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        std::fs::write(path("stub"), b"stub").unwrap();
+        let allow = vec!["my_lib".to_owned()];
+        let natives = vec![
+            Native { file: "libmy_lib.so".to_owned(), bytes: vec![0, 1, 2, 3] },
+            Native { file: "libother.so".to_owned(), bytes: Vec::new() },
+        ];
+        pack(&path("stub"), b"print('x')", Some(Allowed { allow: &allow, natives: &natives }), &path("exe")).unwrap();
+        let carried = detect_embedded_from(&path("exe")).unwrap().unwrap();
+        assert_eq!(carried, Embedded { source: b"print('x')".to_vec(), allow: Some(allow), natives });
+    }
+
+    #[test]
+    fn a_cut_header_is_corrupt() {
+        let f = file_with(b"stub", b"\x09\x00\x00\x00[", TRAILER_MAGIC, TRAILER_VERSION_ALLOW, 4, 5);
+        assert_eq!(detect_embedded_from(f.path()), Err(TrailerError::CorruptHeader));
+        // a header that lists more library than the payload holds
+        let header = br#"{"allow":[],"natives":[{"file":"a.so","len":99}]}"#;
+        let mut payload = u32::try_from(header.len()).unwrap().to_le_bytes().to_vec();
+        payload.extend_from_slice(header);
+        let f = file_with(b"stub", &payload, TRAILER_MAGIC, TRAILER_VERSION_ALLOW, 4, u32::try_from(payload.len()).unwrap());
+        assert_eq!(detect_embedded_from(f.path()), Err(TrailerError::CorruptHeader));
+    }
+
     #[test]
     fn what_cannot_be_read_or_written_is_a_typed_error() {
         let dir = tempfile::tempdir().unwrap();
         let path = |name: &str| dir.path().join(name);
         std::fs::write(path("stub"), b"stub").unwrap();
         std::fs::write(path("main.lua"), b"return 1").unwrap();
-        let missing = bundle_with(&path("stub"), &path("nope.lua"), &path("out")).unwrap_err();
+        let missing = bundle_with(&path("stub"), &path("nope.lua"), &path("out"), None).unwrap_err();
         assert!(
             matches!(&missing, BundleError::EntrypointUnreadable { path, .. } if path.ends_with("nope.lua"))
         );
         assert!(!path("out").exists(), "nothing is written when the bundle fails");
-        let stub = bundle_with(&path("no-stub"), &path("main.lua"), &path("out")).unwrap_err();
+        let stub = bundle_with(&path("no-stub"), &path("main.lua"), &path("out"), None).unwrap_err();
         assert!(
             matches!(&stub, BundleError::StubUnreadable { reason } if reason.contains("no-stub")),
             "{stub:?}"
         );
-        let output = bundle_with(&path("stub"), &path("main.lua"), &path("no-dir").join("out")).unwrap_err();
+        let output =
+            bundle_with(&path("stub"), &path("main.lua"), &path("no-dir").join("out"), None).unwrap_err();
         assert!(
             matches!(&output, BundleError::OutputUnwritable { path, .. } if path.ends_with("out")),
             "{output:?}"
@@ -525,6 +724,6 @@ mod tests {
         neoc_vm_core::modules::install_allowed(&lua, &allowed).expect("install");
         let err =
             lua.load(r#"return require("lib:compile")"#).eval::<Value>().expect_err("refused").to_string();
-        assert!(err.contains(r#"unknown module "lib:compile""#), "{err}");
+        assert!(err.contains("module 'lib:compile' not found"), "{err}");
     }
 }

@@ -36,7 +36,11 @@ fn run_lua_script_executes() {
 #[test]
 fn run_a_typed_luau_script_with_annotations_interpolation_and_continue() {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../types/fixtures/syntax.luau");
-    let out = Command::new(BIN).arg("run").arg(&script).output().unwrap();
+    let out = Command::new(BIN)
+        .args(["run", "--allow", "std:time,lib:url,lib:semver,lib:json"])
+        .arg(&script)
+        .output()
+        .unwrap();
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -132,7 +136,11 @@ local ok = pcall(function() cache:set("b", 2) end)
 print("on_evict", ok, evicted > 100)
 "#,
     );
-    let out = Command::new(BIN).arg("run").arg(&src).output().unwrap();
+    let out = Command::new(BIN)
+        .args(["run", "--allow", "lib:cache"])
+        .arg(&src)
+        .output()
+        .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success(),
@@ -340,7 +348,7 @@ fn compile_bundle_runs_standalone_with_arguments() {
     );
 
     let build = Command::new(BIN)
-        .arg("run")
+        .args(["run", "--allow", "lib:compile"])
         .arg("build.lua")
         .current_dir(dir.path())
         .output()
@@ -388,7 +396,11 @@ fn run_test_lua_with_failing_expect_reports_and_exits_nonzero() {
         let dir = tempdir().unwrap();
         let path = write(dir.path(), name, FAILING_TEST);
 
-        let out = Command::new(BIN).arg("run").arg(&path).output().unwrap();
+        let out = Command::new(BIN)
+            .args(["run", "--allow", "lib:test"])
+            .arg(&path)
+            .output()
+            .unwrap();
         assert_eq!(out.status.code(), Some(1), "{name} must exit 1");
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(stdout.contains("0 passed, 1 failed"), "{name}: {stdout}");
@@ -400,7 +412,11 @@ fn run_non_test_suffix_is_not_summarised() {
     let dir = tempdir().unwrap();
     let path = write(dir.path(), "foo.test.txt", FAILING_TEST);
 
-    let out = Command::new(BIN).arg("run").arg(&path).output().unwrap();
+    let out = Command::new(BIN)
+        .args(["run", "--allow", "lib:test"])
+        .arg(&path)
+        .output()
+        .unwrap();
     assert!(out.status.success(), "`.test.txt` must not be summarised");
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(!stdout.contains("failed"), "got: {stdout}");
@@ -418,7 +434,7 @@ fn run_kills_a_hung_test_after_the_per_test_timeout() {
     );
 
     let out = Command::new(BIN)
-        .arg("run")
+        .args(["run", "--allow", "lib:test"])
         .arg(&test)
         .env("NEOC_TEST_TIMEOUT_SECS", "1")
         .output()
@@ -462,7 +478,7 @@ fn assert_no_process_outlives(name: &str, ending: &str, exit_code: i32) {
     let dir = tempdir().unwrap();
     let script = write(dir.path(), name, &format!("{STARTS_A_PROCESS}{ending}\n"));
     let out = Command::new(BIN)
-        .arg("run")
+        .args(["run", "--allow", "std:process,lib:test"])
         .arg(&script)
         .env("NEOC_TEST_TIMEOUT_SECS", "1")
         .output()
@@ -552,11 +568,212 @@ fn the_binary_links_every_module_of_the_runtime() {
             "for _, name in {{ {list} }} do assert(type(require(name)) == \"table\", name) end\nprint(\"all\")\n"
         ),
     );
-    let out = Command::new(BIN).arg("run").arg(&src).output().unwrap();
+    let out = Command::new(BIN)
+        .args(["run", "-A"])
+        .arg(&src)
+        .output()
+        .unwrap();
     assert!(
         out.status.success(),
         "stderr: {}",
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "all");
+}
+
+// --- permissions: a script loads only the modules it was allowed ---
+
+const LOADS_JSON: &str = "local x = 1\nlocal json = require(\"lib:json\")\nprint(\"loaded\")\n";
+
+fn neoc(dir: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(BIN)
+        .args(args)
+        .current_dir(dir)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn an_ungranted_module_is_denied_without_a_terminal_with_the_call_site_and_the_fixes() {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "load.lua", LOADS_JSON);
+    let out = neoc(dir.path(), &["run", "load.lua"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("permission denied for module \"lib:json\""),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("load.lua:2") && stderr.contains("require(\"lib:json\")"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("neoc.json") && stderr.contains("--allow") && stderr.contains("-A"),
+        "{stderr}"
+    );
+    assert!(
+        !dir.path().join("neoc.json").exists(),
+        "denial writes nothing"
+    );
+}
+
+#[test]
+fn eval_is_denied_at_its_own_call_site() {
+    let dir = tempdir().unwrap();
+    let out = neoc(
+        dir.path(),
+        &["run", "-e", "local j = require(\"lib:json\")"],
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("<eval>:1"));
+    assert!(
+        neoc(
+            dir.path(),
+            &["run", "--allow", "lib:json", "-e", "require(\"lib:json\")"]
+        )
+        .status
+        .success()
+    );
+}
+
+#[test]
+fn allow_flags_allow_repeated_and_comma_separated() {
+    let dir = tempdir().unwrap();
+    write(
+        dir.path(),
+        "load.lua",
+        "require(\"lib:json\") require(\"lib:hex\") print(\"ok\")",
+    );
+    let out = neoc(
+        dir.path(),
+        &[
+            "run", "--allow", "lib:hex", "--allow", "lib:json", "load.lua",
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        neoc(
+            dir.path(),
+            &["run", "--allow", "lib:hex,lib:json", "load.lua"]
+        )
+        .status
+        .success()
+    );
+    assert_eq!(
+        neoc(dir.path(), &["run", "--allow", "lib:hex", "load.lua"])
+            .status
+            .code(),
+        Some(1)
+    );
+}
+
+#[test]
+fn allow_all_allows_everything() {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "load.lua", LOADS_JSON);
+    assert!(
+        neoc(dir.path(), &["run", "-A", "load.lua"])
+            .status
+            .success()
+    );
+    assert!(
+        neoc(dir.path(), &["run", "--allow-all", "load.lua"])
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn a_config_found_above_the_working_directory_allows_its_modules() {
+    let dir = tempdir().unwrap();
+    write(
+        dir.path(),
+        "neoc.json",
+        r#"{ "name": "x", "allow": ["lib:json"] }"#,
+    );
+    write(dir.path(), "load.lua", LOADS_JSON);
+    let nested = dir.path().join("a/b");
+    fs::create_dir_all(&nested).unwrap();
+    let out = neoc(&nested, &["run", "../../load.lua"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn a_malformed_config_names_the_file() {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "neoc.json", "{ nope");
+    write(dir.path(), "load.lua", LOADS_JSON);
+    let out = neoc(dir.path(), &["run", "load.lua"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("neoc.json") && stderr.contains("not valid JSON"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn an_unknown_module_in_a_flag_or_the_config_lists_the_close_ones() {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "load.lua", LOADS_JSON);
+    let out = neoc(dir.path(), &["run", "--allow", "lib:jsn", "load.lua"]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("unknown module \"lib:jsn\" in --allow"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("lib:json"), "{stderr}");
+    write(dir.path(), "neoc.json", r#"{ "allow": ["lib:jsn"] }"#);
+    let out = neoc(dir.path(), &["run", "load.lua"]);
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("in "),
+        "config named as the origin"
+    );
+}
+
+#[test]
+fn a_compiled_executable_carries_its_allowlist_and_never_asks() {
+    let dir = tempdir().unwrap();
+    write(
+        dir.path(),
+        "main.lua",
+        "print(pcall(require, \"lib:json\"))\nprint(pcall(require, \"lib:hex\"))\n",
+    );
+    write(
+        dir.path(),
+        "build.lua",
+        "assert(require(\"lib:compile\").bundle({ entrypoint = \"main.lua\", output = \"app\" }))\n",
+    );
+    let build = neoc(
+        dir.path(),
+        &["run", "--allow", "lib:compile,lib:json", "build.lua"],
+    );
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let out = Command::new(dir.path().join("app"))
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let mut lines = stdout.lines();
+    assert!(lines.next().unwrap().starts_with("true"), "{stdout}");
+    let denied = lines.next().unwrap();
+    assert!(
+        denied.starts_with("false") && denied.contains("built without it"),
+        "{stdout}"
+    );
 }

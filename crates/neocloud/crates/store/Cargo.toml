@@ -1,0 +1,23 @@
+[package]
+name = "neocloud-store"
+description = "NeoCloud's platform store and the Postgres adapters of its ports: schema, revisions, secrets, nodes, kv, queue, cache, sql and logs."
+version = "1.0.0-rc.1"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+neocloud-domain = { path = "../domain" }
+neocloud-ports = { path = "../ports" }
+anyhow = { workspace = true }
+parking_lot = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "json"] }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "neocloud-adapter-valkey"
+description = "The cache port's Valkey adapter."
+version = "1.0.0-rc.1"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+neocloud-ports = { path = "../ports" }
+anyhow = { workspace = true }
+redis = { version = "1.8.3", default-features = false, features = ["tokio-comp", "aio"] }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

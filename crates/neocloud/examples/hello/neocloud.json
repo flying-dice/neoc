@@ -1,0 +1,22 @@
+{
+  "vars": {
+    "GREETING": "hello from a variable"
+  },
+  "crons": [
+    "* * * * *"
+  ],
+  "queues": {
+    "jobs": {
+      "max_retries": 1
+    }
+  },
+  "apis": [
+    "neocloud:http",
+    "neocloud:kv",
+    "neocloud:queue",
+    "neocloud:cron",
+    "neocloud:env",
+    "neocloud:node",
+    "lib:json"
+  ]
+}

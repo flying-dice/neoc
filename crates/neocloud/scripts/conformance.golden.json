@@ -1,0 +1,205 @@
+[
+  [
+    "get missing",
+    null
+  ],
+  [
+    "set",
+    "OK"
+  ],
+  [
+    "get",
+    "v1"
+  ],
+  [
+    "set nx existing",
+    null
+  ],
+  [
+    "set xx missing",
+    null
+  ],
+  [
+    "set get",
+    "v1"
+  ],
+  [
+    "ttl none",
+    -1
+  ],
+  [
+    "ttl missing",
+    -2
+  ],
+  [
+    "set ex",
+    "OK"
+  ],
+  [
+    "ttl ex",
+    100
+  ],
+  [
+    "expire",
+    1
+  ],
+  [
+    "ttl after expire",
+    50
+  ],
+  [
+    "expire missing",
+    0
+  ],
+  [
+    "incr new",
+    1
+  ],
+  [
+    "incr by",
+    11
+  ],
+  [
+    "decr",
+    10
+  ],
+  [
+    "decr by",
+    5
+  ],
+  [
+    "incr non-integer",
+    false
+  ],
+  [
+    "exists",
+    2
+  ],
+  [
+    "hset map",
+    2
+  ],
+  [
+    "hset again",
+    0
+  ],
+  [
+    "hget",
+    "9"
+  ],
+  [
+    "hget missing",
+    null
+  ],
+  [
+    "hincrby",
+    7
+  ],
+  [
+    "hgetall",
+    {
+      "a": "9",
+      "b": "7"
+    }
+  ],
+  [
+    "hdel",
+    1
+  ],
+  [
+    "hgetall after hdel",
+    {
+      "b": "7"
+    }
+  ],
+  [
+    "zadd",
+    1
+  ],
+  [
+    "zadd update",
+    0
+  ],
+  [
+    "zscore",
+    2
+  ],
+  [
+    "zscore missing",
+    null
+  ],
+  [
+    "zcard",
+    3
+  ],
+  [
+    "zrange",
+    [
+      "b",
+      "c",
+      "a"
+    ]
+  ],
+  [
+    "zrange rev",
+    [
+      "a",
+      "c"
+    ]
+  ],
+  [
+    "zrange withscores",
+    [
+      "b",
+      2
+    ]
+  ],
+  [
+    "zrangebyscore",
+    [
+      "b",
+      "c",
+      "a"
+    ]
+  ],
+  [
+    "zrangebyscore limit",
+    [
+      "b",
+      "c"
+    ]
+  ],
+  [
+    "zrem",
+    1
+  ],
+  [
+    "del",
+    3
+  ],
+  [
+    "exists after del",
+    0
+  ],
+  [
+    "lock",
+    true
+  ],
+  [
+    "lock held",
+    false
+  ],
+  [
+    "unlock",
+    true
+  ],
+  [
+    "rate limit",
+    [
+      true,
+      true,
+      false,
+      0
+    ]
+  ]
+]

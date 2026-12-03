@@ -706,6 +706,6 @@ stack traceback:"
         let allowed: Vec<&str> = neoc_vm_core::modules::names().filter(|name| *name != "lib:test").collect();
         neoc_vm_core::modules::install_allowed(&lua, &allowed).expect("install");
         let err = lua.load(r#"return require("lib:test")"#).eval::<Value>().expect_err("refused").to_string();
-        assert!(err.contains(r#"unknown module "lib:test""#), "{err}");
+        assert!(err.contains("module 'lib:test' not found"), "{err}");
     }
 }

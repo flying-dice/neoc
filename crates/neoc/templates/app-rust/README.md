@@ -1,0 +1,41 @@
+# {{name}}
+
+A neoc app with a native module of its own, written in Rust: `main.luau` requires `{{module}}`, which the crate in
+`rust/` builds. Scaffolded by `neoc init`.
+
+## Build and run
+
+```sh
+cargo build --release --manifest-path rust/Cargo.toml     # rust/target/release/lib{{module}}.dylib (.so on Linux)
+neoc run main.luau                                        # hello, {{name}}   0.1.0
+neoc compile                                              # ./{{name}}: one executable, no neoc.json or target/ needed
+```
+
+neoc never runs cargo for you: it only wrote these files, so that cargo works. Rust is from <https://rustup.rs>.
+
+## What each file is
+
+- `main.luau`: the app. It begins by putting cargo's own output in `rust/target/release/` on `package.cpath`, so there
+  is no copy step. `?` is the module name and cargo's file is `lib<name>.<ext>`, hence `lib?.dylib` and `lib?.so`.
+  (Windows is not supported.)
+- `neoc.json`: `allow` names the module (a native module is allowed by its bare name).
+- `.cargo/config.toml`: on macOS, tells the linker that the Luau C API is left for neoc to provide (`-undefined
+  dynamic_lookup`). Cargo reads it from the folder it is run in and the ones above, so it works from here and from
+  `rust/`. Linux needs nothing.
+- `rust/`: the crate, written as `neoc init --kind rust-lib` writes it. `Cargo.toml` has one name for the package, the
+  library and the Lua module, and `mlua` pinned to exactly the version of the neoc that wrote this. `src/lib.rs` is plain
+  mlua (`#[mlua::lua_module]`), plus the one line neoc adds, `neoc_module::abi!();`.
+
+## `neoc compile`
+
+Packs a copy of neoc, the app (`main.luau` and every Luau file it requires), the modules `neoc.json` allows, and the
+native libraries among them, found on `package.cpath` (the templates `main.luau` gives it, and `LUA_CPATH`). It refuses a library that is not built yet. The executable extracts
+the libraries to `~/.cache/neoc/native/<sha256>/` when it starts and loads them as `neoc run` would.
+
+## Footguns
+
+- Build before you run or compile: `cargo build --release` for `rust/`. A library built for another neoc is refused,
+  naming both versions; rebuild after updating neoc.
+- Keep the module name the same in `rust/Cargo.toml` (`[lib] name`), in `src/lib.rs` (the function) and in `neoc.json`.
+- `RUSTFLAGS` in the environment replaces the `rustflags` in `.cargo/config.toml`, and with it the macOS link argument.
+- Don't set `panic = "abort"`, and don't `unwrap` in a function Lua calls (see `rust/src/lib.rs`).

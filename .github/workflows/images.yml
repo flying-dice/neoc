@@ -1,0 +1,143 @@
+name: Images
+
+# Publishes the `neoc` and `neocloud` images (linux/amd64 and linux/arm64) to Docker Hub.
+#   tags v*            -> <version>, <major>.<minor> and latest (a pre-release such as v1.0.0-rc.1 gets only its version)
+#   push to develop    -> edge
+#   pull requests      -> build and smoke-test only, nothing is pushed
+# Setup: secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN; optional repository variable DOCKERHUB_NAMESPACE
+# (the Docker Hub user or organisation the images go under; default flyingdice).
+on:
+  push:
+    branches: [develop]
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/images.yml
+  workflow_dispatch:
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE || 'flyingdice' }}
+  # forks and pull requests have no Docker Hub secrets
+  PUSH: ${{ github.event_name != 'pull_request' && github.repository_owner == 'flying-dice' }}
+
+jobs:
+  image:
+    name: image:${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: neoc
+            dockerfile: Dockerfile
+          - image: neocloud
+            dockerfile: crates/neocloud/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Image names and tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.NAMESPACE }}/${{ matrix.image }}
+          flavor: latest=auto
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=edge,branch=develop
+            type=ref,event=pr
+          labels: |
+            org.opencontainers.image.title=${{ matrix.image }}
+
+      # linux/amd64 only, loaded into the runner's Docker, for the smoke test; the layers stay in the cache
+      - name: Build (amd64) for the smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          load: true
+          tags: ${{ matrix.image }}:smoke
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            REVISION=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}-amd64
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-amd64
+
+      - name: Smoke test neoc
+        if: matrix.image == 'neoc'
+        run: |
+          docker run --rm neoc:smoke --version
+          mkdir -p smoke && echo 'local t = require("std:time"); print("neoc smoke ok", type(t))' > smoke/main.luau
+          docker run --rm -v "$PWD/smoke:/app" neoc:smoke run main.luau --allow std:time | tee out.txt
+          grep -q "neoc smoke ok" out.txt
+          if docker run --rm -v "$PWD/smoke:/app" neoc:smoke run main.luau --no-prompt; then
+            echo "::error::a module ran without being allowed"; exit 1
+          fi
+
+      - name: Native modules load into the stripped binary
+        if: matrix.image == 'neoc'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          target: native-test
+          cache-from: type=gha,scope=neoc-amd64
+
+      - name: Smoke test neocloud
+        if: matrix.image == 'neocloud'
+        run: |
+          docker run -d --name nc -p 18080:8080 -e NEOCLOUD_API_TOKEN=smoke-token -e NEOCLOUD_CLUSTER_KEY=smoke-key neocloud:smoke
+          for _ in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' nc)" = healthy ] && break
+            sleep 5
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' nc)" = healthy ] || { docker logs nc; exit 1; }
+          docker run --rm --network host -v "$PWD/crates/neocloud/examples/hello:/hello:ro" neocloud:smoke \
+            deploy /hello --grant-declared --url http://127.0.0.1:18080 --token smoke-token
+          curl -fsS http://127.0.0.1:18080/apps/hello/ | tee out.html | head -c 300
+          [ -s out.html ]
+          docker rm -f nc
+
+      - name: Build and push (multi-arch)
+        # pull requests stop at the amd64 build and smoke test (arm64 under QEMU takes too long)
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            REVISION=${{ github.sha }}
+          provenance: mode=max
+          sbom: true
+          cache-from: |
+            type=gha,scope=${{ matrix.image }}-amd64
+            type=gha,scope=${{ matrix.image }}-arm64
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-arm64

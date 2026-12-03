@@ -1,0 +1,170 @@
+---
+type: requirements-index
+status: "DRAFT"
+---
+
+# neoc product requirements
+
+neoc is a Luau runtime and its `neoc` command line. It runs scripts, apps and libraries with a curated standard library, loads only the modules a run was allowed, and lets teams add their own Rust modules.
+
+## Objective
+
+Bring the supply chain inside the runtime: a rich library of modules backed by popular Rust crates, so the Luau environment is just business logic. Core engineers build abstract platform modules; product engineers iterate quickly on top of them; home-lab users get "all the usual home-labbing goodness without a million dependencies in every little random idea". A run can use only what it was allowed, as under Deno, and what ships (a bundle, a package, an executable) carries what it needs and nothing it was not given.
+
+## Users
+
+- **Product engineers** write Luau apps and libraries and run them, locally and in CI.
+- **Core and platform engineers** build native modules and embed the runtime in a platform such as NeoCloud.
+- **Home-lab users** run small tools and want one file or one command, with no dependency tree.
+- **CI** runs scripts with no terminal, and needs clear, deterministic failures.
+
+## Stories
+
+- [Run a script with only the modules it was allowed](stories/001-run-with-only-allowed-modules.md)
+- [Decide at a permission prompt](stories/002-decide-at-a-permission-prompt.md)
+- [Grant modules with flags](stories/003-grant-modules-with-flags.md)
+- [Be refused clearly when there is nobody to ask](stories/004-refuse-clearly-without-a-terminal.md)
+- [Remember allowed modules in neoc.json](stories/005-remember-allowed-modules-in-config.md)
+- [Remember answers for an archive I cannot modify](stories/006-remember-answers-for-archives.md)
+- [Run an app from a folder, a zip or a tar.gz](stories/007-run-an-app-from-a-folder-or-archive.md)
+- [Require my own Luau files](stories/008-require-my-own-luau-files.md)
+- [Control where modules are found, the Lua way](stories/009-control-where-modules-are-found.md)
+- [Use a native module](stories/010-use-a-native-module.md)
+- [Refuse a native module built for another neoc](stories/011-refuse-a-native-module-built-for-another-neoc.md)
+- [Start a project of the right kind](stories/012-start-a-project.md)
+- [Build my native module with cargo and no surprises](stories/013-build-a-native-module-with-cargo.md)
+- [Ship an app as one bundle file](stories/014-ship-an-app-as-one-bundle-file.md)
+- [Compile an app to one executable](stories/015-compile-an-app-to-one-executable.md)
+- [Run a compiled executable under zero trust](stories/016-run-a-compiled-executable-safely.md)
+- [Understand a failure from its message](stories/017-understand-a-failure.md)
+- [Use the built-in modules for common needs](stories/018-use-built-in-modules.md)
+- [Embed the runtime with my own policy and source](stories/019-embed-the-runtime.md)
+- [Run an inline snippet](stories/020-run-an-inline-snippet.md)
+- [Pass arguments to a script](stories/021-pass-arguments-to-a-script.md)
+- [Run many scripts and globs in one command](stories/022-run-many-scripts-and-globs.md)
+- [Run test files and read the verdict](stories/023-run-tests.md)
+- [Rely on the exit status and a clean shutdown](stories/024-rely-on-exit-status.md)
+- [Workers never get more than the script that started them](stories/025-workers-inherit-permissions.md)
+- [Run scripts as plain Luau text](stories/026-run-scripts-as-plain-luau-text.md)
+- [Know where neoc keeps what is mine](stories/027-know-where-neoc-keeps-its-files.md)
+
+## Designs
+
+- [Permission prompt and refusal](designs/001-permission-prompt-and-refusal.md)
+- [neoc.json and the per-user trust store](designs/002-neoc-json-and-trust-store.md)
+- [neoc init flow](designs/003-neoc-init.md)
+- [Native module contract](designs/004-native-module-contract.md)
+- [Packages, bundles and compiled executables](designs/005-package-bundle-and-compile.md)
+- [Built-in module catalogue and the script environment](designs/006-built-in-module-catalogue.md)
+
+## Decisions
+
+- [Bring the supply chain inside the runtime](decisions/001-bring-the-supply-chain-inside-the-runtime.md)
+- [Deny modules by default, per module](decisions/002-deny-modules-by-default.md)
+- [Ask at the first require, showing the call site](decisions/003-ask-per-module-at-first-require.md)
+- [Write allow always where the code lives](decisions/004-write-allow-always-where-the-code-lives.md)
+- [Local Luau files need no permission; native libraries do](decisions/005-trust-local-luau-files-but-not-native-libraries.md)
+- [Follow Lua 5.1 module loading exactly](decisions/006-follow-lua-51-module-loading-exactly.md)
+- [Let people bring native modules, checked for version](decisions/007-let-people-bring-native-modules.md)
+- [neoc is not a Rust toolchain: it never runs cargo](decisions/008-never-run-cargo.md)
+- [Support dynamic native modules on Linux and macOS only](decisions/009-support-native-modules-on-linux-and-macos-only.md)
+- [Compiled executables carry their grants and never prompt](decisions/010-compiled-executables-carry-their-grants-and-never-prompt.md)
+- [Share one implementation of loading and packaging with NeoCloud](decisions/011-share-one-loading-and-packaging-implementation.md)
+- [Ship as one bundle file, as a package, or as an executable](decisions/012-ship-as-a-bundle-or-a-package.md)
+- [Offer four project kinds](decisions/013-offer-four-project-kinds.md)
+
+- [Read a package into memory, under limits](decisions/014-read-packages-into-memory-under-limits.md)
+- [Never run Luau bytecode](decisions/015-never-run-luau-bytecode.md)
+- [A worker is never offered more than its parent](decisions/016-workers-never-get-more-than-their-parent.md)
+- [Retire the neoc language: neoc runs Luau only](decisions/017-retire-the-neoc-language.md)
+- [An executable is a copy of neoc with the app appended](decisions/018-an-executable-is-a-copy-of-neoc.md)
+- [A package's own allow list is a request the person confirms](decisions/019-a-packages-allow-list-is-a-request.md) (decided by the user, 2026-12-02; built)
+- [Allow-all executables are a deliberate escape hatch](decisions/020-allow-all-executables-are-a-deliberate-escape-hatch.md) (decided by the user)
+- [Native allow always records the module name only](decisions/021-native-grants-record-the-name-only.md) (decided by the user)
+- [No backward-compatibility or migration obligations before the first release](decisions/022-no-compatibility-obligations-before-the-first-release.md) (decided by the user)
+- [neoc works offline and needs no toolchain; building Rust is the user's job](decisions/023-neoc-works-offline-and-needs-no-toolchain.md) (decided by the user)
+
+## Scope
+
+- A permission model for modules: prompt, flags, `neoc.json`, trust store, refusal.
+- Module loading by Lua 5.1 rules: Luau files, native libraries, `LUA_PATH`, `LUA_CPATH`.
+- Native modules written in Rust with mlua, their version check, and `neoc init` for four project kinds.
+- Running: a script, an inline snippet, many scripts and globs, test files, arguments, exit status.
+- Packaging: folder, `.zip`, `.tar.gz`, `neoc bundle`, `neoc compile`.
+- The loading and packaging core that NeoCloud shares (NeoCloud's own behaviour is in the [NeoCloud requirements](../../neocloud/requirements/index.md)).
+
+## Non-functional requirements
+
+- **Zero trust by default.** A run can use only the modules allowed by a flag, `neoc.json`, the trust store or an answer at the prompt. Nothing a script does widens its own permissions. Pure Luau needs no permission. Verifiable: a script requiring `std:fs` with no allow fails with a denial naming the call site.
+- **Standard Lua semantics.** `require` and `package` behave as the Lua 5.1 manual §5.3 describes ([Follow Lua 5.1 module loading exactly](decisions/006-follow-lua-51-module-loading-exactly.md)). Deliberate departures are listed in the open questions, not scattered.
+- **Actionable error messages.** A failure about modules, permissions or packaging names what happened, shows the call site where there is one, and says what to do ([Understand a failure from its message](stories/017-understand-a-failure.md)).
+- **Offline, and no toolchain.** `neoc run`, `bundle`, running a zip or tar.gz, `compile` from prebuilt libraries and `init` work offline and need no toolchain; neoc itself makes no network call. Building a native module is the person's own Rust toolchain's job, with its usual network access ([decision](decisions/023-neoc-works-offline-and-needs-no-toolchain.md)).
+- **No terminal, no hang.** With no terminal, or `--no-prompt`, neoc never waits for input. A compiled executable never prompts.
+- **Platform support.** Linux and macOS support everything. On Windows, dynamic native modules are not supported (a known limit); the rest of the platform story on Windows is open (question 15).
+- **Determinism of shipped artefacts.** A compiled executable behaves the same wherever it is copied; what it may load is fixed when it is built.
+- **Safety of native code.** A native library runs with the process's full power and is allowed by name; a library built for another neoc is refused before its `luaopen_` code runs (its load-time initialisers do run first: question 16).
+
+## Assumptions
+
+- Before the first release there is no backward-compatibility or migration obligation ([decision](decisions/022-no-compatibility-obligations-before-the-first-release.md)).
+- Users are people who write or run Luau and are comfortable at a command line.
+- Native-module authors already know Rust and mlua; many come from DCS World hooks.
+- The first version of this vault came from the READMEs and the user's decisions. It has since been checked against the code and its tests; each story ends with a "Status today" line, and a README that disagreed with the code is noted in the open questions. The user allowed reading the code for this initial build-out.
+
+## Out of Scope
+
+- Running cargo, installing Rust, or managing crates: neoc is not a Rust toolchain.
+- An operating system sandbox: allowing a module trusts the script with all that module can do.
+- Per-capability permissions inside a module (for example, only some paths of `std:fs`).
+- Dynamic native modules on Windows.
+- NeoCloud's own behaviour (hosting, grants by an operator, clusters).
+- Compatibility with anything before the first release.
+- A UI: neoc has no screen, so there is no prototype stage.
+
+## Open questions
+
+Each item quotes the statements in tension, with their source: a user decision of 2026-12-02 ("decision"), a README, or the code as read. Eight earlier contradictions were settled by the user on 2026-12-02 and are now decisions: a package's own `allow` is a request ([decision](decisions/019-a-packages-allow-list-is-a-request.md)), allow-all executables are an escape hatch ([decision](decisions/020-allow-all-executables-are-a-deliberate-escape-hatch.md)), native grants are by name ([decision](decisions/021-native-grants-record-the-name-only.md)), no compatibility before release ([decision](decisions/022-no-compatibility-obligations-before-the-first-release.md)) and offline with no toolchain ([decision](decisions/023-neoc-works-offline-and-needs-no-toolchain.md)). The three that belong to NeoCloud are in its vault. Nothing below awaits the user as a contradiction of a decision; these are what reading the code left.
+
+### Zero trust against what ships and runs
+
+1. **Allow once in the run that builds.** README: "never an 'allow once' answer". Code: a `lib:compile` build under an allow once answer finishes silently and the executable lacks the module, refused at first use. Should the build warn, refuse, or offer allow always? See [Compile an app to one executable](stories/015-compile-an-app-to-one-executable.md).
+2. **Two ways to compile, two rules.** README: `lib:compile` "carries the modules the building script had been granted" and "embeds only its script", `neoc compile` "embeds them" and uses "the modules `neoc.json` allows". Code: `neoc compile` has no `--allow`, no prompt and no `-A`; it carries `neoc.json` only. Both exist; should they keep different rules? See [Packages, bundles and compiled executables](designs/005-package-bundle-and-compile.md).
+3. **Upward lookup can grant.** README: "neoc looks for `neoc.json` in the current directory and then in each directory above it". Code confirms it starts at the working directory (not the script's) and the same lookup feeds `bundle` and `compile`, so a `neoc.json` planted in a parent folder grants modules to every script run beneath it and to an executable built there. A package run ignores it. Should a parent file count? See [neoc.json and the per-user trust store](designs/002-neoc-json-and-trust-store.md).
+4. **Directory content is not keyed.** An archive's acceptance of the package's request is keyed by its content (a changed archive asks again); a directory's is keyed by its path, so editing the directory's `neoc.json` to ask for more modules asks again only for the new ones, and editing its code does not ask. A module allowed always at a per-module prompt in a directory is written to that directory's own `neoc.json`, which is the request, and is recorded as accepted in the trust store too, so the next run does not ask again (settled). Open: intended that a directory is keyed by its path, or should it key on its content too?
+5. **Local Luau files need no permission.** Decision: "Local Luau files load without a prompt". Code: scripts and compiled executables read the disk, so assigning `package.path` (even to an absolute template) lets `require` read any `.luau` or `.lua` file the user can read; a package run is confined to the package. Is a file outside the project root an exception for scripts and executables? See [Trust local Luau files, but not native libraries](decisions/005-trust-local-luau-files-but-not-native-libraries.md).
+6. **Settled: bare names in `allow` are not checked.** The README now says only namespaced names (`lib:jsn`) are checked and a bare (native) name is looked for when it is required. The all-in-one loader asks for the whole name (`a.b`), so `a.b` is what `allow` must hold, not `a`.
+7. **An executable inherits the build script's own grants.** README: carries "the modules the building script had been granted". Code: a `lib:compile` build carries `lib:compile` itself and everything else the building script needed (for example `std:fs`), so a built app can build executables. Should the carried set be only what the app needs? See [Run a compiled executable under zero trust](stories/016-run-a-compiled-executable-safely.md).
+8. **Settled: a refusal quotes the file the `require` is in.** The framed snippet is cut from that file (the entry script, another Luau file of the script, package or bundle), as the story says. See [Be refused clearly when there is nobody to ask](stories/004-refuse-clearly-without-a-terminal.md).
+
+### Module loading against Lua 5.1 §5.3
+
+9. **Settled: what `neoc.json` holds.** `allow`, and in a package `main` (or `entry`); every other key is kept in place when allow always rewrites the file. The READMEs now say so. See [neoc.json and the per-user trust store](designs/002-neoc-json-and-trust-store.md).
+10. **Departures from §5.3 that are deliberate.** The default `package.path` is `./?.luau;./?.lua;./?/init.luau;./?/init.lua` and the default `package.cpath` is `./?.so;./?.dylib` (`./?.dll` where there is no Unix); `./?/init.*` is not among Lua 5.1's `./`-relative defaults. README says "the extensions are the only change from Lua's default", which is not true of `init.*`. Also a name with `/`, `\`, `:` or NUL is never a file (stricter than §5.3, and it answers whether `:` is allowed in file names: it is not), and `package.cpath` starts with the extraction folder in a package or executable. Accept each as deliberate and record it, or revert?
+11. **Settled: bundles and runtime path changes.** A `package.path` assigned at run time is not followed, and the bundle step now warns about each assignment (file and line), as it does for a computed `require`. See [Ship an app as one bundle file](stories/014-ship-an-app-as-one-bundle-file.md).
+
+### One implementation with NeoCloud
+
+12. **Shared loading, different trust.** Decision: "one implementation shared with NeoCloud" ([Share one loading and packaging implementation](decisions/011-share-one-loading-and-packaging-implementation.md)). Examples README: in neoc `neoc.json` allows modules, in NeoCloud "the app declares and is granted it" (`apis`), and a NeoCloud app "cannot carry native files". Code: `neoc run` reads only `neoc.json` for grants and ignores a package's `neocloud.json`; the bundle header carries both. Are `allow` and `apis` two names for one concept? Is a native file in a package allowed there?
+13. **Native names in NeoCloud.** Examples README: NeoCloud finds native modules via the operator's `LUA_CPATH` at start-up. Code: the open-and-compare check is one function whose comment says an operator's start-up check uses it, so the contract looks the same. Confirm it is, including the version check.
+
+### Native modules
+
+14. **Version check: identical or compatible?** Decision: "neoc checks a module's version compatibility". Code and README: an exact string match. The string holds the interface number, Luau release and mlua version, not neoc's own version, so a neoc release alone does not break libraries (README implies it does). Keep exact, or add a range? See [Refuse a native module built for another neoc](stories/011-refuse-a-native-module-built-for-another-neoc.md).
+15. **Windows: "Not on Windows yet".** README: "Not on Windows yet." and "`lib?.dll` is reserved". Decision: Windows is "a known limit". Code: neoc builds for Windows (a Windows default `cpath` of `./?.dll`, `.dll` recognised as a native file, a Windows shutdown path), yet the cache and trust folders need `HOME`, which Windows usually lacks. Does neoc itself support Windows, and what does `neoc compile` do there? See [Support native modules on Linux and macOS only](decisions/009-support-native-modules-on-linux-and-macos-only.md).
+16. **Settled: "refused before any of its code runs".** The check reads the library file (its `neoc_module_abi` export and the ABI string it carries) before opening it, so a refused library is never opened and its load-time initialisers never run. See [Refuse a native module built for another neoc](stories/011-refuse-a-native-module-built-for-another-neoc.md).
+17. **Settled: `loadlib` names the permission as `require` does.** The file's name up to its first dot without a leading `lib`: `libmy_lib.dylib` is `my_lib`, so `--allow my_lib` covers both.
+
+### Gaps
+
+18. **Settled: a home folder is needed only where something is kept.** The cache folder is looked up only when a library is to be extracted, so a compiled executable or a folder package with none runs without `HOME`; an archive run still needs the trust store ([Know where neoc keeps what is mine](stories/027-know-where-neoc-keeps-its-files.md)).
+19. **Limits count a folder's every entry.** Settled: every file of a folder counts toward the 32 MiB, whether or not neoc reads it. Open: `neoc run <dir>` counts every non-hidden file and folder against the 2,000-entry limit too, including a Rust `target/` folder, so an `app-rust` project folder is probably refused. Should a folder be read differently from an archive (skip `target/`)? See [Run an app from a folder, a zip or a tar.gz](stories/007-run-an-app-from-a-folder-or-archive.md).
+20. **`*.test.luau` is not a test file.** README says nothing; the code summarises only `*.test.lua` and `*.spec.lua`, so a `greet.test.luau` runs, prints no summary and a failing test does not fail the run. Intended, given that the apps use `.luau`? See [Run test files and read the verdict](stories/023-run-tests.md).
+21. **Ctrl-C on a script that ignores shutdown.** Code: neoc takes over Ctrl-C and SIGTERM to fire a shutdown signal for `std:workers`; a script that never waits for it may not be interruptible (inferred; not run). What should Ctrl-C do? See [Rely on the exit status and a clean shutdown](stories/024-rely-on-exit-status.md).
+
+The READMEs that disagreed with the code were corrected on 2026-12-02: the native prompt shows `(my_lib.dylib)`; what `neoc.json` holds; bare names are not checked; `.tgz` and the `entry` key are accepted; `neoc init` writes a relative path inside the checkout and a pinned git dependency elsewhere; Windows native modules are unsupported (its default `cpath` is `./?.dll`, which nothing can use).
+
+## Reference Links
+
+- [neoc README](../README.md) and the [native module README](../../neoc-module/README.md)
+- [Examples](../../../examples/README.md)
+- `flying-dice/dcs-studio`'s `rust-dll` template, the model for the Rust project kinds

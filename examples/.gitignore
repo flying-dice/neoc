@@ -1,0 +1,3 @@
+# the Rust examples are standalone cargo projects: their build output and lock files are not kept
+target/
+Cargo.lock

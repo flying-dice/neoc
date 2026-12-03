@@ -1,0 +1,151 @@
+//! `neoc init` writes each kind of project, and each one works the way its README says: for the Rust kinds the test
+//! drives cargo itself (`cargo build --release`, as the user would; neoc runs no cargo), then neoc runs what was built.
+//! The scaffolds' `target` folders are links to one shared directory, so the first build compiles mlua and Luau and
+//! the rest reuse them while the scripts' `package.cpath` still finds the artifact where cargo's default puts it. The
+//! projects are written inside this checkout (under `target/`), where the `neoc-module` dependency is a relative path.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::Mutex;
+
+use tempfile::tempdir;
+
+const BIN: &str = env!("CARGO_BIN_EXE_neoc");
+
+/// One cargo build at a time into the shared target directory.
+static BUILDS: Mutex<()> = Mutex::new(());
+
+fn shared_target() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/init-tests")
+}
+
+fn neoc(dir: &Path, args: &[&str]) -> Output {
+    Command::new(BIN).args(args).current_dir(dir).stdin(Stdio::null()).output().unwrap()
+}
+
+/// Runs `neoc args` in `dir`, which has to succeed; returns what it printed.
+fn neoc_ok(dir: &Path, args: &[&str]) -> String {
+    let out = neoc(dir, args);
+    assert!(out.status.success(), "neoc {args:?}\n{}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+/// A fresh directory inside the checkout: a project there depends on `neoc-module` by a relative path, as it does for
+/// anyone who scaffolds in the repository (anywhere else it is the pinned git revision, which a local build has not pushed).
+fn checkout_dir() -> tempfile::TempDir {
+    let work = shared_target().join("work");
+    fs::create_dir_all(&work).unwrap();
+    tempfile::Builder::new().tempdir_in(work).unwrap()
+}
+
+/// A new project of `kind` in a folder called `folder` under a fresh directory.
+fn init(kind: &str, folder: &str) -> (tempfile::TempDir, PathBuf) {
+    let root = checkout_dir();
+    let dir = root.path().join(folder);
+    neoc_ok(root.path(), &["init", folder, "--kind", kind]);
+    (root, dir)
+}
+
+/// What the README says: `cargo build --release` for the crate in `crate_dir` of the project, run from `from`.
+fn cargo_build_release(crate_dir: &Path, from: &Path, manifest_path: bool) {
+    let target = shared_target();
+    fs::create_dir_all(&target).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&target, crate_dir.join("target")).unwrap();
+    let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+    cargo.args(["build", "--release"]).current_dir(from);
+    if manifest_path {
+        cargo.arg("--manifest-path").arg(crate_dir.join("Cargo.toml"));
+    }
+    let _one_build = BUILDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    // not the test's own target directory or flags: a user has neither
+    let status = cargo.env_remove("CARGO_TARGET_DIR").env_remove("RUSTFLAGS").status().unwrap();
+    assert!(status.success(), "cargo build --release in {}", from.display());
+}
+
+#[test]
+fn an_app_runs_and_its_test_passes() {
+    let (_root, dir) = init("app", "my-app");
+    assert_eq!(neoc_ok(&dir, &["run", "main.luau"]), "hello from my-app");
+    assert!(neoc_ok(&dir, &["run", "--allow", "lib:test", "greet.test.lua"]).contains("1 passed"));
+}
+
+#[test]
+fn a_luau_lib_has_a_module_named_with_underscores_an_example_and_a_test() {
+    let (_root, dir) = init("luau-lib", "my-lib");
+    assert!(dir.join("my_lib.luau").is_file() && !dir.join("main.luau").exists());
+    assert_eq!(neoc_ok(&dir, &["run", "example.luau"]), "hello, world");
+    assert!(neoc_ok(&dir, &["run", "my_lib.test.lua"]).contains("1 passed"));
+}
+
+#[test]
+fn a_rust_lib_is_the_files_cargo_needs_and_its_example_runs_after_cargo_build() {
+    let (_root, dir) = init("rust-lib", "my-native");
+    let manifest = fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+    // one identifier is the package, the library and the module
+    assert!(manifest.contains("name = \"my_native\"") && !manifest.contains("my-native"), "{manifest}");
+    assert!(manifest.contains("crate-type = [\"cdylib\"]") && manifest.contains("\"module\""), "{manifest}");
+    // neoc's side of the build is files only: no build script, no copy step
+    assert!(!dir.join("build.rs").exists() && dir.join(".cargo/config.toml").is_file());
+    // the checkout's own `neoc-module`, by a path that leads there from the crate; and no lock file copied from it
+    assert!(manifest.contains("path = \"../../../../../crates/neoc-module\""), "{manifest}");
+    assert!(!dir.join("Cargo.lock").exists());
+    // the example points `package.cpath` at cargo's output itself, and neoc.json only allows the module
+    assert!(fs::read_to_string(dir.join("example.luau")).unwrap().starts_with("-- cargo's own output first"));
+    assert_eq!(fs::read_to_string(dir.join("neoc.json")).unwrap().trim(), r#"{ "allow": ["my_native"] }"#);
+    cargo_build_release(&dir, &dir, false);
+    assert_eq!(neoc_ok(&dir, &["run", "example.luau"]), "hello, world\t0.1.0");
+}
+
+#[test]
+fn an_app_rust_runs_after_cargo_build_and_compiles_to_an_executable_that_needs_nothing() {
+    let (root, dir) = init("app-rust", "my-app");
+    cargo_build_release(&dir.join("rust"), &dir, true);
+    assert_eq!(neoc_ok(&dir, &["run", "main.luau"]), "hello, my-app\t0.1.0");
+
+    // no cargo in neoc compile: it packs what is built, and says so when something is not
+    neoc_ok(&dir, &["compile"]);
+    let exe = dir.join("my-app");
+    assert!(exe.is_file());
+    // from elsewhere, with no neoc.json and no target/, and the cache somewhere new
+    let elsewhere = root.path().join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    let cache = tempdir().unwrap();
+    let out = Command::new(&exe)
+        .current_dir(&elsewhere)
+        .env("XDG_CACHE_HOME", cache.path())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "hello, my-app\t0.1.0");
+}
+
+#[test]
+fn compile_refuses_a_native_module_that_is_not_built_and_says_how() {
+    let (_root, dir) = init("app-rust", "unbuilt");
+    let out = neoc(&dir, &["compile"]);
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("is not built") && err.contains("cargo build --release") && err.contains("libunbuilt"), "{err}");
+    assert!(!dir.join("unbuilt").exists());
+}
+
+#[test]
+fn init_refuses_to_overwrite_a_module_name_that_is_not_an_identifier_and_a_missing_kind() {
+    let (root, dir) = init("app", "again");
+    let out = neoc(root.path(), &["init", "again", "--kind", "app"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("not overwritten"));
+    let out = neoc(root.path(), &["init", "fresh"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--kind"));
+    assert!(dir.join("main.luau").is_file());
+    for (name, why) in [("9lives", "starts with a digit"), ("fn", "keyword")] {
+        let out = neoc(root.path(), &["init", name, "--kind", "rust-lib"]);
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains(why), "{name}");
+        assert!(!root.path().join(name).exists());
+    }
+}

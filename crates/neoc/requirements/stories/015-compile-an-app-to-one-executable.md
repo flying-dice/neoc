@@ -1,0 +1,27 @@
+---
+type: story
+importance: "Should have"
+---
+
+# Compile an app to one executable
+
+As a home-lab user or product engineer, I want one file I can copy to a machine and run, so that I do not need neoc, a project folder or Rust on that machine.
+
+## Acceptance criteria
+
+- `neoc compile [dir] [--entry main.luau] [-o file]` writes an executable, by default named for the folder and placed in it, and prints `built <path>`: a copy of neoc with the app attached.
+- The app is the entry and every Luau file it requires, the modules `neoc.json` allows, and the native libraries among them, found on `package.cpath`.
+- A native library that is not built yet is an error that names the places looked and says to build it; one built for another neoc is refused as at run time.
+- The executable runs on a machine with no `neoc.json`, no `target/` folder, no Luau files and no cargo beside it.
+- At start the executable extracts its native libraries to `~/.cache/neoc/native/<sha256>/`, puts that folder first on `package.cpath` and checks their ABI.
+- `neoc compile` runs no cargo and builds no library.
+- A missing entry stops the command with an error that names the entry (`--entry`).
+- The executable is a copy of the neoc that built it, so it runs on the operating system and processor of that neoc, and its native libraries are those of that platform.
+
+**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8. The cache folder is looked up only when there is a library to extract, so an executable (or a folder) that carries none needs no home folder. Criterion 8 is inferred from the code and has no test.
+
+## Related
+
+- Design: [Packages, bundles and compiled executables](../designs/005-package-bundle-and-compile.md)
+- Decision: [Allow-all executables are a deliberate escape hatch](../decisions/020-allow-all-executables-are-a-deliberate-escape-hatch.md)
+- Decision: [An executable is a copy of neoc with the app appended](../decisions/018-an-executable-is-a-copy-of-neoc.md)

@@ -1,0 +1,441 @@
+//! One app VM: a neoc Luau engine running one revision of an app, offered the platform's `neocloud:*` modules
+//! (see `modules`).
+//!
+//! The app's entry runs once when the VM loads and registers its handlers (`http.on_request`, `queue.on_message`,
+//! `cron.on_schedule`). After that the host calls into the VM, one call at a time (the VM's gate); a node keeps a
+//! small pool of VMs per app for concurrency. Handlers keep no state between calls that matters: state lives in the
+//! ports, which is what lets any node serve any app.
+//!
+//! Reference-first: a request reaches the handler as a `Request` handle and a message as a `Message` handle, never
+//! as tables.
+//!
+//! The sandbox (the standard tier):
+//! - **modules:** only [`OFFERED`] and `neocloud:*`, and of those only what the app declares and has been granted
+//!   (zero trust: with no grants an app can `require` nothing). No filesystem, processes, raw sockets, host
+//!   environment, Docker, keyring or raw database drivers. The operator's native modules (`native`) are granted the
+//!   same way.
+//! - **files:** an app `require`s its own Luau files by name (`require("lib.slug")` is `lib/slug.luau`), through
+//!   `package.path` over the app's files in memory (`./` is the app's root): no file system, and no native library but
+//!   the operator's, which `package.cpath` finds only when the app has been granted it.
+//! - **time:** every call has a budget. A busy loop is stopped by Luau's interrupt; a call stuck waiting is
+//!   abandoned at the deadline.
+//! - **memory:** each VM's heap is capped; an allocation past it raises in the script.
+
+use crate::{
+    modules::{self, AppContext, Handlers, Request as RequestHandle},
+    native::NativeModules,
+};
+use neocloud_domain::bundle::Bundle;
+use neocloud_ports::{AdapterValidator, CachePort, KvPort, Logs, Message, QueuePort, SqlPort};
+use mlua_ir::IntoLuaRet as _;
+use neoc_vm::{
+    Life, install_runtime_state, load_source, make_bare_engine,
+    mlua::{self, Lua, LuaSerdeExt, Value as LuaValue, VmState},
+    PackageConfig,
+    resolve::MemorySource,
+};
+use neoc_vm_lib_json::json::{Array as JsonArray, Object as JsonObject};
+use parking_lot::Mutex;
+use serde_json::Value;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    future::Future,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+/// The neoc library modules a standard-tier app may `require`, besides `neocloud:*`.
+pub const OFFERED: &[&str] = &[
+    "std:collections", "std:io", "std:path", "std:task", "std:time",
+    "lib:base64", "lib:cache", "lib:chrono", "lib:compress", "lib:crypto", "lib:csv", "lib:diff", "lib:hash",
+    "lib:hex", "lib:hmac", "lib:html", "lib:http", "lib:ini", "lib:json", "lib:log", "lib:mime", "lib:pkey",
+    "lib:random", "lib:regex", "lib:semver", "lib:template", "lib:text", "lib:tracing", "lib:unicode", "lib:url",
+    "lib:websocket",
+    "vnd:jsonschema", "vnd:quick_xml", "vnd:serde_json", "vnd:serde_yaml", "vnd:toml",
+];
+
+/// What the platform modules reach: the ports, the log sink, the limits, and who is serving.
+pub struct Platform {
+    pub node: String,
+    pub kv: Arc<dyn KvPort>,
+    pub queue: Arc<dyn QueuePort>,
+    pub cache: Arc<dyn CachePort>,
+    pub sql: Arc<dyn SqlPort>,
+    pub logs: Logs,
+    pub call_budget: Duration,
+    pub vm_memory_bytes: usize,
+    /// Port → active adapter(s), for discovery.
+    pub adapters: Value,
+    /// Checks an uploaded Luau adapter before it is installed.
+    pub adapter_validator: Arc<dyn AdapterValidator>,
+    /// The native modules the operator installed on this node.
+    pub native: Arc<NativeModules>,
+}
+
+/// An HTTP request as the host hands it to the VM; the app sees it as a [`modules::Request`] handle.
+#[derive(Debug)]
+pub struct HttpRequest {
+    pub method: String,
+    pub path: String,
+    pub query: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+pub struct Response {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+#[derive(Debug)]
+pub enum CallError {
+    /// The app registered no handler for this kind of event.
+    NoHandler(&'static str),
+    /// App code raised an error (including running out of time or memory).
+    Script(String),
+}
+
+impl std::error::Error for CallError {}
+
+impl std::fmt::Display for CallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoHandler(kind) => write!(f, "the app registered no {kind} handler"),
+            Self::Script(message) => f.write_str(message),
+        }
+    }
+}
+
+pub struct Vm {
+    lua: Lua,
+    life: Life,
+    ctx: Arc<AppContext>,
+    /// The running call's deadline (Unix ms), 0 when idle: read by the interrupt.
+    deadline: Arc<AtomicU64>,
+    /// One call into the VM at a time.
+    gate: tokio::sync::Mutex<()>,
+}
+
+impl Drop for Vm {
+    fn drop(&mut self) {
+        // whatever the app started (tasks, workers, listeners) stops with the VM, and the host lets go of the
+        // functions it held, so the engine can be freed
+        self.life.shutdown();
+        *self.ctx.handlers.lock() = Handlers::default();
+    }
+}
+
+fn now_ms() -> u64 {
+    u64::try_from(neocloud_ports::now_ms()).unwrap_or(0)
+}
+
+const BUDGET_EXCEEDED: &str = "time budget exceeded";
+
+fn budget_exceeded(budget: Duration) -> String {
+    format!("{BUDGET_EXCEEDED} ({} ms)", budget.as_millis())
+}
+
+/// A sandboxed engine whose `package` is `config`'s (the built-in modules it allows, the files and native libraries it
+/// reads), a heap cap, and an interrupt that enforces `deadline`.
+pub fn sandboxed_engine(config: &PackageConfig, memory: usize, deadline: &Arc<AtomicU64>) -> anyhow::Result<(Lua, Life)> {
+    let lua = make_bare_engine()?;
+    let life = Life::new();
+    install_runtime_state(&lua, life.clone());
+    neoc_vm::package::install(&lua, config)?;
+    lua.set_memory_limit(memory)?;
+    let watched = deadline.clone();
+    lua.set_interrupt(move |_| {
+        let due = watched.load(Ordering::Relaxed);
+        if due != 0 && now_ms() > due {
+            return Err(mlua::Error::runtime(BUDGET_EXCEEDED));
+        }
+        Ok(VmState::Continue)
+    });
+    Ok((lua, life))
+}
+
+/// `require` of an offered module the app hasn't been granted says what to do about it, instead of "unknown module".
+fn explain_ungranted(lua: &Lua, app: &str, granted: &[&str]) -> mlua::Result<()> {
+    let require: mlua::Function = lua.globals().get("require")?;
+    let (app, granted): (String, BTreeSet<String>) = (app.to_owned(), granted.iter().map(|name| (*name).to_owned()).collect());
+    lua.globals().set(
+        "require",
+        lua.create_function(move |_, name: String| {
+            if neocloud_domain::apis::is_offered(&name) && !granted.contains(&name) {
+                return Err(mlua::Error::runtime(format!(
+                    "{name} isn't granted to {app}: declare it in neocloud.json \"apis\" and grant it (console: Environment)"
+                )));
+            }
+            require.call::<LuaValue>(name)
+        })?,
+    )
+}
+
+/// What an app's `require` offers: the built-in modules it is granted (`allowed`), its own files from the bundle, and
+/// the operator's native libraries, loadable only when `granted`.
+fn app_package(app: &str, bundle: &Bundle, allowed: &[&str], granted: &BTreeSet<String>, native: &NativeModules) -> PackageConfig {
+    let files = bundle.files.iter().map(|(path, text)| (path.clone(), text.clone().into_bytes()));
+    let config = PackageConfig::default().allowing(allowed).reading(Arc::new(MemorySource::new(files)));
+    if native.is_empty() { config } else { config.loading_native(native.loader_for(app, granted)) }
+}
+
+/// Run `call` under `budget`: the interrupt stops busy script code at the deadline, the timeout abandons a call
+/// stuck waiting.
+pub async fn within_budget<R>(
+    deadline: &AtomicU64,
+    budget: Duration,
+    call: impl Future<Output = mlua::Result<R>>,
+) -> Result<R, String> {
+    deadline.store(now_ms() + u64::try_from(budget.as_millis()).unwrap_or(u64::MAX / 2), Ordering::Relaxed);
+    let outcome = tokio::time::timeout(budget + Duration::from_millis(250), call).await;
+    deadline.store(0, Ordering::Relaxed);
+    match outcome {
+        Ok(Ok(value)) => Ok(value),
+        // the interrupt and the timeout both end in the same message, with the budget that was exceeded
+        Ok(Err(error)) if error.to_string().contains(BUDGET_EXCEEDED) => Err(budget_exceeded(budget)),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(_) => Err(budget_exceeded(budget)),
+    }
+}
+
+/// `print` writes to the app's logs.
+pub fn route_print(lua: &Lua, write: impl Fn(String) + Send + Sync + 'static) -> mlua::Result<()> {
+    lua.globals().set(
+        "print",
+        lua.create_function(move |_, values: mlua::Variadic<LuaValue>| {
+            let line: Vec<String> = values.iter().map(|v| v.to_string().unwrap_or_else(|_| format!("{v:?}"))).collect();
+            write(line.join("\t"));
+            Ok(())
+        })?,
+    )
+}
+
+impl Vm {
+    /// Build the sandboxed engine with the platform modules, then run the app's entry (under the call budget).
+    pub async fn load(
+        app: &str,
+        revision: &str,
+        bundle: &Bundle,
+        secrets: &BTreeMap<String, String>,
+        bindings: neocloud_domain::bindings::Table,
+        granted: &BTreeSet<String>,
+        platform: Arc<Platform>,
+    ) -> anyhow::Result<Self> {
+        // a native module is the operator's, and each node has its own: the app can't run where it is missing
+        let missing: Vec<&String> =
+            platform.native.missing(bundle.apis.iter().filter(|module| granted.contains(*module)));
+        if !missing.is_empty() {
+            let names = missing.iter().map(|m| m.as_str()).collect::<Vec<_>>().join(", ");
+            let message = format!(
+                "{app}@{revision} can't load on node {}: native module {names} is granted but not installed here (install it where the node's LUA_CPATH names, on every node)",
+                platform.node
+            );
+            platform.logs.write(app, revision, &platform.node, "error", message.clone());
+            anyhow::bail!(message);
+        }
+        let deadline = Arc::new(AtomicU64::new(0));
+        let allowed: Vec<&str> = OFFERED.iter().chain(modules::PLATFORM).copied().filter(|name| granted.contains(*name)).collect();
+        let package = app_package(app, bundle, &allowed, granted, &platform.native);
+        let (lua, life) = sandboxed_engine(&package, platform.vm_memory_bytes, &deadline)?;
+        explain_ungranted(&lua, app, &allowed)?;
+        let log = {
+            let (logs, app, revision, node) = (platform.logs.clone(), app.to_owned(), revision.to_owned(), platform.node.clone());
+            move |level: &str, line: String| logs.write(&app, &revision, &node, level, line)
+        };
+        let sink = log.clone();
+        neoc_vm::modules::lib::log::set_log_sink(&lua, Arc::new(move |level, line| sink(level, line.to_owned())));
+        let printer = log.clone();
+        route_print(&lua, move |line| printer("info", line))?;
+        let mut env = bundle.vars.clone();
+        env.extend(secrets.iter().map(|(k, v)| (k.clone(), v.clone())));
+        let ctx = Arc::new(AppContext {
+            app: app.to_owned(),
+            revision: revision.to_owned(),
+            platform: platform.clone(),
+            handlers: Mutex::new(Handlers::default()),
+            bindings,
+            env,
+        });
+        lua.set_app_data(ctx.clone());
+        let source = bundle
+            .files
+            .get(&bundle.entry)
+            .ok_or_else(|| anyhow::anyhow!("the bundle has no entry `{}`", bundle.entry))?;
+        let vm = Self { lua, life, ctx, deadline, gate: tokio::sync::Mutex::new(()) };
+        let entry = load_source(&vm.lua, source.as_bytes()).set_name(format!("={}", bundle.entry)).exec_async();
+        if let Err(error) = within_budget(&vm.deadline, platform.call_budget, entry).await {
+            let message = format!("{app}@{revision} failed to load: {error}");
+            log("error", message.clone());
+            anyhow::bail!(message);
+        }
+        Ok(vm)
+    }
+
+    pub fn used_memory(&self) -> usize {
+        self.lua.used_memory()
+    }
+
+    /// Is the VM free right now? (A hint for picking a VM from the pool.)
+    pub fn is_idle(&self) -> bool {
+        self.gate.try_lock().is_ok()
+    }
+
+    /// Run a call under the budget, logging a failure to the app's logs.
+    async fn run<R>(&self, kind: &str, call: impl Future<Output = mlua::Result<R>>) -> Result<R, CallError> {
+        let p = &self.ctx.platform;
+        let result = within_budget(&self.deadline, p.call_budget, call).await;
+        if let Err(message) = &result {
+            p.logs.write(&self.ctx.app, &self.ctx.revision, &p.node, "error", format!("{kind} failed: {message}"));
+            // a call that died (out of memory, out of time, an error) leaves what it allocated unreachable: collect it
+            // now, so the next call on this VM starts with its full heap instead of meeting the cap
+            let _ = self.lua.gc_collect();
+        }
+        result.map_err(CallError::Script)
+    }
+
+    pub async fn handle(&self, request: HttpRequest, node: &str) -> Result<Response, CallError> {
+        let handler = self.ctx.handlers.lock().request.clone().ok_or(CallError::NoHandler("http"))?;
+        let _turn = self.gate.lock().await;
+        let script = |error: mlua::Error| CallError::Script(error.to_string());
+        let handle = RequestHandle::new(request, node.to_owned())
+            .into_lua_ret(&self.lua, "neocloud:http.Request")
+            .map_err(script)?;
+        let out: LuaValue = self.run("request", handler.call_async(handle)).await?;
+        response(&self.lua, out).map_err(script)
+    }
+
+    pub async fn deliver(&self, message: &Message) -> Result<(), CallError> {
+        let handler = self
+            .ctx
+            .handlers
+            .lock()
+            .messages
+            .get(&message.queue)
+            .cloned()
+            .ok_or(CallError::NoHandler("queue"))?;
+        let _turn = self.gate.lock().await;
+        let script = |error: mlua::Error| CallError::Script(error.to_string());
+        let handle = modules::Message {
+            id: message.id,
+            queue: message.queue.clone(),
+            attempts: message.attempts,
+            body: Arc::new(message.body.clone()),
+        }
+        .into_lua_ret(&self.lua, "neocloud:queue.Message")
+            .map_err(script)?;
+        self.run(&format!("message on {}", message.queue), handler.call_async::<()>(handle)).await
+    }
+
+    pub async fn schedule(&self, cron: &str, scheduled_time: i64) -> Result<(), CallError> {
+        let handler = self.ctx.handlers.lock().schedule.clone().ok_or(CallError::NoHandler("cron"))?;
+        let _turn = self.gate.lock().await;
+        self.run(&format!("cron {cron}"), handler.call_async::<()>((cron.to_owned(), scheduled_time))).await
+    }
+}
+
+/// A handler's return value as an HTTP response:
+/// - a string: 200, text;
+/// - an `http.response(...)`: as given;
+/// - a `lib:json` handle: 200, JSON;
+/// - a plain table the script built: 200, JSON;
+/// - `nil`: 204.
+fn response(lua: &Lua, out: LuaValue) -> mlua::Result<Response> {
+    let json = |value: &Value| -> mlua::Result<Response> {
+        Ok(Response {
+            status: 200,
+            headers: vec![("content-type".into(), "application/json".into())],
+            body: serde_json::to_vec(value).map_err(mlua::Error::external)?,
+        })
+    };
+    let wrong = || mlua::Error::runtime("an http handler returns a string, a lib:json handle, an http.response(...) or nil");
+    match out {
+        LuaValue::String(text) => Ok(Response {
+            status: 200,
+            headers: vec![("content-type".into(), "text/plain; charset=utf-8".into())],
+            body: text.as_bytes().to_vec(),
+        }),
+        LuaValue::Nil => Ok(Response { status: 204, headers: vec![], body: vec![] }),
+        LuaValue::UserData(data) => {
+            if let Ok(made) = data.borrow::<modules::Response>() {
+                return Ok(Response { status: made.status, headers: made.headers.clone(), body: made.body.clone() });
+            }
+            if let Ok(object) = data.borrow::<JsonObject>() {
+                return json(&object.value());
+            }
+            if let Ok(array) = data.borrow::<JsonArray>() {
+                return json(&array.value());
+            }
+            Err(wrong())
+        }
+        table @ LuaValue::Table(_) => json(&lua.from_value::<Value>(table).map_err(|_| {
+            mlua::Error::runtime(
+                "a reply table can hold only plain values: return a lib:json handle as it is, or put handles into a \
+                 json.object() / json.array() and return that",
+            )
+        })?),
+        _ => Err(wrong()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sandbox_offers_exactly_what_the_domain_catalogs() {
+        let offered: BTreeSet<&str> = OFFERED.iter().chain(modules::PLATFORM).copied().collect();
+        let catalog: BTreeSet<&str> = neocloud_domain::apis::OFFERED.iter().map(|o| o.name).collect();
+        assert_eq!(offered, catalog);
+    }
+
+    #[test]
+    fn only_granted_modules_can_be_required_and_the_refusal_says_what_to_do() {
+        let config = PackageConfig::default().allowing(&["lib:json", "std:time"]);
+        let (lua, _life) = sandboxed_engine(&config, 64 << 20, &Arc::new(AtomicU64::new(0))).unwrap();
+        explain_ungranted(&lua, "notes", &["lib:json"]).unwrap();
+        assert!(lua.load(r#"return require("lib:json")"#).eval::<mlua::Table>().is_ok());
+        let refused = lua.load(r#"return require("std:time")"#).eval::<mlua::Table>().unwrap_err().to_string();
+        assert!(
+            refused.contains(r#"std:time isn't granted to notes: declare it in neocloud.json "apis" and grant it (console: Environment)"#),
+            "{refused}"
+        );
+        let never = lua.load(r#"return require("lib:compile")"#).eval::<mlua::Table>().unwrap_err().to_string();
+        assert!(never.contains("module 'lib:compile' not found"), "{never}");
+        let nothing = lua.load("return 1 + 1").eval::<i32>().unwrap();
+        assert_eq!(nothing, 2, "pure Luau needs no grant");
+    }
+
+    fn bundle(json: &str) -> Bundle {
+        serde_json::from_str(json).unwrap()
+    }
+
+    fn run(bundle: &Bundle, main: &str) -> mlua::Result<String> {
+        let config = PackageConfig { lua_path: Some(";;".to_owned()), ..app_package("notes", bundle, &[], &BTreeSet::new(), &NativeModules::default()) };
+        let (lua, _life) = sandboxed_engine(&config, 64 << 20, &Arc::new(AtomicU64::new(0))).unwrap();
+        lua.load(main).set_name("main.luau").eval::<String>()
+    }
+
+    #[test]
+    fn an_app_requires_its_neighbours_by_name_with_dots_as_folders_and_no_special_folder() {
+        let files = r#""files":{"util.luau":"return 'util'","lib/mathx.luau":"return 'mathx ' .. require('util')","vendor/v.luau":"return 'v'","lib/pkg/init.luau":"return 'pkg'","old.lua":"return 'old'"}"#;
+        let app = bundle(&format!("{{{files}}}"));
+        assert_eq!(run(&app, "return require('util') .. require('lib.mathx') .. require('lib.pkg') .. require('old')").unwrap(), "utilmathx utilpkgold");
+        // `lib/` is a folder like any other: its files are not found by their bare names
+        assert!(run(&app, "return require('mathx')").unwrap_err().to_string().contains("module 'mathx' not found"));
+        // and the app may point `package.path` somewhere else
+        assert_eq!(run(&app, "package.path = './vendor/?.luau;' .. package.path return require('v')").unwrap(), "v");
+    }
+
+    #[test]
+    fn an_app_cannot_reach_the_host_through_a_path_or_a_native_library_it_carries() {
+        let app = bundle(r#"{"files":{"x.so":"not a library","m.luau":"return 1"}}"#);
+        assert!(run(&app, "return require('../etc/passwd')").unwrap_err().to_string().contains("is a path, not a module name"));
+        // no operator-installed native modules: there is no native loader at all, whatever the app does to `package.cpath`
+        let error = run(&app, "package.cpath = './?.so' return require('x')").unwrap_err().to_string();
+        assert!(error.contains("module 'x' not found") && error.contains("no file './x.so'"), "{error}");
+    }
+}

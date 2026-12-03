@@ -39,7 +39,11 @@ impl Drop for ServerProcess {
 
 fn spawn_server(fixture: &Path) -> ServerProcess {
     let child = Command::new(BIN)
-        .arg("run")
+        .args([
+            "run",
+            "--allow",
+            "std:thread,std:net,std:collections,std:workers,vnd:hyper",
+        ])
         .arg(fixture.join("server.lua"))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

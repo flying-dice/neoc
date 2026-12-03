@@ -4,7 +4,7 @@
  * not blank, and files at paths in the skill’s folder, one at each. A skill’s description is the one-line
  * `description:` of its front matter (the backend also reads quoted and folded ones).
  */
-import type { SkillsEvents, SkillsRpc } from './skills.svelte'
+import type { SkillsEvents, SkillsRpc } from './skills'
 
 type Skill = VosApp.Skills.Skill
 type SkillFile = VosApp.Skills.SkillFile

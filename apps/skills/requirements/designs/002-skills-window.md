@@ -4,27 +4,47 @@ type: design
 
 # Skills window
 
-Design handover for the Skills window. The working prototype is [prototype/Skills.swift](../prototype/Skills.swift), a single SwiftUI file. Every image on this page was rendered by that file (`--render`); none was drawn or captured anywhere else.
+Design handover for the Skills window, on the **UIKit baseline**: the design reference is a programmatic UIKit app, [prototype/uikit](../prototype/uikit/), run on an iOS 18 simulator. Every image on this page is a simulator screenshot of that app; none was drawn, rendered off screen or captured anywhere else. Next to each pair of images is a layout dump of the same screen (frames, fonts and resolved colours of every visible view), so a web build can be compared with it on anchors as well as pixels.
+
+This replaces the earlier reference, a hand-built macOS SwiftUI prototype rendered with `ImageRenderer` (it is in git history). The reason for the change: the web build is meant to be built from [uikit-lit](https://github.com/flying-dice/uikit-lit), a mechanical port of UIKit for iOS and iPadOS 18 to Lit that is verified against probes of real UIKit on iOS 18 simulators. A design made from the same UIKit, on the same runtime and devices, can be compared with the web build mechanically: same classes, same metrics, same screenshots.
+
+## The baseline
+
+| | |
+| --- | --- |
+| Toolchain | Xcode 27.2 (27B52), Swift 5 mode, XcodeGen; deployment target iOS 18.0 |
+| Runtime | iOS 18.2 simulator (`com.apple.CoreSimulator.SimRuntime.iOS-18-2`, 22C150). The kit's local probe notes that this runtime produces dumps identical to CI's iOS 18.6 apart from `systemVersion` |
+| Devices | iPad Pro 13-inch (M4), 1032 × 1376 pt at 2x; iPhone 16 Pro, 402 × 874 pt at 3x. Portrait, plus one landscape state on each |
+| Appearance | Light and dark (`xcrun simctl ui <udid> appearance`), default text size, no accessibility display settings |
+| Status bar | `xcrun simctl status_bar … override --time 2026-11-29T09:41:00.000Z`, full bars, charged: the kit's capture clock. The simulator's region shows it as 09:41 |
+| Colours, type, controls | UIKit's own: semantic system colours (`systemBackground`, `secondarySystemBackground`, `label`, `secondaryLabel`, `systemBlue` tint, `systemRed`), Dynamic Type text styles at the default size, SF Symbols, standard bars, lists, menus, alerts and sheets. Nothing is restyled for contrast and no standard control is hand-drawn |
+
+The app is self-contained: `project.yml` (XcodeGen), `Sources/Engine/SkillsEngine.swift` (the rules, no UIKit), `Sources/Screens/*` (one controller per screen), `Sources/Shared/*`, `Tests/EngineTests.swift`, and `capture.sh`, which renders every image and dump. Build products and the generated `.xcodeproj` are not committed.
+
+**Rerun the capture** (on your own booted iOS 18.x simulators):
+
+```sh
+cd apps/skills/requirements/prototype/uikit
+PAD=<iPad Pro 13-inch (M4) udid> PHONE=<iPhone 16 Pro udid> ./capture.sh /tmp/skills-shots      # every state, light and dark
+cp /tmp/skills-shots/skills-*.png /tmp/skills-shots/skills-*.dump.json ../../designs/images/
+xcodebuild test -project SkillsReference.xcodeproj -scheme Skills -destination 'id=<udid>'       # the engine tests
+```
+
+Each state is reached with a launch argument (`-state <name>`, the table in `SkillsEngine.swift`); nothing is tapped or typed. The app writes its layout dump once the state has settled, and the script takes the screenshot when the dump appears.
 
 ## How this was designed, and what the evidence is worth
 
 | Label | Meaning |
 | --- | --- |
-| **Measured** | The self-test (`Skills --selftest`, 119 checks, all passing) or a render produced it. |
-| **Reviewed** | An independent reviewer found or confirmed it, then it was checked or fixed. |
+| **Measured** | The unit tests (`EngineTests`, 12 test cases, and `TouchFeedbackTests`, 4, all passing), a layout dump, or a simulator screenshot produced it. |
+| **Reviewed** | An independent reviewer found or confirmed it. No reviewer was used for this pilot, so nothing new carries this label; the earlier design's reviewed findings are carried where they still apply. |
 | **Judgement** | The designer's reasoning, not tested with people. |
 
-**Sources, in order of authority.**
+**Sources, in order of authority.** The vault's stories and decisions; UIKit's own behaviour on the baseline above (where it differs from a decision, it is recorded as a finding below, not silently followed); Apple's documentation, fetched with Sosumi; the vos [ui-styleguide](../../../../.claude/skills/ui-styleguide/SKILL.md) for the patterns it names. Where the styleguide's tokens differ from UIKit's values (its darker blue and red), this reference shows UIKit's: the web build mirrors UIKit through the kit, and the colour choice is a separate decision (Known limits).
 
-1. The vos [ui-styleguide](../../../../.claude/skills/ui-styleguide/SKILL.md) is the binding rulebook; rule IDs are cited as `NAV-05`, `LIST-03`…. Its colours are the tokens in `tokens.css`, written out in the Swift.
-2. A reference design the owner supplied (two screenshots of a skill-registry prototype: Library and Tags, a rich skill list, a detail with Preview and Source and a Properties card). Its structure and several details were adopted (see Develop). Its Published and Drafts, modified times and Download were **not** adopted, because they are new product concepts; they are open questions in the index.
-3. Apple's guidance, fetched with Sosumi: [Split views](https://developer.apple.com/design/human-interface-guidelines/split-views), [Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars), [Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets), [Action sheets](https://developer.apple.com/design/human-interface-guidelines/action-sheets), [Segmented controls](https://developer.apple.com/design/human-interface-guidelines/segmented-controls), [Text views](https://developer.apple.com/design/human-interface-guidelines/text-views).
+**Not tested:** Dynamic Type (every font is a text style and scales, but no larger size was captured), VoiceOver (labels are set and listed below, never heard), Bold Text, Increase Contrast, hardware keyboards, real devices, pointer input, user research and usability testing. The kit itself has no Dynamic Type, Bold Text or Increase Contrast, so a comparison with the web build is only meaningful at the default settings captured here. Live editing was not driven: the screenshots are states set by launch arguments, so typing, scrolling, drag selection and the menus' and sheets' animations are UIKit's but were not exercised here.
 
-Where the repo departs from Apple on purpose (pre-Liquid Glass look, accessible red and blue), the repo wins.
-
-**Not done:** user research, usability testing, a VoiceOver pass, Dynamic Type, hardware keyboards, real iOS or iPadOS rendering. The prototype is a macOS app: text is set at the ramp's point sizes in the system font (the vos font, Inter, is not used). In `--render`, text fields, the text editor and scroll views are static stand-ins because `ImageRenderer` cannot draw AppKit controls, so images show layout, not live editing; the segmented control, menus, sheets and dialogs are hand-drawn so they render. Live pointer and keyboard input was not driven. Treat this as a well-checked proposal.
-
-The design was made from the vault, the styleguide and the owner's reference, not from the shipped app.
+The design was made from the vault, not from the shipped app.
 
 ## Discover
 
@@ -44,161 +64,170 @@ The design was made from the vault, the styleguide and the owner's reference, no
 | An owner pruning skills | Remove one safely | [Delete a skill](../stories/007-delete-a-skill.md) |
 | Anyone hit by a failure | See why and retry | [Recover from a failure](../stories/008-recover-from-a-failure.md) |
 
-**Context:** a VOS window from 360×420 up, light and dark, pointer, touch and keyboard.
-
 ## Define
 
-Principles (Judgement):
+Principles (Judgement), unchanged from the earlier design:
 
 1. Browse by group, compare in a list rich enough to choose from, then read ([decision](../decisions/005-three-columns-that-collapse-to-a-stack.md)).
 2. Reading is the default and shows the skill as an agent will receive it, rendered or as source ([decision](../decisions/004-separate-reading-from-editing.md)).
-3. Writing gets a full-window editor, and saving is per file ([decision](../decisions/006-save-each-file-on-its-own.md)).
+3. Writing gets a full-screen editor, and saving is per file ([decision](../decisions/006-save-each-file-on-its-own.md)).
 4. Say what an edit or delete will and will not do to agents that already have the skill ([decision](../decisions/002-agents-keep-the-copy-they-were-given.md)).
 5. An error is one sentence under the field it is about, with an example.
-6. Fewer panes at narrower widths, never fewer functions (`LAYOUT-11`).
+6. Fewer columns at narrower widths, never fewer functions.
+7. New for this baseline: **UIKit's answer first.** Each screen uses the UIKit class that does the job, in its standard appearance; anything composed is named below with the reason.
 
 | Criterion | Tied to | Result |
 | --- | --- | --- |
-| Browse: sorting, front matter, file counts | Story 001 | **Measured**, 10 checks |
-| Read: properties, source, Markdown blocks, file order, selection | Story 002 | **Measured**, 10 |
-| Search by name or description, case-insensitive | Story 003 | **Measured**, 4 |
-| Add: name, path, description rules; template; escaping; selection; filters cleared | Story 004 | **Measured**, 16 |
-| Editor and renames (dirty, save, limit, blank SKILL.md, only that file changes) | Stories 011, 005 | **Measured**, 11 |
-| Discard asks only when changed | Story 006 | **Measured**, 4 |
-| Delete skill and file; SKILL.md is never deleted | Story 007 | **Measured**, 3 |
-| Removed skill and removed file have their own messages | Story 008 | **Measured**, 2 |
-| Tags (flow, block, quoted, case), counts, library filtering, fallbacks | Story 012 | **Measured**, 13 |
-| Copy confirms; tile index stable | Story 013 | **Measured**, 2 |
-| Text ≥ 4.5:1 on its real surface; tile glyphs ≥ 3:1; both appearances | `COLOR-14/16`, accessibility NFR | **Measured**, 44 (tables below) |
-| Row height ≥ 44, inset 16, bar 50, section radius 10 | `LAYOUT-03/04/14` | **Measured by image** |
-| Every control reachable by keyboard; announcements | Accessibility NFR | **Not tested** |
-
-## Develop
-
-| Decision | Options | Evidence | Verdict |
-| --- | --- | --- | --- |
-| Overall structure | A list and a form; sidebar, files and detail; Library, skills and skill | The first two were built. The owner's reference shows Library and tags, then a skill list, then the skill, with files inside it. That keeps the list and the skill side by side. | Library → skills → skill |
-| What the sidebar holds | Skills; Library and tags | With a list column for skills, the sidebar is free for groups. Tags come from front matter ([decision](../decisions/008-tags-and-version-come-from-front-matter.md)), so no new storage. | Library (All Skills) and Tags with counts |
-| The list row | Name and a line; the reference's rich row | A tile, name, version, tags and files, and two lines of description tell skills apart without opening them. | Rich row (`LIST-03`) |
-| Reading a skill | Raw text; rendered; both | The reference's Preview and Source switch serves both needs. Properties above the text show the front matter as a card with tag chips. | Preview and Source |
-| Where Markdown is written | Fields; a sheet; a full-window editor | Apple: prolonged editing suits a full-screen presentation, short tasks a form sheet (`MODAL-18/23`). | Full-window editor; form sheets for names and paths |
-| Discard and delete | One dialog; alert for delete, action sheet for discard | Apple: an action sheet for choices about an action the person started, an alert for a destructive confirmation (`MODAL-12/14`). | Alert; action sheet (a popover at regular width) |
-| Narrow widths | Three columns always; hide the Library; stack | At 834 the columns truncated names in an earlier render. | Three columns at ≥900, Library behind a button 700–899, stack below 700 |
-| Tile colours | A fixed hash palette; the `--ios-*` tokens with the better glyph | Five of the system colours fail 3:1 for a white glyph; choosing black or white per tile passes in every case (**Measured**, 18 checks). | Tokens, glyph chosen by contrast; blue is left out because it is the selection colour |
-| Copy | A bar button always; a button when wide, a menu item when narrow | At 393 a third bar item squeezed the back button (**Reviewed**). | Button when wide, menu when narrow |
+| Browse: sorting, front matter, row meta line, file counts | Story 001 | **Measured**, engine tests |
+| Read: properties, Markdown blocks, file order, glyphs, line counts, Preview on choosing | Story 002 | **Measured**, engine tests |
+| Search by name or description, case-insensitive, within the tag | Stories 003, 012 | **Measured**, engine tests |
+| Add: name, path and description rules; one-sentence first error; quoting; selection; filters cleared | Story 004 | **Measured**, engine tests |
+| Editor: Save gating, per-file save, blank SKILL.md, over-limit footer, renames | Stories 011, 005, 008 | **Measured**, engine tests |
+| Discard asks only when changed | Story 006 | **Measured**, engine tests |
+| Delete skill and file; SKILL.md never deleted | Stories 007, 005 | **Measured**, engine tests |
+| Removed skill and removed file have their own messages | Story 008 | **Measured**, engine tests |
+| Tags: flow, block, comma line, quotes, capitals; counts; fallbacks | Story 012 | **Measured**, engine tests |
+| Copy takes the whole text with front matter; tile index stable; every tile glyph ≥ 3:1 in both appearances | Story 013, NFR | **Measured**, engine tests (18 tile checks) |
+| Which blocks wrap and which scroll inside a box; chip rows never wider than their row | Decision 009 | **Measured**, engine tests |
+| Every design state applies consistently (an open file belongs to the open skill, which is in the list) | All | **Measured**, engine tests |
+| Nothing wider than the screen; long words wrap; names cut; code and tables scroll in a box | Decision 009, NFR | **Measured by image** and dump (longcontent states) |
+| Layout, controls and type are UIKit's | Principle 7 | **Measured** by the dumps (class names, text styles, colours) |
+| Only rows that act highlight under a finger: Library and skill rows, file rows and Add File; not Properties, Tags, the Preview/Source row, the body or a sheet's rows | Decision 011; stories 001, 002, 004, 005 | **Measured**, `TouchFeedbackTests` (the controllers' `shouldHighlightItemAt` asked of every row) and the `touch-highlight-file` image |
+| Keyboard, VoiceOver announcements, Dynamic Type | Accessibility NFR | **Not tested** |
 
 ## The design
 
-<img src="images/skills-window-light.png" width="720" alt="Skills at 980 by 640, light: the Library and Tags sidebar, the list of seven skills with tiles, versions, tags and descriptions, and code-review open with its Properties card and rendered text">
-<img src="images/skills-window-dark.png" width="720" alt="The same window, dark">
+<img src="images/skills-pad-main-light.png" width="520" alt="iPad Pro 13-inch portrait, light: the Library sidebar with All Skills and eight tags, the list of seven skills with tiles, meta lines, descriptions and versions, and code-review open on Preview with its Properties and Files cards and the rendered text">
+<img src="images/skills-pad-main-dark.png" width="520" alt="The same, dark">
 
-<img src="images/skills-window-detail-source-dark.png" width="520" alt="The Source tab, dark: SKILL.md with line numbers, then the Files list">
-<img src="images/skills-window-list-tag-light.png" width="520" alt="The review tag chosen: the list shows the two skills that carry it and the tag is highlighted">
-<img src="images/skills-window-editor-preview-dark.png" width="520" alt="The editor on Preview, dark">
+<img src="images/skills-pad-landscape-light.png" width="720" alt="iPad Pro 13-inch landscape, light: the same three columns with a wider skill column">
 
-<img src="images/skills-window-detail-menu-light.png" width="360" alt="The skill's More menu, anchored under its button: Copy, Add File, Rename Skill, Delete Skill in red">
-<img src="images/skills-window-editor-discard-dark.png" width="360" alt="Discard Changes popover anchored under Cancel in the editor, dark">
-<img src="images/skills-window-newskill-error-light.png" width="360" alt="New Skill sheet with a name that has a space: the name is red and one sentence under it gives the rule and an example">
-<img src="images/skills-window-copied-dark.png" width="360" alt="The Copied confirmation at the foot of the detail, dark">
+<img src="images/skills-phone-library-light.png" width="200" alt="iPhone 16 Pro: the Library as the first screen of the stack, with a large title, rows with counts and disclosure indicators">
+<img src="images/skills-phone-list-light.png" width="200" alt="iPhone: the skill list, back to Skills, Add, the search field and inset-grouped rows with versions and chevrons">
+<img src="images/skills-phone-main-light.png" width="200" alt="iPhone: code-review with Preview and Source, Properties, Files and the rendered text on the white ground">
+<img src="images/skills-phone-main-dark.png" width="200" alt="The same, dark">
 
-<img src="images/skills-ipad-11-light.png" width="260" alt="iPad 11 inch portrait, light: the Library is hidden behind a button; the list and the skill share the width">
-<img src="images/skills-ipad-11-sidebar-dark.png" width="260" alt="The same size with the Library shown over the list, dark">
-<img src="images/skills-iphone-library-dark.png" width="200" alt="iPhone: the Library as the first screen of a stack">
-<img src="images/skills-iphone-list-light.png" width="200" alt="iPhone: the skill list with chevrons and a back button to Skills">
-<img src="images/skills-iphone-light.png" width="200" alt="iPhone: code-review with Properties and the rendered text">
-<img src="images/skills-iphone-nofm-dark.png" width="200" alt="iPhone: a skill with no front matter, dark: Properties explains where a description goes">
+<img src="images/skills-pad-source-dark.png" width="360" alt="iPad, dark, Source: the Files card first, then the numbered SKILL.md on the ground">
+<img src="images/skills-phone-file-light.png" width="200" alt="iPhone: template.md pushed inside release-notes, the back button named for the skill">
+<img src="images/skills-phone-menu-light.png" width="200" alt="iPhone: the More menu open under its button: Copy, Add File…, Rename Skill…, Delete Skill in red">
+<img src="images/skills-pad-menu-light.png" width="360" alt="iPad: the More menu without Copy, which is a bar button at regular width">
 
-More states, each in light and dark (replace `light` with `dark`): [empty](images/skills-window-empty-light.png), [no results](images/skills-window-search-none-light.png), [load failed](images/skills-iphone-loadfail-light.png), [a file pushed inside a skill](images/skills-window-file-light.png), [editor with a refused save](images/skills-iphone-editor-refused-light.png), [new file error](images/skills-min-newfile-error-light.png), [delete skill](images/skills-window-delete-skill-light.png), [landscape](images/skills-iphone-landscape-light.png), [minimum 360×420](images/skills-min-light.png), [minimum editor](images/skills-min-editor-light.png), [compact discard sheet](images/skills-iphone-editor-discard-light.png).
+<img src="images/skills-phone-editor-light.png" width="200" alt="iPhone: the full-screen editor on SKILL.md: Cancel, the path, Save unavailable, Write and Preview, monospaced text, counts in the toolbar">
+<img src="images/skills-phone-editor-discard-dark.png" width="200" alt="iPhone, dark: the discard action sheet: the message, Discard Changes in red, Keep Editing">
+<img src="images/skills-pad-editor-discard-light.png" width="360" alt="iPad: the same action sheet as a popover from Cancel, without a Keep Editing button">
+<img src="images/skills-phone-newskill-error-light.png" width="200" alt="iPhone: the New Skill sheet at the medium detent with a name that has a space: the name is red and one red sentence under the card gives the rule and an example; Add is unavailable">
+<img src="images/skills-phone-delete-skill-dark.png" width="200" alt="iPhone, dark: the delete alert naming release-notes, with Cancel and Delete in red">
 
-**Screens.**
+More states, each in light and dark (replace `light` with `dark`), each on both devices (replace `phone` with `pad`) unless marked:
+[Source](images/skills-phone-source-light.png),
+[a file pushed](images/skills-pad-file-light.png),
+[no front matter](images/skills-phone-nofm-light.png),
+[a tag chosen](images/skills-phone-list-tag-light.png),
+[no results](images/skills-phone-search-none-light.png),
+[empty](images/skills-phone-empty-light.png),
+[loading](images/skills-phone-loading-light.png),
+[load failed](images/skills-phone-loadfail-light.png),
+[Copied](images/skills-phone-copied-light.png),
+[editor Preview](images/skills-phone-editor-preview-light.png),
+[refused save](images/skills-phone-editor-refused-light.png),
+[over the limit](images/skills-phone-editor-overlimit-light.png),
+[new skill](images/skills-phone-newskill-light.png),
+[new file error](images/skills-phone-newfile-error-light.png),
+[rename skill](images/skills-phone-rename-light.png),
+[delete file](images/skills-phone-delete-file-light.png),
+[landscape](images/skills-phone-landscape-light.png),
+[iPad with UIKit's automatic display mode](images/skills-pad-automatic-light.png) (iPad only; see Findings).
 
-- **Library** (`NAV-05`, `TYPE-13`): Large Title, a Headline "Library" group with All Skills, a Headline "Tags" group with one row per tag in use; each row a glyph, name and count, the chosen one a tint-filled pill.
-- **Skill list** (`LIST-03`, `LAYOUT-03/04`): title is the chosen library; Add (`plus`) trails; search under it (`NAV-14`); a "7 skills" count; rich rows on one inset-grouped card, the open skill a full-width tint row.
-- **Skill** (detail): Copy, Edit and More in the bar; a Preview and Source switch; **Properties** (name, description in full, version, tags as chips, anything else); **Files** (other files with line counts, a chevron each, Add File…); then the rendered SKILL.md. Choosing a file pushes it inside the detail with a back button named for the skill. On Source, Files follow the numbered text.
-- **Editor**: a full-window cover; Cancel, the path, Save (semibold); Write and Preview for Markdown; a monospace text area; a footer with counts that turns into the reason Save is unavailable.
-- **Sheets, alert, action sheet, menus**: as in Develop.
+**A pressed row** (decision 011). The finger is down on template.md and not yet lifted: the row shows the list cell's own highlighted background. It is a press, not a selection, and nothing has opened. Only rows that act show this; touching Properties, the Preview and Source row or the text shows nothing. The state sets the cell's public `isHighlighted` as UIKit does on touch-down, after asking the controller's `shouldHighlightItemAt`; nothing is tapped.
 
-**Never changes:** a 50 pt bar with an inline Headline title (`NAV-07`), plain tint bar items (`NAV-10`), Cancel leading and the confirming action trailing (`NAV-11`), 44 pt rows with 16 pt insets, one-sentence errors as footers, destructive items red and last.
+<img src="images/skills-phone-touch-highlight-file-light.png" width="200" alt="iPhone, light: release-notes with the template.md row in the Files card pressed: its background is the list's darker highlight grey; nothing else is highlighted">
+<img src="images/skills-phone-touch-highlight-file-dark.png" width="200" alt="The same, dark: the pressed row is a lighter grey than the card">
+<img src="images/skills-pad-touch-highlight-file-light.png" width="360" alt="iPad, light: the same pressed file row in the skill column; the grey release-notes row in the list is its selection, not a press">
 
-**Flexes:** column widths (280/300 at 980, shrinking toward the kit minimums); at 700–899 the Library hides behind a `sidebar.leading` button and opens over the list with a dim; below 700 the columns become a stack with back buttons, falling back to "Back" when the title would not fit (`NAV-09`).
+**Long content** (decision 009). One skill with a 64-character name, a description that is one long URL, a tag too long for any chip, a long file path, a very long unbroken word, a long URL in the text, a wide code line and a wide table. Nothing is wider than the screen: prose wraps inside the word, the name is cut in the bar and wraps in Properties, the tag chip is cut with an ellipsis, the file name is cut in the middle so `.md` stays, and the code block and table keep their lines inside a box that scrolls sideways. Source wraps every line and keeps its number beside its first row.
 
-**Selection rule** (`NAV-02`): the open skill is always in the list. Choosing a tag that excludes it closes it; adding a skill clears any search and tag that would hide it; a tag nobody carries any more returns to All Skills (**Measured**).
+<img src="images/skills-phone-longcontent-light.png" width="200" alt="iPhone, light: the long-content skill: the name cut in the bar with a bare back chevron, wrapped in Properties; the URL description wrapped; the long tag chip cut with an ellipsis; the long path cut in the middle">
+<img src="images/skills-phone-longcontent-source-light.png" width="200" alt="iPhone, light, Source: every long line wraps and keeps its number">
+<img src="images/skills-phone-longcontent-code-light.png" width="200" alt="iPhone, light, wide.md on Preview: the code line and the table cut at the edge of their boxes, the prose around them wrapped">
+<img src="images/skills-phone-longcontent-list-light.png" width="200" alt="iPhone, light: the list with the 64-character name and the long tag cut with an ellipsis in the row">
+<img src="images/skills-pad-longcontent-light.png" width="360" alt="iPad: the same skill in the three columns">
 
-**Colours** (**Measured**, composited over the real surface):
+### Screens and the UIKit classes (the spec for the web mirror)
 
-| Pair | Light | Dark |
+Each line names the UIKit class and configuration; the kit's element for it is in brackets where the kit has one.
+
+| Screen or part | UIKit | Notes |
 | --- | --- | --- |
-| Primary label on grouped | 18.82 | 17.01 |
-| Secondary label on grouped / on row | 4.85 / 5.16 | 5.95 / 5.27 |
-| Secondary label on the search field | 4.60 | 5.26 |
-| Tint text on grouped / on row | 4.99 / 5.57 | 6.01 / 4.92 |
-| Red text on grouped / on row | 4.83 / 5.38 | 6.03 / 4.94 |
-| White on the selected-row tint fill | 5.57 | 5.31 |
-| Tile glyph on each of nine tiles (white or black, whichever is higher) | all ≥ 3 | all ≥ 3 |
+| Window | `UISplitViewController(style: .tripleColumn)`, `preferredDisplayMode = .twoBesideSecondary`, `preferredSplitBehavior = .tile`, `primaryBackgroundStyle = .sidebar` [`ui-split-view-controller split-style="tripleColumn"`] | Each column is a `UINavigationController`. Compact width collapses into one stack (`topColumnForCollapsingToProposedTopColumn` picks the column the state is in) |
+| Library | `UICollectionView` with `UICollectionLayoutListConfiguration(appearance: .sidebar)`, `headerMode = .supplementary`; cells `UIListContentConfiguration.cell()` with an SF Symbol (`square.stack.3d.up`, `tag`), the count as `secondaryText` side by side; headers `.header()` [`ui-collection-view list-appearance="sidebar"`] | Large title "Skills" (`prefersLargeTitles`). Compact: a disclosure indicator on each row, no selection kept |
+| Skill list | `UICollectionView`, `.insetGrouped`, one section with a `.header()` count ("7 SKILLS"); `UISearchController` in the navigation item, `preferredSearchBarPlacement = .stacked`, `hidesSearchBarWhenScrolling = false`; Add is `UIBarButtonItem(systemItem: .add)` | Row: a custom `UIContentConfiguration` (below) plus `UICellAccessory.label` for the version and `.disclosureIndicator()` when compact. Selection is the list cell's standard selected background |
+| Skill row | `SkillRowConfiguration`: a 29 pt tile `UIImageView`, then Body name (1 line), Footnote meta (1 line), Subheadline description (2 lines), the last two `secondaryLabel`, 2 pt apart, 10 pt top and bottom, separator from the text's leading edge | Composed because `UIListContentConfiguration` has one secondary text and the three lines must truncate separately |
+| Empty, no results, loading, load failed | `UIContentUnavailableConfiguration.empty()` with a symbol, text, secondary text and a filled button (No Skills / Add Skill…; Skills Didn't Load / Try Again); `.search()` with "No Results for “…”"; `.loading()` with "Loading Skills…" [`ui-content-unavailable-view`] | Set through `contentUnavailableConfiguration` on the list's controller; the detail shows "No Skill Selected" the same way |
+| Skill (reading) | One `UICollectionView` of `.insetGrouped` list sections on `systemBackground`: a `UISegmentedControl` (Preview, Source) in a cell with `.clear()` background; **Properties** (`.valueCell()` rows, value wraps; the Tags row's chips are `UIButton.Configuration.gray()`, `.small`, `.capsule`); **Files** (`.subtitleCell()` with the file's symbol, middle truncation, line count, disclosure indicator; "Add File…" in the tint); the body in a cell with `.clear()` background | Card rows use `UIBackgroundConfiguration.listCell()` with `secondarySystemBackground` (decision 010); on the rows that act (files, Add File…) a `configurationUpdateHandler` sets that grey for the resting state only, so the list's highlighted and selected backgrounds show. Headers `.header()`, footers `.footer()` |
+| Bar | Copy (`doc.on.doc`) at regular width only, Edit (plain), More (`ellipsis.circle` with a `UIMenu`) as `rightBarButtonItems` | Compact: Copy is the menu's first item |
+| More menu | `UIMenu` of `UIAction`s: [Copy], Add File…, Rename Skill…, Delete Skill (`.destructive`), or for a file [Copy], Rename File…, Delete File [`ui-menu`] | Opened from its bar button as a pull-down |
+| Rendered Markdown | A vertical `UIStackView`: `UILabel`s in Title 2 bold (H1), Title 3 semibold (H2), Headline (H3), Body (paragraphs, word wrap, which breaks inside a word only when it must), bullets as Body with a hanging indent; inline bold, italic, code and links from `AttributedString(markdown:)`; a code block or table is a `UIScrollView` (horizontal) holding a monospaced 15 pt label in a `secondarySystemBackground` box, radius 8 | The body's edges line up with the cards' edges |
+| Source | A vertical `UIStackView` of rows: the line number (monospaced digits, `secondaryLabel`, right-aligned, hidden from VoiceOver) and the line (monospaced 15 pt, character wrap) | Files card first, no Properties, so the cards never move between tabs (decision 010) |
+| File pushed | A second reading controller pushed on the skill's navigation controller; the back button is UIKit's, titled with the skill or "Back" or a bare chevron when it does not fit | Back returns to SKILL.md |
+| Editor | `UINavigationController`, `modalPresentationStyle = .fullScreen`; Cancel (`systemItem: .cancel`), the path as title, Save (`style: .done`, disabled until it can save); a `UISegmentedControl` (Write, Preview) for Markdown; `UITextView` (monospaced 15 pt, no autocapitalisation, correction or smart punctuation, text at the 16 pt margin); the counts or the reason in a `UIToolbar` label, red when over the limit | `isModalInPresentation` so it cannot be swiped away |
+| Refused save | A banner above the text: a `UIListContentView` (`exclamationmark.triangle.fill` in `systemRed`, Subheadline) on a `secondarySystemBackground` card, radius 10 | UIKit has no banner; composed from the list's own content view |
+| Discard | `UIAlertController(preferredStyle: .actionSheet)`: message "You have unsaved changes to …", Discard Changes (`.destructive`), Keep Editing (`.cancel`); `popoverPresentationController.barButtonItem` = Cancel [`ui-alert-controller`, `ui-popover`] | Regular width: a popover from Cancel without the cancel action |
+| New Skill, Rename Skill, New File, Rename File | `UINavigationController` presented `.formSheet` (`preferredContentSize` 540 × 340), detents `.medium()` and `.large()` on iPhone; an `.insetGrouped` list of rows with a 104 pt label and a `UITextField` (no capitalisation, correction or smart punctuation, clear button while editing); the hint or the first error in the section `.footer()`, the error in `systemRed` with the field's text red; Cancel and Add or Save (`.done`, disabled until valid) [`ui-sheet`] | The first field takes focus when the sheet opens (not in the captures: see Known limits) |
+| Delete | `UIAlertController(preferredStyle: .alert)`: "Delete “…”?", the message, Cancel (`.cancel`) and Delete (`.destructive`) | |
+| Touch feedback | `collectionView(_:shouldHighlightItemAt:)` on every list: true for every Library and skill row; on the skill, true (and `shouldSelectItemAt` true) only for file rows and Add File…; false on the sheets, whose lists also set `allowsSelection = false` (decision 011). The highlight waits for the finger to rest about 150 ms (`delaysContentTouches`, UIKit's default in a scroll view, which the kit copies): the platform's behaviour, not to be tuned or restyled | The web build found every row lit under a finger, which read as a stuck press (Findings) |
+| Copied | A capsule of `UIBlurEffect(.systemThickMaterial)` with a `UIListContentView` (green `checkmark.circle.fill`, "Copied", Subheadline semibold), 24 pt above the reading view's bottom safe area, announced, gone after 1.6 s | UIKit has no toast; the one freely composed view |
 
-| State | Why |
-| --- | --- |
-| Library | Default; All Skills chosen; tags with counts |
-| Empty | One empty state in the list; the Library lists zero skills and the detail stays blank rather than repeat it |
-| No results | Names the search text so a typo is visible |
-| Load failed | A reason and Try Again, because a host that did not answer is not something the person can fix |
-| Skill, Preview / Source | Content first; Edit one tap away |
-| No front matter | Properties says where a description goes instead of showing an empty card |
-| Editor | Save unavailable until the text differs, and for a blank SKILL.md or an over-limit file; the footer says why |
-| Save refused | A banner above the text; the text stays; it clears when typing resumes |
-| Discard | Action sheet (a popover at regular width): Discard Changes; Cancel, Escape or an outside click means keep editing |
-| Delete | Alert: Cancel leading, Delete trailing and red |
-| Copied | A short confirmation at the foot of the detail |
+**Measured by dump** (iPad portrait unless stated; `skills-pad-main.dump.json` and its neighbours): columns 320 (Library) + 375 (list) + 336.5 (skill) in portrait, 320 + 375 + 680.5 in landscape; navigation bars 50 pt on iPad and 44 pt on iPhone; sidebar and list rows 44 pt; section headers 39 pt with Footnote caps; the segmented control 32 pt high; the skill row 98.5 pt with a two-line description and the 29 pt tile; text styles as listed in the table. iPhone content inset 20 pt from the screen edge, iPad 16 pt within the column.
+
+**Selection rule** (`NAV-02`, **Measured**): the open skill is always in the list. Choosing a tag that excludes it closes it; adding a skill clears any search and tag that would hide it; a tag nobody carries any more returns to All Skills.
+
+## Findings: where UIKit's native behaviour differs from the earlier design
+
+Each is recorded, not silently followed. Decisions 001 to 011 stand; the ones a finding touches say so.
+
+| Finding | Evidence | Disposition |
+| --- | --- | --- |
+| **Three columns on an iPad in portrait.** With `preferredDisplayMode = .automatic`, UIKit shows only the skill on the 13-inch iPad in portrait (1032 pt) and hides both the Library and the list behind the sidebar button. Decision 005 asks for three columns from 900 pt, so the reference sets `.twoBesideSecondary`; UIKit then gives the skill only 336.5 pt, narrower than a phone, because the Library (320) and the list (375) keep their default widths | **Measured**: `skills-pad-main` and `skills-pad-automatic` images and dumps | Decision needed (Known limits): keep three columns from 900, or follow UIKit (two columns, or one, in iPad portrait) |
+| The Library can be hidden at every width: UIKit adds the sidebar toggle to the Library column on its own | **Measured** (image) | Answers the index's open question "Should the sidebar be hideable at wide widths too?" in UIKit's favour; still to be confirmed by the owner |
+| The selected skill row is UIKit's grey selected background, not a tint fill, and the selected Library row is the sidebar's tinted rounded selection | **Measured** (image) | Accepted: the platform's look |
+| Section headers are uppercased Footnote ("PROPERTIES", "7 SKILLS"), and the sidebar headers are UIKit's | **Measured** (dump) | Accepted |
+| The long tag in the sidebar wraps its count to a second line instead of truncating the tag | **Measured** (`skills-pad-longcontent`) | Accepted: `prefersSideBySideTextAndSecondaryText` stacks when the two do not fit |
+| Scroll indicators show only while scrolling, so a code block or table at rest is cut at its box's edge with no indicator; the earlier design drew one | **Measured** (longcontent-code images) | Accepted: the cut glyph shows there is more. Decision 009's "with the scroll indicator showing there is more" is true while scrolling only |
+| The navigation title is cut at the tail, not in the middle, for a long file path; the back button becomes "Back" or a bare chevron when the skill's name does not fit | **Measured** (longcontent images) | Accepted: UIKit's bar. The earlier design cut paths in the middle in the bar |
+| The status bar on iPhone in landscape is hidden by the system | **Measured** (`skills-phone-landscape`) | Accepted |
+| On iPhone the sheets open at the medium detent (half the screen) and can be pulled to large | **Measured** (image) | Accepted: UISheetPresentationController |
+| Tint and red are UIKit's `systemBlue` and `systemRed`, not the styleguide's darker accessible tokens | **Measured** (dumps: `#007AFF`) | Decision needed (Known limits) |
+| **Every row highlights under a finger unless the app says otherwise.** UIKit's list highlights any row on touch-down, even one whose `shouldSelectItemAt` is false, so the Properties rows, the segmented row and the body lit up though they do nothing. The web build (uikit-lit) found the same on a touch screen: it read as a stuck long press | **Measured**: the web build on touch; `TouchFeedbackTests` | Decision 011: `shouldHighlightItemAt` answers true only for rows that act; the sheets set `allowsSelection = false` |
+| **A card row with a fixed background never shows its highlight.** The Files card's rows set `secondarySystemBackground` on their background configuration (decision 010); pressed, the cell reported `isHighlighted == true` but stayed grey, because a colour set on the configuration overrides the state's | **Measured**: a console log of the cell's state and the first `touch-highlight-file` capture | Fixed in the reference: the grey is set for the resting state only (`configurationUpdateHandler`), so the list's own highlight shows. The resting images are unchanged |
+| A sheet's single text field, a toast and a banner have no UIKit control; the toast and the banner are composed (table above) | Judgement | Accepted, named |
 
 ## Verify
 
-**Self-test (Measured):** 119 checks pass. Defects found and fixed on the way: a quoted description with `#` and an escaped quote parsed wrongly; 75% white on the selected row missed 4.5:1; the search placeholder was 4.36:1; saving into a removed skill recreated it; a tag could be left open with nothing highlighted.
+**Unit tests (Measured):** `xcodebuild test` on the iPhone 16 Pro simulator (iOS 18.2): 16 test cases, 0 failures: 12 in `EngineTests` and 4 in `TouchFeedbackTests`, which loads the Library, list, skill and sheet controllers off screen and asks their `collectionView(_:shouldHighlightItemAt:)` about every row they show (no UI automation). They carry over the earlier self-test's story checks (browse, read, search, add, edit, rename, discard, delete, failure, tags, copy, tiles, overflow rules) and add the design states' consistency. What they cannot show: anything about layout, wrapping inside a box, the platform controls or the appearance; those are in the images and dumps only.
 
-**Live input:** not driven. Shortcuts exist in the code (Escape, Return, ⌘N, ⌘E, ⌘S) and were not exercised with real key events.
+**Images (Measured):** 28 states on iPad (26, the automatic-display-mode comparison and the pressed row) and 30 on iPhone, each in light and dark: 116 screenshots. Each was looked at. Layout dumps: one per state and device (from the light run; colours in it are light), 58 files, `skills-<device>-<state>.dump.json` beside the images. The dump format: `screen`, `scale`, `orientation`, `horizontalSizeClass`, `systemVersion`, then `windows`, a tree of views with `class`, `frame` (screen points), `backgroundColor`, `cornerRadius`, and for labels `text`, `font` (name, size, weight, text style) and `color`; for images the SF Symbol name and tint; for text fields, text views and segmented controls their content. Hidden, transparent and empty views are left out.
 
-**Layout (Measured by image):** window 980×640, iPhone 393×852, landscape 852×393, iPad 11" 834×1194, minimum 360×420, light and dark; menus, sheets and dialogs are rendered from the column that owns their button.
+**Re-rendering is reproducible to a small noise floor (Measured).** Rendering the committed Swift again on new simulators gave the same pixels for 98 of the 112 images and the same bytes for 54 of the 56 dumps; the rest differed only in the home indicator strip (it adapts to what is behind it, up to about 7,600 pixels in a strip 11 px high), the loading spinner's frame, the Dynamic Island area of one phone image, and an off-screen section background's frame in one dump. An image is replaced only when it differs beyond that.
 
-## External review
-
-Three read-only reviewers (Opus) were told not to read the shipped app. The first two covered the earlier designs; their fixes are carried above (anchored menus, `16 pt` alignment, escaped descriptions, per-file save, discard popover, and so on). The third reviewed this structure against the stories and the styleguide and confirmed every image current (7 of 7 re-rendered byte-identical). Its findings:
-
-| Finding | Disposition |
-| --- | --- |
-| A tag hid the open skill; adding a skill inside a tag hid it; a vanished tag left nothing highlighted | Fixed, tested (story 012, 004) |
-| The row said "2 files" while Files listed one (it counted SKILL.md) | Fixed: counts other files, "No files" when none |
-| Tags broke on block lists, quoted items and capitals | Fixed, tested; accepted forms are written in story 012 |
-| The no-front-matter state had a fake "none" row and no image | Fixed: header and explanation only; image added |
-| Selected segment in dark looked pressed in; label said "Write or preview" on Preview/Source; 28 pt high; capped at 260 in the editor | Fixed: raised thumb, per-use label, 36 pt, full width |
-| Source: `fill4` card, gutter cut at four digits, 13 pt against 15 pt in the editor | Fixed: grouped-row card, gutter sized to the digits, 15 pt |
-| Markdown `#` was a Large Title inside a pushed view | Fixed: Title 2 and below |
-| Properties keys lowercase and cramped; mono values beside Body | Fixed: title-case, 112 pt column, Body values |
-| Version as 13 pt mono | Fixed: Footnote, tabular; "v" prefix in both list and card |
-| Tile glyph colour flipped for blue; blue tile equal to the selection fill; 7 pt radius | Fixed: blue left out, radius 6; glyph colour chosen by contrast stays (**accepted**: tokens only, see Develop) |
-| Copy, Edit and More squeezed the back button to "Back" at 393 | Fixed: Copy moves into More when narrow |
-| Toast centred on the window, capsule shaped, not announced | Fixed: centred on the detail, radius 14, announced |
-| Sidebar title, headers and rows on three different lines; section gap 16 | Fixed: aligned at 24, gap 22 |
-| Files buried below a long SKILL.md | Fixed: Files follow Properties |
-| Clear-search button 36×36 (`A11Y-01`) | Open |
-| List loses its scroll position on Back in the stack (story 002's "never loses the place") | Open: needs persistent columns |
-| Arrow-key navigation in the Library and list; announcements for save and delete; field errors tied to fields (`FORM-21`); focus on open and return on close; cancelling a sheet with typed input does not ask (`MODAL-17`); banner has no Retry | Open: specified under Handoff specs |
-| Hand-drawn dialogs, segmented control and menus instead of platform controls | Accepted for the prototype (`ImageRenderer`); required at the port |
+**Live input:** not driven. The menu states are opened by the same private call the kit's probe uses (`_presentMenuAtLocation:`), and the sheets are captured without the keyboard.
 
 ## Handoff specs
 
-- **Layout:** `ui-split-view` with `sidebar`, `content` and `detail` slots (`LAYOUT-13`); one column below 700; the Library behind a button at 700–899 (HIG split views at intermediate widths).
-- **Platform controls to use:** `ui-list variant="sidebar"` and `insetGrouped`, `ui-row` with `icon` and `icon-color` for tiles, `ui-section` with `footer-tone="error"`, `ui-empty-state`, `ui-banner`, `ui-alert`, `ui-action-sheet`, a pull-down menu, `ui-search-field`, a segmented control, and a form sheet for names and paths. The editor is a full-window cover. In SwiftUI terms: `NavigationSplitView`, `List(selection:)`, `.searchable`, `.alert`, `.confirmationDialog`, `.fullScreenCover`.
-- **Keyboard and assistive technology (Judgement, untested):** Return adds or saves in a sheet; Escape cancels and means Keep Editing in the discard popover; ⌘S saves; ⌘N adds a skill; ⌘E edits; arrow keys move through the Library, list and file rows; focus goes to the first field when a sheet opens and returns to its button when it closes; save, delete, copy and errors are announced; each error is the field's description; Dynamic Type must be adopted and Text Size scales every size here (`TYPE-02`). In Source, the line numbers are hidden from VoiceOver, and a drag selection currently runs across numbers and text, which needs separating at the port (`TYPE-48`).
-- **Editing fields:** names and paths are identifiers, so no auto-capitalisation or correction (`FORM-10`); the editor offers no smart punctuation.
-- **UIKit mapping:** `NavBar` → `UINavigationBar`; the Library → a collection list in the sidebar appearance; `Section_` and `Row` → inset-grouped cells; `IconTile` → the row's icon tile; `ActionSheet` and `AlertView` → `UIAlertController`; `FilledStyle` → a filled `UIButton.Configuration`.
+- **Layout:** the UIKit table above is the spec. In the kit: `ui-split-view-controller split-style="tripleColumn"`, `ui-collection-view list-appearance="sidebar"` and `"insetGrouped"`, `ui-collection-view-list-cell` with accessories, `ui-search-bar`, `ui-segmented-control`, `ui-content-unavailable-view`, `ui-menu`, `ui-alert-controller`, `ui-popover`, `ui-sheet`. Compare a web state with the image of the same name and with its dump's frames.
+- **Keyboard and assistive technology (Judgement, untested):** Return adds or saves in a sheet; Escape cancels and means Keep Editing; ⌘S saves, ⌘N adds a skill, ⌘E edits; arrow keys move through the Library, list and file rows; focus goes to the first field when a sheet opens and returns to its button when it closes; save, delete, copy and errors are announced (the reference posts announcements for Copied and a refused save); each error is the field's accessibility label; line numbers are hidden from VoiceOver.
+- **Long content (decision 009):** in a web port, `min-width: 0` on every flex or grid child that holds text, `overflow-wrap: anywhere` on prose, source and Properties values, one-line ellipsis on names, chips and titles (middle cut for file names in rows), `overflow-x: auto` on code and table boxes, and no `overflow-x: hidden` on the page. Keep pinch zoom.
+- **Editing fields:** names and paths are identifiers: no auto-capitalisation, correction or smart punctuation.
 
 ## Known limits and decisions needed
 
-- **Status and age:** the reference shows Published and Drafts and "updated 3d ago". Skills has neither; adding them is a product decision.
-- **Download:** the reference has a download button; export is out of scope today.
-- **Writing aids:** no Markdown formatting bar and no check of malformed front matter.
-- **Long names:** a 64-character skill name truncates in the list and the Library title; the full name is in Properties.
-- **Open accessibility and keyboard work:** listed under External review; none of it is tested live.
-- **Text sizes:** Dynamic Type was not tested; at larger sizes the columns will need to collapse earlier.
+- **Three columns in iPad portrait (decision 005):** see Findings. With three columns the skill is 336.5 pt wide at 1032; UIKit's own default would show fewer columns. Owner to decide whether the 900 pt threshold stands.
+- **Colour tokens:** UIKit's `systemBlue` and `systemRed` are lighter than the styleguide's accessible blue and red. The reference follows UIKit (so the web build compares with the kit mechanically); whether the web build should then override them is a separate decision. Text contrast on these colours was not measured for this baseline.
+- **Keyboard in captures:** the sheets are captured without the software keyboard because whether it shows depends on the simulator's hardware-keyboard setting; in use the first field is focused. The kit draws a keyboard skeleton instead.
+- **Dynamic Type, Bold Text, Increase Contrast:** not captured; the kit has none of them, so the comparison is at the default size only. At larger sizes the columns will need to collapse earlier.
+- **VoiceOver:** labels and announcements are set in the reference, not tested.
+- **Touch feedback:** a screenshot cannot show a touch. The pressed-row image sets the highlighted state directly; the 150 ms rest before the highlight, a scroll that cancels it, and the feel on a real device were not tested (no real device was used). The delegate answers are unit-tested.
+- **Status and age, Download, writing aids:** unchanged from the earlier design (owner's reference showed Published/Drafts, "updated 3d ago" and Download; Markdown formatting bar and malformed front matter warnings are open).
+- **Long names:** a 64-character name is cut in the list, in the bar and in the back button; the full name is in Properties.
 
 ## Related
 
@@ -220,3 +249,6 @@ Three read-only reviewers (Opus) were told not to read the shipped app. The firs
 - Decision: [Save each file on its own](../decisions/006-save-each-file-on-its-own.md)
 - Decision: [Open wide by default](../decisions/007-open-wide-by-default.md)
 - Decision: [Tags and version come from front matter](../decisions/008-tags-and-version-come-from-front-matter.md)
+- Decision: [Long content stays inside its box](../decisions/009-long-content-stays-inside-its-box.md)
+- Decision: [Reading text sits on white, the cards above it](../decisions/010-reading-text-sits-on-white.md)
+- Decision: [Only rows that act respond to a touch](../decisions/011-only-rows-that-act-respond-to-a-touch.md)

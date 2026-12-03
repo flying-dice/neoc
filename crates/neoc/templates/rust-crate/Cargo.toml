@@ -1,0 +1,25 @@
+# The package name is the library's name and the Lua module's: one identifier, valid in Rust and in Luau.
+[package]
+name = "{{module}}"
+version = "0.1.0"
+edition = "2024"
+
+# The lib name is the Lua module name: require("{{module}}") looks for lib{{module}}.dylib (.so on Linux) on package.cpath
+# (example.luau / main.luau put cargo's output there), and calls the luaopen_{{module}} that #[mlua::lua_module] makes from the function of this name in
+# src/lib.rs. Keep the three in sync.
+[lib]
+name = "{{module}}"
+crate-type = ["cdylib"]
+
+[dependencies]
+# Exactly the mlua of the neoc this was written by: a library and neoc share mlua's data, so neoc refuses one built
+# with another. "module" leaves the Luau C API to neoc, which provides it.
+mlua = { version = "={{mlua_version}}", features = ["luau", "module", "macros"] }
+# One line: neoc_module::abi!() says which neoc this library was built for.
+neoc-module = { {{neoc_module_dependency}} }
+
+# Do NOT set panic = "abort" for release: mlua turns a Rust unwind into a Lua error, and aborting would take neoc down
+# with the module.
+
+# This crate builds on its own, even inside a folder that is a Cargo workspace.
+[workspace]

@@ -1,0 +1,179 @@
+//! The command line: `serve` and `dev` run a node; `init` writes an app from a template; `deploy`, `apps`, `logs`,
+//! `secret` and `rollback` talk to a node's control API (`--url`/`NEOCLOUD_URL`, `--token`/`NEOCLOUD_TOKEN`).
+//!
+//! An app is a directory: its `.luau` modules, everything under `public/` (served as static files), and an optional
+//! `neocloud.json` with `app` (the name; the directory's name otherwise), `entry`, `apis` (the modules the app
+//! `require`s), `vars`, `crons` and `queues`.
+
+use crate::{
+    client::{Client, Grant},
+    config::{Config, NodeArgs},
+    dev, init, remote,
+};
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "neocloud",
+    version,
+    about = "Hot-deploy Luau apps onto the neoc VM: one binary from a laptop to a multi-node cluster",
+    after_help = "Run with no command to serve a node. Start an app with `neocloud init my-app && neocloud dev my-app`."
+)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Command {
+    /// Run a node: the console, control API, MCP and every app (the default command)
+    Serve(NodeArgs),
+    /// Run a local node (embedded Postgres in ./.neocloud), deploy app directories and redeploy them on every save
+    Dev {
+        #[command(flatten)]
+        args: NodeArgs,
+        /// App directories [default: the current directory, when it holds a main.luau]
+        dirs: Vec<PathBuf>,
+    },
+    /// Write a new app directory from a template
+    Init {
+        /// The directory to create; its name is the app's name
+        dir: PathBuf,
+        /// The template (an example bundled in the binary)
+        #[arg(short, long, default_value = "hello")]
+        template: String,
+        /// Write into a directory that already has files
+        #[arg(long)]
+        force: bool,
+    },
+    /// Deploy an app directory and make it live on every node
+    Deploy {
+        /// The app: a directory, a .zip, a .tar.gz or a bundle file (`neoc bundle`) [default: the current directory]
+        dir: Option<PathBuf>,
+        /// A label for this revision
+        #[arg(short, long, default_value = "deploy")]
+        label: String,
+        /// Grant the app the modules its neocloud.json declares in "apis" (otherwise they stay pending, and you are
+        /// asked when this is a terminal)
+        #[arg(long)]
+        grant_declared: bool,
+        #[command(flatten)]
+        remote: Remote,
+    },
+    /// List the apps and their live revisions (`apps rm <app>` deletes one)
+    Apps {
+        #[command(subcommand)]
+        action: Option<AppsAction>,
+        #[command(flatten)]
+        remote: Remote,
+    },
+    /// Print an app's logs
+    Logs {
+        app: String,
+        /// Keep printing new lines
+        #[arg(short, long)]
+        follow: bool,
+        #[command(flatten)]
+        remote: Remote,
+    },
+    /// Manage an app's secrets (write-only: values are never read back)
+    Secret {
+        #[command(subcommand)]
+        action: SecretAction,
+    },
+    /// Make an earlier revision live again
+    Rollback {
+        app: String,
+        revision: String,
+        /// Grant the modules the revision needs when it is held for approval, and roll back
+        #[arg(long)]
+        accept: bool,
+        #[command(flatten)]
+        remote: Remote,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum AppsAction {
+    /// Delete an app and everything it owns: revisions, grants, logs, KV, its SQL schema and role, queues, its source
+    Rm {
+        app: String,
+        /// Delete even while other apps bind what it shares (their bindings then fail when used)
+        #[arg(long)]
+        force: bool,
+        #[command(flatten)]
+        remote: Remote,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum SecretAction {
+    /// Set a secret (the value from the argument, or from stdin)
+    Set {
+        app: String,
+        name: String,
+        value: Option<String>,
+        #[command(flatten)]
+        remote: Remote,
+    },
+    /// List the secret names
+    List {
+        app: String,
+        #[command(flatten)]
+        remote: Remote,
+    },
+    /// Delete a secret
+    Delete {
+        app: String,
+        name: String,
+        #[command(flatten)]
+        remote: Remote,
+    },
+}
+
+#[derive(clap::Args, Debug, Clone)]
+pub struct Remote {
+    /// The node (or load balancer) to talk to
+    #[arg(long, env = "NEOCLOUD_URL", default_value = "http://127.0.0.1:8080")]
+    pub url: String,
+    /// The control API token
+    #[arg(long, env = "NEOCLOUD_TOKEN", hide_env_values = true)]
+    pub token: Option<String>,
+}
+
+impl Remote {
+    pub fn client(&self) -> Client {
+        Client::new(&self.url, self.token.clone())
+    }
+}
+
+impl Cli {
+    /// `neocloud` alone, or followed only by flags, means `neocloud serve`.
+    pub fn parse_with_default() -> Self {
+        let mut args: Vec<String> = std::env::args().collect();
+        let first = args.get(1).map(String::as_str);
+        let is_flag_for_serve = first.is_some_and(|a| a.starts_with("--") && !matches!(a, "--help" | "--version"));
+        if first.is_none() || is_flag_for_serve {
+            args.insert(1, "serve".to_owned());
+        }
+        Self::parse_from(args)
+    }
+}
+
+pub async fn run(cli: Cli) -> anyhow::Result<()> {
+    match cli.command {
+        Command::Serve(args) => crate::serve(Config::from_args(args), None).await,
+        Command::Dev { args, dirs } => dev::run(args, dirs).await,
+        Command::Init { dir, template, force } => init::run(&dir, &template, force),
+        Command::Deploy { dir, label, grant_declared, remote } => {
+            let grant = if grant_declared { Grant::Declared("cli") } else { Grant::Nothing };
+            remote::deploy(&remote.client(), &remote.url, &dir.unwrap_or_else(|| PathBuf::from(".")), &label, grant).await
+        }
+        Command::Apps { action: None, remote } => remote::apps(&remote.client()).await,
+        Command::Apps { action: Some(AppsAction::Rm { app, force, remote }), .. } => remote::delete_app(&remote.client(), &app, force).await,
+        Command::Logs { app, follow, remote } => remote::logs(&remote.client(), &app, follow).await,
+        Command::Secret { action } => remote::secret(action).await,
+        Command::Rollback { app, revision, accept, remote } => remote::rollback(&remote.client(), &app, &revision, accept).await,
+    }
+}

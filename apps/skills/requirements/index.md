@@ -36,7 +36,7 @@ Grounded in the user's brief (people browse, read, author and edit; agents also 
 ## Designs
 
 - [Agent skills](designs/001-agent-skills.md) (API proposal)
-- [Skills window](designs/002-skills-window.md) (UI; Swift prototype in [prototype/Skills.swift](prototype/Skills.swift))
+- [Skills window](designs/002-skills-window.md) (UI; UIKit reference app on iOS 18 in [prototype/uikit](prototype/uikit/))
 
 ## Decisions
 
@@ -48,6 +48,9 @@ Grounded in the user's brief (people browse, read, author and edit; agents also 
 - [Save each file on its own](decisions/006-save-each-file-on-its-own.md)
 - [Open wide by default](decisions/007-open-wide-by-default.md)
 - [Tags and version come from front matter](decisions/008-tags-and-version-come-from-front-matter.md)
+- [Long content stays inside its box](decisions/009-long-content-stays-inside-its-box.md)
+- [Reading text sits on white, the cards above it](decisions/010-reading-text-sits-on-white.md)
+- [Only rows that act respond to a touch](decisions/011-only-rows-that-act-respond-to-a-touch.md)
 
 ## Non-functional requirements
 
@@ -56,6 +59,8 @@ Grounded in the user's brief (people browse, read, author and edit; agents also 
 - **Reliability.** A refused or failed save never loses what was typed. Skills persist across closing and reopening the window.
 - **Limits.** Name at most 64 characters; SKILL.md and each file at most 200,000 characters; file paths at most 500. Each limit is enforced identically when a person saves, whatever the entry point.
 - **Content.** Files are text only.
+- **No sideways overflow.** At every supported width, down to 360 by 420, the page never scrolls or scales sideways, whatever a skill contains, and pinch zoom stays available. Long unbroken text (a long word, path or URL) wraps within its box wherever it must; a name in a row, the title or a chip is cut with an ellipsis, and its full text is in Properties; a code block or table wider than the screen scrolls sideways inside its own box and does not move the page. See [Long content stays inside its box](decisions/009-long-content-stays-inside-its-box.md).
+- **Reading ground.** The text of a skill, rendered or as source, and the editor's text sit on the primary (white) ground; Properties and Files are cards on it. See [Reading text sits on white](decisions/010-reading-text-sits-on-white.md).
 
 ## Out of Scope
 
@@ -78,3 +83,5 @@ Grounded in the user's brief (people browse, read, author and edit; agents also 
 - Should a skill have a status (published or draft), as the owner's reference design shows, and should the list show when it last changed? Neither is stored today. See [Known limits](designs/002-skills-window.md#known-limits-and-decisions-needed).
 - Should a skill be downloadable (the reference design has a download button)? Export is out of scope for now. See [Known limits](designs/002-skills-window.md#known-limits-and-decisions-needed).
 - Should agents get tags and version in `list_skills`, so they can filter? See [Agent skills](designs/001-agent-skills.md).
+- On a 13-inch iPad in portrait, three columns leave the skill 336 points wide, while UIKit's own default shows fewer columns there. Does the 900-point threshold for three columns stand? See [Findings](designs/002-skills-window.md#findings-where-uikits-native-behaviour-differs-from-the-earlier-design).
+- Should the web build keep UIKit's `systemBlue` and `systemRed`, as the UIKit reference does, or the styleguide's darker accessible blue and red? See [Known limits](designs/002-skills-window.md#known-limits-and-decisions-needed).

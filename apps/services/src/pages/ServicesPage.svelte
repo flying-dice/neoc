@@ -1,250 +1,211 @@
-<!-- @page ServicesPage — the whole app: the filters, the services of the one that is shown and the one that is looked at, in three columns (one or two in a narrow window); the form that registers a new one, the question before one is removed, and why there is no service manager to show; driven by one window's Services state -->
+<!-- @page ServicesPage — the whole app: Filters, services and service side by side when wide (the filters behind a button at 700–899 points, a stack below 700), the New Service sheet on top, and the question before a service is unregistered; driven by one window's Services state -->
 <script lang="ts">
-  import { tick } from 'svelte'
-  type Restart = VosApp.Services.Restart
-  type Service = VosApp.Services.Service
-  import FilterSidebar from '../organisms/FilterSidebar.svelte'
-  import RegisterForm from '../organisms/RegisterForm.svelte'
-  import ServiceDetail from '../organisms/ServiceDetail.svelte'
-  import ServiceList from '../organisms/ServiceList.svelte'
-  import type { Control, Services } from '../lib/services.svelte'
-  import { FILTERS, counts, isUp } from '../lib/format'
+  import { tick, untrack } from 'svelte'
+  import { f7, f7ready, Panel, View, Views } from 'framework7-svelte'
+  import FiltersColumn from '../organisms/FiltersColumn.svelte'
+  import RegisterSheet from '../organisms/RegisterSheet.svelte'
+  import ServiceDetailColumn from '../organisms/ServiceDetailColumn.svelte'
+  import ServiceListColumn from '../organisms/ServiceListColumn.svelte'
+  import { escapeHtml, pressWithSpace } from '../lib/a11y'
+  import { drive } from '../lib/modals'
+  import { manageModalFocus, type ModalEvents, type ModalFocus } from '../lib/focus'
+  import type { Services } from '../lib/services.svelte'
 
   interface Props {
-    /** This window's state; the composition root builds it with the real backend and host, a story with a fake. */
+    /** This window's state; the composition root builds it with the real `rpc` and `events`. */
     services: Services
-    /** How often the services are asked of the operating system again, in milliseconds: another program changes them. */
-    every?: number
   }
 
-  let { services, every = 5000 }: Props = $props()
+  let { services }: Props = $props()
 
-  // in a window too narrow for every column, the split view shows one: the kit says when, the same for every app
-  let narrow = $state(false)
-  // the column in front while narrow, when no service or form is: the filters or the list
-  let browsing = $state<'sidebar' | 'content'>('content')
-  const selected = $derived(services.selected)
-  const title = $derived(FILTERS.find((f) => f.id === services.filter)?.label ?? 'Services')
-  const unavailable = $derived(services.loaded && !services.manager.available)
-  const showing = $derived(services.registering || selected !== undefined)
-  // a service looked at, or the form, is in front; leaving them brings the list back
-  const column = $derived(showing ? 'detail' : browsing)
+  /** Three columns from here up (decision 005). */
+  const WIDE = 900
+  /** One column below here. */
+  const REGULAR = 700
 
+  let width = $state(typeof window === 'undefined' ? 980 : window.innerWidth)
+  const compact = $derived(width < REGULAR)
+  const medium = $derived(width >= REGULAR && width < WIDE)
+  let filtersShown = $state(false)
+  let sidebar = $state<Panel | undefined>()
   $effect(() => {
-    void services.load()
-    return services.listen()
+    if (medium) drive(sidebar, filtersShown)
+  })
+  let modals: ModalFocus | undefined
+
+  // once, as the window opens (untracked: the state a load reads must not start another)
+  $effect(() =>
+    untrack(() => {
+      void services.load()
+      return services.listen()
+    })
+  )
+
+  // the filters overlay belongs to the in-between width only
+  $effect(() => {
+    if (!medium) filtersShown = false
   })
 
-  let app = $state<HTMLElement>()
-  /** Put the focus on the first of these test ids that is there: a view that opens or closes leaves it on the page otherwise. */
-  async function focusOn(...ids: string[]): Promise<void> {
-    await tick()
-    for (const id of ids) {
-      const el = [...(app?.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown>; focusRow?: () => void }>('[data-testid]') ?? [])].find((e) => e.dataset.testid === id)
-      if (!el) continue
-      await el.updateComplete
-      if (el.focusRow) el.focusRow()
-      else el.shadowRoot?.querySelector<HTMLElement>('button, input, textarea, select')?.focus()
+  /** Where focus goes when what opened a modal is gone: the open service's More, else Register. */
+  const fallback = (): HTMLElement | null =>
+    document.querySelector<HTMLElement>('[data-testid="services-register"]:not(.disabled)') ?? document.querySelector<HTMLElement>('[data-testid="services-list-back"]')
+  f7ready(() => {
+    modals = manageModalFocus(f7 as unknown as ModalEvents, document, fallback)
+  })
+  $effect(() => {
+    const space = pressWithSpace(document.body)
+    return () => {
+      space.destroy()
+      modals?.stop()
+    }
+  })
+
+  // Framework7 centres an iOS bar's title by measuring it: measure again when a title, a column or the width changes
+  $effect(() => {
+    void [services.title, services.service?.label, services.column, width, services.phase]
+    void tick().then(() => {
+      if (!f7) return
+      for (const navbar of document.querySelectorAll('.services-app .navbar')) f7.navbar.size(navbar as HTMLElement)
+    })
+  })
+
+  // the question before a service is unregistered: an alert, Cancel leading, Unregister trailing and red
+  $effect(() => {
+    const asking = services.asking
+    if (!asking || !f7) return
+    const dialog = f7.dialog.create({
+      title: `Unregister “${escapeHtml(asking.label)}”?`,
+      text: 'The service is removed from the service manager and stops starting. The program it ran is kept.',
+      cssClass: 'services-confirm',
+      destroyOnClose: true,
+      buttons: [
+        { text: 'Cancel', cssClass: 'services-confirm-cancel' },
+        { text: 'Unregister', color: 'red', cssClass: 'services-confirm-unregister', onClick: () => void services.unregister() }
+      ],
+      on: {
+        closed: () => {
+          if (services.asking?.label === asking.label) services.keep()
+        }
+      }
+    })
+    dialog.el.dataset.testid = 'services-confirm'
+    dialog.el.querySelector('.services-confirm-cancel')?.setAttribute('data-testid', 'services-confirm-cancel')
+    dialog.el.querySelector('.services-confirm-unregister')?.setAttribute('data-testid', 'services-confirm-unregister')
+    dialog.open()
+    return () => {
+      if (dialog.opened) dialog.close()
+    }
+  })
+
+  /** The keyboard: Escape answers the modal on top (Keep Editing in the discard question), ⌘N opens New Service. */
+  function onkeydown(event: KeyboardEvent): void {
+    const top = modals?.top() ?? null
+    if (event.key === 'Escape') {
+      if (top?.type === 'dialog') {
+        event.preventDefault()
+        f7.dialog.close()
+      } else if (top?.el.classList.contains('services-sheet') && !services.discarding) {
+        event.preventDefault()
+        services.cancelRegister()
+      } else if (!top && filtersShown) filtersShown = false
       return
     }
-  }
-
-  // a control is disabled while its change is in flight, and the focus falls to the page: once answered it goes back to the control
-  // (the page takes it a frame after the control is disabled, so it is looked at a frame later)
-  const lost = async (): Promise<boolean> => {
-    await new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
-    return document.activeElement === null || document.activeElement === document.body
-  }
-  async function control(service: Service, action: Control): Promise<void> {
-    await services.control(service, action)
-    if (!(await lost())) return
-    const now = services.all.find((s) => s.label === service.label)
-    await focusOn(action === 'restart' ? 'services-detail-restart' : now && isUp(now) ? 'services-detail-stop' : 'services-detail-start')
-  }
-  async function configure(service: Service, change: { autostart?: boolean; description?: string; restart?: Restart }): Promise<void> {
-    await services.configure(service, change)
-    if (!(await lost())) return
-    await focusOn(change.autostart !== undefined ? 'services-detail-autostart' : change.restart !== undefined ? 'services-detail-restart-policy' : 'services-detail-description')
-  }
-
-  // the form closed: the focus goes back to what opened it (the plus), or to the way back when the list is not in view
-  let formOpen = false
-  $effect(() => {
-    const open = services.registering
-    if (formOpen && !open) void focusOn(narrow && services.selected ? 'services-detail-back' : 'services-register')
-    formOpen = open
-  })
-
-  // the form was refused (by the page or by the operating system): the focus goes to the field it is about, or back to Register
-  // (it was disabled while the operating system answered, and the focus fell to the page)
-  const FIELDS = { label: 'label', program: 'program', args: 'args', description: 'description', workingDirectory: 'directory', environment: 'environment', restartDelay: 'restart-delay' }
-  let refusal: unknown = null
-  $effect(() => {
-    const now = services.registering && services.notice?.label === '' ? services.notice : null
-    if (now && now !== refusal) {
-      const field = now.field
-      void focusOn(...(field ? [`services-form-${FIELDS[field]}`] : []), 'services-form-register')
+    if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+    if (event.key.toLowerCase() === 'n' && !top && services.canRegister) {
+      event.preventDefault()
+      services.openRegister()
     }
-    refusal = now
-  })
-
-  // a service opened or closed in a window that shows one column: the focus goes to the way back, or to the row it came from
-  let looked: string | undefined
-  $effect(() => {
-    const now = services.selected?.label
-    const before = looked
-    looked = now
-    if (!narrow || services.registering) return
-    if (now !== undefined && now !== before) void focusOn('services-detail-back')
-    else if (now === undefined && before !== undefined) void focusOn(`services-item-${before}`, 'services-register')
-  })
-
-  /** Unregister the service the person was asked about; the focus goes to the row beside it, or to the plus. */
-  async function unregister(): Promise<void> {
-    const rows = services.services
-    const at = rows.findIndex((s) => s.label === services.asking?.label)
-    const beside = rows[at + 1] ?? rows[at - 1]
-    const done = await services.unregister()
-    if (done) await focusOn(...(beside ? [`services-item-${beside.label}`] : []), 'services-register')
-    else await focusOn('services-detail-remove')
   }
-
-  // the operating system does not tell the app when another program changes a service: it is asked again
-  $effect(() => {
-    const timer = setInterval(() => void services.load(), every)
-    return () => clearInterval(timer)
-  })
 </script>
 
-<main class="app" bind:this={app} data-testid="services-app">
-  {#if !services.loaded}
-    <div class="waiting">
-      {#if !services.failure}<ui-spinner size="large" label="Asking the service manager" data-testid="services-loading"></ui-spinner>{/if}
-    </div>
-  {:else if unavailable}
-    <div class="waiting">
-      <ui-empty-state icon="gear" heading="No Service Manager" message={services.manager.problem} data-testid="services-unavailable"></ui-empty-state>
-    </div>
-  {:else}
-    <ui-split-view {column} oncollapsedchange={(e: CustomEvent<{ collapsed: boolean }>) => (narrow = e.detail.collapsed)}>
-      <div slot="sidebar">
-        <FilterSidebar
-          manager={services.manager}
-          counts={counts(services.all)}
-          selected={narrow ? undefined : services.filter}
-          onselect={(filter) => {
-            services.setFilter(filter)
-            browsing = 'content'
-            // a window that shows one column: the list is in front now, and its way back is where the focus goes
-            if (narrow) void focusOn('services-back')
-          }}
-        />
-      </div>
-      <div slot="content">
-        <ServiceList
-          {title}
-          services={services.services}
-          selected={narrow || services.registering ? undefined : selected?.label}
-          query={services.query}
-          filtered={services.all.length > 0}
-          busy={(service) => services.busy(service)}
-          back={narrow}
-          canRegister={services.manager.installOptions.length > 0}
-          onopen={(service) => services.select(service)}
-          onquery={(query) => services.setQuery(query)}
-          onregister={() => services.openForm()}
-          onback={() => {
-            browsing = 'sidebar'
-            void focusOn(`services-filter-${services.filter}`)
-          }}
-        />
-      </div>
-      <div>
-        {#if services.registering}
-          <RegisterForm
-            draft={services.draft}
-            manager={services.manager}
-            ready={services.ready}
-            busy={services.adding}
-            notice={services.notice?.label === '' ? services.notice : null}
-            ondraft={(change) => services.edit(change)}
-            onregister={() => void services.register()}
-            oncancel={() => services.cancelForm()}
-          />
-        {:else if selected}
-          <!-- what was typed of one service is not another's: a new detail for each -->
-          {#key selected.label}
-          <ServiceDetail
-            service={selected}
-            manager={services.manager}
-            busy={services.busy(selected)}
-            notice={services.notice?.label === selected.label ? services.notice : null}
-            back={narrow}
-            backLabel={title}
-            oncontrol={(action) => void control(selected, action)}
-            onconfigure={(change) => void configure(selected, change)}
-            onremove={() => services.ask(selected)}
-            onback={() => services.select(null)}
-          />
-          {/key}
-        {:else}
-          <div class="waiting">
-            <ui-empty-state icon="gear" heading="No Service Selected" message="Choose a service to see how it is doing and to change it." data-testid="services-nothing"></ui-empty-state>
-          </div>
-        {/if}
-      </div>
-    </ui-split-view>
+<svelte:window bind:innerWidth={width} {onkeydown} />
+
+{#if !compact}
+  <Panel
+    left
+    cover
+    visibleBreakpoint={WIDE}
+    bind:this={sidebar}
+    onPanelClosed={() => (filtersShown = false)}
+    class="services-sidebar {medium ? 'overlay' : ''}"
+    data-testid="services-sidebar"
+  >
+    <View>
+      <FiltersColumn {services} compact={false} onchoose={() => (filtersShown = false)} />
+    </View>
+  </Panel>
+{/if}
+
+<Views class="services-columns {compact ? 'compact' : 'regular'} {medium ? 'medium' : ''} show-{services.column}" data-testid="services-app">
+  {#if compact}
+    <View class="services-col services-col-filters">
+      <FiltersColumn {services} compact onchoose={() => {}} />
+    </View>
   {/if}
-  {#if services.asking}
-    <ui-alert
-      open
-      destructive
-      action-label="Unregister"
-      heading="Unregister “{services.asking.label}”?"
-      message="The service is removed from the service manager and stops starting. The program it ran is kept."
-      data-testid="services-confirm"
-      onconfirm={() => void unregister()}
-      oncancel={() => services.keep()}
-    ></ui-alert>
-  {/if}
-  {#if services.registering}
-    <!-- the form's own question: with something typed, Cancel and Escape ask first (the kit puts the focus back on Cancel) -->
-    <ui-action-sheet
-      open={services.leaving}
-      anchor="services-cancel"
-      heading="You have unsaved changes."
-      options={[
-        { value: 'discard', label: 'Discard Changes', destructive: true },
-        { value: 'keep', label: 'Keep Editing' }
-      ]}
-      onchoose={(e: CustomEvent<{ value: string }>) => (e.detail.value === 'discard' ? services.closeForm() : (services.leaving = false))}
-      oncancel={() => (services.leaving = false)}
-      data-testid="services-discard"
-    ></ui-action-sheet>
-  {/if}
-  <!-- why the last call failed to get through (the host's sentence), whatever is in front; what the operating system answered is said at the service or the form -->
-  {#if services.failure}
-    <ui-banner tone="error" data-testid="services-failure">{services.failure}</ui-banner>
-  {/if}
-</main>
+  <View class="services-col services-col-list">
+    <ServiceListColumn {services} {compact} sidebarButton={medium} onshowfilters={() => (filtersShown = true)} />
+  </View>
+  <View class="services-col services-col-detail">
+    <ServiceDetailColumn {services} {compact} />
+  </View>
+</Views>
+
+<RegisterSheet {services} {compact} />
 
 <style>
-  .app {
+  :global(.services-app .services-columns) {
     display: flex;
-    flex-direction: column;
-    height: 100%;
-    background: var(--bg);
-    color: var(--label);
-    font: var(--type-body);
   }
-  ui-split-view {
-    flex: 1;
+  :global(.services-app .services-col) {
+    flex: 1 1 0;
+    min-width: 0;
   }
-  .waiting {
-    flex: 1;
+  /* the content column: min(340, max(280, w × 0.34)) */
+  :global(.services-app .services-columns.regular .services-col-list) {
+    flex: 0 0 clamp(280px, 34vw, 340px);
+    border-right: 0.5px solid var(--f7-list-item-border-color);
+  }
+  :global(.services-app .services-columns.compact .services-col) {
+    display: none;
+  }
+  :global(.services-app .services-columns.compact.show-filters .services-col-filters),
+  :global(.services-app .services-columns.compact.show-list .services-col-list),
+  :global(.services-app .services-columns.compact.show-detail .services-col-detail) {
+    display: block;
+  }
+  /* the sidebar: min(280, max(200, w × 0.286)); 280 when it opens over the list */
+  :global(.services-app .services-sidebar) {
+    --f7-panel-left-width: clamp(200px, 28.6vw, 280px);
+    border-right: 0.5px solid var(--f7-list-item-border-color);
+  }
+  :global(.services-app .services-sidebar.overlay) {
+    --f7-panel-left-width: 280px;
+  }
+  /*
+   * Framework7's switch, kept as it is drawn (system green, no outline: its off track is one plain grey), with its
+   * checkbox reachable from the keyboard: Framework7 hides it, which leaves the switch out of the tab order.
+   */
+  :global(.services-app) {
+    --f7-toggle-inactive-border-color: #e4e4e6;
+    --f7-toggle-inactive-bg-color: #e4e4e6;
+  }
+  :global(html.dark .services-app) {
+    --f7-toggle-inactive-border-color: #47474c;
+    --f7-toggle-inactive-bg-color: #47474c;
+  }
+  :global(.services-app .toggle input[type='checkbox']) {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    width: 100%;
     height: 100%;
-    display: grid;
-    place-items: center;
-    padding: 16px;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  :global(.services-app .toggle input[type='checkbox']:focus-visible + .toggle-icon) {
+    outline: 2px solid var(--f7-theme-color);
+    outline-offset: 2px;
   }
 </style>

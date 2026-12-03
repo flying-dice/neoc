@@ -1,0 +1,22 @@
+[package]
+name = "neoc-native-fixture"
+description = "A native module for the tests of neoc-module and neoc: greet(name), add(a, b)"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "hello_native"
+crate-type = ["cdylib"]
+
+[features]
+# variants the loader must refuse
+stale-abi = []
+no-abi = []
+
+[dependencies]
+mlua = { version = "=0.12.2", features = ["luau", "module", "macros"] }
+neoc-module = { path = "../.." }
+
+# Not a member of the repo workspace: module mode must not be unified with the host's mlua features.
+[workspace]

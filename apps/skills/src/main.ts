@@ -1,6 +1,4 @@
-import { mount } from 'svelte'
-import App from './App.svelte'
+import { AppDelegate } from './App/AppDelegate'
 
-// A normal Vite page: it starts itself, in the root element of `index.html`.
-const root = document.getElementById('root')
-if (root) mount(App, { target: root })
+// A normal Vite page: the app delegate connects its one scene, whose window is this page.
+AppDelegate.main()

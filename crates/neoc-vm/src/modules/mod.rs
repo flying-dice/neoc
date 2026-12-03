@@ -67,4 +67,6 @@ pub mod vnd {
     pub use neoc_vm_vnd_toml as toml;
 }
 
-pub use neoc_vm_core::modules::{build, install, install_allowed, names, unknown_module};
+pub use neoc_vm_core::modules::{
+    CallSite, RequirePolicy, build, hint, install, install_allowed, install_policed, names, policy, unknown_module,
+};
