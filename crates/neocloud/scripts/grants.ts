@@ -138,7 +138,7 @@ async function run() {
   const stranger = await call("/api/apps/needy/grants/lib:compile", { method: "POST" });
   check("a module NeoCloud never offers can't be granted", stranger.status === 400 && /`lib:compile`/.test(stranger.data.error), stranger.data);
   const bad = await call("/api/apps/needy/grants", { method: "POST", json: { modules: ["neocloud:kv"], by: "someone" } });
-  check("who is granting must be console, cli or dev", bad.status === 400, bad.data);
+  check("who is granting must be console, cli, dev or mcp", bad.status === 400, bad.data);
   check("an app that doesn't exist has no grants", (await call("/api/apps/ghost/grants")).status === 404 && (await call("/api/apps/ghost/grants/neocloud:kv", { method: "POST" })).status === 404);
 
   // ---- declaring ----
@@ -155,6 +155,75 @@ async function run() {
   check("MCP's grant_module and list_grants", same((await mcp("list_grants", { app: "explicit" })).granted, ["neocloud:http", "std:time"]));
   await mcp("revoke_module", { app: "explicit", module: "std:time" });
   check("MCP's revoke_module", same((await mcp("list_grants", { app: "explicit" })).granted, ["neocloud:http"]));
+
+  // ---- the history of module changes: who made each ----
+  await mcp("grant_module", { app: "explicit", module: "lib:json" });
+  await mcp("revoke_module", { app: "explicit", module: "lib:json" });
+  const trail: any[] = (await call("/api/apps/explicit/grants-history")).data.history ?? [];
+  const entry = (module: string, action: string) => trail.find((e) => e.module === module && e.action === action);
+  check("the history lists a deploy's grant as made by console", entry("neocloud:http", "granted")?.by === "console", trail);
+  check("…an MCP grant and revoke as made by mcp (not console)", entry("std:time", "granted")?.by === "mcp" && entry("std:time", "revoked")?.by === "mcp" && entry("lib:json", "revoked")?.by === "mcp", trail);
+  check("…newest first, each with a time", trail[0]?.module === "lib:json" && trail[0]?.action === "revoked" && typeof trail[0]?.at === "number", trail[0]);
+  const mcpHistory = await mcp("grant_history", { app: "explicit" });
+  check("MCP's grant_history answers the same", mcpHistory.history?.[0]?.by === "mcp" && mcpHistory.history?.length === trail.length, mcpHistory.history?.[0]);
+  await call("/api/apps/explicit/grants/std:time?by=cli", { method: "POST" });
+  await call("/api/apps/explicit/grants/std:time?by=dev", { method: "DELETE" });
+  const viaCli = ((await call("/api/apps/explicit/grants-history")).data.history ?? []).filter((e: any) => e.module === "std:time");
+  check("the console, the CLI and dev name themselves with ?by=", viaCli[0]?.by === "dev" && viaCli[0]?.action === "revoked" && viaCli[1]?.by === "cli" && viaCli[1]?.action === "granted", viaCli);
+  const mcpDeploy = await mcp("deploy_app", { app: "byagent", files: { "main.luau": "return nil" }, grant: ["lib:json"] });
+  check("an MCP deploy's grants are recorded as mcp", (await call("/api/apps/byagent/grants-history")).data.history?.[0]?.by === "mcp", mcpDeploy);
+  check("an app that doesn't exist has no history", (await call("/api/apps/ghost/grants-history")).status === 404);
+
+  // ---- a deploy that fails to load leaves the live revision serving ----
+  const serves = (tag: string) => `local http = require("neocloud:http")\nhttp.on_request(function() return { rev = "${tag}" } end)`;
+  const live = await deploy("survivor", { files: { "main.luau": serves("good") }, apis: ["neocloud:http"], grant_declared: true });
+  check("a good revision deploys and serves", live.status === 201 && (await call("/apps/survivor/")).data.rev === "good", live.data);
+  const broken = await deploy("survivor", { files: { "main.luau": 'require("neocloud:http")\nerror("boom at load")' }, apis: ["neocloud:http"], grant_declared: true });
+  check("a revision that raises at load is accepted and active", broken.status === 201 && broken.data.revision !== live.data.revision, broken.data);
+  const kept = await until(async () => {
+    const lines: any[] = (await call("/api/apps/survivor/logs?level=warn&limit=50")).data.lines ?? [];
+    return lines.find((l) => l.message.includes(`${broken.data.revision.slice(0, 8)} failed to load: still serving ${live.data.revision.slice(0, 8)}`));
+  }, 10_000);
+  check("the log says the new revision failed to load and the old one is still serving", kept !== undefined, kept);
+  const answers = await Promise.all([1, 2, 3, 4, 5].map(() => call("/apps/survivor/")));
+  check("every request is still answered by the good revision (no 502)", answers.every((a) => a.status === 200 && a.data.rev === "good"), answers.map((a) => a.status));
+  const fixed = await deploy("survivor", { files: { "main.luau": serves("better") }, apis: ["neocloud:http"] });
+  const better = await until(async () => ((await call("/apps/survivor/")).data?.rev === "better" ? true : undefined), 10_000);
+  check("a later good deploy takes over", fixed.status === 201 && better === true);
+
+  // ---- a rollback that needs a since-revoked module is held ----
+  const kvCode = (tag: string) => `local http = require("neocloud:http")\nlocal kv = require("neocloud:kv")\nhttp.on_request(function() return { rev = "${tag}" } end)`;
+  const revA = await deploy("undo", { files: { "main.luau": kvCode("A") }, apis: ["neocloud:http", "neocloud:kv"], grant_declared: true });
+  const revB = await deploy("undo", { files: { "main.luau": serves("B") }, apis: ["neocloud:http"] });
+  check("the app runs B after A", (await call("/apps/undo/")).data.rev === "B", revB.data);
+  await call("/api/apps/undo/grants/neocloud:kv", { method: "DELETE" });
+  const heldBack = await call("/api/apps/undo/rollback", { method: "POST", json: { revision: revA.data.revision } });
+  check("rolling back to a revision that needs a revoked module is held, naming it", heldBack.status === 200 && heldBack.data.held === true && same(heldBack.data.extra, ["neocloud:kv"]), heldBack.data);
+  check("…and the live revision keeps serving", (await call("/apps/undo/")).data.rev === "B");
+  const listed = (await call("/api/apps/undo/deployments")).data.revisions;
+  check("the deployments list shows A as held with the modules it needs, and B live", same(listed.find((r: any) => r.id === revA.data.revision)?.held, ["neocloud:kv"]) && listed.find((r: any) => r.id === revB.data.revision)?.active === true && listed.find((r: any) => r.id === revB.data.revision)?.held === null, listed);
+  const heldLog = await until(async () => {
+    const lines: any[] = (await call("/api/apps/undo/logs?level=warn&limit=50")).data.lines ?? [];
+    return lines.find((l) => l.message.includes("rollback to") && l.message.includes("waits for approval"));
+  }, 5_000);
+  check("the log says the rollback waits for approval", heldLog !== undefined, heldLog);
+  const accepted = await call("/api/apps/undo/rollback", { method: "POST", json: { revision: revA.data.revision, accept: true } });
+  const rolled = await until(async () => ((await call("/apps/undo/")).data?.rev === "A" ? true : undefined), 10_000);
+  check("accepting grants the module and rolls back: A serves", accepted.status === 200 && accepted.data.held === false && rolled === true, accepted.data);
+  const afterAccept = (await call("/api/apps/undo/deployments")).data.revisions;
+  check("…and nothing is held any more", afterAccept.every((r: any) => r.held === null));
+  check("the grant is recorded as made by console", (await call("/api/apps/undo/grants-history")).data.history?.[0]?.by === "console");
+  // the same through MCP: held again, accepted as mcp
+  await call("/api/apps/undo/grants/neocloud:kv", { method: "DELETE" });
+  await deploy("undo", { files: { "main.luau": serves("C") }, apis: ["neocloud:http"] });
+  const mcpHeld = await mcp("rollback_app", { app: "undo", revision: revA.data.revision });
+  check("MCP's rollback_app is held the same way", mcpHeld.held === true && same(mcpHeld.extra, ["neocloud:kv"]) && (await call("/apps/undo/")).data.rev === "C", mcpHeld);
+  const mcpAccepted = await mcp("rollback_app", { app: "undo", revision: revA.data.revision, accept: true });
+  const mcpHistoryUndo = (await call("/api/apps/undo/grants-history")).data.history?.[0];
+  check("…and accepting through MCP is recorded as mcp", mcpAccepted.held === false && mcpHistoryUndo?.by === "mcp" && mcpHistoryUndo?.module === "neocloud:kv", mcpHistoryUndo);
+  const plain = await call("/api/apps/undo/rollback", { method: "POST", json: { revision: revB.data.revision } });
+  check("a rollback that needs nothing new is not held", plain.status === 200 && plain.data.held === false && (await until(async () => ((await call("/apps/undo/")).data?.rev === "B" ? true : undefined), 10_000)) === true, plain.data);
+  check("an unknown revision is still not found", (await call("/api/apps/undo/rollback", { method: "POST", json: { revision: "nope" } })).status === 404);
 
   // ---- the migration: an app that predates grants is granted what its code requires ----
   const legacy = await deploy("legacy", {

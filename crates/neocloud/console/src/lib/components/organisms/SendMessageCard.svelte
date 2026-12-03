@@ -20,18 +20,18 @@
   }
 </script>
 
-<Card.Root class="xl:col-span-2">
+<Card.Root data-testid="send-message-card" class="xl:col-span-2">
   <Card.Header><Card.Title class="text-base">Send a test message</Card.Title></Card.Header>
   <Card.Content>
-    <form onsubmit={submit} class="grid gap-2">
+    <form data-testid="send-message-form" onsubmit={submit} class="grid gap-2">
       <div class="flex gap-2">
-        <Input bind:value={queue} list="queue-names" placeholder="queue" class="w-48 font-mono text-xs" />
+        <Input data-testid="send-message-queue" bind:value={queue} list="queue-names" placeholder="queue" class="w-48 font-mono text-xs" />
         <datalist id="queue-names">{#each names as name (name)}<option value={name}></option>{/each}</datalist>
-        <Input type="number" min={0} bind:value={delay} class="w-32" aria-label="Delay in seconds" />
+        <Input data-testid="send-message-delay" type="number" min={0} bind:value={delay} class="w-32" aria-label="Delay in seconds" />
         <span class="self-center text-xs text-muted-foreground">s delay</span>
-        <Button type="submit" class="ml-auto" disabled={!queue}><IconSend /> Send</Button>
+        <Button data-testid="send-message-submit" type="submit" class="ml-auto" disabled={!queue}><IconSend /> Send</Button>
       </div>
-      <Textarea bind:value={body} class="min-h-20 font-mono text-xs" />
+      <Textarea data-testid="send-message-body" bind:value={body} class="min-h-20 font-mono text-xs" />
     </form>
   </Card.Content>
 </Card.Root>

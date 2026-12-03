@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use std::fmt;
 
 /// Who may be recorded as granting a module through the control API (`install` and `migration` are the platform's).
-pub const GRANTORS: &[&str] = &["console", "cli", "dev"];
+pub const GRANTORS: &[&str] = &["console", "cli", "dev", "mcp"];
 
 #[derive(Deserialize)]
 pub struct DeployBody {
@@ -24,7 +24,7 @@ pub struct DeployBody {
     /// Grant every module the bundle declares in `apis`.
     #[serde(default)]
     pub grant_declared: bool,
-    /// Who is granting, as the app's grants record it: `console` (the default), `cli` or `dev`.
+    /// Who is granting, as the app's grants record it: `console` (the default), `cli`, `dev` or `mcp`.
     #[serde(default)]
     pub granted_by: Option<String>,
     #[serde(flatten)]
@@ -44,7 +44,7 @@ impl DeployBody {
         apis::check_offered(&self.grant).map_err(|e| DeployError::Invalid(format!("grant: {e}")))?;
         let by = self.granted_by.as_deref().unwrap_or("console");
         if !GRANTORS.contains(&by) {
-            return Err(DeployError::Invalid("granted_by: use console, cli or dev".to_owned()));
+            return Err(DeployError::Invalid("granted_by: use console, cli, dev or mcp".to_owned()));
         }
         let mut modules = self.grant.clone();
         if self.grant_declared {
@@ -118,11 +118,37 @@ pub async fn deploy_with(runtime: &Runtime, app: &str, body: DeployBody, grants:
     Ok(json!({ "app": app, "revision": revision, "label": label, "preview": preview, "granted": granted, "pending": pending }))
 }
 
-/// Make an earlier revision active again, and say so in the app's log. Shared with MCP.
-pub async fn rollback_revision(runtime: &Runtime, app: &str, revision: &str) -> anyhow::Result<bool> {
-    let done = runtime.store().rollback(app, revision).await?;
-    if done {
-        runtime.event(app, revision, "info", format!("rolled back to {}", short(revision)));
+/// What asking for a rollback came to.
+pub enum Rollback {
+    /// The revision is live again.
+    Done,
+    /// The revision needs modules the app is no longer granted: it waits for a person to accept it, and the live
+    /// revision keeps serving.
+    Held(Vec<String>),
+    /// The app has no such revision.
+    Unknown,
+}
+
+/// Make an earlier revision active again, and say so in the app's log. A revision that needs modules the app has lost
+/// (declared in its `apis` or required by its code) is held unless `accept` is true, which grants them (as `by`) and
+/// rolls back. Shared with MCP.
+pub async fn rollback_revision(runtime: &Runtime, app: &str, revision: &str, accept: bool, by: &str) -> anyhow::Result<Rollback> {
+    let store = runtime.store();
+    let Some(bundle) = store.bundle(app, revision).await? else { return Ok(Rollback::Unknown) };
+    let mut needed = apis::required_by(&bundle.files);
+    needed.extend(bundle.apis.iter().cloned());
+    let needed: Vec<String> = needed.into_iter().collect();
+    let extra = apis::exceeding(&needed, &store.granted_modules(app).await?);
+    if !extra.is_empty() && !accept {
+        store.hold_rollback(app, revision, &extra).await?;
+        runtime.event(app, revision, "warn", format!("rollback to {} needs modules the app isn't granted ({}): it waits for approval", short(revision), extra.join(", ")));
+        return Ok(Rollback::Held(extra));
     }
-    Ok(done)
+    let change = if extra.is_empty() { GrantChange::Keep } else { GrantChange::Add { modules: &extra, by } };
+    if !store.rollback(app, revision, &change).await? {
+        return Ok(Rollback::Unknown);
+    }
+    let granted = if extra.is_empty() { String::new() } else { format!(", granting {}", extra.join(", ")) };
+    runtime.event(app, revision, "info", format!("{by} rolled back to {}{granted}", short(revision)));
+    Ok(Rollback::Done)
 }

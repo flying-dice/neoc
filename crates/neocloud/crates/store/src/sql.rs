@@ -69,6 +69,33 @@ impl PostgresSql {
         Ok(self.pools.lock().entry(role).or_insert(pool).clone())
     }
 
+    /// Drop the app's database and its named ones: each role, with its schema and everything in it. Idempotent. Skipped
+    /// when another app's name maps to the same role (`a-b` and `a_b` both become `nc_app_a_b`), which owns it too.
+    pub(crate) async fn drop_databases(admin: &PgPool, app: &str) -> PortResult<()> {
+        let shared = sqlx::query("SELECT 1 FROM apps WHERE name <> $1 AND replace(name, '-', '_') = replace($1, '-', '_')")
+            .bind(app)
+            .fetch_optional(admin)
+            .await?;
+        if shared.is_some() {
+            return Ok(());
+        }
+        let prefix = format!("{}.", Self::role(app));
+        let roles = sqlx::query("SELECT rolname FROM pg_roles WHERE rolname = $1 OR starts_with(rolname, $2)")
+            .bind(Self::role(app))
+            .bind(&prefix)
+            .fetch_all(admin)
+            .await?;
+        for row in roles {
+            let role: String = row.get(0);
+            let mut tx = admin.begin().await?;
+            sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))").bind(&role).execute(&mut *tx).await?;
+            // the name came from pg_roles and was made from validated names
+            sqlx::raw_sql(safe!("DROP OWNED BY \"{role}\"; DROP ROLE \"{role}\";")).execute(&mut *tx).await?;
+            tx.commit().await?;
+        }
+        Ok(())
+    }
+
     async fn provision(&self, role: &str) -> PortResult<()> {
         let mut tx = self.admin.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))").bind(role).execute(&mut *tx).await?;
@@ -130,6 +157,11 @@ async fn run_exec(tx: &mut Transaction<'static, Postgres>, sql: &str, params: Ve
 }
 
 impl SqlPort for PostgresSql {
+    fn forget(&self, app: &str) {
+        let (own, prefix) = (Self::role(app), format!("{}.", Self::role(app)));
+        self.pools.lock().retain(|role, _| *role != own && !role.starts_with(&prefix));
+    }
+
     fn query<'a>(&'a self, app: &'a str, sql: &'a str, params: Vec<Value>) -> BoxFuture<'a, PortResult<Value>> {
         Box::pin(async move {
             let mut tx = self.enter(app).await?;

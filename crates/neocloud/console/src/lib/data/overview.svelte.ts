@@ -1,8 +1,10 @@
 import { activeApp } from "./active.svelte";
-import { api, apiPath } from "./client";
+import { ApiError, api, apiPath } from "./client";
 import { poll } from "./poll.svelte";
+import { navigate } from "./route.svelte";
 import { useTask } from "./task.svelte";
 import { bindingsOf, glanceOf, resourcesOf } from "./bundle";
+import { projectsHref } from "$lib/links";
 import type { InvokeResult, Project } from "$lib/types";
 
 /** The project overview: the live revision, what it owns and binds, and sending it a test request. */
@@ -27,7 +29,30 @@ export function overviewData(app: () => string) {
     state.result = { ...r, ms: Math.round(performance.now() - started) };
   });
 
+  // deleting the app: the node refuses (409) while other apps bind what it shares; `force` deletes anyway
+  const removing = useTask();
+  const refusal = $state({ blocked: undefined as string | undefined });
+  const removal = {
+    get busy() { return removing.busy; },
+    get failure() { return removing.failure; },
+    get blocked() { return refusal.blocked; },
+    reset() { refusal.blocked = undefined; removing.clear(); },
+    async run(force: boolean) {
+      refusal.blocked = undefined;
+      const done = await removing.run(async () => {
+        try {
+          await api(apiPath`/api/apps/${app()}` + (force ? "?force=true" : ""), { method: "DELETE" });
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 409) refusal.blocked = e.message;
+          throw e;
+        }
+      });
+      if (done) navigate(projectsHref);
+    },
+  };
+
   return {
+    removal,
     form,
     state,
     invoke,

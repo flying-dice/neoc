@@ -15,12 +15,12 @@
   const held = $derived(view.releases.find((r) => r.needs_approval));
 </script>
 
-<Card.Header>
-  <Card.Title class="flex items-center gap-2 text-base">
-    <SourceIcon kind={view.kind} class="size-5" />
+<Card.Header data-testid="source-summary">
+  <Card.Title data-testid="source-location" class="flex items-center gap-2 text-base">
+    <SourceIcon kind={view.kind} class="size-5" testid="source-kind" />
     {view.location}
   </Card.Title>
-  <Card.Description>
+  <Card.Description data-testid="source-host">
     {view.source_title ?? "Releases"} on {hostLabel}
     · {view.token ? (view.who ?? "token stored") : "no token"}
     {#if view.synced_at}· synced {ago(view.synced_at)}{/if}
@@ -29,20 +29,20 @@
 </Card.Header>
 <Card.Content class="space-y-4 pb-0">
   {#if view.description}<p class="text-sm">{view.title ? `${view.title}: ` : ""}{view.description}</p>{/if}
-  <div class="flex flex-wrap items-center gap-2 text-sm">
+  <div data-testid="source-live" class="flex flex-wrap items-center gap-2 text-sm">
     Live:
     {#if liveRelease}
-      <StatusBadge class="gap-1 font-mono" tone="ok">{liveRelease.tag}</StatusBadge>
+      <StatusBadge testid="source-live-tag" class="gap-1 font-mono" tone="ok">{liveRelease.tag}</StatusBadge>
       <IconArrowRight class="size-3.5 text-muted-foreground" />
       <span class="flex items-center gap-1 font-mono text-xs"><IconFileZip class="size-3.5 text-muted-foreground" />{liveRelease.asset}</span>
       <IconArrowRight class="size-3.5 text-muted-foreground" />
-      <a class="font-mono text-xs underline" href={projectHref(view.app, "deployments")} title="The revision it became">{liveRelease.revision?.slice(0, 8)}</a>
-    {:else}<span class="text-muted-foreground">nothing yet</span>{/if}
+      <a data-testid="source-live-revision" class="font-mono text-xs underline" href={projectHref(view.app, "deployments")} title="The revision it became">{liveRelease.revision?.slice(0, 8)}</a>
+    {:else}<span data-testid="source-live-none" class="text-muted-foreground">nothing yet</span>{/if}
     {#if view.update_available && view.latest}
-      <Badge class="gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-300"><IconArrowUpCircle class="size-3.5" />{view.latest} available</Badge>
+      <Badge data-testid="source-update" class="gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-300"><IconArrowUpCircle class="size-3.5" />{view.latest} available</Badge>
     {/if}
     {#if held}
-      <Badge class="gap-1 bg-amber-500/15 text-amber-800 dark:text-amber-300"><IconShieldExclamation class="size-3.5" />{held.tag} needs approval</Badge>
+      <Badge data-testid="source-held" class="gap-1 bg-amber-500/15 text-amber-800 dark:text-amber-300"><IconShieldExclamation class="size-3.5" />{held.tag} needs approval</Badge>
     {/if}
   </div>
 </Card.Content>

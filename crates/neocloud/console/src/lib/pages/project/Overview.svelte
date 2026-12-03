@@ -3,6 +3,7 @@
   import CardGrid from "$lib/components/templates/CardGrid.svelte";
   import { Skeleton } from "$lib/components/ui/skeleton";
   import OverviewSummary from "$lib/components/organisms/OverviewSummary.svelte";
+  import DeleteAppDialog from "$lib/components/organisms/DeleteAppDialog.svelte";
   import OverviewActions from "$lib/components/organisms/OverviewActions.svelte";
   import TryItCard from "$lib/components/organisms/TryItCard.svelte";
   import GlanceCard from "$lib/components/organisms/GlanceCard.svelte";
@@ -13,12 +14,13 @@
 
   let { app }: { app: string } = $props();
   const data = overviewData(() => app);
+  let deleting = $state(false);
 </script>
 
-<PageFrame title={app} error={data.error}>
+<PageFrame testid="overview-page" title={app} error={data.error}>
   {#snippet description()}<OverviewSummary {app} active={data.active} sourceLocation={data.sourceLocation} loading={data.loading} />{/snippet}
-  {#snippet actions()}<OverviewActions {app} />{/snippet}
-  {#if data.bundleLoading}<Skeleton class="h-48" />{/if}
+  {#snippet actions()}<OverviewActions {app} ondelete={() => { data.removal.reset(); deleting = true; }} />{/snippet}
+  {#if data.bundleLoading}<Skeleton data-testid="overview-loading" class="h-48" />{/if}
   <CardGrid columns={3}>
     <TryItCard bind:method={data.form.method} bind:path={data.form.path} bind:body={data.form.body}
       result={data.state.result} failure={data.failure} onsend={data.invoke} />
@@ -32,3 +34,4 @@
   {/if}
   <EndpointsCard {app} origin={data.origin} />
 </PageFrame>
+<DeleteAppDialog bind:open={deleting} {app} busy={data.removal.busy} failure={data.removal.failure} blocked={data.removal.blocked} onconfirm={data.removal.run} />

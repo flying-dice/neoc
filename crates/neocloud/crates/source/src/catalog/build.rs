@@ -19,6 +19,8 @@ struct Claimed<'a> {
     live: bool,
     /// The person has accepted the modules the release declares: grant exactly them as it goes live.
     accept: bool,
+    /// Who made the acceptance, as the grants' history records it.
+    by: &'a str,
 }
 
 impl Catalog {
@@ -26,16 +28,17 @@ impl Catalog {
     /// release that declares modules the app isn't granted is held (`needs_approval` in the answer), not deployed.
     pub async fn deploy(&self, app: &str, tag: &str, live: bool) -> Result<Value, CatalogError> {
         let source = self.require(app).await?;
-        self.build(&source, tag, live, false).await.map_err(|e| CatalogError::invalid(format!("{e:#}")))
+        self.build(&source, tag, live, None).await.map_err(|e| CatalogError::invalid(format!("{e:#}")))
     }
 
     /// Accept a release: grant the app exactly the modules it declares, and make it live.
-    pub async fn accept(&self, app: &str, tag: &str) -> Result<Value, CatalogError> {
+    pub async fn accept(&self, app: &str, tag: &str, by: &str) -> Result<Value, CatalogError> {
         let source = self.require(app).await?;
-        self.build(&source, tag, true, true).await.map_err(|e| CatalogError::invalid(format!("{e:#}")))
+        self.build(&source, tag, true, Some(by)).await.map_err(|e| CatalogError::invalid(format!("{e:#}")))
     }
 
-    pub(super) async fn build(&self, source: &Source, tag: &str, live: bool, accept: bool) -> anyhow::Result<Value> {
+    /// `accepted_by`: the person or agent accepting the modules the release declares, if one is.
+    pub(super) async fn build(&self, source: &Source, tag: &str, live: bool, accepted_by: Option<&str>) -> anyhow::Result<Value> {
         let app = &source.app;
         let store = self.runtime().store();
         let release = store.release_to_build(app, tag).await?.ok_or_else(|| anyhow!("{app} has no release {tag}: sync first"))?;
@@ -45,7 +48,7 @@ impl Catalog {
         if !store.claim_release(app, tag).await? {
             return Err(anyhow!("release {tag} is already being built"));
         }
-        let claimed = Claimed { tag, name: &release.name, url, built: release.revision.as_deref(), manifest: release.manifest.as_ref(), live, accept };
+        let claimed = Claimed { tag, name: &release.name, url, built: release.revision.as_deref(), manifest: release.manifest.as_ref(), live, accept: accepted_by.is_some(), by: accepted_by.unwrap_or("install") };
         let result = self.build_claimed(source, &claimed).await;
         let held = result.as_ref().is_ok_and(|done| done["needs_approval"] == true);
         let (status, revision, version, failure) = match &result {
@@ -80,7 +83,7 @@ impl Catalog {
 
     async fn build_claimed(&self, source: &Source, release: &Claimed<'_>) -> anyhow::Result<Value> {
         let app = &source.app;
-        let Claimed { tag, live, accept, .. } = *release;
+        let Claimed { tag, live, accept, by, .. } = *release;
         let (runtime, store) = (self.runtime(), self.runtime().store());
         // built before (as a preview, held for approval, or live earlier): make that revision live again, no download
         if let Some(revision) = release.built.filter(|_| live)
@@ -91,13 +94,13 @@ impl Catalog {
             if !extra.is_empty() && !accept {
                 return Ok(self.hold(app, tag, revision, &extra, release.manifest));
             }
-            let change = grant_change(accept, &bundle.apis);
+            let change = grant_change(accept, by, &bundle.apis);
             store.activate(app, revision, "deploy", &change).await?;
             if accept {
                 let (name, description) = manifest_text(release.manifest);
                 store.set_source_title(app, name.as_deref(), description.as_deref()).await?;
                 let granted = granted_text(&bundle.apis);
-                runtime.event(app, revision, "info", format!("deployed {} (accepted release {tag}): granted {granted}", short(revision)));
+                runtime.event(app, revision, "info", format!("deployed {} (accepted release {tag}): granted {granted}, accepted by {by}", short(revision)));
             } else {
                 runtime.event(app, revision, "info", format!("release {tag} is live again as {}", short(revision)));
             }
@@ -130,9 +133,9 @@ impl Catalog {
             return Ok(held);
         } else {
             let apis = deploy.bundle.apis.clone();
-            let deployed = deploy_with(runtime, app, deploy, &grant_change(accept, &apis)).await.map_err(|e| anyhow!("{e}"))?;
+            let deployed = deploy_with(runtime, app, deploy, &grant_change(accept, by, &apis)).await.map_err(|e| anyhow!("{e}"))?;
             if accept {
-                runtime.event(app, "-", "info", format!("accepted release {tag}: granted {}", granted_text(&apis)));
+                runtime.event(app, "-", "info", format!("accepted release {tag}: granted {}, accepted by {by}", granted_text(&apis)));
             }
             deployed["revision"].as_str().unwrap_or_default().to_owned()
         };
@@ -146,10 +149,10 @@ impl Catalog {
     }
 }
 
-/// How going live changes the grants: accepting grants exactly what the release declares, a plain deploy changes nothing
+/// How going live changes the grants: accepting (as `by`) grants exactly what the release declares, a plain deploy changes nothing
 /// (a release that declares more is held before it gets here).
-fn grant_change(accept: bool, declared: &[String]) -> GrantChange<'_> {
-    if accept { GrantChange::Replace { modules: declared, by: "install" } } else { GrantChange::Keep }
+fn grant_change<'a>(accept: bool, by: &'a str, declared: &'a [String]) -> GrantChange<'a> {
+    if accept { GrantChange::Replace { modules: declared, by } } else { GrantChange::Keep }
 }
 
 fn granted_text(modules: &[String]) -> String {
@@ -192,8 +195,8 @@ mod tests {
     #[test]
     fn accepting_grants_exactly_the_declared_modules_and_a_plain_deploy_changes_nothing() {
         let declared = vec!["lib:json".to_owned()];
-        assert!(matches!(grant_change(true, &declared), GrantChange::Replace { modules, by: "install" } if modules == declared));
-        assert!(matches!(grant_change(false, &declared), GrantChange::Keep));
+        assert!(matches!(grant_change(true, "install", &declared), GrantChange::Replace { modules, by: "install" } if modules == declared));
+        assert!(matches!(grant_change(false, "install", &declared), GrantChange::Keep));
         assert_eq!(granted_text(&[]), "no modules");
         assert_eq!(manifest_text(Some(&json!({ "name": "Hello" }))), (Some("Hello".to_owned()), None));
     }

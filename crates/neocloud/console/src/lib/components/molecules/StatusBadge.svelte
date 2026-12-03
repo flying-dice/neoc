@@ -4,12 +4,13 @@
   import StatusDot, { type Tone } from "../atoms/StatusDot.svelte";
 
   /** A badge led by a status dot. */
-  let { tone = "idle", variant = "outline", class: className = "", children }: {
+  let { tone = "idle", variant = "outline", class: className = "", testid = "status-badge", children }: {
     tone?: Tone;
     variant?: BadgeVariant;
     class?: string;
+    testid?: string;
     children: Snippet;
   } = $props();
 </script>
 
-<Badge {variant} class={className}><StatusDot {tone} />{@render children()}</Badge>
+<Badge data-testid={testid} data-tone={tone} {variant} class={className}><StatusDot {tone} testid="{testid}-dot" />{@render children()}</Badge>

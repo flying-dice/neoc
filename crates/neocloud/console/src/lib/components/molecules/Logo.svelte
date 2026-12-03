@@ -3,10 +3,10 @@
   import LogoMark from "../atoms/LogoMark.svelte";
   import Wordmark from "../atoms/Wordmark.svelte";
 
-  let { class: className = "", markClass = "" }: { class?: string; markClass?: string } = $props();
+  let { class: className = "", markClass = "", testid = "logo" }: { class?: string; markClass?: string; testid?: string } = $props();
 </script>
 
-<span class={cn("inline-flex items-center gap-2", className)}>
-  <LogoMark class={markClass} />
-  <Wordmark class="text-lg" />
+<span data-testid={testid} class={cn("inline-flex items-center gap-2", className)}>
+  <LogoMark class={markClass} testid="{testid}-mark" />
+  <Wordmark class="text-lg" testid="{testid}-wordmark" />
 </span>

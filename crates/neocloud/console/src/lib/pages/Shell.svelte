@@ -12,7 +12,7 @@
   const shell = shellData();
 </script>
 
-<AppShell>
+<AppShell testid="console-shell">
   {#snippet sidebar()}<AppSidebar route={shell.route} revision={shell.revision} />{/snippet}
   {#snippet header()}
     <SiteHeader route={shell.route} status={shell.status} healthy={shell.healthy} unreachable={shell.unreachable}>

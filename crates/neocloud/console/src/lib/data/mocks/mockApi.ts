@@ -7,9 +7,9 @@ import * as f from "./fixtures";
  * something that is not the control API (an HTML page, as a proxy in front of the wrong host would).
  * The module-grant scenarios: "none-granted" and "pending" start with some declared modules off, "toggle-failing" refuses every
  * grant change, "held" has a release waiting for approval, "accept-failing" refuses to accept it, "deploy-pending" answers a
- * deploy with modules still to grant.
+ * deploy with modules still to grant, "held-rollback" has a rollback waiting for approval.
  */
-export type Scenario = "ready" | "empty" | "loading" | "error" | "malformed" | "none-granted" | "pending" | "toggle-failing" | "held" | "accept-failing" | "deploy-pending";
+export type Scenario = "ready" | "empty" | "loading" | "error" | "malformed" | "none-granted" | "pending" | "toggle-failing" | "held" | "accept-failing" | "deploy-pending" | "held-rollback" | "slow-save";
 
 export function mockTransport(scenario: Scenario = "ready"): Transport {
   const empty = scenario === "empty";
@@ -19,6 +19,8 @@ export function mockTransport(scenario: Scenario = "ready"): Transport {
   const declared = start.declared;
   const view = () => f.grantsOf(granted, declared);
   let accepted = false;
+  let rolledBack = false;
+  let savedVars: Record<string, string> | undefined;
   return async (path, init) => {
     if (scenario === "loading") return new Promise(() => {});
     if (scenario === "malformed") return "<!doctype html><title>502 Bad Gateway</title>";
@@ -38,10 +40,22 @@ export function mockTransport(scenario: Scenario = "ready"): Transport {
     if (!app) throw new ApiError(404, `no route ${p}`);
 
     if (rest.endsWith("/init")) return {};
-    if (rest === "/deployments" && method === "GET") return { revisions: empty ? [] : f.revisions };
+    if (rest === "/deployments" && method === "GET") {
+      const saved = savedVars && [{ ...f.revisions[0]!, id: f.savedRevision, label: "variables changed" }, ...f.revisions.map((r) => ({ ...r, active: false }))];
+      return { revisions: empty ? [] : saved ?? (scenario === "held-rollback" && !rolledBack ? f.heldRevisions : f.revisions) };
+    }
+    if (rest === "/deployments" && scenario === "slow-save") {
+      await new Promise((done) => setTimeout(done, 400));
+      savedVars = (init.json as { vars: Record<string, string> }).vars;
+      return { revision: f.savedRevision, granted, pending: [] };
+    }
     if (rest === "/deployments") return { revision: "c0ffee123456", granted, pending: scenario === "deploy-pending" ? ["neocloud:kv", "lib:http"] : [] };
-    if (rest.startsWith("/deployments/")) return { revision: rest.slice("/deployments/".length), bundle: f.bundle };
-    if (rest === "/rollback") return {};
+    if (rest.startsWith("/deployments/")) return savedVars && rest.endsWith(f.savedRevision) ? { revision: f.savedRevision, bundle: { ...f.bundle, vars: savedVars } } : { revision: rest.slice("/deployments/".length), bundle: f.bundle };
+    if (rest === "/rollback") {
+      rolledBack = (init.json as { accept?: boolean } | undefined)?.accept === true;
+      return { held: scenario === "held-rollback" && !rolledBack, extra: ["lib:http", "neocloud:queue"] };
+    }
+    if (rest === "/grants-history") return { history: empty ? [] : f.grantHistory };
     if (rest === "/secrets" && method === "GET") return { secrets: empty ? [] : ["API_KEY", "SMTP_PASSWORD"] };
     if (rest.startsWith("/secrets/")) return {};
     if (rest === "/kv") {

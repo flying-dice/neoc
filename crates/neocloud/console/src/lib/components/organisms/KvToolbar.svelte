@@ -12,6 +12,6 @@
 </script>
 
 {#if namespaces.length > 1}
-  <ChoiceGroup choices={namespaces.map((ns) => ({ value: ns, label: ns || "default" }))} value={namespace} label="Namespace" onchange={onnamespace} mono gap="gap-1" />
+  <ChoiceGroup testid="kv-namespaces" choices={namespaces.map((ns) => ({ value: ns, label: ns || "default" }))} value={namespace} label="Namespace" onchange={onnamespace} mono gap="gap-1" />
 {/if}
-<SearchInput bind:value={prefix} placeholder="key prefix" class="w-72" inputClass="font-mono text-xs" />
+<SearchInput testid="kv-prefix" bind:value={prefix} placeholder="key prefix" class="w-72" inputClass="font-mono text-xs" />

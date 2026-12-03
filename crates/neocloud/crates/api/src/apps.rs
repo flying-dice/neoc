@@ -52,7 +52,8 @@ pub struct PackageQuery {
 }
 
 /// `POST /api/apps/<app>/deployments`: a JSON deployment (`files`, `apis`, ...), or a package as the body: a `.zip`, a
-/// `.tar.gz` or a bundle file (any other content type), with `?label=`, `?grant_declared=true` and `?granted_by=`.
+/// `.tar.gz` or a bundle file (any other content type), with `?label=`, `?grant_declared=true` and `?granted_by=`; a
+/// package's files that aren't text are left out and listed as `skipped`.
 pub async fn deploy(
     State(runtime): RuntimeState,
     Path(app): Path<String>,
@@ -61,12 +62,16 @@ pub async fn deploy(
     body: Bytes,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let json = headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|kind| kind.contains("json"));
-    let body = if json {
-        serde_json::from_slice::<DeployBody>(&body).map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, format!("the deployment: {e}")))?
+    let (body, skipped) = if json {
+        (serde_json::from_slice::<DeployBody>(&body).map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, format!("the deployment: {e}")))?, Vec::new())
     } else {
         ops::package_deployment(&body, &query)?
     };
-    Ok((StatusCode::CREATED, Json(ops::deploy(&runtime, &app, body).await?)))
+    let mut deployed = ops::deploy(&runtime, &app, body).await?;
+    if !skipped.is_empty() {
+        deployed["skipped"] = json!(skipped); // files that aren't text can't be deployed: say which were left out
+    }
+    Ok((StatusCode::CREATED, Json(deployed)))
 }
 
 pub async fn deployments(State(runtime): RuntimeState, Path(app): Path<String>) -> Reply {
@@ -81,12 +86,28 @@ pub async fn revision(State(runtime): RuntimeState, Path((app, revision)): Path<
 #[derive(Deserialize)]
 pub struct RollbackBody {
     revision: String,
+    /// Grant the modules the revision needs and roll back, instead of holding it.
+    #[serde(default)]
+    accept: bool,
+    #[serde(default)]
+    by: Option<String>,
 }
 
 pub async fn rollback(State(runtime): RuntimeState, Path(app): Path<String>, Json(body): Json<RollbackBody>) -> Reply {
-    Ok(Json(ops::rollback(&runtime, &app, &body.revision).await?))
+    Ok(Json(ops::rollback(&runtime, &app, &body.revision, body.accept, body.by.as_deref()).await?))
 }
 
 pub async fn invoke(State(runtime): RuntimeState, Path(app): Path<String>, Json(body): Json<ops::InvokeBody>) -> Reply {
     Ok(Json(ops::invoke_app(&runtime, &app, body).await?))
+}
+
+#[derive(Deserialize)]
+pub struct DeleteQuery {
+    #[serde(default)]
+    force: bool,
+}
+
+/// `DELETE /api/apps/<app>[?force=true]`: remove the app and everything it owns.
+pub async fn delete_app(State(runtime): RuntimeState, Path(app): Path<String>, Query(query): Query<DeleteQuery>) -> Reply {
+    Ok(Json(ops::delete_app(&runtime, &app, query.force).await?))
 }

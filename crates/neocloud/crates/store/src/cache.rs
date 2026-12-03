@@ -32,6 +32,15 @@ impl CachePort for PostgresCache {
         "postgres"
     }
 
+    fn purge<'a>(&'a self, app: &'a str) -> BoxFuture<'a, PortResult<()>> {
+        Box::pin(async move {
+            for table in ["cache_strings", "cache_hashes", "cache_zsets"] {
+                sqlx::query(safe!("DELETE FROM {table} WHERE app = $1 OR starts_with(app, $1 || '.')")).bind(app).execute(&self.0).await?;
+            }
+            Ok(())
+        })
+    }
+
     #[allow(clippy::too_many_lines)] // one arm per command reads better than a dozen tiny functions
     fn exec<'a>(&'a self, app: &'a str, command: Command) -> BoxFuture<'a, PortResult<Reply>> {
         Box::pin(async move {

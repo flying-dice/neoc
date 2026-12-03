@@ -12,7 +12,7 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Options)]
 #[serde(default, deny_unknown_fields)]
 pub struct SendOptions {
-    /// Seconds before the message may be delivered (at most a day).
+    /// Seconds before the message may be delivered (0 to a day: more is refused).
     pub delay: Option<f64>,
 }
 
@@ -54,7 +54,10 @@ impl Message {
 
 /// Send `body` to the queue `name` of the app `owner`; returns the message id.
 async fn send(platform: &Platform, owner: &str, name: &str, body: Input, options: Option<SendOptions>) -> mlua::Result<i64> {
-    let delay = options.and_then(|o| o.delay).unwrap_or(0.0).clamp(0.0, 86_400.0);
+    let delay = options.and_then(|o| o.delay).unwrap_or(0.0);
+    if !(0.0..=86_400.0).contains(&delay) {
+        return Err(mlua::Error::runtime("a delay is between 0 and 86400 seconds (one day)"));
+    }
     platform.queue.send(owner, name, body.into_value(), delay).await.map_err(port_error)
 }
 

@@ -18,6 +18,8 @@ pub struct Deployed {
     pub revision: String,
     /// The modules the app declares in `neocloud.json`'s `apis` that aren't granted to it.
     pub pending: Vec<String>,
+    /// The modules the app is granted after this deploy.
+    pub granted: Vec<String>,
 }
 
 /// Whether a deploy grants the modules the app declares.
@@ -67,8 +69,8 @@ impl Client {
         }
         let result = self.send("POST", &format!("/api/apps/{app}/deployments"), Some(Value::Object(body))).await?;
         let revision = result["revision"].as_str().unwrap_or_default().to_owned();
-        let pending = result["pending"].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(str::to_owned)).collect();
-        Ok(Deployed { app, revision, pending })
+        let names = |key: &str| result[key].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(str::to_owned)).collect();
+        Ok(Deployed { app, revision, pending: names("pending"), granted: names("granted") })
     }
 
     /// An app's log lines after the line `after`, at most `limit`.

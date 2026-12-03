@@ -8,7 +8,7 @@
   const data = kvData(() => app);
 </script>
 
-<PageFrame title="Key-value" description={'What the app keeps with require("neocloud:kv"): JSON values by key, with optional expiry. Click a row to see the whole value.'} error={data.error}>
+<PageFrame testid="kv-page" title="Key-value" description={'What the app keeps with require("neocloud:kv"): JSON values by key, with optional expiry. Click a row to see the whole value.'} error={data.error}>
   {#snippet actions()}
     <KvToolbar namespaces={data.namespaces} namespace={data.state.namespace} bind:prefix={data.state.prefix} onnamespace={(ns) => (data.state.namespace = ns)} />
   {/snippet}

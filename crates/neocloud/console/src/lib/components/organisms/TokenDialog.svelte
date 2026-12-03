@@ -25,10 +25,10 @@
 
 <Dialog.Root {open} onOpenChange={onopenchange}>
   <Dialog.Trigger>
-    {#snippet child({ props })}<Button {...props} variant="ghost" size="icon" aria-label="API token"><IconKey /></Button>{/snippet}
+    {#snippet child({ props })}<Button {...props} data-testid="token-open" variant="ghost" size="icon" aria-label="API token"><IconKey /></Button>{/snippet}
   </Dialog.Trigger>
-  <Dialog.Content>
-    <form onsubmit={save} class="grid gap-4">
+  <Dialog.Content data-testid="token-dialog">
+    <form data-testid="token-form" onsubmit={save} class="grid gap-4">
       <Dialog.Header>
         <Dialog.Title>API token</Dialog.Title>
         <Dialog.Description>
@@ -37,11 +37,11 @@
       </Dialog.Header>
       <div class="grid gap-2">
         <Label for="token">Token</Label>
-        <Input id="token" type="password" autocomplete="off" bind:value placeholder="dev-token" />
+        <Input id="token" data-testid="token-input" type="password" autocomplete="off" bind:value placeholder="dev-token" />
       </div>
       <Dialog.Footer>
-        <Button type="button" variant="outline" onclick={() => { value = ""; onforget(); }}>Forget</Button>
-        <Button type="submit">Save and reload</Button>
+        <Button data-testid="token-forget" type="button" variant="outline" onclick={() => { value = ""; onforget(); }}>Forget</Button>
+        <Button data-testid="token-save" type="submit">Save and reload</Button>
       </Dialog.Footer>
     </form>
   </Dialog.Content>

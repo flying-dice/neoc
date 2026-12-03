@@ -9,7 +9,7 @@
   const data = sqlData(() => app);
 </script>
 
-<PageFrame title="SQL" description="The app's own Postgres schema, queried as the app's role (it can't see other apps or the platform). ⌘↵ runs.">
+<PageFrame testid="sql-page" title="SQL" description="The app's own Postgres schema, queried as the app's role (it can't see other apps or the platform). ⌘↵ runs.">
   <SplitLayout width="14rem">
     {#snippet sidebar()}<TablesList tables={data.state.tables} onopen={data.open} />{/snippet}
     <SqlConsole bind:statement={data.state.statement} busy={data.busy} rows={data.state.rows} affected={data.state.affected}

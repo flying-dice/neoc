@@ -23,12 +23,12 @@
   } = $props();
 </script>
 
-<Failure {error} />
+<Failure {error} testid="project-grid-error" />
 {#if !projects && !error}
-  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{#each [0, 1, 2] as i (i)}<Skeleton class="h-44 rounded-xl" />{/each}</div>
+  <div data-testid="project-grid-loading" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{#each [0, 1, 2] as i (i)}<Skeleton class="h-44 rounded-xl" />{/each}</div>
 {/if}
 {#if projects}
-  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+  <div data-testid="project-grid" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
     {#each projects as project (project.name)}
       <ProjectCard {project} />
     {/each}
@@ -37,7 +37,7 @@
       <AddFromReleasesForm {kinds} {adding} failure={addFailure} {onadd} />
     {/if}
     {#if query && projects.length === 0}
-      <p class="col-span-full py-8 text-center text-sm text-muted-foreground">No projects match “{query}”.</p>
+      <p data-testid="project-grid-no-match" class="col-span-full py-8 text-center text-sm text-muted-foreground">No projects match “{query}”.</p>
     {/if}
   </div>
 {/if}

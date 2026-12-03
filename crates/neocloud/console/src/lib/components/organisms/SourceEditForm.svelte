@@ -31,22 +31,22 @@
   }
 </script>
 
-<form onsubmit={submit} class="grid gap-3 rounded-lg border p-3">
+<form data-testid="source-edit-form" onsubmit={submit} class="grid gap-3 rounded-lg border p-3">
   <div class="grid gap-1.5">
     <Label for="source-host">Host</Label>
-    <Input id="source-host" bind:value={host} placeholder={`empty for ${hints.defaultHost}, or your own host's URL`} />
+    <Input id="source-host" data-testid="source-edit-host" bind:value={host} placeholder={`empty for ${hints.defaultHost}, or your own host's URL`} />
   </div>
   <div class="grid gap-1.5">
     <Label for="source-location">Repository</Label>
-    <Input id="source-location" bind:value={location} required />
+    <Input id="source-location" data-testid="source-edit-location" bind:value={location} required />
   </div>
   <div class="grid gap-1.5">
     <Label for="source-token">Token</Label>
-    <Input id="source-token" type="password" autocomplete="off" bind:value={token} placeholder={tokenStored ? "stored (leave empty to keep it)" : "none (public only)"} />
+    <Input id="source-token" data-testid="source-edit-token" type="password" autocomplete="off" bind:value={token} placeholder={tokenStored ? "stored (leave empty to keep it)" : "none (public only)"} />
     <p class="text-xs text-muted-foreground">Checked with the host before saving; encrypted at rest, never shown again. A new host needs the token given again.</p>
   </div>
   <div class="flex gap-2">
-    <Button type="submit" size="sm" disabled={busy || !location}>{saving ? "Checking…" : "Save source"}</Button>
-    <Button type="button" size="sm" variant="ghost" onclick={oncancel}>Cancel</Button>
+    <Button data-testid="source-edit-save" type="submit" size="sm" disabled={busy || !location}>{saving ? "Checking…" : "Save source"}</Button>
+    <Button data-testid="source-edit-cancel" type="button" size="sm" variant="ghost" onclick={oncancel}>Cancel</Button>
   </div>
 </form>

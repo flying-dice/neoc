@@ -19,8 +19,8 @@
 {#snippet card(args: Args)}
   <div class="w-80">
     <DashedCardForm title={args.title} failure={args.failure} onsubmit={args.onsubmit} {icon}>
-      <Input placeholder="a field" aria-label="A field" />
-      <Button type="submit" size="sm">Add</Button>
+      <Input data-testid="dashed-card-form-field" placeholder="a field" aria-label="A field" />
+      <Button data-testid="dashed-card-form-submit" type="submit" size="sm">Add</Button>
     </DashedCardForm>
   </div>
 {/snippet}

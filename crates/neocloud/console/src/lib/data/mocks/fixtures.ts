@@ -2,7 +2,7 @@ import { bindingsOf, glanceOf, resourcesOf } from "../bundle";
 import { nodeView } from "../nodes";
 import { projectView, releaseRows, sourceHints, sourceKindView, webhookView } from "../sources";
 import type {
-  Adapter, Bundle, CatalogApp, CatalogRelease, Cluster, DeadLetter, Grants, InvokeResult, KvEntry, LogLine, OfferedModule, Platform, Project, ProjectView, QueueSnapshot,
+  Adapter, Bundle, CatalogApp, CatalogRelease, Cluster, DeadLetter, GrantEvent, Grants, InvokeResult, KvEntry, LogLine, OfferedModule, Platform, Project, ProjectView, QueueSnapshot,
   ReleaseRow, Revision, Row, WebhookView,
 } from "$lib/types";
 import type { Settings } from "$lib/appearance";
@@ -64,9 +64,24 @@ export const templates = ["hello", "notes", "platform", "collector"];
 export const kinds = [{ kind: "github", title: "GitHub Releases" }, { kind: "gitlab", title: "GitLab Releases" }];
 
 export const revisions: Revision[] = [
-  { id: "9f3a21c7b8d4", label: "release v1.4.0", created_at: now() - 3 * 3600, active: true, release: { tag: "v1.4.0", asset: "notes-1.4.0.tar.gz", web_url: "https://github.com/flying-dice/neocloud-notes/releases/tag/v1.4.0", version: "1.4.0" } },
-  { id: "41b7d0e9aa13", label: "variables changed", created_at: now() - 2 * 86400, active: false, release: null },
-  { id: "a77c0e12d3f9", label: "edited in the console", created_at: now() - 9 * 86400, active: false, release: null },
+  { id: "9f3a21c7b8d4", label: "release v1.4.0", created_at: now() - 3 * 3600, active: true, release: { tag: "v1.4.0", asset: "notes-1.4.0.tar.gz", web_url: "https://github.com/flying-dice/neocloud-notes/releases/tag/v1.4.0", version: "1.4.0" }, held: null },
+  { id: "41b7d0e9aa13", label: "variables changed", created_at: now() - 2 * 86400, active: false, release: null, held: null },
+  { id: "a77c0e12d3f9", label: "edited in the console", created_at: now() - 9 * 86400, active: false, release: null, held: null },
+];
+
+/** The revision a deploy made in a story becomes. */
+export const savedRevision = "c0ffee123456";
+
+/** The same revisions with a rollback to one of them held: it needs modules the app has since lost. */
+export const heldRevisions: Revision[] = revisions.map((r) => (r.id === "a77c0e12d3f9" ? { ...r, held: ["lib:http", "neocloud:queue"] } : r));
+
+/** The changes to the notes app's modules, newest first: who or what made each. */
+export const grantHistory: GrantEvent[] = [
+  { module: "lib:json", action: "granted", by: "mcp", at: now() - 240 },
+  { module: "neocloud:env", action: "granted", by: "install", at: now() - 3 * 3600 },
+  { module: "lib:http", action: "revoked", by: "console", at: now() - 2 * 86400 },
+  { module: "neocloud:kv", action: "granted", by: "cli", at: now() - 9 * 86400 },
+  { module: "neocloud:http", action: "granted", by: "dev", at: now() - 9 * 86400 },
 ];
 
 export const bundle: Bundle = {
@@ -125,6 +140,7 @@ export const catalog: CatalogApp = {
     release("v1.5.0-rc.1", { prerelease: true, name: "1.5.0 release candidate" }),
     release("v1.4.0", { status: "deployed", revision: "9f3a21c7b8d4", built_at: now() - 3 * 3600, live: true }),
     release("v1.3.0", { status: "preview", revision: "41b7d0e9aa13", built_at: now() - 2 * 86400 }),
+    release("v1.2.1", { status: "superseded", extra: ["lib:http"] }),
     release("v1.2.0", { status: "failed", error: "neocloud.json is missing from the archive root" }),
     release("v1.1.0", { status: "building" }),
     release("v1.0.0", { status: "no-asset", asset: null, asset_size: null, version: null }),

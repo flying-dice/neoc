@@ -15,11 +15,11 @@
   const shown = $derived(pattern ?? asset);
 </script>
 
-<div class="grid gap-2">
+<div data-testid="asset-setting" class="grid gap-2">
   <Label for="asset">Asset</Label>
   <div class="flex gap-2">
-    <Input id="asset" value={shown} oninput={(e) => (pattern = e.currentTarget.value)} placeholder="the release's only .tar.gz" class="font-mono text-xs" />
-    <Button size="sm" variant="outline" disabled={disabled || pattern === undefined || pattern === asset}
+    <Input id="asset" data-testid="asset-setting-input" value={shown} oninput={(e) => (pattern = e.currentTarget.value)} placeholder="the release's only .tar.gz" class="font-mono text-xs" />
+    <Button data-testid="asset-setting-save" size="sm" variant="outline" disabled={disabled || pattern === undefined || pattern === asset}
       onclick={() => pattern !== undefined && onsave(pattern).then(() => (pattern = undefined))}>Save</Button>
   </div>
   <p class="text-xs text-muted-foreground">Which archive this app takes when a release has several: <code>*</code> matches anything, like <code>notes-*.tar.gz</code>.</p>

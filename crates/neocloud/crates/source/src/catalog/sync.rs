@@ -87,11 +87,11 @@ impl Catalog {
             && newest.status == "available"
         {
             // a build failure is recorded on the release; the sync itself goes on
-            let _ = self.build(source, &newest.tag, true, false).await;
+            let _ = self.build(source, &newest.tag, true, None).await;
         }
         if source.previews {
             for tag in store.available_prereleases(&source.app, since).await? {
-                let _ = self.build(source, &tag, false, false).await;
+                let _ = self.build(source, &tag, false, None).await;
             }
         }
         Ok(())

@@ -44,9 +44,16 @@ async fn offer_grants(client: &Client, app: &str, pending: &[String]) -> anyhow:
     Ok(())
 }
 
-pub async fn rollback(client: &Client, app: &str, revision: &str) -> anyhow::Result<()> {
-    client.send("POST", &format!("/api/apps/{app}/rollback"), Some(json!({ "revision": revision }))).await?;
-    println!("{} {app} is live as {revision}", paint("32", "✓"));
+pub async fn rollback(client: &Client, app: &str, revision: &str, accept: bool) -> anyhow::Result<()> {
+    let body = json!({ "revision": revision, "accept": accept, "by": "cli" });
+    let result = client.send("POST", &format!("/api/apps/{app}/rollback"), Some(body)).await?;
+    if result["held"] == true {
+        let extra = result["extra"].as_array().into_iter().flatten().filter_map(|m| m.as_str()).collect::<Vec<_>>().join(", ");
+        println!("{} {revision} needs {extra}, which {app} isn't granted: it waits for approval and the live revision keeps serving", paint("33", "!"));
+        println!("  grant them and roll back with `neocloud rollback {app} {revision} --accept`");
+    } else {
+        println!("{} {app} is live as {revision}", paint("32", "✓"));
+    }
     Ok(())
 }
 
@@ -61,6 +68,15 @@ pub async fn apps(client: &Client) -> anyhow::Result<()> {
         let revision = project["revision"].as_str().unwrap_or("not deployed");
         let label = project["label"].as_str().unwrap_or_default();
         println!("{:<24} {}  {}", paint("1", name), revision, paint("2", label));
+    }
+    Ok(())
+}
+
+pub async fn delete_app(client: &Client, app: &str, force: bool) -> anyhow::Result<()> {
+    let result = client.send("DELETE", &format!("/api/apps/{app}?force={force}"), None).await?;
+    println!("deleted {app}");
+    for binder in result["unbound"].as_array().into_iter().flatten().filter_map(|b| b.as_str()) {
+        println!("{}", paint("2", &format!("  forced past: {binder}")));
     }
     Ok(())
 }

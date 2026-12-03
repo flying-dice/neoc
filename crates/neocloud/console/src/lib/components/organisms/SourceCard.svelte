@@ -33,12 +33,12 @@
   }
 </script>
 
-<Card.Root>
+<Card.Root data-testid="source-card">
   <SourceSummary {view} {hostLabel} />
   <Card.Content class="space-y-4">
-    <CheckField checked={view.auto_deploy} disabled={waiting} title="Auto-deploy"
+    <CheckField testid="source-auto-deploy" checked={view.auto_deploy} disabled={waiting} title="Auto-deploy"
       hint="The newest release goes live as soon as it is synced. Off: pick the version below." onchange={(checked) => onsave({ auto_deploy: checked })} />
-    <CheckField checked={view.previews} disabled={waiting || !view.auto_deploy} title="Preview prereleases"
+    <CheckField testid="source-previews" checked={view.previews} disabled={waiting || !view.auto_deploy} title="Preview prereleases"
       hint="With auto-deploy, newer prereleases are built as previews." onchange={(checked) => onsave({ previews: checked })} />
     <AssetSetting asset={view.asset ?? ""} disabled={waiting} onsave={(asset) => onsave({ asset })} />
     {#if editing}
@@ -46,10 +46,10 @@
         onsave={saveSource} oncancel={() => (editing = false)} />
     {/if}
     <div class="flex flex-wrap gap-2 border-t pt-3">
-      {#if !editing}<Button size="sm" variant="outline" disabled={waiting} onclick={() => (editing = true)}>Change source</Button>{/if}
-      {#if view.token && !editing}<Button size="sm" variant="ghost" disabled={waiting} onclick={onremovetoken}>Remove token</Button>{/if}
-      <Button size="sm" disabled={waiting} onclick={onsync}><IconRefresh /> {busy?.kind === "sync" ? "Syncing…" : "Sync now"}</Button>
-      <Button size="sm" variant="ghost" class="text-destructive" disabled={waiting} onclick={onremove}><IconTrash /> Remove from catalog</Button>
+      {#if !editing}<Button data-testid="source-change" size="sm" variant="outline" disabled={waiting} onclick={() => (editing = true)}>Change source</Button>{/if}
+      {#if view.token && !editing}<Button data-testid="source-remove-token" size="sm" variant="ghost" disabled={waiting} onclick={onremovetoken}>Remove token</Button>{/if}
+      <Button data-testid="source-sync" size="sm" disabled={waiting} onclick={onsync}><IconRefresh /> {busy?.kind === "sync" ? "Syncing…" : "Sync now"}</Button>
+      <Button data-testid="source-remove" size="sm" variant="ghost" class="text-destructive" disabled={waiting} onclick={onremove}><IconTrash /> Remove from catalog</Button>
     </div>
   </Card.Content>
 </Card.Root>

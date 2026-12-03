@@ -1,6 +1,10 @@
 # One NeoCloud node, no external Postgres: the node runs an embedded one (data in the `neocloud-data` volume).
 #
-#   docker compose -f crates/neocloud/compose.single.yaml up -d --build --wait
+#   docker compose -f crates/neocloud/compose.single.yaml up -d --wait          # the published image
+#   docker compose -f crates/neocloud/compose.single.yaml up -d --build --wait  # built from this checkout
+#
+# Isolated (tests): COMPOSE_PROJECT_NAME=nc-$RANDOM NEOCLOUD_APPS_PORT=0 NEOCLOUD_API_PORT=0, then `docker compose port node 8080`;
+# `down -v` removes the volume.
 #
 # Apps on :8788, API, MCP and console on :3100 (token: NEOCLOUD_API_TOKEN, default "dev-token").
 # The first start downloads the Postgres server into the volume; later starts take about a second.
@@ -11,7 +15,8 @@ services:
     build:
       context: ../..
       dockerfile: crates/neocloud/Dockerfile
-    image: neocloud
+    image: "${NEOCLOUD_IMAGE:-flyingdice/neocloud:latest}"
+    pull_policy: missing
     init: true
     restart: unless-stopped
     environment:

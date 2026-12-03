@@ -34,3 +34,23 @@ pub async fn resolve(store: &Store, app: &str, bundle: &Bundle) -> anyhow::Resul
     Ok(table)
 }
 
+
+/// The other apps whose active revision binds a resource of `owner`, as sentences (`notes binds the KV namespace
+/// registry`). `required` leaves out the bindings marked optional, which an owner's absence doesn't break.
+pub async fn binders_of(store: &Store, owner: &str, required: bool) -> anyhow::Result<Vec<String>> {
+    let mut found = Vec::new();
+    for (app, revision) in store.active_revisions().await? {
+        if app == owner {
+            continue;
+        }
+        let Some(bundle) = store.bundle(&app, &revision).await? else { continue };
+        for binding in bundle.bindings.values().filter(|b| !(required && b.optional)) {
+            if let Ok((kind, bound, name)) = binding.owner_and_name(&app)
+                && bound == owner
+            {
+                found.push(format!("{app} binds the {} {name}", kind.word()));
+            }
+        }
+    }
+    Ok(found)
+}

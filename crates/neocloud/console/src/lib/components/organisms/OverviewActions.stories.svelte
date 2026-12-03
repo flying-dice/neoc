@@ -3,7 +3,7 @@
   import OverviewActions from "./OverviewActions.svelte";
 
   /** The overview's header buttons. */
-  const { Story } = defineMeta({ title: "Organisms/OverviewActions", component: OverviewActions, args: { app: "notes" }, render: row });
+  const { Story } = defineMeta({ title: "Organisms/OverviewActions", component: OverviewActions, args: { app: "notes", ondelete: () => {} }, render: row });
   type Args = Parameters<typeof OverviewActions>[1];
 </script>
 

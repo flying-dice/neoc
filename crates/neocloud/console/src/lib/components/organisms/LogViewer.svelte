@@ -22,18 +22,18 @@
   });
 </script>
 
-<Surface class="flex min-h-[28rem] flex-1 flex-col">
+<Surface testid="log-viewer" class="flex min-h-[28rem] flex-1 flex-col">
   {#if lines.length === 0}
-    <Empty>Waiting for log lines…</Empty>
+    <Empty testid="log-viewer-empty">Waiting for log lines…</Empty>
   {:else}
-    <div bind:this={box} class="max-h-[calc(100vh-14rem)] flex-1 overflow-auto p-2 font-mono text-xs">
+    <div data-testid="log-viewer-lines" bind:this={box} class="max-h-[calc(100vh-14rem)] flex-1 overflow-auto p-2 font-mono text-xs">
       {#each lines as line (line.id)}
-        <LogRow {line} />
+        <LogRow {line} testid="log-row-{line.id}" />
       {/each}
     </div>
   {/if}
-  <div class="flex items-center gap-2 border-t px-3 py-1.5 text-xs text-muted-foreground">
+  <div data-testid="log-viewer-status" data-paused={paused} class="flex items-center gap-2 border-t px-3 py-1.5 text-xs text-muted-foreground">
     <StatusDot tone={paused ? "idle" : "ok"} class={paused ? "" : "animate-pulse"} />{paused ? "paused" : "live"}
-    <Badge variant="secondary" class="ml-auto">{lines.length} lines</Badge>
+    <Badge data-testid="log-viewer-count" variant="secondary" class="ml-auto">{lines.length} lines</Badge>
   </div>
 </Surface>

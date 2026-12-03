@@ -3,6 +3,7 @@
 
 use crate::{Store, store::CHANNEL};
 use neocloud_domain::apis;
+use serde::Serialize;
 use sqlx::{Postgres, Row, Transaction};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,20 +26,55 @@ impl GrantChange<'_> {
             Self::Keep => return Ok(()),
             Self::Add { modules, by } => (*modules, *by),
             Self::Replace { modules, by } => {
-                sqlx::query("DELETE FROM app_grants WHERE app = $1 AND module <> ALL($2)").bind(app).bind(modules).execute(&mut **tx).await?;
+                let taken: Vec<String> = sqlx::query_scalar("DELETE FROM app_grants WHERE app = $1 AND module <> ALL($2) RETURNING module")
+                    .bind(app)
+                    .bind(modules)
+                    .fetch_all(&mut **tx)
+                    .await?;
+                for module in &taken {
+                    Self::record(tx, app, module, "revoked", by).await?;
+                }
                 (*modules, *by)
             }
         };
         for module in modules {
-            sqlx::query("INSERT INTO app_grants (app, module, granted_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING")
+            let added = sqlx::query("INSERT INTO app_grants (app, module, granted_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING")
                 .bind(app)
                 .bind(module)
                 .bind(by)
                 .execute(&mut **tx)
-                .await?;
+                .await?
+                .rows_affected()
+                > 0;
+            if added {
+                Self::record(tx, app, module, "granted", by).await?;
+            }
         }
         Ok(())
     }
+
+    async fn record(tx: &mut Transaction<'_, Postgres>, app: &str, module: &str, action: &str, by: &str) -> anyhow::Result<()> {
+        sqlx::query("INSERT INTO grant_history (app, module, action, by) VALUES ($1, $2, $3, $4)")
+            .bind(app)
+            .bind(module)
+            .bind(action)
+            .bind(by)
+            .execute(&mut **tx)
+            .await?;
+        Ok(())
+    }
+}
+
+/// One change to an app's modules, as the history shows it.
+#[derive(Serialize)]
+pub struct GrantEvent {
+    pub module: String,
+    /// `granted` or `revoked`.
+    pub action: String,
+    /// Who or what made the change: `console`, `cli`, `dev`, `mcp` or `install`.
+    pub by: String,
+    /// Unix seconds.
+    pub at: f64,
 }
 
 impl Store {
@@ -57,6 +93,16 @@ impl Store {
         Ok(all)
     }
 
+    /// The app's module changes, newest first, at most `limit`.
+    pub async fn grant_history(&self, app: &str, limit: i64) -> anyhow::Result<Vec<GrantEvent>> {
+        let rows = sqlx::query("SELECT module, action, by, extract(epoch from at)::float8 FROM grant_history WHERE app = $1 ORDER BY seq DESC LIMIT $2")
+            .bind(app)
+            .bind(limit)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.into_iter().map(|row| GrantEvent { module: row.get(0), action: row.get(1), by: row.get(2), at: row.get(3) }).collect())
+    }
+
     /// Whether the app has been deployed or added to the catalog.
     pub async fn app_exists(&self, app: &str) -> anyhow::Result<bool> {
         Ok(sqlx::query("SELECT 1 FROM apps WHERE name = $1").bind(app).fetch_optional(&self.pool).await?.is_some())
@@ -72,11 +118,12 @@ impl Store {
         Ok(())
     }
 
-    /// Take one module back. `false`: it wasn't granted.
-    pub async fn revoke_grant(&self, app: &str, module: &str) -> anyhow::Result<bool> {
+    /// Take one module back, recording `by`. `false`: it wasn't granted.
+    pub async fn revoke_grant(&self, app: &str, module: &str, by: &str) -> anyhow::Result<bool> {
         let mut tx = self.pool.begin().await?;
         let removed = sqlx::query("DELETE FROM app_grants WHERE app = $1 AND module = $2").bind(app).bind(module).execute(&mut *tx).await?.rows_affected() > 0;
         if removed {
+            GrantChange::record(&mut tx, app, module, "revoked", by).await?;
             sqlx::query("SELECT pg_notify($1, $2)").bind(CHANNEL).bind(app).execute(&mut *tx).await?;
         }
         tx.commit().await?;

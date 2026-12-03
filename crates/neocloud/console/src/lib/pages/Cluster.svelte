@@ -8,8 +8,8 @@
   const data = clusterData();
 </script>
 
-<PageFrame title="Cluster" description="Identical nodes sharing one Postgres. Each loads an app on its first request and unloads it when idle." error={data.error}>
+<PageFrame testid="cluster-page" title="Cluster" description="Identical nodes sharing one Postgres. Each loads an app on its first request and unloads it when idle." error={data.error}>
   <NodeGrid nodes={data.nodes ?? []} servedBy={data.servedBy} />
   {#if data.platform}<PlatformOverview platform={data.platform} />{/if}
-  {#if data.loading}<Empty>Loading…</Empty>{/if}
+  {#if data.loading}<Empty testid="cluster-loading">Loading…</Empty>{/if}
 </PageFrame>

@@ -26,25 +26,25 @@
       ? sectionGroups.map((label) => ({
           label,
           items: sections.filter((s) => s.group === label).map((s) => ({
-            href: projectHref(app, s.id), icon: sectionIcons[s.id], label: s.title, active: route.page === "project" && route.section === s.id,
+            id: s.id, href: projectHref(app, s.id), icon: sectionIcons[s.id], label: s.title, active: route.page === "project" && route.section === s.id,
           })),
         }))
       : [
           { label: "Console", items: [
-            { href: projectsHref, icon: IconLayoutGrid, label: "Projects", active: route.page === "projects" },
-            ...consolePages.map((p) => ({ href: p.href, icon: pageIcons[p.page], label: p.title, active: route.page === p.page })),
+            { id: "projects", href: projectsHref, icon: IconLayoutGrid, label: "Projects", active: route.page === "projects" },
+            ...consolePages.map((p) => ({ id: p.page, href: p.href, icon: pageIcons[p.page], label: p.title, active: route.page === p.page })),
           ] },
         ],
   );
 </script>
 
-<Sidebar.Root collapsible="offcanvas" variant="inset">
+<Sidebar.Root data-testid="app-sidebar" collapsible="offcanvas" variant="inset">
   <Sidebar.Header>
     <Sidebar.Menu>
       <Sidebar.MenuItem>
         <Sidebar.MenuButton size="lg" class="data-[slot=sidebar-menu-button]:p-1.5!">
           {#snippet child({ props })}
-            <a href={projectsHref} {...props}><Logo markClass="size-9" /></a>
+            <a data-testid="app-sidebar-home" href={projectsHref} {...props}><Logo markClass="size-9" /></a>
           {/snippet}
         </Sidebar.MenuButton>
       </Sidebar.MenuItem>
@@ -56,23 +56,23 @@
         <Sidebar.Menu>
           <Sidebar.MenuItem>
             <Sidebar.MenuButton tooltipContent="All projects">
-              {#snippet child({ props })}<a href={projectsHref} {...props}><IconArrowLeft />All projects</a>{/snippet}
+              {#snippet child({ props })}<a data-testid="app-sidebar-all-projects" href={projectsHref} {...props}><IconArrowLeft />All projects</a>{/snippet}
             </Sidebar.MenuButton>
           </Sidebar.MenuItem>
         </Sidebar.Menu>
       </Sidebar.Group>
       <Sidebar.Group class="pt-0">
-        <SidebarProject name={app} {revision} />
+        <SidebarProject name={app} {revision} testid="app-sidebar-project" />
       </Sidebar.Group>
     {/if}
     {#each groups as group (group.label)}
-      <NavGroup label={group.label} items={group.items} />
+      <NavGroup label={group.label} items={group.items} testid="nav-{group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}" />
     {/each}
     {#if app}
-      <NavGroup label="Platform" items={[{ href: clusterHref, icon: IconServer2, label: "Cluster", active: false }]} />
+      <NavGroup label="Platform" testid="nav-platform" items={[{ id: "cluster", href: clusterHref, icon: IconServer2, label: "Cluster", active: false }]} />
     {/if}
   </Sidebar.Content>
   <Sidebar.Footer>
-    <Badge variant="outline" class="w-fit gap-1 text-[10px] text-muted-foreground"><IconDatabase class="size-3" />Luau on the neoc VM</Badge>
+    <Badge data-testid="app-sidebar-runtime" variant="outline" class="w-fit gap-1 text-[10px] text-muted-foreground"><IconDatabase class="size-3" />Luau on the neoc VM</Badge>
   </Sidebar.Footer>
 </Sidebar.Root>

@@ -13,8 +13,8 @@
   } = $props();
 </script>
 
-<ToggleGroup.Root type="single" variant="outline" size="sm" value={level} onValueChange={(v) => v && onlevel(v)}>
-  {#each ["all", "error", "warn", "info"] as l (l)}<ToggleGroup.Item value={l}>{l}</ToggleGroup.Item>{/each}
+<ToggleGroup.Root data-testid="logs-level" type="single" variant="outline" size="sm" value={level} onValueChange={(v) => v && onlevel(v)}>
+  {#each ["all", "error", "warn", "info"] as l (l)}<ToggleGroup.Item data-testid="logs-level-{l}" value={l}>{l}</ToggleGroup.Item>{/each}
 </ToggleGroup.Root>
-<Button size="sm" variant="outline" onclick={ontogglepause}>{#if paused}<IconPlayerPlay /> Resume{:else}<IconPlayerPause /> Pause{/if}</Button>
-<Button size="sm" variant="ghost" onclick={onclear}><IconTrash /> Clear</Button>
+<Button data-testid="logs-pause" data-paused={paused} size="sm" variant="outline" onclick={ontogglepause}>{#if paused}<IconPlayerPlay /> Resume{:else}<IconPlayerPause /> Pause{/if}</Button>
+<Button data-testid="logs-clear" size="sm" variant="ghost" onclick={onclear}><IconTrash /> Clear</Button>

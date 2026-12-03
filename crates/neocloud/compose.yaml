@@ -1,6 +1,8 @@
-# NeoCloud on neoc: three identical nodes behind a load balancer, sharing one Postgres.
+# NeoCloud fleet: identical nodes behind an ingress, sharing one Postgres.
 #
-#   docker compose -f crates/neocloud/compose.yaml up -d --build --wait
+#   docker compose up -d --wait                 # from crates/neocloud: pulls the published images
+#   docker compose up -d --wait --scale node=3  # three nodes
+#   docker compose up -d --build --wait         # build the images from this checkout instead
 #
 # Apps:    http://127.0.0.1:8788/apps/<app>/   (or http://<app>.localhost:8788/)
 # Control: http://127.0.0.1:3100/api/…   (bearer token: NEOCLOUD_API_TOKEN, default "dev-token")
@@ -10,30 +12,20 @@
 #   -f compose.valkey.yaml   cache port on Valkey
 #   -f compose.kafka.yaml    queue port on Kafka (Redpanda)
 #
-# Ports 8788 and 3100 keep it clear of the celld-based DarkSpark stack (8787 and 3000).
+# Settings (all optional; the defaults are for development, so set the key, token and password for anything else):
+#   NEOCLOUD_IMAGE          neocloud image                     (flyingdice/neocloud:latest)
+#   NEOCLOUD_NODES          replicas of `node`                 (2)
+#   NEOCLOUD_BIND           address the ingress publishes on   (127.0.0.1)
+#   NEOCLOUD_APPS_PORT      published apps port, 0 = random    (8788)
+#   NEOCLOUD_API_PORT       published API/console port, 0 = random (3100)
+#   NEOCLOUD_API_TOKEN, NEOCLOUD_CLUSTER_KEY, NEOCLOUD_POSTGRES_PASSWORD, NEOCLOUD_APP_DOMAIN, RUST_LOG, ...
+#
+# An isolated stack (tests): COMPOSE_PROJECT_NAME=nc-$RANDOM NEOCLOUD_APPS_PORT=0 NEOCLOUD_API_PORT=0 docker compose up -d --wait
+# and read the ports with `docker compose port ingress 3000`; `docker compose down -v` removes everything.
 name: neocloud
 
-x-node: &node
-  build:
-    context: ../..
-    dockerfile: crates/neocloud/Dockerfile
-  image: neocloud
-  init: true
-  restart: unless-stopped
-  depends_on:
-    postgres:
-      condition: service_healthy
-  networks: [fleet]
-  mem_limit: "${NEOCLOUD_NODE_MEMORY:-1g}"
-  healthcheck:
-    test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/healthz"]
-    interval: 3s
-    timeout: 2s
-    start_period: 20s
-    retries: 10
-
 x-node-env: &node-env
-  NEOCLOUD_DATABASE_URL: postgres://neocloud:neocloud@postgres/neocloud
+  NEOCLOUD_DATABASE_URL: postgres://neocloud:${NEOCLOUD_POSTGRES_PASSWORD:-neocloud}@postgres/neocloud
   NEOCLOUD_APP_DOMAIN: "${NEOCLOUD_APP_DOMAIN:-localhost}"
   NEOCLOUD_POOL_SIZE: "${NEOCLOUD_POOL_SIZE:-2}"
   NEOCLOUD_IDLE_EVICT_SECS: "${NEOCLOUD_IDLE_EVICT_SECS:-120}"
@@ -51,7 +43,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: neocloud
-      POSTGRES_PASSWORD: neocloud
+      POSTGRES_PASSWORD: "${NEOCLOUD_POSTGRES_PASSWORD:-neocloud}"
       POSTGRES_DB: neocloud
     volumes: [postgres-data:/var/lib/postgresql/data]
     networks: [fleet]
@@ -61,38 +53,48 @@ services:
       timeout: 2s
       retries: 20
 
-  node-a:
-    <<: *node
-    environment: { <<: *node-env, NEOCLOUD_NODE: node-a }
-    volumes: [node-a-data:/var/lib/neocloud]
-
-  node-b:
-    <<: *node
-    environment: { <<: *node-env, NEOCLOUD_NODE: node-b }
-    volumes: [node-b-data:/var/lib/neocloud]
-
-  node-c:
-    <<: *node
-    environment: { <<: *node-env, NEOCLOUD_NODE: node-c }
-    volumes: [node-c-data:/var/lib/neocloud]
+  # Scale it: `--scale node=3`. Each replica's node name is its container id (set NEOCLOUD_NODE only for one node).
+  node:
+    image: "${NEOCLOUD_IMAGE:-flyingdice/neocloud:latest}"
+    build:
+      context: ../..
+      dockerfile: crates/neocloud/Dockerfile
+    pull_policy: missing
+    init: true
+    restart: unless-stopped
+    deploy:
+      replicas: ${NEOCLOUD_NODES:-2}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [fleet]
+    mem_limit: "${NEOCLOUD_NODE_MEMORY:-1g}"
+    environment: *node-env
+    # nothing node-local needs to survive: bundles are a cache and the state is in Postgres
+    tmpfs: ["/var/lib/neocloud:uid=10001"]
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/healthz"]
+      interval: 3s
+      timeout: 2s
+      start_period: 20s
+      retries: 10
 
   ingress:
     image: nginx:1.29-alpine
     restart: unless-stopped
-    depends_on: [node-a, node-b, node-c]
+    depends_on:
+      node:
+        condition: service_healthy
     volumes: [./nginx.conf:/etc/nginx/nginx.conf:ro]
     ports:
       - "${NEOCLOUD_BIND:-127.0.0.1}:${NEOCLOUD_APPS_PORT:-8788}:8787"
       - "${NEOCLOUD_BIND:-127.0.0.1}:${NEOCLOUD_API_PORT:-3100}:3000"
-    networks: [fleet, ingress]
+    networks: [fleet]
 
 networks:
-  fleet:
-    internal: true
-  ingress: {}
+  # not `internal`: nodes reach out to release hosts (GitHub, GitLab) for the catalog
+  fleet: {}
 
 volumes:
   postgres-data: {}
-  node-a-data: {}
-  node-b-data: {}
-  node-c-data: {}

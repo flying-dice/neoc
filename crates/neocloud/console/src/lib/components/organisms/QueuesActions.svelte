@@ -5,4 +5,4 @@
   let { adapter }: { adapter?: string } = $props();
 </script>
 
-{#if adapter}<Badge variant="outline">adapter: {adapter}</Badge>{/if}
+{#if adapter}<Badge data-testid="queues-adapter" variant="outline">adapter: {adapter}</Badge>{/if}

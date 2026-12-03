@@ -2,6 +2,7 @@
   import * as Dialog from "$lib/components/ui/dialog";
   import SearchInput from "../molecules/SearchInput.svelte";
   import { cn } from "$lib/utils";
+  import { slug } from "$lib/testid";
   import type { ModuleGroup } from "$lib/types";
   import { filterGroups, flatModules } from "./moduleSearch";
 
@@ -38,21 +39,21 @@
 </script>
 
 <Dialog.Root bind:open>
-  <Dialog.Content class="sm:max-w-lg">
+  <Dialog.Content data-testid="add-module-dialog" class="sm:max-w-lg">
     <Dialog.Header>
-      <Dialog.Title>Add module</Dialog.Title>
+      <Dialog.Title data-testid="add-module-dialog-title">Add module</Dialog.Title>
       <Dialog.Description>Search the modules this app may be granted.</Dialog.Description>
     </Dialog.Header>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="grid gap-3" onkeydown={keydown}>
-      <SearchInput bind:value={text} placeholder="Search by name or what it does" ariaLabel="Search modules" />
-      <div class="max-h-80 space-y-4 overflow-y-auto" role="listbox" aria-label="Modules">
+      <SearchInput testid="add-module-dialog-search" bind:value={text} placeholder="Search by name or what it does" ariaLabel="Search modules" />
+      <div data-testid="add-module-dialog-list" class="max-h-80 space-y-4 overflow-y-auto" role="listbox" aria-label="Modules">
         {#each shown as group (group.kind)}
-          <section class="space-y-1">
+          <section data-testid="add-module-dialog-group-{group.kind}" class="space-y-1">
             <h3 class="px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{group.title}</h3>
             {#each group.modules as module (module.module)}
               {@const i = indexOf(module.module)}
-              <button type="button" id="add-module-{i}" role="option" aria-selected={i === active} tabindex="-1"
+              <button type="button" id="add-module-{i}" data-testid="add-module-dialog-option-{slug(module.module)}" data-active={i === active} role="option" aria-selected={i === active} tabindex="-1"
                 class={cn("block w-full rounded-md px-2 py-1.5 text-left", i === active ? "bg-accent text-accent-foreground" : "hover:bg-accent/50")}
                 onmousemove={() => (cursor = i)} onclick={() => add(module.module)}>
                 <code class="text-xs font-semibold">{module.module}</code>
@@ -61,7 +62,7 @@
             {/each}
           </section>
         {:else}
-          <p class="px-2 py-6 text-center text-sm text-muted-foreground">
+          <p data-testid="add-module-dialog-empty" class="px-2 py-6 text-center text-sm text-muted-foreground">
             {groups.length === 0 ? "Every offered module is already listed." : `No modules match "${text}".`}
           </p>
         {/each}

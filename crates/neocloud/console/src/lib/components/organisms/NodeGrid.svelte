@@ -8,7 +8,7 @@
   const clusterNative = $derived([...new Set(nodes.flatMap((node) => node.native))].sort());
 </script>
 
-<div class="grid gap-4 lg:grid-cols-3">
+<div data-testid="node-grid" class="grid gap-4 lg:grid-cols-3">
   {#each nodes as node (node.name)}
     <NodeCard {node} {clusterNative} servingYou={node.name === servedBy} />
   {/each}

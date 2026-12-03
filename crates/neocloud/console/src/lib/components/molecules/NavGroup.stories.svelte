@@ -11,18 +11,18 @@
     args: {
       label: "Build",
       items: [
-        { href: "#/p/notes", icon: IconHome, label: "Overview", active: true },
-        { href: "#/p/notes/code", icon: IconCode, label: "Code", active: false },
-        { href: "#/p/notes/deployments", icon: IconHistory, label: "Deployments", active: false },
+        { id: "overview", href: "#/p/notes", icon: IconHome, label: "Overview", active: true },
+        { id: "code", href: "#/p/notes/code", icon: IconCode, label: "Code", active: false },
+        { id: "deployments", href: "#/p/notes/deployments", icon: IconHistory, label: "Deployments", active: false },
       ],
     },
     render: inSidebar,
   });
 </script>
 
-{#snippet inSidebar(args: { label: string; items: { href: string; icon: typeof IconHome; label: string; active: boolean }[] })}
+{#snippet inSidebar(args: { label: string; items: { id: string; href: string; icon: typeof IconHome; label: string; active: boolean }[] })}
   <Sidebar.Provider class="min-h-0 w-64 flex-col"><div class="w-64 rounded-lg border bg-sidebar p-2" data-sidebar="sidebar"><NavGroup {...args} /></div></Sidebar.Provider>
 {/snippet}
 
 <Story name="With an active item" />
-<Story name="Nothing active" args={{ items: [{ href: "#/cluster", icon: IconHome, label: "Cluster", active: false }], label: "Platform" }} />
+<Story name="Nothing active" args={{ items: [{ id: "cluster", href: "#/cluster", icon: IconHome, label: "Cluster", active: false }], label: "Platform" }} />

@@ -20,6 +20,7 @@ pub fn router(runtime: Arc<Runtime>, catalog: Arc<Catalog>, assets: Arc<dyn Asse
         .route("/api/apps", get(apps::list_apps))
         .route("/api/projects", get(apps::projects))
         .route("/api/templates", get(apps::templates))
+        .route("/api/apps/{app}", delete(apps::delete_app))
         .route("/api/apps/{app}/init", post(apps::init_from_template))
         // a package body may be as large as an archive (a JSON deployment is limited to 8 MiB by the bundle's own check)
         .route(
@@ -30,6 +31,7 @@ pub fn router(runtime: Arc<Runtime>, catalog: Arc<Catalog>, assets: Arc<dyn Asse
         .route("/api/apps/{app}/rollback", post(apps::rollback))
         .route("/api/apps/{app}/invoke", post(apps::invoke))
         .route("/api/apps/{app}/grants", get(grants::view).put(grants::replace).post(grants::add_many))
+        .route("/api/apps/{app}/grants-history", get(grants::history))
         .route("/api/apps/{app}/grants/{module}", post(grants::add).delete(grants::revoke))
         .route("/api/apps/{app}/secrets", get(data::secret_names))
         .route("/api/apps/{app}/secrets/{name}", put(data::set_secret).delete(data::delete_secret))

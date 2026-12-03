@@ -54,8 +54,10 @@ fn main() -> anyhow::Result<()> {
 /// Run one node until Ctrl-C or SIGTERM. `ready` gets the bound address once it is listening.
 async fn serve(cfg: config::Config, ready: Option<oneshot::Sender<String>>) -> anyhow::Result<()> {
     let sealer = Sealer::new(cfg.cluster_key.as_deref())?;
-    if !sealer.is_encrypting() && !is_loopback(&cfg.listen) {
-        tracing::warn!("no cluster key (NEOCLOUD_CLUSTER_KEY): secrets are stored unencrypted");
+    if !sealer.is_encrypting() {
+        tracing::warn!(
+            "NO CLUSTER KEY (NEOCLOUD_CLUSTER_KEY): secrets and source tokens are stored UNENCRYPTED in the database. Give every node the same key"
+        );
     }
     if cfg.api.token.is_none() && !is_loopback(&cfg.listen) {
         tracing::warn!("no API token (NEOCLOUD_API_TOKEN): the control API and MCP accept unauthenticated requests");

@@ -1,7 +1,7 @@
 /**
- * End-to-end proof of the NeoCloud core concepts against the three-node compose stack.
+ * End-to-end proof of the NeoCloud core concepts against the compose fleet (`--scale node=3`).
  *
- *   docker compose -f crates/neocloud/compose.yaml up -d --build --wait
+ *   docker compose -f crates/neocloud/compose.yaml up -d --build --wait --scale node=3
  *   bun crates/neocloud/scripts/poc.ts            # add --failover to also SIGKILL a node, --cron to wait for a tick
  */
 import { spawnSync } from "node:child_process";
@@ -13,8 +13,6 @@ const api = process.env.NEOCLOUD_API ?? "http://127.0.0.1:3100";
 const apps = process.env.NEOCLOUD_APPS ?? "http://127.0.0.1:8788";
 const here = import.meta.dir;
 const appDir = join(here, "../examples/hello");
-const compose = (...args: string[]) =>
-  spawnSync("docker", ["compose", "-f", join(here, "../compose.yaml"), ...args], { stdio: "inherit" });
 const app = `hello-${Date.now().toString(36)}`;
 
 let failures = 0;
@@ -146,24 +144,28 @@ check("dead letters redriven", redriven.body.redriven >= 1, redriven.body);
 
 // 8. failover: kill a node, traffic carries on
 if (process.argv.includes("--failover")) {
-  compose("kill", "-s", "SIGKILL", "node-a");
-  const ok = await until("traffic served without node-a", async () => {
+  // replicas are named by container id; a node's name in the cluster is its container's hostname (the short id)
+  const containers = spawnSync("docker", ["compose", "-f", join(here, "../compose.yaml"), "ps", "-q", "node"], { encoding: "utf8" }).stdout.trim().split("\n");
+  const victimId = containers[0] ?? "";
+  const victim = victimId.slice(0, 12);
+  spawnSync("docker", ["kill", "-s", "SIGKILL", victimId], { stdio: "inherit" });
+  const ok = await until("traffic served without the killed node", async () => {
     const nodes = new Set<string>();
     for (let i = 0; i < 9; i++) {
       const r = await json(`${apps}/apps/${app}/`);
       if (r.status !== 200) return false;
       nodes.add(r.node ?? "");
     }
-    return !nodes.has("node-a") && nodes.size === 2;
+    return !nodes.has(victim) && nodes.size === containers.length - 1;
   });
-  check("node-a killed, the other two keep serving", Boolean(ok));
+  check("a node killed, the others keep serving", Boolean(ok));
   const sent = await json(`${apps}/apps/${app}/jobs`, { method: "POST", body: "during-outage" });
   check("a message can be sent with a node down", sent.status === 202, sent.status);
   const handled = await until("queue keeps working during the outage", async () =>
     (await json(`${apps}/apps/${app}/jobs`)).body.done?.find((e: any) => e.key === "job:during-outage") ?? false);
   check("queue keeps working with a node down", Boolean(handled));
-  compose("start", "node-a");
-  await until("node-a back", async () => (await cluster()).nodes.find((n) => n.name === "node-a")?.healthy ?? false, 60_000);
+  spawnSync("docker", ["start", victimId], { stdio: "inherit" });
+  await until("the node is back", async () => (await cluster()).nodes.find((n) => n.name === victim)?.healthy ?? false, 60_000);
 }
 
 // 9. cron: one run per minute across three nodes

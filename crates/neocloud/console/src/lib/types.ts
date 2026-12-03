@@ -24,7 +24,10 @@ export type Platform = {
   security: { api_token: boolean; secrets_encrypted: boolean };
 };
 export type RevisionRelease = { tag: string; asset: string | null; web_url: string | null; version: string | null };
-export type Revision = { id: string; label: string; created_at: number; active: boolean; release: RevisionRelease | null };
+/** `held`: a rollback to this revision waits for approval; the modules it needs that the app is not granted. */
+export type Revision = { id: string; label: string; created_at: number; active: boolean; release: RevisionRelease | null; held: string[] | null };
+/** One change to an app's modules and who or what made it (console, cli, dev, mcp or install). */
+export type GrantEvent = { module: string; action: "granted" | "revoked"; by: string; at: number };
 export type Share = "*" | string[];
 export type Grant = { share?: Share; access?: "read" | "write" };
 export type Binding = { kv?: string; queue?: string; sql?: string };
@@ -44,9 +47,9 @@ export type SourceKind = { kind: string; title: string };
 export type CatalogRelease = {
   tag: string; name: string; prerelease: boolean; published_at: number | null; asset: string | null; asset_size: number | null;
   web_url: string | null;
-  status: "available" | "building" | "deployed" | "preview" | "failed" | "no-asset" | "needs-approval";
+  status: "available" | "building" | "deployed" | "preview" | "failed" | "no-asset" | "needs-approval" | "superseded";
   revision: string | null; error: string | null; version: string | null; built_at: number | null; live: boolean;
-  /** Held: it declares modules beyond the app's grants, listed in `extra`. */
+  /** Held: it declares modules beyond the app's grants, listed in `extra`. A newer held release supersedes it (status `superseded`, not held). */
   needs_approval: boolean; extra: string[];
 };
 export type CatalogApp = {

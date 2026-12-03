@@ -367,6 +367,24 @@ try {
   await asset("smuggler", "smuggler-*.tar.gz");
   const smuggled = release(await view("smuggler"), "v1.9.0");
   check("an archive holding a native library is refused: the operator installs those", smuggled?.status === "failed" && /installed by the node operator/.test(smuggled?.error) && (await call("/apps/smuggler/")).status !== 200, smuggled);
+
+  // ---- only the newest held release waits ----
+  const csvHistory = (await call("/api/apps/greeter/grants-history")).data.history ?? [];
+  check("an acceptance made through MCP is recorded as mcp, a release accepted in the console as install", csvHistory.find((e: any) => e.module === "lib:csv")?.by === "mcp" && csvHistory.some((e: any) => e.by === "install"), csvHistory);
+  publish("v2.0.0", { apis: [...HELLO_APIS, "lib:hex"] });
+  await call("/api/apps/greeter/source/sync", { method: "POST" });
+  await call("/api/apps/greeter/source/releases/v2.0.0/deploy", { method: "POST" }); // greeter's auto-deploy is off: a person picks
+  publish("v2.1.0", { apis: [...HELLO_APIS, "lib:hex", "lib:diff"] });
+  await call("/api/apps/greeter/source/sync", { method: "POST" });
+  await call("/api/apps/greeter/source/releases/v2.1.0/deploy", { method: "POST" });
+  const twoHeld = await view("greeter");
+  check("a newer held release supersedes the older one: only the newest waits", release(twoHeld, "v2.1.0")?.status === "needs-approval" && release(twoHeld, "v2.0.0")?.status === "superseded" && release(twoHeld, "v2.0.0")?.needs_approval === false, { older: release(twoHeld, "v2.0.0")?.status, newer: release(twoHeld, "v2.1.0")?.status });
+  const waiting = (await call("/api/projects")).data.projects?.find((p: any) => p.name === "greeter");
+  check("the projects summary names the newest held release", waiting?.source?.needs_approval === "v2.1.0", waiting?.source);
+  const again = await call("/api/apps/greeter/source/releases/v2.0.0/deploy", { method: "POST" });
+  check("a superseded release can still be deployed by hand: it is held again, and stays superseded beside the newer one", again.status === 202 && again.data.needs_approval === true && release(await view("greeter"), "v2.0.0")?.status === "superseded" && release(await view("greeter"), "v2.1.0")?.status === "needs-approval", again.data);
+  const oldAccepted = await call("/api/apps/greeter/source/releases/v2.0.0/accept", { method: "POST" });
+  check("…and accepting it makes it live", oldAccepted.status === 201 && (await view("greeter")).live === "v2.0.0", oldAccepted.data);
 } catch (error) {
   check("the run finished", false, String(error));
 } finally {

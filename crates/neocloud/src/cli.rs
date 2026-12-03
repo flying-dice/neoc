@@ -61,8 +61,10 @@ pub enum Command {
         #[command(flatten)]
         remote: Remote,
     },
-    /// List the apps and their live revisions
+    /// List the apps and their live revisions (`apps rm <app>` deletes one)
     Apps {
+        #[command(subcommand)]
+        action: Option<AppsAction>,
         #[command(flatten)]
         remote: Remote,
     },
@@ -84,6 +86,22 @@ pub enum Command {
     Rollback {
         app: String,
         revision: String,
+        /// Grant the modules the revision needs when it is held for approval, and roll back
+        #[arg(long)]
+        accept: bool,
+        #[command(flatten)]
+        remote: Remote,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum AppsAction {
+    /// Delete an app and everything it owns: revisions, grants, logs, KV, its SQL schema and role, queues, its source
+    Rm {
+        app: String,
+        /// Delete even while other apps bind what it shares (their bindings then fail when used)
+        #[arg(long)]
+        force: bool,
         #[command(flatten)]
         remote: Remote,
     },
@@ -152,9 +170,10 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
             let grant = if grant_declared { Grant::Declared("cli") } else { Grant::Nothing };
             remote::deploy(&remote.client(), &remote.url, &dir.unwrap_or_else(|| PathBuf::from(".")), &label, grant).await
         }
-        Command::Apps { remote } => remote::apps(&remote.client()).await,
+        Command::Apps { action: None, remote } => remote::apps(&remote.client()).await,
+        Command::Apps { action: Some(AppsAction::Rm { app, force, remote }), .. } => remote::delete_app(&remote.client(), &app, force).await,
         Command::Logs { app, follow, remote } => remote::logs(&remote.client(), &app, follow).await,
         Command::Secret { action } => remote::secret(action).await,
-        Command::Rollback { app, revision, remote } => remote::rollback(&remote.client(), &app, &revision).await,
+        Command::Rollback { app, revision, accept, remote } => remote::rollback(&remote.client(), &app, &revision, accept).await,
     }
 }

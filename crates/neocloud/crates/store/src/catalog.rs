@@ -86,7 +86,7 @@ pub struct ReleaseToBuild {
 
 /// How a build ended.
 pub struct BuildOutcome<'a> {
-    /// `deployed`, `preview`, `needs-approval` or `failed`.
+    /// `deployed`, `preview`, `needs-approval` or `failed` (a held release is `superseded` once a newer one is held).
     pub status: &'a str,
     pub revision: Option<&'a str>,
     pub version: Option<&'a str>,
@@ -285,6 +285,7 @@ impl Store {
     }
 
     pub async fn finish_release(&self, app: &str, tag: &str, outcome: &BuildOutcome<'_>) -> anyhow::Result<()> {
+        let mut tx = self.pool.begin().await?;
         sqlx::query(
             "UPDATE source_releases SET status = $3, revision = coalesce($4, revision), version = coalesce($5, version), error = $6, extra = $7, manifest = $8, \
                built_at = now() WHERE app = $1 AND tag = $2",
@@ -297,8 +298,20 @@ impl Store {
         .bind(outcome.failure)
         .bind((!outcome.extra.is_empty()).then(|| serde_json::json!(outcome.extra)))
         .bind(outcome.manifest)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        if outcome.status == "needs-approval" {
+            // only the newest held release waits: an older one is superseded (a person can still deploy it by hand)
+            sqlx::query(
+                "UPDATE source_releases o SET status = 'superseded' FROM source_releases n \
+                 WHERE o.app = $1 AND n.app = $1 AND n.status = 'needs-approval' AND o.status = 'needs-approval' AND o.tag <> n.tag \
+                   AND (o.published_at, o.tag) < (n.published_at, n.tag)",
+            )
+            .bind(app)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 

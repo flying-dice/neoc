@@ -7,6 +7,6 @@
   const data = deploymentsData(() => app);
 </script>
 
-<PageFrame title="Deployments" description="Every revision is kept. Make any of them live again, or preview one without changing what visitors get." error={data.error}>
-  <RevisionsTable {app} revisions={data.revisions} loading={data.loading} busy={data.busy} onrollback={data.rollback} />
+<PageFrame testid="deployments-page" title="Deployments" description="Every revision is kept. Make any of them live again, or preview one without changing what visitors get." error={data.error}>
+  <RevisionsTable {app} revisions={data.revisions} loading={data.loading} busy={data.busy} onrollback={data.rollback} onaccept={data.accept} />
 </PageFrame>

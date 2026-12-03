@@ -21,8 +21,6 @@ services:
       interval: 3s
       timeout: 3s
       retries: 40
-  node-a: &with-kafka
+  node:
     environment: { NEOCLOUD_KAFKA_BROKERS: "kafka:9092" }
     depends_on: { kafka: { condition: service_healthy } }
-  node-b: *with-kafka
-  node-c: *with-kafka

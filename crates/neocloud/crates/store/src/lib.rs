@@ -17,10 +17,10 @@ mod schema;
 mod sql;
 mod store;
 
-pub use bindings::resolve as resolve_bindings;
+pub use bindings::{binders_of, resolve as resolve_bindings};
 pub use cache::PostgresCache;
 pub use catalog::{BuildOutcome, ListedRelease, NewRelease, NewSource, NewestStable, ReleaseToBuild, SourceRecord, SourceStatus};
-pub use grants::GrantChange;
+pub use grants::{GrantChange, GrantEvent};
 pub use kv::PostgresKv;
 pub use listen::Listener;
 pub use logs::Line as LogLine;

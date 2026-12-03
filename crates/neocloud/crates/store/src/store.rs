@@ -35,6 +35,8 @@ pub struct RevisionSummary {
     pub active: bool,
     /// The catalog release this revision was built from (`tag`, `asset`, `web_url`), if it was.
     pub release: Option<serde_json::Value>,
+    /// A rollback to this revision is held for approval: the modules it needs that the app isn't granted.
+    pub held: Option<Vec<String>>,
 }
 
 #[derive(Serialize)]
@@ -128,6 +130,34 @@ impl Store {
         Ok(Listener::new(listener))
     }
 
+    /// Delete an app and everything it owns: revisions, grants and their history, secrets, logs, KV (its default
+    /// namespace and the named ones), queued messages and dead letters, cron claims, its catalog source and releases,
+    /// and its SQL databases (each role with its schema). The rest of the platform is untouched; the caller announces it.
+    pub async fn delete_app(&self, app: &str) -> anyhow::Result<bool> {
+        // first, so a failure leaves the app in place and the deletion can be tried again
+        PostgresSql::drop_databases(&self.pool, app).await?;
+        let mut tx = self.pool.begin().await?;
+        // the named namespaces are kept as `<app>.<name>`; the prefix is compared as text, since in `LIKE` an underscore
+        // in the app's name would match any character
+        sqlx::query("DELETE FROM kv WHERE app = $1 OR starts_with(app, $1 || '.')").bind(app).execute(&mut *tx).await?;
+        for table in [
+            "revisions", "deployments", "secrets", "cron_runs", "queue_messages", "dead_letters", "logs", "app_grants", "grant_history",
+            "held_rollbacks", "sources", "source_releases",
+        ] {
+            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE app = $1"))).bind(app).execute(&mut *tx).await?;
+        }
+        let existed = sqlx::query("DELETE FROM apps WHERE name = $1").bind(app).execute(&mut *tx).await?.rows_affected() > 0;
+        tx.commit().await?;
+        Ok(existed)
+    }
+
+    /// Remove log lines of an app that no longer exists: records still queued on some node when it was deleted land
+    /// after the deletion, so the caller runs this again once the writers have flushed.
+    pub async fn purge_orphan_logs(&self, app: &str) -> anyhow::Result<u64> {
+        let done = sqlx::query("DELETE FROM logs WHERE app = $1 AND NOT EXISTS (SELECT 1 FROM apps WHERE name = $1)").bind(app).execute(&self.pool).await?;
+        Ok(done.rows_affected())
+    }
+
     /// Whether Postgres answers.
     pub async fn ping(&self) -> anyhow::Result<()> {
         sqlx::query("SELECT 1").execute(&self.pool).await?;
@@ -180,8 +210,9 @@ impl Store {
         Ok(())
     }
 
-    /// Point the app at an earlier revision. Data is untouched.
-    pub async fn rollback(&self, app: &str, revision: &str) -> anyhow::Result<bool> {
+    /// Point the app at an earlier revision, changing its grants in the same step as `grants` says. Data is
+    /// untouched.
+    pub async fn rollback(&self, app: &str, revision: &str, grants: &GrantChange<'_>) -> anyhow::Result<bool> {
         let mut tx = self.pool.begin().await?;
         let exists = sqlx::query("SELECT 1 FROM revisions WHERE app = $1 AND id = $2")
             .bind(app)
@@ -192,9 +223,24 @@ impl Store {
         if !exists {
             return Ok(false);
         }
+        grants.apply(&mut tx, app).await?;
         Self::activate_in(&mut tx, app, revision, "rollback").await?;
         tx.commit().await?;
         Ok(true)
+    }
+
+    /// Hold a rollback for approval, in place of any held before (only the newest waits). The live revision stays.
+    pub async fn hold_rollback(&self, app: &str, revision: &str, extra: &[String]) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT INTO held_rollbacks (app, revision, extra) VALUES ($1, $2, $3) \
+             ON CONFLICT (app) DO UPDATE SET revision = excluded.revision, extra = excluded.extra, at = now()",
+        )
+        .bind(app)
+        .bind(revision)
+        .bind(serde_json::json!(extra))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     async fn activate_in(
@@ -208,6 +254,8 @@ impl Store {
             .bind(revision)
             .execute(&mut **tx)
             .await?;
+        // whatever was waiting to be rolled back to is overtaken
+        sqlx::query("DELETE FROM held_rollbacks WHERE app = $1").bind(app).execute(&mut **tx).await?;
         sqlx::query("INSERT INTO deployments (app, revision, action) VALUES ($1, $2, $3)")
             .bind(app)
             .bind(revision)
@@ -295,7 +343,8 @@ impl Store {
             "SELECT r.id, r.label, extract(epoch from r.created_at)::float8, \
                (SELECT json_build_object('tag', sr.tag, 'asset', sr.asset, 'web_url', sr.web_url, 'version', sr.version) \
                 FROM source_releases sr WHERE sr.app = r.app AND sr.revision = r.id \
-                ORDER BY sr.published_at DESC NULLS LAST LIMIT 1) \
+                ORDER BY sr.published_at DESC NULLS LAST LIMIT 1), \
+               (SELECT h.extra FROM held_rollbacks h WHERE h.app = r.app AND h.revision = r.id) \
              FROM revisions r WHERE r.app = $1 ORDER BY r.created_at DESC",
         )
         .bind(app)
@@ -311,6 +360,7 @@ impl Store {
                     label: row.get(1),
                     created_at: row.get(2),
                     release: row.get(3),
+                    held: row.get::<Option<serde_json::Value>, _>(4).and_then(|extra| serde_json::from_value(extra).ok()),
                 }
             })
             .collect())

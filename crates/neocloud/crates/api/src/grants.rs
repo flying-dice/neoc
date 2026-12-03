@@ -19,7 +19,7 @@ pub async fn view(State(runtime): RuntimeState, Path(app): Path<String>) -> Repl
 #[derive(Deserialize)]
 pub struct GrantsBody {
     modules: Vec<String>,
-    /// Who is granting: `console` (the default), `cli` or `dev`.
+    /// Who is granting: `console` (the default), `cli`, `dev` or `mcp`.
     #[serde(default)]
     by: Option<String>,
 }
@@ -39,7 +39,12 @@ pub async fn add(State(runtime): RuntimeState, Path((app, module)): Path<(String
     Ok(Json(ops::grants_set(&runtime, &app, &[module], false, query.get("by").map(String::as_str)).await?))
 }
 
-/// `DELETE /api/apps/<app>/grants/<module>`: take one module back.
-pub async fn revoke(State(runtime): RuntimeState, Path((app, module)): Path<(String, String)>) -> Reply {
-    Ok(Json(ops::grants_revoke(&runtime, &app, &module).await?))
+/// `DELETE /api/apps/<app>/grants/<module>` (`?by=cli`): take one module back.
+pub async fn revoke(State(runtime): RuntimeState, Path((app, module)): Path<(String, String)>, Query(query): Query<HashMap<String, String>>) -> Reply {
+    Ok(Json(ops::grants_revoke(&runtime, &app, &module, query.get("by").map(String::as_str)).await?))
+}
+
+/// `GET /api/apps/<app>/grants-history`: `{ history: [{ module, action, by, at }] }`, newest first.
+pub async fn history(State(runtime): RuntimeState, Path(app): Path<String>) -> Reply {
+    Ok(Json(ops::grants_history(&runtime, &app).await?))
 }

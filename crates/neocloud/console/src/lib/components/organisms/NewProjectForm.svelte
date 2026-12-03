@@ -21,10 +21,10 @@
   }
 </script>
 
-<DashedCardForm title="New project" {failure} onsubmit={submit}>
+<DashedCardForm testid="new-project-form" title="New project" {failure} onsubmit={submit}>
   {#snippet icon()}<IconPlus class="size-4" />{/snippet}
-  <NameInput bind:value={name} placeholder="my-project" label="Project name" />
-  <ChoiceGroup choices={templates.map((t) => ({ value: t, label: t }))} value={template} label="Template" onchange={(t) => (template = t)} />
-  <Button type="submit" size="sm" disabled={!name || creating}>{creating ? "Creating…" : "Create and open code"}</Button>
+  <NameInput testid="new-project-name" bind:value={name} placeholder="my-project" label="Project name" />
+  <ChoiceGroup testid="new-project-template" choices={templates.map((t) => ({ value: t, label: t }))} value={template} label="Template" onchange={(t) => (template = t)} />
+  <Button data-testid="new-project-submit" type="submit" size="sm" disabled={!name || creating}>{creating ? "Creating…" : "Create and open code"}</Button>
   <p class="text-xs text-muted-foreground">Or from a terminal: <code>neocloud init {name || "my-project"} -t {template} && neocloud dev {name || "my-project"}</code></p>
 </DashedCardForm>

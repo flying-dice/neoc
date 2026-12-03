@@ -3,7 +3,7 @@
   import { cn } from "$lib/utils";
 
   /** A bordered region for tables and viewers. */
-  let { children, class: className = "" }: { children: Snippet; class?: string } = $props();
+  let { children, class: className = "", testid = "surface" }: { children: Snippet; class?: string; testid?: string } = $props();
 </script>
 
-<div class={cn("overflow-hidden rounded-lg border bg-card", className)}>{@render children()}</div>
+<div data-testid={testid} class={cn("overflow-hidden rounded-lg border bg-card", className)}>{@render children()}</div>

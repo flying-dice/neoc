@@ -29,19 +29,19 @@ pub struct NodeArgs {
     #[arg(long, env = "NEOCLOUD_BUNDLE_CACHE")]
     pub bundle_cache: Option<PathBuf>,
     /// VMs per loaded app on this node.
-    #[arg(long, env = "NEOCLOUD_POOL_SIZE", default_value_t = 2, value_parser = clap::value_parser!(u16).range(1..=32))]
+    #[arg(long, env = "NEOCLOUD_POOL_SIZE", default_value_t = 2, value_parser = |s: &str| number::<u16>(s, 2, 1..=32))]
     pub pool_size: u16,
     /// Seconds without traffic before an app is unloaded from this node.
-    #[arg(long, env = "NEOCLOUD_IDLE_EVICT_SECS", default_value_t = 120)]
+    #[arg(long, env = "NEOCLOUD_IDLE_EVICT_SECS", default_value_t = 120, value_parser = |s: &str| number::<u64>(s, 120, 0..=u64::MAX))]
     pub idle_evict_secs: u64,
     /// Seconds between re-reads of the active revisions, in case a deploy notification was missed.
-    #[arg(long, env = "NEOCLOUD_POLL_SECS", default_value_t = 5)]
+    #[arg(long, env = "NEOCLOUD_POLL_SECS", default_value_t = 5, value_parser = |s: &str| number::<u64>(s, 5, 0..=u64::MAX))]
     pub poll_secs: u64,
     /// The longest one call into an app may take (a handler, a message, a cron run), in milliseconds.
-    #[arg(long, env = "NEOCLOUD_CALL_BUDGET_MS", default_value_t = 10_000, value_parser = clap::value_parser!(u64).range(100..))]
+    #[arg(long, env = "NEOCLOUD_CALL_BUDGET_MS", default_value_t = 10_000, value_parser = |s: &str| number::<u64>(s, 10_000, 100..=u64::MAX))]
     pub call_budget_ms: u64,
     /// Each VM's heap limit, in MiB.
-    #[arg(long, env = "NEOCLOUD_VM_MEMORY_MB", default_value_t = 64, value_parser = clap::value_parser!(u64).range(8..=4096))]
+    #[arg(long, env = "NEOCLOUD_VM_MEMORY_MB", default_value_t = 64, value_parser = |s: &str| number::<u64>(s, 64, 8..=4096))]
     pub vm_memory_mb: u64,
     /// Encrypts secrets at rest. Every node needs the same value.
     #[arg(long, env = "NEOCLOUD_CLUSTER_KEY", hide_env_values = true)]
@@ -56,14 +56,14 @@ pub struct NodeArgs {
     #[arg(long, env = "NEOCLOUD_KAFKA_BROKERS", value_delimiter = ',')]
     pub kafka_brokers: Vec<String>,
     /// Partitions per Kafka topic.
-    #[arg(long, env = "NEOCLOUD_KAFKA_PARTITIONS", default_value_t = 6, value_parser = clap::value_parser!(i32).range(1..=64))]
+    #[arg(long, env = "NEOCLOUD_KAFKA_PARTITIONS", default_value_t = 6, value_parser = |s: &str| number::<i32>(s, 6, 1..=64))]
     pub kafka_partitions: i32,
     /// Serve the console from this directory instead of the embedded build (console development).
     #[arg(long, env = "NEOCLOUD_CONSOLE_DIR")]
     pub console_dir: Option<PathBuf>,
     /// Seconds between syncs of each catalog app's releases, the backstop for a missed or unreachable webhook
     /// (0: webhooks and "sync now" only).
-    #[arg(long, env = "NEOCLOUD_SOURCE_POLL_SECS", default_value_t = 60)]
+    #[arg(long, env = "NEOCLOUD_SOURCE_POLL_SECS", default_value_t = 60, value_parser = |s: &str| number::<u64>(s, 60, 0..=u64::MAX))]
     pub source_poll_secs: u64,
 }
 
@@ -90,41 +90,107 @@ fn set(value: Option<String>) -> Option<String> {
     value.filter(|v| !v.trim().is_empty())
 }
 
+/// The same for a path.
+fn set_path(value: Option<PathBuf>) -> Option<PathBuf> {
+    value.filter(|v| !v.as_os_str().is_empty())
+}
+
+/// A numeric setting: an empty value is unset (the default), anything else must be a number inside `range`.
+fn number<T>(text: &str, default: T, range: std::ops::RangeInclusive<T>) -> Result<T, String>
+where
+    T: std::str::FromStr + PartialOrd + std::fmt::Display + Copy,
+{
+    if text.trim().is_empty() {
+        return Ok(default);
+    }
+    let value: T = text.trim().parse().map_err(|_| format!("`{text}` is not a number"))?;
+    if range.contains(&value) { Ok(value) } else { Err(format!("{value} is not in {}..={}", range.start(), range.end())) }
+}
+
 /// `~/.neocloud`, shared by every node and project on this machine (the embedded Postgres server lives there).
 pub fn home_dir() -> PathBuf {
     std::env::var("HOME").map_or_else(|_| PathBuf::from(".neocloud"), |home| PathBuf::from(home).join(".neocloud"))
 }
 
+/// The key a single node made on its first start: read from `<data-dir>/cluster.key`, or generated and written there
+/// (owner-only). `None` when it can be neither read nor written, which `serve` says loudly.
+fn local_cluster_key(data_dir: &std::path::Path) -> Option<String> {
+    use std::io::Write;
+    let path = data_dir.join("cluster.key");
+    if let Ok(existing) = std::fs::read_to_string(&path) {
+        return set(Some(existing.trim().to_owned()));
+    }
+    let key = neocloud_domain::token::random_hex(32).ok()?;
+    let written = std::fs::create_dir_all(data_dir).and_then(|()| {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options.open(&path)?.write_all(key.as_bytes())
+    });
+    match written {
+        Ok(()) => Some(key),
+        // another node on this data directory won the race: use its key
+        Err(_) => std::fs::read_to_string(&path).ok().and_then(|existing| set(Some(existing.trim().to_owned()))),
+    }
+}
+
 impl Config {
     pub fn from_args(args: NodeArgs) -> Self {
-        let data_dir = args.data_dir.unwrap_or_else(home_dir);
+        let data_dir = set_path(args.data_dir).unwrap_or_else(home_dir);
         let node = set(args.node)
             .or_else(|| set(std::env::var("HOSTNAME").ok()))
             .unwrap_or_else(|| "node".to_owned());
-        let cluster_key = set(args.cluster_key);
+        let database_url = set(args.database_url);
+        // a single node (its own embedded Postgres) seals its secrets under a key it makes once and keeps beside its data;
+        // a cluster must be given one, because every node needs the same
+        let cluster_key = set(args.cluster_key).or_else(|| if database_url.is_none() { local_cluster_key(&data_dir) } else { None });
         let brokers: Vec<String> = args.kafka_brokers.into_iter().map(|b| b.trim().to_owned()).filter(|b| !b.is_empty()).collect();
         let settings = Settings {
             node,
             app_domain: args.app_domain.to_lowercase(),
-            bundle_cache: args.bundle_cache.unwrap_or_else(|| data_dir.join("bundles")),
+            bundle_cache: set_path(args.bundle_cache).unwrap_or_else(|| data_dir.join("bundles")),
             pool_size: usize::from(args.pool_size),
             idle_evict: Duration::from_secs(args.idle_evict_secs),
             poll: Duration::from_secs(args.poll_secs.max(1)),
             call_budget: Duration::from_millis(args.call_budget_ms),
             vm_memory_bytes: usize::try_from(args.vm_memory_mb * 1024 * 1024).unwrap_or(64 * 1024 * 1024),
         };
-        let api = ApiSettings { token: set(args.api_token), console_dir: args.console_dir, secrets_encrypted: cluster_key.is_some() };
+        let api = ApiSettings { token: set(args.api_token), console_dir: set_path(args.console_dir), secrets_encrypted: cluster_key.is_some() };
         Self {
             settings,
             api,
             source_poll: (args.source_poll_secs > 0).then(|| Duration::from_secs(args.source_poll_secs.max(10))),
             listen: args.listen,
-            database_url: set(args.database_url),
+            database_url,
             cluster_key,
             valkey_url: set(args.valkey_url),
             kafka_brokers: (!brokers.is_empty()).then_some(brokers),
             kafka_partitions: args.kafka_partitions,
             data_dir,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_numeric_setting_is_the_default_and_a_bad_one_is_refused() {
+        assert_eq!(number::<u16>("", 2, 1..=32), Ok(2));
+        assert_eq!(number::<u16>("  ", 2, 1..=32), Ok(2));
+        assert_eq!(number::<u16>("7", 2, 1..=32), Ok(7));
+        assert!(number::<u16>("0", 2, 1..=32).is_err());
+        assert!(number::<u16>("many", 2, 1..=32).is_err());
+    }
+
+    #[test]
+    fn a_single_node_makes_its_cluster_key_once_and_keeps_it() {
+        let dir = std::env::temp_dir().join(format!("neocloud-key-test-{}", std::process::id()));
+        let first = local_cluster_key(&dir).expect("a key is made");
+        assert_eq!(first.len(), 64);
+        assert_eq!(local_cluster_key(&dir).as_deref(), Some(first.as_str()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

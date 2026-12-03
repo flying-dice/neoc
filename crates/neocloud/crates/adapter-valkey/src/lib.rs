@@ -204,6 +204,28 @@ impl CachePort for ValkeyCache {
             Ok(normalise(&command, reply(value)))
         })
     }
+
+    fn purge<'a>(&'a self, app: &'a str) -> BoxFuture<'a, PortResult<()>> {
+        Box::pin(async move {
+            let mut connection = self.connection.clone();
+            // the app's keys, and those of its named namespaces (`<app>.<name>`); app names hold no glob characters
+            for pattern in [format!("nc:{app}:*"), format!("nc:{app}.*")] {
+                let mut cursor = 0_u64;
+                loop {
+                    let (next, keys): (u64, Vec<String>) =
+                        redis::cmd("SCAN").arg(cursor).arg("MATCH").arg(&pattern).arg("COUNT").arg(500).query_async(&mut connection).await?;
+                    if !keys.is_empty() {
+                        redis::cmd("DEL").arg(&keys).query_async::<i64>(&mut connection).await?;
+                    }
+                    cursor = next;
+                    if cursor == 0 {
+                        break;
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]

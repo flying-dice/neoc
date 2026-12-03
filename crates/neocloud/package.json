@@ -18,7 +18,7 @@
     "test:bindings": "cargo build -p neocloud && bun scripts/bindings.ts",
     "test:grants": "cargo build -p neocloud && bun scripts/grants.ts",
     "test:native": "cargo build -p neocloud -p neoc && bun scripts/native.ts",
-    "up": "docker compose up -d --build --wait",
+    "up": "docker compose up -d --build --wait --scale node=3",
     "up:single": "docker compose -f compose.single.yaml up -d --build --wait",
     "down": "docker compose down"
   }

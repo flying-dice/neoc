@@ -3,7 +3,7 @@
   import Surface from "../atoms/Surface.svelte";
 
   /** A bordered region holding only a centred message. */
-  let { message }: { message: string } = $props();
+  let { message, testid = "empty-panel" }: { message: string; testid?: string } = $props();
 </script>
 
-<Surface><Empty>{message}</Empty></Surface>
+<Surface {testid}><Empty testid="{testid}-message">{message}</Empty></Surface>

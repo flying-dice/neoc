@@ -63,6 +63,9 @@ pub struct Runtime {
     loaded: Mutex<HashMap<String, Arc<Loaded>>>,
     /// Active revision per app, as last read from the store (`None`: the app has no deployment).
     active: Mutex<HashMap<String, Option<String>>>,
+    /// The revision per app whose build failed while another revision was loaded and still serving. Cleared by the
+    /// next announcement, which retries the build.
+    failed: Mutex<HashMap<String, String>>,
     /// One build at a time per app, so concurrent first requests share it.
     building: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
@@ -85,6 +88,7 @@ impl Runtime {
             platform,
             loaded: Mutex::default(),
             active: Mutex::default(),
+            failed: Mutex::default(),
             building: Mutex::default(),
         }
     }
@@ -134,9 +138,31 @@ impl Runtime {
         {
             return Ok(Some(loaded));
         }
-        let loaded = Arc::new(self.build(app, &revision).await?);
-        self.loaded.lock().insert(app.to_owned(), loaded.clone());
-        Ok(Some(loaded))
+        let previous = self.loaded.lock().get(app).cloned();
+        if let Some(previous) = previous.filter(|_| self.failed.lock().get(app) == Some(&revision)) {
+            return Ok(Some(previous)); // this revision already failed to load here: keep serving the one that works
+        }
+        match self.build(app, &revision).await {
+            Ok(built) => {
+                let loaded = Arc::new(built);
+                self.loaded.lock().insert(app.to_owned(), loaded.clone());
+                self.failed.lock().remove(app);
+                Ok(Some(loaded))
+            }
+            Err(error) => match self.loaded.lock().get(app).cloned() {
+                Some(previous) => {
+                    self.keep_serving(app, &revision, &previous);
+                    Ok(Some(previous))
+                }
+                None => Err(error),
+            },
+        }
+    }
+
+    /// A revision failed to load while `previous` is loaded: remember it, and say in the app's log which one serves on.
+    fn keep_serving(&self, app: &str, failed: &str, previous: &Loaded) {
+        self.failed.lock().insert(app.to_owned(), failed.to_owned());
+        self.event(app, failed, "warn", format!("{} failed to load: still serving {}", short(failed), short(&previous.revision)));
     }
 
     /// A specific revision for a preview URL: the active one is served from the normal pool, any other is loaded
@@ -233,7 +259,11 @@ impl Runtime {
         match revision {
             Some(revision) if is_loaded => self.swap(app, &revision).await,
             None => {
-                self.loaded.lock().remove(app);
+                // the app was deleted: its pools (and previews, keyed `<app>@<revision>`) and database connections go
+                let preview = format!("{app}@");
+                self.loaded.lock().retain(|key, _| key != app && !key.starts_with(&preview));
+                self.failed.lock().remove(app);
+                self.platform.sql.forget(app);
             }
             Some(_) => {} // not loaded here: the next request loads the new revision
         }
@@ -256,6 +286,7 @@ impl Runtime {
     async fn swap(&self, app: &str, revision: &str) {
         let lock = self.build_lock(app);
         let _building = lock.lock().await;
+        self.failed.lock().remove(app);
         match self.build(app, revision).await {
             Ok(loaded) => {
                 self.loaded.lock().insert(app.to_owned(), Arc::new(loaded));
@@ -272,8 +303,12 @@ impl Runtime {
                     self.loaded.lock().remove(app);
                     tracing::error!(app, revision, %error, "the app can't load without the modules taken back; stopped serving it");
                 } else {
-                    // the old pool keeps serving; the next request retries the build
+                    // the old pool keeps serving, and the app's log says so
                     tracing::error!(app, revision, %error, "the new revision failed to load; still serving the old one");
+                    let previous = self.loaded.lock().get(app).cloned();
+                    if let Some(previous) = previous {
+                        self.keep_serving(app, revision, &previous);
+                    }
                 }
             }
         }
@@ -289,17 +324,20 @@ impl Runtime {
             known.clear();
             known.extend(active.iter().map(|(app, revision)| (app.clone(), Some(revision.clone()))));
         }
+        let none = BTreeSet::new();
         let stale: Vec<(String, String)> = self
             .loaded
             .lock()
             .iter()
             .filter(|(key, _)| !key.contains('@'))
             .map(|(_, loaded)| loaded)
-            .filter_map(|loaded| match active.get(&loaded.app) {
-                Some(revision) if *revision != loaded.revision || grants.get(&loaded.app).unwrap_or(&BTreeSet::new()) != &loaded.grants => {
-                    Some((loaded.app.clone(), revision.clone()))
-                }
-                _ => None,
+            .filter_map(|loaded| {
+                let revision = active.get(&loaded.app)?;
+                let granted = grants.get(&loaded.app).unwrap_or(&none);
+                let changed = *revision != loaded.revision || *granted != loaded.grants;
+                // a revision that failed to load here isn't retried until something changes (an announcement)
+                let failed = self.failed.lock().get(&loaded.app) == Some(revision) && *granted == loaded.grants;
+                (changed && !failed).then(|| (loaded.app.clone(), revision.clone()))
             })
             .collect();
         for (app, revision) in stale {

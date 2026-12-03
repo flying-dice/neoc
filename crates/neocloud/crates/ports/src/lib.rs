@@ -143,11 +143,17 @@ pub trait CachePort: Send + Sync {
     fn sweep(&self) -> BoxFuture<'_, PortResult<u64>> {
         Box::pin(async { Ok(0) })
     }
+    /// Drop everything the app (and its named namespaces) holds: the app was deleted.
+    fn purge<'a>(&'a self, _app: &'a str) -> BoxFuture<'a, PortResult<()>> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 // ---- sql ---------------------------------------------------------------------------------------------------------
 
 pub trait SqlPort: Send + Sync {
+    /// Let go of the connections held for the app's databases (the app was deleted, here or on another node).
+    fn forget(&self, _app: &str) {}
     /// Rows as JSON objects: a `SELECT`, or a statement with `RETURNING`.
     fn query<'a>(&'a self, app: &'a str, sql: &'a str, params: Vec<Value>) -> BoxFuture<'a, PortResult<Value>>;
     /// A query in a read-only transaction: a binding the owner shared with `"access": "read"`. A write fails.

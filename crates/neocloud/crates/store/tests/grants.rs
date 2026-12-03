@@ -24,6 +24,7 @@ async fn grants_change_announce_and_migrate_once() {
     let pool = sqlx::PgPool::connect(&url).await.unwrap();
     let app = "grants-test";
     sqlx::query("DELETE FROM app_grants WHERE app = $1").bind(app).execute(&pool).await.unwrap();
+    sqlx::query("DELETE FROM grant_history WHERE app = $1").bind(app).execute(&pool).await.unwrap();
 
     // an app deployed before grants: its code requires modules it never declared
     let old: Bundle = serde_json::from_value(serde_json::json!({
@@ -44,7 +45,7 @@ async fn grants_change_announce_and_migrate_once() {
         }
     };
     assert_eq!((by("neocloud:kv").await.as_deref(), by("lib:json").await.as_deref()), (Some("migration"), Some("migration")));
-    node.revoke_grant(app, "lib:json").await.unwrap();
+    node.revoke_grant(app, "lib:json", "console").await.unwrap();
     let again = Store::connect(&url, sealer()).await.unwrap();
     assert_eq!(again.granted_modules(app).await.unwrap(), set(&["neocloud:kv"]), "the migration doesn't run again");
 
@@ -56,8 +57,15 @@ async fn grants_change_announce_and_migrate_once() {
     store.change_grants(app, &GrantChange::Replace { modules: &strings(&["neocloud:kv", "lib:json"]), by: "cli" }).await.unwrap();
     assert_eq!(changes.recv().await.unwrap(), app);
     assert_eq!((by("neocloud:kv").await.as_deref(), by("lib:json").await.as_deref(), by("std:time").await), (Some("migration"), Some("cli"), None));
-    assert!(store.revoke_grant(app, "lib:json").await.unwrap());
+    assert!(store.revoke_grant(app, "lib:json", "mcp").await.unwrap());
     assert_eq!(changes.recv().await.unwrap(), app);
-    assert!(!store.revoke_grant(app, "lib:json").await.unwrap(), "revoking what isn't granted is a no-op");
+    assert!(!store.revoke_grant(app, "lib:json", "mcp").await.unwrap(), "revoking what isn't granted is a no-op");
     assert_eq!(store.all_granted().await.unwrap().get(app), Some(&set(&["neocloud:kv"])));
+
+    // the history keeps who made each change, newest first: the replace revoked what it left out, the revoke was the agent's
+    let history = store.grant_history(app, 100).await.unwrap();
+    let latest: Vec<(&str, &str, &str)> = history.iter().take(2).map(|e| (e.module.as_str(), e.action.as_str(), e.by.as_str())).collect();
+    assert_eq!(latest, [("lib:json", "revoked", "mcp"), ("lib:json", "granted", "cli")]);
+    assert!(history.iter().any(|e| e.module == "neocloud:http" && e.action == "revoked" && e.by == "cli"), "what the replace left out was revoked");
+    assert!(history.iter().any(|e| e.module == "std:time" && e.action == "granted" && e.by == "console"));
 }

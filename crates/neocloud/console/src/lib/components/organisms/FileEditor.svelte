@@ -31,19 +31,20 @@
   }
 </script>
 
-<Surface class="flex flex-col">
+<Surface testid="file-editor" class="flex flex-col">
   {#if selected && content !== undefined}
     <div class="flex items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
-      <span class="font-mono">{selected}</span>
-      {#if isEntry}<Badge variant="outline" class="text-[10px]">entry</Badge>{/if}
+      <span data-testid="file-editor-name" class="font-mono">{selected}</span>
+      {#if isEntry}<Badge data-testid="file-editor-entry" variant="outline" class="text-[10px]">entry</Badge>{/if}
       <span class="ml-auto">{content.split("\n").length} lines</span>
-      {#if dirty}<IconDeviceFloppy class="size-3.5" />{/if}
+      {#if dirty}<IconDeviceFloppy data-testid="file-editor-dirty" class="size-3.5" />{/if}
     </div>
     <textarea
+      data-testid="file-editor-text"
       class="min-h-[28rem] flex-1 resize-none bg-transparent p-3 font-mono text-[13px] leading-relaxed whitespace-pre outline-none [tab-size:2]"
       wrap="off" spellcheck="false" value={content} oninput={(e) => onedit(e.currentTarget.value)} onkeydown={keydown}
       aria-label="Contents of {selected}"></textarea>
   {:else}
-    <Empty>Pick a file.</Empty>
+    <Empty testid="file-editor-empty">Pick a file.</Empty>
   {/if}
 </Surface>

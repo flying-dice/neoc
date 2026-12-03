@@ -53,7 +53,7 @@ pub async fn release_action(
     let done = match action.as_str() {
         "deploy" => ops::deploy_release(&catalog, &app, &tag, true).await?,
         "preview" => ops::deploy_release(&catalog, &app, &tag, false).await?,
-        "accept" => ops::accept_release(&catalog, &app, &tag).await?,
+        "accept" => ops::accept_release(&catalog, &app, &tag, "install").await?,
         _ => return Err(ApiError::not_found("use deploy, preview or accept")),
     };
     let status = if done["needs_approval"] == true { StatusCode::ACCEPTED } else { StatusCode::CREATED };

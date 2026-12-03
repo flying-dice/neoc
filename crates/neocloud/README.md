@@ -47,9 +47,10 @@ starts in about a second.
 | `neocloud init <dir> [-t template]` | write a new app from a template bundled in the binary (`hello`, `notes`, `platform`, …) |
 | `neocloud deploy [dir] [-l label]` | deploy an app directory; it is live on every node at once |
 | `neocloud apps` | the apps and their live revisions |
+| `neocloud apps rm <app> [--force]` | delete an app and everything it owns (refused while other apps bind what it shares, unless `--force`) |
 | `neocloud logs <app> [-f]` | an app's logs |
 | `neocloud secret set\|list\|delete` | write-only secrets (the value from the argument or stdin) |
-| `neocloud rollback <app> <revision>` | make an earlier revision live again |
+| `neocloud rollback <app> <revision> [--accept]` | make an earlier revision live again (held if it needs modules the app has lost; `--accept` grants them) |
 
 The client commands talk to `--url` / `NEOCLOUD_URL` (default `http://127.0.0.1:8080`) with `--token` /
 `NEOCLOUD_TOKEN`. Every `serve` flag also reads its `NEOCLOUD_*` variable (`neocloud serve --help` lists them).
@@ -83,7 +84,7 @@ the app was granted.
 
 **What you can deploy.** `neocloud deploy <app>`, `POST /api/apps/<app>/deployments` and a catalog release all take the
 same inputs, read by the `neoc-package` crate under one set of limits (64 MiB archive, 32 MiB of files, 2,000 entries,
-no links, no hidden files): a folder, a `.zip`, a `.tar.gz`, or a single bundle file (`neoc bundle main.luau -o app.luau`,
+links and hidden files, such as dot-files and `node_modules`, are silently dropped, not refused): a folder, a `.zip`, a `.tar.gz`, or a single bundle file (`neoc bundle main.luau -o app.luau`,
 a runnable `.luau` whose header comment carries the manifest). Over the API send the package as the request body
 (`curl --data-binary @app.zip -H 'content-type: application/zip' '…/deployments?grant_declared=true&label=v2'`); a JSON body
 (`content-type: application/json`) is the deployment itself, as before. Native libraries can't be deployed; see
@@ -103,7 +104,7 @@ a runnable `.luau` whose header comment carries the manifest). Over the API send
 
 ```sh
 cd crates/neocloud
-bun run up                                # docker compose: Postgres, three nodes, nginx
+bun run up                                # docker compose: Postgres, three nodes, nginx (builds the image here)
 neocloud deploy examples/notes --url http://127.0.0.1:3100 --token dev-token
 open http://127.0.0.1:8788/apps/notes/
 open http://127.0.0.1:3100/console/       # API token: dev-token
@@ -112,24 +113,65 @@ open http://127.0.0.1:3100/console/       # API token: dev-token
 | Service | Role |
 | --- | --- |
 | `postgres` | the platform store and every default adapter |
-| `node-a`, `node-b`, `node-c` | the `neocloud` image (`neocloud serve`) |
-| `ingress` | nginx round-robin with no affinity. `:8788` apps; `:3100` API (`/api`), MCP (`/mcp`) and console (`/console/`) |
+| `node` | the `neocloud` image (`neocloud serve`), scaled with `--scale node=N` |
+| `ingress` | nginx round-robin with no affinity, re-resolving the nodes' addresses every 2 s. `:8788` apps; `:3100` API (`/api`), MCP (`/mcp`) and console (`/console/`) |
 | `valkey`, `kafka` | only with their override file |
 
 Override files swap adapters: `-f compose.valkey.yaml` (cache on Valkey), `-f compose.kafka.yaml` (queue on Kafka).
 `compose.single.yaml` runs one container with its embedded Postgres in a volume.
 
+### Run a fleet
+
+The images are published to Docker Hub: `flyingdice/neocloud` and `flyingdice/neoc` (tags: `latest`, `<version>`,
+`<major>.<minor>`, and `edge` for the `develop` branch; linux/amd64 and linux/arm64). The compose files in this
+directory use them by default; `NEOCLOUD_IMAGE` picks another, and `up --build` builds from the checkout instead.
+
+```sh
+cd crates/neocloud
+export NEOCLOUD_API_TOKEN=$(openssl rand -hex 16) NEOCLOUD_CLUSTER_KEY=$(openssl rand -hex 32) NEOCLOUD_POSTGRES_PASSWORD=$(openssl rand -hex 16)
+docker compose pull
+docker compose up -d --wait --scale node=3      # Postgres, three nodes, the ingress
+docker compose up -d --wait --scale node=5      # scale up or down at any time
+neocloud deploy examples/hello --url http://127.0.0.1:3100 --token "$NEOCLOUD_API_TOKEN"
+curl http://127.0.0.1:8788/apps/hello/
+```
+
+Keep the cluster key: it encrypts the secrets and source tokens in Postgres, and every node needs the same one. A node
+given no key and a shared database stores them as plain text and says so loudly at start. (A single node, with its own
+embedded Postgres, makes a key on its first start and keeps it in `<data-dir>/cluster.key`; a node that joins its
+database must be given that key.) Set the token and
+password for anything beyond a laptop; `NEOCLOUD_BIND=0.0.0.0` publishes the ingress on every interface.
+Ports: `NEOCLOUD_APPS_PORT` and `NEOCLOUD_API_PORT` (`0` picks a free one: `docker compose port ingress 3000`).
+
+- **Upgrade, rolling.** `docker compose pull`, then recreate the nodes one at a time and wait for each to be healthy:
+  for each container of `docker compose ps -q node`, `docker rm -f` it and run `docker compose up -d --wait --no-recreate
+  --scale node=N` to start its replacement. (`docker compose up -d --wait` recreates them together and is fine when a
+  few seconds of downtime are.) The ingress re-resolves `node`, so no restart of it is needed. Schema changes are
+  applied by whichever node starts first, under an advisory lock.
+- **Back up Postgres.** `docker compose exec -T postgres pg_dump -U neocloud -Fc neocloud > neocloud.dump`; restore with
+  `pg_restore -U neocloud -d neocloud --clean` into a fresh stack. Keep the cluster key with the dump.
+- **Native modules for apps.** Mount a directory at `/opt/neocloud/native` and set `LUA_CPATH='/opt/neocloud/native/?.so;;'`
+  on the nodes; nothing else looks there.
+- **Another Postgres.** Set `NEOCLOUD_DATABASE_URL` on the nodes (and drop the `postgres` service). Without it a node
+  runs an embedded Postgres in `/var/lib/neocloud`, which is what `compose.single.yaml` and
+  `docker run -v neocloud-data:/var/lib/neocloud -p 8080:8080 flyingdice/neocloud` do.
+- **An isolated stack** (tests): `COMPOSE_PROJECT_NAME=nc-test NEOCLOUD_APPS_PORT=0 NEOCLOUD_API_PORT=0 docker compose up -d --wait`,
+  and `docker compose down -v` throws it away. A unique project name keeps containers, network and volumes apart.
+
+The images are built by `.github/workflows/images.yml` (needs the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`
+and, to publish under another namespace, the repository variable `DOCKERHUB_NAMESPACE`).
+
 ### Checks
 
 ```sh
-bun run test         # against the cluster: poc.ts --failover --cron, mvp.ts, conformance.ts
+bun run test         # against the cluster (`bun run up` starts three nodes): poc.ts --failover --cron, mvp.ts, conformance.ts
 bun run test:single  # mvp.ts against compose.single.yaml
 bun run test:source  # the catalog against fake GitHub Enterprise and GitLab release hosts (starts its own node)
 bun run test:grants  # zero-trust module grants: declare, grant, refuse, approve releases (starts its own node)
 bun run test:bindings  # resources and bindings: shares, read-only access, refusals, revoking (starts its own node)
 bun run test:native  # multi-file apps, zip/tar.gz/bundle deploys, operator native modules (starts its own node)
 bun run check        # console typecheck, clippy, unit tests
-bun run --cwd console build-storybook   # the console's Storybook (285 stories)
+bun run --cwd console build-storybook   # the console's Storybook (332 stories)
 ```
 
 ### Building
@@ -189,7 +231,7 @@ A handler returns:
 | `neocloud:kv` | `get(key)`, `put(key, value, { ttl })`, `delete(key)`, `list({ prefix, limit })`; `bind(name)`: a bound namespace with the same calls |
 | `neocloud:cache` | Valkey-shaped:<br>• strings and counters: `get`, `set` (`ex`/`px`/`nx`/`xx`/`get`), `del`, `exists`, `incr`, `decr`<br>• expiry: `expire`, `ttl`<br>• hashes: `hset`, `hget`, `hdel`, `hgetall`, `hincrby`<br>• sorted sets: `zadd`, `zscore`, `zrem`, `zcard`, `zrange`, `zrangebyscore`<br>• helpers: `lock`, `unlock`, `rate_limit` |
 | `neocloud:sql` | `query(sql, params)` (rows as one handle), `exec(sql, params)` (rows changed), `batch({ {sql, params, rows} })` (one transaction); the app's own schema and role; `bind(name)`: a bound database with the same calls |
-| `neocloud:queue` | `send(name, body, { delay })`, `on_message(name, fn(message))`; `bind(name)`: a bound queue to `send(body, { delay })` to |
+| `neocloud:queue` | `send(name, body, { delay })` (a delay is 0 to 86,400 s; more is refused), `on_message(name, fn(message))`; `bind(name)`: a bound queue to `send(body, { delay })` to |
 | `neocloud:cron` | `on_schedule(fn(cron, scheduled_time))` for the bundle's `crons` |
 | `neocloud:env` | `get(name)`: variables, then secrets |
 | `neocloud:node` | `name()`, `app()`, `revision()` |
@@ -216,13 +258,26 @@ granted; the rest fails at the `require`:
 
 - **Declaring.** `"apis": ["neocloud:http", "neocloud:kv", "lib:json"]`: the modules the code requires, nothing
   extra. A module NeoCloud doesn't offer (`lib:compile`, `std:fs`), or one listed twice, is refused at deploy.
-- **Granting.** A grant belongs to the app and outlives its revisions. The effective set is declared and granted.
-  The console's Environment page has a switch per module; the API is `GET|PUT|POST /api/apps/<app>/grants` and
-  `POST|DELETE /api/apps/<app>/grants/<module>`; MCP has `list_grants`, `grant_module` and `revoke_module`.
+- **Granting.** A grant belongs to the app and outlives its revisions. What decides whether a `require` works is the
+  grant alone: a granted module works even if the manifest never declares it, and a declared module that isn't granted
+  is `pending` and fails. Declaring is how an app asks; granting is the decision. The console's Environment page lists the
+  app's modules (granted ones, and requested ones waiting for a grant); *Add module* opens a search dialog of the
+  modules it doesn't have, and removing one asks for confirmation. Under the list, a history shows every grant and
+  revoke with who or what made it (`console`, `cli`, `dev`, `mcp`, or `install` for an accepted release). The API is
+  `GET|PUT|POST /api/apps/<app>/grants`, `POST|DELETE /api/apps/<app>/grants/<module>` (`?by=cli` names the caller) and
+  `GET /api/apps/<app>/grants-history`; MCP has `list_grants`, `grant_module`, `revoke_module` and `grant_history`, and
+  records its changes as `mcp`.
 - **Catalog installs** (releases): a release that declares the same modules as the grants, or fewer, deploys as
   usual. One that declares more is held as `needs-approval` until a person accepts it (the Releases page, or
-  `POST /api/apps/<app>/source/releases/<tag>/accept`, or MCP `accept_release`); accepting grants the new modules and
-  deploys. Nothing a release says grants itself.
+  `POST /api/apps/<app>/source/releases/<tag>/accept`, or MCP `accept_release`); accepting sets the app's grants to
+  exactly the modules that release declares (a module the app had and the release no longer declares is revoked) and
+  deploys. Nothing a release says grants itself. Only the newest held release waits: when a newer release is held, an
+  older held one becomes `superseded`, which a person can still deploy by hand.
+- **Rollbacks.** A rollback to a revision that needs a module the app has since lost (declared in its `apis`, or
+  required by its code) is held like a release: the live revision keeps serving, the Deployments page shows the
+  revision as held with the modules it needs and an *Accept and roll back* action, and the answer is `held: true`. Accepting
+  (`POST /api/apps/<app>/rollback` with `accept: true`, `neocloud rollback --accept`, MCP `rollback_app` with `accept`)
+  grants those modules (it adds them; it removes none) and rolls back. Any later deploy or rollback drops the held one.
 - **Direct deploys** (CLI, API, MCP, console editor): the manifest is a request. `POST /api/apps/<app>/deployments`
   takes `grant` (a list of modules) or `grant_declared` (true: everything declared); the response has `granted` and
   `pending`. Without either, new modules wait in `pending` and the app runs without them.
@@ -298,7 +353,7 @@ require("neocloud:queue").bind("JOBS"):send({ task = "reindex" })
 
 | Limit | Default | Setting |
 | --- | --- | --- |
-| Time per call: Luau's interrupt stops busy code, and a timeout abandons a call stuck waiting | 5 s (compose) | `NEOCLOUD_CALL_BUDGET_MS` |
+| Time per call: Luau's interrupt stops busy code, and a timeout abandons a call stuck waiting | 10 s (the compose files set 5 s) | `NEOCLOUD_CALL_BUDGET_MS` |
 | Heap per VM | 64 MiB | `NEOCLOUD_VM_MEMORY_MB` |
 | VMs per app per node | 2 | `NEOCLOUD_POOL_SIZE` |
 | Idle time before an app is unloaded | 120 s | `NEOCLOUD_IDLE_EVICT_SECS` |
@@ -353,7 +408,7 @@ accounts and the node needs no configuration:
    the cluster key, never shown again, and serves only that app.
 2. **The app's Releases page:**
    - the synced releases, each as release → archive → revision, with its status (available, deployed, preview,
-     failed with the reason, no archive) and Deploy or Preview;
+     failed with the reason, needs approval, superseded, no archive) and Deploy, Preview or Accept;
    - the auto-deploy switch, the asset pattern, "Sync now" and the webhook;
    - **Change source:** the host, repository and token. Saving without a token keeps the stored one; a new host needs
      it given again, so a token never follows an app to another host.
@@ -410,14 +465,16 @@ See `adapters/webhook.luau`. Native modules for adapters come later.
 ## Control API, MCP and console
 
 - **Control API:** `/api/*`, with `Authorization: Bearer $NEOCLOUD_API_TOKEN` (none needed when it isn't set).
-  - apps, deployments, revision bundles, rollback;
-  - module grants (`/api/apps/{app}/grants`);
+  - apps, deployments, revision bundles, rollback, and `DELETE /api/apps/{app}[?force=true]`, which removes an app
+    with its revisions, grants, secrets, logs, KV, SQL schema and login, queues, cache and release source (409 while other
+    apps bind what it shares);
+  - module grants and their history (`/api/apps/{app}/grants`, `/api/apps/{app}/grants-history`);
   - secrets, KV inspection, an SQL runner, logs;
   - queues, test sends, dead letters and redrive;
   - invoke;
   - adapters, platform and cluster status;
   - project summaries (`/api/projects`) and templates (`/api/templates`, `POST /api/apps/{app}/init`).
-- **MCP:** `/mcp`, Streamable HTTP with the same token. Tools: `catalog_app`, `sync_releases`, `deploy_release`, `platform_info`, `cluster_status`, `list_apps`, `list_revisions`, `deploy_app`, `rollback_app`, `invoke_app`, `read_logs`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list`, `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`, `list_grants`, `grant_module`, `revoke_module`, `accept_release`.
+- **MCP:** `/mcp`, Streamable HTTP with the same token. 35 tools: `platform_info`, `cluster_status`, `list_apps`, `list_projects`, `init_app`, `delete_app`, `list_revisions`, `get_revision`, `deploy_app`, `rollback_app`, `invoke_app`, `read_logs`, `add_source`, `remove_source`, `catalog_app`, `sync_releases`, `deploy_release`, `accept_release`, `list_grants`, `set_grants`, `grant_module`, `revoke_module`, `grant_history`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list`, `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`, `install_adapter`, `set_adapter_active`, `remove_adapter`. A tool that changes something names the app in its answer.
 - **Console:** `/console/` on every node (the root redirects there), embedded in the binary. Its look and flow come
   from DarkSpark's console:
   - projects: the cluster's nodes, a card per app with what it holds, new projects from a template;
@@ -430,7 +487,7 @@ See `adapters/webhook.luau`. Native modules for adapters come later.
 
 | Concept | Mechanism | Where |
 | --- | --- | --- |
-| Hot deploy | bundle stored and active pointer flipped in one transaction, announced with `pg_notify`; loaded nodes swap pools, requests in flight finish on the old one | `crates/store`, `crates/runtime` `on_announce` |
+| Hot deploy | bundle stored and active pointer flipped in one transaction, announced with `pg_notify`; loaded nodes swap pools, requests in flight finish on the old one; a revision that fails to load leaves the old pool serving (the app's log says so) | `crates/store`, `crates/runtime` `on_announce` |
 | Lazy loading | first request: active revision, bundle from the local cache or Postgres, build the VM pool; concurrent first requests share one build | `crates/runtime` `get` |
 | Previews | `/apps/<app>@<revision>/…` or `<revision>.<app>.<domain>` loads any stored revision on its own key | `crates/runtime` `preview` |
 | Queues | `FOR UPDATE SKIP LOCKED` with a visibility timeout (Postgres), or partition leases (Kafka); at-least-once | `crates/store` `queue.rs`, `crates/adapter-kafka`, `crates/runtime` `workers.rs` |
@@ -461,7 +518,7 @@ Known exception to "services depend only on ports": the services take the concre
 required dependency); `neocloud-adapter-telemetry` reaches the `adapters` table through the `AdapterRegistry` port
 the store implements, and runs the sandbox.
 
-Each app's SQL runs on its own Postgres login role (named from the app, its password derived from the cluster key),
+Each app's SQL runs on its own Postgres login role (named from the app, its password derived from a random platform secret kept sealed in the store),
 with its own schema, no role memberships and no grant on the platform's tables.
 
 ## Not yet

@@ -8,7 +8,7 @@
   const data = projectsData();
 </script>
 
-<DashboardPage>
+<DashboardPage testid="projects-page">
   <HeroBanner nodes={data.nodes} error={data.clusterError} />
   <ProjectsToolbar count={data.count} bind:query={data.state.query} />
   <ProjectGrid

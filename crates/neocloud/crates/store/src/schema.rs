@@ -213,6 +213,23 @@ CREATE TABLE IF NOT EXISTS app_grants (
   granted_by TEXT NOT NULL,
   PRIMARY KEY (app, module)
 );
+-- every change to an app's modules, with who or what made it (`console`, `cli`, `dev`, `mcp`, `install`)
+CREATE TABLE IF NOT EXISTS grant_history (
+  seq BIGSERIAL PRIMARY KEY,
+  app TEXT NOT NULL,
+  module TEXT NOT NULL,
+  action TEXT NOT NULL,
+  by TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS grant_history_app ON grant_history (app, seq);
+-- a rollback held for approval: the revision and the modules it needs that the app isn't granted (one per app)
+CREATE TABLE IF NOT EXISTS held_rollbacks (
+  app TEXT PRIMARY KEY,
+  revision TEXT NOT NULL,
+  extra JSONB NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 ";
 
 pub(crate) const ALL: &[&str] = &[CORE, KV, QUEUE, CACHE, LOGS, KAFKA, ADAPTERS, CATALOG, GRANTS];

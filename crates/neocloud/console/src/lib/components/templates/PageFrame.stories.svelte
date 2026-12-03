@@ -13,7 +13,7 @@
 <Story name="With actions">
   {#snippet template()}
     <PageFrame title="Code" description="Edit and deploy.">
-      {#snippet actions()}<Button variant="outline">Discard</Button><Button>Deploy</Button>{/snippet}
+      {#snippet actions()}<Button data-testid="story-discard" variant="outline">Discard</Button><Button data-testid="story-deploy">Deploy</Button>{/snippet}
       Content
     </PageFrame>
   {/snippet}

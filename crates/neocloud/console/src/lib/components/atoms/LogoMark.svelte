@@ -5,12 +5,12 @@
    * NeoCloud's mark (from DarkSpark): a cloud cut like armour plate with a four-point spark at its core and two
    * speed stripes. Keep in sync with public/favicon.svg.
    */
-  let { class: className = "" }: { class?: string } = $props();
+  let { class: className = "", testid = "logo-mark" }: { class?: string; testid?: string } = $props();
   const id = $props.id();
   const ref = (name: string) => `url(#${id}-${name})`;
 </script>
 
-<svg viewBox="0 0 64 64" role="img" aria-label="NeoCloud" class={cn("size-8 shrink-0", className)}>
+<svg data-testid={testid} viewBox="0 0 64 64" role="img" aria-label="NeoCloud" class={cn("size-8 shrink-0", className)}>
   <defs>
     <linearGradient id="{id}-body" x1="8" y1="12" x2="56" y2="48" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#4b3592" />

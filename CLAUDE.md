@@ -1,6 +1,6 @@
 @AGENTS.md
 
-# Handover: NeoCloud (`crates/neocloud`), state at 2 December 2026
+# Handover: NeoCloud (`crates/neocloud`), state at 3 December 2026
 
 `crates/neocloud` is **NeoCloud**: one binary that hot-deploys
 Luau apps onto the neoc VM, from a laptop to a multi-node cluster. Positioning: between Lambda and Cloudflare Workers.
@@ -46,18 +46,30 @@ how to verify a change, the traps found so far, and what remains before rc1.
   apps register themselves into.
 - **Zero trust by default:** an app VM gets no modules. `neocloud.json` declares `"apis"` (exactly what the code
   `require`s; unknown or duplicate entries are refused at deploy) and a person grants them per app (console
-  Environment, `/api/apps/<app>/grants`, MCP `grant_module`); only declared and granted modules can be `require`d.
-  Catalog releases declaring more than the grants are held as `needs-approval` until accepted; same or fewer deploy
-  as usual. Direct deploys treat the manifest as a request (`grant` / `grant_declared`; CLI `--grant-declared`,
+  Environment, `/api/apps/<app>/grants`, MCP `grant_module`). What gates a `require` is the grant alone: a granted
+  module works even if undeclared, a declared one that isn't granted is pending and fails (whether an undeclared grant
+  should work is an open question; the behaviour is unchanged). Catalog releases declaring more than the grants are held
+  as `needs-approval` until accepted (accepting sets the grants to exactly what the release declares); same or fewer
+  deploy as usual. Only the newest held release waits (older ones are `superseded`). A rollback to a revision that
+  needs a since-revoked module is held the same way (`held: true`; accept grants and rolls back). Every grant change
+  is recorded in `grant_history` with who made it (`console`, `cli`, `dev`, `mcp`, `install`), shown on the Environment
+  page; a revision that fails to load leaves the live one serving. Direct deploys treat the manifest as a request (`grant` / `grant_declared`; CLI `--grant-declared`,
   `dev` auto-grants). Apps that predate it were migrated once by scanning their literal `require`s. The catalog of
   offered modules is `OFFERED` in `crates/domain/src/apis.rs`.
 - **Rename and console:** the product was renamed to **neocloud**. The console is **Svelte 5 + shadcn-svelte (vega
   preset) + Vite + Tailwind 4**, with DarkSpark's logo, styling and UX copied on purpose.
-- **Per-app SQL login roles:** each app's `neocloud:sql` runs on its own Postgres login role (password derived from the
-  cluster key), in its own schema, a member of no role and with no grant on the platform's tables, so `SET ROLE` and
+- **Per-app SQL login roles:** each app's `neocloud:sql` runs on its own Postgres login role (password derived from a random
+  platform secret kept sealed in the store), in its own schema, a member of no role and with no grant on the platform's tables, so `SET ROLE` and
   `SET SESSION AUTHORIZATION` reach nothing. The platform connects as itself only to create the role and schema.
 - **One operations layer in the API:** `api/src/ops.rs` holds every control operation; REST handlers and MCP tools only
   map arguments and shape the answer. A new operation goes there first. `ApiError` is the one place that picks a status.
+- **Secrets and the cluster key:** secrets and source tokens are sealed (ChaCha20-Poly1305) under the cluster key. A
+  single node (embedded Postgres) makes its own key on its first start and keeps it in `<data-dir>/cluster.key`
+  (owner-only); a node that joins its database must be given that key (the spec harness passes it). A cluster node given
+  no key stores plain text and warns loudly at start.
+- **Deleting an app** (`DELETE /api/apps/<app>[?force=true]`, `neocloud apps rm`, MCP `delete_app`, the console's Delete)
+  removes everything the app owns, SQL role included; refused (409) while other apps' live revisions bind what it shares,
+  unless forced. `Store::delete_app` drops the SQL databases first, then the rows, then it is announced like a deploy.
 - **Single node:** runs with **no external Postgres**: `postgresql_embedded` starts the real server as a child
   process. PGlite was rejected because it is WASM for JS, single-connection, and has no usable Rust bindings.
 
@@ -88,10 +100,10 @@ crates/neocloud/                     the binary: wires the adapters into the ser
     source/          neocloud-source: lib.rs (archive unpack, asset patterns, Providers), github.rs, gitlab.rs,
                      catalog/ (Catalog service: add, sync, build, view, poll; CatalogError; trigger for the webhook)
     api/             neocloud-api: router.rs, auth.rs, errors.rs (ApiError), ops.rs (each operation once), REST handlers
-                     apps.rs data.rs catalog.rs adapters.rs cluster.rs, mcp.rs (20 tools over ops), serve.rs (apps, host
+                     apps.rs data.rs catalog.rs adapters.rs cluster.rs, mcp.rs (25 tools over ops), serve.rs (apps, host
                      routing), console.rs (static files, safe_join), lib.rs (Assets, ApiSettings)
   console/           Svelte app: src/lib/components/{atoms,molecules,organisms,templates} (+ ui = shadcn), data/ (state,
-                     client, mocks), pages/ as containers; 96 story files (285 stories), `bun run build-storybook`
+                     client, mocks), pages/ as containers; 102 story files (332 stories), `bun run build-storybook`
   examples/          hello, notes (Framework7, from DarkSpark's ipad-notes), platform, collector, conformance
   adapters/webhook.luau
   scripts/           poc.ts, mvp.ts, conformance.ts (+ conformance.golden.json), bindings.ts, source.ts, deploy.ts (used by the scripts)
@@ -112,15 +124,16 @@ Before calling it done, run these from `crates/neocloud`:
 
 | What | Command | Last result |
 | --- | --- | --- |
-| Rust | `cargo clippy -p <crate> --all-targets` and `cargo test -p <crate>` for `neocloud` and each of `neocloud-{domain,ports,store,adapter-valkey,adapter-kafka,adapter-telemetry,sandbox,runtime,source,api}` | 0 warnings in all 11; 31 unit tests pass (domain 12, source 10, runtime 3, api 1, valkey 2, kafka 2, telemetry 1) |
-| Console | `bun run --cwd console check`, `bun run --cwd console build-storybook` | 0 errors, 0 warnings; 285 stories build |
+| Rust | `cargo clippy -p <crate> --all-targets` and `cargo test -p <crate>` for `neocloud` and each of `neocloud-{domain,ports,store,adapter-valkey,adapter-kafka,adapter-telemetry,sandbox,runtime,source,api}` | 0 warnings in all 11; 47 unit tests pass (domain 19, sandbox 7, source 9, runtime 3, valkey 2, kafka 2, telemetry 1, api 1, neocloud 3); 5 store tests need Postgres and are ignored |
+| Console | `bun run --cwd console check`, `bun run --cwd console build-storybook` | 0 errors, 0 warnings; 337 stories build; `check:testids` 0 elements without a `data-testid` |
 | Cluster | `bun run up`, then `bun scripts/poc.ts --failover --cron`, `bun scripts/mvp.ts`, `bun scripts/conformance.ts` | all pass |
 | Valkey | `docker compose -f compose.yaml -f compose.valkey.yaml up -d --wait`, `bun scripts/conformance.ts` | 44 commands conform |
 | Kafka | `… -f compose.kafka.yaml up -d --wait`, `poc.ts --failover`, `mvp.ts` | all pass |
 | Single | `bun run up:single`, `NEOCLOUD_SINGLE=1 bun scripts/mvp.ts` | all pass |
 | Bindings | `bun run test:bindings` (owner, binder and outsider apps, starts its own node) | 28 checks pass |
-| Grants | `bun run test:grants` (zero-trust module grants, starts its own node) | 30 checks pass |
-| Catalog | `bun run test:source` (fake GitHub Enterprise and GitLab release hosts, starts its own node) | 54 checks pass |
+| Grants | `bun run test:grants` (zero-trust module grants, starts its own node) | 54 checks pass |
+| Catalog | `bun run test:source` (fake GitHub Enterprise and GitLab release hosts, starts its own node) | 63 checks pass |
+| Native | `bun run test:native` (multi-file apps, zip/tar.gz/bundle deploys, operator native modules, starts its own node) | 26 checks pass |
 | Local | `cargo run -p neocloud -- dev examples/hello examples/notes` | console on :8080/console/ |
 
 Rules for these runs:
@@ -159,18 +172,20 @@ Rules for these runs:
 
 ## Open before rc1
 
+0. **Waiting on the user** (options in `neocloud-decisions.md`, kept in the vault's Open Questions): a cron occurrence a
+   dead node had claimed is not re-run (at-most-once, decision 029); a first revision that fails to load answers 502
+   (no fallback to an older one); binary assets.
+
 1. **Decide whether NeoCloud stays a crate in neoc or moves to its own repo.** It depends on `neoc-vm`,
    `neoc-vm-lib-json` and `mlua-ir` from this workspace.
 2. **Initialise the embedded Postgres with a Unicode locale** (builtin provider `C.UTF-8`), so `lower()` is
    accent-aware for every app and not only where `COLLATE pg_c_utf8` is written out.
 3. **Binary assets in bundles.** Files are text only today; `neocloud deploy` and `dev` skip anything that isn't
    UTF-8.
-4. **`neocloud deploy --url <api>` prints `<api>/apps/<app>/`.** In the compose cluster that is the API port (3100);
-   the apps are on 8788.
-5. **Native modules (cpath) for adapters, and more adapter-capable ports** (only telemetry today).
-6. **Not yet built:** streaming responses and WebSockets, multi-tenant auth, an egress policy for apps' own
+4. **Native modules (cpath) for adapters, and more adapter-capable ports** (only telemetry today).
+5. **Not yet built:** streaming responses and WebSockets, multi-tenant auth, an egress policy for apps' own
    `lib:http`, binding-level API docs (DarkSpark's console had an API tab), and wiring the notes agent API to MCP.
-7. **Stale elsewhere:**
+6. **Stale elsewhere:**
    - `crates/neocloud/docs/spike.md` (the original design study, moved here from the DarkSpark repo) still
      describes WASM adapters and the old name below its status note;
    - the old `darkspark-node` Docker image is still on disk;

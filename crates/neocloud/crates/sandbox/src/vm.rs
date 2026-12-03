@@ -135,6 +135,10 @@ fn now_ms() -> u64 {
 
 const BUDGET_EXCEEDED: &str = "time budget exceeded";
 
+fn budget_exceeded(budget: Duration) -> String {
+    format!("{BUDGET_EXCEEDED} ({} ms)", budget.as_millis())
+}
+
 /// A sandboxed engine whose `package` is `config`'s (the built-in modules it allows, the files and native libraries it
 /// reads), a heap cap, and an interrupt that enforces `deadline`.
 pub fn sandboxed_engine(config: &PackageConfig, memory: usize, deadline: &Arc<AtomicU64>) -> anyhow::Result<(Lua, Life)> {
@@ -191,8 +195,10 @@ pub async fn within_budget<R>(
     deadline.store(0, Ordering::Relaxed);
     match outcome {
         Ok(Ok(value)) => Ok(value),
+        // the interrupt and the timeout both end in the same message, with the budget that was exceeded
+        Ok(Err(error)) if error.to_string().contains(BUDGET_EXCEEDED) => Err(budget_exceeded(budget)),
         Ok(Err(error)) => Err(error.to_string()),
-        Err(_) => Err(format!("{BUDGET_EXCEEDED} ({} ms)", budget.as_millis())),
+        Err(_) => Err(budget_exceeded(budget)),
     }
 }
 

@@ -13,9 +13,9 @@
   const view = $derived(data.view);
 </script>
 
-<PageFrame title="Releases" description="This app is installed from release archives. Each release's archive is the app's directory with its neocloud.json at the root." error={data.error}>
+<PageFrame testid="releases-page" title="Releases" description="This app is installed from release archives. Each release's archive is the app's directory with its neocloud.json at the root." error={data.error}>
   {#if view === undefined}
-    <Empty>Loading…</Empty>
+    <Empty testid="releases-loading">Loading…</Empty>
   {:else if view === null}
     <NotFromReleasesCard />
   {:else}

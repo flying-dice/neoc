@@ -16,7 +16,7 @@
   } = $props();
 </script>
 
-{#if dirty}<Badge variant="secondary">{plural(changed, "change")}</Badge>{/if}
-<Input bind:value={label} placeholder="revision label" class="h-9 w-48" />
-<Button variant="outline" disabled={!dirty || busy} onclick={ondiscard}><IconRefresh /> Discard</Button>
-<Button disabled={!dirty || busy} onclick={ondeploy}><IconRocket /> {busy ? "Deploying…" : "Deploy"}</Button>
+{#if dirty}<Badge data-testid="code-toolbar-changes" variant="secondary">{plural(changed, "change")}</Badge>{/if}
+<Input data-testid="code-toolbar-label" bind:value={label} placeholder="revision label" class="h-9 w-48" />
+<Button data-testid="code-toolbar-discard" variant="outline" disabled={!dirty || busy} onclick={ondiscard}><IconRefresh /> Discard</Button>
+<Button data-testid="code-toolbar-deploy" disabled={!dirty || busy} onclick={ondeploy}><IconRocket /> {busy ? "Deploying…" : "Deploy"}</Button>

@@ -4,10 +4,10 @@
   import type { NodeView } from "$lib/types";
 
   /** A node on the dark hero banner: its health, its name, what it has loaded. Links to the cluster page. */
-  let { node, href }: { node: NodeView; href: string } = $props();
+  let { node, href, testid = "node-pill" }: { node: NodeView; href: string; testid?: string } = $props();
 </script>
 
-<a {href} class="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs backdrop-blur transition hover:bg-white/10">
+<a data-testid={testid} data-healthy={node.healthy} {href} class="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs backdrop-blur transition hover:bg-white/10">
   <span class="size-2 rounded-full {node.healthy ? 'bg-emerald-400 shadow-[0_0_8px_var(--color-emerald-400)]' : 'bg-red-400'}"></span>
   <IconServer2 class="size-3.5 text-white/60" />
   <span class="font-medium">{node.name}</span>

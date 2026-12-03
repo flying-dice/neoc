@@ -11,7 +11,7 @@
   const data = queuesData(() => app);
 </script>
 
-<PageFrame title="Queues" description={'Messages the app sends with require("neocloud:queue").send and handles with on_message: delivered at least once, retried with backoff, dead-lettered after max_retries.'} error={data.error} notice={data.notice}>
+<PageFrame testid="queues-page" title="Queues" description={'Messages the app sends with require("neocloud:queue").send and handles with on_message: delivered at least once, retried with backoff, dead-lettered after max_retries.'} error={data.error} notice={data.notice}>
   {#snippet actions()}<QueuesActions adapter={data.adapter} />{/snippet}
   <CardGrid columns={3}>
     <PendingCard names={data.names} pending={data.pending} maxRetries={data.maxRetries} />

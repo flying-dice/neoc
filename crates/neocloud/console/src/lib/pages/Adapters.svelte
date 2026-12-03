@@ -7,7 +7,7 @@
   const data = adaptersData();
 </script>
 
-<PageFrame title="Adapters" description="Luau scripts that implement a port. They run on a sandboxed neoc VM on every node and reach only the hosts you grant. Telemetry is the first adapter-capable port." error={data.error}>
+<PageFrame testid="adapters-page" title="Adapters" description="Luau scripts that implement a port. They run on a sandboxed neoc VM on every node and reach only the hosts you grant. Telemetry is the first adapter-capable port." error={data.error}>
   <AdaptersTable adapters={data.adapters} busy={data.busy} ontoggle={data.toggle} onremove={data.remove} />
   <AdapterInstallForm busy={data.busy} oninstall={data.install} />
 </PageFrame>

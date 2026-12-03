@@ -8,7 +8,7 @@
   const data = logsData(() => app);
 </script>
 
-<PageFrame title="Logs" description="What the app prints and logs, its handler errors, and what the platform did with it (releases found, deploys, loads, dead letters), from every node, newest at the bottom. Also on the terminal: neocloud logs {app} --follow." error={data.state.failure}>
+<PageFrame testid="logs-page" title="Logs" description="What the app prints and logs, its handler errors, and what the platform did with it (releases found, deploys, loads, dead letters), from every node, newest at the bottom. Also on the terminal: neocloud logs {app} --follow." error={data.state.failure}>
   {#snippet actions()}
     <LogsToolbar level={data.state.level} paused={data.state.paused} onlevel={(l) => (data.state.level = l)} ontogglepause={data.togglePause} onclear={data.clear} />
   {/snippet}

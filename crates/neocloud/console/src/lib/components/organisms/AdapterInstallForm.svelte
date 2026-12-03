@@ -33,17 +33,17 @@ return {
   }
 </script>
 
-<Surface class="grid gap-4 p-4 lg:grid-cols-2">
+<Surface testid="adapter-install-form" class="grid gap-4 p-4 lg:grid-cols-2">
   <div class="space-y-3">
     <h3 class="text-sm font-medium">Install a telemetry adapter</h3>
-    <Input placeholder="name" bind:value={name} />
-    <Textarea class="min-h-56 font-mono text-xs" bind:value={source} spellcheck={false} />
-    <Input placeholder="granted hosts, comma-separated (host:port)" class="font-mono text-xs" bind:value={grants} />
-    <Button disabled={busy || !name || !source} onclick={install}>Install and activate</Button>
+    <Input data-testid="adapter-install-name" placeholder="name" bind:value={name} />
+    <Textarea data-testid="adapter-install-source" class="min-h-56 font-mono text-xs" bind:value={source} spellcheck={false} />
+    <Input data-testid="adapter-install-grants" placeholder="granted hosts, comma-separated (host:port)" class="font-mono text-xs" bind:value={grants} />
+    <Button data-testid="adapter-install-submit" disabled={busy || !name || !source} onclick={install}>Install and activate</Button>
   </div>
   <div class="space-y-2">
     <h3 class="text-sm font-medium">Config (JSON)</h3>
-    <Textarea class="min-h-40 font-mono text-xs" bind:value={config} spellcheck={false} />
+    <Textarea data-testid="adapter-install-config" class="min-h-40 font-mono text-xs" bind:value={config} spellcheck={false} />
     <p class="text-xs text-muted-foreground">The script reads it with <code>adapter.config()</code>. Use <code>exclude_apps</code> to keep a sink's own destination app out of its batches.</p>
   </div>
 </Surface>

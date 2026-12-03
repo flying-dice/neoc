@@ -8,7 +8,7 @@
   let { webhook }: { webhook: WebhookView } = $props();
 </script>
 
-<Card.Root>
+<Card.Root data-testid="webhook-card">
   <Card.Header>
     <Card.Title class="flex items-center gap-2 text-base"><IconWebhook class="size-5" /> Webhook</Card.Title>
     <Card.Description>
@@ -17,7 +17,7 @@
     </Card.Description>
   </Card.Header>
   <Card.Content class="space-y-2">
-    <CopyField text={webhook.url} display={webhook.display} label="Copy the webhook URL" />
+    <CopyField testid="webhook-url" text={webhook.url} display={webhook.display} label="Copy the webhook URL" />
     <p class="text-xs text-muted-foreground">The URL is the secret: keep it private. The host must be able to reach it; without it, releases are found by polling.</p>
   </Card.Content>
 </Card.Root>

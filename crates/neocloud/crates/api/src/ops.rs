@@ -2,7 +2,7 @@
 //! checks its own input (names are parsed here, at the edge) and answers `Ok(value)` or an [`ApiError`].
 
 use crate::{
-    Assets,
+    ApiSettings, Assets,
     apps::PackageQuery,
     errors::ApiError,
     serve::{resolve, respond},
@@ -16,7 +16,8 @@ use neocloud_domain::{
     bundle::{AppFiles, MAX_BUNDLE_BYTES, check_app, valid_name},
 };
 use neocloud_ports::{AdapterRegistry, NewAdapter};
-use neocloud_runtime::{DeployBody, GRANTORS, Runtime, deploy_bundle, deploy_with, missing_native, rollback_revision};
+use neocloud_sandbox::{OFFERED, modules::PLATFORM};
+use neocloud_runtime::{DeployBody, GRANTORS, Rollback, Runtime, deploy_bundle, deploy_with, missing_native, rollback_revision};
 use neocloud_store::GrantChange;
 use neocloud_source::{Catalog, catalog};
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,8 @@ pub type Op = Result<Value, ApiError>;
 
 const MAX_ADAPTER_SOURCE: usize = 1024 * 1024;
 const MAX_QUEUE_DELAY_SECS: f64 = 86_400.0;
+/// How long after a deletion the app's late log lines are removed: a writer's batch window is 250 ms.
+const LOG_FLUSH_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
 const MAX_INVOKE_BODY: usize = 64 * 1024;
 
 fn json_of(value: impl Serialize) -> Op {
@@ -43,6 +46,30 @@ fn name(kind: &str, value: &str) -> Result<(), ApiError> {
 }
 
 // ---- cluster and apps --------------------------------------------------------------------------------------------
+
+/// What this platform offers: ports and their adapters, modules, limits, and what the API requires.
+pub async fn platform(runtime: &Runtime, api: &ApiSettings) -> Value {
+    let cfg = runtime.settings();
+    let mut adapters = runtime.platform().adapters.clone();
+    if let Ok(Some(running)) = runtime.store().running(&cfg.node).await
+        && let Some(telemetry) = running.get("telemetry").cloned()
+    {
+        adapters["telemetry"] = telemetry;
+    }
+    json!({
+        "node": cfg.node,
+        "adapters": adapters,
+        "modules": { "platform": PLATFORM, "library": OFFERED, "native": runtime.platform().native.names() },
+        "limits": {
+            "call_budget_ms": cfg.call_budget.as_millis(),
+            "vm_memory_mb": cfg.vm_memory_bytes / 1024 / 1024,
+            "pool_size": cfg.pool_size,
+            "idle_evict_secs": cfg.idle_evict.as_secs(),
+            "bundle_bytes": MAX_BUNDLE_BYTES,
+        },
+        "security": { "api_token": api.token.is_some(), "secrets_encrypted": api.secrets_encrypted },
+    })
+}
 
 pub async fn nodes(runtime: &Runtime) -> Op {
     json_of(runtime.store().nodes().await?)
@@ -71,15 +98,47 @@ pub async fn deploy(runtime: &Runtime, app: &str, body: DeployBody) -> Op {
     Ok(deploy_bundle(runtime, app, body).await?)
 }
 
-/// The deployment a package (a `.zip`, a `.tar.gz` or a bundle file) is: read by `neoc-package` like every deploy.
-pub fn package_deployment(bytes: &[u8], query: &PackageQuery) -> Result<DeployBody, ApiError> {
+/// The deployment a package (a `.zip`, a `.tar.gz` or a bundle file) is: read by `neoc-package` like every deploy, with the
+/// paths it left out because they aren't text.
+pub fn package_deployment(bytes: &[u8], query: &PackageQuery) -> Result<(DeployBody, Vec<String>), ApiError> {
     let package = neoc_package::Package::from_bytes(bytes).map_err(ApiError::bad_request)?;
     let files = AppFiles::from_package(package).map_err(ApiError::bad_request)?;
     let mut body = DeployBody::from_settings(files.body, query.label.as_deref().unwrap_or("deploy"))
         .map_err(|e| ApiError::bad_request(format!("neocloud.json: {e}")))?;
     body.grant_declared = query.grant_declared;
     body.granted_by.clone_from(&query.granted_by);
-    Ok(body)
+    Ok((body, files.skipped))
+}
+
+/// Delete an app and everything it owns (see `Store::delete_app`), on every node. Refused with 409 while other apps bind
+/// resources it shares, unless `force`, which leaves their bindings failing with the reason when used.
+pub async fn delete_app(runtime: &Runtime, app: &str, force: bool) -> Op {
+    app_name(app)?;
+    let store = runtime.store();
+    if !store.app_exists(app).await? {
+        return Err(ApiError::not_found(format!("no app {app}")));
+    }
+    let binders = neocloud_store::binders_of(store, app, true).await?;
+    if !binders.is_empty() && !force {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            format!("{app} can't be deleted while other apps bind what it shares ({}): deploy them without the binding, or delete with force", binders.join("; ")),
+        ));
+    }
+    store.delete_app(app).await?;
+    let platform = runtime.platform();
+    platform.cache.purge(app).await?;
+    platform.sql.forget(app);
+    store.announce(app).await?;
+    // a log writer batches for a moment, so lines the app wrote just before it went can land after the deletion
+    let (store, app_name) = (store.clone(), app.to_owned());
+    tokio::spawn(async move {
+        tokio::time::sleep(LOG_FLUSH_GRACE).await;
+        if let Err(error) = store.purge_orphan_logs(&app_name).await {
+            tracing::warn!(app = %app_name, %error, "could not remove the last log lines of a deleted app");
+        }
+    });
+    Ok(json!({ "app": app, "deleted": true, "unbound": binders }))
 }
 
 /// Create an app from a template bundled in the binary.
@@ -100,21 +159,24 @@ pub async fn init_from_template(runtime: &Runtime, assets: &dyn Assets, app: &st
     Ok(deploy_with(runtime, app, body, &GrantChange::Add { modules: &modules, by: "console" }).await?)
 }
 
-pub async fn rollback(runtime: &Runtime, app: &str, revision: &str) -> Op {
+/// Make `revision` live again. One that needs modules the app has lost is held (`held: true`, with `extra`) unless
+/// `accept`, which grants them as `by` and rolls back.
+pub async fn rollback(runtime: &Runtime, app: &str, revision: &str, accept: bool, by: Option<&str>) -> Op {
     app_name(app)?;
-    if rollback_revision(runtime, app, revision).await? {
-        Ok(json!({ "app": app, "revision": revision }))
-    } else {
-        Err(ApiError::not_found("no such revision"))
+    let by = grantor(by)?;
+    match rollback_revision(runtime, app, revision, accept, by).await? {
+        Rollback::Done => Ok(json!({ "app": app, "revision": revision, "held": false })),
+        Rollback::Held(extra) => Ok(json!({ "app": app, "revision": revision, "held": true, "extra": extra })),
+        Rollback::Unknown => Err(ApiError::not_found("no such revision")),
     }
 }
 
 // ---- module grants -----------------------------------------------------------------------------------------------
 
-/// Who is recorded as granting: `console` unless the caller says `cli` or `dev`.
+/// Who is recorded as granting: `console` unless the caller says `cli`, `dev` or `mcp`.
 fn grantor(by: Option<&str>) -> Result<&str, ApiError> {
     let by = by.unwrap_or("console");
-    if GRANTORS.contains(&by) { Ok(by) } else { Err(ApiError::bad_request("use console, cli or dev for who is granting")) }
+    if GRANTORS.contains(&by) { Ok(by) } else { Err(ApiError::bad_request("use console, cli, dev or mcp for who is granting")) }
 }
 
 /// The app's grants as the console shows them: what is granted, what its live revision declares, what it declares
@@ -137,7 +199,7 @@ pub async fn grants_view(runtime: &Runtime, app: &str) -> Op {
         .map(|o| json!({ "module": o.name, "kind": apis::kind(o.name), "summary": o.summary }))
         .chain(native)
         .collect();
-    Ok(json!({ "granted": granted, "declared": declared, "pending": pending, "offered": offered }))
+    Ok(json!({ "app": app, "granted": granted, "declared": declared, "pending": pending, "offered": offered }))
 }
 
 /// Change the grants (`replace`: grant exactly `modules`, otherwise grant them as well), then answer the new view. Every
@@ -154,17 +216,27 @@ pub async fn grants_set(runtime: &Runtime, app: &str, modules: &[String], replac
     }
     let change = if replace { GrantChange::Replace { modules, by } } else { GrantChange::Add { modules, by } };
     runtime.store().change_grants(app, &change).await?;
-    runtime.event(app, "-", "info", format!("{} grants: {}", if replace { "set the" } else { "added to the" }, modules.join(", ")));
+    runtime.event(app, "-", "info", format!("{by} {} grants: {}", if replace { "set the" } else { "added to the" }, modules.join(", ")));
     grants_view(runtime, app).await
 }
 
 /// Take a module back from the app and answer the new view; the app's VMs rebuild without it.
-pub async fn grants_revoke(runtime: &Runtime, app: &str, module: &str) -> Op {
+pub async fn grants_revoke(runtime: &Runtime, app: &str, module: &str, by: Option<&str>) -> Op {
     app_name(app)?;
-    if runtime.store().revoke_grant(app, module).await? {
-        runtime.event(app, "-", "info", format!("revoked {module}"));
+    let by = grantor(by)?;
+    if runtime.store().revoke_grant(app, module, by).await? {
+        runtime.event(app, "-", "info", format!("{by} revoked {module}"));
     }
     grants_view(runtime, app).await
+}
+
+/// The app's module changes, newest first, each with who or what made it.
+pub async fn grants_history(runtime: &Runtime, app: &str) -> Op {
+    app_name(app)?;
+    if !runtime.store().app_exists(app).await? {
+        return Err(ApiError::not_found(format!("no app {app}")));
+    }
+    Ok(json!({ "history": runtime.store().grant_history(app, 100).await? }))
 }
 
 // ---- secrets, KV, SQL, logs, queues ------------------------------------------------------------------------------
@@ -249,7 +321,9 @@ pub async fn queue_status(runtime: &Runtime, app: &str) -> Op {
 pub async fn send_message(runtime: &Runtime, app: &str, queue: &str, body: Value, delay: f64) -> Op {
     app_name(app)?;
     name("a queue", queue)?;
-    let delay = if delay.is_nan() { 0.0 } else { delay.clamp(0.0, MAX_QUEUE_DELAY_SECS) };
+    if delay.is_nan() || !(0.0..=MAX_QUEUE_DELAY_SECS).contains(&delay) {
+        return Err(ApiError::bad_request("a delay is between 0 and 86400 seconds (one day)"));
+    }
     Ok(json!(runtime.platform().queue.send(app, queue, body, delay).await?))
 }
 
@@ -324,8 +398,8 @@ pub async fn source_sync(catalog: &Catalog, app: &str) -> Op {
 }
 
 /// Accept a synced release: grant the app exactly the modules it declares and make it live.
-pub async fn accept_release(catalog: &Catalog, app: &str, tag: &str) -> Op {
-    Ok(catalog.accept(app, tag).await?)
+pub async fn accept_release(catalog: &Catalog, app: &str, tag: &str, by: &str) -> Op {
+    Ok(catalog.accept(app, tag, by).await?)
 }
 
 /// Make a synced release live, or (`live: false`) store it as a preview revision.

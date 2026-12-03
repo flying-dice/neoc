@@ -20,6 +20,8 @@
 		children: Snippet;
 		showCloseButton?: boolean;
 	} = $props();
+	/** The close button is named after the dialog: `<dialog testid>-close`. */
+	const closeId = $derived(`${(restProps as Record<string, unknown>)["data-testid"] ?? "dialog"}-close`);
 </script>
 
 <DialogPortal {...portalProps}>
@@ -37,7 +39,7 @@
 		{#if showCloseButton}
 			<DialogPrimitive.Close data-slot="dialog-close">
 				{#snippet child({ props })}
-					<Button variant="ghost" class="absolute top-4 right-4" size="icon-sm" {...props}>
+					<Button data-testid={closeId} variant="ghost" class="absolute top-4 right-4" size="icon-sm" {...props}>
 						<XIcon  />
 						<span class="sr-only">Close</span>
 					</Button>

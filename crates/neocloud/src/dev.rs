@@ -3,7 +3,7 @@
 #![allow(clippy::print_stdout)]
 
 use crate::{
-    client::{Client, Grant},
+    client::{Client, Deployed, Grant},
     config::{Config, NodeArgs},
     package::is_app_file,
     terminal::{paint, print_line, stamp},
@@ -73,12 +73,22 @@ async fn deploy_all(client: &Client, base: &str, dirs: &[PathBuf]) -> Names {
         match client.deploy(dir, "dev", Grant::Declared("dev")).await {
             Ok(deployed) => {
                 println!("  {}  {base}/apps/{}/  {}", paint("32", &format!("{:<7}", deployed.app)), deployed.app, paint("2", &deployed.revision));
+                println!("{}", paint("2", &granted_line(&deployed)));
                 names.insert(dir.clone(), deployed.app);
             }
             Err(error) => println!("  {} {}: {error:#}", paint("31", "✗"), dir.display()),
         }
     }
     names
+}
+
+/// What `dev` granted the app: dev mode grants every module the app declares, and says so.
+fn granted_line(deployed: &Deployed) -> String {
+    if deployed.granted.is_empty() {
+        "          granted nothing (the app declares no modules)".to_owned()
+    } else {
+        format!("          granted (dev mode grants what the app declares): {}", deployed.granted.join(", "))
+    }
 }
 
 /// Watch the directories and redeploy each app a save touched (once per burst of writes).
@@ -108,7 +118,10 @@ fn watch_and_redeploy(client: &Client, dirs: Vec<PathBuf>, names: Names) -> anyh
             for dir in dirs.iter().filter(|dir| touched.iter().any(|p| is_app_file(dir, p))) {
                 let name = names.get(dir).cloned().unwrap_or_else(|| dir.display().to_string());
                 match client.deploy(dir, "dev", Grant::Declared("dev")).await {
-                    Ok(deployed) => println!("{} {} redeployed  {}", stamp(), paint("32", &deployed.app), paint("2", &deployed.revision)),
+                    Ok(deployed) => {
+                        println!("{} {} redeployed  {}", stamp(), paint("32", &deployed.app), paint("2", &deployed.revision));
+                        println!("{}", paint("2", &granted_line(&deployed)));
+                    }
                     Err(error) => println!("{} {} {name}: {error:#}", stamp(), paint("31", "✗")),
                 }
             }

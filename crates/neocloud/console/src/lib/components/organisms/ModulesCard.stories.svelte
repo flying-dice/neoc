@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import ModulesCard from "./ModulesCard.svelte";
-  import { allGranted, noneGranted, somePending } from "$lib/data/mocks/fixtures";
+  import { allGranted, grantHistory, noneGranted, somePending } from "$lib/data/mocks/fixtures";
   import { availableGroups, effectiveGranted, listedModules, moduleGroups, pendingModules } from "$lib/data/grants";
   import type { Grants } from "$lib/types";
 
@@ -17,7 +17,7 @@
     title: "Organisms/ModulesCard",
     component: ModulesCard,
     parameters: { layout: "fullscreen" },
-    args: { ...props(allGranted), ongrant: () => {}, onrevoke: () => {}, ongrantrequested: () => {} },
+    args: { app: "notes", history: grantHistory, ...props(allGranted), ongrant: () => {}, onrevoke: () => {}, ongrantrequested: () => {} },
     render: padded,
   });
   type Args = Parameters<typeof ModulesCard>[1];
@@ -30,6 +30,8 @@
 <Story name="Requested pending" args={props(somePending)} />
 <Story name="None" args={props({ ...noneGranted, declared: [] })} />
 <Story name="Saving" args={{ ...props(somePending), busy: true }} />
+<Story name="No history yet" args={{ history: [] }} />
+<Story name="Confirming a removal" args={{ removing: props(allGranted).listed[1] }} />
 <Story name="Add dialog open" args={{ dialogOpen: true }} />
 <Story name="Add dialog searching" args={{ dialogOpen: true, query: "queue" }} />
 <Story name="Add dialog no results" args={{ dialogOpen: true, query: "zzz" }} />
