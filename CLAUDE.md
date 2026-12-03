@@ -1,5 +1,13 @@
 @AGENTS.md
 
+## Requirements first
+
+Start every task by identifying the affected requirements in the relevant product or app's `requirements/index.md`. Read the applicable stories, acceptance criteria, decisions, and design before proposing or editing behavior. When a task links a Jira issue, reconcile it with those requirements.
+
+For new or changed behavior, update the requirements before implementation. Record the intended outcome and verifiable acceptance criteria, along with any decisions the task leaves to the implementer. Add or update the corresponding acceptance checks before changing code. A bug fix against an existing requirement can start with the regression check for that criterion.
+
+Treat existing code as evidence of what ships today. Resolve material conflicts between instructions and requirements before coding. Keep the change scoped to the applicable criteria, run the checks that exercise them, and update the requirements' status from the results.
+
 # Handover: NeoCloud (`crates/neocloud`), state at 3 December 2026
 
 `crates/neocloud` is **NeoCloud**: one binary that hot-deploys
@@ -12,13 +20,12 @@ lists the crate and adds `[profile.release-neocloud]`. NeoCloud commits are made
 `fd-shockwave-bot <shockwave@flying-dice.com>`, only when the user asks.
 
 `crates/neocloud/README.md` is the user-facing manual: the command line, the app format, the platform modules,
-ports and adapters, and how the core works. Read it first. This file holds what the README doesn't: the decisions,
+ports and adapters, and how the core works. Read it after the relevant requirements. This file holds what the README doesn't: the decisions,
 how to verify a change, the traps found so far, and what remains before rc1.
 
 ## The decisions the user has made
 
-- **Runtime:** the neoc Luau VM, not V8 isolates. Platform APIs live behind `require("neocloud:*")`, not in neoc's
-  `lib:`/`vm`.
+- **Runtime:** the neoc Luau VM serves applications. NeoCloud’s platform modules use the `neocloud:` prefix.
 - **Reference first:** payloads never become Lua tables. Requests, messages, KV values, SQL rows and cache maps reach
   scripts as `lib:json` handles onto one Rust-held document. An app builds replies with `json.object()` /
   `json.array()`, or lets Postgres build the whole document. The notes example does the latter.
@@ -39,11 +46,11 @@ how to verify a change, the traps found so far, and what remains before rc1.
     tried and dropped: apps with a build step need an artifact;
   - telemetry takes **Luau adapters only**. The adapter runtime is neoc plus cpath; native modules come later, and
     the WASM adapters were dropped.
-- **Resources and bindings, like Cloudflare:** an app owns named KV namespaces, queues and SQL databases and
-  **opts in** to sharing each (`"share": "*"` or a list of apps, `"access": "read"`); other apps reach them through
-  `bindings` (`kv.bind("APPS")`). Checked at the binder's deploy (`"optional": true` skips that), re-checked at load,
-  and an owner's deploy reloads its binders. The desktop (`flying-dice/neocloud-apps`) owns the `registry` namespace
-  apps register themselves into.
+- **Resource URIs:** apps import canonical `kv://`, `sql://`, `queue://` and `ipc://` addresses with `require`. A
+  `resource_allowlist` admits literals and globs. The provider's active manifest must share the resource with the
+  consumer, and each use rechecks that permission. The provider declares flat `exports` and returns the corresponding
+  functions from its entry module. Stored revisions can still use their historical bindings. See the
+  [manifest requirements](crates/neocloud/requirements/designs/001-manifest.md).
 - **Zero trust by default:** an app VM gets no modules. `neocloud.json` declares `"apis"` (exactly what the code
   `require`s; unknown or duplicate entries are refused at deploy) and a person grants them per app (console
   Environment, `/api/apps/<app>/grants`, MCP `grant_module`). What gates a `require` is the grant alone: a granted
@@ -68,8 +75,8 @@ how to verify a change, the traps found so far, and what remains before rc1.
   (owner-only); a node that joins its database must be given that key (the spec harness passes it). A cluster node given
   no key stores plain text and warns loudly at start.
 - **Deleting an app** (`DELETE /api/apps/<app>[?force=true]`, `neocloud apps rm`, MCP `delete_app`, the console's Delete)
-  removes everything the app owns, SQL role included; refused (409) while other apps' live revisions bind what it shares,
-  unless forced. `Store::delete_app` drops the SQL databases first, then the rows, then it is announced like a deploy.
+  removes everything the app owns, SQL role included. An exact authorized URI reference or historical required binding
+  blocks deletion with 409 unless forced. `Store::delete_app` drops the SQL databases first, then the rows, then it is announced like a deploy.
 - **Single node:** runs with **no external Postgres**: `postgresql_embedded` starts the real server as a child
   process. PGlite was rejected because it is WASM for JS, single-connection, and has no usable Rust bindings.
 
@@ -84,7 +91,7 @@ crates/neocloud/                     the binary: wires the adapters into the ser
   src/assets.rs      rust-embed: console/dist and examples/ (the `init` templates); implements the api's `Assets`
   build.rs           builds console/ with bun when its sources change (NEOCLOUD_SKIP_CONSOLE_BUILD=1 skips)
   crates/            library crates, dependencies pointing inward (see the README's "Code layout")
-    domain/          neocloud-domain: bundle.rs (app format, validation), bindings.rs (grant rules), cron.rs, sealed.rs,
+    domain/          neocloud-domain: bundle.rs (app format, validation), resource.rs (URIs, allowlists and provider permissions), cron.rs, sealed.rs,
                      token.rs (hex, tokens, digests), percent.rs
     ports/           neocloud-ports: KvPort, QueuePort, CachePort, SqlPort, SourcePort, Logs, AdapterRegistry, Coordination
     store/           neocloud-store: store.rs + schema.rs (advisory lock 4242, deploy/rollback/announce, secrets, nodes),
@@ -130,7 +137,7 @@ Before calling it done, run these from `crates/neocloud`:
 | Valkey | `docker compose -f compose.yaml -f compose.valkey.yaml up -d --wait`, `bun scripts/conformance.ts` | 44 commands conform |
 | Kafka | `… -f compose.kafka.yaml up -d --wait`, `poc.ts --failover`, `mvp.ts` | all pass |
 | Single | `bun run up:single`, `NEOCLOUD_SINGLE=1 bun scripts/mvp.ts` | all pass |
-| Bindings | `bun run test:bindings` (owner, binder and outsider apps, starts its own node) | 28 checks pass |
+| Resource URIs | `bun run test:bindings` and `spec/neocloud/test_020_bindings.py` | See [Status](STATUS.md). |
 | Grants | `bun run test:grants` (zero-trust module grants, starts its own node) | 54 checks pass |
 | Catalog | `bun run test:source` (fake GitHub Enterprise and GitLab release hosts, starts its own node) | 63 checks pass |
 | Native | `bun run test:native` (multi-file apps, zip/tar.gz/bundle deploys, operator native modules, starts its own node) | 26 checks pass |

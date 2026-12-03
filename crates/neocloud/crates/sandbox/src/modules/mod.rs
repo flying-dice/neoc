@@ -36,7 +36,9 @@ mod sql;
 pub use http::{Body, Request, Response};
 pub use queue::Message;
 
-use crate::Platform;
+use crate::{Platform, Resources};
+use mlua_ir::IntoLuaRet as _;
+use neocloud_domain::{bundle::Kind, resource::Resolved};
 use neoc_vm::mlua::{self, Function, Lua};
 use neoc_vm_lib_json::json::Node;
 use parking_lot::Mutex;
@@ -56,6 +58,7 @@ pub struct Handlers {
     pub request: Option<Function>,
     pub schedule: Option<Function>,
     pub messages: HashMap<String, Function>,
+    pub exports: HashMap<String, Function>,
 }
 
 /// One VM's app: what every platform function reaches through `lua.app_data_ref`.
@@ -68,17 +71,22 @@ pub struct AppContext {
     pub env: BTreeMap<String, String>,
     /// The app's bindings, resolved when the VM loaded.
     pub bindings: neocloud_domain::bindings::Table,
+    pub resources: Resources,
 }
 
 impl AppContext {
     /// A binding of the given kind, or a script error saying why it can't be used.
-    pub fn binding(&self, name: &str, kind: neocloud_domain::bundle::Kind) -> mlua::Result<neocloud_domain::bindings::Resolved> {
+    pub fn binding(&self, name: &str, kind: neocloud_domain::bundle::Kind) -> mlua::Result<Resolved> {
         match self.bindings.get(name) {
-            None => Err(mlua::Error::runtime(format!("no binding {name}: declare it in neocloud.json's \"bindings\""))),
+            None => Err(mlua::Error::runtime(format!(
+                "no historical binding {name}: allowlist the resource URI and import it with require"
+            ))),
             Some(Err(reason)) => Err(mlua::Error::runtime(format!("binding {name}: {reason}"))),
-            Some(Ok(resolved)) if resolved.kind != kind => {
-                Err(mlua::Error::runtime(format!("binding {name} is a {}, not a {}", resolved.kind.word(), kind.word())))
-            }
+            Some(Ok(resolved)) if resolved.uri.kind != kind => Err(mlua::Error::runtime(format!(
+                "binding {name} is a {}, not a {}",
+                resolved.uri.kind.word(),
+                kind.word()
+            ))),
             Some(Ok(resolved)) => Ok(resolved.clone()),
         }
     }
@@ -90,11 +98,28 @@ pub fn context(lua: &Lua) -> mlua::Result<Arc<AppContext>> {
         .ok_or_else(|| mlua::Error::runtime("the neocloud platform API is only available in an app's VM"))
 }
 
-fn port_error(error: anyhow::Error) -> mlua::Error {
+pub(crate) fn port_error(error: anyhow::Error) -> mlua::Error {
     mlua::Error::runtime(error.to_string())
 }
 
 /// A JSON value as a script sees it: scalars as values, containers as `lib:json` handles, `null` as `nil`.
 pub fn json_handle(value: Value) -> Option<Node> {
     Node::root(value)
+}
+
+pub(crate) fn resource_handle(
+    lua: &Lua,
+    ctx: Arc<AppContext>,
+    resolved: Resolved,
+) -> mlua::Result<mlua::Value> {
+    let kind = resolved.uri.kind;
+    let handle = Arc::new(bound::Bound::resource(ctx, resolved));
+    match kind {
+        Kind::Kv => kv::KvNamespace { inner: handle }.into_lua_ret(lua, "neocloud:kv.KvNamespace"),
+        Kind::Sql => sql::SqlDatabase { inner: handle }.into_lua_ret(lua, "neocloud:sql.SqlDatabase"),
+        Kind::Queue => {
+            queue::QueueProducer { inner: handle }.into_lua_ret(lua, "neocloud:queue.QueueProducer")
+        }
+        Kind::Ipc => unreachable!("IPC resources are functions"),
+    }
 }

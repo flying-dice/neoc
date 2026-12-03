@@ -1,0 +1,81 @@
+//! Live authorization and direct calls to an app's active exports.
+
+use neocloud_domain::{
+    bindings::Table,
+    resource::{Resolved, Uri, grant},
+};
+use neocloud_sandbox::{Platform, ResourceHost, ResourceResult, Resources, Vm};
+use neocloud_store::Store;
+use serde_json::Value;
+use std::sync::Arc;
+
+pub(crate) struct ResourceRuntime {
+    pub store: Store,
+    pub platform: Arc<Platform>,
+}
+
+tokio::task_local! {
+    static CALLERS: Vec<String>;
+}
+
+impl ResourceRuntime {
+    async fn active_resource(&self, consumer: &str, uri: &Uri) -> anyhow::Result<(String, Resolved)> {
+        let (revision, owner) = self
+            .store
+            .resource_declarations(&uri.owner)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("{} isn't deployed", uri.owner))?;
+        let resolved =
+            grant(consumer, &uri.owner, &uri.name, uri.kind, Some(&owner)).map_err(anyhow::Error::msg)?;
+        Ok((revision, resolved))
+    }
+}
+
+impl ResourceHost for ResourceRuntime {
+    fn resolve<'a>(&'a self, consumer: &'a str, uri: &'a Uri) -> ResourceResult<'a, Resolved> {
+        Box::pin(async move { self.active_resource(consumer, uri).await.map(|(_, resolved)| resolved) })
+    }
+
+    fn invoke<'a>(
+        self: Arc<Self>,
+        consumer: &'a str,
+        uri: &'a Uri,
+        args: Vec<Value>,
+    ) -> ResourceResult<'a, Vec<Value>> {
+        Box::pin(async move {
+            let mut callers = CALLERS.try_with(Clone::clone).unwrap_or_else(|_| vec![consumer.to_owned()]);
+            anyhow::ensure!(
+                callers.len() < 16 && !callers.contains(&uri.owner),
+                "cyclic or too deeply nested call to {uri}"
+            );
+            callers.push(uri.owner.clone());
+            CALLERS
+                .scope(callers, async move {
+                    let (revision, _) = self.active_resource(consumer, uri).await?;
+                    let bundle = self
+                        .store
+                        .bundle(&uri.owner, &revision)
+                        .await?
+                        .ok_or_else(|| anyhow::anyhow!("{uri} is no longer available"))?;
+                    let secrets = self.store.secrets(&uri.owner).await?;
+                    let grants = self.store.granted_modules(&uri.owner).await?;
+                    let resources = Resources { bundle: Arc::new(bundle), host: self.clone() };
+                    // A call uses its own VM, so waiting on another app never occupies that app's request or queue pool.
+                    let vm = Vm::load(
+                        &uri.owner,
+                        &revision,
+                        resources,
+                        &secrets,
+                        Table::new(),
+                        &grants,
+                        self.platform.clone(),
+                    )
+                    .await?;
+                    let (current, _) = self.active_resource(consumer, uri).await?;
+                    anyhow::ensure!(current == revision, "{uri} changed while preparing the call; retry");
+                    Ok(vm.invoke(&uri.name, args).await?)
+                })
+                .await
+        })
+    }
+}

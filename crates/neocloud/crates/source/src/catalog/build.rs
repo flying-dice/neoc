@@ -3,7 +3,7 @@
 use super::{Catalog, CatalogError, Source, account};
 use anyhow::anyhow;
 use neocloud_domain::{apis, bundle::AppFiles};
-use neocloud_runtime::{DeployBody, check_bindings, deploy_with, short};
+use neocloud_runtime::{DeployBody, deploy_with, short};
 use neocloud_store::{BuildOutcome, GrantChange};
 use serde_json::{Value, json};
 
@@ -119,7 +119,6 @@ impl Catalog {
         let label = release_label(tag, release.name);
         let deploy = DeployBody::from_settings(files.body, &label).map_err(|e| anyhow!("neocloud.json: {e}"))?;
         deploy.bundle.validate().map_err(|message| anyhow!(message))?;
-        check_bindings(runtime, app, &deploy.bundle).await.map_err(|e| anyhow!("{e}"))?;
         let extra = apis::exceeding(&deploy.bundle.apis, &store.granted_modules(app).await?);
         let revision = if !live {
             let revision = store.store_revision(app, &label, &deploy.bundle).await?;

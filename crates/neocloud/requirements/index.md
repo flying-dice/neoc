@@ -41,7 +41,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Choose automatic deploys or pick the version](stories/017-choose-automatic-deploys-or-pick-the-version.md) (Must have)
 - [Hold a release that asks for more modules](stories/018-hold-a-release-that-asks-for-more-modules.md) (Must have)
 - [Change an app's source](stories/019-change-an-app-s-source.md) (Should have)
-- [Share a resource and bind to another app's](stories/020-share-a-resource-and-bind-to-another-app-s.md) (Must have)
+- [Share resources and import them by URI](stories/020-share-a-resource-and-bind-to-another-app-s.md) (Must have)
 - [Store values by key](stories/021-store-values-by-key.md) (Must have)
 - [Use my own SQL database](stories/022-use-my-own-sql-database.md) (Must have)
 - [Run background work from a queue](stories/023-run-background-work-from-a-queue.md) (Must have)
@@ -175,7 +175,7 @@ Each item quotes the statements that conflict or leave a gap. The user answered 
 21. **Stale README and handover details.** Resolved: the README and the handover now describe the Environment page as a list with an Add module dialog and a confirmation, accepting a release as setting the grants to what it declares, "declared and granted" as the grant alone deciding (question 1), the 10 s default call budget (the compose files set 5 s), the 25 MCP tools, SQL passwords derived from a random platform secret, links and hidden files dropped rather than refused, and `neocloud deploy` printing `<url>/apps/<app>/`; the MCP `list_adapters` description no longer says WASM.
 22. **Dependency on neoc.** Module loading and packaging are specified in the [neoc requirements](../../neoc/requirements/index.md); contradictions between the two vaults are tracked there and here.
 23. **Repository location.** Whether NeoCloud stays a crate in neoc or moves to its own repository is undecided (handover item 1). Decision in Jira: [NEOC-567](https://flying-dice.atlassian.net/browse/NEOC-567).
-24. **An app can't be removed.** Resolved on 2026-12-03: `DELETE /api/apps/<app>`, `neocloud apps rm`, the MCP tool `delete_app` and the console's Delete on an app's Overview remove an app and everything it owns, and are refused while other apps bind what it shares unless forced. See [Delete an app and everything it owns](decisions/038-delete-an-app-and-everything-it-owns.md) and [Delete an app](stories/038-delete-an-app.md).
+24. **An app can't be removed.** Resolved on 2026-12-03: `DELETE /api/apps/<app>`, `neocloud apps rm`, the MCP tool `delete_app` and the console's Delete on an app's Overview remove an app and everything it owns, and are refused while other apps have exact references to what it shares unless forced. See [Delete an app and everything it owns](decisions/038-delete-an-app-and-everything-it-owns.md) and [Delete an app](stories/038-delete-an-app.md).
 
 ### Console screens that need the prototype stage
 

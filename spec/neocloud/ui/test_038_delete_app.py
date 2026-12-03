@@ -33,10 +33,10 @@ def test_delete_asks_for_the_apps_name_and_removes_the_app(ui, node):
 
 @pytest.mark.story("neocloud", STORY, ac=3)
 def test_an_app_others_bind_is_refused_in_the_dialog_until_forced(ui, node):
-    """...refused while other apps bind what it shares, naming them, unless forced (the console offers Delete anyway)."""
+    """...refused while another app has an authorized exact reference, naming them, unless forced (the console offers Delete anyway)."""
     owner, user = node.unique("owner"), node.unique("user")
     deploy(node, owner, {"main.luau": PLAIN}, resources={"kv": {"shared": {"share": "*"}}})
-    deploy(node, user, {"main.luau": PLAIN}, apis=HTTP + ["neocloud:kv"], bindings={"SHARED": {"kv": "%s/shared" % owner}})
+    deploy(node, user, {"main.luau": PLAIN}, apis=HTTP + ["neocloud:kv"], resource_allowlist=[f"kv://{owner}/shared"])
     ui.open_app(owner)
     ui.t("overview-delete").click()
     ui.t("delete-app-dialog-name").fill(owner)

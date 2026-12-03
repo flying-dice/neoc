@@ -67,7 +67,7 @@ pub fn missing_native(runtime: &Runtime, modules: &[String]) -> Option<String> {
 /// Why a deploy didn't happen.
 #[derive(Debug)]
 pub enum DeployError {
-    /// The request is wrong (a bad name, an invalid bundle, bindings that can't resolve): say what to change.
+    /// The request is wrong (a bad name or an invalid bundle): say what to change.
     Invalid(String),
     /// The platform failed (the store); nothing the caller sent was at fault.
     Internal(anyhow::Error),
@@ -80,12 +80,6 @@ impl fmt::Display for DeployError {
             Self::Internal(error) => write!(f, "{error:#}"),
         }
     }
-}
-
-/// Refuse a bundle whose bindings can't resolve (the owner isn't deployed, has no such resource, or doesn't share it).
-pub async fn check_bindings(runtime: &Runtime, app: &str, bundle: &Bundle) -> Result<(), DeployError> {
-    let table = neocloud_store::resolve_bindings(runtime.store(), app, bundle).await.map_err(DeployError::Internal)?;
-    neocloud_domain::bindings::refusal(&table, bundle).map_or(Ok(()), |reason| Err(DeployError::Invalid(reason)))
 }
 
 /// A direct deploy (the control API, MCP, the command line): validate and store a bundle, make it active and announce
@@ -105,7 +99,6 @@ pub async fn deploy_bundle(runtime: &Runtime, app: &str, body: DeployBody) -> Re
 pub async fn deploy_with(runtime: &Runtime, app: &str, body: DeployBody, grants: &GrantChange<'_>) -> Result<Value, DeployError> {
     check_app(app).map_err(|message| DeployError::Invalid(message.to_owned()))?;
     body.bundle.validate().map_err(DeployError::Invalid)?;
-    check_bindings(runtime, app, &body.bundle).await?;
     let label = body.label.unwrap_or_else(|| "deploy".to_owned());
     let revision = runtime.store().deploy(app, &label, &body.bundle, grants).await.map_err(DeployError::Internal)?;
     runtime.event(app, &revision, "info", format!("deployed {} ({label})", short(&revision)));

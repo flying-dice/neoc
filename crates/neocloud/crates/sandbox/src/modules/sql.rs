@@ -1,4 +1,4 @@
-//! `neocloud:sql`: the app's own schema, and others' databases through `sql.bind`.
+//! The app’s default SQL database and the interface for SQL URI imports.
 
 use super::{Platform, bound::Bound, context, json_handle, port_error};
 use mlua_ir::{Object, Unknown};
@@ -63,17 +63,22 @@ async fn batch(platform: &Platform, scope: &str, statements: Unknown<BatchStatem
     Ok(Array::from_items(result.as_array().cloned().unwrap_or_default()))
 }
 
-/// A SQL database reached through a binding (`sql.bind(name)`): another app's named database that it shares, or a
-/// named one of the app's own. Statements run as that database's role, in its schema.
+/// A SQL database opened by its resource URI. Statements run under its own role and schema.
 #[derive(Clone, Debug, Object)]
 #[shape(module = "neocloud:sql")]
 pub struct SqlDatabase {
-    inner: Arc<Bound>,
+    pub(super) inner: Arc<Bound>,
 }
 
 #[mlua_ir::object(module = "neocloud:sql")]
 impl SqlDatabase {
-    /// The binding's name.
+    /// The resource address.
+    #[get]
+    pub fn uri(&self) -> String {
+        self.inner.resolved.uri.to_string()
+    }
+
+    /// The historical binding name, or the URI for an import.
     #[get]
     pub fn binding(&self) -> String {
         self.inner.binding.clone()
@@ -88,19 +93,20 @@ impl SqlDatabase {
     /// Rows of a query as one `lib:json` array of row objects.
     pub async fn query(&self, sql: String, parameters: Option<Vec<Unknown<SqlParam>>>) -> mlua::Result<Option<Node>> {
         let b = &self.inner;
-        query(&b.platform, &b.resolved.scope(), &sql, parameters, b.resolved.read_only).await
+        let resolved = b.access(false).await?;
+        query(b.platform(), &resolved.scope(), &sql, parameters, resolved.read_only).await
     }
 
     /// Run a statement; returns how many rows it changed.
     pub async fn exec(&self, sql: String, parameters: Option<Vec<Unknown<SqlParam>>>) -> mlua::Result<u64> {
-        self.inner.writable()?;
-        exec(&self.inner.platform, &self.inner.resolved.scope(), &sql, parameters).await
+        let scope = self.inner.access(true).await?.scope();
+        exec(self.inner.platform(), &scope, &sql, parameters).await
     }
 
     /// Statements in one transaction (all apply or none do); one result each, as one `lib:json` array.
     pub async fn batch(&self, statements: Unknown<BatchStatements>) -> mlua::Result<Array> {
-        self.inner.writable()?;
-        batch(&self.inner.platform, &self.inner.resolved.scope(), statements, "batch").await
+        let scope = self.inner.access(true).await?.scope();
+        batch(self.inner.platform(), &scope, statements, "batch").await
     }
 }
 

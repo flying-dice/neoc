@@ -38,6 +38,8 @@ export type Bundle = {
   apis?: string[];
   resources?: { kv?: Record<string, Grant>; sql?: Record<string, Grant> };
   bindings?: Record<string, Binding>;
+  resource_allowlist?: string[];
+  exports?: Record<string, { share?: Share }>;
 };
 export type LogLine = { id: number; revision: string; node: string; level: string; message: string; at: number };
 export type Adapter = { name: string; port: string; sha256: string; config: unknown; grants: string[]; active: boolean; installed_at: number; bytes: number };

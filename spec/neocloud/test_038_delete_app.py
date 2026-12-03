@@ -21,15 +21,16 @@ CODE = routed('''
     return rows
   end''', '''
 local kv = require("neocloud:kv")
-local named = kv.bind("NAMED")
+local named = require("kv://RESOURCE_OWNER/named")
 local sql = require("neocloud:sql")
 local cache = require("neocloud:cache")
 require("neocloud:queue").on_message("jobs", function() error("keep it dead") end)''')
-BODY = {"queues": {"jobs": {"max_retries": 0}}, "resources": {"kv": {"named": {}}}, "bindings": {"NAMED": {"kv": "named"}}, "vars": {"A": "1"}}
+BODY = {"queues": {"jobs": {"max_retries": 0}}, "resources": {"kv": {"named": {}}}, "vars": {"A": "1"}}
 
 
 def seeded(node, name):
-    assert node.deploy(name, {"main.luau": CODE}, apis=APIS, **BODY).status == 201
+    assert node.deploy(name, {"main.luau": CODE.replace("RESOURCE_OWNER", name)}, apis=APIS,
+                       resource_allowlist=[f"kv://{name}/named"], **BODY).status == 201
     assert node.app(name, "/seed").text == "seeded", node.app(name, "/seed")
     assert node.put("/api/apps/%s/secrets/S" % name, {"value": "shh"}).status in (200, 204)
     node.post("/api/apps/%s/queues/jobs/messages" % name, {"body": {"x": 1}})
@@ -50,7 +51,8 @@ def test_deleting_an_app_removes_it_and_frees_its_name(node):
     assert node.delete("/api/apps/%s" % name).status == 404
     assert node.get("/api/apps/%s/grants" % name).status == 404
     # the same name starts from nothing
-    assert node.deploy(name, {"main.luau": CODE}, apis=APIS, **BODY).status == 201
+    assert node.deploy(name, {"main.luau": CODE.replace("RESOURCE_OWNER", name)}, apis=APIS,
+                       resource_allowlist=[f"kv://{name}/named"], **BODY).status == 201
     assert node.wait_app(name, lambda r: r.text == "no table", "/read"), node.app(name, "/read")
     assert node.get("/api/apps/%s/secrets" % name).data == {"secrets": []}
 
@@ -98,32 +100,29 @@ def test_the_catalog_source_goes_with_the_app(source_node):
         hosts.close()
 
 
-BIND_OWNER = routed('return "owner"', 'local _ = 0')
-BIND_USER = routed('return "user"', 'local _ = 0')
-
-
 @pytest.mark.story("neocloud", STORY, ac=3)
-def test_an_app_others_bind_is_refused_unless_forced(node):
-    """It is refused (409), naming the apps that bind what it shares, unless forced; a forced deletion leaves the
-    binders' bindings failing with the reason when used."""
-    owner, user, optional = node.unique("owner"), node.unique("user"), node.unique("optional")
-    assert node.post("/api/apps/%s/deployments" % owner, {"files": {"main.luau": BIND_OWNER}, "apis": HTTP, "grant_declared": True,
-                                                         "resources": {"kv": {"shared": {"share": "*"}}}}).status == 201
-    for app, optional_flag in ((user, False), (optional, True)):
-        binding = {"kv": "%s/shared" % owner}
-        if optional_flag:
-            binding["optional"] = True
-        assert node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": BIND_USER}, "apis": HTTP + ["neocloud:kv"], "grant_declared": True,
-                                                            "bindings": {"SHARED": binding}}).status == 201
-    refused = node.delete("/api/apps/%s" % owner)
-    assert refused.status == 409 and user in refused.error and "KV namespace shared" in refused.error and optional not in refused.error, refused
-    assert node.app(owner).text == "owner", "a refused deletion changes nothing"
+def test_delete_protects_exact_shared_references_and_force_revokes_access(node):
+    """An authorized exact URI blocks deletion; force removes the provider and glob permissions do not block."""
+    owner, user, glob_user = node.unique("owner"), node.unique("user"), node.unique("glob-user")
+    address = f"kv://{owner}/shared"
+    assert node.deploy(owner, resources={"kv": {"shared": {"share": "*"}}}).status == 201
+    consumer = routed('''''''''
+  local ok, problem = pcall(function() require("RESOURCE_URI"):get("key") end)
+  return if ok then "available" else http.response(403, { error = tostring(problem) })
+'''''''''.replace("RESOURCE_URI", address))
+    assert node.deploy(user, {"main.luau": consumer}, resource_allowlist=[address]).status == 201
+    assert node.deploy(glob_user, {"main.luau": consumer}, resource_allowlist=["kv://*/shared"]).status == 201
+    assert node.app(user).text == "available"
+    assert node.app(glob_user).text == "available"
+    refused = node.delete(f"/api/apps/{owner}")
+    assert refused.status == 409 and user in refused.error and address in refused.error and glob_user not in refused.error
     assert node.mcp_raw("delete_app", app=owner)["result"]["isError"] is True
-    forced = node.delete("/api/apps/%s" % owner, params={"force": "true"})
-    assert forced.status == 200 and any(user in b for b in forced.data["unbound"]), forced
+    forced = node.delete(f"/api/apps/{owner}", params={"force": "true"})
+    assert forced.status == 200 and any(user in reference for reference in forced.data["unbound"])
     assert node.wait_app(owner, lambda r: r.status == 404)
-    assert node.app(user).text == "user", "the binder keeps serving"
-    assert node.wait_log(user, r"binding SHARED can't be used: %s isn't deployed" % owner)
+    for app in (user, glob_user):
+        denied = node.app(app)
+        assert denied.status == 403 and "isn't deployed" in denied.error
 
 
 @pytest.mark.story("neocloud", STORY, ac=4)

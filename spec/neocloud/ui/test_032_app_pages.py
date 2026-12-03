@@ -191,18 +191,21 @@ def test_releases_of_an_app_deployed_directly_says_so(ui, node):
     expect(ui.t("projects-page")).to_be_visible()
 
 
-@pytest.mark.story("neocloud", "020", ac=6)
-def test_overview_shows_what_an_app_owns_who_it_is_shared_with_and_what_it_binds(ui, node):
-    """The Overview shows what an app owns, who each is shared with, and what it binds."""
+@pytest.mark.story("neocloud", "020", ac=8)
+def test_overview_shows_resource_sharing_and_allowlist(ui, node):
+    """The Overview shows what an app owns, who each is shared with, and its resource allowlist."""
     owner, binder = node.unique("owner"), node.unique("binder")
-    deploy(node, owner, apis=HTTP + ["neocloud:kv"], resources={"kv": {"catalog": {"share": [binder], "access": "read"}}})
-    deploy(node, binder, apis=HTTP + ["neocloud:kv"], bindings={"CAT": {"kv": "%s/catalog" % owner}})
+    deploy(node, owner, {"main.luau": 'return { tools_echo = function(value) return value end }'},
+           resources={"kv": {"catalog": {"share": [binder], "access": "read"}}}, exports={"tools_echo": {"share": "*"}})
+    deploy(node, binder, apis=HTTP + ["neocloud:kv"], resource_allowlist=[f"kv://{owner}/catalog", "ipc://*/tools_*"])
     ui.open_app(owner)
     row = ui.t("resource-row-kv-catalog")
     expect(row).to_be_visible()
     expect(ui.t("resource-row-kv-catalog-sharing")).to_contain_text(binder)
+    expect(ui.t("resource-row-ipc-tools-echo")).to_be_visible()
     ui.open_app(binder)
-    expect(ui.t("binding-row-CAT")).to_be_visible()
-    expect(ui.t("binding-row-CAT-owner")).to_have_text(owner)
-    ui.t("binding-row-CAT-owner").click()
+    expect(ui.t("resource-allowlist-card")).to_contain_text("ipc://*/tools_*")
+    link = ui.t(f"resource-import-kv-{owner}-catalog-owner")
+    expect(link).to_have_text(owner)
+    link.click()
     expect(ui.t("breadcrumb-app")).to_have_text(owner)

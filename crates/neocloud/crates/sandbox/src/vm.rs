@@ -24,14 +24,16 @@
 use crate::{
     modules::{self, AppContext, Handlers, Request as RequestHandle},
     native::NativeModules,
+    resources::{self, Resources},
 };
 use neocloud_domain::bundle::Bundle;
 use neocloud_ports::{AdapterValidator, CachePort, KvPort, Logs, Message, QueuePort, SqlPort};
 use mlua_ir::IntoLuaRet as _;
 use neoc_vm::{
-    Life, install_runtime_state, load_source, make_bare_engine,
+    Life, PackageConfig, install_runtime_state,
+    lifecycle::{Role, async_function},
+    load_source, make_bare_engine,
     mlua::{self, Lua, LuaSerdeExt, Value as LuaValue, VmState},
-    PackageConfig,
     resolve::MemorySource,
 };
 use neoc_vm_lib_json::json::{Array as JsonArray, Object as JsonObject};
@@ -161,18 +163,32 @@ pub fn sandboxed_engine(config: &PackageConfig, memory: usize, deadline: &Arc<At
 /// `require` of an offered module the app hasn't been granted says what to do about it, instead of "unknown module".
 fn explain_ungranted(lua: &Lua, app: &str, granted: &[&str]) -> mlua::Result<()> {
     let require: mlua::Function = lua.globals().get("require")?;
-    let (app, granted): (String, BTreeSet<String>) = (app.to_owned(), granted.iter().map(|name| (*name).to_owned()).collect());
-    lua.globals().set(
-        "require",
-        lua.create_function(move |_, name: String| {
-            if neocloud_domain::apis::is_offered(&name) && !granted.contains(&name) {
-                return Err(mlua::Error::runtime(format!(
-                    "{name} isn't granted to {app}: declare it in neocloud.json \"apis\" and grant it (console: Environment)"
-                )));
-            }
-            require.call::<LuaValue>(name)
-        })?,
-    )
+    let (app, granted): (String, BTreeSet<String>) =
+        (app.to_owned(), granted.iter().map(|name| (*name).to_owned()).collect());
+    let check = lua.create_function(move |_, name: String| {
+        if neocloud_domain::apis::is_offered(&name) && !granted.contains(&name) {
+            return Err(mlua::Error::runtime(format!(
+                "{name} isn't granted to {app}: declare it in neocloud.json \"apis\" and grant it (console: Environment)"
+            )));
+        }
+        Ok(name.contains("://"))
+    })?;
+    let resource = async_function(lua, Role::Vm, |lua, name: String| async move {
+        resources::require(&lua, modules::context(&lua)?, &name).await
+    })?;
+    let wrap = lua
+        .load(
+            r"
+        local check, module, resource = ...
+        return function(name)
+            if check(name) then return resource(name) end
+            return module(name)
+        end
+    ",
+        )
+        .set_name("=NeoCloud require")
+        .into_function()?;
+    lua.globals().set("require", wrap.call::<mlua::Function>((check, require, resource))?)
 }
 
 /// What an app's `require` offers: the built-in modules it is granted (`allowed`), its own files from the bundle, and
@@ -219,12 +235,13 @@ impl Vm {
     pub async fn load(
         app: &str,
         revision: &str,
-        bundle: &Bundle,
+        resources: Resources,
         secrets: &BTreeMap<String, String>,
         bindings: neocloud_domain::bindings::Table,
         granted: &BTreeSet<String>,
         platform: Arc<Platform>,
     ) -> anyhow::Result<Self> {
+        let bundle = resources.bundle.clone();
         // a native module is the operator's, and each node has its own: the app can't run where it is missing
         let missing: Vec<&String> =
             platform.native.missing(bundle.apis.iter().filter(|module| granted.contains(*module)));
@@ -238,9 +255,11 @@ impl Vm {
             anyhow::bail!(message);
         }
         let deadline = Arc::new(AtomicU64::new(0));
-        let allowed: Vec<&str> = OFFERED.iter().chain(modules::PLATFORM).copied().filter(|name| granted.contains(*name)).collect();
-        let package = app_package(app, bundle, &allowed, granted, &platform.native);
+        let allowed: Vec<&str> =
+            OFFERED.iter().chain(modules::PLATFORM).copied().filter(|name| granted.contains(*name)).collect();
+        let package = app_package(app, &bundle, &allowed, granted, &platform.native);
         let (lua, life) = sandboxed_engine(&package, platform.vm_memory_bytes, &deadline)?;
+        neoc_vm::package::install_yielding_require(&lua)?;
         explain_ungranted(&lua, app, &allowed)?;
         let log = {
             let (logs, app, revision, node) = (platform.logs.clone(), app.to_owned(), revision.to_owned(), platform.node.clone());
@@ -258,6 +277,7 @@ impl Vm {
             platform: platform.clone(),
             handlers: Mutex::new(Handlers::default()),
             bindings,
+            resources,
             env,
         });
         lua.set_app_data(ctx.clone());
@@ -266,7 +286,25 @@ impl Vm {
             .get(&bundle.entry)
             .ok_or_else(|| anyhow::anyhow!("the bundle has no entry `{}`", bundle.entry))?;
         let vm = Self { lua, life, ctx, deadline, gate: tokio::sync::Mutex::new(()) };
-        let entry = load_source(&vm.lua, source.as_bytes()).set_name(format!("={}", bundle.entry)).exec_async();
+        let entry = async {
+            let entry = load_source(&vm.lua, source.as_bytes()).set_name(format!("={}", bundle.entry));
+            if bundle.exports.is_empty() {
+                return entry.exec_async().await;
+            }
+            let LuaValue::Table(returned) = entry.eval_async::<LuaValue>().await? else {
+                return Err(mlua::Error::runtime(
+                    "the app entry must return a table of its declared exports",
+                ));
+            };
+            let mut handlers = vm.ctx.handlers.lock();
+            for name in bundle.exports.keys() {
+                let function = returned.raw_get::<mlua::Function>(name.as_str()).map_err(|_| {
+                    mlua::Error::runtime(format!("the app entry must return a function named {name}"))
+                })?;
+                handlers.exports.insert(name.clone(), function);
+            }
+            Ok(())
+        };
         if let Err(error) = within_budget(&vm.deadline, platform.call_budget, entry).await {
             let message = format!("{app}@{revision} failed to load: {error}");
             log("error", message.clone());
@@ -306,6 +344,18 @@ impl Vm {
             .map_err(script)?;
         let out: LuaValue = self.run("request", handler.call_async(handle)).await?;
         response(&self.lua, out).map_err(script)
+    }
+
+    pub async fn invoke(&self, name: &str, args: Vec<Value>) -> Result<Vec<Value>, CallError> {
+        let function =
+            self.ctx.handlers.lock().exports.get(name).cloned().ok_or(CallError::NoHandler("IPC"))?;
+        let _turn = self.gate.lock().await;
+        self.run(&format!("export {name}"), async {
+            let args = resources::decode(&self.lua, args)?;
+            let returned = function.call_async(args).await?;
+            resources::encode(&self.lua, returned)
+        })
+        .await
     }
 
     pub async fn deliver(&self, message: &Message) -> Result<(), CallError> {

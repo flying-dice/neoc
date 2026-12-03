@@ -7,11 +7,12 @@ function sharingText(share: Share | undefined, access: Grant["access"]): string 
   return access === "read" ? `${who}, read-only` : who;
 }
 
-/** What the revision owns besides its defaults: named KV namespaces, SQL databases and shared queues. */
+/** The revision’s declared KV namespaces, SQL databases, queues and exports. */
 export const resourcesOf = (bundle: Bundle | undefined): ResourceEntry[] => [
   ...Object.entries(bundle?.resources?.kv ?? {}).map(([name, g]) => ({ kind: "kv", name, sharing: sharingText(g.share, g.access) })),
   ...Object.entries(bundle?.resources?.sql ?? {}).map(([name, g]) => ({ kind: "sql", name, sharing: sharingText(g.share, g.access) })),
-  ...Object.entries(bundle?.queues ?? {}).filter(([, q]) => q.share !== undefined).map(([name, q]) => ({ kind: "queue", name, sharing: sharingText(q.share, "write") })),
+  ...Object.entries(bundle?.queues ?? {}).map(([name, q]) => ({ kind: "queue", name, sharing: sharingText(q.share, "write") })),
+  ...Object.entries(bundle?.exports ?? {}).map(([name, f]) => ({ kind: "ipc", name, sharing: sharingText(f.share, "write") })),
 ];
 
 /** The resources the revision reaches by name; a target without `owner/` is the app's own. */

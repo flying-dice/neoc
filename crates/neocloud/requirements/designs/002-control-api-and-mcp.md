@@ -12,7 +12,7 @@ The control surface as the node serves it today, with the intended changes marke
 
 | Type | Visibility | What it is |
 |---|---|---|
-| `App` | Public | A name (lowercase letters, digits, inner hyphens, 48 at most), its live `Revision`, owned resources, bindings and optional source. |
+| `App` | Public | A name (lowercase letters, digits, inner hyphens, 48 at most), its live `Revision`, owned resources, exports, an allowlist and optional source. |
 | `Revision` | Public | An immutable stored bundle: a 16-digit content id, a label, a time, and the release it was built from, if any. |
 | `Grant` | Public | One module granted to one app, with who granted it (`console`, `cli`, `dev`, `mcp`, `install`, `migration`); every grant and revoke is also kept in the app's history (`GET /api/apps/<app>/grants-history`, MCP `grant_history`). |
 | `Release` | Public | A version found at an app's source, with status `available`, `building`, `deployed`, `preview`, `needs-approval`, `superseded`, `failed` or `no-asset`. |
@@ -31,10 +31,10 @@ The control surface as the node serves it today, with the intended changes marke
 | Apps | `GET /api/apps` | `{apps: {name: revision}}` |
 | Projects | `GET /api/projects` | each app with its revision, what it holds, source and held release |
 | Templates | `GET /api/templates`; `POST /api/apps/{app}/init` `{template}` | 201; 409 `there is already an app called <app>`; grants the template's modules |
-| Deploy | `POST /api/apps/{app}/deployments` | body a package (zip, tar.gz or bundle file, up to 64 MiB; `?label=`, `?grant_declared=true`, `?granted_by=`) or JSON (`label`, `files`, `entry`, `vars`, `crons`, `queues`, `resources`, `bindings`, `apis`, `grant`, `grant_declared`, `granted_by`); 201 `{app, revision, label, preview, granted, pending}` |
+| Deploy | `POST /api/apps/{app}/deployments` | body a package (zip, tar.gz or bundle file, up to 64 MiB; `?label=`, `?grant_declared=true`, `?granted_by=`) or JSON (`label`, `files`, `entry`, `vars`, `crons`, `queues`, `resources`, `resource_allowlist`, `exports`, `apis`, `grant`, `grant_declared`, `granted_by`); 201 `{app, revision, label, preview, granted, pending}` |
 | Revisions | `GET /api/apps/{app}/deployments`; `GET .../deployments/{revision}` | list newest first with `active` and `release`; one revision's bundle |
 | Roll back | `POST /api/apps/{app}/rollback` `{revision}` | full id; 404 `no such revision` |
-| Delete | `DELETE /api/apps/{app}[?force=true]` | `{app, deleted, unbound}`; 404 for an unknown app; 409 naming the apps that bind what it shares, unless forced ([Delete an app](../stories/038-delete-an-app.md)) |
+| Delete | `DELETE /api/apps/{app}[?force=true]` | `{app, deleted, unbound}`; 404 for an unknown app; 409 naming apps with exact, authorized references, unless forced ([Delete an app](../stories/038-delete-an-app.md)) |
 | Invoke | `POST /api/apps/{app}/invoke` `{method, path, body, headers, revision}` | `{status, node, headers, body, truncated}`; body cut at 64 KiB |
 | Grants | `GET\|PUT\|POST /api/apps/{app}/grants`; `POST\|DELETE .../grants/{module}` | view is `{app, granted, declared, pending, offered}`; `PUT` replaces, `POST` adds; `by` is `console`, `cli` or `dev`; 400 for a module not offered or a native one this node lacks; 404 for an unknown app |
 | Secrets | `GET /api/apps/{app}/secrets`; `PUT\|DELETE .../secrets/{name}` `{value}` | names only |
@@ -54,7 +54,7 @@ Errors are `{ "error": "<message>" }` with 400 for a request to change, 401 with
 
 ### Methods: MCP tools (35)
 
-`platform_info` (the same as `GET /api/platform`), `cluster_status`, `list_apps`, `list_projects`, `init_app`, `delete_app` (`force`), `list_revisions`, `get_revision`, `deploy_app` (`files`, `label`, `entry`, `vars`, `crons`, `queues`, `apis`, `resources`, `bindings`, `grant`, `grant_declared`), `rollback_app`, `invoke_app`, `read_logs`, `add_source`, `remove_source`, `catalog_app`, `sync_releases`, `deploy_release` (`preview: true` stores a preview), `accept_release`, `list_grants`, `set_grants` (replaces), `grant_module`, `revoke_module`, `grant_history`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list` (the default namespace only), `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`, `install_adapter`, `set_adapter_active`, `remove_adapter`.
+`platform_info` (the same as `GET /api/platform`), `cluster_status`, `list_apps`, `list_projects`, `init_app`, `delete_app` (`force`), `list_revisions`, `get_revision`, `deploy_app` (`files`, `label`, `entry`, `vars`, `crons`, `queues`, `apis`, `resources`, `resource_allowlist`, `exports`, `grant`, `grant_declared`), `rollback_app`, `invoke_app`, `read_logs`, `add_source`, `remove_source`, `catalog_app`, `sync_releases`, `deploy_release` (`preview: true` stores a preview), `accept_release`, `list_grants`, `set_grants` (replaces), `grant_module`, `revoke_module`, `grant_history`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list` (the default namespace only), `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`, `install_adapter`, `set_adapter_active`, `remove_adapter`.
 
 Not available through MCP: a package body for a deploy (a `.zip`, `.tar.gz` or bundle file). A tool that changes something names the app in its answer, and an unknown tool names the tools that exist. Installing an adapter through MCP runs code on the platform exactly as the REST route does, behind the same token ([Install a telemetry adapter](../stories/036-install-a-telemetry-adapter.md)).
 

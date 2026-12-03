@@ -1,10 +1,9 @@
-"""Story 020: Share a resource and bind to another app's."""
+"""Story 020 and NEOC-582: Share resources and import them by URI."""
 import pytest
 
-from neocloud.helpers import HTTP, routed, until
+from neocloud.helpers import HTTP, psql, routed, until
 
 STORY = "020"
-APIS = HTTP + ["neocloud:kv", "neocloud:sql", "neocloud:queue"]
 
 OWNER = routed('''
   if req.path == "/registry" then return registry:list() end
@@ -14,180 +13,281 @@ OWNER = routed('''
     ledger:exec("INSERT INTO entries (amount) VALUES ($1)", { 42 })
     return "seeded"
   end
-  if req.path == "/jobs" then return kv.list({ prefix = "job:" }) end''', '''
+  if req.path == "/jobs" then return kv.list({ prefix = "job:" }) end
+''', '''
 local kv = require("neocloud:kv")
-local sql = require("neocloud:sql")
-local queue = require("neocloud:queue")
-local registry = kv.bind("REGISTRY")
-local catalog = kv.bind("CATALOG")
-local ledger = sql.bind("LEDGER")
-queue.on_message("jobs", function(message) kv.put("job:" .. message.id, message:body()) end)''')
+local registry = require("kv://RESOURCE_OWNER/registry")
+local catalog = require("kv://RESOURCE_OWNER/catalog")
+local ledger = require("sql://RESOURCE_OWNER/ledger")
+require("neocloud:queue").on_message("jobs", function(message) kv.put("job:" .. message.id, message:body()) end)
+''')
 
-BINDER = routed('''
+CONSUMER = routed('''
   local ok, result = pcall(function()
-    if req.path == "/register" then kv.bind("REGISTRY"):put("binder", { title = "Binder" }) return "registered" end
-    if req.path == "/catalog" then return kv.bind("CATALOG"):get("featured") end
-    if req.path == "/catalog-write" then kv.bind("CATALOG"):put("featured", "mine") return "wrote" end
-    if req.path == "/ledger" then return sql.bind("LEDGER"):query("SELECT sum(amount)::int AS total FROM entries") end
-    if req.path == "/ledger-write" then sql.bind("LEDGER"):exec("DELETE FROM entries") return "deleted" end
-    if req.path == "/ledger-sneaky" then return sql.bind("LEDGER"):query("SELECT nextval('entries_id_seq') AS id") end
-    if req.path == "/ledger-toggle" then
-      return sql.bind("LEDGER"):query("SELECT set_config('transaction_read_only', 'off', true), nextval('entries_id_seq') AS id")
+    if req.path == "/register" then
+      registry = registry or require("kv://RESOURCE_OWNER/registry")
+      registry:put("consumer", { title = "Consumer" })
+      return "registered"
     end
-    if req.path == "/send" then return { id = queue.bind("JOBS"):send({ from = "binder" }) } end
-    if req.path == "/unbound" then return kv.bind("NOPE"):get("x") end
-    return "?"
+    if req.path == "/catalog" then return require("kv://RESOURCE_OWNER/catalog"):get("featured") end
+    if req.path == "/catalog-write" then require("kv://RESOURCE_OWNER/catalog"):put("featured", "mine") end
+    if req.path == "/ledger" then return require("sql://RESOURCE_OWNER/ledger"):query("SELECT sum(amount)::int AS total FROM entries") end
+    if req.path == "/ledger-write" then require("sql://RESOURCE_OWNER/ledger"):exec("DELETE FROM entries") end
+    if req.path == "/ledger-sneaky" then return require("sql://RESOURCE_OWNER/ledger"):query("SELECT nextval('entries_id_seq') AS id") end
+    if req.path == "/ledger-toggle" then
+      return require("sql://RESOURCE_OWNER/ledger"):query("SELECT set_config('transaction_read_only', 'off', true), nextval('entries_id_seq') AS id")
+    end
+    if req.path == "/send" then return { id = require("queue://RESOURCE_OWNER/jobs"):send({ from = "consumer" }) } end
+    if req.path == "/unlisted" then return require("kv://RESOURCE_OWNER/unlisted"):get("x") end
   end)
-  if ok then return result end
-  do return http.response(403, { error = tostring(result) }) end''', '''
-local kv = require("neocloud:kv")
-local sql = require("neocloud:sql")
-local queue = require("neocloud:queue")''')
+  return if ok then result else http.response(403, { error = tostring(result) })
+''', "local registry")
 
 
 class Pair:
     def __init__(self, node, share_registry=True):
         self.node = node
-        self.owner, self.binder = node.unique("owner"), node.unique("binder")
+        self.owner, self.consumer = node.unique("owner"), node.unique("consumer")
         self.deploy_owner(share_registry)
-
-    def owner_body(self, share_registry=True):
-        return {"files": {"main.luau": OWNER}, "apis": APIS, "grant_declared": True,
-                "queues": {"jobs": {"share": [self.binder]}},
-                "resources": {"kv": {"registry": {"share": "*"} if share_registry else {}, "catalog": {"share": [self.binder], "access": "read"}},
-                              "sql": {"ledger": {"share": "*", "access": "read"}}},
-                "bindings": {"REGISTRY": {"kv": "registry"}, "CATALOG": {"kv": "catalog"}, "LEDGER": {"sql": "ledger"}}}
+        r = node.deploy(self.consumer, {"main.luau": CONSUMER.replace("RESOURCE_OWNER", self.owner)},
+                        resource_allowlist=[f"kv://{self.owner}/registry", f"kv://{self.owner}/catalog",
+                                            f"sql://{self.owner}/ledger", f"queue://{self.owner}/jobs"])
+        assert r.status == 201, r
 
     def deploy_owner(self, share_registry=True):
-        r = self.node.post("/api/apps/%s/deployments" % self.owner, self.owner_body(share_registry))
+        r = self.node.deploy(self.owner, {"main.luau": OWNER.replace("RESOURCE_OWNER", self.owner)},
+                             apis=HTTP + ["neocloud:kv", "neocloud:queue"],
+                             queues={"jobs": {"share": [self.consumer]}},
+                             resources={
+                                 "kv": {"registry": {"share": "*"} if share_registry else {},
+                                        "catalog": {"share": [self.consumer], "access": "read"}},
+                                 "sql": {"ledger": {"share": "*", "access": "read"}},
+                             },
+                             resource_allowlist=[f"kv://{self.owner}/*", f"sql://{self.owner}/ledger"])
         assert r.status == 201, r
-        return r
-
-    def binder_body(self, **bindings):
-        b = {"REGISTRY": {"kv": "%s/registry" % self.owner}, "CATALOG": {"kv": "%s/catalog" % self.owner},
-             "LEDGER": {"sql": "%s/ledger" % self.owner}, "JOBS": {"queue": "%s/jobs" % self.owner}}
-        b.update(bindings)
-        return {"files": {"main.luau": BINDER}, "apis": APIS, "grant_declared": True, "bindings": b}
-
-    def deploy_binder(self, **bindings):
-        return self.node.post("/api/apps/%s/deployments" % self.binder, self.binder_body(**bindings))
 
 
 @pytest.fixture(scope="module")
 def pair(node):
     p = Pair(node)
     assert node.app(p.owner, "/seed").text == "seeded"
-    r = p.deploy_binder()
-    assert r.status == 201, r
     return p
 
 
-@pytest.mark.story("neocloud", STORY, ac=1)
-def test_a_resource_is_private_until_its_owner_shares_it(node):
-    """A resource is private until its owner sets `share` to `*` or to a list of apps."""
+@pytest.mark.story("neocloud", STORY, ac=(2, 3))
+def test_consumer_and_provider_must_both_allow_access(node):
+    """A provider share and a matching consumer allowlist entry are independently required."""
     p = Pair(node, share_registry=False)
-    r = p.deploy_binder()
-    assert r.status == 400 and "%s doesn't share its KV namespace registry with %s" % (p.owner, p.binder) in r.error, r
+    denied = node.app(p.consumer, "/register")
+    assert denied.status == 403 and "doesn't share" in denied.error
     p.deploy_owner(share_registry=True)
-    assert p.deploy_binder().status == 201
+    assert node.app(p.consumer, "/register").text == "registered"
+    assert node.app(p.owner, "/registry").data[0]["value"] == {"title": "Consumer"}
+    assert "resource_allowlist" in node.app(p.consumer, "/unlisted").error
+
     outsider = node.unique("outsider")
-    r = node.post("/api/apps/%s/deployments" % outsider, {"files": {"main.luau": "return nil"}, "bindings": {"X": {"kv": "%s/catalog" % p.owner}}})
-    assert r.status == 400 and "doesn't share its KV namespace catalog with %s" % outsider in r.error, r
+    assert node.deploy(outsider, {"main.luau": CONSUMER.replace("RESOURCE_OWNER", p.owner)},
+                       resource_allowlist=[f"kv://{p.owner}/catalog"]).status == 201
+    denied = node.app(outsider, "/catalog")
+    assert denied.status == 403 and "doesn't share" in denied.error
 
 
-@pytest.mark.story("neocloud", STORY, ac=2)
-def test_read_access_lets_others_read_only_and_a_hidden_write_is_refused(node, pair):
-    """`access: read` lets others read only; a read-only SQL binding fails any write, including one hidden in a query."""
-    assert node.app(pair.binder, "/catalog").data == {"app": "notes"}
-    w = node.app(pair.binder, "/catalog-write")
+@pytest.mark.story("neocloud", STORY, ac=4)
+def test_read_access_lets_others_read_only_and_a_write_through_query_is_refused(node, pair):
+    """Read-only KV and SQL imports refuse writes."""
+    assert node.app(pair.consumer, "/catalog").data == {"app": "notes"}
+    w = node.app(pair.consumer, "/catalog-write")
     assert w.status == 403 and "read-only" in w.error
-    assert node.app(pair.binder, "/ledger").data[0]["total"] == 42
-    w = node.app(pair.binder, "/ledger-write")
+    assert node.app(pair.consumer, "/ledger").data[0]["total"] == 42
+    w = node.app(pair.consumer, "/ledger-write")
     assert w.status == 403 and "read-only" in w.error
-    sneaky = node.app(pair.binder, "/ledger-sneaky")
+    sneaky = node.app(pair.consumer, "/ledger-sneaky")
     assert sneaky.status == 403 and "read-only transaction" in sneaky.error
-    assert node.app(pair.binder, "/ledger-toggle").status == 403
-    assert node.app(pair.binder, "/ledger").data[0]["total"] == 42, "nothing was written"
+    assert node.app(pair.consumer, "/ledger-toggle").status == 403
+    assert node.app(pair.consumer, "/ledger").data[0]["total"] == 42
 
 
-@pytest.mark.story("neocloud", STORY, ac=3)
-def test_a_queue_binding_can_send_and_only_the_owner_consumes(node, pair):
-    """A queue binding can send; only the owner consumes."""
-    sent = node.app(pair.binder, "/send")
+@pytest.mark.story("neocloud", STORY, ac=4)
+def test_a_queue_import_can_send_and_only_the_owner_consumes(node, pair):
+    """A queue import can send; its owner consumes."""
+    sent = node.app(pair.consumer, "/send")
     assert sent.status == 200 and isinstance(sent.data["id"], int)
     got = until(lambda: node.app(pair.owner, "/jobs").data, 15)
-    assert got and got[0]["value"] == {"from": "binder"}
-    assert node.app(pair.binder, "/jobs").status != 200 or not node.get("/api/apps/%s/queues" % pair.binder).data["dead_letters"]
+    assert got and got[0]["value"] == {"from": "consumer"}
 
 
-@pytest.mark.story("neocloud", STORY, ac=4)
-def test_a_binders_deploy_is_refused_with_the_reason_and_optional_deploys_anyway(node, pair):
-    """A binder's deploy is refused, with the reason, when the owner does not share it, has no such resource or is not
-    deployed; `optional: true` deploys anyway and use then fails with the reason."""
-    app = node.unique("binder2")
-    body = lambda b: {"files": {"main.luau": "return nil"}, "bindings": {"X": b}}
-    r = node.post("/api/apps/%s/deployments" % app, body({"sql": "%s/nothing" % pair.owner}))
-    assert r.status == 400 and "%s has no SQL database nothing" % pair.owner in r.error, r
-    r = node.post("/api/apps/%s/deployments" % app, body({"kv": "no-such-owner-%s/registry" % app}))
-    assert r.status == 400 and "isn't deployed" in r.error, r
-    r = node.post("/api/apps/%s/deployments" % app, body({"queue": "%s/jobs" % pair.owner}))
-    assert r.status == 400 and "doesn't share its queue jobs" in r.error, r
-    loner = node.unique("loner")
-    code = ('local http = require("neocloud:http")\nlocal kv = require("neocloud:kv")\n'
-            'http.on_request(function() local ok, problem = pcall(function() kv.bind("APPS"):put("loner", { title = "Loner" }) end) '
-            'return { ok = ok, problem = tostring(problem) } end)\n')
-    r = node.post("/api/apps/%s/deployments" % loner, {"files": {"main.luau": code}, "apis": HTTP + ["neocloud:kv"], "grant_declared": True,
-                                                        "bindings": {"APPS": {"kv": "ghost-%s/registry" % loner, "optional": True}}})
-    assert r.status == 201, r
-    used = node.app(loner).data
-    assert used["ok"] is False and "isn't deployed" in used["problem"]
+@pytest.mark.story("neocloud", STORY, ac=(1, 2, 7))
+def test_allowlist_requires_valid_uris_and_replaces_named_bindings(node):
+    """New deployments accept valid allowlists and reject historical bindings with migration guidance."""
+    app = node.unique("manifest")
+    for pattern in ("kv://app", "ipc://app/group/tool", "sql://UPPER/schema", "cache://app/hot"):
+        result = node.deploy(app, resource_allowlist=[pattern])
+        assert result.status == 400 and "resource_allowlist" in result.error
+    result = node.deploy(app, bindings={"APPS": {"kv": "apps/registry"}})
+    assert result.status == 400 and "resource_allowlist" in result.error
+    assert node.deploy(app, resource_allowlist=["kv://future-app/registry", "ipc://*/tools_*"]).status == 201
 
 
-@pytest.mark.story("neocloud", STORY, ac=4)
-def test_the_binder_writes_into_the_owners_shared_namespace(node):
-    """...a binder whose bindings are shared with it works (writes through a shared binding reach the owner)."""
-    p = Pair(node)
-    assert p.deploy_binder().status == 201
-    assert node.app(p.binder, "/register").text == "registered"
-    listed = node.app(p.owner, "/registry").data
-    assert listed[0]["key"] == "binder" and listed[0]["value"]["title"] == "Binder"
+@pytest.mark.story("neocloud", STORY, ac=(1, 2))
+def test_default_uris_reach_the_original_data(node):
+    """Each app's implicit KV and SQL storage can be addressed without changing scope."""
+    app = node.unique("defaults")
+    code = routed('''
+  require("neocloud:kv").put("day", "Monday")
+  require("neocloud:sql").exec("CREATE TABLE IF NOT EXISTS events (day text)")
+  require("neocloud:sql").exec("INSERT INTO events VALUES ('Monday')")
+  local kv = require("kv://RESOURCE_OWNER/@default")
+  local sql = require("sql://RESOURCE_OWNER/@default")
+  return { day = kv:get("day"), sql_day = sql:query("SELECT day FROM events"):get(1):get("day"), uri = kv.uri }
+'''.replace("RESOURCE_OWNER", app))
+    assert node.deploy(app, {"main.luau": code}, apis=HTTP + ["neocloud:kv", "neocloud:sql"],
+                       resource_allowlist=[f"kv://{app}/@default", f"sql://{app}/@default"]).status == 201
+    assert node.app(app).data == {"day": "Monday", "sql_day": "Monday", "uri": f"kv://{app}/@default"}
 
 
-@pytest.mark.story("neocloud", STORY, ac=5)
-def test_an_owners_deploy_reloads_its_binders_so_a_removed_share_stops_working(node):
-    """An owner's deploy reloads its binders, so a removed share stops working within 1 second and the binder's other
-    bindings keep working."""
-    import time
-    p = Pair(node)
-    node.app(p.owner, "/seed")
-    assert p.deploy_binder().status == 201
-    assert node.app(p.binder, "/register").text == "registered"
-    p.deploy_owner(share_registry=False)
-    began = time.time()
-    r = until(lambda: (lambda x: x if x.status == 403 else None)(node.app(p.binder, "/register")), 5, 0.05)
-    assert r is not None and "%s doesn't share its KV namespace registry with %s" % (p.owner, p.binder) in r.error, r
-    assert time.time() - began <= 1.5
-    assert node.app(p.binder, "/catalog").data == {"app": "notes"}, "its other bindings keep working"
-    assert node.wait_log(p.binder, "binding REGISTRY can't be used", level="warn")
-
-
-@pytest.mark.story("neocloud", STORY, ac=6)
-def test_the_overview_shows_what_an_app_owns_who_it_is_shared_with_and_what_it_binds(node, pair):
-    """The Overview shows what an app owns, who each is shared with, and what it binds (the revision's bundle carries
-    exactly that)."""
-    rev = node.get("/api/apps").data["apps"][pair.owner]
-    bundle = node.get("/api/apps/%s/deployments/%s" % (pair.owner, rev)).data["bundle"]
-    assert bundle["resources"]["kv"]["registry"]["share"] == "*"
-    assert bundle["resources"]["kv"]["catalog"] == {"share": [pair.binder], "access": "read"}
-    assert bundle["resources"]["sql"]["ledger"]["access"] == "read"
-    assert bundle["bindings"]["LEDGER"] == {"sql": "ledger"}
-    brev = node.get("/api/apps").data["apps"][pair.binder]
-    assert node.get("/api/apps/%s/deployments/%s" % (pair.binder, brev)).data["bundle"]["bindings"]["JOBS"] == {"queue": "%s/jobs" % pair.owner}
+@pytest.mark.story("neocloud", STORY, ac=(1, 2, 4))
+def test_owner_can_address_an_implicit_queue(node):
+    """An owner can import its own implicit queue and send to it."""
+    app = node.unique("own-queue")
+    address = f"queue://{app}/jobs"
+    code = routed('''
+  if req.path == "/send" then return { id = jobs:send("payload") } end
+  return require("neocloud:kv").get("message")
+''', '''
+local jobs = require("QUEUE_URI")
+require("neocloud:queue").on_message("jobs", function(message)
+  require("neocloud:kv").put("message", message:body())
+end)
+'''.replace("QUEUE_URI", address))
+    assert node.deploy(app, {"main.luau": code}, apis=HTTP + ["neocloud:queue", "neocloud:kv"],
+                       resource_allowlist=[address]).status == 201
+    sent = node.app(app, "/send")
+    assert sent.status == 200 and sent.data["id"] > 0, sent
+    assert until(lambda: node.app(app).text == "payload", 15)
 
 
 @pytest.mark.story("neocloud", STORY, ac=7)
-def test_only_kv_queues_and_sql_can_be_shared_the_cache_cannot(node):
-    """Only KV namespaces, queues and SQL databases can be shared; the cache cannot."""
-    app = node.unique("cachey")
-    r = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": "return nil"}, "resources": {"cache": {"hot": {"share": "*"}}}})
-    assert r.status in (400, 422) and "cache" in r.error, r
+def test_rollback_to_a_stored_revision_with_bindings(node):
+    """Already-stored revisions can still resolve their historical bindings on rollback."""
+    app = node.unique("old-binding")
+    legacy = routed('registry:put("key", "historic") return registry:get("key")',
+                    'local registry = require("neocloud:kv").bind("REGISTRY")')
+    deployed = node.deploy(app, {"main.luau": legacy}, apis=HTTP + ["neocloud:kv"], resources={"kv": {"registry": {}}})
+    assert deployed.status == 201
+    revision = deployed.data["revision"]
+    # Restore the legacy manifest shape directly into the disposable spec database.
+    updated = psql(node, f"""
+        UPDATE revisions SET bundle = bundle || '{{"bindings": {{"REGISTRY": {{"kv": "registry"}}}}}}'::jsonb
+        WHERE app = '{app}' AND id = '{revision}' RETURNING id
+    """)
+    assert updated is not None and revision in updated
+    assert node.get(f"/api/apps/{app}/deployments/{revision}").data["bundle"]["bindings"]["REGISTRY"]["kv"] == "registry"
+    assert node.deploy(app).status == 201
+    result = node.post(f"/api/apps/{app}/rollback", {"revision": revision})
+    assert result.status == 200, result
+    assert node.wait_app(app, lambda r: r.text == "historic")
+
+
+@pytest.mark.story("neocloud", STORY, ac=5)
+def test_revoking_a_share_invalidates_a_retained_handle(limits_node):
+    """A retained handle rechecks the provider while other imports keep working."""
+    p = Pair(limits_node)
+    assert limits_node.app(p.owner, "/seed").text == "seeded"
+    assert limits_node.app(p.consumer, "/register").text == "registered"
+    p.deploy_owner(share_registry=False)
+    denied = limits_node.app(p.consumer, "/register")
+    assert denied.status == 403 and "doesn't share" in denied.error
+    assert limits_node.app(p.consumer, "/catalog").data == {"app": "notes"}
+
+
+@pytest.mark.story("neocloud", STORY, ac=8)
+def test_bundles_include_sharing_and_allowlist_for_the_overview(node, pair):
+    """The revision exposes its sharing declarations and its resource allowlist."""
+    revisions = node.get("/api/apps").data["apps"]
+    bundle = node.get(f"/api/apps/{pair.owner}/deployments/{revisions[pair.owner]}").data["bundle"]
+    assert bundle["resources"]["kv"]["registry"]["share"] == "*"
+    assert bundle["resources"]["kv"]["catalog"] == {"share": [pair.consumer], "access": "read"}
+    assert bundle["resources"]["sql"]["ledger"]["access"] == "read"
+    consumer_bundle = node.get(f"/api/apps/{pair.consumer}/deployments/{revisions[pair.consumer]}").data["bundle"]
+    assert f"queue://{pair.owner}/jobs" in consumer_bundle["resource_allowlist"]
+
+
+@pytest.mark.story("neocloud", STORY, ac=(1, 2, 3, 5, 6, 9))
+def test_ipc_glob_uses_later_provider_on_another_node(node, node_b):
+    """A glob matches new providers, invokes only the flat declared exports and stops working on revoke or removal."""
+    consumer, provider = node.unique("importer"), node.unique("exporter")
+    code = routed('''
+  local ok, result = pcall(function()
+    local fn = require("ipc://RESOURCE_OWNER/" .. req.path:sub(2))
+    local value, missing, owned = fn({ title = "Note" }, nil, "from consumer")
+    assert(missing == nil and owned == "from consumer")
+    return value:get("result")
+  end)
+  return if ok then result else http.response(403, { error = tostring(result) })
+'''.replace("RESOURCE_OWNER", provider))
+    assert node.deploy(consumer, {"main.luau": code}, resource_allowlist=["ipc://*/tools_*"]).status == 201
+    assert "isn't deployed" in node_b.app(consumer, "/tools_create").error
+
+    provider_code = '''
+local env = require("neocloud:env")
+return {
+  tools_create = function(note, omitted, sender)
+    assert(omitted == nil)
+    return { result = env.get("PREFIX") .. note:get("title") }, nil, sender
+  end,
+  tools_undeclared = function() return "inaccessible" end,
+  tools_private = function() return "private" end,
+  other = function() return "outside the allowlist" end,
+}
+'''
+    provider_settings = {"apis": ["neocloud:env"], "vars": {"PREFIX": "Created "}}
+    exports = {"tools_create": {"share": [consumer]}, "tools_private": {}, "other": {"share": "*"}}
+    assert node.deploy(provider, {"main.luau": provider_code}, exports=exports, **provider_settings).status == 201
+    created = node_b.app(consumer, "/tools_create")
+    assert created.text == "Created Note", created
+    assert "has no exported function" in node_b.app(consumer, "/tools_undeclared").error
+    assert "doesn't share" in node_b.app(consumer, "/tools_private").error
+    assert "resource_allowlist" in node_b.app(consumer, "/other").error
+
+    exports["tools_create"] = {}
+    assert node.deploy(provider, {"main.luau": provider_code}, exports=exports, **provider_settings).status == 201
+    assert "doesn't share" in node_b.app(consumer, "/tools_create").error
+    assert node.delete(f"/api/apps/{provider}").status == 200
+    assert "isn't deployed" in node_b.app(consumer, "/tools_create").error
+
+
+@pytest.mark.story("neocloud", STORY, ac=(2, 5, 6))
+def test_retained_ipc_import_from_a_lua_module_rechecks_export(limits_node):
+    """A local module can import an export, and a retained callable rechecks the provider on use."""
+    node = limits_node
+    consumer, provider = node.unique("cached"), node.unique("ipc")
+    address = f"ipc://{provider}/hello"
+    provider_files = {"main.luau": 'return { hello = function() return "hello" end }'}
+    assert node.deploy(provider, provider_files, exports={"hello": {"share": "*"}}).status == 201
+    code = routed('''
+  local ok, result = pcall(fn)
+  return if ok then result else http.response(403, { error = tostring(result) })
+''', 'local fn = require("functions")')
+    assert node.deploy(consumer, {"main.luau": code, "functions.luau": f'return require("{address}")'},
+                       resource_allowlist=[address]).status == 201
+    assert node.app(consumer).text == "hello"
+    assert node.deploy(provider, provider_files).status == 201
+    denied = node.app(consumer)
+    assert denied.status == 403 and "has no exported function" in denied.error
+
+
+@pytest.mark.story("neocloud", STORY, ac=5)
+def test_a_provider_deploy_retries_a_consumer_with_an_older_pool(node):
+    """A consumer kept on an older revision can recover when its provider deploys."""
+    consumer, provider = node.unique("fallback"), node.unique("late-exporter")
+    old = routed('return "previous"')
+    assert node.deploy(consumer, {"main.luau": old}).status == 201
+    assert node.app(consumer).text == "previous"
+    new = routed('return hello()', f'local hello = require("ipc://{provider}/tools_hello")')
+    result = node.deploy(consumer, {"main.luau": new}, resource_allowlist=["ipc://*/tools_*"])
+    assert result.status == 201
+    assert node.wait_log(consumer, "isn't deployed")
+    assert node.app(consumer).text == "previous"
+    export = 'return { tools_hello = function() return "later" end }'
+    assert node.deploy(provider, {"main.luau": export}, exports={"tools_hello": {"share": "*"}}).status == 201
+    assert node.wait_app(consumer, lambda r: r.text == "later", timeout=8)

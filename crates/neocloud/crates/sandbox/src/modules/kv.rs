@@ -1,4 +1,4 @@
-//! `neocloud:kv`: the app's own namespace, and others through `kv.bind`.
+//! The app’s default KV namespace and the interface for KV URI imports.
 
 use super::{Platform, bound::Bound, context, json_handle, port_error};
 use mlua_ir::{Object, Options};
@@ -48,16 +48,22 @@ async fn list(platform: &Platform, scope: &str, options: Option<ListOptions>) ->
     Ok(Array::from_items(entries.into_iter().filter_map(|e| serde_json::to_value(e).ok()).collect()))
 }
 
-/// A KV namespace reached through a binding (`kv.bind(name)`): the same calls as the module's, in that namespace.
+/// A KV namespace opened by its resource URI.
 #[derive(Clone, Debug, Object)]
 #[shape(module = "neocloud:kv")]
 pub struct KvNamespace {
-    inner: std::sync::Arc<Bound>,
+    pub(super) inner: std::sync::Arc<Bound>,
 }
 
 #[mlua_ir::object(module = "neocloud:kv")]
 impl KvNamespace {
-    /// The binding's name.
+    /// The resource address.
+    #[get]
+    pub fn uri(&self) -> String {
+        self.inner.resolved.uri.to_string()
+    }
+
+    /// The historical binding name, or the URI for an import.
     #[get]
     pub fn binding(&self) -> String {
         self.inner.binding.clone()
@@ -71,24 +77,26 @@ impl KvNamespace {
 
     /// The value under `key`: a scalar, a `lib:json` handle for an object or array, or `nil`.
     pub async fn get(&self, key: String) -> mlua::Result<Option<Node>> {
-        get(&self.inner.platform, &self.inner.resolved.scope(), &key).await
+        let scope = self.inner.access(false).await?.scope();
+        get(self.inner.platform(), &scope, &key).await
     }
 
     /// Store `value` under `key`, optionally expiring after `ttl` seconds.
     pub async fn put(&self, key: String, value: Input, options: Option<PutOptions>) -> mlua::Result<()> {
-        self.inner.writable()?;
-        put(&self.inner.platform, &self.inner.resolved.scope(), &key, value, options).await
+        let scope = self.inner.access(true).await?.scope();
+        put(self.inner.platform(), &scope, &key, value, options).await
     }
 
     /// Remove `key`; `true` if it was there.
     pub async fn delete(&self, key: String) -> mlua::Result<bool> {
-        self.inner.writable()?;
-        delete(&self.inner.platform, &self.inner.resolved.scope(), &key).await
+        let scope = self.inner.access(true).await?.scope();
+        delete(self.inner.platform(), &scope, &key).await
     }
 
     /// Entries in key order, as one `lib:json` array of `{ key, value, expires_in_secs }`.
     pub async fn list(&self, options: Option<ListOptions>) -> mlua::Result<Array> {
-        list(&self.inner.platform, &self.inner.resolved.scope(), options).await
+        let scope = self.inner.access(false).await?.scope();
+        list(self.inner.platform(), &scope, options).await
     }
 }
 

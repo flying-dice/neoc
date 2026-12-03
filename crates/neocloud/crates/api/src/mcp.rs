@@ -64,7 +64,7 @@ fn app_tools() -> Vec<Tool> {
         },
         Tool {
             name: "delete_app",
-            description: "Delete an app and everything it owns on every node: revisions, grants and their history, secrets, logs, KV, its SQL schema and role, queues and dead letters, cache, and its catalog source. Refused while other apps bind resources it shares (the answer says which) unless force is true.",
+            description: "Delete an app and everything it owns on every node: revisions, grants and their history, secrets, logs, KV, its SQL schema and role, queues and dead letters, cache, and its catalog source. Refused while other apps have exact references to resources it shares (the answer says which) unless force is true.",
             schema: with(&json!({ "force": { "type": "boolean" } }), &["app"]),
         },
         Tool { name: "list_revisions", description: "An app's revisions, newest first.", schema: with(&json!({}), &["app"]) },
@@ -84,7 +84,8 @@ fn app_tools() -> Vec<Tool> {
                     "crons": { "type": "array", "items": string() },
                     "queues": { "type": "object", "additionalProperties": { "type": "object" } },
                     "apis": { "type": "array", "items": string() },
-                    "resources": { "type": "object" }, "bindings": { "type": "object" },
+                    "resources": { "type": "object" }, "exports": { "type": "object" },
+                    "resource_allowlist": { "type": "array", "items": { "type": "string" } },
                     "grant": { "type": "array", "items": string() },
                     "grant_declared": { "type": "boolean" }
                 }),

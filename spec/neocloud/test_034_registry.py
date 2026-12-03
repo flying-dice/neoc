@@ -4,53 +4,54 @@ import pytest
 from neocloud.helpers import HTTP, routed, until
 
 STORY = "034"
-DESKTOP = routed('if req.path == "/entries" then return registry:list() end', 'local registry = require("neocloud:kv").bind("REGISTRY")')
-CLIENT = routed('kv.bind("APPS"):put("client", { title = "Client", url = "/apps/client/" }) return "registered"', 'local kv = require("neocloud:kv")')
+DESKTOP = routed('return registry:list()', 'local registry = require("kv://DESKTOP/registry")')
+CLIENT = routed('''
+  local ok, problem = pcall(function()
+    require("kv://DESKTOP/registry"):put("client", { title = "Client", url = "/apps/client/" })
+  end)
+  return if ok then "registered" else http.response(503, { error = tostring(problem) })
+''')
+
+
+def deploy_desktop(node, app):
+    return node.deploy(app, {"main.luau": DESKTOP.replace("DESKTOP", app)},
+                       resources={"kv": {"registry": {"share": "*"}}},
+                       resource_allowlist=[f"kv://{app}/registry"])
+
+
+def deploy_client(node, app, desktop):
+    return node.deploy(app, {"main.luau": CLIENT.replace("DESKTOP", desktop)},
+                       resource_allowlist=[f"kv://{desktop}/registry"])
 
 
 @pytest.mark.story("neocloud", STORY, ac=1)
-def test_the_desktop_owns_a_registry_namespace_shared_with_all_apps_and_an_app_writes_through_a_binding(node):
-    """The desktop app owns a `registry` KV namespace shared with all apps; an app writes an entry (title, URL) through a
-    binding."""
-    desktop = node.unique("desktop")
-    r = node.post("/api/apps/%s/deployments" % desktop, {"files": {"main.luau": DESKTOP}, "apis": HTTP + ["neocloud:kv"], "grant_declared": True,
-                                                       "resources": {"kv": {"registry": {"share": "*"}}}, "bindings": {"REGISTRY": {"kv": "registry"}}})
-    assert r.status == 201, r
-    app = node.unique("client")
-    r = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": CLIENT}, "apis": HTTP + ["neocloud:kv"], "grant_declared": True,
-                                                   "bindings": {"APPS": {"kv": "%s/registry" % desktop}}})
-    assert r.status == 201, r
+def test_an_app_writes_to_the_desktops_shared_registry(node):
+    """The desktop app owns a registry KV namespace and an app registers through its allowlisted URI."""
+    desktop, app = node.unique("desktop"), node.unique("client")
+    assert deploy_desktop(node, desktop).status == 201
+    assert deploy_client(node, app, desktop).status == 201
     assert node.app(app).text == "registered"
-    entries = until(lambda: node.app(desktop, "/entries").data, 5, 0.25)
-    assert entries and entries[0]["key"] == "client" and entries[0]["value"] == {"title": "Client", "url": "/apps/client/"}, entries
+    entries = until(lambda: node.app(desktop).data, 5, 0.25)
+    assert entries[0]["key"] == "client"
+    assert entries[0]["value"] == {"title": "Client", "url": "/apps/client/"}
 
 
 @pytest.mark.story("neocloud", STORY, ac=2)
 def test_an_entry_is_readable_by_the_desktop_at_once(node):
-    """An entry appears in the desktop within 5 seconds (the platform half: the entry is readable by the owner at once;
-    the desktop's own refresh lives in its own repository)."""
-    desktop = node.unique("desktop")
-    node.post("/api/apps/%s/deployments" % desktop, {"files": {"main.luau": DESKTOP}, "apis": HTTP + ["neocloud:kv"], "grant_declared": True,
-                                                   "resources": {"kv": {"registry": {"share": "*"}}}, "bindings": {"REGISTRY": {"kv": "registry"}}})
-    app = node.unique("client")
-    node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": CLIENT}, "apis": HTTP + ["neocloud:kv"], "grant_declared": True,
-                                               "bindings": {"APPS": {"kv": "%s/registry" % desktop}}})
-    node.app(app)
-    assert node.app(desktop, "/entries").data, "readable immediately"
+    """The registry owner can read the app's new entry immediately."""
+    desktop, app = node.unique("desktop"), node.unique("client")
+    assert deploy_desktop(node, desktop).status == 201
+    assert deploy_client(node, app, desktop).status == 201
+    assert node.app(app).text == "registered"
+    assert node.app(desktop).data
 
 
 @pytest.mark.story("neocloud", STORY, ac=3)
-def test_an_app_that_does_not_bind_the_registry_is_unaffected_and_optional_deploys_without_the_desktop(node):
-    """An app that does not bind the registry is unaffected; with `optional: true` it still deploys when the desktop is
-    absent."""
-    plain = node.unique("plain")
-    assert node.deploy(plain, {"main.luau": routed('return "plain"', 'local _ = 0')}, apis=HTTP).status == 201
-    assert node.app(plain).text == "plain"
-    opt = node.unique("optional")
-    r = node.post("/api/apps/%s/deployments" % opt, {"files": {"main.luau": CLIENT}, "apis": HTTP + ["neocloud:kv"], "grant_declared": True,
-                                                   "bindings": {"APPS": {"kv": "no-desktop-here-%s/registry" % opt, "optional": True}}})
-    assert r.status == 201, r
-    missing = node.post("/api/apps/%s/deployments" % node.unique("required"),
-                        {"files": {"main.luau": CLIENT}, "apis": HTTP + ["neocloud:kv"], "grant_declared": True,
-                         "bindings": {"APPS": {"kv": "no-desktop-here-%s/registry" % opt}}})
-    assert missing.status == 400 and "isn't deployed" in missing.error
+def test_an_app_can_deploy_before_the_desktop(node):
+    """The app can handle an absent desktop and register when it deploys."""
+    desktop, app = node.unique("late-desktop"), node.unique("client")
+    assert deploy_client(node, app, desktop).status == 201
+    missing = node.app(app)
+    assert missing.status == 503 and "isn't deployed" in missing.error
+    assert deploy_desktop(node, desktop).status == 201
+    assert node.app(app).text == "registered"

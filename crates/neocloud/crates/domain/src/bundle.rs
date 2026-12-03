@@ -26,9 +26,15 @@ pub struct Bundle {
     /// (Left out of the bundle when empty, so a bundle without them keeps its revision id.)
     #[serde(default, skip_serializing_if = "Resources::is_empty")]
     pub resources: Resources,
-    /// Resources this app reaches by name, its own or another app's that shares them (see `bindings`).
+    /// Historical named bindings, retained so stored revisions can still run.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub bindings: BTreeMap<String, Binding>,
+    /// Canonical resource URIs and glob patterns this revision may require.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resource_allowlist: Vec<String>,
+    /// Flat exports supplied by the entry module's return table.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub exports: BTreeMap<String, Export>,
     /// The modules the app `require`s (`"neocloud:kv"`, `"lib:json"`). A request: its VM can use only those that are
     /// also granted (see `apis`). (Left out of the bundle when empty, so a bundle without them keeps its revision id.)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -130,20 +136,39 @@ pub struct Binding {
     pub sql: Option<String>,
 }
 
-/// The three kinds of resource a binding can reach.
+/// An exported function is private to its app unless shared.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Export {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share: Option<Share>,
+}
+
+/// The kinds of resource a URI can address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Kv,
     Queue,
     Sql,
+    Ipc,
 }
 
 impl Kind {
+    pub fn scheme(self) -> &'static str {
+        match self {
+            Self::Kv => "kv",
+            Self::Queue => "queue",
+            Self::Sql => "sql",
+            Self::Ipc => "ipc",
+        }
+    }
+
     pub fn word(self) -> &'static str {
         match self {
             Self::Kv => "KV namespace",
             Self::Queue => "queue",
             Self::Sql => "SQL database",
+            Self::Ipc => "exported function",
         }
     }
 }
@@ -207,7 +232,7 @@ impl Bundle {
         }
         for (kind, resources) in [("kv", &self.resources.kv), ("sql", &self.resources.sql)] {
             for (name, grant) in resources {
-                if !valid_name(name) {
+                if !valid_name(name) && name != crate::resource::DEFAULT {
                     return Err(format!("{kind} `{name}`: use letters, digits, - and _"));
                 }
                 if let Some(share) = &grant.share {
@@ -223,11 +248,19 @@ impl Bundle {
                 return Err(format!("sql `{name}` and `{other}` are the same database to Postgres: rename one"));
             }
         }
-        for (name, binding) in &self.bindings {
+        for pattern in &self.resource_allowlist {
+            crate::resource::check_pattern(pattern).map_err(|e| format!("resource_allowlist: {e}"))?;
+        }
+        for (name, export) in &self.exports {
             if !valid_name(name) {
-                return Err(format!("binding `{name}`: use letters, digits, - and _"));
+                return Err(format!("export `{name}`: use letters, digits, - and _"));
             }
-            binding.target().map_err(|e| format!("binding `{name}`: {e}"))?;
+            if let Some(share) = &export.share {
+                share.check().map_err(|e| format!("export `{name}`: {e}"))?;
+            }
+        }
+        if !self.bindings.is_empty() {
+            return Err("bindings have been replaced: declare concrete URIs or glob patterns in resource_allowlist and import a concrete URI with require".to_owned());
         }
         Ok(())
     }

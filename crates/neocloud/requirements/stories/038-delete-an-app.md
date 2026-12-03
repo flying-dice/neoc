@@ -11,7 +11,7 @@ As an operator, I want to delete an app and everything it owns, so that a probe,
 
 - `DELETE /api/apps/<app>` removes the app: it is no longer listed, answers 404 for its pages and API, and its name can be deployed again from nothing.
 - Everything the app owned goes with it: revisions, grants and their history, secrets, logs, KV (the default namespace and the named ones), its SQL schema and login, queued messages and dead letters, cache entries, and its catalog source with the synced releases.
-- It is refused with 409, naming the apps and resources, while other apps' live revisions bind what it shares (an optional binding doesn't count); `?force=true` deletes anyway, and those binders keep serving with the binding failing when used, with the reason.
+- It is refused with 409, naming the apps and resources, while another live app's allowlist contains an exact URI it is allowed to use, or a historical required binding references the app. Glob permissions never block deletion. `?force=true` deletes anyway, and subsequent access to the removed provider raises an error.
 - Every node stops serving it and drops its VMs, previews and database connections.
 - The command line (`neocloud apps rm <app> [--force]`), MCP (`delete_app`) and the console (an app's Overview, Delete app, confirmed by typing the app's name) do the same.
 
@@ -27,5 +27,5 @@ There is no undelete and no trash: a deleted app's data is gone. Nothing records
 
 - Decision: [Delete an app and everything it owns](../decisions/038-delete-an-app-and-everything-it-owns.md)
 - Design: [Control API and MCP operations](../designs/002-control-api-and-mcp.md)
-- Story: [Share a resource and bind to another app's](020-share-a-resource-and-bind-to-another-app-s.md)
+- Story: [Share resources and import them by URI](020-share-a-resource-and-bind-to-another-app-s.md)
 - Story: [Manage one app in the console](032-manage-one-app-in-the-console.md)

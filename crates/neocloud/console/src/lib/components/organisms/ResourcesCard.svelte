@@ -4,14 +4,14 @@
   import { slug } from "$lib/testid";
   import type { ResourceEntry } from "$lib/types";
 
-  /** What the app owns besides its defaults, and who it shares each with. */
+  /** The app’s declared resources and their sharing permissions. */
   let { resources }: { resources: ResourceEntry[] } = $props();
 </script>
 
 <Card.Root data-testid="resources-card">
   <Card.Header>
     <Card.Title class="text-base">Resources</Card.Title>
-    <Card.Description>What this app owns besides its defaults, and who it shares each with.</Card.Description>
+    <Card.Description>Declared resources, exports and sharing permissions.</Card.Description>
   </Card.Header>
   <Card.Content class="space-y-1.5 text-sm">
     {#each resources as entry (entry.kind + entry.name)}

@@ -8,10 +8,11 @@
 use crate::{
     Settings,
     bundle_cache::{BundleCache, BundleOrigin},
+    resources::ResourceRuntime,
 };
-use neocloud_domain::bundle::Bundle;
+use neocloud_domain::{bundle::Bundle, resource::matches_provider};
 use neocloud_ports::now_ms;
-use neocloud_sandbox::{Platform, Vm};
+use neocloud_sandbox::{Platform, Resources, Vm};
 use neocloud_store::Store;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -60,6 +61,7 @@ pub struct Runtime {
     store: Store,
     platform: Arc<Platform>,
     bundles: BundleCache,
+    resources: Arc<ResourceRuntime>,
     loaded: Mutex<HashMap<String, Arc<Loaded>>>,
     /// Active revision per app, as last read from the store (`None`: the app has no deployment).
     active: Mutex<HashMap<String, Option<String>>>,
@@ -83,6 +85,7 @@ impl Runtime {
     pub fn new(cfg: Settings, store: Store, platform: Arc<Platform>) -> Self {
         Self {
             bundles: BundleCache::new(cfg.bundle_cache.clone()),
+            resources: Arc::new(ResourceRuntime { store: store.clone(), platform: platform.clone() }),
             cfg,
             store,
             platform,
@@ -218,16 +221,29 @@ impl Runtime {
         for (name, reason) in bindings.iter().filter_map(|(name, r)| r.as_ref().err().map(|e| (name, e))) {
             self.event(app, revision, "warn", format!("binding {name} can't be used: {reason}"));
         }
+        let bundle = Arc::new(bundle);
         let mut vms = Vec::with_capacity(self.cfg.pool_size);
         for _ in 0..self.cfg.pool_size {
-            vms.push(Vm::load(app, revision, &bundle, &secrets, bindings.clone(), &grants, self.platform.clone()).await?);
+            let resources = Resources { bundle: bundle.clone(), host: self.resources.clone() };
+            vms.push(
+                Vm::load(
+                    app,
+                    revision,
+                    resources,
+                    &secrets,
+                    bindings.clone(),
+                    &grants,
+                    self.platform.clone(),
+                )
+                .await?,
+            );
         }
         let load_ms = started.elapsed().as_millis();
         tracing::info!(app, revision, loaded_from = loaded_from.as_str(), vms = vms.len(), load_ms, "loaded app");
         Ok(Loaded {
             app: app.to_owned(),
             revision: revision.to_owned(),
-            bundle: Arc::new(bundle),
+            bundle,
             grants,
             vms,
             next: AtomicUsize::new(0),
@@ -249,6 +265,9 @@ impl Runtime {
             }
         };
         self.active.lock().insert(app.to_owned(), revision.clone());
+        if revision.is_some() {
+            self.retry_resource_consumers(&[app]).await;
+        }
         // apps loaded here that bind this one resolve their bindings again: a share added or revoked applies at once
         let binders = self.binders_of(app);
         for (binder, binder_revision) in binders {
@@ -266,6 +285,28 @@ impl Runtime {
                 self.platform.sql.forget(app);
             }
             Some(_) => {} // not loaded here: the next request loads the new revision
+        }
+    }
+
+    /// Permit a failed revision to load again when a provider it can import changes.
+    /// VMs that loaded successfully already resolve resources against the store on each use.
+    async fn retry_resource_consumers(&self, providers: &[&str]) {
+        if providers.is_empty() {
+            return;
+        }
+        let failed = self.failed.lock().clone();
+        for (app, revision) in failed {
+            let bundle = self.bundles.get_or_fetch(&self.store, &app, &revision).await;
+            let Ok((bundle, _)) = bundle else { continue };
+            let matches = bundle.resource_allowlist.iter().any(|pattern| {
+                providers.iter().any(|provider| *provider != app && matches_provider(pattern, provider))
+            });
+            if matches {
+                let mut failed = self.failed.lock();
+                if failed.get(&app) == Some(&revision) {
+                    failed.remove(&app);
+                }
+            }
         }
     }
 
@@ -319,11 +360,17 @@ impl Runtime {
     pub async fn refresh(self: &Arc<Self>) -> anyhow::Result<()> {
         let active = self.store.active_revisions().await?;
         let grants = self.store.all_granted().await?;
-        {
+        let providers = {
             let mut known = self.active.lock();
+            let changed: Vec<&str> = active.iter()
+                .filter(|(app, revision)| known.get(*app).and_then(Option::as_ref) != Some(*revision))
+                .map(|(app, _)| app.as_str())
+                .collect();
             known.clear();
             known.extend(active.iter().map(|(app, revision)| (app.clone(), Some(revision.clone()))));
-        }
+            changed
+        };
+        self.retry_resource_consumers(&providers).await;
         let none = BTreeSet::new();
         let stale: Vec<(String, String)> = self
             .loaded

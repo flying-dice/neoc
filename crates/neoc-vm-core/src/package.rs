@@ -13,7 +13,7 @@
 //! The runtime's own modules (`std:*`, `lib:*`, `vnd:*`) are entries of `package.preload`. Where `require` finds files
 //! is the [`ModuleSource`] of the [`PackageConfig`]; whether a built-in module or a native library may be loaded is the
 //! [`RequirePolicy`]'s, asked as the entry is about to load and never when a name is only looked up. Luau files run
-//! on the engine's globals, and their top level cannot wait on an async host function.
+//! on the engine's globals. By default their top level runs synchronously. Embedders can install a yielding require.
 
 use ::std::sync::{Arc, Mutex, PoisonError};
 
@@ -366,13 +366,13 @@ fn seeall(lua: &Lua) -> mlua::Result<Function> {
 struct Loading(Mutex<Vec<String>>);
 
 impl Loading {
-    fn enter(&self, name: &str) -> bool {
+    fn enter<'a>(&'a self, name: &'a str) -> mlua::Result<LoadingModule<'a>> {
         let mut loading = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let fresh = !loading.iter().any(|loading| loading == name);
-        if fresh {
-            loading.push(name.to_owned());
+        if loading.iter().any(|loading| loading == name) {
+            return Err(mlua::Error::runtime(format!("loop or previous error loading module '{name}'")));
         }
-        fresh
+        loading.push(name.to_owned());
+        Ok(LoadingModule(self, name))
     }
 
     fn leave(&self, name: &str) {
@@ -387,17 +387,49 @@ fn require(lua: &Lua, package: &Table, loaded: Table) -> mlua::Result<Function> 
         if value.as_boolean() != Some(false) && !value.is_nil() {
             return Ok(value);
         }
-        if !loading.enter(&name) {
-            return Err(mlua::Error::runtime(format!("loop or previous error loading module '{name}'")));
-        }
-        let result = load(lua, &package, &loaded, &name);
-        loading.leave(&name);
-        result
+        let _module = loading.enter(&name)?;
+        load(lua, &package, &loaded, &name)
     })
 }
 
-/// Finds the loader of `name` among `package.loaders` and runs it, as `require` does after the cache.
+struct LoadingModule<'a>(&'a Loading, &'a str);
+
+impl Drop for LoadingModule<'_> {
+    fn drop(&mut self) {
+        self.0.leave(self.1);
+    }
+}
+
+/// Let an embedder with async host calls load local modules that can yield at their top level.
+///
+/// # Errors
+/// Fails if the engine's package or require cannot be accessed.
+pub fn install_yielding_require(lua: &Lua) -> mlua::Result<()> {
+    let package: Table = lua.globals().get("package")?;
+    let loaded = table_of(&package, "loaded")?;
+    let loading = Arc::new(Loading::default());
+    let require =
+        crate::lifecycle::async_function(lua, crate::lifecycle::Role::Vm, move |lua, name: String| {
+            let (package, loaded, loading) = (package.clone(), loaded.clone(), loading.clone());
+            async move {
+                let value: Value = loaded.get(name.as_str())?;
+                if value.as_boolean() != Some(false) && !value.is_nil() {
+                    return Ok(value);
+                }
+                let _module = loading.enter(&name)?;
+                let loader = find_loader(&lua, &package, &name)?;
+                finish(loader.call_async(name.as_str()).await?, &loaded, &name)
+            }
+        })?;
+    lua.globals().set("require", require)
+}
+
 fn load(lua: &Lua, package: &Table, loaded: &Table, name: &str) -> mlua::Result<Value> {
+    finish(find_loader(lua, package, name)?.call(name)?, loaded, name)
+}
+
+/// Finds the loader of `name` among `package.loaders`.
+fn find_loader(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Function> {
     let loaders = table_of(package, "loaders")?;
     let mut said = String::new();
     let mut index = 1;
@@ -410,7 +442,7 @@ fn load(lua: &Lua, package: &Table, loaded: &Table, name: &str) -> mlua::Result<
                 return Err(mlua::Error::runtime(format!("module '{name}' not found:{said}")));
             }
             Value::Function(loader) => match loader.call::<Value>(name)? {
-                Value::Function(module) => return run(&module, loaded, name),
+                Value::Function(module) => return Ok(module),
                 Value::String(text) => said.push_str(&text.to_string_lossy()),
                 _ => {}
             },
@@ -420,10 +452,8 @@ fn load(lua: &Lua, package: &Table, loaded: &Table, name: &str) -> mlua::Result<
     }
 }
 
-/// Runs the loader `module` with `name`: what it returns is the module, or `true` when it returns nothing and the
-/// module has not stored itself in `package.loaded`.
-fn run(module: &Function, loaded: &Table, name: &str) -> mlua::Result<Value> {
-    let value: Value = module.call(name)?;
+/// Store the loader's result, defaulting to true if the loader did not set its own entry.
+fn finish(value: Value, loaded: &Table, name: &str) -> mlua::Result<Value> {
     if !value.is_nil() {
         loaded.set(name, value)?;
     }

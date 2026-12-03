@@ -28,7 +28,8 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 - **Zero trust:** apps declare modules in `apis`; grants decide; releases or rollbacks that need more are held until accepted (newest held wins); every grant change is logged with who made it (console, cli, dev, mcp).
 - **Security:** each app's SQL runs as its own login role; a single node without a cluster key generates one, so secrets and tokens are always encrypted.
 - **Packaging:** deploy or release a folder, zip, tar.gz or bundle; apps `require` their neighbours; native modules come from the node's `LUA_CPATH`, granted per app, never inside app packages.
-- **Apps can be deleted** (API, CLI, MCP, console with typed confirmation); refused while other apps bind their shared resources, unless forced.
+- **Resource URIs:** `require` resolves KV, SQL, queues and flat IPC exports through the consumer’s `resource_allowlist` and the provider’s active sharing policy. Globs cover later providers. Each operation rechecks access.
+- **Apps can be deleted** from the API, CLI, MCP and console. Exact authorized references to shared resources and historical required bindings block deletion unless forced.
 - **Console:** Svelte 5 + shadcn-svelte, atomic design, data layer separate from components, Storybook for everything (337 stories), stable `data-testid` on every interactive element (`bun run check:testids`).
 - **Docker:** published images `flyingdice/neoc` and `flyingdice/neocloud` (`.github/workflows/images.yml`), and a fleet in `crates/neocloud/compose.yaml` (Postgres + scalable nodes + an nginx ingress that re-resolves nodes).
 - **MCP:** 35 tools at `/mcp`.
@@ -50,8 +51,9 @@ Released from GitLab (`flying-dice/neocloud-*`) and installed from the catalog o
 | Clippy, the 18 neoc and NeoCloud crates (workspace lints, pedantic) | 0 warnings |
 | Their unit and integration tests | 289 pass |
 | `spec/neoc` (local / docker) | 353 pass, 1 xfail / 348 pass, 1 xfail |
-| `spec/neocloud` API + GUI (local) | 409 pass, 15 skipped, 0 fail, 0 xfail |
-| NeoCloud scripts: bindings / source / grants / native | 28 / 63 / 54 / 26 |
+| `spec/neocloud` API + GUI (local) | 413 pass, 15 skipped, 0 fail, 0 xfail |
+| NeoCloud resource URI acceptance (story 020) | 12 pass, all 9 criteria covered. The resource smoke script passes 26 checks. |
+| NeoCloud scripts: source / grants / native | 63 / 54 / 26 |
 | Console: type check, Storybook render, test ids | 0 errors, 337 stories, 0 missing |
 | Requirements link checks | neoc 57 pages, NeoCloud 86 pages |
 

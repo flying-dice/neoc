@@ -110,19 +110,21 @@ pub fn package_deployment(bytes: &[u8], query: &PackageQuery) -> Result<(DeployB
     Ok((body, files.skipped))
 }
 
-/// Delete an app and everything it owns (see `Store::delete_app`), on every node. Refused with 409 while other apps bind
-/// resources it shares, unless `force`, which leaves their bindings failing with the reason when used.
+/// Delete an app and its resources on every node. Refuse deletion when it would break exact references, unless forced.
 pub async fn delete_app(runtime: &Runtime, app: &str, force: bool) -> Op {
     app_name(app)?;
     let store = runtime.store();
     if !store.app_exists(app).await? {
         return Err(ApiError::not_found(format!("no app {app}")));
     }
-    let binders = neocloud_store::binders_of(store, app, true).await?;
-    if !binders.is_empty() && !force {
+    let references = neocloud_store::references_to(store, app).await?;
+    if !references.is_empty() && !force {
         return Err(ApiError::new(
             StatusCode::CONFLICT,
-            format!("{app} can't be deleted while other apps bind what it shares ({}): deploy them without the binding, or delete with force", binders.join("; ")),
+            format!(
+                "{app} can't be deleted while other apps reference what it shares ({}). Remove the exact references or delete with force",
+                references.join("; ")
+            ),
         ));
     }
     store.delete_app(app).await?;
@@ -138,7 +140,7 @@ pub async fn delete_app(runtime: &Runtime, app: &str, force: bool) -> Op {
             tracing::warn!(app = %app_name, %error, "could not remove the last log lines of a deleted app");
         }
     });
-    Ok(json!({ "app": app, "deleted": true, "unbound": binders }))
+    Ok(json!({ "app": app, "deleted": true, "unbound": references }))
 }
 
 /// Create an app from a template bundled in the binary.

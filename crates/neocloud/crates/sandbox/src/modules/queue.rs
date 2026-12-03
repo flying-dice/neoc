@@ -1,4 +1,4 @@
-//! `neocloud:queue`: send to the app's own queues, consume them, and send to others' through `queue.bind`.
+//! Owners send and consume queue messages. Queue URI imports provide a producer.
 
 use super::{Platform, bound::Bound, context, json_handle, port_error};
 use mlua_ir::{Object, Options};
@@ -61,17 +61,22 @@ async fn send(platform: &Platform, owner: &str, name: &str, body: Input, options
     platform.queue.send(owner, name, body.into_value(), delay).await.map_err(port_error)
 }
 
-/// A queue another app owns and shares, reached through a binding (`queue.bind(name)`): send to it; its owner
-/// consumes.
+/// A queue producer. The app that owns the queue consumes its messages.
 #[derive(Clone, Debug, Object)]
 #[shape(module = "neocloud:queue")]
 pub struct QueueProducer {
-    inner: Arc<Bound>,
+    pub(super) inner: Arc<Bound>,
 }
 
 #[mlua_ir::object(module = "neocloud:queue")]
 impl QueueProducer {
-    /// The binding's name.
+    /// The resource address.
+    #[get]
+    pub fn uri(&self) -> String {
+        self.inner.resolved.uri.to_string()
+    }
+
+    /// The historical binding name, or the URI for an import.
     #[get]
     pub fn binding(&self) -> String {
         self.inner.binding.clone()
@@ -80,7 +85,8 @@ impl QueueProducer {
     /// Send `body` (a handle or plain data); returns the message id.
     pub async fn send(&self, body: Input, options: Option<SendOptions>) -> mlua::Result<i64> {
         let b = &self.inner;
-        send(&b.platform, &b.resolved.owner, &b.resolved.name, body, options).await
+        let resolved = b.access(true).await?;
+        send(b.platform(), &resolved.uri.owner, &resolved.uri.name, body, options).await
     }
 }
 

@@ -4,6 +4,10 @@
 
 pub mod modules;
 pub mod native;
+mod resources;
 mod vm;
 
-pub use vm::{CallError, OFFERED, HttpRequest, Platform, Response, Vm, route_print, sandboxed_engine, within_budget};
+pub use resources::{ResourceHost, ResourceResult, Resources};
+pub use vm::{
+    CallError, HttpRequest, OFFERED, Platform, Response, Vm, route_print, sandboxed_engine, within_budget,
+};

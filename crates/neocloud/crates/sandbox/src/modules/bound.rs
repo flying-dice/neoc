@@ -1,15 +1,15 @@
-//! A bound resource as a handle holds it, shared by the kv, sql and queue handles.
+//! A handle for a resolved resource, shared by the KV, SQL and queue interfaces.
 
-use super::context;
+use super::{AppContext, context, port_error};
 use crate::Platform;
 use neoc_vm::mlua::{self, Lua};
+use neocloud_domain::{bundle::Kind, resource::Resolved};
 use std::sync::Arc;
 
-/// A bound resource as a handle holds it: where it lives, and the platform to reach it through.
 pub struct Bound {
-    pub resolved: neocloud_domain::bindings::Resolved,
+    pub resolved: Resolved,
     pub binding: String,
-    pub platform: Arc<Platform>,
+    ctx: Arc<AppContext>,
 }
 
 impl std::fmt::Debug for Bound {
@@ -19,23 +19,31 @@ impl std::fmt::Debug for Bound {
 }
 
 impl Bound {
-    pub fn open(lua: &Lua, binding: String, kind: neocloud_domain::bundle::Kind) -> mlua::Result<Arc<Self>> {
+    pub fn open(lua: &Lua, binding: String, kind: Kind) -> mlua::Result<Arc<Self>> {
         let ctx = context(lua)?;
         let resolved = ctx.binding(&binding, kind)?;
-        Ok(Arc::new(Self { resolved, binding, platform: Arc::clone(&ctx.platform) }))
+        Ok(Arc::new(Self { resolved, binding, ctx }))
     }
 
-    /// Refuses a write through a binding the owner shares for reading only.
-    pub fn writable(&self) -> mlua::Result<()> {
-        if self.resolved.read_only {
-            return Err(mlua::Error::runtime(format!(
-                "binding {} is read-only: {} shares its {} {} for reading",
-                self.binding,
-                self.resolved.owner,
-                self.resolved.kind.word(),
-                self.resolved.name
-            )));
+    pub fn resource(ctx: Arc<AppContext>, resolved: Resolved) -> Self {
+        Self { binding: resolved.uri.to_string(), resolved, ctx }
+    }
+
+    pub fn platform(&self) -> &Platform {
+        &self.ctx.platform
+    }
+
+    /// The consumer already authorized the handle when it was opened. Recheck cross-app sharing on every use.
+    pub async fn access(&self, write: bool) -> mlua::Result<Resolved> {
+        let uri = &self.resolved.uri;
+        let resolved = if uri.owner == self.ctx.app {
+            self.resolved.clone()
+        } else {
+            self.ctx.resources.host.resolve(&self.ctx.app, uri).await.map_err(port_error)?
+        };
+        if write && resolved.read_only {
+            return Err(mlua::Error::runtime(format!("{uri} is read-only")));
         }
-        Ok(())
+        Ok(resolved)
     }
 }

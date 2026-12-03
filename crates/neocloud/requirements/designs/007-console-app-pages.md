@@ -16,7 +16,7 @@ sidebar:  < All projects   notes
 
 Overview     notes   live af6e3284 · github acme/apps          [ actions ]
   Try it     [GET v] [/            ] [body ...........]  [ Send ]  -> 200 · node-b · body
-  At a glance  modules, crons, queues, tables ...   Resources (owns, shared with)  Bindings
+  At a glance  modules, crons, queues, tables ...   Resources and exports (owns, shared with)  Resource allowlist
   Endpoints  /apps/notes/   notes.localhost   previews
 
 Code         files tree | editor      [revision label] [ Discard ] [ Deploy ]   (Cmd-S deploys)

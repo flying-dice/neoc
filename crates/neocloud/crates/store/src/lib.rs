@@ -17,7 +17,7 @@ mod schema;
 mod sql;
 mod store;
 
-pub use bindings::{binders_of, resolve as resolve_bindings};
+pub use bindings::{references_to, resolve as resolve_bindings};
 pub use cache::PostgresCache;
 pub use catalog::{BuildOutcome, ListedRelease, NewRelease, NewSource, NewestStable, ReleaseToBuild, SourceRecord, SourceStatus};
 pub use grants::{GrantChange, GrantEvent};

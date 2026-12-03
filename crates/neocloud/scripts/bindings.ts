@@ -1,8 +1,6 @@
 /**
- * Resources and bindings end to end: an owner app declares named KV namespaces, a queue and a SQL database, shares
- * some of them (read-write or read-only, with every app or named ones); a binder reaches them through bindings; an
- * outsider is refused at deploy time; revoking a share reloads the binder at once. Self-contained: it starts its own
- * node (embedded Postgres in a temporary directory).
+ * Resource URIs end to end. A consumer deploys before its provider and imports shared KV, SQL and queue
+ * resources by URI. The checks cover read-only access, sharing refusals and revocation on a scratch node.
  *
  *   cargo build -p neocloud && bun crates/neocloud/scripts/bindings.ts
  */
@@ -51,15 +49,15 @@ async function until<T>(what: () => Promise<T | undefined>, ms: number): Promise
 }
 
 // the owner: a registry everyone may write, a catalog one app may read, a queue one app may send to, a ledger
-// database every app may read; it binds its own registry and ledger to read and write them itself
+// database every app may read; the provider imports its own registry and ledger with write access
 const ownerCode = `
 local http = require("neocloud:http")
 local kv = require("neocloud:kv")
 local sql = require("neocloud:sql")
 local queue = require("neocloud:queue")
-local registry = kv.bind("REGISTRY")
-local catalog = kv.bind("CATALOG")
-local ledger = sql.bind("LEDGER")
+local registry = require("kv://owner/registry")
+local catalog = require("kv://owner/catalog")
+local ledger = require("sql://owner/ledger")
 
 http.on_request(function(req)
   if req.path == "/registry" then
@@ -87,7 +85,7 @@ const owner = (share: boolean) => ({
     kv: { registry: share ? { share: "*" } : {}, catalog: { share: ["binder"], access: "read" } },
     sql: { ledger: { share: "*", access: "read" } },
   },
-  bindings: { REGISTRY: { kv: "registry" }, CATALOG: { kv: "catalog" }, LEDGER: { sql: "ledger" } },
+  resource_allowlist: ["kv://owner/*", "sql://owner/ledger"],
 });
 
 // the binder registers itself at load, and tries everything it was and wasn't given
@@ -100,28 +98,28 @@ local queue = require("neocloud:queue")
 http.on_request(function(req)
   local ok, result = pcall(function()
     if req.path == "/register" then
-      kv.bind("REGISTRY"):put("binder", { title = "Binder", url = "/apps/binder/" })
+      require("kv://owner/registry"):put("binder", { title = "Binder", url = "/apps/binder/" })
       return "registered"
     elseif req.path == "/catalog" then
-      return kv.bind("CATALOG"):get("featured")
+      return require("kv://owner/catalog"):get("featured")
     elseif req.path == "/catalog-write" then
-      kv.bind("CATALOG"):put("featured", "mine")
+      require("kv://owner/catalog"):put("featured", "mine")
       return "wrote"
     elseif req.path == "/ledger" then
-      return sql.bind("LEDGER"):query("SELECT sum(amount)::int AS total FROM entries")
+      return require("sql://owner/ledger"):query("SELECT sum(amount)::int AS total FROM entries")
     elseif req.path == "/ledger-write" then
-      sql.bind("LEDGER"):exec("DELETE FROM entries")
+      require("sql://owner/ledger"):exec("DELETE FROM entries")
       return "deleted"
     elseif req.path == "/ledger-sneaky" then
-      return sql.bind("LEDGER"):query("SELECT nextval('entries_id_seq') AS id")
+      return require("sql://owner/ledger"):query("SELECT nextval('entries_id_seq') AS id")
     elseif req.path == "/ledger-toggle" then
-      return sql.bind("LEDGER"):query("SELECT set_config('transaction_read_only', 'off', true), nextval('entries_id_seq') AS id")
+      return require("sql://owner/ledger"):query("SELECT set_config('transaction_read_only', 'off', true), nextval('entries_id_seq') AS id")
     elseif req.path == "/send" then
-      return { id = queue.bind("JOBS"):send({ from = "binder" }) }
+      return { id = require("queue://owner/jobs"):send({ from = "binder" }) }
     elseif req.path == "/unbound" then
-      return kv.bind("NOPE"):get("x")
+      return require("kv://owner/unlisted"):get("x")
     elseif req.path == "/wrong-kind" then
-      return kv.bind("JOBS"):get("x")
+      return require("kv://owner/jobs"):get("x")
     end
     return "?"
   end)
@@ -132,12 +130,7 @@ end)
 const binder = {
   apis: ["neocloud:http", "neocloud:kv", "neocloud:sql", "neocloud:queue"],
   files: { "main.luau": binderCode },
-  bindings: {
-    REGISTRY: { kv: "owner/registry" },
-    CATALOG: { kv: "owner/catalog" },
-    LEDGER: { sql: "owner/ledger" },
-    JOBS: { queue: "owner/jobs" },
-  },
+  resource_allowlist: ["kv://owner/registry", "kv://owner/catalog", "sql://owner/ledger", "queue://owner/jobs"],
 };
 
 // an app whose SQL tries to get out of its role: it must stay in its own schema, as itself, in exec and in batch
@@ -181,24 +174,13 @@ end)
 try {
   if (!(await until(async () => ((await call("/api/healthz")).status === 200 ? true : undefined), 90_000))) throw new Error(`the node didn't start:\n${log}`);
 
-  const optional = await deploy("loner", { apis: ["neocloud:http", "neocloud:kv"], files: { "main.luau": `
-local http = require("neocloud:http")
-local kv = require("neocloud:kv")
-http.on_request(function()
-  local ok, problem = pcall(function() kv.bind("APPS"):put("loner", { title = "Loner" }) end)
-  return { ok = ok, problem = tostring(problem) }
-end)` }, bindings: { APPS: { kv: "owner/registry", optional: true } } });
-  check("an optional binding to an app that isn't deployed doesn't refuse the deploy", optional.status === 201, optional.data);
-  const lonely = await call("/apps/loner/");
-  check("…and fails only when used, with the reason", lonely.data?.ok === false && /owner isn't deployed/.test(lonely.data?.problem), lonely.data);
   const early = await deploy("binder", binder);
-  check("a binding to an app that isn't deployed refuses the deploy", early.status === 400 && /binding \w+: owner isn't deployed/.test(early.data.error), early.data);
+  check("a consumer can deploy before its provider", early.status === 201, early.data);
+  const unresolved = await call("/apps/binder/register");
+  check("an import of an absent provider reports the reason", unresolved.status === 403 && /owner isn't deployed/.test(unresolved.data.error), unresolved.data);
   const ownerDeployed = await deploy("owner", owner(true));
-  check("an owner declaring resources and binding its own deploys", ownerDeployed.status === 201, ownerDeployed.data);
+  check("a provider can declare and import its own resources", ownerDeployed.status === 201, ownerDeployed.data);
   check("…and seeds its own read-only-shared catalog and ledger with full access", (await call("/apps/owner/seed")).data?.seeded === true);
-  const binderDeployed = await deploy("binder", binder);
-  check("a binder whose every binding is shared with it deploys", binderDeployed.status === 201, binderDeployed.data);
-
   const registered = await call("/apps/binder/register");
   const listed = await call("/apps/owner/registry");
   check("the binder writes into the owner's shared namespace; the owner reads it", registered.data === "registered" && listed.data?.[0]?.key === "binder" && listed.data?.[0]?.value?.title === "Binder", { registered: registered.data, listed: listed.data });
@@ -217,16 +199,18 @@ end)` }, bindings: { APPS: { kv: "owner/registry", optional: true } } });
   }, 10_000);
   check("a binder sends to the owner's shared queue; the owner consumes it", typeof sent.data?.id === "number" && consumed?.[0]?.value?.from === "binder", consumed);
   const unbound = await call("/apps/binder/unbound");
-  check("an undeclared binding says to declare it", unbound.status === 403 && /no binding NOPE/.test(unbound.data.error), unbound.data);
+  check("an unlisted URI is refused", unbound.status === 403 && /resource_allowlist/.test(unbound.data.error), unbound.data);
   const wrongKind = await call("/apps/binder/wrong-kind");
-  check("a binding opened as the wrong kind says what it is", wrongKind.status === 403 && /is a queue, not a KV namespace/.test(wrongKind.data.error), wrongKind.data);
+  check("permission covers only the specified scheme", wrongKind.status === 403 && /resource_allowlist/.test(wrongKind.data.error), wrongKind.data);
 
-  const outsider = await deploy("outsider", { files: { "main.luau": "return nil" }, bindings: { CATALOG: { kv: "owner/catalog" } } });
-  check("an app the owner doesn't share with is refused at deploy", outsider.status === 400 && /owner doesn't share its KV namespace catalog with outsider/.test(outsider.data.error), outsider.data);
-  const missing = await deploy("outsider", { files: { "main.luau": "return nil" }, bindings: { X: { sql: "owner/nothing" } } });
-  check("a binding to a resource the owner hasn't got is refused", missing.status === 400 && /owner has no SQL database nothing/.test(missing.data.error), missing.data);
-  const notQueue = await deploy("outsider", { files: { "main.luau": "return nil" }, bindings: { X: { queue: "owner/jobs" } } });
-  check("a queue shared with named apps refuses the others", notQueue.status === 400 && /doesn't share its queue jobs/.test(notQueue.data.error), notQueue.data);
+  const outsider = await deploy("outsider", { ...binder, resource_allowlist: [...binder.resource_allowlist, "sql://owner/nothing"] });
+  check("a consumer with unshared entries can still deploy", outsider.status === 201, outsider.data);
+  const catalog = await call("/apps/outsider/catalog");
+  check("the provider must share its KV namespace", catalog.status === 403 && /doesn't share its KV namespace catalog/.test(catalog.data.error), catalog.data);
+  const notQueue = await call("/apps/outsider/send");
+  check("a queue shared with named apps refuses the others", notQueue.status === 403 && /doesn't share its queue jobs/.test(notQueue.data.error), notQueue.data);
+  const legacy = await deploy("legacy", { files: { "main.luau": "return nil" }, bindings: { X: { sql: "owner/ledger" } } });
+  check("new deployments reject named bindings", legacy.status === 400 && /resource_allowlist/.test(legacy.data.error), legacy.data);
 
 
   // the SQL sandbox: no statement an app sends can regain the platform's privileges or reach another app's schema
@@ -243,7 +227,7 @@ end)` }, bindings: { APPS: { kv: "owner/registry", optional: true } } });
   const toggled = await call("/apps/binder/ledger-toggle");
   check("a read-only binding can't switch read-write back on", toggled.status === 403 && (await call("/apps/binder/ledger")).data?.[0]?.total === 42, toggled.data);
 
-  // revoke: the owner stops sharing its registry; the binder, loaded on this node, reloads at once
+  // revoke: the owner stops sharing its registry; the loaded consumer immediately loses access
   const revoked = await deploy("owner", owner(false));
   check("the owner can stop sharing", revoked.status === 201, revoked.data);
   const afterRevoke = await until(async () => {
@@ -252,8 +236,6 @@ end)` }, bindings: { APPS: { kv: "owner/registry", optional: true } } });
   }, 10_000);
   check("…and the binder loses the binding at once, with the reason", /owner doesn't share its KV namespace registry with binder/.test(afterRevoke?.error ?? ""), afterRevoke);
   check("…while its other bindings keep working", (await call("/apps/binder/catalog")).data?.app === "notes");
-  const logs = (await call("/api/apps/binder/logs?level=warn")).data.lines ?? [];
-  check("the binder's log says which binding stopped resolving", logs.some((l: any) => /binding REGISTRY can't be used/.test(l.message)), logs.map((l: any) => l.message));
 } catch (error) {
   check("the run finished", false, String(error));
 } finally {
@@ -261,5 +243,5 @@ end)` }, bindings: { APPS: { kv: "owner/registry", optional: true } } });
   await sleep(500);
   rmSync(work, { recursive: true, force: true });
 }
-console.log(failures === 0 ? "\nall binding checks pass" : `\n${failures} binding check(s) failed`);
+console.log(failures === 0 ? "\nall resource checks pass" : `\n${failures} resource check(s) failed`);
 process.exit(failures === 0 ? 0 : 1);

@@ -4,11 +4,14 @@
 
 mod bundle_cache;
 mod deploy;
+mod resources;
 mod runtime;
 mod settings;
 pub mod workers;
 
-pub use deploy::{DeployBody, GRANTORS, DeployError, Rollback, check_bindings, deploy_bundle, deploy_with, missing_native, rollback_revision};
 pub use bundle_cache::BundleOrigin;
+pub use deploy::{
+    DeployBody, DeployError, GRANTORS, Rollback, deploy_bundle, deploy_with, missing_native, rollback_revision,
+};
 pub use runtime::{Loaded, Runtime, short};
 pub use settings::Settings;

@@ -6,7 +6,7 @@ type: design
 
 ## API proposal
 
-The manifest is `neocloud.json` at an app's root. It is a proposal: it **requests** modules and resources; people decide ([Let direct deploys propose and people decide](../decisions/015-let-direct-deploys-propose-and-people-decide.md)). Everything here is public.
+The manifest is `neocloud.json` at an app's root. It declares resources, exports and the resource allowlist. Module requests go through the operator’s grants. [Let direct deploys propose and people decide](../decisions/015-let-direct-deploys-propose-and-people-decide.md)
 
 ### Domain model
 
@@ -20,7 +20,8 @@ The manifest is `neocloud.json` at an app's root. It is a proposal: it **request
 | `queues` | Public | Queues the app consumes, with `max_retries` (default 3); `share` makes one available to others. Names are letters, digits, `-` and `_`, 48 at most. |
 | `apis` | Public | Modules the code requires. A request, not a grant. Also written `allow`, as in a neoc project. |
 | `resources` | Public | Named `kv` and `sql` resources the app owns, each with `share` (`"*"` or a list of apps) and optional `access: "read"`. |
-| `bindings` | Public | Other apps' shared resources the app uses: `{ "kv" \| "sql" \| "queue": "<owner>/<resource>", "optional": true }`. |
+| `resource_allowlist` | Public | Exact URIs and glob patterns that this app may import. |
+| `exports` | Public | Flat function names with optional `share`. The entry module returns the functions in a table keyed by these names. |
 | Grants | **Private** | Held by the platform, per app and module. Never read from the manifest. |
 | Secrets | **Private** | Never in the manifest. |
 
@@ -40,7 +41,8 @@ There is deliberately no field for module folders, native paths or a package pat
   "queues": { "jobs": { "max_retries": 3, "share": ["indexer"] } },
   "apis": ["neocloud:http", "neocloud:kv", "neocloud:sql", "lib:json"],
   "resources": { "kv": { "catalog": { "share": ["indexer"], "access": "read" } } },
-  "bindings": { "APPS": { "kv": "apps/registry", "optional": true } }
+  "resource_allowlist": ["kv://apps/registry", "ipc://*/tools_*"],
+  "exports": { "create_note": { "share": ["indexer"] } }
 }
 ```
 
@@ -49,15 +51,26 @@ There is deliberately no field for module folders, native paths or a package pat
 | When | Result |
 |---|---|
 | A module NeoCloud does not offer, or one listed twice | The deploy is refused, naming the module. |
-| An unknown key inside `resources`, a resource's share block or a binding | The deploy is refused, naming the key. An unknown key at the top level is ignored without a message. |
-| A cron that is not five fields, a queue, resource or binding name with other characters, two SQL names that differ only by `-` against `_`, or a bundle over 8 MiB | The deploy is refused with what to change. |
+| An unknown key inside `resources`, an export or a resource's share block | The deploy is refused, naming the key. An unknown key at the top level is ignored without a message. |
+| A cron that is not five fields, a queue, resource or export name with other characters, two SQL names that differ only by `-` against `_`, or a bundle over 8 MiB | The deploy is refused with what to change. |
 | A native library in the package | The deploy is refused: native modules are installed by the node operator. |
-| A binding the owner does not share, a missing resource, or an undeployed owner | The binder's deploy is refused with the reason, unless `optional`. |
+| Invalid URI or glob in `resource_allowlist`, or a named binding in a new deployment | The deploy is refused with what to change. |
+| A resource the owner has withdrawn, a resource the owner does not share, or an undeployed owner | The import or operation raises an error at use time. Deployment does not depend on other apps being present. |
 | A declared module not yet granted | The deploy succeeds; the module is pending and `require` fails until granted. |
+
+## Resource URI contract
+
+A URI uses one of `kv://<app>/<namespace>`, `sql://<app>/<database>`, `queue://<app>/<queue>` and `ipc://<app>/<function>`. App names use lowercase letters, digits and inner hyphens. Resource names use ASCII letters, digits, hyphens and underscores. The implicit KV and SQL storage is available at `@default` and keeps its existing data. Named KV and SQL resources retain their scopes. An app can import its own queues without declaring each one in `queues`. Cross-app queue imports require a queue declaration with sharing permission.
+
+An allowlist entry may contain `*` for any sequence or `?` for one character in either the app or resource segment. A wildcard never crosses a slash and schemes are literal. `require` takes a concrete URI, including when app code builds the URI dynamically. App-local Lua modules can import resources at their top level. Consumer permissions are checked against the running revision and cross-app permissions against the provider's active revision on each use.
+
+The resource methods are the typed KV, SQL and queue interfaces. For `ipc://` a provider exports only the functions declared in the manifest. Cross-app calls run the active provider revision in an isolated VM using the provider’s grants, environment and call limits. Each call gets a fresh provider VM and an app can keep state in its platform resources. They accept plain JSON-compatible values or JSON handles and return scalars and JSON handles. Functions and platform handles cannot cross the boundary. Tool discovery and naming conventions are app-level behavior.
+
+An exact, currently authorized cross-app reference counts for the deletion safeguard. Glob permissions can name providers that do not exist and never block deletion. A historical required binding still counts for that safeguard.
 
 ## Notes
 
-Checked against the code: the earlier proposal said every unknown key is refused; only keys inside `resources`, their share blocks and `bindings` are. Files outside `*.luau`, `*.lua` and `public/` are not part of the app, and a file that is not UTF-8 text is left out.
+Checked against the code: the earlier proposal said every unknown key is refused; only keys inside `resources`, their share blocks and `exports` are. Files outside `*.luau`, `*.lua` and `public/` are not part of the app, and a file that is not UTF-8 text is left out.
 
 A catalog archive adds `name`, `version` and `description`. The other fields are the same, so one file serves both direct deploys and releases.
 
@@ -70,7 +83,7 @@ A catalog archive adds `name`, `version` and `description`. The other fields are
 - Story: [Start an app from a template](../stories/009-start-an-app-from-a-template.md)
 - Story: [Split an app across files](../stories/010-split-an-app-across-files.md)
 - Story: [Decide on modules when I deploy directly](../stories/013-decide-on-modules-when-i-deploy-directly.md)
-- Story: [Share a resource and bind to another app's](../stories/020-share-a-resource-and-bind-to-another-app-s.md)
+- Story: [Share resources and import them by URI](../stories/020-share-a-resource-and-bind-to-another-app-s.md)
 - Story: [Store values by key](../stories/021-store-values-by-key.md)
 - Story: [Use my own SQL database](../stories/022-use-my-own-sql-database.md)
 - Story: [Run background work from a queue](../stories/023-run-background-work-from-a-queue.md)

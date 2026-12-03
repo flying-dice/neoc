@@ -1,10 +1,11 @@
 //! Resolving an app's bindings against the owners' active bundles in the platform store. The rules (shares, access)
-//! are the domain's `bindings::grant`.
+//! are the domain's `resource::grant`.
 
 use crate::Store;
 use neocloud_domain::{
-    bindings::{Table, grant},
+    bindings::Table,
     bundle::Bundle,
+    resource::{Uri, grant},
 };
 use std::collections::BTreeMap;
 
@@ -35,16 +36,22 @@ pub async fn resolve(store: &Store, app: &str, bundle: &Bundle) -> anyhow::Resul
 }
 
 
-/// The other apps whose active revision binds a resource of `owner`, as sentences (`notes binds the KV namespace
-/// registry`). `required` leaves out the bindings marked optional, which an owner's absence doesn't break.
-pub async fn binders_of(store: &Store, owner: &str, required: bool) -> anyhow::Result<Vec<String>> {
+/// Exact references to the live provider that would be broken by deletion. Patterns may match other providers
+/// and carry no expectation that this app exists. Historical required bindings retain their deletion safeguard.
+pub async fn references_to(store: &Store, owner: &str) -> anyhow::Result<Vec<String>> {
+    let provider = store.resource_declarations(owner).await?.map(|(_, bundle)| bundle);
     let mut found = Vec::new();
     for (app, revision) in store.active_revisions().await? {
         if app == owner {
             continue;
         }
         let Some(bundle) = store.bundle(&app, &revision).await? else { continue };
-        for binding in bundle.bindings.values().filter(|b| !(required && b.optional)) {
+        for uri in bundle.resource_allowlist.iter().filter_map(|entry| Uri::parse(entry).ok()) {
+            if uri.owner == owner && grant(&app, owner, &uri.name, uri.kind, provider.as_ref()).is_ok() {
+                found.push(format!("{app} references {uri}"));
+            }
+        }
+        for binding in bundle.bindings.values().filter(|binding| !binding.optional) {
             if let Ok((kind, bound, name)) = binding.owner_and_name(&app)
                 && bound == owner
             {
@@ -52,5 +59,24 @@ pub async fn binders_of(store: &Store, owner: &str, required: bool) -> anyhow::R
             }
         }
     }
+    found.sort_unstable();
+    found.dedup();
     Ok(found)
+}
+
+impl Store {
+    /// Read a provider's active revision and declarations together, without fetching its source code or assets.
+    pub async fn resource_declarations(&self, app: &str) -> anyhow::Result<Option<(String, Bundle)>> {
+        let row: Option<(String, sqlx::types::Json<Bundle>)> = sqlx::query_as(
+            "SELECT r.id, jsonb_build_object('files', '{}'::jsonb,
+                         'resources', coalesce(r.bundle->'resources', '{}'::jsonb),
+                         'queues', coalesce(r.bundle->'queues', '{}'::jsonb),
+                         'exports', coalesce(r.bundle->'exports', '{}'::jsonb))
+             FROM apps a JOIN revisions r ON r.app = a.name AND r.id = a.active_revision WHERE a.name = $1",
+        )
+        .bind(app)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(|(revision, bundle)| (revision, bundle.0)))
+    }
 }

@@ -7,12 +7,13 @@ import { bindingsOf, glanceOf, resourcesOf } from "./bundle";
 import { projectsHref } from "$lib/links";
 import type { InvokeResult, Project } from "$lib/types";
 
-/** The project overview: the live revision, what it owns and binds, and sending it a test request. */
+/** The project overview: the live revision, its exports and resource allowlist, and sending it a test request. */
 export function overviewData(app: () => string) {
   const live = activeApp(app);
   const projects = poll<{ projects: Project[] }>(() => "/api/projects", 5000, { projects: "array" });
   const project = $derived(projects.data?.projects.find((p) => p.name === app()));
   const resources = $derived(resourcesOf(live.bundle));
+  const allowlist = $derived(live.bundle?.resource_allowlist ?? []);
   const bindings = $derived(bindingsOf(live.bundle, app()));
   const glance = $derived(glanceOf(live.bundle, project));
 
@@ -29,7 +30,7 @@ export function overviewData(app: () => string) {
     state.result = { ...r, ms: Math.round(performance.now() - started) };
   });
 
-  // deleting the app: the node refuses (409) while other apps bind what it shares; `force` deletes anyway
+  // deleting the app: the node refuses (409) while another app has an exact reference to a shared resource; `force` deletes anyway
   const removing = useTask();
   const refusal = $state({ blocked: undefined as string | undefined });
   const removal = {
@@ -64,6 +65,7 @@ export function overviewData(app: () => string) {
     get error() { return live.error; },
     get sourceLocation() { return project?.source?.location; },
     get resources() { return resources; },
+    get allowlist() { return allowlist; },
     get bindings() { return bindings; },
     get glance() { return glance; },
   };

@@ -47,7 +47,7 @@ starts in about a second.
 | `neocloud init <dir> [-t template]` | write a new app from a template bundled in the binary (`hello`, `notes`, `platform`, …) |
 | `neocloud deploy [dir] [-l label]` | deploy an app directory; it is live on every node at once |
 | `neocloud apps` | the apps and their live revisions |
-| `neocloud apps rm <app> [--force]` | delete an app and everything it owns (refused while other apps bind what it shares, unless `--force`) |
+| `neocloud apps rm <app> [--force]` | delete an app and everything it owns (exact authorized references block deletion unless `--force`) |
 | `neocloud logs <app> [-f]` | an app's logs |
 | `neocloud secret set\|list\|delete` | write-only secrets (the value from the argument or stdin) |
 | `neocloud rollback <app> <revision> [--accept]` | make an earlier revision live again (held if it needs modules the app has lost; `--accept` grants them) |
@@ -168,7 +168,7 @@ bun run test         # against the cluster (`bun run up` starts three nodes): po
 bun run test:single  # mvp.ts against compose.single.yaml
 bun run test:source  # the catalog against fake GitHub Enterprise and GitLab release hosts (starts its own node)
 bun run test:grants  # zero-trust module grants: declare, grant, refuse, approve releases (starts its own node)
-bun run test:bindings  # resources and bindings: shares, read-only access, refusals, revoking (starts its own node)
+bun run test:bindings  # resource URI sharing, read-only access, refusals and revocation (starts its own node)
 bun run test:native  # multi-file apps, zip/tar.gz/bundle deploys, operator native modules (starts its own node)
 bun run check        # console typecheck, clippy, unit tests
 bun run --cwd console build-storybook   # the console's Storybook (332 stories)
@@ -307,47 +307,57 @@ or `.dll` in an app's folder, archive or bundle is refused at deploy (*native mo
   native modules and flags the nodes missing one the others have. An app granted a module its node lacks fails to load
   there, with a log line saying which module and which node.
 
-## Resources and bindings
+## Resource URIs and exports
 
-An app gets a KV namespace, queues and a SQL schema of its own without declaring anything. It can also own named
-resources and share them, and reach other apps' shared resources through bindings, the way a Cloudflare Worker
-reaches its bindings:
+In `apps/neocloud.json`, the provider declares each resource and who may access it.
 
 ```json
-// apps/neocloud.json: the owner
-"resources": {
-  "kv":  { "registry": { "share": "*" }, "catalog": { "share": ["notes"], "access": "read" } },
-  "sql": { "ledger": { "share": "*", "access": "read" } }
-},
-"queues": { "jobs": { "share": ["notes"] } },
-"bindings": { "REGISTRY": { "kv": "registry" } }
-
-// notes/neocloud.json: a binder
-"bindings": {
-  "APPS": { "kv": "apps/registry", "optional": true },
-  "LEDGER": { "sql": "apps/ledger" },
-  "JOBS": { "queue": "apps/jobs" }
+{
+  "resources": {
+    "kv": { "registry": { "share": "*" } },
+    "sql": { "ledger": { "share": ["notes"], "access": "read" } }
+  },
+  "queues": { "jobs": { "share": ["notes"] } },
+  "exports": { "tools_ping": { "share": ["notes"] } }
 }
 ```
 
-```lua
-require("neocloud:kv").bind("APPS"):put("notes", { title = "Notes", url = "/apps/notes/" })
-require("neocloud:sql").bind("LEDGER"):query("SELECT sum(amount) FROM entries")
-require("neocloud:queue").bind("JOBS"):send({ task = "reindex" })
+The provider returns its flat export table from its entry file.
+
+```luau
+return {
+  tools_ping = function(name)
+    return "Hello, " .. name
+  end,
+}
 ```
 
-- **Owners opt in.** A resource is private unless its owner sets `share`: `"*"` for every app, or a list of apps.
-  `"access": "read"` lets others read only. A read-only SQL binding runs its queries in a read-only transaction, so
-  Postgres refuses any write, including one hidden in a query.
-- **Binding targets** are `"<owner>/<resource>"`, or `"<resource>"` for the app's own named resource. A queue
-  binding sends; only the owner consumes.
-- **Checked at deploy.** A binding the owner doesn't share, a resource the owner hasn't got, or an owner that isn't
-  deployed refuses the binder's deploy with the reason. `"optional": true` deploys anyway, and using the binding then
-  fails with the reason, for things an app can do without.
-- **Revoked at once.** An owner's deploy reloads the apps bound to it, so a share removed stops working straight
-  away. The binder's log says which binding stopped resolving, and its other bindings keep working.
-- **In the console:** the Overview lists what an app owns (and who it shares each with) and what it binds; the
-  Key-value page browses an app's named namespaces.
+In `notes/neocloud.json`, the consumer allowlists the URIs it may import.
+
+```json
+{
+  "resource_allowlist": [
+    "kv://apps/registry",
+    "sql://apps/ledger",
+    "queue://apps/jobs",
+    "ipc://*/tools_*"
+  ]
+}
+```
+
+```luau
+require("kv://apps/registry"):put("notes", { title = "Notes", url = "/apps/notes/" })
+local rows = require("sql://apps/ledger"):query("SELECT sum(amount) FROM entries")
+require("queue://apps/jobs"):send({ task = "reindex" })
+local message = require("ipc://apps/tools_ping")("Notes")
+```
+
+- A URI names its provider app and one resource. Use `kv://<app>/@default` and `sql://<app>/@default` for the app's default storage.
+- A resource is private until its provider declares `share` as `"*"` or a list of apps. KV and SQL support `"access": "read"`. Postgres enforces read-only SQL queries. The queue owner consumes its messages.
+- `*` matches any sequence within one segment and `?` matches one character. The allowlist may cover providers added later. Use a concrete URI with `require`.
+- Each cross-app use checks the provider's active sharing policy. A retained handle or function loses access after revocation or removal.
+- IPC runs in the provider's sandbox. Cross-app calls take JSON-compatible arguments and return scalars and JSON handles. Discovery and tool conventions belong to application code.
+- Overview lists declared resources, exports and the allowlist. To migrate a deployment, replace each named binding and its `*.bind` call with an allowlisted URI and `require`.
 
 ## Sandbox and budgets
 
@@ -466,8 +476,7 @@ See `adapters/webhook.luau`. Native modules for adapters come later.
 
 - **Control API:** `/api/*`, with `Authorization: Bearer $NEOCLOUD_API_TOKEN` (none needed when it isn't set).
   - apps, deployments, revision bundles, rollback, and `DELETE /api/apps/{app}[?force=true]`, which removes an app
-    with its revisions, grants, secrets, logs, KV, SQL schema and login, queues, cache and release source (409 while other
-    apps bind what it shares);
+    with its revisions, grants, secrets, logs, KV, SQL schema and login, queues, cache and release source. Exact authorized references block deletion unless forced;
   - module grants and their history (`/api/apps/{app}/grants`, `/api/apps/{app}/grants-history`);
   - secrets, KV inspection, an SQL runner, logs;
   - queues, test sends, dead letters and redrive;

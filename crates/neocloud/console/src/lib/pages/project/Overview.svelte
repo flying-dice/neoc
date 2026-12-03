@@ -26,10 +26,10 @@
       result={data.state.result} failure={data.failure} onsend={data.invoke} />
     <GlanceCard {app} glance={data.glance} />
   </CardGrid>
-  {#if data.resources.length > 0 || data.bindings.length > 0}
+  {#if data.resources.length > 0 || data.allowlist.length > 0 || data.bindings.length > 0}
     <CardGrid>
       <ResourcesCard resources={data.resources} />
-      <BindingsCard {app} bindings={data.bindings} />
+      <BindingsCard {app} allowlist={data.allowlist} bindings={data.bindings} />
     </CardGrid>
   {/if}
   <EndpointsCard {app} origin={data.origin} />
