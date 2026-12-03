@@ -20,7 +20,7 @@ use ::std::sync::{Arc, Mutex, PoisonError};
 use mlua::{Function, Lua, MultiValue, Table, Value};
 
 use crate::engine::{load_source, make_bare_engine, install_runtime_state};
-use crate::modules::{CallSite, PolicyHandle, RequirePolicy, call_site, entries, hint, permission_denied};
+use crate::modules::{CallSite, PolicyHandle, RequirePolicy, call_site, entries, hint, permission_denied, policy};
 use crate::resolve::{
     DEFAULT_CPATH, DEFAULT_PATH, MemorySource, ModuleSource, NativeLoader, expand, initial_path, luaopen_symbol,
     normalize, not_a_file_name, templates,
@@ -309,8 +309,18 @@ fn all_in_one_loader(lua: &Lua, package: &Table, natives: &Arc<Natives>) -> mlua
     })
 }
 
+/// The module a library file is named for: its name up to the first dot, without the `lib` cargo puts in front
+/// (`libmy_lib.dylib` is `my_lib`, as `require("my_lib")` finds it through `lib?.dylib`). What is allowed for `require` covers
+/// `loadlib` of the same library.
+fn module_of_file(file: &str) -> &str {
+    let name = file.rsplit('/').next().unwrap_or(file);
+    let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
+    stem.strip_prefix("lib").filter(|module| !module.is_empty()).unwrap_or(stem)
+}
+
 /// `package.loadlib(path, funcname)`: the C function `funcname` of the library at `path`, or `nil` and why. `"*"` only
-/// links the library. A library may load here only if the policy would let a module of its file's name.
+/// links the library. A library may load here only if the policy would let the module its file is named for (see
+/// [`module_of_file`]).
 fn loadlib(lua: &Lua, natives: &Arc<Natives>) -> mlua::Result<Function> {
     let natives = natives.clone();
     lua.create_function(move |lua, (path, symbol): (String, String)| -> mlua::Result<MultiValue> {
@@ -321,9 +331,7 @@ fn loadlib(lua: &Lua, natives: &Arc<Natives>) -> mlua::Result<Function> {
             return failure("native libraries are not available here".to_owned(), "absent");
         };
         let file = normalize(&path);
-        let stem = file.rsplit('/').next().unwrap_or(&file);
-        let module = stem.split_once('.').map_or(stem, |(module, _)| module);
-        natives.permit(lua, module, &file)?;
+        natives.permit(lua, module_of_file(&file), &file)?;
         if symbol == "*" {
             return match native.link(&file) {
                 Ok(()) => Ok(MultiValue::from_iter([Value::Boolean(true)])),
@@ -374,7 +382,7 @@ impl Loading {
 
 fn require(lua: &Lua, package: &Table, loaded: Table) -> mlua::Result<Function> {
     let (package, loading) = (package.clone(), Arc::new(Loading::default()));
-    lua.create_function(move |_, name: String| {
+    lua.create_function(move |lua, name: String| {
         let value: Value = loaded.get(name.as_str())?;
         if value.as_boolean() != Some(false) && !value.is_nil() {
             return Ok(value);
@@ -382,20 +390,23 @@ fn require(lua: &Lua, package: &Table, loaded: Table) -> mlua::Result<Function> 
         if !loading.enter(&name) {
             return Err(mlua::Error::runtime(format!("loop or previous error loading module '{name}'")));
         }
-        let result = load(&package, &loaded, &name);
+        let result = load(lua, &package, &loaded, &name);
         loading.leave(&name);
         result
     })
 }
 
 /// Finds the loader of `name` among `package.loaders` and runs it, as `require` does after the cache.
-fn load(package: &Table, loaded: &Table, name: &str) -> mlua::Result<Value> {
+fn load(lua: &Lua, package: &Table, loaded: &Table, name: &str) -> mlua::Result<Value> {
     let loaders = table_of(package, "loaders")?;
     let mut said = String::new();
     let mut index = 1;
     loop {
         match loaders.get::<Value>(index)? {
             Value::Nil => {
+                if let Some(advice) = policy(lua).and_then(|policy| policy.not_found(name)) {
+                    said.push_str(&format!("\n\t{advice}"));
+                }
                 return Err(mlua::Error::runtime(format!("module '{name}' not found:{said}")));
             }
             Value::Function(loader) => match loader.call::<Value>(name)? {
@@ -648,6 +659,30 @@ mod tests {
         assert!(error.contains("fast (lib/fast.so) is refused"), "{error}");
         let error = run(&config, "return package.loadlib('lib/fast.so', 'luaopen_fast')").unwrap_err().to_string();
         assert!(error.contains("fast (lib/fast.so) is refused"), "{error}");
+    }
+
+    #[test]
+    fn loadlib_is_asked_about_under_the_name_require_uses() {
+        for (file, module) in [("lib/libmy_lib.dylib", "my_lib"), ("my_lib.so", "my_lib"), ("libmy_lib.so", "my_lib"), ("lib.so", "lib"), ("a/libx.y.so", "x")] {
+            assert_eq!(module_of_file(file), module, "{file}");
+        }
+    }
+
+    #[test]
+    fn a_policy_may_add_advice_to_a_module_not_found() {
+        struct Advises;
+        impl RequirePolicy for Advises {
+            fn permit(&self, _: &str, _: &CallSite) -> Result<(), String> {
+                Ok(())
+            }
+
+            fn not_found(&self, module: &str) -> Option<String> {
+                (module == "built_later").then(|| "build it first".to_owned())
+            }
+        }
+        let config = config(&[]).policed(Arc::new(Advises));
+        assert!(run(&config, "return require('built_later')").unwrap_err().to_string().contains("\n\tbuild it first"));
+        assert!(!run(&config, "return require('other')").unwrap_err().to_string().contains("build it first"));
     }
 
     #[test]

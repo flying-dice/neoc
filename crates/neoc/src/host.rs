@@ -10,7 +10,10 @@ use neoc_native::DynamicLoader;
 use neoc_vm::PackageConfig;
 use neoc_vm::resolve::{FsSource, ModuleSource};
 
+use neoc_package::bundle;
+
 use crate::errors::NeocError;
+use crate::report_script_error;
 use crate::native;
 use crate::permissions::{Context, Permissions};
 
@@ -139,13 +142,30 @@ async fn run_embedded(embedded: &Embedded) {
     let config = PackageConfig { cpath_first: cpath, ..fs_package_config(policy) };
     let engine = engine_with_args(&user_args, &config);
 
-    if let Err(e) = neoc_vm::load_source(&engine, embedded.source.as_slice()).exec_async().await {
-        report_error(NeocError::Runtime(e.to_string()));
-    }
+    run_chunks(&engine, embedded.source.as_slice()).await;
 
     drain_scheduler(&engine).await;
 }
 
+
+/// Runs a bundle one file at a time, each chunk named for its file as under `neoc run`, so an error names the script and
+/// its line. A script that is not a bundle runs whole.
+async fn run_chunks(engine: &mlua::Lua, source: &[u8]) {
+    let text = String::from_utf8_lossy(source);
+    let chunks = bundle::chunks(&text);
+    let other = |file: &str| chunks.iter().find(|chunk| chunk.file == file).map(|chunk| chunk.text.to_owned());
+    if chunks.is_empty() {
+        if let Err(e) = neoc_vm::load_source(engine, source).exec_async().await {
+            report_error(NeocError::Runtime(e.to_string()));
+        }
+        return;
+    }
+    for chunk in &chunks {
+        if let Err(e) = neoc_vm::load_source(engine, chunk.text).set_name(chunk.file).exec_async().await {
+            report_script_error(&e, chunk.text, chunk.file, &other);
+        }
+    }
+}
 
 /// Builds the multi-thread tokio runtime the Lua engine paths drive on, then
 /// blocks on `fut`.

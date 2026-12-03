@@ -72,10 +72,13 @@ pub(crate) fn dir(dir: &Path, keep: &dyn Fn(&str) -> bool) -> Result<Files, Pack
             let kind = entry.file_type().map_err(|e| unreadable(&path, e))?;
             if kind.is_dir() {
                 walk(root, &path, keep, budget, files)?;
-            } else if kind.is_file() && (keep(&relative) || is_manifest(&relative) || is_native_file(&relative)) {
+            } else if kind.is_file() {
+                // every file counts against the size limit, read or not: the limits are the folder's, not the reader's
                 let size = entry.metadata().map_err(|e| unreadable(&path, e))?.len();
                 budget.file(&relative, usize::try_from(size).unwrap_or(usize::MAX))?;
-                files.insert(relative, std::fs::read(&path).map_err(|e| unreadable(&path, e))?);
+                if keep(&relative) || is_manifest(&relative) || is_native_file(&relative) {
+                    files.insert(relative, std::fs::read(&path).map_err(|e| unreadable(&path, e))?);
+                }
             }
         }
         Ok(())

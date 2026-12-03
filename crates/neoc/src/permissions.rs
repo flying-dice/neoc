@@ -78,11 +78,29 @@ impl<R: BufRead + Send, W: Write + Send> Prompter for LinePrompter<R, W> {
                 let _ = writeln!(self.output, "  at {site}");
             }
         }
+        self.read_answer(config)
+    }
+}
+
+impl<R: BufRead + Send, W: Write + Send> LinePrompter<R, W> {
+    /// Asks, once and for all of them, about the modules a package's `neoc.json` lists in its `allow`: the package
+    /// asks, the person decides. "Always" is kept in `trust`.
+    pub fn ask_package(&mut self, package: &str, modules: &[String], trust: &Path) -> Answer {
+        let _ = writeln!(self.output, "\u{26a0} {package} asks to load these modules:");
+        for module in modules {
+            let _ = writeln!(self.output, "    {module}");
+        }
+        self.read_answer(trust)
+    }
+
+    /// Reads the answer to "Allow?" (`writes` is the file "always" is kept in), asking again on anything it does not
+    /// understand.
+    fn read_answer(&mut self, writes: &Path) -> Answer {
         loop {
             let _ = write!(
                 self.output,
                 "Allow? [n]o / allow [o]nce / allow [a]lways (writes {}) \u{203a} ",
-                config.display()
+                writes.display()
             );
             let _ = self.output.flush();
             let mut line = String::new();
@@ -126,6 +144,9 @@ pub struct Permissions {
     context: Context,
     /// The directory a new `neoc.json` goes in.
     dir: PathBuf,
+    /// A second file "allow always" records the module in, as accepted: the trust store, for a package that is a folder
+    /// (the answer goes to its own `neoc.json`, which is the package's request, and the request must not ask again).
+    accepted: Option<PathBuf>,
     /// The source of `<eval>`, which is not a file.
     eval_source: Option<String>,
     prompter: Option<Mutex<Box<dyn Prompter>>>,
@@ -149,6 +170,7 @@ impl Permissions {
             allow_all,
             context,
             dir,
+            accepted: None,
             eval_source: None,
             prompter: None,
             state: Mutex::new(state),
@@ -160,6 +182,13 @@ impl Permissions {
     #[must_use]
     pub fn with_config(self, path: Option<PathBuf>) -> Self {
         self.lock().config = path;
+        self
+    }
+
+    /// Records what "allow always" writes in `path` as well (see the field).
+    #[must_use]
+    pub fn with_acceptance(mut self, path: Option<PathBuf>) -> Self {
+        self.accepted = path;
         self
     }
 
@@ -221,8 +250,13 @@ impl Permissions {
             config::create_with(&path, module)
         };
         match saved {
-            Ok(()) => state.config = Some(path),
+            Ok(()) => state.config = Some(path.clone()),
             Err(e) => eprintln!("warning: {e}; {module} is allowed for this run only"),
+        }
+        if let Some(accepted) = self.accepted.as_ref().filter(|accepted| **accepted != path)
+            && let Err(e) = config::record(accepted, &[module.to_owned()])
+        {
+            eprintln!("warning: {e}; the next run asks about {module} again");
         }
     }
 }
@@ -284,6 +318,16 @@ impl RequirePolicy for Permissions {
 
     fn permit_native(&self, module: &str, file: &str, site: &CallSite) -> Result<(), String> {
         self.decide(module, Some(file), site)
+    }
+
+    /// A bare name the person allowed that no library answers to is a native module that is probably not built yet.
+    fn not_found(&self, module: &str) -> Option<String> {
+        (self.context == Context::Run && !module.contains(':') && self.lock().granted.contains(module)).then(|| {
+            format!(
+                "{module} is allowed, but no library of that name was found above. If it is a Rust module, build it first \
+                 with `cargo build --release` in its crate"
+            )
+        })
     }
 
     /// What a compiled executable may carry: `neoc.json`, `--allow` and "allow always", never "allow once".
@@ -407,6 +451,15 @@ mod tests {
     }
 
     #[test]
+    fn an_allowed_bare_name_nobody_answers_to_says_to_build_the_library() {
+        let policy = Permissions::new(["my_lib".to_owned(), "lib:json".to_owned()], false, Context::Run, PathBuf::new());
+        assert!(policy.not_found("my_lib").unwrap().contains("cargo build --release"));
+        assert!(policy.not_found("other").is_none() && policy.not_found("lib:json").is_none());
+        let compiled = Permissions::new(["my_lib".to_owned()], false, Context::Compiled, PathBuf::new());
+        assert!(compiled.not_found("my_lib").is_none());
+    }
+
+    #[test]
     fn no_refuses_and_is_remembered_for_the_run() {
         let dir = tempfile::tempdir().unwrap();
         let (policy, count) = asked(dir.path(), vec![Answer::No]);
@@ -423,6 +476,17 @@ mod tests {
         assert!(policy.permit("lib:http", &site(2)).is_ok());
         let written = Config::load(&dir.path().join(config::FILE_NAME)).unwrap();
         assert_eq!(written.allow, ["lib:http", "std:fs"]);
+    }
+
+    #[test]
+    fn always_also_records_the_module_as_accepted_where_one_is_given() {
+        let dir = tempfile::tempdir().unwrap();
+        let trust = dir.path().join("trust/abc.json");
+        let (policy, _) = asked(dir.path(), vec![Answer::Always]);
+        let policy = policy.with_acceptance(Some(trust.clone()));
+        assert!(policy.permit("std:fs", &site(1)).is_ok());
+        assert_eq!(Config::load(&dir.path().join(config::FILE_NAME)).unwrap().allow, ["std:fs"]);
+        assert_eq!(Config::load(&trust).unwrap().allow, ["std:fs"]);
     }
 
     #[test]
@@ -510,6 +574,19 @@ mod tests {
             shown,
             "\u{26a0} neoc wants to load lib:http\n  at a.lua:12   local http = require(\"lib:http\")\n\
              Allow? [n]o / allow [o]nce / allow [a]lways (writes neoc.json) \u{203a} "
+        );
+    }
+
+    #[test]
+    fn a_package_asks_once_listing_every_module_it_requests() {
+        let mut out = Vec::new();
+        let modules = ["lib:json".to_owned(), "std:fs".to_owned()];
+        let answer = LinePrompter::new(Cursor::new("a\n".to_owned()), &mut out).ask_package("app.zip", &modules, Path::new("trust/x.json"));
+        assert_eq!(answer, Answer::Always);
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "\u{26a0} app.zip asks to load these modules:\n    lib:json\n    std:fs\n\
+             Allow? [n]o / allow [o]nce / allow [a]lways (writes trust/x.json) \u{203a} "
         );
     }
 

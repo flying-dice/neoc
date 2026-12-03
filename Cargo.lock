@@ -3493,6 +3493,7 @@ dependencies = [
  "mlua",
  "neoc-abi",
  "neoc-vm-core",
+ "object 0.40.0",
 ]
 
 [[package]]
@@ -4458,6 +4459,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -171,6 +171,22 @@ impl Config {
     }
 }
 
+/// Adds `modules` to the config file at `path`, which is made (with its folder) when it is not there yet.
+///
+/// # Errors
+/// The file is malformed or cannot be written.
+pub fn record(path: &Path, modules: &[String]) -> Result<(), ConfigError> {
+    let Some((first, rest)) = modules.split_first() else { return Ok(()) };
+    if path.is_file() {
+        let mut config = Config::load(path)?;
+        modules.iter().try_for_each(|module| config.add_and_save(module))
+    } else {
+        create_with(path, first)?;
+        let mut config = Config::load(path)?;
+        rest.iter().try_for_each(|module| config.add_and_save(module))
+    }
+}
+
 /// A config file at `path` (its folder made if need be), created holding just `module`: where "allow always" writes
 /// when there is no config yet.
 ///
@@ -276,6 +292,16 @@ mod tests {
             fs::read_to_string(&path).unwrap(),
             "{\n  \"name\": \"x\",\n  \"allow\": [\n    \"lib:json\"\n  ]\n}\n"
         );
+    }
+
+    #[test]
+    fn several_modules_are_recorded_into_a_new_or_an_existing_file() {
+        let root = dir();
+        let path = root.path().join("trust").join(FILE_NAME);
+        let modules = ["std:fs".to_owned(), "lib:json".to_owned()];
+        record(&path, &modules).unwrap();
+        record(&path, &["lib:http".to_owned()]).unwrap();
+        assert_eq!(Config::load(&path).unwrap().allow, ["lib:http", "lib:json", "std:fs"]);
     }
 
     #[test]

@@ -99,6 +99,13 @@ pub trait RequirePolicy: Send + Sync {
     fn granted(&self) -> Option<Vec<String>> {
         None
     }
+
+    /// What to add at the end of the error `require` raises when no loader found `module`: a line of advice for a
+    /// module this policy knows the person expects to be there. Nothing by default.
+    fn not_found(&self, module: &str) -> Option<String> {
+        let _ = module;
+        None
+    }
 }
 
 /// The policy of an engine, kept in its app data so a module (`lib:compile`) can read what the script was granted.

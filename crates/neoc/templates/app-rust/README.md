@@ -17,7 +17,7 @@ neoc never runs cargo for you: it only wrote these files, so that cargo works. R
 
 - `main.luau`: the app. It begins by putting cargo's own output in `rust/target/release/` on `package.cpath`, so there
   is no copy step. `?` is the module name and cargo's file is `lib<name>.<ext>`, hence `lib?.dylib` and `lib?.so`.
-  (`lib?.dll` is reserved for Windows.)
+  (Windows is not supported.)
 - `neoc.json`: `allow` names the module (a native module is allowed by its bare name).
 - `.cargo/config.toml`: on macOS, tells the linker that the Luau C API is left for neoc to provide (`-undefined
   dynamic_lookup`). Cargo reads it from the folder it is run in and the ones above, so it works from here and from

@@ -93,11 +93,12 @@ struct PermissionFlags {
 
 /// Reports a runtime fault from a script. A `require` fault takes the dedicated
 /// module-not-found path first.
-fn report_script_error(e: &mlua::Error, source: &str, path: &str) -> ! {
-    if let Some(neoc_err) = errors::extract_permission_error(e, source, path) {
+/// `files` reads the text of another file of the script (one the `require` that failed is in), by the name its chunk has.
+fn report_script_error(e: &mlua::Error, source: &str, path: &str, files: &dyn Fn(&str) -> Option<String>) -> ! {
+    if let Some(neoc_err) = errors::extract_permission_error(e, source, path, files) {
         report_error(neoc_err);
     }
-    if let Some(neoc_err) = errors::extract_require_error(e, source, path) {
+    if let Some(neoc_err) = errors::extract_require_error(e, source, path, files) {
         report_error(neoc_err);
     }
     eprintln!("{e}");
@@ -109,7 +110,10 @@ fn report_script_error(e: &mlua::Error, source: &str, path: &str) -> ! {
 /// (bad pattern, walk failure, or no matches) rather than exiting — the caller
 /// owns the exit policy.
 fn glob_expand(pattern: &str) -> Result<Vec<String>, String> {
-    let matcher = globset::Glob::new(pattern)
+    // a `*` stays within one folder: only `**` goes through them
+    let matcher = globset::GlobBuilder::new(pattern)
+        .literal_separator(true)
+        .build()
         .map_err(|e| format!("invalid pattern {pattern}: {e}"))?
         .compile_matcher();
 
@@ -122,7 +126,9 @@ fn glob_expand(pattern: &str) -> Result<Vec<String>, String> {
     let mut paths = Vec::new();
     for entry in walkdir::WalkDir::new(base).sort_by_file_name() {
         let entry = entry.map_err(|e| e.to_string())?;
-        if entry.file_type().is_file() && matcher.is_match(entry.path()) {
+        // a pattern without a leading `./` names paths without one, which the walk from `.` has
+        let named = if pattern.starts_with("./") { entry.path() } else { entry.path().strip_prefix(".").unwrap_or(entry.path()) };
+        if entry.file_type().is_file() && matcher.is_match(named) {
             paths.push(entry.path().to_string_lossy().into_owned());
         }
     }
@@ -199,7 +205,7 @@ async fn run(paths: &[String], user_args: &[String], config: &PackageConfig) {
             .exec_async()
             .await
         {
-            report_script_error(&e, &source, path);
+            report_script_error(&e, &source, path, &|chunk| fs::read_to_string(chunk).ok());
         }
 
         drain_scheduler(&engine).await;
@@ -254,7 +260,7 @@ async fn run_eval(source: &str, user_args: &[String], config: &PackageConfig) {
         .exec_async()
         .await
     {
-        report_script_error(&e, source, "<eval>");
+        report_script_error(&e, source, "<eval>", &|_| None);
     }
 
     drain_scheduler(&engine).await;
@@ -309,14 +315,17 @@ fn policy_for(
     config: Option<std::path::PathBuf>,
 ) -> Permissions {
     let mut policy = Permissions::new(allow, flags.allow_all, Context::Run, dir).with_config(config);
-    let interactive =
-        !flags.no_prompt && std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
-    if interactive {
-        // one byte at a time: stdin's own buffer is shared, so what the script reads next is not swallowed
-        let input = BufReader::with_capacity(1, std::io::stdin());
-        policy = policy.with_prompter(Box::new(LinePrompter::new(input, std::io::stderr())));
+    if let Some(prompter) = terminal_prompter(flags) {
+        policy = policy.with_prompter(Box::new(prompter));
     }
     policy
+}
+
+/// Whoever is at the terminal, if anyone is: stdin and stderr are both a terminal and `--no-prompt` was not given.
+fn terminal_prompter(flags: &PermissionFlags) -> Option<LinePrompter<BufReader<std::io::Stdin>, std::io::Stderr>> {
+    let interactive = !flags.no_prompt && std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    // one byte at a time: stdin's own buffer is shared, so what the script reads next is not swallowed
+    interactive.then(|| LinePrompter::new(BufReader::with_capacity(1, std::io::stdin()), std::io::stderr()))
 }
 
 fn main() {
@@ -362,5 +371,27 @@ fn main() {
                 block_on_runtime(async move { run(&resolved, &args, &config).await });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_single_star_stays_in_one_folder_and_a_double_star_goes_through_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_string_lossy().into_owned();
+        for file in ["t/a.luau", "t/sub/b.luau", "t/sub/deeper/c.luau"] {
+            let path = dir.path().join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "").unwrap();
+        }
+        let names = |pattern: String| -> Vec<String> {
+            glob_expand(&pattern).unwrap().iter().map(|path| path.trim_start_matches(&root).trim_start_matches('/').to_owned()).collect()
+        };
+        assert_eq!(names(format!("{root}/t/*.luau")), ["t/a.luau"]);
+        assert_eq!(names(format!("{root}/t/**/*.luau")), ["t/a.luau", "t/sub/b.luau", "t/sub/deeper/c.luau"]);
+        assert_eq!(names(format!("{root}/t/*/*.luau")), ["t/sub/b.luau"]);
     }
 }

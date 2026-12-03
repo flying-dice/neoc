@@ -27,8 +27,8 @@ neoc run example.luau          # hello, world   0.1.0
 - `neoc.json`: `allow` names the module (a native module is allowed by its bare name, and has the process's full
   power).
 - `example.luau`: puts cargo's own output on `package.cpath`, so there is no copy step, then requires the module and
-  calls it. `?` is the module name, and cargo's file is `lib<name>.<ext>`, hence `lib?.dylib` and `lib?.so`. (`lib?.dll`
-  is reserved for Windows.) `LUA_CPATH` does the same from outside.
+  calls it. `?` is the module name, and cargo's file is `lib<name>.<ext>`, hence `lib?.dylib` and `lib?.so`. (Windows is
+  not supported.) `LUA_CPATH` does the same from outside.
 
 ## How `require` finds it
 

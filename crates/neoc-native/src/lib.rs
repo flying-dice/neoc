@@ -17,6 +17,7 @@ use std::sync::{Mutex, PoisonError};
 
 use libloading::Library;
 use mlua::{Function, Lua, ffi};
+use object::Object;
 use neoc_vm_core::resolve::{NativeLoader, luaopen_symbol};
 
 /// Opens libraries from the file system. A library stays loaded until the process ends: a module's functions live in
@@ -37,21 +38,88 @@ impl DynamicLoader {
     }
 }
 
+/// The refusal of a library that exports no `neoc_module_abi`.
+fn not_a_module(name: &str, path: &str) -> String {
+    format!(
+        "native module {name} ({path}) is not a neoc module: it has no `{}`. Build it with the neoc-module crate; \
+         this neoc expects {}",
+        neoc_abi::SYMBOL,
+        neoc_abi::ABI
+    )
+}
+
 /// The ABI string `library` was built with.
 fn abi_of(library: &Library, name: &str, path: &str) -> Result<String, String> {
     // SAFETY: the symbol is `extern "C" fn() -> *const c_char` by the contract in `neoc-abi`
     let symbol = unsafe { library.get::<unsafe extern "C" fn() -> *const c_char>(neoc_abi::SYMBOL.as_bytes()) }
-        .map_err(|_| {
-            format!(
-                "native module {name} ({path}) is not a neoc module: it has no `{}`. Build it with the neoc-module crate; \
-                 this neoc expects {}",
-                neoc_abi::SYMBOL,
-                neoc_abi::ABI
-            )
-        })?;
+        .map_err(|_| not_a_module(name, path))?;
     // SAFETY: it returns a NUL-terminated string that lives as long as the library
     let text = unsafe { CStr::from_ptr(symbol()) };
     Ok(text.to_string_lossy().into_owned())
+}
+
+/// The `mlua` version in an ABI string (`neoc-module/1 luau/0.700 mlua/0.11.4`).
+fn mlua_version(abi: &str) -> Option<&str> {
+    abi.split_whitespace().find_map(|part| part.strip_prefix("mlua/"))
+}
+
+/// The refusal of a library built for `built_with` by a neoc that is `expected`: both strings, and how to fix it.
+fn mismatch(name: &str, path: &str, built_with: &str, expected: &str) -> String {
+    let pin = mlua_version(expected).map_or_else(String::new, |version| format!(" and pin `mlua = \"={version}\"` in its Cargo.toml"));
+    format!(
+        "native module {name} ({path}) was built for `{built_with}`, but this neoc is `{expected}`. \
+         Rebuild it against the neoc-module crate that matches this neoc{pin}"
+    )
+}
+
+/// The ABI string a library file carries, found as the text `neoc-module/<n> luau/<release> mlua/<version>` among its
+/// bytes: `neoc_module::abi!()` puts it there as a literal. `None` when there is none.
+fn abi_text(bytes: &[u8]) -> Option<String> {
+    const PREFIX: &[u8] = b"neoc-module/";
+    let mut found = None;
+    let mut from = 0;
+    while let Some(at) = bytes[from..].windows(PREFIX.len()).position(|window| window == PREFIX) {
+        let start = from + at;
+        let end = bytes[start..].iter().position(|byte| !(0x20..0x7f).contains(byte)).map_or(bytes.len(), |n| start + n);
+        from = start + PREFIX.len();
+        let Ok(text) = std::str::from_utf8(&bytes[start..end]) else { continue };
+        let parts: Vec<&str> = text.split(' ').collect();
+        if let [interface, luau, mlua] = parts[..]
+            && interface.len() > PREFIX.len()
+            && luau.starts_with("luau/")
+            && mlua.starts_with("mlua/")
+        {
+            // the one this neoc expects wins over any other string of the shape (a dependency's own)
+            if text == neoc_abi::ABI {
+                return Some(text.to_owned());
+            }
+            found.get_or_insert_with(|| text.to_owned());
+        }
+    }
+    found
+}
+
+/// Refuses a library that is not a neoc module, or was built for another neoc, by reading its file: opening a shared
+/// library runs its load-time initialisers, so nothing that fails this is ever opened. A file this cannot read as an
+/// object file (it is not a library at all) is left to the system's opening, which says why it cannot be opened.
+fn read_before_opening(file: &Path, name: &str, path: &str) -> Result<(), String> {
+    let bytes = std::fs::read(file).map_err(|e| format!("native module {name} ({path}) cannot be opened: {e}"))?;
+    let Ok(object) = object::File::parse(bytes.as_slice()) else { return Ok(()) };
+    let exported = object.exports().is_ok_and(|mut exports| {
+        exports.any(|export| {
+            let name = export.ok().and_then(|export| export.name().name().map(<[u8]>::to_vec));
+            let symbol = name.as_deref().and_then(|name| std::str::from_utf8(name).ok()).unwrap_or_default();
+            symbol.strip_prefix('_').unwrap_or(symbol) == neoc_abi::SYMBOL
+        })
+    });
+    if !exported {
+        return Err(not_a_module(name, path));
+    }
+    match abi_text(&bytes) {
+        Some(built_with) if built_with == neoc_abi::ABI => Ok(()),
+        Some(built_with) => Err(mismatch(name, path, &built_with, neoc_abi::ABI)),
+        None => Err(format!("native module {name} ({path}) exports `{}` but carries no ABI string to read", neoc_abi::SYMBOL)),
+    }
 }
 
 /// Opens the library at `path` as the module `name` and checks that it was built for this neoc: what [`DynamicLoader`]
@@ -59,15 +127,13 @@ fn abi_of(library: &Library, name: &str, path: &str) -> Result<String, String> {
 fn open(path: &str, name: &str) -> Result<Library, String> {
     // an absolute path: a bare file name would be searched for on the system's library path
     let file = std::path::absolute(path).map_err(|e| format!("native module {name} ({path}): {e}"))?;
-    // SAFETY: loading a library runs its initialisers; the person allowed this module to load
+    read_before_opening(&file, name, path)?;
+    // SAFETY: loading a library runs its initialisers; the file says it is a neoc module for this neoc, and the
+    // person allowed it to load
     let library = unsafe { Library::new(&file) }.map_err(|e| format!("native module {name} ({path}) cannot be opened: {e}"))?;
     let built_with = abi_of(&library, name, path)?;
     if built_with != neoc_abi::ABI {
-        return Err(format!(
-            "native module {name} ({path}) was built for `{built_with}`, but this neoc is `{}`. \
-             Rebuild it against the neoc-module crate that matches this neoc",
-            neoc_abi::ABI
-        ));
+        return Err(mismatch(name, path, &built_with, neoc_abi::ABI));
     }
     Ok(library)
 }
@@ -109,5 +175,47 @@ impl NativeLoader for DynamicLoader {
         let library = open(path, "library").map_err(|detail| mlua::Error::external(format!("require: {detail}")))?;
         self.keep(library);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mismatch_names_both_builds_the_mlua_to_pin_and_the_fix() {
+        let message = mismatch("my_lib", "./my_lib.so", "neoc-module/1 luau/0.600 mlua/0.10.0", "neoc-module/1 luau/0.700 mlua/0.11.4");
+        for expected in [
+            "my_lib (./my_lib.so)",
+            "`neoc-module/1 luau/0.600 mlua/0.10.0`",
+            "this neoc is `neoc-module/1 luau/0.700 mlua/0.11.4`",
+            "Rebuild it against the neoc-module crate",
+            "mlua = \"=0.11.4\"",
+        ] {
+            assert!(message.contains(expected), "{expected} in {message}");
+        }
+    }
+
+    #[test]
+    fn the_abi_string_is_found_among_a_files_bytes_and_other_text_is_not_mistaken_for_it() {
+        let ours = format!("junk\0crates/neoc-module/src/lib.rs\0{}\0more", neoc_abi::ABI);
+        assert_eq!(abi_text(ours.as_bytes()).as_deref(), Some(neoc_abi::ABI));
+        let stale = b"x\0neoc-module/1 luau/1 mlua/0.0.0\0y";
+        assert_eq!(abi_text(stale).as_deref(), Some("neoc-module/1 luau/1 mlua/0.0.0"));
+        assert_eq!(abi_text(b"neoc-module/ only a path neoc-module/src"), None);
+    }
+
+    #[test]
+    fn a_file_that_exports_no_abi_is_refused_before_it_is_opened() {
+        // this test's own executable is an object file with no `neoc_module_abi`, and could not be opened as a library
+        let exe = std::env::current_exe().unwrap();
+        let error = check(&exe.to_string_lossy(), "x").unwrap_err();
+        assert!(error.contains("is not a neoc module"), "{error}");
+    }
+
+    #[test]
+    fn the_running_neocs_abi_string_carries_an_mlua_version() {
+        assert!(mlua_version(neoc_abi::ABI).is_some(), "{}", neoc_abi::ABI);
+        assert_eq!(mlua_version("neoc-module/1 luau/0.1"), None);
     }
 }

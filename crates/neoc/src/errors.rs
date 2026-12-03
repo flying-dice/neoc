@@ -58,11 +58,22 @@ pub enum NeocError {
     Runtime(String),
 }
 
-/// The error `require` raises for a module the script may not load, as a diagnostic at the `require`.
+/// Where a failing `require` is written: the file named `chunk` and its text, which is `entry`'s own when the `require`
+/// is in the entry script and otherwise what `files` reads for it (nothing, when it cannot be read).
+fn framed(chunk: Option<&str>, entry: &str, entry_source: &str, files: &dyn Fn(&str) -> Option<String>) -> (String, String) {
+    match chunk.filter(|chunk| *chunk != entry) {
+        Some(chunk) => (chunk.to_owned(), files(chunk).unwrap_or_default()),
+        None => (entry.to_owned(), entry_source.to_owned()),
+    }
+}
+
+/// The error `require` raises for a module the script may not load, as a diagnostic at the `require`, in the file the
+/// `require` is in.
 pub fn extract_permission_error(
     error: &mlua::Error,
     source: &str,
     path: &str,
+    files: &dyn Fn(&str) -> Option<String>,
 ) -> Option<NeocError> {
     let msg = format!("{error}");
     let inner = msg[msg.find("require: permission denied for module")?..]
@@ -71,16 +82,13 @@ pub fn extract_permission_error(
     let (message, help) = inner.split_once(" — ")?;
     // the loader names the call site itself: `... module "lib:http" at scripts/a.lua:12`
     let (message, site) = message.rsplit_once(" at ")?;
-    let line = site
-        .rsplit(':')
-        .next()
-        .and_then(|line| line.parse::<usize>().ok())
-        .unwrap_or(0);
+    let (chunk, line) = site.rsplit_once(':').map_or((None, 0), |(chunk, line)| (Some(chunk), line.parse::<usize>().unwrap_or(0)));
+    let (path, source) = framed(chunk, path, source, files);
     Some(NeocError::PermissionDenied {
         message: message.to_string(),
         help: help.to_string(),
-        src: miette::NamedSource::new(path, source.to_string()),
-        span: require_span_at(source, line),
+        span: require_span_at(&source, line),
+        src: miette::NamedSource::new(path, source),
     })
 }
 
@@ -96,8 +104,8 @@ pub fn unknown_allowed(name: &str, origin: &str, known: &[&str]) -> NeocError {
 }
 
 /// The error `require` raises for a module no loader found (`module 'x' not found:` and a line from each loader), as a
-/// diagnostic at the `require`, with the closest names and the files that were looked for.
-pub fn extract_require_error(error: &mlua::Error, source: &str, path: &str) -> Option<NeocError> {
+/// diagnostic at the `require` (in the file it is in), with the closest names and the files that were looked for.
+pub fn extract_require_error(error: &mlua::Error, source: &str, path: &str, files: &dyn Fn(&str) -> Option<String>) -> Option<NeocError> {
     let msg = format!("{error}");
     let start = msg[..msg.find("' not found:")?].rfind("module '")?;
     // what `require` says ends where the traceback starts
@@ -114,11 +122,12 @@ pub fn extract_require_error(error: &mlua::Error, source: &str, path: &str) -> O
     }
     let help = (!help_parts.is_empty()).then(|| help_parts.join("\n"));
 
+    let (path, source) = framed(chunk_name(&msg), path, source, files);
     Some(NeocError::ModuleNotFound {
         message,
         suggestion: help,
-        src: miette::NamedSource::new(path, source.to_string()),
-        span: find_require_span(source, &msg),
+        span: find_require_span(&source, &msg),
+        src: miette::NamedSource::new(path, source),
     })
 }
 
@@ -165,6 +174,12 @@ fn require_span_at(source: &str, line_num: usize) -> miette::SourceSpan {
     (0, 0).into()
 }
 
+/// The name of the chunk an error says it happened in: `other.luau` of `[string "other.luau"]:1: ...`.
+fn chunk_name(message: &str) -> Option<&str> {
+    let after = &message[message.find("[string \"")? + "[string \"".len()..];
+    after.split("\"]:").next().filter(|name| name.len() < after.len())
+}
+
 fn extract_line_number(traceback: &str) -> Option<usize> {
     // Anchor on the mlua/Lua chunk marker `]:LINE:`. The chunk name is
     // wrapped in `[string "..."]`, so `]:` reliably terminates it.
@@ -187,7 +202,7 @@ mod tests {
             help,
             span,
             ..
-        }) = extract_permission_error(&err, src, "t.lua")
+        }) = extract_permission_error(&err, src, "t.lua", &|_| None)
         else {
             panic!("expected PermissionDenied");
         };
@@ -211,6 +226,24 @@ mod tests {
         };
         assert_eq!(message, r#"unknown module "lib:jsn" in --allow"#);
         assert!(help.unwrap().contains(r#"did you mean "lib:json"?"#));
+    }
+
+    #[test]
+    fn a_refusal_in_another_file_is_framed_with_that_files_text() {
+        let raw = r#"[string "main.luau"]:2: require: permission denied for module "std:fs" at other.luau:1 — not allowed. Add it"#;
+        let err = mlua::Error::external(raw);
+        let other = |chunk: &str| (chunk == "other.luau").then(|| "local fs = require(\"std:fs\")".to_owned());
+        let Some(NeocError::PermissionDenied { src, span, .. }) = extract_permission_error(&err, "entry text", "main.luau", &other) else {
+            panic!("expected PermissionDenied");
+        };
+        assert_eq!(src.name(), "other.luau");
+        assert_eq!(span.offset(), "local fs = ".len());
+    }
+
+    #[test]
+    fn a_chunks_name_is_read_from_the_error() {
+        assert_eq!(chunk_name(r#"runtime error: [string "a/b.luau"]:3: boom"#), Some("a/b.luau"));
+        assert_eq!(chunk_name("no chunk here"), None);
     }
 
     #[test]
@@ -283,7 +316,7 @@ mod tests {
     #[test]
     fn extract_require_error_skips_non_require_messages() {
         let err = mlua::Error::external("totally unrelated boom");
-        assert!(extract_require_error(&err, "src", "p").is_none());
+        assert!(extract_require_error(&err, "src", "p", &|_| None).is_none());
     }
 
     #[test]
@@ -291,7 +324,7 @@ mod tests {
         let raw = "module 'lib:jsn' not found:\n\tno field package.preload['lib:jsn'] — did you mean \"lib:json\"? available: lib:json\n\tno file './lib:jsn.luau'";
         let err = mlua::Error::external(raw);
         let src = "require(\"lib:jsn\")\n";
-        let neoc = extract_require_error(&err, src, "t.lua").expect("should classify");
+        let neoc = extract_require_error(&err, src, "t.lua", &|_| None).expect("should classify");
         let NeocError::ModuleNotFound {
             message,
             suggestion,

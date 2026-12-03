@@ -63,13 +63,13 @@ local my_lib = require("my_lib")
 
 `?` is the module name, so `require("my_lib")` opens `./target/release/libmy_lib.dylib` (or set `LUA_CPATH`, as in Lua). A module is allowed by its bare
 name (`"allow"`, `--allow my_lib`, or "allow always" at the prompt): it has the process's full power. `neoc compile`
-packs the libraries an app allows into its executable, and `neoc run app.zip` extracts those in an archive; both write
+packs the libraries an app allows into its executable, and `neoc run app.zip` extracts those in an archive (which you confirm, as for any package's `allow`); both write
 them to `~/.cache/neoc/native/<sha256>/` first.
 
 ## Versions
 
 A module is built for one neoc: `neoc_module_abi` returns `neoc-module/<interface> luau/<release> mlua/<version>` and
-neoc refuses a library whose string differs from its own, naming both. Rebuild against the matching `neoc-module`, with
+neoc refuses a library whose string differs from its own: the error names both strings and says to rebuild against the matching `neoc-module` and pin `mlua` to this neoc's version. Rebuild against the matching `neoc-module`, with
 the `mlua` pinned to the version in that string (`neoc_abi::MLUA`, which `neoc init` writes into `Cargo.toml`).
-Linux and macOS only (mlua's module mode does not support Luau on Windows). In module mode mlua does not support its
+Linux and macOS only: mlua's module mode does not support Luau on Windows, so native modules are unsupported there. In module mode mlua does not support its
 `send` and `async` features: a module's functions are plain, and it cannot hold a Lua value across threads.

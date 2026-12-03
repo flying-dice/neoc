@@ -89,6 +89,16 @@ fn a_directory_skips_links_hidden_files_and_what_the_reader_does_not_keep_but_sh
 }
 
 #[test]
+fn a_directorys_files_all_count_against_the_size_limit_though_only_some_are_read() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("main.luau"), "return 1").unwrap();
+    // a sparse file: it weighs nothing on disk and is not read
+    std::fs::File::create(dir.path().join("blob.bin")).unwrap().set_len(u64::try_from(MAX_FILES).unwrap() + 1).unwrap();
+    let error = Package::from_dir(dir.path(), &|path| Path::new(path).extension().is_some_and(|e| e == "luau")).unwrap_err().to_string();
+    assert!(error.contains("over 32 MiB"), "{error}");
+}
+
+#[test]
 fn a_bundle_is_a_package_of_itself_and_a_plain_script_is_main() {
     let source = Arc::new(MemorySource::new([("main.luau".to_owned(), b"return 1".to_vec())]));
     let manifest = serde_json::from_str(r#"{"allow":["lib:json"]}"#).unwrap();
