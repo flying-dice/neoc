@@ -60,6 +60,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Install a telemetry adapter](stories/036-install-a-telemetry-adapter.md) (Should have)
 - [Check that a node is healthy](stories/037-check-that-a-node-is-healthy.md) (Must have)
 - [Delete an app](stories/038-delete-an-app.md) (Must have)
+- [Publish the default catalog from GitHub](stories/039-publish-the-default-catalog-from-github.md) (Must have)
 
 ## Designs
 

@@ -388,6 +388,24 @@ Apps can be installed from releases on GitHub or GitLab (public or self-hosted) 
 whatever it needs to and publishes the app's directory as a `.tar.gz` or `.zip` asset (or a bundle file, a `.luau`) on a
 release; NeoCloud is not part of the pipeline.
 
+### Default app catalog
+
+In **Projects → Add from releases**, select GitHub, keep the default host and use the app names and asset patterns
+below. The repositories are public. Accept the declared modules on first install, and enable auto-deploy to follow
+stable releases. Install Apps first to use the desktop registry.
+
+| App name | GitHub repository | Asset pattern |
+| --- | --- | --- |
+| `apps` | [NeoCloud desktop](https://github.com/flying-dice/neocloud-apps/releases) | `apps-*.tar.gz` |
+| `notes` | [Notes](https://github.com/flying-dice/neocloud-notes/releases) | `notes-*.tar.gz` |
+| `calculator` | [Calculator](https://github.com/flying-dice/neocloud-calculator/releases) | `calculator-*.tar.gz` |
+
+The current releases use resource URIs. If you already run these apps from GitLab, use **Change source** on each
+existing app and enter its GitHub repository. This keeps the app's name, data, grants and rollback history. A poll
+interval of 300 seconds keeps routine requests for the three public sources within GitHub's anonymous REST API quota.
+
+### Release archives and source settings
+
 **The archive** is the app's directory, with `neocloud.json` at its root, either directly or under one top directory:
 
 ```sh

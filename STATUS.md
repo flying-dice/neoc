@@ -42,7 +42,7 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 [`examples/`](examples/README.md): one of each project kind (`greeter-app`, `text_utils`, `fast_hash`, `hash-tool`) and `neocloud-demo` (a Luau library bundled in and a native module from the node's `LUA_CPATH`), each with "In neoc" and "In NeoCloud" instructions; `bun examples/check.ts` runs the chain.
 
 ### Apps already on NeoCloud
-Released from GitLab (`flying-dice/neocloud-*`) and installed from the catalog on the local demo node: the desktop (`neocloud-apps`), Notes (`neocloud-notes`), Calculator (`neocloud-calculator`).
+The local demo node follows the public GitHub releases for [Apps v1.11.1](https://github.com/flying-dice/neocloud-apps/releases/tag/v1.11.1), [Notes v1.6.1](https://github.com/flying-dice/neocloud-notes/releases/tag/v1.6.1), and [Calculator v1.1.1](https://github.com/flying-dice/neocloud-calculator/releases/tag/v1.1.1). GitHub Actions publishes the archives, and the node checks GitHub every five minutes without an account token. The [default app catalog](crates/neocloud/README.md#default-app-catalog) lists the settings for installing them on another node.
 
 ## Checks (last run)
 
