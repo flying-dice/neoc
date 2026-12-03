@@ -38,7 +38,7 @@ The client commands take `--url` (`NEOCLOUD_URL`, default `http://127.0.0.1:8080
 | `--poll-secs` | `NEOCLOUD_POLL_SECS` | 5 | Refresh of active revisions if an announcement is missed |
 | `--call-budget-ms` | `NEOCLOUD_CALL_BUDGET_MS` | 10,000 (compose: 5,000; at least 100) | Longest one call into an app |
 | `--vm-memory-mb` | `NEOCLOUD_VM_MEMORY_MB` | 64 (8 to 4,096) | Heap per VM |
-| `--cluster-key` | `NEOCLOUD_CLUSTER_KEY` | none: secrets stored as plain text | Encrypts secrets and source tokens; the same on every node |
+| `--cluster-key` | `NEOCLOUD_CLUSTER_KEY` | a single node (embedded Postgres): one it makes on its first start, in `<data-dir>/cluster.key`; a cluster node: none, secrets stored as plain text, with a loud warning | Encrypts secrets and source tokens; the same on every node |
 | `--api-token` | `NEOCLOUD_API_TOKEN` | none: the control API is open | Bearer token for `/api` and `/mcp` |
 | `--valkey-url` | `NEOCLOUD_VALKEY_URL` | none: cache on Postgres | Cache on Valkey |
 | `--kafka-brokers` | `NEOCLOUD_KAFKA_BROKERS` | none: queues on Postgres | Queues on Kafka (comma list) |

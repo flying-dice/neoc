@@ -26,6 +26,17 @@ Allow? [n]o / allow [o]nce / allow [a]lways (writes neoc.json) ›
 
 For a native library the first line reads `neoc wants to load native module my_lib (my_lib.dylib)`. The path in the last line is relative to the working directory when the file is inside it (`pkg/neoc.json` for a folder package), otherwise absolute (the trust file for an archive). The prompt goes to stderr, so a script's standard output stays clean.
 
+A package's `allow` list is asked about once, before it runs, with the same three answers; the last line names the trust file the answer is kept in:
+
+```
+⚠ app.zip asks to load these modules:
+    lib:json
+    std:time
+Allow? [n]o / allow [o]nce / allow [a]lways (writes /home/me/.config/neoc/trust/<sha256>.json) ›
+```
+
+Without a terminal the package is refused before it runs: `app.zip asks to load lib:json, std:time, and there is nobody to ask. Run it with --allow lib:json,std:time, or run it once at a terminal and accept`.
+
 ### Refusal (no terminal, or `--no-prompt`)
 
 ```
@@ -37,7 +48,7 @@ For a native library the first line reads `neoc wants to load native module my_l
   help: not allowed. Add "lib:http" to "allow" in neoc.json, run with --allow lib:http, or run with -A
 ```
 
-The framed snippet is cut from the entry script. When the refused `require` is in another Luau file, the snippet shows the entry script's text at that line number (open question 8).
+The framed snippet is cut from the file the refused `require` is in: the entry script, or another Luau file of the script, the package or the bundle, named by the chunk the call site reports.
 
 ### Flags
 

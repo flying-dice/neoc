@@ -9,7 +9,7 @@ Decided by the user. MCP may grant modules, revoke them and accept held releases
 
 ## Rationale
 
-An agent is as trusted as the token it holds, so the safeguard is that nobody can mistake its changes for a person's. Today MCP changes are recorded as `console` or `install` and the console shows no history.
+An agent is as trusted as the token it holds, so the safeguard is that nobody can mistake its changes for a person's. MCP changes are recorded as `mcp`, and the Environment page lists every change with its author.
 
 ## Related
 

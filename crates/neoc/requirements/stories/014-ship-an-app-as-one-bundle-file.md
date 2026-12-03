@@ -18,7 +18,7 @@ As a product engineer, I want to turn a script and the Luau files it requires in
 - A missing entry, or a required file that is not UTF-8 text, stops the bundle step with an error that names the file.
 - A Luau file required in a way that is not a literal name (a computed name, a path assigned at run time) is not in the bundle, and the bundle step says so.
 
-**Status today:** met 1, 2, 3, 4, 5, 6, 7; not met 8 (the bundle step finishes silently and the bundle fails on another machine at that `require`; this was a proposal and stays one: open question 11).
+**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8 (`neoc bundle` and `neoc compile` warn on stderr, `warning: <file>:<line>: require with a computed name: ...`, for each `require` whose name is computed, and `warning: <file>:<line>: package.path is assigned at run time: ...` for each assignment to `package.path`, since files found only through it are not in the bundle; a `require` or an assignment in a comment is not warned about).
 
 ## Notes
 

@@ -59,6 +59,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Reach an app by path or by its own host name](stories/035-reach-an-app-by-path-or-by-its-own-host-name.md) (Must have)
 - [Install a telemetry adapter](stories/036-install-a-telemetry-adapter.md) (Should have)
 - [Check that a node is healthy](stories/037-check-that-a-node-is-healthy.md) (Must have)
+- [Delete an app](stories/038-delete-an-app.md) (Must have)
 
 ## Designs
 
@@ -111,6 +112,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Owe no migration before the first release](decisions/035-owe-no-migration-before-the-first-release.md)
 - [Hold only the newest release, and hold a rollback that needs a revoked module](decisions/036-hold-only-the-newest-release-and-hold-risky-rollbacks.md)
 - [Let MCP change grants, and log who did](decisions/037-let-mcp-change-grants-and-log-who-did.md)
+- [Delete an app and everything it owns](decisions/038-delete-an-app-and-everything-it-owns.md)
 
 ## Non-functional requirements
 
@@ -119,11 +121,11 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - **Single binary.** The node, console, templates, CLI and MCP server are one `neocloud` executable.
 - **No external services for one node.** A single node starts and persists state with nothing installed besides the binary (the first run downloads the database server unless the offline build is used).
 - **Adapters are swappable.** The cache moves to Valkey, queues to Kafka and telemetry to Luau adapters by configuration alone, with the same behaviour checked by a conformance suite (cache). Switching does not migrate data.
-- **Secrets encrypted at rest.** Secret values and source tokens are stored encrypted under the cluster key and are never shown again; without a cluster key they are stored as plain text and the node warns.
+- **Secrets encrypted at rest.** Secret values and source tokens are stored encrypted under the cluster key and are never shown again; a single node makes its own key on its first start and keeps it beside its data; a cluster node given no key stores plain text and warns loudly at start.
 - **Isolation between apps.** An app's SQL, KV and queues are private unless the owner shares them; an app's database login cannot reach platform data.
 - **Actionable errors.** A refusal or failure says what happened and what to do next, naming the app, module or node.
 - **Bounded apps.** Time, memory and size have limits that fail clearly; the defaults are in [Command line and node settings](designs/009-command-line-and-node-settings.md) (10 s a call, 64 MiB a VM, 2 VMs per app per node, 120 s idle, 8 MiB of app files, 8 MiB a request).
-- **Accountable changes.** Every grant, revoke and acceptance is logged with who or what made it and visible per app in the console ([Let MCP change grants, and log who did](decisions/037-let-mcp-change-grants-and-log-who-did.md)). Status: not met.
+- **Accountable changes.** Every grant, revoke and acceptance is logged with who or what made it and visible per app in the console ([Let MCP change grants, and log who did](decisions/037-let-mcp-change-grants-and-log-who-did.md)). Status: met (`grant_history`, the Environment page).
 - **Logs are bounded and never slow a request.** Kept 7 days, written in batches off the request path.
 
 ## Assumptions
@@ -150,9 +152,9 @@ Each item quotes the statements that conflict or leave a gap. The user answered 
 
 ### Contradictions between decisions, README and code
 
-1. **Declared and granted vs granted.** README: "The effective set is declared and granted." The story and decision say a module needs both. The code lets a granted module be used whether or not `apis` lists it (a deploy with `grant: [...]` and no `apis` serves; `apis` only shows what is pending). Should declaring be required to use a granted module? See [Start with no modules and grant what an app needs](stories/011-start-with-no-modules-and-grant-what-an-app-needs.md).
-2. **Accepting a release replaces the grants.** README: "accepting grants the new modules and deploys." The code makes the grants exactly the modules the release declares, so a module the app had and the release no longer declares is revoked. Is that wanted? See [Hold a release that asks for more modules](stories/018-hold-a-release-that-asks-for-more-modules.md).
-3. **A deploy that fails to load.** Intended: "A deploy that fails to load leaves the live revision serving." The code accepts the deploy without loading it, and a node that fails to build the new revision logs that it is "still serving the old one" but answers 502 for the app until a deploy or rollback fixes it. Should a deploy be loaded and refused before it goes live? See [Deploy live on every node at once](stories/005-deploy-live-on-every-node-at-once.md).
+1. **Declared and granted vs granted.** The README formerly said "The effective set is declared and granted"; it now says the grant alone decides. The story and decision say a module needs both. The code lets a granted module be used whether or not `apis` lists it (a deploy with `grant: [...]` and no `apis` serves; `apis` only shows what is pending). Should declaring be required to use a granted module? See [Start with no modules and grant what an app needs](stories/011-start-with-no-modules-and-grant-what-an-app-needs.md).
+2. **Accepting a release replaces the grants.** The README now says so (it formerly said "accepting grants the new modules"). The code makes the grants exactly the modules the release declares, so a module the app had and the release no longer declares is revoked. Is that wanted? See [Hold a release that asks for more modules](stories/018-hold-a-release-that-asks-for-more-modules.md).
+3. **A deploy that fails to load.** Resolved: the deploy is accepted without being loaded, and a node that fails to build the new revision keeps serving the old one and says so in the app's log. A node that has never loaded the app has nothing to keep serving and answers 502 (checked by `test_005_hot_deploy.py`); whether it should fall back to the last revision that loaded is a question for the user: it would make a first-load failure invisible to callers. See [Deploy live on every node at once](stories/005-deploy-live-on-every-node-at-once.md).
 4. **Template creation grants modules.** "A deploy cannot give itself power" against creating an app from a template, which grants the modules its code requires and declares. Intended? See [Grant a template's modules when it is created](decisions/030-grant-a-templates-modules-when-it-is-created.md).
 5. **Cron once, even when a node is lost.** The story says an occurrence runs once "including when a node is lost". The code claims an occurrence before running it, so one claimed by a node that then dies is not run, and minutes with no node up are skipped. Is at-most-once wanted, or a retry? See [Run work on a schedule](stories/024-run-work-on-a-schedule.md).
 6. **Pure Luau vs platform-owned adapters.** "An app can use no module by default" against an adapter's fixed module list plus granted hosts, decided by whoever installs it with the API token. Should adapters have per-module grants like apps? See [Install a telemetry adapter](stories/036-install-a-telemetry-adapter.md).
@@ -170,9 +172,10 @@ Each item quotes the statements that conflict or leave a gap. The user answered 
 18. **Registry sharing is all-or-nothing.** `access: read` is per resource, not per app, and keys are not owned by the writer: can any app overwrite another's registry entry? See [Let apps register in the desktop](stories/034-let-apps-register-in-the-desktop.md).
 19. **Source port vs hosts.** "S3 next" against tokens that are "read access to contents" (GitHub) and `read_api` (GitLab). What credentials does an S3 source use, and where are they entered?
 20. **Webhook secret rotation.** The secret is made once and kept when the source changes; there is no rotation and no delivery history. Removing the app from the catalog and adding it again makes a new URL (and deletes the release records). Gap in [Keep an app in step with its releases](stories/016-keep-an-app-in-step-with-its-releases.md).
-21. **Stale README and handover details.** The README says the Environment page has "a switch per module" (it is a list plus a searchable Add module dialog); that "accepting grants the new modules" (question 2); that an app needs "declared and granted" (question 1); and gives the call budget as "5 s (compose)" with no default (the default is 10 s). The handover and README count 20 MCP tools (there are 24), and the handover says `neocloud deploy --url` prints the API port (it prints `<url>/apps/<app>/`, which the node serves on every port). The README says each app's SQL password derives from the cluster key (it derives from a random platform secret, itself sealed under the cluster key). "no links, no hidden files" reads as a refusal (they are left out). The MCP `list_adapters` description still says "WASM adapters".
+21. **Stale README and handover details.** Resolved: the README and the handover now describe the Environment page as a list with an Add module dialog and a confirmation, accepting a release as setting the grants to what it declares, "declared and granted" as the grant alone deciding (question 1), the 10 s default call budget (the compose files set 5 s), the 25 MCP tools, SQL passwords derived from a random platform secret, links and hidden files dropped rather than refused, and `neocloud deploy` printing `<url>/apps/<app>/`; the MCP `list_adapters` description no longer says WASM.
 22. **Dependency on neoc.** Module loading and packaging are specified in the [neoc requirements](../../neoc/requirements/index.md); contradictions between the two vaults are tracked there and here.
 23. **Repository location.** Whether NeoCloud stays a crate in neoc or moves to its own repository is undecided (handover item 1).
+24. **An app can't be removed.** Resolved on 2026-12-03: `DELETE /api/apps/<app>`, `neocloud apps rm`, the MCP tool `delete_app` and the console's Delete on an app's Overview remove an app and everything it owns, and are refused while other apps bind what it shares unless forced. See [Delete an app and everything it owns](decisions/038-delete-an-app-and-everything-it-owns.md) and [Delete an app](stories/038-delete-an-app.md).
 
 ### Console screens that need the prototype stage
 

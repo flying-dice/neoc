@@ -14,8 +14,8 @@ The control surface as the node serves it today, with the intended changes marke
 |---|---|---|
 | `App` | Public | A name (lowercase letters, digits, inner hyphens, 48 at most), its live `Revision`, owned resources, bindings and optional source. |
 | `Revision` | Public | An immutable stored bundle: a 16-digit content id, a label, a time, and the release it was built from, if any. |
-| `Grant` | Public | One module granted to one app, with who granted it (`console`, `cli`, `dev`, `install`, `migration`; `mcp` is intended). |
-| `Release` | Public | A version found at an app's source, with status `available`, `building`, `deployed`, `preview`, `needs-approval`, `failed` or `no-asset`. |
+| `Grant` | Public | One module granted to one app, with who granted it (`console`, `cli`, `dev`, `mcp`, `install`, `migration`); every grant and revoke is also kept in the app's history (`GET /api/apps/<app>/grants-history`, MCP `grant_history`). |
+| `Release` | Public | A version found at an app's source, with status `available`, `building`, `deployed`, `preview`, `needs-approval`, `superseded`, `failed` or `no-asset`. |
 | `Node` | Public | A running node: name, `healthy`, heartbeat age, loaded apps (revision, VMs, memory, idle seconds, load time, where loaded from) and native modules. |
 | `Adapter` | Public | An installed Luau telemetry adapter: name, port, digest, config, granted hosts, active, size, install time. |
 | `Secret` | Public (name only) | The value is **private**, write-only. |
@@ -34,13 +34,14 @@ The control surface as the node serves it today, with the intended changes marke
 | Deploy | `POST /api/apps/{app}/deployments` | body a package (zip, tar.gz or bundle file, up to 64 MiB; `?label=`, `?grant_declared=true`, `?granted_by=`) or JSON (`label`, `files`, `entry`, `vars`, `crons`, `queues`, `resources`, `bindings`, `apis`, `grant`, `grant_declared`, `granted_by`); 201 `{app, revision, label, preview, granted, pending}` |
 | Revisions | `GET /api/apps/{app}/deployments`; `GET .../deployments/{revision}` | list newest first with `active` and `release`; one revision's bundle |
 | Roll back | `POST /api/apps/{app}/rollback` `{revision}` | full id; 404 `no such revision` |
+| Delete | `DELETE /api/apps/{app}[?force=true]` | `{app, deleted, unbound}`; 404 for an unknown app; 409 naming the apps that bind what it shares, unless forced ([Delete an app](../stories/038-delete-an-app.md)) |
 | Invoke | `POST /api/apps/{app}/invoke` `{method, path, body, headers, revision}` | `{status, node, headers, body, truncated}`; body cut at 64 KiB |
-| Grants | `GET\|PUT\|POST /api/apps/{app}/grants`; `POST\|DELETE .../grants/{module}` | view is `{granted, declared, pending, offered}`; `PUT` replaces, `POST` adds; `by` is `console`, `cli` or `dev`; 400 for a module not offered or a native one this node lacks; 404 for an unknown app |
+| Grants | `GET\|PUT\|POST /api/apps/{app}/grants`; `POST\|DELETE .../grants/{module}` | view is `{app, granted, declared, pending, offered}`; `PUT` replaces, `POST` adds; `by` is `console`, `cli` or `dev`; 400 for a module not offered or a native one this node lacks; 404 for an unknown app |
 | Secrets | `GET /api/apps/{app}/secrets`; `PUT\|DELETE .../secrets/{name}` `{value}` | names only |
 | KV | `GET /api/apps/{app}/kv?namespace=&prefix=` | up to 1,000 entries |
 | SQL | `POST /api/apps/{app}/sql` `{sql, params, rows}` | as the app's login; 400 on a failing statement |
 | Logs | `GET /api/apps/{app}/logs?after=&level=&limit=` | oldest first, limit 200 by default, 1,000 at most |
-| Queues | `GET .../queues`; `POST .../queues/{queue}/messages` `{body, delay}`; `POST .../dead-letters/redrive` | `{adapter, pending, dead_letters}`; delay at most a day; redrive answers a count |
+| Queues | `GET .../queues`; `POST .../queues/{queue}/messages` `{body, delay}`; `POST .../dead-letters/redrive` | `{adapter, pending, dead_letters}`; a delay is 0 to a day (more is refused with 400); redrive answers a count |
 | Source kinds | `GET /api/sources` | the host kinds this node can use |
 | Source | `PUT\|GET\|DELETE /api/apps/{app}/source` | `PUT` takes `kind`, `url`, `location`, `token`, `asset`, `auto_deploy`, `previews`; 400 with the host's refusal |
 | Sync | `POST /api/apps/{app}/source/sync` | |
@@ -51,11 +52,11 @@ The control surface as the node serves it today, with the intended changes marke
 
 Errors are `{ "error": "<message>" }` with 400 for a request to change, 401 without the token, 404 for something unknown, 409 for a name taken, 422 for a malformed deployment, 502 for an app a node cannot load and 500 for a platform failure.
 
-### Methods: MCP tools (24)
+### Methods: MCP tools (35)
 
-`platform_info`, `cluster_status`, `list_apps`, `list_revisions`, `deploy_app` (`files`, `label`, `entry`, `vars`, `crons`, `queues`, `apis`, `grant`, `grant_declared`; `resources` and `bindings` are accepted but not in the tool's schema), `rollback_app`, `invoke_app`, `list_grants`, `grant_module`, `revoke_module`, `catalog_app`, `sync_releases`, `deploy_release` (`preview: true` stores a preview), `accept_release`, `read_logs`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list` (the default namespace only), `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`.
+`platform_info` (the same as `GET /api/platform`), `cluster_status`, `list_apps`, `list_projects`, `init_app`, `delete_app` (`force`), `list_revisions`, `get_revision`, `deploy_app` (`files`, `label`, `entry`, `vars`, `crons`, `queues`, `apis`, `resources`, `bindings`, `grant`, `grant_declared`), `rollback_app`, `invoke_app`, `read_logs`, `add_source`, `remove_source`, `catalog_app`, `sync_releases`, `deploy_release` (`preview: true` stores a preview), `accept_release`, `list_grants`, `set_grants` (replaces), `grant_module`, `revoke_module`, `grant_history`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list` (the default namespace only), `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`, `install_adapter`, `set_adapter_active`, `remove_adapter`.
 
-Not available through MCP today: adding, changing or removing a source, installing, toggling or removing an adapter, creating an app from a template, listing projects, reading a revision's bundle, replacing all grants at once, and a package body for a deploy. MCP's `platform_info` lists only library modules and the call budget, less than `GET /api/platform`; the description of `list_adapters` still says "WASM adapters".
+Not available through MCP: a package body for a deploy (a `.zip`, `.tar.gz` or bundle file). A tool that changes something names the app in its answer, and an unknown tool names the tools that exist. Installing an adapter through MCP runs code on the platform exactly as the REST route does, behind the same token ([Install a telemetry adapter](../stories/036-install-a-telemetry-adapter.md)).
 
 ### Event types
 
@@ -71,10 +72,10 @@ None are public. Requests and responses only; the console polls (between 1 s and
 | `grant_module` for a module NeoCloud does not offer | Error: `` `lib:compile` isn't a module NeoCloud offers to apps `` |
 | A `require` of an ungranted module | `std:time isn't granted to notes: declare it in neocloud.json "apis" and grant it (console: Environment)` |
 
-### Intended changes (decided by the user)
+### Decided by the user, and built
 
 - Grants, revokes and acceptances made through MCP are recorded as made by `mcp`, written to the app's log and shown per app in the console ([Let MCP change grants, and log who did](../decisions/037-let-mcp-change-grants-and-log-who-did.md)).
-- A rollback that needs a module the app no longer has is held for approval, and an older held release is superseded ([Hold only the newest release](../decisions/036-hold-only-the-newest-release-and-hold-risky-rollbacks.md)).
+- A rollback that needs a module the app no longer has is held for approval (`POST /api/apps/<app>/rollback` answers `held: true` with `extra`; `accept: true` grants and rolls back), and an older held release is superseded ([Hold only the newest release](../decisions/036-hold-only-the-newest-release-and-hold-risky-rollbacks.md)).
 
 ## Rationale
 
@@ -104,6 +105,7 @@ A node with no API token leaves the whole control surface open; see the index Op
 - Story: [Operate NeoCloud as an agent](../stories/030-operate-neocloud-as-an-agent.md)
 - Story: [Reach an app by path or by its own host name](../stories/035-reach-an-app-by-path-or-by-its-own-host-name.md)
 - Story: [Install a telemetry adapter](../stories/036-install-a-telemetry-adapter.md)
+- Story: [Delete an app](../stories/038-delete-an-app.md)
 - Story: [Check that a node is healthy](../stories/037-check-that-a-node-is-healthy.md)
 - Decision: [Let MCP change grants, and log who did](../decisions/037-let-mcp-change-grants-and-log-who-did.md)
 - Decision: [Serve controller APIs under `/api`, webhooks under `/api/webhooks`, MCP at `/mcp`](../decisions/022-serve-the-control-surface-under-api-and-mcp.md)

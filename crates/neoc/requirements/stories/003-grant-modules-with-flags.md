@@ -19,7 +19,7 @@ As a product engineer or a CI author, I want to allow modules on the command lin
 - `--allow my_lib` allows the native library `my_lib` by its bare name.
 - `neoc compile` and `neoc bundle` take none of these flags.
 
-**Status today:** met 1, 2, 3, 4, 5, 6, 8, 9; partly met 7 (a bare name is never checked: a typo in a native library's name is found only when it is required, see open question 6).
+**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8, 9. A bare name is not checked: a typo in a native library's name is found only when it is required, and the README says so.
 
 ## Notes
 

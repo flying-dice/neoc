@@ -16,7 +16,7 @@ As an app developer, I want to deploy a folder, a `.zip`, a `.tar.gz` or one bun
 - A native library (`.so`, `.dylib`, `.dll`) in a package is refused with a message that native modules are installed by the node operator.
 - The CLI, the API and a catalog release accept all four forms under the same limits; MCP and the console editor send the app's files as JSON under the 8 MiB limit.
 
-**Status today:** criteria 1, 2, 3, 5, 6 met; criterion 4 partly met (binary files are dropped (the CLI prints `skipped <path>: only text files can be deployed`; the API and MCP say nothing)).
+**Status today:** criteria 1, 2, 3, 4, 5, 6 met (criterion 4: the CLI prints `skipped <path>: only text files can be deployed`; a package deployed through the API answers with `skipped`, the paths left out; MCP and the editor send text).
 
 Evidence from the code: (2) links and hidden files are left out, not refused (next criterion). (3) corrects the README's "no links, no hidden files", which reads as a refusal. (6) the earlier wording had every surface accept every form; MCP and the editor do not take a package.
 

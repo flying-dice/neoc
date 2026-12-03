@@ -30,7 +30,7 @@ What a module author and a script author can rely on. Public unless marked.
 | `require("my_lib")` | `luaopen_my_lib` | `my_lib` |
 | `require("a.b")` | `luaopen_a_b` (all-in-one loader opens the library of `a`) | `a.b` |
 | `require("a.v1-b.c")` | `luaopen_b_c` (the part up to and including the first hyphen is dropped) | `a.v1-b.c` |
-| `package.loadlib("./libmy_lib.dylib", "luaopen_my_lib")` | the one named | the file's name up to its first dot: `libmy_lib` (open question 17) |
+| `package.loadlib("./libmy_lib.dylib", "luaopen_my_lib")` | the one named | the file's name up to its first dot, without a leading `lib`: `my_lib`, as `require` names it |
 
 A name that contains `:`, `/` or `\` is never looked for as a library or a Luau file. Libraries are found by `package.cpath` (default `./?.so;./?.dylib`); in a package or executable the extraction folder is first, and a file cargo named `lib<name>.<ext>` is reached as `<name>` as well.
 
@@ -38,7 +38,7 @@ A name that contains `:`, `/` or `\` is never looked for as a library or a Luau 
 
 | Case | Result |
 |---|---|
-| Not built | `module 'x' not found`, listing each `package.cpath` file tried. (`neoc compile` says to run `cargo build --release`.) |
+| Not built | `module 'x' not found`, listing each `package.cpath` file tried; when `x` was allowed by name it adds that it is probably a Rust module to build with `cargo build --release` in its crate. (`neoc compile` says the same.) |
 | Cannot be opened | `native module x (file) cannot be opened: <reason>`. |
 | ABI string differs | Refused: `native module x (file) was built for `<theirs>`, but this neoc is `<ours>`. Rebuild it against the neoc-module crate that matches this neoc`. |
 | No `neoc_module_abi` | Refused: `is not a neoc module: it has no neoc_module_abi`, naming the ABI string this neoc expects. |
@@ -46,7 +46,7 @@ A name that contains `:`, `/` or `\` is never looked for as a library or a Luau 
 | Windows | Not supported. |
 | Not allowed | Prompt or refusal as for any module ([Permission prompt and refusal](001-permission-prompt-and-refusal.md)). |
 
-The permission is asked first, then the file is opened, then the ABI is compared, then `luaopen_` is called. Opening a library runs its load-time initialisers, so they run before the comparison (open question 16).
+The permission is asked first. Then the file is read, without being opened: it must export `neoc_module_abi` and carry an ABI string equal to this neoc's, or it is refused and none of its code runs (opening a library runs its load-time initialisers, so nothing that fails the check is opened). Then the file is opened, the string `neoc_module_abi()` returns is compared once more, and `luaopen_` is called.
 
 ### Constraints for authors
 

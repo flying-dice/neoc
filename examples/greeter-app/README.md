@@ -11,7 +11,8 @@ LUA_PATH="../text_utils/?.luau;;" neoc run --allow lib:test greet.test.lua   # t
 
 - `main.luau` requires `greet` (`greet.luau`, a neighbour, found by the default `package.path`), which requires
   `text_utils`.
-- `neoc.json` holds only `"allow": ["lib:unicode"]`: the permission `text_utils` needs, which its user must give.
+- `neoc.json` is only `"allow": ["lib:unicode"]`: the permission `text_utils` needs. For `neoc run main.luau` it is what you allow; for a
+  package (`neoc run <dir>`, `app.zip`) it is a request that you confirm once.
 - `text_utils` is found by Lua's own mechanism. `package.path` starts as `LUA_PATH`, and a `;;` in it stands for the
   default (`./?.luau;./?.lua;./?/init.luau;./?/init.lua`), so `LUA_PATH="../text_utils/?.luau;;"` puts the library
   first and keeps the neighbours. Three equal ways to do it: that variable; a line at the top of `main.luau`,
@@ -20,7 +21,7 @@ LUA_PATH="../text_utils/?.luau;;" neoc run --allow lib:test greet.test.lua   # t
 - `LUA_PATH="../text_utils/?.luau;;" neoc bundle main.luau -o greeter.luau` writes one file with `text_utils` inside
   (each bundled module becomes a `package.preload` entry); `neoc run --allow lib:unicode greeter.luau` runs it on its
   own, with no `LUA_PATH`.
-- To share the app: `neoc run <dir>`, or a `.zip` / `.tar.gz` of the folder (`neoc run app.zip`). An archive must
+- To share the app: `neoc run <dir>`, or a `.zip` / `.tar.gz` of the folder (`neoc run app.zip`). The first run asks you to confirm `lib:unicode` (without a terminal: `--allow lib:unicode`). An archive must
   contain every file it needs, so for the library either copy it in or bundle first.
 
 ## In NeoCloud

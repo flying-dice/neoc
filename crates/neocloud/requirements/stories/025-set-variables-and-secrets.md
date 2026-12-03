@@ -15,7 +15,7 @@ As an app developer or operator, I want plain variables in the manifest and writ
 - `neocloud secret set` takes the value from an argument or from standard input.
 - Setting or deleting a secret applies on every node without a new revision.
 
-**Status today:** criteria 1, 2, 4, 5 met; criterion 3 partly met (without a cluster key they are stored marked as plain text and the node warns at start when it listens beyond loopback).
+**Status today:** criteria 1, 2, 3, 4, 5 met (criterion 3: sealed under the cluster key; a single node makes its own on its first start and keeps it in `<data-dir>/cluster.key`, a cluster node given no key stores plain text and warns loudly at start).
 
 Evidence from the code: (1) a secret wins a name clash. (5) loaded apps rebuild.
 

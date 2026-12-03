@@ -16,7 +16,7 @@ As a CI author or a script in a pipe, I want an unallowed module to fail with th
 - A script that catches the error with `pcall` can read the same message.
 - A refusal writes nothing to disk.
 
-**Status today:** met 1, 2, 4, 5, 6; partly met 3 (the three fixes, module and call site are always in the message, but the framed source snippet is cut from the entry script: when the refused `require` is in another Luau file the snippet shows the wrong text, see open question 8).
+**Status today:** met 1, 2, 3, 4, 5, 6. The framed source snippet is cut from the file the refused `require` is in (the entry script, or another Luau file of the script or package), not always from the entry.
 
 ## Related
 

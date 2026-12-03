@@ -11,7 +11,7 @@ As a platform engineer, I want a health address and a description of how a node 
 
 - `GET /api/healthz` answers 200 with the node's name when Postgres answers and 503 `postgres: …` when it does not, and needs no token.
 - `GET /api/platform` reports the node's adapters per port, the modules on offer (platform, library, native), its limits and whether the API needs a token and secrets are encrypted.
-- A node that listens beyond the loopback address logs a warning at start when it has no cluster key (secrets stored as plain text) and when it has no API token (the control API and MCP are open).
+- A node with no cluster key and a shared database (a cluster node) logs a loud warning at start, whatever it listens on (secrets stored as plain text); a single node makes its own key and has nothing to warn about. A node that listens beyond the loopback address logs a warning at start when it has no API token (the control API and MCP are open).
 - The console and its files are served without a token; every control API route and MCP require the token when one is set.
 
 **Status today:** criteria 1, 2, 3, 4 met.

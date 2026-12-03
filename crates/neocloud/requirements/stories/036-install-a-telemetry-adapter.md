@@ -9,7 +9,7 @@ As a platform engineer, I want to upload a Luau script that receives every batch
 
 ## Acceptance criteria
 
-- `POST /api/adapters`, MCP or the Adapters page installs a script with a name, the port `telemetry`, a JSON config and the hosts it may reach; installing a name again replaces it.
+- `POST /api/adapters`, MCP (`install_adapter`, `set_adapter_active`, `remove_adapter`) or the Adapters page installs a script with a name, the port `telemetry`, a JSON config and the hosts it may reach; installing a name again replaces it.
 - A script that does not load, or does not return an `export_batch` function, is refused at install and nothing is stored.
 - An installed adapter is active unless installed inactive; it can be deactivated, activated and removed, and every node reloads its adapters when that happens.
 - An adapter reaches the network only through `adapter.request`, only to the hosts it was granted (`host` or `host:port`), follows no redirects, reads at most 8 MiB of an answer and waits 10 s by default (0.1 to 60 s).

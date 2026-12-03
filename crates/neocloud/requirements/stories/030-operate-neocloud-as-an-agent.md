@@ -15,13 +15,13 @@ As an agent, I want to list, deploy, grant, accept and inspect through MCP, so t
 - A grant, revoke or acceptance made through MCP is recorded as made by `mcp`, in the app's log and per app in the console.
 - An error says what to do next.
 
-**Status today:** criterion 1 met; criterion 2 partly met (24 tools cover deploys, rollback, grants, releases, secrets, KV, SQL, queues, logs, invoke and adapter listing; there is no tool to add, change or remove a source, install or toggle an adapter, create from a template, or list projects); criterion 3 partly met (deploys and rollbacks do; `set_secret`, `redrive_dead_letters` and the grant tools answer without the app's name); criterion 5 partly met (refusals from the operations do; protocol errors (`Unknown tool`) do not); criterion 4 not met (decided by the user on 2026-12-02; today MCP grants are recorded as `console` and acceptances as `install`, and the console shows no history).
+**Status today:** criteria 1, 2, 3, 4, 5 met. 35 tools cover every operation of the REST API except a package body for a deploy: apps (list, projects, init from a template, delete, deploy, rollback, invoke), revisions and their bundles, releases and sources (add, remove, sync, deploy, accept), grants (list, replace, add, revoke, history), secrets, KV, SQL, queues, logs, and adapters (list, install, toggle, remove). Every tool that changes something names the app in its answer; an unknown tool names the tools that exist. Criterion 4: `grant_module`, `revoke_module`, `set_grants`, `accept_release`, the grants of `deploy_app` and `rollback_app` with `accept` are recorded as `mcp`, in the app's log and in its grant history, which the console shows (`scripts/grants.ts`, `scripts/source.ts`).
 
 Evidence from the code: (1) protocol versions 2025-11-25, 2025-06-18 and 2025-03-26; tools only.
 
 ## Notes
 
-From the code: MCP records a grant it makes as granted by `console`, the same as a person clicking in the console, and `accept_release` as `install`; an agent's grants cannot be told from a person's, which [Let MCP change grants, and log who did](../decisions/037-let-mcp-change-grants-and-log-who-did.md) changes. The README and the handover count 20 tools; there are 24.
+From the code: MCP records its grants, revokes and acceptances as `mcp` ([Let MCP change grants, and log who did](../decisions/037-let-mcp-change-grants-and-log-who-did.md)); the REST API and the console record `console`, `cli` or `dev` as the caller says, and an accepted release from the console as `install`. There are 35 tools; the README lists them. Installing an adapter through MCP runs code on the platform, as it does through the REST API: it needs the same token.
 
 ## Related
 

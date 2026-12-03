@@ -13,13 +13,14 @@ neoc compile                                              # ./hash-tool: one exe
 ./hash-tool main.luau
 ```
 
-**neoc never runs cargo**: it only wrote these files so that cargo works. Rust is from <https://rustup.rs>. Linux or macOS.
+**neoc never runs cargo**: it only wrote these files so that cargo works. Rust is from <https://rustup.rs>. Linux or macOS (Windows is unsupported).
 
 ## In neoc
 
 - `main.luau` starts with `package.cpath = "./rust/target/release/lib?.dylib;./rust/target/release/lib?.so;" .. package.cpath`,
   cargo's output, so there is no copy step (`LUA_CPATH` would do the same from outside). `neoc.json` is only
-  `"allow": ["hash_tool"]`: it trusts the native module by its bare name (it has the process's full power).
+  `"allow": ["hash_tool"]`: it names the native module by its bare name (it has the process's full power). Running the
+  script allows it; running the folder or a zip of it asks you once to confirm that request.
 - `neoc run main.luau` (or `neoc run .`, or a zip of the folder with the built library inside) runs it; arguments after `--`
   arrive as `_NEOC_ARGS`.
 - **`neoc compile [dir] [--entry main.luau] [-o file]`** makes one executable from pieces already built; it runs no cargo.

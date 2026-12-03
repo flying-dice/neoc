@@ -19,13 +19,13 @@ As an operator, I want an app to have no module until I grant it, so that a mist
 - Apps are never offered the filesystem, processes, raw sockets, the host environment, Docker, the keyring or raw database drivers.
 - A module NeoCloud never offers (`lib:compile`, `std:fs`) cannot be declared, granted or required: it is refused naming the module.
 
-**Status today:** criteria 1, 2, 3, 4, 5, 8, 9 met; criterion 6 partly met (decided by the user on 2026-12-02; the handles come from modules the app was granted anyway, and no script checks an app that reads a handle without `lib:json`); criterion 7 partly met (decided by the user on 2026-12-02; the log names what changed but not who, a revoke records no one, and a change made through MCP is recorded as `console`).
+**Status today:** criteria 1, 2, 3, 4, 5, 6, 7, 8, 9 met (criterion 6, decided by the user on 2026-12-02: `test_011_zero_trust.py` reads handles with only `neocloud:*` granted, and `lib:json` is refused until granted; criterion 7, decided by the user on 2026-12-02: every change is logged as `<who> added to the grants: …` or `<who> revoked …` with `console`, `cli`, `dev`, `mcp` or `install`, and kept in the grant history).
 
 Evidence from the code: (2) corrects the earlier "declared and granted; either alone is not enough": a granted module is usable even when `apis` does not list it (see Open Questions). (5) an app that cannot load without the module stops serving rather than keeping the old VMs. (8) 44 modules are on offer, plus the operator's native modules.
 
 ## Notes
 
-From the code: every grant records who made it: `console`, `cli`, `dev`, `install` (accepting a release) or `migration` ([Record who granted each module](../decisions/033-record-who-granted-each-module.md)). The 44 offered modules are 8 platform, 5 standard, 26 library and 5 vendor ones.
+From the code: every grant records who made it: `console`, `cli`, `dev`, `mcp`, `install` (accepting a release) or `migration` ([Record who granted each module](../decisions/033-record-who-granted-each-module.md)). The 44 offered modules are 8 platform, 5 standard, 26 library and 5 vendor ones.
 
 ## Related
 

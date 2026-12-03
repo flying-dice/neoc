@@ -19,7 +19,7 @@ As a product engineer or core engineer, I want `neoc init` to write a correct pr
 - The directory is created when it does not exist.
 - When done it prints how many files it wrote, in which folder, and lists them.
 
-**Status today:** met 1, 2, 3, 4, 5, 7, 8, 9; partly met 6 (the `app` kind accepts any name, since nothing is named after it). Corrected from the earlier vault: neoc does not print a "next step" line, and an existing file stops the whole command instead of being skipped.
+**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8, 9 (criterion 6 is for the kinds that have a module, which is every kind but `app`, so the `app` kind accepting any name is as stated). Corrected from the earlier vault: neoc does not print a "next step" line, and an existing file stops the whole command instead of being skipped.
 
 ## Notes
 

@@ -13,7 +13,7 @@ fast_hash.version                 -- "0.1.0"
 ## Prerequisites
 
 - Rust, from <https://rustup.rs>. **neoc never runs cargo**: `neoc init` only wrote these files, so that cargo works.
-- Linux or macOS (mlua's module mode has no Luau on Windows yet).
+- Linux or macOS. Windows is unsupported: mlua's module mode has no Luau there.
 
 ## Build
 
@@ -44,8 +44,8 @@ local fast_hash = require("fast_hash")
 - **Using it from another project**: allow `fast_hash` there and reach the build with `LUA_CPATH` or a `package.cpath`
   line pointing at this folder (`../fast_hash/target/release/lib?.dylib`), or copy `libfast_hash.dylib` beside the
   program as `fast_hash.dylib` (the default cpath is `./?.so` and `./?.dylib`).
-- **Distributing**: a zip or tar.gz holding the app and `libfast_hash.<ext>` runs with `neoc run app.zip`; neoc extracts the
-  library to `~/.cache/neoc/native/<sha256>/` and asks for permission as usual. `neoc compile` packs the libraries an app
+- **Distributing**: a zip or tar.gz holding the app and `libfast_hash.<ext>` runs with `neoc run app.zip` (`.tgz` too); neoc extracts the
+  library to `~/.cache/neoc/native/<sha256>/` and asks for permission as usual (and, once, to confirm the archive's `allow`). `neoc compile` packs the libraries an app
   allows into one executable (see [`hash-tool`](../hash-tool)). `neoc bundle` never includes a native library. A
   library is built for **one** neoc: after updating neoc, rebuild it (the refusal names both versions).
 

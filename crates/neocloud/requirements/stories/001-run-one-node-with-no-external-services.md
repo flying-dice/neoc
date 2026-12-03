@@ -12,10 +12,10 @@ As an operator or home-labber, I want to start NeoCloud with one command on a la
 - `neocloud serve` with no database setting starts a node whose console, API, MCP and apps answer on the default address (`127.0.0.1:8080`) within 60 seconds of a first start and within 5 seconds of later starts.
 - The first start downloads the database server once; the offline build (`--features embedded-postgres-bundled`) needs no network.
 - State survives a restart: an app deployed before the node stopped serves again after it starts, with its KV, SQL data and secrets.
-- Every setting can be given as a flag or as an environment variable, and an empty value means unset.
+- Every setting can be given as a flag or as an environment variable, and an empty value means unset (text, numeric and path settings alike: an empty `NEOCLOUD_POOL_SIZE` is the default).
 - A node can be stopped with Ctrl-C or SIGTERM and stops its embedded database with it.
 
-**Status today:** criteria 2, 3, 5 met; criterion 1 partly met (the README measures about 20 s and about 1 s, and the single-node compose file waits up to 120 s for health; no check asserts the 60 s and 5 s bounds); criterion 4 partly met (empty means unset for the text settings a compose file passes through (node, database, keys, token, Valkey, Kafka); numeric and path settings have no such rule).
+**Status today:** criteria 1, 3, 4, 5 met (`test_001_one_node.py` asserts the 60 s and 5 s bounds and the empty-means-unset rule for text, numeric and path settings); criterion 2 is not checked (it needs the network).
 
 ## Notes
 

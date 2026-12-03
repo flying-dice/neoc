@@ -16,7 +16,7 @@ As a home-lab user or CI author, I want a compiled executable to carry exactly t
 - The refusal shows the call site.
 - An executable cannot be given more modules at run time by flags or a `neoc.json` beside it: its arguments are the script's, and neoc's own command line is not parsed.
 
-**Status today:** met 2, 3, 4, 6; partly met 1 (`neoc compile` carries only `neoc.json`, as it has no flags and never prompts; a `lib:compile` build carries all three; and a build under `-A` or an executable without a list loads any module, a deliberate escape hatch), 5 (the message names the module and `<file>:<line>`, but as plain text, without the framed source snippet).
+**Status today:** met 2, 3, 4, 5 (the refusal names the script chunk and line, as `neoc run` does), 6; partly met 1 (`neoc compile` carries only `neoc.json`, as it has no flags and never prompts; a `lib:compile` build carries all three; and a build under `-A` or an executable without a list loads any module, a deliberate escape hatch).
 
 ## Notes
 

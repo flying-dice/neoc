@@ -28,7 +28,7 @@ checked (see [Checking the examples](#checking-the-examples)).
 Everything is Lua 5.1's own module mechanism (manual §5.3): `require` looks in `package.loaded`, then `package.preload`,
 then `package.path` (Luau files), then `package.cpath` (native libraries). Both start from the environment, `LUA_PATH`
 and `LUA_CPATH` (`;;` in either stands for the default), and a script may assign them. Defaults:
-`./?.luau;./?.lua;./?/init.luau;./?/init.lua` and `./?.so;./?.dylib`. `neoc.json` holds only `allow`.
+`./?.luau;./?.lua;./?/init.luau;./?/init.lua` and `./?.so;./?.dylib` (`./?.dll` on Windows, where native modules are unsupported). `neoc.json` holds `allow` (what a package asks for, which whoever runs it confirms) and, in a package, `main`/`entry`; it is not a search path.
 
 | | In neoc | In NeoCloud |
 | --- | --- | --- |
@@ -54,9 +54,9 @@ own `target/` (git-ignored), so it never touches the workspace's.
 
 - The Rust examples are standalone cargo projects (each has `[workspace]`) and are listed in the repository's `exclude`:
   mlua's module mode cannot share a build with the workspace's `send` feature. `neoc init` writes the `neoc-module`
-  dependency as an absolute path to the checkout it was built from; the examples use a relative one
-  (`../../crates/neoc-module`) so they work wherever the repository is cloned. Outside this repository `neoc init` writes a
-  git dependency instead.
+  dependency as a path relative to the new crate when it is inside the checkout `neoc` was built from (these examples use
+  `../../crates/neoc-module`, so they work wherever the repository is cloned), and outside it as a git dependency pinned to
+  the revision `neoc` was built from.
 - `text_utils` is the one source of truth for the library. Nothing is copied into the apps by hand: neoc finds it
   through `LUA_PATH`, and NeoCloud gets it by bundling with the same `LUA_PATH` (see
   [`neocloud-demo`](neocloud-demo/README.md#the-two-libraries)).

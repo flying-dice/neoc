@@ -17,7 +17,7 @@ As an operator, I want each app to run within time and memory budgets, so that o
 
 **Status today:** criteria 1, 2, 3, 4, 5 met.
 
-Evidence from the code: (1) `time budget exceeded (<n> ms)` answers 500; the app keeps serving. (4) the call budget has a floor of 100 ms and the heap runs from 8 MiB to 4 GiB.
+Evidence from the code: (1) `time budget exceeded (<n> ms)` answers 500, for a busy loop and for a call stuck waiting alike; the app keeps serving. (4) the call budget has a floor of 100 ms and the heap runs from 8 MiB to 4 GiB.
 
 ## Notes
 

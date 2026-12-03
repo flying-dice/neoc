@@ -17,7 +17,7 @@ As a core engineer, I want to `require` a Rust library I wrote, so that a busine
 - The permission is asked as the library is about to load, for `loadlib` too, under the same name as for `require`.
 - The library's functions are ordinary mlua functions; a Rust panic is raised as a Lua error, not an abort.
 
-**Status today:** met 1, 2, 3, 4, 5, 7 (mlua's own behaviour; no neoc test covers it); partly met 6 (`loadlib` names the permission after the file's name up to its first dot, so `libmy_lib.dylib` is `libmy_lib`, not `my_lib`: open question 17). Corrected from the README: the prompt shows `(my_lib.dylib)`, not `(./my_lib.dylib)`.
+**Status today:** met 1, 2, 3, 4, 5, 6, 7 (mlua's own behaviour; no neoc test covers it). `loadlib` is asked about under the name `require` uses: the file's name up to its first dot, without the `lib` cargo puts in front, so `libmy_lib.dylib` is `my_lib`. Corrected from the README: the prompt shows `(my_lib.dylib)`, not `(./my_lib.dylib)`.
 
 ## Notes
 

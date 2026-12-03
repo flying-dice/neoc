@@ -19,7 +19,7 @@ As a product engineer or home-lab user, I want to run a project as one thing, so
 - A package with no entry says so and suggests setting `"main"` in `neoc.json`.
 - Arguments after `--` reach the package's script.
 
-**Status today:** met 1, 2, 3, 4, 5 (the limits also apply to a folder, which is open question 19), 6, 8, 9; not met 7 (today the listed modules are granted without asking). Corrected from the README: `.tgz` and the `"entry"` key are accepted too, and an unsafe entry refuses the package where the earlier wording said it was skipped. Only `.luau` and `.lua` files of a folder are visible to `require`.
+**Status today:** met 1, 2, 3, 4, 5 (the limits also apply to a folder, every file of it counting toward the 32 MiB whether neoc reads it or not; whether a Rust `target/` folder should count is open question 19), 6, 7, 8, 9. Criterion 7 is built: the first run asks once, listing every module the package's `allow` requests, and without a terminal the package is refused before it runs, with the list and `--allow ...` as the fix; the accepted answer is kept in the trust store (an archive's file named for its hash, a directory's for the hash of its path: open question 4; a module allowed always at a per-module prompt in a folder is recorded there too, so the next run does not ask about it as part of the request). Corrected from the README: `.tgz` and the `"entry"` key are accepted too, and an unsafe entry refuses the package where the earlier wording said it was skipped. Only `.luau` and `.lua` files of a folder are visible to `require`.
 
 ## Notes
 

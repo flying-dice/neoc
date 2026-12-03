@@ -29,12 +29,12 @@ type: design
 | Lookup for `neoc run <dir\|archive>` | The package's own `neoc.json` only; the working directory's is ignored. |
 | Allow always, file found | Update that file, keep other keys in order, write `allow` sorted one module per line. |
 | Allow always, no file | Create `neoc.json` in the current directory. |
-| Directory package | Its own `neoc.json`, created if absent. Its `allow` is a request confirmed once (decided; not yet built), the answer kept in the trust store. |
+| Directory package | Its own `neoc.json`, created if absent. Its `allow` is a request confirmed once, the answer kept in the trust store under the hash of the directory's path. A module allowed always at a per-module prompt is written to the directory's own `neoc.json` and recorded as accepted in the trust store too, so the request it has become does not ask about it again. |
 | Archive | The trust file keyed by the archive's SHA-256, added to the archive's own `neoc.json`. A changed archive has a new key. |
 | Invalid JSON, not an object, or `allow` not an array of strings | The run stops with an error naming the file and showing the expected shape. |
 | Unknown namespaced module name (`lib:jsn`) | An error naming the file or flag and listing the closest names. |
 | Bare name (a native library) | Never checked when read; it is looked for only when required. |
-| `HOME` and the XDG variable both missing | An archive run stops: `cannot tell where to keep neoc's files`. |
+| `HOME` and the XDG variable both missing | An archive run stops: `cannot tell where to keep neoc's files`. A folder or an executable that needs neither the trust store nor the cache runs. |
 
 ### Proposal
 
@@ -42,7 +42,7 @@ A native name is allowed by name only, never by file hash ([decision](../decisio
 
 ## Notes
 
-See the index open questions on upward lookup (3) and on the keys a `neoc.json` holds against the README's "holds only `allow`" (9). A package's own `allow` is a request the person confirms, not a grant ([decision](../decisions/019-a-packages-allow-list-is-a-request.md)); the code does not do this yet.
+See the index open questions on upward lookup (3) and on a directory's trust key (4). A package's own `allow` is a request the person confirms, not a grant ([decision](../decisions/019-a-packages-allow-list-is-a-request.md)): one prompt lists every requested module (no / once / always), and without a terminal the package is refused with the list and `--allow`.
 
 ## Related
 

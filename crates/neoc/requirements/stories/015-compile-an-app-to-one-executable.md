@@ -18,7 +18,7 @@ As a home-lab user or product engineer, I want one file I can copy to a machine 
 - A missing entry stops the command with an error that names the entry (`--entry`).
 - The executable is a copy of the neoc that built it, so it runs on the operating system and processor of that neoc, and its native libraries are those of that platform.
 
-**Status today:** met 1, 2, 3, 5, 6, 7, 8; partly met 4 (it needs a home or cache folder to extract into even when it carries no native library: open question 18). Criterion 8 is inferred from the code and has no test.
+**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8. The cache folder is looked up only when there is a library to extract, so an executable (or a folder) that carries none needs no home folder. Criterion 8 is inferred from the code and has no test.
 
 ## Related
 

@@ -16,7 +16,7 @@ As a product engineer who runs a downloaded `.zip` or `.tar.gz`, I want my allow
 - The prompt names the trust file it will write.
 - A trust file that is not valid stops the run with an error that names it; where neither `HOME` nor `XDG_CONFIG_HOME` is set, an archive run stops saying so.
 
-**Status today:** met 1, 2, 3, 4, 5, 6. The last clause of 6 is inferred from the code; it is a limit on minimal containers (open question 18).
+**Status today:** met 1, 2, 3, 4, 5, 6. The last clause of 6 is inferred from the code: an archive is remembered by the trust store, so an archive run needs a folder for it (a folder package and a compiled executable do not).
 
 ## Related
 

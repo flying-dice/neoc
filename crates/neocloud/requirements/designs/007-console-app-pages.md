@@ -31,7 +31,7 @@ Logs         level [all v]  [Pause] [Clear]   time  node  level  message   (newe
 - Pages poll: queues every 2 s, logs every 1.2 s, revisions and releases every 4 s, environment every 10 s.
 - Key-value is read-only; SQL runs as the app's own login; Redrive sends every dead letter of the app back.
 - The Code page says "Not deployed yet: run `neocloud deploy`" for a draft app.
-- Intended (decided by the user): the Environment page also shows the history of module changes with who or what made them.
+- The Environment page also shows the history of module changes with who or what made them.
 
 ## Notes
 

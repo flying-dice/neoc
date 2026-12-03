@@ -38,9 +38,9 @@ Archive at most 64 MiB, 32 MiB of files, 2,000 entries (files, folders and links
 | Library not built at compile | `native module x is allowed in neoc.json but is not built: looked for <files>. Build it first, with cargo build --release in its crate, or take it out of "allow"`. |
 | Library built for another neoc | Refused, as at run time (also at compile). |
 | Module outside the carried set at run time | Refused, with "built without it". |
-| Non-literal require | Not bundled, and the bundle step is silent (proposal: say so; open question 11). |
+| Non-literal require | Not bundled; `neoc bundle` and `neoc compile` warn on stderr with the file and line, and so does an assignment to `package.path`, whose files are not followed. |
 | Bundle header not valid | `a neoc-bundle of version N: this build reads version 1`, `the bundle's header is not closed`, or `... is not a JSON object`. |
-| No home or cache folder | Stops: `cannot tell where to keep neoc's files` (open question 18). |
+| No home or cache folder | Stops, only where a folder is needed: an archive run (the trust store) and a library to extract (the cache): `cannot tell where to keep neoc's files`. |
 
 ### What an executable runs
 

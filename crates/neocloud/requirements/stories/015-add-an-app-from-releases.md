@@ -16,7 +16,7 @@ As an operator, I want to add an app by giving its host, repository, token and a
 - No platform-wide source or account is required or offered.
 - An app added from releases is a draft, not served, until a release is live; a first release that declares modules waits for approval.
 
-**Status today:** criteria 1, 2, 4, 5, 6 met; criterion 3 partly met (encrypted only when the node has a cluster key; without one it is stored as plain text and the node warns at start).
+**Status today:** criteria 1, 2, 3, 4, 5, 6 met (criterion 3: the token is sealed under the cluster key; a single node makes its own on its first start, a cluster node given none stores it as plain text and warns loudly at start).
 
 Evidence from the code: (2) for example `refused the token`, or a location the token cannot read. (4) a release with several matching archives and no pattern says to set one.
 

@@ -29,7 +29,8 @@ notes > Releases
 
 - A held release lists the extra modules beside what is granted today.
 - A release with no matching archive says `no archive for this app` and cannot be deployed.
-- Intended (decided by the user): only the newest held release is listed as waiting; an older one is superseded but can still be deployed by hand.
+- Only the newest held release is listed as waiting; an older one is `superseded` (shown with a note) but can still be deployed by hand.
+- On the Deployments page a rollback held for approval shows the revision as held with the modules it needs and an *Accept and roll back* action; the live revision keeps its badge.
 - Auto-deploy off: the project card shows the newer version and "1.3.0 is newer than the live 1.2.0" and nothing deploys by itself.
 - Change source keeps the stored token when left blank; a new host asks for it again.
 

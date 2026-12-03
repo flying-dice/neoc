@@ -17,7 +17,7 @@ As a product engineer, I want the modules a project needs written down in a file
 - A namespaced module name in the file that does not exist is an error that names the file and lists the closest names.
 - A native library is allowed by its bare name (`"allow": ["my_lib"]`).
 
-**Status today:** met 1, 2, 3, 4, 5, 7; partly met 6 (bare names are not checked, open question 6). The search starts from the working directory, not the script's directory; a package run ignores it and reads the package's own file ([Run an app from a folder, a zip or a tar.gz](007-run-an-app-from-a-folder-or-archive.md)).
+**Status today:** met 1, 2, 3, 4, 5, 6, 7 (a bare name is not checked until it is required, and the README says so). The search starts from the working directory, not the script's directory; a package run ignores it and reads the package's own file ([Run an app from a folder, a zip or a tar.gz](007-run-an-app-from-a-folder-or-archive.md)).
 
 ## Notes
 

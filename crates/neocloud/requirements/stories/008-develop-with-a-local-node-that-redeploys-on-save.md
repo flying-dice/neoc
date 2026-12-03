@@ -14,7 +14,7 @@ As an app developer, I want `neocloud dev` to run a node and watch my app folder
 - The apps' logs stream into the terminal.
 - Everything the app declares is granted in this mode, and the output says so.
 
-**Status today:** criteria 1, 2, 3 met; criterion 4 partly met (the grants are made and recorded as granted by `dev`, but the output does not say so).
+**Status today:** criteria 1, 2, 3, 4 met (criterion 4: the grants are made and recorded as granted by `dev`, and every deploy prints `granted (dev mode grants what the app declares): <modules>`).
 
 Evidence from the code: (1) with no folder it deploys the current folder when it holds a `main.luau`. (2) redeploys follow a 150 ms pause after the last write.
 

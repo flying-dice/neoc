@@ -9,7 +9,7 @@ Decided by the user. Only the newest held release waits for approval: an older h
 
 ## Rationale
 
-A person sees one pending decision per app, and neither an update nor an undo can widen or break an app unseen. The code does neither yet: an older held release stays held beside the newer one, and a rollback goes live and fails to load.
+A person sees one pending decision per app, and neither an update nor an undo can widen or break an app unseen. The code does both: an older held release becomes `superseded`, and a held rollback leaves the live revision serving until it is accepted.
 
 ## Related
 

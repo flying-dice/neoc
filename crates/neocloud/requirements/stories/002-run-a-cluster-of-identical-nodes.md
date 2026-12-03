@@ -15,7 +15,7 @@ As a platform engineer, I want to point several nodes at one shared Postgres, so
 - A cron occurrence runs once across the cluster, not once per node.
 - A node that stops heartbeating is shown as lost on the Cluster screen within 30 seconds.
 
-**Status today:** criteria 1, 4, 5 met; criterion 2 partly met (typically milliseconds (`poc.ts` measures it); if the announcement is missed, a node catches up at its next refresh, within 5 s by default); criterion 3 partly met (the compose load balancer retries on another node and a message held by a dead node is delivered again after 30 s; a cron occurrence the dead node had already claimed is not run again).
+**Status today:** criteria 1, 2, 4, 5 met (criterion 2: typically milliseconds, `poc.ts` and `test_005_hot_deploy.py` measure it; if the announcement is missed, a node catches up at its next refresh, within 5 s by default); criterion 3 partly met (the compose load balancer retries on another node and a message held by a dead node is delivered again after 30 s; a cron occurrence the dead node had already claimed is not run again, which waits on [open question 5](../index.md#open-questions)).
 
 Evidence from the code: (5) it shows as missing after 15 s without a heartbeat (the heartbeat is every 5 s); the row is never removed, so a retired node stays listed as missing.
 

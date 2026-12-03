@@ -17,7 +17,7 @@ As a core engineer, I want neoc to refuse a library built against a different ne
 - A refused library is never initialised: none of its code runs.
 - A library that cannot be opened at all is refused with an error that names the file and the system's reason.
 
-**Status today:** met 1, 2, 3, 5, 7; not met 4 (the message does not name `mlua`; the README and the generated project carry that advice, and the string itself contains it); partly met 6 (`luaopen_` never runs, but opening a shared library runs its load-time initialisers, which happens before the check: open question 16).
+**Status today:** met 1, 2, 3, 4 (the error names both ABI strings, which carry the mlua versions, and says to pin `mlua = "=<version>"` to the running neoc's), 5, 6, 7. The file is read before it is opened: a library with no `neoc_module_abi` export, or whose ABI string (a literal `neoc_module::abi!()` puts in it) differs, is refused without being opened, so none of its code runs, load-time initialisers included. A file that is not an object file at all is left to the system's opening, which gives the reason.
 
 ## Notes
 
