@@ -59,19 +59,19 @@ How to run each is in [`spec/README.md`](spec/README.md), the NeoCloud verify ta
 
 ## Waiting on a decision
 
-Each has options written up in the vault's Open Questions.
+Each is a **Decision** issue in Jira (project NEOC), assigned to the product owner, with the question, context and options; the vaults' Open Questions hold the same detail. Record the outcome in the issue, then the vault and the spec follow it.
 
 **neoc**
-1. What Ctrl-C does to a script that ignores the shutdown signal (the one remaining xfail): keep, exit on a second Ctrl-C, or a grace period.
-2. Whether `*.test.luau` files are summarised and fail the run like `*.test.lua`.
-3. Whether `neoc run <dir>` skips a Rust `target/` folder.
-4. Whether `neoc compile` accepts `--allow` (and how `lib:compile` should match it).
+1. [NEOC-560](https://flying-dice.atlassian.net/browse/NEOC-560): what Ctrl-C does to a script that ignores the shutdown signal (the one remaining xfail): keep, exit on a second Ctrl-C, or a grace period.
+2. [NEOC-561](https://flying-dice.atlassian.net/browse/NEOC-561): whether `*.test.luau` files are summarised and fail the run like `*.test.lua`.
+3. [NEOC-562](https://flying-dice.atlassian.net/browse/NEOC-562): whether `neoc run <dir>` skips a Rust `target/` folder.
+4. [NEOC-563](https://flying-dice.atlassian.net/browse/NEOC-563): whether `neoc compile` accepts `--allow` (and how `lib:compile` should match it).
 
 **NeoCloud**
-5. Cron: keep at-most-once (a run claimed by a node that dies is lost), or at-least-once with leases.
-6. A node that has never loaded an app answering 502 on a bad first revision: keep, or fall back to an older revision.
-7. Binary assets in bundles (images, fonts): keep text only, or store them.
-8. Whether NeoCloud stays a crate in this repo or moves to its own.
+5. [NEOC-564](https://flying-dice.atlassian.net/browse/NEOC-564): cron: keep at-most-once (a run claimed by a node that dies is lost), or at-least-once with leases.
+6. [NEOC-565](https://flying-dice.atlassian.net/browse/NEOC-565): a node that has never loaded an app answering 502 on a bad first revision: keep, or fall back to an older revision.
+7. [NEOC-566](https://flying-dice.atlassian.net/browse/NEOC-566): binary assets in bundles (images, fonts): keep text only, or store them.
+8. [NEOC-567](https://flying-dice.atlassian.net/browse/NEOC-567): whether NeoCloud stays a crate in this repo or moves to its own.
 
 ## Known limits
 - Native module loading is proven on macOS; Linux is exercised in the Docker images; **Windows can't load native modules** (mlua has no Luau module mode there).
@@ -82,7 +82,7 @@ Each has options written up in the vault's Open Questions.
 
 ## Next
 
-1. Answer the eight decisions above; the vaults and the spec turn each answer into criteria and tests.
+1. Answer the eight Decision issues above (NEOC-560 to NEOC-567); the vaults and the spec turn each answer into criteria and tests. New decisions go into Jira the same way.
 2. Add the Docker Hub secrets and publish the first images (`v0.x` tag or a push to `develop` for `edge`).
 3. Linux end-to-end for native modules outside Docker; a multi-node native-module run.
 4. **Long term: move the vos apps onto NeoCloud**, as was done for Notes and Calculator (see below).
