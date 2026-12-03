@@ -399,10 +399,12 @@ stable releases. Install Apps first to use the desktop registry.
 | `apps` | [NeoCloud desktop](https://github.com/flying-dice/neocloud-apps/releases) | `apps-*.tar.gz` |
 | `notes` | [Notes](https://github.com/flying-dice/neocloud-notes/releases) | `notes-*.tar.gz` |
 | `calculator` | [Calculator](https://github.com/flying-dice/neocloud-calculator/releases) | `calculator-*.tar.gz` |
+| `todos` | [Todos](https://github.com/flying-dice/neocloud-todos/releases) | `todos-*.tar.gz` |
 
 The current releases use resource URIs. If you already run these apps from GitLab, use **Change source** on each
 existing app and enter its GitHub repository. This keeps the app's name, data, grants and rollback history. A poll
-interval of 300 seconds keeps routine requests for the three public sources within GitHub's anonymous REST API quota.
+interval of 300 seconds uses about 48 release-list requests per hour for these four sources. Increase the interval as
+you add sources, or configure a scoped GitHub read token. [GitHub REST API rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
 
 ### Release archives and source settings
 
