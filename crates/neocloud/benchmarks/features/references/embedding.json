@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "configuration": {
+    "suite": "embedding",
+    "target": "local",
+    "runner": "github-hosted-ubuntu-24.04-x64",
+    "machine": "x86_64",
+    "platform": "linux",
+    "python": "3.12.16",
+    "dependency_settings": {
+      "NEOCLOUD_SPEC_VALKEY_URL": false,
+      "NEOCLOUD_SPEC_KAFKA_BROKERS": false,
+      "NEOCLOUD_SPEC_KAFKA_IMAGE": false,
+      "NEOCLOUD_SPEC_COLD_EMBEDDED": false,
+      "NEOC_EMBEDDING_BIN": true,
+      "SPEC_SKIP_CARGO": false
+    }
+  },
+  "rounds": 3,
+  "outcomes": {
+    "PASSED": 8
+  },
+  "tests": {
+    "neoc/test_019_embed_the_runtime.py::test_embedder_chooses_builtin_modules": {
+      "criteria": [
+        [
+          "neoc",
+          "019",
+          1
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 4611075
+    },
+    "neoc/test_019_embed_the_runtime.py::test_embedder_supplies_a_policy": {
+      "criteria": [
+        [
+          "neoc",
+          "019",
+          2
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 3858929
+    },
+    "neoc/test_019_embed_the_runtime.py::test_embedder_supplies_where_luau_files_are_read_from": {
+      "criteria": [
+        [
+          "neoc",
+          "019",
+          3
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 4076905
+    },
+    "neoc/test_019_embed_the_runtime.py::test_with_no_source_no_luau_file_is_read": {
+      "criteria": [
+        [
+          "neoc",
+          "019",
+          4
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 4931100
+    },
+    "neoc/test_019_embed_the_runtime.py::test_native_code_loads_only_with_a_native_loader": {
+      "criteria": [
+        [
+          "neoc",
+          "019",
+          5
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 4753478
+    },
+    "neoc/test_019_embed_the_runtime.py::test_embedder_can_supply_lua_path_values": {
+      "criteria": [
+        [
+          "neoc",
+          "019",
+          6
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 3945500
+    },
+    "neoc/test_019_embed_the_runtime.py::test_a_worker_is_built_with_the_same_choices": {
+      "criteria": [
+        [
+          "neoc",
+          "019",
+          7
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 4257315
+    },
+    "neoc/test_025_workers_inherit_permissions.py::test_a_worker_of_an_embedder_is_built_with_the_embedders_choices": {
+      "criteria": [
+        [
+          "neoc",
+          "025",
+          5
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 4108121
+    }
+  },
+  "criteria": {
+    "neoc/019/1": [
+      "PASSED"
+    ],
+    "neoc/019/2": [
+      "PASSED"
+    ],
+    "neoc/019/3": [
+      "PASSED"
+    ],
+    "neoc/019/4": [
+      "PASSED"
+    ],
+    "neoc/019/5": [
+      "PASSED"
+    ],
+    "neoc/019/6": [
+      "PASSED"
+    ],
+    "neoc/019/7": [
+      "PASSED"
+    ],
+    "neoc/025/5": [
+      "PASSED"
+    ]
+  }
+}

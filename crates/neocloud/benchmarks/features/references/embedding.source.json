@@ -1,0 +1,10 @@
+{
+  "run": "https://github.com/flying-dice/neoc/actions/runs/47448670847",
+  "attempt": 1,
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47448670847/job/145444836104",
+  "source": "a1fe93bb2b9c75a6e15edfa00844fd0e97e8ddbf",
+  "artifact_id": 15902205816,
+  "artifact_digest": "sha256:377194fb1096a3aefc7daf44ba3d3ef5dca0cb22b959f1e1e4869962170603c7",
+  "snapshot_sha256": "d4947773b1cd5707a88603e639c3e7acda4a48878d6f16a34f6f1b87c874ca2f",
+  "raw_sha256": "5f13ef1c9373a1ef7319e57d08dddbe5703719bdfaf5e674e258d1c3c4067215"
+}
