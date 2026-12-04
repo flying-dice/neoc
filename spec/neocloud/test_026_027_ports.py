@@ -114,12 +114,6 @@ require("neocloud:queue").on_message("jobs", function(m) if m:body():get("task")
         n.stop()
 
 
-@pytest.mark.story("neocloud", "027", ac=2)
-@pytest.mark.skip(reason="needs a Kafka-compatible broker whose log can be replaced under a stored offset (a fresh broker on an old database); not available black box here")
-def test_a_broker_log_older_or_newer_than_the_stored_offsets_is_rewound():
-    """A broker with a log older or newer than the stored offsets is detected and rewound, and queues keep delivering."""
-
-
 @pytest.mark.story("neocloud", "027", ac=3)
 @pytest.mark.skipif(not KAFKA, reason="needs a Kafka-compatible broker: set NEOCLOUD_SPEC_KAFKA_BROKERS (compose.kafka.yaml)")
 def test_switching_to_kafka_does_not_move_queued_messages(neocloud_bin, scratch):

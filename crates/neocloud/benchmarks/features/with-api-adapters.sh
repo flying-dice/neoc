@@ -34,6 +34,7 @@ for ((attempt = 1; attempt <= 40; attempt++)); do
         docker exec "$kafka" rpk cluster health | grep -q 'Healthy:.*true'; then
         export NEOCLOUD_SPEC_VALKEY_URL="redis://:feature-api-fixture@host.docker.internal:$valkey_port"
         export NEOCLOUD_SPEC_KAFKA_BROKERS="host.docker.internal:$kafka_port"
+        export NEOCLOUD_SPEC_KAFKA_IMAGE="$kafka_image"
         "$@"
         exit
     fi

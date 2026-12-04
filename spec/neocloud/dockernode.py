@@ -37,11 +37,14 @@ REMOVED = ("NEOCLOUD_APP_DOMAIN", "NEOCLOUD_POOL_SIZE", "NEOCLOUD_IDLE_EVICT_SEC
 class DockerNode(Node):
     def __init__(self, binary: Path, root: Path, name: str, args: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None,
                  token: Optional[str] = None, database_url: Optional[str] = None, data_dir: Optional[Path] = None,
-                 name_flag: bool = True, listen_host: str = "127.0.0.1") -> None:
+                 name_flag: bool = True, listen_host: str = "127.0.0.1",
+                 native_modules: Optional[Path] = None) -> None:
         self.listen_host = listen_host
         self.root, self.name, self.name_flag = root, name, name_flag
         self.extra_args = list(args or [])
         self.extra_env = dict(env or {})
+        self.native_module_source = native_modules
+        self._set_native_module_path(Path("/spec-native-modules") if native_modules else None)
         self.api_token = token
         self.database_url = database_url
         self.data_dir = data_dir or (Path(root) / ("data-" + name))  # nothing on the host: embedded-Postgres tests skip
@@ -72,11 +75,15 @@ class DockerNode(Node):
             env["NEOCLOUD_DATABASE_URL"] = str(self.database_url)
         env.update(self.extra_env)
         base = str(target.basetemp())
+        volumes = ["%s:%s:ro" % (base, base)]
+        if self.native_module_source is not None:
+            # Mount just the fixture outside pytest's private parent so the unprivileged node can traverse it.
+            volumes.append(f"{self.native_module_source}:{self.native_module_path}:ro")
         return {
             "environment": env,
             "command": ["serve"] + self.extra_args,
             "ports": ["127.0.0.1:%d:8080" % self.port],
-            "volumes": ["%s:%s:ro" % (base, base)],
+            "volumes": volumes,
             "extra_hosts": ["host.docker.internal:host-gateway"],
         }
 

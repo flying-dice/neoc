@@ -29,7 +29,7 @@ def test_a_library_with_a_stale_abi_is_logged_and_left_out(neocloud_bin, scratch
     d.mkdir()
     import shutil
     shutil.copy(str(libs.stale), str(d / ("hello_native." + native_mod.EXT)))
-    n = Node(neocloud_bin, scratch, "spec-stale", env={"LUA_CPATH": str(d / ("?." + native_mod.EXT))})
+    n = Node(neocloud_bin, scratch, "spec-stale", native_modules=d)
     try:
         n.start()
         assert n.get("/api/platform").data["modules"]["native"] == []
@@ -63,13 +63,14 @@ def test_a_native_module_is_declared_and_granted_like_any_other(native_node):
 
 
 @pytest.mark.story("neocloud", STORY, ac=3)
-def test_an_app_cannot_reach_a_native_module_by_reassigning_cpath_or_loadlib(native_node, native_lib):
+def test_an_app_cannot_reach_a_native_module_by_reassigning_cpath_or_loadlib(native_node):
     """...an app without the grant cannot load it by any path (`package.cpath`, `package.loadlib`)."""
     ext = native_mod.EXT
+    modules = native_node.native_module_path
     code = json_app('tostring(by_cpath) .. ": " .. tostring(why_cpath) .. " | " .. tostring(loaded) .. ": " .. tostring(why_loadlib)',
                   'package.cpath = %r\nlocal by_cpath, why_cpath = pcall(require, "hello_native")\n'
                   'local loaded, why_loadlib = package.loadlib(%r, "luaopen_hello_native")'
-                  % (str(native_lib / ("?." + ext)), str(native_lib / ("hello_native." + ext))))
+                  % (str(modules / ("?." + ext)), str(modules / ("hello_native." + ext))))
     app = native_node.unique("sneak")
     assert native_node.deploy(app, {"main.luau": code}, apis=HTTP).status == 201
     got = native_node.wait_app(app, lambda r: r.status == 200 and r.text.startswith("false"))

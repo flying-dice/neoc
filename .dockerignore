@@ -30,3 +30,13 @@ apps
 e2e
 lua
 spec
+
+# The performance workflows bind-mount their fixtures and evidence separately.
+# Publishing a new reference should reuse the unchanged runtime build layer.
+crates/neoc/benchmarks
+crates/neocloud/benchmarks
+_docs
+.agents
+.github
+AGENTS.md
+CLAUDE.md

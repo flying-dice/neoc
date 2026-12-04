@@ -119,8 +119,7 @@ def native_lib(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def native_node(neocloud_bin, scratch, native_lib):
-    template = str(native_lib / ("?." + native_mod.ext()))
-    n = _node(neocloud_bin, scratch, "spec-native", env={"LUA_CPATH": template})
+    n = _node(neocloud_bin, scratch, "spec-native", native_modules=native_lib)
     yield n
     n.dispose()
 

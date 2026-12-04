@@ -19,7 +19,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 
 import requests
 
-from harness import target
+from harness import native, target
 
 REPO = Path(__file__).resolve().parents[2]
 CRATE = REPO / "crates" / "neocloud"
@@ -129,12 +129,14 @@ class Node:
 
     def __init__(self, binary: Path, root: Path, name: str, args: Optional[List[str]] = None,
                  env: Optional[Dict[str, str]] = None, token: Optional[str] = None, database_url: Optional[str] = None,
-                 data_dir: Optional[Path] = None, name_flag: bool = True, listen_host: str = "127.0.0.1") -> None:
+                 data_dir: Optional[Path] = None, name_flag: bool = True, listen_host: str = "127.0.0.1",
+                 native_modules: Optional[Path] = None) -> None:
         self.listen_host = listen_host
         self.binary, self.root, self.name = binary, root, name
         self.name_flag = name_flag
         self.extra_args = list(args or [])
         self.extra_env = dict(env or {})
+        self._set_native_module_path(native_modules)
         self.api_token = token  # what the node requires, or None for an open API
         self.database_url = database_url
         self.port = free_port()
@@ -145,6 +147,12 @@ class Node:
         self.http = requests.Session()
         self.http.trust_env = False
         self._counter = 0
+
+    def _set_native_module_path(self, directory: Optional[Path]) -> None:
+        """The synthetic native fixtures as seen by Lua inside this node."""
+        self.native_module_path = directory
+        if directory is not None:
+            self.extra_env["LUA_CPATH"] = str(directory / ("?." + native.ext()))
 
     # -- process --------------------------------------------------------------------------------------------
     @property

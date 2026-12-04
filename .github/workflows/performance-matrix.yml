@@ -134,7 +134,10 @@ jobs:
           file: crates/neocloud/Dockerfile
           load: true
           tags: neocloud:matrix
-          cache-from: type=gha,scope=neocloud-amd64
+          cache-from: |
+            type=gha,scope=neocloud-performance-amd64
+            type=gha,scope=neocloud-amd64
+          cache-to: type=gha,mode=max,scope=neocloud-performance-amd64
       - name: Install browser used by console requirements
         if: matrix.suite == 'neocloud-ui'
         run: playwright install --with-deps chromium

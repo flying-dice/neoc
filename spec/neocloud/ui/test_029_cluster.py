@@ -5,7 +5,6 @@ import time
 import pytest
 from playwright.sync_api import expect
 
-from harness import native as native_mod
 from neocloud.helpers import HTTP, echo_app
 from neocloud.ui.conftest import slug
 from neocloud.ui.helpers import deploy
@@ -72,8 +71,7 @@ def test_a_node_that_stops_heartbeating_is_shown_as_missing(ui_for, fresh_node):
 @pytest.mark.story("neocloud", "014", ac=5)
 def test_a_node_missing_a_native_module_the_others_have_is_flagged(ui_for, fresh_node, native_lib):
     """The Cluster screen lists each node's native modules and flags a node missing one that others have."""
-    template = str(native_lib / ("?." + native_mod.EXT))
-    has = fresh_node("ui-native", env={"LUA_CPATH": template})
+    has = fresh_node("ui-native", native_modules=native_lib)
     lacks = fresh_node("ui-plain", database_url=has.database())
     ui = ui_for(has).goto("#/cluster")
     module = slug("hello_native")
