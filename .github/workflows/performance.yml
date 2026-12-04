@@ -13,6 +13,7 @@ on:
       - rust-toolchain.toml
       - crates/neoc/**
       - crates/neoc-abi/**
+      - crates/neoc-diagnostics/**
       - crates/neoc-native/**
       - crates/neoc-net/**
       - crates/neoc-package/**

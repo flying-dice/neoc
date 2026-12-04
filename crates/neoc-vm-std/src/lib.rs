@@ -26,11 +26,21 @@ pub mod thread;
 pub mod time;
 pub mod workers;
 
+static EXIT_HOOK: std::sync::OnceLock<fn(i32)> = std::sync::OnceLock::new();
+
+/// Register the process host's final cleanup for VM exits that skip Rust destructors.
+pub fn set_exit_hook(hook: fn(i32)) {
+    let _ = EXIT_HOOK.set(hook);
+}
+
 /// End the program with `code`, as `std::process::exit` does, after killing the processes its scripts started
 /// (`std:process`): an exit runs no destructor and no task, so they would live on. A program that embeds the VM ends
 /// with this wherever it would call `std::process::exit` (clippy refuses that one in this workspace).
 pub fn exit(code: i32) -> ! {
     kill_processes();
+    if let Some(hook) = EXIT_HOOK.get() {
+        hook(code);
+    }
     #[allow(clippy::disallowed_methods)] // the one place
     ::std::process::exit(code)
 }

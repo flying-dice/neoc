@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 
 use crate::config::{self, Config, FILE_NAME};
 use crate::errors::NeocError;
-use crate::host::{block_on_runtime, drain_scheduler, engine_with_args, install_shutdown_handler, package_config, report_error};
+use crate::host::{block_on_runtime, drain_scheduler, engine_with_args, execute, install_shutdown_handler, package_config, report_error};
 use crate::permissions::Answer;
 use crate::{PermissionFlags, check_known, dirs, native, policy_for, report_script_error, terminal_prompter};
 
@@ -100,7 +100,7 @@ pub fn is_package_path(path: &str) -> bool {
 /// Runs the package at `path` with `flags` over what its `neoc.json` allows. Exits the process on failure.
 pub fn run(path: &str, args: Vec<String>, flags: &PermissionFlags) {
     let launch = prepare(path, flags).unwrap_or_else(|e| report_error(*e));
-    block_on_runtime(async move { launch.run(&args).await });
+    block_on_runtime("package", async move { launch.run(&args).await });
 }
 
 /// A package ready to run: the engine's rules and the entry's source.
@@ -208,8 +208,8 @@ impl Launch {
         install_shutdown_handler();
         let engine = engine_with_args(args, &self.config);
         // named for the entry's path in the package, as the chunk of a file is
-        let loaded = neoc_vm::load_source(&engine, &self.source).set_name(normalize(&self.entry)).exec_async().await;
-        if let Err(e) = loaded {
+        let chunk = neoc_vm::load_source(&engine, &self.source).set_name(normalize(&self.entry));
+        if let Err(e) = execute(chunk).await {
             let other = |chunk: &str| self.package.read(chunk).and_then(|bytes| String::from_utf8(bytes).ok());
             report_script_error(&e, &self.source, &self.entry, &other);
         }

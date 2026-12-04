@@ -17,6 +17,17 @@ class CaptureTest(unittest.TestCase):
         self.assertIn("0.012", result)
         self.assertIn("first", result)
 
+    def test_standalone_run_shows_its_exit_and_phase_without_http_columns(self):
+        traces = [{"traceID": "standalone", "spans": [
+            {"operationName": "cli.run", "duration": 2100, "tags": [
+                {"key": "process.exit.code", "value": "1"}, {"key": "mode", "value": "eval"}]},
+            {"operationName": "vm.engine", "duration": 500, "tags": []}]}]
+        result = summarize(traces)
+        self.assertIn("eval", result)
+        self.assertIn("vm.engine", result)
+        self.assertIn("/trace/standalone", result)
+        self.assertNotIn("HTTP 5xx", result)
+
     def test_export_skips_empty_searches_and_deduplicates_the_same_span(self):
         import gzip
         import io

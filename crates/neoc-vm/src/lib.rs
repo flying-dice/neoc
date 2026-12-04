@@ -24,4 +24,4 @@ pub use neoc_vm_core::mlua;
 pub use neoc_vm_core::mlua_ir;
 
 pub use neoc_vm_core::PackageConfig;
-pub use neoc_vm_std::{exit, kill_processes};
+pub use neoc_vm_std::{exit, kill_processes, set_exit_hook};

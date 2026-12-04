@@ -47,7 +47,7 @@ trace_processor query timeline.json \
   'SELECT name, round(max(dur)/1e6, 1) AS max_ms FROM slice GROUP BY name ORDER BY max_ms DESC'
 ```
 
-The collector keeps error traces, traces taking at least 100 ms, and a 1% reference sample, subject to bounded queues. Its tail decision window is six seconds and it holds up to 25,000 pending traces. Jaeger retains up to 5,000 traces in memory. Once archived, the report and raw traces survive a restart. Under load, exporter drops, the decision window, eviction and the query bounds can all reduce coverage. Use these captures for diagnosis. [OpenTelemetry tail sampling](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/tailsamplingprocessor)
+The local collector selects standalone CLI captures by runtime identity. For NeoCloud it keeps error traces, traces taking at least 100 ms, and a 1% reference sample, subject to bounded queues. Its tail decision window is six seconds and it holds up to 25,000 pending traces. Jaeger retains up to 5,000 traces in memory. Once archived, the report and raw traces survive a restart. Under load, exporter drops, the decision window, eviction and the query bounds can all reduce coverage. Use these captures for diagnosis. [OpenTelemetry tail sampling](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/tailsamplingprocessor)
 
 ## Read the waterfall
 
@@ -101,4 +101,18 @@ To verify the exporter after changing instrumentation, start the stack, then run
 
 ```sh
 PYTHONPATH=spec spec/.venv/bin/python -B "$diag/verify.py" target/profiling/neocloud /tmp/neoc-trace-verification
+```
+
+## Standalone neoc
+
+The CLI uses the same collector, export allowlist and report. Use `NEOC_TRACE_ENDPOINT` on a script process and optionally `NEOC_TRACE_BRIDGE=1`. Select its service (default `neoc`) in Jaeger. The report recognizes `cli.run` roots, shows mode, exit code and runtime phases, and includes these runs in the Perfetto timeline. The verifier compares stdout, stderr and exit status against ordinary CLI execution and checks that a private marker stays out of the raw trace.
+
+```sh
+python3 -B "$diag/verify_cli.py" target/profiling/neoc /tmp/neoc-cli-verification
+```
+
+To capture your own command, pass its executable and arguments directly. The capture uses a unique service name, saves the archive and timeline, and returns the command’s exit status if it fails. Use `BENCH_RESULTS` to choose an empty destination directory. A collector already running with the previous sampling policy needs one restart with `docker compose -f "$diag/compose.yaml" restart collector`. [Standalone CLI examples](../../../neoc/README.md#profile-a-standalone-run)
+
+```sh
+"$diag/capture.sh" cli target/profiling/neoc run -e 'print(2 + 2)'
 ```

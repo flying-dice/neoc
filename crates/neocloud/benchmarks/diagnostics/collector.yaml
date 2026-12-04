@@ -12,6 +12,9 @@ processors:
     decision_wait: 6s
     num_traces: 25000
     policies:
+      - name: standalone-cli
+        type: string_attribute
+        string_attribute: {key: neoc.runtime.name, values: [neoc]}
       - name: errors
         type: status_code
         status_code: {status_codes: [ERROR]}

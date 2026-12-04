@@ -9,6 +9,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+neoc-diagnostics.workspace = true
+tracing.workspace = true
 # The runtime library: engine construction and script execution.
 neoc-vm = { workspace = true }
 neoc-abi = { workspace = true }

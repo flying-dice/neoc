@@ -14,7 +14,7 @@ mod permissions;
 
 use config::Config;
 use errors::NeocError;
-use host::{block_on_runtime, drain_scheduler, engine_with_args, fs_package_config, install_shutdown_handler, report_error};
+use host::{block_on_runtime, drain_scheduler, engine_with_args, execute, fs_package_config, install_shutdown_handler, report_error};
 
 use std::io::{BufReader, IsTerminal};
 use std::path::Path;
@@ -200,11 +200,8 @@ async fn run(paths: &[String], user_args: &[String], config: &PackageConfig) {
 
         let engine = engine_with_args(user_args, config);
 
-        if let Err(e) = neoc_vm::load_source(&engine, &source)
-            .set_name(path.as_str())
-            .exec_async()
-            .await
-        {
+        let chunk = neoc_vm::load_source(&engine, &source).set_name(path.as_str());
+        if let Err(e) = execute(chunk).await {
             report_script_error(&e, &source, path, &|chunk| fs::read_to_string(chunk).ok());
         }
 
@@ -255,11 +252,8 @@ async fn run_eval(source: &str, user_args: &[String], config: &PackageConfig) {
 
     let engine = engine_with_args(user_args, config);
 
-    if let Err(e) = neoc_vm::load_source(&engine, source)
-        .set_name("<eval>")
-        .exec_async()
-        .await
-    {
+    let chunk = neoc_vm::load_source(&engine, source).set_name("<eval>");
+    if let Err(e) = execute(chunk).await {
         report_script_error(&e, source, "<eval>", &|_| None);
     }
 
@@ -361,14 +355,14 @@ fn main() {
             let config = build_package_config(&permissions, eval.as_deref())
                 .unwrap_or_else(|e| report_error(*e));
             if let Some(source) = eval {
-                block_on_runtime(async move { run_eval(&source, &args, &config).await });
+                block_on_runtime("eval", async move { run_eval(&source, &args, &config).await });
             } else {
                 let resolved = expand_args(paths.into_iter());
                 if resolved.is_empty() {
                     eprintln!("error: no scripts to run");
                     neoc_vm::exit(1);
                 }
-                block_on_runtime(async move { run(&resolved, &args, &config).await });
+                block_on_runtime("file", async move { run(&resolved, &args, &config).await });
             }
         }
     }

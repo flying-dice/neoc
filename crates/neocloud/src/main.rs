@@ -15,7 +15,6 @@ mod cli;
 mod client;
 mod config;
 mod dev;
-mod diagnostics;
 mod init;
 mod package;
 mod remote;
@@ -41,7 +40,7 @@ fn main() -> anyhow::Result<()> {
         cli::Command::Dev { .. } => "warn,sqlx=warn,neocloud::embedded=info",
         _ => "warn",
     };
-    let traces = diagnostics::install(filter)?;
+    let traces = neoc_diagnostics::install_cloud(filter)?;
     // every thread that polls a VM must have the stack the engine needs
     let mut runtime = tokio::runtime::Builder::new_multi_thread();
     runtime

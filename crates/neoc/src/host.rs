@@ -2,7 +2,8 @@
 //! shutdown signal, and the executable that carries its script (`neoc compile`, `lib:compile`).
 
 use std::env;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use tracing::Instrument as _;
 
 use neoc_vm::modules::lib::compile::{Embedded, TrailerError, detect_embedded_from};
 use neoc_vm::modules::std::workers::workers::ShutdownSignal;
@@ -69,7 +70,8 @@ pub fn fs_package_config(policy: Option<Arc<Permissions>>) -> PackageConfig {
 /// binding `user_args` as the `_NEOC_ARGS` global when any were supplied. Exits the process on engine-init
 /// failure.
 pub fn engine_with_args(user_args: &[String], config: &PackageConfig) -> mlua::Lua {
-    let made = neoc_vm::make_engine_with(neoc_vm::Life::new(), config);
+    let made = tracing::info_span!(target: "neoc_perf", "vm.engine")
+        .in_scope(|| neoc_vm::make_engine_with(neoc_vm::Life::new(), config));
     let engine = made.unwrap_or_else(|e| {
         report_error(NeocError::EngineInit(e.to_string()));
     });
@@ -81,6 +83,11 @@ pub fn engine_with_args(user_args: &[String], config: &PackageConfig) -> mlua::L
         engine.globals().set("_NEOC_ARGS", tbl).unwrap();
     }
     engine
+}
+
+/// Run one named Luau chunk and time its active and suspended polls.
+pub async fn execute(chunk: mlua::chunk::Chunk<'_>) -> mlua::Result<()> {
+    chunk.exec_async().instrument(tracing::info_span!(target: "neoc_perf", "vm.execute")).await
 }
 
 /// Drains any tasks spawned via `std:task` that outlive the main script. Exits
@@ -155,13 +162,13 @@ async fn run_chunks(engine: &mlua::Lua, source: &[u8]) {
     let chunks = bundle::chunks(&text);
     let other = |file: &str| chunks.iter().find(|chunk| chunk.file == file).map(|chunk| chunk.text.to_owned());
     if chunks.is_empty() {
-        if let Err(e) = neoc_vm::load_source(engine, source).exec_async().await {
+        if let Err(e) = execute(neoc_vm::load_source(engine, source)).await {
             report_error(NeocError::Runtime(e.to_string()));
         }
         return;
     }
     for chunk in &chunks {
-        if let Err(e) = neoc_vm::load_source(engine, chunk.text).set_name(chunk.file).exec_async().await {
+        if let Err(e) = execute(neoc_vm::load_source(engine, chunk.text).set_name(chunk.file)).await {
             report_script_error(&e, chunk.text, chunk.file, &other);
         }
     }
@@ -172,14 +179,35 @@ async fn run_chunks(engine: &mlua::Lua, source: &[u8]) {
 ///
 /// The workers have `VM_THREAD_STACK` of stack, and `fut` runs on a worker (not on the main thread, whose stack the
 /// operating system decides), so every thread that polls the VM is known to have it.
-pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(fut: F) {
+pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(mode: &'static str, fut: F) {
+    static PROFILE: OnceLock<neoc_diagnostics::CliRun> = OnceLock::new();
+    let profile = match neoc_diagnostics::CliRun::start(mode) {
+        Ok(Some(run)) => {
+            let profile = PROFILE.get_or_init(|| run);
+            neoc_vm::set_exit_hook(|code| {
+                if let Some(profile) = PROFILE.get() {
+                    profile.finish(code);
+                }
+            });
+            Some(profile)
+        }
+        Ok(None) => None,
+        Err(error) => {
+            eprintln!("error: could not start runtime tracing: {error}");
+            None
+        }
+    };
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .thread_stack_size(neoc_vm::VM_THREAD_STACK)
         .build()
         .unwrap_or_else(|e| report_error(NeocError::EngineInit(e.to_string())));
     runtime.block_on(async move {
-        if let Err(e) = tokio::spawn(fut).await {
+        let task = match profile {
+            Some(run) => tokio::spawn(run.instrument(fut)),
+            None => tokio::spawn(fut),
+        };
+        if let Err(e) = task.await {
             match e.try_into_panic() {
                 Ok(panic) => std::panic::resume_unwind(panic),
                 Err(e) => report_error(NeocError::Runtime(e.to_string())),
@@ -188,6 +216,9 @@ pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(fu
     });
     // an engine that outlives the run (a worker thread still has it) must not leave its processes behind
     neoc_vm::kill_processes();
+    if let Some(run) = profile {
+        run.finish(0);
+    }
 }
 
 
@@ -197,6 +228,6 @@ pub fn run_if_embedded() -> bool {
     let Some(embedded) = detect_embedded_payload() else {
         return false;
     };
-    block_on_runtime(async move { run_embedded(&embedded).await });
+    block_on_runtime("compiled", async move { run_embedded(&embedded).await });
     true
 }

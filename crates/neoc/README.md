@@ -234,3 +234,16 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
 ## Verify
 
 - `spec`: the vault as an executable acceptance suite, driving the built binary as a black box: `python3 -m venv spec/.venv && spec/.venv/bin/pip install -r spec/requirements.txt`, then `spec/.venv/bin/pytest spec/neoc -q` (add `--spec-report` for the criterion-by-criterion table). See `spec/README.md`.
+
+## Profile a standalone run
+
+From the repository root, build an optimized binary with debug symbols and capture a script. The command starts the local collector and Jaeger, then prints the folder containing the Markdown report, Perfetto timeline and raw spans.
+
+```sh
+cargo build --profile profiling -p neoc
+crates/neocloud/benchmarks/diagnostics/capture.sh cli target/profiling/neoc run -e 'print(2 + 2)'
+```
+
+Each `cli.run` records execution mode and exit code. Expand `vm.engine` and `vm.execute` for engine initialization and Luau execution. Set `NEOC_TRACE_BRIDGE=1` to include individual host binding names. For a collector you manage, set `NEOC_TRACE_ENDPOINT` to its OTLP HTTP traces endpoint on the command itself. `OTEL_SERVICE_NAME` overrides the default service name of `neoc`. Leave the endpoint unset for ordinary runs.
+
+Profiling covers inline snippets, files and globs, packages, and self-contained executables built with this runtime. The root starts after argument and package preparation. An explicit process exit can interrupt active child spans. The CLI still records the exit code and attempts to flush completed spans. Script text, file paths, arguments, errors and application logs are excluded from the runtime span fields. See the [diagnostics guide](../neocloud/benchmarks/diagnostics/README.md) for native CPU sampling, heap snapshots and the portable trace report.

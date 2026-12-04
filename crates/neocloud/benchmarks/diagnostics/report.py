@@ -1,4 +1,4 @@
-"""Export a bounded Jaeger v3 capture and summarize the retained request traces."""
+"""Export a bounded Jaeger v3 capture and summarize retained request and standalone CLI traces."""
 import argparse
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -55,17 +55,17 @@ def read_traces(folder):
 
 
 def write_timeline(folder, traces):
-    """A portable timeline of the slowest requests, one logical track per request."""
+    """Give each retained request or CLI run a timeline track, selecting the slowest first."""
     def root_duration(trace):
-        return max((s["duration"] for s in trace["spans"] if s["operationName"] == "app.request"), default=0)
+        return max((s["duration"] for s in trace["spans"] if s["operationName"] in ("app.request", "cli.run")), default=0)
 
     events = []
     for lane, trace in enumerate(sorted(traces, key=root_duration, reverse=True)[:15], 1):
         spans = sorted(trace["spans"], key=lambda s: (s["start_ns"], -s["duration"]))
-        root = next((s for s in spans if s["operationName"] == "app.request"), None)
+        root = next((s for s in spans if s["operationName"] in ("app.request", "cli.run")), None)
         if root is None:
             continue
-        app = next((t["value"] for t in root["tags"] if t["key"] == "app"), "?")
+        app = next((t["value"] for t in root["tags"] if t["key"] in ("app", "mode")), "?")
         track = {"pid": 1, "tid": lane}
         events.append({**track, "ph": "M", "name": "thread_name", "args": {"name": f"{app} {trace['traceID']}"}})
         for span in spans:
@@ -85,6 +85,7 @@ def summarize(traces):
     phases = defaultdict(list)
     requests = []
     applications = defaultdict(list)
+    cli_runs = []
     for trace in traces:
         root = None
         wait = None
@@ -102,21 +103,34 @@ def summarize(traces):
                 root = (wall_ms, tags.get("app", "?"), tags.get("http.response.status_code", "unfinished"))
                 wait = int(tags["vm.turn_wait_us"]) / 1000 if "vm.turn_wait_us" in tags else None
                 applications[root[1]].append((wall_ms, str(root[2]), wait))
+            elif phase == "cli.run":
+                cli_runs.append((wall_ms, tags.get("mode", "?"), tags.get("process.exit.code", "?"), trace["traceID"]))
             elif phase == "vm.handler":
                 handler_active = busy_ms
             elif phase != "http.fetch":
                 children.append((wall_ms, phase))
         if root:
             requests.append((*root, trace["traceID"], wait, handler_active, max(children, default=(0, "none"))))
-    if not requests:
-        raise ValueError("No app.request spans returned. Check the node image, collector and service name.")
-    result = ["# NeoCloud diagnostic capture", "",
-              f"{len(requests)} retained request{'s' if len(requests) != 1 else ''} in the export. Percentiles describe this sampled capture.",
+    if not requests and not cli_runs:
+        raise ValueError("No app.request or cli.run spans returned. Check the runtime, collector and service name.")
+    title = "NeoCloud diagnostic capture" if requests else "neoc diagnostic capture"
+    counts = []
+    for count, kind in ((len(requests), "request"), (len(cli_runs), "CLI run")):
+        if count:
+            counts.append(f"{count} retained {kind}{'s' if count != 1 else ''}")
+    result = [f"# {title}", "", ", ".join(counts) + " in the export. Percentiles describe this sampled capture.",
               "", "| Phase | Spans | Wall p95 (ms) | Active poll p95 (ms) |", "|---|---:|---:|---:|"]
     for phase, samples in sorted(phases.items()):
         busy = [b for _, b in samples if b is not None]
         time = f"{percentile(busy, .95):.3f}" if busy else "—"
         result.append(f"| {phase} | {len(samples)} | {percentile([w for w, _ in samples], .95):.3f} | {time} |")
+    if cli_runs:
+        result += ["", "## Slowest retained CLI runs", "", "| Mode | Exit code | Wall (ms) | Trace |",
+                   "|---|---:|---:|---|"]
+        for wall, mode, code, trace_id in sorted(cli_runs, reverse=True)[:15]:
+            result.append(f"| {mode} | {code} | {wall:.3f} | [view trace](http://127.0.0.1:16686/trace/{trace_id}) |")
+    if not requests:
+        return "\n".join(result) + "\n"
     result += ["", "## Retained requests by app", "",
                "| App | Requests | HTTP 5xx | Wall p95 (ms) | Concurrent VM turn wait p95 (ms) |",
                "|---|---:|---:|---:|---:|"]
