@@ -49,7 +49,7 @@ def main():
     parser.add_argument("--tolerance", type=float, help="Allowed relative change such as 0.15")
     parser.add_argument("--dynamo-p99-tolerance", type=float, help="Allowed relative change for DynamoDB p99")
     parser.add_argument("--snapshot", type=Path, help="Save the samples and provenance as a reusable baseline")
-    parser.add_argument("--runner", help="Dedicated runner identity to record and require when comparing")
+    parser.add_argument("--runner", help="Runner or hosted runner profile to record and require when comparing")
     args = parser.parse_args()
     if args.baseline and (args.tolerance is None or not 0 <= args.tolerance < 1):
         parser.error("--baseline requires --tolerance between 0 and 1")
@@ -59,14 +59,16 @@ def main():
     current = group(samples, args.results)
     if args.snapshot:
         provenance = args.results / "provenance.txt"
+        runner_details = args.results / "runner.txt"
         snapshot = {"runner": args.runner, "samples": samples,
-                    "provenance": provenance.read_text().splitlines() if provenance.is_file() else []}
+                    "provenance": [line for details in (provenance, runner_details) if details.is_file()
+                                   for line in details.read_text().splitlines()]}
         args.snapshot.write_text(json.dumps(snapshot, indent=2) + "\n")
     baseline = {}
     if args.baseline:
         if args.runner and (not args.baseline.is_file()
                             or json.loads(args.baseline.read_text()).get("runner") != args.runner):
-            raise SystemExit("Baseline does not match this dedicated runner. Run calibration on it first.")
+            raise SystemExit("Baseline does not match this runner or hosted profile. Run calibration on it first.")
         baseline = group(read_samples(args.baseline), args.baseline)
     regressions = []
     for (runtime, mode, signature), trials in sorted(current.items()):

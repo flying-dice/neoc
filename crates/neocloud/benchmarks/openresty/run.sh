@@ -129,18 +129,26 @@ printf '\n'
         "${BENCH_VM_POOL_SIZE:-2}" "${BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS:-60000}" "${BENCH_LOCALSTACK_CPUS:-1}"
     printf '2 vCPUs, 2 GiB per worker. %s-byte upstream body, NeoCloud JSON mode %s\n' \
         "$(wc -c < "$BENCH_FIXTURES/upstream.json" | tr -d ' ')" "$json_mode"
-    for runtime in neocloud openresty; do
-        printf '%s ' "$runtime"
-        docker inspect --format 'NanoCPUs={{.HostConfig.NanoCpus}} MemoryBytes={{.HostConfig.Memory}} Cpuset={{.HostConfig.CpusetCpus}}' \
-            "$("${compose[@]}" ps -q "$runtime")"
+    worker_budget="NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=${BENCH_RUNTIME_CPUS:-0,6}"
+    for service in neocloud openresty postgres redis localstack upstream; do
+        budget=$(docker inspect --format 'NanoCPUs={{.HostConfig.NanoCpus}} MemoryBytes={{.HostConfig.Memory}} Cpuset={{.HostConfig.CpusetCpus}}' \
+            "$("${compose[@]}" ps -q "$service")")
+        printf '%s %s\n' "$service" "$budget"
+        if [[ "$service" == neocloud || "$service" == openresty ]] && [[ "$budget" != "$worker_budget" ]]; then
+            printf '%s has unexpected CPU or memory limits. Expected %s; got %s.\n' "$service" "$worker_budget" "$budget" >&2
+            exit 1
+        fi
     done
+    printf 'load CPU quota=%s memory=512 MiB cpuset=%s\n' "${BENCH_LOAD_CPU_QUOTA:-2}" "${BENCH_LOAD_CPUS:-1-2}"
     "${compose[@]}" config --images
     docker inspect --type image --format '{{.Id}} {{json .Config.Labels}}' "${BENCH_NEO_IMAGE:-neocloud:openresty-bench}" neocloud-openresty:bench
     "${compose[@]}" exec -T neocloud sh -c 'if [ -n "$NEOCLOUD_TRACE_ENDPOINT" ]; then echo "NeoCloud request tracing enabled"; else echo "NeoCloud request tracing disabled"; fi'
     "${compose[@]}" exec -T neocloud neocloud --version
     "${compose[@]}" exec -T openresty openresty -v 2>&1
     "${compose[@]}" exec -T openresty openresty -T 2>&1 |
-        awk '/^[[:space:]]*multi_accept[[:space:]]+on;/ { print "OpenResty listener " $1, $2; enabled=1 } END { exit !enabled }'
+        awk '/^[[:space:]]*multi_accept[[:space:]]+on;/ { print "OpenResty listener " $1, $2; enabled=1 }
+             /^[[:space:]]*worker_processes[[:space:]]+2;/ { print "OpenResty " $1, $2; workers=1 }
+             END { exit !(enabled && workers) }'
     "${compose[@]}" exec -T openresty luarocks list --porcelain
 } > "$BENCH_RESULTS/provenance.txt"
 

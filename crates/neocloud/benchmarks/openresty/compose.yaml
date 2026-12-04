@@ -86,7 +86,7 @@ services:
 
   load:
     image: grafana/k6:1.6.1@sha256:a5ad6bc089a08d77c3ec49f3db8c6fa7a148e4073efcac44c675dbaf3568d8e1
-    cpus: 2
+    cpus: "${BENCH_LOAD_CPU_QUOTA:-2}"
     cpuset: "${BENCH_LOAD_CPUS:-1-2}"
     mem_limit: 512m
     volumes:

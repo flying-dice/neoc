@@ -22,9 +22,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Validate, calibrate, grade a regression, or capture diagnostic traces
+        description: Validate, calibrate or check dedicated or hosted measurements, or capture traces
         type: choice
-        options: [validate, calibrate, check, diagnose]
+        options: [validate, calibrate, check, diagnose, hosted-calibrate, hosted-check]
         default: validate
 
 permissions:
@@ -37,6 +37,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       calibrated: ${{ steps.baseline.outputs.calibrated }}
+      hosted-calibrated: ${{ steps.baseline.outputs.hosted-calibrated }}
     defaults:
       run:
         working-directory: crates/neocloud/benchmarks/openresty
@@ -49,6 +50,7 @@ jobs:
         env:
           BENCH_FIXTURES: ${{ runner.temp }}
           BENCH_RESULTS: ${{ runner.temp }}
+          BENCH_LOAD_CPU_QUOTA: "1"
       - run: python3 -B -m unittest test_report.py
       - name: Verify module performance decisions from paired samples
         working-directory: crates/neoc/benchmarks/modules
@@ -59,11 +61,14 @@ jobs:
           for script in *.sh; do bash -n "$script"; done
           docker compose config --quiet
           python3 -B -m unittest test_report.py
-      - name: Look for a dedicated runner baseline
+      - name: Look for runner baselines
         id: baseline
         run: |
           if [ -f reference-dedicated.json ]; then
             echo "calibrated=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -f reference-github-hosted.json ]; then
+            echo "hosted-calibrated=true" >> "$GITHUB_OUTPUT"
           fi
 
   regression:
@@ -72,7 +77,8 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'push' && needs.validate.outputs.calibrated == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.mode != 'validate'))
+      (github.event_name == 'workflow_dispatch' &&
+      contains(fromJSON('["calibrate","check","diagnose"]'), inputs.mode)))
     runs-on:
       group: neoc-performance
       labels: [self-hosted, linux, neoc-performance]
@@ -146,5 +152,100 @@ jobs:
         with:
           name: neoc-performance-${{ github.run_attempt }}
           path: ${{ runner.temp }}/neoc-performance-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: ignore
+          retention-days: 30
+
+  hosted:
+    name: Compare runtimes on standard GitHub-hosted Linux
+    needs: validate
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.validate.outputs.hosted-calibrated == 'true') ||
+      (github.event_name == 'workflow_dispatch' &&
+      (inputs.mode == 'hosted-calibrate' || inputs.mode == 'hosted-check')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    concurrency:
+      group: neoc-performance-hosted
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: crates/neocloud/benchmarks/openresty
+    env:
+      MODE: ${{ inputs.mode || 'hosted-check' }}
+      BENCH_SKIP_BUILD: "1"
+      BENCH_RUNTIME_CPUS: "0,1"
+      BENCH_LOAD_CPUS: "2"
+      BENCH_LOAD_CPU_QUOTA: "1"
+      BENCH_POSTGRES_CPU: "3"
+      BENCH_REDIS_CPU: "3"
+      BENCH_LOCALSTACK_CPU: "3"
+      BENCH_UPSTREAM_CPU: "3"
+      BENCH_HTTP_CONCURRENCY: "8"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Set output directory
+        run: printf 'BENCH_RESULTS=%s\n' "$RUNNER_TEMP/neoc-performance-hosted-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+      - name: Verify the runner profile
+        run: |
+          if [ "$MODE" = hosted-check ] && [ ! -f reference-github-hosted.json ]; then
+            echo "::error::Run hosted-calibrate and commit its baseline.json as reference-github-hosted.json"
+            exit 1
+          fi
+          if [[ $(uname -m) != x86_64 || $(docker info --format '{{.NCPU}}') != 4 ]]; then
+            echo "::error::The hosted benchmark needs an x86_64 runner with four Docker CPUs"
+            exit 1
+          fi
+          mkdir -p "$BENCH_RESULTS"
+          {
+            printf 'GitHub Actions run %s/%s/actions/runs/%s (attempt %s)\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf 'GitHub-hosted ubuntu-24.04 image %s %s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+            printf 'NeoCloud and OpenResty share CPUs 0,1 in alternate trials. Load uses CPU 2. Backing services share CPU 3.\n'
+            lscpu
+          } > "$BENCH_RESULTS/runner.txt"
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the NeoCloud image at the checked-out revision
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: crates/neocloud/Dockerfile
+          load: true
+          tags: neocloud:openresty-bench
+          build-args: REVISION=${{ github.sha }}
+          cache-from: |
+            type=gha,scope=neocloud-amd64
+            type=gha,scope=neocloud-performance-amd64
+          cache-to: type=gha,mode=max,scope=neocloud-performance-amd64
+      - name: Run the four-app benchmark
+        env:
+          TOLERANCE: ${{ vars.NEOC_PERF_HOSTED_TOLERANCE || '0.15' }}
+          DYNAMO_TAIL_TOLERANCE: ${{ vars.NEOC_PERF_HOSTED_DYNAMO_P99_TOLERANCE || '0.30' }}
+        run: |
+          arguments=(--runner 'GitHub-hosted ubuntu-24.04 x86_64 | four Docker CPUs | shared backing CPU' --snapshot "$BENCH_RESULTS/baseline.json")
+          if [ "$MODE" = hosted-check ]; then
+            arguments+=(--baseline reference-github-hosted.json --tolerance "$TOLERANCE")
+            arguments+=(--dynamo-p99-tolerance "$DYNAMO_TAIL_TOLERANCE")
+          fi
+          ./run.sh "${arguments[@]}"
+      - name: Publish per-app results
+        if: always()
+        run: |
+          if [ -f "$BENCH_RESULTS/report.txt" ]; then
+            {
+              printf '## Hosted NeoCloud and OpenResty benchmark\n\n'
+              printf 'Each runtime had two pinned vCPUs and 2 GiB. The four backing services shared one vCPU.\n\n```text\n'
+              cat "$BENCH_RESULTS/report.txt"
+              printf '```\n'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: neoc-performance-hosted-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/neoc-performance-hosted-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: ignore
           retention-days: 30
