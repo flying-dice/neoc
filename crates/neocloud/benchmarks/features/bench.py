@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
+from contextlib import nullcontext
 import csv
 import json
 import math
@@ -27,7 +28,13 @@ SUITES = {
     "neocloud-api": ["neocloud", "--ignore=neocloud/ui"],
     "neocloud-ui": ["neocloud/ui"],
     "neocloud-embedded": [
-        "neocloud/test_001_one_node.py",
+        "neocloud/test_001_one_node.py::test_first_start_downloads_the_database_server_once",
+        "neocloud/test_001_one_node.py::test_node_answers_on_every_surface_within_the_start_bounds",
+        "neocloud/test_001_one_node.py::test_default_listen_address_is_loopback_8080",
+        "neocloud/test_001_one_node.py::test_state_survives_a_restart",
+        "neocloud/test_001_one_node.py::test_a_setting_is_a_flag_or_an_environment_variable_and_empty_means_unset",
+        "neocloud/test_001_one_node.py::test_an_empty_numeric_setting_means_unset",
+        "neocloud/test_001_one_node.py::test_a_node_stops_on_a_signal_and_stops_its_database",
         "neocloud/test_008_dev.py",
         "neocloud/test_015_add_from_releases.py::test_the_token_is_encrypted_even_without_a_cluster_key_on_a_single_node",
         "neocloud/test_025_vars_secrets.py::test_a_single_node_with_no_cluster_key_makes_one_and_encrypts",
@@ -47,11 +54,14 @@ def write(path, value):
 
 
 def process(command, cwd, environment, log, stream=True):
+    token = environment.get("GITHUB_TOKEN")
     with log.open("w", encoding="utf-8") as saved:
         print("$", " ".join(command), flush=True)
         with subprocess.Popen(command, cwd=cwd, env=environment, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, errors="replace") as proc:
             for line in proc.stdout:
+                if token:
+                    line = line.replace(token, "[redacted]")
                 if stream:
                     print(line, end="", flush=True)
                 saved.write(line)
@@ -62,13 +72,20 @@ def process(command, cwd, environment, log, stream=True):
 def pytest_run(out, suite, extra, collect=False):
     out.mkdir(parents=True)
     env = os.environ.copy()
+    if suite != "neocloud-embedded":
+        env.pop("GITHUB_TOKEN", None)
     env["NEOC_FEATURE_RECEIPTS"] = str(out)
     env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(HERE), env.get("PYTHONPATH"))))
     paths = SUITES[suite] if suite else ["neoc", "neocloud"]
     command = [sys.executable, "-B", "-m", "pytest", "-p", "feature_receipts", "-p", "no:cacheprovider", "-q", *paths]
     if collect:
         command.append("--collect-only")
-    code = process(command + extra, SPEC, env, out / "pytest.log", stream=not collect)
+    home = tempfile.TemporaryDirectory(prefix="neocloud-embedded-") if suite == "neocloud-embedded" else nullcontext(None)
+    with home as isolated_home:
+        if isolated_home:
+            env["HOME"] = isolated_home
+            env["NEOC_FEATURE_EMBEDDED_HOME_ISOLATED"] = "1"
+        code = process(command + extra, SPEC, env, out / "pytest.log", stream=not collect)
     path = out / "selection.json"
     return code, read(path) if path.exists() else None
 

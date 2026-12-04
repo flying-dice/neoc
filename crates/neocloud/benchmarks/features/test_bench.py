@@ -1,10 +1,12 @@
 """Regression checks for feature receipts and the baseline gate."""
 import json
 from pathlib import Path
+import os
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from bench import aggregate, grade, summarize
+from bench import aggregate, grade, process, summarize
 
 
 class BaselineTests(unittest.TestCase):
@@ -47,6 +49,16 @@ class BaselineTests(unittest.TestCase):
             (path / "receipts.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Incomplete execution phases"):
                 summarize(selection, path)
+
+    def test_process_does_not_store_the_github_token_in_its_log(self):
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            token = "synthetic-github-token"
+            env = {**os.environ, "GITHUB_TOKEN": token}
+            log = folder / "stdout.log"
+            command = [sys.executable, "-c", "import os; print('Bearer ' + os.environ['GITHUB_TOKEN'])"]
+            self.assertEqual(process(command, folder, env, log, stream=False), 0)
+            self.assertEqual(log.read_text(encoding="utf-8"), "Bearer [redacted]\n")
 
 
 if __name__ == "__main__":

@@ -167,6 +167,8 @@ jobs:
           (echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT"; git rev-parse HEAD; uname -a; lscpu; docker version; docker image ls --no-trunc) > "$RUNNER_TEMP/perf/provenance.txt"
       - name: Measure product features
         if: matrix.suite != 'modules' && matrix.suite != 'platform'
+        env:
+          GITHUB_TOKEN: ${{ matrix.suite == 'neocloud-embedded' && github.token || '' }}
         run: |
           args=()
           if [[ "$MODE" = check ]]; then args+=(--baseline "crates/neocloud/benchmarks/features/references/$SUITE.json"); fi

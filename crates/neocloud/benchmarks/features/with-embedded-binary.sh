@@ -15,7 +15,7 @@ shift
 scratch=$(mktemp -d)
 container=
 cleanup() {
-    if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
+    if [[ -n "$container" ]]; then docker rm -fv "$container" >/dev/null 2>&1 || true; fi
     rm -rf -- "$scratch"
 }
 trap cleanup EXIT

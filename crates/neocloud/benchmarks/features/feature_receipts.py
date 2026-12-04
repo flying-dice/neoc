@@ -46,5 +46,8 @@ def pytest_runtest_logreport(report):
         "duration_ns": round(report.duration * 1_000_000_000),
         "reason": failure,
     }
+    encoded = json.dumps(row)
+    if token := os.getenv("GITHUB_TOKEN"):
+        encoded = encoded.replace(token, "[redacted]")
     with destination.open("a", encoding="utf-8") as output:
-        output.write(json.dumps(row) + "\n")
+        output.write(encoded + "\n")

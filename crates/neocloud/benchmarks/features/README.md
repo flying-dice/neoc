@@ -36,7 +36,7 @@ bash crates/neocloud/benchmarks/features/with-api-adapters.sh \
   --out .tmp/cloud-api-with-adapters --rounds 3 --runner my-linux-worker -- --target docker
 ```
 
-The `neocloud-embedded` suite runs on a non-root Linux account and measures the built executable directly. It covers one-node startup, restart and signals, local dev file watching, auto-generated keys and loopback operation. The image wrapper supplies a private home and records the image ID and binary SHA-256. The cold-install check uses an empty PostgreSQL distribution directory in each round. Subsequent startup checks exercise cache reuse. The initial download requires network access.
+The `neocloud-embedded` suite runs on a non-root Linux account and measures the built executable directly. It covers one-node startup, restart and signals, local dev file watching, auto-generated keys and loopback operation. The image wrapper records the image ID and binary SHA-256. Each round starts with a private home and an empty PostgreSQL distribution cache. The cold-install check runs first. The remaining startup checks reuse the installed distribution. The initial download requires network access.
 
 ```sh
 bash crates/neocloud/benchmarks/features/with-embedded-binary.sh neocloud:matrix \

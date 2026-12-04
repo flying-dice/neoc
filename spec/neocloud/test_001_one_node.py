@@ -1,5 +1,6 @@
 """Story 001: Run one node with no external services."""
 import os
+from pathlib import Path
 import signal
 import socket
 import subprocess
@@ -63,9 +64,19 @@ def test_first_start_downloads_the_database_server_once(fresh_node, tmp_path):
     """Install into an empty cache, then start another node from the same cache with the network proxy unavailable."""
     if target.is_docker() or not os.environ.get("NEOCLOUD_SPEC_COLD_EMBEDDED"):
         pytest.skip("Needs the local embedded target with a fresh cache and network for the first install")
-    cache = tmp_path / "empty-postgres-server-cache"
+    if os.environ.get("NEOC_FEATURE_EMBEDDED_HOME_ISOLATED") == "1":
+        # The benchmark creates this home per round, then the normal starts
+        # and dev mode reuse the release archive populated by this check.
+        cache = Path.home() / ".neocloud/postgres-server"
+    else:
+        cache = tmp_path / "empty-postgres-server-cache"
     assert not cache.exists()
-    first = fresh_node("spec-cold-embedded", env={"NEOCLOUD_POSTGRES_DIR": str(cache)})
+    download_env = {"NEOCLOUD_POSTGRES_DIR": str(cache)}
+    if token := os.getenv("GITHUB_TOKEN"):
+        download_env["GITHUB_TOKEN"] = token
+    began = time.monotonic()
+    first = fresh_node("spec-cold-embedded", env=download_env)
+    assert time.monotonic() - began < 60
     assert first.healthz().status == 200
     binary, = sorted(cache.rglob("bin/postgres"))
     installed = binary.stat()

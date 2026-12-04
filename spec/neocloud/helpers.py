@@ -74,7 +74,8 @@ def build_neocloud() -> Path:
 
 def clean_env(extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
     """The parent environment without anything NEOCLOUD_* or Lua-path related: tests set what they mean."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("NEOCLOUD_") and k not in ("LUA_PATH", "LUA_CPATH")}
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("NEOCLOUD_") and k not in ("LUA_PATH", "LUA_CPATH", "GITHUB_TOKEN")}
     env.update(extra or {})
     return env
 
