@@ -1,0 +1,1651 @@
+{
+  "schema": 1,
+  "operation": "io",
+  "runner": {
+    "profile": "github-hosted-ubuntu-24.04-x64-4cpu",
+    "arch": "x86_64",
+    "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "allocation": [
+      "runtime=0,1;2CPU;2GiB",
+      "load=2;1CPU",
+      "backends=3;1CPU shared"
+    ],
+    "neocloud_pool_size": 2,
+    "neocloud_http_concurrency": 8
+  },
+  "fixtures": {
+    "../compose.yaml": "da7d9b32997d90577b15a5bcf2c364d71d373530c7de256d16287d9ca7aa5508",
+    "../Dockerfile.openresty": "7cd1ab8e7dd096fce237e8d3698329f8018d5a393d7f5f731be577e8e6563145",
+    "compose.yaml": "4f1469f4964a9aa443454dc18b8fca897164afd7ca1a744ad2218c1697413987",
+    "delay.conf": "231347fa7b544bddc0fb5df40fe47a11395b77ab0d2b322f28a8d17a6fe3a983",
+    "gateway.conf": "f8e1c413cdcfafaee2c23c4894b9be7d11a2b75fa20c6716258006551daf0cff",
+    "load.js": "f312d7351c009639a675404bbf2a8621c819655be2340eff1e5b431736338390",
+    "neocloud.luau": "01518ac754c516c36beb7a564eaab2c65653f04734e7572858ffe49aa7ef3364",
+    "nginx.conf": "e4d97e1b290bd7ca1eb74f2a6f41477588643cc06310fac6807cbd5c38723b3e",
+    "openresty.lua": "dfa6cb9bff7ddad64803dd291d56f9bf92a89cd66e856a662269845896749ca8",
+    "run.sh": "05a41271caba6f7247565a101d88d8469e7bec6efb5712403291c3de03aa622a",
+    "start-neighbors.sh": "1c47fbf9d8a628e0dfadfaa76a8f4f2a8be81804567e1d653748f54185e922e6"
+  },
+  "source": "760500d100ea1828378ff10b10ff792a606e9eea",
+  "mode": "calibrate",
+  "run": "47447379424",
+  "attempt": "1",
+  "runner_image": "20261129.29.1",
+  "provenance": [
+    "2026-12-04T23:43:42Z",
+    "https://github.com/flying-dice/neoc/actions/runs/47447379424 attempt 1 (calibrate)",
+    "NeoCloud HTTP concurrency per VM=8",
+    "source revision 760500d100ea1828378ff10b10ff792a606e9eea",
+    "docker x86_64 4 vCPUs 16759283712 bytes 7.0.0-1020-azure",
+    "NeoCloud VMs per app=2, 2 Tokio threads",
+    "OpenResty topology=isolated",
+    "load CPU quota=1 cpuset=2",
+    "neocloud sha256:6bd625800f092fbbfe2e6c83b57cc89522c505060c4f0f4f57c95179b168f47b NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=0,1",
+    "openresty sha256:db00f818b00bde3d9a2fc5a0ba59a6da123129c6701616ca04a1fc8261bf41ad NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=0,1",
+    "postgres sha256:fa7e2700e906190f900a3c9d47e87f9032cfa38b60d9ac25129a357f85c2da8c NanoCPUs=1000000000 MemoryBytes=536870912 Cpuset=3",
+    "redis sha256:1ec4438b2778bd51ddfb0042cd6b660d111f4660a9289d1182836ad3acf7020c NanoCPUs=1000000000 MemoryBytes=268435456 Cpuset=3",
+    "io-upstream sha256:a122f8f9c6f368bc1d3a89437051db5936a8869734dfcadc566e8d34dc0e72e2 NanoCPUs=1000000000 MemoryBytes=268435456 Cpuset=3",
+    "neocloud 1.0.0-rc.1",
+    "nginx version: openresty/1.27.1.2",
+    "lpeg\t1.1.0-2\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-aws\t1.7.3-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-http\t0.18.0-0\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-luasocket\t1.1.2-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-openssl\t1.10.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luaexpat\t1.5.2-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luafilesystem\t1.9.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luasocket\t3.1.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luatz\t0.4-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "penlight\t1.15.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "pgmoon\t1.18.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "SERVICE    #   UID     PID    PPID   C   STIME  TTY  TIME      CMD",
+    "openresty  1   root    35992  35898  0   23:43  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-gateway/ -c /tmp/neoc-neighbors-gateway/nginx.conf -g daemon off;",
+    "openresty  1   root    36138  35992  0   23:43  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant01/ -c /tmp/neoc-neighbors-tenant01/nginx.conf",
+    "openresty  1   nobody  36142  36138  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36143  36138  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36166  35992  0   23:43  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant02/ -c /tmp/neoc-neighbors-tenant02/nginx.conf",
+    "openresty  1   nobody  36167  36166  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36168  36166  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36175  35992  0   23:43  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant03/ -c /tmp/neoc-neighbors-tenant03/nginx.conf",
+    "openresty  1   nobody  36176  36175  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36177  36175  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36183  35992  0   23:43  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant04/ -c /tmp/neoc-neighbors-tenant04/nginx.conf",
+    "openresty  1   nobody  36184  36183  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36185  36183  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36190  35992  0   23:43  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant05/ -c /tmp/neoc-neighbors-tenant05/nginx.conf",
+    "openresty  1   nobody  36191  36190  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36192  36190  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36197  35992  0   23:43  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant06/ -c /tmp/neoc-neighbors-tenant06/nginx.conf",
+    "openresty  1   nobody  36198  36197  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36199  36197  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36204  35992  0   23:43  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant07/ -c /tmp/neoc-neighbors-tenant07/nginx.conf",
+    "openresty  1   nobody  36205  36204  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36206  36204  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36211  35992  0   23:43  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant08/ -c /tmp/neoc-neighbors-tenant08/nginx.conf",
+    "openresty  1   nobody  36212  36211  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36213  36211  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36219  35992  0   23:43  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant09/ -c /tmp/neoc-neighbors-tenant09/nginx.conf",
+    "openresty  1   nobody  36220  36219  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36221  36219  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36226  35992  0   23:43  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant10/ -c /tmp/neoc-neighbors-tenant10/nginx.conf",
+    "openresty  1   nobody  36227  36226  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36228  36226  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36230  35992  0   23:43  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36231  35992  0   23:43  ?    00:00:00  nginx: worker process",
+    "OpenResty listener multi_accept on;"
+  ],
+  "trials": [
+    {
+      "runtime": "neocloud",
+      "profile": "clean",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47001,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 0,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "med": 0.088251,
+          "p(95)": 0.1952,
+          "p(99)": 1.370405
+        }
+      },
+      "neighbours": {
+        "total": 4434,
+        "errors": 0,
+        "latency": {
+          "p(99)": 1.3689853400000005,
+          "med": 0.088113,
+          "p(95)": 0.19246674999999974
+        }
+      },
+      "noise": {
+        "total": 0,
+        "errors": 0,
+        "latency": null
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 752,
+          "errors": 0,
+          "latency": {
+            "p(99)": 0.99043546,
+            "med": 0.086954,
+            "p(95)": 0.1974334999999998
+          }
+        },
+        "tenant02": {
+          "total": 664,
+          "errors": 0,
+          "latency": {
+            "med": 0.08702950000000001,
+            "p(95)": 0.1916426500000001,
+            "p(99)": 2.011428070000001
+          }
+        },
+        "tenant03": {
+          "total": 520,
+          "errors": 0,
+          "latency": {
+            "med": 0.0890075,
+            "p(95)": 0.21446009999999982,
+            "p(99)": 1.3528269399999964
+          }
+        },
+        "tenant04": {
+          "total": 528,
+          "errors": 0,
+          "latency": {
+            "med": 0.08822050000000001,
+            "p(95)": 0.1765261999999999,
+            "p(99)": 1.1234051900000022
+          }
+        },
+        "tenant05": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "med": 0.087402,
+            "p(95)": 0.20500259999999967,
+            "p(99)": 2.6045517199999724
+          }
+        },
+        "tenant06": {
+          "total": 375,
+          "errors": 0,
+          "latency": {
+            "p(99)": 1.7396046599999966,
+            "med": 0.090013,
+            "p(95)": 0.2062352
+          }
+        },
+        "tenant07": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "p(99)": 0.7244854800000015,
+            "med": 0.08868,
+            "p(95)": 0.1878456
+          }
+        },
+        "tenant08": {
+          "total": 344,
+          "errors": 0,
+          "latency": {
+            "med": 0.0898,
+            "p(95)": 0.18996394999999994,
+            "p(99)": 1.166148929999998
+          }
+        },
+        "tenant09": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.088204,
+            "p(95)": 0.18558839999999988,
+            "p(99)": 1.1972963600000035
+          }
+        },
+        "tenant10": {
+          "total": 367,
+          "errors": 0,
+          "latency": {
+            "med": 0.089207,
+            "p(95)": 0.20324449999999997,
+            "p(99)": 1.3416007999999982
+          }
+        }
+      }
+    },
+    {
+      "runtime": "neocloud",
+      "profile": "clean",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47002,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 0,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "med": 0.088744,
+          "p(95)": 0.210644,
+          "p(99)": 1.228846
+        }
+      },
+      "neighbours": {
+        "total": 4430,
+        "errors": 0,
+        "latency": {
+          "med": 0.088841,
+          "p(95)": 0.2118708,
+          "p(99)": 1.2161231200000016
+        }
+      },
+      "noise": {
+        "total": 0,
+        "errors": 0,
+        "latency": null
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 665,
+          "errors": 0,
+          "latency": {
+            "med": 0.088324,
+            "p(95)": 0.20948919999999976,
+            "p(99)": 0.9001927200000004
+          }
+        },
+        "tenant02": {
+          "total": 719,
+          "errors": 0,
+          "latency": {
+            "p(99)": 0.9399417800000047,
+            "med": 0.08794,
+            "p(95)": 0.2269857
+          }
+        },
+        "tenant03": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "p(99)": 1.030901839999999,
+            "med": 0.08914,
+            "p(95)": 0.19356339999999997
+          }
+        },
+        "tenant04": {
+          "total": 542,
+          "errors": 0,
+          "latency": {
+            "p(99)": 1.996669840000004,
+            "med": 0.0887015,
+            "p(95)": 0.21747289999999997
+          }
+        },
+        "tenant05": {
+          "total": 501,
+          "errors": 0,
+          "latency": {
+            "p(99)": 1.758257,
+            "med": 0.08631,
+            "p(95)": 0.193407
+          }
+        },
+        "tenant06": {
+          "total": 400,
+          "errors": 0,
+          "latency": {
+            "med": 0.091889,
+            "p(95)": 0.19754584999999955,
+            "p(99)": 1.8348765599999943
+          }
+        },
+        "tenant07": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.090771,
+            "p(95)": 0.2202082,
+            "p(99)": 1.5674796000000049
+          }
+        },
+        "tenant08": {
+          "total": 352,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.23254644999999985,
+            "p(99)": 0.6801694700000003,
+            "med": 0.0896855
+          }
+        },
+        "tenant09": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.088562,
+            "p(95)": 0.1983183999999998,
+            "p(99)": 1.2103797600000028
+          }
+        },
+        "tenant10": {
+          "total": 371,
+          "errors": 0,
+          "latency": {
+            "p(99)": 0.8333274000000108,
+            "med": 0.087671,
+            "p(95)": 0.196306
+          }
+        }
+      }
+    },
+    {
+      "runtime": "neocloud",
+      "profile": "clean",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47003,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 0,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "med": 0.087408,
+          "p(95)": 0.214259,
+          "p(99)": 2.02661
+        }
+      },
+      "neighbours": {
+        "total": 4443,
+        "errors": 0,
+        "latency": {
+          "med": 0.087667,
+          "p(95)": 0.21447409999999992,
+          "p(99)": 1.9951498999999944
+        }
+      },
+      "noise": {
+        "total": 0,
+        "errors": 0,
+        "latency": null
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 708,
+          "errors": 0,
+          "latency": {
+            "p(99)": 2.3169729799999925,
+            "med": 0.085882,
+            "p(95)": 0.21283679999999996
+          }
+        },
+        "tenant02": {
+          "total": 687,
+          "errors": 0,
+          "latency": {
+            "med": 0.086841,
+            "p(95)": 0.22294519999999968,
+            "p(99)": 2.15445114
+          }
+        },
+        "tenant03": {
+          "total": 556,
+          "errors": 0,
+          "latency": {
+            "med": 0.0880775,
+            "p(95)": 0.19652175,
+            "p(99)": 1.9707624500000094
+          }
+        },
+        "tenant04": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "med": 0.088506,
+            "p(95)": 0.2706527999999998,
+            "p(99)": 2.5051139199999946
+          }
+        },
+        "tenant05": {
+          "total": 513,
+          "errors": 0,
+          "latency": {
+            "med": 0.087206,
+            "p(95)": 0.18608399999999983,
+            "p(99)": 0.9783410799999995
+          }
+        },
+        "tenant06": {
+          "total": 329,
+          "errors": 0,
+          "latency": {
+            "med": 0.087731,
+            "p(95)": 0.190853,
+            "p(99)": 0.7320054799999961
+          }
+        },
+        "tenant07": {
+          "total": 362,
+          "errors": 0,
+          "latency": {
+            "p(99)": 0.9039186299999971,
+            "med": 0.08716299999999999,
+            "p(95)": 0.2112513999999999
+          }
+        },
+        "tenant08": {
+          "total": 387,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.3441129999999997,
+            "p(99)": 1.887076239999993,
+            "med": 0.08964
+          }
+        },
+        "tenant09": {
+          "total": 356,
+          "errors": 0,
+          "latency": {
+            "med": 0.08825,
+            "p(95)": 0.19479125,
+            "p(99)": 1.8656480999999965
+          }
+        },
+        "tenant10": {
+          "total": 358,
+          "errors": 0,
+          "latency": {
+            "med": 0.08551700000000001,
+            "p(95)": 0.20124609999999968,
+            "p(99)": 1.8315851100000078
+          }
+        }
+      }
+    },
+    {
+      "runtime": "neocloud",
+      "profile": "noisy",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47001,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 8,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "med": 0.094615,
+          "p(95)": 0.298273,
+          "p(99)": 1.811564
+        }
+      },
+      "neighbours": {
+        "total": 4434,
+        "errors": 0,
+        "latency": {
+          "med": 0.094771,
+          "p(95)": 0.2977666499999996,
+          "p(99)": 1.746892870000002
+        }
+      },
+      "noise": {
+        "total": 2097,
+        "errors": 0,
+        "latency": {
+          "p(95)": 31.289200199999996,
+          "p(99)": 34.52451275999999,
+          "med": 30.408804
+        }
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 752,
+          "errors": 0,
+          "latency": {
+            "med": 0.09433949999999999,
+            "p(95)": 0.3205913499999987,
+            "p(99)": 2.117405690000001
+          }
+        },
+        "tenant02": {
+          "total": 664,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.40480780000000066,
+            "p(99)": 1.4212929,
+            "med": 0.0948225
+          }
+        },
+        "tenant03": {
+          "total": 520,
+          "errors": 0,
+          "latency": {
+            "med": 0.0958485,
+            "p(95)": 0.3633928999999992,
+            "p(99)": 1.8266991899999743
+          }
+        },
+        "tenant04": {
+          "total": 528,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.23596094999999956,
+            "p(99)": 1.8912336400000105,
+            "med": 0.09464900000000001
+          }
+        },
+        "tenant05": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "p(99)": 1.5572213999999907,
+            "med": 0.09439,
+            "p(95)": 0.3318929999999995
+          }
+        },
+        "tenant06": {
+          "total": 375,
+          "errors": 0,
+          "latency": {
+            "med": 0.09556,
+            "p(95)": 0.29528470000000023,
+            "p(99)": 1.8655269399999963
+          }
+        },
+        "tenant07": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.094681,
+            "p(95)": 0.20218259999999993,
+            "p(99)": 1.471092880000001
+          }
+        },
+        "tenant08": {
+          "total": 344,
+          "errors": 0,
+          "latency": {
+            "med": 0.093726,
+            "p(95)": 0.22036264999999972,
+            "p(99)": 1.3151811699999976
+          }
+        },
+        "tenant09": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.095281,
+            "p(95)": 0.21574959999999985,
+            "p(99)": 0.8500383600000041
+          }
+        },
+        "tenant10": {
+          "total": 367,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.3085983999999996,
+            "p(99)": 2.1029359199999997,
+            "med": 0.092328
+          }
+        }
+      }
+    },
+    {
+      "runtime": "neocloud",
+      "profile": "noisy",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47002,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 8,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "p(99)": 1.736854,
+          "med": 0.097298,
+          "p(95)": 0.303451
+        }
+      },
+      "neighbours": {
+        "total": 4430,
+        "errors": 0,
+        "latency": {
+          "med": 0.0975785,
+          "p(95)": 0.29610255000000013,
+          "p(99)": 1.7371115000000006
+        }
+      },
+      "noise": {
+        "total": 2097,
+        "errors": 0,
+        "latency": {
+          "med": 30.414678,
+          "p(95)": 31.2274358,
+          "p(99)": 33.771270599999994
+        }
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 665,
+          "errors": 0,
+          "latency": {
+            "med": 0.09594,
+            "p(95)": 0.23549459999999994,
+            "p(99)": 1.4248553600000011
+          }
+        },
+        "tenant02": {
+          "total": 719,
+          "errors": 0,
+          "latency": {
+            "med": 0.097483,
+            "p(95)": 0.32635590000000014,
+            "p(99)": 1.2321973600000038
+          }
+        },
+        "tenant03": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "med": 0.097368,
+            "p(95)": 0.30810459999999995,
+            "p(99)": 1.5055854399999924
+          }
+        },
+        "tenant04": {
+          "total": 542,
+          "errors": 0,
+          "latency": {
+            "med": 0.098418,
+            "p(95)": 0.31618764999999904,
+            "p(99)": 1.5531265400000034
+          }
+        },
+        "tenant05": {
+          "total": 501,
+          "errors": 0,
+          "latency": {
+            "p(99)": 1.613091,
+            "med": 0.094229,
+            "p(95)": 0.322054
+          }
+        },
+        "tenant06": {
+          "total": 400,
+          "errors": 0,
+          "latency": {
+            "med": 0.098961,
+            "p(95)": 0.23098939999999982,
+            "p(99)": 1.4278790099999936
+          }
+        },
+        "tenant07": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.102661,
+            "p(95)": 0.4754949999999997,
+            "p(99)": 3.1023725200000007
+          }
+        },
+        "tenant08": {
+          "total": 352,
+          "errors": 0,
+          "latency": {
+            "p(99)": 2.9005837700000057,
+            "med": 0.09644900000000001,
+            "p(95)": 0.2652612
+          }
+        },
+        "tenant09": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.27604919999999994,
+            "p(99)": 2.059540400000003,
+            "med": 0.098505
+          }
+        },
+        "tenant10": {
+          "total": 371,
+          "errors": 0,
+          "latency": {
+            "med": 0.092285,
+            "p(95)": 0.343092,
+            "p(99)": 1.5427153000000031
+          }
+        }
+      }
+    },
+    {
+      "runtime": "neocloud",
+      "profile": "noisy",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47003,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 8,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "p(99)": 1.702628,
+          "med": 0.093914,
+          "p(95)": 0.372711
+        }
+      },
+      "neighbours": {
+        "total": 4443,
+        "errors": 0,
+        "latency": {
+          "med": 0.094337,
+          "p(95)": 0.3726844999999999,
+          "p(99)": 1.7031470999999998
+        }
+      },
+      "noise": {
+        "total": 2088,
+        "errors": 0,
+        "latency": {
+          "med": 30.5448425,
+          "p(95)": 31.39973005,
+          "p(99)": 32.92002115000001
+        }
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 708,
+          "errors": 0,
+          "latency": {
+            "med": 0.092472,
+            "p(95)": 0.3655119,
+            "p(99)": 1.4570168799999947
+          }
+        },
+        "tenant02": {
+          "total": 687,
+          "errors": 0,
+          "latency": {
+            "med": 0.093736,
+            "p(95)": 0.4184503999999994,
+            "p(99)": 1.9789369799999985
+          }
+        },
+        "tenant03": {
+          "total": 556,
+          "errors": 0,
+          "latency": {
+            "med": 0.096328,
+            "p(95)": 0.42843275000000003,
+            "p(99)": 1.7244711500000094
+          }
+        },
+        "tenant04": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "med": 0.094626,
+            "p(95)": 0.36611539999999987,
+            "p(99)": 1.4699814399999969
+          }
+        },
+        "tenant05": {
+          "total": 513,
+          "errors": 0,
+          "latency": {
+            "med": 0.092864,
+            "p(95)": 0.2852463999999999,
+            "p(99)": 1.6824087199999993
+          }
+        },
+        "tenant06": {
+          "total": 329,
+          "errors": 0,
+          "latency": {
+            "med": 0.094782,
+            "p(95)": 0.5344085999999997,
+            "p(99)": 2.563425679999983
+          }
+        },
+        "tenant07": {
+          "total": 362,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.3255318999999999,
+            "p(99)": 1.2203126999999985,
+            "med": 0.0935855
+          }
+        },
+        "tenant08": {
+          "total": 387,
+          "errors": 0,
+          "latency": {
+            "p(99)": 1.0377458199999992,
+            "med": 0.09686,
+            "p(95)": 0.3242798999999994
+          }
+        },
+        "tenant09": {
+          "total": 356,
+          "errors": 0,
+          "latency": {
+            "med": 0.093479,
+            "p(95)": 0.27947975,
+            "p(99)": 1.3626157499999982
+          }
+        },
+        "tenant10": {
+          "total": 358,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.3571672499999992,
+            "p(99)": 0.9975583800000019,
+            "med": 0.0911865
+          }
+        }
+      }
+    },
+    {
+      "runtime": "openresty",
+      "profile": "clean",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47001,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 0,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "med": 0.134884,
+          "p(95)": 0.237008,
+          "p(99)": 1.188972
+        }
+      },
+      "neighbours": {
+        "total": 4434,
+        "errors": 0,
+        "latency": {
+          "med": 0.13411,
+          "p(95)": 0.2347333999999999,
+          "p(99)": 1.1189769100000022
+        }
+      },
+      "noise": {
+        "total": 0,
+        "errors": 0,
+        "latency": null
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 752,
+          "errors": 0,
+          "latency": {
+            "med": 0.1305905,
+            "p(95)": 0.22082339999999998,
+            "p(99)": 0.868468750000001
+          }
+        },
+        "tenant02": {
+          "total": 664,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.22783620000000004,
+            "p(99)": 1.6561717000000007,
+            "med": 0.1322735
+          }
+        },
+        "tenant03": {
+          "total": 520,
+          "errors": 0,
+          "latency": {
+            "med": 0.13425399999999998,
+            "p(95)": 0.24423834999999988,
+            "p(99)": 1.01381147999999
+          }
+        },
+        "tenant04": {
+          "total": 528,
+          "errors": 0,
+          "latency": {
+            "med": 0.13504,
+            "p(95)": 0.21859589999999987,
+            "p(99)": 1.116882550000006
+          }
+        },
+        "tenant05": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.2381822,
+            "p(99)": 0.8914095999999876,
+            "med": 0.131823
+          }
+        },
+        "tenant06": {
+          "total": 375,
+          "errors": 0,
+          "latency": {
+            "med": 0.140803,
+            "p(95)": 0.2428595,
+            "p(99)": 0.8134903199999988
+          }
+        },
+        "tenant07": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.137346,
+            "p(95)": 0.24102779999999974,
+            "p(99)": 0.8794084000000018
+          }
+        },
+        "tenant08": {
+          "total": 344,
+          "errors": 0,
+          "latency": {
+            "med": 0.138254,
+            "p(95)": 0.24048959999999986,
+            "p(99)": 1.4055091799999984
+          }
+        },
+        "tenant09": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.133359,
+            "p(95)": 0.24690659999999998,
+            "p(99)": 1.6737705200000144
+          }
+        },
+        "tenant10": {
+          "total": 367,
+          "errors": 0,
+          "latency": {
+            "med": 0.141159,
+            "p(95)": 0.29391059999999997,
+            "p(99)": 1.3620508599999925
+          }
+        }
+      }
+    },
+    {
+      "runtime": "openresty",
+      "profile": "clean",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47002,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 0,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "p(95)": 0.228313,
+          "p(99)": 1.514662,
+          "med": 0.13193
+        }
+      },
+      "neighbours": {
+        "total": 4430,
+        "errors": 0,
+        "latency": {
+          "med": 0.1316925,
+          "p(95)": 0.2282896,
+          "p(99)": 1.6235047000000007
+        }
+      },
+      "noise": {
+        "total": 0,
+        "errors": 0,
+        "latency": null
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 665,
+          "errors": 0,
+          "latency": {
+            "med": 0.129185,
+            "p(95)": 0.22880359999999997,
+            "p(99)": 1.260232160000002
+          }
+        },
+        "tenant02": {
+          "total": 719,
+          "errors": 0,
+          "latency": {
+            "med": 0.13017,
+            "p(95)": 0.2198632,
+            "p(99)": 1.427991200000012
+          }
+        },
+        "tenant03": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.22769159999999986,
+            "p(99)": 2.4492740799999817,
+            "med": 0.13121
+          }
+        },
+        "tenant04": {
+          "total": 542,
+          "errors": 0,
+          "latency": {
+            "med": 0.132484,
+            "p(95)": 0.23198014999999983,
+            "p(99)": 1.2085669900000129
+          }
+        },
+        "tenant05": {
+          "total": 501,
+          "errors": 0,
+          "latency": {
+            "p(99)": 2.699361,
+            "med": 0.130359,
+            "p(95)": 0.228647
+          }
+        },
+        "tenant06": {
+          "total": 400,
+          "errors": 0,
+          "latency": {
+            "med": 0.13349850000000002,
+            "p(95)": 0.21247855,
+            "p(99)": 0.7333698299999973
+          }
+        },
+        "tenant07": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.2942971999999994,
+            "p(99)": 2.0163998800000096,
+            "med": 0.135979
+          }
+        },
+        "tenant08": {
+          "total": 352,
+          "errors": 0,
+          "latency": {
+            "med": 0.136076,
+            "p(95)": 0.23585884999999998,
+            "p(99)": 0.94865406
+          }
+        },
+        "tenant09": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.130981,
+            "p(95)": 0.24478940000000002,
+            "p(99)": 1.4805670800000046
+          }
+        },
+        "tenant10": {
+          "total": 371,
+          "errors": 0,
+          "latency": {
+            "med": 0.134193,
+            "p(95)": 0.2265185,
+            "p(99)": 1.0027427000000013
+          }
+        }
+      }
+    },
+    {
+      "runtime": "openresty",
+      "profile": "clean",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47003,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 0,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "p(95)": 0.230528,
+          "p(99)": 1.471594,
+          "med": 0.131133
+        }
+      },
+      "neighbours": {
+        "total": 4443,
+        "errors": 0,
+        "latency": {
+          "p(95)": 0.23106439999999978,
+          "p(99)": 1.531701799999999,
+          "med": 0.130697
+        }
+      },
+      "noise": {
+        "total": 0,
+        "errors": 0,
+        "latency": null
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 708,
+          "errors": 0,
+          "latency": {
+            "p(99)": 1.1426020599999975,
+            "med": 0.12663000000000002,
+            "p(95)": 0.2119934
+          }
+        },
+        "tenant02": {
+          "total": 687,
+          "errors": 0,
+          "latency": {
+            "med": 0.128449,
+            "p(95)": 0.21033259999999968,
+            "p(99)": 1.1359777999999983
+          }
+        },
+        "tenant03": {
+          "total": 556,
+          "errors": 0,
+          "latency": {
+            "med": 0.130518,
+            "p(95)": 0.2254765,
+            "p(99)": 1.287669100000012
+          }
+        },
+        "tenant04": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "med": 0.132042,
+            "p(95)": 0.25946879999999994,
+            "p(99)": 2.0446360399999883
+          }
+        },
+        "tenant05": {
+          "total": 513,
+          "errors": 0,
+          "latency": {
+            "med": 0.128904,
+            "p(95)": 0.2352858,
+            "p(99)": 2.2429689199999996
+          }
+        },
+        "tenant06": {
+          "total": 329,
+          "errors": 0,
+          "latency": {
+            "med": 0.13608,
+            "p(95)": 0.2754909999999991,
+            "p(99)": 2.0060541199999955
+          }
+        },
+        "tenant07": {
+          "total": 362,
+          "errors": 0,
+          "latency": {
+            "med": 0.133152,
+            "p(95)": 0.23673564999999994,
+            "p(99)": 0.8011248499999988
+          }
+        },
+        "tenant08": {
+          "total": 387,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.21730339999999995,
+            "p(99)": 1.2593912799999967,
+            "med": 0.13272
+          }
+        },
+        "tenant09": {
+          "total": 356,
+          "errors": 0,
+          "latency": {
+            "med": 0.1325875,
+            "p(95)": 0.24311325,
+            "p(99)": 1.2856536999999983
+          }
+        },
+        "tenant10": {
+          "total": 358,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.2244494,
+            "p(99)": 0.7771693200000005,
+            "med": 0.136615
+          }
+        }
+      }
+    },
+    {
+      "runtime": "openresty",
+      "profile": "noisy",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47001,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 8,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "med": 0.139486,
+          "p(95)": 0.345954,
+          "p(99)": 1.426917
+        }
+      },
+      "neighbours": {
+        "total": 4434,
+        "errors": 0,
+        "latency": {
+          "med": 0.1394185,
+          "p(95)": 0.3479932999999994,
+          "p(99)": 1.4361062300000005
+        }
+      },
+      "noise": {
+        "total": 2098,
+        "errors": 0,
+        "latency": {
+          "med": 30.363736,
+          "p(95)": 31.2697934,
+          "p(99)": 34.45687588000005
+        }
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 752,
+          "errors": 0,
+          "latency": {
+            "p(99)": 2.0180381600000006,
+            "med": 0.135955,
+            "p(95)": 0.40429539999999925
+          }
+        },
+        "tenant02": {
+          "total": 664,
+          "errors": 0,
+          "latency": {
+            "med": 0.13592100000000001,
+            "p(95)": 0.41386580000000006,
+            "p(99)": 1.3485135400000003
+          }
+        },
+        "tenant03": {
+          "total": 520,
+          "errors": 0,
+          "latency": {
+            "med": 0.13884649999999998,
+            "p(95)": 0.3492577999999985,
+            "p(99)": 0.9050263299999985
+          }
+        },
+        "tenant04": {
+          "total": 528,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.3410929499999999,
+            "p(99)": 0.976082550000001,
+            "med": 0.1415715
+          }
+        },
+        "tenant05": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "med": 0.1404,
+            "p(95)": 0.31616079999999996,
+            "p(99)": 1.5963964799999955
+          }
+        },
+        "tenant06": {
+          "total": 375,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.33359920000000004,
+            "p(99)": 1.2040369999999956,
+            "med": 0.141345
+          }
+        },
+        "tenant07": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.141629,
+            "p(95)": 0.3112363999999996,
+            "p(99)": 1.1127801600000014
+          }
+        },
+        "tenant08": {
+          "total": 344,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.3206828999999998,
+            "p(99)": 1.1637135699999959,
+            "med": 0.14224350000000002
+          }
+        },
+        "tenant09": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.139612,
+            "p(95)": 0.3459368,
+            "p(99)": 1.3330161600000103
+          }
+        },
+        "tenant10": {
+          "total": 367,
+          "errors": 0,
+          "latency": {
+            "med": 0.140653,
+            "p(95)": 0.3094826,
+            "p(99)": 0.6157914399999993
+          }
+        }
+      }
+    },
+    {
+      "runtime": "openresty",
+      "profile": "noisy",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47002,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 8,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "med": 0.136999,
+          "p(95)": 0.349827,
+          "p(99)": 1.28008
+        }
+      },
+      "neighbours": {
+        "total": 4430,
+        "errors": 0,
+        "latency": {
+          "med": 0.1372435,
+          "p(95)": 0.34017220000000054,
+          "p(99)": 1.275516690000003
+        }
+      },
+      "noise": {
+        "total": 2096,
+        "errors": 0,
+        "latency": {
+          "med": 30.482554,
+          "p(95)": 31.17544225,
+          "p(99)": 34.53170205000005
+        }
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 665,
+          "errors": 0,
+          "latency": {
+            "med": 0.137227,
+            "p(95)": 0.38698699999999975,
+            "p(99)": 1.1156486000000005
+          }
+        },
+        "tenant02": {
+          "total": 719,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.32021440000000073,
+            "p(99)": 1.3008579400000055,
+            "med": 0.135161
+          }
+        },
+        "tenant03": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "med": 0.137752,
+            "p(95)": 0.2937059999999996,
+            "p(99)": 0.9137023199999905
+          }
+        },
+        "tenant04": {
+          "total": 542,
+          "errors": 0,
+          "latency": {
+            "med": 0.1377875,
+            "p(95)": 0.3809160999999996,
+            "p(99)": 1.5348170700000072
+          }
+        },
+        "tenant05": {
+          "total": 501,
+          "errors": 0,
+          "latency": {
+            "med": 0.133631,
+            "p(95)": 0.282295,
+            "p(99)": 0.939793
+          }
+        },
+        "tenant06": {
+          "total": 400,
+          "errors": 0,
+          "latency": {
+            "med": 0.14168799999999998,
+            "p(95)": 0.27155429999999964,
+            "p(99)": 1.1297761199999985
+          }
+        },
+        "tenant07": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "med": 0.138702,
+            "p(95)": 0.3573623999999996,
+            "p(99)": 1.0832886000000044
+          }
+        },
+        "tenant08": {
+          "total": 352,
+          "errors": 0,
+          "latency": {
+            "med": 0.139198,
+            "p(95)": 0.3492225999999998,
+            "p(99)": 1.6778599000000016
+          }
+        },
+        "tenant09": {
+          "total": 353,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.35540559999999904,
+            "p(99)": 1.0499090000000024,
+            "med": 0.136955
+          }
+        },
+        "tenant10": {
+          "total": 371,
+          "errors": 0,
+          "latency": {
+            "p(99)": 1.1544062000000022,
+            "med": 0.134923,
+            "p(95)": 0.4594455
+          }
+        }
+      }
+    },
+    {
+      "runtime": "openresty",
+      "profile": "noisy",
+      "rate": 600,
+      "seconds": 8,
+      "seed": 47003,
+      "foreground_vus": 256,
+      "noise_operation": "io",
+      "openresty_topology": "isolated",
+      "noise_vus": 8,
+      "dropped": 0,
+      "foreground": {
+        "total": 4801,
+        "errors": 0,
+        "latency": {
+          "p(95)": 0.35858,
+          "p(99)": 1.698583,
+          "med": 0.13878
+        }
+      },
+      "neighbours": {
+        "total": 4443,
+        "errors": 0,
+        "latency": {
+          "p(99)": 1.7284291199999982,
+          "med": 0.139189,
+          "p(95)": 0.35511509999999996
+        }
+      },
+      "noise": {
+        "total": 2096,
+        "errors": 0,
+        "latency": {
+          "med": 30.365433000000003,
+          "p(95)": 31.411905750000003,
+          "p(99)": 35.78298790000001
+        }
+      },
+      "per_app": {
+        "tenant01": {
+          "total": 708,
+          "errors": 0,
+          "latency": {
+            "med": 0.13725300000000001,
+            "p(95)": 0.3061269499999999,
+            "p(99)": 1.2626464699999855
+          }
+        },
+        "tenant02": {
+          "total": 687,
+          "errors": 0,
+          "latency": {
+            "med": 0.136882,
+            "p(95)": 0.35304629999999954,
+            "p(99)": 1.7432581999999996
+          }
+        },
+        "tenant03": {
+          "total": 556,
+          "errors": 0,
+          "latency": {
+            "med": 0.1370945,
+            "p(95)": 0.320335,
+            "p(99)": 1.6758056500000222
+          }
+        },
+        "tenant04": {
+          "total": 545,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.49141779999999546,
+            "p(99)": 2.5164938399999666,
+            "med": 0.13659
+          }
+        },
+        "tenant05": {
+          "total": 513,
+          "errors": 0,
+          "latency": {
+            "med": 0.140445,
+            "p(95)": 0.3930281999999996,
+            "p(99)": 1.7650580799999978
+          }
+        },
+        "tenant06": {
+          "total": 329,
+          "errors": 0,
+          "latency": {
+            "med": 0.141628,
+            "p(95)": 0.36665699999999984,
+            "p(99)": 1.513176719999996
+          }
+        },
+        "tenant07": {
+          "total": 362,
+          "errors": 0,
+          "latency": {
+            "p(95)": 0.30327085,
+            "p(99)": 1.2384730799999966,
+            "med": 0.141073
+          }
+        },
+        "tenant08": {
+          "total": 387,
+          "errors": 0,
+          "latency": {
+            "med": 0.143488,
+            "p(95)": 0.34178799999999987,
+            "p(99)": 1.2343045599999984
+          }
+        },
+        "tenant09": {
+          "total": 356,
+          "errors": 0,
+          "latency": {
+            "p(99)": 2.0832876999999956,
+            "med": 0.141849,
+            "p(95)": 0.3663275
+          }
+        },
+        "tenant10": {
+          "total": 358,
+          "errors": 0,
+          "latency": {
+            "med": 0.13367050000000003,
+            "p(95)": 0.3721952499999998,
+            "p(99)": 1.2080307900000005
+          }
+        }
+      }
+    }
+  ],
+  "gate": {
+    "passed": true,
+    "problems": []
+  }
+}

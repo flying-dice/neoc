@@ -1,0 +1,23 @@
+{
+  "run": "https://github.com/flying-dice/neoc/actions/runs/47447379424",
+  "attempt": 1,
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47447379424/job/145440299334",
+  "source": "760500d100ea1828378ff10b10ff792a606e9eea",
+  "artifact_id": 15901299723,
+  "artifact_digest": "sha256:e26d14f12f09f793f1cde0f572e57894181cdaa690bea29d0e1f05bb04d95035",
+  "snapshot_sha256": "290a0c84a202b03f6cb276080280f2a4da25c318043f173d6826b28ed02151da",
+  "raw_trial_sha256": {
+    "trials/neocloud-clean-1.json": "cdd1b0558b22dad854cecd344ac33dbbb824a1a23fb09a9d364686fabba38dbc",
+    "trials/neocloud-clean-2.json": "e9b448af1d2afd036275324e2596faa2e3362ad020f4075aee94f413243e44d3",
+    "trials/neocloud-clean-3.json": "262e4fb4ed51394be3249a4c4c6533d3b17c36987132d87d1bb473e8e701b79d",
+    "trials/neocloud-noisy-1.json": "75bb722d9f15fc5860f293d9b81077f75c2a3cd491cdbcf92f7f00374ea58bcc",
+    "trials/neocloud-noisy-2.json": "d6794529838e5fe6f4ea91da66af22b1b552a450637d55cd4af2b0aafc06f98f",
+    "trials/neocloud-noisy-3.json": "624f54d30a6dca87a3403d5cb7d9aae2ba556158bdca0e2102d639a0ab185515",
+    "trials/openresty-clean-1.json": "f936afa326d53d58328e70ea731f47c339b0ba080c166ff81c8e881a575374f5",
+    "trials/openresty-clean-2.json": "fcffbc1ca5f5c1303e6b8aa495c53b3cea03fb04ca040e56ca7fae1683188b0f",
+    "trials/openresty-clean-3.json": "c36f743334e966e8de464de1ef9c1a837e5b7b918e08740c9daf72f5b5cc5f3a",
+    "trials/openresty-noisy-1.json": "0f09375657a1a296cad68849c64bbcc1a1e7c5c1f7a3939edb3205d832c05126",
+    "trials/openresty-noisy-2.json": "25ac154629a890db23ac11c976b736af3510fcfca79d19d36d215571deefb490",
+    "trials/openresty-noisy-3.json": "d093fd37945fb18e30eef792a8297e9e52c7dad2aeb96ced56eaafe43ac32f41"
+  }
+}
