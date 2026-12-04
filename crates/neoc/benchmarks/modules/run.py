@@ -38,7 +38,14 @@ def write_json(path, data):
         handle.write("\n")
 
 
+def require_submodules():
+    status = subprocess.check_output(["git", "submodule", "status", "--recursive"], cwd=ROOT, text=True)
+    if any(line.startswith("-") for line in status.splitlines()):
+        raise ValueError("initialize pinned module crates with git submodule update --init --recursive")
+
+
 def build(destination):
+    require_submodules()
     if not destination.parent.is_dir() or destination.exists():
         raise ValueError("choose a new snapshot directory under an existing parent")
     if output("git", "status", "--porcelain"):
@@ -118,13 +125,26 @@ def host_info():
                 cgroup_limits=limits)
 
 
+def gain_pct(pair):
+    return 100 * (pair["baseline"] - pair["candidate"]) / pair["baseline"]
+
+
+def decision(cases, *, control):
+    if control:
+        return "stable" if all(abs(c["gain_pct"]) <= 5 for c in cases.values()) else "noisy"
+    primary, *guards = cases.values()
+    keep = primary["gain_pct"] >= 5 and primary["faster_pairs"] >= 6 and all(
+        g["gain_pct"] >= -5 for g in guards)
+    return "keep" if keep else "review"
+
+
 def compare(args):
     if args.out.exists():
         raise ValueError("use a new report path")
     builds = {name: snapshot(getattr(args, name)) for name in ("baseline", "candidate")}
     if builds["baseline"]["settings"] != builds["candidate"]["settings"]:
         raise ValueError("use matching compiler versions, profiles and build flags")
-    control = builds["baseline"]["sha256"] == builds["candidate"]["sha256"]
+    control = args.control is None and builds["baseline"]["sha256"] == builds["candidate"]["sha256"]
     host = host_info()
     calibration = None
     if not control:
@@ -133,7 +153,8 @@ def compare(args):
         calibration = json.loads(args.control.read_text())
         if not (calibration["control"] and calibration["host"] == host and
                 calibration["builds"]["baseline"]["sha256"] == builds["baseline"]["sha256"] and
-                calibration["grants"] == args.grant):
+                calibration["grants"] == args.grant and calibration["rounds"] == ROUNDS and
+                calibration["target_sample_ms"] == TARGET_NS // 1_000_000):
             raise ValueError("control report must use this baseline, host and grants")
     report = dict(host=host, control_sha256=digest(args.control) if calibration else None,
                   control=control, builds=builds, target_sample_ms=TARGET_NS // 1_000_000,
@@ -157,25 +178,36 @@ def compare(args):
                 for n in range(ROUNDS):
                     order = ["baseline", "candidate"] if n % 2 == 0 else ["candidate", "baseline"]
                     pairs.append({side: int(sample(side, index, count)) for side in order})
-                gains = [100 * (1 - p["candidate"] / p["baseline"]) for p in pairs]
-                cases[name] = dict(iterations=count, pairs_ns=pairs, gain_pct=round(statistics.median(gains), 2),
+                gains = [gain_pct(p) for p in pairs]
+                cases[name] = dict(iterations=count, pairs_ns=pairs, gain_pct=statistics.median(gains),
                                    faster_pairs=sum(g > 0 for g in gains))
-            primary, *guards = cases.values()
-            if control:
-                decision = "stable" if all(abs(c["gain_pct"]) <= 5 for c in cases.values()) else "noisy"
-            else:
-                keep = primary["gain_pct"] >= 5 and primary["faster_pairs"] >= 6 and all(
-                    g["gain_pct"] >= -5 for g in guards)
-                decision = "keep" if keep else "review"
-            report["modules"][module] = dict(driver_sha256=digest(driver), decision=decision, cases=cases)
-            print(module, decision, {k: v["gain_pct"] for k, v in cases.items()}, flush=True)
+            result = decision(cases, control=control)
+            report["modules"][module] = dict(driver_sha256=digest(driver), decision=result, cases=cases)
+            print(module, result, {k: round(v["gain_pct"], 2) for k, v in cases.items()}, flush=True)
     write_json(args.out, report)
     return int(any(m["decision"] in ("review", "noisy") for m in report["modules"].values()))
+
+
+def inventory(pending):
+    require_submodules()
+    measured = set()
+    for report in (HERE / "results").glob("*/comparison.json"):
+        measured.update(json.loads(report.read_text())["modules"])
+    registration = re.compile(r'^\s*#\[mlua_ir::module\("((?:std|lib|vnd):[a-z0-9_]+)"\)', re.M)
+    modules = set()
+    for directory in ("neoc-vm-std", "neoc-vm-lib", "neoc-vm-vnd"):
+        for source in (ROOT / "crates" / directory).rglob("*.rs"):
+            modules.update(registration.findall(source.read_text()))
+    for module in sorted(modules):
+        if not pending or module not in measured:
+            print(module, "measured" if module in measured else "unmeasured", sep="\t")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    listing = commands.add_parser("list")
+    listing.add_argument("--pending", action="store_true")
     b = commands.add_parser("build")
     b.add_argument("destination", type=Path)
     c = commands.add_parser("compare")
@@ -192,7 +224,9 @@ def main():
     p.add_argument("--iterations", type=int, required=True)
     p.add_argument("--grant", action="append", default=[])
     args = parser.parse_args()
-    if args.action == "build":
+    if args.action == "list":
+        inventory(args.pending)
+    elif args.action == "build":
         build(args.destination.resolve())
     elif args.action == "compare":
         args.baseline, args.candidate = args.baseline.resolve(), args.candidate.resolve()

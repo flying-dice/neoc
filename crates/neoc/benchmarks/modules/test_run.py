@@ -1,0 +1,35 @@
+import json
+import unittest
+
+from run import HERE, decision, gain_pct
+
+
+class ScoringTests(unittest.TestCase):
+    def test_requires_magnitude_repeatability_and_a_healthy_guard(self):
+        def score(gain, wins, guard):
+            return decision({"target": {"gain_pct": gain, "faster_pairs": wins},
+                             "guard": {"gain_pct": guard}}, control=False)
+        self.assertEqual(score(5, 6, -5), "keep")
+        self.assertEqual(score(4.999, 7, 0), "review")
+        self.assertEqual(score(20, 5, 0), "review")
+        self.assertEqual(score(60, 7, -5.001), "review")
+
+    def test_exact_five_percent_guard_from_integer_clocks_is_accepted(self):
+        self.assertEqual(gain_pct({"baseline": 100, "candidate": 105}), -5)
+        self.assertEqual(gain_pct({"baseline": 100, "candidate": 95}), 5)
+
+    def test_control_checks_both_directions_and_every_case(self):
+        for gain in (-6, 6):
+            self.assertEqual(decision({"a": {"gain_pct": 0}, "b": {"gain_pct": gain}}, control=True), "noisy")
+
+    def test_replay_archived_decisions_from_raw_timings(self):
+        from statistics import median
+        for path in (HERE / "results").glob("*/*.json"):
+            report = json.loads(path.read_text())
+            for module, row in report["modules"].items():
+                scores = {}
+                for name, case in row["cases"].items():
+                    gains = [gain_pct(sample) for sample in case["pairs_ns"]]
+                    self.assertEqual(len(gains), report["rounds"])
+                    scores[name] = dict(gain_pct=median(gains), faster_pairs=sum(g > 0 for g in gains))
+                self.assertEqual(decision(scores, control=report["control"]), row["decision"], (path, module))

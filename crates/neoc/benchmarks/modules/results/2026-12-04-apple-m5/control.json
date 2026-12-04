@@ -1,0 +1,419 @@
+{
+  "host": {
+    "os": "macOS-27.0.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu": "Apple M5",
+    "logical_cpus": 10,
+    "affinity": null,
+    "cgroup_limits": {}
+  },
+  "control_sha256": null,
+  "control": true,
+  "builds": {
+    "baseline": {
+      "commit": "d977b62b732d509d716d0c1ef20cf25b10c2208e",
+      "sha256": "60dfa7e5483e8f0cf4f0ae76f7e1f1607ed317a4c5df37ea0b421b82f8ffac5b",
+      "settings": {
+        "profile": "profiling",
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: aarch64-apple-darwin\nrelease: 1.100.0\nLLVM version: 23.1.5",
+        "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "flags": {}
+      }
+    },
+    "candidate": {
+      "commit": "d977b62b732d509d716d0c1ef20cf25b10c2208e",
+      "sha256": "60dfa7e5483e8f0cf4f0ae76f7e1f1607ed317a4c5df37ea0b421b82f8ffac5b",
+      "settings": {
+        "profile": "profiling",
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: aarch64-apple-darwin\nrelease: 1.100.0\nLLVM version: 23.1.5",
+        "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "flags": {}
+      }
+    }
+  },
+  "target_sample_ms": 100,
+  "grants": [],
+  "rounds": 7,
+  "modules": {
+    "lib:hex": {
+      "driver_sha256": "db6a4c9f947ba319d8f3b928a5a535737900e9a51ada1a6dc97521c0ca55b691",
+      "decision": "stable",
+      "cases": {
+        "compact": {
+          "iterations": 2908,
+          "pairs_ns": [
+            {
+              "baseline": 99022375,
+              "candidate": 99512709
+            },
+            {
+              "candidate": 97507167,
+              "baseline": 108783625
+            },
+            {
+              "baseline": 94764250,
+              "candidate": 105025625
+            },
+            {
+              "candidate": 98351500,
+              "baseline": 103098333
+            },
+            {
+              "baseline": 109291875,
+              "candidate": 100961417
+            },
+            {
+              "candidate": 102761375,
+              "baseline": 98860458
+            },
+            {
+              "baseline": 99370833,
+              "candidate": 97074958
+            }
+          ],
+          "gain_pct": 2.31,
+          "faster_pairs": 4
+        },
+        "spaced": {
+          "iterations": 1961,
+          "pairs_ns": [
+            {
+              "baseline": 92603375,
+              "candidate": 82973792
+            },
+            {
+              "candidate": 82341458,
+              "baseline": 86461084
+            },
+            {
+              "baseline": 77087750,
+              "candidate": 78208542
+            },
+            {
+              "candidate": 80151625,
+              "baseline": 74786708
+            },
+            {
+              "baseline": 81109875,
+              "candidate": 78653958
+            },
+            {
+              "candidate": 74490666,
+              "baseline": 72166458
+            },
+            {
+              "baseline": 75080000,
+              "candidate": 78744792
+            }
+          ],
+          "gain_pct": -1.45,
+          "faster_pairs": 3
+        }
+      }
+    },
+    "lib:html": {
+      "driver_sha256": "04ac222b781d44e9584da055db52110d447105e14ae892be5d73d66c32ebacff",
+      "decision": "stable",
+      "cases": {
+        "sparse": {
+          "iterations": 7160,
+          "pairs_ns": [
+            {
+              "baseline": 99289292,
+              "candidate": 98235375
+            },
+            {
+              "candidate": 98931875,
+              "baseline": 96342542
+            },
+            {
+              "baseline": 97776833,
+              "candidate": 99070708
+            },
+            {
+              "candidate": 97731417,
+              "baseline": 97586167
+            },
+            {
+              "baseline": 96129333,
+              "candidate": 99776000
+            },
+            {
+              "candidate": 106142875,
+              "baseline": 103848542
+            },
+            {
+              "baseline": 101460333,
+              "candidate": 97168125
+            }
+          ],
+          "gain_pct": -1.32,
+          "faster_pairs": 2
+        },
+        "dense": {
+          "iterations": 14921,
+          "pairs_ns": [
+            {
+              "baseline": 98713292,
+              "candidate": 98962917
+            },
+            {
+              "candidate": 101253917,
+              "baseline": 102359250
+            },
+            {
+              "baseline": 97719791,
+              "candidate": 98947666
+            },
+            {
+              "candidate": 102183209,
+              "baseline": 97133000
+            },
+            {
+              "baseline": 98527667,
+              "candidate": 98548291
+            },
+            {
+              "candidate": 100375709,
+              "baseline": 99256792
+            },
+            {
+              "baseline": 100029292,
+              "candidate": 100144959
+            }
+          ],
+          "gain_pct": -0.25,
+          "faster_pairs": 1
+        }
+      }
+    },
+    "lib:text": {
+      "driver_sha256": "5f4e2fd8a43a9e761919c3b442f0d99853c23a51349627d23d94bea1d2bdc6dc",
+      "decision": "stable",
+      "cases": {
+        "short-prefix": {
+          "iterations": 7138,
+          "pairs_ns": [
+            {
+              "baseline": 100833375,
+              "candidate": 100502208
+            },
+            {
+              "candidate": 101944375,
+              "baseline": 102567917
+            },
+            {
+              "baseline": 104041208,
+              "candidate": 105028583
+            },
+            {
+              "candidate": 102296625,
+              "baseline": 101257292
+            },
+            {
+              "baseline": 101411833,
+              "candidate": 102285208
+            },
+            {
+              "candidate": 104607291,
+              "baseline": 102255792
+            },
+            {
+              "baseline": 107268958,
+              "candidate": 105363375
+            }
+          ],
+          "gain_pct": -0.86,
+          "faster_pairs": 3
+        },
+        "fits": {
+          "iterations": 5888,
+          "pairs_ns": [
+            {
+              "baseline": 97058917,
+              "candidate": 93457417
+            },
+            {
+              "candidate": 96799250,
+              "baseline": 98741041
+            },
+            {
+              "baseline": 98340167,
+              "candidate": 90446333
+            },
+            {
+              "candidate": 103237917,
+              "baseline": 98642208
+            },
+            {
+              "baseline": 97761416,
+              "candidate": 97677500
+            },
+            {
+              "candidate": 97578292,
+              "baseline": 94351000
+            },
+            {
+              "baseline": 105745375,
+              "candidate": 103055333
+            }
+          ],
+          "gain_pct": 1.97,
+          "faster_pairs": 5
+        }
+      }
+    },
+    "lib:unicode": {
+      "driver_sha256": "2b4992abe265ba64323a13cee6c60aa27bf7603c601960e7fb0de7d85b66ca22",
+      "decision": "stable",
+      "cases": {
+        "ascii-nfc": {
+          "iterations": 874,
+          "pairs_ns": [
+            {
+              "baseline": 100279792,
+              "candidate": 97912000
+            },
+            {
+              "candidate": 96845667,
+              "baseline": 94858041
+            },
+            {
+              "baseline": 95477042,
+              "candidate": 98761750
+            },
+            {
+              "candidate": 115630792,
+              "baseline": 108661917
+            },
+            {
+              "baseline": 106384958,
+              "candidate": 101867125
+            },
+            {
+              "candidate": 98756250,
+              "baseline": 102325375
+            },
+            {
+              "baseline": 95632917,
+              "candidate": 96461750
+            }
+          ],
+          "gain_pct": -0.87,
+          "faster_pairs": 3
+        },
+        "compose": {
+          "iterations": 797,
+          "pairs_ns": [
+            {
+              "baseline": 93971250,
+              "candidate": 93726875
+            },
+            {
+              "candidate": 93620875,
+              "baseline": 93994625
+            },
+            {
+              "baseline": 109944708,
+              "candidate": 101818375
+            },
+            {
+              "candidate": 95687041,
+              "baseline": 94028291
+            },
+            {
+              "baseline": 92179458,
+              "candidate": 91803625
+            },
+            {
+              "candidate": 90177209,
+              "baseline": 88358250
+            },
+            {
+              "baseline": 86099834,
+              "candidate": 90036750
+            }
+          ],
+          "gain_pct": 0.26,
+          "faster_pairs": 4
+        }
+      }
+    },
+    "lib:cache": {
+      "driver_sha256": "79506cd54b84295578a5fb5acb7fd81fa4333ade020665f79d1e42a4ad071cdd",
+      "decision": "stable",
+      "cases": {
+        "length": {
+          "iterations": 13944,
+          "pairs_ns": [
+            {
+              "baseline": 95283875,
+              "candidate": 94131916
+            },
+            {
+              "candidate": 88886375,
+              "baseline": 88395708
+            },
+            {
+              "baseline": 90125958,
+              "candidate": 88362750
+            },
+            {
+              "candidate": 88196209,
+              "baseline": 88231834
+            },
+            {
+              "baseline": 88224583,
+              "candidate": 88522125
+            },
+            {
+              "candidate": 88624792,
+              "baseline": 88114459
+            },
+            {
+              "baseline": 87957333,
+              "candidate": 94369917
+            }
+          ],
+          "gain_pct": -0.34,
+          "faster_pairs": 3
+        },
+        "replace-with-ttl": {
+          "iterations": 138081,
+          "pairs_ns": [
+            {
+              "baseline": 100285583,
+              "candidate": 100428292
+            },
+            {
+              "candidate": 99849542,
+              "baseline": 103458875
+            },
+            {
+              "baseline": 99897209,
+              "candidate": 100055042
+            },
+            {
+              "candidate": 97119333,
+              "baseline": 97425792
+            },
+            {
+              "baseline": 104549625,
+              "candidate": 106490625
+            },
+            {
+              "candidate": 104957000,
+              "baseline": 107182292
+            },
+            {
+              "baseline": 101531791,
+              "candidate": 100493333
+            }
+          ],
+          "gain_pct": 0.31,
+          "faster_pairs": 4
+        }
+      }
+    }
+  }
+}

@@ -50,6 +50,9 @@ jobs:
           BENCH_FIXTURES: ${{ runner.temp }}
           BENCH_RESULTS: ${{ runner.temp }}
       - run: python3 -B -m unittest test_report.py
+      - name: Verify module performance decisions from paired samples
+        working-directory: crates/neoc/benchmarks/modules
+        run: python3 -B -m unittest test_run.py
       - name: Validate operator diagnostics
         working-directory: crates/neocloud/benchmarks/diagnostics
         run: |
