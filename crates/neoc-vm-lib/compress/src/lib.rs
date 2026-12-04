@@ -27,7 +27,7 @@
 use std::io::{Read, Write};
 
 use flate2::Compression;
-use flate2::read::{GzDecoder, ZlibDecoder};
+use flate2::bufread::{GzDecoder, ZlibDecoder};
 use flate2::write::{GzEncoder, ZlibEncoder};
 
 use compress::{DecodeError, EncodeError, Format};
@@ -115,6 +115,7 @@ fn decode(format: Format, data: &[u8], max_size: Option<u64>) -> Result<Vec<u8>,
         return Err(DecodeError::MaxSizeZero);
     }
     match format {
+        // The input slice already implements BufRead, so flate2 can read it directly.
         Format::Gzip => read_with_limit(GzDecoder::new(data), format, max_size),
         Format::Zlib => read_with_limit(ZlibDecoder::new(data), format, max_size),
         Format::Zstd => {

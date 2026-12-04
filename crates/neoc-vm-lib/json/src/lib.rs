@@ -306,14 +306,15 @@ pub mod json {
     }
 
     fn follow(place: &Place, path: Vec<Segment>) -> Result<Option<Node>, JsonError> {
-        let mut target = place.clone();
+        let mut steps = Vec::with_capacity(place.path.len() + path.len());
+        steps.extend_from_slice(&place.path);
         for segment in path {
-            target.path.push(match segment {
+            steps.push(match segment {
                 Segment::Key(key) => Step::Key(key),
                 Segment::Index(index) => index_step(index)?,
             });
         }
-        Ok(node_at(target))
+        Ok(node_at(Place { root: std::sync::Arc::clone(&place.root), path: steps }))
     }
 
     /// The value to store at `place`'s child, refused when the document would nest too deep with it.

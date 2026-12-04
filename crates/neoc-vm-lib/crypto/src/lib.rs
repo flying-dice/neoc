@@ -24,7 +24,7 @@
     clippy::return_self_not_must_use
 )]
 
-use aes_gcm::aead::{Aead, Nonce, Payload};
+use aes_gcm::aead::{Aead, AeadInOut, Nonce, Payload};
 use aes_gcm::{Aes128Gcm, Aes256Gcm, KeyInit};
 use chacha20poly1305::ChaCha20Poly1305;
 
@@ -83,7 +83,12 @@ impl Cipher {
         out.map_err(|e| crypto::CryptoError::EncryptionFailed { reason: e.to_string() })
     }
 
-    fn decrypt(&self, nonce: &[u8], ciphertext: &[u8], aad: &[u8]) -> Result<Vec<u8>, crypto::CryptoError> {
+    fn decrypt(
+        &self,
+        nonce: &[u8],
+        mut ciphertext: Vec<u8>,
+        aad: &[u8],
+    ) -> Result<Vec<u8>, crypto::CryptoError> {
         let nonce = Self::nonce(nonce)?;
         if ciphertext.len() < TAG_LEN {
             return Err(crypto::CryptoError::CiphertextTooShort {
@@ -91,14 +96,15 @@ impl Cipher {
                 got: u32::try_from(ciphertext.len()).unwrap_or(u32::MAX),
             });
         }
-        let payload = Payload { msg: ciphertext, aad };
+        // The binding already owns a copy of the ciphertext. Reuse it for the authenticated plaintext.
         let out = match self {
-            Self::Aes128Gcm(c) => c.decrypt(&nonce, payload),
-            Self::Aes256Gcm(c) => c.decrypt(&nonce, payload),
-            Self::ChaCha20Poly1305(c) => c.decrypt(&nonce, payload),
+            Self::Aes128Gcm(c) => c.decrypt_in_place(&nonce, aad, &mut ciphertext),
+            Self::Aes256Gcm(c) => c.decrypt_in_place(&nonce, aad, &mut ciphertext),
+            Self::ChaCha20Poly1305(c) => c.decrypt_in_place(&nonce, aad, &mut ciphertext),
         };
         // Generic on purpose: "tag mismatch" against "AAD wrong" is the canonical AEAD oracle.
-        out.map_err(|_| crypto::CryptoError::DecryptionFailed)
+        out.map_err(|_| crypto::CryptoError::DecryptionFailed)?;
+        Ok(ciphertext)
     }
 }
 
@@ -208,7 +214,7 @@ pub mod crypto {
     ) -> Result<Bytes, CryptoError> {
         let cipher = Cipher::new(algorithm, &key)?;
         let aad = aad.unwrap_or_default();
-        cipher.decrypt(&nonce, &ciphertext, &aad).map(Bytes)
+        cipher.decrypt(&nonce, ciphertext.0, &aad).map(Bytes)
     }
 
     /// Every supported algorithm.

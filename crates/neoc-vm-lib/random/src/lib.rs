@@ -43,9 +43,7 @@ fn uniform_u128(span: u128) -> Result<u128, String> {
     }
 }
 
-/// Batches OS entropy for exact uniform draws below a small span: one `getrandom` call fills a chunk of `u32`
-/// draws instead of one call (and 16 bytes) per character. Rejection sampling is unchanged, so every draw is
-/// exactly uniform, and a failed refill is still an error.
+/// Batches OS entropy for uniform character draws. A byte is enough for alphabets of up to 256 symbols.
 struct SmallDraws {
     buf: Vec<u8>,
     pos: usize,
@@ -54,20 +52,16 @@ struct SmallDraws {
 
 impl SmallDraws {
     /// `expected` is the number of draws the caller will need (a hint that sizes the first chunk, capped at 4 KiB).
-    fn new(expected: usize) -> Self {
-        Self { buf: Vec::new(), pos: 0, chunk: expected.saturating_mul(4).clamp(16, 4096) }
+    fn new(expected: usize, span: usize) -> Self {
+        let bytes_per_draw = if span <= 256 { 1 } else { 4 };
+        Self { buf: Vec::new(), pos: 0, chunk: expected.saturating_mul(bytes_per_draw).clamp(16, 4096) }
     }
 
-    fn next_u32(&mut self) -> Result<u32, String> {
-        self.next_u32_from(&mut fill_random)
-    }
-
-    /// `next_u32` with the entropy source passed in, so a test can inject a failing one.
-    fn next_u32_from(
+    fn next_from<const N: usize>(
         &mut self,
-        fill: &mut dyn FnMut(&mut [u8]) -> Result<(), String>,
-    ) -> Result<u32, String> {
-        if self.pos + 4 > self.buf.len() {
+        fill: &mut impl FnMut(&mut [u8]) -> Result<(), String>,
+    ) -> Result<[u8; N], String> {
+        if self.pos + N > self.buf.len() {
             self.buf.resize(self.chunk, 0);
             if let Err(e) = fill(&mut self.buf) {
                 // Drop the zeroed, never-filled buffer so a retry refills instead of handing out zeros as entropy.
@@ -77,22 +71,36 @@ impl SmallDraws {
             }
             self.pos = 0;
         }
-        let bytes =
-            [self.buf[self.pos], self.buf[self.pos + 1], self.buf[self.pos + 2], self.buf[self.pos + 3]];
-        self.pos += 4;
-        Ok(u32::from_le_bytes(bytes))
+        let end = self.pos + N;
+        let bytes = self.buf[self.pos..end].try_into().expect("the draw has N bytes");
+        self.pos = end;
+        Ok(bytes)
     }
 
     /// Exactly uniform index in `[0, len)`; `len` is at least 1.
     fn below(&mut self, len: usize) -> Result<usize, String> {
+        self.below_from(len, &mut fill_random)
+    }
+
+    fn below_from(
+        &mut self,
+        len: usize,
+        fill: &mut impl FnMut(&mut [u8]) -> Result<(), String>,
+    ) -> Result<usize, String> {
         let span = len as u64;
         if span > 1 << 32 {
             return Ok(uniform_u128(u128::from(span))? as usize);
         }
+        let use_byte = span <= 256;
+        let range = if use_byte { 256 } else { 1u64 << 32 };
         // Reject draws in the partial bucket above `limit` (no modulo bias).
-        let limit = (1u64 << 32) - ((1u64 << 32) % span);
+        let limit = range - range % span;
         loop {
-            let draw = u64::from(self.next_u32()?);
+            let draw = if use_byte {
+                u64::from(u8::from_le_bytes(self.next_from(fill)?))
+            } else {
+                u64::from(u32::from_le_bytes(self.next_from(fill)?))
+            };
             if draw < limit {
                 return Ok((draw % span) as usize);
             }
@@ -231,7 +239,7 @@ pub mod random {
         }
         let mut out = String::new();
         out.try_reserve_exact(len).map_err(|_| RandomError::OutOfMemory { bytes: n })?;
-        let mut draws = SmallDraws::new(len);
+        let mut draws = SmallDraws::new(len, alphabet.len());
         for _ in 0..len {
             out.push(alphabet[draws.below(alphabet.len()).map_err(entropy)?]);
         }
@@ -408,7 +416,7 @@ mod tests {
         // are rejected), so this goes through the rejection branch thousands of times. Every result must be
         // below the span and the two halves roughly balanced.
         let span = (1usize << 31) + 1;
-        let mut draws = super::SmallDraws::new(8);
+        let mut draws = super::SmallDraws::new(8, span);
         let mut low = 0u32;
         let n = 4000;
         for _ in 0..n {
@@ -423,16 +431,27 @@ mod tests {
     }
 
     #[test]
+    fn byte_draws_reject_a_partial_bucket() {
+        let mut draws = super::SmallDraws::new(2, 3);
+        let mut fill = |buf: &mut [u8]| {
+            buf[..3].copy_from_slice(&[255, 7, 8]);
+            Ok(())
+        };
+        assert_eq!(draws.below_from(3, &mut fill), Ok(1));
+        assert_eq!(draws.below_from(3, &mut fill), Ok(2));
+    }
+
+    #[test]
     fn failed_refill_is_not_served_as_zero_entropy() {
-        let mut draws = super::SmallDraws::new(8);
+        let mut draws = super::SmallDraws::new(8, 1024);
         let mut fail = |_: &mut [u8]| Err("boom".to_string());
-        assert_eq!(draws.next_u32_from(&mut fail), Err("boom".to_string()));
+        assert_eq!(draws.next_from::<4>(&mut fail), Err("boom".to_string()));
         // The retry refills from the (now working) source, not from the zeroed buffer the failure left behind.
         let mut ones = |buf: &mut [u8]| {
             buf.fill(0xFF);
             Ok(())
         };
-        assert_eq!(draws.next_u32_from(&mut ones), Ok(u32::MAX));
+        assert_eq!(draws.next_from::<4>(&mut ones), Ok(u32::MAX.to_le_bytes()));
     }
 
     #[test]

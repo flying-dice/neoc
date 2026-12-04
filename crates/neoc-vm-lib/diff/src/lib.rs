@@ -643,10 +643,11 @@ pub mod diff {
     /// assert(assert(diff.apply_changes(old, diff.words(old, new))) == new)
     /// ```
     pub fn apply_changes(original: String, changes: Vec<Change>) -> Result<String, ChangesError> {
-        let kept: String = changes.iter().filter(|c| c.op != Op::Insert).map(|c| c.value.as_str()).collect();
-        if kept != original {
+        let kept = changes.iter().filter(|c| c.op != Op::Insert);
+        let rest = kept.clone().try_fold(original.as_str(), |rest, change| rest.strip_prefix(&change.value));
+        if rest != Some("") {
             return Err(ChangesError::DoesNotReconstruct {
-                got: kept.len() as u64,
+                got: kept.map(|change| change.value.len() as u64).sum(),
                 expected: original.len() as u64,
             });
         }

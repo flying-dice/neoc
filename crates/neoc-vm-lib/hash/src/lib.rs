@@ -112,11 +112,15 @@ impl mlua_ir::FromLuaArg for HashInput {
 pub mod hash {
     use std::sync::Arc;
 
+    use super::{HashInput, State};
+    use md5::Md5;
     use mlua_ir::{Bytes, Object, Shape};
     use parking_lot::Mutex;
     use serde::{Deserialize, Serialize};
-
-    use super::{HashInput, State};
+    use sha1::Sha1;
+    use sha2::{Digest, Sha256, Sha384, Sha512};
+    use sha3::{Sha3_256, Sha3_512};
+    use xxhash_rust::{xxh3::xxh3_64, xxh64::xxh64};
 
     /// A hash function.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Shape)]
@@ -218,9 +222,20 @@ pub mod hash {
     /// assert(hex.encode(hash.hash("md5", "abc")) == "900150983cd24fb0d6963f7d28e17f72")
     /// ```
     pub fn hash(algorithm: Algorithm, data: HashInput) -> Bytes {
-        let mut state = State::new(algorithm);
-        state.update(&data.0.as_bytes());
-        Bytes(state.digest())
+        let data = data.0.as_bytes();
+        let digest = match algorithm {
+            Algorithm::Sha256 => Sha256::digest(&*data).to_vec(),
+            Algorithm::Sha384 => Sha384::digest(&*data).to_vec(),
+            Algorithm::Sha512 => Sha512::digest(&*data).to_vec(),
+            Algorithm::Sha3_256 => Sha3_256::digest(&*data).to_vec(),
+            Algorithm::Sha3_512 => Sha3_512::digest(&*data).to_vec(),
+            Algorithm::Blake3 => blake3::hash(&data).as_bytes().to_vec(),
+            Algorithm::Xxh3 => xxh3_64(&data).to_be_bytes().to_vec(),
+            Algorithm::Xxh64 => xxh64(&data, 0).to_be_bytes().to_vec(),
+            Algorithm::Md5 => Md5::digest(&*data).to_vec(),
+            Algorithm::Sha1 => Sha1::digest(&*data).to_vec(),
+        };
+        Bytes(digest)
     }
 
     /// Every supported algorithm.

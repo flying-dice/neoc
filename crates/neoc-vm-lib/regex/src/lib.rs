@@ -120,7 +120,7 @@ pub mod regex {
         Ok(builder.build()?)
     }
 
-    fn to_match(re: &Regex, caps: &Captures<'_>) -> Match {
+    fn to_match<'a>(caps: &Captures<'_>, names: impl Iterator<Item = Option<&'a str>>) -> Match {
         let whole = caps.get(0).expect("group 0 always takes part");
         let (start, finish) = span(whole.start(), whole.end());
         let groups = (1..caps.len())
@@ -132,20 +132,24 @@ pub mod regex {
                 None => Group::Unmatched,
             })
             .collect();
-        let named = re
-            .capture_names()
-            .flatten()
-            .filter_map(|name| caps.name(name).map(|m| (name.to_owned(), m.as_str().to_owned())))
+        let named = names
+            .enumerate()
+            .filter_map(|(index, name)| {
+                let name = name?;
+                let matched = caps.get(index)?;
+                Some((name.to_owned(), matched.as_str().to_owned()))
+            })
             .collect();
         Match { text: whole.as_str().to_owned(), start, finish, groups, named }
     }
 
     fn first(re: &Regex, text: &str) -> Option<Match> {
-        re.captures(text).map(|caps| to_match(re, &caps))
+        re.captures(text).map(|caps| to_match(&caps, re.capture_names()))
     }
 
     fn all(re: &Regex, text: &str) -> Vec<Match> {
-        re.captures_iter(text).map(|caps| to_match(re, &caps)).collect()
+        let names = re.capture_names();
+        re.captures_iter(text).map(|caps| to_match(&caps, names.clone())).collect()
     }
 
     fn parts(re: &Regex, text: &str, limit: Option<u32>) -> Vec<String> {

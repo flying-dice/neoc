@@ -75,7 +75,7 @@ pub mod mime {
         mime_type: String,
         prefs: Option<BTreeMap<String, String>>,
     ) -> Result<Option<String>, MimeError> {
-        if let Some(ext) = prefs.and_then(|prefs| prefs.get(&mime_type).cloned()) {
+        if let Some(ext) = prefs.and_then(|mut prefs| prefs.remove(&mime_type)) {
             return Ok(Some(ext));
         }
         if let Some((_, ext)) = RUNTIME_PREFS.iter().find(|(mime, _)| *mime == mime_type) {

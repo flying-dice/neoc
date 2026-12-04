@@ -45,6 +45,7 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use flate2::Compression as GzLevel;
 use flate2::read::GzDecoder;
@@ -585,12 +586,18 @@ fn zip_mtime<R: Read + ?Sized>(file: &zip::read::ZipFile<'_, R>) -> i64 {
     })
 }
 
-fn zip_open(bytes: &[u8]) -> Result<zip::ZipArchive<io::Cursor<&[u8]>>, ArchiveError> {
-    zip::ZipArchive::new(io::Cursor::new(bytes)).map_err(corrupt)
+#[derive(Clone, Debug)]
+struct ZipBytes(Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for ZipBytes {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_slice()
+    }
 }
 
-fn zip_list(bytes: &[u8]) -> Result<Vec<Entry>, ArchiveError> {
-    let mut archive = zip_open(bytes)?;
+type ZipReader = zip::ZipArchive<io::Cursor<ZipBytes>>;
+
+fn zip_list(mut archive: ZipReader) -> Result<Vec<Entry>, ArchiveError> {
     let mut out = Vec::with_capacity(archive.len());
     for index in 0..archive.len() {
         let file = archive.by_index(index).map_err(corrupt)?;
@@ -610,12 +617,11 @@ fn zip_list(bytes: &[u8]) -> Result<Vec<Entry>, ArchiveError> {
 }
 
 fn zip_extract(
-    bytes: &[u8],
+    mut archive: ZipReader,
     dest: &Path,
     include: Option<&GlobSet>,
     cap: &Cap,
 ) -> Result<usize, ArchiveError> {
-    let mut archive = zip_open(bytes)?;
     let mut count = 0;
     for index in 0..archive.len() {
         let mut file = archive.by_index(index).map_err(corrupt)?;
@@ -637,8 +643,7 @@ fn zip_extract(
     Ok(count)
 }
 
-fn zip_read(bytes: &[u8], name: &str, cap: &Cap) -> Result<Vec<u8>, ArchiveError> {
-    let mut archive = zip_open(bytes)?;
+fn zip_read(mut archive: ZipReader, name: &str, cap: &Cap) -> Result<Vec<u8>, ArchiveError> {
     let mut file = archive.by_name(name).map_err(|_| ArchiveError::NotFound { name: name.to_owned() })?;
     let mut content = Vec::new();
     cap.reader(&mut file).read_to_end(&mut content).map_err(|error| cap.error(error))?;
@@ -649,14 +654,15 @@ fn zip_read(bytes: &[u8], name: &str, cap: &Cap) -> Result<Vec<u8>, ArchiveError
 pub mod archive {
     use std::collections::BTreeMap;
     use std::fs;
-    use std::sync::Arc;
+    use std::io::Cursor;
+    use std::sync::{Arc, OnceLock};
 
     use mlua_ir::{Bytes, LuaError, Object, Options, Shape};
     use serde::{Deserialize, Serialize};
 
     use super::{
-        Cap, build_include, build_tar, build_zip_bytes, build_zip_files, io_error, read_file,
-        resolve_create_compression, tar_sources,
+        Cap, ZipBytes, ZipReader, build_include, build_tar, build_zip_bytes, build_zip_files, io_error,
+        read_file, resolve_create_compression, tar_sources,
     };
     use neoc_vm_core::osstr::OsPath;
 
@@ -923,19 +929,32 @@ pub mod archive {
     /// A zip archive. `Zip.create` and `Zip.create_file` make one.
     #[derive(Debug, Clone, Object)]
     pub struct Zip {
-        bytes: Arc<Vec<u8>>,
+        bytes: ZipBytes,
+        parsed: Arc<OnceLock<Result<ZipReader, String>>>,
+    }
+
+    impl Zip {
+        fn reader(&self) -> Result<ZipReader, ArchiveError> {
+            // Cloning the archive shares its parsed directory and gives each operation its own cursor.
+            self.parsed
+                .get_or_init(|| {
+                    ZipReader::new(Cursor::new(self.bytes.clone())).map_err(|error| error.to_string())
+                })
+                .clone()
+                .map_err(|reason| ArchiveError::Corrupt { reason })
+        }
     }
 
     #[mlua_ir::object]
     impl Zip {
         /// The zip in the file at `path`.
         pub fn open(path: OsPath) -> Result<Zip, ArchiveError> {
-            Ok(Zip { bytes: Arc::new(read_file(path.as_ref())?) })
+            Ok(Self::from_bytes(Bytes(read_file(path.as_ref())?)))
         }
 
         /// The zip that `bytes` are. It is read when it is used.
         pub fn from_bytes(bytes: Bytes) -> Zip {
-            Zip { bytes: Arc::new(bytes.0) }
+            Zip { bytes: ZipBytes(Arc::new(bytes.0)), parsed: Arc::default() }
         }
 
         /// A zip of `entries`, each a name and its content, as bytes. The entries are written in the order of
@@ -963,7 +982,7 @@ pub mod archive {
 
         /// The entries, in the archive's order.
         pub fn list(&self) -> Result<Vec<Entry>, ArchiveError> {
-            super::zip_list(&self.bytes)
+            super::zip_list(self.reader()?)
         }
 
         /// Write the entries under the directory `dest`; how many were written. An entry that would land outside
@@ -971,13 +990,13 @@ pub mod archive {
         pub fn extract(&self, dest: OsPath, options: ExtractOptions) -> Result<usize, ArchiveError> {
             let cap = Cap::new(options.max_output_size)?;
             let include = build_include(options.include.as_deref())?;
-            super::zip_extract(&self.bytes, dest.as_ref(), include.as_ref(), &cap)
+            super::zip_extract(self.reader()?, dest.as_ref(), include.as_ref(), &cap)
         }
 
         /// The content of the entry named `name`.
         pub fn read(&self, name: String, options: ReadOptions) -> Result<Bytes, ArchiveError> {
             let cap = Cap::new(options.max_output_size)?;
-            super::zip_read(&self.bytes, &name, &cap).map(Bytes)
+            super::zip_read(self.reader()?, &name, &cap).map(Bytes)
         }
     }
 }

@@ -16,7 +16,6 @@ use ::base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL
 #[mlua_ir::module("lib:base64")]
 pub mod base64 {
     use ::base64::Engine as _;
-    use ::base64::engine::GeneralPurpose;
     use mlua_ir::{Bytes, LuaError};
     use serde::Serialize;
 
@@ -53,7 +52,7 @@ pub mod base64 {
         InvalidPadding,
     }
 
-    fn decode_with(engine: &GeneralPurpose, input: &[u8]) -> Result<Bytes, DecodeError> {
+    fn decode_with(engine: &impl ::base64::Engine, input: &[u8]) -> Result<Bytes, DecodeError> {
         use ::base64::DecodeError as E;
         let wide = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
         engine.decode(input).map(Bytes).map_err(|e| match e {
@@ -99,7 +98,19 @@ pub mod base64 {
     /// assert(err ~= nil and err.kind == "invalid_byte")
     /// ```
     pub fn decode(input: Bytes) -> Result<Bytes, DecodeError> {
-        decode_with(&STANDARD, &input)
+        #[cfg(any(target_arch = "x86_64", all(target_arch = "aarch64", target_feature = "neon")))]
+        let engine = {
+            use ::base64::engine::{Simd, general_purpose::PAD};
+            use std::sync::LazyLock;
+
+            // The engine detects CPU features once and uses the scalar decoder if SIMD is unavailable.
+            static STANDARD_SIMD: LazyLock<Simd> = LazyLock::new(|| Simd::standard(PAD));
+            &*STANDARD_SIMD
+        };
+        #[cfg(not(any(target_arch = "x86_64", all(target_arch = "aarch64", target_feature = "neon"))))]
+        let engine = &STANDARD;
+
+        decode_with(engine, &input)
     }
 
     /// Decode standard-alphabet base64 that has no padding.
@@ -120,6 +131,7 @@ pub mod base64 {
 
 #[cfg(test)]
 mod tests {
+    use ::base64::Engine as _;
     use mlua::Lua;
 
     /// Test-only engine. Binds `b64 = require("lib:base64")` as a global to
@@ -146,6 +158,25 @@ mod tests {
         let (s, err): (String, Option<String>) = lua.load(r#"return b64.decode("aGVsbG8=")"#).eval().unwrap();
         assert_eq!(s, "hello");
         assert!(err.is_none());
+    }
+
+    #[test]
+    fn decode_standard_across_vector_blocks() {
+        let lua = engine();
+        let raw: Vec<u8> = (0..=u8::MAX).cycle().take(514).collect();
+        let encoded = super::STANDARD.encode(&raw);
+        let decoded: mlua::LuaString = lua.load("return b64.decode(...)").call(encoded.as_str()).unwrap();
+        assert_eq!(&*decoded.as_bytes(), raw);
+
+        let mut invalid = encoded.into_bytes();
+        invalid[127] = 0xff;
+        let input = lua.create_string(&invalid).unwrap();
+        let (value, err): (Option<mlua::LuaString>, mlua::Table) =
+            lua.load("return b64.decode(...)").call(input).unwrap();
+        assert!(value.is_none());
+        assert_eq!(err.get::<String>("kind").unwrap(), "invalid_byte");
+        assert_eq!(err.get::<u32>("offset").unwrap(), 127);
+        assert_eq!(err.get::<u8>("byte").unwrap(), 0xff);
     }
 
     #[test]

@@ -337,10 +337,16 @@ pub mod url {
     /// assert(assert(url.decode("hello%20world%21")) == "hello world!")
     /// ```
     pub fn decode(input: String) -> Result<String, UrlError> {
-        percent_decode_str(&input)
-            .decode_utf8()
-            .map(std::borrow::Cow::into_owned)
-            .map_err(|e| UrlError::InvalidUtf8 { reason: e.to_string() })
+        use std::borrow::Cow;
+
+        if !input.as_bytes().contains(&b'%') {
+            return Ok(input);
+        }
+        match percent_decode_str(&input).decode_utf8() {
+            Ok(Cow::Borrowed(_)) => Ok(input),
+            Ok(Cow::Owned(decoded)) => Ok(decoded),
+            Err(error) => Err(UrlError::InvalidUtf8 { reason: error.to_string() }),
+        }
     }
 
     /// Form-encode query pairs into a query string, in order; a space is `+`.

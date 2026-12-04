@@ -35,10 +35,11 @@ const STAND_INS: [(char, char); 4] = [(':', '\u{2}'), ('=', '\u{3}'), (';', '\u{
 /// The highest byte `parse` refuses: the stand-ins above are among them.
 const LAST_CONTROL_BYTE: u8 = 0x08;
 
-fn escape(text: &str) -> String {
-    text.chars()
-        .map(|c| STAND_INS.iter().find(|(plain, _)| *plain == c).map_or(c, |(_, stand_in)| *stand_in))
-        .collect()
+fn push_escaped(out: &mut String, text: &str) {
+    out.extend(
+        text.chars()
+            .map(|c| STAND_INS.iter().find(|(plain, _)| *plain == c).map_or(c, |(_, stand_in)| *stand_in)),
+    );
 }
 
 fn unescape(text: &str) -> String {
@@ -60,7 +61,7 @@ pub mod ini {
     use mlua_ir::{LuaError, OneOf, Options};
     use serde::{Deserialize, Serialize};
 
-    use super::{BARE, LAST_CONTROL_BYTE, escape, unescape, wide};
+    use super::{BARE, LAST_CONTROL_BYTE, push_escaped, unescape, wide};
 
     /// Why a text is not an INI document.
     #[derive(Debug, PartialEq, Eq, Serialize, thiserror::Error, LuaError)]
@@ -176,12 +177,18 @@ pub mod ini {
                 if name.is_empty() {
                     return Err(ParseError::EmptySectionName { line: number });
                 }
-                let _ = write!(out, "[{}]", escape(name));
+                out.push('[');
+                push_escaped(&mut out, name);
+                out.push(']');
             } else if let Some((at, length)) = find_delimiter(line, &opts.delimiters) {
                 let (key, value) = (line[..at].trim_end(), line[at + length..].trim());
-                let _ = write!(out, "{}={}", escape(key), escape(value));
+                push_escaped(&mut out, key);
+                out.push('=');
+                push_escaped(&mut out, value);
             } else {
-                let _ = write!(out, "{}={BARE}", escape(line));
+                push_escaped(&mut out, line);
+                out.push('=');
+                out.push_str(BARE);
             }
             out.push('\n');
         }

@@ -567,11 +567,13 @@ pub mod csv {
             .map_err(|e| CsvError::InvalidUtf8 { line, reason: format!("column \"{column}\": {e}") })?;
         let field = match expected {
             ColumnType::Number => text.parse::<f64>().ok().map(Field::Number),
-            ColumnType::Boolean => match text.to_ascii_lowercase().as_str() {
-                "true" | "1" => Some(Field::Flag(true)),
-                "false" | "0" => Some(Field::Flag(false)),
-                _ => None,
-            },
+            ColumnType::Boolean if text == "1" || text.eq_ignore_ascii_case("true") => {
+                Some(Field::Flag(true))
+            }
+            ColumnType::Boolean if text == "0" || text.eq_ignore_ascii_case("false") => {
+                Some(Field::Flag(false))
+            }
+            ColumnType::Boolean => None,
         };
         field.ok_or_else(|| CsvError::CannotCoerce {
             line,

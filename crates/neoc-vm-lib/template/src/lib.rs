@@ -84,6 +84,7 @@ use template::{CompileError, Data, RenderError, Variables};
 const ESCAPE_SUFFIX: &str = "__esc";
 const ONE_OFF_PLAIN: &str = "__one_off";
 const ONE_OFF_ESCAPED: &str = "__one_off.__esc";
+const MAX_CACHED_SOURCE_BYTES: usize = 4096;
 
 thread_local! {
     static IN_RENDER: Cell<bool> = const { Cell::new(false) };
@@ -119,6 +120,9 @@ impl Drop for RenderGuard {
 struct Engine {
     tera: Arc<Mutex<Tera>>,
     counter: Arc<AtomicU64>,
+    /// Source associated with each of the two existing one-off template slots.
+    /// Access only while holding the tera lock so a source and its AST stay paired.
+    one_off_sources: Arc<Mutex<[Option<String>; 2]>>,
     /// Template names whose handle was dropped while the engine lock was
     /// busy. Drained by [`Engine::lock`]. Never held across Lua or tera calls.
     pending_removal: Arc<Mutex<Vec<String>>>,
@@ -136,6 +140,7 @@ impl Engine {
         Self {
             tera: Arc::new(Mutex::new(tera)),
             counter: Arc::new(AtomicU64::new(0)),
+            one_off_sources: Arc::default(),
             pending_removal: Arc::new(Mutex::new(Vec::new())),
         }
     }
@@ -1191,12 +1196,23 @@ pub mod template {
         options: RenderOptions,
     ) -> Result<String, RenderError> {
         let _rendering = RenderGuard::enter().ok_or(RenderError::RecursiveRender)?;
-        check_complexity(&source).map_err(|reason| CompileError::TooComplex { reason })?;
-        let context = build_context(context);
         let name = if options.autoescape { ONE_OFF_ESCAPED } else { ONE_OFF_PLAIN };
         let engine = engine_of(lua);
         let mut tera = engine.lock();
-        add_template(&mut tera, name, &source)?;
+        {
+            let mut sources = engine.one_off_sources.lock();
+            let cached = &mut sources[usize::from(options.autoescape)];
+            if cached.as_deref() != Some(source.as_str()) {
+                check_complexity(&source).map_err(|reason| CompileError::TooComplex { reason })?;
+                // A failed parse can remove the previous AST, so invalidate the source first.
+                *cached = None;
+                add_template(&mut tera, name, &source)?;
+                if source.len() <= MAX_CACHED_SOURCE_BYTES {
+                    *cached = Some(source);
+                }
+            }
+        }
+        let context = build_context(context);
         render_caught(&tera, name, &context)
     }
 
@@ -1466,6 +1482,24 @@ mod tests {
             lua.load(r#"return template.render("Hello, {{ name }}!", { name = "world" })"#).eval().unwrap();
         assert_eq!(out, "Hello, world!");
         assert!(matches!(e, Value::Nil));
+    }
+
+    #[test]
+    fn one_shot_reuses_source_without_reusing_context_or_options() {
+        let lua = engine();
+        lua.load(
+            r#"
+            local source = "{{ tag }}"
+            assert(template.render(source, { tag = "<b>" }) == "<b>")
+            assert(template.render(source, { tag = "<em>" }) == "<em>")
+            assert(template.render(source, { tag = "<i>" }, { autoescape = true }) == "&lt;i&gt;")
+            local _, err = template.render("{% if %}", {})
+            assert(err.kind == "syntax")
+            assert(template.render(source, { tag = "<i>" }) == "<i>")
+            "#,
+        )
+        .exec()
+        .unwrap();
     }
 
     #[test]
