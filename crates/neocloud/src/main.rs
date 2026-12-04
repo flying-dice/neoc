@@ -45,10 +45,15 @@ fn main() -> anyhow::Result<()> {
         .with_writer(std::io::stderr)
         .init();
     // every thread that polls a VM must have the stack the engine needs
-    let async_runtime = tokio::runtime::Builder::new_multi_thread()
+    let mut runtime = tokio::runtime::Builder::new_multi_thread();
+    runtime
         .enable_all()
-        .thread_stack_size(neoc_vm::VM_THREAD_STACK)
-        .build()?;
+        .thread_stack_size(neoc_vm::VM_THREAD_STACK);
+    if matches!(&cli.command, cli::Command::Serve(_) | cli::Command::Dev { .. }) {
+        // Give sockets and timers a turn even when CPU-bound Luau keeps runnable tasks queued.
+        runtime.event_interval(4);
+    }
+    let async_runtime = runtime.build()?;
     async_runtime.block_on(async { tokio::spawn(cli::run(cli)).await? })
 }
 

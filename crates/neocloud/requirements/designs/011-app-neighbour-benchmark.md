@@ -17,6 +17,8 @@ Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty service under the sam
 - Repeat both profiles with one NeoCloud VM per app using the same resource and load-generator settings. Report the neighbour latency and noisy app throughput trade-off. Keep the reference at the two-VM runtime default and retain the untuned OpenResty measurements as history.
 - Add a profile where tenant10's eight extra clients fetch from a dedicated HTTP fixture that waits 30 ms per request. Compare one, two and four VMs per app with the same runtime resource limits, app mix, client concurrency and foreground rate. Check the upstream response content and record successful I/O requests per second, I/O p95, and the latency and errors of foreground traffic. Use the OpenResty I/O runs as a control.
 - Repeat the CPU and I/O profiles with isolated OpenResty app pools and one ingress. Verify that each ingress route reaches the assigned app pool and include the ingress and every OpenResty worker in the same container resource cap. Label the topology in the raw results. Report the differences in process boundaries, request scheduling and warm deployment lifecycle so the results can be interpreted at the correct level of isolation.
+- Recheck the CPU profile after introducing cooperative Luau scheduling. Compare the healthy apps' p99 together with completed CPU jobs/s against the same NeoCloud configuration before the change. Recheck the clean and I/O profiles for overhead at the same two-worker, two-VM allocation.
+- Compare cooperative scheduling with Tokio's default I/O polling interval and a shorter interval. Keep the shorter interval if it reduces CPU-profile neighbour latency while preserving clean and I/O service.
 
 ## Results
 
@@ -42,5 +44,10 @@ Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty service under the sam
   In the I/O profile the extra clients completed 254.0 and 63.5 requests/s,
   respectively. Both runtimes served 1,200 foreground requests/s with zero
   response errors and zero dropped arrivals in both profiles.
+- Cooperative HTTP scheduling reduced NeoCloud's median CPU-profile
+  neighbour p99 to 40.49 ms. Shorter Tokio socket and timer polling brought
+  it to 11.70 ms. The final run completed 279.0 NeoCloud hash jobs/s and
+  285.0 OpenResty hash jobs/s while serving 1,200 foreground requests/s on
+  both runtimes with zero response errors or dropped arrivals.
 
 [Benchmark harness and per-app measurements](../../benchmarks/openresty/neighbors/README.md)

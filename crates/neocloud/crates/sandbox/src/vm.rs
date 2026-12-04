@@ -41,7 +41,8 @@ use parking_lot::Mutex;
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    future::Future,
+    future::{Future, poll_fn},
+    pin::pin,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -137,6 +138,19 @@ fn now_ms() -> u64 {
 
 const BUDGET_EXCEEDED: &str = "time budget exceeded";
 
+/// A busy HTTP coroutine gives up its Tokio worker at a Luau interrupt point.
+/// The VM gate stays held until the request completes.
+const HTTP_SLICE_MS: u64 = 2;
+
+tokio::task_local! {
+    static HTTP_SLICE_END: u64;
+}
+
+async fn schedule_http<R>(call: impl Future<Output = mlua::Result<R>>) -> mlua::Result<R> {
+    let mut call = pin!(call);
+    poll_fn(|cx| HTTP_SLICE_END.sync_scope(now_ms() + HTTP_SLICE_MS, || call.as_mut().poll(cx))).await
+}
+
 fn budget_exceeded(budget: Duration) -> String {
     format!("{BUDGET_EXCEEDED} ({} ms)", budget.as_millis())
 }
@@ -150,10 +164,22 @@ pub fn sandboxed_engine(config: &PackageConfig, memory: usize, deadline: &Arc<At
     neoc_vm::package::install(&lua, config)?;
     lua.set_memory_limit(memory)?;
     let watched = deadline.clone();
-    lua.set_interrupt(move |_| {
+    let owner = lua.current_thread().state().addr();
+    lua.set_interrupt(move |lua| {
         let due = watched.load(Ordering::Relaxed);
-        if due != 0 && now_ms() > due {
+        if due == 0 {
+            return Ok(VmState::Continue);
+        }
+        let now = now_ms();
+        if now > due {
             return Err(mlua::Error::runtime(BUDGET_EXCEEDED));
+        }
+        if HTTP_SLICE_END.try_with(|end| now >= *end).unwrap_or(false)
+            && lua.current_thread().state().addr() == owner
+        {
+            // mlua reports the implicit handler coroutine's host owner here.
+            // A script-owned coroutine must keep its own resume/yield protocol.
+            return Ok(VmState::Yield);
         }
         Ok(VmState::Continue)
     });
@@ -342,7 +368,7 @@ impl Vm {
         let handle = RequestHandle::new(request, node.to_owned())
             .into_lua_ret(&self.lua, "neocloud:http.Request")
             .map_err(script)?;
-        let out: LuaValue = self.run("request", handler.call_async(handle)).await?;
+        let out: LuaValue = self.run("request", schedule_http(handler.call_async(handle))).await?;
         response(&self.lua, out).map_err(script)
     }
 
@@ -437,6 +463,70 @@ fn response(lua: &Lua, out: LuaValue) -> mlua::Result<Response> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_busy_http_handler_lets_another_task_run_before_it_returns() {
+        use std::sync::atomic::AtomicBool;
+
+        let deadline = Arc::new(AtomicU64::new(0));
+        let (lua, _life) = sandboxed_engine(&PackageConfig::default(), 8 << 20, &deadline).unwrap();
+        let progressed = Arc::new(AtomicBool::new(false));
+        let watched = progressed.clone();
+        let ready = lua
+            .create_function(move |_, ()| Ok(watched.load(Ordering::Relaxed)))
+            .unwrap();
+        let handler = lua
+            .load("local ready = ...; while not ready() do end; return 'complete'")
+            .into_function()
+            .unwrap();
+        let (result, ()) = tokio::join!(
+            biased;
+            within_budget(
+                &deadline,
+                Duration::from_millis(100),
+                schedule_http(handler.call_async::<String>(ready)),
+            ),
+            async { progressed.store(true, Ordering::Relaxed) },
+        );
+        assert_eq!(result.unwrap(), "complete");
+    }
+
+    #[tokio::test]
+    async fn a_nested_coroutine_yields_only_its_own_values_to_the_script() {
+        let deadline = Arc::new(AtomicU64::new(0));
+        let (lua, _life) = sandboxed_engine(&PackageConfig::default(), 8 << 20, &deadline).unwrap();
+        let block_briefly = lua
+            .create_function(|_, ()| {
+                std::thread::sleep(Duration::from_millis(10));
+                Ok(())
+            })
+            .unwrap();
+        let handler = lua
+            .load(
+                r#"
+                local block = ...
+                local child = coroutine.create(function()
+                    block()
+                    coroutine.yield("child-yield")
+                    return "child-return"
+                end)
+                local ok, first = coroutine.resume(child)
+                assert(ok and first == "child-yield", tostring(first))
+                local finished, second = coroutine.resume(child)
+                assert(finished and second == "child-return", tostring(second))
+                return second
+                "#,
+            )
+            .into_function()
+            .unwrap();
+        let result = within_budget(
+            &deadline,
+            Duration::from_millis(100),
+            schedule_http(handler.call_async::<String>(block_briefly)),
+        )
+        .await;
+        assert_eq!(result.unwrap(), "child-return");
+    }
 
     #[test]
     fn the_sandbox_offers_exactly_what_the_domain_catalogs() {

@@ -84,7 +84,7 @@ The fixture starts all ten OpenResty pools before measurement and warms both
 runtimes in each trial. These timings cover warm requests. App deployment,
 revision swaps and cold starts require a separate test.
 
-For each workload, three matched eight-second trials offered 1,200 foreground
+For each workload, three matched eight-second baseline trials offered 1,200 foreground
 requests/s and added eight continuous clients to tenant10. Both runtimes
 served the foreground traffic with zero response errors or dropped arrivals.
 
@@ -103,6 +103,34 @@ app pool. Its throughput was in the same range as the shared-worker trials
 below. See the [CPU](reference-isolated-cpu-arm64-m5.json) and
 [I/O](reference-isolated-io-arm64-m5.json) archives for per-trial and
 per-app results.
+
+### Cooperative HTTP scheduling
+
+Busy NeoCloud HTTP handlers yield at Luau interrupt points when their
+roughly 2 ms scheduling slice runs out. Each request keeps its VM turn and
+wall-clock deadline. The node checks Tokio socket and timer events every
+four scheduler ticks. Long synchronous native calls can run through the
+slice until control returns to Luau.
+
+| CPU-load result | NeoCloud baseline | NeoCloud with yielding | NeoCloud with yielding and shorter I/O polling | OpenResty control for the final run |
+| --- | ---: | ---: | ---: | ---: |
+| Other nine apps' p99 | 76.54 ms | 40.49 ms | 11.70 ms | 3.59 ms |
+| Completed hash jobs/s | 336.2 | 325.0 | 279.0 | 285.0 |
+
+All runs used two NeoCloud VMs per app, two Tokio threads, and 2 vCPUs
+and 2 GiB per runtime. Every configuration served 1,200 foreground
+requests/s with zero errors and dropped arrivals. With the same eight
+hash clients, the OpenResty control's median throughput was 367.9 jobs/s
+in the baseline run, 354.5 jobs/s in the yielding run, and 285.0 jobs/s in
+the final run. The separate runs measure the tail and achieved throughput
+under matched client concurrency.
+
+The delayed-upstream route completed 61.5 requests/s at 199.00 ms p95
+with the final scheduler, compared with 63.5 requests/s at 195.47 ms p95
+in the baseline. The final OpenResty control completed 248.1 requests/s
+at 37.13 ms p95. The NeoCloud handler keeps its VM while the upstream
+request waits. See the final [CPU](reference-scheduled-cpu-arm64-m5.json)
+and [I/O](reference-scheduled-io-arm64-m5.json) archives.
 
 ## VM pool size with a slow upstream and shared OpenResty workers
 

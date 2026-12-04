@@ -14,10 +14,13 @@ As an operator, I want each app to run within time and memory budgets, so that o
 - At most 2 VMs per app per node by default.
 - Limits are settable by flag or environment variable.
 - A request body over 8 MiB is refused with 413, and one revision's Luau and `public/` files over 8 MiB are refused at deploy.
+- A CPU-bound HTTP handler yields at Luau interrupt points so another app can serve on the same host worker before the busy handler completes. The handler keeps its VM turn, its original timeout, and the return values of script-managed coroutines.
 
-**Status today:** criteria 1, 2, 3, 4, 5 met.
+**Status today:** criteria 1–6 met.
 
 Evidence from the code: (1) `time budget exceeded (<n> ms)` answers 500, for a busy loop and for a call stuck waiting alike; the app keeps serving. (4) the call budget has a floor of 100 ms and the heap runs from 8 MiB to 4 GiB.
+
+For criterion 6, sandbox tests check that a busy handler yields to another task and that a nested coroutine's return values are preserved. The [app-neighbour benchmark](../designs/011-app-neighbour-benchmark.md) checks the tail latency under CPU load on a serving node.
 
 ## Notes
 
