@@ -28,11 +28,10 @@
     clippy::return_self_not_must_use
 )]
 
-use std::cell::RefCell;
 use std::sync::OnceLock;
 
 use ::semver::{BuildMetadata, Prerelease, Version};
-use regex::{CaptureLocations, Regex};
+use regex::Regex;
 
 /// The pre-release after `pre`: its last identifier one higher when that is a number, `.0` appended when it is not
 /// (`beta.1` is `beta.2`, `beta` is `beta.0`, `0.alpha` is `0.alpha.0`), and `0` after none. Only the last
@@ -57,37 +56,27 @@ fn bump_prerelease(pre: &str) -> Option<Prerelease> {
     Prerelease::new(&next).ok()
 }
 
-fn coerce_pattern() -> &'static Regex {
-    static PATTERN: OnceLock<Regex> = OnceLock::new();
-    PATTERN.get_or_init(|| {
-        // The start of the text or a non-digit comes before the major number, so a digit is never taken from the
-        // middle of a longer run.
-        Regex::new(r"(?:^|[^0-9])(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z][0-9A-Za-z.-]*))?")
-            .expect("the pattern is valid")
-    })
-}
-
 /// The first thing in `text` that reads as a version: a leading `v` is dropped, a missing minor or patch is 0,
 /// build metadata and a fourth number are left out. A pre-release that is not valid (`-01`) is dropped, not the
 /// version with it.
 fn coerce_version(text: &str) -> Option<Version> {
-    thread_local! {
-        static LOCATIONS: RefCell<CaptureLocations> = RefCell::new(coerce_pattern().capture_locations());
-    }
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    let pattern = PATTERN.get_or_init(|| {
+        // The start of the text or a non-digit comes before the major number, so a digit is never taken from the
+        // middle of a longer run.
+        Regex::new(r"(?:^|[^0-9])(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z][0-9A-Za-z.-]*))?")
+            .expect("the pattern is valid")
+    });
     let text = text.trim_start();
     let text = text.strip_prefix(['v', 'V']).unwrap_or(text);
-    LOCATIONS.with(|locations| {
-        let mut locations = locations.borrow_mut();
-        coerce_pattern().captures_read(&mut locations, text)?;
-        let captured = |group: usize| locations.get(group).map(|(start, end)| &text[start..end]);
-        let number = |group| captured(group).and_then(|text| text.parse::<u64>().ok());
-        Some(Version {
-            major: number(1)?,
-            minor: number(2).unwrap_or(0),
-            patch: number(3).unwrap_or(0),
-            pre: captured(4).and_then(|text| Prerelease::new(text).ok()).unwrap_or(Prerelease::EMPTY),
-            build: BuildMetadata::EMPTY,
-        })
+    let found = pattern.captures(text)?;
+    let number = |group: usize| found.get(group).and_then(|m| m.as_str().parse::<u64>().ok());
+    Some(Version {
+        major: number(1)?,
+        minor: number(2).unwrap_or(0),
+        patch: number(3).unwrap_or(0),
+        pre: found.get(4).and_then(|m| Prerelease::new(m.as_str()).ok()).unwrap_or(Prerelease::EMPTY),
+        build: BuildMetadata::EMPTY,
     })
 }
 

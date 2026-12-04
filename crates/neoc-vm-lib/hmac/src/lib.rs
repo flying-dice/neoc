@@ -18,17 +18,6 @@
 use ::hmac::{KeyInit, Mac};
 use sha2::{Sha256, Sha384, Sha512};
 
-fn new_mac<M: KeyInit>(key: &[u8]) -> M {
-    // HMAC hashes longer keys and pads shorter keys, so every length is accepted.
-    M::new_from_slice(key).expect("HMAC accepts a key of any length")
-}
-
-fn authenticate<M: Mac + KeyInit>(key: &[u8], data: &[u8]) -> Vec<u8> {
-    let mut mac: M = new_mac(key);
-    mac.update(data);
-    mac.finalize().into_bytes().to_vec()
-}
-
 /// A MAC's running state, one variant per digest.
 enum State {
     Sha256(::hmac::Hmac<Sha256>),
@@ -38,10 +27,12 @@ enum State {
 
 impl State {
     fn new(algorithm: self::hmac::Algorithm, key: &[u8]) -> Self {
+        // HMAC accepts a key of any length, so `new_from_slice` never fails.
+        const ANY_KEY: &str = "HMAC accepts a key of any length";
         match algorithm {
-            self::hmac::Algorithm::Sha256 => Self::Sha256(new_mac(key)),
-            self::hmac::Algorithm::Sha384 => Self::Sha384(new_mac(key)),
-            self::hmac::Algorithm::Sha512 => Self::Sha512(new_mac(key)),
+            self::hmac::Algorithm::Sha256 => Self::Sha256(KeyInit::new_from_slice(key).expect(ANY_KEY)),
+            self::hmac::Algorithm::Sha384 => Self::Sha384(KeyInit::new_from_slice(key).expect(ANY_KEY)),
+            self::hmac::Algorithm::Sha512 => Self::Sha512(KeyInit::new_from_slice(key).expect(ANY_KEY)),
         }
     }
 
@@ -75,7 +66,7 @@ pub mod hmac {
     use serde::{Deserialize, Serialize};
     use subtle::ConstantTimeEq as _;
 
-    use super::{Sha256, Sha384, Sha512, State, authenticate};
+    use super::State;
 
     /// The digest a MAC is built on.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Shape)]
@@ -143,12 +134,9 @@ pub mod hmac {
     /// assert(hex.encode(tag) == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
     /// ```
     pub fn hmac(algorithm: Algorithm, key: Bytes, data: Bytes) -> Bytes {
-        let tag = match algorithm {
-            Algorithm::Sha256 => authenticate::<::hmac::Hmac<Sha256>>(&key, &data),
-            Algorithm::Sha384 => authenticate::<::hmac::Hmac<Sha384>>(&key, &data),
-            Algorithm::Sha512 => authenticate::<::hmac::Hmac<Sha512>>(&key, &data),
-        };
-        Bytes(tag)
+        let mut state = State::new(algorithm, &key);
+        state.update(&data);
+        Bytes(state.digest())
     }
 
     /// Whether two tags are equal, compared in constant time: the time taken does not depend on where they differ.

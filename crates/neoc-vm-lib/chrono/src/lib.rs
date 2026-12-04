@@ -222,14 +222,12 @@ pub mod chrono {
             .map_err(|error| ZoneError::UnknownTimezone { name: name.to_owned(), reason: error.to_string() })
     }
 
-    /// Write into a buffer sized for a typical date and time, since conversion directives often expand.
+    /// `jiff::fmt::strtime::format` and not `strftime`: the latter's `Display` panics on a pattern it cannot read.
     fn strftime(pattern: &str, value: impl Into<BrokenDownTime>) -> Result<String, FormatError> {
-        let mut output = String::with_capacity(pattern.len().max(32));
-        value.into().format(pattern, &mut output).map_err(|error| FormatError::InvalidPattern {
+        jiff::fmt::strtime::format(pattern, value).map_err(|error| FormatError::InvalidPattern {
             pattern: pattern.to_owned(),
             reason: error.to_string(),
-        })?;
-        Ok(output)
+        })
     }
 
     /// A calendar date, in no zone. `tostring` gives ISO 8601 (`2026-05-20`).
