@@ -118,9 +118,9 @@ impl PostgresSql {
     async fn enter(&self, app: &str) -> PortResult<Transaction<'static, Postgres>> {
         let pool = self.pool_for(app).await?;
         let role = Self::role(app);
-        let mut tx = pool.begin().await?;
-        sqlx::raw_sql(safe!("SET LOCAL search_path TO \"{role}\"; SET LOCAL statement_timeout = '10s'")).execute(&mut *tx).await?;
-        Ok(tx)
+        // PostgreSQL applies all three commands in one exchange. SQLx still owns the
+        // transaction and rolls it back if the caller is cancelled.
+        Ok(pool.begin_with(safe!("BEGIN; SET LOCAL search_path TO \"{role}\"; SET LOCAL statement_timeout = '10s'")).await?)
     }
 }
 
