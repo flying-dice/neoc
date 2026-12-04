@@ -2062,6 +2062,13 @@ interface lib_http_Response {
    */
   json(): LuaMultiReturn<[lib_json_Node | undefined, undefined] | [undefined, lib_http_FetchError]>
   /**
+   * Read selected top-level fields from a JSON object into one lib:json handle. Missing keys are omitted.
+   * The entire body is validated and counts toward max_body. Unselected values are not retained.
+   *
+   * Yields the calling coroutine while it waits.
+   */
+  json_fields(fields: string[]): LuaMultiReturn<[lib_json_Object, undefined] | [undefined, lib_http_FetchError]>
+  /**
    * The rest of the body as lines, without their `\n` or `\r\n`, read as they arrive: `next()` or
    * `items()`. Bytes that are not UTF-8 become U+FFFD.
    * Cancelled, the stream gives `cancelled` and ends. A line longer than `max_body` ends it with `too_large`,

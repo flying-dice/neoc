@@ -1,8 +1,7 @@
 x-worker: &worker
-  cpus: 1
-  cpuset: "${BENCH_RUNTIME_CPU:-0}"
-  mem_limit: 512m
-  pids_limit: 256
+  cpus: 2
+  cpuset: "${BENCH_RUNTIME_CPUS:-0,6}"
+  mem_limit: 2g
 
 services:
   neocloud:
@@ -15,7 +14,7 @@ services:
       NEOCLOUD_CLUSTER_KEY: bench-local-only
       NEOCLOUD_POOL_SIZE: "${BENCH_VM_POOL_SIZE:-2}"
       NEOCLOUD_SOURCE_POLL_SECS: "0"
-      TOKIO_WORKER_THREADS: "1"
+      TOKIO_WORKER_THREADS: "2"
     volumes:
       - "${BENCH_FIXTURES:?set by run.sh}:/bench-apps:ro"
 
@@ -27,7 +26,15 @@ services:
       dockerfile: Dockerfile.openresty
     environment:
       AWS_EC2_METADATA_DISABLED: "true"
-      BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS: "${BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS:-0}"
+      BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS: "${BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS:-60000}"
+
+  upstream:
+    image: openresty/openresty:1.27.1.2-0-bookworm-fat@sha256:9a7fc041a1ff93cca037875ed664e549e923d97bd5a968c6e9ac4fb28d897464
+    cpus: 1
+    cpuset: "${BENCH_UPSTREAM_CPU:-7}"
+    mem_limit: 256m
+    volumes:
+      - "${BENCH_FIXTURES:?set by run.sh}/upstream.json:/usr/local/openresty/nginx/html/records.json:ro"
 
   postgres:
     image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73

@@ -1,16 +1,18 @@
 ---
 type: design
-status: VERIFIED
+status: IN PROGRESS
 ---
 
 # Compare one NeoCloud node with one OpenResty worker
 
-Use OpenResty as the reference for four apps on a resource-constrained Docker worker. Run one NeoCloud node and one OpenResty worker with the same one-vCPU and memory limits. NeoCloud uses its default two VMs per app and one Tokio worker thread. OpenResty serves four Lua handlers in one worker. App isolation and VM lifecycle differ between the two.
+Use OpenResty as the reference for four apps on a resource-constrained Docker deployment. Give each runtime two vCPUs and 2 GiB of RAM on the same isolated CPU pair. NeoCloud uses two Tokio worker threads and its normal per-app VM pool. OpenResty serves the four handlers with two Nginx workers, LuaJIT enabled and normal upstream connection reuse. App isolation and VM lifecycle differ between the two.
 
 ## Acceptance criteria
 
 - Deploy four separate NeoCloud apps and configure four equivalent Lua handlers in OpenResty. Preflight every route and compare HTTP status and JSON payloads.
 - Exercise a warm mix of four apps over keep-alive HTTP/1.1: HTTP routing and JSON, one PostgreSQL read, one Redis-compatible cache read, and one DynamoDB GetItem against LocalStack. Include a small HTTP response and a roughly 1 KiB JSON request in the first app. Use the same separately capped backing services and seed data for each runtime. Report each app separately as well as the mixed total.
+- In the HTTP app, fetch a shared large upstream JSON document and return two small fields. Compare OpenResty's bundled CJSON and pooled HTTP client with NeoCloud's existing full-document path and selective response path. Verify that all three return the same data. Preserve full input validation, the response size limit, cancellation and one-shot reads for selective parsing.
+- Serialize NeoCloud JSON response handles directly from the referenced document, preserving the same bytes and the null response for a stale handle. Keep the VM heap cap and call budget. Apply TCP_NODELAY to accepted requests and record the worker, VM and backend limits used for each trial.
 - Load NeoCloud's AWS client from a pinned `flying-dice/neoc-vnd-aws` release. Publish the AWS JSON client independently and verify its SigV4 request against a known vector and its DynamoDB GetItem against LocalStack. Keep transport asynchronous through NeoC's existing `lib:http`.
 - At a common offered request rate, record successful requests per second, dropped arrivals, HTTP errors and p50, p95 and p99 end-to-end latency. Under a separate fixed-concurrency load report achieved throughput and latency without calling that figure a service-level capacity.
 - Record runtime versions, image provenance, CPU allocation, workload parameters and repeat results. Keep the harness in the repository so the benchmark can be repeated as NeoCloud changes.
@@ -20,7 +22,7 @@ Use OpenResty as the reference for four apps on a resource-constrained Docker wo
 
 - Route recorded measurements to the dedicated Linux runner labelled `neoc-performance`. Serialize the jobs and run trusted code from `main`. Calibration runs collect a candidate baseline without grading it. Keep push-triggered grading disabled until the dedicated runner and its baseline are configured.
 - Retain raw trials and provenance as Actions artifacts, including when a comparison fails. Report warm mixed throughput and per-case p95 and p99 in the job summary. Grade NeoCloud mixed p95, throughput, and DynamoDB p99 against that runner's baseline. Report changes in the OpenResty control alongside the candidate.
-- Diagnose DynamoDB using matched runs at two VM pool sizes, an OpenResty control with upstream socket reuse toggled, and an increased LocalStack CPU budget. Keep the production-shaped reference on the default two-VM pool and one LocalStack CPU. Document observed costs separately from suspected causes.
+- Diagnose DynamoDB using matched runs at two VM pool sizes, an OpenResty control with upstream socket reuse toggled, and an increased LocalStack CPU budget. Keep the production-shaped reference on the default VM pool and one LocalStack CPU. Document observed costs separately from suspected causes.
 
 The benchmark runs locally and GitHub-hosted validation has passed. The grading job requires an assigned dedicated runner and a calibration from that runner.
 

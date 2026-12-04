@@ -38,7 +38,7 @@ for value in "$rounds" "$duration" "$rate" "$vus"; do
     [[ "$value" =~ ^[1-9][0-9]*$ ]] || { echo "Round, duration, rate and VU settings must be positive integers" >&2; exit 2; }
 done
 case "$workload" in
-    mixed|http|json|postgres|redis|dynamo) ;;
+    mixed|http|json|projection|postgres|redis|dynamo) ;;
     *) echo "Unknown workload $workload" >&2; exit 2 ;;
 esac
 case "${BENCH_MODE:-both}" in
@@ -47,17 +47,37 @@ case "${BENCH_MODE:-both}" in
     *) echo "Unknown benchmark mode $BENCH_MODE" >&2; exit 2 ;;
 esac
 
+json_mode=${BENCH_NEO_JSON_MODE:-select}
+case "$json_mode" in
+    full|select) ;;
+    *) echo "Unknown upstream JSON mode $json_mode" >&2; exit 2 ;;
+esac
+python3 - "$BENCH_FIXTURES/upstream.json" <<'PY'
+import json
+import sys
+
+records = [
+    {"id": i, "active": i % 4 != 0, "name": f"customer-{i:05d}",
+     "scores": [i % 100, i % 17, i % 13],
+     "attributes": {"region": "eu-west", "note": "synthetic customer analytics record"}}
+    for i in range(4096)
+]
+with open(sys.argv[1], "w") as output:
+    json.dump({"id": "bench-42", "records": records, "state": "ready"}, output, separators=(",", ":"))
+PY
 for app in http postgres redis dynamo; do
     folder="$BENCH_FIXTURES/bench-$app"
     mkdir "$folder"
     cp "$here/neocloud/$app.luau" "$folder/main.luau"
     permissions='"neocloud:http"'
     case "$app" in
+        http) permissions+=',"lib:http","neocloud:env"' ;;
         postgres) permissions+=',"neocloud:sql"' ;;
         redis) permissions+=',"neocloud:cache"' ;;
         dynamo) permissions+=',"lib:http","lib:chrono","lib:hash","lib:hmac","lib:hex"' ;;
     esac
-    printf '{"app":"bench-%s","apis":[%s]}\n' "$app" "$permissions" > "$folder/neocloud.json"
+    printf '{"app":"bench-%s","apis":[%s],"vars":{"UPSTREAM_JSON_MODE":"%s"}}\n' \
+        "$app" "$permissions" "$json_mode" > "$folder/neocloud.json"
 done
 read -r aws_revision aws_sha < "$here/aws-module.lock"
 curl --fail --silent --show-error --location \
@@ -70,7 +90,7 @@ if [ "${BENCH_SKIP_BUILD:-0}" != 1 ]; then
         -f "$root/crates/neocloud/Dockerfile" "$root"
 fi
 "${compose[@]}" build openresty
-"${compose[@]}" up -d --wait postgres redis localstack
+"${compose[@]}" up -d --wait postgres redis localstack upstream
 "${compose[@]}" exec -T redis valkey-cli SET nc:bench-redis:item ready
 "${compose[@]}" exec -T localstack awslocal dynamodb create-table \
     --table-name bench --attribute-definitions AttributeName=id,AttributeType=S \
@@ -91,11 +111,18 @@ printf '\n'
     printf 'source revision %s\n' "$revision"
     git -C "$root" status --short
     docker info --format 'docker {{.Architecture}} {{.NCPU}} vCPUs {{.MemTotal}} bytes {{.KernelVersion}}'
-    printf 'cpuset worker=%s load=%s postgres=%s redis=%s localstack=%s\n' \
-        "${BENCH_RUNTIME_CPU:-0}" "${BENCH_LOAD_CPUS:-1-2}" "${BENCH_POSTGRES_CPU:-3}" "${BENCH_REDIS_CPU:-4}" "${BENCH_LOCALSTACK_CPU:-5}"
+    printf 'cpuset worker=%s load=%s postgres=%s redis=%s localstack=%s upstream=%s\n' \
+        "${BENCH_RUNTIME_CPUS:-0,6}" "${BENCH_LOAD_CPUS:-1-2}" "${BENCH_POSTGRES_CPU:-3}" "${BENCH_REDIS_CPU:-4}" "${BENCH_LOCALSTACK_CPU:-5}" "${BENCH_UPSTREAM_CPU:-7}"
     printf 'AWS client %s\n' "$aws_revision"
     printf 'dynamo settings neo_vm_pool=%s openresty_keepalive_ms=%s localstack_cpus=%s\n' \
-        "${BENCH_VM_POOL_SIZE:-2}" "${BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS:-0}" "${BENCH_LOCALSTACK_CPUS:-1}"
+        "${BENCH_VM_POOL_SIZE:-2}" "${BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS:-60000}" "${BENCH_LOCALSTACK_CPUS:-1}"
+    printf '2 vCPUs, 2 GiB per worker. %s-byte upstream body, NeoCloud JSON mode %s\n' \
+        "$(wc -c < "$BENCH_FIXTURES/upstream.json" | tr -d ' ')" "$json_mode"
+    for runtime in neocloud openresty; do
+        printf '%s ' "$runtime"
+        docker inspect --format 'NanoCPUs={{.HostConfig.NanoCpus}} MemoryBytes={{.HostConfig.Memory}} Cpuset={{.HostConfig.CpusetCpus}}' \
+            "$("${compose[@]}" ps -q "$runtime")"
+    done
     "${compose[@]}" config --images
     docker inspect --type image --format '{{.Id}} {{json .Config.Labels}}' "${BENCH_NEO_IMAGE:-neocloud:openresty-bench}" neocloud-openresty:bench
     "${compose[@]}" exec -T neocloud neocloud --version

@@ -88,6 +88,10 @@ impl Place {
     fn snapshot(&self) -> Value {
         self.read(|node| node.cloned().unwrap_or(Value::Null))
     }
+
+    fn to_json_bytes(&self) -> serde_json::Result<Vec<u8>> {
+        self.read(|node| serde_json::to_vec(node.unwrap_or(&Value::Null)))
+    }
 }
 
 /// `true` when `value` nests more than `limit` containers deep. It stops at the limit, so its own recursion is
@@ -258,6 +262,15 @@ pub mod json {
                 Input::Data(data) => data.value,
             }
         }
+
+        /// Encode this input without taking a snapshot of a referenced document.
+        pub fn to_json_bytes(&self) -> serde_json::Result<Vec<u8>> {
+            match self {
+                Input::Object(object) => object.to_json_bytes(),
+                Input::Array(array) => array.to_json_bytes(),
+                Input::Data(data) => serde_json::to_vec(&data.value),
+            }
+        }
     }
 
     /// One step of a path: an object key, or an array index from 1.
@@ -324,6 +337,11 @@ pub mod json {
         #[must_use]
         pub fn value(&self) -> Value {
             self.place.snapshot()
+        }
+
+        /// Encode the referenced node, or JSON null if its place is gone.
+        pub fn to_json_bytes(&self) -> serde_json::Result<Vec<u8>> {
+            self.place.to_json_bytes()
         }
 
         fn entries<T>(&self, f: impl FnOnce(&serde_json::Map<String, Value>) -> T) -> Option<T> {
@@ -420,6 +438,11 @@ pub mod json {
         #[must_use]
         pub fn value(&self) -> Value {
             self.place.snapshot()
+        }
+
+        /// Encode the referenced node, or JSON null if its place is gone.
+        pub fn to_json_bytes(&self) -> serde_json::Result<Vec<u8>> {
+            self.place.to_json_bytes()
         }
 
         fn items<T>(&self, f: impl FnOnce(&Vec<Value>) -> T) -> Option<T> {
@@ -564,6 +587,17 @@ mod tests {
 
     fn eval<T: mlua::FromLuaMulti>(code: &str) -> T {
         engine().load(code).eval().unwrap()
+    }
+
+    #[test]
+    fn direct_encoding_reads_the_current_node_and_writes_null_for_a_missing_place() {
+        let root = super::Place::new(json!({"child": {"score": 1}}));
+        let child = root.child(super::Step::Key("child".into()));
+        assert_eq!(child.to_json_bytes().unwrap(), br#"{"score":1}"#);
+        root.write(|value| *value.unwrap() = json!({"child": [1, 2]}));
+        assert_eq!(child.to_json_bytes().unwrap(), b"[1,2]");
+        root.write(|value| *value.unwrap() = json!({}));
+        assert_eq!(child.to_json_bytes().unwrap(), b"null");
     }
 
     /// `Array:set(2^31, v)` must not `resize` to that many elements; a small gap still pads with null.

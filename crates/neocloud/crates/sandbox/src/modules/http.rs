@@ -109,7 +109,7 @@ impl Response {
 pub enum Body {
     /// Text, sent as it is.
     Text(String),
-    /// JSON: a handle (its document is copied) or plain data.
+    /// JSON: a handle or plain data.
     Json(Input),
 }
 
@@ -145,7 +145,7 @@ pub mod api {
             }
             Some(Body::Json(input)) => {
                 default_content_type(&mut headers, "application/json");
-                serde_json::to_vec(&input.into_value()).map_err(mlua::Error::external)?
+                input.to_json_bytes().map_err(mlua::Error::external)?
             }
         };
         Ok(Response { status, headers, body })

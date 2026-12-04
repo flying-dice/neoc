@@ -22,6 +22,7 @@ mod terminal;
 #[cfg(feature = "embedded-postgres")]
 mod embedded;
 
+use axum::serve::ListenerExt as _;
 use neocloud_domain::sealed::Sealer;
 use neocloud_ports::{CachePort, QueuePort};
 use neocloud_runtime::{Runtime, workers};
@@ -148,7 +149,14 @@ async fn run_node(
     if let Some(ready) = ready {
         let _ = ready.send(address);
     }
-    axum::serve(listener, neocloud_api::router(node_runtime, catalog, Arc::new(assets::Embedded), cfg.api)).with_graceful_shutdown(shutdown()).await?;
+    let listener = listener.tap_io(|socket| {
+        if let Err(error) = socket.set_nodelay(true) {
+            tracing::debug!(%error, "could not enable TCP_NODELAY");
+        }
+    });
+    axum::serve(listener, neocloud_api::router(node_runtime, catalog, Arc::new(assets::Embedded), cfg.api))
+        .with_graceful_shutdown(shutdown())
+        .await?;
     Ok(())
 }
 

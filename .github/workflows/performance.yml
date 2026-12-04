@@ -89,11 +89,12 @@ jobs:
           BENCH_WORKLOAD: mixed
           BENCH_MODE: both
           BENCH_VM_POOL_SIZE: "2"
-          BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS: "0"
+          BENCH_NEO_JSON_MODE: select
+          BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS: "60000"
           BENCH_LOCALSTACK_CPUS: "1"
         run: |
-          if (( $(docker info --format '{{.NCPU}}') < 6 )); then
-            echo "::error::The dedicated benchmark needs six Docker CPUs"
+          if (( $(docker info --format '{{.NCPU}}') < 8 )); then
+            echo "::error::The dedicated benchmark needs eight Docker CPUs"
             exit 1
           fi
           mkdir -p "$BENCH_RESULTS"

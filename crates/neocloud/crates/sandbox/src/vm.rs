@@ -394,11 +394,11 @@ impl Vm {
 /// - a plain table the script built: 200, JSON;
 /// - `nil`: 204.
 fn response(lua: &Lua, out: LuaValue) -> mlua::Result<Response> {
-    let json = |value: &Value| -> mlua::Result<Response> {
+    let json = |body: serde_json::Result<Vec<u8>>| -> mlua::Result<Response> {
         Ok(Response {
             status: 200,
             headers: vec![("content-type".into(), "application/json".into())],
-            body: serde_json::to_vec(value).map_err(mlua::Error::external)?,
+            body: body.map_err(mlua::Error::external)?,
         })
     };
     let wrong = || mlua::Error::runtime("an http handler returns a string, a lib:json handle, an http.response(...) or nil");
@@ -414,19 +414,22 @@ fn response(lua: &Lua, out: LuaValue) -> mlua::Result<Response> {
                 return Ok(Response { status: made.status, headers: made.headers.clone(), body: made.body.clone() });
             }
             if let Ok(object) = data.borrow::<JsonObject>() {
-                return json(&object.value());
+                return json(object.to_json_bytes());
             }
             if let Ok(array) = data.borrow::<JsonArray>() {
-                return json(&array.value());
+                return json(array.to_json_bytes());
             }
             Err(wrong())
         }
-        table @ LuaValue::Table(_) => json(&lua.from_value::<Value>(table).map_err(|_| {
-            mlua::Error::runtime(
-                "a reply table can hold only plain values: return a lib:json handle as it is, or put handles into a \
-                 json.object() / json.array() and return that",
-            )
-        })?),
+        table @ LuaValue::Table(_) => {
+            let value = lua.from_value::<Value>(table).map_err(|_| {
+                mlua::Error::runtime(
+                    "a reply table can hold only plain values: return a lib:json handle as it is, or put handles into a \
+                     json.object() / json.array() and return that",
+                )
+            })?;
+            json(serde_json::to_vec(&value))
+        }
         _ => Err(wrong()),
     }
 }

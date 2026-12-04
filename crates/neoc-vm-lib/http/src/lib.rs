@@ -63,6 +63,7 @@
 mod client;
 #[cfg(test)]
 mod client_tests;
+mod json_fields;
 mod sse;
 
 use std::collections::HashMap;
@@ -541,7 +542,7 @@ pub mod http {
     pub use super::client::{Event, FetchError, TimeLimit};
     use super::{GlobError, build_index, resolve_glob, serve_loop};
     use neoc_vm_core::lifecycle::Life;
-    use neoc_vm_lib_json::json::Node;
+    use neoc_vm_lib_json::json::{Node, Object as JsonObject};
 
     // -----------------------------------------------------------------------------------------------------------
     // The client
@@ -873,6 +874,11 @@ pub mod http {
             self.head.cancel.or_cancelled(async move { Ok(body.read_all(max_body).await?) }).await
         }
 
+        async fn json_body(&self) -> Result<Vec<u8>, FetchError> {
+            let body = self.take().await?.ok_or_else(|| FetchError::invalid_input("the body was read already"))?;
+            self.whole(body).await
+        }
+
         /// The body, for a read that takes the rest of it; `None` when it was read already.
         async fn take(&self) -> Result<Option<neoc_net::Body>, FetchError> {
             let mut state = self.head.body.lock().await;
@@ -976,13 +982,19 @@ pub mod http {
         /// The rest of the body parsed as JSON: a `lib:json` handle for an object or an array, a Lua value for a
         /// string, a number or a boolean, `nil` for `null`. A body that is not JSON is `bad_response`.
         pub async fn json(&self) -> Result<Option<Node>, FetchError> {
-            let bytes = match self.take().await? {
-                Some(body) => self.whole(body).await?,
-                None => return Err(FetchError::invalid_input("the body was read already")),
-            };
+            let bytes = self.json_body().await?;
             let value: serde_json::Value = serde_json::from_slice(&bytes)
                 .map_err(|e| FetchError::BadResponse { reason: format!("the body is not JSON: {e}") })?;
             Ok(Node::root(value))
+        }
+
+        /// Read selected top-level fields from a JSON object into one lib:json handle. Missing keys are omitted.
+        /// The entire body is validated and counts toward max_body. Unselected values are not retained.
+        pub async fn json_fields(&self, fields: Vec<String>) -> Result<JsonObject, FetchError> {
+            let bytes = self.json_body().await?;
+            let entries = super::json_fields::parse(&bytes, &fields)
+                .map_err(|e| FetchError::BadResponse { reason: format!("the body is not a JSON object: {e}") })?;
+            Ok(JsonObject::from_map(entries))
         }
 
         /// The rest of the body as lines, without their `\n` or `\r\n`, read as they arrive: `next()` or

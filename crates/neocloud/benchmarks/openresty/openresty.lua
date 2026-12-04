@@ -3,7 +3,14 @@ local app = ngx.var.bench_app
 local result
 
 if app == "http" then
-    if ngx.req.get_method() == "POST" then
+    if ngx.var.uri == "/apps/bench-http/upstream-json" then
+        local client = require("resty.http").new()
+        client:set_timeout(3000)
+        local response = assert(client:request_uri("http://upstream/records.json"))
+        assert(response.status == 200)
+        local doc = json.decode(response.body)
+        result = { value = doc.id .. ":" .. doc.state }
+    elseif ngx.req.get_method() == "POST" then
         ngx.req.read_body()
         local data = json.decode(ngx.req.get_body_data())
         result = { value = data.value * 2 + #data.pad }
@@ -29,7 +36,9 @@ elseif app == "redis" then
 elseif app == "dynamo" then
     local dynamo = require("benchmark_dynamo")
     local reply = assert(dynamo:getItem({ TableName = "bench", Key = { id = { S = "one" } } }))
-    assert(reply.status == 200, json.encode(reply.body))
+    if reply.status ~= 200 then
+        error(json.encode(reply.body))
+    end
     result = { value = reply.body.Item.value.S }
 end
 

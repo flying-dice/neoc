@@ -67,6 +67,45 @@ async fn run(lua: &Lua, port: u16, script: &str) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_response_selects_json_fields_without_changing_read_contracts() {
+    let port = serve(|req: Request<Incoming>| async move {
+        match req.uri().path() {
+            "/object" => chunked(vec![
+                r#"{"id":"first","discard":[1,2,3],"#,
+                r#""id":"last","null":null,"nested":{"key":7}}"#,
+            ]),
+            "/bad" => full(200, "application/json", r#"{"id":1,"discard":"\ud800"}"#),
+            "/array" => full(200, "application/json", "[1,2]"),
+            _ => full(500, "text/plain", "unexpected request"),
+        }
+    })
+    .await;
+    let lua = neoc_vm_core::make_engine().unwrap();
+    let got = run(
+        &lua,
+        port,
+        r#"
+        local res = assert(http.fetch(base .. "/object"))
+        local doc = assert(res:json_fields({"id", "null", "nested", "missing", "id"}))
+        assert(doc:get("id") == "last")
+        assert(doc:kind("null") == "null" and doc:kind("missing") == nil)
+        assert(doc:get("nested"):get("key") == 7 and doc:get("discard") == nil)
+        local _, read_twice = res:json()
+        assert(read_twice.kind == "invalid_input")
+        for _, path in ipairs({"/array", "/bad"}) do
+            local _, invalid = assert(http.fetch(base .. path)):json_fields({"id"})
+            assert(invalid.kind == "bad_response")
+        end
+        local _, oversized = assert(http.fetch(base .. "/object", { max_body = 20 })):json_fields({"id"})
+        assert(oversized.kind == "too_large")
+        return "ok"
+        "#,
+    )
+    .await;
+    assert_eq!(got, "ok");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_body_is_read_as_it_arrives_by_chunks_or_by_lines() {
     let port = serve(|req: Request<Incoming>| async move {
         match req.uri().path() {

@@ -2,7 +2,7 @@ import http from "k6/http";
 import exec from "k6/execution";
 import { Counter, Trend } from "k6/metrics";
 
-const cases = ["http", "json", "postgres", "redis", "dynamo"];
+const cases = ["http", "json", "projection", "postgres", "redis", "dynamo"];
 const modes = ["http", "postgres", "redis", "dynamo"];
 const payload = JSON.stringify({ value: 21, pad: "x".repeat(1000) });
 const runtime = __ENV.RUNTIME;
@@ -28,12 +28,13 @@ export const options = {
 };
 
 function request(name) {
-  const app = name === "json" ? "http" : name;
-  const url = "http://" + runtime + ":8080/apps/bench-" + app + "/";
+  const app = name === "json" || name === "projection" ? "http" : name;
+  const path = name === "projection" ? "/upstream-json" : "/";
+  const url = "http://" + runtime + ":8080/apps/bench-" + app + path;
   const res = name === "json"
     ? http.post(url, payload, { headers: { "Content-Type": "application/json" }, timeout: "4s" })
     : http.get(url, { timeout: "4s" });
-  const expected = name === "json" ? 1042 : "ready";
+  const expected = { json: 1042, projection: "bench-42:ready" }[name] ?? "ready";
   let valid = false;
   if (res.status === 200) {
     try {
@@ -59,7 +60,7 @@ export default function () {
   let name = workload;
   if (name === "mixed") {
     name = modes[iteration % modes.length];
-    if (name === "http" && iteration % 8 === 4) name = "json";
+    if (name === "http") name = ["http", "json", "projection"][Math.floor(iteration / modes.length) % 3];
   }
   const { res, valid } = request(name);
   succeeded.add(valid ? 1 : 0);

@@ -1,26 +1,27 @@
 # Four-app NeoCloud and OpenResty benchmark
 
-Run the NeoCloud node and the single OpenResty worker with one CPU and 512 MiB each.
-Both use the same VM CPU, at different times. The load generator, PostgreSQL, Valkey
-and LocalStack have their own caps and CPU sets. Docker Compose starts a disposable
+Run NeoCloud and OpenResty with two vCPUs and 2 GiB each. Both use the same CPU
+pair, at different times. The load generator, PostgreSQL, Valkey, LocalStack and
+JSON upstream have their own caps and CPU sets. Docker Compose starts a disposable
 project with an internal network and no published ports.
 
 | App | Workload | NeoCloud | OpenResty |
 | --- | --- | --- | --- |
-| HTTP | Small JSON GET and a 1 KiB JSON POST | `neocloud:http` | ngx Lua and cjson |
+| HTTP | Small JSON GET, 1 KiB JSON POST, and two fields from a 604,292-byte upstream response | `neocloud:http`, `lib:http` | ngx Lua, resty.http and CJSON |
 | PostgreSQL | Indexed read of one text value | `neocloud:sql` | pgmoon |
 | Redis | GET of one seeded value on Valkey | `neocloud:cache` | `lua-resty-redis` |
 | DynamoDB | Signed GetItem on LocalStack | [neoc-vnd-aws](https://github.com/flying-dice/neoc-vnd-aws) with `lib:http` | Kong `lua-resty-aws` |
 
-NeoCloud uses its default two VMs per app with one Tokio worker thread. OpenResty uses
-four locations in a single LuaJIT worker. The stacks share the same backing services
+NeoCloud uses its default two VMs per app and two Tokio worker threads. OpenResty
+uses two workers, LuaJIT, its bundled CJSON parser and upstream HTTP keepalive.
+The stacks share the same backing services
 and data, and each runtime uses its own HTTP serving and client libraries. The benchmark
 measures the whole path, including driver and emulator behavior. It covers warm
 keep-alive HTTP/1.1 over the Docker network. It excludes TLS, proxies and cold starts.
 
 ## Run
 
-On a recursive NeoC checkout, use Docker with Compose, six available vCPUs, Python 3,
+On a recursive NeoC checkout, use Docker with Compose, eight available vCPUs, Python 3,
 and `curl` and `shasum` on PATH. Run from the repository root.
 
 ```sh
@@ -29,15 +30,16 @@ BENCH_RESULTS=/tmp/neoc-reference crates/neocloud/benchmarks/openresty/run.sh
 
 The default is three repeats per runtime at 400 offered requests/s and three repeats
 at 32 concurrent virtual users. Each trial lasts 12 seconds after preflight. In the
-mixed workload each app gets a quarter of the traffic, with GET and POST splitting
-the HTTP app's share. The harness alternates the runtime order and checks the expected
+mixed workload each app gets a quarter of the traffic, with the three HTTP cases
+splitting the HTTP app's share. The harness alternates the runtime order and checks the expected
 response for every request. It saves per-run JSON and image/resource provenance.
 Latency measures HTTP send, wait and receive time, excluding connection establishment.
 
 Use `BENCH_RATE`, `BENCH_VUS`, `BENCH_ROUNDS`, and `BENCH_DURATION` to change trial
-parameters. Use `BENCH_WORKLOAD=http|json|postgres|redis|dynamo` for an individual
-case. Compose exposes `BENCH_RUNTIME_CPU`, `BENCH_LOAD_CPUS`, `BENCH_POSTGRES_CPU`,
-`BENCH_REDIS_CPU` and `BENCH_LOCALSTACK_CPU` for equivalent CPU allocation on a
+parameters. Use `BENCH_WORKLOAD=http|json|projection|postgres|redis|dynamo` for an individual
+case. Set `BENCH_NEO_JSON_MODE=full` to compare the same upstream call with full JSON
+decoding in NeoCloud. Compose exposes `BENCH_RUNTIME_CPUS`, `BENCH_LOAD_CPUS`,
+`BENCH_POSTGRES_CPU`, `BENCH_REDIS_CPU`, `BENCH_LOCALSTACK_CPU` and `BENCH_UPSTREAM_CPU` for equivalent CPU allocation on a
 different runner. Build a fresh NeoCloud image by default or explicitly select an
 existing image with `BENCH_SKIP_BUILD=1` and `BENCH_NEO_IMAGE`.
 
@@ -60,7 +62,7 @@ services. Set the tolerance from repeated runs on the intended runner.
 
 The **NeoCloud performance** workflow validates the harness on GitHub-hosted Linux.
 It collects and grades measurements on a dedicated Linux runner with Docker
-Compose, six available CPU IDs, `lscpu`, Python 3, `curl`, and `shasum`. Add the
+Compose, eight available CPU IDs, `lscpu`, Python 3, `curl`, and `shasum`. Add the
 runner with the `neoc-performance` label to the `neoc-performance` organization
 runner group. Give NeoC access and restrict the group to
 `flying-dice/neoc/.github/workflows/performance.yml@refs/heads/main`. The workflow
@@ -78,11 +80,46 @@ checks and 30% for its fixed-rate DynamoDB p99. Calibrate those with
 OpenResty's deltas as the control. Results, provenance and the snapshot are
 uploaded even when grading fails.
 
-## Initial reference
+## Bridge and host behavior
 
-On an Apple M5 with an arm64 Docker Linux VM, three 12-second trials per mode
-produced the following median results. Both stacks had zero bad responses and
-zero dropped fixed-rate arrivals.
+For a handler that needs a few fields, keep the large payload out of the
+application's working set by selecting them through `lib:http`.
+
+```luau
+local http = require("lib:http")
+local reply = assert(http.fetch(upstream_url))
+local fields = assert(reply:json_fields({ "id", "state" }))
+return { value = fields:get("id") .. ":" .. fields:get("state") }
+```
+
+The runtime reads and validates the whole response and retains only the
+requested top-level values. Existing body size and cancellation rules apply.
+NeoCloud also encodes JSON handles directly from their Rust document when sending
+a reply. Accepted HTTP sockets use TCP_NODELAY, matching Nginx's default for
+keep-alive. [Serde selective decoding](https://serde.rs/ignored-any.html) ·
+[OpenResty CJSON](https://github.com/openresty/lua-cjson) ·
+[OpenResty upstream HTTP client](https://github.com/ledgetech/lua-resty-http) ·
+[Nginx TCP_NODELAY](https://nginx.org/en/docs/http/ngx_http_core_module.html#tcp_nodelay)
+
+The node still has two VMs per app by default and a 64 MiB heap limit per VM.
+Operators can set `NEOCLOUD_POOL_SIZE` from 1 to 32. One handler holds its VM
+through I/O, and the call budget begins after the VM lock is acquired. At
+saturation, a request can be queued against a busy VM while a different VM
+finishes first. Measure queue time separately before choosing a default pool
+change. An app-wide idle VM queue would address that scheduling behavior.
+
+The default SQL pool allows four connections per NeoCloud app on the node.
+The OpenResty sample permits four per worker, or eight across the two workers.
+OpenResty also reuses upstream connections. NeoCloud's outbound HTTP currently
+closes after each response. Reuse needs to keep stale response cancellation,
+TCP idle timers and TLS policies isolated between borrowers. These differences
+matter for the mixed test independently of JSON decoding.
+
+## Historical one-CPU reference
+
+These results used one vCPU, 512 MiB and the earlier mixed workload without
+upstream projection. On an Apple M5 with an arm64 Docker Linux VM, three
+12-second trials per mode produced the following median results.
 
 | Mixed load | NeoCloud | OpenResty |
 | --- | ---: | ---: |
@@ -93,12 +130,10 @@ zero dropped fixed-rate arrivals.
 | 32 VUs p95 | 46.16 ms | 35.87 ms |
 
 DynamoDB had the largest tail latency on both stacks. The
-[reference samples](reference-arm64-m5.json) include all 12 trials, per-case
-latencies and image provenance. Pass this file to `--baseline` to compare on
-the same runner. The fixed-concurrency throughput includes LocalStack and the
-other backends in the measured path.
+[historical samples](reference-arm64-m5.json) include all 12 trials, per-case
+latencies and image provenance. Calibrate the two-CPU workflow with the new workload.
 
-## Where NeoCloud loses ground
+## Historical per-app results
 
 | Warm case at 400 mixed requests/s | NeoCloud p95 | OpenResty p95 | NeoCloud p99 | OpenResty p99 |
 | --- | ---: | ---: | ---: | ---: |
