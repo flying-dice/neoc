@@ -43,7 +43,10 @@ local function start_minute()
     local scheduled = math.floor(ngx.now() / 60) * 60 + 60
     assert(ngx.timer.at(scheduled - ngx.now(), function(premature)
         if premature then return end
-        query("INSERT INTO feature_resty.cron_result (scheduled) VALUES (to_timestamp(" .. scheduled .. "))")
+        -- Nginx schedules on millisecond ticks. Use the shared database clock
+        -- to hold an early timer until the advertised UTC deadline.
+        query("INSERT INTO feature_resty.cron_result (scheduled) SELECT to_timestamp(" .. scheduled .. ") "
+            .. "FROM pg_sleep(GREATEST(0, " .. scheduled .. " - extract(epoch FROM clock_timestamp())))")
         start_minute()
     end))
 end

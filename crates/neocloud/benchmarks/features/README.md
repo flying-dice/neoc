@@ -59,3 +59,31 @@ NEIGHBOR_NOISE_OPERATION=io BENCH_SKIP_BUILD=1 BENCH_NEO_IMAGE=neocloud:neighbor
 ```
 
 For the projection workload, run once with `BENCH_NEO_JSON_MODE=full` and once with `BENCH_NEO_JSON_MODE=select`, using separate output directories. Each compares with the same OpenResty full-document CJSON path. The story and platform-module specs cover broader contracts such as role isolation, durable state, revocable grants and adapter switching.
+
+## Run the containerized CLI and platform gates
+
+The Linux CLI wrapper runs both launchers inside the module job's OpenResty image. It stages the neoc image's binary before the timed interval and retains a shared reference across the three cold-start cases.
+
+```sh
+bash crates/neocloud/benchmarks/features/cli-in-container.sh openresty:matrix \
+  --neoc-image neoc:matrix --runner linux-model --out .tmp/cli-control
+bash crates/neocloud/benchmarks/features/cli-in-container.sh openresty:matrix \
+  --neoc-image neoc:matrix --runner linux-model --out .tmp/cli-candidate \
+  --baseline .tmp/cli-control/baseline.json
+```
+
+The additional platform cases use warmed NeoCloud and OpenResty workers and one independently capped PostgreSQL service. Select an individual case with `compare --case platform-env`, `platform-node`, `platform-kv`, `platform-queue` or `platform-cron`. The complete lane runs all five.
+
+```sh
+FEATURE_NEO_IMAGE=neocloud:matrix FEATURE_RESTY_IMAGE=openresty:matrix \
+  FEATURE_SAMPLES=.tmp/platform-control \
+  bash crates/neocloud/benchmarks/features/platform/run.sh --runner linux-model --rounds 3
+FEATURE_NEO_IMAGE=neocloud:matrix FEATURE_RESTY_IMAGE=openresty:matrix \
+  FEATURE_SAMPLES=.tmp/platform-candidate \
+  bash crates/neocloud/benchmarks/features/platform/run.sh --runner linux-model --rounds 3 \
+  --baseline .tmp/platform-control/baseline.json
+```
+
+`platform-kv` grades the matched scalar write and read independently. `platform-queue` grades submission and elapsed time until the client observes the committed consumer result. Both idle queue consumers poll every half second. `platform-cron` grades the interval from a shared UTC deadline to the stored callback result. After preflight, each trial repeats environment and node reads 11 times, KV writes and reads seven times, and queue submission and delivery three times. The gate uses trial medians and retains the individual operation times. The cron workload observes one scheduled callback per trial. A three-round calibration plus preflight spans four minute boundaries.
+
+The gate also checks OpenResty control drift. Queue delivery and cron allow wider timing floors to account for their polling and timer policies. Baselines require an exact match in cases, paired trials, worker assignment, client CPU affinity, runner, OpenResty version and fixture identity.

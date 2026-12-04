@@ -101,7 +101,8 @@ def build_inventory(manifest, selection):
                 "vault_status": story.status,
                 "comparison_scope": manifest["stories"][project][sid],
                 "criteria": [
-                    {"id": ref, "text": text, "tests": criteria.get(ref, []), "gap": manifest["gaps"].get(ref)}
+                    {"id": ref, "text": text, "tests": criteria.get(ref, []), "gap": manifest["gaps"].get(ref),
+                     "spec_scope": manifest["partial_specs"].get(ref)}
                     for number, text in enumerate(story.criteria, 1)
                     for ref in (f"{key}/{number}",)
                 ],
@@ -109,8 +110,17 @@ def build_inventory(manifest, selection):
     all_criteria = {ac["id"]: ac for story in stories.values() for ac in story["criteria"]}
     if not set(criteria) <= set(all_criteria):
         raise ValueError("Collection has unknown criteria: " + ", ".join(sorted(set(criteria) - set(all_criteria))))
+    if set(manifest["partial_specs"]) - set(criteria):
+        raise ValueError("Partial spec entries must refer to a collected criterion")
     verify_keys("Criteria without a collected spec",
                 {ref for ref, ac in all_criteria.items() if not ac["tests"]}, manifest["gaps"])
+    for ref, gap in manifest["gaps"].items():
+        if gap["kind"] not in {"external-release-workflow", "external-release-assets", "documentation"} or not gap["reason"]:
+            raise ValueError(f"{ref}: missing coverage classification or reason")
+        if gap.get("related_spec") and gap["related_spec"] not in by_test:
+            raise ValueError(f"{ref}: related test was not collected")
+        if gap.get("document") and not (REPO / gap["document"]).is_file():
+            raise ValueError(f"{ref}: coverage note points to a missing document")
 
     offered = (REPO / "crates/neocloud/crates/domain/src/apis.rs").read_text(encoding="utf-8")
     registered = set(re.findall(r'\bmodule\("(neocloud:[^"]+)"', offered))
@@ -331,12 +341,15 @@ def compare(args, manifest):
     write(out / "comparison.json", {"case": args.case, **case, "provenance": provenance()})
     if case["harness"] == "cli":
         from cli_cases import compare_cli
+        args.rounds = args.rounds or 10
         return compare_cli(args, out)
     if case["harness"] == "platform":
+        if args.pytest_args:
+            raise ValueError("Use platform/run.sh for platform baseline grading and suite options")
         env = {**os.environ, "FEATURE_SAMPLES": str(out / "samples")}
         operation = args.case.removeprefix("platform-")
-        command = ["bash", str(HERE / "platform/run.sh"), "--case", operation, "--rounds", str(args.rounds),
-                   *strip_separator(args.pytest_args)]
+        rounds = args.rounds or (3 if operation == "cron" else 10)
+        command = ["bash", str(HERE / "platform/run.sh"), "--case", operation, "--rounds", str(rounds)]
         return process(command, REPO, env, out / "benchmark.log")
     env = {**os.environ, "BENCH_RESULTS": str(out / "samples")}
     if case["harness"] == "neighbors":
@@ -381,7 +394,7 @@ def main():
     compare_command = commands.add_parser("compare", help="run a matched NeoCloud/OpenResty or neoc/resty workload")
     compare_command.add_argument("--case", choices=manifest["comparisons"], required=True)
     compare_command.add_argument("--out", type=Path, required=True)
-    compare_command.add_argument("--rounds", type=positive, default=10, help="paired CLI trials")
+    compare_command.add_argument("--rounds", type=positive, help="paired CLI or platform trials (10, or 3 for cron)")
     compare_command.add_argument("--neoc-bin", default=os.getenv("NEOC_BIN", "neoc"))
     compare_command.add_argument("--resty-bin", default=os.getenv("RESTY_BIN", "resty"))
     compare_command.add_argument("pytest_args", nargs=argparse.REMAINDER)

@@ -19,12 +19,15 @@ def api(path):
     return json.loads(subprocess.check_output(['gh','api', f'repos/{REPO}/{path}']))
 
 
-def import_run(run_id, suite, output):
+def import_run(run_id, suite, output, attempt=None):
     run = api(f'actions/runs/{run_id}')
     if (run['path'] != WORKFLOW or run['event'] != 'workflow_dispatch' or
             run['head_branch'] != 'main' or run['head_repository']['full_name'] != REPO):
         raise ValueError('expected a manual main-branch run of the performance matrix')
-    attempt = run['run_attempt']
+    if attempt is None:
+        attempt = run['run_attempt']
+    if not 1 <= attempt <= run['run_attempt']:
+        raise ValueError('attempt is outside the recorded GitHub run history')
     lane = 'modules' if suite == 'cli' else suite
     jobs = api(f'actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100')['jobs']
     job = next((j for j in jobs if j['name'] == f'measure ({lane})'), None)
@@ -104,6 +107,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=int)
     parser.add_argument('suite',choices=SUITES)
+    parser.add_argument('--attempt', type=int, help='GitHub attempt containing the successful lane (default: latest)')
     parser.add_argument('--output',type=Path,default=HERE/'references')
     args = parser.parse_args()
-    import_run(args.run, args.suite, args.output)
+    import_run(args.run, args.suite, args.output, args.attempt)

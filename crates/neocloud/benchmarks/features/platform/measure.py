@@ -21,6 +21,7 @@ METRICS = {
     "queue": {"enqueue_ns", "delivery_observed_ns"},
     "cron": {"dispatch_and_commit_ns"},
 }
+SAMPLES_PER_TRIAL = {"env": 11, "node": 11, "kv": 7, "queue": 3, "cron": 1}
 # Queue observation includes a half-second poll phase. Cron dispatch is aligned
 # on a whole UTC second in NeoCloud and on a millisecond timer in OpenResty.
 FLOOR_NS = {"delivery_observed_ns": 250_000_000, "dispatch_and_commit_ns": 300_000_000}
@@ -91,6 +92,15 @@ def cron_pair(clients, order):
     return result
 
 
+def sample_trial(client, case, token, preflight):
+    count = 1 if preflight else SAMPLES_PER_TRIAL[case]
+    operations = [
+        sample(client, case, f"{token}-{index}" if token else None)
+        for index in range(count)
+    ]
+    return {**{key: median(op[key] for op in operations) for key in METRICS[case]}, "operations": operations}
+
+
 def ready(client):
     end = time.monotonic() + 30
     while time.monotonic() < end:
@@ -106,7 +116,7 @@ def ready(client):
 def environment(args):
     fixture = hashlib.sha256()
     root = Path(__file__).resolve().parent
-    for name in ("compose.yaml", "nginx.conf", "seed.sql", "platform_app.lua",
+    for name in ("compose.yaml", "nginx.conf", "seed.sql", "platform_app.lua", "measure.py",
                  "neocloud/main.luau", "neocloud/neocloud.json"):
         fixture.update(name.encode())
         fixture.update((root / name).read_bytes())
@@ -132,8 +142,18 @@ def valid_report(report):
             if len(measurements) != report["rounds"]:
                 return False
             for row in measurements:
-                if not METRICS[case] <= row.keys() or any(type(row[key]) is not int or row[key] < 0 for key in METRICS[case]):
+                metrics = METRICS[case]
+                if not metrics <= row.keys() or any(type(row[key]) is not int or row[key] < 0 for key in metrics):
                     return False
+                if case != "cron":
+                    operations = row.get("operations", [])
+                    if len(operations) != SAMPLES_PER_TRIAL[case] or any(
+                        set(item) != metrics or any(type(value) is not int or value < 0 for value in item.values())
+                        for item in operations
+                    ):
+                        return False
+                    if any(row[key] != median(item[key] for item in operations) for key in metrics):
+                        return False
     return True
 
 
@@ -185,7 +205,7 @@ def measure(args):
                         receipt["measurements"] = cron_pair(clients, order)
                     else:
                         for side in order:
-                            receipt["measurements"][side] = sample(clients[side], case, token)
+                            receipt["measurements"][side] = sample_trial(clients[side], case, token, index == 0)
                 except (OSError, ValueError, AssertionError, http.client.HTTPException) as error:
                     receipt["error"] = str(error)
                     summary["errors"][case] = str(error)

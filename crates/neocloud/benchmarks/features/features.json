@@ -572,8 +572,24 @@
     }
   },
   "gaps": {
-    "neocloud/039/1": "Release publishing belongs to the three app repositories and cannot be timed from the local acceptance suite.",
-    "neocloud/039/2": "The black-box migration spec covers installing synthetic archives through the tokenless GitHub provider. Exact public release assets and their desktop registration are external verification.",
-    "neocloud/039/5": "Installation settings and repository links are a documentation acceptance criterion, without an execution interval."
+    "neocloud/039/1": {
+      "kind": "external-release-workflow",
+      "reason": "The default apps' own GitHub workflows build and publish tagged assets, including prereleases. Exercising this criterion requires a tag and publication in each source repository."
+    },
+    "neocloud/039/2": {
+      "kind": "external-release-assets",
+      "reason": "The migration spec exercises tokenless downloads from a GitHub-shaped host. Verifying the exact public assets, their tag-derived manifests and their desktop URI registrations requires the published app archives.",
+      "related_spec": "neocloud/test_039_default_catalog.py::test_existing_default_projects_follow_public_github_releases_without_losing_data"
+    },
+    "neocloud/039/5": {
+      "kind": "documentation",
+      "reason": "Installation settings and repository links are a documentation acceptance criterion without a timed execution interval.",
+      "document": "crates/neocloud/README.md"
+    }
+  },
+  "partial_specs": {
+    "neoc/024/7": "The timed spec checks real opt-in traces from all four entry points, including the bridge switch, absence of fixture values, and ordinary exit/output. The operator command's archive, timeline and report have a separate diagnostic smoke test.",
+    "neocloud/039/3": "The timed spec replays the host switch with the three default names on a scratch node and checks data, grants and the old revision. The product story records the original migration of the live catalog.",
+    "neocloud/039/4": "The timed spec uses a shortened poll interval and local GitHub-shaped sources to observe each subsequent stable release. The manual documents the production anonymous request budget."
   }
 }
