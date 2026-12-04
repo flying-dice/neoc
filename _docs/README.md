@@ -1,0 +1,12 @@
+# neoc and NeoCloud guides
+
+Use the **neoc** column when you run a Luau script yourself. Use **NeoCloud** when you deploy an app to a node. Each guide links to the dated finding behind its advice.
+
+| What do you want to know? | neoc | NeoCloud |
+| --- | --- | --- |
+| Which setting or code change should I try? | [Tuning a module](tuning/neoc.md) | [Tuning request concurrency](tuning/neocloud.md) |
+| What performance has actually been measured? | [Warm module calls](performance/neoc.md) | [Service throughput and tail latency](performance/neocloud.md) |
+| What can I use when my code starts? | [Script environment](lua-vm-default-env/neoc.md) | [App environment](lua-vm-default-env/neocloud.md) |
+| Who decides what my code may load? | [Script permissions](permissions/neoc.md) | [App grants](permissions/neocloud.md) |
+| How do I add a capability to the VM? | [Building a native module](extending-vm/neoc.md) | [Installing a native module](extending-vm/neocloud.md) |
+| Which name or address should I pass to `require`? | [Module names and lookup](require-uri/neoc.md) | [Resource URIs](require-uri/neocloud.md) |

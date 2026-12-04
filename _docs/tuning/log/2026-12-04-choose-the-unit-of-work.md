@@ -1,0 +1,5 @@
+# 2026-12-04 · Choose the unit of work before changing a limit
+
+The neoc benchmark that starts a real Alpine container, waits for its readiness message and stops it gave different answers for identical binaries. Longer samples brought the port-mapping guard within 1%, but the startup target still differed by 7.38%. We kept the original implementation. A binding change that saves a few percent cannot be distinguished from daemon variation in that run. [Raw control and workload](../../../crates/neoc/benchmarks/modules/results/vnd-testcontainers_modules-20261204-sol/report.md)
+
+NeoCloud’s ten-app test exposed a different limit. Eight clients repeatedly waited on a 30 ms upstream in one app. With eight admissions per VM, that app served 246.7 jobs/s while the other nine apps saw 0.92 ms p99 at the recorded foreground load. The useful setting here was concurrent admissions within the existing pool. For a CPU-heavy neighbour, measure the other apps’ latency again. [Workloads and paired results](../../../crates/neocloud/benchmarks/openresty/platform-throughput.md)

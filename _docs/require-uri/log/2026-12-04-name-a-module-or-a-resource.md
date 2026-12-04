@@ -1,0 +1,5 @@
+# 2026-12-04 · A cached module and a shared resource have different lifetimes
+
+The neoc loader caches a Luau helper after the first successful `require("format.slug")`. A second caller on the same VM sees the same module value. This is useful for immutable lookup tables. Mutable module state is shared by those callers too. [File import semantics](../../../crates/neoc/requirements/stories/008-require-my-own-luau-files.md)
+
+On NeoCloud, a handle returned by `require("kv://directory/contacts")` can outlive the permission that made the import succeed. Each use checks the provider’s active policy. Removing the consumer from the share takes effect even if its code kept the handle. We exercised the [two-manifest example](../neocloud.md) on a fresh node. The read succeeded with the share present. After redeploying the provider with the share removed, the same consumer handler failed on its retained handle. [Resource contract and URI examples](../../../crates/neocloud/requirements/designs/001-manifest.md)

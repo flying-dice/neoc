@@ -1,0 +1,5 @@
+# 2026-12-04 · Find where the time went
+
+For neoc’s ZIP workload, keeping the parsed directory on an open archive handle saved 52% on repeated entry reads. Listing entries also got faster. The lifetime of the handle determines whether a script benefits. [ZIP workload and raw pairs](../../../crates/neoc/benchmarks/modules/results/lib-archive-20261204-sol/report.md)
+
+Three failing NeoCloud JSON fetches appeared to spend three seconds waiting on an upstream. Packet captures showed that each complete response had reached the worker within 2.53 ms. A deterministic test reproduced the scheduler consuming a combined wake when I/O became ready at the end of a VM time slice. Scheduling a follow-up poll let the handler resume. With the existing deadlines, the corrected image recorded zero invalid responses in 523,481 requests across the soak. The test isolates the scheduler defect. The throughput figures describe the whole image. [Diagnosis and benchmark](../../../crates/neocloud/benchmarks/openresty/platform-throughput.md) · [Raw paired trials](../../../crates/neocloud/benchmarks/openresty/reference-wake-arm64-m5.json)

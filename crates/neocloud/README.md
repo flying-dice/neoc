@@ -17,6 +17,8 @@ the same binary pointed at a shared database.
 The design study it grew from is [`docs/spike.md`](docs/spike.md), written as "DarkSpark on neoc"; its status note
 lists what changed since.
 
+See the [neoc and NeoCloud concept guides](../../_docs/README.md) for advice on tuning, performance, the VM environment, permissions, extensions and imports.
+
 ## Start
 
 Clone the source with `--recurse-submodules`. In an existing NeoC checkout, run

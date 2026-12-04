@@ -9,6 +9,8 @@ neoc run script.lua [more.lua | globs] [-- script args]
 neoc run -e 'print(1 + 2)'
 ```
 
+See the [neoc and NeoCloud concept guides](../../_docs/README.md) for advice on tuning, performance, the VM environment, permissions, extensions and imports.
+
 ## Getting started
 
 ```sh
