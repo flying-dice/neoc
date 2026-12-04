@@ -9,6 +9,7 @@ on:
       - 'Cargo.*'
       - 'rust-toolchain.toml'
       - 'Dockerfile'
+      - '.dockerignore'
       - '.gitmodules'
   workflow_dispatch:
     inputs:
@@ -205,12 +206,42 @@ jobs:
         run: |
           base=crates/neoc/benchmarks/openresty
           "$base/with-services.sh" openresty:matrix --neoc-image "$NEOC_IMAGE" --profile "$PROFILE" --out "$RUNNER_TEMP/perf/modules.json"
-          cli_args=()
-          if [[ "$MODE" = check ]]; then cli_args+=(--baseline crates/neocloud/benchmarks/features/references/cli.json); fi
-          bash crates/neocloud/benchmarks/features/cli-in-container.sh openresty:matrix --neoc-image "$NEOC_IMAGE" --runner "$PROFILE" --out "$RUNNER_TEMP/perf/cli" "${cli_args[@]}"
-          if [[ "$MODE" = check ]]; then
-            python3 "$base/paired.py" check "$RUNNER_TEMP/perf/modules.json" crates/neocloud/benchmarks/features/references/modules.json
-          fi
+          bash crates/neocloud/benchmarks/features/cli-in-container.sh openresty:matrix --neoc-image "$NEOC_IMAGE" --runner "$PROFILE" --out "$RUNNER_TEMP/perf/cli"
+      - name: Identify the accepted commit for a same-runner comparison
+        id: control
+        if: matrix.suite == 'modules' && env.MODE == 'check'
+        run: python3 crates/neocloud/benchmarks/features/grade_libraries.py "$RUNNER_TEMP/perf" crates/neocloud/benchmarks/features/references --plan "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.control.outputs.source != ''
+        with:
+          ref: ${{ steps.control.outputs.source }}
+          path: control-src
+          submodules: recursive
+          persist-credentials: false
+      - name: Build the accepted neoc revision
+        if: steps.control.outputs.source != ''
+        uses: docker/build-push-action@v6
+        with:
+          context: control-src
+          file: control-src/Dockerfile
+          load: true
+          tags: neoc:accepted
+          build-args: REVISION=${{ steps.control.outputs.source }}
+          cache-from: type=gha,scope=perf-accepted-neoc-amd64
+          cache-to: type=gha,mode=max,scope=perf-accepted-neoc-amd64
+      - name: Re-measure the accepted commit on the candidate runner
+        if: steps.control.outputs.source != ''
+        working-directory: control-src
+        run: |
+          base=crates/neoc/benchmarks/openresty
+          "$base/with-services.sh" openresty:matrix --neoc-image neoc:accepted --profile "$PROFILE" --out "$RUNNER_TEMP/perf/replay/modules.json"
+          bash crates/neocloud/benchmarks/features/cli-in-container.sh openresty:matrix --neoc-image neoc:accepted --runner "$PROFILE" --out "$RUNNER_TEMP/perf/replay/cli"
+      - name: Grade both module calls and cold CLI trials
+        if: matrix.suite == 'modules' && env.MODE == 'check'
+        run: |
+          args=()
+          if [[ -d "$RUNNER_TEMP/perf/replay" ]]; then args+=(--replay "$RUNNER_TEMP/perf/replay"); fi
+          python3 crates/neocloud/benchmarks/features/grade_libraries.py "$RUNNER_TEMP/perf" crates/neocloud/benchmarks/features/references "${args[@]}"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
