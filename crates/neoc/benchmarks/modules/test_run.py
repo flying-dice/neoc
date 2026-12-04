@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from run import HERE, decision, gain_pct
+from run import HERE, calibrate, decision, gain_pct
 
 
 class ScoringTests(unittest.TestCase):
@@ -17,6 +17,14 @@ class ScoringTests(unittest.TestCase):
     def test_exact_five_percent_guard_from_integer_clocks_is_accepted(self):
         self.assertEqual(gain_pct({"baseline": 100, "candidate": 105}), -5)
         self.assertEqual(gain_pct({"baseline": 100, "candidate": 95}), 5)
+
+    def test_resource_bound_applies_during_calibration_as_well_as_scoring(self):
+        counts = []
+        def sample(count):
+            counts.append(count)
+            return count
+        self.assertEqual(calibrate(sample, 20), 20)
+        self.assertEqual(counts, [1, 8, 20])
 
     def test_control_checks_both_directions_and_every_case(self):
         for gain in (-6, 6):

@@ -16,6 +16,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 PROFILE = "profiling"
+MAX_ITERATIONS = 1_000_000
 ROUNDS = 7
 TARGET_NS = 100_000_000
 
@@ -97,13 +98,13 @@ def trial(binary, driver, module, case, iterations, grants):
                                    env=env, cwd=driver.parent, text=True, timeout=90).strip()
 
 
-def calibrate(sample):
+def calibrate(sample, limit):
     count = 1
     while True:
         elapsed = max(1, int(sample(count)))
-        if elapsed >= TARGET_NS // 4 or count == 1_000_000:
-            return max(1, min(1_000_000, round(count * TARGET_NS / elapsed)))
-        count = min(1_000_000, count * 8)
+        if elapsed >= TARGET_NS // 4 or count == limit:
+            return max(1, min(limit, round(count * TARGET_NS / elapsed)))
+        count = min(limit, count * 8)
 
 
 def host_info():
@@ -139,6 +140,8 @@ def decision(cases, *, control):
 
 
 def compare(args):
+    if args.max_iterations < 1:
+        raise ValueError("max iterations must be positive")
     if args.out.exists():
         raise ValueError("use a new report path")
     builds = {name: snapshot(getattr(args, name)) for name in ("baseline", "candidate")}
@@ -154,11 +157,12 @@ def compare(args):
         if not (calibration["control"] and calibration["host"] == host and
                 calibration["builds"]["baseline"]["sha256"] == builds["baseline"]["sha256"] and
                 calibration["grants"] == args.grant and calibration["rounds"] == ROUNDS and
-                calibration["target_sample_ms"] == TARGET_NS // 1_000_000):
+                calibration["target_sample_ms"] == TARGET_NS // 1_000_000 and
+                calibration.get("max_iterations", MAX_ITERATIONS) == args.max_iterations):
             raise ValueError("control report must use this baseline, host and grants")
     report = dict(host=host, control_sha256=digest(args.control) if calibration else None,
                   control=control, builds=builds, target_sample_ms=TARGET_NS // 1_000_000,
-                  grants=args.grant, rounds=ROUNDS, modules={})
+                  grants=args.grant, rounds=ROUNDS, max_iterations=args.max_iterations, modules={})
     with tempfile.TemporaryDirectory() as tmp:
         for module in args.module:
             driver = write_driver(Path(tmp), module)
@@ -173,7 +177,7 @@ def compare(args):
                     raise ValueError(f"rerun baseline control for {module} with the current fixture on a quiet host")
             cases = {}
             for index, name in enumerate(names, 1):
-                count = calibrate(lambda n: sample("baseline", index, n))
+                count = calibrate(lambda n: sample("baseline", index, n), args.max_iterations)
                 pairs = []
                 for n in range(ROUNDS):
                     order = ["baseline", "candidate"] if n % 2 == 0 else ["candidate", "baseline"]
@@ -213,6 +217,8 @@ def main():
     c = commands.add_parser("compare")
     for key in ("baseline", "candidate", "out"):
         c.add_argument("--" + key, required=True, type=Path)
+    c.add_argument("--max-iterations", type=int, default=MAX_ITERATIONS,
+                   help="maximum calls in each calibration and timed sample")
     c.add_argument("--control", type=Path)
     c.add_argument("--module", action="append", required=True)
     c.add_argument("--grant", action="append", default=[])

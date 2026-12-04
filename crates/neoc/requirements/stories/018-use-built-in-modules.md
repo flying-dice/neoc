@@ -28,4 +28,4 @@ A module joins the catalogue by being added to neoc's own source and shipped in 
 
 ## Module performance verification
 
-Measure a module through its public Luau API with a reproducible input and checked output. Compare optimized builds on the same host with tracing off. Include a second workload that exercises a different path. Preserve grants, return values, errors and limits. Record raw paired timings and the decision for each module so another worker can repeat the comparison. The [module tuning skill](../../../../.agents/skills/tune-neoc-module/SKILL.md) defines the workflow.
+Measure a module through its public Luau API with a reproducible input and checked output. Compare optimized builds on the same host with tracing off. Include a second workload that exercises a different path. Preserve grants, return values, errors and limits. For workloads that open OS resources, allow a recorded per-sample operation limit shared by both builds and the control. Record raw paired timings and the decision for each module so another worker can repeat the comparison. The [module tuning skill](../../../../.agents/skills/tune-neoc-module/SKILL.md) defines the workflow.
