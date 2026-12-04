@@ -15,7 +15,7 @@ As an operator, I want each app to run within time and memory budgets, so that o
 - Limits are settable by flag or environment variable.
 - A request body over 8 MiB is refused with 413, and one revision's Luau and `public/` files over 8 MiB are refused at deploy.
 - A CPU-bound HTTP handler yields at Luau interrupt points so another app can serve on the same host worker before the busy handler completes. The handler keeps its admission slot, its original timeout, and the return values of script-managed coroutines.
-- A revision may declare `http_concurrency` from 1 to 32 in its manifest to overlap suspended HTTP handlers per VM. The default is one. Each admitted request has its own deadline. Queue, cron and export calls keep exclusive VM access. Concurrent handlers share the app heap and must tolerate interleaving across yields.
+- A revision may declare `http_concurrency` from 1 to 32 in its manifest to overlap suspended HTTP handlers per VM. The default is one. Each admitted request has its own deadline. Queue, cron and export calls keep exclusive VM access. Concurrent handlers share the app heap and must tolerate interleaving across yields. In both modes, an HTTP handler resumes when its upstream operation becomes ready, including when readiness coincides with the end of its CPU slice. A handler waiting for more input remains parked.
 
 **Status today:** criteria 1–7 met.
 
@@ -23,7 +23,7 @@ Evidence from the code: (1) `time budget exceeded (<n> ms)` answers 500, for a b
 
 For criterion 6, sandbox tests check that a busy handler yields to another task and that a nested coroutine's return values are preserved. The [app-neighbour benchmark](../designs/011-app-neighbour-benchmark.md) checks the tail latency under CPU load on a serving node.
 
-For criterion 7, serving-node tests check peak concurrent handlers on a single VM and verify that timing out a busy request allows an overlapping request to finish within its own budget.
+For criterion 7, serving-node tests check peak concurrent handlers on a single VM and verify that timing out a busy request allows an overlapping request to finish within its own budget. A sandbox regression checks that I/O which wakes at a CPU slice boundary completes and that an operation still waiting for input sleeps until it is woken.
 
 ## Notes
 

@@ -41,6 +41,7 @@ use parking_lot::Mutex;
 use tracing::Instrument as _;
 use serde_json::Value;
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     future::{Future, poll_fn},
     pin::pin,
@@ -177,13 +178,33 @@ const BUDGET_EXCEEDED: &str = "time budget exceeded";
 const HTTP_SLICE_MS: u64 = 2;
 
 tokio::task_local! {
-    static HTTP_SLICE_END: u64;
+    static HTTP_SLICE: HttpSlice;
     static HTTP_DEADLINE: (usize, u64);
+}
+
+struct HttpSlice {
+    end: u64,
+    preempted: Cell<bool>,
 }
 
 async fn schedule_http<R>(call: impl Future<Output = mlua::Result<R>>) -> mlua::Result<R> {
     let mut call = pin!(call);
-    poll_fn(|cx| HTTP_SLICE_END.sync_scope(now_ms() + HTTP_SLICE_MS, || call.as_mut().poll(cx))).await
+    let mut resume_after_preemption = false;
+    poll_fn(|cx| {
+        let slice = HttpSlice { end: now_ms() + HTTP_SLICE_MS, preempted: Cell::new(false) };
+        HTTP_SLICE.sync_scope(slice, || {
+            let result = call.as_mut().poll(cx);
+            let preempted = HTTP_SLICE.with(|slice| slice.preempted.get());
+            // A hook can interrupt mlua between polling an I/O future and yielding its pending
+            // marker. The I/O wake and the hook wake can coalesce. Give that pending marker
+            // one additional resume, so the I/O future can recheck readiness and register again.
+            if resume_after_preemption && !preempted && result.is_pending() {
+                cx.waker().wake_by_ref();
+            }
+            resume_after_preemption = preempted;
+            result
+        })
+    }).await
 }
 
 fn budget_exceeded(budget: Duration) -> String {
@@ -212,11 +233,12 @@ pub fn sandboxed_engine(config: &PackageConfig, memory: usize, deadline: &Arc<At
         if now > due {
             return Err(mlua::Error::runtime(BUDGET_EXCEEDED));
         }
-        if HTTP_SLICE_END.try_with(|end| now >= *end).unwrap_or(false)
+        if HTTP_SLICE.try_with(|slice| now >= slice.end).unwrap_or(false)
             && lua.current_thread().state().addr() == owner
         {
             // mlua reports the implicit handler coroutine's host owner here.
             // A script-owned coroutine must keep its own resume/yield protocol.
+            HTTP_SLICE.with(|slice| slice.preempted.set(true));
             return Ok(VmState::Yield);
         }
         Ok(VmState::Continue)
@@ -594,6 +616,65 @@ mod tests {
             async { progressed.store(true, Ordering::Relaxed) },
         );
         assert_eq!(result.unwrap(), "complete");
+    }
+
+    #[test]
+    fn an_io_wake_at_the_end_of_a_cpu_slice_is_delivered_once() {
+        use std::sync::atomic::AtomicBool;
+        use std::task::{Context, Poll, Wake, Waker};
+
+        // Like Tokio, the executor schedules one poll for any number of wakes before it runs.
+        struct Runnable(AtomicBool);
+        impl Wake for Runnable {
+            fn wake(self: Arc<Self>) { self.0.store(true, Ordering::SeqCst); }
+            fn wake_by_ref(self: &Arc<Self>) { self.0.store(true, Ordering::SeqCst); }
+        }
+
+        for immediately_ready in [true, false] {
+            let deadline = Arc::new(AtomicU64::new(now_ms() + 10_000));
+            let (lua, _life) = sandboxed_engine(&PackageConfig::default(), 8 << 20, &deadline).unwrap();
+            let ready = Arc::new(AtomicBool::new(immediately_ready));
+            let registered = Arc::new(Mutex::new(None::<Waker>));
+            let wait = async_function(&lua, Role::Wait, {
+                let ready = ready.clone();
+                let registered = registered.clone();
+                move |_, ()| {
+                    let (ready, registered) = (ready.clone(), registered.clone());
+                    let mut first = true;
+                    poll_fn(move |cx| {
+                        *registered.lock() = Some(cx.waker().clone());
+                        if std::mem::take(&mut first) {
+                            // The hook will preempt mlua between this first poll and yielding its pending marker.
+                            std::thread::sleep(Duration::from_millis(HTTP_SLICE_MS + 2));
+                            if immediately_ready { cx.waker().wake_by_ref(); }
+                        } else if ready.load(Ordering::SeqCst) {
+                            return Poll::Ready(Ok(42));
+                        }
+                        Poll::Pending
+                    })
+                }
+            }).unwrap();
+            let handler = lua.load("local wait = ...; return wait()").into_function().unwrap();
+            let mut call = pin!(schedule_http(handler.call_async::<i32>(wait)));
+            let runnable = Arc::new(Runnable(AtomicBool::new(true)));
+            let waker = Waker::from(runnable.clone());
+            let mut parked = false;
+            for turn in 0..16 {
+                if !runnable.0.swap(false, Ordering::SeqCst) {
+                    assert!(!immediately_ready && !parked, "ready I/O lost its wake");
+                    parked = true;
+                    ready.store(true, Ordering::SeqCst);
+                    registered.lock().as_ref().unwrap().wake_by_ref();
+                    continue;
+                }
+                if let Poll::Ready(result) = call.as_mut().poll(&mut Context::from_waker(&waker)) {
+                    assert_eq!(result.unwrap(), 42);
+                    break;
+                }
+                assert!(turn < 15, "an idle I/O wait kept scheduling itself");
+            }
+            assert_eq!(parked, !immediately_ready);
+        }
     }
 
     #[tokio::test]
