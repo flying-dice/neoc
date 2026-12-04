@@ -8,7 +8,8 @@ pub mod env {
     use std::collections::BTreeMap;
 
     use mlua::{Lua, Value};
-    use mlua_ir::{LuaError, Raise};
+    use mlua_ir::ir::Ty;
+    use mlua_ir::{IntoLuaRet, LuaError, Raise, Registry, Shape};
     use serde::Serialize;
 
     /// Target operating system (`"linux"`, `"macos"`, `"windows"`, ...).
@@ -118,11 +119,27 @@ pub mod env {
         })
     }
 
+    /// Environment variables by name.
+    pub struct Variables(BTreeMap<String, String>);
+
+    impl Shape for Variables {
+        fn shape(registry: &mut Registry) -> Ty {
+            BTreeMap::<String, String>::shape(registry)
+        }
+    }
+
+    impl IntoLuaRet for Variables {
+        fn into_lua_ret(self, lua: &Lua, _: &'static str) -> mlua::Result<Value> {
+            lua.create_table_from(self.0).map(Value::Table)
+        }
+    }
+
     /// Every environment variable by name, leaving out those whose name or value is not Unicode text.
-    pub fn vars() -> BTreeMap<String, String> {
-        std::env::vars_os()
+    pub fn vars() -> Variables {
+        let variables = std::env::vars_os()
             .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
-            .collect()
+            .collect();
+        Variables(variables)
     }
 
     /// The command-line arguments given to the script; none when the host passed none.

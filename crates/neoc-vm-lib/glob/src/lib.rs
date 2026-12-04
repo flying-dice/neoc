@@ -27,6 +27,8 @@
     clippy::return_self_not_must_use
 )]
 
+use std::borrow::Cow;
+
 use globset::{Glob as GsGlob, GlobSet as GsSet, GlobSetBuilder};
 
 /// The longest glob pattern the VM compiles, in bytes. Real patterns are a few dozen bytes; the bound only
@@ -93,8 +95,8 @@ fn set_of<'a>(patterns: impl IntoIterator<Item = &'a String>) -> Result<GsSet, (
     builder.build().map_err(|e| (first, e.to_string()))
 }
 
-fn normalise_input_path(path: &str) -> String {
-    path.replace('\\', "/")
+fn normalise_input_path(path: &str) -> Cow<'_, str> {
+    if path.contains('\\') { Cow::Owned(path.replace('\\', "/")) } else { Cow::Borrowed(path) }
 }
 
 fn pattern_allows_dotfiles(pattern: &str) -> bool {
@@ -325,7 +327,7 @@ pub mod glob {
 
         fn matches(&self, path: &str) -> bool {
             let normalised = normalise_input_path(path);
-            self.matcher.is_match(&normalised) && !is_dotfile_filtered(&self.pattern, &normalised)
+            self.matcher.is_match(&*normalised) && !is_dotfile_filtered(&self.pattern, &normalised)
         }
     }
 
@@ -368,17 +370,6 @@ pub mod glob {
         set: GsSet,
     }
 
-    impl GlobSet {
-        fn matching_indices(&self, path: &str) -> Vec<usize> {
-            let normalised = normalise_input_path(path);
-            self.set
-                .matches(&normalised)
-                .into_iter()
-                .filter(|index| !is_dotfile_filtered(&self.patterns[*index], &normalised))
-                .collect()
-        }
-    }
-
     #[mlua_ir::object]
     impl GlobSet {
         /// Compile a list of patterns into one matcher. One pattern that cannot be compiled refuses the set.
@@ -397,19 +388,23 @@ pub mod glob {
             let normalised = normalise_input_path(&path);
             // No hidden component: the automaton answers on the first hit, whichever pattern it is.
             if !path_has_dotfile(&normalised) {
-                return self.set.is_match(&normalised);
+                return self.set.is_match(&*normalised);
             }
             // A hidden component: one of the matching patterns must name one.
             self.set
-                .matches(&normalised)
+                .matches(&*normalised)
                 .into_iter()
                 .any(|index| pattern_allows_dotfiles(&self.patterns[index]))
         }
 
         /// The positions, from 1, of every pattern of the set that matches `path`.
         pub fn matches(&self, path: String) -> Vec<u32> {
-            self.matching_indices(&path)
+            let normalised = normalise_input_path(&path);
+            let hidden = path_has_dotfile(&normalised);
+            self.set
+                .matches(&*normalised)
                 .into_iter()
+                .filter(|&index| !hidden || pattern_allows_dotfiles(&self.patterns[index]))
                 .map(|index| u32::try_from(index + 1).unwrap_or(u32::MAX))
                 .collect()
         }

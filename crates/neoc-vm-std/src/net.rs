@@ -36,9 +36,14 @@ use tokio::net::{TcpListener as Socket, TcpStream};
 /// keeps the waits itself and hands tokio one waker that wakes them all: whoever polls first takes the connection,
 /// the rest wait again, and a server that closes leaves the others woken as before.
 pub struct ListenerSlot {
-    socket: Mutex<Option<Socket>>,
+    socket: Mutex<Option<BoundSocket>>,
     waiting: Arc<Waiting>,
     next_wait: AtomicU64,
+}
+
+struct BoundSocket {
+    listener: Socket,
+    address: Option<SocketAddr>,
 }
 
 /// The waits for a connection, woken together. Each wait has an entry of its own, so a task with two waits (a
@@ -92,7 +97,7 @@ impl futures::task::ArcWake for Waiting {
 impl ListenerSlot {
     fn new(socket: Socket) -> Self {
         Self {
-            socket: Mutex::new(Some(socket)),
+            socket: Mutex::new(Some(BoundSocket { listener: socket, address: None })),
             waiting: Arc::new(Waiting::default()),
             next_wait: AtomicU64::new(0),
         }
@@ -115,12 +120,12 @@ impl ListenerSlot {
     /// Poll wait `id` for the next connection, or a `NotConnected` error once the slot is closed.
     fn poll_accept(&self, id: u64, cx: &mut Context<'_>) -> Poll<std::io::Result<(TcpStream, SocketAddr)>> {
         let socket = self.socket.lock();
-        let Some(listener) = socket.as_ref() else {
+        let Some(socket) = socket.as_ref() else {
             return Poll::Ready(Err(closed()));
         };
         self.waiting.add(id, cx.waker());
         let wake_all = futures::task::waker(self.waiting.clone());
-        listener.poll_accept(&mut Context::from_waker(&wake_all))
+        socket.listener.poll_accept(&mut Context::from_waker(&wake_all))
     }
 
     /// The address the socket is bound to, or `NotConnected` once the slot is closed.
@@ -128,10 +133,14 @@ impl ListenerSlot {
     /// # Errors
     /// The slot is closed, or the operating system cannot say.
     pub fn local_addr(&self) -> std::io::Result<SocketAddr> {
-        match self.socket.lock().as_ref() {
-            Some(listener) => listener.local_addr(),
-            None => Err(closed()),
+        let mut socket = self.socket.lock();
+        let socket = socket.as_mut().ok_or_else(closed)?;
+        if let Some(address) = socket.address {
+            return Ok(address);
         }
+        let address = socket.listener.local_addr()?;
+        socket.address = Some(address);
+        Ok(address)
     }
 }
 

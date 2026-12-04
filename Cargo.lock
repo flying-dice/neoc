@@ -4002,6 +4002,7 @@ dependencies = [
 name = "neoc-vm-lib-test"
 version = "0.1.0"
 dependencies = [
+ "memchr",
  "mlua",
  "mlua-ir",
  "neoc-vm-core",

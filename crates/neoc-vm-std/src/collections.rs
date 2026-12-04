@@ -24,18 +24,42 @@ pub mod collections {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicI64, Ordering};
 
-    use mlua_ir::{Object, Unknown};
+    use mlua::Lua;
+    use mlua_ir::{Live, Object, Unknown};
     use parking_lot::RwLock;
+    use serde_json::Value;
 
     mlua_ir::unknown_reason!(
         /// Why a map's value has no declared shape.
         Stored = "whatever plain data a script stored under this key: the map holds any value it is given"
     );
 
+    #[derive(Clone)]
+    enum MapValue {
+        Scalar(Value),
+        Composite(Arc<Value>),
+    }
+
+    impl MapValue {
+        fn new(value: Value) -> Self {
+            match value {
+                Value::Array(_) | Value::Object(_) => Self::Composite(Arc::new(value)),
+                _ => Self::Scalar(value),
+            }
+        }
+
+        fn as_json(&self) -> &Value {
+            match self {
+                Self::Scalar(value) => value,
+                Self::Composite(value) => value,
+            }
+        }
+    }
+
     /// A map from string keys to plain data, shared by every copy of the handle.
     #[derive(Clone, Default, Object)]
     pub struct Map {
-        entries: Arc<RwLock<BTreeMap<String, serde_json::Value>>>,
+        entries: Arc<RwLock<BTreeMap<String, MapValue>>>,
     }
 
     #[mlua_ir::object]
@@ -53,18 +77,20 @@ pub mod collections {
         }
 
         /// The value under `key`, or `nil` when there is none. It is a copy: changing it does not change the map.
-        pub fn get(&self, key: String) -> Option<Unknown<Stored>> {
-            self.entries.read().get(&key).cloned().map(Unknown::new)
+        pub fn get(&self, lua: &Lua, key: String) -> mlua::Result<Option<Live<Stored>>> {
+            // Keep the selected value alive while making the Luau copy outside the read lock.
+            let value = self.entries.read().get(&key).cloned();
+            value.map(|value| mlua_ir::to_serde(value.as_json(), lua).map(Live::new)).transpose()
         }
 
         /// Put `value` (plain data: tables, strings, numbers, booleans) under `key`, replacing what was there. A
         /// `nil` value removes the key.
         pub fn set(&self, key: String, value: Unknown<Stored>) {
-            let mut entries = self.entries.write();
             if value.value.is_null() {
-                entries.remove(&key);
+                self.entries.write().remove(&key);
             } else {
-                entries.insert(key, value.value);
+                let value = MapValue::new(value.value);
+                self.entries.write().insert(key, value);
             }
         }
 

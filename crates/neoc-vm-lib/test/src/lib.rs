@@ -298,8 +298,7 @@ pub mod test {
             let item = item.value;
             let found = match (&self.actual, &item) {
                 (Value::String(text), Value::String(part)) => {
-                    let (haystack, needle) = (text.as_bytes(), part.as_bytes());
-                    needle.is_empty() || haystack.windows(needle.len()).any(|window| window == &*needle)
+                    memchr::memmem::find(&text.as_bytes(), &part.as_bytes()).is_some()
                 }
                 (Value::Table(table), _) => {
                     let mut found = false;
