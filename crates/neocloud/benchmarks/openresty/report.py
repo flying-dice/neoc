@@ -57,22 +57,26 @@ def latency_margin(reference, tolerance):
     return max(reference * tolerance, LATENCY_NOISE_MS)
 
 
-def compare_relative(runtime, mode, signature, current, baseline, args):
-    key = ("openresty", mode, signature)
-    neo_key = (runtime, mode, signature)
-    control = current[key]
-    old_control = baseline[key]
+def throughput(trials):
+    return median(trial["successful_rps"] for trial in trials)
+
+
+def compare_relative(mode, signature, current, baseline, args):
+    control_key = ("openresty", mode, signature)
+    neo_key = ("neocloud", mode, signature)
+    control = current[control_key]
+    old_control = baseline[control_key]
     candidate = current[neo_key]
     base = baseline[neo_key]
     errors = []
-    print(f"  {runtime}/{key[0]} relative to baseline")
+    print("  NeoCloud/OpenResty relative to baseline")
     if mode == "concurrency":
-        control_rps = median(t["successful_rps"] for t in control)
-        old_control_rps = median(t["successful_rps"] for t in old_control)
+        control_rps = throughput(control)
+        old_control_rps = throughput(old_control)
         if not control_rps or not old_control_rps:
             return ["concurrency: OpenResty control has no successful throughput"]
-        candidate_ratio = median(t["successful_rps"] for t in candidate) / control_rps
-        base_ratio = median(t["successful_rps"] for t in base) / old_control_rps
+        candidate_ratio = throughput(candidate) / control_rps
+        base_ratio = throughput(base) / old_control_rps
         print(f"  {delta(candidate_ratio, base_ratio)} throughput ratio")
         if candidate_ratio < base_ratio * (1 - args.tolerance):
             errors.append("concurrency: throughput relative to OpenResty fell below tolerance")
@@ -141,7 +145,7 @@ def main():
                 regressions.append(f"{runtime} {mode}: expected {args.expected_rounds} trials, found {len(trials)}")
     matching = set()
     for (runtime, mode, signature), trials in sorted(current.items()):
-        received = median(t["successful_rps"] for t in trials)
+        received = throughput(trials)
         dropped = sum(t["dropped"] for t in trials)
         invalid = sum(t["invalid"] for t in trials)
         print(f"\n{runtime} {mode} {signature[0]} | {len(trials)} trials | {received:.1f} valid rps"
@@ -166,7 +170,7 @@ def main():
             regressions.append(f"{runtime} {mode}: route coverage differs, missing {missing}, extra {extra}")
         elif len(trials) == len(base):
             matching.add((runtime, mode, signature))
-        previous_rps = median(t["successful_rps"] for t in base)
+        previous_rps = throughput(base)
         if any(t["invalid"] or (mode == "rate" and t["dropped"]) for t in base):
             regressions.append(f"{runtime} {mode}: invalid responses or dropped arrivals in the baseline")
         print(f"  vs baseline {delta(received, previous_rps)} req/s")
@@ -179,6 +183,9 @@ def main():
             print(f"  {case:10} {delta(p95, baseline_p95):>8} p95  {delta(p99, baseline_p99):>8} p99")
             if runtime == "openresty" and mode == "rate" and abs(p95 - baseline_p95) > latency_margin(baseline_p95, args.tolerance):
                 print(f"  OpenResty {case} p95 drift exceeded tolerance")
+            if (runtime == "openresty" and mode == "rate" and case == "dynamo" and args.dynamo_p99_tolerance is not None
+                    and abs(p99 - baseline_p99) > latency_margin(baseline_p99, args.dynamo_p99_tolerance)):
+                print("  OpenResty dynamo p99 drift exceeded tolerance")
             if runtime == "neocloud" and mode == "rate":
                 if p95 > baseline_p95 + latency_margin(baseline_p95, args.tolerance):
                     regressions.append(f"rate: {case} p95 exceeded tolerance")
@@ -190,10 +197,10 @@ def main():
 
     for runtime, mode, signature in sorted(matching):
         if runtime == "neocloud" and ("openresty", mode, signature) in matching:
-            regressions.extend(compare_relative(runtime, mode, signature, current, baseline, args))
+            regressions.extend(compare_relative(mode, signature, current, baseline, args))
 
     if regressions:
-        raise SystemExit("\n" + "\n".join(regressions))
+        raise SystemExit("\n" + "\n".join(dict.fromkeys(regressions)))
 
 
 if __name__ == "__main__":

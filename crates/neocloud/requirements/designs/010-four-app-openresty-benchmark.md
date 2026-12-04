@@ -28,7 +28,7 @@ The host should pass the received HTTP body and headers through to the request h
 - Require matching trial modes, workloads, repetitions and measured routes when grading. Check NeoCloud's absolute results and its throughput and scored tail-latency ratios to the paired OpenResty control. Flag changes in OpenResty's results in the report. For latency checks, allow the larger of the configured percentage or 0.1 ms.
 - Diagnose DynamoDB using matched runs at two VM pool sizes, an OpenResty control with upstream socket reuse toggled, and an increased LocalStack CPU budget. Keep the production-shaped reference on the default VM pool and one LocalStack CPU. Document observed costs separately from suspected causes.
 
-The two-CPU benchmark, selective upstream reads and both fixed-load modes were verified locally. GitHub-hosted validation has passed. The grading job requires an assigned dedicated runner and its own calibration.
+The two-CPU benchmark, selective upstream reads and both fixed-load modes were verified locally. The hosted calibration completed all twelve trials with zero invalid responses and zero dropped arrivals. The hosted snapshot passed the regression report. The dedicated grading job requires an assigned runner and its own calibration. [Hosted calibration and source receipt](../../../../_docs/performance/log/2026-12-04-calibrate-the-two-cpu-service-benchmark.md)
 
 ## Related
 

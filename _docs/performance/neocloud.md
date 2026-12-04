@@ -1,6 +1,8 @@
 # Reading NeoCloud service benchmarks
 
-Read valid responses, throughput and tail latency together. In a warm four-app soak at 32 concurrent clients, NeoCloud served **2,911 valid requests/s** with a **63.95 ms p99**. Tuned OpenResty served **2,380/s** with a **61.60 ms p99**. Both recorded zero invalid responses and zero dropped arrivals. Each runtime had two vCPUs and 2 GiB on the same Docker host. These are medians of three 60-second trials on an Apple M5.
+Read valid responses, throughput and tail latency together. At 400 offered requests/s on GitHub-hosted Linux, NeoCloud's four-app p99 was **3.24 ms** and tuned OpenResty's was **8.43 ms**. At 32 concurrent clients, NeoCloud served **1,773 valid requests/s** with a **96.62 ms p99**, and OpenResty served **1,814/s** with a **64.09 ms p99**. Both served valid responses for every request with zero drops. Both had two vCPUs and 2 GiB. The backing services shared one vCPU. [GitHub calibration and raw trials](log/2026-12-04-calibrate-the-two-cpu-service-benchmark.md)
+
+The earlier Apple M5 soak used dedicated CPUs for the backing services and three 60-second trials. At 32 concurrent clients, NeoCloud served **2,911 valid requests/s** with a **63.95 ms p99**, and tuned OpenResty served **2,380/s** with a **61.60 ms p99**. Both recorded zero invalid responses and dropped arrivals. [Local soak and reproduction commands](../../crates/neocloud/benchmarks/openresty/platform-throughput.md)
 
 Payload shape matters. When you need only a few top-level fields in a large upstream JSON object, use `response:json_fields({ "id", "state" })` on a `lib:http` response, then read them with `:get()`. This keeps the full document out of Luau tables. The route that reads two fields from a 604,292-byte document has its own measurements, as does the signed DynamoDB GetItem against LocalStack. Their timings answer different questions.
 

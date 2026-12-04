@@ -83,6 +83,10 @@ be set with `NEOC_PERF_HOSTED_TOLERANCE` and `NEOC_PERF_HOSTED_DYNAMO_P99_TOLERA
 Use the hosted reference with this four-vCPU profile. GitHub can assign a
 different CPU model between runs.
 
+The first hosted calibration used an Intel Xeon 6975P-C and recorded all twelve
+trials with valid responses and zero dropped arrivals. Its results include both
+400 offered requests/s and 32 concurrent clients. [Results and source receipt](../../../../_docs/performance/log/2026-12-04-calibrate-the-two-cpu-service-benchmark.md) · [Raw calibration](reference-github-hosted.json)
+
 ## Dedicated GitHub Actions runner
 
 The workflow also collects and grades measurements on a dedicated Linux runner with Docker
