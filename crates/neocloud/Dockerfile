@@ -22,14 +22,32 @@ RUN bun run build
 
 # Toolchain pin: must match rust-toolchain.toml.
 FROM rust:1.100.0-bookworm AS builder
+ARG NEOCLOUD_BUILD_FEATURES=""
+ARG NEOCLOUD_BUNDLED_POSTGRES_VERSION=""
+ARG NEOCLOUD_BUNDLED_POSTGRES_SHA256=""
+# Seed the dependency's archive cache when a reproducible bundled build pins a release.
+RUN if [ -n "$NEOCLOUD_BUNDLED_POSTGRES_VERSION" ]; then \
+        set -eu; \
+        postgres_target=$(rustc -vV | sed -n 's/^host: //p'); \
+        postgres_archive="postgresql-$NEOCLOUD_BUNDLED_POSTGRES_VERSION-$postgres_target.tar.gz"; \
+        mkdir -p /root/.theseus/postgresql; \
+        postgres_path="/root/.theseus/postgresql/$postgres_archive"; \
+        curl --fail --location --retry 3 --silent --show-error \
+            "https://github.com/theseus-rs/postgresql-binaries/releases/download/$NEOCLOUD_BUNDLED_POSTGRES_VERSION/$postgres_archive" \
+            -o "$postgres_path"; \
+        printf '%s  %s\n' "$NEOCLOUD_BUNDLED_POSTGRES_SHA256" "$postgres_path" | sha256sum --check; \
+    fi
 WORKDIR /src
 COPY . .
 # the console was built in its own stage; build.rs embeds it as it is
 COPY --from=console /console/dist crates/neocloud/console/dist
 ENV NEOCLOUD_SKIP_CONSOLE_BUILD=1
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
-    cargo build --profile release-neocloud --bin neocloud \
+    --mount=type=cache,target=/src/target,id=${NEOCLOUD_BUNDLED_POSTGRES_SHA256:-/src/target} \
+    if [ -n "$NEOCLOUD_BUNDLED_POSTGRES_VERSION" ]; then \
+        export POSTGRESQL_VERSION="=$NEOCLOUD_BUNDLED_POSTGRES_VERSION"; \
+    fi \
+    && cargo build --profile release-neocloud --bin neocloud --features "$NEOCLOUD_BUILD_FEATURES" \
     && cp target/release-neocloud/neocloud /usr/local/bin/neocloud \
     && strip /usr/local/bin/neocloud
 

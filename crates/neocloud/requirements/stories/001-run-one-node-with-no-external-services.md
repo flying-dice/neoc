@@ -15,7 +15,7 @@ As an operator or home-labber, I want to start NeoCloud with one command on a la
 - Every setting can be given as a flag or as an environment variable, and an empty value means unset (text, numeric and path settings alike: an empty `NEOCLOUD_POOL_SIZE` is the default).
 - A node can be stopped with Ctrl-C or SIGTERM and stops its embedded database with it.
 
-**Status today:** criteria 1, 3, 4, 5 met (`test_001_one_node.py` asserts the 60 s and 5 s bounds and the empty-means-unset rule for text, numeric and path settings); criterion 2 is not checked (it needs the network).
+**Status today:** criteria 1, 3, 4, 5 met (`test_001_one_node.py` asserts the 60 s and 5 s bounds and the empty-means-unset rule for text, numeric and path settings). Criterion 2 has separate executable checks for downloading once and for starting an empty bundled installation without a network interface beyond loopback. The bundled check also times a restart against the same data directory.
 
 ## Notes
 

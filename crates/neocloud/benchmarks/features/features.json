@@ -574,17 +574,20 @@
   "gaps": {
     "neocloud/039/1": {
       "kind": "external-release-workflow",
-      "reason": "The default apps' own GitHub workflows build and publish tagged assets, including prereleases. Exercising this criterion requires a tag and publication in each source repository."
+      "reason": "Tag publication runs in the default apps’ own repositories. The external evidence records successful tag workflows and stable assets for all three, and published prereleases for Notes and Calculator.",
+      "external_evidence": "crates/neocloud/benchmarks/features/references/catalog-releases.json"
     },
     "neocloud/039/2": {
       "kind": "external-release-assets",
-      "reason": "The migration spec exercises tokenless downloads from a GitHub-shaped host. Verifying the exact public assets, their tag-derived manifests and their desktop URI registrations requires the published app archives.",
-      "related_spec": "neocloud/test_039_default_catalog.py::test_existing_default_projects_follow_public_github_releases_without_losing_data"
+      "reason": "The checked public archives were downloaded anonymously and verified against their GitHub digests, root manifests and registry URI. A separate fixture times how the platform installs and polls them.",
+      "related_spec": "neocloud/test_039_default_catalog.py::test_existing_default_projects_follow_public_github_releases_without_losing_data",
+      "external_evidence": "crates/neocloud/benchmarks/features/references/catalog-releases.json"
     },
     "neocloud/039/5": {
       "kind": "documentation",
       "reason": "Installation settings and repository links are a documentation acceptance criterion without a timed execution interval.",
-      "document": "crates/neocloud/README.md"
+      "document": "crates/neocloud/README.md",
+      "external_evidence": "crates/neocloud/benchmarks/features/references/catalog-releases.json"
     }
   },
   "partial_specs": {

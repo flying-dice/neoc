@@ -21,7 +21,7 @@ on:
       suite:
         description: Benchmark selection
         type: choice
-        options: [all, modules, platform, features, neoc, neocloud-api, neocloud-ui, neocloud-embedded, embedding]
+        options: [all, modules, platform, features, neoc, neocloud-api, neocloud-ui, neocloud-embedded, neocloud-offline, embedding]
         default: all
 permissions:
   contents: read
@@ -51,6 +51,14 @@ jobs:
         run: |
           python3 -B -m unittest discover
           python3 -B paired.py inventory --out "$RUNNER_TEMP/inventory/modules.json"
+      - name: Verify external catalog release and documentation evidence
+        if: inputs.mode == 'calibrate' && inputs.suite == 'all'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          features=crates/neocloud/benchmarks/features
+          python3 "$features/catalog_evidence.py" --out "$RUNNER_TEMP/inventory/catalog-releases.json"
+          diff -u "$features/references/catalog-releases.json" "$RUNNER_TEMP/inventory/catalog-releases.json"
       - name: Select workloads and identify missing reference files
         id: plan
         env:
@@ -60,10 +68,10 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import json, os
-          lanes = ['modules','platform','neoc','neocloud-api','neocloud-ui','neocloud-embedded','embedding']
+          lanes = ['modules','platform','neoc','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
           selected = os.environ['SUITE']
           if selected == 'features':
-              lanes = ['neoc','neocloud-api','neocloud-ui','neocloud-embedded','embedding']
+              lanes = ['neoc','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
           elif selected != 'all':
               lanes = [selected]
           for lane in lanes.copy():
@@ -131,7 +139,7 @@ jobs:
             type=gha,scope=perf-neoc-amd64
             type=gha,scope=neoc-amd64
       - name: Build NeoCloud
-        if: startsWith(matrix.suite, 'neocloud') || matrix.suite == 'platform'
+        if: (startsWith(matrix.suite, 'neocloud') && matrix.suite != 'neocloud-offline') || matrix.suite == 'platform'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -142,6 +150,23 @@ jobs:
             type=gha,scope=neocloud-performance-amd64
             type=gha,scope=neocloud-amd64
           cache-to: type=gha,mode=max,scope=neocloud-performance-amd64
+      - name: Build NeoCloud with the PostgreSQL distribution embedded
+        if: matrix.suite == 'neocloud-offline'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: crates/neocloud/Dockerfile
+          load: true
+          tags: neocloud:offline
+          build-args: |
+            NEOCLOUD_BUILD_FEATURES=embedded-postgres-bundled
+            NEOCLOUD_BUNDLED_POSTGRES_VERSION=19.0.0
+            NEOCLOUD_BUNDLED_POSTGRES_SHA256=ec7044fb9e2f1126383a869e463c8028d403d161c6a4a88501f43ca64112b623
+            REVISION=${{ github.sha }}
+          cache-from: |
+            type=gha,scope=neocloud-performance-amd64
+            type=gha,scope=neocloud-offline-performance-amd64
+          cache-to: type=gha,mode=max,scope=neocloud-offline-performance-amd64
       - name: Install browser used by console requirements
         if: matrix.suite == 'neocloud-ui'
         run: playwright install --with-deps chromium
@@ -168,6 +193,7 @@ jobs:
       - name: Measure product features
         if: matrix.suite != 'modules' && matrix.suite != 'platform'
         env:
+          NEOCLOUD_OFFLINE_IMAGE: ${{ matrix.suite == 'neocloud-offline' && 'neocloud:offline' || '' }}
           GITHUB_TOKEN: ${{ matrix.suite == 'neocloud-embedded' && github.token || '' }}
         run: |
           args=()
@@ -180,7 +206,7 @@ jobs:
               adapter=(bash crates/neocloud/benchmarks/features/with-embedded-binary.sh "$NEOCLOUD_IMAGE")
               target=local
               ;;
-            embedding) target=local ;;
+            neocloud-offline|embedding) target=local ;;
           esac
           "${adapter[@]}" python3 -B crates/neocloud/benchmarks/features/bench.py run --suite "$SUITE" --rounds 3 --runner "$PROFILE" --out "$RUNNER_TEMP/perf/$SUITE" "${args[@]}" -- --target "$target"
       - name: Build the pinned OpenResty reference

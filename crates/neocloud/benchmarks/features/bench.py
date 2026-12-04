@@ -25,8 +25,9 @@ SUITES = {
     "embedding": ["neoc/test_019_embed_the_runtime.py",
                   "neoc/test_025_workers_inherit_permissions.py::test_a_worker_of_an_embedder_is_built_with_the_embedders_choices"],
     "neoc": ["neoc"],
-    "neocloud-api": ["neocloud", "--ignore=neocloud/ui"],
+    "neocloud-api": ["neocloud", "--ignore=neocloud/ui", "--ignore=neocloud/test_001_bundled_offline.py"],
     "neocloud-ui": ["neocloud/ui"],
+    "neocloud-offline": ["neocloud/test_001_bundled_offline.py"],
     "neocloud-embedded": [
         "neocloud/test_001_one_node.py::test_first_start_downloads_the_database_server_once",
         "neocloud/test_001_one_node.py::test_node_answers_on_every_surface_within_the_start_bounds",

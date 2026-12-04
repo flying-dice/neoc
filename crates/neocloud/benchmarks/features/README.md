@@ -12,6 +12,8 @@ spec/.venv/bin/python crates/neocloud/benchmarks/features/bench.py validate --ou
 
 Open `coverage.csv` from the `performance-inventory-<attempt>` artifact for one row per acceptance criterion. Each row names its collected tests, matching OpenResty workload IDs and known coverage limits. Execution results are in the measurement artifacts. The output also includes the requirement text, acceptance status in the vault, the collected parametrized tests, comparison scope and documented coverage gaps. Validation exits nonzero on a stale story classification, uncovered criterion without a gap entry, gap entry with a new test, missing platform module, invalid named spec or missing comparison fixture.
 
+The three external catalog criteria also have read-only evidence. The audit verifies successful upstream tag workflows, anonymous archive downloads, tag-derived versions, the desktop registry URI and installation settings in the manual. Notes and Calculator have published prerelease examples. Re-run `catalog_evidence.py --out <file>` with an authenticated `gh` CLI for public workflow metadata. Archive downloads use no token. [Pinned releases and SHA-256 digests](references/catalog-releases.json)
+
 ## Time a feature suite
 
 Use the acceptance suite's existing local or Docker target. Prepare local binaries or images before benchmarking and record the runner label, CPU allocation and dependency versions when calibrating. UI runs use Chromium. Valkey and Kafka cases require their corresponding `NEOCLOUD_SPEC_*` services, as described in the spec setup. [Acceptance suite setup](../../../../spec/README.md)
