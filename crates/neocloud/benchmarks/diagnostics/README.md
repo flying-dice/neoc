@@ -11,7 +11,7 @@ diag=crates/neocloud/benchmarks/diagnostics
 "$diag/setup.sh"
 ```
 
-Setup installs Samply if needed, builds optimized binaries with line information under `target/profiling`, and starts a local collector and Jaeger. The mixed and neighbour replays also require the Docker CPU allocation and tools listed in the [benchmark guide](../openresty/README.md).
+Setup installs Samply and the Perfetto trace processor if needed, builds optimized binaries with line information under `target/profiling`, and starts a local collector and Jaeger. The mixed and neighbour replays also require the Docker CPU allocation and tools listed in the [benchmark guide](../openresty/README.md).
 
 For a node you launch yourself, prefix its usual command with the following environment settings. Open the Jaeger UI, choose the service, then select **Find Traces**. Both published ports bind to loopback. The node exports asynchronously when the endpoint is configured. App names and deployment revisions are visible in captures. [Local Jaeger](http://127.0.0.1:16686/)
 
@@ -40,7 +40,12 @@ The latter runs exercise healthy traffic across ten apps and then introduce a no
 | `*.before.cgroup` and `*.after.cgroup` | Each pair brackets one trial for one runtime. Inspect changes in CPU usage, throttled periods and time, memory events, pressure and I/O. Counter deltas include runtime activity between snapshots. |
 | `capture.txt` | The service name, start time and workload exit status identify the recording, including failed benchmark runs. |
 
-To regenerate the Markdown report and Perfetto timeline from a downloaded artifact, run `python3 "$diag/report.py" /path/to/capture`. This reads the saved archive locally.
+To regenerate the Markdown report and Perfetto timeline from a downloaded artifact, run `python3 "$diag/report.py" /path/to/capture`. This reads the saved archive locally. To query the slowest requests directly, run the following from the capture directory. Setup puts the Perfetto launcher under `~/.local/bin` when the command is missing. [Perfetto trace formats and SQL tables](https://perfetto.dev/docs/getting-started/other-formats)
+
+```sh
+trace_processor query timeline.json \
+  'SELECT name, round(max(dur)/1e6, 1) AS max_ms FROM slice GROUP BY name ORDER BY max_ms DESC'
+```
 
 The collector keeps error traces, traces taking at least 100 ms, and a 1% reference sample, subject to bounded queues. Its tail decision window is six seconds and it holds up to 25,000 pending traces. Jaeger retains up to 5,000 traces in memory. Once archived, the report and raw traces survive a restart. Under load, exporter drops, the decision window, eviction and the query bounds can all reduce coverage. Use these captures for diagnosis. [OpenTelemetry tail sampling](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/processor/tailsamplingprocessor)
 
