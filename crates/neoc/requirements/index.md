@@ -56,6 +56,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Native module contract](designs/004-native-module-contract.md)
 - [Packages, bundles and compiled executables](designs/005-package-bundle-and-compile.md)
 - [Built-in module catalogue and the script environment](designs/006-built-in-module-catalogue.md)
+- [Distribute vendored modules as native plugins](designs/007-vendored-native-plugins.md) (in progress)
 
 ## Decisions
 

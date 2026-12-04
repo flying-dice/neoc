@@ -100,7 +100,7 @@ const LUAU_LIB: &[File] = &[
 ];
 /// The crate of a native module, which `rust-lib` and `app-rust` both write.
 const RUST_CRATE: &[File] = &[
-    file!("Cargo.toml", "rust-crate/Cargo.toml"),
+    file!("Cargo.toml", "rust-crate/Cargo.toml.in"),
     file!("src/lib.rs", "rust-crate/lib.rs"),
     file!(".gitignore", "rust-crate/gitignore"),
 ];
