@@ -23,7 +23,10 @@ assert(#system:processes() > 0, "processes are read")
 
 -- the process list holds this process, and a process is read from its handle
 local found: { [number]: boolean } = {}
+local last_pid = -1
 for _, process in system:processes() do
+  assert(process.pid > last_pid, "processes are sorted by PID")
+  last_pid = process.pid
   found[process.pid] = true
   -- a platform may not say when a process started (macOS and Windows for some system processes): it is 0 then
   assert(process.start_time >= 0, "a start time is not negative")
