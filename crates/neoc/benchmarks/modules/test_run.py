@@ -1,9 +1,14 @@
 import json
+import subprocess
+import sys
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from run import HERE, calibrate, decision, gain_pct, write_driver
+from run import HERE, calibrate, decision, gain_pct, trial, write_driver
 
 
 class DriverTests(unittest.TestCase):
@@ -17,6 +22,36 @@ class DriverTests(unittest.TestCase):
                 module = fixture.stem.replace("-", ":", 1)
                 driver = write_driver(Path(folder), module).read_bytes()
                 self.assertEqual(driver, f"local function make_cases()\n{source}\nend\n{measure}".encode(), module)
+
+
+class TrialTests(unittest.TestCase):
+    def benchmark_process(self, diagnostic, exit_code=0):
+        child = f"import sys; print('12345'); sys.stderr.write({diagnostic!r}); sys.exit({exit_code})"
+        with TemporaryDirectory() as folder, patch("run.command", return_value=[sys.executable, "-c", child]):
+            return trial(Path("neoc"), Path(folder) / "driver.luau", "lib:example", 1, 1, [])
+
+    def test_success_with_a_rust_panic_is_rejected(self):
+        for thread in ("'worker'", "'tokio-rt-worker' (42)"):
+            with self.subTest(thread=thread):
+                panic = f"\nthread {thread} panicked at src/main.rs:2:3:\nworker failed\n"
+                with redirect_stderr(StringIO()) as stderr, self.assertRaisesRegex(ValueError, "Rust panic"):
+                    self.benchmark_process(panic)
+                self.assertEqual(stderr.getvalue(), panic)
+
+    def test_normal_diagnostic_is_forwarded_without_rejecting_timing(self):
+        diagnostic = "warning: using a fallback\n"
+        with redirect_stderr(StringIO()) as stderr:
+            self.assertEqual(self.benchmark_process(diagnostic), "12345")
+        self.assertEqual(stderr.getvalue(), diagnostic)
+
+    def test_nonzero_exit_retains_status_and_diagnostics(self):
+        diagnostic = "could not finish\n"
+        with redirect_stderr(StringIO()) as stderr, self.assertRaises(subprocess.CalledProcessError) as raised:
+            self.benchmark_process(diagnostic, exit_code=7)
+        self.assertEqual(raised.exception.returncode, 7)
+        self.assertEqual(raised.exception.stdout, "12345\n")
+        self.assertEqual(raised.exception.stderr, diagnostic)
+        self.assertEqual(stderr.getvalue(), diagnostic)
 
 
 class ScoringTests(unittest.TestCase):

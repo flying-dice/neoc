@@ -19,6 +19,7 @@ PROFILE = "profiling"
 MAX_ITERATIONS = 1_000_000
 ROUNDS = 7
 TARGET_NS = 100_000_000
+RUST_PANIC = re.compile(r"^thread '[^\r\n]+'(?: \(\d+\))? panicked at ", re.MULTILINE)
 
 
 def output(*args, cwd=ROOT):
@@ -104,8 +105,20 @@ def command(binary, driver, module, case, iterations, grants):
 def trial(binary, driver, module, case, iterations, grants):
     # Profiling is a separate invocation. Even an inherited OTLP endpoint changes hot-path costs.
     env = {k: v for k, v in os.environ.items() if k not in ("NEOC_TRACE_ENDPOINT", "NEOC_TRACE_BRIDGE")}
-    return subprocess.check_output(command(binary, driver, module, case, iterations, grants),
-                                   env=env, cwd=driver.parent, text=True, timeout=90).strip()
+    try:
+        result = subprocess.run(command(binary, driver, module, case, iterations, grants),
+                                env=env, cwd=driver.parent, capture_output=True,
+                                encoding="utf-8", errors="replace", timeout=90)
+    except subprocess.TimeoutExpired as failure:
+        if failure.stderr:
+            print(failure.stderr.decode("utf-8", errors="replace"), end="", file=sys.stderr, flush=True)
+        raise
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr, flush=True)
+    result.check_returncode()
+    if RUST_PANIC.search(result.stderr):
+        raise ValueError(f"{module} case {case} emitted a Rust panic on standard error")
+    return result.stdout.strip()
 
 
 def calibrate(sample, limit, target_ns=TARGET_NS):

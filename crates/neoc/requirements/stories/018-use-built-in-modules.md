@@ -28,6 +28,8 @@ A module joins the catalogue by being added to neoc's own source and shipped in 
 
 ## Module performance verification
 
+Reject a trial when its process fails or emits a Rust panic on standard error, even if it reports a valid timing and exits successfully. Keep standard error diagnostics visible when reporting the result.
+
 Measure a module through its public Luau API with a reproducible input and checked output. Compare optimized builds on the same host with tracing off. Include a second workload that exercises a different path. Preserve grants, return values, errors and limits. For workloads that open OS resources, allow a recorded per-sample operation limit shared by both builds and the control. Record raw paired timings and the decision for each module so another worker can repeat the comparison. The [module tuning skill](../../../../.agents/skills/tune-neoc-module/SKILL.md) defines the workflow.
 
 When a fixture starts a service or a child process that lasts across operations, it can return cleanup to run outside the timed interval. Run cleanup after discovery and after each trial, including when a workload fails. Preserve the workload failure if cleanup also fails. Fixtures without cleanup keep their existing drivers.
