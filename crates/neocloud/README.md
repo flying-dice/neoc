@@ -567,6 +567,10 @@ the store implements, and runs the sandbox.
 Each app's SQL runs on its own Postgres login role (named from the app, its password derived from a random platform secret kept sealed in the store),
 with its own schema, no role memberships and no grant on the platform's tables.
 
+## Performance diagnostics
+
+Trace a slow request, sample native stacks or investigate VM contention using the [operator guide](benchmarks/diagnostics/README.md).
+
 ## Not yet
 
 - native modules (`cpath`) for adapters;

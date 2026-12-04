@@ -91,9 +91,18 @@ async fn serve(runtime: &Arc<Runtime>, segment: &str, path: String, uri: &Uri, h
 }
 
 /// A bundle's static file, or else the app's own handler; either way stamped with this node and the revision.
+#[tracing::instrument(target = "neoc_perf", level = "trace", name = "app.request", skip_all,
+    fields(app = %loaded.app, revision = %loaded.revision,
+           vm.turn_wait_us = tracing::field::Empty, vm.contended_turns = tracing::field::Empty,
+           http.response.status_code = tracing::field::Empty, otel.status_code = tracing::field::Empty))]
 pub async fn respond(runtime: &Runtime, loaded: &Loaded, request: Incoming) -> Response {
     let node = runtime.settings().node.clone();
     let stamp = |mut response: Response| {
+        let span = tracing::Span::current();
+        span.record("http.response.status_code", response.status().as_u16());
+        if response.status().is_server_error() {
+            span.record("otel.status_code", "ERROR");
+        }
         let headers = response.headers_mut();
         if let Ok(value) = HeaderValue::from_str(&node) {
             headers.insert("x-neocloud-node", value);

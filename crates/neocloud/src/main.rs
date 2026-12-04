@@ -15,6 +15,7 @@ mod cli;
 mod client;
 mod config;
 mod dev;
+mod diagnostics;
 mod init;
 mod package;
 mod remote;
@@ -40,10 +41,7 @@ fn main() -> anyhow::Result<()> {
         cli::Command::Dev { .. } => "warn,sqlx=warn,neocloud::embedded=info",
         _ => "warn",
     };
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| filter.into()))
-        .with_writer(std::io::stderr)
-        .init();
+    let traces = diagnostics::install(filter)?;
     // every thread that polls a VM must have the stack the engine needs
     let mut runtime = tokio::runtime::Builder::new_multi_thread();
     runtime
@@ -54,7 +52,11 @@ fn main() -> anyhow::Result<()> {
         runtime.event_interval(4);
     }
     let async_runtime = runtime.build()?;
-    async_runtime.block_on(async { tokio::spawn(cli::run(cli)).await? })
+    let result = async_runtime.block_on(async { tokio::spawn(cli::run(cli)).await? });
+    if let Some(provider) = traces && let Err(error) = provider.shutdown() {
+        tracing::warn!(%error, "could not flush runtime traces");
+    }
+    result
 }
 
 /// Run one node until Ctrl-C or SIGTERM. `ready` gets the bound address once it is listening.

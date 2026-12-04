@@ -40,6 +40,7 @@ fn params(given: Parameters) -> Vec<Value> {
 
 // The three calls, in a given scope: the app's own (`ctx.app`) or a binding's.
 
+#[tracing::instrument(target = "neoc_perf", level = "trace", name = "sql.query", skip_all)]
 async fn query(platform: &Platform, scope: &str, sql: &str, parameters: Parameters, read_only: bool) -> mlua::Result<Option<Node>> {
     let rows = if read_only {
         platform.sql.query_read_only(scope, sql, params(parameters)).await

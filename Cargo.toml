@@ -156,6 +156,12 @@ inherits = "release"
 lto = false
 codegen-units = 16
 
+# Reproduce optimized runtime stacks with symbols for Samply and LLDB.
+[profile.profiling]
+inherits = "release-neocloud"
+debug = "line-tables-only"
+strip = "none"
+
 [profile.release-host]
 inherits = "release"
 opt-level = "z"

@@ -1,0 +1,13 @@
+services:
+  neocloud:
+    networks: [default, diagnostics]
+    environment:
+      NEOCLOUD_TRACE_ENDPOINT: http://collector:4318/v1/traces
+      NEOCLOUD_TRACE_BRIDGE: "${NEOCLOUD_TRACE_BRIDGE:-0}"
+      OTEL_SERVICE_NAME: ${NEOC_DIAGNOSTIC_SERVICE:?run capture.sh}
+      OTEL_BSP_SCHEDULE_DELAY: "200"
+      OTEL_BSP_MAX_QUEUE_SIZE: "32768"
+networks:
+  diagnostics:
+    external: true
+    name: neoc-diagnostics

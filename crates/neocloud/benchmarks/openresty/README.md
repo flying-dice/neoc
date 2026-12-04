@@ -1,7 +1,7 @@
 # Four-app NeoCloud and OpenResty benchmark
 
 The [ten-app noisy-neighbour test](neighbors/README.md) measures how heavy CPU
-traffic to one app affects its peers.
+traffic to one app affects its peers. Use the [operator diagnostics](../diagnostics/README.md) to replay either workload with request traces, native profiling tools and cgroup measurements.
 
 Run NeoCloud and OpenResty with two vCPUs and 2 GiB each. Both use the same CPU
 pair, at different times. The load generator, PostgreSQL, Valkey, LocalStack and

@@ -63,7 +63,7 @@ pub fn dyn_span(target: &str, name: &str) -> tracing::Span {
         })
     };
     let values = meta.fields().value_set(&[]);
-    tracing::Span::new(meta, &values)
+    filtered_span(meta, &values)
 }
 
 /// The names of the fields a script's span carries ([`script_span`]): what it was opened with and what was recorded
@@ -110,5 +110,17 @@ pub fn script_span(target: &str, name: &str, level: Level, fields: &str) -> trac
     let Some(field) = meta.fields().field("fields") else { return tracing::Span::none() };
     let values = [(&field, Some(&fields as &dyn tracing::Value))];
     let values = meta.fields().value_set(&values);
-    tracing::Span::new(meta, &values)
+    filtered_span(meta, &values)
+}
+
+/// Dynamically constructed spans go through the same subscriber check as a tracing macro.
+/// In particular a layered subscriber needs this call to set its per-layer filter mask.
+fn filtered_span(meta: &'static Metadata<'static>, values: &tracing::field::ValueSet<'_>) -> tracing::Span {
+    tracing::dispatcher::get_default(|dispatch| {
+        if dispatch.enabled(meta) {
+            tracing::Span::new_with(meta, values, dispatch)
+        } else {
+            tracing::Span::new_disabled(meta)
+        }
+    })
 }

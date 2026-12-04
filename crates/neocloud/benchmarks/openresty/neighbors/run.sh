@@ -35,6 +35,10 @@ export BENCH_FIXTURES
 BENCH_FIXTURES=$(mktemp -d "${TMPDIR:-/tmp}/neocloud-neighbors-apps.XXXXXX")
 export BENCH_NEO_IMAGE=${BENCH_NEO_IMAGE:-neocloud:neighbors-bench}
 compose=(docker compose --project-name "neocloud-neighbors-$$" -f "$base/compose.yaml" -f "$here/compose.yaml")
+diagnostics="$base/../diagnostics"
+if [ -n "${NEOC_DIAGNOSTIC_SERVICE:-}" ]; then
+    compose+=(-f "$diagnostics/bench.compose.yaml")
+fi
 
 cleanup() {
     status=$?
@@ -107,12 +111,18 @@ done
 measure() {
     local runtime="$1" profile="$2" round="$3" other=neocloud status=0
     if [ "$runtime" = neocloud ]; then other=openresty; fi
+    if [ -n "${NEOC_DIAGNOSTIC_SERVICE:-}" ]; then
+        NEOC_MEASURED_RUNTIME="$1" "$diagnostics/snapshot.sh" "$BENCH_RESULTS/$1-$2-$3.before.cgroup" "${compose[@]}"
+    fi
     "${compose[@]}" pause "$other"
     "${compose[@]}" run --rm --no-deps -T --user "$(id -u):$(id -g)" \
         -e "RUNTIME=$runtime" -e "PROFILE=$profile" -e "RATE=$rate" -e "DURATION=$seconds" \
         -e "SEED=$((47000 + round))" -e "NOISE_VUS=$noise_vus" -e "FOREGROUND_VUS=$foreground_vus" \
         -e "NOISE_OPERATION=$noise_operation" -e "OPENRESTY_TOPOLOGY=$NEIGHBOR_OPENRESTY_TOPOLOGY" \
         -e "FILE=$runtime-$profile-$round.json" load run --quiet /work/load.js || status=$?
+    if [ -n "${NEOC_DIAGNOSTIC_SERVICE:-}" ]; then
+        NEOC_MEASURED_RUNTIME="$1" "$diagnostics/snapshot.sh" "$BENCH_RESULTS/$1-$2-$3.after.cgroup" "${compose[@]}"
+    fi
     "${compose[@]}" unpause "$other"
     return "$status"
 }

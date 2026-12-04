@@ -14,6 +14,10 @@ fi
 export BENCH_FIXTURES
 BENCH_FIXTURES=$(mktemp -d "${TMPDIR:-/tmp}/neocloud-openresty-apps.XXXXXX")
 compose=(docker compose --project-name "neocloud-openresty-$$" --file "$here/compose.yaml")
+diagnostics="$here/../diagnostics"
+if [ -n "${NEOC_DIAGNOSTIC_SERVICE:-}" ]; then
+    compose+=(-f "$diagnostics/bench.compose.yaml")
+fi
 
 cleanup() {
     status=$?
@@ -140,11 +144,17 @@ printf '\n'
 measure() {
     local other=neocloud status=0
     if [ "$1" = neocloud ]; then other=openresty; fi
+    if [ -n "${NEOC_DIAGNOSTIC_SERVICE:-}" ]; then
+        NEOC_MEASURED_RUNTIME="$1" "$diagnostics/snapshot.sh" "$BENCH_RESULTS/$1-$2-$3.before.cgroup" "${compose[@]}"
+    fi
     "${compose[@]}" pause "$other"
     "${compose[@]}" run --rm --no-deps -T --user "$(id -u):$(id -g)" \
         -e "RUNTIME=$1" -e "MODE=$2" -e "WORKLOAD=$workload" -e "DURATION=$duration" \
         -e "HTTP_CONCURRENCY=$http_concurrency" -e "RATE=$rate" -e "VUS=$vus" -e "RATE_VUS=$rate_vus" -e "FILE=$1-$2-$3.json" \
         load run --quiet /work/load.js || status=$?
+    if [ -n "${NEOC_DIAGNOSTIC_SERVICE:-}" ]; then
+        NEOC_MEASURED_RUNTIME="$1" "$diagnostics/snapshot.sh" "$BENCH_RESULTS/$1-$2-$3.after.cgroup" "${compose[@]}"
+    fi
     "${compose[@]}" unpause "$other"
     # k6 writes the trial before returning 99 for its invalid-response threshold.
     # The final report fails on those counts after both runtimes complete their trials.

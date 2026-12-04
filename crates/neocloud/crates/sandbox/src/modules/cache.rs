@@ -83,6 +83,7 @@ fn reply(value: Reply) -> Option<Node> {
     json_handle(json(value))
 }
 
+#[tracing::instrument(target = "neoc_perf", level = "trace", name = "cache.command", skip_all)]
 async fn run(lua: &Lua, command: Command) -> mlua::Result<Option<Node>> {
     let ctx = context(lua)?;
     Ok(reply(ctx.platform.cache.exec(&ctx.app, command).await.map_err(port_error)?))

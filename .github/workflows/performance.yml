@@ -21,9 +21,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Validate the harness, capture a baseline, or check for regression
+        description: Validate, calibrate, grade a regression, or capture diagnostic traces
         type: choice
-        options: [validate, calibrate, check]
+        options: [validate, calibrate, check, diagnose]
         default: validate
 
 permissions:
@@ -49,6 +49,12 @@ jobs:
           BENCH_FIXTURES: ${{ runner.temp }}
           BENCH_RESULTS: ${{ runner.temp }}
       - run: python3 -B -m unittest test_report.py
+      - name: Validate operator diagnostics
+        working-directory: crates/neocloud/benchmarks/diagnostics
+        run: |
+          for script in *.sh; do bash -n "$script"; done
+          docker compose config --quiet
+          python3 -B -m unittest test_report.py
       - name: Look for a dedicated runner baseline
         id: baseline
         run: |
@@ -80,7 +86,17 @@ jobs:
           submodules: recursive
       - name: Set output directory
         run: printf 'BENCH_RESULTS=%s\n' "$RUNNER_TEMP/neoc-performance-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+      - name: Capture mixed-workload diagnostics
+        if: inputs.mode == 'diagnose'
+        env:
+          BENCH_HTTP_CONCURRENCY: "8"
+          BENCH_SKIP_BUILD: "0"
+        run: ../diagnostics/capture.sh mixed
+      - name: Stop the diagnostic collector
+        if: always() && inputs.mode == 'diagnose'
+        run: docker compose -f ../diagnostics/compose.yaml down
       - name: Run the four-app benchmark
+        if: inputs.mode != 'diagnose'
         env:
           MODE: ${{ inputs.mode || 'check' }}
           TOLERANCE: ${{ vars.NEOC_PERF_TOLERANCE || '0.15' }}

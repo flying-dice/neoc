@@ -38,6 +38,7 @@ use neoc_vm::{
 };
 use neoc_vm_lib_json::json::{Array as JsonArray, Object as JsonObject};
 use parking_lot::Mutex;
+use tracing::Instrument as _;
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -421,7 +422,7 @@ impl Vm {
     }
 
     pub async fn handle(&self, request: HttpRequest, node: &str) -> Result<Response, CallError> {
-        let _admitted = self.gate.read().await;
+        let _admitted = self.gate.read().instrument(tracing::trace_span!(target: "neoc_perf", "vm.admission")).await;
         let handler = self.ctx.handlers.lock().request.clone().ok_or(CallError::NoHandler("http"))?;
         if !self.concurrent_http {
             return self.run("request", self.http_response(&handler, request, node)).await;
@@ -433,16 +434,39 @@ impl Vm {
         let mut turn = pin!(self.http_turn.lock());
         // Acquire asynchronously on every resume. An upstream wait releases the turn,
         // and two Tokio workers never block each other trying to resume this VM.
+        let request_span = tracing::Span::current();
+        let measure_turns = request_span.has_field("vm.turn_wait_us");
+        let mut waiting = None::<std::time::Instant>;
+        let mut wait_time = Duration::ZERO;
+        let mut contentions = 0_u64;
         let call = poll_fn(|cx| {
-            let guard = std::task::ready!(turn.as_mut().poll(cx));
+            let std::task::Poll::Ready(guard) = turn.as_mut().poll(cx) else {
+                if measure_turns && waiting.is_none() {
+                    waiting = Some(std::time::Instant::now());
+                    contentions += 1;
+                }
+                return std::task::Poll::Pending;
+            };
+            if let Some(start) = waiting.take() {
+                wait_time += start.elapsed();
+            }
             turn.set(self.http_turn.lock());
             let result = HTTP_DEADLINE.sync_scope((self.owner, due), || response.as_mut().poll(cx));
             drop(guard);
             result
         });
-        self.finish_call("request", timed_call(budget, call).await)
+        let result = timed_call(budget, call).await;
+        if measure_turns {
+            if let Some(start) = waiting {
+                wait_time += start.elapsed();
+            }
+            request_span.record("vm.turn_wait_us", u64::try_from(wait_time.as_micros()).unwrap_or(u64::MAX));
+            request_span.record("vm.contended_turns", contentions);
+        }
+        self.finish_call("request", result)
     }
 
+    #[tracing::instrument(target = "neoc_perf", level = "trace", name = "vm.handler", skip_all)]
     async fn http_response(&self, handler: &mlua::Function, request: HttpRequest, node: &str) -> mlua::Result<Response> {
         let handle = RequestHandle::new(request, node.to_owned())
             .into_lua_ret(&self.lua, "neocloud:http.Request")?;

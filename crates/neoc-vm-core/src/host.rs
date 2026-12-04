@@ -27,6 +27,12 @@ fn span(call: &Call) -> tracing::Span {
     dyn_span(&format!("lua::lib::{stem}"), &format!("{stem}.{}", call.name))
 }
 
+// Only these static binding identifiers go into an opt-in bridge profile.
+fn bridge_span(call: &Call) -> tracing::Span {
+    tracing::trace_span!(target: "neoc_bridge", "bridge.call",
+        module = call.module.unwrap_or("globals"), function = call.name)
+}
+
 fn role(hint: Option<&str>) -> Role {
     match hint {
         None | Some("Wait") => Role::Wait,
@@ -71,13 +77,22 @@ fn recorded(span: tracing::Span, body: Body) -> Body {
 
 impl Host for Neoc {
     fn enter(&self, call: &Call) -> Option<Box<dyn Any>> {
-        spanned(call).then(|| Box::new(span(call).entered()) as Box<dyn Any>)
+        spanned(call).then(|| {
+            let host = span(call).entered();
+            let bridge = bridge_span(call);
+            if bridge.is_disabled() {
+                Box::new(host) as Box<dyn Any>
+            } else {
+                // Enter host first and leave the bridge first (tuple fields drop in declaration order).
+                Box::new((bridge.entered(), host))
+            }
+        })
     }
 
     fn wrap(&self, call: &Call, body: Body) -> Body {
         if spanned(call) {
             let span = span(call);
-            Box::pin(leaf(role(call.hint), recorded(span.clone(), body).instrument(span)))
+            Box::pin(leaf(role(call.hint), recorded(span.clone(), body).instrument(bridge_span(call)).instrument(span)))
         } else {
             Box::pin(leaf(role(call.hint), body))
         }
@@ -106,8 +121,8 @@ mod tests {
     }
 
     impl Subscriber for Recorded {
-        fn enabled(&self, _: &Metadata<'_>) -> bool {
-            true
+        fn enabled(&self, meta: &Metadata<'_>) -> bool {
+            meta.target() != "excluded"
         }
         fn new_span(&self, _: &Attributes<'_>) -> Id {
             Id::from_u64(1)
@@ -130,6 +145,14 @@ mod tests {
             let _ = runtime.block_on(super::recorded(span, body));
         });
         seen.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn dynamic_spans_respect_the_subscribers_metadata_filter() {
+        tracing::subscriber::with_default(Recorded::default(), || {
+            assert!(crate::span::dyn_span("excluded", "method").is_disabled());
+            assert!(crate::span::script_span("excluded", "app", tracing::Level::INFO, "private").is_disabled());
+        });
     }
 
     #[test]

@@ -1,0 +1,21 @@
+name: neoc-diagnostics
+services:
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    command: ["--config=/etc/neoc/jaeger.yaml"]
+    volumes:
+      - ./jaeger.yaml:/etc/neoc/jaeger.yaml:ro
+    ports:
+      - "127.0.0.1:16686:16686"
+    mem_limit: 512m
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+    command: ["--config=/etc/neoc/collector.yaml"]
+    volumes:
+      - ./collector.yaml:/etc/neoc/collector.yaml:ro
+    ports:
+      - "127.0.0.1:4318:4318"
+    mem_limit: 512m
+networks:
+  default:
+    name: neoc-diagnostics

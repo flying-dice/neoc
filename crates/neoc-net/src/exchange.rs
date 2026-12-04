@@ -36,6 +36,7 @@ use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
 use tokio_rustls::rustls::pki_types::ServerName;
+use tracing::Instrument as _;
 use url::{Position, Url};
 
 use crate::Spawner;
@@ -140,6 +141,8 @@ pub async fn send(prepared: Prepared, spawn: &Spawner) -> Result<Response, NetEr
     send_inner(prepared, spawn, None).await
 }
 
+#[tracing::instrument(target = "neoc_perf", level = "trace", name = "http.fetch", skip_all,
+    fields(otel.status_code = tracing::field::Empty))]
 async fn send_inner(
     prepared: Prepared,
     spawn: &Spawner,
@@ -149,11 +152,13 @@ async fn send_inner(
     let deadline = total.map(|limit| (Instant::now() + limit, limit));
     let work = head(prepared, spawn, pool);
     let head = match deadline {
-        None => work.await?,
+        None => work.await,
         // dropping `work` drops its connection, which stops the driver
-        Some((at, limit)) => tokio::time::timeout_at(at, work).await.unwrap_or_else(|_| Err(whole(limit)))?,
+        Some((at, limit)) => tokio::time::timeout_at(at, work).await.unwrap_or_else(|_| Err(whole(limit))),
     };
-    let Head { resp, conn, reuse, url, redirected } = head;
+    let Head { resp, conn, reuse, url, redirected } = head.inspect_err(|_| {
+        tracing::Span::current().record("otel.status_code", "ERROR");
+    })?;
     let closer = BodyCloser(Arc::new(Mutex::new(Some(conn.driver.clone()))));
     let status = resp.status().as_u16();
     let headers = crate::collect_headers(resp.headers());
@@ -242,6 +247,7 @@ impl Body {
 
     /// The rest of the body, at most `max` bytes: a longer one is `too_large`, a declared length over the cap
     /// before a byte is read.
+    #[tracing::instrument(target = "neoc_perf", level = "trace", name = "http.body", skip_all)]
     pub async fn read_all(mut self, max: u64) -> Result<Vec<u8>, NetError> {
         let too_large = || NetError::TooLarge { max_body: max };
         // a declared length is only a hint, so the cap is enforced on what actually arrives too (a chunked body has
@@ -357,9 +363,11 @@ async fn exchange(
     spawn: &Spawner,
 ) -> Result<(Connection, HyperResponse<Incoming>), NetError> {
     if let Some(mut conn) = idle
-        && conn.sender.ready().await.is_ok()
+        && conn.sender.ready()
+            .instrument(tracing::trace_span!(target: "neoc_perf", "http.pool.ready")).await.is_ok()
     {
-        match conn.sender.try_send_request(request).await {
+        let send = conn.sender.try_send_request(request);
+        match send.instrument(tracing::trace_span!(target: "neoc_perf", "http.headers.reused")).await {
             Ok(resp) => return Ok((conn, resp)),
             Err(mut error) => {
                 // Hyper returns the request only if it was never put on the wire.
@@ -370,7 +378,7 @@ async fn exchange(
         }
     }
     let mut conn = Connection::open(target, tls, limits, spawn).await?;
-    let resp = conn.send(request).await?;
+    let resp = conn.send(request).instrument(tracing::trace_span!(target: "neoc_perf", "http.headers.new")).await?;
     Ok((conn, resp))
 }
 
@@ -490,14 +498,17 @@ impl Connection {
         let connector = if target.tls { Some(tls.connector()?) } else { None };
         let fired = Fired::new(limits.idle);
         let attempt = async {
-            let stream = tcp_connect(target).await?;
+            let stream = tcp_connect(target)
+                .instrument(tracing::trace_span!(target: "neoc_perf", "http.dns_tcp")).await?;
             let io = IdleIo::new(stream, fired.clone());
             match connector {
                 None => handshake(TokioIo::new(io), spawn, &fired).await,
                 Some(connector) => {
                     let name = ServerName::try_from(target.host.to_owned())
                         .map_err(|e| NetError::invalid_url(format!("{e}")))?;
-                    let io = connector.connect(name, io).await.map_err(|e| match fired.after() {
+                    let handshake_tls = connector.connect(name, io)
+                        .instrument(tracing::trace_span!(target: "neoc_perf", "http.tls"));
+                    let io = handshake_tls.await.map_err(|e| match fired.after() {
                         Some(idle) => NetError::idle(idle),
                         None => NetError::tls(chain(&e)),
                     })?;

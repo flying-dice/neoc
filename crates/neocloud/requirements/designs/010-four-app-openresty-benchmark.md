@@ -34,3 +34,12 @@ The two-CPU benchmark, selective upstream reads and both fixed-load modes were v
 - [Run one node with no external services](../stories/001-run-one-node-with-no-external-services.md)
 - [Keep an app within limits](../stories/033-keep-an-app-within-limits.md)
 - [Reach an app by path or by its own host name](../stories/035-reach-an-app-by-path-or-by-its-own-host-name.md)
+
+## Operator diagnostics
+
+- An operator can opt a node into request tracing and inspect one app invocation across VM admission, handler execution, database work and outbound HTTP connection and response phases. Attribute failures and overlapping requests to their own trace. Record app identity and phase timing without request bodies, headers, SQL text or URLs.
+- A local diagnostic replay retains representative healthy traces and prioritizes errors and slow traces with bounded buffering. It saves queryable traces and resource measurements alongside k6 results, including when the workload fails. Routine benchmarks run with tracing disabled.
+- An operator can collect a native CPU stack profile, inspect Rust and Luau symbols, and distinguish sampled CPU hotspots from wall time spent waiting. Verify the workflow against a real node and the existing workloads.
+- On macOS an operator can save a native heap graph for a reproducible command and inspect retained allocations after the process exits.
+
+The four-app replay exported 513 retained requests, including HTTP body-read timeouts and DynamoDB connection-phase timeouts. The ten-app CPU replay exported 271 requests across all ten apps with VM turn-wait and cgroup measurements. A controlled HTTP 500 exercised the export allowlist with binding spans enabled and disabled. Native CPU sampling resolved Luau and Rust frames, and the macOS heap capture reopened after process exit. These are diagnostic runs. The performance baseline comes from the uninstrumented harness. See the [operator guide](../../benchmarks/diagnostics/README.md).
