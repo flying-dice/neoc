@@ -1,0 +1,5 @@
+{
+  "observation": "The native profile was dominated by waits, with 1016 condition-variable waits and 253 kevent samples across threads; process creation itself had 20 posix_spawn leaves.",
+  "candidate": "Retain the process implementation. The workload actually starts, drains and reaps a shell; removing the awaited lifecycle or pipe boundaries would change behavior.",
+  "fixture": "Run the platform shell to emit one fixed string, drain captured stdout to EOF, check exit zero, and close. Guard rejects an empty executable name before spawning."
+}

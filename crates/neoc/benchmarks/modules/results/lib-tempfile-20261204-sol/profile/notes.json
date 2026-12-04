@@ -1,0 +1,5 @@
+{
+  "observation": "Creation and cleanup are syscall-dominated, with 113 open, 57 unlink and nine close CPU leaf samples.",
+  "candidate": "Retain the temporary-file lifecycle and exclusive random file creation.",
+  "fixture": "Create and explicitly close a named file under an owned temporary root, checking the suffix. Guard creates and closes a directory. No outputs are kept."
+}

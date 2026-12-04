@@ -1,0 +1,5 @@
+{
+  "observation": "With exports disabled, samples are spread across timing, Lua iteration and field conversion; there are no recorded export or sink costs.",
+  "candidate": "Retain tracing behavior. Skipping argument conversion ahead of the filter would lose existing error validation, and enabling exports would be a separate workload.",
+  "fixture": "Create a span and scope a callback returning a known object. Guard records against an ended span. The runner disables trace exports."
+}

@@ -1,0 +1,42 @@
+[
+  [
+    "<percent_encoding::PercentDecode>::if_any",
+    116
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    39
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "_platform_memcmp",
+    7
+  ],
+  [
+    "_platform_memmove",
+    6
+  ],
+  [
+    "core::str::converts::from_utf8",
+    5
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    2
+  ],
+  [
+    "mach_absolute_time",
+    2
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "__write_nocancel",
+    1
+  ]
+]

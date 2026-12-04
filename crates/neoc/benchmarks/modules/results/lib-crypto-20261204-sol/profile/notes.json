@@ -1,0 +1,8 @@
+{
+  "observation": "Luau output creation (76), AES CTR (32), Polyval (32) and memmove (14) dominated. The aead convenience method copies an already-owned ciphertext before invoking the in-place implementation.",
+  "hypothesis": "Pass the binding-owned ciphertext directly to the same authenticated in-place decrypt operation. Preserve authenticated output, input-length precedence, and the generic authentication error.",
+  "target": "AES-256-GCM decrypt of 36,880 authenticated ciphertext bytes to 36,864 original bytes with AAD",
+  "guard": "ChaCha20-Poly1305 encryption of a fixed 12-byte message",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

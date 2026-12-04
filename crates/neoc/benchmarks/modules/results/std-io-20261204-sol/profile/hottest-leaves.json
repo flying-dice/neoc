@@ -1,0 +1,50 @@
+[
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    125
+  ],
+  [
+    "_platform_memmove",
+    28
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "_platform_memcmp",
+    14
+  ],
+  [
+    "mach_absolute_time",
+    5
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "Luau::detail::DenseHashTable<Luau::AstNameTable::Entry, Luau::AstNameTable::Entry, Luau::AstNameTable::Entry, Luau::detail::ItemInterfaceSet2<Luau::AstNameTable::Entry>, Luau::AstNameTable::EntryHash, std::__1::equal_to<Luau::AstNameTable::Entry> >::find(Luau::AstNameTable::Entry const&) const",
+    1
+  ],
+  [
+    "lua_checkstack",
+    1
+  ],
+  [
+    "<hashbrown::map::HashMap<(alloc::string::String, alloc::string::String), &tracing_core::metadata::Metadata, std::hash::random::RandomState>>::rustc_entry",
+    1
+  ],
+  [
+    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+    1
+  ],
+  [
+    "<mlua::state::raw::RawLua>::make_userdata::<neoc_vm_std::io::io::Reader>",
+    1
+  ],
+  [
+    "luaM_newgco_(lua_State*, unsigned long, unsigned char, int, int)",
+    1
+  ]
+]

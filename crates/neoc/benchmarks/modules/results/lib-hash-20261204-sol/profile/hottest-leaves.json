@@ -1,0 +1,50 @@
+[
+  [
+    "mach_absolute_time",
+    41
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "_platform_memmove",
+    6
+  ],
+  [
+    "sha2::sha256::aarch64_sha2::compress",
+    5
+  ],
+  [
+    "lua_replace",
+    4
+  ],
+  [
+    "<mlua::types::value_ref::ValueRef as core::ops::drop::Drop>::drop",
+    4
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    4
+  ],
+  [
+    "<std::thread::local::LocalKey<core::cell::RefCell<std::collections::hash::map::HashMap<core::any::TypeId, alloc::rc::Rc<(mlua_ir::ir::Ty, std::collections::hash::map::HashMap<alloc::string::String, mlua_ir::ir::TypeDef>)>>>>>::with::<mlua_ir::validate::shape_of<neoc_vm_lib_hash::hash::Algorithm>::{closure#0}, alloc::rc::Rc<(mlua_ir::ir::Ty, std::collections::hash::map::HashMap<alloc::string::String, mlua_ir::ir::TypeDef>)>>",
+    3
+  ],
+  [
+    "<core::fmt::Formatter>::pad",
+    3
+  ],
+  [
+    "alloc::fmt::format::format_inner",
+    3
+  ],
+  [
+    "mlua_ir::validate::check",
+    3
+  ],
+  [
+    "<mlua::string::BorrowedBytes as core::convert::From<&mlua::string::LuaString>>::from",
+    3
+  ]
+]

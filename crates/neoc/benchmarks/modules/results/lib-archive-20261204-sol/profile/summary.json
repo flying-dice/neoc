@@ -1,0 +1,56 @@
+{
+  "active_samples": 200,
+  "sampled_cpu_us": 947448,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      15.3
+    ],
+    [
+      "miniz_oxide::inflate::core::init_tree",
+      13.6
+    ],
+    [
+      "zip::read::central_header_to_zip_file_inner::<core::io::cursor::Cursor<&[u8]>>",
+      11.9
+    ],
+    [
+      "<zip::read::zip_archive::ZipArchive<core::io::cursor::Cursor<&[u8]>>>::new",
+      11.6
+    ],
+    [
+      "_platform_memmove",
+      8.6
+    ],
+    [
+      "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&alloc::boxed::Box<[u8]>>",
+      4.7
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_archive::archive::Zip>>::box_method::<<neoc_vm_lib_archive::archive::Zip as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_archive::archive::Zip>>::{closure#2}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      97.0
+    ],
+    [
+      "{closure#0}<neoc_vm_lib_archive::archive::Zip, neoc_vm_lib_archive::archive::{impl#6}::add_methods::{closure_env#2}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_archive::archive::Zip>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      97.0
+    ],
+    [
+      "{closure#0}<neoc_vm_lib_archive::archive::Zip, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_archive::archive::Zip, neoc_vm_lib_archive::archive::{impl#6}::add_methods::{closure_env#2}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_archive::archive::Zip>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      96.9
+    ],
+    [
+      "{closure#2}<neoc_vm_lib_archive::archive::Zip, neoc_vm_lib_archive::archive::{impl#6}::add_methods::{closure_env#2}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_archive::archive::Zip>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      96.9
+    ],
+    [
+      "try_borrow_scoped<neoc_vm_lib_archive::archive::Zip, core::result::Result<i32, mlua::error::Error>, mlua::userdata::util::borrow_userdata_scoped::{closure_env#0}<neoc_vm_lib_archive::archive::Zip, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_archive::archive::Zip, neoc_vm_lib_archive::archive::{impl#6}::add_methods::{closure_env#2}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_archive::archive::Zip>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>>",
+      96.9
+    ],
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_lib_archive::archive::Zip, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_archive::archive::Zip>>::box_method<<neoc_vm_lib_archive::archive::Zip as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_archive::archive::Zip>>::{closure#2}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>::{closure#0}",
+      96.9
+    ]
+  ]
+}

@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "core::str::converts::from_utf8",
+    10
+  ],
+  [
+    "lua_xpush",
+    9
+  ],
+  [
+    "lua_replace",
+    9
+  ],
+  [
+    "_platform_memmove",
+    8
+  ],
+  [
+    "<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_log::log::FieldValue>, alloc::collections::btree::node::marker::LeafOrInternal>>::bulk_push::<alloc::collections::btree::dedup_sorted_iter::DedupSortedIter<alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_log::log::FieldValue>, alloc::vec::into_iter::IntoIter<(alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_log::log::FieldValue>)>>, alloc::alloc::Global>",
+    8
+  ],
+  [
+    "_platform_memcmp",
+    8
+  ],
+  [
+    "lua_rawiter",
+    8
+  ],
+  [
+    "<mlua::state::raw::RawLua>::try_stack_value",
+    6
+  ],
+  [
+    "core::slice::sort::stable::quicksort::quicksort::<(alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_log::log::FieldValue>), <[(alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_log::log::FieldValue>)]>::sort_by<<alloc::collections::btree::map::BTreeMap<alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_log::log::FieldValue>> as core::iter::traits::collect::FromIterator<(alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_log::log::FieldValue>)>>::from_iter<alloc::vec::Vec<(alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_log::log::FieldValue>)>>::{closure#0}>::{closure#0}>",
+    5
+  ],
+  [
+    "lua_pushnil",
+    5
+  ],
+  [
+    "<mlua::types::value_ref::ValueRef as core::ops::drop::Drop>::drop",
+    5
+  ]
+]

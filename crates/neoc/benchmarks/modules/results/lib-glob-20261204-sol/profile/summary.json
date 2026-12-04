@@ -1,0 +1,56 @@
+{
+  "active_samples": 200,
+  "sampled_cpu_us": 936883,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      16.0
+    ],
+    [
+      "core::slice::memchr::memchr_aligned",
+      7.7
+    ],
+    [
+      "luau_execute<false>(lua_State*)",
+      7.0
+    ],
+    [
+      "neoc_vm_lib_glob::is_dotfile_filtered",
+      6.7
+    ],
+    [
+      "luau_precall(lua_State*, lua_TValue*, int)",
+      4.3
+    ],
+    [
+      "regex_automata::hybrid::search::find_overlapping_fwd",
+      4.0
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_lib_glob::glob::GlobSet, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_glob::glob::GlobSet>>::box_method<<neoc_vm_lib_glob::glob::GlobSet as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_glob::glob::GlobSet>>::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>",
+      79.4
+    ],
+    [
+      "borrow_userdata_scoped<neoc_vm_lib_glob::glob::GlobSet, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_glob::glob::GlobSet, neoc_vm_lib_glob::glob::{impl#8}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_glob::glob::GlobSet>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      79.4
+    ],
+    [
+      "try_borrow_scoped<neoc_vm_lib_glob::glob::GlobSet, core::result::Result<i32, mlua::error::Error>, mlua::userdata::util::borrow_userdata_scoped::{closure_env#0}<neoc_vm_lib_glob::glob::GlobSet, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_glob::glob::GlobSet, neoc_vm_lib_glob::glob::{impl#8}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_glob::glob::GlobSet>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>>",
+      79.4
+    ],
+    [
+      "<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_glob::glob::GlobSet>>::box_method::<<neoc_vm_lib_glob::glob::GlobSet as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_glob::glob::GlobSet>>::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      79.4
+    ],
+    [
+      "{closure#0}<neoc_vm_lib_glob::glob::GlobSet, neoc_vm_lib_glob::glob::{impl#8}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_glob::glob::GlobSet>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      79.4
+    ],
+    [
+      "{closure#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_glob::glob::GlobSet>>",
+      79.1
+    ]
+  ]
+}

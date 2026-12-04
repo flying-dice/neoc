@@ -1,0 +1,5 @@
+{
+  "observation": "The first identical-binary control was noisy (+5.59% on the read guard). The preserved retry was stable (-0.07% target, +2.35% guard). The target profile was dominated by worker waits and filesystem syscalls, including 36 getdirentries and 23 open leaf samples.",
+  "candidate": "Retain the existing directory read. The required filesystem traversal, sorted entry output, and guarded blocking-I/O handoff dominate the measured path.",
+  "fixture": "List 32 regular files in a private temporary directory; guard verifies a warm 56 KiB binary file read. No persistent contents and no cold-disk claim."
+}

@@ -1,0 +1,6 @@
+{
+  "observation": "CPU leaves included 19 Lua string creations and 18 Lua table key insertions; inspecting mlua-ir showed its generic map conversion starts with an empty table.",
+  "candidate": "Pass the existing sorted environment snapshot through mlua's capacity-aware bulk table construction. Keep the schema, live reads and rejection of non-Unicode entries.",
+  "fixture": "Enumerate the current process environment and check PATH against a separately queried snapshot value. Guard one direct PATH lookup. The inherited variable count is host-dependent.",
+  "comparison": "Decision keep. Target median paired reduction 38.30%, faster in 7/7 pairs. Guard median reduction -1.93%."
+}

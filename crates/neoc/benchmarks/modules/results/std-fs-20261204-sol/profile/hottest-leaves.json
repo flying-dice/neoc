@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    576
+  ],
+  [
+    "__getdirentries64",
+    36
+  ],
+  [
+    "__open_nocancel",
+    23
+  ],
+  [
+    "__psynch_cvsignal",
+    12
+  ],
+  [
+    "lua_rawset",
+    5
+  ],
+  [
+    "__close_nocancel",
+    5
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    4
+  ],
+  [
+    "_platform_memmove",
+    4
+  ],
+  [
+    "mach_absolute_time",
+    3
+  ],
+  [
+    "newkey_DEPRECATED(lua_State*, LuaTable*, lua_TValue const*)",
+    3
+  ],
+  [
+    "<parking_lot::remutex::RawThreadId as lock_api::remutex::GetThreadId>::nonzero_thread_id",
+    2
+  ],
+  [
+    "<mlua::serde::ser::SerializeStruct as serde_core::ser::SerializeStruct>::serialize_field::<neoc_vm_std::fs::ops::FileKind>",
+    2
+  ]
+]

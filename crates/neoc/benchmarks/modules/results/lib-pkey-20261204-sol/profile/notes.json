@@ -1,0 +1,8 @@
+{
+  "observation": "The Ed25519 signing profile is dominated by Dalek field multiplication (73), repeated squaring (34), and constant-time conditional assignment (33).",
+  "hypothesis": "Keep the original implementation. The application already reuses a parsed key, and the dominant constant-time arithmetic belongs to the cryptographic dependency.",
+  "target": "RFC 8032 test 1 deterministic Ed25519 sign with a parsed private key and empty message",
+  "guard": "Verify the 64-byte recorded signature with the corresponding public key",
+  "additional_grants": [],
+  "initial_decision": "retain-original"
+}

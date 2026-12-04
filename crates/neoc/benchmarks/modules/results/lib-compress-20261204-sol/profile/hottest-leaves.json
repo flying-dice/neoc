@@ -1,0 +1,50 @@
+[
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    72
+  ],
+  [
+    "miniz_oxide::inflate::core::transfer",
+    56
+  ],
+  [
+    "_platform_memmove",
+    23
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "miniz_oxide::inflate::core::init_tree",
+    6
+  ],
+  [
+    "_platform_memcmp",
+    6
+  ],
+  [
+    "miniz_oxide::inflate::core::decompress_fast",
+    5
+  ],
+  [
+    "<crc32fast::specialized::aarch64::State>::update",
+    4
+  ],
+  [
+    "mach_absolute_time",
+    2
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "miniz_oxide::inflate::core::decompress_with_limit",
+    1
+  ],
+  [
+    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+    1
+  ]
+]

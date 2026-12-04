@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "mach_absolute_time",
+    12
+  ],
+  [
+    "lua_xpush",
+    10
+  ],
+  [
+    "lua_replace",
+    7
+  ],
+  [
+    "core::str::converts::from_utf8",
+    7
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    7
+  ],
+  [
+    "core::ptr::drop_glue::<mlua::value::Value>",
+    6
+  ],
+  [
+    "<mlua::state::raw::RawLua>::try_stack_value",
+    5
+  ],
+  [
+    "<mlua::table::TablePairs<mlua::value::Value, mlua::value::Value> as core::iter::traits::iterator::Iterator>::next",
+    4
+  ],
+  [
+    "luau_precall(lua_State*, lua_TValue*, int)",
+    4
+  ],
+  [
+    "<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Owned, alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_tracing::tracing::FieldValue>, alloc::collections::btree::node::marker::LeafOrInternal>>::bulk_push::<alloc::collections::btree::dedup_sorted_iter::DedupSortedIter<alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_tracing::tracing::FieldValue>, alloc::vec::into_iter::IntoIter<(alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_tracing::tracing::FieldValue>)>>, alloc::alloc::Global>",
+    3
+  ],
+  [
+    "<mlua::string::LuaString>::to_slice",
+    3
+  ]
+]

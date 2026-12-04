@@ -1,0 +1,56 @@
+{
+  "active_samples": 195,
+  "sampled_cpu_us": 929193,
+  "exclusive_cpu_pct": [
+    [
+      "<std::path::Components as core::iter::traits::iterator::Iterator>::next",
+      36.7
+    ],
+    [
+      "[unresolved]",
+      17.1
+    ],
+    [
+      "_platform_memmove",
+      14.6
+    ],
+    [
+      "mach_absolute_time",
+      9.7
+    ],
+    [
+      "neoc_vm_std::path::normalized",
+      8.9
+    ],
+    [
+      "lua_replace",
+      2.0
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_std::path::path::__mlua_ir_install::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      96.4
+    ],
+    [
+      "{closure#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_std::path::path::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      91.4
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_std::path::path::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      91.4
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_std::path::path::__mlua_ir_install::{closure#1}::{closure#0}>",
+      91.4
+    ],
+    [
+      "and_then<&alloc::boxed::Box<dyn mlua_ir::host::Host, alloc::alloc::Global>, alloc::boxed::Box<dyn core::any::Any, alloc::alloc::Global>, mlua_ir::host::call_sync::{closure_env#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_std::path::path::__mlua_ir_install::{closure#1}::{closure_env#0}>>",
+      91.4
+    ],
+    [
+      "neoc_vm_std::path::normalized",
+      80.8
+    ]
+  ]
+}

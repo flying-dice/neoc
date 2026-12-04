@@ -1,0 +1,56 @@
+{
+  "active_samples": 114,
+  "sampled_cpu_us": 516340,
+  "exclusive_cpu_pct": [
+    [
+      "__getsockname",
+      32.4
+    ],
+    [
+      "[unresolved]",
+      17.4
+    ],
+    [
+      "mach_absolute_time",
+      6.8
+    ],
+    [
+      "luau_execute<false>(lua_State*)",
+      6.7
+    ],
+    [
+      "core::fmt::write",
+      3.3
+    ],
+    [
+      "_platform_memmove",
+      3.2
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::net::net::TcpListener>>::box_method::<<neoc_vm_std::net::net::TcpListener as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::net::net::TcpListener>>::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      89.9
+    ],
+    [
+      "{closure#0}<neoc_vm_std::net::net::TcpListener, neoc_vm_std::net::net::{impl#4}::add_methods::{closure_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::net::net::TcpListener>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      89.9
+    ],
+    [
+      "{closure#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::net::net::TcpListener>>",
+      86.6
+    ],
+    [
+      "{closure#2}<neoc_vm_std::net::net::TcpListener, neoc_vm_std::net::net::{impl#4}::add_methods::{closure_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::net::net::TcpListener>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      86.6
+    ],
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_std::net::net::TcpListener, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_std::net::net::TcpListener>>::box_method<<neoc_vm_std::net::net::TcpListener as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::net::net::TcpListener>>::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>",
+      86.6
+    ],
+    [
+      "borrow_userdata_scoped<neoc_vm_std::net::net::TcpListener, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_std::net::net::TcpListener, neoc_vm_std::net::net::{impl#4}::add_methods::{closure_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::net::net::TcpListener>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      86.6
+    ]
+  ]
+}

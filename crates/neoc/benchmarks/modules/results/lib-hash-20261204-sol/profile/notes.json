@@ -1,0 +1,8 @@
+{
+  "observation": "The short SHA-256 sample showed 6 leaf memmove hits alongside 5 SHA-256 compression samples. The one-shot wrapper builds the same large state enum as the streaming binding and clones its active variant before finalization.",
+  "hypothesis": "Call native one-shot digest functions directly, preserving the existing algorithm mapping, xxHash seed and big-endian output. Streaming continues to use the running-state enum.",
+  "target": "SHA-256 over abc (3 bytes)",
+  "guard": "BLAKE3 over abc through two streaming updates",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

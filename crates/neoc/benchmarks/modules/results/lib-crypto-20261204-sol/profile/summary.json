@@ -1,0 +1,56 @@
+{
+  "active_samples": 204,
+  "sampled_cpu_us": 967885,
+  "exclusive_cpu_pct": [
+    [
+      "luaS_newlstr(lua_State*, char const*, unsigned long)",
+      38.6
+    ],
+    [
+      "<polyval::Polyval as universal_hash::UhfBackend>::proc_par_blocks",
+      16.0
+    ],
+    [
+      "<&aes::Aes256 as cipher::block::BlockCipherEncrypt>::encrypt_with_backend::<<ctr::ctr_core::CtrCore<_, _> as cipher::stream::core_api::StreamCipherCore>::process_with_backend::Closure<ctr::flavors::ctr32::Ctr32BE, typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UTerm, typenum::bit::B1>, typenum::bit::B0>, typenum::bit::B0>, typenum::bit::B0>, typenum::bit::B0>, cipher::stream::core_api::ApplyBlocksCtx<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UTerm, typenum::bit::B1>, typenum::bit::B0>, typenum::bit::B0>, typenum::bit::B0>, typenum::bit::B0>>>>",
+      15.8
+    ],
+    [
+      "<ghash::GHashBackend<polyval::Polyval> as universal_hash::UhfBackend>::proc_par_blocks",
+      6.7
+    ],
+    [
+      "_platform_memmove",
+      6.5
+    ],
+    [
+      "[unresolved]",
+      5.1
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_crypto::crypto::__mlua_ir_install::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      97.4
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_crypto::crypto::__mlua_ir_install::{closure#1}::{closure#0}>",
+      91.8
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_crypto::crypto::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      91.8
+    ],
+    [
+      "and_then<&alloc::boxed::Box<dyn mlua_ir::host::Host, alloc::alloc::Global>, alloc::boxed::Box<dyn core::any::Any, alloc::alloc::Global>, mlua_ir::host::call_sync::{closure_env#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_crypto::crypto::__mlua_ir_install::{closure#1}::{closure_env#0}>>",
+      91.8
+    ],
+    [
+      "{closure#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_crypto::crypto::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      91.8
+    ],
+    [
+      "neoc_vm_lib_crypto::crypto::decrypt",
+      45.9
+    ]
+  ]
+}

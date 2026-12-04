@@ -1,0 +1,56 @@
+{
+  "active_samples": 188,
+  "sampled_cpu_us": 887467,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      19.4
+    ],
+    [
+      "<mlua::state::raw::RawLua>::push_value",
+      6.6
+    ],
+    [
+      "lua_replace",
+      6.0
+    ],
+    [
+      "_platform_memcmp",
+      4.2
+    ],
+    [
+      "<serde_json::value::Value as serde_core::ser::Serialize>::serialize::<mlua::serde::ser::Serializer>",
+      3.9
+    ],
+    [
+      "<mlua::serde::ser::Serializer as serde_core::ser::Serializer>::collect_seq::<&alloc::vec::Vec<serde_json::value::Value>>",
+      3.7
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "{closure#0}<neoc_vm_std::collections::collections::Map, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_std::collections::collections::Map, neoc_vm_std::collections::collections::{impl#3}::add_methods::{closure_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::collections::collections::Map>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      99.1
+    ],
+    [
+      "{closure#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::collections::collections::Map>>",
+      99.1
+    ],
+    [
+      "<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::collections::collections::Map>>::box_method::<<neoc_vm_std::collections::collections::Map as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::collections::collections::Map>>::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      99.1
+    ],
+    [
+      "borrow_userdata_scoped<neoc_vm_std::collections::collections::Map, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_std::collections::collections::Map, neoc_vm_std::collections::collections::{impl#3}::add_methods::{closure_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::collections::collections::Map>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      99.1
+    ],
+    [
+      "{closure#2}<neoc_vm_std::collections::collections::Map, neoc_vm_std::collections::collections::{impl#3}::add_methods::{closure_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::collections::collections::Map>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      99.1
+    ],
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_std::collections::collections::Map, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_std::collections::collections::Map>>::box_method<<neoc_vm_std::collections::collections::Map as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::collections::collections::Map>>::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>",
+      99.1
+    ]
+  ]
+}

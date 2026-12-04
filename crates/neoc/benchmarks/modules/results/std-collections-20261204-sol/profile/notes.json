@@ -1,0 +1,6 @@
+{
+  "observation": "On the active Tokio worker, 32 of 178 CPU samples had Map::get recursively cloning JSON entries, and 126 of 178 had the serde-to-Lua table converter on the stack.",
+  "candidate": "Share immutable JSON arrays and objects across the internal lookup boundary while preserving fresh Lua return tables; keep scalars inline and serialize outside the map lock.",
+  "fixture": "Read one cached object with 32 user records and nested tag arrays. The guard alternates a scalar replacement and confirms the read agrees. Setup checks nested copy isolation, absent/nil values and a failed replacement.",
+  "comparison": "Decision keep. Target median paired reduction 24.87%, faster in 7/7 pairs. Guard median reduction 0.66%."
+}

@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "<mlua::state::raw::RawLua>::push_value",
+    14
+  ],
+  [
+    "<csv_core::reader::Reader>::read_record",
+    10
+  ],
+  [
+    "lua_xpush",
+    8
+  ],
+  [
+    "lua_replace",
+    8
+  ],
+  [
+    "resize(lua_State*, LuaTable*, int, int)",
+    6
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    5
+  ],
+  [
+    "<mlua::table::Table>::raw_set::<mlua::value::Value, mlua::value::Value>",
+    5
+  ],
+  [
+    "newkey_DEPRECATED(lua_State*, LuaTable*, lua_TValue const*)",
+    5
+  ],
+  [
+    "<parking_lot::remutex::RawThreadId as lock_api::remutex::GetThreadId>::nonzero_thread_id",
+    5
+  ],
+  [
+    "lua_xmove",
+    4
+  ],
+  [
+    "newblock<false>(lua_State*, int)",
+    4
+  ]
+]

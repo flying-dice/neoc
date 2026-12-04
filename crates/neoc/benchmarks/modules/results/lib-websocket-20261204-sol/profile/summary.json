@@ -1,0 +1,56 @@
+{
+  "active_samples": 558,
+  "sampled_cpu_us": 462784,
+  "exclusive_cpu_pct": [
+    [
+      "__psynch_cvwait",
+      48.3
+    ],
+    [
+      "kevent",
+      39.9
+    ],
+    [
+      "__recvfrom",
+      2.4
+    ],
+    [
+      "__sendto",
+      1.4
+    ],
+    [
+      "_platform_memmove",
+      1.2
+    ],
+    [
+      "mach_absolute_time",
+      1.0
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "{async_block#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_websocket::websocket::WebSocket>>",
+      5.6
+    ],
+    [
+      "poll_inner<neoc_vm_lib_websocket::socket::read::{async_fn_env#0}, alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle, alloc::alloc::Global>>",
+      3.9
+    ],
+    [
+      "call_once<core::task::poll::Poll<()>, tokio::runtime::task::harness::poll_future::{closure_env#0}<neoc_vm_lib_websocket::socket::read::{async_fn_env#0}, alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle, alloc::alloc::Global>>>",
+      3.9
+    ],
+    [
+      "poll_future<neoc_vm_lib_websocket::socket::read::{async_fn_env#0}, alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle, alloc::alloc::Global>>",
+      3.9
+    ],
+    [
+      "<tokio::runtime::task::core::Core<neoc_vm_lib_websocket::socket::read::{closure#0}, alloc::sync::Arc<tokio::runtime::scheduler::current_thread::Handle>>>::poll",
+      3.9
+    ],
+    [
+      "poll<neoc_vm_lib_websocket::socket::read::{async_fn_env#0}, alloc::sync::Arc<tokio::runtime::scheduler::current_thread::Handle, alloc::alloc::Global>>",
+      3.9
+    ]
+  ]
+}

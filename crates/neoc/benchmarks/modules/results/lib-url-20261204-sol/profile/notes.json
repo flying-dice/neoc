@@ -1,0 +1,8 @@
+{
+  "observation": "PercentDecode.if_any owned 116 leaf samples on the unescaped input. Luau string creation accounted for 39.",
+  "hypothesis": "Use the standard byte slice search to return the already-owned UTF-8 input unchanged when it contains no escapes. Keep existing decoding and error semantics for percent escapes and return the original on a borrowed result.",
+  "target": "49,152 unescaped UTF-8 bytes",
+  "guard": "55,296 encoded bytes with dense escaped UTF-8 and preserved plus signs",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

@@ -1,0 +1,56 @@
+{
+  "active_samples": 69,
+  "sampled_cpu_us": 89108,
+  "exclusive_cpu_pct": [
+    [
+      "__psynch_cvwait",
+      72.2
+    ],
+    [
+      "<serde_json::read::SliceRead as serde_json::read::Read>::parse_str",
+      3.8
+    ],
+    [
+      "kevent",
+      3.7
+    ],
+    [
+      "[unresolved]",
+      2.6
+    ],
+    [
+      "<serde_json::read::SliceRead>::skip_to_escape",
+      2.6
+    ],
+    [
+      "_platform_memmove",
+      2.2
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "{async_fn#0}<core::result::Result<mlua_ir::foreign::Foreign<alloc::vec::Vec<bollard_stubs::models::ContainerSummary, alloc::alloc::Global>>, neoc_vm_vnd_bollard::error::DockerError>, neoc_vm_vnd_bollard::bollard::{impl#5}::add_methods::{closure#3}::{async_block#0}::{async_block_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_bollard::bollard::Client>>>",
+      22.7
+    ],
+    [
+      "{async_block#0}<neoc_vm_vnd_bollard::bollard::Client, neoc_vm_vnd_bollard::bollard::{impl#5}::add_methods::{closure_env#3}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_bollard::bollard::Client>>, mlua::multi::MultiValue, neoc_vm_vnd_bollard::bollard::{impl#5}::add_methods::{closure#3}::{async_block_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_bollard::bollard::Client>>, mlua::multi::MultiValue>",
+      22.7
+    ],
+    [
+      "<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_bollard::bollard::Client>>::box_async_method::<<neoc_vm_vnd_bollard::bollard::Client as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_bollard::bollard::Client>>::{closure#3}, mlua::multi::MultiValue, <neoc_vm_vnd_bollard::bollard::Client as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_bollard::bollard::Client>>::{closure#3}::{closure#0}, mlua::multi::MultiValue>::{closure#0}::{closure#0}",
+      22.7
+    ],
+    [
+      "{async_block#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_bollard::bollard::Client>>",
+      22.7
+    ],
+    [
+      "poll<core::result::Result<alloc::boxed::Box<(dyn core::any::Any + core::marker::Send), alloc::alloc::Global>, mlua::error::Error>, neoc_vm_core::lifecycle::leaf::{closure_env#1}<alloc::boxed::Box<(dyn core::any::Any + core::marker::Send), alloc::alloc::Global>, core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output=core::result::Result<alloc::boxed::Box<(dyn core::any::Any + core::marker::Send), alloc::alloc::Global>, mlua::error::Error>> + core::marker::Send), alloc::alloc::Global>>>>",
+      15.2
+    ],
+    [
+      "poll<core::result::Result<alloc::boxed::Box<(dyn core::any::Any + core::marker::Send), alloc::alloc::Global>, mlua::error::Error>, neoc_vm_core::lifecycle::idle_kind::{async_fn#0}::{closure_env#1}<tracing::instrument::Instrumented<tracing::instrument::Instrumented<core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output=core::result::Result<alloc::boxed::Box<(dyn core::any::Any + core::marker::Send), alloc::alloc::Global>, mlua::error::Error>> + core::marker::Send), alloc::alloc::Global>>>>>>",
+      15.2
+    ]
+  ]
+}

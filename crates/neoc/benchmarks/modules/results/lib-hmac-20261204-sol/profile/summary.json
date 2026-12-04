@@ -1,0 +1,56 @@
+{
+  "active_samples": 194,
+  "sampled_cpu_us": 925256,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      28.7
+    ],
+    [
+      "mach_absolute_time",
+      12.5
+    ],
+    [
+      "sha2::sha256::aarch64_sha2::compress",
+      11.4
+    ],
+    [
+      "lua_replace",
+      2.4
+    ],
+    [
+      "luaS_newlstr(lua_State*, char const*, unsigned long)",
+      2.4
+    ],
+    [
+      "core::ptr::drop_glue::<neoc_vm_lib_hmac::State>",
+      2.3
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_hmac::hmac::__mlua_ir_install::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      96.9
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_hmac::hmac::__mlua_ir_install::{closure#0}::{closure_env#0}>",
+      56.7
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_hmac::hmac::__mlua_ir_install::{closure#0}::{closure#0}>",
+      56.7
+    ],
+    [
+      "mlua_ir::runtime::arg::<neoc_vm_lib_hmac::hmac::Algorithm>",
+      22.8
+    ],
+    [
+      "arg<neoc_vm_lib_hmac::hmac::Algorithm>",
+      22.8
+    ],
+    [
+      "shape_of<neoc_vm_lib_hmac::hmac::Algorithm>",
+      22.2
+    ]
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "active_samples": 204,
+  "sampled_cpu_us": 964622,
+  "exclusive_cpu_pct": [
+    [
+      "<&curve25519_dalek::backend::serial::u64::field::FieldElement51 as core::ops::arith::Mul>::mul",
+      35.9
+    ],
+    [
+      "<curve25519_dalek::backend::serial::u64::field::FieldElement51>::pow2k",
+      18.5
+    ],
+    [
+      "<curve25519_dalek::backend::serial::curve_models::AffineNielsPoint as subtle::ConditionallySelectable>::conditional_assign",
+      17.5
+    ],
+    [
+      "<curve25519_dalek::window::LookupTable<curve25519_dalek::backend::serial::curve_models::AffineNielsPoint>>::select",
+      4.0
+    ],
+    [
+      "<&curve25519_dalek::edwards::EdwardsPoint as core::ops::arith::Add<&curve25519_dalek::backend::serial::curve_models::AffineNielsPoint>>::add",
+      3.9
+    ],
+    [
+      "<curve25519_dalek::backend::serial::u64::scalar::Scalar52>::montgomery_mul",
+      3.6
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "borrow_userdata_scoped<neoc_vm_lib_pkey::pkey::KeyPair, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_pkey::pkey::KeyPair, neoc_vm_lib_pkey::pkey::{impl#3}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_pkey::pkey::KeyPair>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      96.0
+    ],
+    [
+      "{closure#0}<neoc_vm_lib_pkey::pkey::KeyPair, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_pkey::pkey::KeyPair, neoc_vm_lib_pkey::pkey::{impl#3}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_pkey::pkey::KeyPair>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      96.0
+    ],
+    [
+      "try_borrow_scoped<neoc_vm_lib_pkey::pkey::KeyPair, core::result::Result<i32, mlua::error::Error>, mlua::userdata::util::borrow_userdata_scoped::{closure_env#0}<neoc_vm_lib_pkey::pkey::KeyPair, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_pkey::pkey::KeyPair, neoc_vm_lib_pkey::pkey::{impl#3}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_pkey::pkey::KeyPair>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>>",
+      96.0
+    ],
+    [
+      "{closure#2}<neoc_vm_lib_pkey::pkey::KeyPair, neoc_vm_lib_pkey::pkey::{impl#3}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_pkey::pkey::KeyPair>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      96.0
+    ],
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_lib_pkey::pkey::KeyPair, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_pkey::pkey::KeyPair>>::box_method<<neoc_vm_lib_pkey::pkey::KeyPair as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_pkey::pkey::KeyPair>>::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>",
+      96.0
+    ],
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_lib_pkey::pkey::KeyPair, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_pkey::pkey::KeyPair>>::box_method<<neoc_vm_lib_pkey::pkey::KeyPair as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_pkey::pkey::KeyPair>>::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>::{closure#0}",
+      96.0
+    ]
+  ]
+}

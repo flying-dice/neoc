@@ -1,0 +1,30 @@
+[
+  [
+    "__psynch_cvwait",
+    1016
+  ],
+  [
+    "kevent",
+    253
+  ],
+  [
+    "__posix_spawn",
+    20
+  ],
+  [
+    "signal_hook_registry::register::<tokio::signal::unix::signal_enable::{closure#0}::{closure#0}>::{closure#0}",
+    1
+  ],
+  [
+    "__recvfrom",
+    1
+  ],
+  [
+    "<tokio::runtime::time::wheel::level::Level>::next_expiration",
+    1
+  ],
+  [
+    "<mlua::table::Table>::raw_set::<&str, mlua::function::Function>",
+    1
+  ]
+]

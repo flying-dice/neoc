@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "<toml_parser::lexer::Lexer as core::iter::traits::iterator::Iterator>::next",
+    12
+  ],
+  [
+    "neoc_vm_vnd_toml::plain",
+    7
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    7
+  ],
+  [
+    "<alloc::collections::btree::map::IntoIter<alloc::string::String, toml::value::Value>>::dying_next",
+    5
+  ],
+  [
+    "lua_replace",
+    5
+  ],
+  [
+    "<mlua::state::raw::RawLua>::create_string",
+    4
+  ],
+  [
+    "_platform_memcmp",
+    4
+  ],
+  [
+    "<mlua::types::value_ref::ValueRef as core::ops::drop::Drop>::drop",
+    4
+  ],
+  [
+    "<mlua::state::raw::RawLua>::push_value",
+    4
+  ],
+  [
+    "lua_xmove",
+    4
+  ],
+  [
+    "_platform_memmove",
+    3
+  ]
+]

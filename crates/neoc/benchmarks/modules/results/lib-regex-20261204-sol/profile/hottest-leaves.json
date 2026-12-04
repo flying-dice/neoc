@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "lua_replace",
+    11
+  ],
+  [
+    "<mlua::table::Table>::raw_set::<&str, mlua::value::Value>",
+    9
+  ],
+  [
+    "luaH_get(LuaTable*, lua_TValue const*)",
+    8
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    8
+  ],
+  [
+    "lua_getreadonly",
+    7
+  ],
+  [
+    "lua_xpush",
+    7
+  ],
+  [
+    "_platform_memmove",
+    7
+  ],
+  [
+    "lua_xmove",
+    6
+  ],
+  [
+    "lua_settop",
+    5
+  ],
+  [
+    "propagatemark(global_State*)",
+    5
+  ],
+  [
+    "mach_absolute_time",
+    4
+  ]
+]

@@ -1,0 +1,5 @@
+{
+  "observation": "The baseline used a fresh connection for each request. Capped profile showed connect/receive and waits; uncapped control reached the macOS ephemeral-port limit, corroborating socket churn.",
+  "candidate": "Reuse neoc-net\u2019s bounded HTTP pool inside one Luau VM for ordinary requests. Explicit credentials, Cookie, Host, Connection/Upgrade or custom trust roots use the original isolated path. Continue the existing redirect, timeout, bounded body-read and lifecycle mechanisms. The pool is per VM, holds at most 32 idle connections, and only considers an idle connection reusable within 30 seconds.",
+  "fixture": "POST and echo 8 KiB over loopback, checking method, status and body. Guard follows a local redirect and checks the final response. Extra std:net grant. Capped iterations keep baseline socket churn below host limits."
+}

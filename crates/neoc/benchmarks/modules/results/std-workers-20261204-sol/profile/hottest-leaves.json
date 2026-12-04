@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "mach_absolute_time",
+    15
+  ],
+  [
+    "_platform_memmove",
+    9
+  ],
+  [
+    "alloc::fmt::format::format_inner",
+    8
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    7
+  ],
+  [
+    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+    5
+  ],
+  [
+    "lua_xpush",
+    3
+  ],
+  [
+    "lua_replace",
+    3
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "<neoc_vm_core::host::Neoc as mlua_ir::host::Host>::enter",
+    2
+  ],
+  [
+    "<mlua::state::raw::RawLua>::push_value",
+    2
+  ],
+  [
+    "<mlua::multi::MultiValue as mlua::traits::IntoLuaMulti>::push_into_stack_multi",
+    2
+  ]
+]

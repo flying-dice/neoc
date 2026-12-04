@@ -1,0 +1,8 @@
+{
+  "observation": "Luau output creation (72), miniz transfer (56) and memcpy/memmove (23) dominated the gzip decode profile.",
+  "hypothesis": "Use the flate2 BufRead variants for the already-buffered byte slice, removing the redundant wrapper input buffer. Use the same bounded output read loop and preserve exact limits and error mapping.",
+  "target": "Gzip decode to 118,784 bytes at the exact output limit",
+  "guard": "Zstd decode of the same 118,784 bytes at the exact output limit",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

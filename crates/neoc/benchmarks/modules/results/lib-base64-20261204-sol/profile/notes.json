@@ -1,0 +1,8 @@
+{
+  "observation": "The scalar base64 internal_decode frame owned 101 leaf samples, compared with 55 for Luau string creation and 7 for memmove.",
+  "hypothesis": "Use the pinned base64 crate SIMD engine for padded standard decode where supported. The engine retains the shared scalar error/suffix path and detects CPU features once. The regression checks a binary output and invalid byte offset beyond several SIMD blocks.",
+  "target": "32,772 standard padded characters into 24,577 bytes",
+  "guard": "URL-safe unpadded encode of a 32-byte token into 43 characters",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

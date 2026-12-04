@@ -1,0 +1,5 @@
+{
+  "observation": "The persistent binary echo profile was mostly waits, including 168 kevent leaves. Active samples included nine receives, seven sends and four memmoves, with no isolated binding CPU hotspot.",
+  "candidate": "Retain socket send, receive and lifecycle behavior. The profile does not support a change to queues, cancellation or frame ownership.",
+  "fixture": "Send and receive an 8 KiB binary frame over one warm loopback WebSocket. Guard checks a small UTF-8 text frame. A Python 3 standard-library child provides a local echo peer through std:process. This measures the client round trip with that peer, without external network or server-throughput claims."
+}

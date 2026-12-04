@@ -1,0 +1,56 @@
+{
+  "active_samples": 180,
+  "sampled_cpu_us": 836397,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      19.2
+    ],
+    [
+      "mach_absolute_time",
+      10.5
+    ],
+    [
+      "luau_execute<false>(lua_State*)",
+      6.6
+    ],
+    [
+      "_platform_memmove",
+      4.1
+    ],
+    [
+      "lua_replace",
+      3.5
+    ],
+    [
+      "reallymarkobject(global_State*, GCObject*)",
+      3.4
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_std::task::task::__mlua_ir_install::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      53.3
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_std::task::task::__mlua_ir_install::{closure#0}::{closure#0}>",
+      46.1
+    ],
+    [
+      "and_then<&alloc::boxed::Box<dyn mlua_ir::host::Host, alloc::alloc::Global>, alloc::boxed::Box<dyn core::any::Any, alloc::alloc::Global>, mlua_ir::host::call_sync::{closure_env#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_std::task::task::__mlua_ir_install::{closure#0}::{closure_env#0}>>",
+      46.1
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_std::task::task::__mlua_ir_install::{closure#0}::{closure_env#0}>",
+      46.1
+    ],
+    [
+      "{closure#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_std::task::task::__mlua_ir_install::{closure#0}::{closure_env#0}>",
+      46.1
+    ],
+    [
+      "{async_block#0}<neoc_vm_std::task::task::Task, neoc_vm_std::task::task::{impl#5}::add_methods::{closure_env#2}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::task::task::Task>>, mlua::multi::MultiValue, neoc_vm_std::task::task::{impl#5}::add_methods::{closure#2}::{async_block_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::task::task::Task>>, mlua::multi::MultiValue>",
+      31.5
+    ]
+  ]
+}

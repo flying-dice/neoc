@@ -1,0 +1,56 @@
+{
+  "active_samples": 182,
+  "sampled_cpu_us": 863915,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      30.2
+    ],
+    [
+      "<pest::parser_state::CallLimitTracker>::enter",
+      6.8
+    ],
+    [
+      "<pest::parser_state::ParserState<tera::parser::Rule>>::match_string",
+      4.1
+    ],
+    [
+      "<mlua::state::raw::RawLua>::try_stack_value",
+      2.5
+    ],
+    [
+      "<serde_json::value::ser::SerializeMap as serde_core::ser::SerializeMap>::serialize_entry::<alloc::string::String, serde_json::value::Value>",
+      2.4
+    ],
+    [
+      "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+      2.4
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_template::template::__mlua_ir_install::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      98.5
+    ],
+    [
+      "and_then<&alloc::boxed::Box<dyn mlua_ir::host::Host, alloc::alloc::Global>, alloc::boxed::Box<dyn core::any::Any, alloc::alloc::Global>, mlua_ir::host::call_sync::{closure_env#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_template::template::__mlua_ir_install::{closure#1}::{closure_env#0}>>",
+      56.4
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_template::template::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      56.4
+    ],
+    [
+      "{closure#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_template::template::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      56.4
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_template::template::__mlua_ir_install::{closure#1}::{closure#0}>",
+      56.4
+    ],
+    [
+      "neoc_vm_lib_template::template::render",
+      55.8
+    ]
+  ]
+}

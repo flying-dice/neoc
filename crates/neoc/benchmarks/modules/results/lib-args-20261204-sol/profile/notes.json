@@ -1,0 +1,5 @@
+{
+  "observation": "The profile distributes work among moving/copying argument data, Luau table conversion, UTF-8 checks and formatting in a normal clap parse.",
+  "candidate": "Retain parsing the supplied config on each call. Lua tables can mutate in place, so identity-based caching of parser configuration would be incorrect.",
+  "fixture": "Parse one subcommand with 22 options, repeated short-option values, overrides and defaults. Guard checks help for a one-option tool."
+}

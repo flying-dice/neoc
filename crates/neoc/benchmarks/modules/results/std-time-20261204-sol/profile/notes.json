@@ -1,0 +1,5 @@
+{
+  "observation": "The duration parser accounted for seven named CPU leaves; host timing, Luau execution, conversion and generic bridge costs dominate the rest of the sample.",
+  "candidate": "Retain the parser; the required unit and overflow validation is not a dominant enough module-local cost for a speculative rewrite.",
+  "fixture": "Parse one concatenated six-unit duration and check an exact nanosecond result. Guard adds two prebuilt millisecond durations."
+}

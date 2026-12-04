@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    236
+  ],
+  [
+    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+    16
+  ],
+  [
+    "luau_load::LoadContext::run(lua_State*, void*)",
+    10
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    9
+  ],
+  [
+    "luaM_newgco_(lua_State*, unsigned long, unsigned char, int, int)",
+    8
+  ],
+  [
+    "sweepgcopage(lua_State*, lua_Page*)",
+    6
+  ],
+  [
+    "propagatemark(global_State*)",
+    5
+  ],
+  [
+    "lua_xpush",
+    5
+  ],
+  [
+    "_platform_memmove",
+    5
+  ],
+  [
+    "mach_absolute_time",
+    5
+  ],
+  [
+    "reallymarkobject(global_State*, GCObject*)",
+    5
+  ],
+  [
+    "_platform_memcmp",
+    5
+  ]
+]

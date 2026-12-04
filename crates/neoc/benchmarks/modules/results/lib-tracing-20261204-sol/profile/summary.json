@@ -1,0 +1,56 @@
+{
+  "active_samples": 206,
+  "sampled_cpu_us": 984573,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      30.0
+    ],
+    [
+      "mach_absolute_time",
+      6.3
+    ],
+    [
+      "lua_xpush",
+      5.2
+    ],
+    [
+      "luau_execute<false>(lua_State*)",
+      4.5
+    ],
+    [
+      "core::str::converts::from_utf8",
+      4.1
+    ],
+    [
+      "core::ptr::drop_glue::<mlua::value::Value>",
+      2.7
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_tracing::tracing::__mlua_ir_install::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      70.8
+    ],
+    [
+      "mlua_ir::runtime::arg::<core::option::Option<alloc::collections::btree::map::BTreeMap<alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_tracing::tracing::FieldValue>>>>",
+      28.4
+    ],
+    [
+      "arg<core::option::Option<alloc::collections::btree::map::BTreeMap<alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_tracing::tracing::FieldValue>, alloc::alloc::Global>>>",
+      28.4
+    ],
+    [
+      "<alloc::collections::btree::map::BTreeMap<alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_tracing::tracing::FieldValue>> as mlua_ir::convert::FromLuaArg>::from_lua_arg",
+      27.9
+    ],
+    [
+      "from_lua_arg<alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_tracing::tracing::FieldValue>>",
+      27.9
+    ],
+    [
+      "mlua_ir::convert::map_entries::<alloc::string::String, mlua_ir::unknown::Live<neoc_vm_lib_tracing::tracing::FieldValue>>",
+      26.0
+    ]
+  ]
+}

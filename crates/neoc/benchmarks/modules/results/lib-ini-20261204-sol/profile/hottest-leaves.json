@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "<ini::Parser>::parse_str_until",
+    11
+  ],
+  [
+    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+    10
+  ],
+  [
+    "neoc_vm_lib_ini::ini::parse",
+    7
+  ],
+  [
+    "<alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>",
+    5
+  ],
+  [
+    "newkey_DEPRECATED(lua_State*, LuaTable*, lua_TValue const*)",
+    5
+  ],
+  [
+    "<ini::Parser>::parse",
+    4
+  ],
+  [
+    "_platform_memmove",
+    4
+  ],
+  [
+    "lua_replace",
+    4
+  ],
+  [
+    "mach_absolute_time",
+    4
+  ],
+  [
+    "<mlua::state::LuaGuard>::new",
+    4
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    3
+  ]
+]

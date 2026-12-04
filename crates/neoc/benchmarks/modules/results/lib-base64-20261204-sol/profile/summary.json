@@ -1,0 +1,56 @@
+{
+  "active_samples": 195,
+  "sampled_cpu_us": 932379,
+  "exclusive_cpu_pct": [
+    [
+      "<base64::engine::general_purpose::GeneralPurpose as base64::engine::Engine>::internal_decode",
+      54.2
+    ],
+    [
+      "luaS_newlstr(lua_State*, char const*, unsigned long)",
+      30.4
+    ],
+    [
+      "_platform_memcmp",
+      4.5
+    ],
+    [
+      "_platform_memmove",
+      3.7
+    ],
+    [
+      "mach_absolute_time",
+      2.2
+    ],
+    [
+      "_platform_memset",
+      1.4
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_base64::base64::__mlua_ir_install::{closure#4}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      99.0
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_base64::base64::__mlua_ir_install::{closure#4}::{closure_env#0}>",
+      92.1
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_base64::base64::__mlua_ir_install::{closure#4}::{closure#0}>",
+      92.1
+    ],
+    [
+      "{closure#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_base64::base64::__mlua_ir_install::{closure#4}::{closure_env#0}>",
+      92.1
+    ],
+    [
+      "and_then<&alloc::boxed::Box<dyn mlua_ir::host::Host, alloc::alloc::Global>, alloc::boxed::Box<dyn core::any::Any, alloc::alloc::Global>, mlua_ir::host::call_sync::{closure_env#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_base64::base64::__mlua_ir_install::{closure#4}::{closure_env#0}>>",
+      92.1
+    ],
+    [
+      "neoc_vm_lib_base64::base64::decode",
+      55.6
+    ]
+  ]
+}

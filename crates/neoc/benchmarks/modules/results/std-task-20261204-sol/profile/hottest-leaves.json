@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    22
+  ],
+  [
+    "mach_absolute_time",
+    18
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    11
+  ],
+  [
+    "_platform_memmove",
+    7
+  ],
+  [
+    "<tracing::span::Span>::log",
+    6
+  ],
+  [
+    "reallymarkobject(global_State*, GCObject*)",
+    5
+  ],
+  [
+    "lua_replace",
+    5
+  ],
+  [
+    "lua_checkstack",
+    4
+  ],
+  [
+    "<mlua::state::Lua>::create_function::<neoc_vm_std::task::task::__mlua_ir_install::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+    3
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "lua_tolstring",
+    2
+  ],
+  [
+    "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&(alloc::string::String, alloc::string::String)>",
+    2
+  ]
+]

@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    391
+  ],
+  [
+    "kevent",
+    149
+  ],
+  [
+    "<sqlx_core::ext::async_stream::Yielder<either::Either<sqlx_postgres::query_result::PgQueryResult, sqlx_postgres::row::PgRow>>>::yield::{closure#0}",
+    2
+  ],
+  [
+    "luaH_get(LuaTable*, lua_TValue const*)",
+    2
+  ],
+  [
+    "lua_xmove",
+    2
+  ],
+  [
+    "mach_absolute_time",
+    2
+  ],
+  [
+    "rehash_DEPRECATED(lua_State*, LuaTable*, lua_TValue const*)",
+    2
+  ],
+  [
+    "__recvfrom",
+    2
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    2
+  ],
+  [
+    "_platform_memmove",
+    2
+  ],
+  [
+    "mlua_ir::convert::map_value::<alloc::string::String, neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Cell, std::collections::hash::map::HashMap<alloc::string::String, neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Cell>>",
+    1
+  ],
+  [
+    "<sqlx_postgres::type_info::PgType>::try_oid",
+    1
+  ]
+]

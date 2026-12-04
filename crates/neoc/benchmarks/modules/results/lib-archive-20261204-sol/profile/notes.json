@@ -1,0 +1,8 @@
+{
+  "observation": "The ZIP central-header parser and archive constructor took 26 and 23 samples. Inserting the parsed entries into the index took another 11 samples.",
+  "hypothesis": "Share the lazily parsed central directory for each immutable ZIP handle, cloning an independent reader cursor for every operation. Keep lazy parse failures and extraction caps.",
+  "target": "Read the last 1,024-byte deflated member of a 64-member in-memory ZIP",
+  "guard": "List all 64 members of the same ZIP and check representative metadata",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

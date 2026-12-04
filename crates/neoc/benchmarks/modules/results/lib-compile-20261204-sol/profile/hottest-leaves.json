@@ -1,0 +1,50 @@
+[
+  [
+    "read",
+    140
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "__open",
+    5
+  ],
+  [
+    "luaM_newgco_(lua_State*, unsigned long, unsigned char, int, int)",
+    4
+  ],
+  [
+    "mach_absolute_time",
+    4
+  ],
+  [
+    "_platform_memmove",
+    3
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "lua_replace",
+    2
+  ],
+  [
+    "resize(lua_State*, LuaTable*, int, int)",
+    2
+  ],
+  [
+    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+    2
+  ],
+  [
+    "lua_pushvalue",
+    2
+  ],
+  [
+    "std::sys::io::error::unix::is_interrupted",
+    2
+  ]
+]

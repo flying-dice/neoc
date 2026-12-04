@@ -1,0 +1,8 @@
+{
+  "observation": "The bounded regex backtracker led with 22 leaf samples, and the hybrid search accounted for another 11. The convenience capture method allocates capture storage each call.",
+  "hypothesis": "Reuse the fixed regex capture slots per thread through captures_read. Pattern, Unicode acceptance, parse priority and handling of overflow and pre-release text stay intact.",
+  "target": "Coerce an embedded prerelease from 47 bytes of release text",
+  "guard": "Check the prerelease against a two-comparator range",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

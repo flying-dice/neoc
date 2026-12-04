@@ -1,0 +1,8 @@
+{
+  "observation": "The profile includes rust-ini parse_str_until (11), module parse (7), Vec reserve (5), and memory moves (4). Normalization currently builds a temporary escaped String for each section/key/value and formats it into the final input.",
+  "hypothesis": "Write escaped characters directly to the normalized document while preserving delimiter and comment semantics, line positions, and Unicode.",
+  "target": "Parse 128 sections and 8,084 input bytes with custom delimiters/comments and key folding",
+  "guard": "Stringify a two-section config with sorted keys and a bare flag",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

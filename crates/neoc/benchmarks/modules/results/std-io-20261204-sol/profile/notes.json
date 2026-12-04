@@ -1,0 +1,5 @@
+{
+  "observation": "125 CPU leaf samples were Lua string intern/creation and 28 were in memmove. The public path returns a full Lua string.",
+  "candidate": "Retain the existing Reader implementation. Sharing an original Lua string through the general Reader abstraction would change VM ownership and lifetime for a gain to only one source.",
+  "fixture": "Construct a Reader from a 56 KiB binary string and consume it completely; guard consumes the first CRLF-delimited line. This isolates in-memory byte I/O."
+}

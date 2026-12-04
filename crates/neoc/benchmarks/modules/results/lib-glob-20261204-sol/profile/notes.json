@@ -1,0 +1,5 @@
+{
+  "observation": "The visible target profile had 16 leaf samples in memchr and 10 in the per-result dotfile filter. The filter repeatedly split the same path even though its hidden-component status is constant.",
+  "candidate": "Borrow slash-only paths, check hidden status once for GlobSet:matches, and filter and convert the already ordered indices in one pass. Backslash normalization and hidden-pattern eligibility stay intact.",
+  "fixture": "Match a 49-byte visible path against 24 precompiled rules and verify all 12 matching positions. Guard checks two dotted rules on a 48-byte backslash path. Setup checks malformed and overlength patterns and a full miss."
+}

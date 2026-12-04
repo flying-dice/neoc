@@ -1,0 +1,56 @@
+{
+  "active_samples": 174,
+  "sampled_cpu_us": 826264,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      7.3
+    ],
+    [
+      "<mlua::table::Table>::raw_set::<&str, mlua::value::Value>",
+      6.2
+    ],
+    [
+      "lua_replace",
+      6.0
+    ],
+    [
+      "luaS_newlstr(lua_State*, char const*, unsigned long)",
+      4.9
+    ],
+    [
+      "_platform_memmove",
+      4.8
+    ],
+    [
+      "luaH_get(LuaTable*, lua_TValue const*)",
+      4.7
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_regex::regex::{impl#3}::add_methods::{closure#2}::{closure_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_regex::regex::Pattern>>>",
+      98.9
+    ],
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_lib_regex::regex::Pattern, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_regex::regex::Pattern>>::box_method<<neoc_vm_lib_regex::regex::Pattern as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_regex::regex::Pattern>>::{closure#2}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>",
+      98.9
+    ],
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_lib_regex::regex::Pattern, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_regex::regex::Pattern>>::box_method<<neoc_vm_lib_regex::regex::Pattern as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_regex::regex::Pattern>>::{closure#2}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>::{closure#0}",
+      98.9
+    ],
+    [
+      "{closure#2}<neoc_vm_lib_regex::regex::Pattern, neoc_vm_lib_regex::regex::{impl#3}::add_methods::{closure_env#2}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_regex::regex::Pattern>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      98.9
+    ],
+    [
+      "{closure#0}<neoc_vm_lib_regex::regex::Pattern, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_regex::regex::Pattern, neoc_vm_lib_regex::regex::{impl#3}::add_methods::{closure_env#2}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_regex::regex::Pattern>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      98.9
+    ],
+    [
+      "{closure#0}<neoc_vm_lib_regex::regex::Pattern, neoc_vm_lib_regex::regex::{impl#3}::add_methods::{closure_env#2}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_regex::regex::Pattern>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      98.9
+    ]
+  ]
+}

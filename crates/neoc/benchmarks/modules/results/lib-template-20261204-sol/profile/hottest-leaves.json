@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "<pest::parser_state::CallLimitTracker>::enter",
+    11
+  ],
+  [
+    "<pest::parser_state::ParserState<tera::parser::Rule>>::match_string",
+    7
+  ],
+  [
+    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+    5
+  ],
+  [
+    "core::str::converts::from_utf8",
+    4
+  ],
+  [
+    "<mlua::serde::de::Deserializer as serde_core::de::Deserializer>::deserialize_any::<<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::ValueVisitor>",
+    4
+  ],
+  [
+    "lua_rawiter",
+    4
+  ],
+  [
+    "lua_replace",
+    4
+  ],
+  [
+    "rust_psm_stack_pointer",
+    4
+  ],
+  [
+    "<mlua::state::raw::RawLua>::try_stack_value",
+    4
+  ],
+  [
+    "<core::str::pattern::StrSearcher>::new",
+    3
+  ],
+  [
+    "<mlua::string::BorrowedBytes as core::convert::From<&mlua::string::LuaString>>::from",
+    3
+  ]
+]

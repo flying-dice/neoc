@@ -1,0 +1,56 @@
+{
+  "active_samples": 205,
+  "sampled_cpu_us": 962645,
+  "exclusive_cpu_pct": [
+    [
+      "__open",
+      57.1
+    ],
+    [
+      "__unlink",
+      29.2
+    ],
+    [
+      "close",
+      4.9
+    ],
+    [
+      "luau_execute<false>(lua_State*)",
+      1.6
+    ],
+    [
+      "[unresolved]",
+      1.2
+    ],
+    [
+      "__psynch_cvwait",
+      0.9
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_tempfile::tempfile::__mlua_ir_install::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      60.6
+    ],
+    [
+      "neoc_vm_lib_tempfile::tempfile::tempfile",
+      57.7
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_tempfile::tempfile::__mlua_ir_install::{closure#0}::{closure_env#0}>",
+      57.7
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_tempfile::tempfile::__mlua_ir_install::{closure#0}::{closure#0}>",
+      57.7
+    ],
+    [
+      "{closure#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_tempfile::tempfile::TempFile>>",
+      35.2
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, <neoc_vm_lib_tempfile::tempfile::TempFile as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_tempfile::tempfile::TempFile>>::{closure#2}::{closure#0}>",
+      34.1
+    ]
+  ]
+}

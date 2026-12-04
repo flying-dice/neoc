@@ -1,0 +1,118 @@
+{
+  "host": {
+    "os": "macOS-27.0.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu": "Apple M5",
+    "logical_cpus": 10,
+    "affinity": null,
+    "cgroup_limits": {}
+  },
+  "control_sha256": "35b349a7c2fb1f4d9406c8f503f1446015b69efedd7ab4f7b6aef0c4440c20fd",
+  "control": false,
+  "builds": {
+    "baseline": {
+      "commit": "36c3f090739473fcb8f5a4eccd7c4ee69baebf61",
+      "sha256": "98d198ab55027651e21655ad0b6d31089e0ef818f54516211326352b67081610",
+      "settings": {
+        "profile": "profiling",
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: aarch64-apple-darwin\nrelease: 1.100.0\nLLVM version: 23.1.5",
+        "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "flags": {}
+      }
+    },
+    "candidate": {
+      "commit": "5affbc33147b83f3979dd5883adb270a4848a2fb",
+      "sha256": "53182791c8c3dac30f2b6199efa4947a55b7c2bc07043e2cd795b6b219bc7f68",
+      "settings": {
+        "profile": "profiling",
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: aarch64-apple-darwin\nrelease: 1.100.0\nLLVM version: 23.1.5",
+        "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "flags": {}
+      }
+    }
+  },
+  "target_sample_ms": 100,
+  "grants": [
+    "std:net"
+  ],
+  "rounds": 7,
+  "max_iterations": 128,
+  "modules": {
+    "vnd:hyper": {
+      "driver_sha256": "9ad88f86690a4a274536c5f9ca251a219b61917b924f48cc72471202558fa25d",
+      "decision": "keep",
+      "cases": {
+        "loopback-post-8-kib": {
+          "iterations": 128,
+          "pairs_ns": [
+            {
+              "baseline": 12903875,
+              "candidate": 5791541
+            },
+            {
+              "candidate": 5949792,
+              "baseline": 14180125
+            },
+            {
+              "baseline": 13377458,
+              "candidate": 5715666
+            },
+            {
+              "candidate": 5767459,
+              "baseline": 12979709
+            },
+            {
+              "baseline": 12814208,
+              "candidate": 19755500
+            },
+            {
+              "candidate": 5814791,
+              "baseline": 14282625
+            },
+            {
+              "baseline": 13137375,
+              "candidate": 5974834
+            }
+          ],
+          "gain_pct": 55.56557546860257,
+          "faster_pairs": 6
+        },
+        "loopback-redirect": {
+          "iterations": 128,
+          "pairs_ns": [
+            {
+              "baseline": 22340250,
+              "candidate": 16369792
+            },
+            {
+              "candidate": 15216750,
+              "baseline": 23104583
+            },
+            {
+              "baseline": 23161375,
+              "candidate": 15701709
+            },
+            {
+              "candidate": 16799791,
+              "baseline": 22626958
+            },
+            {
+              "baseline": 22925625,
+              "candidate": 15444334
+            },
+            {
+              "candidate": 17076459,
+              "baseline": 23029250
+            },
+            {
+              "baseline": 32528500,
+              "candidate": 18654042
+            }
+          ],
+          "gain_pct": 32.20735383801696,
+          "faster_pairs": 7
+        }
+      }
+    }
+  }
+}

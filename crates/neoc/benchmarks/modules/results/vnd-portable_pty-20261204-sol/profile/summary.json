@@ -1,0 +1,56 @@
+{
+  "active_samples": 487,
+  "sampled_cpu_us": 188653,
+  "exclusive_cpu_pct": [
+    [
+      "__psynch_cvwait",
+      55.0
+    ],
+    [
+      "[unresolved]",
+      19.7
+    ],
+    [
+      "lstat",
+      7.2
+    ],
+    [
+      "__fork",
+      5.7
+    ],
+    [
+      "__open_nocancel",
+      3.7
+    ],
+    [
+      "read",
+      2.7
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "poll<neoc_vm_vnd_portable_pty::portable_pty::spawn_command::{async_fn#0}::{closure_env#0}, core::result::Result<neoc_vm_vnd_portable_pty::terminal::Terminal, neoc_vm_vnd_portable_pty::portable_pty::PtyError>>",
+      43.5
+    ],
+    [
+      "call_once<core::task::poll::Poll<core::result::Result<neoc_vm_vnd_portable_pty::terminal::Terminal, neoc_vm_vnd_portable_pty::portable_pty::PtyError>>, tokio::runtime::task::harness::poll_future::{closure_env#0}<tokio::runtime::blocking::task::BlockingTask<neoc_vm_vnd_portable_pty::portable_pty::spawn_command::{async_fn#0}::{closure_env#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>",
+      43.5
+    ],
+    [
+      "poll_inner<tokio::runtime::blocking::task::BlockingTask<neoc_vm_vnd_portable_pty::portable_pty::spawn_command::{async_fn#0}::{closure_env#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>",
+      43.5
+    ],
+    [
+      "with_mut<tokio::runtime::task::core::Stage<tokio::runtime::blocking::task::BlockingTask<neoc_vm_vnd_portable_pty::portable_pty::spawn_command::{async_fn#0}::{closure_env#0}>>, core::task::poll::Poll<core::result::Result<neoc_vm_vnd_portable_pty::terminal::Terminal, neoc_vm_vnd_portable_pty::portable_pty::PtyError>>, tokio::runtime::task::core::{impl#6}::poll::{closure_env#0}<tokio::runtime::blocking::task::BlockingTask<neoc_vm_vnd_portable_pty::portable_pty::spawn_command::{async_fn#0}::{closure_env#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>",
+      43.5
+    ],
+    [
+      "catch_unwind<core::task::poll::Poll<core::result::Result<neoc_vm_vnd_portable_pty::terminal::Terminal, neoc_vm_vnd_portable_pty::portable_pty::PtyError>>, core::panic::unwind_safe::AssertUnwindSafe<tokio::runtime::task::harness::poll_future::{closure_env#0}<tokio::runtime::blocking::task::BlockingTask<neoc_vm_vnd_portable_pty::portable_pty::spawn_command::{async_fn#0}::{closure_env#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>>",
+      43.5
+    ],
+    [
+      "<neoc_vm_vnd_portable_pty::terminal::Terminal>::spawn",
+      43.5
+    ]
+  ]
+}

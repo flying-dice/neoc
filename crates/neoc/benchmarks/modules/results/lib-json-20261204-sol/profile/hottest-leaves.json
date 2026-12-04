@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "<mlua::table::TablePairs<mlua::value::Value, mlua::value::Value> as core::iter::traits::iterator::Iterator>::next",
+    11
+  ],
+  [
+    "mach_absolute_time",
+    10
+  ],
+  [
+    "mlua_ir::convert::list_items::<neoc_vm_lib_json::json::Segment>",
+    9
+  ],
+  [
+    "_platform_memmove",
+    7
+  ],
+  [
+    "lua_rawiter",
+    6
+  ],
+  [
+    "_platform_memcmp",
+    5
+  ],
+  [
+    "lua_xpush",
+    4
+  ],
+  [
+    "<mlua::types::value_ref::ValueRef as core::clone::Clone>::clone",
+    3
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    3
+  ],
+  [
+    "<mlua::value::Value as core::clone::Clone>::clone",
+    3
+  ],
+  [
+    "<alloc::raw_vec::RawVecInner>::finish_grow",
+    3
+  ]
+]

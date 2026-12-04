@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "sqlite3VdbeExec",
+    12
+  ],
+  [
+    "lua_replace",
+    9
+  ],
+  [
+    "lua_xpush",
+    9
+  ],
+  [
+    "luaH_get(LuaTable*, lua_TValue const*)",
+    8
+  ],
+  [
+    "newkey_DEPRECATED(lua_State*, LuaTable*, lua_TValue const*)",
+    7
+  ],
+  [
+    "rehash_DEPRECATED(lua_State*, LuaTable*, lua_TValue const*)",
+    7
+  ],
+  [
+    "resize(lua_State*, LuaTable*, int, int)",
+    5
+  ],
+  [
+    "_platform_memcmp",
+    5
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    5
+  ],
+  [
+    "lua_pushlstring",
+    5
+  ],
+  [
+    "<parking_lot::remutex::RawThreadId as lock_api::remutex::GetThreadId>::nonzero_thread_id",
+    5
+  ]
+]

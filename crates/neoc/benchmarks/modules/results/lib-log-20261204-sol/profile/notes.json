@@ -1,0 +1,5 @@
+{
+  "observation": "CPU samples for a filtered call include mlua raw table iteration, UTF-8 validation and collecting/sorting typed field pairs before the log level filter.",
+  "candidate": "Retain the strict field conversion. Returning early ahead of validation would accept malformed calls currently rejected, and removing conversion safely requires a shared binding-level validation design.",
+  "fixture": "Log an INFO event with 25 fields on a logger at off level and check the no-value return. Guard derives a child logger. This captures the filtered path, not sink output."
+}

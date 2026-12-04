@@ -1,0 +1,50 @@
+[
+  [
+    "sha2::sha256::aarch64_sha2::compress",
+    21
+  ],
+  [
+    "mach_absolute_time",
+    21
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "core::ptr::drop_glue::<neoc_vm_lib_hmac::State>",
+    4
+  ],
+  [
+    "<mlua::types::value_ref::ValueRef as core::ops::drop::Drop>::drop",
+    4
+  ],
+  [
+    "lua_replace",
+    4
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    4
+  ],
+  [
+    "_platform_memmove",
+    4
+  ],
+  [
+    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+    4
+  ],
+  [
+    "<mlua_ir::bytes::Bytes as mlua_ir::convert::FromLuaArg>::from_lua_arg",
+    3
+  ],
+  [
+    "<neoc_vm_lib_hmac::State>::digest",
+    3
+  ],
+  [
+    "<mlua::string::LuaString>::to_slice",
+    3
+  ]
+]

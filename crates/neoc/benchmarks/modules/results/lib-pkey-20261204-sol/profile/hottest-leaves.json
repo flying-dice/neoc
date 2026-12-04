@@ -1,0 +1,50 @@
+[
+  [
+    "<&curve25519_dalek::backend::serial::u64::field::FieldElement51 as core::ops::arith::Mul>::mul",
+    73
+  ],
+  [
+    "<curve25519_dalek::backend::serial::u64::field::FieldElement51>::pow2k",
+    34
+  ],
+  [
+    "<curve25519_dalek::backend::serial::curve_models::AffineNielsPoint as subtle::ConditionallySelectable>::conditional_assign",
+    33
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "<&curve25519_dalek::edwards::EdwardsPoint as core::ops::arith::Add<&curve25519_dalek::backend::serial::curve_models::AffineNielsPoint>>::add",
+    8
+  ],
+  [
+    "<curve25519_dalek::window::LookupTable<curve25519_dalek::backend::serial::curve_models::AffineNielsPoint>>::select",
+    7
+  ],
+  [
+    "<curve25519_dalek::backend::serial::u64::scalar::Scalar52>::montgomery_mul",
+    6
+  ],
+  [
+    "<curve25519_dalek::backend::serial::u64::scalar::Scalar52>::mul",
+    4
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    4
+  ],
+  [
+    "<mlua_ir::bytes::Bytes as mlua_ir::convert::FromLuaArg>::from_lua_arg",
+    3
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "subtle::black_box::<u8>",
+    2
+  ]
+]

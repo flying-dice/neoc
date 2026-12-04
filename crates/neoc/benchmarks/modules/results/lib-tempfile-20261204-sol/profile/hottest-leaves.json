@@ -1,0 +1,50 @@
+[
+  [
+    "__open",
+    113
+  ],
+  [
+    "__unlink",
+    57
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "close",
+    9
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    3
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "Luau::Compiler::popLocals(unsigned long)",
+    1
+  ],
+  [
+    "reallymarkobject(global_State*, GCObject*)",
+    1
+  ],
+  [
+    "<hashbrown::raw::RawTable<(*const core::ffi::c_void, ())>>::reserve_rehash::<hashbrown::map::make_hasher<*const core::ffi::c_void, (), rustc_hash::FxBuildHasher>::{closure#0}>",
+    1
+  ],
+  [
+    "mlua::state::util::callback_error_ext::<<mlua::state::raw::RawLua>::create_callback::call_callback::{closure#0}, i32>",
+    1
+  ],
+  [
+    "neoc_vm_lib_tempfile::tempfile::tempfile",
+    1
+  ],
+  [
+    "<mlua::multi::MultiValue as mlua::traits::FromLuaMulti>::from_stack_args",
+    1
+  ]
+]

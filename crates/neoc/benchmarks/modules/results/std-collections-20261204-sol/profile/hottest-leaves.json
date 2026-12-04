@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "<mlua::state::raw::RawLua>::push_value",
+    13
+  ],
+  [
+    "lua_replace",
+    10
+  ],
+  [
+    "<serde_json::value::Value as serde_core::ser::Serialize>::serialize::<mlua::serde::ser::Serializer>",
+    9
+  ],
+  [
+    "lua_xmove",
+    7
+  ],
+  [
+    "_platform_memcmp",
+    7
+  ],
+  [
+    "<parking_lot::remutex::RawThreadId as lock_api::remutex::GetThreadId>::nonzero_thread_id",
+    6
+  ],
+  [
+    "<mlua::serde::ser::Serializer as serde_core::ser::Serializer>::collect_seq::<&alloc::vec::Vec<serde_json::value::Value>>",
+    6
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    6
+  ],
+  [
+    "newkey_DEPRECATED(lua_State*, LuaTable*, lua_TValue const*)",
+    5
+  ],
+  [
+    "lua_tolstring",
+    4
+  ],
+  [
+    "lua_rawset",
+    4
+  ]
+]

@@ -1,0 +1,8 @@
+{
+  "observation": "Dense named capture output is dominated by Lua table operations, string creation and copying. Each named capture additionally looks its group up by name even though enumeration provides the group index.",
+  "hypothesis": "Use the group indices from the Regex capture-name iterator. Keep the same matched and unmatched fields and byte offsets, and leave shared conversion code untouched.",
+  "target": "Collect 256 matches with two named captures each from 2,816 input bytes",
+  "guard": "Compile the same regex and perform a single match",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

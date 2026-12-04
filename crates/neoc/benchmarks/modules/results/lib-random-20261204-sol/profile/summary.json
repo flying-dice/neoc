@@ -1,0 +1,56 @@
+{
+  "active_samples": 177,
+  "sampled_cpu_us": 837770,
+  "exclusive_cpu_pct": [
+    [
+      "getentropy",
+      89.8
+    ],
+    [
+      "<neoc_vm_lib_random::SmallDraws>::below",
+      6.2
+    ],
+    [
+      "neoc_vm_lib_random::random::random_string",
+      1.4
+    ],
+    [
+      "__psynch_cvwait",
+      0.9
+    ],
+    [
+      "markudatadirectaccess(global_State*)",
+      0.6
+    ],
+    [
+      "mach_absolute_time",
+      0.6
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_random::random::__mlua_ir_install::{closure#2}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      99.1
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_random::random::__mlua_ir_install::{closure#2}::{closure_env#0}>",
+      98.6
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_random::random::__mlua_ir_install::{closure#2}::{closure#0}>",
+      98.6
+    ],
+    [
+      "neoc_vm_lib_random::random::random_string",
+      97.4
+    ],
+    [
+      "<neoc_vm_lib_random::SmallDraws>::below",
+      96.0
+    ],
+    [
+      "neoc_vm_core::random::fill_random",
+      89.8
+    ]
+  ]
+}

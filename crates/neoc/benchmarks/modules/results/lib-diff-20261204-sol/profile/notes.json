@@ -1,0 +1,8 @@
+{
+  "observation": "Luau string creation (42), memory moves (29), UTF-8 validation (13) and comparison (8) dominate. The wrapper reconstructs an entire temporary copy of the original before it checks equality.",
+  "hypothesis": "Check the kept change slices in order against the existing original, avoiding that temporary string. Preserve full expected and reconstructed lengths on mismatch.",
+  "target": "Apply a four-piece change list to a 14,346-byte original",
+  "guard": "Parse and apply a one-hunk unified patch to a two-line original",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

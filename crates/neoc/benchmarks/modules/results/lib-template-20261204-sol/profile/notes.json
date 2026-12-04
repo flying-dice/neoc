@@ -1,0 +1,8 @@
+{
+  "observation": "Pest parser call-limit checks (11) and string matching (7) were the largest target-specific frames. The same one-off AST is compiled on every call despite already having a fixed Tera slot.",
+  "hypothesis": "Reuse checked source/AST pairs in the two existing one-off slots, bounded to 4 KiB of cached source per escape mode. Use fresh context, and invalidate a source before a failed AST replacement can leave stale metadata.",
+  "target": "One-shot loop render of 32 context records",
+  "guard": "Render the same 32 context records using an explicitly compiled template",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

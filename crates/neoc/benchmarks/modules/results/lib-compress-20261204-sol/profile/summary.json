@@ -1,0 +1,56 @@
+{
+  "active_samples": 194,
+  "sampled_cpu_us": 920717,
+  "exclusive_cpu_pct": [
+    [
+      "luaS_newlstr(lua_State*, char const*, unsigned long)",
+      37.6
+    ],
+    [
+      "miniz_oxide::inflate::core::transfer",
+      30.3
+    ],
+    [
+      "_platform_memmove",
+      11.0
+    ],
+    [
+      "miniz_oxide::inflate::core::decompress_fast",
+      3.9
+    ],
+    [
+      "_platform_memcmp",
+      3.5
+    ],
+    [
+      "miniz_oxide::inflate::core::init_tree",
+      3.4
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_compress::compress::__mlua_ir_install::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      99.1
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_compress::compress::__mlua_ir_install::{closure#1}::{closure#0}>",
+      97.0
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_compress::compress::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      97.0
+    ],
+    [
+      "neoc_vm_lib_compress::decode",
+      55.3
+    ],
+    [
+      "mlua_ir::runtime::arg::<neoc_vm_lib_compress::compress::DecodeOptions>",
+      1.0
+    ],
+    [
+      "from_checked<neoc_vm_lib_compress::compress::DecodeOptions>",
+      1.0
+    ]
+  ]
+}

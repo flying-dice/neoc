@@ -1,0 +1,5 @@
+{
+  "observation": "Reading the running executable dominated the target CPU leaves (140 read samples).",
+  "candidate": "Retain the existing packing path. Short-circuiting the deliberate output error could change which source/stub/output failure wins and would measure only that error case.",
+  "fixture": "Pack a small real entrypoint using the current executable, then receive output_unwritable when the destination is a directory. This exercises reading and packing but avoids rewriting a roughly 120 MB binary each iteration. Guard checks an early missing entry point."
+}

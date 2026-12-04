@@ -1,0 +1,56 @@
+{
+  "active_samples": 195,
+  "sampled_cpu_us": 557981,
+  "exclusive_cpu_pct": [
+    [
+      "kevent",
+      38.5
+    ],
+    [
+      "core::str::converts::from_utf8",
+      11.7
+    ],
+    [
+      "<neoc_vm_lib_http::json_fields::Discard as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>",
+      6.2
+    ],
+    [
+      "_platform_memmove",
+      5.2
+    ],
+    [
+      "__recvfrom",
+      5.0
+    ],
+    [
+      "<serde_json::read::SliceRead>::skip_to_escape",
+      4.7
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_http::http::Response>>::box_async_method::<<neoc_vm_lib_http::http::Response as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_http::http::Response>>::{closure#4}, mlua::multi::MultiValue, <neoc_vm_lib_http::http::Response as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_http::http::Response>>::{closure#4}::{closure#0}, mlua::multi::MultiValue>::{closure#0}::{closure#0}",
+      38.9
+    ],
+    [
+      "{async_block#0}<neoc_vm_lib_http::http::Response, neoc_vm_lib_http::http::{impl#18}::add_methods::{closure_env#4}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_http::http::Response>>, mlua::multi::MultiValue, neoc_vm_lib_http::http::{impl#18}::add_methods::{closure#4}::{async_block_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_http::http::Response>>, mlua::multi::MultiValue>",
+      38.9
+    ],
+    [
+      "{async_block#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_http::http::Response>>",
+      38.9
+    ],
+    [
+      "<core::future::poll_fn::PollFn<neoc_vm_core::lifecycle::leaf<alloc::boxed::Box<dyn core::any::Any + core::marker::Send>, core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<alloc::boxed::Box<dyn core::any::Any + core::marker::Send>, mlua::error::Error>> + core::marker::Send>>>::{closure#1}> as core::future::future::Future>::poll",
+      38.1
+    ],
+    [
+      "poll<core::result::Result<alloc::boxed::Box<(dyn core::any::Any + core::marker::Send), alloc::alloc::Global>, mlua::error::Error>, neoc_vm_core::lifecycle::idle_kind::{async_fn#0}::{closure_env#1}<tracing::instrument::Instrumented<tracing::instrument::Instrumented<core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output=core::result::Result<alloc::boxed::Box<(dyn core::any::Any + core::marker::Send), alloc::alloc::Global>, mlua::error::Error>> + core::marker::Send), alloc::alloc::Global>>>>>>",
+      38.1
+    ],
+    [
+      "neoc_vm_core::lifecycle::idle_kind::<tracing::instrument::Instrumented<tracing::instrument::Instrumented<core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<alloc::boxed::Box<dyn core::any::Any + core::marker::Send>, mlua::error::Error>> + core::marker::Send>>>>>::{closure#0}",
+      38.1
+    ]
+  ]
+}

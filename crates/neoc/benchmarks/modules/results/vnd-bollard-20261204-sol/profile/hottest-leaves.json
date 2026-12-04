@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    56
+  ],
+  [
+    "kevent",
+    4
+  ],
+  [
+    "__connect",
+    2
+  ],
+  [
+    "<serde_json::read::SliceRead as serde_json::read::Read>::parse_str",
+    2
+  ],
+  [
+    "newblock<false>(lua_State*, int)",
+    1
+  ],
+  [
+    "<mlua::serde::ser::Serializer as serde_core::ser::Serializer>::serialize_seq",
+    1
+  ],
+  [
+    "_platform_memmove",
+    1
+  ],
+  [
+    "<mlua::state::raw::RawLua>::push_value",
+    1
+  ],
+  [
+    "socket",
+    1
+  ],
+  [
+    "<serde_json::read::SliceRead>::skip_to_escape",
+    1
+  ],
+  [
+    "__rustc::__rdl_alloc",
+    1
+  ],
+  [
+    "<<alloc::vec::Vec<_> as serde_core::de::Deserialize>::deserialize::VecVisitor<bollard_stubs::models::ContainerSummary> as serde_core::de::Visitor>::visit_seq::<serde_json::de::SeqAccess<serde_json::read::SliceRead>>",
+    1
+  ]
+]

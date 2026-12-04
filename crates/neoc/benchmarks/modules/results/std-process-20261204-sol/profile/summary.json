@@ -1,0 +1,56 @@
+{
+  "active_samples": 1236,
+  "sampled_cpu_us": 132840,
+  "exclusive_cpu_pct": [
+    [
+      "__psynch_cvwait",
+      82.8
+    ],
+    [
+      "kevent",
+      13.1
+    ],
+    [
+      "__posix_spawn",
+      3.3
+    ],
+    [
+      "<mlua::table::Table>::raw_set::<&str, mlua::function::Function>",
+      0.4
+    ],
+    [
+      "__recvfrom",
+      0.1
+    ],
+    [
+      "<tokio::runtime::time::wheel::level::Level>::next_expiration",
+      0.1
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::process::process::spawn::{closure#0}::{closure#0}> as core::future::future::Future>::poll",
+      3.3
+    ],
+    [
+      "do_call<core::panic::unwind_safe::AssertUnwindSafe<tokio::runtime::task::harness::poll_future::{closure_env#0}<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::process::process::spawn::{async_fn#0}::{closure_env#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>, core::task::poll::Poll<core::result::Result<alloc::sync::Arc<neoc_vm_std::process::child::Process, alloc::alloc::Global>, neoc_vm_std::process::process::ProcessError>>>",
+      3.3
+    ],
+    [
+      "catch_unwind<core::panic::unwind_safe::AssertUnwindSafe<tokio::runtime::task::harness::poll_future::{closure_env#0}<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::process::process::spawn::{async_fn#0}::{closure_env#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>, core::task::poll::Poll<core::result::Result<alloc::sync::Arc<neoc_vm_std::process::child::Process, alloc::alloc::Global>, neoc_vm_std::process::process::ProcessError>>>",
+      3.3
+    ],
+    [
+      "catch_unwind<core::task::poll::Poll<core::result::Result<alloc::sync::Arc<neoc_vm_std::process::child::Process, alloc::alloc::Global>, neoc_vm_std::process::process::ProcessError>>, core::panic::unwind_safe::AssertUnwindSafe<tokio::runtime::task::harness::poll_future::{closure_env#0}<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::process::process::spawn::{async_fn#0}::{closure_env#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>>",
+      3.3
+    ],
+    [
+      "<tokio::runtime::task::core::Core<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::process::process::spawn::{closure#0}::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll",
+      3.3
+    ],
+    [
+      "poll_inner<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::process::process::spawn::{async_fn#0}::{closure_env#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>",
+      3.3
+    ]
+  ]
+}

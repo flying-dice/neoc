@@ -1,0 +1,56 @@
+{
+  "active_samples": 178,
+  "sampled_cpu_us": 843584,
+  "exclusive_cpu_pct": [
+    [
+      "luaS_newlstr(lua_State*, char const*, unsigned long)",
+      23.9
+    ],
+    [
+      "_platform_memmove",
+      16.2
+    ],
+    [
+      "[unresolved]",
+      12.3
+    ],
+    [
+      "core::str::converts::from_utf8",
+      8.1
+    ],
+    [
+      "mach_absolute_time",
+      4.8
+    ],
+    [
+      "_platform_memcmp",
+      4.7
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_diff::diff::__mlua_ir_install::{closure#7}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      99.0
+    ],
+    [
+      "list_items<neoc_vm_lib_diff::diff::Change>",
+      47.4
+    ],
+    [
+      "from_lua_arg<neoc_vm_lib_diff::diff::Change>",
+      47.4
+    ],
+    [
+      "mlua_ir::convert::list_items::<neoc_vm_lib_diff::diff::Change>",
+      47.4
+    ],
+    [
+      "mlua_ir::runtime::arg::<alloc::vec::Vec<neoc_vm_lib_diff::diff::Change>>",
+      47.4
+    ],
+    [
+      "arg<alloc::vec::Vec<neoc_vm_lib_diff::diff::Change, alloc::alloc::Global>>",
+      47.4
+    ]
+  ]
+}

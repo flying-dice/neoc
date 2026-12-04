@@ -1,0 +1,6 @@
+{
+  "observation": "33 CPU leaf samples ran getsockname for repeated reads of the same listener address.",
+  "candidate": "Cache only successful local addresses with the socket under its existing lock. A closed slot still returns the same typed error and releases the port synchronously.",
+  "fixture": "Bind an ephemeral loopback listener outside the target, then obtain its address. Guard attempts to bind the occupied address and checks addr_in_use. This module exposes binding/address lookup in Luau; accepting or transferring traffic is delegated to consumers.",
+  "comparison": "Decision keep. Target median paired reduction 33.59%, faster in 7/7 pairs. Guard median reduction -2.12%."
+}

@@ -1,0 +1,8 @@
+{
+  "observation": "The profile principally visits Lua table construction (14 for push_value plus resize/raw_set) and csv_core read_record (10). Boolean coercion in that record path allocates a lowercase string for every row.",
+  "hypothesis": "Compare boolean literals without allocating, preserving ASCII case-insensitivity, numeric flags, and typed refusal on invalid fields.",
+  "target": "512 quoted CSV data rows with a numeric and boolean column, 9,743 input bytes",
+  "guard": "Parse one row containing a quoted delimiter, doubled quote, and embedded newline",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

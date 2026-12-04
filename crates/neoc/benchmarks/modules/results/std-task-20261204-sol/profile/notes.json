@@ -1,0 +1,5 @@
+{
+  "observation": "Samples were distributed across host timing, Luau execution, tracing span bookkeeping, GC and userdata/callback plumbing.",
+  "candidate": "Retain task scheduling and its execution-order guarantees. The profile does not isolate a removable, task-specific bottleneck.",
+  "fixture": "Spawn a two-argument callback and await its result. Guard checks the deferred callback path. Setup validates observable cancellation."
+}

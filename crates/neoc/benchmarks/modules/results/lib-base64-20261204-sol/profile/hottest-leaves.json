@@ -1,0 +1,46 @@
+[
+  [
+    "<base64::engine::general_purpose::GeneralPurpose as base64::engine::Engine>::internal_decode",
+    101
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    55
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "_platform_memcmp",
+    10
+  ],
+  [
+    "_platform_memmove",
+    7
+  ],
+  [
+    "mach_absolute_time",
+    4
+  ],
+  [
+    "_platform_memset",
+    3
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "lua_tolstring",
+    1
+  ],
+  [
+    "alloc::fmt::format::format_inner",
+    1
+  ],
+  [
+    "<mlua::state::raw::RawLua>::create_string",
+    1
+  ]
+]

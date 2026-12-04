@@ -1,0 +1,56 @@
+{
+  "active_samples": 196,
+  "sampled_cpu_us": 930431,
+  "exclusive_cpu_pct": [
+    [
+      "_platform_memcmp",
+      50.0
+    ],
+    [
+      "<neoc_vm_lib_test::test::Matcher>::toContain",
+      28.2
+    ],
+    [
+      "[unresolved]",
+      21.0
+    ],
+    [
+      "__psynch_cvwait",
+      0.8
+    ],
+    [
+      "_platform_strcmp$VARIANT$Base",
+      0.0
+    ],
+    [
+      "__write_nocancel",
+      0.0
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "{closure#0}<neoc_vm_lib_test::test::Matcher, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_test::test::Matcher, neoc_vm_lib_test::test::{impl#2}::add_methods::{closure_env#4}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_test::test::Matcher>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      99.1
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_test::test::{impl#2}::add_methods::{closure#4}::{closure_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_test::test::Matcher>>>",
+      99.1
+    ],
+    [
+      "<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_test::test::Matcher>>::box_method::<<neoc_vm_lib_test::test::Matcher as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_test::test::Matcher>>::{closure#4}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      99.1
+    ],
+    [
+      "{closure#0}<neoc_vm_lib_test::test::Matcher, neoc_vm_lib_test::test::{impl#2}::add_methods::{closure_env#4}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_test::test::Matcher>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      99.1
+    ],
+    [
+      "borrow_userdata_scoped<neoc_vm_lib_test::test::Matcher, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_test::test::Matcher, neoc_vm_lib_test::test::{impl#2}::add_methods::{closure_env#4}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_test::test::Matcher>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      99.1
+    ],
+    [
+      "{closure#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_test::test::{impl#2}::add_methods::{closure#4}::{closure_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_test::test::Matcher>>>",
+      99.1
+    ]
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "observation": "The target profile shows loopback wait/receive, UTF-8 validation, and the custom JSON discard visitor in selected-field parsing.",
+  "candidate": "Retain the existing selected-field parser. Switching skipped values to serde_json::IgnoredAny would drop required UTF-8, numeric range and nesting validation. The profile does not isolate an equally safe change.",
+  "fixture": "Fetch a fixed HTTP/1.1 response over ephemeral loopback and extract selected fields from 512 JSON records. Guard reads the response status and Content-Type using HEAD. A Python 3 standard-library child serves the fixture and exits on EOF; no remote requests."
+}

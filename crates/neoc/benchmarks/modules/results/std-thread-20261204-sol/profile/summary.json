@@ -1,0 +1,56 @@
+{
+  "active_samples": 448,
+  "sampled_cpu_us": 1102565,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      11.3
+    ],
+    [
+      "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+      7.3
+    ],
+    [
+      "luau_load::LoadContext::run(lua_State*, void*)",
+      4.3
+    ],
+    [
+      "luaS_newlstr(lua_State*, char const*, unsigned long)",
+      4.1
+    ],
+    [
+      "luaM_newgco_(lua_State*, unsigned long, unsigned char, int, int)",
+      3.6
+    ],
+    [
+      "sweepgcopage(lua_State*, lua_Page*)",
+      2.6
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "{closure#0}<neoc_vm_std::thread::run_worker::{async_fn_env#0}, alloc::sync::Arc<tokio::runtime::scheduler::current_thread::Handle, alloc::alloc::Global>>",
+      96.1
+    ],
+    [
+      "poll<neoc_vm_std::thread::run_worker::{async_fn_env#0}, alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle, alloc::alloc::Global>>",
+      96.1
+    ],
+    [
+      "<tokio::runtime::task::harness::Harness<neoc_vm_std::thread::run_worker::{closure#0}, alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>::poll",
+      96.1
+    ],
+    [
+      "{closure#0}<neoc_vm_std::thread::run_worker::{async_fn_env#0}, alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle, alloc::alloc::Global>>",
+      96.1
+    ],
+    [
+      "call_once<core::task::poll::Poll<core::result::Result<serde_json::value::Value, mlua::error::Error>>, tokio::runtime::task::harness::poll_future::{closure_env#0}<neoc_vm_std::thread::run_worker::{async_fn_env#0}, alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle, alloc::alloc::Global>>>",
+      96.1
+    ],
+    [
+      "catch_unwind<core::task::poll::Poll<core::result::Result<serde_json::value::Value, mlua::error::Error>>, core::panic::unwind_safe::AssertUnwindSafe<tokio::runtime::task::harness::poll_future::{closure_env#0}<neoc_vm_std::thread::run_worker::{async_fn_env#0}, alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle, alloc::alloc::Global>>>>",
+      96.1
+    ]
+  ]
+}

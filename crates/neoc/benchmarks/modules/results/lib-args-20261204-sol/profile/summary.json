@@ -1,0 +1,56 @@
+{
+  "active_samples": 190,
+  "sampled_cpu_us": 903512,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      26.6
+    ],
+    [
+      "_platform_memmove",
+      6.3
+    ],
+    [
+      "_platform_memcmp",
+      4.3
+    ],
+    [
+      "mach_absolute_time",
+      3.7
+    ],
+    [
+      "<mlua::table::TablePairs<mlua::value::Value, mlua::value::Value> as core::iter::traits::iterator::Iterator>::next",
+      3.3
+    ],
+    [
+      "<core::fmt::Formatter>::pad",
+      2.5
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_args::args::__mlua_ir_install::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      97.5
+    ],
+    [
+      "from_lua_arg<neoc_vm_lib_args::args::Config>",
+      65.2
+    ],
+    [
+      "from_checked<neoc_vm_lib_args::args::Config>",
+      65.2
+    ],
+    [
+      "arg<neoc_vm_lib_args::args::Config>",
+      65.2
+    ],
+    [
+      "mlua_ir::runtime::arg::<neoc_vm_lib_args::args::Config>",
+      65.2
+    ],
+    [
+      "mlua_ir::validate::from_checked::<neoc_vm_lib_args::args::Config>",
+      65.2
+    ]
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "active_samples": 189,
+  "sampled_cpu_us": 889463,
+  "exclusive_cpu_pct": [
+    [
+      "<percent_encoding::PercentDecode>::if_any",
+      65.4
+    ],
+    [
+      "luaS_newlstr(lua_State*, char const*, unsigned long)",
+      20.1
+    ],
+    [
+      "_platform_memmove",
+      4.4
+    ],
+    [
+      "_platform_memcmp",
+      3.6
+    ],
+    [
+      "core::str::converts::from_utf8",
+      2.8
+    ],
+    [
+      "luau_execute<false>(lua_State*)",
+      1.1
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_url::url::__mlua_ir_install::{closure#3}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      98.1
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_url::url::__mlua_ir_install::{closure#3}::{closure#0}>",
+      93.3
+    ],
+    [
+      "{closure#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_url::url::__mlua_ir_install::{closure#3}::{closure_env#0}>",
+      93.3
+    ],
+    [
+      "and_then<&alloc::boxed::Box<dyn mlua_ir::host::Host, alloc::alloc::Global>, alloc::boxed::Box<dyn core::any::Any, alloc::alloc::Global>, mlua_ir::host::call_sync::{closure_env#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_url::url::__mlua_ir_install::{closure#3}::{closure_env#0}>>",
+      93.3
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_url::url::__mlua_ir_install::{closure#3}::{closure_env#0}>",
+      93.3
+    ],
+    [
+      "neoc_vm_lib_url::url::decode",
+      68.5
+    ]
+  ]
+}

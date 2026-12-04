@@ -1,0 +1,56 @@
+{
+  "active_samples": 187,
+  "sampled_cpu_us": 888404,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      29.7
+    ],
+    [
+      "<mlua::table::TablePairs<mlua::value::Value, mlua::value::Value> as core::iter::traits::iterator::Iterator>::next",
+      7.6
+    ],
+    [
+      "mach_absolute_time",
+      5.9
+    ],
+    [
+      "mlua_ir::convert::list_items::<neoc_vm_lib_json::json::Segment>",
+      4.6
+    ],
+    [
+      "_platform_memmove",
+      4.1
+    ],
+    [
+      "lua_xpush",
+      2.9
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_lib_json::json::Object, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_json::json::Object>>::box_method<<neoc_vm_lib_json::json::Object as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_json::json::Object>>::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>",
+      97.0
+    ],
+    [
+      "get_userdata<mlua::userdata::cell::UserDataStorage<neoc_vm_lib_json::json::Object>>",
+      97.0
+    ],
+    [
+      "borrow_userdata_scoped<neoc_vm_lib_json::json::Object, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_json::json::Object, neoc_vm_lib_json::json::{impl#8}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_json::json::Object>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      97.0
+    ],
+    [
+      "<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_json::json::Object>>::box_method::<<neoc_vm_lib_json::json::Object as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_json::json::Object>>::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      97.0
+    ],
+    [
+      "{closure#0}<neoc_vm_lib_json::json::Object, neoc_vm_lib_json::json::{impl#8}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_json::json::Object>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      97.0
+    ],
+    [
+      "{closure#0}<neoc_vm_lib_json::json::Object, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_json::json::Object, neoc_vm_lib_json::json::{impl#8}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_json::json::Object>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      95.8
+    ]
+  ]
+}

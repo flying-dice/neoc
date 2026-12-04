@@ -1,0 +1,50 @@
+[
+  [
+    "<std::path::Components as core::iter::traits::iterator::Iterator>::next",
+    62
+  ],
+  [
+    "_platform_memmove",
+    26
+  ],
+  [
+    "mach_absolute_time",
+    21
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "neoc_vm_std::path::normalized",
+    16
+  ],
+  [
+    "<std::path::PathBuf>::_push",
+    4
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    3
+  ],
+  [
+    "lua_replace",
+    3
+  ],
+  [
+    "<alloc::vec::into_iter::IntoIter<std::path::Component> as core::iter::traits::iterator::Iterator>::fold::<(), core::iter::traits::iterator::Iterator::for_each::call<std::path::Component, <std::path::PathBuf as core::iter::traits::collect::Extend<std::path::Component>>::extend<alloc::vec::into_iter::IntoIter<std::path::Component>>::{closure#0}>::{closure#0}>",
+    2
+  ],
+  [
+    "<mlua::types::value_ref::ValueRef as core::ops::drop::Drop>::drop",
+    2
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "Luau::Lexer::readName()",
+    1
+  ]
+]

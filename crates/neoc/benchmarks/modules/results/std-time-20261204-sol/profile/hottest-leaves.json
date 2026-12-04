@@ -1,0 +1,50 @@
+[
+  [
+    "mach_absolute_time",
+    27
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    17
+  ],
+  [
+    "_platform_memmove",
+    9
+  ],
+  [
+    "neoc_vm_std::time::parse_duration",
+    7
+  ],
+  [
+    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+    5
+  ],
+  [
+    "neoc_vm_core::host::bridge_span",
+    4
+  ],
+  [
+    "<mlua::multi::MultiValue as mlua::traits::FromLuaMulti>::from_stack_args",
+    3
+  ],
+  [
+    "lua_replace",
+    3
+  ],
+  [
+    "alloc::fmt::format::format_inner",
+    3
+  ],
+  [
+    "lua_tolstring",
+    3
+  ],
+  [
+    "<mlua::string::LuaString>::to_slice",
+    2
+  ]
+]

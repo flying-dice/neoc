@@ -1,0 +1,8 @@
+{
+  "observation": "Capturing the Luau path list accounted for 20 leaf samples across the iterator and list conversion, plus 7 memmove and 3 Vec growth samples.",
+  "hypothesis": "Reserve the resulting owned path once when combining handle and argument segments. Keep index validation order and the existing live-handle behavior.",
+  "target": "Look up a scalar along a six-segment path with object keys and array indices",
+  "guard": "Convert a live nested container into a plain Luau table and verify the same scalar",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

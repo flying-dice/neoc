@@ -1,0 +1,56 @@
+{
+  "active_samples": 195,
+  "sampled_cpu_us": 924590,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      37.4
+    ],
+    [
+      "mach_absolute_time",
+      12.0
+    ],
+    [
+      "_platform_memmove",
+      4.2
+    ],
+    [
+      "lua_replace",
+      3.0
+    ],
+    [
+      "__rustc::__rdl_alloc",
+      2.9
+    ],
+    [
+      "<mlua::types::value_ref::ValueRef as core::ops::drop::Drop>::drop",
+      2.8
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_mime::mime::__mlua_ir_install::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      98.1
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_mime::mime::__mlua_ir_install::{closure#1}::{closure#0}>",
+      32.1
+    ],
+    [
+      "{closure#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_mime::mime::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      32.1
+    ],
+    [
+      "and_then<&alloc::boxed::Box<dyn mlua_ir::host::Host, alloc::alloc::Global>, alloc::boxed::Box<dyn core::any::Any, alloc::alloc::Global>, mlua_ir::host::call_sync::{closure_env#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_mime::mime::__mlua_ir_install::{closure#1}::{closure_env#0}>>",
+      32.1
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_mime::mime::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      32.1
+    ],
+    [
+      "then<alloc::boxed::Box<dyn core::any::Any, alloc::alloc::Global>, neoc_vm_core::host::{impl#0}::enter::{closure_env#0}>",
+      19.9
+    ]
+  ]
+}

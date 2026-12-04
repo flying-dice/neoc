@@ -1,0 +1,56 @@
+{
+  "active_samples": 265,
+  "sampled_cpu_us": 1192788,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      26.4
+    ],
+    [
+      "__open",
+      25.4
+    ],
+    [
+      "<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>",
+      5.3
+    ],
+    [
+      "read",
+      4.8
+    ],
+    [
+      "_platform_memcmp",
+      3.2
+    ],
+    [
+      "<serde_json::de::SeqAccess<_> as serde_core::de::SeqAccess>::next_element_seed::has_next_element::<serde_json::read::StrRead>",
+      2.4
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_vcr::vcr::__mlua_ir_install::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      84.7
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_vcr::vcr::__mlua_ir_install::{closure#0}::{closure_env#0}>",
+      81.2
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_vcr::vcr::__mlua_ir_install::{closure#0}::{closure#0}>",
+      81.2
+    ],
+    [
+      "neoc_vm_lib_vcr::vcr::cassette",
+      81.2
+    ],
+    [
+      "<neoc_vm_lib_vcr::Tape>::replay",
+      80.7
+    ],
+    [
+      "serde_json::de::from_trait::<serde_json::read::StrRead, alloc::collections::btree::map::BTreeMap<alloc::string::String, neoc_vm_lib_vcr::Entry>>",
+      48.0
+    ]
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "observation": "In addition to 12 SQLite execution samples, Lua row table growth shows up directly with seven rehash and five resize CPU leaves.",
+  "candidate": "Allocate each Lua row table for its final distinct non-NULL column count before inserting. Preserve the existing Rust row collection and SQLite lock/statement behavior, binary cells, and NULL omission.",
+  "fixture": "Query 128 three-column rows from a 256-row in-memory database via an already prepared statement. Guard looks up one indexed row and checks a representative value. Setup checks no row and parameter-count errors.",
+  "comparison": "Decision keep. Target median paired reduction 28.33%, faster in 7/7 pairs. Guard median reduction 3.25%."
+}

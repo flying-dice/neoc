@@ -1,0 +1,5 @@
+{
+  "observation": "Generic timing and bridge calls dominate the acquire-only target, with no costly signal implementation frame.",
+  "candidate": "Retain the shared shutdown handle and atomic poll semantics.",
+  "fixture": "Acquire the process-wide shutdown signal; guard polls an unfired signal. Actual firing is terminal for the process and remains in lifecycle tests."
+}

@@ -1,0 +1,8 @@
+{
+  "observation": "Jiff formatting accounted for 12 printer and 3 format_with_config samples. Its initial capacity equals the format length, even when fields like month and offset expand.",
+  "hypothesis": "Call the same Jiff formatter with a 32-byte minimum buffer capacity. Retain error propagation and avoid changing formatting directives or time-zone arithmetic.",
+  "target": "Format one named-IANA-zone date-time with numeric offset",
+  "guard": "Parse a leap-day civil date and verify ordinal 60",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

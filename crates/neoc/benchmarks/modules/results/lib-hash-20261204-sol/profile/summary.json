@@ -1,0 +1,56 @@
+{
+  "active_samples": 188,
+  "sampled_cpu_us": 889286,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      23.7
+    ],
+    [
+      "mach_absolute_time",
+      21.8
+    ],
+    [
+      "_platform_memmove",
+      3.7
+    ],
+    [
+      "sha2::sha256::aarch64_sha2::compress",
+      2.8
+    ],
+    [
+      "luau_execute<false>(lua_State*)",
+      2.4
+    ],
+    [
+      "<mlua::types::value_ref::ValueRef as core::ops::drop::Drop>::drop",
+      2.2
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_hash::hash::__mlua_ir_install::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      96.8
+    ],
+    [
+      "{closure#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_hash::hash::__mlua_ir_install::{closure#0}::{closure_env#0}>",
+      52.2
+    ],
+    [
+      "and_then<&alloc::boxed::Box<dyn mlua_ir::host::Host, alloc::alloc::Global>, alloc::boxed::Box<dyn core::any::Any, alloc::alloc::Global>, mlua_ir::host::call_sync::{closure_env#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_hash::hash::__mlua_ir_install::{closure#0}::{closure_env#0}>>",
+      52.2
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_hash::hash::__mlua_ir_install::{closure#0}::{closure_env#0}>",
+      52.2
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_hash::hash::__mlua_ir_install::{closure#0}::{closure#0}>",
+      52.2
+    ],
+    [
+      "shape_of<neoc_vm_lib_hash::hash::Algorithm>",
+      28.6
+    ]
+  ]
+}

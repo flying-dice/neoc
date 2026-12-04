@@ -1,0 +1,56 @@
+{
+  "active_samples": 203,
+  "sampled_cpu_us": 950572,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      34.2
+    ],
+    [
+      "luau_execute<false>(lua_State*)",
+      10.8
+    ],
+    [
+      "<jiff::fmt::strtime::printer::Formatter>::format::{closure#0}",
+      6.3
+    ],
+    [
+      "luaV_gettable(lua_State*, lua_TValue const*, lua_TValue*, lua_TValue*)",
+      4.7
+    ],
+    [
+      "mach_absolute_time",
+      4.4
+    ],
+    [
+      "lua_replace",
+      3.0
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "{closure#0}<neoc_vm_lib_chrono::chrono::ZonedDateTime, neoc_vm_lib_chrono::chrono::{impl#12}::add_methods::{closure_env#9}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_chrono::chrono::ZonedDateTime>>, mlua::multi::MultiValue, mlua::multi::MultiValue>",
+      78.5
+    ],
+    [
+      "<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_chrono::chrono::ZonedDateTime>>::box_method::<<neoc_vm_lib_chrono::chrono::ZonedDateTime as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_chrono::chrono::ZonedDateTime>>::{closure#9}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      78.5
+    ],
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_lib_chrono::chrono::ZonedDateTime, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_chrono::chrono::ZonedDateTime>>::box_method<<neoc_vm_lib_chrono::chrono::ZonedDateTime as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_chrono::chrono::ZonedDateTime>>::{closure#9}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>",
+      74.9
+    ],
+    [
+      "borrow_userdata_scoped<neoc_vm_lib_chrono::chrono::ZonedDateTime, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_chrono::chrono::ZonedDateTime, neoc_vm_lib_chrono::chrono::{impl#12}::add_methods::{closure_env#9}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_chrono::chrono::ZonedDateTime>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      74.9
+    ],
+    [
+      "{closure#0}<neoc_vm_lib_chrono::chrono::ZonedDateTime, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_lib_chrono::chrono::ZonedDateTime, neoc_vm_lib_chrono::chrono::{impl#12}::add_methods::{closure_env#9}<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_chrono::chrono::ZonedDateTime>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      73.8
+    ],
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_lib_chrono::chrono::ZonedDateTime, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_chrono::chrono::ZonedDateTime>>::box_method<<neoc_vm_lib_chrono::chrono::ZonedDateTime as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_lib_chrono::chrono::ZonedDateTime>>::{closure#9}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>::{closure#0}",
+      73.8
+    ]
+  ]
+}

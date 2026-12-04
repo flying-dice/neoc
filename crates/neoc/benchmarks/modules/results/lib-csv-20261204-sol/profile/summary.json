@@ -1,0 +1,56 @@
+{
+  "active_samples": 216,
+  "sampled_cpu_us": 991092,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      22.0
+    ],
+    [
+      "<mlua::state::raw::RawLua>::push_value",
+      5.0
+    ],
+    [
+      "<csv_core::reader::Reader>::read_record",
+      4.9
+    ],
+    [
+      "lua_xpush",
+      4.5
+    ],
+    [
+      "lua_replace",
+      3.9
+    ],
+    [
+      "resize(lua_State*, LuaTable*, int, int)",
+      3.0
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_csv::csv::__mlua_ir_install::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      99.3
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_csv::csv::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      98.3
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_csv::csv::__mlua_ir_install::{closure#1}::{closure#0}>",
+      98.3
+    ],
+    [
+      "into_lua_ret<alloc::string::String, neoc_vm_lib_csv::csv::Field>",
+      66.9
+    ],
+    [
+      "into_return<alloc::vec::Vec<alloc::collections::btree::map::BTreeMap<alloc::string::String, neoc_vm_lib_csv::csv::Field, alloc::alloc::Global>, alloc::alloc::Global>, neoc_vm_lib_csv::csv::CsvError>",
+      66.9
+    ],
+    [
+      "mlua_ir::convert::list_value::<alloc::collections::btree::map::BTreeMap<alloc::string::String, neoc_vm_lib_csv::csv::Field>, alloc::vec::Vec<alloc::collections::btree::map::BTreeMap<alloc::string::String, neoc_vm_lib_csv::csv::Field>>>",
+      66.9
+    ]
+  ]
+}

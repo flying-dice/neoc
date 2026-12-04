@@ -1,0 +1,56 @@
+{
+  "active_samples": 551,
+  "sampled_cpu_us": 927522,
+  "exclusive_cpu_pct": [
+    [
+      "__psynch_cvwait",
+      58.5
+    ],
+    [
+      "luaS_newlstr(lua_State*, char const*, unsigned long)",
+      3.5
+    ],
+    [
+      "[unresolved]",
+      2.5
+    ],
+    [
+      "<mlua::table::Table>::raw_set::<&str, mlua::value::Value>",
+      2.5
+    ],
+    [
+      "lua_rawset",
+      2.3
+    ],
+    [
+      "<mlua::state::raw::RawLua>::push_value",
+      2.1
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "{async_fn#0}<core::result::Result<alloc::vec::Vec<neoc_vm_vnd_service_manager::service_manager::Service, alloc::alloc::Global>, neoc_vm_vnd_service_manager::service_manager::Error>, neoc_vm_vnd_service_manager::service_manager::{impl#5}::add_methods::{closure#1}::{async_block#0}::{async_block_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_service_manager::service_manager::Manager>>>",
+      40.0
+    ],
+    [
+      "{async_block#0}<neoc_vm_vnd_service_manager::service_manager::Manager, neoc_vm_vnd_service_manager::service_manager::{impl#5}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_service_manager::service_manager::Manager>>, mlua::multi::MultiValue, neoc_vm_vnd_service_manager::service_manager::{impl#5}::add_methods::{closure#1}::{async_block_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_service_manager::service_manager::Manager>>, mlua::multi::MultiValue>",
+      40.0
+    ],
+    [
+      "{async_block#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_service_manager::service_manager::Manager>>",
+      40.0
+    ],
+    [
+      "<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_service_manager::service_manager::Manager>>::box_async_method::<<neoc_vm_vnd_service_manager::service_manager::Manager as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_service_manager::service_manager::Manager>>::{closure#1}, mlua::multi::MultiValue, <neoc_vm_vnd_service_manager::service_manager::Manager as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_service_manager::service_manager::Manager>>::{closure#1}::{closure#0}, mlua::multi::MultiValue>::{closure#0}::{closure#0}",
+      40.0
+    ],
+    [
+      "into_return<alloc::vec::Vec<neoc_vm_vnd_service_manager::service_manager::Service, alloc::alloc::Global>, neoc_vm_vnd_service_manager::service_manager::Error>",
+      39.3
+    ],
+    [
+      "into_lua_ret<neoc_vm_vnd_service_manager::service_manager::Service>",
+      39.3
+    ]
+  ]
+}

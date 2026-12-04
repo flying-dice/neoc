@@ -1,0 +1,116 @@
+{
+  "host": {
+    "os": "macOS-27.0.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu": "Apple M5",
+    "logical_cpus": 10,
+    "affinity": null,
+    "cgroup_limits": {}
+  },
+  "control_sha256": "5242a065edcc3f539bd13d02952b9895ad98ced7ade5bb314439e1dbe40edf04",
+  "control": false,
+  "builds": {
+    "baseline": {
+      "commit": "36c3f090739473fcb8f5a4eccd7c4ee69baebf61",
+      "sha256": "98d198ab55027651e21655ad0b6d31089e0ef818f54516211326352b67081610",
+      "settings": {
+        "profile": "profiling",
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: aarch64-apple-darwin\nrelease: 1.100.0\nLLVM version: 23.1.5",
+        "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "flags": {}
+      }
+    },
+    "candidate": {
+      "commit": "5affbc33147b83f3979dd5883adb270a4848a2fb",
+      "sha256": "53182791c8c3dac30f2b6199efa4947a55b7c2bc07043e2cd795b6b219bc7f68",
+      "settings": {
+        "profile": "profiling",
+        "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: aarch64-apple-darwin\nrelease: 1.100.0\nLLVM version: 23.1.5",
+        "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+        "flags": {}
+      }
+    }
+  },
+  "target_sample_ms": 100,
+  "grants": [],
+  "rounds": 7,
+  "max_iterations": 1000000,
+  "modules": {
+    "lib:crypto": {
+      "driver_sha256": "869f5aefe3e183c74ac0ff1d0420995730229d7024c60f2252c7a106a805a7c3",
+      "decision": "review",
+      "cases": {
+        "aes256-gcm-decrypt": {
+          "iterations": 6246,
+          "pairs_ns": [
+            {
+              "baseline": 100573333,
+              "candidate": 105650041
+            },
+            {
+              "candidate": 105374834,
+              "baseline": 110948167
+            },
+            {
+              "baseline": 105417917,
+              "candidate": 104447750
+            },
+            {
+              "candidate": 100039708,
+              "baseline": 99870333
+            },
+            {
+              "baseline": 100026375,
+              "candidate": 99519291
+            },
+            {
+              "candidate": 98489792,
+              "baseline": 96570208
+            },
+            {
+              "baseline": 99914334,
+              "candidate": 98104458
+            }
+          ],
+          "gain_pct": 0.5069502918605218,
+          "faster_pairs": 4
+        },
+        "chacha20-poly1305-short-encrypt": {
+          "iterations": 97896,
+          "pairs_ns": [
+            {
+              "baseline": 102210542,
+              "candidate": 101208167
+            },
+            {
+              "candidate": 102526417,
+              "baseline": 101161584
+            },
+            {
+              "baseline": 103223792,
+              "candidate": 103479500
+            },
+            {
+              "candidate": 107171167,
+              "baseline": 103785291
+            },
+            {
+              "baseline": 102603416,
+              "candidate": 102437458
+            },
+            {
+              "candidate": 102043125,
+              "baseline": 104943209
+            },
+            {
+              "baseline": 103718750,
+              "candidate": 104578083
+            }
+          ],
+          "gain_pct": -0.24772195929403562,
+          "faster_pairs": 3
+        }
+      }
+    }
+  }
+}

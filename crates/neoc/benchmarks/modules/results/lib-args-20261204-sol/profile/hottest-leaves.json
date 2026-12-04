@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "_platform_memmove",
+    12
+  ],
+  [
+    "<mlua::table::TablePairs<mlua::value::Value, mlua::value::Value> as core::iter::traits::iterator::Iterator>::next",
+    6
+  ],
+  [
+    "_platform_memcmp",
+    6
+  ],
+  [
+    "mach_absolute_time",
+    6
+  ],
+  [
+    "lua_replace",
+    5
+  ],
+  [
+    "core::fmt::write",
+    4
+  ],
+  [
+    "<mlua::types::value_ref::ValueRef as core::ops::drop::Drop>::drop",
+    4
+  ],
+  [
+    "lua_xpush",
+    4
+  ],
+  [
+    "core::ptr::drop_glue::<mlua::value::Value>",
+    3
+  ],
+  [
+    "<alloc::string::String as core::fmt::Write>::write_str",
+    3
+  ],
+  [
+    "core::str::converts::from_utf8",
+    3
+  ]
+]

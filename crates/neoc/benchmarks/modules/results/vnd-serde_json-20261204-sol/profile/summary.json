@@ -1,0 +1,56 @@
+{
+  "active_samples": 197,
+  "sampled_cpu_us": 932359,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      40.5
+    ],
+    [
+      "<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>",
+      10.8
+    ],
+    [
+      "core::str::converts::from_utf8",
+      7.4
+    ],
+    [
+      "_platform_memmove",
+      6.2
+    ],
+    [
+      "<indexmap::map::IndexMap<alloc::string::String, serde_json::value::Value>>::insert_full",
+      5.9
+    ],
+    [
+      "<serde_json::de::MapAccess<_> as serde_core::de::MapAccess>::next_key_seed::has_next_key::<serde_json::read::SliceRead>",
+      3.3
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_vnd_serde_json::serde_json::__mlua_ir_install::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      72.5
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_vnd_serde_json::serde_json::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      72.2
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_vnd_serde_json::serde_json::__mlua_ir_install::{closure#1}::{closure#0}>",
+      72.2
+    ],
+    [
+      "neoc_vm_vnd_serde_json::serde_json::from_str",
+      71.1
+    ],
+    [
+      "<alloc::sync::Arc<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock, neoc_vm_lib_json::json::Array>>>::drop_slow",
+      19.5
+    ],
+    [
+      "drop_glue<neoc_vm_lib_json::Place>",
+      19.5
+    ]
+  ]
+}

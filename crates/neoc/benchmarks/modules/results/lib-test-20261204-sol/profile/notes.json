@@ -1,0 +1,6 @@
+{
+  "observation": "The profile shows 95 memcmp leaves and 52 Matcher::toContain leaves from comparing a candidate byte window at each offset.",
+  "candidate": "Use the pre-resolved memchr byte-substring search. Empty patterns, non-UTF-8 data, failure raising and table matching retain their behavior.",
+  "fixture": "Search 512 log lines and a final status record for an exact byte substring. Guard locates a table entry by identity. Setup checks binary data and a raised miss.",
+  "comparison": "Decision keep. Target median paired reduction 96.54%, faster in 7/7 pairs. Guard median reduction -0.35%."
+}

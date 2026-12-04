@@ -1,0 +1,50 @@
+[
+  [
+    "luau_execute<false>(lua_State*)",
+    22
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "<jiff::fmt::strtime::printer::Formatter>::format::{closure#0}",
+    12
+  ],
+  [
+    "mach_absolute_time",
+    8
+  ],
+  [
+    "luaV_gettable(lua_State*, lua_TValue const*, lua_TValue*, lua_TValue*)",
+    8
+  ],
+  [
+    "lua_replace",
+    5
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    4
+  ],
+  [
+    "<jiff::fmt::strtime::BrokenDownTime>::format_with_config::<&[u8]>",
+    3
+  ],
+  [
+    "_platform_memmove",
+    3
+  ],
+  [
+    "<mlua::state::raw::RawLua>::create_string",
+    3
+  ],
+  [
+    "<core::fmt::Formatter>::pad",
+    3
+  ],
+  [
+    "alloc::fmt::format::format_inner",
+    3
+  ]
+]

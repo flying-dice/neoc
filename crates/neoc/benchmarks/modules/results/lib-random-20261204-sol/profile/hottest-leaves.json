@@ -1,0 +1,38 @@
+[
+  [
+    "getentropy",
+    150
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "<neoc_vm_lib_random::SmallDraws>::below",
+    11
+  ],
+  [
+    "neoc_vm_lib_random::random::random_string",
+    2
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "Luau::Parser::parseAssertionExpr()",
+    1
+  ],
+  [
+    "<alloc::string::String as mlua_ir::convert::FromLuaArg>::from_lua_arg",
+    1
+  ],
+  [
+    "mach_absolute_time",
+    1
+  ],
+  [
+    "markudatadirectaccess(global_State*)",
+    1
+  ]
+]

@@ -1,0 +1,50 @@
+[
+  [
+    "mach_absolute_time",
+    23
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "_platform_memmove",
+    8
+  ],
+  [
+    "<mlua::string::LuaString>::to_slice",
+    5
+  ],
+  [
+    "__rustc::__rdl_alloc",
+    5
+  ],
+  [
+    "<mlua::types::value_ref::ValueRef as core::ops::drop::Drop>::drop",
+    5
+  ],
+  [
+    "lua_replace",
+    5
+  ],
+  [
+    "core::fmt::write",
+    4
+  ],
+  [
+    "_platform_memcmp",
+    4
+  ],
+  [
+    "<mlua::state::raw::RawLua>::try_stack_value",
+    3
+  ],
+  [
+    "<parking_lot::remutex::RawThreadId as lock_api::remutex::GetThreadId>::nonzero_thread_id",
+    3
+  ],
+  [
+    "mlua_ir::convert::map_entries::<alloc::string::String, alloc::string::String>",
+    3
+  ]
+]

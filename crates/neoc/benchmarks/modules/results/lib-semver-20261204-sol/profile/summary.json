@@ -1,0 +1,56 @@
+{
+  "active_samples": 181,
+  "sampled_cpu_us": 860185,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      25.4
+    ],
+    [
+      "<regex_automata::nfa::thompson::backtrack::BoundedBacktracker>::search_imp",
+      12.7
+    ],
+    [
+      "luau_execute<false>(lua_State*)",
+      5.8
+    ],
+    [
+      "_platform_memmove",
+      4.4
+    ],
+    [
+      "regex_automata::hybrid::search::find_rev",
+      3.5
+    ],
+    [
+      "regex_automata::hybrid::search::find_fwd",
+      3.2
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_semver::semver::__mlua_ir_install::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      76.0
+    ],
+    [
+      "{closure#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_semver::semver::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      58.4
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_semver::semver::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      58.4
+    ],
+    [
+      "and_then<&alloc::boxed::Box<dyn mlua_ir::host::Host, alloc::alloc::Global>, alloc::boxed::Box<dyn core::any::Any, alloc::alloc::Global>, mlua_ir::host::call_sync::{closure_env#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_semver::semver::__mlua_ir_install::{closure#1}::{closure_env#0}>>",
+      58.4
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_semver::semver::__mlua_ir_install::{closure#1}::{closure#0}>",
+      58.4
+    ],
+    [
+      "neoc_vm_lib_semver::coerce_version",
+      27.0
+    ]
+  ]
+}

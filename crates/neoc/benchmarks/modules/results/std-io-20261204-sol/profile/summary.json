@@ -1,0 +1,56 @@
+{
+  "active_samples": 196,
+  "sampled_cpu_us": 924551,
+  "exclusive_cpu_pct": [
+    [
+      "luaS_newlstr(lua_State*, char const*, unsigned long)",
+      65.6
+    ],
+    [
+      "_platform_memmove",
+      15.5
+    ],
+    [
+      "_platform_memcmp",
+      8.4
+    ],
+    [
+      "[unresolved]",
+      3.3
+    ],
+    [
+      "mach_absolute_time",
+      1.9
+    ],
+    [
+      "__psynch_cvwait",
+      0.9
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "try_borrow_scoped<neoc_vm_std::io::io::Reader, core::result::Result<i32, mlua::error::Error>, mlua::userdata::util::borrow_userdata_scoped::{closure_env#0}<neoc_vm_std::io::io::Reader, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_std::io::io::Reader, neoc_vm_std::io::io::{impl#7}::add_methods::{closure_env#2}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::io::io::Reader>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>>",
+      86.9
+    ],
+    [
+      "{closure#0}<neoc_vm_std::io::io::Reader, core::result::Result<i32, mlua::error::Error>, mlua::userdata::registry::{impl#2}::box_method::{closure#0}::{closure_env#2}<neoc_vm_std::io::io::Reader, neoc_vm_std::io::io::{impl#7}::add_methods::{closure_env#2}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::io::io::Reader>>, mlua::multi::MultiValue, mlua::multi::MultiValue>>",
+      86.9
+    ],
+    [
+      "mlua::userdata::util::borrow_userdata_scoped::<neoc_vm_std::io::io::Reader, core::result::Result<i32, mlua::error::Error>, <mlua::userdata::registry::UserDataRegistry<neoc_vm_std::io::io::Reader>>::box_method<<neoc_vm_std::io::io::Reader as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::io::io::Reader>>::{closure#2}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}::{closure#2}>",
+      86.9
+    ],
+    [
+      "{closure#2}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::io::io::Reader>>",
+      86.9
+    ],
+    [
+      "{closure#0}<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_std::io::io::{impl#7}::add_methods::{closure#2}::{closure_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::io::io::Reader>>>",
+      86.9
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_std::io::io::{impl#7}::add_methods::{closure#2}::{closure_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_std::io::io::Reader>>>",
+      86.9
+    ]
+  ]
+}

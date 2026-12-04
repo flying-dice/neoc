@@ -1,0 +1,50 @@
+[
+  [
+    "<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>",
+    20
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "core::str::converts::from_utf8",
+    14
+  ],
+  [
+    "_platform_memmove",
+    13
+  ],
+  [
+    "<indexmap::map::IndexMap<alloc::string::String, serde_json::value::Value>>::insert_full",
+    9
+  ],
+  [
+    "<serde_json::de::MapAccess<_> as serde_core::de::MapAccess>::next_key_seed::has_next_key::<serde_json::read::SliceRead>",
+    7
+  ],
+  [
+    "<serde_json::read::SliceRead>::skip_to_escape",
+    6
+  ],
+  [
+    "<<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::ValueVisitor as serde_core::de::Visitor>::visit_map::<serde_json::de::MapAccess<serde_json::read::SliceRead>>",
+    5
+  ],
+  [
+    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+    5
+  ],
+  [
+    "<serde_json::read::SliceRead as serde_json::read::Read>::parse_str",
+    4
+  ],
+  [
+    "mach_msg2_trap",
+    3
+  ],
+  [
+    "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&alloc::string::String>",
+    3
+  ]
+]

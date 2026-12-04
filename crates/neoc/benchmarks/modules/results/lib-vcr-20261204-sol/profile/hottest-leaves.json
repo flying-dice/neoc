@@ -1,0 +1,50 @@
+[
+  [
+    "__open",
+    62
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "read",
+    16
+  ],
+  [
+    "<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::StrRead>>",
+    13
+  ],
+  [
+    "_platform_memcmp",
+    9
+  ],
+  [
+    "<indexmap::inner::Core<alloc::string::String, serde_json::value::Value>>::insert_full",
+    5
+  ],
+  [
+    "<serde_json::read::SliceRead>::skip_to_escape",
+    5
+  ],
+  [
+    "<serde_json::de::SeqAccess<_> as serde_core::de::SeqAccess>::next_element_seed::has_next_element::<serde_json::read::StrRead>",
+    5
+  ],
+  [
+    "<serde_json::de::MapAccess<_> as serde_core::de::MapAccess>::next_key_seed::has_next_key::<serde_json::read::StrRead>",
+    5
+  ],
+  [
+    "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&alloc::string::String>",
+    4
+  ],
+  [
+    "core::ptr::drop_glue::<serde_json::value::Value>",
+    3
+  ],
+  [
+    "<alloc::raw_vec::RawVecInner>::finish_grow",
+    3
+  ]
+]

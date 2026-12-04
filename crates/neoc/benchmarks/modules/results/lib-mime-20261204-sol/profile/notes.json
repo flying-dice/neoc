@@ -1,0 +1,8 @@
+{
+  "observation": "The preferred-extension workload includes 8 memmove and 5 allocator samples. The binding owns the preference map but clones a matching value before immediately dropping the map.",
+  "hypothesis": "Take the selected extension out of the owned map. Keep canonical fallback, unrecognized types and explicit user preference behavior.",
+  "target": "Look up text/html in a two-item caller preference map",
+  "guard": "Detect the MIME type of a PNG path",
+  "additional_grants": [],
+  "initial_decision": "measure-candidate"
+}

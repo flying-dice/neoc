@@ -1,0 +1,50 @@
+[
+  [
+    "zip::read::central_header_to_zip_file_inner::<core::io::cursor::Cursor<&[u8]>>",
+    26
+  ],
+  [
+    "miniz_oxide::inflate::core::init_tree",
+    26
+  ],
+  [
+    "<zip::read::zip_archive::ZipArchive<core::io::cursor::Cursor<&[u8]>>>::new",
+    23
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "_platform_memmove",
+    16
+  ],
+  [
+    "<indexmap::inner::Core<alloc::boxed::Box<[u8]>, zip::types::ZipFileData>>::insert_full",
+    11
+  ],
+  [
+    "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&alloc::boxed::Box<[u8]>>",
+    6
+  ],
+  [
+    "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+    5
+  ],
+  [
+    "<zip::types::ZipFileData>::apply_extra_fields",
+    5
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    5
+  ],
+  [
+    "mach_absolute_time",
+    4
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    4
+  ]
+]

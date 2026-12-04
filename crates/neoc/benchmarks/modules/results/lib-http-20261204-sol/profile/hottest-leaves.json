@@ -1,0 +1,50 @@
+[
+  [
+    "kevent",
+    73
+  ],
+  [
+    "__psynch_cvwait",
+    33
+  ],
+  [
+    "core::str::converts::from_utf8",
+    21
+  ],
+  [
+    "<neoc_vm_lib_http::json_fields::Discard as serde_core::de::Deserialize>::deserialize::<&mut serde_json::de::Deserializer<serde_json::read::SliceRead>>",
+    12
+  ],
+  [
+    "_platform_memmove",
+    9
+  ],
+  [
+    "<serde_json::de::MapAccess<serde_json::read::SliceRead> as serde_core::de::MapAccess>::next_key_seed::<core::marker::PhantomData<neoc_vm_lib_http::json_fields::Key>>",
+    8
+  ],
+  [
+    "__recvfrom",
+    8
+  ],
+  [
+    "<serde_json::read::SliceRead>::skip_to_escape",
+    8
+  ],
+  [
+    "<serde_json::read::SliceRead as serde_json::read::Read>::parse_str",
+    6
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    3
+  ],
+  [
+    "<serde_json::de::Deserializer<serde_json::read::SliceRead>>::parse_number",
+    3
+  ],
+  [
+    "writev",
+    3
+  ]
+]

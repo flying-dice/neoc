@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "core::slice::memchr::memchr_aligned",
+    16
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    13
+  ],
+  [
+    "neoc_vm_lib_glob::is_dotfile_filtered",
+    10
+  ],
+  [
+    "regex_automata::hybrid::search::find_overlapping_fwd",
+    9
+  ],
+  [
+    "regex_automata::dfa::search::find_fwd::<&regex_automata::dfa::dense::DFA<alloc::vec::Vec<u32>>>",
+    8
+  ],
+  [
+    "luau_precall(lua_State*, lua_TValue*, int)",
+    8
+  ],
+  [
+    "_platform_memmove",
+    6
+  ],
+  [
+    "<globset::GlobSet>::matches_candidate_into",
+    6
+  ],
+  [
+    "aho_corasick::automaton::try_find_overlapping_fwd::<&aho_corasick::dfa::DFA>",
+    5
+  ],
+  [
+    "<mlua::table::Table>::raw_set::<i32, mlua::value::Value>",
+    4
+  ],
+  [
+    "lua_rawgeti",
+    4
+  ]
+]

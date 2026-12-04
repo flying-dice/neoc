@@ -1,0 +1,50 @@
+[
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    19
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "newkey_DEPRECATED(lua_State*, LuaTable*, lua_TValue const*)",
+    18
+  ],
+  [
+    "core::str::converts::from_utf8",
+    8
+  ],
+  [
+    "_platform_memmove",
+    7
+  ],
+  [
+    "_platform_memcmp",
+    6
+  ],
+  [
+    "<mlua::state::LuaGuard>::new",
+    5
+  ],
+  [
+    "lua_xpush",
+    5
+  ],
+  [
+    "std::env::vars_os",
+    5
+  ],
+  [
+    "<mlua::table::Table>::raw_set::<mlua::value::Value, mlua::value::Value>",
+    5
+  ],
+  [
+    "mainposition(LuaTable const*, lua_TValue const*)",
+    5
+  ],
+  [
+    "<parking_lot::remutex::RawThreadId as lock_api::remutex::GetThreadId>::nonzero_thread_id",
+    4
+  ]
+]

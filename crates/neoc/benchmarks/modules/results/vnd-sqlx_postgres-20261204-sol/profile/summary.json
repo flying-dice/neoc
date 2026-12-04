@@ -1,0 +1,56 @@
+{
+  "active_samples": 570,
+  "sampled_cpu_us": 247057,
+  "exclusive_cpu_pct": [
+    [
+      "__psynch_cvwait",
+      55.8
+    ],
+    [
+      "kevent",
+      35.0
+    ],
+    [
+      "[unresolved]",
+      0.8
+    ],
+    [
+      "mach_absolute_time",
+      0.6
+    ],
+    [
+      "<sqlx_core::ext::async_stream::Yielder<either::Either<sqlx_postgres::query_result::PgQueryResult, sqlx_postgres::row::PgRow>>>::yield::{closure#0}",
+      0.6
+    ],
+    [
+      "_platform_memmove",
+      0.6
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "{async_fn#0}<core::result::Result<alloc::vec::Vec<std::collections::hash::map::HashMap<alloc::string::String, neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Cell, std::hash::random::RandomState, alloc::alloc::Global>, alloc::alloc::Global>, neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Error>, neoc_vm_vnd_sqlx_postgres::sqlx_postgres::{impl#3}::add_methods::{closure#1}::{async_block#0}::{async_block_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Database>>>",
+      8.4
+    ],
+    [
+      "{async_block#0}<neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Database, neoc_vm_vnd_sqlx_postgres::sqlx_postgres::{impl#3}::add_methods::{closure_env#1}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Database>>, mlua::multi::MultiValue, neoc_vm_vnd_sqlx_postgres::sqlx_postgres::{impl#3}::add_methods::{closure#1}::{async_block_env#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Database>>, mlua::multi::MultiValue>",
+      8.4
+    ],
+    [
+      "{async_block#0}<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Database>>",
+      8.4
+    ],
+    [
+      "<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Database>>::box_async_method::<<neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Database as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Database>>::{closure#1}, mlua::multi::MultiValue, <neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Database as mlua::userdata::UserData>::add_methods<mlua::userdata::registry::UserDataRegistry<neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Database>>::{closure#1}::{closure#0}, mlua::multi::MultiValue>::{closure#0}::{closure#0}",
+      8.4
+    ],
+    [
+      "into_lua_ret<std::collections::hash::map::HashMap<alloc::string::String, neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Cell, std::hash::random::RandomState, alloc::alloc::Global>>",
+      4.3
+    ],
+    [
+      "into_lua_ret<alloc::string::String, neoc_vm_vnd_sqlx_postgres::sqlx_postgres::Cell, std::hash::random::RandomState>",
+      4.3
+    ]
+  ]
+}

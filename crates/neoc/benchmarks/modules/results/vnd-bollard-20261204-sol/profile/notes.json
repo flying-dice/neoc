@@ -1,0 +1,5 @@
+{
+  "observation": "The capped local profile included connection syscalls and JSON decode and Lua serialization, with only two leaves each for connect and serde JSON strings. Uncapped controls exhausted the macOS ephemeral port range.",
+  "candidate": "Retain the existing Docker client binding. The profile does not isolate an avoidable conversion, and transport behavior for the stand-in does not establish what to change for a real daemon.",
+  "fixture": "Decode a deterministic Docker list response with 64 summaries, guarding single-container inspection and the absent result. Local vnd:hyper peer plus std:net supply a disposable stand-in for Docker API response shapes. No real daemon calls or throughput claims."
+}

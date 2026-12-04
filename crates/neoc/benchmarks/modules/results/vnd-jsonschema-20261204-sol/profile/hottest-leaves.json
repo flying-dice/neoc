@@ -1,0 +1,50 @@
+[
+  [
+    "__psynch_cvwait",
+    19
+  ],
+  [
+    "lua_xpush",
+    9
+  ],
+  [
+    "lua_replace",
+    8
+  ],
+  [
+    "<mlua::serde::de::Deserializer as serde_core::de::Deserializer>::deserialize_any::<<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::ValueVisitor>",
+    7
+  ],
+  [
+    "<mlua::types::value_ref::ValueRef as core::ops::drop::Drop>::drop",
+    7
+  ],
+  [
+    "lua_rawgeti",
+    6
+  ],
+  [
+    "<<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::ValueVisitor as serde_core::de::Visitor>::visit_map::<&mut mlua::serde::de::MapDeserializer>",
+    6
+  ],
+  [
+    "lua_gettop",
+    5
+  ],
+  [
+    "<mlua::serde::de::Deserializer as serde_core::de::Deserializer>::deserialize_seq::<<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::ValueVisitor>",
+    5
+  ],
+  [
+    "<mlua::state::raw::RawLua>::try_stack_value",
+    5
+  ],
+  [
+    "<mlua::table::TablePairs<mlua::value::Value, mlua::value::Value> as core::iter::traits::iterator::Iterator>::next",
+    5
+  ],
+  [
+    "_platform_memmove",
+    4
+  ]
+]

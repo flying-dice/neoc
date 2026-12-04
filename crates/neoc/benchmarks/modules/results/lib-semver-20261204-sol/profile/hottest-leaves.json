@@ -1,0 +1,50 @@
+[
+  [
+    "<regex_automata::nfa::thompson::backtrack::BoundedBacktracker>::search_imp",
+    22
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "luau_execute<false>(lua_State*)",
+    12
+  ],
+  [
+    "_platform_memmove",
+    7
+  ],
+  [
+    "regex_automata::hybrid::search::find_rev",
+    6
+  ],
+  [
+    "regex_automata::hybrid::search::find_fwd",
+    5
+  ],
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    4
+  ],
+  [
+    "core::str::converts::from_utf8",
+    3
+  ],
+  [
+    "core::fmt::write",
+    3
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "lua_pushvalue",
+    2
+  ],
+  [
+    "pseudo2addr(lua_State*, int)",
+    2
+  ]
+]

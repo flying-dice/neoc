@@ -1,0 +1,5 @@
+{
+  "observation": "The top sampled native work was standard path component iteration (62 leaves), followed by byte copying (26).",
+  "candidate": "Keep platform-native path parsing. Replacing it with a second parser risks Windows prefix and Unix raw-byte rules for a workload dominated by necessary component parsing.",
+  "fixture": "Normalize 64 groups of duplicate separators, dots, and parent traversals in a relative path. Guard checks an extension replacement."
+}

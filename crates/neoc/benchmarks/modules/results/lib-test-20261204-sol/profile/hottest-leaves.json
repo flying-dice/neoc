@@ -1,0 +1,26 @@
+[
+  [
+    "_platform_memcmp",
+    95
+  ],
+  [
+    "<neoc_vm_lib_test::test::Matcher>::toContain",
+    52
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "__write_nocancel",
+    1
+  ],
+  [
+    "_platform_strcmp$VARIANT$Base",
+    1
+  ]
+]

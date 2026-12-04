@@ -1,0 +1,5 @@
+{
+  "observation": "Opening and reading the replay file cost 62 open and 16 read leaf samples. JSON parsing and normal collection followed the file I/O.",
+  "candidate": "Retain replay I/O and parsing. Caching tapes across openings would require an invalidation contract and would weaken the check that an open observes the file then present.",
+  "fixture": "Open a current 64-entry private cassette file and replay its last result with no callback invocation. Guard executes a callback through the off mode. Uses lib:tempfile and std:fs with automatic private file cleanup."
+}

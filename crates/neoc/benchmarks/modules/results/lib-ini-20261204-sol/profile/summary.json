@@ -1,0 +1,56 @@
+{
+  "active_samples": 184,
+  "sampled_cpu_us": 868284,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      26.5
+    ],
+    [
+      "<ini::Parser>::parse_str_until",
+      6.4
+    ],
+    [
+      "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+      5.4
+    ],
+    [
+      "neoc_vm_lib_ini::ini::parse",
+      4.0
+    ],
+    [
+      "<alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>",
+      3.9
+    ],
+    [
+      "newkey_DEPRECATED(lua_State*, LuaTable*, lua_TValue const*)",
+      2.7
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_lib_ini::ini::__mlua_ir_install::{closure#0}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      98.8
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_ini::ini::__mlua_ir_install::{closure#0}::{closure_env#0}>",
+      97.2
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_lib_ini::ini::__mlua_ir_install::{closure#0}::{closure#0}>",
+      97.2
+    ],
+    [
+      "try_fold<core::str::iter::Bytes, (), core::iter::traits::iterator::Iterator::find::check::{closure_env#0}<(usize, u8), neoc_vm_lib_ini::ini::parse::{closure_env#0}>, core::ops::control_flow::ControlFlow<(usize, u8), ()>>",
+      70.8
+    ],
+    [
+      "find<core::iter::adapters::enumerate::Enumerate<core::str::iter::Bytes>, neoc_vm_lib_ini::ini::parse::{closure_env#0}>",
+      70.8
+    ],
+    [
+      "try_fold<core::str::iter::Bytes, (), core::iter::adapters::enumerate::{impl#1}::try_fold::enumerate::{closure_env#0}<u8, (), core::ops::control_flow::ControlFlow<(usize, u8), ()>, core::iter::traits::iterator::Iterator::find::check::{closure_env#0}<(usize, u8), neoc_vm_lib_ini::ini::parse::{closure_env#0}>>, core::ops::control_flow::ControlFlow<(usize, u8), ()>>",
+      70.8
+    ]
+  ]
+}

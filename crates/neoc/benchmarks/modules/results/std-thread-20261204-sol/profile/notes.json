@@ -1,0 +1,5 @@
+{
+  "observation": "Stalls are visible across worker threads; active samples include Luau function loading, Lua string creation, allocations and GC on worker VM creation.",
+  "candidate": "Retain worker isolation and per-worker initialization. The one-job lifecycle does not warrant reusing mutable worker VM state or changing permission setup.",
+  "fixture": "Spawn a worker from one inline source, pass a one-field table, and await its returned table. Guard reads available parallelism. No shared contention claim."
+}

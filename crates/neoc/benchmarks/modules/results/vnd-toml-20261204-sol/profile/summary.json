@@ -1,0 +1,56 @@
+{
+  "active_samples": 200,
+  "sampled_cpu_us": 921483,
+  "exclusive_cpu_pct": [
+    [
+      "[unresolved]",
+      12.9
+    ],
+    [
+      "<toml_parser::lexer::Lexer as core::iter::traits::iterator::Iterator>::next",
+      7.5
+    ],
+    [
+      "luaS_newlstr(lua_State*, char const*, unsigned long)",
+      5.5
+    ],
+    [
+      "neoc_vm_vnd_toml::plain",
+      3.0
+    ],
+    [
+      "lua_replace",
+      2.6
+    ],
+    [
+      "lua_xmove",
+      2.5
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "<mlua::state::Lua>::create_function::<neoc_vm_vnd_toml::toml::__mlua_ir_install::{closure#1}, mlua::multi::MultiValue, mlua::multi::MultiValue>::{closure#0}",
+      98.4
+    ],
+    [
+      "call_sync<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_vnd_toml::toml::__mlua_ir_install::{closure#1}::{closure_env#0}>",
+      97.7
+    ],
+    [
+      "mlua_ir::host::call_sync::<core::result::Result<mlua::multi::MultiValue, mlua::error::Error>, neoc_vm_vnd_toml::toml::__mlua_ir_install::{closure#1}::{closure#0}>",
+      97.7
+    ],
+    [
+      "neoc_vm_vnd_toml::toml::decode_string",
+      57.3
+    ],
+    [
+      "into_lua_ret<alloc::string::String, mlua_ir::unknown::Unknown<neoc_vm_vnd_toml::toml::TomlText>>",
+      40.4
+    ],
+    [
+      "mlua_ir::convert::map_value::<alloc::string::String, mlua_ir::unknown::Unknown<neoc_vm_vnd_toml::toml::TomlText>, alloc::collections::btree::map::BTreeMap<alloc::string::String, mlua_ir::unknown::Unknown<neoc_vm_vnd_toml::toml::TomlText>>>",
+      40.4
+    ]
+  ]
+}

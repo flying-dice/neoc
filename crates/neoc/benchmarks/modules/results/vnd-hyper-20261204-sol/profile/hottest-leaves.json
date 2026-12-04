@@ -1,0 +1,30 @@
+[
+  [
+    "__psynch_cvwait",
+    35
+  ],
+  [
+    "kevent",
+    10
+  ],
+  [
+    "__connect",
+    3
+  ],
+  [
+    "__recvfrom",
+    2
+  ],
+  [
+    "Luau::BytecodeBuilder::validateInstructions() const",
+    1
+  ],
+  [
+    "<tokio::runtime::context::scoped::Scoped<tokio::runtime::scheduler::Context>>::set::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}::{closure#0}, ()>",
+    1
+  ],
+  [
+    "<tokio::runtime::time::Driver>::park_internal",
+    1
+  ]
+]

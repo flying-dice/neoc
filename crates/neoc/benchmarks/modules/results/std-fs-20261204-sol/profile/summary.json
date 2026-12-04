@@ -1,0 +1,56 @@
+{
+  "active_samples": 729,
+  "sampled_cpu_us": 986649,
+  "exclusive_cpu_pct": [
+    [
+      "__psynch_cvwait",
+      77.5
+    ],
+    [
+      "__getdirentries64",
+      5.5
+    ],
+    [
+      "__open_nocancel",
+      3.3
+    ],
+    [
+      "__psynch_cvsignal",
+      1.7
+    ],
+    [
+      "[unresolved]",
+      1.7
+    ],
+    [
+      "lua_rawset",
+      0.9
+    ]
+  ],
+  "inclusive_neoc_cpu_pct": [
+    [
+      "{closure#0}<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::fs::blocking::{async_fn#0}::{closure_env#0}<alloc::vec::Vec<neoc_vm_std::fs::ops::Entry, alloc::alloc::Global>, neoc_vm_std::fs::fs::read_dir::{async_fn#0}::{closure_env#0}>>, tokio::runtime::blocking::schedule::BlockingSchedule>",
+      12.9
+    ],
+    [
+      "poll_inner<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::fs::blocking::{async_fn#0}::{closure_env#0}<alloc::vec::Vec<neoc_vm_std::fs::ops::Entry, alloc::alloc::Global>, neoc_vm_std::fs::fs::read_dir::{async_fn#0}::{closure_env#0}>>, tokio::runtime::blocking::schedule::BlockingSchedule>",
+      12.9
+    ],
+    [
+      "catch_unwind<core::panic::unwind_safe::AssertUnwindSafe<tokio::runtime::task::harness::poll_future::{closure_env#0}<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::fs::blocking::{async_fn#0}::{closure_env#0}<alloc::vec::Vec<neoc_vm_std::fs::ops::Entry, alloc::alloc::Global>, neoc_vm_std::fs::fs::read_dir::{async_fn#0}::{closure_env#0}>>, tokio::runtime::blocking::schedule::BlockingSchedule>>, core::task::poll::Poll<core::result::Result<alloc::vec::Vec<neoc_vm_std::fs::ops::Entry, alloc::alloc::Global>, neoc_vm_std::fs::error::FsError>>>",
+      12.9
+    ],
+    [
+      "poll<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::fs::blocking::{async_fn#0}::{closure_env#0}<alloc::vec::Vec<neoc_vm_std::fs::ops::Entry, alloc::alloc::Global>, neoc_vm_std::fs::fs::read_dir::{async_fn#0}::{closure_env#0}>>, tokio::runtime::blocking::schedule::BlockingSchedule>",
+      12.9
+    ],
+    [
+      "catch_unwind<core::task::poll::Poll<core::result::Result<alloc::vec::Vec<neoc_vm_std::fs::ops::Entry, alloc::alloc::Global>, neoc_vm_std::fs::error::FsError>>, core::panic::unwind_safe::AssertUnwindSafe<tokio::runtime::task::harness::poll_future::{closure_env#0}<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::fs::blocking::{async_fn#0}::{closure_env#0}<alloc::vec::Vec<neoc_vm_std::fs::ops::Entry, alloc::alloc::Global>, neoc_vm_std::fs::fs::read_dir::{async_fn#0}::{closure_env#0}>>, tokio::runtime::blocking::schedule::BlockingSchedule>>>",
+      12.9
+    ],
+    [
+      "do_call<core::panic::unwind_safe::AssertUnwindSafe<tokio::runtime::task::harness::poll_future::{closure_env#0}<tokio::runtime::blocking::task::BlockingTask<neoc_vm_std::fs::blocking::{async_fn#0}::{closure_env#0}<alloc::vec::Vec<neoc_vm_std::fs::ops::Entry, alloc::alloc::Global>, neoc_vm_std::fs::fs::read_dir::{async_fn#0}::{closure_env#0}>>, tokio::runtime::blocking::schedule::BlockingSchedule>>, core::task::poll::Poll<core::result::Result<alloc::vec::Vec<neoc_vm_std::fs::ops::Entry, alloc::alloc::Global>, neoc_vm_std::fs::error::FsError>>>",
+      12.9
+    ]
+  ]
+}

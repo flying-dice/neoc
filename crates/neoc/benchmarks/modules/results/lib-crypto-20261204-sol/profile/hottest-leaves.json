@@ -1,0 +1,50 @@
+[
+  [
+    "luaS_newlstr(lua_State*, char const*, unsigned long)",
+    76
+  ],
+  [
+    "<&aes::Aes256 as cipher::block::BlockCipherEncrypt>::encrypt_with_backend::<<ctr::ctr_core::CtrCore<_, _> as cipher::stream::core_api::StreamCipherCore>::process_with_backend::Closure<ctr::flavors::ctr32::Ctr32BE, typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UTerm, typenum::bit::B1>, typenum::bit::B0>, typenum::bit::B0>, typenum::bit::B0>, typenum::bit::B0>, cipher::stream::core_api::ApplyBlocksCtx<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UTerm, typenum::bit::B1>, typenum::bit::B0>, typenum::bit::B0>, typenum::bit::B0>, typenum::bit::B0>>>>",
+    32
+  ],
+  [
+    "<polyval::Polyval as universal_hash::UhfBackend>::proc_par_blocks",
+    32
+  ],
+  [
+    "__psynch_cvwait",
+    18
+  ],
+  [
+    "_platform_memmove",
+    14
+  ],
+  [
+    "<ghash::GHashBackend<polyval::Polyval> as universal_hash::UhfBackend>::proc_par_blocks",
+    11
+  ],
+  [
+    "_platform_memcmp",
+    9
+  ],
+  [
+    "mach_absolute_time",
+    5
+  ],
+  [
+    "kevent",
+    2
+  ],
+  [
+    "core::ptr::drop_glue::<core::option::Option<core::result::Result<(mlua::value::Value, mlua::value::Value), mlua::error::Error>>>",
+    1
+  ],
+  [
+    "<aes_gcm::AesGcm<aes::Aes256, typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UInt<typenum::uint::UTerm, typenum::bit::B1>, typenum::bit::B1>, typenum::bit::B0>, typenum::bit::B0>>>::compute_tag",
+    1
+  ],
+  [
+    "<mlua::state::LuaGuard>::new",
+    1
+  ]
+]
