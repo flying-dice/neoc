@@ -1,7 +1,22 @@
 import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from run import HERE, calibrate, decision, gain_pct
+from run import HERE, calibrate, decision, gain_pct, write_driver
+
+
+class DriverTests(unittest.TestCase):
+    def test_regular_fixtures_keep_their_original_driver_bytes(self):
+        measure = (HERE / "measure.luau").read_text()
+        with TemporaryDirectory() as folder:
+            for fixture in (HERE / "cases").glob("*.luau"):
+                source = fixture.read_text()
+                if source.startswith("-- benchmark-cleanup\n"):
+                    continue
+                module = fixture.stem.replace("-", ":", 1)
+                driver = write_driver(Path(folder), module).read_bytes()
+                self.assertEqual(driver, f"local function make_cases()\n{source}\nend\n{measure}".encode(), module)
 
 
 class ScoringTests(unittest.TestCase):

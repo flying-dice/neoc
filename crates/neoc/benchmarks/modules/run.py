@@ -81,8 +81,18 @@ def write_driver(folder, module):
         raise ValueError(f"invalid module name: {module}")
     fixture = HERE / "cases" / (module.replace(":", "-") + ".luau")
     driver = folder / (fixture.stem + ".luau")
-    driver.write_text("local function make_cases()\n" + fixture.read_text() + "\nend\n" +
-                      (HERE / "measure.luau").read_text())
+    source = fixture.read_text()
+    measure = (HERE / "measure.luau").read_text()
+    if source.startswith("-- benchmark-cleanup\n"):
+        measure = f"""local cases, cleanup = make_cases()
+local function measure(make_cases)
+{measure}end
+local ok, failure = pcall(measure, function() return cases end)
+local cleaned, cleanup_failure = pcall(cleanup)
+if not ok then error(failure, 0) end
+if not cleaned then error(cleanup_failure, 0) end
+"""
+    driver.write_text(f"local function make_cases()\n{source}\nend\n{measure}")
     return driver
 
 

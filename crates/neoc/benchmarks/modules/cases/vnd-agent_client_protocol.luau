@@ -1,3 +1,4 @@
+-- benchmark-cleanup
 local acp = require("vnd:agent_client_protocol")
 local process = require("std:process")
 local agent = assert(process.spawn { program = "python3", args = { "-u", "-c", [[
@@ -67,7 +68,20 @@ local function exchange(text, updates)
         and table.concat(chunks, "\n") == text
 end
 
+local function cleanup()
+    assert(agent:close_stdin())
+    local status = assert(agent:wait())
+    -- Let the ACP reader consume EOF before the CLI drops the Lua VM.
+    local message, closed = session:read_update()
+    while message do
+        message, closed = session:read_update()
+    end
+    connection:close()
+    agent:close()
+    assert(status.success and closed and closed.kind == "closed", "benchmark agent did not shut down cleanly")
+end
+
 return {
     { "prompt-with-16-updates", function() return exchange(prompt, 16) end, true },
     { "prompt-with-one-unicode-update", function() return exchange(small, 1) end, true },
-}
+}, cleanup
