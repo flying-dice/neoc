@@ -1,5 +1,6 @@
 """Grade the two library gates and identify when a hosted runner needs a same-machine control."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -53,6 +54,28 @@ def measured(directory):
     return {"modules": read(directory / "modules.json"), "cli": read(directory / "cli/baseline.json")}
 
 
+def accepted(directory, lane):
+    encoded = (directory / f"{lane}.json").read_bytes()
+    report = json.loads(encoded)
+    receipt = read(directory / f"{lane}.source.json")
+    if receipt["source"] != report["source"] or receipt["snapshot_sha256"] != hashlib.sha256(encoded).hexdigest():
+        raise ValueError(f"{lane}: calibration receipt does not match the accepted report")
+    return report
+
+
+def validate_replay(sample, replay, source):
+    if not source or any(row["source"] != source for row in replay.values()):
+        raise ValueError("replay source does not match required calibration")
+    candidate, control = sample["modules"], replay["modules"]
+    for key in ("repository", "run_id", "attempt", "openresty_image_id"):
+        if not candidate[key] or candidate[key] != control[key]:
+            raise ValueError(f"replay must share the candidate's {key}")
+    if candidate["topology"] != control["topology"]:
+        raise ValueError("replay used different backing services")
+    if sample["cli"]["openresty_image_id"] != replay["cli"]["openresty_image_id"]:
+        raise ValueError("replay used a different OpenResty CLI image")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
@@ -61,7 +84,7 @@ def main():
     parser.add_argument("--replay", type=Path, help="receipts from building and timing the accepted source again on this host")
     args = parser.parse_args()
     sample = measured(args.candidate)
-    references = {lane: read(args.references / f"{lane}.json") for lane in ("modules", "cli")}
+    references = {lane: accepted(args.references, lane) for lane in ("modules", "cli")}
     historical = compare(sample, references)
     source = source_for_replay(sample, references, historical)
     if args.plan:
@@ -73,12 +96,14 @@ def main():
     problems = historical
     if args.replay:
         replay = measured(args.replay)
-        if not source or any(row["source"] != source for row in replay.values()):
-            raise ValueError("replay source does not match required calibration")
+        validate_replay(sample, replay, source)
         problems = compare(sample, replay)
     elif source:
         raise ValueError("this runner needs its accepted revision replay before grading")
-    result = {"passed": not any(problems.values()), "historical_comparison": historical,
+    control_drift = any("OpenResty control moved" in line for line in problems["modules"]) or any(
+        "openresty median changed" in line for line in problems["cli"])
+    status = "control_drift" if control_drift else "regression" if any(problems.values()) else "pass"
+    result = {"passed": status == "pass", "status": status, "historical_comparison": historical,
               "replayed_source": source, "problems": problems}
     (args.candidate / "gate.json").write_text(json.dumps(result, indent=2) + "\n")
     for lane, messages in problems.items():

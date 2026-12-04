@@ -1,8 +1,10 @@
 """Check the platform gate's required workload and timing evidence."""
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from grade_hosted import compare_platform, decision
+from grade_hosted import compare_platform, decision, verify_replay_host
 from measure import SAMPLES_PER_TRIAL, grade, valid_report
 
 
@@ -75,6 +77,22 @@ class GateTests(unittest.TestCase):
         self.assertEqual(decision(current, accepted, wrong_commit)["status"], "invalid_replay")
         replay["environment"]["cpu_model"] = accepted["environment"]["cpu_model"]
         self.assertEqual(decision(current, accepted, replay)["status"], "invalid_replay")
+
+    def test_platform_replay_uses_the_same_job_and_control_images(self):
+        with TemporaryDirectory() as temporary:
+            candidate, replay = (Path(temporary) / name for name in ("candidate", "replay"))
+            provenance = f"openresty sha256:{'a' * 64}\npostgres sha256:{'b' * 64}\n"
+            for directory in (candidate, replay):
+                directory.mkdir()
+                (directory / "runner.txt").write_text("run\n1\nmeasure\nrunner\n")
+                (directory / "provenance.txt").write_text(provenance)
+            verify_replay_host(candidate, replay)
+            (replay / "provenance.txt").write_text(provenance.replace("b" * 64, "c" * 64))
+            with self.assertRaisesRegex(ValueError, "control images"):
+                verify_replay_host(candidate, replay)
+            (replay / "runner.txt").write_text("run\n1\nmeasure\nanother-runner\n")
+            with self.assertRaisesRegex(ValueError, "same GitHub job"):
+                verify_replay_host(candidate, replay)
 
     def hosted_reports(self):
         accepted = deepcopy(self.report)
