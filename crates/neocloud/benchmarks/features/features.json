@@ -590,6 +590,7 @@
   "partial_specs": {
     "neoc/024/7": "The timed spec checks real opt-in traces from all four entry points, including the bridge switch, absence of fixture values, and ordinary exit/output. The operator command's archive, timeline and report have a separate diagnostic smoke test.",
     "neocloud/039/3": "The timed spec replays the host switch with the three default names on a scratch node and checks data, grants and the old revision. The product story records the original migration of the live catalog.",
-    "neocloud/039/4": "The timed spec uses a shortened poll interval and local GitHub-shaped sources to observe each subsequent stable release. The manual documents the production anonymous request budget."
+    "neocloud/039/4": "The timed spec uses a shortened poll interval and local GitHub-shaped sources to observe each subsequent stable release. The manual documents the production anonymous request budget.",
+    "neocloud/001/2": "The embedded Linux lane installs the released PostgreSQL distribution into an empty cache and checks that a second independent node reuses it with network proxies blocked. The separately built bundled feature is outside this lane."
   }
 }

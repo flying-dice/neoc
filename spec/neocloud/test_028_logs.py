@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from harness import target
 from neocloud.helpers import HTTP, app_archive, clean_env, echo_app, release_of, routed, until
 
 STORY = "028"
@@ -108,9 +109,28 @@ def test_logs_can_be_filtered_by_level_and_by_position(node, app):
 
 
 @pytest.mark.story("neocloud", STORY, ac=5)
-@pytest.mark.skip(reason="logs are kept 7 days, fixed (decision 031): not observable in a test run")
-def test_logs_are_kept_for_seven_days():
-    """Logs are kept for 7 days."""
+def test_logs_are_kept_for_seven_days(fresh_node):
+    """The sweeper removes entries older than seven days while keeping more recent entries."""
+    if not target.is_docker():
+        pytest.skip("The retention check backdates its own fixture rows in a disposable Compose database")
+    node = fresh_node("spec-log-retention")
+    app = node.unique("retained")
+    source = routed('print(req.path) return "logged"', "")
+    assert node.deploy(app, {"main.luau": source}, apis=HTTP).status == 201
+    for path in ("/older-than-seven-days", "/within-seven-days"):
+        assert node.app(app, path).text == "logged"
+        assert node.wait_log(app, path)
+    node.stop()
+    for path, age in (("/older-than-seven-days", "7 days 1 hour"), ("/within-seven-days", "6 days 23 hours")):
+        assert node.stack.psql(
+            f"UPDATE logs SET at = now() - interval '{age}' WHERE app = '{app}' AND message = '{path}'"
+        ) == "UPDATE 1"
+    node.start()
+    assert until(lambda: node.stack.psql(
+        f"SELECT count(*) FROM logs WHERE app = '{app}' AND message = '/older-than-seven-days'"
+    ) == "0", 40)
+    messages = {line["message"] for line in node.logs(app)}
+    assert "/within-seven-days" in messages and "/older-than-seven-days" not in messages
 
 
 @pytest.mark.story("neocloud", STORY, ac=6)

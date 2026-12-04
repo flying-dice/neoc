@@ -59,10 +59,28 @@ def test_default_listen_address_is_loopback_8080(neocloud_bin):
 
 
 @pytest.mark.story("neocloud", STORY, ac=2)
-@pytest.mark.skip(reason="needs the network (first start) or the offline build with --features embedded-postgres-bundled; "
-                         "the vault itself notes nothing checks it")
-def test_first_start_downloads_the_database_server_once():
-    """The first start downloads the database server once; the offline build needs no network."""
+def test_first_start_downloads_the_database_server_once(fresh_node, tmp_path):
+    """Install into an empty cache, then start another node from the same cache with the network proxy unavailable."""
+    if target.is_docker() or not os.environ.get("NEOCLOUD_SPEC_COLD_EMBEDDED"):
+        pytest.skip("Needs the local embedded target with a fresh cache and network for the first install")
+    cache = tmp_path / "empty-postgres-server-cache"
+    assert not cache.exists()
+    first = fresh_node("spec-cold-embedded", env={"NEOCLOUD_POSTGRES_DIR": str(cache)})
+    assert first.healthz().status == 200
+    binary, = sorted(cache.rglob("bin/postgres"))
+    installed = binary.stat()
+    assert installed.st_size > 0
+    first.stop()
+
+    # Reject HTTP(S) egress on both common proxy settings, but let the parent
+    # test driver and the node use their normal loopback sockets.
+    proxy = "http://127.0.0.1:1"
+    blocked = dict(HTTP_PROXY=proxy, HTTPS_PROXY=proxy, ALL_PROXY=proxy,
+                   http_proxy=proxy, https_proxy=proxy, all_proxy=proxy, NO_PROXY="", no_proxy="")
+    warm = fresh_node("spec-reused-embedded", env={"NEOCLOUD_POSTGRES_DIR": str(cache), **blocked})
+    assert warm.healthz().status == 200
+    assert binary.stat().st_mtime_ns == installed.st_mtime_ns
+    assert binary.stat().st_size == installed.st_size
 
 
 @pytest.mark.story("neocloud", STORY, ac=3)

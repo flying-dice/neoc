@@ -11,7 +11,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 REPO = 'flying-dice/neoc'
-SUITES = ('modules', 'cli', 'platform', 'neoc', 'neocloud-api', 'neocloud-ui')
+SUITES = ('modules', 'cli', 'platform', 'neoc', 'neocloud-api', 'neocloud-ui', 'neocloud-embedded', 'embedding')
 WORKFLOW = '.github/workflows/performance-matrix.yml'
 
 

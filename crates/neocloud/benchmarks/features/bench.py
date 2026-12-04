@@ -21,9 +21,18 @@ REPO = HERE.parents[3]
 SPEC = REPO / "spec"
 OPENRESTY = HERE.parent / "openresty"
 SUITES = {
+    "embedding": ["neoc/test_019_embed_the_runtime.py",
+                  "neoc/test_025_workers_inherit_permissions.py::test_a_worker_of_an_embedder_is_built_with_the_embedders_choices"],
     "neoc": ["neoc"],
     "neocloud-api": ["neocloud", "--ignore=neocloud/ui"],
     "neocloud-ui": ["neocloud/ui"],
+    "neocloud-embedded": [
+        "neocloud/test_001_one_node.py",
+        "neocloud/test_008_dev.py",
+        "neocloud/test_015_add_from_releases.py::test_the_token_is_encrypted_even_without_a_cluster_key_on_a_single_node",
+        "neocloud/test_025_vars_secrets.py::test_a_single_node_with_no_cluster_key_makes_one_and_encrypts",
+        "neocloud/test_037_health_and_auth.py::test_a_loopback_node_does_not_warn",
+    ],
 }
 FEATURES = HERE / "features.json"
 SCHEMA = 1
@@ -251,8 +260,15 @@ def aggregate(runs, configuration):
     }
 
 
+def comparable_configuration(report):
+    config = dict(report["configuration"])
+    # New optional fixtures are inactive on older lanes unless explicitly enabled.
+    settings = config.pop("dependency_settings", {})
+    return config, {name for name, enabled in settings.items() if enabled}
+
+
 def grade(control, candidate, tolerance, floor_ns):
-    if control["schema"] != candidate["schema"] or control["configuration"] != candidate["configuration"]:
+    if control["schema"] != candidate["schema"] or comparable_configuration(control) != comparable_configuration(candidate):
         raise ValueError("The baseline needs the same runner, suite, target, Python and dependency settings")
     if min(control["rounds"], candidate["rounds"]) < 3 or control["rounds"] != candidate["rounds"]:
         raise ValueError("Use the same number of rounds for both runs, with at least three")
@@ -290,11 +306,21 @@ def run(args, manifest):
     if args.baseline and not args.runner:
         raise ValueError("--baseline needs a stable --runner identifier")
     extra = strip_separator(args.pytest_args)
+    if args.suite == "embedding" and not os.getenv("NEOC_EMBEDDING_BIN"):
+        raise ValueError("The embedding lane requires the prebuilt Rust acceptance fixture")
+    if args.suite == "neocloud-embedded":
+        if sys.platform != "linux" or os.geteuid() == 0 or not os.getenv("NEOCLOUD_BIN"):
+            raise ValueError("The embedded lane needs NEOCLOUD_BIN and a non-root Linux user")
+        if any(option in {"docker", "--target=docker"} for option in extra):
+            raise ValueError("The embedded lane uses --target local")
+        if not any(option == "--target" or option.startswith("--target=") for option in extra):
+            extra += ["--target", "local"]
     host = provenance()
     write(out / "provenance.json", {
         **host, "suite": args.suite, "pytest_args": extra, "runner": args.runner,
         "inputs": {key: os.getenv(key) for key in
-                   ("NEOC_BIN", "NEOCLOUD_BIN", "NEOC_IMAGE", "NEOCLOUD_IMAGE", "NEOC_NATIVE_BUILDER_IMAGE", "SPEC_IMAGE_TAG")},
+                   ("NEOC_BIN", "NEOCLOUD_BIN", "NEOC_IMAGE", "NEOCLOUD_IMAGE", "NEOC_NATIVE_BUILDER_IMAGE", "SPEC_IMAGE_TAG",
+                    "NEOCLOUD_EMBEDDED_IMAGE_ID", "NEOCLOUD_EMBEDDED_BINARY_SHA256", "NEOC_EMBEDDING_BIN")},
     })
     runs = []
     expected_selection = None
@@ -325,7 +351,7 @@ def run(args, manifest):
             "machine": host["machine"], "platform": sys.platform, "python": host["python"],
             "dependency_settings": {key: bool(os.getenv(key)) for key in
                                     ("NEOCLOUD_SPEC_VALKEY_URL", "NEOCLOUD_SPEC_KAFKA_BROKERS",
-                                     "NEOCLOUD_SPEC_KAFKA_IMAGE", "SPEC_SKIP_CARGO")},
+                                     "NEOCLOUD_SPEC_KAFKA_IMAGE", "NEOCLOUD_SPEC_COLD_EMBEDDED", "NEOC_EMBEDDING_BIN", "SPEC_SKIP_CARGO")},
         }
         try:
             report = aggregate(runs, configuration)

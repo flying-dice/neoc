@@ -69,7 +69,7 @@ def compare_relative(mode, signature, current, baseline, args):
     candidate = current[neo_key]
     base = baseline[neo_key]
     errors = []
-    print("  NeoCloud/OpenResty relative to baseline")
+    print(f"\n{mode} {signature[0]} NeoCloud/OpenResty relative to baseline")
     if mode == "concurrency":
         control_rps = throughput(control)
         old_control_rps = throughput(old_control)

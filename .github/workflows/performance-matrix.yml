@@ -20,10 +20,13 @@ on:
       suite:
         description: Benchmark selection
         type: choice
-        options: [all, modules, platform, features, neoc, neocloud-api, neocloud-ui]
+        options: [all, modules, platform, features, neoc, neocloud-api, neocloud-ui, neocloud-embedded, embedding]
         default: all
 permissions:
   contents: read
+concurrency:
+  group: matrix-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   inventory:
     runs-on: ubuntu-24.04
@@ -56,10 +59,10 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import json, os
-          lanes = ['modules','platform','neoc','neocloud-api','neocloud-ui']
+          lanes = ['modules','platform','neoc','neocloud-api','neocloud-ui','neocloud-embedded','embedding']
           selected = os.environ['SUITE']
           if selected == 'features':
-              lanes = ['neoc','neocloud-api','neocloud-ui']
+              lanes = ['neoc','neocloud-api','neocloud-ui','neocloud-embedded','embedding']
           elif selected != 'all':
               lanes = [selected]
           for lane in lanes.copy():
@@ -103,7 +106,7 @@ jobs:
       - run: pip install -r spec/requirements.txt
       - uses: docker/setup-buildx-action@v3
       - name: Build standalone neoc
-        if: matrix.suite != 'neocloud-ui' && matrix.suite != 'platform'
+        if: contains(fromJSON('["modules","neoc","neocloud-api"]'), matrix.suite)
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -115,7 +118,7 @@ jobs:
             type=gha,scope=neoc-amd64
           cache-to: type=gha,mode=min,scope=perf-neoc-amd64
       - name: Build native module fixture
-        if: matrix.suite != 'modules' && matrix.suite != 'platform'
+        if: contains(fromJSON('["neoc","neocloud-api","neocloud-ui"]'), matrix.suite)
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -141,6 +144,16 @@ jobs:
       - name: Install browser used by console requirements
         if: matrix.suite == 'neocloud-ui'
         run: playwright install --with-deps chromium
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.suite == 'embedding'
+        with:
+          shared-key: embedding-performance
+      - name: Build the Rust embedding fixture before measurement
+        if: matrix.suite == 'embedding'
+        run: |
+          python3 spec/harness/embedding.py "$RUNNER_TEMP/neoc-embedding"
+          sha256sum "$RUNNER_TEMP/neoc-embedding"
+          echo "NEOC_EMBEDDING_BIN=$RUNNER_TEMP/neoc-embedding" >> "$GITHUB_ENV"
       - name: Record interpreter, OS and run identity
         run: |
           mkdir -p "$RUNNER_TEMP/perf"
@@ -157,8 +170,16 @@ jobs:
           args=()
           if [[ "$MODE" = check ]]; then args+=(--baseline "crates/neocloud/benchmarks/features/references/$SUITE.json"); fi
           adapter=()
-          if [[ "$SUITE" = neocloud-api ]]; then adapter=(bash crates/neocloud/benchmarks/features/with-api-adapters.sh); fi
-          "${adapter[@]}" python3 -B crates/neocloud/benchmarks/features/bench.py run --suite "$SUITE" --rounds 3 --runner "$PROFILE" --out "$RUNNER_TEMP/perf/$SUITE" "${args[@]}" -- --target docker
+          target=docker
+          case "$SUITE" in
+            neocloud-api) adapter=(bash crates/neocloud/benchmarks/features/with-api-adapters.sh) ;;
+            neocloud-embedded)
+              adapter=(bash crates/neocloud/benchmarks/features/with-embedded-binary.sh "$NEOCLOUD_IMAGE")
+              target=local
+              ;;
+            embedding) target=local ;;
+          esac
+          "${adapter[@]}" python3 -B crates/neocloud/benchmarks/features/bench.py run --suite "$SUITE" --rounds 3 --runner "$PROFILE" --out "$RUNNER_TEMP/perf/$SUITE" "${args[@]}" -- --target "$target"
       - name: Build the pinned OpenResty reference
         if: matrix.suite == 'platform' || matrix.suite == 'modules'
         uses: docker/build-push-action@v6

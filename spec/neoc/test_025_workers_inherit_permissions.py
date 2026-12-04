@@ -1,6 +1,7 @@
 """Story 025: Workers never get more than the script that started them."""
 import pytest
 
+from harness.embedding import check
 from harness.runner import PROMPT_END, answer_prompt, finish, flat
 
 STORY = ("neoc", "025")
@@ -91,4 +92,4 @@ def test_a_worker_finds_native_libraries_as_its_parent_does(sandbox, native_libs
 @pytest.mark.story(*STORY, ac=5)
 def test_a_worker_of_an_embedder_is_built_with_the_embedders_choices():
     """A worker of an embedder is built with the embedder's own choices ([Embed the runtime](019-embed-the-runtime.md))."""
-    pytest.skip("Rust embedding API of the library crates; not reachable through the neoc binary (black-box suite)")
+    check("worker_inherits_embedding_choices")

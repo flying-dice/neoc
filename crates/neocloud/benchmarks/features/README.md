@@ -36,6 +36,16 @@ bash crates/neocloud/benchmarks/features/with-api-adapters.sh \
   --out .tmp/cloud-api-with-adapters --rounds 3 --runner my-linux-worker -- --target docker
 ```
 
+The `neocloud-embedded` suite runs on a non-root Linux account and measures the built executable directly. It covers one-node startup, restart and signals, local dev file watching, auto-generated keys and loopback operation. The image wrapper supplies a private home and records the image ID and binary SHA-256. The cold-install check uses an empty PostgreSQL distribution directory in each round. Subsequent startup checks exercise cache reuse. The initial download requires network access.
+
+```sh
+bash crates/neocloud/benchmarks/features/with-embedded-binary.sh neocloud:matrix \
+  spec/.venv/bin/python "$feature_runner" run --suite neocloud-embedded \
+  --out .tmp/cloud-embedded --rounds 3 --runner my-linux-worker -- --target local
+```
+
+For an existing Linux binary, set `NEOCLOUD_BIN` and pass the same suite and target. Set `NEOCLOUD_SPEC_COLD_EMBEDDED=1` to include a cold download in the measured selection.
+
 Each output directory contains `inventory.json`, the full collection selection and log, run provenance and individual `round-*/selection.json`, `round-*/receipts.jsonl` and `round-*/pytest.log` files. A receipt identifies the pytest node, phase, result, duration and reason if supplied by pytest. `baseline.json` records the selected criterion map, `PASSED`, `SKIPPED`, and `XFAIL` outcomes, and median timing for each passing check. `gate.json` records run validity and any regression failures.
 
 ## Grade a feature baseline
