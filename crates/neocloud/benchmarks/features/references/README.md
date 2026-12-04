@@ -7,6 +7,7 @@ A reference is the result of a successful calibration job. Each `<lane>.source.j
 | `modules` | A warm public library operation, run in both VMs | The snapshot contains all paired repetitions, their order, iteration counts, fixture hashes and runtime metadata. Divide each runtime’s elapsed nanoseconds by its iteration count. |
 | `cli` | Launch, execute a checked Lua program and exit | The snapshot gives medians and paired timings. The compressed receipts include commands, exit status, output and elapsed time for each invocation. |
 | `platform` | A hosted call such as a durable write, queue delivery or scheduled callback | Inspect each operation and both runtimes. Queue submission and observed delivery have separate timings. |
+| `neoc-host` | Exercise terminal redirection and scaffold/build a native Rust library on the host | The released Linux configuration runs with independent terminal and file descriptors and the pinned host toolchain. |
 | `embedding` | Invoke an optimized Rust fixture for a public embedding contract | Eight acceptance checks cover host-selected modules, policy, sources, native loaders and worker inheritance. |
 | `neoc`, `neocloud-api`, `neocloud-ui` | A named acceptance test on the Docker target | The snapshot maps each test to its requirement, outcome and median call time. Compressed receipts preserve setup, call and teardown for every round. Only passing tests have a timing reference. |
 

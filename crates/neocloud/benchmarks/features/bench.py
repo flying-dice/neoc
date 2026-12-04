@@ -25,6 +25,12 @@ SUITES = {
     "embedding": ["neoc/test_019_embed_the_runtime.py",
                   "neoc/test_025_workers_inherit_permissions.py::test_a_worker_of_an_embedder_is_built_with_the_embedders_choices"],
     "neoc": ["neoc"],
+    "neoc-host": [
+        "neoc/test_002_decide_at_a_permission_prompt.py::test_the_prompt_names_the_module_the_call_site_and_goes_to_stderr",
+        "neoc/test_004_refuse_clearly_without_a_terminal.py::test_with_no_terminal_an_unallowed_module_does_not_wait_for_input",
+        "neoc/test_013_build_a_native_module_with_cargo.py::test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it",
+        "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_module_dependency_is_a_relative_path_inside_a_checkout",
+    ],
     "neocloud-api": ["neocloud", "--ignore=neocloud/ui", "--ignore=neocloud/test_001_bundled_offline.py"],
     "neocloud-ui": ["neocloud/ui"],
     "neocloud-offline": ["neocloud/test_001_bundled_offline.py"],
@@ -193,16 +199,28 @@ def validate(out, manifest):
     for case, comparison in inventory["comparisons"].items():
         for criterion in comparison["criteria"]:
             pairs[criterion].append(case)
+    timings = defaultdict(set)
+    for lane in SUITES:
+        reference = HERE / "references" / f"{lane}.json"
+        if reference.is_file():
+            for node, test in read(reference)["tests"].items():
+                if test["outcome"] == "PASSED" and test["median_call_ns"] is not None:
+                    for ref in test["criteria"]:
+                        timings[criterion_id(ref)].add((lane, node))
     with (out / "coverage.csv").open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.writer(stream)
+        writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(["criterion", "story", "requirement", "acceptance criterion", "collected specs",
-                         "OpenResty workload IDs", "comparison scope", "known coverage limits"])
+                         "specs with accepted GitHub timings", "reference lanes", "OpenResty workload IDs",
+                         "comparison scope", "known coverage limits", "external evidence"])
         for story in inventory["stories"].values():
             for ac in story["criteria"]:
+                samples = [(lane, node) for lane, node in timings[ac["id"]] if node in ac["tests"]]
+                gap = ac["gap"] or {}
                 writer.writerow([ac["id"], story["title"], story["requirement"], ac["text"],
-                                 "\n".join(ac["tests"]), ", ".join(pairs[ac["id"]]),
-                                 story["comparison_scope"]["scope"],
-                                 ac["gap"]["reason"] if ac["gap"] else ac["spec_scope"]])
+                                 "\n".join(ac["tests"]), len({node for _, node in samples}),
+                                 ", ".join(sorted({lane for lane, _ in samples})), ", ".join(pairs[ac["id"]]),
+                                 story["comparison_scope"]["scope"], gap.get("reason") or ac["spec_scope"],
+                                 gap.get("external_evidence")])
     criteria = sum(len(story["criteria"]) for story in inventory["stories"].values())
     print(f"Validated {len(inventory['stories'])} stories, {criteria} criteria, "
           f"{len(inventory['platform_modules'])} platform modules and {len(selection['items'])} collected tests "

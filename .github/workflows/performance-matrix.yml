@@ -21,7 +21,7 @@ on:
       suite:
         description: Benchmark selection
         type: choice
-        options: [all, inventory, modules, platform, features, neoc, neocloud-api, neocloud-ui, neocloud-embedded, neocloud-offline, embedding]
+        options: [all, inventory, modules, platform, features, neoc, neoc-host, neocloud-api, neocloud-ui, neocloud-embedded, neocloud-offline, embedding]
         default: all
 permissions:
   contents: read
@@ -68,12 +68,12 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import json, os
-          lanes = ['modules','platform','neoc','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
+          lanes = ['modules','platform','neoc','neoc-host','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
           selected = os.environ['SUITE']
           if selected == 'inventory':
               lanes = []
           elif selected == 'features':
-              lanes = ['neoc','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
+              lanes = ['neoc','neoc-host','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
           elif selected != 'all':
               lanes = [selected]
           for lane in lanes.copy():
@@ -173,9 +173,14 @@ jobs:
         if: matrix.suite == 'neocloud-ui'
         run: playwright install --with-deps chromium
       - uses: Swatinem/rust-cache@v2
-        if: matrix.suite == 'embedding'
+        if: matrix.suite == 'embedding' || matrix.suite == 'neoc-host'
         with:
-          shared-key: embedding-performance
+          shared-key: performance-rust-fixtures
+      - name: Build neoc for host terminal and Cargo checks
+        if: matrix.suite == 'neoc-host'
+        run: |
+          cargo build --locked --profile release-neocloud -p neoc --bin neoc
+          echo "NEOC_BIN=$GITHUB_WORKSPACE/target/release-neocloud/neoc" >> "$GITHUB_ENV"
       - name: Build the Rust embedding fixture before measurement
         if: matrix.suite == 'embedding'
         run: |
@@ -208,7 +213,7 @@ jobs:
               adapter=(bash crates/neocloud/benchmarks/features/with-embedded-binary.sh "$NEOCLOUD_IMAGE")
               target=local
               ;;
-            neocloud-offline|embedding) target=local ;;
+            neoc-host|neocloud-offline|embedding) target=local ;;
           esac
           "${adapter[@]}" python3 -B crates/neocloud/benchmarks/features/bench.py run --suite "$SUITE" --rounds 3 --runner "$PROFILE" --out "$RUNNER_TEMP/perf/$SUITE" "${args[@]}" -- --target "$target"
       - name: Build the pinned OpenResty reference
