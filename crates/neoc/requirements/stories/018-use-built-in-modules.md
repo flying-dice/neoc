@@ -25,3 +25,7 @@ A module joins the catalogue by being added to neoc's own source and shipped in 
 
 - Design: [Built-in module catalogue and the script environment](../designs/006-built-in-module-catalogue.md)
 - Design: [Native module contract](../designs/004-native-module-contract.md)
+
+## Module performance verification
+
+Measure a module through its public Luau API with a reproducible input and checked output. Compare optimized builds on the same host with tracing off. Include a second workload that exercises a different path. Preserve grants, return values, errors and limits. Record raw paired timings and the decision for each module so another worker can repeat the comparison.

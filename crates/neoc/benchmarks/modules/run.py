@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Build immutable neoc snapshots, profile public Luau calls and compare paired samples."""
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[3]
+PROFILE = "profiling"
+ROUNDS = 7
+TARGET_NS = 100_000_000
+
+
+def output(*args, cwd=ROOT):
+    return subprocess.check_output(args, cwd=cwd, text=True).strip()
+
+
+def digest(path):
+    sha = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            sha.update(block)
+    return sha.hexdigest()
+
+
+def write_json(path, data):
+    with path.open("x") as handle:
+        json.dump(data, handle, indent=2)
+        handle.write("\n")
+
+
+def build(destination):
+    if not destination.parent.is_dir() or destination.exists():
+        raise ValueError("choose a new snapshot directory under an existing parent")
+    if output("git", "status", "--porcelain"):
+        raise ValueError("commit the code and fixtures locally before building a snapshot")
+    revision = output("git", "rev-parse", "HEAD")
+    settings = dict(profile=PROFILE, rustc=output("rustc", "-vV"), cargo=output("cargo", "-V"),
+                    flags={k: v for k, v in os.environ.items() if k in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET") or k.startswith("CARGO_PROFILE_")})
+    # Cargo reports the actual executable even with a custom target directory or target triple.
+    messages = output("cargo", "build", "--locked", "--profile", PROFILE, "-p", "neoc", "--bin", "neoc",
+                      "--message-format=json-render-diagnostics")
+    binary = next(Path(m["executable"]) for m in map(json.loads, messages.splitlines())
+                  if m.get("executable") and m["target"]["name"] == "neoc")
+    if output("git", "rev-parse", "HEAD") != revision or output("git", "status", "--porcelain"):
+        raise ValueError("source changed while compiling")
+    with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
+        folder = Path(staging) / "snapshot"
+        folder.mkdir()
+        shutil.copy2(binary, folder / "neoc")
+        write_json(folder / "build.json", dict(commit=revision, sha256=digest(folder / "neoc"), settings=settings))
+        folder.rename(destination)
+
+
+def snapshot(folder):
+    meta = json.loads((folder / "build.json").read_text())
+    if meta["sha256"] != digest(folder / "neoc"):
+        raise ValueError(f"binary has changed: {folder}")
+    return meta
+
+
+def write_driver(folder, module):
+    if not re.fullmatch(r"(std|lib|vnd):[a-z][a-z0-9_]*", module):
+        raise ValueError(f"invalid module name: {module}")
+    fixture = HERE / "cases" / (module.replace(":", "-") + ".luau")
+    driver = folder / (fixture.stem + ".luau")
+    driver.write_text("local function make_cases()\n" + fixture.read_text() + "\nend\n" +
+                      (HERE / "measure.luau").read_text())
+    return driver
+
+
+def command(binary, driver, module, case, iterations, grants):
+    allow = ",".join(dict.fromkeys([module, "std:time", *grants]))
+    return [str(binary), "run", "--allow", allow, str(driver), "--", str(case), str(iterations)]
+
+
+def trial(binary, driver, module, case, iterations, grants):
+    # Profiling is a separate invocation. Even an inherited OTLP endpoint changes hot-path costs.
+    env = {k: v for k, v in os.environ.items() if k not in ("NEOC_TRACE_ENDPOINT", "NEOC_TRACE_BRIDGE")}
+    return subprocess.check_output(command(binary, driver, module, case, iterations, grants),
+                                   env=env, cwd=driver.parent, text=True, timeout=90).strip()
+
+
+def calibrate(sample):
+    count = 1
+    while True:
+        elapsed = max(1, int(sample(count)))
+        if elapsed >= TARGET_NS // 4 or count == 1_000_000:
+            return max(1, min(1_000_000, round(count * TARGET_NS / elapsed)))
+        count = min(1_000_000, count * 8)
+
+
+def host_info():
+    cpu = platform.processor()
+    if sys.platform == "darwin":
+        cpu = output("sysctl", "-n", "machdep.cpu.brand_string")
+    elif Path("/proc/cpuinfo").exists():
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                cpu = line.split(":", 1)[1].strip()
+                break
+    limits = {}
+    for name in ("cpu.max", "memory.max"):
+        path = Path("/sys/fs/cgroup") / name
+        if path.is_file():
+            limits[name] = path.read_text().strip()
+    return dict(os=platform.platform(), machine=platform.machine(), cpu=cpu, logical_cpus=os.cpu_count(),
+                affinity=sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None,
+                cgroup_limits=limits)
+
+
+def compare(args):
+    if args.out.exists():
+        raise ValueError("use a new report path")
+    builds = {name: snapshot(getattr(args, name)) for name in ("baseline", "candidate")}
+    if builds["baseline"]["settings"] != builds["candidate"]["settings"]:
+        raise ValueError("use matching compiler versions, profiles and build flags")
+    control = builds["baseline"]["sha256"] == builds["candidate"]["sha256"]
+    host = host_info()
+    calibration = None
+    if not control:
+        if not args.control:
+            raise ValueError("first compare the baseline to itself, then supply that report with --control")
+        calibration = json.loads(args.control.read_text())
+        if not (calibration["control"] and calibration["host"] == host and
+                calibration["builds"]["baseline"]["sha256"] == builds["baseline"]["sha256"] and
+                calibration["grants"] == args.grant):
+            raise ValueError("control report must use this baseline, host and grants")
+    report = dict(host=host, control_sha256=digest(args.control) if calibration else None,
+                  control=control, builds=builds, target_sample_ms=TARGET_NS // 1_000_000,
+                  grants=args.grant, rounds=ROUNDS, modules={})
+    with tempfile.TemporaryDirectory() as tmp:
+        for module in args.module:
+            driver = write_driver(Path(tmp), module)
+            def sample(side, case, count):
+                return trial(getattr(args, side) / "neoc", driver, module, case, count, args.grant)
+            names = sample("baseline", 0, 1).splitlines()
+            if len(set(names)) != len(names) or names != sample("candidate", 0, 1).splitlines():
+                raise ValueError("fixture must expose the same uniquely named cases in both binaries")
+            if calibration:
+                previous = calibration["modules"][module]
+                if previous["decision"] != "stable" or previous["driver_sha256"] != digest(driver):
+                    raise ValueError(f"rerun baseline control for {module} with the current fixture on a quiet host")
+            cases = {}
+            for index, name in enumerate(names, 1):
+                count = calibrate(lambda n: sample("baseline", index, n))
+                pairs = []
+                for n in range(ROUNDS):
+                    order = ["baseline", "candidate"] if n % 2 == 0 else ["candidate", "baseline"]
+                    pairs.append({side: int(sample(side, index, count)) for side in order})
+                gains = [100 * (1 - p["candidate"] / p["baseline"]) for p in pairs]
+                cases[name] = dict(iterations=count, pairs_ns=pairs, gain_pct=round(statistics.median(gains), 2),
+                                   faster_pairs=sum(g > 0 for g in gains))
+            primary, *guards = cases.values()
+            if control:
+                decision = "stable" if all(abs(c["gain_pct"]) <= 5 for c in cases.values()) else "noisy"
+            else:
+                keep = primary["gain_pct"] >= 5 and primary["faster_pairs"] >= 6 and all(
+                    g["gain_pct"] >= -5 for g in guards)
+                decision = "keep" if keep else "review"
+            report["modules"][module] = dict(driver_sha256=digest(driver), decision=decision, cases=cases)
+            print(module, decision, {k: v["gain_pct"] for k, v in cases.items()}, flush=True)
+    write_json(args.out, report)
+    return int(any(m["decision"] in ("review", "noisy") for m in report["modules"].values()))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    b = commands.add_parser("build")
+    b.add_argument("destination", type=Path)
+    c = commands.add_parser("compare")
+    for key in ("baseline", "candidate", "out"):
+        c.add_argument("--" + key, required=True, type=Path)
+    c.add_argument("--control", type=Path)
+    c.add_argument("--module", action="append", required=True)
+    c.add_argument("--grant", action="append", default=[])
+    p = commands.add_parser("profile")
+    p.add_argument("snapshot", type=Path)
+    p.add_argument("module")
+    p.add_argument("out", type=Path)
+    p.add_argument("--case", type=int, default=1)
+    p.add_argument("--iterations", type=int, required=True)
+    p.add_argument("--grant", action="append", default=[])
+    args = parser.parse_args()
+    if args.action == "build":
+        build(args.destination.resolve())
+    elif args.action == "compare":
+        args.baseline, args.candidate = args.baseline.resolve(), args.candidate.resolve()
+        return compare(args)
+    else:
+        snapshot(args.snapshot)
+        if args.case < 1 or args.iterations < 1:
+            raise ValueError("case and iterations must be positive")
+        with tempfile.TemporaryDirectory() as tmp:
+            driver = write_driver(Path(tmp), args.module)
+            launcher = ROOT / "crates/neocloud/benchmarks/diagnostics/cpu.sh"
+            subprocess.run([launcher, args.out.resolve(), *command(args.snapshot.resolve() / "neoc", driver,
+                           args.module, args.case, args.iterations, args.grant)], check=True, cwd=tmp)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
