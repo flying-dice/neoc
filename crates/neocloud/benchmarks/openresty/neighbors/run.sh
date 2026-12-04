@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+base=$(dirname "$here")
+root=$(git -C "$here" rev-parse --show-toplevel)
+
+rate=${NEIGHBOR_RATE:-1200}
+seconds=${NEIGHBOR_DURATION:-12}
+rounds=${NEIGHBOR_ROUNDS:-3}
+noise_vus=${NEIGHBOR_NOISE_VUS:-8}
+foreground_vus=${NEIGHBOR_FOREGROUND_VUS:-256}
+for value in "$rate" "$seconds" "$rounds" "$noise_vus" "$foreground_vus"; do
+    [[ "$value" =~ ^[1-9][0-9]*$ ]] || { echo "Benchmark settings must be positive integers" >&2; exit 2; }
+done
+
+export BENCH_RESULTS=${BENCH_RESULTS:-$(mktemp -d "${TMPDIR:-/tmp}/neocloud-neighbors-results.XXXXXX")}
+mkdir -p "$BENCH_RESULTS"
+BENCH_RESULTS=$(cd "$BENCH_RESULTS" && pwd)
+if [ -n "$(find "$BENCH_RESULTS" -maxdepth 1 -name '*.json' -print -quit)" ]; then
+    printf 'Choose a results directory without existing JSON samples: %s\n' "$BENCH_RESULTS" >&2
+    exit 2
+fi
+export BENCH_FIXTURES
+BENCH_FIXTURES=$(mktemp -d "${TMPDIR:-/tmp}/neocloud-neighbors-apps.XXXXXX")
+export BENCH_NEO_IMAGE=${BENCH_NEO_IMAGE:-neocloud:neighbors-bench}
+compose=(docker compose --project-name "neocloud-neighbors-$$" -f "$base/compose.yaml" -f "$here/compose.yaml")
+
+cleanup() {
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        "${compose[@]}" logs --no-color > "$BENCH_RESULTS/containers.log" 2>&1 || true
+        "${compose[@]}" unpause neocloud openresty >/dev/null 2>&1 || true
+    fi
+    "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+    rm -r "$BENCH_FIXTURES"
+    printf 'Benchmark results in %s\n' "$BENCH_RESULTS"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+apps=()
+for number in {1..10}; do
+    app=$(printf 'tenant%02d' "$number")
+    apps+=("$app")
+    folder="$BENCH_FIXTURES/$app"
+    mkdir "$folder"
+    cp "$here/neocloud.luau" "$folder/main.luau"
+    permissions='"neocloud:http","neocloud:node","neocloud:cache"'
+    if [ "$number" = 10 ]; then permissions+=',"lib:hash","lib:base64"'; fi
+    printf '{"app":"%s","apis":[%s]}\n' "$app" "$permissions" > "$folder/neocloud.json"
+done
+if [ "${BENCH_SKIP_BUILD:-0}" != 1 ]; then
+    docker build --build-arg REVISION="$(git -C "$root" rev-parse HEAD)" -t "$BENCH_NEO_IMAGE" \
+        -f "$root/crates/neocloud/Dockerfile" "$root"
+fi
+"${compose[@]}" build openresty
+"${compose[@]}" up -d --wait postgres redis neocloud openresty
+for app in "${apps[@]}"; do
+    "${compose[@]}" exec -T redis valkey-cli SET "nc:$app:item" ready >/dev/null
+    "${compose[@]}" exec -T neocloud neocloud deploy "/bench-apps/$app" \
+        --grant-declared --url http://127.0.0.1:8080 --token bench-local-only
+done
+
+{
+    date -u +'%Y-%m-%dT%H:%M:%SZ'
+    printf 'source revision %s\n' "$(git -C "$root" rev-parse HEAD)"
+    docker info --format 'docker {{.Architecture}} {{.NCPU}} vCPUs {{.MemTotal}} bytes {{.KernelVersion}}'
+    printf 'NeoCloud VMs per app=%s, 2 Tokio threads, OpenResty 2 workers\n' "${BENCH_VM_POOL_SIZE:-2}"
+    for runtime in neocloud openresty; do
+        printf '%s ' "$runtime"
+        docker inspect --format '{{.Image}} NanoCPUs={{.HostConfig.NanoCpus}} MemoryBytes={{.HostConfig.Memory}} Cpuset={{.HostConfig.CpusetCpus}}' \
+            "$("${compose[@]}" ps -q "$runtime")"
+    done
+    "${compose[@]}" exec -T neocloud neocloud --version
+    "${compose[@]}" exec -T openresty openresty -v 2>&1
+} > "$BENCH_RESULTS/provenance.txt"
+
+measure() {
+    local runtime="$1" profile="$2" round="$3" other=neocloud status=0
+    if [ "$runtime" = neocloud ]; then other=openresty; fi
+    "${compose[@]}" pause "$other"
+    "${compose[@]}" run --rm --no-deps -T --user "$(id -u):$(id -g)" \
+        -e "RUNTIME=$runtime" -e "PROFILE=$profile" -e "RATE=$rate" -e "DURATION=$seconds" \
+        -e "SEED=$((47000 + round))" -e "NOISE_VUS=$noise_vus" -e "FOREGROUND_VUS=$foreground_vus" \
+        -e "FILE=$runtime-$profile-$round.json" load run --quiet /work/load.js || status=$?
+    "${compose[@]}" unpause "$other"
+    return "$status"
+}
+
+for ((round = 1; round <= rounds; round++)); do
+    if (( round % 2 )); then
+        measure neocloud clean "$round"
+        measure openresty clean "$round"
+        measure openresty noisy "$round"
+        measure neocloud noisy "$round"
+    else
+        measure openresty noisy "$round"
+        measure neocloud noisy "$round"
+        measure neocloud clean "$round"
+        measure openresty clean "$round"
+    fi
+done
+python3 "$here/report.py" "$BENCH_RESULTS" | tee "$BENCH_RESULTS/report.md"

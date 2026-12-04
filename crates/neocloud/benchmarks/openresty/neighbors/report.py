@@ -1,0 +1,70 @@
+"""Compare matched ten-app trials and show per-app interference."""
+import json
+from pathlib import Path
+from statistics import median
+import sys
+
+RUNTIMES = ("neocloud", "openresty")
+NAMES = {"neocloud": "NeoCloud", "openresty": "OpenResty"}
+PROFILES = ("clean", "noisy")
+APPS = tuple(f"tenant{i:02}" for i in range(1, 11))
+
+
+def read_trials(path):
+    if path.is_file():
+        trials = json.loads(path.read_text())["trials"]
+    else:
+        trials = [json.loads(file.read_text()) for file in sorted(path.glob("*.json"))]
+    if not trials or any(not trial["neighbours"]["latency"] for trial in trials):
+        raise SystemExit("Expected complete trials with foreground neighbour samples")
+    groups = {
+        (runtime, profile): [trial for trial in trials
+                             if (trial["runtime"], trial["profile"]) == (runtime, profile)]
+        for runtime in RUNTIMES for profile in PROFILES
+    }
+    signatures = [sorted((t["seed"], t["rate"], t["seconds"], t.get("foreground_vus")) for t in batch)
+                  for batch in groups.values()]
+    if not signatures[0] or any(sig != signatures[0] for sig in signatures):
+        raise SystemExit("Expected matched seeds, rates and durations for both profiles and runtimes")
+    return groups
+
+
+def rps(batch, field):
+    return median((t[field]["total"] - t[field]["errors"]) / t["seconds"] for t in batch)
+
+
+def latency(batch, scope, metric):
+    return median(scope(t)["latency"][metric] for t in batch)
+
+
+def print_report(groups):
+    settings = groups["neocloud", "noisy"][0]
+    print("# Ten apps and one noisy neighbour\n")
+    print(f'{len(groups["neocloud", "clean"])} matched {settings["seconds"]} s trials per profile. '
+          f'{settings["rate"]} foreground requests/s. The noisy profile adds '
+          f'{settings["noise_vus"]} continuous CPU clients to tenant10.\n')
+    print("| Runtime | Profile | Valid foreground req/s | Foreground errors | Dropped arrivals |"
+          " Nine-app p50 | Nine-app p95 | Nine-app p99 | Noisy req/s | Noisy errors |")
+    print("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for runtime in RUNTIMES:
+        for profile in PROFILES:
+            batch = groups[runtime, profile]
+            foreground_errors = sum(t["foreground"]["errors"] for t in batch)
+            noise_errors = sum(t["noise"]["errors"] for t in batch)
+            dropped = sum(t["dropped"] for t in batch)
+            p50, p95, p99 = (latency(batch, lambda t: t["neighbours"], key)
+                              for key in ("med", "p(95)", "p(99)"))
+            print(f"| {NAMES[runtime]} | {profile} | {rps(batch, 'foreground'):.0f} | {foreground_errors} | "
+                  f"{dropped} | {p50:.3f} ms | {p95:.3f} ms | {p99:.3f} ms | "
+                  f"{rps(batch, 'noise'):.1f} | {noise_errors} |")
+    print("\n## Foreground p95 by app\n")
+    print("| App | NeoCloud clean | NeoCloud noisy | OpenResty clean | OpenResty noisy |")
+    print("| --- | ---: | ---: | ---: | ---: |")
+    for app in APPS:
+        values = [f'{latency(groups[runtime, profile], lambda t: t["per_app"][app], "p(95)"):.3f} ms'
+                  for runtime in RUNTIMES for profile in PROFILES]
+        print("| " + " | ".join([app, *values]) + " |")
+
+
+if __name__ == "__main__":
+    print_report(read_trials(Path(sys.argv[1])))

@@ -1,0 +1,8 @@
+services:
+  openresty:
+    volumes:
+      - "./neighbors/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:ro"
+      - "./neighbors/openresty.lua:/bench/neighbors.lua:ro"
+  load:
+    volumes:
+      - "./neighbors/load.js:/work/load.js:ro"

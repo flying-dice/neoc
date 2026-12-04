@@ -1,5 +1,8 @@
 # Four-app NeoCloud and OpenResty benchmark
 
+The [ten-app noisy-neighbour test](neighbors/README.md) measures how heavy CPU
+traffic to one app affects its peers.
+
 Run NeoCloud and OpenResty with two vCPUs and 2 GiB each. Both use the same CPU
 pair, at different times. The load generator, PostgreSQL, Valkey, LocalStack and
 JSON upstream have their own caps and CPU sets. Docker Compose starts a disposable
