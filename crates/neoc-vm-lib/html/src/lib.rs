@@ -21,25 +21,23 @@
 const ENTITY_BODY_MAX: usize = 8;
 
 fn escape_str(text: &str) -> String {
+    // Copy the initial literal run as UTF-8 bytes. Once escaping starts, emit entities
+    // directly so adjacent markup costs no extra slicing or empty appends.
+    let Some(first) = text.bytes().position(|b| matches!(b, b'&' | b'<' | b'>' | b'"' | b'\'')) else {
+        return text.to_owned();
+    };
     let mut out = String::with_capacity(text.len());
-    let mut start = 0;
-    for (i, byte) in text.bytes().enumerate() {
-        let entity = match byte {
-            b'&' => "&amp;",
-            b'<' => "&lt;",
-            b'>' => "&gt;",
-            b'"' => "&quot;",
-            b'\'' => "&apos;",
-            _ => continue,
-        };
-        // An ASCII byte is always a UTF-8 character boundary.
-        if start < i {
-            out.push_str(&text[start..i]);
+    out.push_str(&text[..first]);
+    for ch in text[first..].chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
         }
-        out.push_str(entity);
-        start = i + 1;
     }
-    out.push_str(&text[start..]);
     out
 }
 
