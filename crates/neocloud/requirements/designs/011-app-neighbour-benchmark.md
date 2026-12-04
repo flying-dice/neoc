@@ -5,7 +5,7 @@ status: VERIFIED
 
 # Measure interference between apps
 
-Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty instance running two Nginx workers. Use ten warm apps and the default NeoCloud pool of two VMs per app. OpenResty keeps LuaJIT and its regular pooled upstream sockets enabled.
+Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty instance running two Nginx workers. Use ten warm apps and the default NeoCloud pool of two VMs per app. OpenResty keeps LuaJIT and its regular pooled upstream sockets enabled and enables `multi_accept` to drain pending connections under CPU contention.
 
 ## Acceptance criteria
 
@@ -14,15 +14,19 @@ Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty instance running two 
 - Keep the foreground traffic unchanged and add eight continuously active clients to the tenth app. Each additional request hashes the same 16 MiB of data on both runtimes. Measure the other nine apps separately from the noisy app.
 - Report successful foreground requests, errors, dropped arrivals, and per-app p50, p95 and p99. Show the change in p95 for the nine unaffected routes as a group and identify the worst-hit app. Report the actual noisy throughput separately.
 - Alternate runtime order across repeats. Record runtime resource limits, traffic settings and raw metrics. Treat the single-node test as evidence for local CPU interference. Shared-service and multi-node interference need separate measurements.
+- Repeat both profiles with one NeoCloud VM per app using the same resource and load-generator settings. Report the neighbour latency and noisy app throughput trade-off. Keep the reference at the two-VM runtime default and retain the untuned OpenResty measurements as history.
 
 ## Results
 
 - Verified ten app responses and matching SHA-256 outputs on each runtime.
-- Both runtimes served 1,200 foreground requests/s in the three matched
-  reference trials. One noisy app raised neighbour p95 from about 0.5 ms
-  to 53 ms on NeoCloud and 49 ms on OpenResty.
-- Three reference trials used 256 foreground load-generator VUs. NeoCloud had
-  zero dropped arrivals and OpenResty had four. Both had zero response errors.
-  The initial 128-VU run and a separate 256-VU check tested driver headroom.
+- The tuned reference and one-VM repeat each used three matched trials with
+  256 load-generator VUs. Both runtimes served 1,200 foreground requests/s
+  with zero response errors and zero dropped arrivals. Docker reported two
+  vCPUs and 2 GiB for each worker container.
+- The one-VM tuning lowered the NeoCloud neighbours' noisy p95 from 54.41 ms
+  to 3.41 ms and lowered the noisy app's throughput from 336 to 172 jobs/s.
+- The historic reference used OpenResty's default listener configuration.
+  With `multi_accept on`, the original second-scale tail disappeared. The
+  tuned runs report per-trial noisy throughput because it varied materially.
 
 [Benchmark harness and per-app measurements](../../benchmarks/openresty/neighbors/README.md)

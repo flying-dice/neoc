@@ -3,8 +3,9 @@
 This is a single-node interference test. It uses the same 2-vCPU, 2-GiB
 worker allocation as the [four-app benchmark](../README.md). NeoCloud uses
 two worker threads and its default two Luau VMs per app. OpenResty runs
-two Nginx workers with LuaJIT and pooled Redis connections. Valkey runs
-on a different CPU from the workers and the load generator.
+two Nginx workers with LuaJIT, pooled Redis connections and `multi_accept on`.
+Valkey runs on a different CPU from the workers and the load generator.
+[Nginx listener configuration](https://nginx.org/en/docs/ngx_core_module.html#multi_accept)
 
 Ten separately deployed NeoCloud apps and ten equivalent OpenResty app
 routes serve the same operations. The seeded trace chooses each app with
@@ -41,7 +42,50 @@ By default it runs three 12-second trials per runtime and profile and alternates
 the order across repeats. Raw metrics, the image and resource provenance, and a
 Markdown report go into `BENCH_RESULTS`.
 
-## Apple M5 reference
+Use `BENCH_VM_POOL_SIZE=1` to test one NeoCloud VM per app. This uses the
+same node-wide setting as `NEOCLOUD_POOL_SIZE=1` in a deployment, so it also
+limits the number of concurrent handlers for apps that spend time on I/O.
+
+## Tuned comparison
+
+These are medians of three matched eight-second trials per profile on the
+Apple M5 ARM64 Docker runner. Both runtimes had two vCPUs and 2 GiB of RAM
+on the same CPU IDs. Each profile served 1,200 foreground requests/s,
+with zero response errors or dropped arrivals.
+
+| Configuration | Nine neighbours' clean p95 | Noisy p95 | Noisy p99 | CPU jobs/s |
+| --- | ---: | ---: | ---: | ---: |
+| NeoCloud, two VMs/app | 0.388 ms | 54.409 ms | 73.041 ms | 336.4 |
+| OpenResty, multi_accept on | 0.458 ms | 0.142 ms | 0.666 ms | 194.2 |
+| NeoCloud, one VM/app | 0.462 ms | 3.411 ms | 9.570 ms | 172.2 |
+| OpenResty control from the one-VM comparison | 0.484 ms | 0.166 ms | 4.045 ms | 192.8 |
+
+The tuned OpenResty runs showed two distinct levels of CPU pressure. In the
+two-VM comparison, OpenResty completed 378 CPU jobs/s in one trial, with
+29.09 ms p95 and 57.33 ms p99. In the other two trials, it completed 192–194
+CPU jobs/s and kept p99 under 1 ms. The comparison gives both runtimes eight
+simultaneous clients. The jobs completed by those clients are an outcome.
+
+An instrumented six-second check counted CPU jobs by Nginx worker. One run
+completed 1,128 CPU jobs on one worker and zero on the other. The runs that
+worked both CPUs completed about 1,100 jobs on each worker, with neighbour
+p99 of 36–65 ms. A separate `reuseport` check distributed jobs in two of
+three trials and still put all of them on one worker in the third. Use the
+completed job rate alongside latency to interpret the pressure on the node.
+[Nginx reuseport option](https://nginx.org/en/docs/http/ngx_http_core_module.html#listen)
+
+On NeoCloud, one VM per app cut neighbour p95 by about 94% and reduced the
+noisy app's CPU throughput by about 49%. The setting limits in-flight handler
+concurrency for every app on that node. A per-app or per-route admission
+limit would target CPU-heavy traffic while preserving I/O concurrency
+elsewhere.
+
+The [tuned reference](reference-arm64-m5.json) and the
+[one-VM reference](reference-one-vm-arm64-m5.json) include all per-app counts
+and percentiles. Pass either file to `python3 report.py` from this directory
+to rebuild the report. Set `NEIGHBOR_DURATION=8` to repeat the reference.
+
+## Historical OpenResty listener defaults
 
 Three matched 8-second trials ran in the ARM64 Docker VM with 256 foreground
 load-generator VUs. Each app received 88–178 requests/s in the clean runs.
@@ -66,6 +110,5 @@ At 256 VUs it recorded four dropped arrivals. A separate six-second check
 with 256 VUs had zero drops and a noisy OpenResty p99 of 786 ms. The longer
 tails emerged in the runs that let more requests remain outstanding.
 
-The [raw reference](reference-arm64-m5.json) includes app-level counts and
-percentiles. Rebuild its report with `python3 report.py reference-arm64-m5.json`
-from this directory. Set `NEIGHBOR_DURATION=8` to repeat the reference profile.
+The [untuned reference](reference-untuned-arm64-m5.json) archives the
+original connection-admission measurements.

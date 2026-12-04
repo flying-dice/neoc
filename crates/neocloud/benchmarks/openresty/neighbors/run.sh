@@ -75,6 +75,7 @@ done
     done
     "${compose[@]}" exec -T neocloud neocloud --version
     "${compose[@]}" exec -T openresty openresty -v 2>&1
+    "${compose[@]}" exec -T openresty openresty -T 2>&1 | awk '/^[[:space:]]*multi_accept / { print "OpenResty listener " $1, $2 }'
 } > "$BENCH_RESULTS/provenance.txt"
 
 measure() {
