@@ -5,8 +5,8 @@ traffic to one app affects its peers. Use the [operator diagnostics](../diagnost
 
 Run NeoCloud and OpenResty with two vCPUs and 2 GiB each. Both use the same CPU
 pair, at different times. The load generator, PostgreSQL, Valkey, LocalStack and
-JSON upstream have their own caps and CPU sets. Docker Compose starts a disposable
-project with an internal network and no published ports.
+JSON upstream have separate caps. The default layout gives each service its own
+CPU set. Docker Compose starts a disposable project with no published ports.
 
 | App | Workload | NeoCloud | OpenResty |
 | --- | --- | --- | --- |
@@ -62,10 +62,28 @@ a 15% decrease in NeoCloud throughput at fixed concurrency. The report also show
 OpenResty's results as a control for changes in the machine, network or backing
 services. Set the tolerance from repeated runs on the intended runner.
 
+## Standard GitHub-hosted comparison
+
+Dispatch **hosted-calibrate** from `main` in the **NeoCloud performance** workflow.
+It builds NeoCloud from the workflow revision and compares it with tuned OpenResty
+on a four-vCPU Ubuntu 24.04 x64 runner. Each runtime runs in turn on CPUs 0 and 1
+with a 2 GiB limit. k6 uses CPU 2. The separately capped PostgreSQL, Valkey,
+LocalStack and JSON upstream containers share CPU 3. Backing-service contention
+can affect throughput and tail latency in this profile. The artifact records the
+runner image and CPU model, runtime images, limits and individual trials.
+
+Use a calibration with zero invalid responses and dropped arrivals. Commit its
+`baseline.json` as `reference-github-hosted.json` next to this README to grade
+subsequent relevant pushes to `main`. Dispatch **hosted-check** to grade a manual
+run. The default tolerances are 15% for the hosted NeoCloud fixed-rate p95 and
+fixed-concurrency throughput checks and 30% for DynamoDB fixed-rate p99. They can
+be set with `NEOC_PERF_HOSTED_TOLERANCE` and `NEOC_PERF_HOSTED_DYNAMO_P99_TOLERANCE`.
+Use the hosted reference with this four-vCPU profile. GitHub can assign a
+different CPU model between runs.
+
 ## Dedicated GitHub Actions runner
 
-The **NeoCloud performance** workflow validates the harness on GitHub-hosted Linux.
-It collects and grades measurements on a dedicated Linux runner with Docker
+The workflow also collects and grades measurements on a dedicated Linux runner with Docker
 Compose, eight available CPU IDs, `lscpu`, Python 3, `curl`, and `shasum`. Add the
 runner with the `neoc-performance` label to the `neoc-performance` organization
 runner group. Give NeoC access and restrict the group to

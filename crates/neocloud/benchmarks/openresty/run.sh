@@ -94,6 +94,8 @@ curl --fail --silent --show-error --location \
     "https://raw.githubusercontent.com/flying-dice/neoc-vnd-aws/$aws_revision/aws.luau" \
     -o "$BENCH_FIXTURES/bench-dynamo/aws.luau"
 printf '%s  %s\n' "$aws_sha" "$BENCH_FIXTURES/bench-dynamo/aws.luau" | shasum -a 256 --check
+# The NeoCloud image runs as UID 10001, separate from the host that creates these synthetic fixtures.
+chmod -R a+rX "$BENCH_FIXTURES"
 
 if [ "${BENCH_SKIP_BUILD:-0}" != 1 ]; then
     docker build --build-arg REVISION="$revision" -t "${BENCH_NEO_IMAGE:-neocloud:openresty-bench}" \

@@ -89,3 +89,20 @@ class RegressionCheck(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("dropped arrivals", result.stderr)
             self.assertTrue(snapshot.is_file())
+
+    def test_snapshot_keeps_hosted_runner_and_runtime_provenance(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "neocloud-concurrency-1.json").write_text(json.dumps(REFERENCE[0]))
+            (root / "provenance.txt").write_text("source revision x\n")
+            (root / "runner.txt").write_text("GitHub Actions run y\n")
+            snapshot = root / "baseline.json"
+            subprocess.run(
+                [sys.executable, str(HERE / "report.py"), str(root), "--snapshot", str(snapshot),
+                 "--runner", "hosted"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(json.loads(snapshot.read_text()), {
+                "runner": "hosted", "samples": [REFERENCE[0]],
+                "provenance": ["source revision x", "GitHub Actions run y"],
+            })
