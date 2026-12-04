@@ -1,0 +1,101 @@
+"""Import a successful main-branch calibration and keep its GitHub provenance."""
+import argparse
+import gzip
+import hashlib
+import io
+import json
+from pathlib import Path
+import re
+import subprocess
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+REPO = 'flying-dice/neoc'
+SUITES = ('modules', 'cli', 'neoc', 'neocloud-api', 'neocloud-ui')
+WORKFLOW = '.github/workflows/performance-matrix.yml'
+
+
+def api(path):
+    return json.loads(subprocess.check_output(['gh','api', f'repos/{REPO}/{path}']))
+
+
+def import_run(run_id, suite, output):
+    run = api(f'actions/runs/{run_id}')
+    if (run['path'] != WORKFLOW or run['event'] != 'workflow_dispatch' or
+            run['head_branch'] != 'main' or run['head_repository']['full_name'] != REPO):
+        raise ValueError('expected a manual main-branch run of the performance matrix')
+    attempt = run['run_attempt']
+    lane = 'modules' if suite == 'cli' else suite
+    jobs = api(f'actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100')['jobs']
+    job = next((j for j in jobs if j['name'] == f'measure ({lane})'), None)
+    if not job or job['conclusion'] != 'success':
+        raise ValueError(f'missing successful job for {lane}, attempt {attempt}')
+    artifacts = api(f'actions/runs/{run_id}/artifacts?per_page=100')['artifacts']
+    artifact = next((a for a in artifacts if a['name'] == f'perf-{lane}-{attempt}'), None)
+    if not artifact or artifact['expired']:
+        raise ValueError('missing or expired measurement artifact')
+    data = subprocess.check_output(['gh','api',f'repos/{REPO}/actions/artifacts/{artifact["id"]}/zip'])
+    digest = 'sha256:' + hashlib.sha256(data).hexdigest()
+    if digest != artifact['digest']:
+        raise ValueError('artifact checksum mismatch')
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        def read(name):
+            return json.loads(archive.read(name))
+        provenance = archive.read('provenance.txt').decode()
+        if run['head_sha'] not in provenance.splitlines():
+            raise ValueError('artifact source mismatch')
+        if 'run.json' in archive.namelist():
+            receipt = read('run.json')
+            if (receipt['mode'], receipt['run'], receipt['sha']) != ('calibrate', str(run_id), run['head_sha']):
+                raise ValueError('not a matching calibration')
+        else:
+            # Earlier workflows recorded their MODE in the Actions step environment.
+            log = subprocess.check_output(['gh','api',f'repos/{REPO}/actions/jobs/{job["id"]}/logs'], text=True)
+            if not re.search(r'^.*?\sMODE: calibrate\s*$', log, re.M):
+                raise ValueError('missing calibration receipt')
+        name = 'modules.json' if suite == 'modules' else f'{suite}/baseline.json'
+        encoded = archive.read(name)
+        reference = json.loads(encoded)
+        raw = {}
+        if suite == 'modules':
+            import sys
+            sys.path.insert(0, str(HERE.parents[2] / 'neoc/benchmarks/openresty'))
+            from paired import bad_report
+            if reference['source'] != run['head_sha'] or bad_report(reference) or reference['rounds'] < 7:
+                raise ValueError('incomplete or invalid paired module report')
+        elif suite != 'cli':
+            gate = read(f'{suite}/gate.json')
+            if (not gate['passed'] or reference['configuration']['suite'] != suite or
+                    reference['rounds'] < 3 or not reference['tests']):
+                raise ValueError('incomplete feature run')
+            # Preserve the duration of each phase. Pytest console logs can contain
+            # machine paths or transient fixture credentials and stay in the artifact.
+            for item in archive.namelist():
+                if re.fullmatch(rf'{suite}/round-\d+/(receipts.jsonl|selection.json)',item):
+                    raw[item] = archive.read(item).decode()
+        else:
+            for item in archive.namelist():
+                if item.startswith('cli/') and item.endswith('trials.jsonl'):
+                    raw[item] = archive.read(item).decode()
+            if not raw:
+                raise ValueError('missing paired CLI samples')
+    proof = {'run':run['html_url'], 'attempt':attempt, 'job':job['html_url'], 'source':run['head_sha'],
+             'artifact_id':artifact['id'], 'artifact_digest':digest,
+             'snapshot_sha256':hashlib.sha256(encoded).hexdigest()}
+    output.mkdir(parents=True,exist_ok=True)
+    (output / f'{suite}.json').write_bytes(encoded)
+    if raw:
+        capture = gzip.compress(json.dumps(raw, sort_keys=True).encode(),mtime=0)
+        (output / f'{suite}.raw.json.gz').write_bytes(capture)
+        proof['raw_sha256'] = hashlib.sha256(capture).hexdigest()
+    (output / f'{suite}.source.json').write_text(json.dumps(proof,indent=2)+'\n')
+    print(f'{suite}: {proof["job"]} at {proof["source"]}')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('run', type=int)
+    parser.add_argument('suite',choices=SUITES)
+    parser.add_argument('--output',type=Path,default=HERE/'references')
+    args = parser.parse_args()
+    import_run(args.run, args.suite, args.output)

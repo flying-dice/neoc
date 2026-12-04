@@ -1,0 +1,24 @@
+---
+name: performance-baseline
+description: Establish or check GitHub performance references for neoc and NeoCloud against tuned OpenResty. Use when adding a benchmarked capability, calibrating a runner, investigating a regression, or publishing baseline evidence.
+---
+
+# Establish a performance baseline
+
+1. Identify the affected neoc or NeoCloud story, public operation and workload. Read the [performance guides](../../../_docs/performance/neocloud.md) and the [feature inventory](../../../crates/neocloud/benchmarks/features/README.md). For a binding, inspect its [paired fixture](../../../crates/neoc/benchmarks/openresty/module_cases.json). If a capability is missing, add its workload and correctness check before taking timings.
+2. Match useful work across runtimes: input bytes, expected output or side effect, backend, cache warmth, concurrency, isolation and limits. Keep OpenResty’s LuaJIT and optimized libraries enabled. Record material differences such as a helper process, a worker pool, or a mock store. For host-specific features, time their own acceptance scenario and state the missing equivalent. A skipped or expected-failing case supplies no performance reference.
+3. Select the matching GitHub job. Library pairs measure warm calls; CLI pairs measure process launch; feature suites time black-box requirements and keep setup, call and teardown separate. Service tests measure valid throughput, p95/p99, failures and dropped arrivals for both runtimes on two vCPUs and 2 GiB. Inspect per-route evidence, especially DynamoDB and upstream JSON. Profiling belongs in a separate diagnostic run.
+4. Dispatch from the repository root. Use calibration when introducing a workload or runner profile. Use check to grade a candidate against its accepted reference. Follow the resulting run ID to completion and inspect the **measurement job**, including its artifact. Validation-only success and a skipped measurement are insufficient.
+
+```sh
+gh workflow run performance-matrix.yml --ref main -f mode=calibrate -f suite=all
+gh workflow run performance.yml --ref main -f mode=hosted-calibrate
+gh run watch RUN_ID --exit-status
+```
+
+The stable-hardware service lane uses `calibrate` or `check` on its assigned runner group. The four-CPU GitHub-hosted service lane uses `hosted-calibrate` or `hosted-check` with its own reference. Keep hardware profiles separate. A local replay is useful for diagnosis and must retain its local provenance.
+
+5. Inspect the raw repetitions, input and fixture identities, trial order, hashes, resource configuration and checker output. Compare both absolute cost and relative performance against OpenResty. Keep errors, dropped arrivals and displaced work visible. A changed checksum, incompatible runner, or unstable control requires investigation or a separately identified calibration. Preserve adverse runs when trying a fix.
+6. For an accepted matrix calibration, run `python3 crates/neocloud/benchmarks/features/accept.py RUN_ID SUITE` for each successful lane (`cli` is in the modules artifact). Review the resulting references, source receipts and raw evidence before committing. The [service harness](../../../crates/neocloud/benchmarks/openresty/README.md) names the snapshot destination for each service runner. Record the GitHub run URL, attempt, measured source revision and checksum alongside it. Re-run in check mode to establish repeatability. Preserve old references in Git history. Add a dated public journal entry when a finding changes user guidance.
+
+For optimizing an individual binding after a measured regression, use the [module tuning skill](../tune-neoc-module/SKILL.md) for the identical-binary control, CPU profile and paired implementation trial.

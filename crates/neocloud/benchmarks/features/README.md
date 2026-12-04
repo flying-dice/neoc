@@ -1,0 +1,61 @@
+# neoc and NeoCloud feature benchmarks
+
+The feature inventory follows the standalone [neoc requirements](../../../neoc/requirements/index.md) and the hosting [NeoCloud requirements](../../requirements/index.md). The coverage check collects their [black-box acceptance suite](../../../../spec/README.md) and resolves each pytest story marker to the acceptance criterion it exercises. It checks the inventory against the NeoCloud platform module catalog and verifies each module's named spec. The inventory includes the scope of every OpenResty pair and the reason for each criterion that lacks a collected test. [Feature inventory](features.json)
+
+## Validate coverage
+
+```sh
+python3 -m venv spec/.venv
+spec/.venv/bin/pip install -r spec/requirements.txt
+spec/.venv/bin/python crates/neocloud/benchmarks/features/bench.py validate --out .tmp/feature-inventory
+```
+
+The output includes the requirement text, acceptance status in the vault, the collected parametrized tests, comparison scope and documented coverage gaps. Validation exits nonzero on a stale story classification, uncovered criterion without a gap entry, gap entry with a new test, missing platform module, invalid named spec or missing comparison fixture.
+
+## Time a feature suite
+
+Use the acceptance suite's existing local or Docker target. Prepare local binaries or images before benchmarking and record the runner label, CPU allocation and dependency versions when calibrating. UI runs use Chromium. Valkey and Kafka cases require their corresponding `NEOCLOUD_SPEC_*` services, as described in the spec setup. [Acceptance suite setup](../../../../spec/README.md)
+
+```sh
+feature_runner=crates/neocloud/benchmarks/features/bench.py
+spec/.venv/bin/python "$feature_runner" run --suite neoc --out .tmp/neoc-control \
+  --rounds 3 --runner my-linux-worker -- --target docker
+spec/.venv/bin/python "$feature_runner" run --suite neocloud-api --out .tmp/cloud-api --rounds 1 \
+  -- --target docker
+spec/.venv/bin/python "$feature_runner" run --suite neocloud-ui --out .tmp/cloud-ui --rounds 1 \
+  -- --target docker
+```
+
+Pass pytest filters after `--` to repeat a smaller group of checks. A round uses a fresh pytest process with the same ordered test selection. Fixtures use their normal scopes within each round. The suite records a separate duration in nanoseconds for setup, call and teardown. The timing metric is the median call phase for each passing pytest node ID, including assertions and any wait explicitly in the test body. Fixture provisioning and session cleanup are visible in the raw phase receipts. These end-to-end timings describe the full acceptance operation for the selected target, including Docker transport when used.
+
+Each output directory contains `inventory.json`, the full collection selection and log, run provenance and individual `round-*/selection.json`, `round-*/receipts.jsonl` and `round-*/pytest.log` files. A receipt identifies the pytest node, phase, result, duration and reason if supplied by pytest. `baseline.json` records the selected criterion map, `PASSED`, `SKIPPED`, and `XFAIL` outcomes, and median timing for each passing check. `gate.json` records run validity and any regression failures.
+
+## Grade a feature baseline
+
+```sh
+spec/.venv/bin/python "$feature_runner" run --suite neoc --out .tmp/neoc-candidate \
+  --rounds 3 --runner my-linux-worker --baseline .tmp/neoc-control/baseline.json \
+  --tolerance 0.15 --noise-floor-ms 5 -- --target docker
+```
+
+Calibration and grading require the same runner, suite, target, Python version, optional dependency availability, test selection and at least three rounds. A missing receipt, changed requirement mapping, changed outcome, test failure or strict XPASS fails the run. A regression is a passing test's median call duration above the baseline plus its relative tolerance and the additive noise floor. Review skipped and expected-failure outcomes in the calibration artifact before adopting it. The criteria marked as coverage gaps remain visible in the inventory.
+
+## Compare matched operations
+
+Run standalone Lua CLI cases with `compare --case cli-inline`, `cli-args` or `cli-require`. Supply local executables with `--neoc-bin` and `--resty-bin`. Each pair sets up identical inputs, validates stdout and exit status in a preflight, then alternates runtime order for `--rounds` paired trials. The metric includes the elapsed time to start both the launcher and engine, execute a small program and return its result. The output retains versions, raw trial receipts and medians.
+
+```sh
+spec/.venv/bin/python "$feature_runner" compare --case cli-require --out .tmp/cli-require \
+  --neoc-bin target/release/neoc --resty-bin /usr/local/openresty/bin/resty --rounds 10
+```
+
+Use `compare --case http`, `json`, `projection`, `postgres`, `redis` or `dynamo` to run one named workload with the existing four-app service harness. Use `compare --case neighbors` for the ten-app interference profile. The service benchmark metrics come from requests to warmed, preflighted containers. The output retains the original per-trial k6 samples, reports and provenance under `samples/`, along with the feature scope and benchmark log. Settings, CPU allocation and service calibration are documented in the [four-app benchmark](../openresty/README.md) and [ten-app benchmark](../openresty/neighbors/README.md).
+
+```sh
+BENCH_SKIP_BUILD=1 BENCH_NEO_IMAGE=neocloud:openresty-bench \
+  spec/.venv/bin/python "$feature_runner" compare --case postgres --out .tmp/postgres
+NEIGHBOR_NOISE_OPERATION=io BENCH_SKIP_BUILD=1 BENCH_NEO_IMAGE=neocloud:neighbors-bench \
+  spec/.venv/bin/python "$feature_runner" compare --case neighbors --out .tmp/neighbors-io
+```
+
+For the projection workload, run once with `BENCH_NEO_JSON_MODE=full` and once with `BENCH_NEO_JSON_MODE=select`, using separate output directories. Each compares with the same OpenResty full-document CJSON path. The story and platform-module specs cover broader contracts such as role isolation, durable state, revocable grants and adapter switching.

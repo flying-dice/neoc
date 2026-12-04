@@ -2,6 +2,7 @@ services:
   upstream:
     image: ${NEOC_BENCH_RESTY_IMAGE:?set by with-services.sh}
     cpus: 1
+    cpuset: "${NEOC_BENCH_SERVICE_CPUS:-2,3}"
     mem_limit: 256m
     entrypoint: [python3, /fixtures/upstream.py]
     volumes:
@@ -15,6 +16,7 @@ services:
   postgres:
     image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     cpus: 1
+    cpuset: "${NEOC_BENCH_SERVICE_CPUS:-2,3}"
     mem_limit: 512m
     environment:
       POSTGRES_USER: bench
@@ -29,6 +31,7 @@ services:
   mysql:
     image: mysql:8.4@sha256:43bd9764df60666fb2ba2cf8217dd17b3d2414c150005d2fdd07a0cd73d3b7f5
     cpus: 1
+    cpuset: "${NEOC_BENCH_SERVICE_CPUS:-2,3}"
     mem_limit: 768m
     command: [--mysql-native-password=ON]
     environment:
@@ -41,3 +44,26 @@ services:
       interval: 2s
       timeout: 3s
       retries: 60
+
+  # A disposable nested daemon. Only the benchmark project sees its Unix socket.
+  # No host socket, published port, host bind mount or pre-existing container.
+  engine:
+    image: docker:28.5.2-dind@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac
+    privileged: true
+    cpus: 1
+    cpuset: "${NEOC_BENCH_SERVICE_CPUS:-2,3}"
+    mem_limit: 768m
+    entrypoint: [dockerd]
+    command: ["--host=unix:///socket/docker.sock", "--storage-driver=vfs"]
+    volumes:
+      - engine-socket:/socket
+    environment:
+      DOCKER_HOST: unix:///socket/docker.sock
+    healthcheck:
+      test: [CMD, docker, info]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+
+volumes:
+  engine-socket:

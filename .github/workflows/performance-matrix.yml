@@ -40,7 +40,9 @@ jobs:
       - run: pip install -r spec/requirements.txt
       - run: python3 crates/neocloud/benchmarks/features/bench.py validate --out "$RUNNER_TEMP/inventory"
       - working-directory: crates/neoc/benchmarks/openresty
-        run: python3 -B -m unittest discover
+        run: |
+          python3 -B -m unittest discover
+          python3 -B paired.py inventory --out "$RUNNER_TEMP/inventory/modules.json"
       - name: Select workloads and identify missing reference files
         id: plan
         env:
@@ -107,7 +109,7 @@ jobs:
           cache-from: type=gha,scope=neoc-amd64
           cache-to: type=gha,mode=min,scope=perf-neoc-amd64
       - name: Build native module fixture
-        if: matrix.suite == 'neoc' || matrix.suite == 'neocloud-api'
+        if: matrix.suite != 'modules'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -131,6 +133,12 @@ jobs:
       - name: Record interpreter, OS and run identity
         run: |
           mkdir -p "$RUNNER_TEMP/perf"
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          (Path(os.environ['RUNNER_TEMP'])/'perf/run.json').write_text(json.dumps(dict(
+              mode=os.environ['MODE'], run=os.environ['GITHUB_RUN_ID'], sha=os.environ['GITHUB_SHA'])))
+          PYTHON
           (echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT"; git rev-parse HEAD; uname -a; lscpu; docker version; docker image ls --no-trunc) > "$RUNNER_TEMP/perf/provenance.txt"
       - name: Measure product features
         if: matrix.suite != 'modules'
@@ -144,6 +152,9 @@ jobs:
           base=crates/neoc/benchmarks/openresty
           docker build -t openresty:matrix -f "$base/Dockerfile.openresty" "$base"
           "$base/with-services.sh" openresty:matrix --neoc-image "$NEOC_IMAGE" --profile "$PROFILE" --out "$RUNNER_TEMP/perf/modules.json"
+          cli_args=()
+          if [[ "$MODE" = check ]]; then cli_args+=(--baseline crates/neocloud/benchmarks/features/references/cli.json); fi
+          bash crates/neocloud/benchmarks/features/cli-in-container.sh openresty:matrix --neoc-image "$NEOC_IMAGE" --runner "$PROFILE" --out "$RUNNER_TEMP/perf/cli" "${cli_args[@]}"
           if [[ "$MODE" = check ]]; then
             python3 "$base/paired.py" check "$RUNNER_TEMP/perf/modules.json" crates/neocloud/benchmarks/features/references/modules.json
           fi

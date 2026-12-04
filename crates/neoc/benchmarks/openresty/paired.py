@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import platform
 import re
 from statistics import median
 import subprocess
@@ -42,6 +41,18 @@ def cases():
     return manifest
 
 
+def inventory(matrix):
+    registrations = {line.split()[0] for line in shell(
+        'python3', str(HERE.parent / 'modules/run.py'), 'list').splitlines()}
+    paired = {row['module'] for row in matrix['cases']}
+    gaps = {row['module'] for row in matrix['gaps']}
+    if paired & gaps or registrations != paired | gaps:
+        raise ValueError(f'inventory differs from registrations: {sorted(registrations ^ (paired | gaps))}, '
+                         f'ambiguous: {sorted(paired & gaps)}')
+    return {'registered_modules': sorted(registrations), 'paired_modules': sorted(paired),
+            'workloads': [r['id'] for r in matrix['cases']], 'gaps': matrix['gaps']}
+
+
 def bad_report(report):
     if (report.get('schema') != 1 or report.get('errors') or not report.get('cases')
             or not report.get('runner') or not report.get('control') or report.get('rounds', 0) < 3):
@@ -71,8 +82,8 @@ def grade(current, previous, tolerance=0.15):
         problem = bad_report(report)
         if problem:
             return [problem]
-    for key in ('schema', 'runner', 'control', 'rounds'):
-        if current[key] != previous[key]:
+    for key in ('schema', 'runner', 'control', 'rounds', 'topology_profile'):
+        if current.get(key) != previous.get(key):
             return [f'incompatible {key}']
     if current['cases'].keys() != previous['cases'].keys():
         return ['case set changed; calibrate the new matrix']
@@ -145,7 +156,7 @@ def driver(row, side):
 
 
 @contextmanager
-def containers(neoc_image, resty_image, work, cpus, network, environment):
+def containers(neoc_image, resty_image, work, cpus, network, environment, docker_volume):
     ids = []
     try:
         original = shell('docker', 'create', neoc_image)
@@ -156,6 +167,11 @@ def containers(neoc_image, resty_image, work, cpus, network, environment):
         for side in SIDES:
             options = ['--cpus=2', '--cpuset-cpus=' + cpus, '--memory=2g', '--memory-swap=2g',
                        '--workdir=/tmp', '--entrypoint=/bin/sleep']
+            if docker_volume:
+                if not re.fullmatch(r'neocbench-[0-9]+_engine-socket', docker_volume):
+                    raise ValueError('expected the disposable Compose engine volume')
+                options += ['--mount',f'type=volume,src={docker_volume},dst=/var/run/neoc-engine',
+                            '--env','DOCKER_HOST=unix:///var/run/neoc-engine/docker.sock']
             if network:
                 options += ['--network', network]
             for var in environment:
@@ -184,7 +200,7 @@ def record(args):
         tmp.replace(args.out)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        with containers(args.neoc_image, args.resty_image, work, args.cpus, args.network, args.env) as (ids, digest):
+        with containers(args.neoc_image, args.resty_image, work, args.cpus, args.network, args.env, args.docker_socket_volume) as (ids, digest):
             def inside(side, *cmd):
                 return shell('docker', 'exec', ids[side], *cmd)
             resty = '/usr/local/openresty/bin/resty'
@@ -193,9 +209,14 @@ def record(args):
             profile = {'profile': args.profile, 'arch': inside('neoc', 'uname', '-m'),
                        'cpu_model': inside('neoc', 'sh', '-c', "awk -F': ' '/model name|Processor|CPU part/{print $2;exit}' /proc/cpuinfo"),
                        'cpuset': args.cpus, 'cpu_limit': 2, 'memory_bytes': 2147483648}
+            topology = json.loads(os.environ.get('NEOC_BENCH_TOPOLOGY', '{}'))
             report = {'schema': 1, 'runner': profile, 'control': {'software_sha256': sha(software.encode()),
                           'recipe_sha256': sha((HERE / 'Dockerfile.openresty').read_bytes())},
                       'source': shell('git', 'rev-parse', 'HEAD', cwd=ROOT), 'rounds': args.rounds,
+                      'topology': topology, 'topology_profile': {
+                          'files': topology.get('files', {}),
+                          'services': {k:{f:v for f,v in spec.items() if f != 'image_id'}
+                                       for k,spec in topology.get('services', {}).items()}},
                       'run_id': os.getenv('GITHUB_RUN_ID'), 'attempt': os.getenv('GITHUB_RUN_ATTEMPT'),
                       'repository': os.getenv('GITHUB_REPOSITORY'), 'runner_image': os.getenv('ImageVersion'),
                       'neoc_binary_sha256': digest, 'openresty_image_id': shell('docker','image','inspect',
@@ -212,15 +233,21 @@ def record(args):
                         files[side] = (path.name, sha(data))
                         shell('docker','cp',str(path),ids[side]+':/tmp/'+path.name)
                     grants = ','.join(dict.fromkeys([row['module'], 'std:time', *row['neoc'].get('grants', [])]))
+                    resty_flags = ['--main-conf','thread_pool bench threads=2;'] if row.get('worker_thread_pool') else []
                     def sample(side, iterations):
                         cmd = (['/tmp/neoc','run','--no-prompt','--allow',grants,files[side][0],'--']
-                               if side == 'neoc' else [resty,files[side][0]])
+                               if side == 'neoc' else [resty,*resty_flags,files[side][0]])
                         p = subprocess.run(['docker','exec',ids[side],*cmd,str(iterations)],
                                            capture_output=True, text=True, timeout=120)
                         timings = re.findall(r'^BENCH_NS (\d+)$', p.stdout, re.M)
                         if p.returncode or len(timings) != 1 or ' panicked at ' in p.stderr:
                             raise ValueError(f'{side} exit {p.returncode}: {p.stderr[-1600:]}')
-                        return max(1, int(timings[0]))
+                        if row.get('stderr_marker') and p.stderr.count(row['stderr_marker']) != iterations + 8:
+                            raise ValueError(f'{side}: missing emitted events')
+                        elapsed = int(timings[0])
+                        if elapsed < 1:
+                            raise ValueError(f'{side}: timer produced a zero-length sample')
+                        return elapsed
                     limit = row.get('max_iterations', MAX_CALLS)
                     count = 1
                     while True:
@@ -250,6 +277,8 @@ def record(args):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     subs = p.add_subparsers(dest='action', required=True)
+    inventory_cmd = subs.add_parser('inventory')
+    inventory_cmd.add_argument('--out', type=Path)
     r = subs.add_parser('run')
     r.add_argument('--neoc-image', required=True)
     r.add_argument('--resty-image', required=True)
@@ -257,6 +286,7 @@ def main():
     r.add_argument('--cpus', default='0,1')
     r.add_argument('--rounds', type=int, default=7)
     r.add_argument('--network')
+    r.add_argument('--docker-socket-volume')
     r.add_argument('--env', action='append', default=[])
     r.add_argument('--case', action='append')
     r.add_argument('--out', type=Path, required=True)
@@ -265,6 +295,13 @@ def main():
     g.add_argument('baseline',type=Path)
     g.add_argument('--tolerance',type=float,default=.15)
     args = p.parse_args()
+    if args.action == 'inventory':
+        summary = inventory(cases())
+        if args.out:
+            args.out.write_text(json.dumps(summary, indent=2) + '\n')
+        print(f"{len(summary['paired_modules'])}/{len(summary['registered_modules'])} modules have paired cases; "
+              f"{len(summary['workloads'])} paired workloads; {len(summary['gaps'])} explicit gaps")
+        return 0
     if args.action == 'run':
         if args.rounds < 3:
             p.error('use at least three rounds')

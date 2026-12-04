@@ -10,3 +10,22 @@ RUN while read -r rock version; do \
         luarocks --lua-version=5.1 install --deps-mode=none "$rock" "$version" || exit; \
     done < /tmp/openresty-rocks.txt \
     && rm /tmp/openresty-rocks.txt
+
+RUN wget -q -O /usr/local/share/lua/5.1/diff_match_patch.lua \
+        https://raw.githubusercontent.com/google/diff-match-patch/62f2e689f498f9c92dbc588c58750addec9b1654/lua/diff_match_patch.lua \
+    && echo '28aa4dc47b3f3d8814f73a58d71b1fad92c5dda81e603b71c8b4ee9395194014  /usr/local/share/lua/5.1/diff_match_patch.lua' | sha256sum -c -
+
+COPY generate_inputs.py /tmp/generate_inputs.py
+RUN python3 /tmp/generate_inputs.py && rm /tmp/generate_inputs.py
+
+RUN wget -q -O /tmp/luajit.tar.gz \
+        https://codeload.github.com/openresty/luajit2/tar.gz/93162f34e7424cd0ea3c4046a9ffacce621626bc \
+    && echo '1449e82e36f339a525313c9a0b546bfc379ec86e352a4a9b4ec0c5d9b26788a8  /tmp/luajit.tar.gz' | sha256sum -c - \
+    && mkdir /tmp/luajit \
+    && tar -xzf /tmp/luajit.tar.gz --strip-components=1 -C /tmp/luajit \
+    && make -C /tmp/luajit/src -j2 BUILDMODE=static libluajit.a \
+    && cp /tmp/luajit/src/libluajit.a /opt/neoc-bench/libluajit.a \
+    && rm -rf /tmp/luajit /tmp/luajit.tar.gz \
+    && wget -q -O /opt/neoc-bench/luastatic.lua \
+        https://raw.githubusercontent.com/ers35/luastatic/c3e1b2ef8f998230fb4c47935e4bdcb1610abab5/luastatic.lua \
+    && echo '6fbd8a529a3e5ec2c8609d09f02dcf12ce2f54bae179a673ff555217343f3388  /opt/neoc-bench/luastatic.lua' | sha256sum -c -

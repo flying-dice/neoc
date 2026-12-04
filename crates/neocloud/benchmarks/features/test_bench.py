@@ -1,0 +1,53 @@
+"""Regression checks for feature receipts and the baseline gate."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from bench import aggregate, grade, summarize
+
+
+class BaselineTests(unittest.TestCase):
+    node = "neoc/test_example.py::test_example"
+    call = {"criteria": [["neoc", "001", 1]], "outcome": "PASSED", "call_ns": 100}
+    configuration = {"runner": "test"}
+
+    def report(self, call=None):
+        return aggregate([{self.node: call or self.call}] * 3, self.configuration)
+
+    def test_gate_detects_changed_selection_and_criterion(self):
+        before = self.report()
+        new_call = {**self.call, "criteria": [["neoc", "001", 2]]}
+        with self.assertRaisesRegex(ValueError, "Baseline criterion selection"):
+            grade(before, self.report(new_call), 0.15, 5)
+        after = aggregate([{"different::test": self.call}] * 3, self.configuration)
+        with self.assertRaisesRegex(ValueError, "Baseline feature selection"):
+            grade(before, after, 0.15, 5)
+
+    def test_gate_detects_a_skipped_test_even_if_the_criterion_still_passes(self):
+        second = "neoc/test_example.py::test_second"
+        before = aggregate([{self.node: self.call, second: self.call}] * 3, self.configuration)
+        skipped = {**self.call, "outcome": "SKIPPED", "call_ns": None}
+        after = aggregate([{self.node: skipped, second: self.call}] * 3, self.configuration)
+        self.assertIn(f"{self.node}: PASSED became SKIPPED", grade(before, after, 0.15, 5))
+
+    def test_gate_applies_tolerance_and_noise_floor_to_call_median(self):
+        before = self.report()
+        after = self.report({**self.call, "call_ns": 119})
+        self.assertEqual(grade(before, after, 0.15, 5), [])
+        after = self.report({**self.call, "call_ns": 121})
+        self.assertEqual(len(grade(before, after, 0.15, 5)), 1)
+
+    def test_missing_call_receipt_fails_even_when_setup_passes(self):
+        selection = {"items": [{"nodeid": self.node, "criteria": self.call["criteria"]}]}
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            rows = [{"nodeid": self.node, "phase": phase, "outcome": "PASSED", "duration_ns": 100}
+                    for phase in ("setup", "teardown")]
+            (path / "receipts.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Incomplete execution phases"):
+                summarize(selection, path)
+
+
+if __name__ == "__main__":
+    unittest.main()

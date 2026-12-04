@@ -1,6 +1,47 @@
 {
   "cases": [
     {
+      "id": "lib:archive/zip-read-entry",
+      "module": "lib:archive",
+      "neoc": {
+        "fixture": "cases/lib-archive.luau",
+        "case": "zip-read-entry",
+        "grants": [
+          "std:fs"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/lib-archive.lua",
+        "case": "zip-read-entry"
+      }
+    },
+    {
+      "id": "lib:args/parse-subcommand-with-22-options",
+      "module": "lib:args",
+      "neoc": {
+        "fixture": "../modules/cases/lib-args.luau",
+        "case": "parse-subcommand-with-22-options",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-args.lua",
+        "case": "parse-subcommand-with-22-options"
+      }
+    },
+    {
+      "id": "lib:args/render-simple-help",
+      "module": "lib:args",
+      "neoc": {
+        "fixture": "../modules/cases/lib-args.luau",
+        "case": "render-simple-help",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-args.lua",
+        "case": "render-simple-help"
+      }
+    },
+    {
       "id": "lib:base64/decode-standard-padded",
       "module": "lib:base64",
       "neoc": {
@@ -53,6 +94,68 @@
       }
     },
     {
+      "id": "lib:chrono/leap-day-parse",
+      "module": "lib:chrono",
+      "neoc": {
+        "fixture": "../modules/cases/lib-chrono.luau",
+        "case": "leap-day-parse",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-chrono.lua",
+        "case": "leap-day-parse"
+      }
+    },
+    {
+      "id": "lib:compile/package-standalone-script",
+      "module": "lib:compile",
+      "neoc": {
+        "fixture": "cases/lib-compile.luau",
+        "case": "package-standalone-script",
+        "grants": [
+          "std:fs",
+          "lib:tempfile",
+          "std:process"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/lib-compile.lua",
+        "case": "package-standalone-script"
+      },
+      "max_iterations": 4,
+      "note": "Both workflows turn the same Lua input into a standalone executable and check its output outside timing. OpenResty uses luastatic with statically linked OpenResty LuaJIT and an external C compiler."
+    },
+    {
+      "id": "lib:compress/gzip-decode-payload",
+      "module": "lib:compress",
+      "neoc": {
+        "fixture": "cases/lib-compress.luau",
+        "case": "gzip-decode-payload",
+        "grants": [
+          "std:fs"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/lib-compress.lua",
+        "case": "gzip-decode-payload"
+      }
+    },
+    {
+      "id": "lib:compress/zstd-decode-at-limit",
+      "module": "lib:compress",
+      "neoc": {
+        "fixture": "cases/lib-compress.luau",
+        "case": "zstd-decode-at-limit",
+        "grants": [
+          "std:fs"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/lib-compress.lua",
+        "case": "zstd-decode-at-limit"
+      }
+    },
+    {
       "id": "lib:crypto/aes256-gcm-decrypt",
       "module": "lib:crypto",
       "neoc": {
@@ -77,6 +180,59 @@
         "fixture": "cases/lib-crypto.lua",
         "case": "chacha20-poly1305-short-encrypt"
       }
+    },
+    {
+      "id": "lib:csv/typed-records",
+      "module": "lib:csv",
+      "neoc": {
+        "fixture": "../modules/cases/lib-csv.luau",
+        "case": "typed-records",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-csv.lua",
+        "case": "typed-records"
+      }
+    },
+    {
+      "id": "lib:csv/quoted-fields",
+      "module": "lib:csv",
+      "neoc": {
+        "fixture": "../modules/cases/lib-csv.luau",
+        "case": "quoted-fields",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-csv.lua",
+        "case": "quoted-fields"
+      }
+    },
+    {
+      "id": "lib:diff/diff-ascii-character-edits",
+      "module": "lib:diff",
+      "neoc": {
+        "fixture": "cases/lib-diff.luau",
+        "case": "diff-ascii-character-edits",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-diff.lua",
+        "case": "diff-ascii-character-edits"
+      }
+    },
+    {
+      "id": "lib:glob/match-filename-once",
+      "module": "lib:glob",
+      "neoc": {
+        "fixture": "cases/lib-glob.luau",
+        "case": "match-filename-once",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-glob.lua",
+        "case": "match-filename-once"
+      },
+      "note": "Uses Linux fnmatch for single-basename shell-style matching."
     },
     {
       "id": "lib:hash/sha256-short-one-shot",
@@ -128,6 +284,134 @@
       "openresty": {
         "fixture": "cases/lib-hmac.lua",
         "case": "sha512-streaming"
+      }
+    },
+    {
+      "id": "lib:html/sparse",
+      "module": "lib:html",
+      "neoc": {
+        "fixture": "../modules/cases/lib-html.luau",
+        "case": "sparse",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-html.lua",
+        "case": "sparse"
+      }
+    },
+    {
+      "id": "lib:html/dense",
+      "module": "lib:html",
+      "neoc": {
+        "fixture": "../modules/cases/lib-html.luau",
+        "case": "dense",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-html.lua",
+        "case": "dense"
+      }
+    },
+    {
+      "id": "lib:http/fetch-and-select-fields-from-512-row-json",
+      "module": "lib:http",
+      "neoc": {
+        "fixture": "cases/lib-http.luau",
+        "case": "fetch-and-select-fields-from-512-row-json",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/lib-http.lua",
+        "case": "fetch-and-select-fields-from-512-row-json"
+      },
+      "dependency": "upstream",
+      "note": "neoc projects response JSON fields directly. OpenResty decodes the complete body with Lua CJSON and builds the same projection."
+    },
+    {
+      "id": "lib:http/fetch-decode-and-project-512-row-json",
+      "module": "lib:http",
+      "neoc": {
+        "fixture": "cases/lib-http.luau",
+        "case": "fetch-decode-and-project-512-row-json",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/lib-http.lua",
+        "case": "fetch-decode-and-project-512-row-json"
+      },
+      "dependency": "upstream"
+    },
+    {
+      "id": "lib:http/fetch-response-headers",
+      "module": "lib:http",
+      "neoc": {
+        "fixture": "cases/lib-http.luau",
+        "case": "fetch-response-headers",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/lib-http.lua",
+        "case": "fetch-response-headers"
+      },
+      "dependency": "upstream"
+    },
+    {
+      "id": "lib:ini/parse-128-sections",
+      "module": "lib:ini",
+      "neoc": {
+        "fixture": "cases/lib-ini.luau",
+        "case": "parse-128-sections",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-ini.lua",
+        "case": "parse-128-sections"
+      }
+    },
+    {
+      "id": "lib:json/nested-path-scalar",
+      "module": "lib:json",
+      "neoc": {
+        "fixture": "../modules/cases/lib-json.luau",
+        "case": "nested-path-scalar",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-json.lua",
+        "case": "nested-path-scalar"
+      },
+      "note": "OpenResty traverses a Lua table using the same path segments."
+    },
+    {
+      "id": "lib:log/filter-info-with-25-fields",
+      "module": "lib:log",
+      "neoc": {
+        "fixture": "../modules/cases/lib-log.luau",
+        "case": "filter-info-with-25-fields",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-log.lua",
+        "case": "filter-info-with-25-fields"
+      }
+    },
+    {
+      "id": "lib:mime/detect-by-path",
+      "module": "lib:mime",
+      "neoc": {
+        "fixture": "../modules/cases/lib-mime.luau",
+        "case": "detect-by-path",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-mime.lua",
+        "case": "detect-by-path"
       }
     },
     {
@@ -196,6 +480,59 @@
       }
     },
     {
+      "id": "lib:semver/compare-numeric-prerelease-labels",
+      "module": "lib:semver",
+      "neoc": {
+        "fixture": "cases/lib-semver.luau",
+        "case": "compare-numeric-prerelease-labels",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-semver.lua",
+        "case": "compare-numeric-prerelease-labels"
+      }
+    },
+    {
+      "id": "lib:tempfile/create-and-close-named-tempfile",
+      "module": "lib:tempfile",
+      "neoc": {
+        "fixture": "../modules/cases/lib-tempfile.luau",
+        "case": "create-and-close-named-tempfile",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-tempfile.lua",
+        "case": "create-and-close-named-tempfile"
+      },
+      "max_iterations": 4096
+    },
+    {
+      "id": "lib:template/one-shot-loop-render",
+      "module": "lib:template",
+      "neoc": {
+        "fixture": "../modules/cases/lib-template.luau",
+        "case": "one-shot-loop-render",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-template.lua",
+        "case": "one-shot-loop-render"
+      }
+    },
+    {
+      "id": "lib:template/compiled-loop-render",
+      "module": "lib:template",
+      "neoc": {
+        "fixture": "../modules/cases/lib-template.luau",
+        "case": "compiled-loop-render",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-template.lua",
+        "case": "compiled-loop-render"
+      }
+    },
+    {
       "id": "lib:test/find-status-at-end-of-text",
       "module": "lib:test",
       "neoc": {
@@ -206,7 +543,8 @@
       "openresty": {
         "fixture": "cases/lib-test.lua",
         "case": "find-status-at-end-of-text"
-      }
+      },
+      "note": "OpenResty uses Lua assertions for the same checked expectations."
     },
     {
       "id": "lib:test/match-table-value-by-identity",
@@ -219,6 +557,74 @@
       "openresty": {
         "fixture": "cases/lib-test.lua",
         "case": "match-table-value-by-identity"
+      },
+      "note": "OpenResty uses Lua assertions for the same checked expectations."
+    },
+    {
+      "id": "lib:text/short-prefix",
+      "module": "lib:text",
+      "neoc": {
+        "fixture": "../modules/cases/lib-text.luau",
+        "case": "short-prefix",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-text.lua",
+        "case": "short-prefix"
+      }
+    },
+    {
+      "id": "lib:text/fits",
+      "module": "lib:text",
+      "neoc": {
+        "fixture": "../modules/cases/lib-text.luau",
+        "case": "fits",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-text.lua",
+        "case": "fits"
+      }
+    },
+    {
+      "id": "lib:tracing/emit-warning-to-stderr",
+      "module": "lib:tracing",
+      "neoc": {
+        "fixture": "cases/lib-tracing.luau",
+        "case": "emit-warning-to-stderr",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-tracing.lua",
+        "case": "emit-warning-to-stderr"
+      },
+      "max_iterations": 256,
+      "stderr_marker": "baseline-tracing-event"
+    },
+    {
+      "id": "lib:unicode/ascii-nfc",
+      "module": "lib:unicode",
+      "neoc": {
+        "fixture": "../modules/cases/lib-unicode.luau",
+        "case": "ascii-nfc",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-unicode.lua",
+        "case": "ascii-nfc"
+      }
+    },
+    {
+      "id": "lib:unicode/compose",
+      "module": "lib:unicode",
+      "neoc": {
+        "fixture": "../modules/cases/lib-unicode.luau",
+        "case": "compose",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-unicode.lua",
+        "case": "compose"
       }
     },
     {
@@ -248,6 +654,55 @@
       }
     },
     {
+      "id": "lib:vcr/open-and-replay-64-entries",
+      "module": "lib:vcr",
+      "neoc": {
+        "fixture": "../modules/cases/lib-vcr.luau",
+        "case": "open-and-replay-64-entries",
+        "grants": [
+          "lib:tempfile",
+          "std:fs"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/lib-vcr.lua",
+        "case": "open-and-replay-64-entries"
+      },
+      "note": "The OpenResty fixture reads the same JSON cassette shape and replays a key through Lua CJSON."
+    },
+    {
+      "id": "lib:websocket/persistent-binary-echo-8-kib",
+      "module": "lib:websocket",
+      "neoc": {
+        "fixture": "cases/lib-websocket.luau",
+        "case": "persistent-binary-echo-8-kib",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/lib-websocket.lua",
+        "case": "persistent-binary-echo-8-kib"
+      },
+      "dependency": "upstream"
+    },
+    {
+      "id": "lib:websocket/persistent-unicode-text-echo",
+      "module": "lib:websocket",
+      "neoc": {
+        "fixture": "cases/lib-websocket.luau",
+        "case": "persistent-unicode-text-echo",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/lib-websocket.lua",
+        "case": "persistent-unicode-text-echo"
+      },
+      "dependency": "upstream"
+    },
+    {
       "id": "std:collections/replace-scalar-map-value",
       "module": "std:collections",
       "neoc": {
@@ -258,7 +713,8 @@
       "openresty": {
         "fixture": "cases/std-collections.lua",
         "case": "replace-scalar-map-value"
-      }
+      },
+      "note": "OpenResty uses a Lua table for scalar keyed storage."
     },
     {
       "id": "std:env/lookup-path-variable",
@@ -317,6 +773,32 @@
       }
     },
     {
+      "id": "std:net/listener-address",
+      "module": "std:net",
+      "neoc": {
+        "fixture": "../modules/cases/std-net.luau",
+        "case": "listener-address",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/std-net.lua",
+        "case": "listener-address"
+      }
+    },
+    {
+      "id": "std:net/bind-occupied-loopback-port",
+      "module": "std:net",
+      "neoc": {
+        "fixture": "../modules/cases/std-net.luau",
+        "case": "bind-occupied-loopback-port",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/std-net.lua",
+        "case": "bind-occupied-loopback-port"
+      }
+    },
+    {
       "id": "std:path/normalize-64-relative-segments",
       "module": "std:path",
       "neoc": {
@@ -370,176 +852,418 @@
         "fixture": "cases/std-task.lua",
         "case": "spawn-await-return-value"
       }
+    },
+    {
+      "id": "std:thread/offload-and-join-string-result",
+      "module": "std:thread",
+      "neoc": {
+        "fixture": "cases/std-thread.luau",
+        "case": "offload-and-join-string-result",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/std-thread.lua",
+        "case": "offload-and-join-string-result"
+      },
+      "max_iterations": 64,
+      "worker_thread_pool": true,
+      "note": "neoc creates an isolated worker VM per operation. OpenResty runs the same calculation in its two-thread Nginx pool."
+    },
+    {
+      "id": "std:time/monotonic-clock-elapsed",
+      "module": "std:time",
+      "neoc": {
+        "fixture": "cases/std-time.luau",
+        "case": "monotonic-clock-elapsed",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/std-time.lua",
+        "case": "monotonic-clock-elapsed"
+      },
+      "note": "Both sides use an uncached monotonic clock."
+    },
+    {
+      "id": "std:workers/poll-unfired-shutdown-signal",
+      "module": "std:workers",
+      "neoc": {
+        "fixture": "../modules/cases/std-workers.luau",
+        "case": "poll-unfired-shutdown-signal",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/std-workers.lua",
+        "case": "poll-unfired-shutdown-signal"
+      }
+    },
+    {
+      "id": "vnd:agent_client_protocol/prompt-with-16-updates",
+      "module": "vnd:agent_client_protocol",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-agent_client_protocol.luau",
+        "case": "prompt-with-16-updates",
+        "grants": [
+          "std:process"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/vnd-agent_client_protocol.lua",
+        "case": "prompt-with-16-updates"
+      },
+      "max_iterations": 64,
+      "note": "The OpenResty fixture exchanges ACP JSON-RPC frames with the same persistent Python peer through ngx.pipe."
+    },
+    {
+      "id": "vnd:agent_client_protocol/prompt-with-one-unicode-update",
+      "module": "vnd:agent_client_protocol",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-agent_client_protocol.luau",
+        "case": "prompt-with-one-unicode-update",
+        "grants": [
+          "std:process"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/vnd-agent_client_protocol.lua",
+        "case": "prompt-with-one-unicode-update"
+      },
+      "max_iterations": 64,
+      "note": "The OpenResty fixture exchanges ACP JSON-RPC frames with the same persistent Python peer through ngx.pipe."
+    },
+    {
+      "id": "vnd:bollard/list-64-container-responses",
+      "module": "vnd:bollard",
+      "neoc": {
+        "fixture": "cases/vnd-bollard.luau",
+        "case": "list-64-container-responses",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/vnd-bollard.lua",
+        "case": "list-64-container-responses"
+      },
+      "dependency": "upstream",
+      "note": "Both clients call the same read-only mock Docker API. OpenResty uses lua-resty-http and Lua CJSON."
+    },
+    {
+      "id": "vnd:bollard/inspect-one-container-response",
+      "module": "vnd:bollard",
+      "neoc": {
+        "fixture": "cases/vnd-bollard.luau",
+        "case": "inspect-one-container-response",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/vnd-bollard.lua",
+        "case": "inspect-one-container-response"
+      },
+      "dependency": "upstream",
+      "note": "Both clients call the same read-only mock Docker API. OpenResty uses lua-resty-http and Lua CJSON."
+    },
+    {
+      "id": "vnd:hyper/get-health-body-and-status",
+      "module": "vnd:hyper",
+      "neoc": {
+        "fixture": "cases/vnd-hyper.luau",
+        "case": "get-health-body-and-status",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/vnd-hyper.lua",
+        "case": "get-health-body-and-status"
+      },
+      "max_iterations": 128,
+      "dependency": "upstream"
+    },
+    {
+      "id": "vnd:jsonschema/validate-64-jobs",
+      "module": "vnd:jsonschema",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-jsonschema.luau",
+        "case": "validate-64-jobs",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-jsonschema.lua",
+        "case": "validate-64-jobs"
+      }
+    },
+    {
+      "id": "vnd:keyring/mock-search-64-of-129",
+      "module": "vnd:keyring",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-keyring.luau",
+        "case": "mock-search-64-of-129",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-keyring.lua",
+        "case": "mock-search-64-of-129"
+      },
+      "note": "Both operations use in-memory test backends."
+    },
+    {
+      "id": "vnd:keyring/mock-binary-secret-read",
+      "module": "vnd:keyring",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-keyring.luau",
+        "case": "mock-binary-secret-read",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-keyring.lua",
+        "case": "mock-binary-secret-read"
+      },
+      "note": "Both operations use in-memory test backends."
+    },
+    {
+      "id": "vnd:portable_pty/spawn-tty-verify-exit-code",
+      "module": "vnd:portable_pty",
+      "neoc": {
+        "fixture": "cases/vnd-portable_pty.luau",
+        "case": "spawn-tty-verify-exit-code",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-portable_pty.lua",
+        "case": "spawn-tty-verify-exit-code"
+      },
+      "max_iterations": 8,
+      "note": "OpenResty uses the Linux script helper through ngx.pipe. neoc uses its native pseudoterminal binding."
+    },
+    {
+      "id": "vnd:quick_xml/decode-repeated-elements",
+      "module": "vnd:quick_xml",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-quick_xml.luau",
+        "case": "decode-repeated-elements",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-quick_xml.lua",
+        "case": "decode-repeated-elements"
+      }
+    },
+    {
+      "id": "vnd:quick_xml/decode-entities",
+      "module": "vnd:quick_xml",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-quick_xml.luau",
+        "case": "decode-entities",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-quick_xml.lua",
+        "case": "decode-entities"
+      }
+    },
+    {
+      "id": "vnd:rusqlite/query-128-rows",
+      "module": "vnd:rusqlite",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-rusqlite.luau",
+        "case": "query-128-rows",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-rusqlite.lua",
+        "case": "query-128-rows"
+      }
+    },
+    {
+      "id": "vnd:rusqlite/query-one-indexed-row",
+      "module": "vnd:rusqlite",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-rusqlite.luau",
+        "case": "query-one-indexed-row",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-rusqlite.lua",
+        "case": "query-one-indexed-row"
+      }
+    },
+    {
+      "id": "vnd:serde_json/decode-128-jobs",
+      "module": "vnd:serde_json",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-serde_json.luau",
+        "case": "decode-128-jobs",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-serde_json.lua",
+        "case": "decode-128-jobs"
+      }
+    },
+    {
+      "id": "vnd:serde_yaml/decode-block-jobs",
+      "module": "vnd:serde_yaml",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-serde_yaml.luau",
+        "case": "decode-block-jobs",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-serde_yaml.lua",
+        "case": "decode-block-jobs"
+      }
+    },
+    {
+      "id": "vnd:serde_yaml/decode-flow-aliases",
+      "module": "vnd:serde_yaml",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-serde_yaml.luau",
+        "case": "decode-flow-aliases",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-serde_yaml.lua",
+        "case": "decode-flow-aliases"
+      }
+    },
+    {
+      "id": "vnd:service_manager/mock-list-128-services",
+      "module": "vnd:service_manager",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-service_manager.luau",
+        "case": "mock-list-128-services",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-service_manager.lua",
+        "case": "mock-list-128-services"
+      },
+      "note": "Both operations use in-memory test backends."
+    },
+    {
+      "id": "vnd:service_manager/mock-get-one-service",
+      "module": "vnd:service_manager",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-service_manager.luau",
+        "case": "mock-get-one-service",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-service_manager.lua",
+        "case": "mock-get-one-service"
+      },
+      "note": "Both operations use in-memory test backends."
+    },
+    {
+      "id": "vnd:sqlx_mysql/query-128-rows",
+      "module": "vnd:sqlx_mysql",
+      "neoc": {
+        "fixture": "cases/vnd-sqlx_mysql.luau",
+        "case": "query-128-rows",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/vnd-sqlx_mysql.lua",
+        "case": "query-128-rows"
+      },
+      "dependency": "mysql",
+      "note": "Both clients execute identical static SQL. SQLx and lua-resty-mysql use their respective driver protocols."
+    },
+    {
+      "id": "vnd:sqlx_mysql/query-one-row",
+      "module": "vnd:sqlx_mysql",
+      "neoc": {
+        "fixture": "cases/vnd-sqlx_mysql.luau",
+        "case": "query-one-row",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/vnd-sqlx_mysql.lua",
+        "case": "query-one-row"
+      },
+      "dependency": "mysql",
+      "note": "Both clients execute identical static SQL. SQLx and lua-resty-mysql use their respective driver protocols."
+    },
+    {
+      "id": "vnd:sqlx_postgres/query-128-rows",
+      "module": "vnd:sqlx_postgres",
+      "neoc": {
+        "fixture": "cases/vnd-sqlx_postgres.luau",
+        "case": "query-128-rows",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/vnd-sqlx_postgres.lua",
+        "case": "query-128-rows"
+      },
+      "dependency": "postgres"
+    },
+    {
+      "id": "vnd:sqlx_postgres/query-one-bound-row",
+      "module": "vnd:sqlx_postgres",
+      "neoc": {
+        "fixture": "cases/vnd-sqlx_postgres.luau",
+        "case": "query-one-bound-row",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/vnd-sqlx_postgres.lua",
+        "case": "query-one-bound-row"
+      },
+      "dependency": "postgres"
+    },
+    {
+      "id": "vnd:sysinfo/read-cached-memory-snapshot",
+      "module": "vnd:sysinfo",
+      "neoc": {
+        "fixture": "cases/vnd-sysinfo.luau",
+        "case": "read-cached-memory-snapshot",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-sysinfo.lua",
+        "case": "read-cached-memory-snapshot"
+      }
+    },
+    {
+      "id": "vnd:testcontainers_modules/start-wait-stop-remove",
+      "module": "vnd:testcontainers_modules",
+      "neoc": {
+        "fixture": "cases/vnd-testcontainers_modules.luau",
+        "case": "start-wait-stop-remove",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-testcontainers_modules.lua",
+        "case": "start-wait-stop-remove"
+      },
+      "max_iterations": 2,
+      "dependency": "engine",
+      "note": "Both workflows run the same container and wait for the same output using a dedicated nested Docker Engine."
+    },
+    {
+      "id": "vnd:toml/decode-array-of-tables",
+      "module": "vnd:toml",
+      "neoc": {
+        "fixture": "../modules/cases/vnd-toml.luau",
+        "case": "decode-array-of-tables",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/vnd-toml.lua",
+        "case": "decode-array-of-tables"
+      }
     }
   ],
-  "gaps": [
-    {
-      "module": "lib:archive",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:args",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:chrono",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:compile",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:compress",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:csv",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:diff",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:glob",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:html",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:http",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:ini",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:json",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:log",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:mime",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:semver",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:tempfile",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:template",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:text",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:tracing",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:unicode",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:vcr",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "lib:websocket",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "std:net",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "std:thread",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "std:time",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "std:workers",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:agent_client_protocol",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:bollard",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:hyper",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:jsonschema",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:keyring",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:portable_pty",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:quick_xml",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:rusqlite",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:serde_json",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:serde_yaml",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:service_manager",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:sqlx_mysql",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:sqlx_postgres",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:sysinfo",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:testcontainers_modules",
-      "reason": "No matched workload is registered yet."
-    },
-    {
-      "module": "vnd:toml",
-      "reason": "No matched workload is registered yet."
-    }
-  ]
+  "gaps": []
 }
