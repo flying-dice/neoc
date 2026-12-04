@@ -69,6 +69,8 @@ for pool in 1 2 4; do
 done
 ```
 
+The [concurrent HTTP results](../platform-throughput.md) repeat the isolated comparison with two NeoCloud VMs per app and a manifest-controlled HTTP limit.
+
 ## Comparison with dedicated OpenResty app pools
 
 OpenResty starts two worker processes per app. Each worker loads that app

@@ -122,6 +122,10 @@ closes after each response. Reuse needs to keep stale response cancellation,
 TCP idle timers and TLS policies isolated between borrowers. These differences
 matter for the mixed test independently of JSON decoding.
 
+## HTTP concurrency and SQL transaction setup
+
+The [two-CPU platform comparison](platform-throughput.md) records default and concurrent manifests, route-level throughput, DynamoDB timeouts under saturation and the tail latency of nine apps sharing a node with a busy tenth.
+
 ## Two-CPU measurements
 
 These are medians of three eight-second trials on the Apple M5 ARM64 Docker
