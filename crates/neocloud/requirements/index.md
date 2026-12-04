@@ -73,6 +73,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Console: an app's pages](designs/007-console-app-pages.md)
 - [Console: Adapters](designs/008-console-adapters.md)
 - [Command line and node settings](designs/009-command-line-and-node-settings.md)
+- [Compare one NeoCloud node with one OpenResty worker](designs/010-four-app-openresty-benchmark.md)
 
 ## Decisions
 

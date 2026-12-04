@@ -1,0 +1,86 @@
+x-worker: &worker
+  cpus: 1
+  cpuset: "${BENCH_RUNTIME_CPU:-0}"
+  mem_limit: 512m
+  pids_limit: 256
+
+services:
+  neocloud:
+    <<: *worker
+    image: ${BENCH_NEO_IMAGE:-neocloud:openresty-bench}
+    environment:
+      NEOCLOUD_DATABASE_URL: postgres://bench:bench@postgres/bench
+      NEOCLOUD_VALKEY_URL: redis://redis:6379
+      NEOCLOUD_API_TOKEN: bench-local-only
+      NEOCLOUD_CLUSTER_KEY: bench-local-only
+      NEOCLOUD_POOL_SIZE: "2"
+      NEOCLOUD_SOURCE_POLL_SECS: "0"
+      TOKIO_WORKER_THREADS: "1"
+    volumes:
+      - "${BENCH_FIXTURES:?set by run.sh}:/bench-apps:ro"
+
+  openresty:
+    <<: *worker
+    image: neocloud-openresty:bench
+    build:
+      context: .
+      dockerfile: Dockerfile.openresty
+    environment:
+      AWS_EC2_METADATA_DISABLED: "true"
+
+  postgres:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    cpus: 1
+    cpuset: "${BENCH_POSTGRES_CPU:-3}"
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: bench
+      POSTGRES_USER: bench
+      POSTGRES_PASSWORD: bench
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U bench -d bench"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 60s
+      timeout: 2s
+      retries: 60
+
+  redis:
+    image: valkey/valkey:8-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc
+    cpus: 1
+    cpuset: "${BENCH_REDIS_CPU:-4}"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 60s
+      timeout: 2s
+      retries: 30
+
+  localstack:
+    image: localstack/localstack:3.8.1@sha256:b279c01f4cfb8f985a482e4014cabc1e2697b9d7a6c8c8db2e40f4d9f93687c7
+    cpus: 1
+    cpuset: "${BENCH_LOCALSTACK_CPU:-5}"
+    mem_limit: 1536m
+    environment:
+      SERVICES: dynamodb
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4566/_localstack/health"]
+      start_period: 90s
+      start_interval: 2s
+      interval: 60s
+      timeout: 5s
+      retries: 35
+
+  load:
+    image: grafana/k6:1.6.1@sha256:a5ad6bc089a08d77c3ec49f3db8c6fa7a148e4073efcac44c675dbaf3568d8e1
+    cpus: 2
+    cpuset: "${BENCH_LOAD_CPUS:-1-2}"
+    mem_limit: 512m
+    volumes:
+      - "./load.js:/work/load.js:ro"
+      - "${BENCH_RESULTS:?set by run.sh}:/out"

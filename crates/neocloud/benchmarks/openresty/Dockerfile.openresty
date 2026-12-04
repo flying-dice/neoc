@@ -1,0 +1,10 @@
+FROM openresty/openresty:1.27.1.2-0-bookworm-fat
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential luarocks liblua5.1-0-dev libexpat1-dev libssl-dev \
+    && luarocks --lua-version=5.1 install pgmoon 1.18.0-1 \
+    && luarocks --lua-version=5.1 install luatz 0.4-1 \
+    && luarocks --lua-version=5.1 install lua-resty-aws 1.7.3-1 \
+    && rm -rf /var/lib/apt/lists/*
+RUN luarocks --lua-version=5.1 install luasocket 3.1.0-1
+COPY nginx.conf /usr/local/openresty/nginx/conf/nginx.conf
+COPY openresty.lua /bench/openresty.lua
