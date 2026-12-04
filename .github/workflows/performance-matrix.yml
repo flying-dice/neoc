@@ -38,6 +38,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r spec/requirements.txt
+      - name: Test the measurement and evidence gates
+        run: |
+          python3 -B -m unittest discover -s crates/neocloud/benchmarks/features
+          python3 -B -m unittest discover -s crates/neocloud/benchmarks/features/platform
       - run: python3 crates/neocloud/benchmarks/features/bench.py validate --out "$RUNNER_TEMP/inventory"
       - working-directory: crates/neoc/benchmarks/openresty
         run: |
@@ -149,7 +153,9 @@ jobs:
         run: |
           args=()
           if [[ "$MODE" = check ]]; then args+=(--baseline "crates/neocloud/benchmarks/features/references/$SUITE.json"); fi
-          python3 -B crates/neocloud/benchmarks/features/bench.py run --suite "$SUITE" --rounds 3 --runner "$PROFILE" --out "$RUNNER_TEMP/perf/$SUITE" "${args[@]}" -- --target docker
+          adapter=()
+          if [[ "$SUITE" = neocloud-api ]]; then adapter=(bash crates/neocloud/benchmarks/features/with-api-adapters.sh); fi
+          "${adapter[@]}" python3 -B crates/neocloud/benchmarks/features/bench.py run --suite "$SUITE" --rounds 3 --runner "$PROFILE" --out "$RUNNER_TEMP/perf/$SUITE" "${args[@]}" -- --target docker
       - name: Build the pinned OpenResty reference
         if: matrix.suite == 'platform' || matrix.suite == 'modules'
         uses: docker/build-push-action@v6

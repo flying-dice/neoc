@@ -28,6 +28,14 @@ spec/.venv/bin/python "$feature_runner" run --suite neocloud-ui --out .tmp/cloud
 
 Pass pytest filters after `--` to repeat a smaller group of checks. A round uses a fresh pytest process with the same ordered test selection. Fixtures use their normal scopes within each round. The suite records a separate duration in nanoseconds for setup, call and teardown. The timing metric is the median call phase for each passing pytest node ID, including assertions and any wait explicitly in the test body. Fixture provisioning and session cleanup are visible in the raw phase receipts. These end-to-end timings describe the full acceptance operation for the selected target, including Docker transport when used.
 
+For a NeoCloud API calibration with the supported cache and queue adapters, run the Docker target through the service wrapper. It starts disposable Valkey and Kafka-compatible containers, exports endpoints for the specs and removes the containers after the run.
+
+```sh
+bash crates/neocloud/benchmarks/features/with-api-adapters.sh \
+  spec/.venv/bin/python "$feature_runner" run --suite neocloud-api \
+  --out .tmp/cloud-api-with-adapters --rounds 3 --runner my-linux-worker -- --target docker
+```
+
 Each output directory contains `inventory.json`, the full collection selection and log, run provenance and individual `round-*/selection.json`, `round-*/receipts.jsonl` and `round-*/pytest.log` files. A receipt identifies the pytest node, phase, result, duration and reason if supplied by pytest. `baseline.json` records the selected criterion map, `PASSED`, `SKIPPED`, and `XFAIL` outcomes, and median timing for each passing check. `gate.json` records run validity and any regression failures.
 
 ## Grade a feature baseline

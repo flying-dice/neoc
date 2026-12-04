@@ -5,6 +5,7 @@ need them (docker compose -f crates/neocloud/compose.valkey.yaml / compose.kafka
 import json
 import os
 import subprocess
+import time
 
 import pytest
 
@@ -120,7 +121,40 @@ def test_a_broker_log_older_or_newer_than_the_stored_offsets_is_rewound():
 
 
 @pytest.mark.story("neocloud", "027", ac=3)
-@pytest.mark.skip(reason="needs a Kafka-compatible broker (NEOCLOUD_SPEC_KAFKA_BROKERS) and a node switched between Postgres and Kafka queues")
-def test_switching_to_kafka_does_not_move_queued_messages():
+@pytest.mark.skipif(not KAFKA, reason="needs a Kafka-compatible broker: set NEOCLOUD_SPEC_KAFKA_BROKERS (compose.kafka.yaml)")
+def test_switching_to_kafka_does_not_move_queued_messages(neocloud_bin, scratch):
     """Switching to Kafka does not move queued messages: messages still waiting in Postgres are not delivered while Kafka
     is configured."""
+    from neocloud.helpers import Node
+
+    node = Node(neocloud_bin, scratch, "spec-kafka-switch").start()
+    app = node.unique("queue-switch")
+    path = f"/api/apps/{app}/queues/jobs/messages"
+    delay = 10
+    code = routed('return tostring(kv.get(req.path))', '''
+local kv = require("neocloud:kv")
+require("neocloud:queue").on_message("jobs", function(message)
+    kv.put("/" .. message:body():get("task"), "delivered")
+end)''')
+    try:
+        assert node.deploy(app, {"main.luau": code}, apis=HTTP + ["neocloud:kv", "neocloud:queue"],
+                           queues={"jobs": {}}).status == 201
+        assert node.post(path, {"body": {"task": "old"}, "delay": delay}).status == 202
+        due = time.monotonic() + delay
+        node.stop()
+
+        node.extra_args = ["--kafka-brokers", KAFKA]
+        node.start()
+        assert node.get("/api/platform").data["adapters"]["queue"] == "kafka"
+        assert node.post(path, {"body": {"task": "new"}}).status == 202
+        assert until(lambda: node.app(app, "/new").text == "delivered", 30)
+        time.sleep(max(0, due + 1 - time.monotonic()))
+        assert node.app(app, "/old").text == "nil"
+        node.stop()
+
+        node.extra_args = []
+        node.start()
+        assert node.get("/api/platform").data["adapters"]["queue"] == "postgres"
+        assert until(lambda: node.app(app, "/old").text == "delivered", 15)
+    finally:
+        node.dispose()

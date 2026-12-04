@@ -63,11 +63,16 @@ def import_run(run_id, suite, output, attempt=None):
         if suite == 'modules':
             import sys
             sys.path.insert(0, str(HERE.parents[2] / 'neoc/benchmarks/openresty'))
-            from paired import bad_report
+            from paired import bad_report, cases
+            expected = {row['id'] for row in cases()['cases']}
+            if set(reference['cases']) != expected:
+                raise ValueError('module report does not cover the current workload matrix')
             if reference['source'] != run['head_sha'] or bad_report(reference) or reference['rounds'] < 7:
                 raise ValueError('incomplete or invalid paired module report')
         elif suite == 'platform':
-            if not read('platform/gate.json')['passed']:
+            if (not read('platform/gate.json')['passed'] or reference['rounds'] < 3 or
+                    reference['source'] != run['head_sha'] or
+                    set(reference['cases']) != {'env', 'node', 'kv', 'queue', 'cron'}):
                 raise ValueError('platform calibration failed')
             for item in archive.namelist():
                 if item.startswith('platform/') and item.endswith('.jsonl'):
@@ -84,11 +89,18 @@ def import_run(run_id, suite, output, attempt=None):
             for item in archive.namelist():
                 if re.fullmatch(rf'{suite}/round-\d+/(receipts.jsonl|selection.json)',item):
                     raw[item] = archive.read(item).decode()
+            for number in range(1, reference['rounds'] + 1):
+                for name in ('selection.json', 'receipts.jsonl'):
+                    if not raw.get(f'{suite}/round-{number:02d}/{name}'):
+                        raise ValueError('missing feature execution receipts')
         else:
+            if (not read('cli/gate.json')['passed'] or reference['source'] != run['head_sha'] or
+                    set(reference['cases']) != {'cli-inline', 'cli-args', 'cli-require'} or reference['rounds'] < 3):
+                raise ValueError('incomplete CLI calibration')
             for item in archive.namelist():
                 if item.startswith('cli/') and item.endswith('trials.jsonl'):
                     raw[item] = archive.read(item).decode()
-            if not raw:
+            if any(not raw.get(f'cli/{case}/trials.jsonl') for case in reference['cases']):
                 raise ValueError('missing paired CLI samples')
     proof = {'run':run['html_url'], 'attempt':attempt, 'job':job['html_url'], 'source':run['head_sha'],
              'artifact_id':artifact['id'], 'artifact_digest':digest,

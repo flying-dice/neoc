@@ -1,0 +1,34 @@
+# neoc library performance against OpenResty
+
+The matrix has 90 checked workload pairs across the 60 registered neoc modules. The manifest identifies each operation, both fixtures, the neoc grants, any backing service and material differences between implementations. Coverage means a representative operation for each module. The catalogue still defines the full API. [Workload manifest](module_cases.json) · [Built-in module catalogue](../../requirements/designs/006-built-in-module-catalogue.md)
+
+## Run the matrix
+
+Use Python 3, Docker Compose and a Docker host with four available CPUs. The full run starts disposable HTTP, WebSocket, PostgreSQL, MySQL and Docker fixtures. The nested Docker daemon needs a privileged container and exposes a Unix socket only to this project's benchmark containers.
+
+```sh
+git submodule update --init --recursive
+bench=crates/neoc/benchmarks/openresty
+output=$(mktemp -d)
+python3 "$bench/paired.py" inventory
+docker build --tag neoc:module-bench .
+docker build --file "$bench/Dockerfile.openresty" --tag openresty:module-bench "$bench"
+"$bench/with-services.sh" openresty:module-bench \
+  --neoc-image neoc:module-bench --profile local-docker --out "$output/modules.json"
+```
+
+Pass one or more `--case` IDs from the manifest to select workloads. The runtimes share CPUs 0 and 1 and each have a 2 GiB limit. The backing services share CPUs 2 and 3. Change the allocations with `--cpus` and `NEOC_BENCH_SERVICE_CPUS` and use a distinct profile when the hardware or allocation changes.
+
+## Read and compare results
+
+Each trial validates eight warmup calls, measures a batch and checks the final result. Fixture setup, process startup and cleanup are outside the timer. Operations such as child process launch and executable packaging include that work in their timed calls. The runner chooses the same iteration count for both sides, applies any workload limit and alternates which runtime runs first across seven pairs.
+
+Results preserve elapsed nanoseconds, counts, order, fixture hashes, runtime identities and backing-service settings. Printed medians show nanoseconds per operation. A paired cost ratio above 1 means neoc took longer for that operation. Compare against a reference from the same runner and workload set. The default gate allows up to 15% growth in neoc cost and the paired ratio and up to 15% OpenResty drift in either direction.
+
+```sh
+python3 "$bench/paired.py" check "$output/modules.json" /path/to/reference/modules.json
+```
+
+The compilation case compares complete standalone builds, including the external compiler used by luastatic. Worker dispatch uses OpenResty's thread pool and a new neoc worker VM. Keyring and service manager fixtures use in-memory backends. The HTTP client and SQL cases include the cost of their configured local dependencies. For runtime startup and hosted service metrics, use the corresponding feature and service benchmarks. [Feature benchmarks](../../../neocloud/benchmarks/features/README.md) · [Hosted service benchmark](../../../neocloud/benchmarks/openresty/README.md)
+
+Run the GitHub workflow on `main` to produce a CI reference. Inspect the successful `measure (modules)` job and its `perf-modules-<attempt>` artifact before accepting it. Local reports retain their local provenance. [Library and feature performance workflow](../../../../.github/workflows/performance-matrix.yml) · [Baseline procedure](../../../../.agents/skills/performance-baseline/SKILL.md)
