@@ -57,7 +57,7 @@ impl Request {
 
     /// A header's value (case-insensitive name), or `nil`.
     pub fn header(&self, name: String) -> Option<String> {
-        self.inner.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case(&name)).map(|(_, v)| v.clone())
+        self.inner.headers.get_all(name.as_str()).iter().find_map(|value| value.to_str().ok()).map(str::to_owned)
     }
 
     /// One query parameter's value, decoded (`+` and `%XX`), or `nil`.
@@ -130,7 +130,7 @@ pub mod api {
     /// Serve the app's HTTP requests: `fn(req)` returns a string (text/plain), a `lib:json` handle (JSON), an
     /// `http.response(...)`, or `nil` (204). One handler per app; registering again replaces it.
     pub fn on_request(lua: &Lua, handler: Callback<fn(req: Request) -> Unknown<HandlerResult>>) -> mlua::Result<()> {
-        context(lua)?.handlers.lock().request = Some(handler.into_function());
+        context(lua)?.handlers.lock().request = Some(handler.into_function().into());
         Ok(())
     }
 

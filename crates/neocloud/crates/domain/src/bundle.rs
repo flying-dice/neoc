@@ -39,6 +39,9 @@ pub struct Bundle {
     /// also granted (see `apis`). (Left out of the bundle when empty, so a bundle without them keeps its revision id.)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub apis: Vec<String>,
+    /// Maximum admitted HTTP requests per VM. Existing revisions execute serially.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_concurrency: Option<u8>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -218,6 +221,9 @@ impl Bundle {
         if size > MAX_BUNDLE_BYTES {
             return Err("the bundle exceeds 8 MiB".to_owned());
         }
+        if !(1..=32).contains(&self.http_concurrency.unwrap_or(1)) {
+            return Err("http_concurrency must be between 1 and 32".to_owned());
+        }
         crate::apis::check_declared(&self.apis)?;
         for cron in &self.crons {
             crate::cron::Schedule::parse(cron).map_err(|error| format!("cron `{cron}`: {error}"))?;
@@ -385,6 +391,16 @@ pub fn valid_app(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_http_is_bounded_and_old_revisions_keep_their_encoding() {
+        let mut app = bundle(r#"{"files":{"main.luau":""}}"#);
+        assert!(!serde_json::to_value(&app).unwrap().as_object().unwrap().contains_key("http_concurrency"));
+        for value in [0, 1, 16, 32, 33] {
+            app.http_concurrency = Some(value);
+            assert_eq!(app.validate().is_ok(), (1..=32).contains(&value));
+        }
+    }
 
     fn bundle(json: &str) -> Bundle {
         serde_json::from_str(json).unwrap()

@@ -33,7 +33,7 @@ use futures_util::FutureExt as _;
 use tokio::task::AbortHandle;
 
 pub use error::{NetError, TimeLimit, chain};
-pub use exchange::{Body, FullResponse, Response, fetch, send};
+pub use exchange::{Body, BodyCloser, FullResponse, HttpPool, Response, fetch, send};
 pub use options::{
     ClientOptions, DEFAULT_CONNECT, DEFAULT_IDLE, DEFAULT_MAX_BODY, DEFAULT_REDIRECTS, Prepared, RequestBody,
 };

@@ -15,6 +15,7 @@ tracing = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util"] }
 url = "2"
 bytes = "1"
+parking_lot = { workspace = true }
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 # The HTTP client. `client-legacy` for its `HttpConnector`: name lookup and Happy Eyeballs (RFC 8305) for the TCP
 # connect.

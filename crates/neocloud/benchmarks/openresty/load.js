@@ -55,6 +55,8 @@ export function setup() {
   }
 }
 
+let loggedFailure = false;
+
 export default function () {
   const iteration = exec.scenario.iterationInTest;
   let name = workload;
@@ -63,6 +65,10 @@ export default function () {
     if (name === "http") name = ["http", "json", "projection"][Math.floor(iteration / modes.length) % 3];
   }
   const { res, valid } = request(name);
+  if (!valid && !loggedFailure) {
+    loggedFailure = true;
+    console.warn(`${name} validation failed: status=${res.status} error=${res.error_code} body=${(res.body || "").slice(0, 160)}`);
+  }
   succeeded.add(valid ? 1 : 0);
   failed.add(valid ? 0 : 1);
   overall.add(res.timings.duration);
@@ -74,6 +80,7 @@ export function handleSummary({ metrics }) {
   const latency = (name) => metrics[name]?.values ?? null;
   const result = {
     runtime, mode, workload, duration, vus, rate: mode === "rate" ? rate : null,
+    http_concurrency: Number(__ENV.HTTP_CONCURRENCY || 1),
     successful_rps: count("successful_responses") / duration,
     invalid: count("invalid_responses"),
     dropped: count("dropped_iterations"),

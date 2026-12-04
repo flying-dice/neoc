@@ -90,6 +90,24 @@ impl State {
     }
 }
 
+/// A binary Lua string kept alive for the synchronous digest call.
+pub struct HashInput(mlua::LuaString);
+
+impl mlua_ir::Shape for HashInput {
+    fn shape(_: &mut mlua_ir::Registry) -> mlua_ir::ir::Ty {
+        mlua_ir::ir::Ty::String
+    }
+}
+
+impl mlua_ir::FromLuaArg for HashInput {
+    fn from_lua_arg(value: mlua::Value, _: &mlua::Lua) -> Result<Self, String> {
+        match value {
+            mlua::Value::String(data) => Ok(Self(data)),
+            other => Err(mlua_ir::expected("a string", &other)),
+        }
+    }
+}
+
 #[mlua_ir::module("lib:hash")]
 pub mod hash {
     use std::sync::Arc;
@@ -98,7 +116,7 @@ pub mod hash {
     use parking_lot::Mutex;
     use serde::{Deserialize, Serialize};
 
-    use super::State;
+    use super::{HashInput, State};
 
     /// A hash function.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Shape)]
@@ -166,8 +184,8 @@ pub mod hash {
         }
 
         /// Feed `data` into the digest; the hasher itself, to chain calls.
-        pub fn update(&self, data: Bytes) -> Hasher {
-            self.state.lock().update(&data);
+        pub fn update(&self, data: HashInput) -> Hasher {
+            self.state.lock().update(&data.0.as_bytes());
             self.clone()
         }
 
@@ -199,9 +217,9 @@ pub mod hash {
     /// local hex = require("lib:hex")
     /// assert(hex.encode(hash.hash("md5", "abc")) == "900150983cd24fb0d6963f7d28e17f72")
     /// ```
-    pub fn hash(algorithm: Algorithm, data: Bytes) -> Bytes {
+    pub fn hash(algorithm: Algorithm, data: HashInput) -> Bytes {
         let mut state = State::new(algorithm);
-        state.update(&data);
+        state.update(&data.0.as_bytes());
         Bytes(state.digest())
     }
 

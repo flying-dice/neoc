@@ -29,6 +29,12 @@ class RegressionCheck(unittest.TestCase):
                 capture_output=True, text=True, check=False,
             )
 
+    def test_different_http_concurrency_needs_its_own_calibration(self):
+        candidate = [dict(sample, http_concurrency=8) for sample in REFERENCE]
+        result = self.run_report(candidate)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no baseline with matching workload parameters", result.stderr)
+
     def test_matching_baseline_and_control_are_reported(self):
         result = self.run_report(REFERENCE)
         self.assertEqual(result.returncode, 0, result.stderr)

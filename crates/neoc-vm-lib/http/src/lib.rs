@@ -704,7 +704,12 @@ pub mod http {
             opts.max_body,
         );
         let prepared = Prepared::new(&opts.method, url, body, &options)?;
-        let response = neoc_net::send(prepared, &spawner(&lua)).await?;
+        let pool = lua.app_data_ref::<neoc_net::HttpPool>().as_deref().cloned().unwrap_or_else(|| {
+            let pool = neoc_net::HttpPool::default();
+            lua.set_app_data(pool.clone());
+            pool
+        });
+        let response = pool.send(prepared, &spawner(&lua)).await?;
         Ok(Response::new(response, max_body))
     }
 
@@ -840,7 +845,7 @@ pub mod http {
         cancel_tx: tokio::sync::watch::Sender<bool>,
         cancel: client::Cancel,
         /// Closes the body's connection, wherever the body is.
-        closer: tokio::task::AbortHandle,
+        closer: neoc_net::BodyCloser,
     }
 
     /// A response: its status and headers, and its body, read once. Copies of the handle are the same response.

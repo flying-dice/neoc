@@ -16,6 +16,7 @@ The manifest is `neocloud.json` at an app's root. It declares resources, exports
 | `name`, `version`, `description` | Public | Catalog display only; used in release archives. |
 | `entry` | Public | The Luau file that runs first (default `main.luau`). Also written `main`, as in a neoc project. |
 | `vars` | Public | Plain variables read with `neocloud:env`. Not secret. |
+| `http_concurrency` | Public | Number of HTTP requests each VM can admit concurrently, 1–32. Defaults to 1. |
 | `crons` | Public | Five-field UTC cron expressions that call the schedule handler. |
 | `queues` | Public | Queues the app consumes, with `max_retries` (default 3); `share` makes one available to others. Names are letters, digits, `-` and `_`, 48 at most. |
 | `apis` | Public | Modules the code requires. A request, not a grant. Also written `allow`, as in a neoc project. |

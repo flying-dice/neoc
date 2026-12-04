@@ -78,6 +78,8 @@ runs measurements from `main` only and serializes benchmark jobs.
    next to this README. This enables grading on relevant pushes to `main`. The
    report checks the runner identity when grading. Use **check** for a manual run.
 
+The dedicated job uses two VMs per app and `BENCH_HTTP_CONCURRENCY=8`. For a local run set this from 1 to 32. The local default of one reproduces serial HTTP handlers. Calibration records this setting and the regression check requires it to match.
+
 The initial defaults are 15% for the NeoCloud p95 and fixed-concurrency throughput
 checks and 30% for its fixed-rate DynamoDB p99. Calibrate those with
 `NEOC_PERF_TOLERANCE` and `NEOC_PERF_DYNAMO_P99_TOLERANCE`. The job summary reports

@@ -19,6 +19,7 @@ def group(samples, path):
         if sample["latency"] is None:
             raise SystemExit(f"Incomplete {sample['runtime']} {sample['mode']} trial in {path}")
         signature = tuple(sample[key] for key in ("workload", "duration", "vus", "rate"))
+        signature += (sample.get("http_concurrency", 1),)
         groups[sample["runtime"], sample["mode"], signature].append(sample)
     if not groups:
         raise SystemExit(f"No benchmark samples in {path}")

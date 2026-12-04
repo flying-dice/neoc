@@ -3,7 +3,7 @@
 
 use crate::{RuntimeState, errors::{ApiError, error}};
 use axum::{
-    body::{Body, to_bytes},
+    body::{Body, Bytes, to_bytes},
     extract::{Path, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, Uri},
     response::{IntoResponse, Redirect, Response},
@@ -18,7 +18,7 @@ pub struct Incoming {
     pub path: String,
     pub query: String,
     pub headers: HeaderMap,
-    pub body: Vec<u8>,
+    pub body: Bytes,
     pub method: Method,
 }
 
@@ -86,7 +86,7 @@ async fn serve(runtime: &Arc<Runtime>, segment: &str, path: String, uri: &Uri, h
     let Ok(bytes) = to_bytes(body, MAX_BUNDLE_BYTES).await else {
         return error(StatusCode::PAYLOAD_TOO_LARGE, "request body exceeds 8 MiB");
     };
-    let request = Incoming { path, query: uri.query().unwrap_or_default().to_owned(), headers, body: bytes.to_vec(), method };
+    let request = Incoming { path, query: uri.query().unwrap_or_default().to_owned(), headers, body: bytes, method };
     respond(runtime, &loaded, request).await
 }
 
@@ -114,13 +114,10 @@ pub async fn respond(runtime: &Runtime, loaded: &Loaded, request: Incoming) -> R
         method: method.to_string(),
         path,
         query,
-        headers: headers
-            .iter()
-            .filter_map(|(name, value)| value.to_str().ok().map(|v| (name.as_str().to_owned(), v.to_owned())))
-            .collect(),
+        headers,
         body,
     };
-    match loaded.vm().handle(request, &node).await {
+    match loaded.http_vm().handle(request, &node).await {
         Ok(response) => {
             let mut builder = Response::builder().status(response.status);
             for (name, value) in response.headers {

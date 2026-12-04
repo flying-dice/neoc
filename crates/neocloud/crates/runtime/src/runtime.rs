@@ -42,12 +42,20 @@ pub struct Loaded {
 impl Loaded {
     /// A VM from the pool: an idle one if there is one, otherwise the next in turn.
     pub fn vm(&self) -> &Vm {
+        self.select_vm(Vm::is_idle)
+    }
+
+    pub fn http_vm(&self) -> &Vm {
+        self.select_vm(Vm::has_http_capacity)
+    }
+
+    fn select_vm(&self, available: fn(&Vm) -> bool) -> &Vm {
         self.last_used.store(now_secs(), Ordering::Relaxed);
         let start = self.next.fetch_add(1, Ordering::Relaxed);
         let count = self.vms.len();
         (0..count)
             .map(|offset| &self.vms[(start + offset) % count])
-            .find(|vm| vm.is_idle())
+            .find(|vm| available(vm))
             .unwrap_or(&self.vms[start % count])
     }
 

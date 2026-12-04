@@ -370,7 +370,7 @@ pub async fn invoke_app(runtime: &Arc<Runtime>, app: &str, invoke: InvokeBody) -
             headers.insert(name, value);
         }
     }
-    let request = crate::serve::Incoming { path: path.to_owned(), query: query.to_owned(), headers, body: invoke.body.unwrap_or_default().into_bytes(), method };
+    let request = crate::serve::Incoming { path: path.to_owned(), query: query.to_owned(), headers, body: invoke.body.unwrap_or_default().into(), method };
     let response = respond(runtime, &loaded, request).await;
     let status = response.status().as_u16();
     let headers: Map<String, Value> = response.headers().iter().map(|(n, v)| (n.to_string(), json!(v.to_str().unwrap_or_default()))).collect();

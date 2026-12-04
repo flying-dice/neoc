@@ -66,6 +66,11 @@ records = [
 with open(sys.argv[1], "w") as output:
     json.dump({"id": "bench-42", "records": records, "state": "ready"}, output, separators=(",", ":"))
 PY
+http_concurrency=${BENCH_HTTP_CONCURRENCY:-1}
+if ! [[ "$http_concurrency" =~ ^([1-9]|[12][0-9]|3[0-2])$ ]]; then
+    echo "BENCH_HTTP_CONCURRENCY must be between 1 and 32" >&2
+    exit 2
+fi
 for app in http postgres redis dynamo; do
     folder="$BENCH_FIXTURES/bench-$app"
     mkdir "$folder"
@@ -77,8 +82,8 @@ for app in http postgres redis dynamo; do
         redis) permissions+=',"neocloud:cache"' ;;
         dynamo) permissions+=',"lib:http","lib:chrono","lib:hash","lib:hmac","lib:hex"' ;;
     esac
-    printf '{"app":"bench-%s","apis":[%s],"vars":{"UPSTREAM_JSON_MODE":"%s"}}\n' \
-        "$app" "$permissions" "$json_mode" > "$folder/neocloud.json"
+    printf '{"app":"bench-%s","http_concurrency":%s,"apis":[%s],"vars":{"UPSTREAM_JSON_MODE":"%s"}}\n' \
+        "$app" "$http_concurrency" "$permissions" "$json_mode" > "$folder/neocloud.json"
 done
 read -r aws_revision aws_sha < "$here/aws-module.lock"
 curl --fail --silent --show-error --location \
@@ -109,6 +114,7 @@ printf '\n'
 
 {
     date -u +'%Y-%m-%dT%H:%M:%SZ'
+    printf 'NeoCloud HTTP concurrency per VM=%s\n' "$http_concurrency"
     printf 'source revision %s\n' "$revision"
     git -C "$root" status --short
     docker info --format 'docker {{.Architecture}} {{.NCPU}} vCPUs {{.MemTotal}} bytes {{.KernelVersion}}'
@@ -137,9 +143,12 @@ measure() {
     "${compose[@]}" pause "$other"
     "${compose[@]}" run --rm --no-deps -T --user "$(id -u):$(id -g)" \
         -e "RUNTIME=$1" -e "MODE=$2" -e "WORKLOAD=$workload" -e "DURATION=$duration" \
-        -e "RATE=$rate" -e "VUS=$vus" -e "RATE_VUS=$rate_vus" -e "FILE=$1-$2-$3.json" \
+        -e "HTTP_CONCURRENCY=$http_concurrency" -e "RATE=$rate" -e "VUS=$vus" -e "RATE_VUS=$rate_vus" -e "FILE=$1-$2-$3.json" \
         load run --quiet /work/load.js || status=$?
     "${compose[@]}" unpause "$other"
+    # k6 writes the trial before returning 99 for its invalid-response threshold.
+    # The final report fails on those counts after both runtimes complete their trials.
+    if [ "$status" = 99 ]; then return 0; fi
     return "$status"
 }
 

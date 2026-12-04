@@ -112,3 +112,43 @@ def test_one_revisions_files_over_8_mib_are_refused_at_deploy(node):
     """...one revision's Luau and `public/` files over 8 MiB are refused at deploy."""
     r = node.deploy(node.unique("heavy"), {"main.luau": echo_app(), "public/a.txt": "a" * (5 * 1024 * 1024), "public/b.txt": "b" * (4 * 1024 * 1024)})
     assert r.status == 400 and "the bundle exceeds 8 MiB" in r.error, r
+
+
+@pytest.mark.story("neocloud", STORY, ac=7)
+@pytest.mark.parametrize("limit", [1, 3])
+def test_http_concurrency_bounds_suspended_handlers_in_one_vm(limits_node, limit):
+    app = limits_node.unique("overlap")
+    source = routed("""
+        active += 1
+        peak = math.max(peak, active)
+        task.wait(0.05)
+        active -= 1
+        return { path = req.path, peak = peak }
+    """, 'local task = require("std:task"); local active, peak = 0, 0')
+    assert limits_node.deploy(app, {"main.luau": source}, apis=HTTP + ["std:task"],
+                              http_concurrency=limit).status == 201
+    with concurrent.futures.ThreadPoolExecutor(9) as ex:
+        replies = list(ex.map(lambda i: limits_node.app(app, "/req%d" % i), range(9)))
+    assert [r.data["path"] for r in replies] == ["/req%d" % i for i in range(9)]
+    assert max(r.data["peak"] for r in replies) == limit
+
+
+@pytest.mark.story("neocloud", STORY, ac=7)
+def test_an_overlapping_request_keeps_its_own_deadline(limits_node):
+    app = limits_node.unique("overlap-budget")
+    source = routed("""
+        if req.path == "/loop" then looping = true; while true do end end
+        if req.path == "/probe" then return tostring(looping) end
+        task.wait(0.75)
+        return req.path
+    """, 'local task = require("std:task"); local looping = false')
+    assert limits_node.deploy(app, {"main.luau": source}, apis=HTTP + ["std:task"],
+                              http_concurrency=3).status == 201
+    with concurrent.futures.ThreadPoolExecutor() as ex:
+        loop = ex.submit(limits_node.app, app, "/loop")
+        assert until(lambda: limits_node.app(app, "/probe").text == "true", 3, 0.02)
+        assert not loop.done()
+        time.sleep(0.4)
+        survivor = ex.submit(limits_node.app, app, "/survivor")
+        assert "time budget exceeded" in loop.result(3).error
+        assert survivor.result(3).text == "/survivor"

@@ -90,6 +90,7 @@ jobs:
           BENCH_MODE: both
           BENCH_RATE_VUS: "64"
           BENCH_VM_POOL_SIZE: "2"
+          BENCH_HTTP_CONCURRENCY: "8"
           BENCH_NEO_JSON_MODE: select
           BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS: "60000"
           BENCH_LOCALSTACK_CPUS: "1"

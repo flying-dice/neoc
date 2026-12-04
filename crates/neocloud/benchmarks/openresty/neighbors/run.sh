@@ -51,6 +51,11 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 apps=()
+http_concurrency=${BENCH_HTTP_CONCURRENCY:-1}
+if ! [[ "$http_concurrency" =~ ^([1-9]|[12][0-9]|3[0-2])$ ]]; then
+    echo "BENCH_HTTP_CONCURRENCY must be between 1 and 32" >&2
+    exit 2
+fi
 for number in {1..10}; do
     app=$(printf 'tenant%02d' "$number")
     apps+=("$app")
@@ -59,7 +64,7 @@ for number in {1..10}; do
     cp "$here/neocloud.luau" "$folder/main.luau"
     permissions='"neocloud:http","neocloud:node","neocloud:cache"'
     if [ "$number" = 10 ]; then permissions+=',"lib:hash","lib:base64","lib:http"'; fi
-    printf '{"app":"%s","apis":[%s]}\n' "$app" "$permissions" > "$folder/neocloud.json"
+    printf '{"app":"%s","http_concurrency":%s,"apis":[%s]}\n' "$app" "$http_concurrency" "$permissions" > "$folder/neocloud.json"
 done
 if [ "${BENCH_SKIP_BUILD:-0}" != 1 ]; then
     docker build --build-arg REVISION="$(git -C "$root" rev-parse HEAD)" -t "$BENCH_NEO_IMAGE" \
@@ -78,6 +83,7 @@ done
 
 {
     date -u +'%Y-%m-%dT%H:%M:%SZ'
+    printf 'NeoCloud HTTP concurrency per VM=%s\n' "$http_concurrency"
     printf 'source revision %s\n' "$(git -C "$root" rev-parse HEAD)"
     docker info --format 'docker {{.Architecture}} {{.NCPU}} vCPUs {{.MemTotal}} bytes {{.KernelVersion}}'
     printf 'NeoCloud VMs per app=%s, 2 Tokio threads\n' "${BENCH_VM_POOL_SIZE:-2}"

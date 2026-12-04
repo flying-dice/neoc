@@ -3505,6 +3505,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "parking_lot 0.12.5",
  "rustls-platform-verifier",
  "serde",
  "serde_json",
@@ -4508,6 +4509,8 @@ name = "neocloud-sandbox"
 version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
+ "bytes",
+ "http",
  "mlua-ir",
  "neoc-native",
  "neoc-vm",

@@ -55,7 +55,7 @@ pub const PLATFORM: &[&str] =
 /// What the app's entry registered.
 #[derive(Default)]
 pub struct Handlers {
-    pub request: Option<Function>,
+    pub request: Option<Arc<Function>>,
     pub schedule: Option<Function>,
     pub messages: HashMap<String, Function>,
     pub exports: HashMap<String, Function>,

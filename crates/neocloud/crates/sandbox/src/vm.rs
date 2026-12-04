@@ -2,7 +2,7 @@
 //! (see `modules`).
 //!
 //! The app's entry runs once when the VM loads and registers its handlers (`http.on_request`, `queue.on_message`,
-//! `cron.on_schedule`). After that the host calls into the VM, one call at a time (the VM's gate); a node keeps a
+//! `cron.on_schedule`). By default the host calls into the VM one call at a time; a node keeps a
 //! small pool of VMs per app for concurrency. Handlers keep no state between calls that matters: state lives in the
 //! ports, which is what lets any node serve any app.
 //!
@@ -84,8 +84,8 @@ pub struct HttpRequest {
     pub method: String,
     pub path: String,
     pub query: String,
-    pub headers: Vec<(String, String)>,
-    pub body: Vec<u8>,
+    pub headers: http::HeaderMap,
+    pub body: bytes::Bytes,
 }
 
 pub struct Response {
@@ -119,8 +119,41 @@ pub struct Vm {
     ctx: Arc<AppContext>,
     /// The running call's deadline (Unix ms), 0 when idle: read by the interrupt.
     deadline: Arc<AtomicU64>,
-    /// One call into the VM at a time.
-    gate: tokio::sync::Mutex<()>,
+    // HTTP readers may overlap when enabled by the revision. Other events are exclusive.
+    gate: tokio::sync::RwLock<()>,
+    concurrent_http: bool,
+    owner: usize,
+    http_turn: tokio::sync::Mutex<()>,
+    http_deadlines: Mutex<BTreeMap<u64, usize>>,
+}
+
+// Detached VM work uses the earliest live deadline. Each request overrides it
+// while being polled. Dropping a cancelled request also releases its deadline.
+struct HttpDeadline<'a> {
+    vm: &'a Vm,
+    due: u64,
+}
+
+impl<'a> HttpDeadline<'a> {
+    fn register(vm: &'a Vm, due: u64) -> Self {
+        let mut active = vm.http_deadlines.lock();
+        *active.entry(due).or_default() += 1;
+        vm.deadline.store(active.first_key_value().map_or(due, |(&first, _)| first), Ordering::Relaxed);
+        Self { vm, due }
+    }
+}
+
+impl Drop for HttpDeadline<'_> {
+    fn drop(&mut self) {
+        let mut active = self.vm.http_deadlines.lock();
+        if let Some(count) = active.get_mut(&self.due) {
+            *count -= 1;
+            if *count == 0 {
+                active.remove(&self.due);
+            }
+        }
+        self.vm.deadline.store(active.first_key_value().map_or(0, |(&due, _)| due), Ordering::Relaxed);
+    }
 }
 
 impl Drop for Vm {
@@ -139,11 +172,12 @@ fn now_ms() -> u64 {
 const BUDGET_EXCEEDED: &str = "time budget exceeded";
 
 /// A busy HTTP coroutine gives up its Tokio worker at a Luau interrupt point.
-/// The VM gate stays held until the request completes.
+/// The request retains its admission slot across scheduling slices and I/O.
 const HTTP_SLICE_MS: u64 = 2;
 
 tokio::task_local! {
     static HTTP_SLICE_END: u64;
+    static HTTP_DEADLINE: (usize, u64);
 }
 
 async fn schedule_http<R>(call: impl Future<Output = mlua::Result<R>>) -> mlua::Result<R> {
@@ -166,7 +200,10 @@ pub fn sandboxed_engine(config: &PackageConfig, memory: usize, deadline: &Arc<At
     let watched = deadline.clone();
     let owner = lua.current_thread().state().addr();
     lua.set_interrupt(move |lua| {
-        let due = watched.load(Ordering::Relaxed);
+        let due = HTTP_DEADLINE
+            .try_with(|&(vm, due)| (vm == owner).then_some(due))
+            .ok().flatten()
+            .unwrap_or_else(|| watched.load(Ordering::Relaxed));
         if due == 0 {
             return Ok(VmState::Continue);
         }
@@ -233,8 +270,13 @@ pub async fn within_budget<R>(
     call: impl Future<Output = mlua::Result<R>>,
 ) -> Result<R, String> {
     deadline.store(now_ms() + u64::try_from(budget.as_millis()).unwrap_or(u64::MAX / 2), Ordering::Relaxed);
-    let outcome = tokio::time::timeout(budget + Duration::from_millis(250), call).await;
+    let result = timed_call(budget, call).await;
     deadline.store(0, Ordering::Relaxed);
+    result
+}
+
+async fn timed_call<R>(budget: Duration, call: impl Future<Output = mlua::Result<R>>) -> Result<R, String> {
+    let outcome = tokio::time::timeout(budget + Duration::from_millis(250), call).await;
     match outcome {
         Ok(Ok(value)) => Ok(value),
         // the interrupt and the timeout both end in the same message, with the budget that was exceeded
@@ -311,7 +353,15 @@ impl Vm {
             .files
             .get(&bundle.entry)
             .ok_or_else(|| anyhow::anyhow!("the bundle has no entry `{}`", bundle.entry))?;
-        let vm = Self { lua, life, ctx, deadline, gate: tokio::sync::Mutex::new(()) };
+        let readers = bundle.http_concurrency.unwrap_or(1);
+        let owner = lua.current_thread().state().addr();
+        let vm = Self {
+            owner, lua, life, ctx, deadline,
+            gate: tokio::sync::RwLock::with_max_readers((), u32::from(readers)),
+            concurrent_http: readers > 1,
+            http_turn: tokio::sync::Mutex::new(()),
+            http_deadlines: Mutex::new(BTreeMap::new()),
+        };
         let entry = async {
             let entry = load_source(&vm.lua, source.as_bytes()).set_name(format!("={}", bundle.entry));
             if bundle.exports.is_empty() {
@@ -345,15 +395,24 @@ impl Vm {
 
     /// Is the VM free right now? (A hint for picking a VM from the pool.)
     pub fn is_idle(&self) -> bool {
-        self.gate.try_lock().is_ok()
+        self.gate.try_write().is_ok()
+    }
+
+    /// An HTTP request can run here while another request awaits I/O.
+    pub fn has_http_capacity(&self) -> bool {
+        self.gate.try_read().is_ok()
     }
 
     /// Run a call under the budget, logging a failure to the app's logs.
     async fn run<R>(&self, kind: &str, call: impl Future<Output = mlua::Result<R>>) -> Result<R, CallError> {
         let p = &self.ctx.platform;
         let result = within_budget(&self.deadline, p.call_budget, call).await;
+        self.finish_call(kind, result)
+    }
+
+    fn finish_call<R>(&self, kind: &str, result: Result<R, String>) -> Result<R, CallError> {
         if let Err(message) = &result {
-            p.logs.write(&self.ctx.app, &self.ctx.revision, &p.node, "error", format!("{kind} failed: {message}"));
+            self.ctx.platform.logs.write(&self.ctx.app, &self.ctx.revision, &self.ctx.platform.node, "error", format!("{kind} failed: {message}"));
             // a call that died (out of memory, out of time, an error) leaves what it allocated unreachable: collect it
             // now, so the next call on this VM starts with its full heap instead of meeting the cap
             let _ = self.lua.gc_collect();
@@ -362,20 +421,40 @@ impl Vm {
     }
 
     pub async fn handle(&self, request: HttpRequest, node: &str) -> Result<Response, CallError> {
+        let _admitted = self.gate.read().await;
         let handler = self.ctx.handlers.lock().request.clone().ok_or(CallError::NoHandler("http"))?;
-        let _turn = self.gate.lock().await;
-        let script = |error: mlua::Error| CallError::Script(error.to_string());
+        if !self.concurrent_http {
+            return self.run("request", self.http_response(&handler, request, node)).await;
+        }
+        let budget = self.ctx.platform.call_budget;
+        let due = now_ms().saturating_add(u64::try_from(budget.as_millis()).unwrap_or(u64::MAX));
+        let _registered = HttpDeadline::register(self, due);
+        let mut response = pin!(self.http_response(&handler, request, node));
+        let mut turn = pin!(self.http_turn.lock());
+        // Acquire asynchronously on every resume. An upstream wait releases the turn,
+        // and two Tokio workers never block each other trying to resume this VM.
+        let call = poll_fn(|cx| {
+            let guard = std::task::ready!(turn.as_mut().poll(cx));
+            turn.set(self.http_turn.lock());
+            let result = HTTP_DEADLINE.sync_scope((self.owner, due), || response.as_mut().poll(cx));
+            drop(guard);
+            result
+        });
+        self.finish_call("request", timed_call(budget, call).await)
+    }
+
+    async fn http_response(&self, handler: &mlua::Function, request: HttpRequest, node: &str) -> mlua::Result<Response> {
         let handle = RequestHandle::new(request, node.to_owned())
-            .into_lua_ret(&self.lua, "neocloud:http.Request")
-            .map_err(script)?;
-        let out: LuaValue = self.run("request", schedule_http(handler.call_async(handle))).await?;
-        response(&self.lua, out).map_err(script)
+            .into_lua_ret(&self.lua, "neocloud:http.Request")?;
+        let out: LuaValue = schedule_http(handler.call_async(handle)).await?;
+        response(&self.lua, out)
     }
 
     pub async fn invoke(&self, name: &str, args: Vec<Value>) -> Result<Vec<Value>, CallError> {
+        let _turn = self.gate.write().await;
         let function =
             self.ctx.handlers.lock().exports.get(name).cloned().ok_or(CallError::NoHandler("IPC"))?;
-        let _turn = self.gate.lock().await;
+
         self.run(&format!("export {name}"), async {
             let args = resources::decode(&self.lua, args)?;
             let returned = function.call_async(args).await?;
@@ -385,6 +464,7 @@ impl Vm {
     }
 
     pub async fn deliver(&self, message: &Message) -> Result<(), CallError> {
+        let _turn = self.gate.write().await;
         let handler = self
             .ctx
             .handlers
@@ -393,7 +473,7 @@ impl Vm {
             .get(&message.queue)
             .cloned()
             .ok_or(CallError::NoHandler("queue"))?;
-        let _turn = self.gate.lock().await;
+
         let script = |error: mlua::Error| CallError::Script(error.to_string());
         let handle = modules::Message {
             id: message.id,
@@ -407,8 +487,9 @@ impl Vm {
     }
 
     pub async fn schedule(&self, cron: &str, scheduled_time: i64) -> Result<(), CallError> {
+        let _turn = self.gate.write().await;
         let handler = self.ctx.handlers.lock().schedule.clone().ok_or(CallError::NoHandler("cron"))?;
-        let _turn = self.gate.lock().await;
+
         self.run(&format!("cron {cron}"), handler.call_async::<()>((cron.to_owned(), scheduled_time))).await
     }
 }

@@ -372,6 +372,20 @@ local message = require("ipc://apps/tools_ping")("Notes")
 | Idle time before an app is unloaded | 120 s | `NEOCLOUD_IDLE_EVICT_SECS` |
 | Bundle size | 8 MiB | |
 
+For an I/O-bound HTTP app, set `"http_concurrency": 8` in its
+`neocloud.json` to allow up to eight admitted requests per VM. Values from
+1 to 32 are supported. Existing manifests use one. With a value above one,
+handlers share their app VM and can interleave across suspensions, including
+cooperative scheduler yields. Keep per-request data local, initialize shared
+modules at startup, and use atomic backing-store operations for shared
+updates. Each request has its own deadline. Queue, cron and export handlers
+retain exclusive access to the VM.
+
+`lib:http.fetch` can reuse an HTTP/1.1 connection after its response body
+has been fully read. Each VM keeps up to 32 idle connections. Reuse requires
+the same origin and idle timeout. Requests with a custom CA open a fresh
+connection. Cancelling or abandoning an unread body closes its connection.
+
 ## Ports and adapters
 
 | Port | Default | Other adapters |
