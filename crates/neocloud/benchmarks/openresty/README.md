@@ -58,9 +58,11 @@ BENCH_RESULTS=/tmp/neoc-candidate crates/neocloud/benchmarks/openresty/run.sh \
 ```
 
 The example tolerance allows a 15% increase in each NeoCloud p95 at fixed rate and
-a 15% decrease in NeoCloud throughput at fixed concurrency. The report also shows
-OpenResty's results as a control for changes in the machine, network or backing
-services. Set the tolerance from repeated runs on the intended runner.
+a 15% decrease in NeoCloud throughput at fixed concurrency. Each latency check
+allows the larger of the percentage tolerance or 0.1 ms. The report requires
+matching workload groups, repetitions and routes. It flags OpenResty drift and
+checks changes in NeoCloud's throughput and scored tail-latency ratios to the
+paired OpenResty control. Set tolerances from repeated runs on the intended runner.
 
 ## Standard GitHub-hosted comparison
 

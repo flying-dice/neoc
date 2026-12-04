@@ -13,19 +13,21 @@ description: Establish or check GitHub performance references for neoc and NeoCl
 ```sh
 gh workflow run performance-matrix.yml --ref main -f mode=calibrate -f suite=all
 gh workflow run performance.yml --ref main -f mode=hosted-calibrate
+gh workflow run performance-neighbors.yml --ref main -f mode=calibrate -f profile=all
 gh run watch RUN_ID --exit-status
 ```
 
-For repeat checks against the committed snapshots, run both workflows.
+For repeat checks against committed snapshots, run the matching workflows.
 
 ```sh
 gh workflow run performance-matrix.yml --ref main -f mode=check -f suite=all
 gh workflow run performance.yml --ref main -f mode=hosted-check
+gh workflow run performance-neighbors.yml --ref main -f mode=check -f profile=all
 ```
 
 For the dedicated service runner, use `gh workflow run performance.yml --ref main -f mode=calibrate` for a new reference and `gh workflow run performance.yml --ref main -f mode=check` to grade. Its runner group needs at least eight Docker CPUs. The four-CPU GitHub-hosted service lane has its own reference. The service artifact names are `neoc-performance-ATTEMPT` for dedicated and `neoc-performance-hosted-ATTEMPT` for hosted, where ATTEMPT is the numeric GitHub run attempt. Keep hardware profiles separate. A local replay is useful for diagnosis and must retain its local provenance.
 
 5. Inspect the raw repetitions, input and fixture identities, trial order, hashes, resource configuration and checker output. Compare both absolute cost and relative performance against OpenResty. Keep errors, dropped arrivals and displaced work visible. A changed checksum, incompatible runner, or unstable control requires investigation or a separately identified calibration. Preserve adverse runs when trying a fix.
-6. For an accepted matrix calibration, run `python3 crates/neocloud/benchmarks/features/accept.py RUN_ID SUITE` for each successful lane (`cli` is in the modules artifact). Review the resulting references, source receipts and raw evidence before committing. The [service harness](../../../crates/neocloud/benchmarks/openresty/README.md) names the snapshot destination for each service runner. Record the GitHub run URL, attempt, measured source revision and checksum alongside it. Re-run in check mode to establish repeatability. Preserve old references in Git history. Add a dated public journal entry when a finding changes user guidance.
+6. For an accepted matrix calibration, run `python3 crates/neocloud/benchmarks/features/accept.py RUN_ID SUITE` for each successful lane (`cli` is in the modules artifact). Review the resulting references, source receipts and raw evidence before committing. The [service harness](../../../crates/neocloud/benchmarks/openresty/README.md) names the snapshot destination for each service runner. For ten-app CPU and I/O noise, promote each profile separately as described in the [neighbour benchmark](../../../crates/neocloud/benchmarks/openresty/neighbors/README.md). Record the GitHub run URL, attempt, measured source revision and checksum alongside each reference. Re-run in check mode to establish repeatability. Preserve old references in Git history. Add a dated public journal entry when a finding changes user guidance.
 
 For optimizing an individual binding after a measured regression, use the [module tuning skill](../tune-neoc-module/SKILL.md) for the identical-binary control, CPU profile and paired implementation trial.

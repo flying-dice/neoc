@@ -6,6 +6,9 @@ from pathlib import Path
 from statistics import median
 
 
+LATENCY_NOISE_MS = 0.1
+
+
 def read_samples(path):
     if path.is_file():
         return json.loads(path.read_text())["samples"]
@@ -23,7 +26,15 @@ def group(samples, path):
         groups[sample["runtime"], sample["mode"], signature].append(sample)
     if not groups:
         raise SystemExit(f"No benchmark samples in {path}")
+    for (runtime, mode, _), trials in groups.items():
+        routes = measured_routes(trials[0])
+        if any(measured_routes(trial) != routes for trial in trials):
+            raise SystemExit(f"Inconsistent route coverage in {runtime} {mode} trials in {path}")
     return groups
+
+
+def measured_routes(trial):
+    return {case for case, latency in trial["per_case"].items() if latency is not None}
 
 
 def lines(samples):
@@ -42,6 +53,53 @@ def delta(current, previous):
     return f"{(current / previous - 1):+.1%}" if previous else "n/a"
 
 
+def latency_margin(reference, tolerance):
+    return max(reference * tolerance, LATENCY_NOISE_MS)
+
+
+def compare_relative(runtime, mode, signature, current, baseline, args):
+    key = ("openresty", mode, signature)
+    neo_key = (runtime, mode, signature)
+    control = current[key]
+    old_control = baseline[key]
+    candidate = current[neo_key]
+    base = baseline[neo_key]
+    errors = []
+    print(f"  {runtime}/{key[0]} relative to baseline")
+    if mode == "concurrency":
+        control_rps = median(t["successful_rps"] for t in control)
+        old_control_rps = median(t["successful_rps"] for t in old_control)
+        if not control_rps or not old_control_rps:
+            return ["concurrency: OpenResty control has no successful throughput"]
+        candidate_ratio = median(t["successful_rps"] for t in candidate) / control_rps
+        base_ratio = median(t["successful_rps"] for t in base) / old_control_rps
+        print(f"  {delta(candidate_ratio, base_ratio)} throughput ratio")
+        if candidate_ratio < base_ratio * (1 - args.tolerance):
+            errors.append("concurrency: throughput relative to OpenResty fell below tolerance")
+        return errors
+
+    current_latency, baseline_latency = summarize(candidate), summarize(base)
+    control_latency, old_control_latency = summarize(control), summarize(old_control)
+    for case, (_, p95, p99) in current_latency.items():
+        if case not in control_latency or case not in old_control_latency:
+            errors.append(f"rate: OpenResty control is missing {case}")
+            continue
+        _, previous_p95, previous_p99 = baseline_latency[case]
+        _, control_p95, control_p99 = control_latency[case]
+        _, old_p95, old_p99 = old_control_latency[case]
+        if old_p95 and control_p95:
+            expected = previous_p95 * control_p95 / old_p95
+            print(f"  {case:10} {delta(p95, expected):>8} p95 ratio")
+            if p95 > expected + latency_margin(expected, args.tolerance):
+                errors.append(f"rate: {case} p95 relative to OpenResty exceeded tolerance")
+        if case == "dynamo" and args.dynamo_p99_tolerance is not None and old_p99 and control_p99:
+            expected = previous_p99 * control_p99 / old_p99
+            print(f"  {case:10} {delta(p99, expected):>8} p99 ratio")
+            if p99 > expected + latency_margin(expected, args.dynamo_p99_tolerance):
+                errors.append("rate: dynamo p99 relative to OpenResty exceeded tolerance")
+    return errors
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
@@ -50,6 +108,8 @@ def main():
     parser.add_argument("--dynamo-p99-tolerance", type=float, help="Allowed relative change for DynamoDB p99")
     parser.add_argument("--snapshot", type=Path, help="Save the samples and provenance as a reusable baseline")
     parser.add_argument("--runner", help="Runner or hosted runner profile to record and require when comparing")
+    parser.add_argument("--expected-rounds", type=int, help="Require this many paired trials for each expected mode")
+    parser.add_argument("--expected-mode", action="append", choices=("rate", "concurrency"), default=[])
     args = parser.parse_args()
     if args.baseline and (args.tolerance is None or not 0 <= args.tolerance < 1):
         parser.error("--baseline requires --tolerance between 0 and 1")
@@ -70,7 +130,16 @@ def main():
                             or json.loads(args.baseline.read_text()).get("runner") != args.runner):
             raise SystemExit("Baseline does not match this runner or hosted profile. Run calibration on it first.")
         baseline = group(read_samples(args.baseline), args.baseline)
-    regressions = []
+    regressions = [f"{runtime} {mode}: missing trial group with matching workload parameters"
+                   for runtime, mode, _ in sorted(baseline.keys() - current.keys())]
+    if args.expected_rounds is not None:
+        expected = {(runtime, mode) for runtime in ("neocloud", "openresty") for mode in args.expected_mode}
+        observed = {(runtime, mode) for runtime, mode, _ in current}
+        regressions.extend(f"{runtime} {mode}: missing trial group" for runtime, mode in sorted(expected - observed))
+        for (runtime, mode, _), trials in sorted(current.items()):
+            if len(trials) != args.expected_rounds:
+                regressions.append(f"{runtime} {mode}: expected {args.expected_rounds} trials, found {len(trials)}")
+    matching = set()
     for (runtime, mode, signature), trials in sorted(current.items()):
         received = median(t["successful_rps"] for t in trials)
         dropped = sum(t["dropped"] for t in trials)
@@ -88,25 +157,40 @@ def main():
         if base is None:
             regressions.append(f"{runtime} {mode}: no baseline with matching workload parameters")
             continue
+        if len(trials) != len(base):
+            regressions.append(f"{runtime} {mode}: expected {len(base)} trials, found {len(trials)}")
         reference = summarize(base)
+        if details.keys() != reference.keys():
+            missing = sorted(reference.keys() - details.keys())
+            extra = sorted(details.keys() - reference.keys())
+            regressions.append(f"{runtime} {mode}: route coverage differs, missing {missing}, extra {extra}")
+        elif len(trials) == len(base):
+            matching.add((runtime, mode, signature))
         previous_rps = median(t["successful_rps"] for t in base)
         if any(t["invalid"] or (mode == "rate" and t["dropped"]) for t in base):
             regressions.append(f"{runtime} {mode}: invalid responses or dropped arrivals in the baseline")
         print(f"  vs baseline {delta(received, previous_rps)} req/s")
+        if runtime == "openresty" and mode == "concurrency" and abs(received - previous_rps) > previous_rps * args.tolerance:
+            print("  OpenResty throughput drift exceeded tolerance")
         for case, (_, p95, p99) in details.items():
             if case not in reference:
-                regressions.append(f"{runtime} {mode}: no baseline for {case}")
                 continue
             _, baseline_p95, baseline_p99 = reference[case]
             print(f"  {case:10} {delta(p95, baseline_p95):>8} p95  {delta(p99, baseline_p99):>8} p99")
+            if runtime == "openresty" and mode == "rate" and abs(p95 - baseline_p95) > latency_margin(baseline_p95, args.tolerance):
+                print(f"  OpenResty {case} p95 drift exceeded tolerance")
             if runtime == "neocloud" and mode == "rate":
-                if p95 > baseline_p95 * (1 + args.tolerance):
+                if p95 > baseline_p95 + latency_margin(baseline_p95, args.tolerance):
                     regressions.append(f"rate: {case} p95 exceeded tolerance")
                 if (case == "dynamo" and args.dynamo_p99_tolerance is not None
-                        and p99 > baseline_p99 * (1 + args.dynamo_p99_tolerance)):
+                        and p99 > baseline_p99 + latency_margin(baseline_p99, args.dynamo_p99_tolerance)):
                     regressions.append("rate: dynamo p99 exceeded tolerance")
         if runtime == "neocloud" and mode == "concurrency" and received < previous_rps * (1 - args.tolerance):
             regressions.append("concurrency: successful throughput fell below tolerance")
+
+    for runtime, mode, signature in sorted(matching):
+        if runtime == "neocloud" and ("openresty", mode, signature) in matching:
+            regressions.extend(compare_relative(runtime, mode, signature, current, baseline, args))
 
     if regressions:
         raise SystemExit("\n" + "\n".join(regressions))

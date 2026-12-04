@@ -19,6 +19,7 @@ Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty service under the sam
 - Repeat the CPU and I/O profiles with isolated OpenResty app pools and one ingress. Verify that each ingress route reaches the assigned app pool and include the ingress and every OpenResty worker in the same container resource cap. Label the topology in the raw results. Report the differences in process boundaries, request scheduling and warm deployment lifecycle so the results can be interpreted at the correct level of isolation.
 - Recheck the CPU profile after introducing cooperative Luau scheduling. Compare the healthy apps' p99 together with completed CPU jobs/s against the same NeoCloud configuration before the change. Recheck the clean and I/O profiles for overhead at the same two-worker, two-VM allocation.
 - Compare cooperative scheduling with Tokio's default I/O polling interval and a shorter interval. Keep the shorter interval if it reduces CPU-profile neighbour latency while preserving clean and I/O service.
+- On the four-CPU hosted GitHub profile, calibrate the isolated CPU and HTTP I/O workloads separately. Give the active runtime two CPUs and 2 GiB, k6 one CPU, and backing services one shared CPU. Retain the measured `main` revision, runner profile, fixture hashes and raw trials for each calibration. Reject invalid responses or dropped arrivals. Check every app's foreground p95, p99 and completed work, along with the completed noisy work and OpenResty control, against the matching accepted calibration.
 
 ## Results
 

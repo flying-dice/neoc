@@ -71,6 +71,19 @@ done
 
 The [concurrent HTTP results](../platform-throughput.md) repeat the isolated comparison with two NeoCloud VMs per app and a manifest-controlled HTTP limit.
 
+## Hosted regression check
+
+The [ten-app workflow](../../../../../.github/workflows/performance-neighbors.yml) runs the isolated CPU and delayed HTTP profiles on separate Ubuntu 24.04 x86-64 runners. The active runtime uses CPUs 0 and 1 with 2 GiB of memory. k6 uses CPU 2, and PostgreSQL, Valkey and the delayed upstream share CPU 3. The hosted profile offers 600 foreground requests/s for three matched eight-second trials with eight extra clients. NeoCloud uses two VMs per app and allows eight concurrent HTTP handlers per VM.
+
+```sh
+gh workflow run performance-neighbors.yml --ref main -f mode=calibrate -f profile=all
+gh run watch RUN_ID --exit-status
+```
+
+Inspect each successful measurement job and download its `neocloud-neighbors-cpu-ATTEMPT` or `neocloud-neighbors-io-ATTEMPT` artifact. Verify `baseline.sha256`, confirm the calibration's main revision and runner, and review `trials/report.md`. Commit the two accepted snapshots as `reference-github-hosted-cpu.json` and `reference-github-hosted-io.json` in this directory. The workflow uses each accepted snapshot on relevant pushes to main. Run a manual replay with `mode=check` and either individual profile or `profile=all`.
+
+The gate rejects incomplete trials, invalid responses and dropped arrivals. It checks each app's foreground p95, p99 and completed work, plus completed noisy work. It allows up to 15% deterioration in NeoCloud results and up to 15% OpenResty movement in either direction. The latency allowance adds a 0.25 ms noise floor. A change in host CPU model, fixture or traffic settings requires a matching calibration.
+
 ## Comparison with dedicated OpenResty app pools
 
 OpenResty starts two worker processes per app. Each worker loads that app

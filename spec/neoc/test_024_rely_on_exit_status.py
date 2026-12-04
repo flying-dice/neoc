@@ -6,6 +6,7 @@ import time
 
 import pytest
 
+from harness import target
 from harness.runner import flat
 
 STORY = ("neoc", "024")
@@ -87,7 +88,34 @@ def test_a_test_that_hangs_past_its_limit_exits_124(sandbox):
 def test_a_process_the_script_started_does_not_outlive_the_run(sandbox, name, ending, code):
     """A process the script started with `std:process` does not outlive the run, however the run ends (success, error, failed test, timeout)."""
     sandbox.write(name + ".lua", STARTS_A_PROCESS + ending + "\n")
-    res = sandbox.run(name + ".lua", "--allow", "std:process,lib:test", env={"NEOC_TEST_TIMEOUT_SECS": "1"})
+    args = ("run", name + ".lua", "--allow", "std:process,lib:test")
+    env = {"NEOC_TEST_TIMEOUT_SECS": "1"}
+    if target.is_docker():
+        # Keep the container alive after neoc exits and inspect the child IDs in
+        # their own PID namespace. The same integers on the host are unrelated.
+        observer = sandbox.write("observe.sh", """#!/bin/sh
+neoc "$@" > child-output
+result=$?
+cat child-output
+sed -n '/^ids /p' child-output > child-ids
+read -r label child grandchild < child-ids
+[ "$label" = ids ] && [ -n "$child" ] && [ -n "$grandchild" ] || exit 125
+for pid in "$child" "$grandchild"; do
+    tries=0
+    while [ -r "/proc/$pid/stat" ]; do
+        read -r stat < "/proc/$pid/stat" || break
+        case "${stat##*) }" in Z*|X*) break ;; esac
+        tries=$((tries + 1))
+        if [ "$tries" -ge 200 ]; then echo "live PID $pid after neoc exit" >&2; exit 125; fi
+        sleep 0.05
+    done
+done
+exit "$result"
+""", mode=0o755)
+        observed = sandbox.neoc(*args, env=env, exe=observer)
+        assert observed.returncode == code, observed
+        return
+    res = sandbox.neoc(*args, env=env)
     assert res.returncode == code, res
     line = [l for l in res.stdout.splitlines() if l.startswith("ids ")]
     assert line, res

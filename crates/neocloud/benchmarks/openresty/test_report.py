@@ -15,11 +15,11 @@ REFERENCE = json.loads((HERE / "reference-arm64-m5.json").read_text())["samples"
 
 
 class RegressionCheck(unittest.TestCase):
-    def run_report(self, candidate, runner=RUNNER):
+    def run_report(self, candidate, runner=RUNNER, reference=REFERENCE):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             baseline = root / "baseline.json"
-            baseline.write_text(json.dumps({"runner": RUNNER, "samples": REFERENCE}))
+            baseline.write_text(json.dumps({"runner": RUNNER, "samples": reference}))
             results = root / "candidate.json"
             results.write_text(json.dumps({"samples": candidate}))
             return subprocess.run(
@@ -73,6 +73,60 @@ class RegressionCheck(unittest.TestCase):
         result = self.run_report(candidate)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("+100.0% p95", result.stdout)
+        self.assertIn("OpenResty overall p95 drift exceeded tolerance", result.stdout)
+
+    def test_missing_control_group_fails(self):
+        candidate = [trial for trial in REFERENCE
+                     if (trial["runtime"], trial["mode"]) != ("openresty", "concurrency")]
+        result = self.run_report(candidate)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("openresty concurrency: missing trial group", result.stderr)
+
+    def test_missing_repetition_fails(self):
+        result = self.run_report(REFERENCE[1:])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("expected 3 trials, found 2", result.stderr)
+
+    def test_route_missing_from_all_repetitions_fails(self):
+        candidate = deepcopy(REFERENCE)
+        for trial in candidate:
+            if trial["runtime"] == "neocloud" and trial["mode"] == "rate":
+                trial["per_case"]["dynamo"] = None
+        result = self.run_report(candidate)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("route coverage differs, missing ['dynamo']", result.stderr)
+
+    def test_relative_tail_loss_fails_when_neo_latency_is_unchanged(self):
+        candidate = deepcopy(REFERENCE)
+        for trial in candidate:
+            if trial["runtime"] == "openresty" and trial["mode"] == "rate":
+                trial["latency"]["p(95)"] *= 0.5
+        result = self.run_report(candidate)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("overall p95 relative to OpenResty exceeded tolerance", result.stderr)
+        self.assertNotIn("overall p95 exceeded tolerance", result.stderr)
+
+    def test_relative_throughput_loss_fails_when_neo_throughput_is_unchanged(self):
+        candidate = deepcopy(REFERENCE)
+        for trial in candidate:
+            if trial["runtime"] == "openresty" and trial["mode"] == "concurrency":
+                trial["successful_rps"] *= 1.3
+        result = self.run_report(candidate)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("throughput relative to OpenResty fell below tolerance", result.stderr)
+        self.assertNotIn("successful throughput fell below tolerance", result.stderr)
+
+    def test_sub_millisecond_jitter_does_not_fail_the_check(self):
+        reference = deepcopy(REFERENCE)
+        for trial in reference:
+            if trial["runtime"] == "neocloud" and trial["mode"] == "rate":
+                trial["latency"]["p(95)"] = 0.1
+        candidate = deepcopy(reference)
+        for trial in candidate:
+            if trial["runtime"] == "neocloud" and trial["mode"] == "rate":
+                trial["latency"]["p(95)"] += 0.05
+        result = self.run_report(candidate, reference=reference)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_dropped_arrivals_fail_the_calibration(self):
         with TemporaryDirectory() as temp:

@@ -186,4 +186,6 @@ for ((round = 1; round <= rounds; round++)); do
         fi
     done
 done
-python3 "$here/report.py" "$BENCH_RESULTS" "$@" 2>&1 | tee "$BENCH_RESULTS/report.txt"
+report_args=(--expected-rounds "$rounds")
+for mode in "${modes[@]}"; do report_args+=(--expected-mode "$mode"); done
+python3 "$here/report.py" "$BENCH_RESULTS" "${report_args[@]}" "$@" 2>&1 | tee "$BENCH_RESULTS/report.txt"

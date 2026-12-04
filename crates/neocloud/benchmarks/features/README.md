@@ -10,7 +10,7 @@ spec/.venv/bin/pip install -r spec/requirements.txt
 spec/.venv/bin/python crates/neocloud/benchmarks/features/bench.py validate --out .tmp/feature-inventory
 ```
 
-The output includes the requirement text, acceptance status in the vault, the collected parametrized tests, comparison scope and documented coverage gaps. Validation exits nonzero on a stale story classification, uncovered criterion without a gap entry, gap entry with a new test, missing platform module, invalid named spec or missing comparison fixture.
+Open `coverage.csv` from the `performance-inventory-<attempt>` artifact for one row per acceptance criterion. Each row names its collected tests, matching OpenResty workload IDs and known coverage limits. Execution results are in the measurement artifacts. The output also includes the requirement text, acceptance status in the vault, the collected parametrized tests, comparison scope and documented coverage gaps. Validation exits nonzero on a stale story classification, uncovered criterion without a gap entry, gap entry with a new test, missing platform module, invalid named spec or missing comparison fixture.
 
 ## Time a feature suite
 

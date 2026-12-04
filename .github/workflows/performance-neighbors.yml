@@ -1,0 +1,145 @@
+name: Ten-app interference performance
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/performance-neighbors.yml'
+      - 'crates/**'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - '.gitmodules'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Calibrate on main or check the accepted runner reference
+        type: choice
+        options: [calibrate, check]
+        default: calibrate
+      profile:
+        description: Workload run by the extra clients
+        type: choice
+        options: [all, cpu, io]
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      operations: ${{ steps.plan.outputs.operations }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate runner and select profiles
+        id: plan
+        working-directory: crates/neocloud/benchmarks/openresty/neighbors
+        env:
+          REQUESTED_PROFILE: ${{ inputs.profile || 'all' }}
+          MODE: ${{ inputs.mode || 'check' }}
+        run: |
+          python3 -B -m unittest discover
+          bash -n run.sh
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          operations = ["cpu", "io"]
+          if os.environ["REQUESTED_PROFILE"] != "all":
+              operations = [os.environ["REQUESTED_PROFILE"]]
+          pending = [op for op in operations if not Path(f"reference-github-hosted-{op}.json").is_file()]
+          if os.environ["MODE"] == "check":
+              for op in pending:
+                  print(f"::notice::{op} has no accepted hosted reference")
+              if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and pending:
+                  raise SystemExit("calibrate the selected profiles on main first")
+              operations = [op for op in operations if op not in pending]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("operations=" + json.dumps(operations), file=output)
+          PY
+
+  measure:
+    name: Measure ${{ matrix.operation }} interference
+    needs: select
+    if: github.ref == 'refs/heads/main' && needs.select.outputs.operations != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        operation: ${{ fromJSON(needs.select.outputs.operations) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    concurrency:
+      group: neocloud-neighbors-hosted-${{ matrix.operation }}
+      cancel-in-progress: false
+    env:
+      MODE: ${{ inputs.mode || 'check' }}
+      BENCH_NEO_IMAGE: neocloud:neighbors-bench
+      BENCH_SKIP_BUILD: "1"
+      BENCH_RUNTIME_CPUS: "0,1"
+      BENCH_LOAD_CPUS: "2"
+      BENCH_LOAD_CPU_QUOTA: "1"
+      BENCH_POSTGRES_CPU: "3"
+      BENCH_REDIS_CPU: "3"
+      BENCH_UPSTREAM_CPU: "3"
+      BENCH_VM_POOL_SIZE: "2"
+      BENCH_HTTP_CONCURRENCY: "8"
+      NEIGHBOR_OPENRESTY_TOPOLOGY: isolated
+      NEIGHBOR_NOISE_OPERATION: ${{ matrix.operation }}
+      NEIGHBOR_RATE: "600"
+      NEIGHBOR_DURATION: "8"
+      NEIGHBOR_ROUNDS: "3"
+      NEIGHBOR_NOISE_VUS: "8"
+      NEIGHBOR_FOREGROUND_VUS: "256"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify the hosted profile
+        run: |
+          if [[ $(uname -m) != x86_64 || $(docker info --format '{{.NCPU}}') != 4 ]]; then
+            echo "::error::The ten-app hosted benchmark needs x86_64 and four Docker CPUs"
+            exit 1
+          fi
+          {
+            echo "NEIGHBOR_OUTPUT=$RUNNER_TEMP/neocloud-neighbors-${{ matrix.operation }}"
+            echo "BENCH_RESULTS=$RUNNER_TEMP/neocloud-neighbors-${{ matrix.operation }}/trials"
+          } >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - name: Build NeoCloud from this revision
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: crates/neocloud/Dockerfile
+          load: true
+          tags: neocloud:neighbors-bench
+          build-args: REVISION=${{ github.sha }}
+          cache-from: |
+            type=gha,scope=neocloud-amd64
+            type=gha,scope=neocloud-performance-amd64
+          cache-to: type=gha,mode=max,scope=neocloud-neighbors-amd64
+      - name: Replay and grade the ten-app workload
+        working-directory: crates/neocloud/benchmarks/openresty/neighbors
+        run: |
+          ./run.sh
+          args=()
+          if [[ "$MODE" = check ]]; then args+=(--baseline "reference-github-hosted-$NEIGHBOR_NOISE_OPERATION.json"); fi
+          python3 -B regression.py "$BENCH_RESULTS" \
+            --operation "$NEIGHBOR_NOISE_OPERATION" --profile github-hosted-ubuntu-24.04-x64-4cpu \
+            --cpu-model "$(awk -F': ' '/^model name/{print $2;exit}' /proc/cpuinfo)" \
+            --snapshot "$NEIGHBOR_OUTPUT/baseline.json" "${args[@]}"
+          (cd "$NEIGHBOR_OUTPUT" && sha256sum baseline.json > baseline.sha256)
+      - name: Publish the per-app report
+        if: always()
+        run: |
+          if [[ -f "$BENCH_RESULTS/report.md" ]]; then cat "$BENCH_RESULTS/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: neocloud-neighbors-${{ matrix.operation }}-${{ github.run_attempt }}
+          path: ${{ env.NEIGHBOR_OUTPUT }}
+          if-no-files-found: warn
+          retention-days: 30

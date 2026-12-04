@@ -70,6 +70,8 @@ for number in {1..10}; do
     if [ "$number" = 10 ]; then permissions+=',"lib:hash","lib:base64","lib:http"'; fi
     printf '{"app":"%s","http_concurrency":%s,"apis":[%s]}\n' "$app" "$http_concurrency" "$permissions" > "$folder/neocloud.json"
 done
+# The NeoCloud service UID must be able to read these synthetic fixtures.
+chmod -R a+rX "$BENCH_FIXTURES"
 if [ "${BENCH_SKIP_BUILD:-0}" != 1 ]; then
     docker build --build-arg REVISION="$(git -C "$root" rev-parse HEAD)" -t "$BENCH_NEO_IMAGE" \
         -f "$root/crates/neocloud/Dockerfile" "$root"
@@ -87,18 +89,26 @@ done
 
 {
     date -u +'%Y-%m-%dT%H:%M:%SZ'
+    if [ -n "${GITHUB_RUN_ID:-}" ]; then
+        printf '%s/%s/actions/runs/%s attempt %s (%s)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "${MODE:-local}"
+    fi
     printf 'NeoCloud HTTP concurrency per VM=%s\n' "$http_concurrency"
     printf 'source revision %s\n' "$(git -C "$root" rev-parse HEAD)"
     docker info --format 'docker {{.Architecture}} {{.NCPU}} vCPUs {{.MemTotal}} bytes {{.KernelVersion}}'
     printf 'NeoCloud VMs per app=%s, 2 Tokio threads\n' "${BENCH_VM_POOL_SIZE:-2}"
     printf 'OpenResty topology=%s\n' "$NEIGHBOR_OPENRESTY_TOPOLOGY"
-    for runtime in neocloud openresty; do
+    services=(neocloud openresty postgres redis)
+    if [ "$noise_operation" = io ]; then services+=(io-upstream); fi
+    printf 'load CPU quota=%s cpuset=%s\n' "${BENCH_LOAD_CPU_QUOTA:-2}" "${BENCH_LOAD_CPUS:-1-2}"
+    for runtime in "${services[@]}"; do
         printf '%s ' "$runtime"
         docker inspect --format '{{.Image}} NanoCPUs={{.HostConfig.NanoCpus}} MemoryBytes={{.HostConfig.Memory}} Cpuset={{.HostConfig.CpusetCpus}}' \
             "$("${compose[@]}" ps -q "$runtime")"
     done
     "${compose[@]}" exec -T neocloud neocloud --version
     "${compose[@]}" exec -T openresty openresty -v 2>&1
+    "${compose[@]}" exec -T openresty luarocks list --porcelain
     openresty_config=(-c /usr/local/openresty/nginx/conf/nginx.conf)
     if [ "$NEIGHBOR_OPENRESTY_TOPOLOGY" = isolated ]; then
         openresty_config=(-p /tmp/neoc-neighbors-gateway/ -c nginx.conf)

@@ -207,7 +207,7 @@ def test_an_entry_with_an_absolute_path_or_dotdot_refuses_the_whole_package(sand
         z.writestr(bad, "return 1")
     res = sandbox.run(path)
     assert res.returncode == 1 and "package ran" not in res.stdout, res
-    assert bad in res.output
+    assert bad in squash(res.output)
 
 
 REQUEST = {"main.luau": 'require("lib:json")\nrequire("std:time")\nprint("RA" .. "N")',

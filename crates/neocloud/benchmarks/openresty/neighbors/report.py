@@ -66,12 +66,18 @@ def print_report(groups):
             print(f"| {NAMES[runtime]} | {profile} | {rps(batch, 'foreground'):.0f} | {foreground_errors} | "
                   f"{dropped} | {p50:.3f} ms | {p95:.3f} ms | {p99:.3f} ms | "
                   f"{rps(batch, 'noise'):.1f} | {noise_p95} | {noise_errors} |")
-    print("\n## Foreground p95 by app\n")
+    print("\n## Foreground measurements by app\n")
+    print("Each cell shows valid requests/s, p95 and p99.\n")
     print("| App | NeoCloud clean | NeoCloud noisy | OpenResty clean | OpenResty noisy |")
     print("| --- | ---: | ---: | ---: | ---: |")
     for app in APPS:
-        values = [f'{latency(groups[runtime, profile], lambda t: t["per_app"][app], "p(95)"):.3f} ms'
-                  for runtime in RUNTIMES for profile in PROFILES]
+        values = []
+        for runtime in RUNTIMES:
+            for profile in PROFILES:
+                batch = groups[runtime, profile]
+                p95, p99 = (latency(batch, lambda t: t["per_app"][app], key) for key in ("p(95)", "p(99)"))
+                good = median((t["per_app"][app]["total"] - t["per_app"][app]["errors"]) / t["seconds"] for t in batch)
+                values.append(f"{good:.1f}/s · {p95:.3f} ms · {p99:.3f} ms")
         print("| " + " | ".join([app, *values]) + " |")
 
 

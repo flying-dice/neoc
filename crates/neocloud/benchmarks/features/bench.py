@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
+import csv
 import json
 import math
 import os
@@ -161,6 +162,20 @@ def validate(out, manifest):
         raise ValueError(f"Spec collection failed ({code}); see {out / 'collection/pytest.log'}")
     inventory = build_inventory(manifest, selection)
     write(out / "inventory.json", inventory)
+    pairs = defaultdict(list)
+    for case, comparison in inventory["comparisons"].items():
+        for criterion in comparison["criteria"]:
+            pairs[criterion].append(case)
+    with (out / "coverage.csv").open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["criterion", "story", "requirement", "acceptance criterion", "collected specs",
+                         "OpenResty workload IDs", "comparison scope", "known coverage limits"])
+        for story in inventory["stories"].values():
+            for ac in story["criteria"]:
+                writer.writerow([ac["id"], story["title"], story["requirement"], ac["text"],
+                                 "\n".join(ac["tests"]), ", ".join(pairs[ac["id"]]),
+                                 story["comparison_scope"]["scope"],
+                                 ac["gap"]["reason"] if ac["gap"] else ac["spec_scope"]])
     criteria = sum(len(story["criteria"]) for story in inventory["stories"].values())
     print(f"Validated {len(inventory['stories'])} stories, {criteria} criteria, "
           f"{len(inventory['platform_modules'])} platform modules and {len(selection['items'])} collected tests "
@@ -309,7 +324,8 @@ def run(args, manifest):
             "suite": args.suite, "target": expected_selection["target"], "runner": args.runner,
             "machine": host["machine"], "platform": sys.platform, "python": host["python"],
             "dependency_settings": {key: bool(os.getenv(key)) for key in
-                                    ("NEOCLOUD_SPEC_VALKEY_URL", "NEOCLOUD_SPEC_KAFKA_BROKERS", "SPEC_SKIP_CARGO")},
+                                    ("NEOCLOUD_SPEC_VALKEY_URL", "NEOCLOUD_SPEC_KAFKA_BROKERS",
+                                     "NEOCLOUD_SPEC_KAFKA_IMAGE", "SPEC_SKIP_CARGO")},
         }
         try:
             report = aggregate(runs, configuration)
