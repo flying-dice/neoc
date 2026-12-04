@@ -116,8 +116,8 @@
         "scope": "Embedded durable platform state and a single deployable node are NeoCloud operations."
       },
       "002": {
-        "kind": "product-only",
-        "scope": "Shared platform state, revision propagation, queue handling and node coordination are NeoCloud operations."
+        "kind": "paired",
+        "scope": "Read the same configured serving-node label through node.name and the worker environment. One node per runtime. Node labels are initialized by the fixture on both sides. Cluster coordination and affinity are outside this pair."
       },
       "003": {
         "kind": "product-only",
@@ -192,24 +192,24 @@
         "scope": "Owner-authorized cross-app resource bindings are NeoCloud operations."
       },
       "021": {
-        "kind": "analogue",
-        "scope": "OpenResty shared dictionaries are local and external stores have their own contract. The NeoCloud story covers durable cluster-wide app namespaces, value handles and URI binding."
+        "kind": "paired",
+        "scope": "Put and read the same durable scalar value using the same PostgreSQL service. Separate namespaces on one database. Measures a scalar write and read; cross-node visibility, TTL, handles and URI bindings are acceptance checks."
       },
       "022": {
         "kind": "paired",
         "scope": "A seeded PostgreSQL row read has matched service coverage. App-owned login/schema, row handles, bindings and transactional limits are separate platform cases."
       },
       "023": {
-        "kind": "analogue",
-        "scope": "OpenResty can use an external queue. NeoCloud's delayed messages, app lifecycle, retries, dead letters and operator redrive are an integrated service."
+        "kind": "paired",
+        "scope": "Enqueue the same immediate message and observe a worker commit its matching result to the shared PostgreSQL service. Both idle consumers check every 500 ms. Captures enqueue and observed delivery; delay, retries, dead letters and durability after worker loss are separate platform contracts."
       },
       "024": {
-        "kind": "analogue",
-        "scope": "OpenResty timers run callbacks. NeoCloud schedules five-field UTC rules across nodes with durable coordination and run logging."
+        "kind": "paired",
+        "scope": "Fire a single-node callback for the same future UTC minute and record the result in the same PostgreSQL service. The NeoCloud app receives the rule and epoch time. OpenResty uses an aligned in-process timer. Reports callback dispatch plus result commit. Distributed claiming and recurrence guarantees are separate."
       },
       "025": {
-        "kind": "analogue",
-        "scope": "The projection handler reads a NeoCloud variable at startup. OpenResty's fixture has no equivalent for variable precedence, secret updates or encrypted storage."
+        "kind": "paired",
+        "scope": "Read matching non-secret deployment configuration through env.get and os.getenv on warmed workers. Read-only variable lookup. Variable/secret precedence, live updates, encryption and grants are acceptance checks."
       },
       "026": {
         "kind": "paired",
@@ -281,7 +281,12 @@
         "postgres",
         "redis",
         "dynamo",
-        "neighbors"
+        "neighbors",
+        "platform-env",
+        "platform-node",
+        "platform-kv",
+        "platform-queue",
+        "platform-cron"
       ],
       "scope": "A registered HTTP handler returns text, JSON handles, a custom response, a table and no content."
     },
@@ -289,7 +294,9 @@
       "tests": {
         "neocloud/test_021_kv.py::test_a_value_put_on_one_node_is_read_on_another_straight_away": "neocloud/021/1"
       },
-      "comparisons": [],
+      "comparisons": [
+        "platform-kv"
+      ],
       "scope": "Write into an app namespace and read the value from another node."
     },
     "neocloud:sql": {
@@ -305,21 +312,27 @@
       "tests": {
         "neocloud/test_023_queue.py::test_a_message_sent_with_a_delay_is_handled_no_earlier_than_the_delay": "neocloud/023/1"
       },
-      "comparisons": [],
+      "comparisons": [
+        "platform-queue"
+      ],
       "scope": "Send a delayed message through the app module and observe handler delivery."
     },
     "neocloud:cron": {
       "tests": {
         "neocloud/test_024_cron.py::test_each_cron_expression_calls_on_schedule_with_the_schedule_and_the_scheduled_time": "neocloud/024/1"
       },
-      "comparisons": [],
+      "comparisons": [
+        "platform-cron"
+      ],
       "scope": "Observe the callback expression and scheduled time in a deployed app."
     },
     "neocloud:env": {
       "tests": {
         "neocloud/test_025_vars_secrets.py::test_env_get_returns_a_variable_then_a_secret_of_that_name": "neocloud/025/1"
       },
-      "comparisons": [],
+      "comparisons": [
+        "platform-env"
+      ],
       "scope": "Read a variable through env.get and check variable and secret precedence."
     },
     "neocloud:cache": {
@@ -336,7 +349,9 @@
       "tests": {
         "neocloud/test_002_cluster.py::test_any_node_serves_any_app_with_no_affinity": "neocloud/002/1"
       },
-      "comparisons": [],
+      "comparisons": [
+        "platform-node"
+      ],
       "scope": "Read each serving node's name through the module with the same app deployed on both."
     }
   },
@@ -479,15 +494,86 @@
         "crates/neocloud/benchmarks/openresty/neighbors/neocloud.luau",
         "crates/neocloud/benchmarks/openresty/neighbors/openresty.lua"
       ]
+    },
+    "platform-env": {
+      "harness": "platform",
+      "criteria": [
+        "neocloud/025/1"
+      ],
+      "workload_scope": "Read matching non-secret deployment configuration through env.get and os.getenv on warmed workers.",
+      "scope_limits": "Read-only variable lookup. Variable/secret precedence, live updates, encryption and grants are acceptance checks.",
+      "fixtures": [
+        "crates/neocloud/benchmarks/features/platform/measure.py",
+        "crates/neocloud/benchmarks/features/platform/nginx.conf",
+        "crates/neocloud/benchmarks/features/platform/neocloud/main.luau",
+        "crates/neocloud/benchmarks/features/platform/platform_app.lua",
+        "crates/neocloud/benchmarks/features/platform/seed.sql"
+      ]
+    },
+    "platform-node": {
+      "harness": "platform",
+      "criteria": [
+        "neocloud/002/1"
+      ],
+      "workload_scope": "Read the same configured serving-node label through node.name and the worker environment.",
+      "scope_limits": "One node per runtime. Node labels are initialized by the fixture on both sides. Cluster coordination and affinity are outside this pair.",
+      "fixtures": [
+        "crates/neocloud/benchmarks/features/platform/measure.py",
+        "crates/neocloud/benchmarks/features/platform/nginx.conf",
+        "crates/neocloud/benchmarks/features/platform/neocloud/main.luau",
+        "crates/neocloud/benchmarks/features/platform/platform_app.lua",
+        "crates/neocloud/benchmarks/features/platform/seed.sql"
+      ]
+    },
+    "platform-kv": {
+      "harness": "platform",
+      "criteria": [
+        "neocloud/021/1"
+      ],
+      "workload_scope": "Put and read the same durable scalar value using the same PostgreSQL service.",
+      "scope_limits": "Separate namespaces on one database. Measures a scalar write and read; cross-node visibility, TTL, handles and URI bindings are acceptance checks.",
+      "fixtures": [
+        "crates/neocloud/benchmarks/features/platform/measure.py",
+        "crates/neocloud/benchmarks/features/platform/nginx.conf",
+        "crates/neocloud/benchmarks/features/platform/neocloud/main.luau",
+        "crates/neocloud/benchmarks/features/platform/platform_app.lua",
+        "crates/neocloud/benchmarks/features/platform/seed.sql"
+      ]
+    },
+    "platform-queue": {
+      "harness": "platform",
+      "criteria": [
+        "neocloud/023/1"
+      ],
+      "workload_scope": "Enqueue the same immediate message and observe a worker commit its matching result to the shared PostgreSQL service.",
+      "scope_limits": "Both idle consumers check every 500 ms. Captures enqueue and observed delivery; delay, retries, dead letters and durability after worker loss are separate platform contracts.",
+      "fixtures": [
+        "crates/neocloud/benchmarks/features/platform/measure.py",
+        "crates/neocloud/benchmarks/features/platform/nginx.conf",
+        "crates/neocloud/benchmarks/features/platform/neocloud/main.luau",
+        "crates/neocloud/benchmarks/features/platform/platform_app.lua",
+        "crates/neocloud/benchmarks/features/platform/seed.sql"
+      ]
+    },
+    "platform-cron": {
+      "harness": "platform",
+      "criteria": [
+        "neocloud/024/1"
+      ],
+      "workload_scope": "Fire a single-node callback for the same future UTC minute and record the result in the same PostgreSQL service.",
+      "scope_limits": "The NeoCloud app receives the rule and epoch time. OpenResty uses an aligned in-process timer. Reports callback dispatch plus result commit. Distributed claiming and recurrence guarantees are separate.",
+      "fixtures": [
+        "crates/neocloud/benchmarks/features/platform/measure.py",
+        "crates/neocloud/benchmarks/features/platform/nginx.conf",
+        "crates/neocloud/benchmarks/features/platform/neocloud/main.luau",
+        "crates/neocloud/benchmarks/features/platform/platform_app.lua",
+        "crates/neocloud/benchmarks/features/platform/seed.sql"
+      ]
     }
   },
   "gaps": {
-    "neoc/024/7": "Standalone trace verification runs through crates/neocloud/benchmarks/diagnostics/verify_cli.py, outside the black-box pytest suite.",
-    "neocloud/033/6": "The neighbour workload records cross-app progress under CPU load. The full admission, timeout and coroutine contract has no collected black-box spec.",
     "neocloud/039/1": "Release publishing belongs to the three app repositories and cannot be timed from the local acceptance suite.",
-    "neocloud/039/2": "The product story reports live GitHub archive installation; local fixtures test generic release archive formats and the desktop URI contract.",
-    "neocloud/039/3": "The historical migration used the operator's live state. Local tests cover generic source switching without replaying that migration.",
-    "neocloud/039/4": "The local fixture covers generic catalog polling. The live GitHub anonymous API quota and published versions are external.",
-    "neocloud/039/5": "The product manual documents the release sources and settings. This is a documentation criterion."
+    "neocloud/039/2": "The black-box migration spec covers installing synthetic archives through the tokenless GitHub provider. Exact public release assets and their desktop registration are external verification.",
+    "neocloud/039/5": "Installation settings and repository links are a documentation acceptance criterion, without an execution interval."
   }
 }

@@ -1,0 +1,59 @@
+x-worker: &worker
+  cpus: 2
+  cpuset: "${FEATURE_RUNTIME_CPUS:-0,1}"
+  mem_limit: 2g
+  memswap_limit: 2g
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    cpus: 1
+    cpuset: "${FEATURE_POSTGRES_CPU:-2}"
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: feature
+      POSTGRES_USER: feature
+      POSTGRES_PASSWORD: feature
+    volumes:
+      - ./seed.sql:/docker-entrypoint-initdb.d/feature.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U feature -d feature"]
+      interval: 1s
+      timeout: 2s
+      retries: 60
+
+  neocloud:
+    <<: *worker
+    image: ${FEATURE_NEO_IMAGE:-neocloud:matrix}
+    environment:
+      NEOCLOUD_DATABASE_URL: postgres://feature:feature@postgres/feature
+      NEOCLOUD_API_TOKEN: feature-local
+      NEOCLOUD_CLUSTER_KEY: feature-local
+      NEOCLOUD_NODE: feature-node
+      NEOCLOUD_POOL_SIZE: "2"
+      NEOCLOUD_SOURCE_POLL_SECS: "0"
+      TOKIO_WORKER_THREADS: "2"
+    volumes:
+      - ./neocloud:/feature-app:ro
+
+  openresty:
+    <<: *worker
+    image: ${FEATURE_RESTY_IMAGE:-openresty:matrix}
+    entrypoint: ["/usr/local/openresty/bin/openresty", "-c", "/feature/nginx.conf", "-g", "daemon off;"]
+    environment:
+      FEATURE_VALUE: feature-value
+      FEATURE_NODE: feature-node
+      FEATURE_QUEUE: "${FEATURE_QUEUE:-0}"
+      FEATURE_CRON: "${FEATURE_CRON:-0}"
+    volumes:
+      - .:/feature:ro
+
+  measure:
+    image: ${FEATURE_RESTY_IMAGE:-openresty:matrix}
+    cpus: 1
+    cpuset: "${FEATURE_MEASURE_CPU:-3}"
+    mem_limit: 256m
+    entrypoint: ["/usr/bin/python3", "-B", "/feature/measure.py"]
+    volumes:
+      - .:/feature:ro
+      - "${FEATURE_SAMPLES:?set by run.sh}:/out"

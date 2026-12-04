@@ -16,9 +16,14 @@ trap '"${compose[@]}" down --volumes --remove-orphans' EXIT
 # Preload exactly one image before measuring either runtime.
 alpine=alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
 docker pull "$alpine" >/dev/null
-alpine_id=$(docker image inspect --format '{{.Id}}' "$alpine")
+layers=$(docker image inspect --format '{{json .RootFS.Layers}}' "$alpine")
 docker image save "$alpine" | "${compose[@]}" exec -T engine docker image load >/dev/null
-"${compose[@]}" exec -T engine docker tag "$alpine_id" alpine:3.20
+# containerd can identify the host image by its multi-arch index. The nested
+# engine may identify the same loaded image by its platform configuration.
+loaded=$("${compose[@]}" exec -T engine docker image ls --all --no-trunc --quiet | sort -u)
+[[ "$loaded" =~ ^sha256:[a-f0-9]{64}$ ]]
+[[ "$("${compose[@]}" exec -T engine docker image inspect --format '{{json .RootFS.Layers}}' "$loaded")" = "$layers" ]]
+"${compose[@]}" exec -T engine docker tag "$loaded" alpine:3.20
 
 address() {
     local container

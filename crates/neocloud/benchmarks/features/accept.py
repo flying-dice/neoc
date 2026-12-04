@@ -11,7 +11,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 REPO = 'flying-dice/neoc'
-SUITES = ('modules', 'cli', 'neoc', 'neocloud-api', 'neocloud-ui')
+SUITES = ('modules', 'cli', 'platform', 'neoc', 'neocloud-api', 'neocloud-ui')
 WORKFLOW = '.github/workflows/performance-matrix.yml'
 
 
@@ -63,6 +63,14 @@ def import_run(run_id, suite, output):
             from paired import bad_report
             if reference['source'] != run['head_sha'] or bad_report(reference) or reference['rounds'] < 7:
                 raise ValueError('incomplete or invalid paired module report')
+        elif suite == 'platform':
+            if not read('platform/gate.json')['passed']:
+                raise ValueError('platform calibration failed')
+            for item in archive.namelist():
+                if item.startswith('platform/') and item.endswith('.jsonl'):
+                    raw[item] = archive.read(item).decode()
+            if not raw:
+                raise ValueError('missing paired platform trials')
         elif suite != 'cli':
             gate = read(f'{suite}/gate.json')
             if (not gate['passed'] or reference['configuration']['suite'] != suite or

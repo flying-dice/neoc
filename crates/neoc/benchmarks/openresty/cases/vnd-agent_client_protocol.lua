@@ -33,7 +33,8 @@ local function send(method, params)
     assert(child:write(msg .. "\n"))
 end
 local function receive()
-    local message = assert(json.decode(assert(child:stdout_read_line())))
+    local line = assert(child:stdout_read_line())
+    local message = assert(json.decode(line))
     assert(message.jsonrpc == "2.0")
     return message
 end

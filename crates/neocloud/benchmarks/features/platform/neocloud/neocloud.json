@@ -1,0 +1,7 @@
+{
+  "app": "feature-platform",
+  "apis": ["neocloud:http", "neocloud:env", "neocloud:node", "neocloud:kv", "neocloud:sql", "neocloud:queue", "neocloud:cron"],
+  "vars": {"FEATURE_VALUE": "feature-value"},
+  "queues": {"work": {}},
+  "crons": ["* * * * *"]
+}

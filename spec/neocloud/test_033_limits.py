@@ -152,3 +152,55 @@ def test_an_overlapping_request_keeps_its_own_deadline(limits_node):
         survivor = ex.submit(limits_node.app, app, "/survivor")
         assert "time budget exceeded" in loop.result(3).error
         assert survivor.result(3).text == "/survivor"
+
+
+@pytest.mark.story("neocloud", STORY, ac=6)
+def test_cpu_bound_handler_yields_to_a_neighbour_and_keeps_its_admission_slot(fresh_node):
+    """A CPU-bound handler gives its host worker to another app while retaining its slot and deadline. Script-owned
+    coroutines preserve their original yielded and returned values."""
+    n = fresh_node("spec-cooperative", args=["--call-budget-ms", "2500", "--pool-size", "1"],
+                   env={"TOKIO_WORKER_THREADS": "1"})
+    busy = n.unique("cooperative")
+    neighbour = n.unique("neighbour")
+    source = routed("""
+        if req.path == "/busy" then
+            sql.exec("INSERT INTO started VALUES (true)")
+            while true do end
+        end
+        local child = coroutine.create(function()
+            coroutine.yield("pause")
+            return "finished"
+        end)
+        local first_ok, first = coroutine.resume(child)
+        local second_ok, second = coroutine.resume(child)
+        assert(first_ok and second_ok)
+        return first .. ":" .. second
+    """, '''
+        local sql = require("neocloud:sql")
+        sql.exec("CREATE TABLE IF NOT EXISTS started (running bool)")
+    ''')
+    assert n.deploy(busy, {"main.luau": source}, apis=HTTP + ["neocloud:sql"], http_concurrency=1).status == 201
+    assert n.deploy(neighbour, {"main.luau": echo_app("neighbour")}, apis=HTTP).status == 201
+    assert n.app(neighbour).text == "neighbour"
+    assert n.app(busy).text == "pause:finished"
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        began = time.monotonic()
+        active = pool.submit(n.app, busy, "/busy")
+        observations = []
+
+        def handler_started():
+            reply = n.post(f"/api/apps/{busy}/sql", {"sql": "SELECT count(*)::int AS count FROM started", "rows": True})
+            observations.append((reply.status, reply.data))
+            return reply.status == 200 and reply.data["rows"] == [{"count": 1}] and not active.done()
+
+        assert until(handler_started, timeout=5, every=0.02), (observations[-3:], active.result(timeout=5))
+        waiting = pool.submit(n.app, busy)
+        for _ in range(3):
+            assert n.app(neighbour).text == "neighbour"
+            assert not active.done()
+            assert not waiting.done(), "the busy route released its admission slot"
+            time.sleep(0.05)
+        exhausted = active.result(timeout=7)
+        assert exhausted.status == 500 and "time budget exceeded" in exhausted.error, exhausted
+        assert 2.1 <= time.monotonic() - began <= 5
+        assert waiting.result(timeout=7).text == "pause:finished"

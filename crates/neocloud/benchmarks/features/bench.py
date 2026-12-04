@@ -332,6 +332,12 @@ def compare(args, manifest):
     if case["harness"] == "cli":
         from cli_cases import compare_cli
         return compare_cli(args, out)
+    if case["harness"] == "platform":
+        env = {**os.environ, "FEATURE_SAMPLES": str(out / "samples")}
+        operation = args.case.removeprefix("platform-")
+        command = ["bash", str(HERE / "platform/run.sh"), "--case", operation, "--rounds", str(args.rounds),
+                   *strip_separator(args.pytest_args)]
+        return process(command, REPO, env, out / "benchmark.log")
     env = {**os.environ, "BENCH_RESULTS": str(out / "samples")}
     if case["harness"] == "neighbors":
         if args.pytest_args:
