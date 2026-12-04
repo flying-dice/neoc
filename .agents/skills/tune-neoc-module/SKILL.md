@@ -41,7 +41,7 @@ python3 "$r" compare --module "$module" --baseline "$work/base" --candidate "$wo
   --control "$work/control.json" --out "$work/comparison.json"
 ```
 
-For workloads opening fresh sockets or processes, set `--max-iterations N` on the control and comparison if calibration would exhaust host resources. Record the bound and use an appropriately bounded profile.
+For workloads opening fresh sockets or processes, set `--max-iterations N` on the control and comparison if calibration would exhaust host resources. For variable operations such as process or container startup, set `--sample-ms` to average multiple operations per sample. Use matching settings for control and comparison. Record the bound and use an appropriately bounded profile.
 
 Both binaries receive the same fixture, operation count and grants. Add `--grant <module>` to both comparisons and profiling if the fixture needs an additional dependency. Setup, CLI startup and warmup are outside the timed interval. Seven pairs alternate order. The runner disables CLI tracing during scoring.
 

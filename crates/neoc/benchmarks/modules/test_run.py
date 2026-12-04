@@ -26,6 +26,9 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(calibrate(sample, 20), 20)
         self.assertEqual(counts, [1, 8, 20])
 
+    def test_slow_operations_can_use_longer_samples_on_both_builds(self):
+        self.assertEqual(calibrate(lambda count: count * 400_000_000, 8, 2_000_000_000), 5)
+
     def test_control_checks_both_directions_and_every_case(self):
         for gain in (-6, 6):
             self.assertEqual(decision({"a": {"gain_pct": 0}, "b": {"gain_pct": gain}}, control=True), "noisy")
