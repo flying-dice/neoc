@@ -21,7 +21,7 @@ on:
       suite:
         description: Benchmark selection
         type: choice
-        options: [all, modules, platform, features, neoc, neocloud-api, neocloud-ui, neocloud-embedded, neocloud-offline, embedding]
+        options: [all, inventory, modules, platform, features, neoc, neocloud-api, neocloud-ui, neocloud-embedded, neocloud-offline, embedding]
         default: all
 permissions:
   contents: read
@@ -52,7 +52,7 @@ jobs:
           python3 -B -m unittest discover
           python3 -B paired.py inventory --out "$RUNNER_TEMP/inventory/modules.json"
       - name: Verify external catalog release and documentation evidence
-        if: inputs.mode == 'calibrate' && inputs.suite == 'all'
+        if: inputs.suite == 'inventory' || (inputs.mode == 'calibrate' && inputs.suite == 'all')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -70,7 +70,9 @@ jobs:
           import json, os
           lanes = ['modules','platform','neoc','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
           selected = os.environ['SUITE']
-          if selected == 'features':
+          if selected == 'inventory':
+              lanes = []
+          elif selected == 'features':
               lanes = ['neoc','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
           elif selected != 'all':
               lanes = [selected]
@@ -226,9 +228,54 @@ jobs:
           FEATURE_RESTY_IMAGE: openresty:matrix
         run: |
           export FEATURE_SAMPLES="$RUNNER_TEMP/perf/platform"
-          args=()
-          if [[ "$MODE" = check ]]; then args+=(--baseline crates/neocloud/benchmarks/features/references/platform.json); fi
-          bash crates/neocloud/benchmarks/features/platform/run.sh --runner "$PROFILE" --rounds 3 "${args[@]}"
+          bash crates/neocloud/benchmarks/features/platform/run.sh --runner "$PROFILE" --rounds 3
+          printf '%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB" "$RUNNER_NAME" > "$FEATURE_SAMPLES/runner.txt"
+      - name: Grade historical platform performance and identify any required replay
+        id: platform_control
+        if: matrix.suite == 'platform' && env.MODE == 'check'
+        run: |
+          platform="$RUNNER_TEMP/perf/platform"
+          reference=crates/neocloud/benchmarks/features/references/platform
+          cp "$reference.json" "$platform/accepted.json"
+          cp "$reference.source.json" "$platform/accepted.source.json"
+          python3 -B crates/neocloud/benchmarks/features/platform/grade_hosted.py \
+            "$platform" "$platform/accepted.json" --plan "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.platform_control.outputs.source != ''
+        with:
+          ref: ${{ steps.platform_control.outputs.source }}
+          path: platform-control-src
+          submodules: recursive
+          persist-credentials: false
+      - name: Build the accepted platform revision
+        if: steps.platform_control.outputs.source != ''
+        uses: docker/build-push-action@v6
+        with:
+          context: platform-control-src
+          file: platform-control-src/crates/neocloud/Dockerfile
+          load: true
+          tags: neocloud:platform-accepted
+          build-args: REVISION=${{ steps.platform_control.outputs.source }}
+          cache-from: |
+            type=gha,scope=neocloud-performance-amd64
+            type=gha,scope=neocloud-accepted-amd64
+          cache-to: type=gha,mode=max,scope=neocloud-accepted-amd64
+      - name: Measure accepted platform APIs on the candidate runner
+        if: steps.platform_control.outputs.source != ''
+        working-directory: platform-control-src
+        env:
+          FEATURE_NEO_IMAGE: neocloud:platform-accepted
+          FEATURE_RESTY_IMAGE: openresty:matrix
+        run: |
+          export FEATURE_SAMPLES="$RUNNER_TEMP/perf/platform/replay"
+          bash crates/neocloud/benchmarks/features/platform/run.sh --runner "$PROFILE" --rounds 3
+          printf '%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB" "$RUNNER_NAME" > "$FEATURE_SAMPLES/runner.txt"
+      - name: Grade the same-runner platform replay
+        if: steps.platform_control.outputs.source != ''
+        run: |
+          platform="$RUNNER_TEMP/perf/platform"
+          python3 -B crates/neocloud/benchmarks/features/platform/grade_hosted.py \
+            "$platform" "$platform/accepted.json" --replay "$platform/replay"
       - name: Measure equivalent library calls
         if: matrix.suite == 'modules'
         run: |
