@@ -1207,7 +1207,7 @@ pub mod template {
                 // A failed parse can remove the previous AST, so invalidate the source first.
                 *cached = None;
                 add_template(&mut tera, name, &source)?;
-                if source.len() <= MAX_CACHED_SOURCE_BYTES {
+                if source.len() <= super::MAX_CACHED_SOURCE_BYTES {
                     *cached = Some(source);
                 }
             }
