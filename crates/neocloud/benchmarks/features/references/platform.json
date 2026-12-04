@@ -1,0 +1,856 @@
+{
+  "schema": 1,
+  "source": "867ed522e40961cb5db5212e89c012a99c5ae728",
+  "environment": {
+    "runner": "github-hosted-ubuntu-24.04-x64",
+    "fixture": "8fe6f15cc9bb17e42c722d8df502ad063cd86966d950db24c3824b0e32ec9ad9",
+    "machine": "x86_64",
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "affinity": [
+      3
+    ],
+    "runtime_cpus": "0,1",
+    "postgres_cpu": "2",
+    "python": "3.11.2",
+    "openresty": "nginx version: openresty/1.27.1.2\nbuilt with OpenSSL 3.4.1 11 Feb 2025\nTLS SNI support enabled\nconfigure arguments: --prefix=/usr/local/openresty/nginx --with-cc-opt='-O2 -DNGX_LUA_ABORT_AT_PANIC -I/usr/local/openresty/zlib/include -I/usr/local/openresty/pcre2/include -I/usr/local/openresty/openssl3/include' --add-module=../ngx_devel_kit-0.3.3 --add-module=../echo-nginx-module-0.63 --add-module=../xss-nginx-module-0.06 --add-module=../ngx_coolkit-0.2 --add-module=../set-misc-nginx-module-0.33 --add-module=../form-input-nginx-module-0.12 --add-module=../encrypted-session-nginx-module-0.09 --add-module=../srcache-nginx-module-0.33 --add-module=../ngx_lua-0.10.28 --add-module=../ngx_lua_upstream-0.07 --add-module=../headers-more-nginx-module-0.37 --add-module=../array-var-nginx-module-0.06 --add-module=../memc-nginx-module-0.20 --add-module=../redis2-nginx-module-0.15 --add-module=../redis-nginx-module-0.3.9 --add-module=../ngx_stream_lua-0.0.16 --with-ld-opt='-Wl,-rpath,/usr/local/openresty/luajit/lib -L/usr/local/openresty/zlib/lib -L/usr/local/openresty/pcre2/lib -L/usr/local/openresty/openssl3/lib -Wl,-rpath,/usr/local/openresty/zlib/lib:/usr/local/openresty/pcre2/lib:/usr/local/openresty/openssl3/lib' --with-pcre-jit --with-stream --with-stream_ssl_module --with-stream_ssl_preread_module --with-http_v2_module --with-http_v3_module --without-mail_pop3_module --without-mail_imap_module --without-mail_smtp_module --with-http_stub_status_module --with-http_realip_module --with-http_addition_module --with-http_auth_request_module --with-http_secure_link_module --with-http_random_index_module --with-http_gzip_static_module --with-http_sub_module --with-http_dav_module --with-http_flv_module --with-http_mp4_module --with-http_slice_module --with-http_gunzip_module --with-threads --with-compat --with-stream --with-http_ssl_module\n"
+  },
+  "rounds": 3,
+  "selection": [
+    "env",
+    "node",
+    "kv",
+    "queue",
+    "cron"
+  ],
+  "cases": {
+    "env": {
+      "neocloud": [
+        {
+          "response_ns": 79111,
+          "operations": [
+            {
+              "response_ns": 154869
+            },
+            {
+              "response_ns": 105209
+            },
+            {
+              "response_ns": 81631
+            },
+            {
+              "response_ns": 100066
+            },
+            {
+              "response_ns": 79111
+            },
+            {
+              "response_ns": 73949
+            },
+            {
+              "response_ns": 77413
+            },
+            {
+              "response_ns": 70946
+            },
+            {
+              "response_ns": 69973
+            },
+            {
+              "response_ns": 108881
+            },
+            {
+              "response_ns": 72743
+            }
+          ]
+        },
+        {
+          "response_ns": 69607,
+          "operations": [
+            {
+              "response_ns": 132863
+            },
+            {
+              "response_ns": 79564
+            },
+            {
+              "response_ns": 69607
+            },
+            {
+              "response_ns": 92522
+            },
+            {
+              "response_ns": 82185
+            },
+            {
+              "response_ns": 78384
+            },
+            {
+              "response_ns": 68916
+            },
+            {
+              "response_ns": 69020
+            },
+            {
+              "response_ns": 68361
+            },
+            {
+              "response_ns": 69298
+            },
+            {
+              "response_ns": 67361
+            }
+          ]
+        },
+        {
+          "response_ns": 70339,
+          "operations": [
+            {
+              "response_ns": 74783
+            },
+            {
+              "response_ns": 71562
+            },
+            {
+              "response_ns": 67017
+            },
+            {
+              "response_ns": 65789
+            },
+            {
+              "response_ns": 66565
+            },
+            {
+              "response_ns": 89714
+            },
+            {
+              "response_ns": 83301
+            },
+            {
+              "response_ns": 80778
+            },
+            {
+              "response_ns": 69478
+            },
+            {
+              "response_ns": 70339
+            },
+            {
+              "response_ns": 68120
+            }
+          ]
+        }
+      ],
+      "openresty": [
+        {
+          "response_ns": 60177,
+          "operations": [
+            {
+              "response_ns": 110711
+            },
+            {
+              "response_ns": 71143
+            },
+            {
+              "response_ns": 62232
+            },
+            {
+              "response_ns": 64325
+            },
+            {
+              "response_ns": 58867
+            },
+            {
+              "response_ns": 60177
+            },
+            {
+              "response_ns": 59200
+            },
+            {
+              "response_ns": 57446
+            },
+            {
+              "response_ns": 55172
+            },
+            {
+              "response_ns": 57174
+            },
+            {
+              "response_ns": 61197
+            }
+          ]
+        },
+        {
+          "response_ns": 56842,
+          "operations": [
+            {
+              "response_ns": 81794
+            },
+            {
+              "response_ns": 66038
+            },
+            {
+              "response_ns": 66828
+            },
+            {
+              "response_ns": 62754
+            },
+            {
+              "response_ns": 56225
+            },
+            {
+              "response_ns": 56842
+            },
+            {
+              "response_ns": 56130
+            },
+            {
+              "response_ns": 59815
+            },
+            {
+              "response_ns": 56173
+            },
+            {
+              "response_ns": 55850
+            },
+            {
+              "response_ns": 55459
+            }
+          ]
+        },
+        {
+          "response_ns": 59219,
+          "operations": [
+            {
+              "response_ns": 95952
+            },
+            {
+              "response_ns": 63322
+            },
+            {
+              "response_ns": 59219
+            },
+            {
+              "response_ns": 57507
+            },
+            {
+              "response_ns": 57460
+            },
+            {
+              "response_ns": 63112
+            },
+            {
+              "response_ns": 57119
+            },
+            {
+              "response_ns": 57394
+            },
+            {
+              "response_ns": 78153
+            },
+            {
+              "response_ns": 65576
+            },
+            {
+              "response_ns": 56620
+            }
+          ]
+        }
+      ]
+    },
+    "node": {
+      "neocloud": [
+        {
+          "response_ns": 83477,
+          "operations": [
+            {
+              "response_ns": 112181
+            },
+            {
+              "response_ns": 82393
+            },
+            {
+              "response_ns": 89442
+            },
+            {
+              "response_ns": 78822
+            },
+            {
+              "response_ns": 96628
+            },
+            {
+              "response_ns": 88196
+            },
+            {
+              "response_ns": 103868
+            },
+            {
+              "response_ns": 83477
+            },
+            {
+              "response_ns": 77134
+            },
+            {
+              "response_ns": 78203
+            },
+            {
+              "response_ns": 75674
+            }
+          ]
+        },
+        {
+          "response_ns": 79990,
+          "operations": [
+            {
+              "response_ns": 102885
+            },
+            {
+              "response_ns": 82333
+            },
+            {
+              "response_ns": 79093
+            },
+            {
+              "response_ns": 80567
+            },
+            {
+              "response_ns": 78560
+            },
+            {
+              "response_ns": 78121
+            },
+            {
+              "response_ns": 99822
+            },
+            {
+              "response_ns": 79319
+            },
+            {
+              "response_ns": 79990
+            },
+            {
+              "response_ns": 75904
+            },
+            {
+              "response_ns": 81967
+            }
+          ]
+        },
+        {
+          "response_ns": 78979,
+          "operations": [
+            {
+              "response_ns": 80030
+            },
+            {
+              "response_ns": 78263
+            },
+            {
+              "response_ns": 76504
+            },
+            {
+              "response_ns": 78979
+            },
+            {
+              "response_ns": 76750
+            },
+            {
+              "response_ns": 80128
+            },
+            {
+              "response_ns": 77146
+            },
+            {
+              "response_ns": 93255
+            },
+            {
+              "response_ns": 95173
+            },
+            {
+              "response_ns": 86544
+            },
+            {
+              "response_ns": 77088
+            }
+          ]
+        }
+      ],
+      "openresty": [
+        {
+          "response_ns": 77074,
+          "operations": [
+            {
+              "response_ns": 102109
+            },
+            {
+              "response_ns": 78480
+            },
+            {
+              "response_ns": 79884
+            },
+            {
+              "response_ns": 75848
+            },
+            {
+              "response_ns": 76113
+            },
+            {
+              "response_ns": 93838
+            },
+            {
+              "response_ns": 77635
+            },
+            {
+              "response_ns": 75198
+            },
+            {
+              "response_ns": 77074
+            },
+            {
+              "response_ns": 75473
+            },
+            {
+              "response_ns": 76884
+            }
+          ]
+        },
+        {
+          "response_ns": 77503,
+          "operations": [
+            {
+              "response_ns": 110083
+            },
+            {
+              "response_ns": 77121
+            },
+            {
+              "response_ns": 76626
+            },
+            {
+              "response_ns": 77503
+            },
+            {
+              "response_ns": 77006
+            },
+            {
+              "response_ns": 133730
+            },
+            {
+              "response_ns": 99329
+            },
+            {
+              "response_ns": 78131
+            },
+            {
+              "response_ns": 80559
+            },
+            {
+              "response_ns": 76479
+            },
+            {
+              "response_ns": 75798
+            }
+          ]
+        },
+        {
+          "response_ns": 77443,
+          "operations": [
+            {
+              "response_ns": 87557
+            },
+            {
+              "response_ns": 77968
+            },
+            {
+              "response_ns": 76191
+            },
+            {
+              "response_ns": 70215
+            },
+            {
+              "response_ns": 74633
+            },
+            {
+              "response_ns": 77891
+            },
+            {
+              "response_ns": 76864
+            },
+            {
+              "response_ns": 77443
+            },
+            {
+              "response_ns": 95036
+            },
+            {
+              "response_ns": 77920
+            },
+            {
+              "response_ns": 77383
+            }
+          ]
+        }
+      ]
+    },
+    "kv": {
+      "neocloud": [
+        {
+          "get_ns": 296594,
+          "put_ns": 359108,
+          "operations": [
+            {
+              "put_ns": 573258,
+              "get_ns": 660519
+            },
+            {
+              "put_ns": 636148,
+              "get_ns": 655154
+            },
+            {
+              "put_ns": 354429,
+              "get_ns": 296594
+            },
+            {
+              "put_ns": 321181,
+              "get_ns": 245892
+            },
+            {
+              "put_ns": 359108,
+              "get_ns": 278888
+            },
+            {
+              "put_ns": 357511,
+              "get_ns": 294785
+            },
+            {
+              "put_ns": 465358,
+              "get_ns": 372187
+            }
+          ]
+        },
+        {
+          "get_ns": 297504,
+          "put_ns": 358539,
+          "operations": [
+            {
+              "put_ns": 445979,
+              "get_ns": 352267
+            },
+            {
+              "put_ns": 359348,
+              "get_ns": 259206
+            },
+            {
+              "put_ns": 393253,
+              "get_ns": 301214
+            },
+            {
+              "put_ns": 355808,
+              "get_ns": 323554
+            },
+            {
+              "put_ns": 358539,
+              "get_ns": 253212
+            },
+            {
+              "put_ns": 354292,
+              "get_ns": 264523
+            },
+            {
+              "put_ns": 319165,
+              "get_ns": 297504
+            }
+          ]
+        },
+        {
+          "get_ns": 252223,
+          "put_ns": 324467,
+          "operations": [
+            {
+              "put_ns": 370141,
+              "get_ns": 256758
+            },
+            {
+              "put_ns": 343360,
+              "get_ns": 283344
+            },
+            {
+              "put_ns": 336669,
+              "get_ns": 282847
+            },
+            {
+              "put_ns": 324467,
+              "get_ns": 237667
+            },
+            {
+              "put_ns": 321453,
+              "get_ns": 252223
+            },
+            {
+              "put_ns": 323610,
+              "get_ns": 211759
+            },
+            {
+              "put_ns": 312561,
+              "get_ns": 240290
+            }
+          ]
+        }
+      ],
+      "openresty": [
+        {
+          "get_ns": 164171,
+          "put_ns": 212910,
+          "operations": [
+            {
+              "put_ns": 365497,
+              "get_ns": 193090
+            },
+            {
+              "put_ns": 245792,
+              "get_ns": 164171
+            },
+            {
+              "put_ns": 244660,
+              "get_ns": 207254
+            },
+            {
+              "put_ns": 212910,
+              "get_ns": 137267
+            },
+            {
+              "put_ns": 188613,
+              "get_ns": 168843
+            },
+            {
+              "put_ns": 200947,
+              "get_ns": 133229
+            },
+            {
+              "put_ns": 200029,
+              "get_ns": 130843
+            }
+          ]
+        },
+        {
+          "get_ns": 159814,
+          "put_ns": 197157,
+          "operations": [
+            {
+              "put_ns": 220521,
+              "get_ns": 187648
+            },
+            {
+              "put_ns": 225585,
+              "get_ns": 159814
+            },
+            {
+              "put_ns": 194413,
+              "get_ns": 177817
+            },
+            {
+              "put_ns": 222656,
+              "get_ns": 145447
+            },
+            {
+              "put_ns": 178001,
+              "get_ns": 141010
+            },
+            {
+              "put_ns": 182225,
+              "get_ns": 203839
+            },
+            {
+              "put_ns": 197157,
+              "get_ns": 144920
+            }
+          ]
+        },
+        {
+          "get_ns": 155963,
+          "put_ns": 221859,
+          "operations": [
+            {
+              "put_ns": 300144,
+              "get_ns": 178164
+            },
+            {
+              "put_ns": 221859,
+              "get_ns": 154554
+            },
+            {
+              "put_ns": 195076,
+              "get_ns": 165291
+            },
+            {
+              "put_ns": 216064,
+              "get_ns": 151612
+            },
+            {
+              "put_ns": 294374,
+              "get_ns": 155963
+            },
+            {
+              "put_ns": 239367,
+              "get_ns": 130432
+            },
+            {
+              "put_ns": 174019,
+              "get_ns": 162173
+            }
+          ]
+        }
+      ]
+    },
+    "queue": {
+      "neocloud": [
+        {
+          "enqueue_ns": 733142,
+          "delivery_observed_ns": 501465030,
+          "operations": [
+            {
+              "enqueue_ns": 858920,
+              "delivery_observed_ns": 498561212
+            },
+            {
+              "enqueue_ns": 632663,
+              "delivery_observed_ns": 501465030
+            },
+            {
+              "enqueue_ns": 733142,
+              "delivery_observed_ns": 501863739
+            }
+          ]
+        },
+        {
+          "enqueue_ns": 761540,
+          "delivery_observed_ns": 495053047,
+          "operations": [
+            {
+              "enqueue_ns": 1237784,
+              "delivery_observed_ns": 395130761
+            },
+            {
+              "enqueue_ns": 486287,
+              "delivery_observed_ns": 495053047
+            },
+            {
+              "enqueue_ns": 761540,
+              "delivery_observed_ns": 503207292
+            }
+          ]
+        },
+        {
+          "enqueue_ns": 753071,
+          "delivery_observed_ns": 495230037,
+          "operations": [
+            {
+              "enqueue_ns": 753071,
+              "delivery_observed_ns": 495127374
+            },
+            {
+              "enqueue_ns": 827329,
+              "delivery_observed_ns": 522014234
+            },
+            {
+              "enqueue_ns": 540080,
+              "delivery_observed_ns": 495230037
+            }
+          ]
+        }
+      ],
+      "openresty": [
+        {
+          "enqueue_ns": 501003,
+          "delivery_observed_ns": 490146002,
+          "operations": [
+            {
+              "enqueue_ns": 501003,
+              "delivery_observed_ns": 156222117
+            },
+            {
+              "enqueue_ns": 441425,
+              "delivery_observed_ns": 492609938
+            },
+            {
+              "enqueue_ns": 568041,
+              "delivery_observed_ns": 490146002
+            }
+          ]
+        },
+        {
+          "enqueue_ns": 273726,
+          "delivery_observed_ns": 490929872,
+          "operations": [
+            {
+              "enqueue_ns": 260811,
+              "delivery_observed_ns": 516805188
+            },
+            {
+              "enqueue_ns": 359863,
+              "delivery_observed_ns": 490929872
+            },
+            {
+              "enqueue_ns": 273726,
+              "delivery_observed_ns": 490680345
+            }
+          ]
+        },
+        {
+          "enqueue_ns": 482433,
+          "delivery_observed_ns": 490998286,
+          "operations": [
+            {
+              "enqueue_ns": 523355,
+              "delivery_observed_ns": 103651178
+            },
+            {
+              "enqueue_ns": 482433,
+              "delivery_observed_ns": 490998286
+            },
+            {
+              "enqueue_ns": 462468,
+              "delivery_observed_ns": 516722515
+            }
+          ]
+        }
+      ]
+    },
+    "cron": {
+      "neocloud": [
+        {
+          "dispatch_and_commit_ns": 1174557924,
+          "scheduled_epoch_s": 1796427480,
+          "committed_epoch_s": 1796427481.174558
+        },
+        {
+          "dispatch_and_commit_ns": 1177934885,
+          "scheduled_epoch_s": 1796427540,
+          "committed_epoch_s": 1796427541.177935
+        },
+        {
+          "dispatch_and_commit_ns": 1179568052,
+          "scheduled_epoch_s": 1796427600,
+          "committed_epoch_s": 1796427601.179568
+        }
+      ],
+      "openresty": [
+        {
+          "dispatch_and_commit_ns": 499964,
+          "scheduled_epoch_s": 1796427480,
+          "committed_epoch_s": 1796427480.0005
+        },
+        {
+          "dispatch_and_commit_ns": 1399994,
+          "scheduled_epoch_s": 1796427540,
+          "committed_epoch_s": 1796427540.0014
+        },
+        {
+          "dispatch_and_commit_ns": 600100,
+          "scheduled_epoch_s": 1796427600,
+          "committed_epoch_s": 1796427600.0006
+        }
+      ]
+    }
+  },
+  "errors": {}
+}

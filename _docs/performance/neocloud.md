@@ -9,3 +9,5 @@ Payload shape matters. When you need only a few top-level fields in a large upst
 For a deployment decision, replay your route mix and arrival rate, and include cold loads separately if they matter to your callers. The ten-app noisy-neighbour fixture also measures the p99 of the other nine apps.
 
 [Journal: diagnosing a timeout after the bytes arrived](log/2026-12-04-time-at-the-runtime-boundary.md) · [Service results and reproduction commands](../../crates/neocloud/benchmarks/openresty/platform-throughput.md)
+
+For asynchronous work, measure when another client can see the result. In the hosted queue benchmark, median submission took 0.75 ms on NeoCloud and 0.48 ms on OpenResty. Both workers polled every 500 ms. The client observed the committed result after 495 ms and 491 ms respectively. The cron benchmark measures a different interval, from the UTC deadline through callback completion and database commit. [Platform trials](../../crates/neocloud/benchmarks/features/references/platform.json) · [Workload definitions](../../crates/neocloud/benchmarks/features/README.md)
