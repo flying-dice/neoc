@@ -22,10 +22,14 @@ def read_trials(path):
                              if (trial["runtime"], trial["profile"]) == (runtime, profile)]
         for runtime in RUNTIMES for profile in PROFILES
     }
-    signatures = [sorted((t["seed"], t["rate"], t["seconds"], t.get("foreground_vus")) for t in batch)
+    signatures = [sorted((t["seed"], t["rate"], t["seconds"], t.get("foreground_vus"),
+                          t.get("noise_operation", "cpu")) for t in batch)
                   for batch in groups.values()]
     if not signatures[0] or any(sig != signatures[0] for sig in signatures):
-        raise SystemExit("Expected matched seeds, rates and durations for both profiles and runtimes")
+        raise SystemExit("Expected matched traffic settings for both profiles and runtimes")
+    noise_counts = {trial["noise_vus"] for trial in trials if trial["profile"] == "noisy"}
+    if len(noise_counts) != 1:
+        raise SystemExit("Expected the same noisy client count for all noisy trials")
     return groups
 
 
@@ -39,13 +43,14 @@ def latency(batch, scope, metric):
 
 def print_report(groups):
     settings = groups["neocloud", "noisy"][0]
+    operation = {"cpu": "CPU", "io": "HTTP I/O"}[settings.get("noise_operation", "cpu")]
     print("# Ten apps and one noisy neighbour\n")
     print(f'{len(groups["neocloud", "clean"])} matched {settings["seconds"]} s trials per profile. '
           f'{settings["rate"]} foreground requests/s. The noisy profile adds '
-          f'{settings["noise_vus"]} continuous CPU clients to tenant10.\n')
+          f'{settings["noise_vus"]} continuous {operation} clients to tenant10.\n')
     print("| Runtime | Profile | Valid foreground req/s | Foreground errors | Dropped arrivals |"
-          " Nine-app p50 | Nine-app p95 | Nine-app p99 | Noisy req/s | Noisy errors |")
-    print("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+          " Nine-app p50 | Nine-app p95 | Nine-app p99 | Noisy req/s | Noisy p95 | Noisy errors |")
+    print("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     for runtime in RUNTIMES:
         for profile in PROFILES:
             batch = groups[runtime, profile]
@@ -54,9 +59,12 @@ def print_report(groups):
             dropped = sum(t["dropped"] for t in batch)
             p50, p95, p99 = (latency(batch, lambda t: t["neighbours"], key)
                               for key in ("med", "p(95)", "p(99)"))
+            noise_p95 = "—"
+            if profile == "noisy":
+                noise_p95 = f'{latency(batch, lambda t: t["noise"], "p(95)"):.3f} ms'
             print(f"| {NAMES[runtime]} | {profile} | {rps(batch, 'foreground'):.0f} | {foreground_errors} | "
                   f"{dropped} | {p50:.3f} ms | {p95:.3f} ms | {p99:.3f} ms | "
-                  f"{rps(batch, 'noise'):.1f} | {noise_errors} |")
+                  f"{rps(batch, 'noise'):.1f} | {noise_p95} | {noise_errors} |")
     print("\n## Foreground p95 by app\n")
     print("| App | NeoCloud clean | NeoCloud noisy | OpenResty clean | OpenResty noisy |")
     print("| --- | ---: | ---: | ---: | ---: |")

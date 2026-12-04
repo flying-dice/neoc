@@ -4,6 +4,7 @@ import { Counter, Trend } from "k6/metrics";
 
 const runtime = __ENV.RUNTIME;
 const profile = __ENV.PROFILE;
+const operationUnderLoad = __ENV.NOISE_OPERATION || "cpu";
 const rate = Number(__ENV.RATE);
 const seconds = Number(__ENV.DURATION);
 const seed = Number(__ENV.SEED);
@@ -15,6 +16,7 @@ const weights = [4, 4, 3, 3, 3, 2, 2, 2, 2, 2];
 const choices = apps.flatMap((app, i) => Array(weights[i]).fill(app));
 const payload = JSON.stringify({ value: 21, pad: "x".repeat(1000) });
 const expectedDigest = "oGwmy6yLgHBPQgIi2uVli4j/LalnAtEu96QiPpNh98E=";
+const expectedValues = { status: "ready", cache: "ready", json: 1042, cpu: expectedDigest, io: "upstream-ready" };
 
 function metrics(prefix) {
   return {
@@ -57,7 +59,7 @@ function request(app, operation) {
   const res = operation === "json"
     ? http.post(url, payload, { headers: { "Content-Type": "application/json" }, timeout: "3s" })
     : http.get(url, { timeout: operation === "cpu" ? "5s" : "3s" });
-  const value = operation === "json" ? 1042 : operation === "cpu" ? expectedDigest : "ready";
+  const value = expectedValues[operation];
   let valid = false;
   if (res.status === 200) {
     try {
@@ -77,8 +79,8 @@ export function setup() {
       }
     }
   }
-  const { res, valid } = request(noisyApp, "cpu");
-  if (!valid) throw new Error(noisyApp + "/cpu preflight: " + res.status + " " + res.body);
+  const { res, valid } = request(noisyApp, operationUnderLoad);
+  if (!valid) throw new Error(noisyApp + "/" + operationUnderLoad + " preflight: " + res.status + " " + res.body);
 }
 
 function record(metrics, result) {
@@ -99,7 +101,7 @@ export function traffic() {
 }
 
 export function loadNeighbour() {
-  record(noise, request(noisyApp, "cpu"));
+  record(noise, request(noisyApp, operationUnderLoad));
 }
 
 export function handleSummary({ metrics }) {
@@ -111,6 +113,7 @@ export function handleSummary({ metrics }) {
   });
   const result = {
     runtime, profile, rate, seconds, seed, foreground_vus: foregroundVus,
+    noise_operation: operationUnderLoad,
     noise_vus: profile === "noisy" ? noiseVus : 0,
     dropped: count("dropped_iterations"),
     foreground: summary("foreground_all"),

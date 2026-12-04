@@ -15,6 +15,7 @@ Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty instance running two 
 - Report successful foreground requests, errors, dropped arrivals, and per-app p50, p95 and p99. Show the change in p95 for the nine unaffected routes as a group and identify the worst-hit app. Report the actual noisy throughput separately.
 - Alternate runtime order across repeats. Record runtime resource limits, traffic settings and raw metrics. Treat the single-node test as evidence for local CPU interference. Shared-service and multi-node interference need separate measurements.
 - Repeat both profiles with one NeoCloud VM per app using the same resource and load-generator settings. Report the neighbour latency and noisy app throughput trade-off. Keep the reference at the two-VM runtime default and retain the untuned OpenResty measurements as history.
+- Add a profile where tenant10's eight extra clients fetch from a dedicated HTTP fixture that waits 30 ms per request. Compare one, two and four VMs per app with the same runtime resource limits, app mix, client concurrency and foreground rate. Check the upstream response content and record successful I/O requests per second, I/O p95, and the latency and errors of foreground traffic. Use the OpenResty I/O runs as a control.
 
 ## Results
 
@@ -28,5 +29,11 @@ Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty instance running two 
 - The historic reference used OpenResty's default listener configuration.
   With `multi_accept on`, the original second-scale tail disappeared. The
   tuned runs report per-trial noisy throughput because it varied materially.
+- In three matched HTTP I/O trials per pool size, one, two and four VMs
+  served 31.6, 63.8 and 123.5 successful extra requests/s, respectively.
+  Moving from two to four lowered I/O p95 from 186.52 ms to 95.22 ms. The
+  aggregate p95 for the other nine apps stayed under 0.55 ms across the
+  per-setting medians.
+  The nine OpenResty control trials had a median of 247.0 extra requests/s.
 
 [Benchmark harness and per-app measurements](../../benchmarks/openresty/neighbors/README.md)

@@ -22,6 +22,12 @@ elseif operation == "cpu" and app == "tenant10" then
         assert(digest:update(chunk))
     end
     value = ngx.encode_base64(assert(digest:final()))
+elseif operation == "io" and app == "tenant10" then
+    local client = require("resty.http").new()
+    client:set_timeout(3000)
+    local response = assert(client:request_uri("http://io-upstream:8080/slow"))
+    assert(response.status == 200)
+    value = json.decode(response.body).value
 else
     return ngx.exit(404)
 end

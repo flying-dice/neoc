@@ -10,6 +10,11 @@ seconds=${NEIGHBOR_DURATION:-12}
 rounds=${NEIGHBOR_ROUNDS:-3}
 noise_vus=${NEIGHBOR_NOISE_VUS:-8}
 foreground_vus=${NEIGHBOR_FOREGROUND_VUS:-256}
+noise_operation=${NEIGHBOR_NOISE_OPERATION:-cpu}
+case "$noise_operation" in
+    cpu|io) ;;
+    *) echo "NEIGHBOR_NOISE_OPERATION must be cpu or io" >&2; exit 2 ;;
+esac
 for value in "$rate" "$seconds" "$rounds" "$noise_vus" "$foreground_vus"; do
     [[ "$value" =~ ^[1-9][0-9]*$ ]] || { echo "Benchmark settings must be positive integers" >&2; exit 2; }
 done
@@ -48,7 +53,7 @@ for number in {1..10}; do
     mkdir "$folder"
     cp "$here/neocloud.luau" "$folder/main.luau"
     permissions='"neocloud:http","neocloud:node","neocloud:cache"'
-    if [ "$number" = 10 ]; then permissions+=',"lib:hash","lib:base64"'; fi
+    if [ "$number" = 10 ]; then permissions+=',"lib:hash","lib:base64","lib:http"'; fi
     printf '{"app":"%s","apis":[%s]}\n' "$app" "$permissions" > "$folder/neocloud.json"
 done
 if [ "${BENCH_SKIP_BUILD:-0}" != 1 ]; then
@@ -57,6 +62,9 @@ if [ "${BENCH_SKIP_BUILD:-0}" != 1 ]; then
 fi
 "${compose[@]}" build openresty
 "${compose[@]}" up -d --wait postgres redis neocloud openresty
+if [ "$noise_operation" = io ]; then
+    "${compose[@]}" up -d --wait io-upstream
+fi
 for app in "${apps[@]}"; do
     "${compose[@]}" exec -T redis valkey-cli SET "nc:$app:item" ready >/dev/null
     "${compose[@]}" exec -T neocloud neocloud deploy "/bench-apps/$app" \
@@ -85,6 +93,7 @@ measure() {
     "${compose[@]}" run --rm --no-deps -T --user "$(id -u):$(id -g)" \
         -e "RUNTIME=$runtime" -e "PROFILE=$profile" -e "RATE=$rate" -e "DURATION=$seconds" \
         -e "SEED=$((47000 + round))" -e "NOISE_VUS=$noise_vus" -e "FOREGROUND_VUS=$foreground_vus" \
+        -e "NOISE_OPERATION=$noise_operation" \
         -e "FILE=$runtime-$profile-$round.json" load run --quiet /work/load.js || status=$?
     "${compose[@]}" unpause "$other"
     return "$status"

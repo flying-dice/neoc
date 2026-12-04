@@ -6,3 +6,10 @@ services:
   load:
     volumes:
       - "./neighbors/load.js:/work/load.js:ro"
+  io-upstream:
+    image: openresty/openresty:1.27.1.2-0-bookworm-fat@sha256:9a7fc041a1ff93cca037875ed664e549e923d97bd5a968c6e9ac4fb28d897464
+    cpus: 1
+    cpuset: "${BENCH_UPSTREAM_CPU:-7}"
+    mem_limit: 256m
+    volumes:
+      - "./neighbors/delay.conf:/usr/local/openresty/nginx/conf/nginx.conf:ro"

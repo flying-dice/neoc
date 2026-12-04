@@ -46,6 +46,52 @@ Use `BENCH_VM_POOL_SIZE=1` to test one NeoCloud VM per app. This uses the
 same node-wide setting as `NEOCLOUD_POOL_SIZE=1` in a deployment, so it also
 limits the number of concurrent handlers for apps that spend time on I/O.
 
+Set `NEIGHBOR_NOISE_OPERATION=io` to have the eight extra clients call an
+HTTP endpoint that waits 30 ms before returning a small JSON response. The
+upstream runs on its own CPU. Compare one, two and four VMs with the same
+resources and arrival trace. Use a host with at least eight CPU IDs.
+
+```sh
+for pool in 1 2 4; do
+    BENCH_VM_POOL_SIZE="$pool" BENCH_RESULTS="/tmp/neoc-io-pool-$pool" \
+        NEIGHBOR_NOISE_OPERATION=io NEIGHBOR_DURATION=8 \
+        crates/neocloud/benchmarks/openresty/neighbors/run.sh
+done
+```
+
+## VM pool size with a slow upstream
+
+Each pool size ran three matched eight-second trials per profile on the
+Apple M5 ARM64 Docker runner. The NeoCloud binary, two Tokio threads, and
+2-vCPU, 2-GiB limits stayed fixed. The foreground replay offered 1,200
+requests/s across ten apps. During the I/O profile, eight additional clients
+continuously called tenant10's delayed HTTP route. OpenResty ran with its
+tuned listener and pooled upstream sockets as a control for each pool size.
+
+| Configuration | Successful I/O req/s | I/O p95 | Tenant10 foreground p95 | Other nine apps' p95 |
+| --- | ---: | ---: | ---: | ---: |
+| NeoCloud, one VM/app | 31.6 | 273.98 ms | 263.06 ms | 0.527 ms |
+| NeoCloud, two VMs/app | 63.8 | 186.52 ms | 166.46 ms | 0.476 ms |
+| NeoCloud, four VMs/app | 123.5 | 95.22 ms | 71.37 ms | 0.540 ms |
+| Tuned OpenResty | 247.0 | 37.75 ms | 0.56 ms | 0.527 ms |
+
+Each cell is the median of the three NeoCloud trials at that pool size or
+the nine OpenResty control trials. Every trial had zero response errors and
+zero dropped foreground arrivals. The move from two to four VMs raised I/O
+throughput by 94% and reduced I/O p95 by 49% at the same CPU allocation.
+
+NeoCloud holds a VM's request gate while the handler awaits the upstream.
+A larger pool lets more of the same app's requests make progress while
+others wait. Ordinary traffic to tenant10 shares that pool, which is why
+its latency changes more than the other nine apps' latency. The CPU-bound
+results below show the effect of a larger pool when requests keep the
+worker threads busy.
+
+Pass the [one-VM](reference-io-pool-1-arm64-m5.json),
+[two-VM](reference-io-pool-2-arm64-m5.json) or
+[four-VM](reference-io-pool-4-arm64-m5.json) archive to `report.py`
+for the complete per-app comparison, including the clean trials.
+
 ## Tuned comparison
 
 These are medians of three matched eight-second trials per profile on the

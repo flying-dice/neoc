@@ -2,10 +2,12 @@ local http = require("neocloud:http")
 local cache = require("neocloud:cache")
 local app = require("neocloud:node").app()
 local cpu
+local io
 
 if app == "tenant10" then
     local hash = require("lib:hash")
     local base64 = require("lib:base64")
+    local client = require("lib:http")
     local chunk = string.rep("x", 65536)
     cpu = function()
         local digest = hash.Hasher.new("sha256")
@@ -13,6 +15,11 @@ if app == "tenant10" then
             digest:update(chunk)
         end
         return base64.encode(digest:digest())
+    end
+    io = function()
+        local response = assert(client.fetch("http://io-upstream:8080/slow", { timeout = 3 }))
+        assert(response.ok)
+        return assert(response:json()):get("value")
     end
 end
 
@@ -27,6 +34,8 @@ http.on_request(function(req)
         value = cache.get("item")
     elseif req.path == "/cpu" and cpu then
         value = cpu()
+    elseif req.path == "/io" and io then
+        value = io()
     else
         return http.response(404)
     end
