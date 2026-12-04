@@ -1,8 +1,11 @@
 services:
   openresty:
+    command: ["/bin/sh", "/bench/start-neighbors.sh", "${NEIGHBOR_OPENRESTY_TOPOLOGY:-isolated}"]
     volumes:
       - "./neighbors/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:ro"
       - "./neighbors/openresty.lua:/bench/neighbors.lua:ro"
+      - "./neighbors/start-neighbors.sh:/bench/start-neighbors.sh:ro"
+      - "./neighbors/gateway.conf:/bench/gateway.conf:ro"
   load:
     volumes:
       - "./neighbors/load.js:/work/load.js:ro"

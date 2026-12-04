@@ -5,6 +5,7 @@ import { Counter, Trend } from "k6/metrics";
 const runtime = __ENV.RUNTIME;
 const profile = __ENV.PROFILE;
 const operationUnderLoad = __ENV.NOISE_OPERATION || "cpu";
+const openrestyTopology = __ENV.OPENRESTY_TOPOLOGY || "shared";
 const rate = Number(__ENV.RATE);
 const seconds = Number(__ENV.DURATION);
 const seed = Number(__ENV.SEED);
@@ -76,6 +77,9 @@ export function setup() {
       for (const operation of ["status", "json", "cache"]) {
         const { res, valid } = request(app, operation);
         if (!valid) throw new Error(app + "/" + operation + " preflight: " + res.status + " " + res.body);
+        if (runtime === "openresty" && openrestyTopology === "isolated" && res.headers["X-Bench-App-Pool"] !== app) {
+          throw new Error(app + "/" + operation + " reached the wrong OpenResty app pool");
+        }
       }
     }
   }
@@ -114,6 +118,7 @@ export function handleSummary({ metrics }) {
   const result = {
     runtime, profile, rate, seconds, seed, foreground_vus: foregroundVus,
     noise_operation: operationUnderLoad,
+    openresty_topology: openrestyTopology,
     noise_vus: profile === "noisy" ? noiseVus : 0,
     dropped: count("dropped_iterations"),
     foreground: summary("foreground_all"),

@@ -5,7 +5,7 @@ status: VERIFIED
 
 # Measure interference between apps
 
-Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty instance running two Nginx workers. Use ten warm apps and the default NeoCloud pool of two VMs per app. OpenResty keeps LuaJIT and its regular pooled upstream sockets enabled and enables `multi_accept` to drain pending connections under CPU contention.
+Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty service under the same aggregate budget. Use ten warm apps and the default NeoCloud pool of two VMs per app. The primary OpenResty topology routes to a dedicated two-worker LuaJIT pool for each app. Keep the shared two-worker topology as a throughput reference. Both OpenResty topologies keep pooled upstream sockets, coroutine I/O and `multi_accept`.
 
 ## Acceptance criteria
 
@@ -16,6 +16,7 @@ Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty instance running two 
 - Alternate runtime order across repeats. Record runtime resource limits, traffic settings and raw metrics. Treat the single-node test as evidence for local CPU interference. Shared-service and multi-node interference need separate measurements.
 - Repeat both profiles with one NeoCloud VM per app using the same resource and load-generator settings. Report the neighbour latency and noisy app throughput trade-off. Keep the reference at the two-VM runtime default and retain the untuned OpenResty measurements as history.
 - Add a profile where tenant10's eight extra clients fetch from a dedicated HTTP fixture that waits 30 ms per request. Compare one, two and four VMs per app with the same runtime resource limits, app mix, client concurrency and foreground rate. Check the upstream response content and record successful I/O requests per second, I/O p95, and the latency and errors of foreground traffic. Use the OpenResty I/O runs as a control.
+- Repeat the CPU and I/O profiles with isolated OpenResty app pools and one ingress. Verify that each ingress route reaches the assigned app pool and include the ingress and every OpenResty worker in the same container resource cap. Label the topology in the raw results. Report the differences in process boundaries, request scheduling and warm deployment lifecycle so the results can be interpreted at the correct level of isolation.
 
 ## Results
 
@@ -35,5 +36,11 @@ Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty instance running two 
   aggregate p95 for the other nine apps stayed under 0.55 ms across the
   per-setting medians.
   The nine OpenResty control trials had a median of 247.0 extra requests/s.
+- With dedicated two-worker OpenResty app pools, the other nine apps'
+  median CPU-profile p99 was 6.89 ms for OpenResty and 76.54 ms for NeoCloud.
+  The two runtimes completed 367.9 and 336.2 hash jobs/s, respectively.
+  In the I/O profile the extra clients completed 254.0 and 63.5 requests/s,
+  respectively. Both runtimes served 1,200 foreground requests/s with zero
+  response errors and zero dropped arrivals in both profiles.
 
 [Benchmark harness and per-app measurements](../../benchmarks/openresty/neighbors/README.md)

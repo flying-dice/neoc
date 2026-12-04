@@ -2,13 +2,17 @@
 
 This is a single-node interference test. It uses the same 2-vCPU, 2-GiB
 worker allocation as the [four-app benchmark](../README.md). NeoCloud uses
-two worker threads and its default two Luau VMs per app. OpenResty runs
-two Nginx workers with LuaJIT, pooled Redis connections and `multi_accept on`.
-Valkey runs on a different CPU from the workers and the load generator.
+two worker threads and its default two Luau VMs per app. The default
+OpenResty service has one ingress and two dedicated LuaJIT workers per app.
+The ingress and all app workers share one 2-vCPU, 2-GiB container. App
+workers keep coroutine I/O, pooled Redis connections and `multi_accept on`.
+Valkey runs on a different CPU from the runtimes and the load generator.
 [Nginx listener configuration](https://nginx.org/en/docs/ngx_core_module.html#multi_accept)
 
-Ten separately deployed NeoCloud apps and ten equivalent OpenResty app
-routes serve the same operations. The seeded trace chooses each app with
+Ten separately loaded apps in each runtime serve the same operations.
+For OpenResty, each app instance uses a loopback listener that accepts
+only its own routes. k6 checks the returned app pool identity at startup.
+The seeded trace chooses each app with
 weights `4, 4, 3, 3, 3, 2, 2, 2, 2, 2`, then picks a small status GET (45%),
 a 1 KiB JSON POST (35%), or a Valkey GET (20%). Defaults give each app an
 expected 89–178 foreground requests per second. Each pair uses the same
@@ -42,6 +46,11 @@ By default it runs three 12-second trials per runtime and profile and alternates
 the order across repeats. Raw metrics, the image and resource provenance, and a
 Markdown report go into `BENCH_RESULTS`.
 
+Use `NEIGHBOR_OPENRESTY_TOPOLOGY=shared` to reproduce the throughput
+reference with ten app routes sharing two LuaJIT workers. For the default
+isolated run, the provenance includes the ingress and app worker process
+tree. The two topologies use identical app handlers.
+
 Use `BENCH_VM_POOL_SIZE=1` to test one NeoCloud VM per app. This uses the
 same node-wide setting as `NEOCLOUD_POOL_SIZE=1` in a deployment, so it also
 limits the number of concurrent handlers for apps that spend time on I/O.
@@ -54,12 +63,48 @@ resources and arrival trace. Use a host with at least eight CPU IDs.
 ```sh
 for pool in 1 2 4; do
     BENCH_VM_POOL_SIZE="$pool" BENCH_RESULTS="/tmp/neoc-io-pool-$pool" \
+        NEIGHBOR_OPENRESTY_TOPOLOGY=shared \
         NEIGHBOR_NOISE_OPERATION=io NEIGHBOR_DURATION=8 \
         crates/neocloud/benchmarks/openresty/neighbors/run.sh
 done
 ```
 
-## VM pool size with a slow upstream
+## Comparison with dedicated OpenResty app pools
+
+OpenResty starts two worker processes per app. Each worker loads that app
+into its own LuaJIT VM. A two-worker ingress proxies to the app workers over
+loopback with upstream keepalive. All these processes share one container
+quota. NeoCloud uses two VMs per app inside one host process and dispatches
+directly. The comparison matches app ownership of the VMs and total node
+resources. The OpenResty setup has process boundaries and a proxy hop, while
+NeoCloud enforces a Lua heap cap and a request gate per VM. OpenResty app
+workers keep normal coroutine scheduling.
+
+The fixture starts all ten OpenResty pools before measurement and warms both
+runtimes in each trial. These timings cover warm requests. App deployment,
+revision swaps and cold starts require a separate test.
+
+For each workload, three matched eight-second trials offered 1,200 foreground
+requests/s and added eight continuous clients to tenant10. Both runtimes
+served the foreground traffic with zero response errors or dropped arrivals.
+
+| Tenant10 workload | Result | NeoCloud | OpenResty with app pools |
+| --- | --- | ---: | ---: |
+| CPU | Successful hash jobs/s | 336.2 | 367.9 |
+| CPU | Other nine apps' p99 | 76.54 ms | 6.89 ms |
+| HTTP I/O | Successful upstream requests/s | 63.5 | 254.0 |
+| HTTP I/O | Upstream route p95 | 195.47 ms | 34.01 ms |
+| HTTP I/O | Other nine apps' p99 | 1.10 ms | 1.28 ms |
+
+In this setup the OpenResty CPU jobs ran on tenant10's own worker processes,
+so the OS could schedule other apps' workers while tenant10 was busy.
+In the I/O profile, OpenResty continued to overlap socket waits inside each
+app pool. Its throughput was in the same range as the shared-worker trials
+below. See the [CPU](reference-isolated-cpu-arm64-m5.json) and
+[I/O](reference-isolated-io-arm64-m5.json) archives for per-trial and
+per-app results.
+
+## VM pool size with a slow upstream and shared OpenResty workers
 
 Each pool size ran three matched eight-second trials per profile on the
 Apple M5 ARM64 Docker runner. The NeoCloud binary, two Tokio threads, and
@@ -92,7 +137,7 @@ Pass the [one-VM](reference-io-pool-1-arm64-m5.json),
 [four-VM](reference-io-pool-4-arm64-m5.json) archive to `report.py`
 for the complete per-app comparison, including the clean trials.
 
-## Tuned comparison
+## Shared OpenResty workers under CPU load
 
 These are medians of three matched eight-second trials per profile on the
 Apple M5 ARM64 Docker runner. Both runtimes had two vCPUs and 2 GiB of RAM
@@ -129,7 +174,8 @@ elsewhere.
 The [tuned reference](reference-arm64-m5.json) and the
 [one-VM reference](reference-one-vm-arm64-m5.json) include all per-app counts
 and percentiles. Pass either file to `python3 report.py` from this directory
-to rebuild the report. Set `NEIGHBOR_DURATION=8` to repeat the reference.
+to rebuild the report. Set `NEIGHBOR_OPENRESTY_TOPOLOGY=shared` and
+`NEIGHBOR_DURATION=8` to repeat the reference.
 
 ## Historical OpenResty listener defaults
 

@@ -23,7 +23,7 @@ def read_trials(path):
         for runtime in RUNTIMES for profile in PROFILES
     }
     signatures = [sorted((t["seed"], t["rate"], t["seconds"], t.get("foreground_vus"),
-                          t.get("noise_operation", "cpu")) for t in batch)
+                          t.get("noise_operation", "cpu"), t.get("openresty_topology", "shared")) for t in batch)
                   for batch in groups.values()]
     if not signatures[0] or any(sig != signatures[0] for sig in signatures):
         raise SystemExit("Expected matched traffic settings for both profiles and runtimes")
@@ -45,6 +45,7 @@ def print_report(groups):
     settings = groups["neocloud", "noisy"][0]
     operation = {"cpu": "CPU", "io": "HTTP I/O"}[settings.get("noise_operation", "cpu")]
     print("# Ten apps and one noisy neighbour\n")
+    print(f'OpenResty topology: {settings.get("openresty_topology", "shared")}.\n')
     print(f'{len(groups["neocloud", "clean"])} matched {settings["seconds"]} s trials per profile. '
           f'{settings["rate"]} foreground requests/s. The noisy profile adds '
           f'{settings["noise_vus"]} continuous {operation} clients to tenant10.\n')

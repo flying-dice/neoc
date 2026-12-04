@@ -11,6 +11,11 @@ rounds=${NEIGHBOR_ROUNDS:-3}
 noise_vus=${NEIGHBOR_NOISE_VUS:-8}
 foreground_vus=${NEIGHBOR_FOREGROUND_VUS:-256}
 noise_operation=${NEIGHBOR_NOISE_OPERATION:-cpu}
+export NEIGHBOR_OPENRESTY_TOPOLOGY=${NEIGHBOR_OPENRESTY_TOPOLOGY:-isolated}
+case "$NEIGHBOR_OPENRESTY_TOPOLOGY" in
+    isolated|shared) ;;
+    *) echo "NEIGHBOR_OPENRESTY_TOPOLOGY must be isolated or shared" >&2; exit 2 ;;
+esac
 case "$noise_operation" in
     cpu|io) ;;
     *) echo "NEIGHBOR_NOISE_OPERATION must be cpu or io" >&2; exit 2 ;;
@@ -75,7 +80,8 @@ done
     date -u +'%Y-%m-%dT%H:%M:%SZ'
     printf 'source revision %s\n' "$(git -C "$root" rev-parse HEAD)"
     docker info --format 'docker {{.Architecture}} {{.NCPU}} vCPUs {{.MemTotal}} bytes {{.KernelVersion}}'
-    printf 'NeoCloud VMs per app=%s, 2 Tokio threads, OpenResty 2 workers\n' "${BENCH_VM_POOL_SIZE:-2}"
+    printf 'NeoCloud VMs per app=%s, 2 Tokio threads\n' "${BENCH_VM_POOL_SIZE:-2}"
+    printf 'OpenResty topology=%s\n' "$NEIGHBOR_OPENRESTY_TOPOLOGY"
     for runtime in neocloud openresty; do
         printf '%s ' "$runtime"
         docker inspect --format '{{.Image}} NanoCPUs={{.HostConfig.NanoCpus}} MemoryBytes={{.HostConfig.Memory}} Cpuset={{.HostConfig.CpusetCpus}}' \
@@ -83,7 +89,13 @@ done
     done
     "${compose[@]}" exec -T neocloud neocloud --version
     "${compose[@]}" exec -T openresty openresty -v 2>&1
-    "${compose[@]}" exec -T openresty openresty -T 2>&1 | awk '/^[[:space:]]*multi_accept / { print "OpenResty listener " $1, $2 }'
+    openresty_config=(-c /usr/local/openresty/nginx/conf/nginx.conf)
+    if [ "$NEIGHBOR_OPENRESTY_TOPOLOGY" = isolated ]; then
+        openresty_config=(-p /tmp/neoc-neighbors-gateway/ -c nginx.conf)
+        "${compose[@]}" top openresty
+    fi
+    "${compose[@]}" exec -T openresty openresty -T "${openresty_config[@]}" 2>&1 |
+        awk '/^[[:space:]]*multi_accept / { print "OpenResty listener " $1, $2 }'
 } > "$BENCH_RESULTS/provenance.txt"
 
 measure() {
@@ -93,7 +105,7 @@ measure() {
     "${compose[@]}" run --rm --no-deps -T --user "$(id -u):$(id -g)" \
         -e "RUNTIME=$runtime" -e "PROFILE=$profile" -e "RATE=$rate" -e "DURATION=$seconds" \
         -e "SEED=$((47000 + round))" -e "NOISE_VUS=$noise_vus" -e "FOREGROUND_VUS=$foreground_vus" \
-        -e "NOISE_OPERATION=$noise_operation" \
+        -e "NOISE_OPERATION=$noise_operation" -e "OPENRESTY_TOPOLOGY=$NEIGHBOR_OPENRESTY_TOPOLOGY" \
         -e "FILE=$runtime-$profile-$round.json" load run --quiet /work/load.js || status=$?
     "${compose[@]}" unpause "$other"
     return "$status"
