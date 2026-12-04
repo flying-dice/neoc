@@ -89,6 +89,8 @@ printf '\n'
     printf 'cpuset worker=%s load=%s postgres=%s redis=%s localstack=%s\n' \
         "${BENCH_RUNTIME_CPU:-0}" "${BENCH_LOAD_CPUS:-1-2}" "${BENCH_POSTGRES_CPU:-3}" "${BENCH_REDIS_CPU:-4}" "${BENCH_LOCALSTACK_CPU:-5}"
     printf 'AWS client %s\n' "$aws_revision"
+    printf 'dynamo settings neo_vm_pool=%s openresty_keepalive_ms=%s\n' \
+        "${BENCH_VM_POOL_SIZE:-2}" "${BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS:-0}"
     "${compose[@]}" config --images
     docker inspect --type image --format '{{.Id}} {{json .Config.Labels}}' "${BENCH_NEO_IMAGE:-neocloud:openresty-bench}" neocloud-openresty:bench
     "${compose[@]}" exec -T neocloud neocloud --version
@@ -119,4 +121,4 @@ for ((round = 1; round <= rounds; round++)); do
         fi
     done
 done
-python3 "$here/report.py" "$BENCH_RESULTS" "$@" | tee "$BENCH_RESULTS/report.txt"
+python3 "$here/report.py" "$BENCH_RESULTS" "$@" 2>&1 | tee "$BENCH_RESULTS/report.txt"

@@ -16,6 +16,12 @@ Use OpenResty as the reference for four apps on a resource-constrained Docker wo
 - Record runtime versions, image provenance, CPU allocation, workload parameters and repeat results. Keep the harness in the repository so the benchmark can be repeated as NeoCloud changes.
 - Keep timestamped summaries for repeated comparisons. Support an opt-in regression comparison against a previously recorded run with an explicit tolerance. Establish a baseline on the same runner before enforcing a threshold.
 
+## GitHub Actions regression check
+
+- Route recorded measurements to the dedicated Linux runner labelled `neoc-performance`. Serialize the jobs and run trusted code from `main`. Calibration runs collect a candidate baseline without grading it. Keep push-triggered grading disabled until the dedicated runner and its baseline are configured.
+- Retain raw trials and provenance as Actions artifacts, including when a comparison fails. Report warm mixed throughput and per-case p95 and p99 in the job summary. Grade NeoCloud mixed p95, throughput, and DynamoDB p99 against that runner's baseline. Report changes in the OpenResty control alongside the candidate.
+- Diagnose DynamoDB using matched runs at two VM pool sizes and an OpenResty control with upstream socket reuse toggled. Keep the production-shaped reference on the default two-VM pool. Document observed costs separately from suspected causes.
+
 ## Related
 
 - [Benchmark harness, reference samples and regression comparison](../../benchmarks/openresty/README.md)

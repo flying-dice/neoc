@@ -56,6 +56,29 @@ a 15% decrease in NeoCloud throughput at fixed concurrency. The report also show
 OpenResty's results as a control for changes in the machine, network or backing
 services. Set the tolerance from repeated runs on the intended runner.
 
+## Dedicated GitHub Actions runner
+
+The **NeoCloud performance** workflow validates the harness on GitHub-hosted Linux.
+It collects and grades measurements on a dedicated Linux runner with Docker
+Compose, six available CPU IDs, `lscpu`, Python 3, `curl`, and `shasum`. Add the
+runner with the `neoc-performance` label to the `neoc-performance` organization
+runner group. Give NeoC access and restrict the group to
+`flying-dice/neoc/.github/workflows/performance.yml@refs/heads/main`. The workflow
+runs measurements from `main` only and serializes benchmark jobs.
+
+1. Dispatch **calibrate** from `main`. Repeat calibration on that machine until
+   both stacks serve the offered load without drops and percentiles are stable.
+2. Save a calibration artifact's `baseline.json` as `reference-dedicated.json`
+   next to this README. The report checks the runner identity when grading.
+3. Dispatch **check** from `main` and verify the result, then set the repository
+   Actions variable `NEOC_PERF_ENABLED` to `true` to grade relevant pushes to `main`.
+
+The initial defaults are 15% for the NeoCloud p95 and fixed-concurrency throughput
+checks and 30% for its fixed-rate DynamoDB p99. Calibrate those with
+`NEOC_PERF_TOLERANCE` and `NEOC_PERF_DYNAMO_P99_TOLERANCE`. The job summary reports
+OpenResty's deltas as the control. Results, provenance and the snapshot are
+uploaded even when grading fails.
+
 ## Initial reference
 
 On an Apple M5 with an arm64 Docker Linux VM, three 12-second trials per mode

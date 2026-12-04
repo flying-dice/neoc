@@ -6,11 +6,14 @@ from pathlib import Path
 from statistics import median
 
 
-def load(path):
+def read_samples(path):
     if path.is_file():
-        samples = json.loads(path.read_text())["samples"]
-    else:
-        samples = [json.loads(name.read_text()) for name in sorted(path.glob("*.json"))]
+        return json.loads(path.read_text())["samples"]
+    files = sorted((*path.glob("*-rate-*.json"), *path.glob("*-concurrency-*.json")))
+    return [json.loads(name.read_text()) for name in files]
+
+
+def group(samples, path):
     groups = defaultdict(list)
     for sample in samples:
         if sample["latency"] is None:
@@ -34,16 +37,36 @@ def summarize(samples):
             for case, trends in lines(samples)}
 
 
+def delta(current, previous):
+    return f"{(current / previous - 1):+.1%}" if previous else "n/a"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--tolerance", type=float, help="Allowed relative change such as 0.15")
+    parser.add_argument("--dynamo-p99-tolerance", type=float, help="Allowed relative change for DynamoDB p99")
+    parser.add_argument("--snapshot", type=Path, help="Save the samples and provenance as a reusable baseline")
+    parser.add_argument("--runner", help="Dedicated runner identity to record and require when comparing")
     args = parser.parse_args()
     if args.baseline and (args.tolerance is None or not 0 <= args.tolerance < 1):
         parser.error("--baseline requires --tolerance between 0 and 1")
-    current = load(args.results)
-    baseline = load(args.baseline) if args.baseline else {}
+    if args.dynamo_p99_tolerance is not None and not 0 <= args.dynamo_p99_tolerance < 1:
+        parser.error("--dynamo-p99-tolerance must be between 0 and 1")
+    samples = read_samples(args.results)
+    current = group(samples, args.results)
+    if args.snapshot:
+        provenance = args.results / "provenance.txt"
+        snapshot = {"runner": args.runner, "samples": samples,
+                    "provenance": provenance.read_text().splitlines() if provenance.is_file() else []}
+        args.snapshot.write_text(json.dumps(snapshot, indent=2) + "\n")
+    baseline = {}
+    if args.baseline:
+        if args.runner and (not args.baseline.is_file()
+                            or json.loads(args.baseline.read_text()).get("runner") != args.runner):
+            raise SystemExit("Baseline does not match this dedicated runner. Run calibration on it first.")
+        baseline = group(read_samples(args.baseline), args.baseline)
     regressions = []
     for (runtime, mode, signature), trials in sorted(current.items()):
         received = median(t["successful_rps"] for t in trials)
@@ -54,23 +77,32 @@ def main():
         details = summarize(trials)
         for case, (p50, p95, p99) in details.items():
             print(f"  {case:10} {p50:8.3f} p50  {p95:8.3f} p95  {p99:8.3f} p99 ms")
-        if not args.baseline or runtime != "neocloud":
+        if invalid or (mode == "rate" and dropped):
+            regressions.append(f"{runtime} {mode}: invalid responses or dropped arrivals")
+        if not args.baseline:
             continue
-
         base = baseline.get((runtime, mode, signature))
         if base is None:
-            regressions.append(f"{mode}: no baseline with matching workload parameters")
+            regressions.append(f"{runtime} {mode}: no baseline with matching workload parameters")
             continue
-        if invalid or any(t["invalid"] for t in base):
-            regressions.append(f"{mode}: invalid responses in current or baseline")
-        if mode == "rate":
-            if dropped or any(t["dropped"] for t in base):
-                regressions.append("rate: dropped arrivals in current or baseline")
-            reference = summarize(base)
-            for case, (_, p95, _) in details.items():
-                if p95 > reference[case][1] * (1 + args.tolerance):
+        reference = summarize(base)
+        previous_rps = median(t["successful_rps"] for t in base)
+        if any(t["invalid"] or (mode == "rate" and t["dropped"]) for t in base):
+            regressions.append(f"{runtime} {mode}: invalid responses or dropped arrivals in the baseline")
+        print(f"  vs baseline {delta(received, previous_rps)} req/s")
+        for case, (_, p95, p99) in details.items():
+            if case not in reference:
+                regressions.append(f"{runtime} {mode}: no baseline for {case}")
+                continue
+            _, baseline_p95, baseline_p99 = reference[case]
+            print(f"  {case:10} {delta(p95, baseline_p95):>8} p95  {delta(p99, baseline_p99):>8} p99")
+            if runtime == "neocloud" and mode == "rate":
+                if p95 > baseline_p95 * (1 + args.tolerance):
                     regressions.append(f"rate: {case} p95 exceeded tolerance")
-        elif received < median(t["successful_rps"] for t in base) * (1 - args.tolerance):
+                if (case == "dynamo" and args.dynamo_p99_tolerance is not None
+                        and p99 > baseline_p99 * (1 + args.dynamo_p99_tolerance)):
+                    regressions.append("rate: dynamo p99 exceeded tolerance")
+        if runtime == "neocloud" and mode == "concurrency" and received < previous_rps * (1 - args.tolerance):
             regressions.append("concurrency: successful throughput fell below tolerance")
 
     if regressions:

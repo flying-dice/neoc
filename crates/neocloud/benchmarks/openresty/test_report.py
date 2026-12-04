@@ -1,0 +1,76 @@
+"""The reference check must catch NeoCloud regressions and report its control."""
+
+from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+
+HERE = Path(__file__).resolve().parent
+RUNNER = "bench-machine"
+REFERENCE = json.loads((HERE / "reference-arm64-m5.json").read_text())["samples"]
+
+
+class RegressionCheck(unittest.TestCase):
+    def run_report(self, candidate, runner=RUNNER):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            baseline = root / "baseline.json"
+            baseline.write_text(json.dumps({"runner": RUNNER, "samples": REFERENCE}))
+            results = root / "candidate.json"
+            results.write_text(json.dumps({"samples": candidate}))
+            return subprocess.run(
+                [sys.executable, str(HERE / "report.py"), str(results),
+                 "--baseline", str(baseline), "--runner", runner, "--tolerance", "0.15",
+                 "--dynamo-p99-tolerance", "0.30"],
+                capture_output=True, text=True, check=False,
+            )
+
+    def test_matching_baseline_and_control_are_reported(self):
+        result = self.run_report(REFERENCE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("openresty rate mixed", result.stdout)
+        self.assertIn("vs baseline +0.0% req/s", result.stdout)
+
+    def test_dynamo_p99_can_fail_with_unchanged_p95(self):
+        candidate = deepcopy(REFERENCE)
+        for trial in candidate:
+            if trial["runtime"] == "neocloud" and trial["mode"] == "rate":
+                trial["per_case"]["dynamo"]["p(99)"] *= 1.5
+        result = self.run_report(candidate)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("dynamo p99 exceeded tolerance", result.stderr)
+        self.assertNotIn("dynamo p95 exceeded tolerance", result.stderr)
+
+    def test_different_runner_requires_calibration(self):
+        result = self.run_report(REFERENCE, runner="another-machine")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Run calibration on it first", result.stderr)
+
+    def test_openresty_slowdown_is_reported_without_grading_its_latency(self):
+        candidate = deepcopy(REFERENCE)
+        for trial in candidate:
+            if trial["runtime"] == "openresty" and trial["mode"] == "rate":
+                trial["latency"]["p(95)"] *= 2
+        result = self.run_report(candidate)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("+100.0% p95", result.stdout)
+
+    def test_dropped_arrivals_fail_the_calibration(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            candidate = deepcopy(REFERENCE[0])
+            candidate["mode"] = "rate"
+            candidate["dropped"] = 1
+            (root / "neocloud-rate-1.json").write_text(json.dumps(candidate))
+            snapshot = root / "baseline.json"
+            result = subprocess.run(
+                [sys.executable, str(HERE / "report.py"), str(root), "--snapshot", str(snapshot)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("dropped arrivals", result.stderr)
+            self.assertTrue(snapshot.is_file())
