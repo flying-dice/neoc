@@ -15,6 +15,29 @@ REFERENCE = json.loads((HERE / "reference-arm64-m5.json").read_text())["samples"
 
 
 class RegressionCheck(unittest.TestCase):
+    def hosted_verdict(self, candidate, *, same_runner=False, control_image="shared-control"):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            identity = ["GitHub Actions run https://example.test/run/1 (attempt 1)",
+                        "Model name: Shared CPU", "cpuset worker=0,1 load=2",
+                        "postgres:17-alpine@sha256:digest"]
+            baseline = root / "baseline.json"
+            baseline.write_text(json.dumps({"runner": RUNNER, "samples": REFERENCE, "provenance": [
+                *identity, "OpenResty image ID shared-control", f"source revision {'a' * 40}",
+            ]}))
+            current = root / "candidate.json"
+            current.write_text(json.dumps({"runner": RUNNER, "samples": candidate, "provenance": [
+                *identity, f"OpenResty image ID {control_image}", f"source revision {'b' * 40}",
+            ]}))
+            verdict = root / "verdict.json"
+            args = [sys.executable, str(HERE / "report.py"), str(current), "--baseline", str(baseline),
+                    "--runner", RUNNER, "--tolerance", "0.15", "--dynamo-p99-tolerance", "0.30",
+                    "--verdict", str(verdict)]
+            if same_runner:
+                args.append("--same-runner")
+            result = subprocess.run(args, capture_output=True, text=True, check=False)
+            return result, json.loads(verdict.read_text())
+
     def run_report(self, candidate, runner=RUNNER, reference=REFERENCE):
         with TemporaryDirectory() as temp:
             root = Path(temp)
@@ -127,6 +150,39 @@ class RegressionCheck(unittest.TestCase):
                 trial["latency"]["p(95)"] += 0.05
         result = self.run_report(candidate, reference=reference)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_historical_control_drift_requests_replay(self):
+        candidate = deepcopy(REFERENCE)
+        for trial in candidate:
+            if trial["runtime"] == "openresty" and trial["mode"] == "rate":
+                trial["latency"]["p(95)"] *= 2
+        result, verdict = self.hosted_verdict(candidate)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(verdict["status"], "replay-required")
+        self.assertEqual(verdict["reference_source"], "a" * 40)
+        self.assertFalse(verdict["performance_regressions"])
+        result, verdict = self.hosted_verdict(candidate, same_runner=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(verdict["status"], "unresolved-control-drift")
+
+    def test_same_runner_replay_calibrates_the_candidate_outcome(self):
+        result, verdict = self.hosted_verdict(REFERENCE, same_runner=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(verdict["status"], "passed-same-runner")
+        candidate = deepcopy(REFERENCE)
+        for trial in candidate:
+            if trial["runtime"] == "neocloud" and trial["mode"] == "concurrency":
+                trial["successful_rps"] *= 0.8
+        result, verdict = self.hosted_verdict(candidate, same_runner=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(verdict["status"], "validated-candidate-slowdown")
+        self.assertFalse(verdict["control_drift"])
+
+    def test_same_runner_replay_requires_the_same_control_image(self):
+        result, verdict = self.hosted_verdict(REFERENCE, same_runner=True, control_image="other-control")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(verdict["status"], "invalid-evidence")
+        self.assertIn("same-runner control mismatch for OpenResty image ID", verdict["evidence_errors"])
 
     def test_dropped_arrivals_fail_the_calibration(self):
         with TemporaryDirectory() as temp:

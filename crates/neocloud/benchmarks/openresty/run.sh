@@ -101,7 +101,9 @@ if [ "${BENCH_SKIP_BUILD:-0}" != 1 ]; then
     docker build --build-arg REVISION="$revision" -t "${BENCH_NEO_IMAGE:-neocloud:openresty-bench}" \
         -f "$root/crates/neocloud/Dockerfile" "$root"
 fi
-"${compose[@]}" build openresty
+if [ "${BENCH_SKIP_OPENRESTY_BUILD:-0}" != 1 ]; then
+    "${compose[@]}" build openresty
+fi
 "${compose[@]}" up -d --wait postgres redis localstack upstream
 "${compose[@]}" exec -T redis valkey-cli SET nc:bench-redis:item ready
 "${compose[@]}" exec -T localstack awslocal dynamodb create-table \
@@ -143,6 +145,8 @@ printf '\n'
     done
     printf 'load CPU quota=%s memory=512 MiB cpuset=%s\n' "${BENCH_LOAD_CPU_QUOTA:-2}" "${BENCH_LOAD_CPUS:-1-2}"
     "${compose[@]}" config --images
+    printf 'OpenResty image ID %s\n' "$(docker image inspect --format '{{.Id}}' neocloud-openresty:bench)"
+    printf 'NeoCloud image source revision %s\n' "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "${BENCH_NEO_IMAGE:-neocloud:openresty-bench}")"
     docker inspect --type image --format '{{.Id}} {{json .Config.Labels}}' "${BENCH_NEO_IMAGE:-neocloud:openresty-bench}" neocloud-openresty:bench
     "${compose[@]}" exec -T neocloud sh -c 'if [ -n "$NEOCLOUD_TRACE_ENDPOINT" ]; then echo "NeoCloud request tracing enabled"; else echo "NeoCloud request tracing disabled"; fi'
     "${compose[@]}" exec -T neocloud neocloud --version

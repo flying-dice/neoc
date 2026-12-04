@@ -160,7 +160,8 @@ jobs:
     needs: validate
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'push' && needs.validate.outputs.hosted-calibrated == 'true') ||
+      ((github.event_name == 'push' && needs.validate.outputs.hosted-calibrated == 'true' &&
+      needs.validate.outputs.calibrated != 'true') ||
       (github.event_name == 'workflow_dispatch' &&
       (inputs.mode == 'hosted-calibrate' || inputs.mode == 'hosted-check')))
     runs-on: ubuntu-24.04
@@ -173,6 +174,9 @@ jobs:
         working-directory: crates/neocloud/benchmarks/openresty
     env:
       MODE: ${{ inputs.mode || 'hosted-check' }}
+      BENCH_HOSTED_RUNNER: GitHub-hosted ubuntu-24.04 x86_64 | four Docker CPUs | shared backing CPU
+      TOLERANCE: ${{ vars.NEOC_PERF_HOSTED_TOLERANCE || '0.15' }}
+      DYNAMO_TAIL_TOLERANCE: ${{ vars.NEOC_PERF_HOSTED_DYNAMO_P99_TOLERANCE || '0.30' }}
       BENCH_SKIP_BUILD: "1"
       BENCH_RUNTIME_CPUS: "0,1"
       BENCH_LOAD_CPUS: "2"
@@ -221,16 +225,74 @@ jobs:
             type=gha,scope=neocloud-performance-amd64
           cache-to: type=gha,mode=max,scope=neocloud-performance-amd64
       - name: Run the four-app benchmark
-        env:
-          TOLERANCE: ${{ vars.NEOC_PERF_HOSTED_TOLERANCE || '0.15' }}
-          DYNAMO_TAIL_TOLERANCE: ${{ vars.NEOC_PERF_HOSTED_DYNAMO_P99_TOLERANCE || '0.30' }}
+        id: measure
         run: |
-          arguments=(--runner 'GitHub-hosted ubuntu-24.04 x86_64 | four Docker CPUs | shared backing CPU' --snapshot "$BENCH_RESULTS/baseline.json")
+          arguments=(--runner "$BENCH_HOSTED_RUNNER" --snapshot "$BENCH_RESULTS/baseline.json")
+          verdict="$BENCH_RESULTS/historical-verdict.json"
           if [ "$MODE" = hosted-check ]; then
             arguments+=(--baseline reference-github-hosted.json --tolerance "$TOLERANCE")
             arguments+=(--dynamo-p99-tolerance "$DYNAMO_TAIL_TOLERANCE")
+            arguments+=(--verdict "$verdict")
           fi
-          ./run.sh "${arguments[@]}"
+          status=0
+          ./run.sh "${arguments[@]}" || status=$?
+          source=''
+          if [ -f "$verdict" ]; then
+            source=$(python3 - "$verdict" <<'PY'
+          import json, re, sys
+          from pathlib import Path
+
+          verdict = json.loads(Path(sys.argv[1]).read_text())
+          if verdict["status"] == "replay-required":
+              revision = verdict["reference_source"]
+              if not re.fullmatch(r"[0-9a-f]{40}", revision):
+                  raise SystemExit("The hosted baseline has no valid source revision for replay")
+              print(revision)
+          PY
+            )
+          fi
+          if [ -n "$source" ]; then
+            printf 'source=%s\n' "$source" >> "$GITHUB_OUTPUT"
+          else
+            exit "$status"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.measure.outputs.source != ''
+        with:
+          ref: ${{ steps.measure.outputs.source }}
+          path: service-control-src
+          submodules: recursive
+          persist-credentials: false
+      - name: Build the accepted NeoCloud revision
+        if: steps.measure.outputs.source != ''
+        uses: docker/build-push-action@v6
+        with:
+          context: service-control-src
+          file: service-control-src/crates/neocloud/Dockerfile
+          load: true
+          tags: neocloud:openresty-accepted
+          build-args: REVISION=${{ steps.measure.outputs.source }}
+          cache-from: |
+            type=gha,scope=neocloud-performance-amd64
+            type=gha,scope=neocloud-service-accepted-amd64
+          cache-to: type=gha,mode=max,scope=neocloud-service-accepted-amd64
+      - name: Measure the accepted binary on the candidate runner
+        if: steps.measure.outputs.source != ''
+        env:
+          BENCH_NEO_IMAGE: neocloud:openresty-accepted
+          BENCH_SKIP_OPENRESTY_BUILD: "1"
+        run: |
+          replay="$BENCH_RESULTS/replay-accepted"
+          mkdir -p "$replay"
+          cp "$BENCH_RESULTS/runner.txt" "$replay/runner.txt"
+          BENCH_RESULTS="$replay" ./run.sh --runner "$BENCH_HOSTED_RUNNER" --snapshot "$replay/baseline.json"
+      - name: Grade the same-runner replay
+        if: steps.measure.outputs.source != ''
+        run: |
+          python3 report.py "$BENCH_RESULTS" --runner "$BENCH_HOSTED_RUNNER" \
+            --baseline "$BENCH_RESULTS/replay-accepted/baseline.json" --same-runner \
+            --tolerance "$TOLERANCE" --dynamo-p99-tolerance "$DYNAMO_TAIL_TOLERANCE" \
+            --verdict "$BENCH_RESULTS/replay-verdict.json" 2>&1 | tee "$BENCH_RESULTS/replay-report.txt"
       - name: Publish per-app results
         if: always()
         run: |
@@ -240,6 +302,11 @@ jobs:
               printf 'Each runtime had two pinned vCPUs and 2 GiB. The four backing services shared one vCPU.\n\n```text\n'
               cat "$BENCH_RESULTS/report.txt"
               printf '```\n'
+              if [ -f "$BENCH_RESULTS/replay-report.txt" ]; then
+                printf '\n### Same-runner replay\n\n```text\n'
+                cat "$BENCH_RESULTS/replay-report.txt"
+                printf '```\n'
+              fi
             } >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@v7

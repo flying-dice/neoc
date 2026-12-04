@@ -61,6 +61,52 @@ def throughput(trials):
     return median(trial["successful_rps"] for trial in trials)
 
 
+def provenance(path):
+    if path.is_file():
+        return json.loads(path.read_text()).get("provenance", [])
+    return [line for name in ("provenance.txt", "runner.txt")
+            if (path / name).is_file() for line in (path / name).read_text().splitlines()]
+
+
+def provenance_field(lines, prefix):
+    return next((line.removeprefix(prefix).strip() for line in lines if line.startswith(prefix)), "")
+
+
+def write_verdict(path, current_details, baseline_details, errors, regressions, control_drift, same_runner):
+    current_cpu = provenance_field(current_details, "Model name:")
+    reference_cpu = provenance_field(baseline_details, "Model name:")
+    if current_cpu and reference_cpu and current_cpu != reference_cpu:
+        control_drift.append(f"runner CPU model changed from {reference_cpu} to {current_cpu}")
+        print(control_drift[-1])
+    if same_runner:
+        for prefix in ("GitHub Actions run ", "OpenResty image ID ", "cpuset worker="):
+            actual = provenance_field(current_details, prefix)
+            previous = provenance_field(baseline_details, prefix)
+            if not actual or actual != previous:
+                errors.append(f"same-runner control mismatch for {prefix.strip()}")
+        current_images = {line for line in current_details if "@sha256:" in line}
+        baseline_images = {line for line in baseline_details if "@sha256:" in line}
+        if not current_images or current_images != baseline_images:
+            errors.append("same-runner control mismatch for pinned backing and load images")
+    if errors:
+        status = "invalid-evidence"
+    elif control_drift:
+        status = "unresolved-control-drift" if same_runner else "replay-required"
+    elif regressions:
+        status = "validated-candidate-slowdown" if same_runner else "candidate-slowdown"
+    else:
+        status = "passed-same-runner" if same_runner else "passed"
+    verdict = {
+        "status": status, "evidence_errors": errors, "performance_regressions": regressions,
+        "control_drift": control_drift,
+        "reference_source": (provenance_field(baseline_details, "NeoCloud image source revision ")
+                             or provenance_field(baseline_details, "source revision ")),
+    }
+    path.write_text(json.dumps(verdict, indent=2) + "\n")
+    print(f"\nCheck outcome: {status}")
+    return status
+
+
 def compare_relative(mode, signature, current, baseline, args):
     control_key = ("openresty", mode, signature)
     neo_key = ("neocloud", mode, signature)
@@ -114,35 +160,40 @@ def main():
     parser.add_argument("--runner", help="Runner or hosted runner profile to record and require when comparing")
     parser.add_argument("--expected-rounds", type=int, help="Require this many paired trials for each expected mode")
     parser.add_argument("--expected-mode", action="append", choices=("rate", "concurrency"), default=[])
+    parser.add_argument("--verdict", type=Path, help="Save a structured hosted check outcome")
+    parser.add_argument("--same-runner", action="store_true", help="Require both snapshots to use the same hosted runner and control")
     args = parser.parse_args()
     if args.baseline and (args.tolerance is None or not 0 <= args.tolerance < 1):
         parser.error("--baseline requires --tolerance between 0 and 1")
     if args.dynamo_p99_tolerance is not None and not 0 <= args.dynamo_p99_tolerance < 1:
         parser.error("--dynamo-p99-tolerance must be between 0 and 1")
+    if args.same_runner and (not args.baseline or not args.verdict):
+        parser.error("--same-runner requires --baseline and --verdict")
     samples = read_samples(args.results)
     current = group(samples, args.results)
+    current_details = provenance(args.results)
     if args.snapshot:
-        provenance = args.results / "provenance.txt"
-        runner_details = args.results / "runner.txt"
-        snapshot = {"runner": args.runner, "samples": samples,
-                    "provenance": [line for details in (provenance, runner_details) if details.is_file()
-                                   for line in details.read_text().splitlines()]}
+        snapshot = {"runner": args.runner, "samples": samples, "provenance": current_details}
         args.snapshot.write_text(json.dumps(snapshot, indent=2) + "\n")
     baseline = {}
+    baseline_details = []
     if args.baseline:
         if args.runner and (not args.baseline.is_file()
                             or json.loads(args.baseline.read_text()).get("runner") != args.runner):
             raise SystemExit("Baseline does not match this runner or hosted profile. Run calibration on it first.")
         baseline = group(read_samples(args.baseline), args.baseline)
-    regressions = [f"{runtime} {mode}: missing trial group with matching workload parameters"
-                   for runtime, mode, _ in sorted(baseline.keys() - current.keys())]
+        baseline_details = provenance(args.baseline)
+    errors = [f"{runtime} {mode}: missing trial group with matching workload parameters"
+              for runtime, mode, _ in sorted(baseline.keys() - current.keys())]
+    regressions = []
+    control_drift = []
     if args.expected_rounds is not None:
         expected = {(runtime, mode) for runtime in ("neocloud", "openresty") for mode in args.expected_mode}
         observed = {(runtime, mode) for runtime, mode, _ in current}
-        regressions.extend(f"{runtime} {mode}: missing trial group" for runtime, mode in sorted(expected - observed))
+        errors.extend(f"{runtime} {mode}: missing trial group" for runtime, mode in sorted(expected - observed))
         for (runtime, mode, _), trials in sorted(current.items()):
             if len(trials) != args.expected_rounds:
-                regressions.append(f"{runtime} {mode}: expected {args.expected_rounds} trials, found {len(trials)}")
+                errors.append(f"{runtime} {mode}: expected {args.expected_rounds} trials, found {len(trials)}")
     matching = set()
     for (runtime, mode, signature), trials in sorted(current.items()):
         received = throughput(trials)
@@ -154,38 +205,38 @@ def main():
         for case, (p50, p95, p99) in details.items():
             print(f"  {case:10} {p50:8.3f} p50  {p95:8.3f} p95  {p99:8.3f} p99 ms")
         if invalid or (mode == "rate" and dropped):
-            regressions.append(f"{runtime} {mode}: invalid responses or dropped arrivals")
+            errors.append(f"{runtime} {mode}: invalid responses or dropped arrivals")
         if not args.baseline:
             continue
         base = baseline.get((runtime, mode, signature))
         if base is None:
-            regressions.append(f"{runtime} {mode}: no baseline with matching workload parameters")
+            errors.append(f"{runtime} {mode}: no baseline with matching workload parameters")
             continue
         if len(trials) != len(base):
-            regressions.append(f"{runtime} {mode}: expected {len(base)} trials, found {len(trials)}")
+            errors.append(f"{runtime} {mode}: expected {len(base)} trials, found {len(trials)}")
         reference = summarize(base)
         if details.keys() != reference.keys():
             missing = sorted(reference.keys() - details.keys())
             extra = sorted(details.keys() - reference.keys())
-            regressions.append(f"{runtime} {mode}: route coverage differs, missing {missing}, extra {extra}")
+            errors.append(f"{runtime} {mode}: route coverage differs, missing {missing}, extra {extra}")
         elif len(trials) == len(base):
             matching.add((runtime, mode, signature))
         previous_rps = throughput(base)
         if any(t["invalid"] or (mode == "rate" and t["dropped"]) for t in base):
-            regressions.append(f"{runtime} {mode}: invalid responses or dropped arrivals in the baseline")
+            errors.append(f"{runtime} {mode}: invalid responses or dropped arrivals in the baseline")
         print(f"  vs baseline {delta(received, previous_rps)} req/s")
         if runtime == "openresty" and mode == "concurrency" and abs(received - previous_rps) > previous_rps * args.tolerance:
-            print("  OpenResty throughput drift exceeded tolerance")
+            control_drift.append(f"OpenResty throughput drift exceeded tolerance ({delta(received, previous_rps)})")
         for case, (_, p95, p99) in details.items():
             if case not in reference:
                 continue
             _, baseline_p95, baseline_p99 = reference[case]
             print(f"  {case:10} {delta(p95, baseline_p95):>8} p95  {delta(p99, baseline_p99):>8} p99")
             if runtime == "openresty" and mode == "rate" and abs(p95 - baseline_p95) > latency_margin(baseline_p95, args.tolerance):
-                print(f"  OpenResty {case} p95 drift exceeded tolerance")
+                control_drift.append(f"OpenResty {case} p95 drift exceeded tolerance ({delta(p95, baseline_p95)})")
             if (runtime == "openresty" and mode == "rate" and case == "dynamo" and args.dynamo_p99_tolerance is not None
                     and abs(p99 - baseline_p99) > latency_margin(baseline_p99, args.dynamo_p99_tolerance)):
-                print("  OpenResty dynamo p99 drift exceeded tolerance")
+                control_drift.append(f"OpenResty dynamo p99 drift exceeded tolerance ({delta(p99, baseline_p99)})")
             if runtime == "neocloud" and mode == "rate":
                 if p95 > baseline_p95 + latency_margin(baseline_p95, args.tolerance):
                     regressions.append(f"rate: {case} p95 exceeded tolerance")
@@ -199,8 +250,16 @@ def main():
         if runtime == "neocloud" and ("openresty", mode, signature) in matching:
             regressions.extend(compare_relative(mode, signature, current, baseline, args))
 
-    if regressions:
-        raise SystemExit("\n" + "\n".join(dict.fromkeys(regressions)))
+    for change in control_drift:
+        print(change)
+    verdict = None
+    if args.verdict:
+        verdict = write_verdict(args.verdict, current_details, baseline_details, errors, regressions,
+                                control_drift, args.same_runner)
+    if errors or regressions:
+        raise SystemExit("\n" + "\n".join(dict.fromkeys(errors + regressions)))
+    if verdict in {"replay-required", "unresolved-control-drift"}:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

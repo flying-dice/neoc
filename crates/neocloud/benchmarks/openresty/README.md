@@ -83,6 +83,15 @@ be set with `NEOC_PERF_HOSTED_TOLERANCE` and `NEOC_PERF_HOSTED_DYNAMO_P99_TOLERA
 Use the hosted reference with this four-vCPU profile. GitHub can assign a
 different CPU model between runs.
 
+If the CPU model changes or the OpenResty control drifts beyond tolerance, the
+hosted workflow measures the accepted NeoCloud revision on the candidate's
+runner. Both measurements use the same OpenResty image, backing-service images,
+and workload settings. The workflow retains the historical verdict, raw trials,
+and same-runner verdict. Persistent control drift fails the check as unresolved.
+A replay with a stable control grades the candidate against the measured accepted
+revision. Once a dedicated reference is committed, relevant pushes use the
+dedicated job and the hosted job can still be dispatched manually.
+
 The first hosted calibration used an Intel Xeon 6975P-C and recorded all twelve
 trials with valid responses and zero dropped arrivals. Its results include both
 400 offered requests/s and 32 concurrent clients. [Results and source receipt](../../../../_docs/performance/log/2026-12-04-calibrate-the-two-cpu-service-benchmark.md) · [Raw calibration](reference-github-hosted.json)
