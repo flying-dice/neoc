@@ -84,6 +84,8 @@ impl Entry {
 /// tell `on_evict` of once the lock is released.
 struct CacheState {
     map: LruCache<CacheKey, Entry>,
+    // A lower bound: deleting or replacing the earliest entry can only make a sweep happen sooner.
+    next_expiry: Option<Instant>,
     hits: u64,
     misses: u64,
     evictions: u64,
@@ -113,6 +115,9 @@ impl CacheState {
     /// Store `entry` as the most recently used. The entry pushed out for room is returned (an eviction); the old
     /// value of the same key is not (overwriting is the caller's doing).
     fn insert(&mut self, key: CacheKey, entry: Entry) -> Option<(CacheKey, Entry)> {
+        if let Some(at) = entry.expires_at {
+            self.next_expiry = Some(self.next_expiry.map_or(at, |next| next.min(at)));
+        }
         match self.map.push(key.clone(), entry) {
             Some((old_key, old_entry)) if old_key != key => {
                 self.evictions += 1;
@@ -124,8 +129,20 @@ impl CacheState {
 
     /// Drop every entry past its deadline, each an eviction.
     fn sweep_expired(&mut self, now: Instant) -> Vec<(CacheKey, Entry)> {
-        let stale: Vec<CacheKey> =
-            self.map.iter().filter(|(_, entry)| entry.is_expired(now)).map(|(key, _)| key.clone()).collect();
+        if self.next_expiry.is_none_or(|next| next > now) {
+            return Vec::new();
+        }
+        self.next_expiry = None;
+        let mut stale = Vec::new();
+        for (key, entry) in &self.map {
+            if let Some(at) = entry.expires_at {
+                if at <= now {
+                    stale.push(key.clone());
+                } else {
+                    self.next_expiry = Some(self.next_expiry.map_or(at, |next| next.min(at)));
+                }
+            }
+        }
         let mut dropped = Vec::with_capacity(stale.len());
         for key in &stale {
             if let Some(pair) = self.map.pop_entry(key) {
@@ -289,6 +306,7 @@ pub mod cache {
                 inner: Arc::new(Inner {
                     state: Mutex::new(CacheState {
                         map: LruCache::new(capacity),
+                        next_expiry: None,
                         hits: 0,
                         misses: 0,
                         evictions: 0,
@@ -346,7 +364,9 @@ pub mod cache {
 
         /// Remove every entry. Not an eviction: `on_evict` is not called, and `stats` keeps its counts.
         pub fn clear(&self) {
-            self.inner.state.lock().map.clear();
+            let mut state = self.inner.state.lock();
+            state.map.clear();
+            state.next_expiry = None;
         }
 
         /// How many entries are live. Expired entries are dropped first (each an eviction), so they are not
@@ -579,6 +599,31 @@ mod tests {
         assert_eq!(per_call.as_deref(), Some("v"));
         assert_eq!(default.as_deref(), Some("v"));
         assert_eq!(zero.as_deref(), Some("v"), "a zero default is no default");
+    }
+
+    #[test]
+    fn sweeping_an_overwritten_deadline_preserves_the_next_expiry() {
+        use super::{CacheKey, CacheState, Entry};
+        use std::time::{Duration, Instant};
+
+        let mut state = CacheState {
+            map: lru::LruCache::new(2.try_into().unwrap()),
+            next_expiry: None,
+            hits: 0,
+            misses: 0,
+            evictions: 0,
+        };
+        let first = Instant::now();
+        let later = first + Duration::from_secs(1);
+        let entry = |expires_at| Entry { expires_at, value: mlua::Value::Boolean(true) };
+        state.insert(CacheKey::Bool(false), entry(Some(first)));
+        state.insert(CacheKey::Bool(true), entry(Some(later)));
+        state.insert(CacheKey::Bool(false), entry(None));
+
+        assert!(state.sweep_expired(first).is_empty());
+        assert_eq!(state.sweep_expired(later).len(), 1);
+        assert_eq!(state.map.len(), 1);
+        assert_eq!(state.evictions, 1);
     }
 
     #[test]

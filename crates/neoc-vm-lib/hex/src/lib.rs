@@ -57,14 +57,19 @@ pub mod hex {
     /// ```
     pub fn decode(input: Bytes) -> Result<Bytes, DecodeError> {
         let wide = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-        // (offset in the input, byte) of everything that is not whitespace
-        let kept: Vec<(usize, u8)> =
-            input.iter().copied().enumerate().filter(|(_, b)| !b.is_ascii_whitespace()).collect();
-        let digits: Vec<u8> = kept.iter().map(|&(_, b)| b).collect();
-        ::hex::decode(&digits).map(Bytes).map_err(|e| match e {
+        let compact;
+        let digits = if input.iter().any(u8::is_ascii_whitespace) {
+            compact = input.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect::<Vec<_>>();
+            compact.as_slice()
+        } else {
+            &input[..]
+        };
+        ::hex::decode(digits).map(Bytes).map_err(|e| match e {
             ::hex::FromHexError::InvalidHexCharacter { c, index } => DecodeError::InvalidCharacter {
                 character: c.to_string(),
-                offset: wide(kept.get(index).map_or(index, |&(at, _)| at)),
+                // Only invalid input needs the mapping back to the original bytes.
+                offset: wide(input.iter().enumerate().filter(|(_, b)| !b.is_ascii_whitespace())
+                    .nth(index).map_or(index, |(at, _)| at)),
             },
             // `hex` raises this only for fixed-size targets, which `decode` to a Vec never is
             ::hex::FromHexError::OddLength | ::hex::FromHexError::InvalidStringLength => {

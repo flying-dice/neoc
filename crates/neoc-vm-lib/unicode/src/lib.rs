@@ -204,6 +204,9 @@ pub mod unicode {
     /// assert(unicode.normalize("\u{FB01}", "nfkc") == "fi")
     /// ```
     pub fn normalize(s: String, form: Form) -> String {
+        if s.is_ascii() {
+            return s;
+        }
         match form {
             Form::Nfc => s.nfc().collect(),
             Form::Nfd => s.nfd().collect(),

@@ -389,7 +389,12 @@ pub mod text {
     /// ```
     pub fn truncate(text: String, max_len: u32, opts: TruncateOptions) -> String {
         let max = max_len as usize;
-        if display_width(&text) <= max {
+        // Four bytes per scalar gives a short prefix for ordinary truncated strings.
+        // Combining marks and controls may use no columns, so check the rest when needed.
+        let probe = text.floor_char_boundary(max.saturating_mul(4).max(32));
+        let (head, tail) = text.split_at(probe);
+        let used = display_width(head);
+        if used <= max && display_width(tail) <= max - used {
             return text;
         }
         if max < ELLIPSIS_WIDTH {
@@ -657,6 +662,13 @@ mod tests {
             refused(r#"return text.truncate("hello", 3, { boundary = "line" })"#)
                 .contains("argument #3 'opts'")
         );
+    }
+
+    #[test]
+    fn truncate_counts_columns_after_a_long_zero_width_prefix() {
+        let prefix = "\u{301}".repeat(100);
+        let input = format!("{prefix}界界界");
+        assert_eq!(super::text::truncate(input, 5, Default::default()), format!("{prefix}界..."));
     }
 
     #[test]
