@@ -3,6 +3,7 @@
 //! [`dirs::native_cache`] (a changed library is a new file, never one overwritten), and the cpath templates that reach
 //! it are put first on `package.cpath`. `neoc-native` then loads it, ABI check included, as it loads any library.
 
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 
 use neoc_vm::resolve::{DEFAULT_CPATH, templates};
@@ -25,10 +26,20 @@ fn write_once(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
         return Ok(());
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let partial = dir.join(format!("{name}.{}.partial", std::process::id()));
-    std::fs::write(&partial, bytes)
-        .and_then(|()| std::fs::rename(&partial, &file))
-        .map_err(|e| format!("{}: {e}", file.display()))
+    let error = |e: std::io::Error| format!("{}: {e}", file.display());
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o666)); // filtered by the caller's umask
+    }
+    let mut partial = builder.tempfile_in(dir).map_err(error)?;
+    partial.write_all(bytes).map_err(error)?;
+    match partial.persist_noclobber(&file) {
+        Ok(_) => Ok(()),
+        Err(e) if e.error.kind() == ErrorKind::AlreadyExists && file.is_file() => Ok(()),
+        Err(e) => Err(error(e.error)),
+    }
 }
 
 /// Extracts the libraries for this platform among `libraries` (`(path or file name, bytes)`; others are skipped) and
@@ -79,6 +90,27 @@ mod tests {
         assert_eq!(extract_into(no_home, [("main.luau", b"x".as_slice())]).unwrap(), Vec::<String>::new());
         let (name, bytes) = (format!("x.{}", extension_of("x.so").or(extension_of("x.dylib")).unwrap()), b"x".as_slice());
         assert!(extract_into(no_home, [(name.as_str(), bytes)]).unwrap_err().contains("cannot tell where"));
+    }
+
+    #[test]
+    fn concurrent_writers_publish_one_complete_library() {
+        let directory = tempfile::tempdir().unwrap();
+        let gate = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for byte in 0..8 {
+                let directory = directory.path();
+                let gate = &gate;
+                scope.spawn(move || {
+                    let payload = vec![byte; 65536];
+                    gate.wait();
+                    write_once(directory, "fixture.so", &payload).unwrap();
+                    let cached = std::fs::read(directory.join("fixture.so")).unwrap();
+                    assert_eq!(cached.len(), payload.len());
+                    assert!(cached.iter().all(|value| *value == cached[0]));
+                });
+            }
+        });
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
     }
 
     #[test]

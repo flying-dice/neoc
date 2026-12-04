@@ -13,7 +13,7 @@ type: design
 | Trust file | Public | The same format, at `$XDG_CONFIG_HOME/neoc/trust/<sha256>.json` (else `~/.config/neoc/trust/`), one per archive content. |
 | `main`, `entry` | Public | Keys naming a package's entry module (`main` first, then `entry`); read from a package's `neoc.json` only. |
 | Other keys | Public | Kept untouched, in place, when neoc rewrites the file. |
-| Native cache | Private | `$XDG_CACHE_HOME/neoc/native/<sha256>/` (else `~/.cache/neoc/native/`); see [Know where neoc keeps what is mine](../stories/027-know-where-neoc-keeps-its-files.md). |
+| Native cache | Private | At `$XDG_CACHE_HOME/neoc/native/<sha256>/` (or `~/.cache/neoc/native/<sha256>/`), each writer stages a unique file and publishes it only if the target is absent. Containers sharing a cache may reuse a process ID. [Cache requirements](../stories/027-know-where-neoc-keeps-its-files.md) |
 
 ### Example
 
