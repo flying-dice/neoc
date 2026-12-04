@@ -65,15 +65,25 @@ def summarize(snapshot):
     return {"traffic": expected, "noise_clients": noise_clients}, measurements
 
 
-def grade(current, baseline, tolerance=0.15, latency_floor_ms=0.25):
-    for field in ("schema", "runner", "fixtures", "operation"):
+def compare(current, baseline, tolerance=0.15, latency_floor_ms=0.25):
+    runners = [{**(snapshot.get("runner") or {})} for snapshot in (current, baseline)]
+    current_cpu, baseline_cpu = (runner.pop("cpu_model", None) for runner in runners)
+    result = {
+        "configuration": [], "cpu_model_changed": current_cpu != baseline_cpu,
+        "openresty_drift": [], "neocloud_regressions": [],
+    }
+    for field in ("schema", "fixtures", "operation"):
         if current.get(field) != baseline.get(field):
-            return [f"incompatible {field}"]
+            result["configuration"].append(f"incompatible {field}")
+    if runners[0] != runners[1] or not runners[0]:
+        result["configuration"].append("incompatible runner")
+    if result["configuration"]:
+        return result
     traffic, measurements = summarize(current)
     baseline_traffic, reference = summarize(baseline)
     if traffic != baseline_traffic:
-        return ["incompatible traffic settings"]
-    failures = []
+        result["configuration"].append("incompatible traffic settings")
+        return result
     for (runtime, profile), metrics in measurements.items():
         for name, now in metrics.items():
             before = reference[runtime, profile][name]
@@ -81,8 +91,18 @@ def grade(current, baseline, tolerance=0.15, latency_floor_ms=0.25):
             change = now - before if latency else before - now
             allowed = before * tolerance + (latency_floor_ms if latency else 0)
             if (abs(change) if runtime == "openresty" else change) > allowed:
-                failures.append(f"{runtime} {profile} {name} moved from {before:.3f} to {now:.3f}")
-    return failures
+                field = "openresty_drift" if runtime == "openresty" else "neocloud_regressions"
+                result[field].append(f"{runtime} {profile} {name} moved from {before:.3f} to {now:.3f}")
+    return result
+
+
+def grade(current, baseline, tolerance=0.15, latency_floor_ms=0.25):
+    result = compare(current, baseline, tolerance, latency_floor_ms)
+    if result["configuration"]:
+        return result["configuration"]
+    if result["cpu_model_changed"]:
+        return ["incompatible runner CPU model"]
+    return result["openresty_drift"] + result["neocloud_regressions"]
 
 
 def snapshot(path, operation, profile, cpu_model):

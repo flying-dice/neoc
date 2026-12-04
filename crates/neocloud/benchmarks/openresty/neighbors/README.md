@@ -82,7 +82,9 @@ gh run watch RUN_ID --exit-status
 
 Inspect each successful measurement job and download its `neocloud-neighbors-cpu-ATTEMPT` or `neocloud-neighbors-io-ATTEMPT` artifact. Verify `baseline.sha256`, confirm the calibration's main revision and runner, and review `trials/report.md`. Commit the two accepted snapshots as `reference-github-hosted-cpu.json` and `reference-github-hosted-io.json` in this directory. The workflow uses each accepted snapshot on relevant pushes to main. Run a manual replay with `mode=check` and either individual profile or `profile=all`.
 
-The gate rejects incomplete trials, invalid responses and dropped arrivals. It checks each app's foreground p95, p99 and completed work, plus completed noisy work. It allows up to 15% deterioration in NeoCloud results and up to 15% OpenResty movement in either direction. The latency allowance adds a 0.25 ms noise floor. A change in host CPU model, fixture or traffic settings requires a matching calibration.
+The gate rejects incomplete trials, invalid responses and dropped arrivals. It checks each app's foreground p95, p99 and completed work, plus completed noisy work. It allows up to 15% deterioration in NeoCloud results and up to 15% OpenResty movement in either direction. The latency allowance adds a 0.25 ms noise floor.
+
+When the host CPU model or historical OpenResty control changes, the check rebuilds the accepted NeoCloud revision and replays it on the same runner. The fixtures, traffic settings, allocation and control images must match the candidate. Read `grade.json` for the historical comparison, the same-runner comparison and the outcome. The artifact retains the accepted snapshot and both sets of raw measurements. If OpenResty drifts in the same-runner comparison, the check is inconclusive. Changes to fixtures or traffic settings require a new calibration.
 
 ## Comparison with dedicated OpenResty app pools
 

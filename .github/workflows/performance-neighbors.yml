@@ -121,21 +121,71 @@ jobs:
             type=gha,scope=neocloud-amd64
             type=gha,scope=neocloud-performance-amd64
           cache-to: type=gha,mode=max,scope=neocloud-neighbors-amd64
-      - name: Replay and grade the ten-app workload
+      - name: Measure the candidate ten-app workload
         working-directory: crates/neocloud/benchmarks/openresty/neighbors
         run: |
           ./run.sh
-          args=()
-          if [[ "$MODE" = check ]]; then args+=(--baseline "reference-github-hosted-$NEIGHBOR_NOISE_OPERATION.json"); fi
           python3 -B regression.py "$BENCH_RESULTS" \
             --operation "$NEIGHBOR_NOISE_OPERATION" --profile github-hosted-ubuntu-24.04-x64-4cpu \
             --cpu-model "$(awk -F': ' '/^model name/{print $2;exit}' /proc/cpuinfo)" \
-            --snapshot "$NEIGHBOR_OUTPUT/baseline.json" "${args[@]}"
+            --snapshot "$NEIGHBOR_OUTPUT/baseline.json"
           (cd "$NEIGHBOR_OUTPUT" && sha256sum baseline.json > baseline.sha256)
+      - name: Grade historical performance and identify any required replay
+        id: control
+        if: env.MODE == 'check'
+        working-directory: crates/neocloud/benchmarks/openresty/neighbors
+        run: |
+          reference="reference-github-hosted-$NEIGHBOR_NOISE_OPERATION"
+          cp "$reference.json" "$NEIGHBOR_OUTPUT/accepted.json"
+          cp "$reference.source.json" "$NEIGHBOR_OUTPUT/accepted.source.json"
+          python3 -B grade_hosted.py "$NEIGHBOR_OUTPUT/baseline.json" "$NEIGHBOR_OUTPUT/accepted.json" \
+            --out "$NEIGHBOR_OUTPUT/grade.json" --plan "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.control.outputs.source != ''
+        with:
+          ref: ${{ steps.control.outputs.source }}
+          path: control-src
+          submodules: recursive
+          persist-credentials: false
+      - name: Build the accepted NeoCloud revision
+        if: steps.control.outputs.source != ''
+        uses: docker/build-push-action@v6
+        with:
+          context: control-src
+          file: control-src/crates/neocloud/Dockerfile
+          load: true
+          tags: neocloud:neighbors-accepted
+          build-args: REVISION=${{ steps.control.outputs.source }}
+          cache-from: |
+            type=gha,scope=neocloud-performance-amd64
+            type=gha,scope=neocloud-accepted-amd64
+          cache-to: type=gha,mode=max,scope=neocloud-accepted-amd64
+      - name: Measure the accepted revision on the same runner
+        if: steps.control.outputs.source != ''
+        working-directory: control-src/crates/neocloud/benchmarks/openresty/neighbors
+        env:
+          BENCH_NEO_IMAGE: neocloud:neighbors-accepted
+        run: |
+          export BENCH_RESULTS="$NEIGHBOR_OUTPUT/replay/trials"
+          ./run.sh
+          python3 -B regression.py "$BENCH_RESULTS" \
+            --operation "$NEIGHBOR_NOISE_OPERATION" --profile github-hosted-ubuntu-24.04-x64-4cpu \
+            --cpu-model "$(awk -F': ' '/^model name/{print $2;exit}' /proc/cpuinfo)" \
+            --snapshot "$NEIGHBOR_OUTPUT/replay/baseline.json"
+      - name: Grade the same-runner replay
+        if: steps.control.outputs.source != ''
+        working-directory: crates/neocloud/benchmarks/openresty/neighbors
+        run: |
+          python3 -B grade_hosted.py "$NEIGHBOR_OUTPUT/baseline.json" "$NEIGHBOR_OUTPUT/accepted.json" \
+            --out "$NEIGHBOR_OUTPUT/grade.json" --replay "$NEIGHBOR_OUTPUT/replay/baseline.json"
       - name: Publish the per-app report
         if: always()
         run: |
           if [[ -f "$BENCH_RESULTS/report.md" ]]; then cat "$BENCH_RESULTS/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          if [[ -f "$NEIGHBOR_OUTPUT/grade.json" ]]; then
+            python3 -c 'import json, sys; print("Check outcome:", json.load(open(sys.argv[1]))["status"])' \
+              "$NEIGHBOR_OUTPUT/grade.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:

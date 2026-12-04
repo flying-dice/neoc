@@ -20,6 +20,7 @@ Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty service under the sam
 - Recheck the CPU profile after introducing cooperative Luau scheduling. Compare the healthy apps' p99 together with completed CPU jobs/s against the same NeoCloud configuration before the change. Recheck the clean and I/O profiles for overhead at the same two-worker, two-VM allocation.
 - Compare cooperative scheduling with Tokio's default I/O polling interval and a shorter interval. Keep the shorter interval if it reduces CPU-profile neighbour latency while preserving clean and I/O service.
 - On the four-CPU hosted GitHub profile, calibrate the isolated CPU and HTTP I/O workloads separately. Give the active runtime two CPUs and 2 GiB, k6 one CPU, and backing services one shared CPU. Retain the measured `main` revision, runner profile, fixture hashes and raw trials for each calibration. Reject invalid responses or dropped arrivals. Check every app's foreground p95, p99 and completed work, along with the completed noisy work and OpenResty control, against the matching accepted calibration.
+- When the hosted CPU model changes or OpenResty drifts, replay the immutable accepted NeoCloud revision in the candidate job using the same workload, allocation and control images. Keep the historical comparison and both new sets of raw trials. If the new OpenResty trials still disagree beyond the control tolerance, report the result as inconclusive. Identify a NeoCloud regression only when the comparable control is stable.
 
 ## Results
 

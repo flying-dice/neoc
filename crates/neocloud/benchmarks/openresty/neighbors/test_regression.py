@@ -1,6 +1,7 @@
 from copy import deepcopy
 import unittest
 
+from grade_hosted import decision
 from regression import APPS, grade, summarize
 
 
@@ -65,6 +66,67 @@ class RegressionTests(unittest.TestCase):
             current = deepcopy(baseline)
             current[field] = None
             self.assertIn(field, "\n".join(grade(current, baseline)))
+
+    def test_replay_requires_matching_workloads_and_configuration(self):
+        accepted, current, replay = hosted_evidence()
+        outcome = decision(current, accepted)
+        self.assertEqual(outcome["status"], "replay_required")
+        self.assertEqual(outcome["replay_source"], accepted["source"])
+        outcome = decision(current, accepted, replay)
+        self.assertEqual(outcome["status"], "pass")
+        self.assertTrue(outcome["historical"]["cpu_model_changed"])
+        current["fixtures"] = {}
+        self.assertEqual(decision(current, accepted)["status"], "incompatible")
+        self.assertEqual(decision(current, accepted)["replay_source"], None)
+
+    def test_replay_requires_the_accepted_source_and_current_job(self):
+        accepted, current, replay = hosted_evidence()
+        for field in ("source", "run", "attempt", "runner_image", "provenance"):
+            wrong = deepcopy(replay)
+            wrong[field] = "bad"
+            self.assertEqual(decision(current, accepted, wrong)["status"], "invalid_replay", field)
+
+    def test_control_drift_and_candidate_regressions_are_distinct(self):
+        accepted, current, replay = hosted_evidence()
+        for trial in current["trials"]:
+            if trial["runtime"] == "neocloud":
+                trial["per_app"]["tenant01"]["latency"]["p(99)"] = 25
+        self.assertEqual(decision(current, accepted, replay)["status"], "regression")
+        for trial in replay["trials"]:
+            if trial["runtime"] == "openresty":
+                trial["per_app"]["tenant01"]["latency"]["p(99)"] = 25
+        self.assertEqual(decision(current, accepted, replay)["status"], "control_drift")
+
+    def test_unchanged_cpu_with_drifting_openresty_also_requests_replay(self):
+        accepted, current, _ = hosted_evidence()
+        current["runner"] = accepted["runner"].copy()
+        for trial in current["trials"]:
+            if trial["runtime"] == "openresty":
+                trial["per_app"]["tenant01"]["latency"]["p(99)"] = 25
+        outcome = decision(current, accepted)
+        self.assertFalse(outcome["historical"]["cpu_model_changed"])
+        self.assertEqual(outcome["status"], "replay_required")
+
+    def test_invalid_responses_cannot_be_replayed_away(self):
+        accepted, current, _ = hosted_evidence()
+        current["trials"][0]["dropped"] = 1
+        outcome = decision(current, accepted)
+        self.assertEqual(outcome["status"], "invalid_sample")
+        self.assertIsNone(outcome["replay_source"])
+
+
+def hosted_evidence():
+    accepted = evidence()
+    accepted["runner"] = {"profile": "github-hosted-ubuntu-24.04-x64-4cpu", "cpu_model": "old"}
+    accepted["source"] = "a" * 40
+    current = deepcopy(accepted)
+    current.update(source="b" * 40, run="456", attempt="1", runner_image="runner",
+                   provenance=[f"{name} sha256:{marker * 64}"
+                               for name, marker in (("openresty", "1"), ("postgres", "2"), ("redis", "3"))])
+    current["runner"]["cpu_model"] = "new"
+    replay = deepcopy(current)
+    replay["source"] = accepted["source"]
+    return accepted, current, replay
 
 
 if __name__ == "__main__":
