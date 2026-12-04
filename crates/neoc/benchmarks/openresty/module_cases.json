@@ -1,0 +1,545 @@
+{
+  "cases": [
+    {
+      "id": "lib:base64/decode-standard-padded",
+      "module": "lib:base64",
+      "neoc": {
+        "fixture": "../modules/cases/lib-base64.luau",
+        "case": "decode-standard-padded",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-base64.lua",
+        "case": "decode-standard-padded"
+      }
+    },
+    {
+      "id": "lib:base64/encode-url-safe-no-pad",
+      "module": "lib:base64",
+      "neoc": {
+        "fixture": "../modules/cases/lib-base64.luau",
+        "case": "encode-url-safe-no-pad",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-base64.lua",
+        "case": "encode-url-safe-no-pad"
+      }
+    },
+    {
+      "id": "lib:cache/length",
+      "module": "lib:cache",
+      "neoc": {
+        "fixture": "../modules/cases/lib-cache.luau",
+        "case": "length",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-cache.lua",
+        "case": "length"
+      }
+    },
+    {
+      "id": "lib:cache/replace-with-ttl",
+      "module": "lib:cache",
+      "neoc": {
+        "fixture": "../modules/cases/lib-cache.luau",
+        "case": "replace-with-ttl",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-cache.lua",
+        "case": "replace-with-ttl"
+      }
+    },
+    {
+      "id": "lib:crypto/aes256-gcm-decrypt",
+      "module": "lib:crypto",
+      "neoc": {
+        "fixture": "../modules/cases/lib-crypto.luau",
+        "case": "aes256-gcm-decrypt",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-crypto.lua",
+        "case": "aes256-gcm-decrypt"
+      }
+    },
+    {
+      "id": "lib:crypto/chacha20-poly1305-short-encrypt",
+      "module": "lib:crypto",
+      "neoc": {
+        "fixture": "../modules/cases/lib-crypto.luau",
+        "case": "chacha20-poly1305-short-encrypt",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-crypto.lua",
+        "case": "chacha20-poly1305-short-encrypt"
+      }
+    },
+    {
+      "id": "lib:hash/sha256-short-one-shot",
+      "module": "lib:hash",
+      "neoc": {
+        "fixture": "../modules/cases/lib-hash.luau",
+        "case": "sha256-short-one-shot",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-hash.lua",
+        "case": "sha256-short-one-shot"
+      }
+    },
+    {
+      "id": "lib:hex/encode-8-kib",
+      "module": "lib:hex",
+      "neoc": {
+        "fixture": "cases/lib-hex.luau",
+        "case": "encode-8-kib",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-hex.lua",
+        "case": "encode-8-kib"
+      }
+    },
+    {
+      "id": "lib:hmac/sha256-one-shot",
+      "module": "lib:hmac",
+      "neoc": {
+        "fixture": "../modules/cases/lib-hmac.luau",
+        "case": "sha256-one-shot",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-hmac.lua",
+        "case": "sha256-one-shot"
+      }
+    },
+    {
+      "id": "lib:hmac/sha512-streaming",
+      "module": "lib:hmac",
+      "neoc": {
+        "fixture": "../modules/cases/lib-hmac.luau",
+        "case": "sha512-streaming",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-hmac.lua",
+        "case": "sha512-streaming"
+      }
+    },
+    {
+      "id": "lib:pkey/ed25519-sign",
+      "module": "lib:pkey",
+      "neoc": {
+        "fixture": "../modules/cases/lib-pkey.luau",
+        "case": "ed25519-sign",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-pkey.lua",
+        "case": "ed25519-sign"
+      }
+    },
+    {
+      "id": "lib:pkey/ed25519-verify",
+      "module": "lib:pkey",
+      "neoc": {
+        "fixture": "../modules/cases/lib-pkey.luau",
+        "case": "ed25519-verify",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-pkey.lua",
+        "case": "ed25519-verify"
+      }
+    },
+    {
+      "id": "lib:random/random-bytes",
+      "module": "lib:random",
+      "neoc": {
+        "fixture": "../modules/cases/lib-random.luau",
+        "case": "random-bytes",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-random.lua",
+        "case": "random-bytes"
+      }
+    },
+    {
+      "id": "lib:regex/one-shot-match",
+      "module": "lib:regex",
+      "neoc": {
+        "fixture": "../modules/cases/lib-regex.luau",
+        "case": "one-shot-match",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-regex.lua",
+        "case": "one-shot-match"
+      }
+    },
+    {
+      "id": "lib:regex/compiled-dense-captures",
+      "module": "lib:regex",
+      "neoc": {
+        "fixture": "../modules/cases/lib-regex.luau",
+        "case": "compiled-dense-captures",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-regex.lua",
+        "case": "compiled-dense-captures"
+      }
+    },
+    {
+      "id": "lib:test/find-status-at-end-of-text",
+      "module": "lib:test",
+      "neoc": {
+        "fixture": "../modules/cases/lib-test.luau",
+        "case": "find-status-at-end-of-text",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-test.lua",
+        "case": "find-status-at-end-of-text"
+      }
+    },
+    {
+      "id": "lib:test/match-table-value-by-identity",
+      "module": "lib:test",
+      "neoc": {
+        "fixture": "../modules/cases/lib-test.luau",
+        "case": "match-table-value-by-identity",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-test.lua",
+        "case": "match-table-value-by-identity"
+      }
+    },
+    {
+      "id": "lib:url/percent-decode-unescaped",
+      "module": "lib:url",
+      "neoc": {
+        "fixture": "cases/lib-url.luau",
+        "case": "percent-decode-unescaped",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-url.lua",
+        "case": "percent-decode-unescaped"
+      }
+    },
+    {
+      "id": "lib:url/percent-decode-escaped",
+      "module": "lib:url",
+      "neoc": {
+        "fixture": "cases/lib-url.luau",
+        "case": "percent-decode-escaped",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/lib-url.lua",
+        "case": "percent-decode-escaped"
+      }
+    },
+    {
+      "id": "std:collections/replace-scalar-map-value",
+      "module": "std:collections",
+      "neoc": {
+        "fixture": "../modules/cases/std-collections.luau",
+        "case": "replace-scalar-map-value",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/std-collections.lua",
+        "case": "replace-scalar-map-value"
+      }
+    },
+    {
+      "id": "std:env/lookup-path-variable",
+      "module": "std:env",
+      "neoc": {
+        "fixture": "../modules/cases/std-env.luau",
+        "case": "lookup-path-variable",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/std-env.lua",
+        "case": "lookup-path-variable"
+      }
+    },
+    {
+      "id": "std:fs/list-32-file-directory",
+      "module": "std:fs",
+      "neoc": {
+        "fixture": "../modules/cases/std-fs.luau",
+        "case": "list-32-file-directory",
+        "grants": [
+          "lib:tempfile"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/std-fs.lua",
+        "case": "list-32-file-directory"
+      }
+    },
+    {
+      "id": "std:fs/read-56-kib-file",
+      "module": "std:fs",
+      "neoc": {
+        "fixture": "../modules/cases/std-fs.luau",
+        "case": "read-56-kib-file",
+        "grants": [
+          "lib:tempfile"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/std-fs.lua",
+        "case": "read-56-kib-file"
+      }
+    },
+    {
+      "id": "std:io/read-all-56-kib-string",
+      "module": "std:io",
+      "neoc": {
+        "fixture": "../modules/cases/std-io.luau",
+        "case": "read-all-56-kib-string",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/std-io.lua",
+        "case": "read-all-56-kib-string"
+      }
+    },
+    {
+      "id": "std:path/normalize-64-relative-segments",
+      "module": "std:path",
+      "neoc": {
+        "fixture": "../modules/cases/std-path.luau",
+        "case": "normalize-64-relative-segments",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/std-path.lua",
+        "case": "normalize-64-relative-segments"
+      }
+    },
+    {
+      "id": "std:path/replace-file-extension",
+      "module": "std:path",
+      "neoc": {
+        "fixture": "../modules/cases/std-path.luau",
+        "case": "replace-file-extension",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/std-path.lua",
+        "case": "replace-file-extension"
+      }
+    },
+    {
+      "id": "std:process/spawn-read-pipe-and-wait",
+      "module": "std:process",
+      "neoc": {
+        "fixture": "../modules/cases/std-process.luau",
+        "case": "spawn-read-pipe-and-wait",
+        "grants": [
+          "std:env"
+        ]
+      },
+      "openresty": {
+        "fixture": "cases/std-process.lua",
+        "case": "spawn-read-pipe-and-wait"
+      },
+      "max_iterations": 32
+    },
+    {
+      "id": "std:task/spawn-await-return-value",
+      "module": "std:task",
+      "neoc": {
+        "fixture": "../modules/cases/std-task.luau",
+        "case": "spawn-await-return-value",
+        "grants": []
+      },
+      "openresty": {
+        "fixture": "cases/std-task.lua",
+        "case": "spawn-await-return-value"
+      }
+    }
+  ],
+  "gaps": [
+    {
+      "module": "lib:archive",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:args",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:chrono",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:compile",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:compress",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:csv",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:diff",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:glob",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:html",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:http",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:ini",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:json",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:log",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:mime",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:semver",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:tempfile",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:template",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:text",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:tracing",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:unicode",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:vcr",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "lib:websocket",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "std:net",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "std:thread",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "std:time",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "std:workers",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:agent_client_protocol",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:bollard",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:hyper",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:jsonschema",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:keyring",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:portable_pty",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:quick_xml",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:rusqlite",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:serde_json",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:serde_yaml",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:service_manager",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:sqlx_mysql",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:sqlx_postgres",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:sysinfo",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:testcontainers_modules",
+      "reason": "No matched workload is registered yet."
+    },
+    {
+      "module": "vnd:toml",
+      "reason": "No matched workload is registered yet."
+    }
+  ]
+}

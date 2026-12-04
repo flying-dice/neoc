@@ -1,0 +1,400 @@
+#!/usr/bin/env python3
+"""Collect, time and compare requirement-driven neoc and NeoCloud workloads."""
+from __future__ import annotations
+
+import argparse
+from collections import Counter, defaultdict
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import re
+from statistics import median
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[3]
+SPEC = REPO / "spec"
+OPENRESTY = HERE.parent / "openresty"
+SUITES = {
+    "neoc": ["neoc"],
+    "neocloud-api": ["neocloud", "--ignore=neocloud/ui"],
+    "neocloud-ui": ["neocloud/ui"],
+}
+FEATURES = HERE / "features.json"
+SCHEMA = 1
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write(path, value):
+    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def process(command, cwd, environment, log, stream=True):
+    with log.open("w", encoding="utf-8") as saved:
+        print("$", " ".join(command), flush=True)
+        with subprocess.Popen(command, cwd=cwd, env=environment, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors="replace") as proc:
+            for line in proc.stdout:
+                if stream:
+                    print(line, end="", flush=True)
+                saved.write(line)
+                saved.flush()
+            return proc.wait()
+
+
+def pytest_run(out, suite, extra, collect=False):
+    out.mkdir(parents=True)
+    env = os.environ.copy()
+    env["NEOC_FEATURE_RECEIPTS"] = str(out)
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(HERE), env.get("PYTHONPATH"))))
+    paths = SUITES[suite] if suite else ["neoc", "neocloud"]
+    command = [sys.executable, "-B", "-m", "pytest", "-p", "feature_receipts", "-p", "no:cacheprovider", "-q", *paths]
+    if collect:
+        command.append("--collect-only")
+    code = process(command + extra, SPEC, env, out / "pytest.log", stream=not collect)
+    path = out / "selection.json"
+    return code, read(path) if path.exists() else None
+
+
+def criterion_id(ref):
+    project, story, criterion = ref
+    return f"{project}/{story}/{criterion}"
+
+
+def verify_keys(description, expected, actual):
+    missing = sorted(set(expected) - set(actual))
+    extra = sorted(set(actual) - set(expected))
+    if missing or extra:
+        raise ValueError(f"{description}: missing {missing}, unexpected {extra}")
+
+
+def build_inventory(manifest, selection):
+    sys.path.insert(0, str(SPEC))
+    from harness.traceability import all_stories, vault
+
+    stories = {}
+    criteria = {}
+    by_test = {}
+    for item in selection["items"]:
+        by_test[item["nodeid"]] = {criterion_id(ref) for ref in item["criteria"]}
+        for ref in by_test[item["nodeid"]]:
+            criteria.setdefault(ref, []).append(item["nodeid"])
+    for project in ("neoc", "neocloud"):
+        product_stories = {story.sid: story for story in all_stories(project)}
+        index = (vault(project) / "index.md").read_text(encoding="utf-8")
+        indexed = re.findall(r"\]\(stories/(\d{3}-[^)]+\.md)\)", index)
+        verify_keys(f"{project} requirements index", [s.path.name for s in product_stories.values()], indexed)
+        verify_keys(f"{project} story inventory", product_stories, manifest["stories"][project])
+        for sid, story in product_stories.items():
+            path = story.path.relative_to(REPO).as_posix()
+            key = f"{project}/{sid}"
+            stories[key] = {
+                "title": story.title,
+                "requirement": path,
+                "vault_status": story.status,
+                "comparison_scope": manifest["stories"][project][sid],
+                "criteria": [
+                    {"id": ref, "text": text, "tests": criteria.get(ref, []), "gap": manifest["gaps"].get(ref)}
+                    for number, text in enumerate(story.criteria, 1)
+                    for ref in (f"{key}/{number}",)
+                ],
+            }
+    all_criteria = {ac["id"]: ac for story in stories.values() for ac in story["criteria"]}
+    if not set(criteria) <= set(all_criteria):
+        raise ValueError("Collection has unknown criteria: " + ", ".join(sorted(set(criteria) - set(all_criteria))))
+    verify_keys("Criteria without a collected spec",
+                {ref for ref, ac in all_criteria.items() if not ac["tests"]}, manifest["gaps"])
+
+    offered = (REPO / "crates/neocloud/crates/domain/src/apis.rs").read_text(encoding="utf-8")
+    registered = set(re.findall(r'\bmodule\("(neocloud:[^"]+)"', offered))
+    verify_keys("NeoCloud platform module inventory", registered, manifest["platform_modules"])
+    for module, detail in manifest["platform_modules"].items():
+        if not detail["tests"]:
+            raise ValueError(f"{module} has no platform test")
+        for nodeid, ref in detail["tests"].items():
+            if ref not in by_test.get(nodeid, ()):
+                raise ValueError(f"{module}: {nodeid} does not cover {ref}")
+        unknown = set(detail["comparisons"]) - set(manifest["comparisons"])
+        if unknown:
+            raise ValueError(f"{module}: unknown comparisons {sorted(unknown)}")
+
+    for name, detail in manifest["comparisons"].items():
+        if not detail["criteria"] or set(detail["criteria"]) - set(all_criteria):
+            raise ValueError(f"{name}: comparison must cite existing criteria")
+        for path in detail["fixtures"]:
+            if not (REPO / path).is_file():
+                raise ValueError(f"{name}: missing comparison fixture {path}")
+    paired = {ref.rsplit("/", 1)[0] for item in manifest["comparisons"].values() for ref in item["criteria"]}
+    verify_keys("Stories with paired cases", paired,
+                {story_id for story_id, detail in stories.items() if detail["comparison_scope"]["kind"] == "paired"})
+    for story_id, detail in stories.items():
+        if detail["comparison_scope"]["kind"] not in {"paired", "analogue", "product-only"}:
+            raise ValueError(f"{story_id}: invalid comparison classification")
+    return {
+        "schema": SCHEMA,
+        "stories": stories,
+        "platform_modules": manifest["platform_modules"],
+        "comparisons": manifest["comparisons"],
+    }
+
+
+def validate(out, manifest):
+    code, selection = pytest_run(out / "collection", None, [], collect=True)
+    if code or selection is None:
+        raise ValueError(f"Spec collection failed ({code}); see {out / 'collection/pytest.log'}")
+    inventory = build_inventory(manifest, selection)
+    write(out / "inventory.json", inventory)
+    criteria = sum(len(story["criteria"]) for story in inventory["stories"].values())
+    print(f"Validated {len(inventory['stories'])} stories, {criteria} criteria, "
+          f"{len(inventory['platform_modules'])} platform modules and {len(selection['items'])} collected tests "
+          f"with {len(manifest['gaps'])} documented coverage gaps.", flush=True)
+    return inventory
+
+
+def phases(path):
+    rows = defaultdict(dict)
+    for line in path.read_text(encoding="utf-8").splitlines():
+        row = json.loads(line)
+        nodeid, phase = row["nodeid"], row["phase"]
+        if phase in rows[nodeid]:
+            raise ValueError(f"Duplicate {phase} receipt for {nodeid}")
+        rows[nodeid][phase] = row
+    return rows
+
+
+def summarize(selection, out):
+    selected = {item["nodeid"]: item["criteria"] for item in selection["items"]}
+    observed = phases(out / "receipts.jsonl")
+    if not selected:
+        raise ValueError("No feature tests selected")
+    verify_keys("Feature receipts", selected, observed)
+    records = {}
+    for nodeid, criteria in selected.items():
+        received = observed[nodeid]
+        setup = received.get("setup")
+        teardown = received.get("teardown")
+        call = received.get("call")
+        if not setup or not teardown or (setup["outcome"] == "PASSED" and call is None):
+            raise ValueError(f"Incomplete execution phases for {nodeid}")
+        expected_phases = {"setup", "teardown"}
+        if setup["outcome"] == "PASSED":
+            expected_phases.add("call")
+        verify_keys(f"Execution phases for {nodeid}", expected_phases, received)
+        outcome = (call or setup)["outcome"]
+        if teardown["outcome"] != "PASSED":
+            outcome = teardown["outcome"]
+        records[nodeid] = {
+            "criteria": criteria,
+            "outcome": outcome,
+            "call_ns": call["duration_ns"] if call else None,
+        }
+    return records
+
+
+def aggregate(runs, configuration):
+    for run in runs:
+        verify_keys("Repeated feature selection", runs[0], run)
+    tests = {}
+    for nodeid, first in runs[0].items():
+        records = [run[nodeid] for run in runs]
+        if any(record["criteria"] != first["criteria"] for record in records):
+            raise ValueError(f"Requirement mapping changed between rounds: {nodeid}")
+        outcomes = sorted({record["outcome"] for record in records})
+        if len(outcomes) != 1 or outcomes[0] in {"FAILED", "XPASS"}:
+            raise ValueError(f"Invalid or inconsistent outcomes for {nodeid}: {outcomes}")
+        tests[nodeid] = {
+            "criteria": first["criteria"], "outcome": outcomes[0],
+            "median_call_ns": median(record["call_ns"] for record in records) if outcomes[0] == "PASSED" else None,
+        }
+    if not any(record["outcome"] == "PASSED" for record in tests.values()):
+        raise ValueError("No passing feature tests to time")
+    criteria = defaultdict(set)
+    for record in tests.values():
+        for ref in record["criteria"]:
+            criteria[criterion_id(ref)].add(record["outcome"])
+    return {
+        "schema": SCHEMA, "configuration": configuration, "rounds": len(runs),
+        "outcomes": dict(Counter(record["outcome"] for record in tests.values())),
+        "tests": tests, "criteria": {ref: sorted(outcomes) for ref, outcomes in sorted(criteria.items())},
+    }
+
+
+def grade(control, candidate, tolerance, floor_ns):
+    if control["schema"] != candidate["schema"] or control["configuration"] != candidate["configuration"]:
+        raise ValueError("The baseline needs the same runner, suite, target, Python and dependency settings")
+    if min(control["rounds"], candidate["rounds"]) < 3 or control["rounds"] != candidate["rounds"]:
+        raise ValueError("Use the same number of rounds for both runs, with at least three")
+    verify_keys("Baseline feature selection", control["tests"], candidate["tests"])
+    verify_keys("Baseline criterion selection", control["criteria"], candidate["criteria"])
+    failures = []
+    for nodeid, before in control["tests"].items():
+        after = candidate["tests"][nodeid]
+        if before["criteria"] != after["criteria"]:
+            failures.append(f"{nodeid}: requirement mapping changed")
+        if before["outcome"] != after["outcome"]:
+            failures.append(f"{nodeid}: {before['outcome']} became {after['outcome']}")
+        if before["outcome"] != "PASSED" or after["outcome"] != "PASSED":
+            continue
+        previous_ms = before["median_call_ns"] / 1_000_000
+        current_ms = after["median_call_ns"] / 1_000_000
+        if after["median_call_ns"] > before["median_call_ns"] * (1 + tolerance) + floor_ns:
+            failures.append(f"{nodeid}: median call time increased from {previous_ms:.3f} ms to {current_ms:.3f} ms")
+    return failures
+
+
+def provenance():
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
+    worktree = subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO, text=True).splitlines()
+    return {"revision": revision, "worktree": worktree, "python": platform.python_version(),
+            "system": platform.platform(), "machine": platform.machine()}
+
+
+def run(args, manifest):
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        raise ValueError(f"Use an empty results directory: {out}")
+    inventory = validate(out, manifest)
+    if args.baseline and not args.runner:
+        raise ValueError("--baseline needs a stable --runner identifier")
+    extra = strip_separator(args.pytest_args)
+    host = provenance()
+    write(out / "provenance.json", {
+        **host, "suite": args.suite, "pytest_args": extra, "runner": args.runner,
+        "inputs": {key: os.getenv(key) for key in
+                   ("NEOC_BIN", "NEOCLOUD_BIN", "NEOC_IMAGE", "NEOCLOUD_IMAGE", "NEOC_NATIVE_BUILDER_IMAGE", "SPEC_IMAGE_TAG")},
+    })
+    runs = []
+    expected_selection = None
+    failures = []
+    criteria = {ac["id"] for story in inventory["stories"].values() for ac in story["criteria"]}
+    for number in range(1, args.rounds + 1):
+        directory = out / f"round-{number:02d}"
+        code, selection = pytest_run(directory, args.suite, extra)
+        if code:
+            failures.append(f"Round {number}: pytest exited {code}, see {directory / 'pytest.log'}")
+        if not selection:
+            failures.append(f"Round {number}: no selection receipt")
+            continue
+        if expected_selection is None:
+            expected_selection = selection
+        if selection != expected_selection:
+            failures.append(f"Round {number}: selected tests, order, criteria or target changed")
+        try:
+            record = summarize(selection, directory)
+            if {criterion_id(ref) for test in record.values() for ref in test["criteria"]} - criteria:
+                raise ValueError("Selected a test outside the validated requirement inventory")
+            runs.append(record)
+        except ValueError as err:
+            failures.append(f"Round {number}: {err}")
+    if not failures:
+        configuration = {
+            "suite": args.suite, "target": expected_selection["target"], "runner": args.runner,
+            "machine": host["machine"], "platform": sys.platform, "python": host["python"],
+            "dependency_settings": {key: bool(os.getenv(key)) for key in
+                                    ("NEOCLOUD_SPEC_VALKEY_URL", "NEOCLOUD_SPEC_KAFKA_BROKERS", "SPEC_SKIP_CARGO")},
+        }
+        try:
+            report = aggregate(runs, configuration)
+            write(out / "baseline.json", report)
+            if args.baseline:
+                failures.extend(grade(read(args.baseline), report, args.tolerance, args.noise_floor_ms * 1_000_000))
+            round_label = "round" if args.rounds == 1 else "rounds"
+            outcomes = ", ".join(f"{count} {state}" for state, count in sorted(report["outcomes"].items()))
+            print(f"Selected {len(report['criteria'])} criteria over {args.rounds} {round_label} ({outcomes})")
+        except ValueError as err:
+            failures.append(str(err))
+    write(out / "gate.json", {"passed": not failures, "problems": failures})
+    print(f"Feature benchmark records: {out}")
+    for failure in failures:
+        print(failure, file=sys.stderr)
+    return int(bool(failures))
+
+
+def strip_separator(args):
+    return args[1:] if args[:1] == ["--"] else args
+
+
+def compare(args, manifest):
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        raise ValueError(f"Use an empty results directory: {out}")
+    case = manifest["comparisons"][args.case]
+    write(out / "comparison.json", {"case": args.case, **case, "provenance": provenance()})
+    if case["harness"] == "cli":
+        from cli_cases import compare_cli
+        return compare_cli(args, out)
+    env = {**os.environ, "BENCH_RESULTS": str(out / "samples")}
+    if case["harness"] == "neighbors":
+        if args.pytest_args:
+            raise ValueError("Configure the neighbours benchmark with its NEIGHBOR_* environment variables")
+        command = ["bash", str(OPENRESTY / "neighbors/run.sh")]
+    else:
+        env["BENCH_WORKLOAD"] = args.case
+        command = ["bash", str(OPENRESTY / "run.sh"), *strip_separator(args.pytest_args)]
+    return process(command, REPO, env, out / "benchmark.log")
+
+
+def positive(value):
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("use a positive integer")
+    return number
+
+
+def nonnegative(value):
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        raise argparse.ArgumentTypeError("use a finite non-negative number")
+    return number
+
+
+def main():
+    manifest = read(FEATURES)
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    validate_command = commands.add_parser("validate", help="collect and validate both product inventories")
+    validate_command.add_argument("--out", type=Path)
+    run_command = commands.add_parser("run", help="time requirement tests and optionally grade a baseline")
+    run_command.add_argument("--suite", choices=SUITES, required=True)
+    run_command.add_argument("--out", type=Path, required=True)
+    run_command.add_argument("--rounds", type=positive, default=3)
+    run_command.add_argument("--runner")
+    run_command.add_argument("--baseline", type=Path)
+    run_command.add_argument("--tolerance", type=nonnegative, default=0.15)
+    run_command.add_argument("--noise-floor-ms", type=nonnegative, default=5)
+    run_command.add_argument("pytest_args", nargs=argparse.REMAINDER)
+    compare_command = commands.add_parser("compare", help="run a matched NeoCloud/OpenResty or neoc/resty workload")
+    compare_command.add_argument("--case", choices=manifest["comparisons"], required=True)
+    compare_command.add_argument("--out", type=Path, required=True)
+    compare_command.add_argument("--rounds", type=positive, default=10, help="paired CLI trials")
+    compare_command.add_argument("--neoc-bin", default=os.getenv("NEOC_BIN", "neoc"))
+    compare_command.add_argument("--resty-bin", default=os.getenv("RESTY_BIN", "resty"))
+    compare_command.add_argument("pytest_args", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    try:
+        if args.command == "run":
+            return run(args, manifest)
+        if args.command == "compare":
+            return compare(args, manifest)
+        if args.out:
+            validate(args.out.resolve(), manifest)
+        else:
+            with tempfile.TemporaryDirectory(prefix="neoc-feature-collection-") as tmp:
+                validate(Path(tmp), manifest)
+        return 0
+    except (KeyError, OSError, ValueError) as err:
+        print(f"Feature benchmark: {err}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
