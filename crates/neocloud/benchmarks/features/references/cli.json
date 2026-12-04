@@ -1,0 +1,181 @@
+{
+  "schema": 1,
+  "environment": {
+    "runner": "github-hosted-ubuntu-24.04-x64",
+    "openresty": "resty 0.29\nnginx version: openresty/1.27.1.2\nbuilt with OpenSSL 3.4.1 11 Feb 2025\nTLS SNI support enabled\nconfigure arguments: --prefix=/usr/local/openresty/nginx --with-cc-opt='-O2 -DNGX_LUA_ABORT_AT_PANIC -I/usr/local/openresty/zlib/include -I/usr/local/openresty/pcre2/include -I/usr/local/openresty/openssl3/include' --add-module=../ngx_devel_kit-0.3.3 --add-module=../echo-nginx-module-0.63 --add-module=../xss-nginx-module-0.06 --add-module=../ngx_coolkit-0.2 --add-module=../set-misc-nginx-module-0.33 --add-module=../form-input-nginx-module-0.12 --add-module=../encrypted-session-nginx-module-0.09 --add-module=../srcache-nginx-module-0.33 --add-module=../ngx_lua-0.10.28 --add-module=../ngx_lua_upstream-0.07 --add-module=../headers-more-nginx-module-0.37 --add-module=../array-var-nginx-module-0.06 --add-module=../memc-nginx-module-0.20 --add-module=../redis2-nginx-module-0.15 --add-module=../redis-nginx-module-0.3.9 --add-module=../ngx_stream_lua-0.0.16 --with-ld-opt='-Wl,-rpath,/usr/local/openresty/luajit/lib -L/usr/local/openresty/zlib/lib -L/usr/local/openresty/pcre2/lib -L/usr/local/openresty/openssl3/lib -Wl,-rpath,/usr/local/openresty/zlib/lib:/usr/local/openresty/pcre2/lib:/usr/local/openresty/openssl3/lib' --with-pcre-jit --with-stream --with-stream_ssl_module --with-stream_ssl_preread_module --with-http_v2_module --with-http_v3_module --without-mail_pop3_module --without-mail_imap_module --without-mail_smtp_module --with-http_stub_status_module --with-http_realip_module --with-http_addition_module --with-http_auth_request_module --with-http_secure_link_module --with-http_random_index_module --with-http_gzip_static_module --with-http_sub_module --with-http_dav_module --with-http_flv_module --with-http_mp4_module --with-http_slice_module --with-http_gunzip_module --with-threads --with-compat --with-stream --with-http_ssl_module\n",
+    "os": "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"12\"\nVERSION=\"12 (bookworm)\"\nVERSION_CODENAME=bookworm\nID=debian\nHOME_URL=\"https://www.debian.org/\"\nSUPPORT_URL=\"https://www.debian.org/support\"\nBUG_REPORT_URL=\"https://bugs.debian.org/\"\n",
+    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "cpuset": [
+      0,
+      1
+    ],
+    "python": "3.11.2",
+    "arch": "x86_64"
+  },
+  "versions": {
+    "neoc": "neoc 0.1.0\n",
+    "openresty": "resty 0.29\nnginx version: openresty/1.27.1.2\nbuilt with OpenSSL 3.4.1 11 Feb 2025\nTLS SNI support enabled\nconfigure arguments: --prefix=/usr/local/openresty/nginx --with-cc-opt='-O2 -DNGX_LUA_ABORT_AT_PANIC -I/usr/local/openresty/zlib/include -I/usr/local/openresty/pcre2/include -I/usr/local/openresty/openssl3/include' --add-module=../ngx_devel_kit-0.3.3 --add-module=../echo-nginx-module-0.63 --add-module=../xss-nginx-module-0.06 --add-module=../ngx_coolkit-0.2 --add-module=../set-misc-nginx-module-0.33 --add-module=../form-input-nginx-module-0.12 --add-module=../encrypted-session-nginx-module-0.09 --add-module=../srcache-nginx-module-0.33 --add-module=../ngx_lua-0.10.28 --add-module=../ngx_lua_upstream-0.07 --add-module=../headers-more-nginx-module-0.37 --add-module=../array-var-nginx-module-0.06 --add-module=../memc-nginx-module-0.20 --add-module=../redis2-nginx-module-0.15 --add-module=../redis-nginx-module-0.3.9 --add-module=../ngx_stream_lua-0.0.16 --with-ld-opt='-Wl,-rpath,/usr/local/openresty/luajit/lib -L/usr/local/openresty/zlib/lib -L/usr/local/openresty/pcre2/lib -L/usr/local/openresty/openssl3/lib -Wl,-rpath,/usr/local/openresty/zlib/lib:/usr/local/openresty/pcre2/lib:/usr/local/openresty/openssl3/lib' --with-pcre-jit --with-stream --with-stream_ssl_module --with-stream_ssl_preread_module --with-http_v2_module --with-http_v3_module --without-mail_pop3_module --without-mail_imap_module --without-mail_smtp_module --with-http_stub_status_module --with-http_realip_module --with-http_addition_module --with-http_auth_request_module --with-http_secure_link_module --with-http_random_index_module --with-http_gzip_static_module --with-http_sub_module --with-http_dav_module --with-http_flv_module --with-http_mp4_module --with-http_slice_module --with-http_gunzip_module --with-threads --with-compat --with-stream --with-http_ssl_module\n"
+  },
+  "rounds": 10,
+  "source": "6ad042ed2a749bf80c2a72fb10b923c8bbab7275",
+  "openresty_image_id": "sha256:b80501ee647ca1ddfa7b8b492fece28e98071b59b4763d25c2e94891a0956257",
+  "neoc_binary_sha256": "3b9e1d65da5924c7822fafddf7a368e6d2cd7b94cec9c07d9044a2b8f48dfcaa",
+  "cases": {
+    "cli-inline": {
+      "fixture": "a2aa6e86c1fd0214c0ee585871e82729124e70bef59f8811cc27048123f8a314",
+      "valid": true,
+      "expected_stdout": "3\n",
+      "pairs_ns": [
+        {
+          "neoc": 4739196,
+          "openresty": 20194439
+        },
+        {
+          "openresty": 19440338,
+          "neoc": 5351792
+        },
+        {
+          "neoc": 4883265,
+          "openresty": 20042355
+        },
+        {
+          "openresty": 19533201,
+          "neoc": 5252827
+        },
+        {
+          "neoc": 4852016,
+          "openresty": 20004664
+        },
+        {
+          "openresty": 19531217,
+          "neoc": 5226759
+        },
+        {
+          "neoc": 4634008,
+          "openresty": 20222793
+        },
+        {
+          "openresty": 19618039,
+          "neoc": 5312139
+        },
+        {
+          "neoc": 4643416,
+          "openresty": 19699061
+        },
+        {
+          "openresty": 19276721,
+          "neoc": 5058684
+        }
+      ],
+      "median_ns": {
+        "neoc": 4970974.5,
+        "openresty": 19658550.0
+      },
+      "median_ratio": 0.25303588637148144
+    },
+    "cli-args": {
+      "fixture": "f5b5e98e2412b618e30522f25d0835e47781833a6811258225ae06ecff3a6576",
+      "valid": true,
+      "expected_stdout": "alpha:beta\n",
+      "pairs_ns": [
+        {
+          "neoc": 4770735,
+          "openresty": 19472868
+        },
+        {
+          "openresty": 19093979,
+          "neoc": 4858268
+        },
+        {
+          "neoc": 4683862,
+          "openresty": 19635072
+        },
+        {
+          "openresty": 19261272,
+          "neoc": 5167868
+        },
+        {
+          "neoc": 4796874,
+          "openresty": 19956664
+        },
+        {
+          "openresty": 19568957,
+          "neoc": 6335255
+        },
+        {
+          "neoc": 4810369,
+          "openresty": 20016737
+        },
+        {
+          "openresty": 19599805,
+          "neoc": 5234693
+        },
+        {
+          "neoc": 4756648,
+          "openresty": 19998443
+        },
+        {
+          "openresty": 19476244,
+          "neoc": 5360048
+        }
+      ],
+      "median_ns": {
+        "neoc": 4834318.5,
+        "openresty": 19584381.0
+      },
+      "median_ratio": 0.2497168736894309
+    },
+    "cli-require": {
+      "fixture": "b2f74c2486b68869a571655bbd028a7bb4acd06062e353e93fa2e217019f5564",
+      "valid": true,
+      "expected_stdout": "ready\n",
+      "pairs_ns": [
+        {
+          "neoc": 4981479,
+          "openresty": 20178750
+        },
+        {
+          "openresty": 19556304,
+          "neoc": 5346553
+        },
+        {
+          "neoc": 4852788,
+          "openresty": 19908604
+        },
+        {
+          "openresty": 20074655,
+          "neoc": 5571184
+        },
+        {
+          "neoc": 4832370,
+          "openresty": 20064125
+        },
+        {
+          "openresty": 20321537,
+          "neoc": 5524075
+        },
+        {
+          "neoc": 4808445,
+          "openresty": 20089944
+        },
+        {
+          "openresty": 19817644,
+          "neoc": 5513164
+        },
+        {
+          "neoc": 4903793,
+          "openresty": 20074515
+        },
+        {
+          "openresty": 19390955,
+          "neoc": 5322788
+        }
+      ],
+      "median_ns": {
+        "neoc": 5152133.5,
+        "openresty": 20069320.0
+      },
+      "median_ratio": 0.2593505471528136
+    }
+  }
+}

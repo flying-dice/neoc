@@ -1,0 +1,4325 @@
+{
+  "schema": 1,
+  "runner": {
+    "profile": "github-hosted-ubuntu-24.04-x64",
+    "arch": "x86_64",
+    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "cpuset": "0,1",
+    "cpu_limit": 2,
+    "memory_bytes": 2147483648
+  },
+  "control": {
+    "software_sha256": "973181abb8807a30ed9b4a6448b6d5402117eae317898cb7a9550d26966f1e83",
+    "recipe_sha256": "a399daaf58d73b8bebb3064ddb7f276a761154ac6daf4c7c96961ede7285b30c"
+  },
+  "source": "6ad042ed2a749bf80c2a72fb10b923c8bbab7275",
+  "rounds": 7,
+  "topology": {
+    "files": {
+      "compose.yaml": "8b60e352c36b2daef34b46390078e92e762cf0a77daebebb35291e021f8122d7",
+      "upstream.py": "8e4e81c1ca08f0e6f877ae6b2a62a77dd29dc5187bdcf9d72696e374725b4486"
+    },
+    "services": {
+      "engine": {
+        "cpuset": "2,3",
+        "image": "docker:28.5.2-dind@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac",
+        "image_id": "sha256:6a68f64cf32d98b09a11c208de78f59f17c0a6fff33c13f11acac853d6aad5ae",
+        "memory_bytes": 805306368,
+        "nano_cpus": 1000000000
+      },
+      "mysql": {
+        "cpuset": "2,3",
+        "image": "mysql:8.4@sha256:43bd9764df60666fb2ba2cf8217dd17b3d2414c150005d2fdd07a0cd73d3b7f5",
+        "image_id": "sha256:1c55658453cceab502e6a7f2d3abe7292180c6f71f463972bcae809304979c06",
+        "memory_bytes": 805306368,
+        "nano_cpus": 1000000000
+      },
+      "postgres": {
+        "cpuset": "2,3",
+        "image": "postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73",
+        "image_id": "sha256:fa7e2700e906190f900a3c9d47e87f9032cfa38b60d9ac25129a357f85c2da8c",
+        "memory_bytes": 536870912,
+        "nano_cpus": 1000000000
+      },
+      "upstream": {
+        "cpuset": "2,3",
+        "image": "openresty:matrix",
+        "image_id": "sha256:b80501ee647ca1ddfa7b8b492fece28e98071b59b4763d25c2e94891a0956257",
+        "memory_bytes": 268435456,
+        "nano_cpus": 1000000000
+      }
+    }
+  },
+  "topology_profile": {
+    "files": {
+      "compose.yaml": "8b60e352c36b2daef34b46390078e92e762cf0a77daebebb35291e021f8122d7",
+      "upstream.py": "8e4e81c1ca08f0e6f877ae6b2a62a77dd29dc5187bdcf9d72696e374725b4486"
+    },
+    "services": {
+      "engine": {
+        "cpuset": "2,3",
+        "image": "docker:28.5.2-dind@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac",
+        "memory_bytes": 805306368,
+        "nano_cpus": 1000000000
+      },
+      "mysql": {
+        "cpuset": "2,3",
+        "image": "mysql:8.4@sha256:43bd9764df60666fb2ba2cf8217dd17b3d2414c150005d2fdd07a0cd73d3b7f5",
+        "memory_bytes": 805306368,
+        "nano_cpus": 1000000000
+      },
+      "postgres": {
+        "cpuset": "2,3",
+        "image": "postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73",
+        "memory_bytes": 536870912,
+        "nano_cpus": 1000000000
+      },
+      "upstream": {
+        "cpuset": "2,3",
+        "image": "openresty:matrix",
+        "memory_bytes": 268435456,
+        "nano_cpus": 1000000000
+      }
+    }
+  },
+  "run_id": "47445453896",
+  "attempt": "1",
+  "repository": "flying-dice/neoc",
+  "runner_image": "20261129.29.1",
+  "neoc_binary_sha256": "3b9e1d65da5924c7822fafddf7a368e6d2cd7b94cec9c07d9044a2b8f48dfcaa",
+  "openresty_image_id": "sha256:b80501ee647ca1ddfa7b8b492fece28e98071b59b4763d25c2e94891a0956257",
+  "gaps": [],
+  "cases": {
+    "lib:archive/zip-read-entry": {
+      "fixture": "585ccff6f985c623dbe0d2f7d96a81b73a7da886cac00d1f9c5c500693fcd6ac",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 18780,
+          "neoc_ns": 142243834,
+          "openresty_ns": 38503952
+        },
+        {
+          "first": "openresty",
+          "iterations": 18780,
+          "openresty_ns": 37279283,
+          "neoc_ns": 145966821
+        },
+        {
+          "first": "neoc",
+          "iterations": 18780,
+          "neoc_ns": 142000124,
+          "openresty_ns": 37276900
+        },
+        {
+          "first": "openresty",
+          "iterations": 18780,
+          "openresty_ns": 37373280,
+          "neoc_ns": 157964278
+        },
+        {
+          "first": "neoc",
+          "iterations": 18780,
+          "neoc_ns": 139181741,
+          "openresty_ns": 37585549
+        },
+        {
+          "first": "openresty",
+          "iterations": 18780,
+          "openresty_ns": 37117791,
+          "neoc_ns": 140322163
+        },
+        {
+          "first": "neoc",
+          "iterations": 18780,
+          "neoc_ns": 139626867,
+          "openresty_ns": 37991621
+        }
+      ]
+    },
+    "lib:args/parse-subcommand-with-22-options": {
+      "fixture": "cb36606fe3896cda507e350e20c4a1d43764c716489777e4c42da1dc4ed14d07",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 256,
+          "neoc_ns": 41187482,
+          "openresty_ns": 39399184
+        },
+        {
+          "first": "openresty",
+          "iterations": 256,
+          "openresty_ns": 37896202,
+          "neoc_ns": 38331240
+        },
+        {
+          "first": "neoc",
+          "iterations": 256,
+          "neoc_ns": 37421901,
+          "openresty_ns": 31715248
+        },
+        {
+          "first": "openresty",
+          "iterations": 256,
+          "openresty_ns": 35530130,
+          "neoc_ns": 41155093
+        },
+        {
+          "first": "neoc",
+          "iterations": 256,
+          "neoc_ns": 37945785,
+          "openresty_ns": 39598428
+        },
+        {
+          "first": "openresty",
+          "iterations": 256,
+          "openresty_ns": 32404243,
+          "neoc_ns": 38197999
+        },
+        {
+          "first": "neoc",
+          "iterations": 256,
+          "neoc_ns": 37760688,
+          "openresty_ns": 33018864
+        }
+      ]
+    },
+    "lib:args/render-simple-help": {
+      "fixture": "3e5d571d0bb9de48a1c51cbda0c529f0e090362ee97d505fa14cad646982f1ef",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 2499,
+          "neoc_ns": 38915118,
+          "openresty_ns": 37342021
+        },
+        {
+          "first": "openresty",
+          "iterations": 2499,
+          "openresty_ns": 36324701,
+          "neoc_ns": 39242791
+        },
+        {
+          "first": "neoc",
+          "iterations": 2499,
+          "neoc_ns": 39718534,
+          "openresty_ns": 33918935
+        },
+        {
+          "first": "openresty",
+          "iterations": 2499,
+          "openresty_ns": 33291195,
+          "neoc_ns": 39558043
+        },
+        {
+          "first": "neoc",
+          "iterations": 2499,
+          "neoc_ns": 55046415,
+          "openresty_ns": 36002387
+        },
+        {
+          "first": "openresty",
+          "iterations": 2499,
+          "openresty_ns": 33235462,
+          "neoc_ns": 38741679
+        },
+        {
+          "first": "neoc",
+          "iterations": 2499,
+          "neoc_ns": 40279668,
+          "openresty_ns": 33377207
+        }
+      ]
+    },
+    "lib:base64/decode-standard-padded": {
+      "fixture": "706b27a44f2532f73f0f26943d054165544fb59849e953b9287b9496da7422a8",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 4363,
+          "neoc_ns": 39275491,
+          "openresty_ns": 178268449
+        },
+        {
+          "first": "openresty",
+          "iterations": 4363,
+          "openresty_ns": 172737063,
+          "neoc_ns": 39195722
+        },
+        {
+          "first": "neoc",
+          "iterations": 4363,
+          "neoc_ns": 39078923,
+          "openresty_ns": 166404834
+        },
+        {
+          "first": "openresty",
+          "iterations": 4363,
+          "openresty_ns": 191002209,
+          "neoc_ns": 39169984
+        },
+        {
+          "first": "neoc",
+          "iterations": 4363,
+          "neoc_ns": 39205972,
+          "openresty_ns": 167929648
+        },
+        {
+          "first": "openresty",
+          "iterations": 4363,
+          "openresty_ns": 166989903,
+          "neoc_ns": 39369248
+        },
+        {
+          "first": "neoc",
+          "iterations": 4363,
+          "neoc_ns": 39237739,
+          "openresty_ns": 177275452
+        }
+      ]
+    },
+    "lib:base64/encode-url-safe-no-pad": {
+      "fixture": "0e196c9463a7ab284fc8a59aa47bf86e2a3bb7a9c4731a9b14b984b809107460",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 191729533,
+          "openresty_ns": 10303002
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 10224785,
+          "neoc_ns": 175499571
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 178871137,
+          "openresty_ns": 10029980
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 10426674,
+          "neoc_ns": 182917179
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 181391316,
+          "openresty_ns": 10878793
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 10496695,
+          "neoc_ns": 178050427
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 176210214,
+          "openresty_ns": 10029009
+        }
+      ]
+    },
+    "lib:cache/length": {
+      "fixture": "efa4adf191fd0413676b4e2870a20b3120bf77132d152846cebcc2e28ed11934",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 106663509,
+          "openresty_ns": 104636
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 112982,
+          "neoc_ns": 109281141
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 103849639,
+          "openresty_ns": 101741
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 101761,
+          "neoc_ns": 102566773
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 103680923,
+          "openresty_ns": 101470
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 158417,
+          "neoc_ns": 101810574
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 104020160,
+          "openresty_ns": 101881
+        }
+      ]
+    },
+    "lib:cache/replace-with-ttl": {
+      "fixture": "dfc004d55ba891f000ad1a49393cc981d0ab512267e087de0a12b0735eb4e18a",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 114970,
+          "neoc_ns": 177246850,
+          "openresty_ns": 1707794
+        },
+        {
+          "first": "openresty",
+          "iterations": 114970,
+          "openresty_ns": 2946819,
+          "neoc_ns": 170203021
+        },
+        {
+          "first": "neoc",
+          "iterations": 114970,
+          "neoc_ns": 173312928,
+          "openresty_ns": 3152566
+        },
+        {
+          "first": "openresty",
+          "iterations": 114970,
+          "openresty_ns": 2805223,
+          "neoc_ns": 176508173
+        },
+        {
+          "first": "neoc",
+          "iterations": 114970,
+          "neoc_ns": 169638534,
+          "openresty_ns": 2754278
+        },
+        {
+          "first": "openresty",
+          "iterations": 114970,
+          "openresty_ns": 3315051,
+          "neoc_ns": 171135692
+        },
+        {
+          "first": "neoc",
+          "iterations": 114970,
+          "neoc_ns": 169531757,
+          "openresty_ns": 2537269
+        }
+      ]
+    },
+    "lib:chrono/leap-day-parse": {
+      "fixture": "662375ee48d8b665137e48578f1edaf3c6378345a1d35065359c5260d084b4d7",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 175851,
+          "neoc_ns": 184374855,
+          "openresty_ns": 15216457
+        },
+        {
+          "first": "openresty",
+          "iterations": 175851,
+          "openresty_ns": 14180846,
+          "neoc_ns": 188375514
+        },
+        {
+          "first": "neoc",
+          "iterations": 175851,
+          "neoc_ns": 184569821,
+          "openresty_ns": 11811729
+        },
+        {
+          "first": "openresty",
+          "iterations": 175851,
+          "openresty_ns": 11782144,
+          "neoc_ns": 197396186
+        },
+        {
+          "first": "neoc",
+          "iterations": 175851,
+          "neoc_ns": 189665013,
+          "openresty_ns": 11698486
+        },
+        {
+          "first": "openresty",
+          "iterations": 175851,
+          "openresty_ns": 11754461,
+          "neoc_ns": 206705025
+        },
+        {
+          "first": "neoc",
+          "iterations": 175851,
+          "neoc_ns": 186963253,
+          "openresty_ns": 11767406
+        }
+      ]
+    },
+    "lib:compile/package-standalone-script": {
+      "fixture": "4b44f869f7ecd38b167997c8457f66693457b1e2b5820c63114710d56c74acb0",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 1,
+          "neoc_ns": 203827705,
+          "openresty_ns": 132764771
+        },
+        {
+          "first": "openresty",
+          "iterations": 1,
+          "openresty_ns": 131057561,
+          "neoc_ns": 159573126
+        },
+        {
+          "first": "neoc",
+          "iterations": 1,
+          "neoc_ns": 188992762,
+          "openresty_ns": 132935600
+        },
+        {
+          "first": "openresty",
+          "iterations": 1,
+          "openresty_ns": 131000725,
+          "neoc_ns": 161587856
+        },
+        {
+          "first": "neoc",
+          "iterations": 1,
+          "neoc_ns": 208449522,
+          "openresty_ns": 134959286
+        },
+        {
+          "first": "openresty",
+          "iterations": 1,
+          "openresty_ns": 144013405,
+          "neoc_ns": 202673061
+        },
+        {
+          "first": "neoc",
+          "iterations": 1,
+          "neoc_ns": 144688301,
+          "openresty_ns": 153750032
+        }
+      ]
+    },
+    "lib:compress/gzip-decode-payload": {
+      "fixture": "029d3912e891dc602d3003646d2e47ca5e603958924e3852f8c1a552af43ce6f",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 449,
+          "neoc_ns": 55109576,
+          "openresty_ns": 40354480
+        },
+        {
+          "first": "openresty",
+          "iterations": 449,
+          "openresty_ns": 40626811,
+          "neoc_ns": 55283332
+        },
+        {
+          "first": "neoc",
+          "iterations": 449,
+          "neoc_ns": 55750288,
+          "openresty_ns": 41022023
+        },
+        {
+          "first": "openresty",
+          "iterations": 449,
+          "openresty_ns": 41840989,
+          "neoc_ns": 54999188
+        },
+        {
+          "first": "neoc",
+          "iterations": 449,
+          "neoc_ns": 54669871,
+          "openresty_ns": 40537173
+        },
+        {
+          "first": "openresty",
+          "iterations": 449,
+          "openresty_ns": 40216652,
+          "neoc_ns": 54641558
+        },
+        {
+          "first": "neoc",
+          "iterations": 449,
+          "neoc_ns": 65055709,
+          "openresty_ns": 42416678
+        }
+      ]
+    },
+    "lib:compress/zstd-decode-at-limit": {
+      "fixture": "8af60651c75b16ff050d0e2cdef84e5396197c387711f4602385fcbc69adccad",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 374,
+          "neoc_ns": 82666042,
+          "openresty_ns": 28976900
+        },
+        {
+          "first": "openresty",
+          "iterations": 374,
+          "openresty_ns": 28906384,
+          "neoc_ns": 85819194
+        },
+        {
+          "first": "neoc",
+          "iterations": 374,
+          "neoc_ns": 80830011,
+          "openresty_ns": 29308679
+        },
+        {
+          "first": "openresty",
+          "iterations": 374,
+          "openresty_ns": 28942582,
+          "neoc_ns": 81280787
+        },
+        {
+          "first": "neoc",
+          "iterations": 374,
+          "neoc_ns": 81436770,
+          "openresty_ns": 29150512
+        },
+        {
+          "first": "openresty",
+          "iterations": 374,
+          "openresty_ns": 29143068,
+          "neoc_ns": 81333816
+        },
+        {
+          "first": "neoc",
+          "iterations": 374,
+          "neoc_ns": 84845316,
+          "openresty_ns": 31315483
+        }
+      ]
+    },
+    "lib:crypto/aes256-gcm-decrypt": {
+      "fixture": "e486cb8bc317bd77348d9f1b6fd760e47e83e12b417415474e39536844f6def0",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 1849,
+          "neoc_ns": 50635140,
+          "openresty_ns": 29968507
+        },
+        {
+          "first": "openresty",
+          "iterations": 1849,
+          "openresty_ns": 29852017,
+          "neoc_ns": 50446807
+        },
+        {
+          "first": "neoc",
+          "iterations": 1849,
+          "neoc_ns": 50346839,
+          "openresty_ns": 30537880
+        },
+        {
+          "first": "openresty",
+          "iterations": 1849,
+          "openresty_ns": 30138523,
+          "neoc_ns": 50330836
+        },
+        {
+          "first": "neoc",
+          "iterations": 1849,
+          "neoc_ns": 50693718,
+          "openresty_ns": 30129667
+        },
+        {
+          "first": "openresty",
+          "iterations": 1849,
+          "openresty_ns": 29703198,
+          "neoc_ns": 50365594
+        },
+        {
+          "first": "neoc",
+          "iterations": 1849,
+          "neoc_ns": 53370992,
+          "openresty_ns": 30931137
+        }
+      ]
+    },
+    "lib:crypto/chacha20-poly1305-short-encrypt": {
+      "fixture": "cc9453e2868e3ed84b16c6d25dbd93748e945adffb695c19af089e7998e19548",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 20377,
+          "neoc_ns": 57833089,
+          "openresty_ns": 34637418
+        },
+        {
+          "first": "openresty",
+          "iterations": 20377,
+          "openresty_ns": 34931309,
+          "neoc_ns": 57675203
+        },
+        {
+          "first": "neoc",
+          "iterations": 20377,
+          "neoc_ns": 57441506,
+          "openresty_ns": 36820848
+        },
+        {
+          "first": "openresty",
+          "iterations": 20377,
+          "openresty_ns": 34998294,
+          "neoc_ns": 58199425
+        },
+        {
+          "first": "neoc",
+          "iterations": 20377,
+          "neoc_ns": 58079771,
+          "openresty_ns": 36210625
+        },
+        {
+          "first": "openresty",
+          "iterations": 20377,
+          "openresty_ns": 34989047,
+          "neoc_ns": 59760546
+        },
+        {
+          "first": "neoc",
+          "iterations": 20377,
+          "neoc_ns": 57644528,
+          "openresty_ns": 45162928
+        }
+      ]
+    },
+    "lib:csv/typed-records": {
+      "fixture": "a9638a78ee1ca09ddbe31f33f1a90ebafd24203c4cf9bdc4744998d33aabd57e",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 151,
+          "neoc_ns": 110829088,
+          "openresty_ns": 56760379
+        },
+        {
+          "first": "openresty",
+          "iterations": 151,
+          "openresty_ns": 59240051,
+          "neoc_ns": 110878861
+        },
+        {
+          "first": "neoc",
+          "iterations": 151,
+          "neoc_ns": 110939425,
+          "openresty_ns": 59199626
+        },
+        {
+          "first": "openresty",
+          "iterations": 151,
+          "openresty_ns": 56086475,
+          "neoc_ns": 113063431
+        },
+        {
+          "first": "neoc",
+          "iterations": 151,
+          "neoc_ns": 117547904,
+          "openresty_ns": 63681473
+        },
+        {
+          "first": "openresty",
+          "iterations": 151,
+          "openresty_ns": 62921339,
+          "neoc_ns": 117593943
+        },
+        {
+          "first": "neoc",
+          "iterations": 151,
+          "neoc_ns": 133319316,
+          "openresty_ns": 57311213
+        }
+      ]
+    },
+    "lib:csv/quoted-fields": {
+      "fixture": "f714ed48ed18d85183936c91c6e20373894aa945996e5c224368adadd1566cd2",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 3517,
+          "neoc_ns": 67062629,
+          "openresty_ns": 21282693
+        },
+        {
+          "first": "openresty",
+          "iterations": 3517,
+          "openresty_ns": 22570178,
+          "neoc_ns": 67050556
+        },
+        {
+          "first": "neoc",
+          "iterations": 3517,
+          "neoc_ns": 67263346,
+          "openresty_ns": 21259449
+        },
+        {
+          "first": "openresty",
+          "iterations": 3517,
+          "openresty_ns": 25596998,
+          "neoc_ns": 68661106
+        },
+        {
+          "first": "neoc",
+          "iterations": 3517,
+          "neoc_ns": 67278174,
+          "openresty_ns": 25817411
+        },
+        {
+          "first": "openresty",
+          "iterations": 3517,
+          "openresty_ns": 23116782,
+          "neoc_ns": 66767024
+        },
+        {
+          "first": "neoc",
+          "iterations": 3517,
+          "neoc_ns": 66479154,
+          "openresty_ns": 23505556
+        }
+      ]
+    },
+    "lib:diff/diff-ascii-character-edits": {
+      "fixture": "f6ec1be8274e84377cca9951464591ebcfd1c17a83824786a478680cd87e5318",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 6,
+          "neoc_ns": 216095875,
+          "openresty_ns": 408337
+        },
+        {
+          "first": "openresty",
+          "iterations": 6,
+          "openresty_ns": 287199,
+          "neoc_ns": 234988217
+        },
+        {
+          "first": "neoc",
+          "iterations": 6,
+          "neoc_ns": 214972328,
+          "openresty_ns": 344276
+        },
+        {
+          "first": "openresty",
+          "iterations": 6,
+          "openresty_ns": 410090,
+          "neoc_ns": 216024341
+        },
+        {
+          "first": "neoc",
+          "iterations": 6,
+          "neoc_ns": 215370224,
+          "openresty_ns": 938791
+        },
+        {
+          "first": "openresty",
+          "iterations": 6,
+          "openresty_ns": 443502,
+          "neoc_ns": 212962408
+        },
+        {
+          "first": "neoc",
+          "iterations": 6,
+          "neoc_ns": 211606944,
+          "openresty_ns": 368571
+        }
+      ]
+    },
+    "lib:glob/match-filename-once": {
+      "fixture": "a0793d197a3f31e6ba7d3538de7ec712597d4a83f6ff07f95e0e945f922e2736",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 2465,
+          "neoc_ns": 193780972,
+          "openresty_ns": 179006
+        },
+        {
+          "first": "openresty",
+          "iterations": 2465,
+          "openresty_ns": 179677,
+          "neoc_ns": 199994239
+        },
+        {
+          "first": "neoc",
+          "iterations": 2465,
+          "neoc_ns": 194755581,
+          "openresty_ns": 178926
+        },
+        {
+          "first": "openresty",
+          "iterations": 2465,
+          "openresty_ns": 186891,
+          "neoc_ns": 194062541
+        },
+        {
+          "first": "neoc",
+          "iterations": 2465,
+          "neoc_ns": 193571239,
+          "openresty_ns": 182222
+        },
+        {
+          "first": "openresty",
+          "iterations": 2465,
+          "openresty_ns": 176581,
+          "neoc_ns": 202181432
+        },
+        {
+          "first": "neoc",
+          "iterations": 2465,
+          "neoc_ns": 195048912,
+          "openresty_ns": 202550
+        }
+      ]
+    },
+    "lib:hash/sha256-short-one-shot": {
+      "fixture": "a09f25b4d49595d34902f21f17b728838323cf42917c3ac15a18551aff59a7da",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 180400,
+          "neoc_ns": 194809384,
+          "openresty_ns": 25064664
+        },
+        {
+          "first": "openresty",
+          "iterations": 180400,
+          "openresty_ns": 24809165,
+          "neoc_ns": 189732563
+        },
+        {
+          "first": "neoc",
+          "iterations": 180400,
+          "neoc_ns": 192087525,
+          "openresty_ns": 27219049
+        },
+        {
+          "first": "openresty",
+          "iterations": 180400,
+          "openresty_ns": 24919711,
+          "neoc_ns": 192618059
+        },
+        {
+          "first": "neoc",
+          "iterations": 180400,
+          "neoc_ns": 199743698,
+          "openresty_ns": 28016312
+        },
+        {
+          "first": "openresty",
+          "iterations": 180400,
+          "openresty_ns": 25292119,
+          "neoc_ns": 188369460
+        },
+        {
+          "first": "neoc",
+          "iterations": 180400,
+          "neoc_ns": 189660889,
+          "openresty_ns": 24779780
+        }
+      ]
+    },
+    "lib:hex/encode-8-kib": {
+      "fixture": "1650841fd8ad498324852ea61e01e62f9666ae4d04e5c3214a95ff385d7e329d",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 3996,
+          "neoc_ns": 124489755,
+          "openresty_ns": 29592606
+        },
+        {
+          "first": "openresty",
+          "iterations": 3996,
+          "openresty_ns": 30137256,
+          "neoc_ns": 122986338
+        },
+        {
+          "first": "neoc",
+          "iterations": 3996,
+          "neoc_ns": 125022043,
+          "openresty_ns": 29834259
+        },
+        {
+          "first": "openresty",
+          "iterations": 3996,
+          "openresty_ns": 37979279,
+          "neoc_ns": 130482533
+        },
+        {
+          "first": "neoc",
+          "iterations": 3996,
+          "neoc_ns": 123005556,
+          "openresty_ns": 30037950
+        },
+        {
+          "first": "openresty",
+          "iterations": 3996,
+          "openresty_ns": 29915822,
+          "neoc_ns": 122643417
+        },
+        {
+          "first": "neoc",
+          "iterations": 3996,
+          "neoc_ns": 122893035,
+          "openresty_ns": 29911142
+        }
+      ]
+    },
+    "lib:hmac/sha256-one-shot": {
+      "fixture": "3a57bed9390849b46624fce13b330c976f184406875c45d7f5e96a2b03496500",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 29519,
+          "neoc_ns": 39371089,
+          "openresty_ns": 56668219
+        },
+        {
+          "first": "openresty",
+          "iterations": 29519,
+          "openresty_ns": 48044991,
+          "neoc_ns": 49724692
+        },
+        {
+          "first": "neoc",
+          "iterations": 29519,
+          "neoc_ns": 40144933,
+          "openresty_ns": 47497495
+        },
+        {
+          "first": "openresty",
+          "iterations": 29519,
+          "openresty_ns": 47052580,
+          "neoc_ns": 39823528
+        },
+        {
+          "first": "neoc",
+          "iterations": 29519,
+          "neoc_ns": 39441441,
+          "openresty_ns": 46806658
+        },
+        {
+          "first": "openresty",
+          "iterations": 29519,
+          "openresty_ns": 47558499,
+          "neoc_ns": 39872740
+        },
+        {
+          "first": "neoc",
+          "iterations": 29519,
+          "neoc_ns": 41131813,
+          "openresty_ns": 46920513
+        }
+      ]
+    },
+    "lib:hmac/sha512-streaming": {
+      "fixture": "93756d3589cd081562b5888770e71e41375543f677f8c32fb37b1b344728dc85",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 14856,
+          "neoc_ns": 80724754,
+          "openresty_ns": 37447348
+        },
+        {
+          "first": "openresty",
+          "iterations": 14856,
+          "openresty_ns": 39429466,
+          "neoc_ns": 74934931
+        },
+        {
+          "first": "neoc",
+          "iterations": 14856,
+          "neoc_ns": 72990625,
+          "openresty_ns": 37878665
+        },
+        {
+          "first": "openresty",
+          "iterations": 14856,
+          "openresty_ns": 37319970,
+          "neoc_ns": 73110720
+        },
+        {
+          "first": "neoc",
+          "iterations": 14856,
+          "neoc_ns": 72442068,
+          "openresty_ns": 37173136
+        },
+        {
+          "first": "openresty",
+          "iterations": 14856,
+          "openresty_ns": 37831256,
+          "neoc_ns": 73620012
+        },
+        {
+          "first": "neoc",
+          "iterations": 14856,
+          "neoc_ns": 74706362,
+          "openresty_ns": 37410950
+        }
+      ]
+    },
+    "lib:html/sparse": {
+      "fixture": "d0c8da95ccda11c942d51f31d9ea2b84cbfa41a30a0e66428a9c6c3b335b6667",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 1342,
+          "neoc_ns": 20934069,
+          "openresty_ns": 209532033
+        },
+        {
+          "first": "openresty",
+          "iterations": 1342,
+          "openresty_ns": 188665734,
+          "neoc_ns": 17541339
+        },
+        {
+          "first": "neoc",
+          "iterations": 1342,
+          "neoc_ns": 17547861,
+          "openresty_ns": 190195952
+        },
+        {
+          "first": "openresty",
+          "iterations": 1342,
+          "openresty_ns": 189243125,
+          "neoc_ns": 17475575
+        },
+        {
+          "first": "neoc",
+          "iterations": 1342,
+          "neoc_ns": 17213564,
+          "openresty_ns": 191091853
+        },
+        {
+          "first": "openresty",
+          "iterations": 1342,
+          "openresty_ns": 189281387,
+          "neoc_ns": 17435670
+        },
+        {
+          "first": "neoc",
+          "iterations": 1342,
+          "neoc_ns": 17598125,
+          "openresty_ns": 205797624
+        }
+      ]
+    },
+    "lib:html/dense": {
+      "fixture": "6b371bc6e46199d7d92bb2062479448e6af38e58f6d464c2d514ea3e6004ce8b",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 907,
+          "neoc_ns": 14123058,
+          "openresty_ns": 201886489
+        },
+        {
+          "first": "openresty",
+          "iterations": 907,
+          "openresty_ns": 199729062,
+          "neoc_ns": 15111642
+        },
+        {
+          "first": "neoc",
+          "iterations": 907,
+          "neoc_ns": 14171879,
+          "openresty_ns": 201033658
+        },
+        {
+          "first": "openresty",
+          "iterations": 907,
+          "openresty_ns": 206651295,
+          "neoc_ns": 14122897
+        },
+        {
+          "first": "neoc",
+          "iterations": 907,
+          "neoc_ns": 14131614,
+          "openresty_ns": 218282750
+        },
+        {
+          "first": "openresty",
+          "iterations": 907,
+          "openresty_ns": 202616217,
+          "neoc_ns": 14130452
+        },
+        {
+          "first": "neoc",
+          "iterations": 907,
+          "neoc_ns": 14177059,
+          "openresty_ns": 201680962
+        }
+      ]
+    },
+    "lib:http/fetch-and-select-fields-from-512-row-json": {
+      "fixture": "24c5161783afe5a6b51b0ec838686927067396238f8c5f867241bde36830fe16",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 55,
+          "neoc_ns": 32024642,
+          "openresty_ns": 38833773
+        },
+        {
+          "first": "openresty",
+          "iterations": 55,
+          "openresty_ns": 38232117,
+          "neoc_ns": 31396437
+        },
+        {
+          "first": "neoc",
+          "iterations": 55,
+          "neoc_ns": 43330586,
+          "openresty_ns": 38380834
+        },
+        {
+          "first": "openresty",
+          "iterations": 55,
+          "openresty_ns": 38446887,
+          "neoc_ns": 31880214
+        },
+        {
+          "first": "neoc",
+          "iterations": 55,
+          "neoc_ns": 64473727,
+          "openresty_ns": 38173214
+        },
+        {
+          "first": "openresty",
+          "iterations": 55,
+          "openresty_ns": 38502201,
+          "neoc_ns": 31033778
+        },
+        {
+          "first": "neoc",
+          "iterations": 55,
+          "neoc_ns": 31533084,
+          "openresty_ns": 38457838
+        }
+      ]
+    },
+    "lib:http/fetch-decode-and-project-512-row-json": {
+      "fixture": "ab2f343f8526bd98ece310aee758ed2e625f1f052e277133d042998ee56d99f9",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 52,
+          "neoc_ns": 48626682,
+          "openresty_ns": 36123180
+        },
+        {
+          "first": "openresty",
+          "iterations": 52,
+          "openresty_ns": 35819751,
+          "neoc_ns": 49693134
+        },
+        {
+          "first": "neoc",
+          "iterations": 52,
+          "neoc_ns": 58472234,
+          "openresty_ns": 36202479
+        },
+        {
+          "first": "openresty",
+          "iterations": 52,
+          "openresty_ns": 36479008,
+          "neoc_ns": 49436052
+        },
+        {
+          "first": "neoc",
+          "iterations": 52,
+          "neoc_ns": 76122679,
+          "openresty_ns": 36100397
+        },
+        {
+          "first": "openresty",
+          "iterations": 52,
+          "openresty_ns": 36135213,
+          "neoc_ns": 50586188
+        },
+        {
+          "first": "neoc",
+          "iterations": 52,
+          "neoc_ns": 49904320,
+          "openresty_ns": 38531887
+        }
+      ]
+    },
+    "lib:http/fetch-response-headers": {
+      "fixture": "c5cbbcb4deaabaac3edee1a0e1579be9156d6279564d3101bab6c4b94e0e02a5",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 92,
+          "neoc_ns": 76693907,
+          "openresty_ns": 38889027
+        },
+        {
+          "first": "openresty",
+          "iterations": 92,
+          "openresty_ns": 39428898,
+          "neoc_ns": 86926924
+        },
+        {
+          "first": "neoc",
+          "iterations": 92,
+          "neoc_ns": 71359818,
+          "openresty_ns": 38549690
+        },
+        {
+          "first": "openresty",
+          "iterations": 92,
+          "openresty_ns": 38524142,
+          "neoc_ns": 130466803
+        },
+        {
+          "first": "neoc",
+          "iterations": 92,
+          "neoc_ns": 78444019,
+          "openresty_ns": 39456979
+        },
+        {
+          "first": "openresty",
+          "iterations": 92,
+          "openresty_ns": 38185697,
+          "neoc_ns": 69249632
+        },
+        {
+          "first": "neoc",
+          "iterations": 92,
+          "neoc_ns": 71735996,
+          "openresty_ns": 38365504
+        }
+      ]
+    },
+    "lib:ini/parse-128-sections": {
+      "fixture": "8e97483938964a17b78897855b004c233510cde0ad6db67ddffa0c6f46074ad6",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 81,
+          "neoc_ns": 40495758,
+          "openresty_ns": 47544295
+        },
+        {
+          "first": "openresty",
+          "iterations": 81,
+          "openresty_ns": 52953186,
+          "neoc_ns": 39259551
+        },
+        {
+          "first": "neoc",
+          "iterations": 81,
+          "neoc_ns": 39168831,
+          "openresty_ns": 47731055
+        },
+        {
+          "first": "openresty",
+          "iterations": 81,
+          "openresty_ns": 47553672,
+          "neoc_ns": 45732788
+        },
+        {
+          "first": "neoc",
+          "iterations": 81,
+          "neoc_ns": 40570149,
+          "openresty_ns": 52090389
+        },
+        {
+          "first": "openresty",
+          "iterations": 81,
+          "openresty_ns": 48438251,
+          "neoc_ns": 39286943
+        },
+        {
+          "first": "neoc",
+          "iterations": 81,
+          "neoc_ns": 38993792,
+          "openresty_ns": 47570614
+        }
+      ]
+    },
+    "lib:json/nested-path-scalar": {
+      "fixture": "363333c15fefd608de2bec316a6883edf8ab039e2cab6f2584e4f816e1b25cbd",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 79777,
+          "neoc_ns": 201583801,
+          "openresty_ns": 4201248
+        },
+        {
+          "first": "openresty",
+          "iterations": 79777,
+          "openresty_ns": 4299162,
+          "neoc_ns": 195088781
+        },
+        {
+          "first": "neoc",
+          "iterations": 79777,
+          "neoc_ns": 203187298,
+          "openresty_ns": 4258135
+        },
+        {
+          "first": "openresty",
+          "iterations": 79777,
+          "openresty_ns": 4347332,
+          "neoc_ns": 196386574
+        },
+        {
+          "first": "neoc",
+          "iterations": 79777,
+          "neoc_ns": 198501640,
+          "openresty_ns": 5794627
+        },
+        {
+          "first": "openresty",
+          "iterations": 79777,
+          "openresty_ns": 4257083,
+          "neoc_ns": 199243241
+        },
+        {
+          "first": "neoc",
+          "iterations": 79777,
+          "neoc_ns": 200068597,
+          "openresty_ns": 4215896
+        }
+      ]
+    },
+    "lib:log/filter-info-with-25-fields": {
+      "fixture": "7bd4bf94884f5648adac2202e424232b8c5f8138e61b70b4690ce585c3ae984e",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 18758,
+          "neoc_ns": 195943132,
+          "openresty_ns": 28183
+        },
+        {
+          "first": "openresty",
+          "iterations": 18758,
+          "openresty_ns": 97953,
+          "neoc_ns": 201770250
+        },
+        {
+          "first": "neoc",
+          "iterations": 18758,
+          "neoc_ns": 198291927,
+          "openresty_ns": 114655
+        },
+        {
+          "first": "openresty",
+          "iterations": 18758,
+          "openresty_ns": 83186,
+          "neoc_ns": 196571651
+        },
+        {
+          "first": "neoc",
+          "iterations": 18758,
+          "neoc_ns": 200157065,
+          "openresty_ns": 93104
+        },
+        {
+          "first": "openresty",
+          "iterations": 18758,
+          "openresty_ns": 86712,
+          "neoc_ns": 201584058
+        },
+        {
+          "first": "neoc",
+          "iterations": 18758,
+          "neoc_ns": 205726119,
+          "openresty_ns": 105077
+        }
+      ]
+    },
+    "lib:mime/detect-by-path": {
+      "fixture": "a4ba51f8cc51a30c4c0663d8d786175f5677bdb02e1c0b8c8bdca96ceae36855",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 240011,
+          "neoc_ns": 202276923,
+          "openresty_ns": 33901624
+        },
+        {
+          "first": "openresty",
+          "iterations": 240011,
+          "openresty_ns": 33489000,
+          "neoc_ns": 206229041
+        },
+        {
+          "first": "neoc",
+          "iterations": 240011,
+          "neoc_ns": 203750714,
+          "openresty_ns": 33323911
+        },
+        {
+          "first": "openresty",
+          "iterations": 240011,
+          "openresty_ns": 38951464,
+          "neoc_ns": 197407429
+        },
+        {
+          "first": "neoc",
+          "iterations": 240011,
+          "neoc_ns": 202831203,
+          "openresty_ns": 34267812
+        },
+        {
+          "first": "openresty",
+          "iterations": 240011,
+          "openresty_ns": 33851251,
+          "neoc_ns": 196494015
+        },
+        {
+          "first": "neoc",
+          "iterations": 240011,
+          "neoc_ns": 202370465,
+          "openresty_ns": 35828171
+        }
+      ]
+    },
+    "lib:pkey/ed25519-sign": {
+      "fixture": "f0b4430328eec524044e701aa73cf9165b0d3b99f1aa49a68260d3227737a5ba",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 1910,
+          "neoc_ns": 39139649,
+          "openresty_ns": 89734319
+        },
+        {
+          "first": "openresty",
+          "iterations": 1910,
+          "openresty_ns": 87710753,
+          "neoc_ns": 40911431
+        },
+        {
+          "first": "neoc",
+          "iterations": 1910,
+          "neoc_ns": 39566078,
+          "openresty_ns": 89710434
+        },
+        {
+          "first": "openresty",
+          "iterations": 1910,
+          "openresty_ns": 85675016,
+          "neoc_ns": 40559942
+        },
+        {
+          "first": "neoc",
+          "iterations": 1910,
+          "neoc_ns": 39435944,
+          "openresty_ns": 85841548
+        },
+        {
+          "first": "openresty",
+          "iterations": 1910,
+          "openresty_ns": 85834996,
+          "neoc_ns": 42410761
+        },
+        {
+          "first": "neoc",
+          "iterations": 1910,
+          "neoc_ns": 39062734,
+          "openresty_ns": 85946686
+        }
+      ]
+    },
+    "lib:pkey/ed25519-verify": {
+      "fixture": "7e6f664e0811bbc5e25043a2a50b286b9bbb5533bf045da2c3dc96c998d2354b",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 936,
+          "neoc_ns": 40315952,
+          "openresty_ns": 111220572
+        },
+        {
+          "first": "openresty",
+          "iterations": 936,
+          "openresty_ns": 115418965,
+          "neoc_ns": 39571879
+        },
+        {
+          "first": "neoc",
+          "iterations": 936,
+          "neoc_ns": 39785679,
+          "openresty_ns": 111474638
+        },
+        {
+          "first": "openresty",
+          "iterations": 936,
+          "openresty_ns": 111314969,
+          "neoc_ns": 39318975
+        },
+        {
+          "first": "neoc",
+          "iterations": 936,
+          "neoc_ns": 41587109,
+          "openresty_ns": 111243635
+        },
+        {
+          "first": "openresty",
+          "iterations": 936,
+          "openresty_ns": 111289862,
+          "neoc_ns": 39395048
+        },
+        {
+          "first": "neoc",
+          "iterations": 936,
+          "neoc_ns": 39504523,
+          "openresty_ns": 111488293
+        }
+      ]
+    },
+    "lib:random/random-bytes": {
+      "fixture": "237145371f5365fc3736f7c7cc50086ac1c578fc515c1b11764a02d6949e51ec",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 21394,
+          "neoc_ns": 174365828,
+          "openresty_ns": 36974478
+        },
+        {
+          "first": "openresty",
+          "iterations": 21394,
+          "openresty_ns": 36674736,
+          "neoc_ns": 178980141
+        },
+        {
+          "first": "neoc",
+          "iterations": 21394,
+          "neoc_ns": 173471801,
+          "openresty_ns": 36835978
+        },
+        {
+          "first": "openresty",
+          "iterations": 21394,
+          "openresty_ns": 37648192,
+          "neoc_ns": 173779008
+        },
+        {
+          "first": "neoc",
+          "iterations": 21394,
+          "neoc_ns": 187225911,
+          "openresty_ns": 36977952
+        },
+        {
+          "first": "openresty",
+          "iterations": 21394,
+          "openresty_ns": 36829864,
+          "neoc_ns": 172775083
+        },
+        {
+          "first": "neoc",
+          "iterations": 21394,
+          "neoc_ns": 173553964,
+          "openresty_ns": 36990345
+        }
+      ]
+    },
+    "lib:regex/one-shot-match": {
+      "fixture": "235a3284fc319c1ea990e8cd55eaa2f354b81828a1dfd4df9660ec83b6d48615",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 4001,
+          "neoc_ns": 180107461,
+          "openresty_ns": 36067785
+        },
+        {
+          "first": "openresty",
+          "iterations": 4001,
+          "openresty_ns": 36532777,
+          "neoc_ns": 204968864
+        },
+        {
+          "first": "neoc",
+          "iterations": 4001,
+          "neoc_ns": 179970384,
+          "openresty_ns": 36941513
+        },
+        {
+          "first": "openresty",
+          "iterations": 4001,
+          "openresty_ns": 38392363,
+          "neoc_ns": 178850133
+        },
+        {
+          "first": "neoc",
+          "iterations": 4001,
+          "neoc_ns": 173823279,
+          "openresty_ns": 38894494
+        },
+        {
+          "first": "openresty",
+          "iterations": 4001,
+          "openresty_ns": 36151101,
+          "neoc_ns": 176490779
+        },
+        {
+          "first": "neoc",
+          "iterations": 4001,
+          "neoc_ns": 175009612,
+          "openresty_ns": 36209701
+        }
+      ]
+    },
+    "lib:regex/compiled-dense-captures": {
+      "fixture": "027d2fd99f45c9d68ca6e6868f1777ccac23779d33c84ab5f4a9d18378c64a95",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 179,
+          "neoc_ns": 174177753,
+          "openresty_ns": 12163326
+        },
+        {
+          "first": "openresty",
+          "iterations": 179,
+          "openresty_ns": 12151874,
+          "neoc_ns": 166954971
+        },
+        {
+          "first": "neoc",
+          "iterations": 179,
+          "neoc_ns": 165022377,
+          "openresty_ns": 12536134
+        },
+        {
+          "first": "openresty",
+          "iterations": 179,
+          "openresty_ns": 12285444,
+          "neoc_ns": 167042743
+        },
+        {
+          "first": "neoc",
+          "iterations": 179,
+          "neoc_ns": 164431820,
+          "openresty_ns": 12119924
+        },
+        {
+          "first": "openresty",
+          "iterations": 179,
+          "openresty_ns": 12406141,
+          "neoc_ns": 177763296
+        },
+        {
+          "first": "neoc",
+          "iterations": 179,
+          "neoc_ns": 171450289,
+          "openresty_ns": 12344635
+        }
+      ]
+    },
+    "lib:semver/compare-numeric-prerelease-labels": {
+      "fixture": "941a86652bd46125657fa0c481ea185a30ee6a2769c709a4aa7d87dc509a7b98",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 14078,
+          "neoc_ns": 45585901,
+          "openresty_ns": 59714281
+        },
+        {
+          "first": "openresty",
+          "iterations": 14078,
+          "openresty_ns": 60199971,
+          "neoc_ns": 38299660
+        },
+        {
+          "first": "neoc",
+          "iterations": 14078,
+          "neoc_ns": 38438039,
+          "openresty_ns": 59510998
+        },
+        {
+          "first": "openresty",
+          "iterations": 14078,
+          "openresty_ns": 59804053,
+          "neoc_ns": 39108433
+        },
+        {
+          "first": "neoc",
+          "iterations": 14078,
+          "neoc_ns": 38037264,
+          "openresty_ns": 66011458
+        },
+        {
+          "first": "openresty",
+          "iterations": 14078,
+          "openresty_ns": 63235173,
+          "neoc_ns": 39479689
+        },
+        {
+          "first": "neoc",
+          "iterations": 14078,
+          "neoc_ns": 38056743,
+          "openresty_ns": 59350519
+        }
+      ]
+    },
+    "lib:tempfile/create-and-close-named-tempfile": {
+      "fixture": "8d235f26557612bd92f722f1e48f5089a71640a8eacacce1becf6a1b040bb81c",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 975,
+          "neoc_ns": 54593771,
+          "openresty_ns": 41045825
+        },
+        {
+          "first": "openresty",
+          "iterations": 975,
+          "openresty_ns": 40819782,
+          "neoc_ns": 50425433
+        },
+        {
+          "first": "neoc",
+          "iterations": 975,
+          "neoc_ns": 49866345,
+          "openresty_ns": 40990301
+        },
+        {
+          "first": "openresty",
+          "iterations": 975,
+          "openresty_ns": 40299576,
+          "neoc_ns": 51198273
+        },
+        {
+          "first": "neoc",
+          "iterations": 975,
+          "neoc_ns": 51130946,
+          "openresty_ns": 42857733
+        },
+        {
+          "first": "openresty",
+          "iterations": 975,
+          "openresty_ns": 44528937,
+          "neoc_ns": 50565146
+        },
+        {
+          "first": "neoc",
+          "iterations": 975,
+          "neoc_ns": 51453081,
+          "openresty_ns": 41002053
+        }
+      ]
+    },
+    "lib:template/one-shot-loop-render": {
+      "fixture": "d9b4e114179be174e2506ffbbecd69861391da6e31ce3a9447978c646e924819",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 555,
+          "neoc_ns": 37962665,
+          "openresty_ns": 72891470
+        },
+        {
+          "first": "openresty",
+          "iterations": 555,
+          "openresty_ns": 64705089,
+          "neoc_ns": 37934121
+        },
+        {
+          "first": "neoc",
+          "iterations": 555,
+          "neoc_ns": 37479608,
+          "openresty_ns": 63773022
+        },
+        {
+          "first": "openresty",
+          "iterations": 555,
+          "openresty_ns": 71557870,
+          "neoc_ns": 37739446
+        },
+        {
+          "first": "neoc",
+          "iterations": 555,
+          "neoc_ns": 37660037,
+          "openresty_ns": 64350554
+        },
+        {
+          "first": "openresty",
+          "iterations": 555,
+          "openresty_ns": 90808869,
+          "neoc_ns": 37567633
+        },
+        {
+          "first": "neoc",
+          "iterations": 555,
+          "neoc_ns": 37331692,
+          "openresty_ns": 66259243
+        }
+      ]
+    },
+    "lib:template/compiled-loop-render": {
+      "fixture": "de127baa542ffb8aa6bfd3561442ccf2c27e1aef4a9f918b6cbf73b9a3ecbf2d",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 2896,
+          "neoc_ns": 202571323,
+          "openresty_ns": 29676547
+        },
+        {
+          "first": "openresty",
+          "iterations": 2896,
+          "openresty_ns": 29308597,
+          "neoc_ns": 196727316
+        },
+        {
+          "first": "neoc",
+          "iterations": 2896,
+          "neoc_ns": 194655150,
+          "openresty_ns": 29654736
+        },
+        {
+          "first": "openresty",
+          "iterations": 2896,
+          "openresty_ns": 34571195,
+          "neoc_ns": 200525628
+        },
+        {
+          "first": "neoc",
+          "iterations": 2896,
+          "neoc_ns": 198054083,
+          "openresty_ns": 29741349
+        },
+        {
+          "first": "openresty",
+          "iterations": 2896,
+          "openresty_ns": 29613438,
+          "neoc_ns": 201939078
+        },
+        {
+          "first": "neoc",
+          "iterations": 2896,
+          "neoc_ns": 198631975,
+          "openresty_ns": 29444211
+        }
+      ]
+    },
+    "lib:test/find-status-at-end-of-text": {
+      "fixture": "0c0e5db6322661f7bba1a7156666924ffbe11d241b83b385bbc6c319b0ef965c",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 179186,
+          "neoc_ns": 224685281,
+          "openresty_ns": 917560
+        },
+        {
+          "first": "openresty",
+          "iterations": 179186,
+          "openresty_ns": 933801,
+          "neoc_ns": 197046105
+        },
+        {
+          "first": "neoc",
+          "iterations": 179186,
+          "neoc_ns": 203038360,
+          "openresty_ns": 782757
+        },
+        {
+          "first": "openresty",
+          "iterations": 179186,
+          "openresty_ns": 999945,
+          "neoc_ns": 197934992
+        },
+        {
+          "first": "neoc",
+          "iterations": 179186,
+          "neoc_ns": 195891340,
+          "openresty_ns": 956613
+        },
+        {
+          "first": "openresty",
+          "iterations": 179186,
+          "openresty_ns": 954359,
+          "neoc_ns": 195413343
+        },
+        {
+          "first": "neoc",
+          "iterations": 179186,
+          "neoc_ns": 210935938,
+          "openresty_ns": 1438136
+        }
+      ]
+    },
+    "lib:test/match-table-value-by-identity": {
+      "fixture": "d4ccdce9713432db54db6dd1e9a036e9ac7b88aea278741c78395b7a6d1485bf",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 48124,
+          "neoc_ns": 204449747,
+          "openresty_ns": 1996093
+        },
+        {
+          "first": "openresty",
+          "iterations": 48124,
+          "openresty_ns": 2017683,
+          "neoc_ns": 196876487
+        },
+        {
+          "first": "neoc",
+          "iterations": 48124,
+          "neoc_ns": 197237654,
+          "openresty_ns": 2000621
+        },
+        {
+          "first": "openresty",
+          "iterations": 48124,
+          "openresty_ns": 1999929,
+          "neoc_ns": 201856073
+        },
+        {
+          "first": "neoc",
+          "iterations": 48124,
+          "neoc_ns": 208338047,
+          "openresty_ns": 1992787
+        },
+        {
+          "first": "openresty",
+          "iterations": 48124,
+          "openresty_ns": 2000131,
+          "neoc_ns": 196853945
+        },
+        {
+          "first": "neoc",
+          "iterations": 48124,
+          "neoc_ns": 205039953,
+          "openresty_ns": 1982136
+        }
+      ]
+    },
+    "lib:text/short-prefix": {
+      "fixture": "75e73ab112b05a86fa0ea1c281c068663323ee02305b9821946e6f20c5430332",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 999,
+          "neoc_ns": 20646713,
+          "openresty_ns": 195380121
+        },
+        {
+          "first": "openresty",
+          "iterations": 999,
+          "openresty_ns": 194613063,
+          "neoc_ns": 25866590
+        },
+        {
+          "first": "neoc",
+          "iterations": 999,
+          "neoc_ns": 19709365,
+          "openresty_ns": 207422100
+        },
+        {
+          "first": "openresty",
+          "iterations": 999,
+          "openresty_ns": 193882142,
+          "neoc_ns": 17782844
+        },
+        {
+          "first": "neoc",
+          "iterations": 999,
+          "neoc_ns": 22035076,
+          "openresty_ns": 201603119
+        },
+        {
+          "first": "openresty",
+          "iterations": 999,
+          "openresty_ns": 195027246,
+          "neoc_ns": 22194937
+        },
+        {
+          "first": "neoc",
+          "iterations": 999,
+          "neoc_ns": 19608977,
+          "openresty_ns": 195025538
+        }
+      ]
+    },
+    "lib:text/fits": {
+      "fixture": "ee971ce6524e27fbb3f2cbb786b8eae53b416c2f7709f006fc0b454ba12acfe3",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 963,
+          "neoc_ns": 48903760,
+          "openresty_ns": 181727483
+        },
+        {
+          "first": "openresty",
+          "iterations": 963,
+          "openresty_ns": 180970094,
+          "neoc_ns": 41774348
+        },
+        {
+          "first": "neoc",
+          "iterations": 963,
+          "neoc_ns": 46030363,
+          "openresty_ns": 180841654
+        },
+        {
+          "first": "openresty",
+          "iterations": 963,
+          "openresty_ns": 181058199,
+          "neoc_ns": 38425070
+        },
+        {
+          "first": "neoc",
+          "iterations": 963,
+          "neoc_ns": 37739126,
+          "openresty_ns": 184061241
+        },
+        {
+          "first": "openresty",
+          "iterations": 963,
+          "openresty_ns": 180456291,
+          "neoc_ns": 37566576
+        },
+        {
+          "first": "neoc",
+          "iterations": 963,
+          "neoc_ns": 43421918,
+          "openresty_ns": 181692840
+        }
+      ]
+    },
+    "lib:tracing/emit-warning-to-stderr": {
+      "fixture": "5424482f5be0863340af20bc91d3cf8ab04e629fb94e2a8ec7387eb6813a792f",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 256,
+          "neoc_ns": 995837,
+          "openresty_ns": 634820
+        },
+        {
+          "first": "openresty",
+          "iterations": 256,
+          "openresty_ns": 748374,
+          "neoc_ns": 1308854
+        },
+        {
+          "first": "neoc",
+          "iterations": 256,
+          "neoc_ns": 1313984,
+          "openresty_ns": 637636
+        },
+        {
+          "first": "openresty",
+          "iterations": 256,
+          "openresty_ns": 710492,
+          "neoc_ns": 1372504
+        },
+        {
+          "first": "neoc",
+          "iterations": 256,
+          "neoc_ns": 1257819,
+          "openresty_ns": 786736
+        },
+        {
+          "first": "openresty",
+          "iterations": 256,
+          "openresty_ns": 901292,
+          "neoc_ns": 1204859
+        },
+        {
+          "first": "neoc",
+          "iterations": 256,
+          "neoc_ns": 1236348,
+          "openresty_ns": 809876
+        }
+      ]
+    },
+    "lib:unicode/ascii-nfc": {
+      "fixture": "57f6bb168b1ae81f4b2ba2fafeb511f725dd5a4a3548084e90c5a2f4d543f7d6",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 4567,
+          "neoc_ns": 20471615,
+          "openresty_ns": 196995013
+        },
+        {
+          "first": "openresty",
+          "iterations": 4567,
+          "openresty_ns": 203987703,
+          "neoc_ns": 20589446
+        },
+        {
+          "first": "neoc",
+          "iterations": 4567,
+          "neoc_ns": 20516398,
+          "openresty_ns": 196968783
+        },
+        {
+          "first": "openresty",
+          "iterations": 4567,
+          "openresty_ns": 199969550,
+          "neoc_ns": 20494067
+        },
+        {
+          "first": "neoc",
+          "iterations": 4567,
+          "neoc_ns": 20574739,
+          "openresty_ns": 199339158
+        },
+        {
+          "first": "openresty",
+          "iterations": 4567,
+          "openresty_ns": 214505375,
+          "neoc_ns": 20507041
+        },
+        {
+          "first": "neoc",
+          "iterations": 4567,
+          "neoc_ns": 20535364,
+          "openresty_ns": 196825324
+        }
+      ]
+    },
+    "lib:unicode/compose": {
+      "fixture": "f633e4ce37a4406a231640b3315b01c79eb7c959481c60a8df8079297bf9ff59",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 226,
+          "neoc_ns": 45759014,
+          "openresty_ns": 40753180
+        },
+        {
+          "first": "openresty",
+          "iterations": 226,
+          "openresty_ns": 40509803,
+          "neoc_ns": 45752011
+        },
+        {
+          "first": "neoc",
+          "iterations": 226,
+          "neoc_ns": 45870513,
+          "openresty_ns": 39001326
+        },
+        {
+          "first": "openresty",
+          "iterations": 226,
+          "openresty_ns": 40633716,
+          "neoc_ns": 45790854
+        },
+        {
+          "first": "neoc",
+          "iterations": 226,
+          "neoc_ns": 45822914,
+          "openresty_ns": 40348782
+        },
+        {
+          "first": "openresty",
+          "iterations": 226,
+          "openresty_ns": 46241699,
+          "neoc_ns": 50290249
+        },
+        {
+          "first": "neoc",
+          "iterations": 226,
+          "neoc_ns": 45805170,
+          "openresty_ns": 40770652
+        }
+      ]
+    },
+    "lib:url/percent-decode-unescaped": {
+      "fixture": "d7823072845a13cba2cf59c3e721208d316633764d7dbdbbec369376065bd024",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 2376,
+          "neoc_ns": 38624659,
+          "openresty_ns": 192906320
+        },
+        {
+          "first": "openresty",
+          "iterations": 2376,
+          "openresty_ns": 195323813,
+          "neoc_ns": 38767337
+        },
+        {
+          "first": "neoc",
+          "iterations": 2376,
+          "neoc_ns": 40638725,
+          "openresty_ns": 191307142
+        },
+        {
+          "first": "openresty",
+          "iterations": 2376,
+          "openresty_ns": 206126795,
+          "neoc_ns": 40008461
+        },
+        {
+          "first": "neoc",
+          "iterations": 2376,
+          "neoc_ns": 38710220,
+          "openresty_ns": 196531867
+        },
+        {
+          "first": "openresty",
+          "iterations": 2376,
+          "openresty_ns": 191584503,
+          "neoc_ns": 39143573
+        },
+        {
+          "first": "neoc",
+          "iterations": 2376,
+          "neoc_ns": 38740797,
+          "openresty_ns": 193054749
+        }
+      ]
+    },
+    "lib:url/percent-decode-escaped": {
+      "fixture": "5f91afdffa693052d50b9904d919a5fb9ad1b2c5ae7aa8b5553ff0491c91155a",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 410,
+          "neoc_ns": 38085018,
+          "openresty_ns": 91473685
+        },
+        {
+          "first": "openresty",
+          "iterations": 410,
+          "openresty_ns": 95794044,
+          "neoc_ns": 42349092
+        },
+        {
+          "first": "neoc",
+          "iterations": 410,
+          "neoc_ns": 40263892,
+          "openresty_ns": 96158908
+        },
+        {
+          "first": "openresty",
+          "iterations": 410,
+          "openresty_ns": 96788419,
+          "neoc_ns": 38514481
+        },
+        {
+          "first": "neoc",
+          "iterations": 410,
+          "neoc_ns": 38300814,
+          "openresty_ns": 91448476
+        },
+        {
+          "first": "openresty",
+          "iterations": 410,
+          "openresty_ns": 96070793,
+          "neoc_ns": 40636932
+        },
+        {
+          "first": "neoc",
+          "iterations": 410,
+          "neoc_ns": 38109324,
+          "openresty_ns": 95807570
+        }
+      ]
+    },
+    "lib:vcr/open-and-replay-64-entries": {
+      "fixture": "b066818c5747070d7e8ae33f1f8e5a8d32446cfcd06101757579fd92ca1bf5c1",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 656,
+          "neoc_ns": 94046699,
+          "openresty_ns": 47542288
+        },
+        {
+          "first": "openresty",
+          "iterations": 656,
+          "openresty_ns": 39128454,
+          "neoc_ns": 92572009
+        },
+        {
+          "first": "neoc",
+          "iterations": 656,
+          "neoc_ns": 98458517,
+          "openresty_ns": 39719606
+        },
+        {
+          "first": "openresty",
+          "iterations": 656,
+          "openresty_ns": 39765331,
+          "neoc_ns": 93394279
+        },
+        {
+          "first": "neoc",
+          "iterations": 656,
+          "neoc_ns": 95159707,
+          "openresty_ns": 39668050
+        },
+        {
+          "first": "openresty",
+          "iterations": 656,
+          "openresty_ns": 39872292,
+          "neoc_ns": 91636888
+        },
+        {
+          "first": "neoc",
+          "iterations": 656,
+          "neoc_ns": 91599007,
+          "openresty_ns": 40656140
+        }
+      ]
+    },
+    "lib:websocket/persistent-binary-echo-8-kib": {
+      "fixture": "04b0c30116d98a1947ab0521f7431a39b2f9ac7c4b99be1314684a64b6f1ef32",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 289,
+          "neoc_ns": 34974258,
+          "openresty_ns": 27760516
+        },
+        {
+          "first": "openresty",
+          "iterations": 289,
+          "openresty_ns": 28017678,
+          "neoc_ns": 34874744
+        },
+        {
+          "first": "neoc",
+          "iterations": 289,
+          "neoc_ns": 35214467,
+          "openresty_ns": 27650700
+        },
+        {
+          "first": "openresty",
+          "iterations": 289,
+          "openresty_ns": 27838522,
+          "neoc_ns": 36690960
+        },
+        {
+          "first": "neoc",
+          "iterations": 289,
+          "neoc_ns": 35596182,
+          "openresty_ns": 28129958
+        },
+        {
+          "first": "openresty",
+          "iterations": 289,
+          "openresty_ns": 27863619,
+          "neoc_ns": 35047084
+        },
+        {
+          "first": "neoc",
+          "iterations": 289,
+          "neoc_ns": 39455922,
+          "openresty_ns": 28021345
+        }
+      ]
+    },
+    "lib:websocket/persistent-unicode-text-echo": {
+      "fixture": "9b95b889935e3cddf3c4d692201b17db4f9e99c62a53fc602083b10cd5550b19",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 845,
+          "neoc_ns": 137192492,
+          "openresty_ns": 39986195
+        },
+        {
+          "first": "openresty",
+          "iterations": 845,
+          "openresty_ns": 55914960,
+          "neoc_ns": 80503445
+        },
+        {
+          "first": "neoc",
+          "iterations": 845,
+          "neoc_ns": 82131960,
+          "openresty_ns": 39682140
+        },
+        {
+          "first": "openresty",
+          "iterations": 845,
+          "openresty_ns": 39854716,
+          "neoc_ns": 79662079
+        },
+        {
+          "first": "neoc",
+          "iterations": 845,
+          "neoc_ns": 82411373,
+          "openresty_ns": 39876855
+        },
+        {
+          "first": "openresty",
+          "iterations": 845,
+          "openresty_ns": 39640082,
+          "neoc_ns": 82588668
+        },
+        {
+          "first": "neoc",
+          "iterations": 845,
+          "neoc_ns": 81770352,
+          "openresty_ns": 40510243
+        }
+      ]
+    },
+    "std:collections/replace-scalar-map-value": {
+      "fixture": "c1e461c02e0ecaabc5d6688e0eb75b4e4c633702f34bee920b34561548e2601e",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 146235,
+          "neoc_ns": 200702239,
+          "openresty_ns": 173566
+        },
+        {
+          "first": "openresty",
+          "iterations": 146235,
+          "openresty_ns": 182743,
+          "neoc_ns": 195099717
+        },
+        {
+          "first": "neoc",
+          "iterations": 146235,
+          "neoc_ns": 194204098,
+          "openresty_ns": 149460
+        },
+        {
+          "first": "openresty",
+          "iterations": 146235,
+          "openresty_ns": 160000,
+          "neoc_ns": 193486622
+        },
+        {
+          "first": "neoc",
+          "iterations": 146235,
+          "neoc_ns": 202584147,
+          "openresty_ns": 169758
+        },
+        {
+          "first": "openresty",
+          "iterations": 146235,
+          "openresty_ns": 147887,
+          "neoc_ns": 212839306
+        },
+        {
+          "first": "neoc",
+          "iterations": 146235,
+          "neoc_ns": 211082647,
+          "openresty_ns": 162284
+        }
+      ]
+    },
+    "std:env/lookup-path-variable": {
+      "fixture": "47098bb1ddc375a0f0cfd9baaf3ddaecd59d6747c90f978cf3718e05cafaf592",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 171799510,
+          "openresty_ns": 11596196
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 11570097,
+          "neoc_ns": 170105858
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 173818131,
+          "openresty_ns": 11678480
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 13699896,
+          "neoc_ns": 168858963
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 169322742,
+          "openresty_ns": 11543928
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 11688679,
+          "neoc_ns": 168881235
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 173256680,
+          "openresty_ns": 11479448
+        }
+      ]
+    },
+    "std:fs/list-32-file-directory": {
+      "fixture": "a41db0030c0bcabb3e1d103f985f62a89d0e774c9fad53a2deb8c5c311f84854",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 1226,
+          "neoc_ns": 159129674,
+          "openresty_ns": 37961061
+        },
+        {
+          "first": "openresty",
+          "iterations": 1226,
+          "openresty_ns": 37886305,
+          "neoc_ns": 155170423
+        },
+        {
+          "first": "neoc",
+          "iterations": 1226,
+          "neoc_ns": 156826951,
+          "openresty_ns": 42773466
+        },
+        {
+          "first": "openresty",
+          "iterations": 1226,
+          "openresty_ns": 36939169,
+          "neoc_ns": 158740731
+        },
+        {
+          "first": "neoc",
+          "iterations": 1226,
+          "neoc_ns": 157083830,
+          "openresty_ns": 38328795
+        },
+        {
+          "first": "openresty",
+          "iterations": 1226,
+          "openresty_ns": 36654446,
+          "neoc_ns": 156830128
+        },
+        {
+          "first": "neoc",
+          "iterations": 1226,
+          "neoc_ns": 154955152,
+          "openresty_ns": 38692616
+        }
+      ]
+    },
+    "std:fs/read-56-kib-file": {
+      "fixture": "fd41bf5f5f0adcf5560dca740289f7de953305028d7493d1d541c4d98eca09c3",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 1583,
+          "neoc_ns": 39495342,
+          "openresty_ns": 54797243
+        },
+        {
+          "first": "openresty",
+          "iterations": 1583,
+          "openresty_ns": 25259434,
+          "neoc_ns": 39009020
+        },
+        {
+          "first": "neoc",
+          "iterations": 1583,
+          "neoc_ns": 42267425,
+          "openresty_ns": 55358244
+        },
+        {
+          "first": "openresty",
+          "iterations": 1583,
+          "openresty_ns": 55657917,
+          "neoc_ns": 39224764
+        },
+        {
+          "first": "neoc",
+          "iterations": 1583,
+          "neoc_ns": 39071957,
+          "openresty_ns": 25187228
+        },
+        {
+          "first": "openresty",
+          "iterations": 1583,
+          "openresty_ns": 55818194,
+          "neoc_ns": 39382873
+        },
+        {
+          "first": "neoc",
+          "iterations": 1583,
+          "neoc_ns": 39157250,
+          "openresty_ns": 59500683
+        }
+      ]
+    },
+    "std:io/read-all-56-kib-string": {
+      "fixture": "d0ac8f583931027e346c3af08e43be2979bc97beff674b6dcff4b41b4c5ea158",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 3487,
+          "neoc_ns": 155206415,
+          "openresty_ns": 908472
+        },
+        {
+          "first": "openresty",
+          "iterations": 3487,
+          "openresty_ns": 885128,
+          "neoc_ns": 161138148
+        },
+        {
+          "first": "neoc",
+          "iterations": 3487,
+          "neoc_ns": 157948472,
+          "openresty_ns": 912520
+        },
+        {
+          "first": "openresty",
+          "iterations": 3487,
+          "openresty_ns": 918441,
+          "neoc_ns": 156328427
+        },
+        {
+          "first": "neoc",
+          "iterations": 3487,
+          "neoc_ns": 155853598,
+          "openresty_ns": 916567
+        },
+        {
+          "first": "openresty",
+          "iterations": 3487,
+          "openresty_ns": 907500,
+          "neoc_ns": 169203210
+        },
+        {
+          "first": "neoc",
+          "iterations": 3487,
+          "neoc_ns": 154790176,
+          "openresty_ns": 916306
+        }
+      ]
+    },
+    "std:net/listener-address": {
+      "fixture": "3300228510186a01d5cc4cdf749e791f0a43a2496f256538176ed96d4954db0e",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 46461,
+          "neoc_ns": 38985799,
+          "openresty_ns": 42816455
+        },
+        {
+          "first": "openresty",
+          "iterations": 46461,
+          "openresty_ns": 43959377,
+          "neoc_ns": 36830721
+        },
+        {
+          "first": "neoc",
+          "iterations": 46461,
+          "neoc_ns": 37911957,
+          "openresty_ns": 42659912
+        },
+        {
+          "first": "openresty",
+          "iterations": 46461,
+          "openresty_ns": 44559381,
+          "neoc_ns": 37649134
+        },
+        {
+          "first": "neoc",
+          "iterations": 46461,
+          "neoc_ns": 37180537,
+          "openresty_ns": 45989079
+        },
+        {
+          "first": "openresty",
+          "iterations": 46461,
+          "openresty_ns": 44414950,
+          "neoc_ns": 39030292
+        },
+        {
+          "first": "neoc",
+          "iterations": 46461,
+          "neoc_ns": 37959867,
+          "openresty_ns": 42721317
+        }
+      ]
+    },
+    "std:net/bind-occupied-loopback-port": {
+      "fixture": "88926b68cbfd2fd9f673a05a791c3e093a242f74a82217775c19fcf3e1ead7d9",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 3050,
+          "neoc_ns": 39263579,
+          "openresty_ns": 46160067
+        },
+        {
+          "first": "openresty",
+          "iterations": 3050,
+          "openresty_ns": 44036131,
+          "neoc_ns": 39206934
+        },
+        {
+          "first": "neoc",
+          "iterations": 3050,
+          "neoc_ns": 39064656,
+          "openresty_ns": 44562105
+        },
+        {
+          "first": "openresty",
+          "iterations": 3050,
+          "openresty_ns": 44087577,
+          "neoc_ns": 39131893
+        },
+        {
+          "first": "neoc",
+          "iterations": 3050,
+          "neoc_ns": 38939452,
+          "openresty_ns": 44097405
+        },
+        {
+          "first": "openresty",
+          "iterations": 3050,
+          "openresty_ns": 52768490,
+          "neoc_ns": 39227982
+        },
+        {
+          "first": "neoc",
+          "iterations": 3050,
+          "neoc_ns": 39274609,
+          "openresty_ns": 44504000
+        }
+      ]
+    },
+    "std:path/normalize-64-relative-segments": {
+      "fixture": "e56d78a083717d623ddb9e0ca992ff6d97ab2839470b3de414b67f46465f19ef",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 8315,
+          "neoc_ns": 29721023,
+          "openresty_ns": 199646698
+        },
+        {
+          "first": "openresty",
+          "iterations": 8315,
+          "openresty_ns": 195337450,
+          "neoc_ns": 29320763
+        },
+        {
+          "first": "neoc",
+          "iterations": 8315,
+          "neoc_ns": 29916477,
+          "openresty_ns": 189151345
+        },
+        {
+          "first": "openresty",
+          "iterations": 8315,
+          "openresty_ns": 204942041,
+          "neoc_ns": 30527350
+        },
+        {
+          "first": "neoc",
+          "iterations": 8315,
+          "neoc_ns": 29647955,
+          "openresty_ns": 192575982
+        },
+        {
+          "first": "openresty",
+          "iterations": 8315,
+          "openresty_ns": 201478451,
+          "neoc_ns": 29165833
+        },
+        {
+          "first": "neoc",
+          "iterations": 8315,
+          "neoc_ns": 29781605,
+          "openresty_ns": 195943404
+        }
+      ]
+    },
+    "std:path/replace-file-extension": {
+      "fixture": "30862cbc1290098b9d9adcbf8884f4e32542e912bf0f0a87d9fbb4239a9935eb",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 197851,
+          "neoc_ns": 195545228,
+          "openresty_ns": 18069062
+        },
+        {
+          "first": "openresty",
+          "iterations": 197851,
+          "openresty_ns": 16495725,
+          "neoc_ns": 195938760
+        },
+        {
+          "first": "neoc",
+          "iterations": 197851,
+          "neoc_ns": 199210776,
+          "openresty_ns": 17819242
+        },
+        {
+          "first": "openresty",
+          "iterations": 197851,
+          "openresty_ns": 16304563,
+          "neoc_ns": 193847445
+        },
+        {
+          "first": "neoc",
+          "iterations": 197851,
+          "neoc_ns": 195525212,
+          "openresty_ns": 16024516
+        },
+        {
+          "first": "openresty",
+          "iterations": 197851,
+          "openresty_ns": 15945190,
+          "neoc_ns": 199549681
+        },
+        {
+          "first": "neoc",
+          "iterations": 197851,
+          "neoc_ns": 201971997,
+          "openresty_ns": 18191569
+        }
+      ]
+    },
+    "std:process/spawn-read-pipe-and-wait": {
+      "fixture": "4c5de778ae2a6a12f2aff3eb5999e7dc5cac63459e05c1e42f194000062d3868",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 32,
+          "neoc_ns": 25630690,
+          "openresty_ns": 32064276
+        },
+        {
+          "first": "openresty",
+          "iterations": 32,
+          "openresty_ns": 31741301,
+          "neoc_ns": 26023734
+        },
+        {
+          "first": "neoc",
+          "iterations": 32,
+          "neoc_ns": 25820298,
+          "openresty_ns": 31560602
+        },
+        {
+          "first": "openresty",
+          "iterations": 32,
+          "openresty_ns": 31751991,
+          "neoc_ns": 25391993
+        },
+        {
+          "first": "neoc",
+          "iterations": 32,
+          "neoc_ns": 25320557,
+          "openresty_ns": 31275388
+        },
+        {
+          "first": "openresty",
+          "iterations": 32,
+          "openresty_ns": 31154752,
+          "neoc_ns": 25421207
+        },
+        {
+          "first": "neoc",
+          "iterations": 32,
+          "neoc_ns": 25217518,
+          "openresty_ns": 31175380
+        }
+      ]
+    },
+    "std:task/spawn-await-return-value": {
+      "fixture": "778701996158dcb9d0dd0f7c12b5ed2eebde1f7fc4c1f5062572c75dd5fc1b74",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 50682,
+          "neoc_ns": 147266156,
+          "openresty_ns": 37187306
+        },
+        {
+          "first": "openresty",
+          "iterations": 50682,
+          "openresty_ns": 36635727,
+          "neoc_ns": 149325213
+        },
+        {
+          "first": "neoc",
+          "iterations": 50682,
+          "neoc_ns": 148778970,
+          "openresty_ns": 35933371
+        },
+        {
+          "first": "openresty",
+          "iterations": 50682,
+          "openresty_ns": 35821963,
+          "neoc_ns": 148127879
+        },
+        {
+          "first": "neoc",
+          "iterations": 50682,
+          "neoc_ns": 144690749,
+          "openresty_ns": 36016417
+        },
+        {
+          "first": "openresty",
+          "iterations": 50682,
+          "openresty_ns": 38937851,
+          "neoc_ns": 156600255
+        },
+        {
+          "first": "neoc",
+          "iterations": 50682,
+          "neoc_ns": 147737418,
+          "openresty_ns": 36876519
+        }
+      ]
+    },
+    "std:thread/offload-and-join-string-result": {
+      "fixture": "ca90e2a0315591ef76edade0c31156f1539495bb9e85550eba785dd3ed82926a",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 49906985,
+          "openresty_ns": 3425118
+        },
+        {
+          "first": "openresty",
+          "iterations": 64,
+          "openresty_ns": 3500379,
+          "neoc_ns": 49292765
+        },
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 49429049,
+          "openresty_ns": 3426792
+        },
+        {
+          "first": "openresty",
+          "iterations": 64,
+          "openresty_ns": 3397306,
+          "neoc_ns": 50350426
+        },
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 49328371,
+          "openresty_ns": 3476634
+        },
+        {
+          "first": "openresty",
+          "iterations": 64,
+          "openresty_ns": 3412034,
+          "neoc_ns": 51332005
+        },
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 51878762,
+          "openresty_ns": 3396705
+        }
+      ]
+    },
+    "std:time/monotonic-clock-elapsed": {
+      "fixture": "ce802b70f25209e47f7239f36f8b2978786033706f946734404470574f79b198",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 128964,
+          "neoc_ns": 191521130,
+          "openresty_ns": 7230428
+        },
+        {
+          "first": "openresty",
+          "iterations": 128964,
+          "openresty_ns": 7196224,
+          "neoc_ns": 201541685
+        },
+        {
+          "first": "neoc",
+          "iterations": 128964,
+          "neoc_ns": 191938621,
+          "openresty_ns": 7225048
+        },
+        {
+          "first": "openresty",
+          "iterations": 128964,
+          "openresty_ns": 7204310,
+          "neoc_ns": 200960316
+        },
+        {
+          "first": "neoc",
+          "iterations": 128964,
+          "neoc_ns": 204297728,
+          "openresty_ns": 7219738
+        },
+        {
+          "first": "openresty",
+          "iterations": 128964,
+          "openresty_ns": 7217885,
+          "neoc_ns": 190750405
+        },
+        {
+          "first": "neoc",
+          "iterations": 128964,
+          "neoc_ns": 194986873,
+          "openresty_ns": 7270053
+        }
+      ]
+    },
+    "std:workers/poll-unfired-shutdown-signal": {
+      "fixture": "4d3ea8c76ec3483840fbeaea9fe04171f4c2e7466c26b91d79f3c993f570f77f",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 102962760,
+          "openresty_ns": 687839
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 680745,
+          "neoc_ns": 111495721
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 102238853,
+          "openresty_ns": 709639
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 700502,
+          "neoc_ns": 103440322
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 102959801,
+          "openresty_ns": 710140
+        },
+        {
+          "first": "openresty",
+          "iterations": 250000,
+          "openresty_ns": 681788,
+          "neoc_ns": 102713119
+        },
+        {
+          "first": "neoc",
+          "iterations": 250000,
+          "neoc_ns": 103941431,
+          "openresty_ns": 708257
+        }
+      ]
+    },
+    "vnd:agent_client_protocol/prompt-with-16-updates": {
+      "fixture": "8d5b9168ddb4b3eb5be152e450865b5ba6dea017b5a2fef7c4219b2391bb1c3b",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 84745273,
+          "openresty_ns": 19161814
+        },
+        {
+          "first": "openresty",
+          "iterations": 64,
+          "openresty_ns": 20931851,
+          "neoc_ns": 84139767
+        },
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 90511587,
+          "openresty_ns": 18682126
+        },
+        {
+          "first": "openresty",
+          "iterations": 64,
+          "openresty_ns": 19363022,
+          "neoc_ns": 82284922
+        },
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 80377348,
+          "openresty_ns": 19196510
+        },
+        {
+          "first": "openresty",
+          "iterations": 64,
+          "openresty_ns": 19107613,
+          "neoc_ns": 82160018
+        },
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 81631397,
+          "openresty_ns": 18823733
+        }
+      ]
+    },
+    "vnd:agent_client_protocol/prompt-with-one-unicode-update": {
+      "fixture": "024dee502051ccdf4b9c096ffdbb13f4a283a9bd8e2b59504b2b863eab65ac77",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 28094452,
+          "openresty_ns": 5420887
+        },
+        {
+          "first": "openresty",
+          "iterations": 64,
+          "openresty_ns": 5260527,
+          "neoc_ns": 25624043
+        },
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 25698290,
+          "openresty_ns": 5212877
+        },
+        {
+          "first": "openresty",
+          "iterations": 64,
+          "openresty_ns": 5241841,
+          "neoc_ns": 25339903
+        },
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 25752516,
+          "openresty_ns": 5446105
+        },
+        {
+          "first": "openresty",
+          "iterations": 64,
+          "openresty_ns": 5324507,
+          "neoc_ns": 25962577
+        },
+        {
+          "first": "neoc",
+          "iterations": 64,
+          "neoc_ns": 25753304,
+          "openresty_ns": 5227806
+        }
+      ]
+    },
+    "vnd:bollard/list-64-container-responses": {
+      "fixture": "f37715b2c5ab03f1324fa1777c7d2f04ea839b956ede1ebd7d42e3be6159d2b6",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 100,
+          "neoc_ns": 74388574,
+          "openresty_ns": 37434894
+        },
+        {
+          "first": "openresty",
+          "iterations": 100,
+          "openresty_ns": 70675699,
+          "neoc_ns": 87968452
+        },
+        {
+          "first": "neoc",
+          "iterations": 100,
+          "neoc_ns": 75638038,
+          "openresty_ns": 36110933
+        },
+        {
+          "first": "openresty",
+          "iterations": 100,
+          "openresty_ns": 38592093,
+          "neoc_ns": 77595375
+        },
+        {
+          "first": "neoc",
+          "iterations": 100,
+          "neoc_ns": 75657294,
+          "openresty_ns": 37503253
+        },
+        {
+          "first": "openresty",
+          "iterations": 100,
+          "openresty_ns": 37227275,
+          "neoc_ns": 74675073
+        },
+        {
+          "first": "neoc",
+          "iterations": 100,
+          "neoc_ns": 76796879,
+          "openresty_ns": 37338022
+        }
+      ]
+    },
+    "vnd:bollard/inspect-one-container-response": {
+      "fixture": "3d1398a20fbdc55b6e2960b4ab7f9c00db90175bb07f228e2122aca69b949432",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 208,
+          "neoc_ns": 122054780,
+          "openresty_ns": 40955798
+        },
+        {
+          "first": "openresty",
+          "iterations": 208,
+          "openresty_ns": 33982473,
+          "neoc_ns": 87915294
+        },
+        {
+          "first": "neoc",
+          "iterations": 208,
+          "neoc_ns": 88816475,
+          "openresty_ns": 33661780
+        },
+        {
+          "first": "openresty",
+          "iterations": 208,
+          "openresty_ns": 33244768,
+          "neoc_ns": 90392117
+        },
+        {
+          "first": "neoc",
+          "iterations": 208,
+          "neoc_ns": 89758810,
+          "openresty_ns": 33530333
+        },
+        {
+          "first": "openresty",
+          "iterations": 208,
+          "openresty_ns": 33255508,
+          "neoc_ns": 89974052
+        },
+        {
+          "first": "neoc",
+          "iterations": 208,
+          "neoc_ns": 94026027,
+          "openresty_ns": 33269595
+        }
+      ]
+    },
+    "vnd:hyper/get-health-body-and-status": {
+      "fixture": "679c345d547544914def5f7d5add9127569cddbace354e38220f74f80ada76d7",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 128,
+          "neoc_ns": 40721036,
+          "openresty_ns": 20513290
+        },
+        {
+          "first": "openresty",
+          "iterations": 128,
+          "openresty_ns": 20505768,
+          "neoc_ns": 22606395
+        },
+        {
+          "first": "neoc",
+          "iterations": 128,
+          "neoc_ns": 23340538,
+          "openresty_ns": 20852807
+        },
+        {
+          "first": "openresty",
+          "iterations": 128,
+          "openresty_ns": 20561150,
+          "neoc_ns": 22927644
+        },
+        {
+          "first": "neoc",
+          "iterations": 128,
+          "neoc_ns": 23132268,
+          "openresty_ns": 20861754
+        },
+        {
+          "first": "openresty",
+          "iterations": 128,
+          "openresty_ns": 21740560,
+          "neoc_ns": 24537301
+        },
+        {
+          "first": "neoc",
+          "iterations": 128,
+          "neoc_ns": 23580047,
+          "openresty_ns": 21008158
+        }
+      ]
+    },
+    "vnd:jsonschema/validate-64-jobs": {
+      "fixture": "30e6eb1c304c9e34ad04d74fa2840584599bc4a81b952809a9a7ef4bbe33d61f",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 1436,
+          "neoc_ns": 211377644,
+          "openresty_ns": 19514429
+        },
+        {
+          "first": "openresty",
+          "iterations": 1436,
+          "openresty_ns": 20145171,
+          "neoc_ns": 196927326
+        },
+        {
+          "first": "neoc",
+          "iterations": 1436,
+          "neoc_ns": 194410680,
+          "openresty_ns": 20326510
+        },
+        {
+          "first": "openresty",
+          "iterations": 1436,
+          "openresty_ns": 20346798,
+          "neoc_ns": 195127292
+        },
+        {
+          "first": "neoc",
+          "iterations": 1436,
+          "neoc_ns": 192827694,
+          "openresty_ns": 21614444
+        },
+        {
+          "first": "openresty",
+          "iterations": 1436,
+          "openresty_ns": 20849250,
+          "neoc_ns": 192433895
+        },
+        {
+          "first": "neoc",
+          "iterations": 1436,
+          "neoc_ns": 205056068,
+          "openresty_ns": 19863362
+        }
+      ]
+    },
+    "vnd:keyring/mock-search-64-of-129": {
+      "fixture": "a33e039f10238345f28e35f42a77d79375abd5c90d0dbbd2e16b7d633f693306",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 2698,
+          "neoc_ns": 186991960,
+          "openresty_ns": 5227235
+        },
+        {
+          "first": "openresty",
+          "iterations": 2698,
+          "openresty_ns": 5284824,
+          "neoc_ns": 184438355
+        },
+        {
+          "first": "neoc",
+          "iterations": 2698,
+          "neoc_ns": 189588153,
+          "openresty_ns": 5214100
+        },
+        {
+          "first": "openresty",
+          "iterations": 2698,
+          "openresty_ns": 5337341,
+          "neoc_ns": 199216738
+        },
+        {
+          "first": "neoc",
+          "iterations": 2698,
+          "neoc_ns": 188896335,
+          "openresty_ns": 5253434
+        },
+        {
+          "first": "openresty",
+          "iterations": 2698,
+          "openresty_ns": 5204693,
+          "neoc_ns": 188636714
+        },
+        {
+          "first": "neoc",
+          "iterations": 2698,
+          "neoc_ns": 184633876,
+          "openresty_ns": 5373669
+        }
+      ]
+    },
+    "vnd:keyring/mock-binary-secret-read": {
+      "fixture": "9402f8ac60b2758bcc1df5740e456ddfb500271b7204e479c331d387697bae35",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 5624,
+          "neoc_ns": 203257955,
+          "openresty_ns": 20608
+        },
+        {
+          "first": "openresty",
+          "iterations": 5624,
+          "openresty_ns": 17814,
+          "neoc_ns": 221558566
+        },
+        {
+          "first": "neoc",
+          "iterations": 5624,
+          "neoc_ns": 202611662,
+          "openresty_ns": 17453
+        },
+        {
+          "first": "openresty",
+          "iterations": 5624,
+          "openresty_ns": 18023,
+          "neoc_ns": 205565584
+        },
+        {
+          "first": "neoc",
+          "iterations": 5624,
+          "neoc_ns": 209135358,
+          "openresty_ns": 24957
+        },
+        {
+          "first": "openresty",
+          "iterations": 5624,
+          "openresty_ns": 17724,
+          "neoc_ns": 208731571
+        },
+        {
+          "first": "neoc",
+          "iterations": 5624,
+          "neoc_ns": 206310230,
+          "openresty_ns": 17592
+        }
+      ]
+    },
+    "vnd:portable_pty/spawn-tty-verify-exit-code": {
+      "fixture": "9ea4a7992d43f43b8ec5426b47c5c66c678ef95521be2607ed65e7bb6763369c",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 8,
+          "neoc_ns": 14472958,
+          "openresty_ns": 94347383
+        },
+        {
+          "first": "openresty",
+          "iterations": 8,
+          "openresty_ns": 94198514,
+          "neoc_ns": 16153655
+        },
+        {
+          "first": "neoc",
+          "iterations": 8,
+          "neoc_ns": 15212653,
+          "openresty_ns": 94241494
+        },
+        {
+          "first": "openresty",
+          "iterations": 8,
+          "openresty_ns": 94112593,
+          "neoc_ns": 18818974
+        },
+        {
+          "first": "neoc",
+          "iterations": 8,
+          "neoc_ns": 14303581,
+          "openresty_ns": 94844715
+        },
+        {
+          "first": "openresty",
+          "iterations": 8,
+          "openresty_ns": 98280184,
+          "neoc_ns": 18122309
+        },
+        {
+          "first": "neoc",
+          "iterations": 8,
+          "neoc_ns": 14177064,
+          "openresty_ns": 95558359
+        }
+      ]
+    },
+    "vnd:quick_xml/decode-repeated-elements": {
+      "fixture": "c6bbb1a89e9e94414cd5a245fa01d9ddf07ee6423f1606fd0dd74715c23d4418",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 115,
+          "neoc_ns": 38049134,
+          "openresty_ns": 44400525
+        },
+        {
+          "first": "openresty",
+          "iterations": 115,
+          "openresty_ns": 44760439,
+          "neoc_ns": 38022594
+        },
+        {
+          "first": "neoc",
+          "iterations": 115,
+          "neoc_ns": 37990446,
+          "openresty_ns": 46483892
+        },
+        {
+          "first": "openresty",
+          "iterations": 115,
+          "openresty_ns": 44827199,
+          "neoc_ns": 38159182
+        },
+        {
+          "first": "neoc",
+          "iterations": 115,
+          "neoc_ns": 37975608,
+          "openresty_ns": 50575635
+        },
+        {
+          "first": "openresty",
+          "iterations": 115,
+          "openresty_ns": 45500600,
+          "neoc_ns": 42126562
+        },
+        {
+          "first": "neoc",
+          "iterations": 115,
+          "neoc_ns": 37831629,
+          "openresty_ns": 44190116
+        }
+      ]
+    },
+    "vnd:quick_xml/decode-entities": {
+      "fixture": "6429cc78c990b67cc798af11b02e550696f6caf2d83afc0824ab45b9cf0dae74",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 1356,
+          "neoc_ns": 39838457,
+          "openresty_ns": 39721016
+        },
+        {
+          "first": "openresty",
+          "iterations": 1356,
+          "openresty_ns": 38278405,
+          "neoc_ns": 39726777
+        },
+        {
+          "first": "neoc",
+          "iterations": 1356,
+          "neoc_ns": 39651586,
+          "openresty_ns": 42105154
+        },
+        {
+          "first": "openresty",
+          "iterations": 1356,
+          "openresty_ns": 38313691,
+          "neoc_ns": 39736045
+        },
+        {
+          "first": "neoc",
+          "iterations": 1356,
+          "neoc_ns": 40219550,
+          "openresty_ns": 38222981
+        },
+        {
+          "first": "openresty",
+          "iterations": 1356,
+          "openresty_ns": 39248993,
+          "neoc_ns": 39620097
+        },
+        {
+          "first": "neoc",
+          "iterations": 1356,
+          "neoc_ns": 42207844,
+          "openresty_ns": 39570865
+        }
+      ]
+    },
+    "vnd:rusqlite/query-128-rows": {
+      "fixture": "64294922ce3d40fae88857abe1ff6228e026bf326c5fa49896e33477f5e150e3",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 370,
+          "neoc_ns": 49708150,
+          "openresty_ns": 39080938
+        },
+        {
+          "first": "openresty",
+          "iterations": 370,
+          "openresty_ns": 40029204,
+          "neoc_ns": 50103370
+        },
+        {
+          "first": "neoc",
+          "iterations": 370,
+          "neoc_ns": 49910870,
+          "openresty_ns": 40444071
+        },
+        {
+          "first": "openresty",
+          "iterations": 370,
+          "openresty_ns": 40587781,
+          "neoc_ns": 51113263
+        },
+        {
+          "first": "neoc",
+          "iterations": 370,
+          "neoc_ns": 49779755,
+          "openresty_ns": 40128670
+        },
+        {
+          "first": "openresty",
+          "iterations": 370,
+          "openresty_ns": 39646067,
+          "neoc_ns": 49878479
+        },
+        {
+          "first": "neoc",
+          "iterations": 370,
+          "neoc_ns": 57614855,
+          "openresty_ns": 45099958
+        }
+      ]
+    },
+    "vnd:rusqlite/query-one-indexed-row": {
+      "fixture": "69aae1f43cbf2120f8c0ada9d789c31eea6e84c85407f576058248ab4db0a52d",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 33485,
+          "neoc_ns": 71092057,
+          "openresty_ns": 38349697
+        },
+        {
+          "first": "openresty",
+          "iterations": 33485,
+          "openresty_ns": 38396054,
+          "neoc_ns": 71435742
+        },
+        {
+          "first": "neoc",
+          "iterations": 33485,
+          "neoc_ns": 75765301,
+          "openresty_ns": 39333300
+        },
+        {
+          "first": "openresty",
+          "iterations": 33485,
+          "openresty_ns": 38226266,
+          "neoc_ns": 71380849
+        },
+        {
+          "first": "neoc",
+          "iterations": 33485,
+          "neoc_ns": 70329539,
+          "openresty_ns": 37979062
+        },
+        {
+          "first": "openresty",
+          "iterations": 33485,
+          "openresty_ns": 45719827,
+          "neoc_ns": 77309208
+        },
+        {
+          "first": "neoc",
+          "iterations": 33485,
+          "neoc_ns": 71792931,
+          "openresty_ns": 38624101
+        }
+      ]
+    },
+    "vnd:serde_json/decode-128-jobs": {
+      "fixture": "6b8f2ff3d5118eece6cf02772e133cecb2c66259323dd904cfb55844e2238399",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 559,
+          "neoc_ns": 107358542,
+          "openresty_ns": 39258552
+        },
+        {
+          "first": "openresty",
+          "iterations": 559,
+          "openresty_ns": 41201239,
+          "neoc_ns": 100657168
+        },
+        {
+          "first": "neoc",
+          "iterations": 559,
+          "neoc_ns": 96336875,
+          "openresty_ns": 38595820
+        },
+        {
+          "first": "openresty",
+          "iterations": 559,
+          "openresty_ns": 39105656,
+          "neoc_ns": 105964771
+        },
+        {
+          "first": "neoc",
+          "iterations": 559,
+          "neoc_ns": 101710621,
+          "openresty_ns": 40036831
+        },
+        {
+          "first": "openresty",
+          "iterations": 559,
+          "openresty_ns": 39896908,
+          "neoc_ns": 104581069
+        },
+        {
+          "first": "neoc",
+          "iterations": 559,
+          "neoc_ns": 100079115,
+          "openresty_ns": 39605542
+        }
+      ]
+    },
+    "vnd:serde_yaml/decode-block-jobs": {
+      "fixture": "ee028b638cef69a7031afbd8e656801df5603221c44d3cb4da3f90535c06bfb1",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 47,
+          "neoc_ns": 26221821,
+          "openresty_ns": 210514622
+        },
+        {
+          "first": "openresty",
+          "iterations": 47,
+          "openresty_ns": 210747057,
+          "neoc_ns": 25105529
+        },
+        {
+          "first": "neoc",
+          "iterations": 47,
+          "neoc_ns": 27612416,
+          "openresty_ns": 214535313
+        },
+        {
+          "first": "openresty",
+          "iterations": 47,
+          "openresty_ns": 210405948,
+          "neoc_ns": 24949357
+        },
+        {
+          "first": "neoc",
+          "iterations": 47,
+          "neoc_ns": 24828160,
+          "openresty_ns": 212910639
+        },
+        {
+          "first": "openresty",
+          "iterations": 47,
+          "openresty_ns": 209491144,
+          "neoc_ns": 24828120
+        },
+        {
+          "first": "neoc",
+          "iterations": 47,
+          "neoc_ns": 24817821,
+          "openresty_ns": 212136259
+        }
+      ]
+    },
+    "vnd:serde_yaml/decode-flow-aliases": {
+      "fixture": "8601734c948cb89adbce16d83db16e94d4731dc5793bacc48f9e883f44c5ed15",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 1034,
+          "neoc_ns": 38974139,
+          "openresty_ns": 113114103
+        },
+        {
+          "first": "openresty",
+          "iterations": 1034,
+          "openresty_ns": 114165624,
+          "neoc_ns": 39014956
+        },
+        {
+          "first": "neoc",
+          "iterations": 1034,
+          "neoc_ns": 38811554,
+          "openresty_ns": 121710357
+        },
+        {
+          "first": "openresty",
+          "iterations": 1034,
+          "openresty_ns": 114741913,
+          "neoc_ns": 42604921
+        },
+        {
+          "first": "neoc",
+          "iterations": 1034,
+          "neoc_ns": 38934506,
+          "openresty_ns": 112672552
+        },
+        {
+          "first": "openresty",
+          "iterations": 1034,
+          "openresty_ns": 113290620,
+          "neoc_ns": 43260877
+        },
+        {
+          "first": "neoc",
+          "iterations": 1034,
+          "neoc_ns": 39849886,
+          "openresty_ns": 112713668
+        }
+      ]
+    },
+    "vnd:service_manager/mock-list-128-services": {
+      "fixture": "e8b8b0939830571a685ca1aa2322cc6b0d2d419308cb61ee497199bd6fc479f6",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 479,
+          "neoc_ns": 189312589,
+          "openresty_ns": 34627449
+        },
+        {
+          "first": "openresty",
+          "iterations": 479,
+          "openresty_ns": 39353016,
+          "neoc_ns": 189777078
+        },
+        {
+          "first": "neoc",
+          "iterations": 479,
+          "neoc_ns": 192175969,
+          "openresty_ns": 34655201
+        },
+        {
+          "first": "openresty",
+          "iterations": 479,
+          "openresty_ns": 36140762,
+          "neoc_ns": 191513148
+        },
+        {
+          "first": "neoc",
+          "iterations": 479,
+          "neoc_ns": 190879933,
+          "openresty_ns": 34106383
+        },
+        {
+          "first": "openresty",
+          "iterations": 479,
+          "openresty_ns": 34562197,
+          "neoc_ns": 191502078
+        },
+        {
+          "first": "neoc",
+          "iterations": 479,
+          "neoc_ns": 188056697,
+          "openresty_ns": 35449248
+        }
+      ]
+    },
+    "vnd:service_manager/mock-get-one-service": {
+      "fixture": "25e1111629b6bfeb152e3598ec0882d506eb45912f7453dcea7b6e6a8190913b",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 4318,
+          "neoc_ns": 191702342,
+          "openresty_ns": 1044966
+        },
+        {
+          "first": "openresty",
+          "iterations": 4318,
+          "openresty_ns": 1060266,
+          "neoc_ns": 209424682
+        },
+        {
+          "first": "neoc",
+          "iterations": 4318,
+          "neoc_ns": 189796314,
+          "openresty_ns": 1069803
+        },
+        {
+          "first": "openresty",
+          "iterations": 4318,
+          "openresty_ns": 1041390,
+          "neoc_ns": 181085654
+        },
+        {
+          "first": "neoc",
+          "iterations": 4318,
+          "neoc_ns": 192371827,
+          "openresty_ns": 1049376
+        },
+        {
+          "first": "openresty",
+          "iterations": 4318,
+          "openresty_ns": 1125068,
+          "neoc_ns": 189353822
+        },
+        {
+          "first": "neoc",
+          "iterations": 4318,
+          "neoc_ns": 185506774,
+          "openresty_ns": 1049186
+        }
+      ]
+    },
+    "vnd:sqlx_mysql/query-128-rows": {
+      "fixture": "da4b609b296d196d85b90465fddcb41e89aded85d89762c626fa3ed0a2482f96",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 75,
+          "neoc_ns": 48954601,
+          "openresty_ns": 22637122
+        },
+        {
+          "first": "openresty",
+          "iterations": 75,
+          "openresty_ns": 22141644,
+          "neoc_ns": 41381772
+        },
+        {
+          "first": "neoc",
+          "iterations": 75,
+          "neoc_ns": 41089625,
+          "openresty_ns": 22467355
+        },
+        {
+          "first": "openresty",
+          "iterations": 75,
+          "openresty_ns": 22878325,
+          "neoc_ns": 41361603
+        },
+        {
+          "first": "neoc",
+          "iterations": 75,
+          "neoc_ns": 47824221,
+          "openresty_ns": 22148847
+        },
+        {
+          "first": "openresty",
+          "iterations": 75,
+          "openresty_ns": 22467836,
+          "neoc_ns": 42040356
+        },
+        {
+          "first": "neoc",
+          "iterations": 75,
+          "neoc_ns": 41526692,
+          "openresty_ns": 22224390
+        }
+      ]
+    },
+    "vnd:sqlx_mysql/query-one-row": {
+      "fixture": "98a96556eff53e3e68f44a39b9c3cdca11d5b004738820c6b90de131956250ef",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 430,
+          "neoc_ns": 94063174,
+          "openresty_ns": 33689321
+        },
+        {
+          "first": "openresty",
+          "iterations": 430,
+          "openresty_ns": 43582175,
+          "neoc_ns": 94113084
+        },
+        {
+          "first": "neoc",
+          "iterations": 430,
+          "neoc_ns": 93278221,
+          "openresty_ns": 28276193
+        },
+        {
+          "first": "openresty",
+          "iterations": 430,
+          "openresty_ns": 28573300,
+          "neoc_ns": 93818922
+        },
+        {
+          "first": "neoc",
+          "iterations": 430,
+          "neoc_ns": 117521085,
+          "openresty_ns": 29051685
+        },
+        {
+          "first": "openresty",
+          "iterations": 430,
+          "openresty_ns": 27626329,
+          "neoc_ns": 96559847
+        },
+        {
+          "first": "neoc",
+          "iterations": 430,
+          "neoc_ns": 93784318,
+          "openresty_ns": 28316502
+        }
+      ]
+    },
+    "vnd:sqlx_postgres/query-128-rows": {
+      "fixture": "934634ca7038d9dcc1dd63a43dea0462737a2b098d11a8163b6b0d5046d42514",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 100,
+          "neoc_ns": 96243044,
+          "openresty_ns": 38292531
+        },
+        {
+          "first": "openresty",
+          "iterations": 100,
+          "openresty_ns": 38314733,
+          "neoc_ns": 60981140
+        },
+        {
+          "first": "neoc",
+          "iterations": 100,
+          "neoc_ns": 61569409,
+          "openresty_ns": 38661831
+        },
+        {
+          "first": "openresty",
+          "iterations": 100,
+          "openresty_ns": 53332696,
+          "neoc_ns": 60983539
+        },
+        {
+          "first": "neoc",
+          "iterations": 100,
+          "neoc_ns": 80459690,
+          "openresty_ns": 38272822
+        },
+        {
+          "first": "openresty",
+          "iterations": 100,
+          "openresty_ns": 38015951,
+          "neoc_ns": 61452280
+        },
+        {
+          "first": "neoc",
+          "iterations": 100,
+          "neoc_ns": 61126828,
+          "openresty_ns": 38240471
+        }
+      ]
+    },
+    "vnd:sqlx_postgres/query-one-bound-row": {
+      "fixture": "04bb1b9f5c1d0b337b98eebbca26ff24bb6b628e5b4ce638f083793437340d00",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 384,
+          "neoc_ns": 59931218,
+          "openresty_ns": 40246370
+        },
+        {
+          "first": "openresty",
+          "iterations": 384,
+          "openresty_ns": 46084028,
+          "neoc_ns": 58721609
+        },
+        {
+          "first": "neoc",
+          "iterations": 384,
+          "neoc_ns": 69453901,
+          "openresty_ns": 39286451
+        },
+        {
+          "first": "openresty",
+          "iterations": 384,
+          "openresty_ns": 38695374,
+          "neoc_ns": 60215521
+        },
+        {
+          "first": "neoc",
+          "iterations": 384,
+          "neoc_ns": 59791515,
+          "openresty_ns": 38792753
+        },
+        {
+          "first": "openresty",
+          "iterations": 384,
+          "openresty_ns": 40769981,
+          "neoc_ns": 60978342
+        },
+        {
+          "first": "neoc",
+          "iterations": 384,
+          "neoc_ns": 78799855,
+          "openresty_ns": 39524828
+        }
+      ]
+    },
+    "vnd:sysinfo/read-cached-memory-snapshot": {
+      "fixture": "291255d69afad219efe1dde89133c310007700e782c089a4c6af323d919a005a",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 185721,
+          "neoc_ns": 201738317,
+          "openresty_ns": 121688
+        },
+        {
+          "first": "openresty",
+          "iterations": 185721,
+          "openresty_ns": 126958,
+          "neoc_ns": 191742670
+        },
+        {
+          "first": "neoc",
+          "iterations": 185721,
+          "neoc_ns": 198435839,
+          "openresty_ns": 144711
+        },
+        {
+          "first": "openresty",
+          "iterations": 185721,
+          "openresty_ns": 121167,
+          "neoc_ns": 212448264
+        },
+        {
+          "first": "neoc",
+          "iterations": 185721,
+          "neoc_ns": 193741627,
+          "openresty_ns": 118933
+        },
+        {
+          "first": "openresty",
+          "iterations": 185721,
+          "openresty_ns": 118522,
+          "neoc_ns": 186666426
+        },
+        {
+          "first": "neoc",
+          "iterations": 185721,
+          "neoc_ns": 203451484,
+          "openresty_ns": 136375
+        }
+      ]
+    },
+    "vnd:testcontainers_modules/start-wait-stop-remove": {
+      "fixture": "6b3be69e89861bd721eeb3d21241c06a2d70111371b1e0729ce1540dab076fa1",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 1,
+          "neoc_ns": 279926303,
+          "openresty_ns": 293096866
+        },
+        {
+          "first": "openresty",
+          "iterations": 1,
+          "openresty_ns": 419909180,
+          "neoc_ns": 284202957
+        },
+        {
+          "first": "neoc",
+          "iterations": 1,
+          "neoc_ns": 287494167,
+          "openresty_ns": 396489208
+        },
+        {
+          "first": "openresty",
+          "iterations": 1,
+          "openresty_ns": 276503827,
+          "neoc_ns": 274897148
+        },
+        {
+          "first": "neoc",
+          "iterations": 1,
+          "neoc_ns": 286060287,
+          "openresty_ns": 287156412
+        },
+        {
+          "first": "openresty",
+          "iterations": 1,
+          "openresty_ns": 285550384,
+          "neoc_ns": 283827435
+        },
+        {
+          "first": "neoc",
+          "iterations": 1,
+          "neoc_ns": 285866187,
+          "openresty_ns": 302064421
+        }
+      ]
+    },
+    "vnd:toml/decode-array-of-tables": {
+      "fixture": "e6c5508cdb6e3872778b05f9853a7e0548343ea29c6aaad7a017bdfd7357006b",
+      "pairs": [
+        {
+          "first": "neoc",
+          "iterations": 45,
+          "neoc_ns": 16347278,
+          "openresty_ns": 203871775
+        },
+        {
+          "first": "openresty",
+          "iterations": 45,
+          "openresty_ns": 193944258,
+          "neoc_ns": 16318204
+        },
+        {
+          "first": "neoc",
+          "iterations": 45,
+          "neoc_ns": 16408523,
+          "openresty_ns": 191628899
+        },
+        {
+          "first": "openresty",
+          "iterations": 45,
+          "openresty_ns": 193975051,
+          "neoc_ns": 16338521
+        },
+        {
+          "first": "neoc",
+          "iterations": 45,
+          "neoc_ns": 17832517,
+          "openresty_ns": 202468988
+        },
+        {
+          "first": "openresty",
+          "iterations": 45,
+          "openresty_ns": 196757899,
+          "neoc_ns": 16478402
+        },
+        {
+          "first": "neoc",
+          "iterations": 45,
+          "neoc_ns": 16482029,
+          "openresty_ns": 193068314
+        }
+      ]
+    }
+  },
+  "errors": {}
+}
