@@ -50,6 +50,15 @@ class RegressionCheck(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Run calibration on it first", result.stderr)
 
+    def test_neo_fixed_concurrency_throughput_regression_fails(self):
+        candidate = deepcopy(REFERENCE)
+        for trial in candidate:
+            if trial["runtime"] == "neocloud" and trial["mode"] == "concurrency":
+                trial["successful_rps"] *= 0.8
+        result = self.run_report(candidate)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("successful throughput fell below tolerance", result.stderr)
+
     def test_openresty_slowdown_is_reported_without_grading_its_latency(self):
         candidate = deepcopy(REFERENCE)
         for trial in candidate:

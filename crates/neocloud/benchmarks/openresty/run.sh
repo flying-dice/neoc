@@ -41,6 +41,11 @@ case "$workload" in
     mixed|http|json|postgres|redis|dynamo) ;;
     *) echo "Unknown workload $workload" >&2; exit 2 ;;
 esac
+case "${BENCH_MODE:-both}" in
+    both) modes=(rate concurrency) ;;
+    rate|concurrency) modes=("$BENCH_MODE") ;;
+    *) echo "Unknown benchmark mode $BENCH_MODE" >&2; exit 2 ;;
+esac
 
 for app in http postgres redis dynamo; do
     folder="$BENCH_FIXTURES/bench-$app"
@@ -89,8 +94,8 @@ printf '\n'
     printf 'cpuset worker=%s load=%s postgres=%s redis=%s localstack=%s\n' \
         "${BENCH_RUNTIME_CPU:-0}" "${BENCH_LOAD_CPUS:-1-2}" "${BENCH_POSTGRES_CPU:-3}" "${BENCH_REDIS_CPU:-4}" "${BENCH_LOCALSTACK_CPU:-5}"
     printf 'AWS client %s\n' "$aws_revision"
-    printf 'dynamo settings neo_vm_pool=%s openresty_keepalive_ms=%s\n' \
-        "${BENCH_VM_POOL_SIZE:-2}" "${BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS:-0}"
+    printf 'dynamo settings neo_vm_pool=%s openresty_keepalive_ms=%s localstack_cpus=%s\n' \
+        "${BENCH_VM_POOL_SIZE:-2}" "${BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS:-0}" "${BENCH_LOCALSTACK_CPUS:-1}"
     "${compose[@]}" config --images
     docker inspect --type image --format '{{.Id}} {{json .Config.Labels}}' "${BENCH_NEO_IMAGE:-neocloud:openresty-bench}" neocloud-openresty:bench
     "${compose[@]}" exec -T neocloud neocloud --version
@@ -111,7 +116,7 @@ measure() {
 }
 
 for ((round = 1; round <= rounds; round++)); do
-    for mode in rate concurrency; do
+    for mode in "${modes[@]}"; do
         if (( round % 2 )); then
             measure neocloud "$mode" "$round"
             measure openresty "$mode" "$round"

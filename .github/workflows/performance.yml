@@ -34,6 +34,8 @@ jobs:
     name: Validate benchmark and regression check
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      calibrated: ${{ steps.baseline.outputs.calibrated }}
     defaults:
       run:
         working-directory: crates/neocloud/benchmarks/openresty
@@ -47,13 +49,19 @@ jobs:
           BENCH_FIXTURES: ${{ runner.temp }}
           BENCH_RESULTS: ${{ runner.temp }}
       - run: python3 -B -m unittest test_report.py
+      - name: Look for a dedicated runner baseline
+        id: baseline
+        run: |
+          if [ -f reference-dedicated.json ]; then
+            echo "calibrated=true" >> "$GITHUB_OUTPUT"
+          fi
 
   regression:
     name: Measure the dedicated runner
     needs: validate
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'push' && vars.NEOC_PERF_ENABLED == 'true') ||
+      ((github.event_name == 'push' && needs.validate.outputs.calibrated == 'true') ||
       (github.event_name == 'workflow_dispatch' && inputs.mode != 'validate'))
     runs-on:
       group: neoc-performance
@@ -77,6 +85,12 @@ jobs:
           MODE: ${{ inputs.mode || 'check' }}
           TOLERANCE: ${{ vars.NEOC_PERF_TOLERANCE || '0.15' }}
           DYNAMO_TAIL_TOLERANCE: ${{ vars.NEOC_PERF_DYNAMO_P99_TOLERANCE || '0.30' }}
+          BENCH_SKIP_BUILD: "0"
+          BENCH_WORKLOAD: mixed
+          BENCH_MODE: both
+          BENCH_VM_POOL_SIZE: "2"
+          BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS: "0"
+          BENCH_LOCALSTACK_CPUS: "1"
         run: |
           if (( $(docker info --format '{{.NCPU}}') < 6 )); then
             echo "::error::The dedicated benchmark needs six Docker CPUs"
@@ -108,6 +122,6 @@ jobs:
         if: always()
         with:
           name: neoc-performance-${{ github.run_attempt }}
-          path: ${{ env.BENCH_RESULTS }}
+          path: ${{ runner.temp }}/neoc-performance-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: ignore
           retention-days: 30

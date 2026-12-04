@@ -20,7 +20,9 @@ Use OpenResty as the reference for four apps on a resource-constrained Docker wo
 
 - Route recorded measurements to the dedicated Linux runner labelled `neoc-performance`. Serialize the jobs and run trusted code from `main`. Calibration runs collect a candidate baseline without grading it. Keep push-triggered grading disabled until the dedicated runner and its baseline are configured.
 - Retain raw trials and provenance as Actions artifacts, including when a comparison fails. Report warm mixed throughput and per-case p95 and p99 in the job summary. Grade NeoCloud mixed p95, throughput, and DynamoDB p99 against that runner's baseline. Report changes in the OpenResty control alongside the candidate.
-- Diagnose DynamoDB using matched runs at two VM pool sizes and an OpenResty control with upstream socket reuse toggled. Keep the production-shaped reference on the default two-VM pool. Document observed costs separately from suspected causes.
+- Diagnose DynamoDB using matched runs at two VM pool sizes, an OpenResty control with upstream socket reuse toggled, and an increased LocalStack CPU budget. Keep the production-shaped reference on the default two-VM pool and one LocalStack CPU. Document observed costs separately from suspected causes.
+
+The benchmark runs locally and GitHub-hosted validation has passed. The grading job requires an assigned dedicated runner and a calibration from that runner.
 
 ## Related
 
