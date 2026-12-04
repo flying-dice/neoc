@@ -9,7 +9,7 @@ const runtime = __ENV.RUNTIME;
 const mode = __ENV.MODE;
 const workload = __ENV.WORKLOAD;
 const duration = Number(__ENV.DURATION);
-const vus = Number(__ENV.VUS);
+const vus = Number(mode === "rate" ? __ENV.RATE_VUS : __ENV.VUS);
 const rate = Number(__ENV.RATE);
 const succeeded = new Counter("successful_responses");
 const failed = new Counter("invalid_responses");

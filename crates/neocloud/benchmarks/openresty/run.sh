@@ -33,8 +33,9 @@ rounds=${BENCH_ROUNDS:-3}
 duration=${BENCH_DURATION:-12}
 rate=${BENCH_RATE:-400}
 vus=${BENCH_VUS:-32}
+rate_vus=${BENCH_RATE_VUS:-64}
 workload=${BENCH_WORKLOAD:-mixed}
-for value in "$rounds" "$duration" "$rate" "$vus"; do
+for value in "$rounds" "$duration" "$rate" "$vus" "$rate_vus"; do
     [[ "$value" =~ ^[1-9][0-9]*$ ]] || { echo "Round, duration, rate and VU settings must be positive integers" >&2; exit 2; }
 done
 case "$workload" in
@@ -136,7 +137,7 @@ measure() {
     "${compose[@]}" pause "$other"
     "${compose[@]}" run --rm --no-deps -T --user "$(id -u):$(id -g)" \
         -e "RUNTIME=$1" -e "MODE=$2" -e "WORKLOAD=$workload" -e "DURATION=$duration" \
-        -e "RATE=$rate" -e "VUS=$vus" -e "FILE=$1-$2-$3.json" \
+        -e "RATE=$rate" -e "VUS=$vus" -e "RATE_VUS=$rate_vus" -e "FILE=$1-$2-$3.json" \
         load run --quiet /work/load.js || status=$?
     "${compose[@]}" unpause "$other"
     return "$status"

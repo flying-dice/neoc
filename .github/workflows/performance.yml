@@ -88,6 +88,7 @@ jobs:
           BENCH_SKIP_BUILD: "0"
           BENCH_WORKLOAD: mixed
           BENCH_MODE: both
+          BENCH_RATE_VUS: "64"
           BENCH_VM_POOL_SIZE: "2"
           BENCH_NEO_JSON_MODE: select
           BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS: "60000"

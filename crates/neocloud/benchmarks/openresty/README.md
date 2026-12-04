@@ -28,14 +28,15 @@ and `curl` and `shasum` on PATH. Run from the repository root.
 BENCH_RESULTS=/tmp/neoc-reference crates/neocloud/benchmarks/openresty/run.sh
 ```
 
-The default is three repeats per runtime at 400 offered requests/s and three repeats
-at 32 concurrent virtual users. Each trial lasts 12 seconds after preflight. In the
+The default is three repeats per runtime at 400 offered requests/s with 64
+preallocated load-generator VUs, and three at 32 concurrent virtual users.
+Each trial lasts 12 seconds after preflight. In the
 mixed workload each app gets a quarter of the traffic, with the three HTTP cases
 splitting the HTTP app's share. The harness alternates the runtime order and checks the expected
 response for every request. It saves per-run JSON and image/resource provenance.
 Latency measures HTTP send, wait and receive time, excluding connection establishment.
 
-Use `BENCH_RATE`, `BENCH_VUS`, `BENCH_ROUNDS`, and `BENCH_DURATION` to change trial
+Use `BENCH_RATE`, `BENCH_RATE_VUS`, `BENCH_VUS`, `BENCH_ROUNDS`, and `BENCH_DURATION` to change trial
 parameters. Use `BENCH_WORKLOAD=http|json|projection|postgres|redis|dynamo` for an individual
 case. Set `BENCH_NEO_JSON_MODE=full` to compare the same upstream call with full JSON
 decoding in NeoCloud. Compose exposes `BENCH_RUNTIME_CPUS`, `BENCH_LOAD_CPUS`,
@@ -88,6 +89,7 @@ application's working set by selecting them through `lib:http`.
 ```luau
 local http = require("lib:http")
 local reply = assert(http.fetch(upstream_url))
+assert(reply.ok)
 local fields = assert(reply:json_fields({ "id", "state" }))
 return { value = fields:get("id") .. ":" .. fields:get("state") }
 ```
@@ -114,6 +116,42 @@ OpenResty also reuses upstream connections. NeoCloud's outbound HTTP currently
 closes after each response. Reuse needs to keep stale response cancellation,
 TCP idle timers and TLS policies isolated between borrowers. These differences
 matter for the mixed test independently of JSON decoding.
+
+## Two-CPU measurements
+
+These are medians of three eight-second trials on the Apple M5 ARM64 Docker
+runner. Both worker containers had a two-vCPU quota, the same two CPU IDs, and
+2 GiB of memory. All trials in this table served valid responses, with zero
+dropped arrivals at the fixed rate.
+
+| Upstream projection | NeoCloud full decode | NeoCloud selective | OpenResty |
+| --- | ---: | ---: | ---: |
+| 32 VUs, successful requests/s | 246 | 1,071 | 547–601 |
+| 32 VUs, p95 | 246.37 ms | 66.17 ms | 85.12–90.18 ms |
+| 100 requests/s, p95 | 15.83 ms | 3.66 ms | 5.20 ms |
+
+The concurrency comparison ran full and selective decoding on the same
+NeoCloud executable. The OpenResty column shows the control in both runs.
+The fixed-rate full-decode result used the earlier executable. The fixed-rate
+OpenResty control in that run was 4.45 ms.
+
+| Mixed workload, 32 VUs | NeoCloud req/s | OpenResty req/s | NeoCloud p95 | OpenResty p95 | NeoCloud DynamoDB p95 | OpenResty DynamoDB p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Earlier executable, two VMs per app | 2,010 | 3,469 | 71.55 ms | 36.67 ms | 87.95 ms | 46.83 ms |
+| Updated executable, two VMs per app | 2,953 | 2,772 | 55.19 ms | 44.21 ms | 63.98 ms | 58.30 ms |
+| Updated executable, four VMs per app | 2,970 | 3,280 | 56.01 ms | 39.62 ms | 71.02 ms | 51.15 ms |
+
+The updated runtime improved the local mixed result. OpenResty's control
+varied across runs, and it had lower mixed p95 in each pairing. Four VMs
+made little throughput difference and increased NeoCloud's DynamoDB p95.
+The default remains two VMs per app.
+
+In the 400 requests/s mixed repeat with 64 load-generator VUs, overall p95
+was 2.69 ms on NeoCloud and 4.24 ms on OpenResty. Both served the full offered
+load with zero invalid responses or dropped arrivals. The
+[two-CPU local sample set](reference-arm64-m5-2cpu.json) pairs this repeat
+with the updated two-VM fixed-concurrency trials. Use `BENCH_DURATION=8` to
+repeat it on the same runner. The dedicated runner still needs its own calibration.
 
 ## Historical one-CPU reference
 

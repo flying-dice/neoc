@@ -1,0 +1,648 @@
+{
+  "host_cpu": "Apple M5",
+  "provenance": [
+    "Mode: concurrency",
+    "2026-12-04T15:48:59Z",
+    "source revision ef18681e47fe8b7e0b391cb1737c3f06adba428c",
+    "docker aarch64 10 vCPUs 8319504384 bytes 7.0.14-linuxkit",
+    "cpuset worker=0,6 load=1-2 postgres=3 redis=4 localstack=5 upstream=7",
+    "AWS client 2548bee7caebb4e41c39e9b0b32124e714e1310b",
+    "dynamo settings neo_vm_pool=2 openresty_keepalive_ms=60000 localstack_cpus=1",
+    "2 vCPUs, 2 GiB per worker. 604292-byte upstream body, NeoCloud JSON mode select",
+    "neocloud NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=0,6",
+    "openresty NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=0,6",
+    "neocloud:bridge-perf",
+    "neocloud-openresty:bench",
+    "openresty/openresty:1.27.1.2-0-bookworm-fat@sha256:9a7fc041a1ff93cca037875ed664e549e923d97bd5a968c6e9ac4fb28d897464",
+    "postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73",
+    "valkey/valkey:8-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc",
+    "localstack/localstack:3.8.1@sha256:b279c01f4cfb8f985a482e4014cabc1e2697b9d7a6c8c8db2e40f4d9f93687c7",
+    "grafana/k6:1.6.1@sha256:a5ad6bc089a08d77c3ec49f3db8c6fa7a148e4073efcac44c675dbaf3568d8e1",
+    "sha256:4ef24e1209b4c0e23ce92275074b830cd164597346fcab525ad4e054b1fbda2b",
+    "sha256:497b32ee43d281696fa0fd8332166adfd88a792d4efbfc5103b3387bb0430f85",
+    "neocloud 1.0.0-rc.1",
+    "nginx version: openresty/1.27.1.2",
+    "lpeg\t1.1.0-2\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-aws\t1.7.3-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-http\t0.18.0-0\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-luasocket\t1.1.2-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-openssl\t1.10.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luaexpat\t1.5.2-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luafilesystem\t1.9.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luasocket\t3.1.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luatz\t0.4-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "penlight\t1.15.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "pgmoon\t1.18.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "Mode: rate",
+    "2026-12-04T15:52:50Z",
+    "source revision ef18681e47fe8b7e0b391cb1737c3f06adba428c",
+    "docker aarch64 10 vCPUs 8319504384 bytes 7.0.14-linuxkit",
+    "cpuset worker=0,6 load=1-2 postgres=3 redis=4 localstack=5 upstream=7",
+    "AWS client 2548bee7caebb4e41c39e9b0b32124e714e1310b",
+    "dynamo settings neo_vm_pool=2 openresty_keepalive_ms=60000 localstack_cpus=1",
+    "2 vCPUs, 2 GiB per worker. 604292-byte upstream body, NeoCloud JSON mode select",
+    "neocloud NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=0,6",
+    "openresty NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=0,6",
+    "valkey/valkey:8-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc",
+    "localstack/localstack:3.8.1@sha256:b279c01f4cfb8f985a482e4014cabc1e2697b9d7a6c8c8db2e40f4d9f93687c7",
+    "grafana/k6:1.6.1@sha256:a5ad6bc089a08d77c3ec49f3db8c6fa7a148e4073efcac44c675dbaf3568d8e1",
+    "neocloud:bridge-perf",
+    "neocloud-openresty:bench",
+    "openresty/openresty:1.27.1.2-0-bookworm-fat@sha256:9a7fc041a1ff93cca037875ed664e549e923d97bd5a968c6e9ac4fb28d897464",
+    "postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73",
+    "sha256:4ef24e1209b4c0e23ce92275074b830cd164597346fcab525ad4e054b1fbda2b",
+    "sha256:51abc15edd09e9f66867c8a988676700feed011391f3719fe3f3fe33d31296e1",
+    "neocloud 1.0.0-rc.1",
+    "nginx version: openresty/1.27.1.2",
+    "lpeg\t1.1.0-2\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-aws\t1.7.3-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-http\t0.18.0-0\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-luasocket\t1.1.2-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "lua-resty-openssl\t1.10.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luaexpat\t1.5.2-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luafilesystem\t1.9.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luasocket\t3.1.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "luatz\t0.4-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "penlight\t1.15.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "pgmoon\t1.18.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1"
+  ],
+  "runner": null,
+  "samples": [
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 0.4110205,
+        "p(95)": 79.04344799999998,
+        "p(99)": 106.700523
+      },
+      "mode": "concurrency",
+      "per_case": {
+        "dynamo": {
+          "med": 48.0049375,
+          "p(95)": 103.90100274999999,
+          "p(99)": 136.05377625
+        },
+        "http": {
+          "med": 0.087125,
+          "p(95)": 0.19517479999999998,
+          "p(99)": 0.37619067999999994
+        },
+        "json": {
+          "med": 0.094584,
+          "p(95)": 0.2281205,
+          "p(99)": 0.4160874999999997
+        },
+        "postgres": {
+          "med": 0.457521,
+          "p(95)": 0.9438232499999999,
+          "p(99)": 3.1838466299999992
+        },
+        "projection": {
+          "med": 1.869021,
+          "p(95)": 2.87075835,
+          "p(99)": 4.26083272
+        },
+        "redis": {
+          "med": 0.170542,
+          "p(95)": 0.38635625,
+          "p(99)": 0.9647470799999993
+        }
+      },
+      "rate": null,
+      "runtime": "neocloud",
+      "successful_rps": 2482,
+      "vus": 32,
+      "workload": "mixed"
+    },
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 0.392834,
+        "p(95)": 55.18540229999999,
+        "p(99)": 63.98857398999999
+      },
+      "mode": "concurrency",
+      "per_case": {
+        "dynamo": {
+          "med": 42.364209,
+          "p(95)": 63.153804499999985,
+          "p(99)": 69.91511781999999
+        },
+        "http": {
+          "med": 0.080917,
+          "p(95)": 0.167625,
+          "p(99)": 0.348708
+        },
+        "json": {
+          "med": 0.08825,
+          "p(95)": 0.197917,
+          "p(99)": 0.300834
+        },
+        "postgres": {
+          "med": 0.433958,
+          "p(95)": 0.8203793999999999,
+          "p(99)": 1.732551999999999
+        },
+        "projection": {
+          "med": 1.752208,
+          "p(95)": 2.444083,
+          "p(99)": 3.469334
+        },
+        "redis": {
+          "med": 0.162,
+          "p(95)": 0.3321960999999997,
+          "p(99)": 0.8046463399999981
+        }
+      },
+      "rate": null,
+      "runtime": "neocloud",
+      "successful_rps": 3001.5,
+      "vus": 32,
+      "workload": "mixed"
+    },
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 0.388458,
+        "p(95)": 49.7237414,
+        "p(99)": 65.49912816
+      },
+      "mode": "concurrency",
+      "per_case": {
+        "dynamo": {
+          "med": 38.94618749999999,
+          "p(95)": 63.97882324999998,
+          "p(99)": 78.32490274999998
+        },
+        "http": {
+          "med": 0.0815,
+          "p(95)": 0.1834417999999999,
+          "p(99)": 0.4455621199999993
+        },
+        "json": {
+          "med": 0.088666,
+          "p(95)": 0.20070819999999995,
+          "p(99)": 0.37204999999999944
+        },
+        "postgres": {
+          "med": 0.431375,
+          "p(95)": 0.8718437499999996,
+          "p(99)": 1.8488044999999964
+        },
+        "projection": {
+          "med": 1.784042,
+          "p(95)": 2.6233501999999995,
+          "p(99)": 4.086899999999997
+        },
+        "redis": {
+          "med": 0.1615,
+          "p(95)": 0.35744799999999993,
+          "p(99)": 0.776549699999999
+        }
+      },
+      "rate": null,
+      "runtime": "neocloud",
+      "successful_rps": 2953.125,
+      "vus": 32,
+      "workload": "mixed"
+    },
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 0.657146,
+        "p(95)": 47.23567529999998,
+        "p(99)": 60.07720482
+      },
+      "mode": "concurrency",
+      "per_case": {
+        "dynamo": {
+          "med": 36.447209,
+          "p(95)": 58.294729499999995,
+          "p(99)": 76.74540171999999
+        },
+        "http": {
+          "med": 0.1619995,
+          "p(95)": 4.32424365,
+          "p(99)": 7.090095739999999
+        },
+        "json": {
+          "med": 0.1711875,
+          "p(95)": 4.234682899999999,
+          "p(99)": 6.878681739999998
+        },
+        "postgres": {
+          "med": 0.358917,
+          "p(95)": 7.066120499999994,
+          "p(99)": 9.638069719999999
+        },
+        "projection": {
+          "med": 5.24975,
+          "p(95)": 11.709816699999998,
+          "p(99)": 15.050361359999998
+        },
+        "redis": {
+          "med": 0.2685,
+          "p(95)": 5.786183299999995,
+          "p(99)": 8.785413779999999
+        }
+      },
+      "rate": null,
+      "runtime": "openresty",
+      "successful_rps": 2771.5,
+      "vus": 32,
+      "workload": "mixed"
+    },
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 10.0130625,
+        "p(95)": 44.21012094999998,
+        "p(99)": 74.78253849
+      },
+      "mode": "concurrency",
+      "per_case": {
+        "dynamo": {
+          "med": 27.769646,
+          "p(95)": 69.64400015,
+          "p(99)": 123.14626862999998
+        },
+        "http": {
+          "med": 4.48,
+          "p(95)": 11.352308999999996,
+          "p(99)": 15.443128789999998
+        },
+        "json": {
+          "med": 4.475041,
+          "p(95)": 11.5205422,
+          "p(99)": 15.633466879999997
+        },
+        "postgres": {
+          "med": 8.458792,
+          "p(95)": 20.97839984999998,
+          "p(99)": 36.233998889999995
+        },
+        "projection": {
+          "med": 13.943708,
+          "p(95)": 30.19353319999999,
+          "p(99)": 45.85351523999999
+        },
+        "redis": {
+          "med": 7.2651045,
+          "p(95)": 18.330951749999997,
+          "p(99)": 24.971450729999987
+        }
+      },
+      "rate": null,
+      "runtime": "openresty",
+      "successful_rps": 2156,
+      "vus": 32,
+      "workload": "mixed"
+    },
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 0.739584,
+        "p(95)": 42.71221639999998,
+        "p(99)": 56.644259999999996
+      },
+      "mode": "concurrency",
+      "per_case": {
+        "dynamo": {
+          "med": 33.10025,
+          "p(95)": 54.79599999999999,
+          "p(99)": 82.50762089999999
+        },
+        "http": {
+          "med": 0.1714795,
+          "p(95)": 4.4256465,
+          "p(99)": 6.94876124
+        },
+        "json": {
+          "med": 0.1957295,
+          "p(95)": 4.49799995,
+          "p(99)": 7.4496900199999985
+        },
+        "postgres": {
+          "med": 0.378042,
+          "p(95)": 7.304,
+          "p(99)": 9.881137799999996
+        },
+        "projection": {
+          "med": 5.517875,
+          "p(95)": 12.365575,
+          "p(99)": 17.011542489999993
+        },
+        "redis": {
+          "med": 0.285166,
+          "p(95)": 5.860187499999995,
+          "p(99)": 9.240770499999998
+        }
+      },
+      "rate": null,
+      "runtime": "openresty",
+      "successful_rps": 3005.625,
+      "vus": 32,
+      "workload": "mixed"
+    },
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 0.36,
+        "p(95)": 3.682584,
+        "p(99)": 6.665625
+      },
+      "mode": "rate",
+      "per_case": {
+        "dynamo": {
+          "med": 2.231437,
+          "p(95)": 5.8392957999999995,
+          "p(99)": 10.227888669999976
+        },
+        "http": {
+          "med": 0.086292,
+          "p(95)": 0.19615829999999995,
+          "p(99)": 0.4472420599999998
+        },
+        "json": {
+          "med": 0.105792,
+          "p(95)": 0.19292939999999986,
+          "p(99)": 0.64429728
+        },
+        "postgres": {
+          "med": 0.37212500000000004,
+          "p(95)": 0.6733937499999999,
+          "p(99)": 2.501243839999998
+        },
+        "projection": {
+          "med": 1.739292,
+          "p(95)": 2.652632999999999,
+          "p(99)": 8.207473839999999
+        },
+        "redis": {
+          "med": 0.1534165,
+          "p(95)": 0.23913299999999996,
+          "p(99)": 1.4310316699999954
+        }
+      },
+      "rate": 400,
+      "runtime": "neocloud",
+      "successful_rps": 400.125,
+      "vus": 64,
+      "workload": "mixed"
+    },
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 0.368833,
+        "p(95)": 2.6854410499999997,
+        "p(99)": 5.325857259999999
+      },
+      "mode": "rate",
+      "per_case": {
+        "dynamo": {
+          "med": 1.834125,
+          "p(95)": 4.52355835,
+          "p(99)": 11.43746657999998
+        },
+        "http": {
+          "med": 0.089083,
+          "p(95)": 0.22335799999999978,
+          "p(99)": 0.4826866599999997
+        },
+        "json": {
+          "med": 0.109166,
+          "p(95)": 0.32800799999999997,
+          "p(99)": 0.6279374999999995
+        },
+        "postgres": {
+          "med": 0.384792,
+          "p(95)": 0.8518193999999992,
+          "p(99)": 2.7379136699999984
+        },
+        "projection": {
+          "med": 1.806812,
+          "p(95)": 2.6490315,
+          "p(99)": 5.415283449999998
+        },
+        "redis": {
+          "med": 0.157375,
+          "p(95)": 0.3144538499999998,
+          "p(99)": 1.0446175
+        }
+      },
+      "rate": 400,
+      "runtime": "neocloud",
+      "successful_rps": 400,
+      "vus": 64,
+      "workload": "mixed"
+    },
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 0.373208,
+        "p(95)": 2.397,
+        "p(99)": 4.453875
+      },
+      "mode": "rate",
+      "per_case": {
+        "dynamo": {
+          "med": 1.7933335000000001,
+          "p(95)": 3.5027555999999964,
+          "p(99)": 7.18465742
+        },
+        "http": {
+          "med": 0.090375,
+          "p(95)": 0.22115429999999997,
+          "p(99)": 0.45731205999999985
+        },
+        "json": {
+          "med": 0.109041,
+          "p(95)": 0.22307929999999992,
+          "p(99)": 0.38768149999999996
+        },
+        "postgres": {
+          "med": 0.389,
+          "p(95)": 0.7888541999999998,
+          "p(99)": 2.5276547599999994
+        },
+        "projection": {
+          "med": 1.8145,
+          "p(95)": 2.4464124,
+          "p(99)": 5.244649059999999
+        },
+        "redis": {
+          "med": 0.1598125,
+          "p(95)": 0.29283154999999994,
+          "p(99)": 0.7969342599999993
+        }
+      },
+      "rate": 400,
+      "runtime": "neocloud",
+      "successful_rps": 400.125,
+      "vus": 64,
+      "workload": "mixed"
+    },
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 0.208333,
+        "p(95)": 4.100292,
+        "p(99)": 5.062125
+      },
+      "mode": "rate",
+      "per_case": {
+        "dynamo": {
+          "med": 1.5610625,
+          "p(95)": 4.367054499999998,
+          "p(99)": 6.50278092
+        },
+        "http": {
+          "med": 0.073667,
+          "p(95)": 0.11364619999999996,
+          "p(99)": 0.28715644
+        },
+        "json": {
+          "med": 0.091208,
+          "p(95)": 0.18865009999999988,
+          "p(99)": 0.31228394
+        },
+        "postgres": {
+          "med": 0.2219165,
+          "p(95)": 2.1879187499999997,
+          "p(99)": 3.046271159999999
+        },
+        "projection": {
+          "med": 4.0475,
+          "p(95)": 4.6751248,
+          "p(99)": 5.5784424999999995
+        },
+        "redis": {
+          "med": 0.131083,
+          "p(95)": 0.2372472499999995,
+          "p(99)": 0.7925007499999998
+        }
+      },
+      "rate": 400,
+      "runtime": "openresty",
+      "successful_rps": 400.125,
+      "vus": 64,
+      "workload": "mixed"
+    },
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 0.219667,
+        "p(95)": 4.238834,
+        "p(99)": 33.073208
+      },
+      "mode": "rate",
+      "per_case": {
+        "dynamo": {
+          "med": 1.556333,
+          "p(95)": 3.8846100999999997,
+          "p(99)": 85.93540833999991
+        },
+        "http": {
+          "med": 0.075375,
+          "p(95)": 0.1889625999999999,
+          "p(99)": 15.96608499999995
+        },
+        "json": {
+          "med": 0.092667,
+          "p(95)": 0.22898380000000002,
+          "p(99)": 4.583931499999993
+        },
+        "postgres": {
+          "med": 0.23379149999999999,
+          "p(95)": 2.373894049999999,
+          "p(99)": 23.497942509999802
+        },
+        "projection": {
+          "med": 4.066333,
+          "p(95)": 5.176529599999999,
+          "p(99)": 71.10370605999996
+        },
+        "redis": {
+          "med": 0.1338955,
+          "p(95)": 0.31980064999999996,
+          "p(99)": 12.188408919999977
+        }
+      },
+      "rate": 400,
+      "runtime": "openresty",
+      "successful_rps": 400.125,
+      "vus": 64,
+      "workload": "mixed"
+    },
+    {
+      "dropped": 0,
+      "duration": 8,
+      "invalid": 0,
+      "latency": {
+        "med": 0.240084,
+        "p(95)": 4.442917,
+        "p(99)": 20.090166
+      },
+      "mode": "rate",
+      "per_case": {
+        "dynamo": {
+          "med": 1.5476874999999999,
+          "p(95)": 4.0991795,
+          "p(99)": 65.03102575
+        },
+        "http": {
+          "med": 0.080583,
+          "p(95)": 0.29519169999999983,
+          "p(99)": 6.6619539399999645
+        },
+        "json": {
+          "med": 0.097584,
+          "p(95)": 0.3441248,
+          "p(99)": 1.6322134399999972
+        },
+        "postgres": {
+          "med": 0.24239549999999999,
+          "p(95)": 2.569464599999999,
+          "p(99)": 10.832925839999964
+        },
+        "projection": {
+          "med": 4.28375,
+          "p(95)": 6.506204199999999,
+          "p(99)": 28.689583939999956
+        },
+        "redis": {
+          "med": 0.138708,
+          "p(95)": 0.4578937499999996,
+          "p(99)": 3.9453433299999716
+        }
+      },
+      "rate": 400,
+      "runtime": "openresty",
+      "successful_rps": 400.125,
+      "vus": 64,
+      "workload": "mixed"
+    }
+  ]
+}
