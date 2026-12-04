@@ -16,7 +16,7 @@ project with an internal network and no published ports.
 | DynamoDB | Signed GetItem on LocalStack | [neoc-vnd-aws](https://github.com/flying-dice/neoc-vnd-aws) with `lib:http` | Kong `lua-resty-aws` |
 
 NeoCloud uses its default two VMs per app and two Tokio worker threads. OpenResty
-uses two workers, LuaJIT, its bundled CJSON parser and upstream HTTP keepalive.
+uses two workers with `multi_accept on`, LuaJIT, its bundled CJSON parser and upstream HTTP keepalive. Each run checks the effective listener setting and saves it in `provenance.txt`.
 The stacks share the same backing services
 and data, and each runtime uses its own HTTP serving and client libraries. The benchmark
 measures the whole path, including driver and emulator behavior. It covers warm

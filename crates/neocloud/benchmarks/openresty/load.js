@@ -23,7 +23,7 @@ export const options = {
       ? { executor: "constant-arrival-rate", duration: duration + "s", rate, timeUnit: "1s", preAllocatedVUs: vus, gracefulStop: "5s" }
       : { executor: "constant-vus", duration: duration + "s", vus, gracefulStop: "5s" },
   },
-  summaryTrendStats: ["med", "p(95)", "p(99)"],
+  summaryTrendStats: ["med", "p(95)", "p(99)", "max"],
   thresholds: { invalid_responses: ["count==0"] },
 };
 

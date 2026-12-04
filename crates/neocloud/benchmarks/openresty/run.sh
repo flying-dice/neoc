@@ -136,8 +136,11 @@ printf '\n'
     done
     "${compose[@]}" config --images
     docker inspect --type image --format '{{.Id}} {{json .Config.Labels}}' "${BENCH_NEO_IMAGE:-neocloud:openresty-bench}" neocloud-openresty:bench
+    "${compose[@]}" exec -T neocloud sh -c 'if [ -n "$NEOCLOUD_TRACE_ENDPOINT" ]; then echo "NeoCloud request tracing enabled"; else echo "NeoCloud request tracing disabled"; fi'
     "${compose[@]}" exec -T neocloud neocloud --version
     "${compose[@]}" exec -T openresty openresty -v 2>&1
+    "${compose[@]}" exec -T openresty openresty -T 2>&1 |
+        awk '/^[[:space:]]*multi_accept[[:space:]]+on;/ { print "OpenResty listener " $1, $2; enabled=1 } END { exit !enabled }'
     "${compose[@]}" exec -T openresty luarocks list --porcelain
 } > "$BENCH_RESULTS/provenance.txt"
 
