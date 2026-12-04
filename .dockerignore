@@ -1,4 +1,5 @@
 .git
+**/.git
 .idea
 .tmp
 .DS_Store

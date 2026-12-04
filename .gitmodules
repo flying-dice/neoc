@@ -1,0 +1,48 @@
+[submodule "crates/neoc-vm-vnd/agent_client_protocol"]
+	path = crates/neoc-vm-vnd/agent_client_protocol
+	url = https://github.com/flying-dice/neoc-vnd-agent-client-protocol.git
+[submodule "crates/neoc-vm-vnd/bollard"]
+	path = crates/neoc-vm-vnd/bollard
+	url = https://github.com/flying-dice/neoc-vnd-bollard.git
+[submodule "crates/neoc-vm-vnd/hyper"]
+	path = crates/neoc-vm-vnd/hyper
+	url = https://github.com/flying-dice/neoc-vnd-hyper.git
+[submodule "crates/neoc-vm-vnd/jsonschema"]
+	path = crates/neoc-vm-vnd/jsonschema
+	url = https://github.com/flying-dice/neoc-vnd-jsonschema.git
+[submodule "crates/neoc-vm-vnd/keyring"]
+	path = crates/neoc-vm-vnd/keyring
+	url = https://github.com/flying-dice/neoc-vnd-keyring.git
+[submodule "crates/neoc-vm-vnd/portable_pty"]
+	path = crates/neoc-vm-vnd/portable_pty
+	url = https://github.com/flying-dice/neoc-vnd-portable-pty.git
+[submodule "crates/neoc-vm-vnd/quick_xml"]
+	path = crates/neoc-vm-vnd/quick_xml
+	url = https://github.com/flying-dice/neoc-vnd-quick-xml.git
+[submodule "crates/neoc-vm-vnd/rusqlite"]
+	path = crates/neoc-vm-vnd/rusqlite
+	url = https://github.com/flying-dice/neoc-vnd-rusqlite.git
+[submodule "crates/neoc-vm-vnd/serde_json"]
+	path = crates/neoc-vm-vnd/serde_json
+	url = https://github.com/flying-dice/neoc-vnd-serde-json.git
+[submodule "crates/neoc-vm-vnd/serde_yaml"]
+	path = crates/neoc-vm-vnd/serde_yaml
+	url = https://github.com/flying-dice/neoc-vnd-serde-yaml.git
+[submodule "crates/neoc-vm-vnd/service_manager"]
+	path = crates/neoc-vm-vnd/service_manager
+	url = https://github.com/flying-dice/neoc-vnd-service-manager.git
+[submodule "crates/neoc-vm-vnd/sqlx_mysql"]
+	path = crates/neoc-vm-vnd/sqlx_mysql
+	url = https://github.com/flying-dice/neoc-vnd-sqlx-mysql.git
+[submodule "crates/neoc-vm-vnd/sqlx_postgres"]
+	path = crates/neoc-vm-vnd/sqlx_postgres
+	url = https://github.com/flying-dice/neoc-vnd-sqlx-postgres.git
+[submodule "crates/neoc-vm-vnd/sysinfo"]
+	path = crates/neoc-vm-vnd/sysinfo
+	url = https://github.com/flying-dice/neoc-vnd-sysinfo.git
+[submodule "crates/neoc-vm-vnd/testcontainers_modules"]
+	path = crates/neoc-vm-vnd/testcontainers_modules
+	url = https://github.com/flying-dice/neoc-vnd-testcontainers-modules.git
+[submodule "crates/neoc-vm-vnd/toml"]
+	path = crates/neoc-vm-vnd/toml
+	url = https://github.com/flying-dice/neoc-vnd-toml.git

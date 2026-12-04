@@ -19,6 +19,9 @@ lists what changed since.
 
 ## Start
 
+Clone the source with `--recurse-submodules`. In an existing NeoC checkout, run
+`git submodule update --init --recursive` after pulling.
+
 ```sh
 cargo install --path crates/neocloud      # or: bun run build (in crates/neocloud)
 neocloud init my-app                      # from the hello template; `-t notes` for the Framework7 notes app

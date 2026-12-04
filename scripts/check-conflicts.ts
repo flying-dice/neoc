@@ -38,7 +38,7 @@ export function isBinary(bytes: Uint8Array): boolean {
 }
 
 async function trackedFiles(root: string): Promise<string[]> {
-  const out = await Bun.$`git ls-files -z`.cwd(root).quiet().text()
+  const out = await Bun.$`git ls-files --recurse-submodules -z`.cwd(root).quiet().text()
   return out.split('\0').filter(Boolean)
 }
 
