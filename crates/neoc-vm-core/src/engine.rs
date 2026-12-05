@@ -116,6 +116,7 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
         mlua::LuaOptions::new(),
     )?;
     stash_coroutine_close(&lua)?;
+    publish_array_metatable(&lua)?;
     strip_unsafe_globals(&lua)?;
     lock_string_metatable(&lua)?;
     install_assert(&lua)?;
@@ -156,6 +157,14 @@ fn stash_coroutine_close(lua: &Lua) -> mlua::Result<()> {
     let coroutine: mlua::Table = lua.globals().raw_get("coroutine")?;
     let close: Value = coroutine.raw_get("close")?;
     lua.set_named_registry_value(STASHED_CLOSE, close)
+}
+
+/// Publishes mlua's array metatable under [`neoc_abi::ARRAY_METATABLE`]. A native module links its own mlua, whose
+/// array metatable is another table, so without this an empty array the host built (a JSON `[]`) reaches the module
+/// as an empty table it cannot tell from `{}`.
+fn publish_array_metatable(lua: &Lua) -> mlua::Result<()> {
+    use mlua::LuaSerdeExt as _;
+    lua.set_named_registry_value(neoc_abi::ARRAY_METATABLE, lua.array_metatable())
 }
 
 /// Every string shares one metatable (`{ __index = string }`) that `getmetatable("")` returns. Locking it makes
@@ -256,6 +265,18 @@ mod tests {
             (load.as_str(), os.as_str(), close.as_str(), require.as_str()),
             ("nil", "nil", "nil", "function")
         );
+    }
+
+    /// A native module finds the host's array metatable in the registry, and it is the one the host's arrays carry.
+    #[test]
+    fn the_array_metatable_is_published_for_native_modules() {
+        use mlua::LuaSerdeExt as _;
+        let lua = make_bare_engine().expect("engine");
+        let published: mlua::Table = lua.named_registry_value(neoc_abi::ARRAY_METATABLE).expect("published");
+        assert_eq!(published, lua.array_metatable());
+        let empty = lua.to_value(&Vec::<u8>::new()).expect("empty array");
+        let mlua::Value::Table(empty) = empty else { panic!("an array is a table") };
+        assert_eq!(empty.metatable(), Some(published));
     }
 
     /// The registry a worker engine is given is the one its work joins.

@@ -13,6 +13,7 @@ name = "neoc_vm_core"
 path = "src/lib.rs"
 
 [dependencies]
+neoc-abi = { workspace = true }
 mlua-ir = { workspace = true }
 # The engine is Luau.
 mlua = { version = "0.12", features = ["luau", "async", "send", "serialize", "macros"] }

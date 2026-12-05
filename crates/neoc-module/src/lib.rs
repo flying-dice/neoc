@@ -21,6 +21,11 @@
 /// The ABI string this module is built for: what `neoc_module_abi` returns.
 pub use neoc_abi::ABI;
 
+/// The registry key of the host's array metatable: `lua.named_registry_value::<Option<Table>>(ARRAY_METATABLE)` in a
+/// module gives the metatable neoc's own arrays carry, which differs from the module's `lua.array_metatable()`
+/// because each links its own mlua.
+pub use neoc_abi::ARRAY_METATABLE;
+
 /// Exports `neoc_module_abi`, which tells neoc what the library was built for. Once per library.
 #[macro_export]
 macro_rules! abi {

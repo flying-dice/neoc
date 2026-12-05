@@ -17,6 +17,15 @@ pub const SYMBOL: &str = "neoc_module_abi";
 /// [`ABI`] with the NUL a C string ends in.
 pub const ABI_NUL: &str = concat!(env!("NEOC_ABI"), "\0");
 
+/// The Lua registry key under which the host publishes mlua's array metatable: the table that marks a Lua table
+/// built from a sequence (a JSON `[]`, say) as an array even when it is empty.
+///
+/// mlua keeps that metatable under a registry key that is the address of a static in mlua itself, and a module links
+/// its own copy of mlua, so the host's arrays and the module's carry different metatables and neither recognises the
+/// other's. The registry is the one place both see: a module that must tell an empty array from an empty table
+/// compares a table's metatable, by identity, with its own `array_metatable()` and with the value under this key.
+pub const ARRAY_METATABLE: &str = "neoc.array_metatable";
+
 #[cfg(test)]
 mod tests {
     use super::*;

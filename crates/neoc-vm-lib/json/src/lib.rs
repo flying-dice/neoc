@@ -136,6 +136,28 @@ pub mod json {
             "a JSON document as plain tables: its shape is the document's, decided by whoever wrote it"
     );
 
+    /// What `to_table` gives: the document as plain tables, every array marked with mlua's array metatable, so an
+    /// empty array stays an array when it is written out again (as JSON, TOML, ...) and a native module tells it
+    /// from an empty object (the host publishes the metatable to modules as `neoc.array_metatable`). Declared as
+    /// [`Unknown<Document>`] is.
+    pub struct Tables(Value);
+
+    impl Shape for Tables {
+        fn shape(registry: &mut mlua_ir::Registry) -> mlua_ir::ir::Ty {
+            Unknown::<Document>::shape(registry)
+        }
+    }
+
+    impl mlua_ir::IntoLuaRet for Tables {
+        fn into_lua_ret(self, lua: &mlua::Lua, _: &'static str) -> mlua::Result<mlua::Value> {
+            use mlua::LuaSerdeExt as _;
+            let options = mlua::serde::SerializeOptions::new()
+                .serialize_none_to_null(false)
+                .serialize_unit_to_null(false);
+            lua.to_value_with(&self.0, options)
+        }
+    }
+
     /// What a JSON value is.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Shape)]
     #[serde(rename_all = "snake_case")]
@@ -422,8 +444,8 @@ pub mod json {
         }
 
         /// The object as plain tables, nested containers included. A `null` is left out.
-        pub fn to_table(&self) -> Unknown<Document> {
-            Unknown::new(self.place.snapshot())
+        pub fn to_table(&self) -> Tables {
+            Tables(self.place.snapshot())
         }
     }
 
@@ -528,8 +550,8 @@ pub mod json {
         }
 
         /// The array as plain tables, nested containers included. A `null` item is `nil` (a hole).
-        pub fn to_table(&self) -> Unknown<Document> {
-            Unknown::new(self.place.snapshot())
+        pub fn to_table(&self) -> Tables {
+            Tables(self.place.snapshot())
         }
     }
 
@@ -830,6 +852,26 @@ mod tests {
             "#,
         );
         assert!(ok, "the document holds what the handle held when it was written");
+    }
+
+    #[test]
+    fn to_table_marks_arrays_so_an_empty_one_is_written_back_as_an_array() {
+        let ok: bool = eval(
+            r#"
+            local o = json.object()
+            o:set("empty", json.array())
+            o:set("list", { 1, 2 })
+            o:set("map", json.object())
+            local t = o:to_table()
+            -- mlua's array metatable hides itself: getmetatable gives false for an array, nil for an object
+            assert(getmetatable(t.empty) == false and getmetatable(t.list) == false and getmetatable(t.map) == nil)
+            local copy = json.object()
+            copy:set("doc", t)
+            assert(copy:get("doc"):kind("empty") == "array" and copy:get("doc"):kind("map") == "object")
+            return getmetatable(json.array():to_table()) == false
+            "#,
+        );
+        assert!(ok);
     }
 
     #[test]

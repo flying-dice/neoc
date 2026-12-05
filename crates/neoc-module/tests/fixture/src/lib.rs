@@ -1,4 +1,4 @@
-//! `require("hello_native")` gives `{ greet = function(name), add = function(a, b) }`.
+//! `require("hello_native")` gives `{ greet = function(name), add = function(a, b), host_array = function(t) }`.
 
 use mlua::prelude::*;
 
@@ -7,6 +7,14 @@ pub fn hello_native(lua: &Lua) -> LuaResult<LuaTable> {
     let exports = lua.create_table()?;
     exports.set("greet", lua.create_function(|_, name: String| Ok(format!("hello, {name}")))?)?;
     exports.set("add", lua.create_function(|_, (a, b): (f64, f64)| Ok(a + b))?)?;
+    // whether `t` carries the array metatable the host publishes: this module's own mlua has another one
+    exports.set(
+        "host_array",
+        lua.create_function(|lua, t: LuaTable| {
+            let host: Option<LuaTable> = lua.named_registry_value(neoc_module::ARRAY_METATABLE)?;
+            Ok(host.is_some_and(|host| t.metatable() == Some(host)))
+        })?,
+    )?;
     Ok(exports)
 }
 

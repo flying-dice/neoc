@@ -178,6 +178,21 @@ fn a_native_module_is_denied_without_allow_and_loads_with_it() {
 }
 
 #[test]
+fn a_native_module_tells_an_empty_array_neoc_built_from_an_empty_table() {
+    let script = "local n, json = require('hello_native'), require('lib:json')\n\
+                  local doc = json.object()\ndoc:set('list', json.array())\ndoc:set('map', json.object())\n\
+                  local t = doc:to_table()\nprint(n.host_array(t.list), n.host_array(t.map), n.host_array({}))";
+    let dir = native_project("", script);
+    let out = neoc(
+        dir.path(),
+        &["run", "--allow", "hello_native,lib:json", "main.luau"],
+        &[],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "true\tfalse\tfalse");
+}
+
+#[test]
 fn a_native_module_allowed_in_neoc_json_by_its_bare_name_loads() {
     let dir = native_project("", USES_NATIVE);
     write(dir.path(), "neoc.json", r#"{ "allow": ["hello_native"] }"#);
