@@ -233,10 +233,11 @@ pub fn run(args: &Init) -> Result<(), String> {
     Ok(())
 }
 
-/// The dependency line (`path = ...`, or `git = ..., rev = ...`) for the `neoc-module` crate of a crate to be written in
-/// `crate_dir`: a path, relative to it, when it is inside the checkout this `neoc` was built from, so the project
-/// follows the checkout; anywhere else, the repository at the revision this `neoc` was built from, so a module is built
-/// against the neoc that scaffolded it.
+/// The dependency line (`path = ...`, `git = ..., tag = ...` or `git = ..., rev = ...`) for the `neoc-module` crate of a
+/// crate to be written in `crate_dir`: a path, relative to it, when it is inside the checkout this `neoc` was built
+/// from, so the project follows the checkout; anywhere else, the repository at the release tag this `neoc` was built
+/// for (`NEOC_RELEASE_TAG`, which the release workflow sets), else at the revision it was built from, so a module is
+/// built against the neoc that scaffolded it.
 fn neoc_module_dependency(crate_dir: &Path) -> String {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent).and_then(resolved);
     let dir = resolved(crate_dir);
@@ -247,9 +248,13 @@ fn neoc_module_dependency(crate_dir: &Path) -> String {
     {
         return format!("path = {:?}", path.display().to_string());
     }
+    let repository = env!("CARGO_PKG_REPOSITORY");
+    if let Some(tag) = Some(env!("NEOC_RELEASE_TAG")).filter(|tag| !tag.is_empty()) {
+        return format!("git = {repository:?}, tag = {tag:?}");
+    }
     match Some(env!("NEOC_GIT_REV")).filter(|rev| !rev.is_empty()) {
-        Some(rev) => format!("git = {:?}, rev = {rev:?}", env!("CARGO_PKG_REPOSITORY")),
-        None => format!("git = {:?}", env!("CARGO_PKG_REPOSITORY")),
+        Some(rev) => format!("git = {repository:?}, rev = {rev:?}"),
+        None => format!("git = {repository:?}"),
     }
 }
 

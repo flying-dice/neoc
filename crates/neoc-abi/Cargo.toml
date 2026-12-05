@@ -4,7 +4,8 @@ description = "The ABI string a neoc native module and the neoc host must agree 
 version.workspace = true
 edition.workspace = true
 publish = false
-rust-version.workspace = true
+# a native module builds against this crate with its own toolchain: ask only for edition 2024, not neoc's pin
+rust-version = "1.85"
 license.workspace = true
 repository.workspace = true
 

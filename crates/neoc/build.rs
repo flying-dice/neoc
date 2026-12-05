@@ -24,6 +24,13 @@ fn main() {
     println!("cargo:rerun-if-changed=../../.git/logs/HEAD");
     println!("cargo:rerun-if-env-changed=NEOC_GIT_REV");
     println!("cargo:rustc-env=NEOC_GIT_REV={}", git_rev());
+    // the release tag this neoc is built for (`v1.2.3`), set by the release workflow: `neoc init` pins a native
+    // module's `neoc-module` to it, so the module is built against the same release as the neoc that tests it
+    println!("cargo:rerun-if-env-changed=NEOC_RELEASE_TAG");
+    println!(
+        "cargo:rustc-env=NEOC_RELEASE_TAG={}",
+        std::env::var("NEOC_RELEASE_TAG").unwrap_or_default()
+    );
     match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
         Ok("macos") => println!("cargo:rustc-link-arg-bins=-Wl,-export_dynamic"),
         Ok("linux") => println!("cargo:rustc-link-arg-bins=-Wl,--export-dynamic"),
