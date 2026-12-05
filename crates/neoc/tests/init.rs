@@ -101,6 +101,10 @@ fn a_luau_lib_has_a_module_named_with_underscores_an_example_and_a_test() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn a_rust_lib_is_the_files_cargo_needs_and_its_example_runs_after_cargo_build() {
     let (_root, dir) = init("rust-lib", "my-native");
     let manifest = fs::read_to_string(dir.join("Cargo.toml")).unwrap();
@@ -139,6 +143,10 @@ fn a_rust_lib_is_the_files_cargo_needs_and_its_example_runs_after_cargo_build() 
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn an_app_rust_runs_after_cargo_build_and_compiles_to_an_executable_that_needs_nothing() {
     let (root, dir) = init("app-rust", "my-app");
     cargo_build_release(&dir.join("rust"), &dir, true);

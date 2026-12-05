@@ -227,6 +227,10 @@ fn native_project(features: &str, script: &str) -> tempfile::TempDir {
 const USES_NATIVE: &str = "local n = require('hello_native')\nprint(n.greet('neoc'), n.add(2, 3), require('hello_native') == n)";
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn a_native_module_is_denied_without_allow_and_loads_with_it() {
     let dir = native_project("", USES_NATIVE);
     let denied = neoc(dir.path(), &["run", "main.luau"], &[]);
@@ -247,6 +251,10 @@ fn a_native_module_is_denied_without_allow_and_loads_with_it() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn a_native_module_tells_an_empty_array_neoc_built_from_an_empty_table() {
     let script = "local n, json = require('hello_native'), require('lib:json')\n\
                   local doc = json.object()\ndoc:set('list', json.array())\ndoc:set('map', json.object())\n\
@@ -262,6 +270,10 @@ fn a_native_module_tells_an_empty_array_neoc_built_from_an_empty_table() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn module_check_reads_a_library_and_names_its_abi_or_what_is_wrong() {
     let abi = neoc(Path::new("."), &["module", "abi"], &[]);
     assert!(
@@ -302,6 +314,10 @@ fn module_check_reads_a_library_and_names_its_abi_or_what_is_wrong() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn a_native_module_allowed_in_neoc_json_by_its_bare_name_loads() {
     let dir = native_project("", USES_NATIVE);
     write(dir.path(), "neoc.json", r#"{ "allow": ["hello_native"] }"#);
@@ -310,6 +326,10 @@ fn a_native_module_allowed_in_neoc_json_by_its_bare_name_loads() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn lua_cpath_and_a_script_assigning_package_cpath_say_where_libraries_are() {
     let dir = native_project("", USES_NATIVE);
     fs::create_dir(dir.path().join("native")).unwrap();
@@ -340,6 +360,10 @@ fn lua_cpath_and_a_script_assigning_package_cpath_say_where_libraries_are() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn a_library_built_for_another_neoc_is_refused_with_both_versions() {
     let dir = native_project("stale-abi", USES_NATIVE);
     let out = neoc(
@@ -358,6 +382,10 @@ fn a_library_built_for_another_neoc_is_refused_with_both_versions() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn a_library_that_is_not_a_neoc_module_is_refused() {
     let dir = native_project("no-abi", USES_NATIVE);
     let out = neoc(
@@ -374,6 +402,10 @@ fn a_library_that_is_not_a_neoc_module_is_refused() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn a_native_module_prompts_with_its_file_and_always_writes_the_bare_name() {
     let dir = native_project("", USES_NATIVE);
     // `script` is not on every machine
@@ -391,6 +423,10 @@ fn a_native_module_prompts_with_its_file_and_always_writes_the_bare_name() {
 /// A library cargo named `lib<name>.<ext>` inside a zip: extracted to the cache, reached as `<name>`, and loaded after the
 /// permission and ABI checks, with nothing on disk but the archive.
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn a_native_library_inside_a_zip_loads_with_allow() {
     use std::io::Write as _;
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
