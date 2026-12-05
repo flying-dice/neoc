@@ -291,7 +291,7 @@ impl Sinks {
             {
                 Ok(sink) => luau.push(sink),
                 Err(error) => {
-                    tracing::error!(adapter = %script.name, %error, "telemetry adapter failed to load")
+                    tracing::error!(adapter = %script.name, %error, "telemetry adapter failed to load");
                 }
             }
         }

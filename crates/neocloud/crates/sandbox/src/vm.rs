@@ -736,7 +736,7 @@ mod tests {
             !busy.is_finished(),
             "Tokio accepted a second connection only after the HTTP handler stopped"
         );
-        assert!(busy.await.unwrap().unwrap_err().to_string().contains(BUDGET_EXCEEDED));
+        assert!(busy.await.unwrap().unwrap_err().contains(BUDGET_EXCEEDED));
     }
 
     #[test]

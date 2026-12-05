@@ -227,7 +227,7 @@ impl Runtime {
                 ),
             ),
             Err(error) => {
-                self.event(app, revision, "error", format!("{} failed to load: {error:#}", short(revision)))
+                self.event(app, revision, "error", format!("{} failed to load: {error:#}", short(revision)));
             }
         }
         built
