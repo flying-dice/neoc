@@ -24,6 +24,10 @@ Compare one 2-vCPU, 2-GiB NeoCloud node with one OpenResty service under the sam
 
 ## Results
 
+The hosted calibration with bundled `resty.sha256` completed both profiles without invalid responses or dropped arrivals. [Current comparison and evidence](../../../../_docs/performance/neocloud.md#ten-app-interference)
+
+Earlier local results used the fixture and hardware recorded with each trial.
+
 - Verified ten app responses and matching SHA-256 outputs on each runtime.
 - The tuned reference and one-VM repeat each used three matched trials with
   256 load-generator VUs. Both runtimes served 1,200 foreground requests/s
