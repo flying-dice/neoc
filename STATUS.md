@@ -79,7 +79,7 @@ Each is a **Decision** issue in Jira (project NEOC), assigned to the product own
 - Native module loading is proven on macOS; Linux is exercised in the Docker images; **Windows can't load native modules** (mlua has no Luau module mode there).
 - NeoCloud across several real nodes with native modules (a node missing a module) is specified and unit-tested, not exercised end to end.
 - Identity (`neocloud:identity`, multi-user auth) is **shelved**; the console and API use one token.
-- Images publish to the GitHub Container Registry (`ghcr.io/flying-dice/…`) with the workflow's own token; no secrets are needed.
+- Images publish to the GitHub Container Registry (`ghcr.io/flying-dice/…`, the default) with the workflow's own token, and to Docker Hub (`flyingdice/…`, a mirror for GUIs that only source from Docker Hub) with the `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets.
 - The tokens pasted during setup (GitLab project and group tokens) should be rotated.
 
 ## Next

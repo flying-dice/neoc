@@ -15,7 +15,11 @@ repository"](../../crates/neoc-module/README.md#a-module-repository).
 ## Images
 
 `ghcr.io/flying-dice/neoc-module-kit`, for linux/amd64 and linux/arm64, published by
-[`.github/workflows/images.yml`](../../.github/workflows/images.yml) with the same tags as `ghcr.io/flying-dice/neoc`:
+[`.github/workflows/images.yml`](../../.github/workflows/images.yml) with the same tags as `ghcr.io/flying-dice/neoc`.
+GHCR is the default and the name to pin. Docker Hub carries the same images and tags as `flyingdice/<image>`,
+for GUIs and tools that only source from Docker Hub.
+
+
 
 | tag | built from | its neoc |
 |---|---|---|

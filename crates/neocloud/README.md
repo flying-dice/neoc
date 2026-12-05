@@ -127,7 +127,8 @@ Override files swap adapters: `-f compose.valkey.yaml` (cache on Valkey), `-f co
 
 ### Run a fleet
 
-The images are published to the GitHub Container Registry: `ghcr.io/flying-dice/neocloud` and `ghcr.io/flying-dice/neoc` (tags: `latest`, `<version>`,
+The images are published to the GitHub Container Registry, the default (Docker Hub mirrors them as `flyingdice/<image>` for GUIs
+and tools that only source from Docker Hub): `ghcr.io/flying-dice/neocloud` and `ghcr.io/flying-dice/neoc` (tags: `latest`, `<version>`,
 `<major>.<minor>`, and `edge` for the `develop` branch; linux/amd64 and linux/arm64). The compose files in this
 directory use them by default; `NEOCLOUD_IMAGE` picks another, and `up --build` builds from the checkout instead.
 
