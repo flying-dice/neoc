@@ -16,3 +16,8 @@ The later platform cron check records a threshold crossing on a compatible histo
 The native scaffold check also caught a Cargo build-time increase from 7.08 to 8.99 seconds across two different AMD CPU models. All four host checks passed their functional assertions. The source receipt and three candidate calls are retained for investigation. [Native build alert](native-build-timing.json)
 
 The original worker-isolation check failed once in each of three full API rounds. A probe that observes an app log emitted after SQL returns passed three times on GitHub x86-64. It times the neighbour's ability to respond while the busy request still holds its slot. [Failed rounds and independent probe](api-worker-isolation.json)
+
+
+## Native API and module audit
+
+The [comparison journal](../../../../../../_docs/performance/log/2026-12-04-openresty-feature-and-cost-parity.md) records the outcomes of the strict JSON, PGMQ and bundled SHA-256 repeats. The archive includes the failed cross-CPU image reuse and the subsequent successful execution of all library workloads on Intel and AMD. The source receipt links each job and records GitHub's artifact digest and every retained file's checksum. [Source receipt](openresty-parity-repeat.source.json) · [Raw comparisons and verdicts](openresty-parity-repeat.tar.gz)
