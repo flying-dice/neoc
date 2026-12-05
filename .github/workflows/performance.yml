@@ -295,6 +295,7 @@ jobs:
       - name: Grade the same-runner replay
         if: steps.measure.outputs.source != ''
         run: |
+          set -o pipefail
           python3 report.py "$BENCH_RESULTS" --runner "$BENCH_HOSTED_RUNNER" \
             --baseline "$BENCH_RESULTS/replay-accepted/baseline.json" --same-runner \
             --tolerance "$TOLERANCE" --dynamo-p99-tolerance "$DYNAMO_TAIL_TOLERANCE" \

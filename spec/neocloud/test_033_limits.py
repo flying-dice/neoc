@@ -166,6 +166,7 @@ def test_cpu_bound_handler_yields_to_a_neighbour_and_keeps_its_admission_slot(fr
     source = routed("""
         if req.path == "/busy" then
             sql.exec("INSERT INTO started VALUES (true)")
+            print("CPU loop entered")
             while true do end
         end
         local child = coroutine.create(function()
@@ -191,15 +192,14 @@ def test_cpu_bound_handler_yields_to_a_neighbour_and_keeps_its_admission_slot(fr
 
         def handler_started():
             if target.is_docker():
-                # Read the committed marker out of band. The neighbouring app
-                # request below is the probe of the single HTTP worker.
-                schema = "nc_app_" + busy.replace("-", "_")
-                count = n.stack.psql(f'SELECT count(*) FROM "{schema}".started')
+                # This log comes from Lua after the SQL future completes. Read it
+                # out of band to keep the marker out of the HTTP worker probe.
+                count = n.stack.psql(f"SELECT count(*) FROM logs WHERE app = '{busy}' AND message = 'CPU loop entered'")
                 observations.append(count)
                 return count == "1"
-            reply = n.post(f"/api/apps/{busy}/sql", {"sql": "SELECT count(*)::int AS count FROM started", "rows": True})
-            observations.append((reply.status, reply.data))
-            return reply.status == 200 and reply.data["rows"] == [{"count": 1}]
+            messages = [entry["message"] for entry in n.logs(busy)]
+            observations.append(messages)
+            return "CPU loop entered" in messages
 
         assert until(handler_started, timeout=5, every=0.02), (observations[-3:], active.result(timeout=5))
         assert not active.done(), "the CPU-bound request ended before the neighbouring request could be tested"

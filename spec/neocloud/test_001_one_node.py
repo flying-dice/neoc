@@ -147,7 +147,7 @@ def test_an_empty_numeric_setting_means_unset(neocloud_bin, tmp_path):
 
 
 @pytest.mark.story("neocloud", STORY, ac=5)
-@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT], ids=lambda sig: str(int(sig)))
 def test_a_node_stops_on_a_signal_and_stops_its_database(neocloud_bin, tmp_path, sig):
     """A node can be stopped with Ctrl-C or SIGTERM and stops its embedded database with it."""
     if target.is_docker():
