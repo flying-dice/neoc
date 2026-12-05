@@ -325,8 +325,15 @@ async fn head(prepared: Prepared, spawn: &Spawner, pool: Option<&HttpPool>) -> R
         let (sent, empty) = body.next().ok_or_else(|| NetError::Other {
             reason: "the redirect asks for the body again, and a streamed body is sent only once".to_owned(),
         })?;
-        let reuse =
-            pool.map(|pool| (pool.clone(), PoolKey { origin: url.origin().ascii_serialization().into_boxed_str(), idle_timeout: limits.idle }));
+        let reuse = pool.map(|pool| {
+            (
+                pool.clone(),
+                PoolKey {
+                    origin: url.origin().ascii_serialization().into_boxed_str(),
+                    idle_timeout: limits.idle,
+                },
+            )
+        });
         let request = build_request(&method, &target, &headers, sent, carries_content && empty)?;
         let idle = reuse.as_ref().and_then(|(pool, key)| pool.take(key));
         let (conn, resp) = exchange(idle, request, &target, &mut tls, &limits, spawn).await?;
@@ -363,8 +370,12 @@ async fn exchange(
     spawn: &Spawner,
 ) -> Result<(Connection, HyperResponse<Incoming>), NetError> {
     if let Some(mut conn) = idle
-        && conn.sender.ready()
-            .instrument(tracing::trace_span!(target: "neoc_perf", "http.pool.ready")).await.is_ok()
+        && conn
+            .sender
+            .ready()
+            .instrument(tracing::trace_span!(target: "neoc_perf", "http.pool.ready"))
+            .await
+            .is_ok()
     {
         let send = conn.sender.try_send_request(request);
         match send.instrument(tracing::trace_span!(target: "neoc_perf", "http.headers.reused")).await {
@@ -378,7 +389,8 @@ async fn exchange(
         }
     }
     let mut conn = Connection::open(target, tls, limits, spawn).await?;
-    let resp = conn.send(request).instrument(tracing::trace_span!(target: "neoc_perf", "http.headers.new")).await?;
+    let resp =
+        conn.send(request).instrument(tracing::trace_span!(target: "neoc_perf", "http.headers.new")).await?;
     Ok((conn, resp))
 }
 
@@ -499,14 +511,16 @@ impl Connection {
         let fired = Fired::new(limits.idle);
         let attempt = async {
             let stream = tcp_connect(target)
-                .instrument(tracing::trace_span!(target: "neoc_perf", "http.dns_tcp")).await?;
+                .instrument(tracing::trace_span!(target: "neoc_perf", "http.dns_tcp"))
+                .await?;
             let io = IdleIo::new(stream, fired.clone());
             match connector {
                 None => handshake(TokioIo::new(io), spawn, &fired).await,
                 Some(connector) => {
                     let name = ServerName::try_from(target.host.to_owned())
                         .map_err(|e| NetError::invalid_url(format!("{e}")))?;
-                    let handshake_tls = connector.connect(name, io)
+                    let handshake_tls = connector
+                        .connect(name, io)
                         .instrument(tracing::trace_span!(target: "neoc_perf", "http.tls"));
                     let io = handshake_tls.await.map_err(|e| match fired.after() {
                         Some(idle) => NetError::idle(idle),

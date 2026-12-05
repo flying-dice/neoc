@@ -101,7 +101,10 @@ const COLUMNS: &str = "app, kind, api, location, asset, auto_deploy, previews, t
 
 impl Store {
     pub async fn source(&self, app: &str) -> anyhow::Result<Option<SourceRecord>> {
-        let row = sqlx::query(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM sources WHERE app = $1"))).bind(app).fetch_optional(&self.pool).await?;
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM sources WHERE app = $1")))
+            .bind(app)
+            .fetch_optional(&self.pool)
+            .await?;
         row.map(|row| {
             let token: Option<String> = row.get(7);
             Ok(SourceRecord {
@@ -125,9 +128,15 @@ impl Store {
         let sealed_token = source.token.map(|t| self.sealer.seal(t)).transpose()?;
         let sealed_hook = self.sealer.seal(source.hook_token)?;
         let mut tx = self.pool.begin().await?;
-        sqlx::query("INSERT INTO apps (name) VALUES ($1) ON CONFLICT DO NOTHING").bind(source.app).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO apps (name) VALUES ($1) ON CONFLICT DO NOTHING")
+            .bind(source.app)
+            .execute(&mut *tx)
+            .await?;
         if source.moved {
-            sqlx::query("DELETE FROM source_releases WHERE app = $1").bind(source.app).execute(&mut *tx).await?;
+            sqlx::query("DELETE FROM source_releases WHERE app = $1")
+                .bind(source.app)
+                .execute(&mut *tx)
+                .await?;
         }
         sqlx::query(
             "INSERT INTO sources (app, kind, api, location, token, who, asset, auto_deploy, previews, hook_token) \
@@ -155,7 +164,12 @@ impl Store {
     /// Stop following the releases: the source and the synced releases go. The app, its revisions and its data stay.
     pub async fn remove_source(&self, app: &str) -> anyhow::Result<bool> {
         let mut tx = self.pool.begin().await?;
-        let removed = sqlx::query("DELETE FROM sources WHERE app = $1").bind(app).execute(&mut *tx).await?.rows_affected() > 0;
+        let removed = sqlx::query("DELETE FROM sources WHERE app = $1")
+            .bind(app)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            > 0;
         sqlx::query("DELETE FROM source_releases WHERE app = $1").bind(app).execute(&mut *tx).await?;
         tx.commit().await?;
         Ok(removed)
@@ -187,7 +201,11 @@ impl Store {
 
     /// Record the outcome of a sync (`failure`: why it failed) and return what was recorded before it (`None`: the
     /// app is not in the catalog), so a failure is reported when it starts or changes and a recovery once.
-    pub async fn record_sync(&self, app: &str, failure: Option<&str>) -> anyhow::Result<Option<Option<String>>> {
+    pub async fn record_sync(
+        &self,
+        app: &str,
+        failure: Option<&str>,
+    ) -> anyhow::Result<Option<Option<String>>> {
         Ok(sqlx::query_scalar::<_, Option<String>>(
             "UPDATE sources s SET synced_at = now(), sync_error = $2 FROM (SELECT sync_error FROM sources WHERE app = $1 FOR UPDATE) old \
              WHERE s.app = $1 RETURNING old.sync_error",
@@ -200,7 +218,12 @@ impl Store {
 
     /// Store the releases a host listed and the `ETag` of the listing. A release that gains its asset becomes
     /// available; a failed or built one keeps its state. Returns the releases not seen before.
-    pub async fn record_releases(&self, app: &str, listed: &[ListedRelease<'_>], etag: Option<&str>) -> anyhow::Result<Vec<NewRelease>> {
+    pub async fn record_releases(
+        &self,
+        app: &str,
+        listed: &[ListedRelease<'_>],
+        etag: Option<&str>,
+    ) -> anyhow::Result<Vec<NewRelease>> {
         let mut found = Vec::new();
         let mut tx = self.pool.begin().await?;
         for ListedRelease { release, asset, problem } in listed {
@@ -230,10 +253,18 @@ impl Store {
             .await?
             .get::<bool, _>(0);
             if inserted {
-                found.push(NewRelease { tag: release.tag.clone(), asset: asset.map(|a| a.name.clone()), problem: problem.map(str::to_owned) });
+                found.push(NewRelease {
+                    tag: release.tag.clone(),
+                    asset: asset.map(|a| a.name.clone()),
+                    problem: problem.map(str::to_owned),
+                });
             }
         }
-        sqlx::query("UPDATE sources SET etag = $2 WHERE app = $1").bind(app).bind(etag).execute(&mut *tx).await?;
+        sqlx::query("UPDATE sources SET etag = $2 WHERE app = $1")
+            .bind(app)
+            .bind(etag)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(found)
     }
@@ -267,7 +298,13 @@ impl Store {
             .bind(tag)
             .fetch_optional(&self.pool)
             .await?;
-        Ok(row.map(|row| ReleaseToBuild { name: row.get(0), asset_url: row.get(1), revision: row.get(2), error: row.get(3), manifest: row.get(4) }))
+        Ok(row.map(|row| ReleaseToBuild {
+            name: row.get(0),
+            asset_url: row.get(1),
+            revision: row.get(2),
+            error: row.get(3),
+            manifest: row.get(4),
+        }))
     }
 
     /// Mark a release as being built, unless another node is (a build older than ten minutes is taken to be dead).
@@ -284,7 +321,12 @@ impl Store {
             == 1)
     }
 
-    pub async fn finish_release(&self, app: &str, tag: &str, outcome: &BuildOutcome<'_>) -> anyhow::Result<()> {
+    pub async fn finish_release(
+        &self,
+        app: &str,
+        tag: &str,
+        outcome: &BuildOutcome<'_>,
+    ) -> anyhow::Result<()> {
         let mut tx = self.pool.begin().await?;
         sqlx::query(
             "UPDATE source_releases SET status = $3, revision = coalesce($4, revision), version = coalesce($5, version), error = $6, extra = $7, manifest = $8, \
@@ -316,12 +358,22 @@ impl Store {
     }
 
     pub async fn record_archive_size(&self, app: &str, tag: &str, bytes: i64) -> anyhow::Result<()> {
-        sqlx::query("UPDATE source_releases SET asset_size = $3 WHERE app = $1 AND tag = $2").bind(app).bind(tag).bind(bytes).execute(&self.pool).await?;
+        sqlx::query("UPDATE source_releases SET asset_size = $3 WHERE app = $1 AND tag = $2")
+            .bind(app)
+            .bind(tag)
+            .bind(bytes)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
     /// The app's name and description as its live release's manifest gave them.
-    pub async fn set_source_title(&self, app: &str, title: Option<&str>, description: Option<&str>) -> anyhow::Result<()> {
+    pub async fn set_source_title(
+        &self,
+        app: &str,
+        title: Option<&str>,
+        description: Option<&str>,
+    ) -> anyhow::Result<()> {
         sqlx::query("UPDATE sources SET title = coalesce($2, title), description = coalesce($3, description) WHERE app = $1")
             .bind(app)
             .bind(title)

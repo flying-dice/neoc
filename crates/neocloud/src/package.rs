@@ -10,8 +10,10 @@ use std::path::Path;
 /// An app as a deployment body: a directory, a `.zip`, a `.tar.gz` or a bundle file, read by `neoc-package` as the node
 /// reads them. Its Luau modules and `public/` files, plus the manifest's settings.
 pub fn read_app(path: &Path) -> anyhow::Result<(String, Map<String, Value>)> {
-    let package = Package::open(path, &wanted).map_err(|error| anyhow::anyhow!("{}: {error}", path.display()))?;
-    let app = AppFiles::from_package(package).map_err(|error| anyhow::anyhow!("{}: {error}", path.display()))?;
+    let package =
+        Package::open(path, &wanted).map_err(|error| anyhow::anyhow!("{}: {error}", path.display()))?;
+    let app =
+        AppFiles::from_package(package).map_err(|error| anyhow::anyhow!("{}: {error}", path.display()))?;
     for path in &app.skipped {
         eprintln!("{} skipped {path}: only text files can be deployed", paint("33", "!"));
     }
@@ -20,7 +22,9 @@ pub fn read_app(path: &Path) -> anyhow::Result<(String, Map<String, Value>)> {
         None => default_name(path)?,
     };
     if !valid_app(&name) {
-        bail!("`{name}` can't be an app name: set \"app\" in neocloud.json (lowercase letters, digits, inner hyphens)");
+        bail!(
+            "`{name}` can't be an app name: set \"app\" in neocloud.json (lowercase letters, digits, inner hyphens)"
+        );
     }
     Ok((name, app.body))
 }
@@ -45,7 +49,9 @@ mod tests {
     fn a_file_is_named_without_its_extension() {
         let dir = std::env::temp_dir().join("neocloud-package-test");
         std::fs::create_dir_all(&dir).unwrap();
-        for (file, name) in [("Notes.tar.gz", "notes"), ("hello.zip", "hello"), ("App.luau", "app"), ("plain", "plain")] {
+        for (file, name) in
+            [("Notes.tar.gz", "notes"), ("hello.zip", "hello"), ("App.luau", "app"), ("plain", "plain")]
+        {
             std::fs::write(dir.join(file), "x").unwrap();
             assert_eq!(default_name(&dir.join(file)).unwrap(), name);
         }

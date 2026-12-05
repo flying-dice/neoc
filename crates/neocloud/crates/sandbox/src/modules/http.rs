@@ -2,10 +2,10 @@
 
 use super::{context, json_handle};
 use crate::HttpRequest;
-use neocloud_domain::percent::decode_form;
 use mlua_ir::Object;
 use neoc_vm::mlua;
 use neoc_vm_lib_json::json::{Input, Node};
+use neocloud_domain::percent::decode_form;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -57,7 +57,12 @@ impl Request {
 
     /// A header's value (case-insensitive name), or `nil`.
     pub fn header(&self, name: String) -> Option<String> {
-        self.inner.headers.get_all(name.as_str()).iter().find_map(|value| value.to_str().ok()).map(str::to_owned)
+        self.inner
+            .headers
+            .get_all(name.as_str())
+            .iter()
+            .find_map(|value| value.to_str().ok())
+            .map(str::to_owned)
     }
 
     /// One query parameter's value, decoded (`+` and `%XX`), or `nil`.
@@ -76,7 +81,8 @@ impl Request {
     /// The body parsed as JSON: a `lib:json` handle for an object or array, a scalar, or `nil`. Raises for a body
     /// that is not JSON.
     pub fn json(&self) -> mlua::Result<Option<Node>> {
-        let value: Value = serde_json::from_slice(&self.inner.body).map_err(|e| mlua::Error::runtime(format!("the body is not JSON: {e}")))?;
+        let value: Value = serde_json::from_slice(&self.inner.body)
+            .map_err(|e| mlua::Error::runtime(format!("the body is not JSON: {e}")))?;
         Ok(json_handle(value))
     }
 
@@ -129,13 +135,20 @@ pub mod api {
 
     /// Serve the app's HTTP requests: `fn(req)` returns a string (text/plain), a `lib:json` handle (JSON), an
     /// `http.response(...)`, or `nil` (204). One handler per app; registering again replaces it.
-    pub fn on_request(lua: &Lua, handler: Callback<fn(req: Request) -> Unknown<HandlerResult>>) -> mlua::Result<()> {
+    pub fn on_request(
+        lua: &Lua,
+        handler: Callback<fn(req: Request) -> Unknown<HandlerResult>>,
+    ) -> mlua::Result<()> {
         context(lua)?.handlers.lock().request = Some(handler.into_function().into());
         Ok(())
     }
 
     /// A response with a status, a body (text, or a handle or plain data sent as JSON) and headers.
-    pub fn response(status: u16, body: Option<Body>, headers: Option<BTreeMap<String, String>>) -> mlua::Result<Response> {
+    pub fn response(
+        status: u16,
+        body: Option<Body>,
+        headers: Option<BTreeMap<String, String>>,
+    ) -> mlua::Result<Response> {
         let mut headers: Vec<(String, String)> = headers.unwrap_or_default().into_iter().collect();
         let body = match body {
             None => Vec::new(),

@@ -19,8 +19,14 @@ const APP: &[(&str, &str)] = &[
         "local json = require('lib:json')\nlocal a = require('counter')\nlocal b = require('counter')\n\
          print(a.next(), b.next(), require('lib.greet').hello('world'), json.object() ~= nil)",
     ),
-    ("counter.luau", "print('counter loaded')\nlocal n = 0\nreturn { next = function() n += 1 return n end }"),
-    ("lib/greet.luau", "return { hello = function(name) return 'hello ' .. name end }"),
+    (
+        "counter.luau",
+        "print('counter loaded')\nlocal n = 0\nreturn { next = function() n += 1 return n end }",
+    ),
+    (
+        "lib/greet.luau",
+        "return { hello = function(name) return 'hello ' .. name end }",
+    ),
 ];
 
 fn write_app(dir: &Path) {
@@ -42,18 +48,27 @@ fn neoc(cwd: &Path, args: &[&str]) -> Output {
 }
 
 fn stdout(out: &Output) -> String {
-    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 fn tar_gz(under: &str) -> Vec<u8> {
-    let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
+    let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
+        Vec::new(),
+        flate2::Compression::fast(),
+    ));
     for (path, body) in APP {
         let mut header = tar::Header::new_gnu();
         header.set_size(body.len() as u64);
         header.set_mode(0o644);
         header.set_cksum();
-        builder.append_data(&mut header, format!("{under}{path}"), body.as_bytes()).unwrap();
+        builder
+            .append_data(&mut header, format!("{under}{path}"), body.as_bytes())
+            .unwrap();
     }
     builder.into_inner().unwrap().finish().unwrap()
 }
@@ -74,30 +89,64 @@ const EXPECTED: &str = "counter loaded\n1\t2\thello world\ttrue\n";
 fn a_bundle_runs_as_a_script_and_each_module_runs_once() {
     let dir = tempdir().unwrap();
     write_app(dir.path());
-    let built = stdout(&neoc(dir.path(), &["bundle", "main.luau", "-o", "app.luau"]));
+    let built = stdout(&neoc(
+        dir.path(),
+        &["bundle", "main.luau", "-o", "app.luau"],
+    ));
     assert!(built.contains("built app.luau"), "{built}");
     let text = fs::read_to_string(dir.path().join("app.luau")).unwrap();
     // the header carries what neoc.json allows, and the files the entry requires are inside
-    assert!(text.starts_with("--[[neoc-bundle 1\n") && text.contains("\"lib:json\""), "{text}");
-    assert!(text.contains("neoc-chunk counter.luau]]") && text.contains("neoc-chunk lib/greet.luau]]"), "{text}");
+    assert!(
+        text.starts_with("--[[neoc-bundle 1\n") && text.contains("\"lib:json\""),
+        "{text}"
+    );
+    assert!(
+        text.contains("neoc-chunk counter.luau]]") && text.contains("neoc-chunk lib/greet.luau]]"),
+        "{text}"
+    );
     // run from an empty directory, with the sources gone: the bundle is all it needs
     let elsewhere = tempdir().unwrap();
-    fs::copy(dir.path().join("app.luau"), elsewhere.path().join("app.luau")).unwrap();
-    assert_eq!(stdout(&neoc(elsewhere.path(), &["run", "--allow", "lib:json", "app.luau"])), EXPECTED);
+    fs::copy(
+        dir.path().join("app.luau"),
+        elsewhere.path().join("app.luau"),
+    )
+    .unwrap();
+    assert_eq!(
+        stdout(&neoc(
+            elsewhere.path(),
+            &["run", "--allow", "lib:json", "app.luau"]
+        )),
+        EXPECTED
+    );
 }
 
 #[test]
 fn a_bundle_warns_of_a_require_with_a_computed_name_naming_the_file_and_line() {
     let dir = tempdir().unwrap();
-    fs::write(dir.path().join("main.luau"), "local a = require('a')\nlocal kind = 'x'\nreturn require('mod_' .. kind)").unwrap();
+    fs::write(
+        dir.path().join("main.luau"),
+        "local a = require('a')\nlocal kind = 'x'\nreturn require('mod_' .. kind)",
+    )
+    .unwrap();
     fs::write(dir.path().join("a.luau"), "return 1").unwrap();
     let out = neoc(dir.path(), &["bundle", "main.luau", "-o", "app.luau"]);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("built app.luau"), "{stderr}");
-    for expected in ["warning: main.luau:3:", "computed name", "can't be included", "looked up at run time"] {
+    assert!(
+        out.status.success() && String::from_utf8_lossy(&out.stdout).contains("built app.luau"),
+        "{stderr}"
+    );
+    for expected in [
+        "warning: main.luau:3:",
+        "computed name",
+        "can't be included",
+        "looked up at run time",
+    ] {
         assert!(stderr.contains(expected), "{expected} in {stderr}");
     }
-    assert!(!stderr.contains("a.luau"), "a literal require is not a warning: {stderr}");
+    assert!(
+        !stderr.contains("a.luau"),
+        "a literal require is not a warning: {stderr}"
+    );
 }
 
 #[test]
@@ -111,7 +160,14 @@ fn a_directory_a_zip_and_a_tar_gz_run_the_same_entry() {
     let dir_path = dir.path().to_string_lossy().into_owned();
     for target in [dir_path.as_str(), "app.zip", "flat.tar.gz", "nested.tgz"] {
         // the package asks for lib:json; with nobody to ask, the flag is the answer
-        assert_eq!(stdout(&neoc(elsewhere.path(), &["run", target, "--allow", "lib:json"])), EXPECTED, "{target}");
+        assert_eq!(
+            stdout(&neoc(
+                elsewhere.path(),
+                &["run", target, "--allow", "lib:json"]
+            )),
+            EXPECTED,
+            "{target}"
+        );
     }
 }
 
@@ -119,14 +175,18 @@ fn a_directory_a_zip_and_a_tar_gz_run_the_same_entry() {
 fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (path, body) in files {
-        writer.start_file(*path, zip::write::SimpleFileOptions::default()).unwrap();
+        writer
+            .start_file(*path, zip::write::SimpleFileOptions::default())
+            .unwrap();
         writer.write_all(body.as_bytes()).unwrap();
     }
     writer.finish().unwrap().into_inner()
 }
 
-const REQUESTING: &[(&str, &str)] =
-    &[("neoc.json", r#"{ "allow": ["lib:json", "std:time"] }"#), ("main.luau", "print(require('lib:json').object() ~= nil)")];
+const REQUESTING: &[(&str, &str)] = &[
+    ("neoc.json", r#"{ "allow": ["lib:json", "std:time"] }"#),
+    ("main.luau", "print(require('lib:json').object() ~= nil)"),
+];
 
 /// A package's `allow` is a request: with nobody to ask, the run is refused up front with the list and the fix, and
 /// nothing is granted by the file alone.
@@ -137,13 +197,26 @@ fn a_package_that_asks_for_modules_is_refused_without_a_terminal_with_the_list_a
     let out = neoc(dir.path(), &["run", "app.zip"]);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success() && out.stdout.is_empty());
-    for expected in ["app.zip", "lib:json, std:time", "nobody to ask", "--allow lib:json,std:time", "at a terminal"] {
+    for expected in [
+        "app.zip",
+        "lib:json, std:time",
+        "nobody to ask",
+        "--allow lib:json,std:time",
+        "at a terminal",
+    ] {
         assert!(stderr.contains(expected), "{expected} in {stderr}");
     }
     // a flag for some of them leaves the rest to ask about; -A grants all
     let partly = neoc(dir.path(), &["run", "app.zip", "--allow", "lib:json"]);
-    assert!(String::from_utf8_lossy(&partly.stderr).contains("--allow std:time"), "{}", String::from_utf8_lossy(&partly.stderr));
-    assert_eq!(stdout(&neoc(dir.path(), &["run", "app.zip", "-A"])), "true\n");
+    assert!(
+        String::from_utf8_lossy(&partly.stderr).contains("--allow std:time"),
+        "{}",
+        String::from_utf8_lossy(&partly.stderr)
+    );
+    assert_eq!(
+        stdout(&neoc(dir.path(), &["run", "app.zip", "-A"])),
+        "true\n"
+    );
 }
 
 /// At a terminal one prompt lists every module the package asks for. "Once" grants for the run and records nothing;
@@ -156,22 +229,63 @@ fn a_package_request_is_confirmed_once_at_a_terminal_and_always_is_kept_per_arch
     let env = [("XDG_CONFIG_HOME", config.path().to_str().unwrap())];
     fs::write(dir.path().join("app.zip"), zip_of(REQUESTING)).unwrap();
     // `script` is not on every machine
-    let Some(shown) = common::answer_prompt(dir.path(), &["run", "app.zip"], &env, "o") else { return };
-    assert!(shown.contains("app.zip asks to load these modules") && shown.contains("    lib:json") && shown.contains("    std:time"), "{shown}");
+    let Some(shown) = common::answer_prompt(dir.path(), &["run", "app.zip"], &env, "o") else {
+        return;
+    };
+    assert!(
+        shown.contains("app.zip asks to load these modules")
+            && shown.contains("    lib:json")
+            && shown.contains("    std:time"),
+        "{shown}"
+    );
     assert!(shown.contains("true"), "{shown}");
-    assert!(!config.path().join("neoc/trust").exists(), "once records nothing");
+    assert!(
+        !config.path().join("neoc/trust").exists(),
+        "once records nothing"
+    );
 
     let shown = common::answer_prompt(dir.path(), &["run", "app.zip"], &env, "a").unwrap();
-    assert!(shown.contains("true") && shown.contains("neoc/trust/"), "{shown}");
-    let again = Command::new(BIN).args(["run", "--no-prompt", "app.zip"]).envs(env).current_dir(dir.path()).output().unwrap();
+    assert!(
+        shown.contains("true") && shown.contains("neoc/trust/"),
+        "{shown}"
+    );
+    let again = Command::new(BIN)
+        .args(["run", "--no-prompt", "app.zip"])
+        .envs(env)
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
     assert_eq!(stdout(&again), "true\n");
 
     // a changed archive is a different key: asked about again, and refused where no one can answer
-    let changed: Vec<_> = REQUESTING.iter().map(|(path, body)| (*path, if path.ends_with(".luau") { format!("{body}\n-- changed") } else { (*body).to_owned() })).collect();
-    let changed: Vec<_> = changed.iter().map(|(path, body)| (*path, body.as_str())).collect();
+    let changed: Vec<_> = REQUESTING
+        .iter()
+        .map(|(path, body)| {
+            (
+                *path,
+                if path.ends_with(".luau") {
+                    format!("{body}\n-- changed")
+                } else {
+                    (*body).to_owned()
+                },
+            )
+        })
+        .collect();
+    let changed: Vec<_> = changed
+        .iter()
+        .map(|(path, body)| (*path, body.as_str()))
+        .collect();
     fs::write(dir.path().join("app.zip"), zip_of(&changed)).unwrap();
-    let refused = Command::new(BIN).args(["run", "--no-prompt", "app.zip"]).envs(env).current_dir(dir.path()).output().unwrap();
-    assert!(!refused.status.success() && String::from_utf8_lossy(&refused.stderr).contains("nobody to ask"));
+    let refused = Command::new(BIN)
+        .args(["run", "--no-prompt", "app.zip"])
+        .envs(env)
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        !refused.status.success()
+            && String::from_utf8_lossy(&refused.stderr).contains("nobody to ask")
+    );
 }
 
 /// A directory asks the same way; its answer is kept in the trust store and its own `neoc.json` is left as it was.
@@ -184,11 +298,29 @@ fn a_directory_package_request_is_confirmed_and_kept_in_the_trust_store() {
     for (path, body) in REQUESTING {
         fs::write(dir.path().join("pkg").join(path), body).unwrap();
     }
-    let Some(shown) = common::answer_prompt(dir.path(), &["run", "pkg"], &env, "a") else { return };
-    assert!(shown.contains("pkg asks to load these modules") && shown.contains("true"), "{shown}");
-    assert_eq!(fs::read_to_string(dir.path().join("pkg/neoc.json")).unwrap(), REQUESTING[0].1);
-    assert_eq!(fs::read_dir(config.path().join("neoc/trust")).unwrap().count(), 1);
-    let again = Command::new(BIN).args(["run", "--no-prompt", "pkg"]).envs(env).current_dir(dir.path()).output().unwrap();
+    let Some(shown) = common::answer_prompt(dir.path(), &["run", "pkg"], &env, "a") else {
+        return;
+    };
+    assert!(
+        shown.contains("pkg asks to load these modules") && shown.contains("true"),
+        "{shown}"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("pkg/neoc.json")).unwrap(),
+        REQUESTING[0].1
+    );
+    assert_eq!(
+        fs::read_dir(config.path().join("neoc/trust"))
+            .unwrap()
+            .count(),
+        1
+    );
+    let again = Command::new(BIN)
+        .args(["run", "--no-prompt", "pkg"])
+        .envs(env)
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
     assert_eq!(stdout(&again), "true\n");
 }
 
@@ -196,16 +328,33 @@ fn a_directory_package_request_is_confirmed_and_kept_in_the_trust_store() {
 fn a_package_loads_only_what_its_neoc_json_allows() {
     let elsewhere = tempdir().unwrap();
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    for (path, body) in [("neoc.json", r#"{ "allow": [] }"#), ("main.luau", "require('lib:json')")] {
-        writer.start_file(path, zip::write::SimpleFileOptions::default()).unwrap();
+    for (path, body) in [
+        ("neoc.json", r#"{ "allow": [] }"#),
+        ("main.luau", "require('lib:json')"),
+    ] {
+        writer
+            .start_file(path, zip::write::SimpleFileOptions::default())
+            .unwrap();
         writer.write_all(body.as_bytes()).unwrap();
     }
-    fs::write(elsewhere.path().join("app.zip"), writer.finish().unwrap().into_inner()).unwrap();
+    fs::write(
+        elsewhere.path().join("app.zip"),
+        writer.finish().unwrap().into_inner(),
+    )
+    .unwrap();
     let out = neoc(elsewhere.path(), &["run", "app.zip"]);
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("lib:json"), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("lib:json"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     // and the flag grants it, as it does for a script
-    assert!(neoc(elsewhere.path(), &["run", "app.zip", "--allow", "lib:json"]).status.success());
+    assert!(
+        neoc(elsewhere.path(), &["run", "app.zip", "--allow", "lib:json"])
+            .status
+            .success()
+    );
 }
 
 #[test]
@@ -215,7 +364,11 @@ fn a_package_without_its_entry_says_so() {
     fs::write(elsewhere.path().join("empty/neoc.json"), "{}").unwrap();
     let out = neoc(elsewhere.path(), &["run", "empty"]);
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("there is no main.luau"), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("there is no main.luau"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 /// "Allow always" for a directory package writes that package's own `neoc.json`, not one in the working directory; for an
@@ -224,37 +377,97 @@ fn a_package_without_its_entry_says_so() {
 fn allow_always_for_a_package_goes_to_its_own_neoc_json_or_the_trust_store() {
     let dir = tempdir().unwrap();
     fs::create_dir(dir.path().join("pkg")).unwrap();
-    fs::write(dir.path().join("pkg/main.luau"), "print(require('lib:json').object() ~= nil)").unwrap();
+    fs::write(
+        dir.path().join("pkg/main.luau"),
+        "print(require('lib:json').object() ~= nil)",
+    )
+    .unwrap();
     let config = tempdir().unwrap();
     let env = [("XDG_CONFIG_HOME", config.path().to_str().unwrap())];
     // `script` is not on every machine
-    let Some(shown) = common::answer_prompt(dir.path(), &["run", "pkg"], &env, "a") else { return };
-    assert!(shown.contains("neoc wants to load lib:json") && shown.contains("pkg/neoc.json"), "{shown}");
-    assert!(fs::read_to_string(dir.path().join("pkg/neoc.json")).unwrap().contains("lib:json"));
-    assert!(!dir.path().join("neoc.json").exists(), "the working directory is not the package's");
+    let Some(shown) = common::answer_prompt(dir.path(), &["run", "pkg"], &env, "a") else {
+        return;
+    };
+    assert!(
+        shown.contains("neoc wants to load lib:json") && shown.contains("pkg/neoc.json"),
+        "{shown}"
+    );
+    assert!(
+        fs::read_to_string(dir.path().join("pkg/neoc.json"))
+            .unwrap()
+            .contains("lib:json")
+    );
+    assert!(
+        !dir.path().join("neoc.json").exists(),
+        "the working directory is not the package's"
+    );
     // what the folder's `neoc.json` now requests is recorded as accepted, so the next run does not ask about it again
     let trust = config.path().join("neoc/trust");
-    let accepted: Vec<_> = fs::read_dir(&trust).unwrap().map(|entry| entry.unwrap().path()).collect();
+    let accepted: Vec<_> = fs::read_dir(&trust)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
     assert_eq!(accepted.len(), 1, "one file, named for the folder's path");
-    assert!(fs::read_to_string(&accepted[0]).unwrap().contains("lib:json"));
-    let again = Command::new(BIN).args(["run", "--no-prompt", "pkg"]).envs(env).current_dir(dir.path()).output().unwrap();
-    assert_eq!(stdout(&again), "true\n", "{}", String::from_utf8_lossy(&again.stderr));
+    assert!(
+        fs::read_to_string(&accepted[0])
+            .unwrap()
+            .contains("lib:json")
+    );
+    let again = Command::new(BIN)
+        .args(["run", "--no-prompt", "pkg"])
+        .envs(env)
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert_eq!(
+        stdout(&again),
+        "true\n",
+        "{}",
+        String::from_utf8_lossy(&again.stderr)
+    );
 
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    for (path, body) in [("neoc.json", "{}"), ("main.luau", "print(require('lib:json').object() ~= nil)")] {
-        writer.start_file(path, zip::write::SimpleFileOptions::default()).unwrap();
+    for (path, body) in [
+        ("neoc.json", "{}"),
+        ("main.luau", "print(require('lib:json').object() ~= nil)"),
+    ] {
+        writer
+            .start_file(path, zip::write::SimpleFileOptions::default())
+            .unwrap();
         writer.write_all(body.as_bytes()).unwrap();
     }
-    fs::write(dir.path().join("app.zip"), writer.finish().unwrap().into_inner()).unwrap();
+    fs::write(
+        dir.path().join("app.zip"),
+        writer.finish().unwrap().into_inner(),
+    )
+    .unwrap();
     let archive = ["run", "app.zip"];
     common::answer_prompt(dir.path(), &archive, &env, "a").unwrap();
     assert!(!dir.path().join("neoc.json").exists());
-    let trusted: Vec<_> = fs::read_dir(&trust).unwrap().map(|entry| entry.unwrap().path()).collect();
-    assert_eq!(trusted.len(), 2, "the folder's file, and one named for the archive's hash");
-    let file = trusted.into_iter().find(|path| *path != accepted[0]).unwrap();
-    assert!(file.extension().is_some_and(|e| e == "json") && fs::read_to_string(&file).unwrap().contains("lib:json"));
+    let trusted: Vec<_> = fs::read_dir(&trust)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(
+        trusted.len(),
+        2,
+        "the folder's file, and one named for the archive's hash"
+    );
+    let file = trusted
+        .into_iter()
+        .find(|path| *path != accepted[0])
+        .unwrap();
+    assert!(
+        file.extension().is_some_and(|e| e == "json")
+            && fs::read_to_string(&file).unwrap().contains("lib:json")
+    );
     // the same archive is not asked again
-    let again = Command::new(BIN).args(["run", "--no-prompt", "app.zip"]).envs(env).current_dir(dir.path()).output().unwrap();
+    let again = Command::new(BIN)
+        .args(["run", "--no-prompt", "app.zip"])
+        .envs(env)
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
     assert_eq!(stdout(&again), "true\n");
 }
 
@@ -270,19 +483,38 @@ fn a_compiled_executable_names_the_script_and_line_of_a_refusal_and_an_error() {
             fs::write(app_dir.join(path), body).unwrap();
         }
         let built = neoc(dir.path(), &["compile", app]);
-        assert!(built.status.success(), "stderr: {}", String::from_utf8_lossy(&built.stderr));
-        let run = Command::new(app_dir.join(app)).current_dir(dir.path()).output().unwrap();
+        assert!(
+            built.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+        let run = Command::new(app_dir.join(app))
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
         assert!(!run.status.success());
         String::from_utf8_lossy(&run.stderr).into_owned()
     };
 
-    let refusal = compile_and_run("refusing", &[("neoc.json", r#"{ "allow": [] }"#), ("main.luau", "local x = 1\nlocal fs = require('std:fs')")]);
+    let refusal = compile_and_run(
+        "refusing",
+        &[
+            ("neoc.json", r#"{ "allow": [] }"#),
+            ("main.luau", "local x = 1\nlocal fs = require('std:fs')"),
+        ],
+    );
     assert!(refusal.contains("main.luau:2"), "{refusal}");
     assert!(!refusal.contains("host.rs"), "{refusal}");
 
     let failure = compile_and_run(
         "failing",
-        &[("main.luau", "print('start')\nrequire('boom')"), ("boom.luau", "local y = 1\nerror('boom')")],
+        &[
+            ("main.luau", "print('start')\nrequire('boom')"),
+            ("boom.luau", "local y = 1\nerror('boom')"),
+        ],
     );
-    assert!(failure.contains("boom.luau\"]:2") && failure.contains("main.luau\"]:2"), "{failure}");
+    assert!(
+        failure.contains("boom.luau\"]:2") && failure.contains("main.luau\"]:2"),
+        "{failure}"
+    );
 }

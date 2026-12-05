@@ -59,7 +59,11 @@ fn built_ins_are_preload_entries_and_a_policy_is_asked_when_one_loads() {
         .expect("lookup asks nothing");
     assert_eq!(kinds, "functiontable");
     let error = lua.load(r#"return require("lib:json")"#).eval::<Table>().expect_err("refused").to_string();
-    assert!(error.contains("permission denied for module \"lib:json\"") && error.contains("lib:json is not allowed"), "{error}");
+    assert!(
+        error.contains("permission denied for module \"lib:json\"")
+            && error.contains("lib:json is not allowed"),
+        "{error}"
+    );
     // the entry itself asks too, so it is no way around the policy
     assert!(lua.load(r#"return package.preload["lib:json"]("lib:json")"#).eval::<Table>().is_err());
 }
@@ -68,5 +72,8 @@ fn built_ins_are_preload_entries_and_a_policy_is_asked_when_one_loads() {
 fn a_not_found_module_is_reported_as_lua_does_with_what_was_meant() {
     let lua = make_engine().expect("engine");
     let error = lua.load(r#"return require("lib:base46")"#).eval::<Table>().expect_err("unknown").to_string();
-    assert!(error.contains("module 'lib:base46' not found:\n\tno field package.preload['lib:base46']"), "{error}");
+    assert!(
+        error.contains("module 'lib:base46' not found:\n\tno field package.preload['lib:base46']"),
+        "{error}"
+    );
 }

@@ -49,7 +49,9 @@ fn write_once(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
 ///
 /// # Errors
 /// There is a library to extract and the cache folder cannot be found or written. With none, nothing is looked up.
-pub fn extract<'a>(libraries: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Result<Vec<String>, String> {
+pub fn extract<'a>(
+    libraries: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+) -> Result<Vec<String>, String> {
     extract_into(dirs::native_cache, libraries)
 }
 
@@ -58,7 +60,10 @@ fn extract_into<'a>(
     cache: impl FnOnce() -> Result<std::path::PathBuf, String>,
     libraries: impl IntoIterator<Item = (&'a str, &'a [u8])>,
 ) -> Result<Vec<String>, String> {
-    let libraries: Vec<_> = libraries.into_iter().filter_map(|(path, bytes)| Some((path, bytes, extension_of(path)?))).collect();
+    let libraries: Vec<_> = libraries
+        .into_iter()
+        .filter_map(|(path, bytes)| Some((path, bytes, extension_of(path)?)))
+        .collect();
     if libraries.is_empty() {
         return Ok(Vec::new());
     }
@@ -82,15 +87,31 @@ mod tests {
 
     #[test]
     fn only_this_platforms_libraries_are_extracted() {
-        assert_eq!(extract([("main.luau", b"x".as_slice()), ("a.dll", b"x".as_slice())]).unwrap(), Vec::<String>::new());
+        assert_eq!(
+            extract([("main.luau", b"x".as_slice()), ("a.dll", b"x".as_slice())]).unwrap(),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
     fn nothing_to_extract_needs_no_cache_folder() {
         let no_home = || Err("cannot tell where to keep neoc's files".to_owned());
-        assert_eq!(extract_into(no_home, [("main.luau", b"x".as_slice())]).unwrap(), Vec::<String>::new());
-        let (name, bytes) = (format!("x.{}", extension_of("x.so").or(extension_of("x.dylib")).unwrap()), b"x".as_slice());
-        assert!(extract_into(no_home, [(name.as_str(), bytes)]).unwrap_err().contains("cannot tell where"));
+        assert_eq!(
+            extract_into(no_home, [("main.luau", b"x".as_slice())]).unwrap(),
+            Vec::<String>::new()
+        );
+        let (name, bytes) = (
+            format!(
+                "x.{}",
+                extension_of("x.so").or(extension_of("x.dylib")).unwrap()
+            ),
+            b"x".as_slice(),
+        );
+        assert!(
+            extract_into(no_home, [(name.as_str(), bytes)])
+                .unwrap_err()
+                .contains("cannot tell where")
+        );
     }
 
     #[test]

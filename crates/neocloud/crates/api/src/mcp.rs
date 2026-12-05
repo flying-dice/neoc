@@ -6,14 +6,14 @@ use crate::{
     errors::ApiError,
     ops::{self, InvokeBody, SqlBody},
 };
-use neocloud_runtime::{DeployBody, Runtime};
-use neocloud_source::{Catalog, catalog::AddBody};
 use axum::{
     Json,
     extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use neocloud_runtime::{DeployBody, Runtime};
+use neocloud_source::{Catalog, catalog::AddBody};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -53,10 +53,22 @@ fn no_arguments() -> Value {
 
 fn app_tools() -> Vec<Tool> {
     vec![
-        Tool { name: "platform_info", description: "What this node offers: ports and their adapters, the modules (platform, library, native), the limits, and whether the API needs a token and secrets are encrypted.", schema: no_arguments() },
-        Tool { name: "cluster_status", description: "Nodes, their health, and which apps each has loaded.", schema: no_arguments() },
+        Tool {
+            name: "platform_info",
+            description: "What this node offers: ports and their adapters, the modules (platform, library, native), the limits, and whether the API needs a token and secrets are encrypted.",
+            schema: no_arguments(),
+        },
+        Tool {
+            name: "cluster_status",
+            description: "Nodes, their health, and which apps each has loaded.",
+            schema: no_arguments(),
+        },
         Tool { name: "list_apps", description: "Apps and their active revisions.", schema: no_arguments() },
-        Tool { name: "list_projects", description: "Every app with what its active revision holds (the console's project cards).", schema: no_arguments() },
+        Tool {
+            name: "list_projects",
+            description: "Every app with what its active revision holds (the console's project cards).",
+            schema: no_arguments(),
+        },
         Tool {
             name: "init_app",
             description: "Create an app from a template bundled in the binary (hello, notes, platform, ...), granting the modules the template's code requires and declares. Refused when the app exists.",
@@ -67,7 +79,11 @@ fn app_tools() -> Vec<Tool> {
             description: "Delete an app and everything it owns on every node: revisions, grants and their history, secrets, logs, KV, its SQL schema and role, queues and dead letters, cache, and its catalog source. Refused while other apps have exact references to resources it shares (the answer says which) unless force is true.",
             schema: with(&json!({ "force": { "type": "boolean" } }), &["app"]),
         },
-        Tool { name: "list_revisions", description: "An app's revisions, newest first.", schema: with(&json!({}), &["app"]) },
+        Tool {
+            name: "list_revisions",
+            description: "An app's revisions, newest first.",
+            schema: with(&json!({}), &["app"]),
+        },
         Tool {
             name: "get_revision",
             description: "One revision's bundle (files, vars, crons, queues, apis, resources, bindings), as deployed.",
@@ -95,17 +111,26 @@ fn app_tools() -> Vec<Tool> {
         Tool {
             name: "rollback_app",
             description: "Make an earlier revision active again. A revision that needs a module the app is no longer granted is held for approval (held: true, extra lists the modules) and the live revision keeps serving; accept: true grants those modules and rolls back.",
-            schema: with(&json!({ "revision": string(), "accept": { "type": "boolean" } }), &["app", "revision"]),
+            schema: with(
+                &json!({ "revision": string(), "accept": { "type": "boolean" } }),
+                &["app", "revision"],
+            ),
         },
         Tool {
             name: "invoke_app",
             description: "Send a test request to an app (optionally to a preview revision) and return its response.",
-            schema: with(&json!({ "method": string(), "path": string(), "body": string(), "revision": string() }), &["app"]),
+            schema: with(
+                &json!({ "method": string(), "path": string(), "body": string(), "revision": string() }),
+                &["app"],
+            ),
         },
         Tool {
             name: "read_logs",
             description: "An app's recent logs (prints, lib:log, handler errors), oldest first. Pass after (an id) to page forward.",
-            schema: with(&json!({ "after": { "type": "integer" }, "level": string(), "limit": { "type": "integer" } }), &["app"]),
+            schema: with(
+                &json!({ "after": { "type": "integer" }, "level": string(), "limit": { "type": "integer" } }),
+                &["app"],
+            ),
         },
     ]
 }
@@ -123,13 +148,21 @@ fn release_tools() -> Vec<Tool> {
                 &["app", "location"],
             ),
         },
-        Tool { name: "remove_source", description: "Stop following an app's releases: the source and the synced releases go; the app, its revisions and its data stay.", schema: with(&json!({}), &["app"]) },
+        Tool {
+            name: "remove_source",
+            description: "Stop following an app's releases: the source and the synced releases go; the app, its revisions and its data stay.",
+            schema: with(&json!({}), &["app"]),
+        },
         Tool {
             name: "catalog_app",
             description: "A catalog app (installed from GitHub or GitLab releases): its source (host, location, asset pattern; never the token), auto-deploy, and its synced releases with their status (available, deployed, preview, failed with the error).",
             schema: with(&json!({}), &["app"]),
         },
-        Tool { name: "sync_releases", description: "Read a catalog app's releases now (and deploy the newest when auto-deploy is on).", schema: with(&json!({}), &["app"]) },
+        Tool {
+            name: "sync_releases",
+            description: "Read a catalog app's releases now (and deploy the newest when auto-deploy is on).",
+            schema: with(&json!({}), &["app"]),
+        },
         Tool {
             name: "deploy_release",
             description: "Deploy one of a catalog app's synced releases by tag (preview: true stores it as a preview revision instead).",
@@ -175,10 +208,26 @@ fn grant_tools() -> Vec<Tool> {
 
 fn data_tools() -> Vec<Tool> {
     vec![
-        Tool { name: "list_secrets", description: "Secret names (values are never returned).", schema: with(&json!({}), &["app"]) },
-        Tool { name: "set_secret", description: "Set a secret; loaded apps rebuild with it.", schema: with(&json!({ "name": string(), "value": string() }), &["app", "name", "value"]) },
-        Tool { name: "delete_secret", description: "Delete a secret.", schema: with(&json!({ "name": string() }), &["app", "name"]) },
-        Tool { name: "kv_list", description: "List an app's KV entries by prefix.", schema: with(&json!({ "prefix": string() }), &["app"]) },
+        Tool {
+            name: "list_secrets",
+            description: "Secret names (values are never returned).",
+            schema: with(&json!({}), &["app"]),
+        },
+        Tool {
+            name: "set_secret",
+            description: "Set a secret; loaded apps rebuild with it.",
+            schema: with(&json!({ "name": string(), "value": string() }), &["app", "name", "value"]),
+        },
+        Tool {
+            name: "delete_secret",
+            description: "Delete a secret.",
+            schema: with(&json!({ "name": string() }), &["app", "name"]),
+        },
+        Tool {
+            name: "kv_list",
+            description: "List an app's KV entries by prefix.",
+            schema: with(&json!({ "prefix": string() }), &["app"]),
+        },
         Tool {
             name: "sql",
             description: "Run SQL in the app's own Postgres schema, as the app's role. Returns rows for queries, rows_affected otherwise.",
@@ -187,16 +236,31 @@ fn data_tools() -> Vec<Tool> {
         Tool {
             name: "send_queue_message",
             description: "Send a message (any JSON) to one of the app's queues, optionally delayed in seconds.",
-            schema: with(&json!({ "queue": string(), "body": {}, "delay": { "type": "number" } }), &["app", "queue", "body"]),
+            schema: with(
+                &json!({ "queue": string(), "body": {}, "delay": { "type": "number" } }),
+                &["app", "queue", "body"],
+            ),
         },
-        Tool { name: "queue_status", description: "Pending counts and dead letters for an app.", schema: with(&json!({}), &["app"]) },
-        Tool { name: "redrive_dead_letters", description: "Send an app's dead letters back to their queues.", schema: with(&json!({}), &["app"]) },
+        Tool {
+            name: "queue_status",
+            description: "Pending counts and dead letters for an app.",
+            schema: with(&json!({}), &["app"]),
+        },
+        Tool {
+            name: "redrive_dead_letters",
+            description: "Send an app's dead letters back to their queues.",
+            schema: with(&json!({}), &["app"]),
+        },
     ]
 }
 
 fn adapter_tools() -> Vec<Tool> {
     vec![
-        Tool { name: "list_adapters", description: "Installed telemetry adapters (Luau).", schema: no_arguments() },
+        Tool {
+            name: "list_adapters",
+            description: "Installed telemetry adapters (Luau).",
+            schema: no_arguments(),
+        },
         Tool {
             name: "install_adapter",
             description: "Install a telemetry adapter: Luau source returning { export_batch = function(batch) ... end }. It is loaded once to check it, then runs on every node; grants lists the hosts (name or name:port) it may reach. Installing runs code on the platform: it needs the same token as every other tool.",
@@ -251,7 +315,10 @@ pub async fn handle(
         "initialize" => {
             let requested = params.get("protocolVersion").and_then(Value::as_str).unwrap_or_default();
             let version = VERSIONS.iter().find(|v| **v == requested).copied().unwrap_or(VERSIONS[0]);
-            ok(&id, json!({ "protocolVersion": version, "serverInfo": { "name": "neocloud", "version": env!("CARGO_PKG_VERSION") }, "capabilities": { "tools": {} } }))
+            ok(
+                &id,
+                json!({ "protocolVersion": version, "serverInfo": { "name": "neocloud", "version": env!("CARGO_PKG_VERSION") }, "capabilities": { "tools": {} } }),
+            )
         }
         "ping" => ok(&id, json!({})),
         "tools/list" => ok(
@@ -263,11 +330,17 @@ pub async fn handle(
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             if !tools().iter().any(|t| t.name == name) {
                 let known: Vec<&str> = tools().iter().map(|t| t.name).collect();
-                return fail(&id, -32602, &format!("Unknown tool `{name}`: call tools/list; the tools are {}", known.join(", ")));
+                return fail(
+                    &id,
+                    -32602,
+                    &format!("Unknown tool `{name}`: call tools/list; the tools are {}", known.join(", ")),
+                );
             }
             match call(&runtime, &catalog, (assets.as_ref(), &settings), name, args).await {
                 Ok(value) => ok(&id, json!({ "content": [{ "type": "text", "text": value.to_string() }] })),
-                Err(e) => ok(&id, json!({ "isError": true, "content": [{ "type": "text", "text": e.message }] })),
+                Err(e) => {
+                    ok(&id, json!({ "isError": true, "content": [{ "type": "text", "text": e.message }] }))
+                }
             }
         }
         _ => fail(&id, -32601, "Method not found"),
@@ -275,7 +348,9 @@ pub async fn handle(
 }
 
 fn arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, ApiError> {
-    args.get(name).and_then(Value::as_str).ok_or_else(|| ApiError::bad_request(format!("missing string argument `{name}`")))
+    args.get(name)
+        .and_then(Value::as_str)
+        .ok_or_else(|| ApiError::bad_request(format!("missing string argument `{name}`")))
 }
 
 /// The arguments without `app`, which names the app and isn't part of the body the operation reads.
@@ -292,7 +367,13 @@ fn text<'a>(args: &'a Value, name: &str) -> Option<&'a str> {
 }
 
 /// Run one tool: read its arguments, call the operation, shape the answer. The operations check the names.
-async fn call(runtime: &Arc<Runtime>, catalog: &Catalog, platform: (&dyn Assets, &ApiSettings), name: &str, args: Value) -> Result<Value, ApiError> {
+async fn call(
+    runtime: &Arc<Runtime>,
+    catalog: &Catalog,
+    platform: (&dyn Assets, &ApiSettings),
+    name: &str,
+    args: Value,
+) -> Result<Value, ApiError> {
     if let Some(done) = call_apps(runtime, platform, name, &args).await? {
         return Ok(done);
     }
@@ -308,7 +389,12 @@ async fn call(runtime: &Arc<Runtime>, catalog: &Catalog, platform: (&dyn Assets,
     call_adapters(runtime, name, &args).await?.ok_or_else(|| ApiError::bad_request("unknown tool"))
 }
 
-async fn call_apps(runtime: &Arc<Runtime>, (assets, settings): (&dyn Assets, &ApiSettings), name: &str, args: &Value) -> Result<Option<Value>, ApiError> {
+async fn call_apps(
+    runtime: &Arc<Runtime>,
+    (assets, settings): (&dyn Assets, &ApiSettings),
+    name: &str,
+    args: &Value,
+) -> Result<Option<Value>, ApiError> {
     let app = || arg(args, "app");
     Ok(Some(match name {
         "platform_info" => ops::platform(runtime, settings).await,
@@ -316,11 +402,15 @@ async fn call_apps(runtime: &Arc<Runtime>, (assets, settings): (&dyn Assets, &Ap
         "list_apps" => ops::active_revisions(runtime).await?,
         "list_projects" => ops::projects(runtime).await?,
         "init_app" => ops::init_from_template(runtime, assets, app()?, arg(args, "template")?).await?,
-        "delete_app" => ops::delete_app(runtime, app()?, args.get("force").and_then(Value::as_bool).unwrap_or(false)).await?,
+        "delete_app" => {
+            ops::delete_app(runtime, app()?, args.get("force").and_then(Value::as_bool).unwrap_or(false))
+                .await?
+        }
         "list_revisions" => ops::revisions(runtime, app()?).await?,
         "get_revision" => ops::bundle(runtime, app()?, arg(args, "revision")?).await?,
         "deploy_app" => {
-            let mut body: DeployBody = serde_json::from_value(without_app(args)).map_err(|x| ApiError::bad_request(format!("invalid bundle: {x}")))?;
+            let mut body: DeployBody = serde_json::from_value(without_app(args))
+                .map_err(|x| ApiError::bad_request(format!("invalid bundle: {x}")))?;
             body.granted_by = Some("mcp".to_owned());
             ops::deploy(runtime, app()?, body).await?
         }
@@ -351,7 +441,8 @@ async fn call_releases(catalog: &Catalog, name: &str, args: &Value) -> Result<Op
     let app = || arg(args, "app");
     Ok(Some(match name {
         "add_source" => {
-            let body: AddBody = serde_json::from_value(without_app(args)).map_err(|x| ApiError::bad_request(format!("invalid source: {x}")))?;
+            let body: AddBody = serde_json::from_value(without_app(args))
+                .map_err(|x| ApiError::bad_request(format!("invalid source: {x}")))?;
             ops::source_add(catalog, app()?, body).await?
         }
         "remove_source" => {
@@ -374,10 +465,18 @@ async fn call_grants(runtime: &Arc<Runtime>, name: &str, args: &Value) -> Result
     Ok(Some(match name {
         "list_grants" => ops::grants_view(runtime, app()?).await?,
         "set_grants" => {
-            let modules: Vec<String> = args.get("modules").and_then(Value::as_array).into_iter().flatten().filter_map(|m| m.as_str().map(str::to_owned)).collect();
+            let modules: Vec<String> = args
+                .get("modules")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|m| m.as_str().map(str::to_owned))
+                .collect();
             ops::grants_set(runtime, app()?, &modules, true, Some("mcp")).await?
         }
-        "grant_module" => ops::grants_set(runtime, app()?, &[arg(args, "module")?.to_owned()], false, Some("mcp")).await?,
+        "grant_module" => {
+            ops::grants_set(runtime, app()?, &[arg(args, "module")?.to_owned()], false, Some("mcp")).await?
+        }
         "revoke_module" => ops::grants_revoke(runtime, app()?, arg(args, "module")?, Some("mcp")).await?,
         "grant_history" => ops::grants_history(runtime, app()?).await?,
         _ => return Ok(None),
@@ -393,7 +492,9 @@ async fn call_data(runtime: &Arc<Runtime>, name: &str, args: &Value) -> Result<O
             ops::set_secret(runtime, app()?, secret, arg(args, "value")?).await?;
             json!({ "app": app()?, "set": secret })
         }
-        "delete_secret" => json!({ "app": app()?, "deleted": ops::delete_secret(runtime, app()?, arg(args, "name")?).await? }),
+        "delete_secret" => {
+            json!({ "app": app()?, "deleted": ops::delete_secret(runtime, app()?, arg(args, "name")?).await? })
+        }
         "kv_list" => ops::kv_list(runtime, app()?, None, text(args, "prefix").unwrap_or_default()).await?,
         "sql" => {
             let body = SqlBody {
@@ -427,10 +528,18 @@ async fn call_adapters(runtime: &Arc<Runtime>, name: &str, args: &Value) -> Resu
             json!(rows)
         }
         "install_adapter" => {
-            let body = serde_json::from_value(args.clone()).map_err(|x| ApiError::bad_request(format!("invalid adapter: {x}")))?;
+            let body = serde_json::from_value(args.clone())
+                .map_err(|x| ApiError::bad_request(format!("invalid adapter: {x}")))?;
             ops::install_adapter(runtime, body).await?
         }
-        "set_adapter_active" => ops::set_adapter_active(runtime, arg(args, "name")?, args.get("active").and_then(Value::as_bool).unwrap_or(true)).await?,
+        "set_adapter_active" => {
+            ops::set_adapter_active(
+                runtime,
+                arg(args, "name")?,
+                args.get("active").and_then(Value::as_bool).unwrap_or(true),
+            )
+            .await?
+        }
         "remove_adapter" => {
             ops::remove_adapter(runtime, arg(args, "name")?).await?;
             json!({ "removed": arg(args, "name")? })

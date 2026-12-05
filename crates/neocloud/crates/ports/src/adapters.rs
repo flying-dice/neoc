@@ -7,7 +7,13 @@ use serde_json::Value;
 /// Checks an uploaded Luau adapter loads before it is installed, so the control API need not know which runtime
 /// runs adapters.
 pub trait AdapterValidator: Send + Sync {
-    fn validate<'a>(&'a self, name: &'a str, source: &'a str, config: Value, grants: Vec<String>) -> BoxFuture<'a, Result<(), String>>;
+    fn validate<'a>(
+        &'a self,
+        name: &'a str,
+        source: &'a str,
+        config: Value,
+        grants: Vec<String>,
+    ) -> BoxFuture<'a, Result<(), String>>;
 }
 
 // TODO: clean-code - 0.7 - NAMING: "adapter" names both the crates that implement ports and these uploaded Luau scripts (`/api/adapters`, the console, `Platform.adapters`); left as it is on purpose: renaming to sink scripts changes the public API (`/api/adapters`) and the console, so it is its own change

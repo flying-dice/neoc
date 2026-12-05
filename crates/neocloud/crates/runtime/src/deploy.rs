@@ -34,7 +34,10 @@ pub struct DeployBody {
 impl DeployBody {
     /// The deployment of an app's settings (`AppFiles::body`: `neocloud.json`'s keys and its `files`) under `label`: what a
     /// directory, an archive, a bundle file and a release all become.
-    pub fn from_settings(mut settings: serde_json::Map<String, Value>, label: &str) -> serde_json::Result<Self> {
+    pub fn from_settings(
+        mut settings: serde_json::Map<String, Value>,
+        label: &str,
+    ) -> serde_json::Result<Self> {
         settings.insert("label".to_owned(), json!(label));
         serde_json::from_value(Value::Object(settings))
     }
@@ -96,19 +99,32 @@ pub async fn deploy_bundle(runtime: &Runtime, app: &str, body: DeployBody) -> Re
 
 /// Validate and store a bundle, make it active and announce it, changing the app's grants in the same step as
 /// `grants` says. The answer lists the modules the app is granted and those its bundle declares beyond them.
-pub async fn deploy_with(runtime: &Runtime, app: &str, body: DeployBody, grants: &GrantChange<'_>) -> Result<Value, DeployError> {
+pub async fn deploy_with(
+    runtime: &Runtime,
+    app: &str,
+    body: DeployBody,
+    grants: &GrantChange<'_>,
+) -> Result<Value, DeployError> {
     check_app(app).map_err(|message| DeployError::Invalid(message.to_owned()))?;
     body.bundle.validate().map_err(DeployError::Invalid)?;
     let label = body.label.unwrap_or_else(|| "deploy".to_owned());
-    let revision = runtime.store().deploy(app, &label, &body.bundle, grants).await.map_err(DeployError::Internal)?;
+    let revision =
+        runtime.store().deploy(app, &label, &body.bundle, grants).await.map_err(DeployError::Internal)?;
     runtime.event(app, &revision, "info", format!("deployed {} ({label})", short(&revision)));
     let granted = runtime.store().granted_modules(app).await.map_err(DeployError::Internal)?;
     let pending = apis::exceeding(&body.bundle.apis, &granted);
     if !pending.is_empty() {
-        runtime.event(app, &revision, "warn", format!("{} declared but not granted: {}", short(&revision), pending.join(", ")));
+        runtime.event(
+            app,
+            &revision,
+            "warn",
+            format!("{} declared but not granted: {}", short(&revision), pending.join(", ")),
+        );
     }
     let preview = format!("http://{revision}.{app}.{}/", runtime.settings().app_domain);
-    Ok(json!({ "app": app, "revision": revision, "label": label, "preview": preview, "granted": granted, "pending": pending }))
+    Ok(
+        json!({ "app": app, "revision": revision, "label": label, "preview": preview, "granted": granted, "pending": pending }),
+    )
 }
 
 /// What asking for a rollback came to.
@@ -125,7 +141,13 @@ pub enum Rollback {
 /// Make an earlier revision active again, and say so in the app's log. A revision that needs modules the app has lost
 /// (declared in its `apis` or required by its code) is held unless `accept` is true, which grants them (as `by`) and
 /// rolls back. Shared with MCP.
-pub async fn rollback_revision(runtime: &Runtime, app: &str, revision: &str, accept: bool, by: &str) -> anyhow::Result<Rollback> {
+pub async fn rollback_revision(
+    runtime: &Runtime,
+    app: &str,
+    revision: &str,
+    accept: bool,
+    by: &str,
+) -> anyhow::Result<Rollback> {
     let store = runtime.store();
     let Some(bundle) = store.bundle(app, revision).await? else { return Ok(Rollback::Unknown) };
     let mut needed = apis::required_by(&bundle.files);
@@ -134,7 +156,16 @@ pub async fn rollback_revision(runtime: &Runtime, app: &str, revision: &str, acc
     let extra = apis::exceeding(&needed, &store.granted_modules(app).await?);
     if !extra.is_empty() && !accept {
         store.hold_rollback(app, revision, &extra).await?;
-        runtime.event(app, revision, "warn", format!("rollback to {} needs modules the app isn't granted ({}): it waits for approval", short(revision), extra.join(", ")));
+        runtime.event(
+            app,
+            revision,
+            "warn",
+            format!(
+                "rollback to {} needs modules the app isn't granted ({}): it waits for approval",
+                short(revision),
+                extra.join(", ")
+            ),
+        );
         return Ok(Rollback::Held(extra));
     }
     let change = if extra.is_empty() { GrantChange::Keep } else { GrantChange::Add { modules: &extra, by } };

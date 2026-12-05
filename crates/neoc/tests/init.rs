@@ -21,13 +21,22 @@ fn shared_target() -> PathBuf {
 }
 
 fn neoc(dir: &Path, args: &[&str]) -> Output {
-    Command::new(BIN).args(args).current_dir(dir).stdin(Stdio::null()).output().unwrap()
+    Command::new(BIN)
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap()
 }
 
 /// Runs `neoc args` in `dir`, which has to succeed; returns what it printed.
 fn neoc_ok(dir: &Path, args: &[&str]) -> String {
     let out = neoc(dir, args);
-    assert!(out.status.success(), "neoc {args:?}\n{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "neoc {args:?}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
@@ -56,12 +65,24 @@ fn cargo_build_release(crate_dir: &Path, from: &Path, manifest_path: bool) {
     let mut cargo = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     cargo.args(["build", "--release"]).current_dir(from);
     if manifest_path {
-        cargo.arg("--manifest-path").arg(crate_dir.join("Cargo.toml"));
+        cargo
+            .arg("--manifest-path")
+            .arg(crate_dir.join("Cargo.toml"));
     }
-    let _one_build = BUILDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _one_build = BUILDS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     // not the test's own target directory or flags: a user has neither
-    let status = cargo.env_remove("CARGO_TARGET_DIR").env_remove("RUSTFLAGS").status().unwrap();
-    assert!(status.success(), "cargo build --release in {}", from.display());
+    let status = cargo
+        .env_remove("CARGO_TARGET_DIR")
+        .env_remove("RUSTFLAGS")
+        .status()
+        .unwrap();
+    assert!(
+        status.success(),
+        "cargo build --release in {}",
+        from.display()
+    );
 }
 
 #[test]
@@ -84,18 +105,37 @@ fn a_rust_lib_is_the_files_cargo_needs_and_its_example_runs_after_cargo_build() 
     let (_root, dir) = init("rust-lib", "my-native");
     let manifest = fs::read_to_string(dir.join("Cargo.toml")).unwrap();
     // one identifier is the package, the library and the module
-    assert!(manifest.contains("name = \"my_native\"") && !manifest.contains("my-native"), "{manifest}");
-    assert!(manifest.contains("crate-type = [\"cdylib\"]") && manifest.contains("\"module\""), "{manifest}");
+    assert!(
+        manifest.contains("name = \"my_native\"") && !manifest.contains("my-native"),
+        "{manifest}"
+    );
+    assert!(
+        manifest.contains("crate-type = [\"cdylib\"]") && manifest.contains("\"module\""),
+        "{manifest}"
+    );
     // neoc's side of the build is files only: no build script, no copy step
     assert!(!dir.join("build.rs").exists() && dir.join(".cargo/config.toml").is_file());
     // the checkout's own `neoc-module`, by a path that leads there from the crate; and no lock file copied from it
-    assert!(manifest.contains("path = \"../../../../../crates/neoc-module\""), "{manifest}");
+    assert!(
+        manifest.contains("path = \"../../../../../crates/neoc-module\""),
+        "{manifest}"
+    );
     assert!(!dir.join("Cargo.lock").exists());
     // the example points `package.cpath` at cargo's output itself, and neoc.json only allows the module
-    assert!(fs::read_to_string(dir.join("example.luau")).unwrap().starts_with("-- cargo's own output first"));
-    assert_eq!(fs::read_to_string(dir.join("neoc.json")).unwrap().trim(), r#"{ "allow": ["my_native"] }"#);
+    assert!(
+        fs::read_to_string(dir.join("example.luau"))
+            .unwrap()
+            .starts_with("-- cargo's own output first")
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("neoc.json")).unwrap().trim(),
+        r#"{ "allow": ["my_native"] }"#
+    );
     cargo_build_release(&dir, &dir, false);
-    assert_eq!(neoc_ok(&dir, &["run", "example.luau"]), "hello, world\t0.1.0");
+    assert_eq!(
+        neoc_ok(&dir, &["run", "example.luau"]),
+        "hello, world\t0.1.0"
+    );
 }
 
 #[test]
@@ -118,8 +158,15 @@ fn an_app_rust_runs_after_cargo_build_and_compiles_to_an_executable_that_needs_n
         .stdin(Stdio::null())
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "hello, my-app\t0.1.0");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        "hello, my-app\t0.1.0"
+    );
 }
 
 #[test]
@@ -128,7 +175,12 @@ fn compile_refuses_a_native_module_that_is_not_built_and_says_how() {
     let out = neoc(&dir, &["compile"]);
     assert!(!out.status.success());
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(err.contains("is not built") && err.contains("cargo build --release") && err.contains("libunbuilt"), "{err}");
+    assert!(
+        err.contains("is not built")
+            && err.contains("cargo build --release")
+            && err.contains("libunbuilt"),
+        "{err}"
+    );
     assert!(!dir.join("unbuilt").exists());
 }
 

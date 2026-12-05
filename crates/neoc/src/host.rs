@@ -5,24 +5,23 @@ use std::env;
 use std::sync::{Arc, OnceLock};
 use tracing::Instrument as _;
 
-use neoc_vm::modules::lib::compile::{Embedded, TrailerError, detect_embedded_from};
-use neoc_vm::modules::std::workers::workers::ShutdownSignal;
 use neoc_native::DynamicLoader;
 use neoc_vm::PackageConfig;
+use neoc_vm::modules::lib::compile::{Embedded, TrailerError, detect_embedded_from};
+use neoc_vm::modules::std::workers::workers::ShutdownSignal;
 use neoc_vm::resolve::{FsSource, ModuleSource};
 
 use neoc_package::bundle;
 
 use crate::errors::NeocError;
-use crate::report_script_error;
 use crate::native;
 use crate::permissions::{Context, Permissions};
+use crate::report_script_error;
 
 pub fn report_error(err: NeocError) -> ! {
     eprintln!("{:?}", miette::Report::new(err));
     neoc_vm::exit(1);
 }
-
 
 pub fn install_shutdown_handler() {
     tokio::spawn(async {
@@ -49,12 +48,16 @@ pub fn install_shutdown_handler() {
     });
 }
 
-
 /// What `package` and `require` are made of for a script run here: Luau files read from `source` (`./` is its root),
 /// native libraries opened by `neoc-native`, and every module asked about through `policy`. Where `require` looks is
 /// `package.path` and `package.cpath`, which start from `LUA_PATH` and `LUA_CPATH`.
-pub fn package_config(source: Arc<dyn ModuleSource>, policy: Option<Arc<Permissions>>) -> PackageConfig {
-    let config = PackageConfig::default().reading(source).loading_native(Arc::new(DynamicLoader::new()));
+pub fn package_config(
+    source: Arc<dyn ModuleSource>,
+    policy: Option<Arc<Permissions>>,
+) -> PackageConfig {
+    let config = PackageConfig::default()
+        .reading(source)
+        .loading_native(Arc::new(DynamicLoader::new()));
     match policy {
         Some(policy) => config.policed(policy),
         None => config,
@@ -87,7 +90,10 @@ pub fn engine_with_args(user_args: &[String], config: &PackageConfig) -> mlua::L
 
 /// Run one named Luau chunk and time its active and suspended polls.
 pub async fn execute(chunk: mlua::chunk::Chunk<'_>) -> mlua::Result<()> {
-    chunk.exec_async().instrument(tracing::info_span!(target: "neoc_perf", "vm.execute")).await
+    chunk
+        .exec_async()
+        .instrument(tracing::info_span!(target: "neoc_perf", "vm.execute"))
+        .await
 }
 
 /// Drains any tasks spawned via `std:task` that outlive the main script. Exits
@@ -100,7 +106,6 @@ pub async fn drain_scheduler(engine: &mlua::Lua) {
         }
     }
 }
-
 
 /// Check for an embedded payload in the current executable. If found, run it
 /// directly and skip the normal filesystem-based entry path.
@@ -142,11 +147,22 @@ async fn run_embedded(embedded: &Embedded) {
 
     let policy = embedded.allow.as_ref().map(|allow| {
         let dir = env::current_dir().unwrap_or_default();
-        Arc::new(Permissions::new(allow.iter().cloned(), false, Context::Compiled, dir))
+        Arc::new(Permissions::new(
+            allow.iter().cloned(),
+            false,
+            Context::Compiled,
+            dir,
+        ))
     });
-    let libraries = embedded.natives.iter().map(|native| (native.file.as_str(), native.bytes.as_slice()));
+    let libraries = embedded
+        .natives
+        .iter()
+        .map(|native| (native.file.as_str(), native.bytes.as_slice()));
     let cpath = native::extract(libraries).unwrap_or_else(|e| report_error(NeocError::Runtime(e)));
-    let config = PackageConfig { cpath_first: cpath, ..fs_package_config(policy) };
+    let config = PackageConfig {
+        cpath_first: cpath,
+        ..fs_package_config(policy)
+    };
     let engine = engine_with_args(&user_args, &config);
 
     run_chunks(&engine, embedded.source.as_slice()).await;
@@ -154,13 +170,17 @@ async fn run_embedded(embedded: &Embedded) {
     drain_scheduler(&engine).await;
 }
 
-
 /// Runs a bundle one file at a time, each chunk named for its file as under `neoc run`, so an error names the script and
 /// its line. A script that is not a bundle runs whole.
 async fn run_chunks(engine: &mlua::Lua, source: &[u8]) {
     let text = String::from_utf8_lossy(source);
     let chunks = bundle::chunks(&text);
-    let other = |file: &str| chunks.iter().find(|chunk| chunk.file == file).map(|chunk| chunk.text.to_owned());
+    let other = |file: &str| {
+        chunks
+            .iter()
+            .find(|chunk| chunk.file == file)
+            .map(|chunk| chunk.text.to_owned())
+    };
     if chunks.is_empty() {
         if let Err(e) = execute(neoc_vm::load_source(engine, source)).await {
             report_error(NeocError::Runtime(e.to_string()));
@@ -168,7 +188,8 @@ async fn run_chunks(engine: &mlua::Lua, source: &[u8]) {
         return;
     }
     for chunk in &chunks {
-        if let Err(e) = execute(neoc_vm::load_source(engine, chunk.text).set_name(chunk.file)).await {
+        if let Err(e) = execute(neoc_vm::load_source(engine, chunk.text).set_name(chunk.file)).await
+        {
             report_script_error(&e, chunk.text, chunk.file, &other);
         }
     }
@@ -179,7 +200,10 @@ async fn run_chunks(engine: &mlua::Lua, source: &[u8]) {
 ///
 /// The workers have `VM_THREAD_STACK` of stack, and `fut` runs on a worker (not on the main thread, whose stack the
 /// operating system decides), so every thread that polls the VM is known to have it.
-pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(mode: &'static str, fut: F) {
+pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(
+    mode: &'static str,
+    fut: F,
+) {
     static PROFILE: OnceLock<neoc_diagnostics::CliRun> = OnceLock::new();
     let profile = match neoc_diagnostics::CliRun::start(mode) {
         Ok(Some(run)) => {
@@ -220,7 +244,6 @@ pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(mo
         run.finish(0);
     }
 }
-
 
 /// Runs the script this executable carries, if it carries one. Returns whether there was a script: a plain `neoc` has
 /// none and goes on to parse its command line, so a bundled executable never sees a CLI surface.

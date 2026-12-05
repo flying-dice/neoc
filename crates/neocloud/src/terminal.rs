@@ -28,7 +28,9 @@ pub fn print_line(app: Option<&str>, line: &Value) {
     let at = line["at"]
         .as_f64()
         .and_then(|secs| jiff::Timestamp::from_millisecond(secs_to_ms(secs)).ok())
-        .map_or_default(|t| t.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%H:%M:%S").to_string());
+        .map_or_default(|t| {
+            t.to_zoned_datetime(jiff::tz::TimeZone::system()).strftime("%H:%M:%S").to_string()
+        });
     let message = line["message"].as_str().unwrap_or_default();
     let prefix = app.map_or_default(|a| format!("{} ", paint("35", a)));
     println!("{} {prefix}{} {message}", paint("2", &at), paint(color, &format!("{level:<5}")));

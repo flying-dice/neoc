@@ -15,12 +15,12 @@ mod cli;
 mod client;
 mod config;
 mod dev;
+#[cfg(feature = "embedded-postgres")]
+mod embedded;
 mod init;
 mod package;
 mod remote;
 mod terminal;
-#[cfg(feature = "embedded-postgres")]
-mod embedded;
 
 use axum::serve::ListenerExt as _;
 use neocloud_domain::sealed::Sealer;
@@ -43,16 +43,16 @@ fn main() -> anyhow::Result<()> {
     let traces = neoc_diagnostics::install_cloud(filter)?;
     // every thread that polls a VM must have the stack the engine needs
     let mut runtime = tokio::runtime::Builder::new_multi_thread();
-    runtime
-        .enable_all()
-        .thread_stack_size(neoc_vm::VM_THREAD_STACK);
+    runtime.enable_all().thread_stack_size(neoc_vm::VM_THREAD_STACK);
     if matches!(&cli.command, cli::Command::Serve(_) | cli::Command::Dev { .. }) {
         // Give sockets and timers a turn even when CPU-bound Luau keeps runnable tasks queued.
         runtime.event_interval(4);
     }
     let async_runtime = runtime.build()?;
     let result = async_runtime.block_on(async { tokio::spawn(cli::run(cli)).await? });
-    if let Some(provider) = traces && let Err(error) = provider.shutdown() {
+    if let Some(provider) = traces
+        && let Err(error) = provider.shutdown()
+    {
         tracing::warn!(%error, "could not flush runtime traces");
     }
     result
@@ -67,7 +67,9 @@ async fn serve(cfg: config::Config, ready: Option<oneshot::Sender<String>>) -> a
         );
     }
     if cfg.api.token.is_none() && !is_loopback(&cfg.listen) {
-        tracing::warn!("no API token (NEOCLOUD_API_TOKEN): the control API and MCP accept unauthenticated requests");
+        tracing::warn!(
+            "no API token (NEOCLOUD_API_TOKEN): the control API and MCP accept unauthenticated requests"
+        );
     }
     // a cluster shares one Postgres; a single node may run its own
     #[cfg(feature = "embedded-postgres")]
@@ -107,9 +109,15 @@ async fn run_node(
         None => Arc::new(store.cache()),
     };
     let queue: Arc<dyn QueuePort> = match &cfg.kafka_brokers {
-        Some(brokers) => {
-            Arc::new(neocloud_adapter_kafka::KafkaQueue::connect(brokers, cfg.kafka_partitions, &cfg.settings.node, Arc::new(store.clone())).await?)
-        }
+        Some(brokers) => Arc::new(
+            neocloud_adapter_kafka::KafkaQueue::connect(
+                brokers,
+                cfg.kafka_partitions,
+                &cfg.settings.node,
+                Arc::new(store.clone()),
+            )
+            .await?,
+        ),
         None => Arc::new(store.queue()),
     };
     let adapters = serde_json::json!({
@@ -146,7 +154,8 @@ async fn run_node(
     let node = cfg.settings.node.clone();
     let node_runtime = Arc::new(Runtime::new(cfg.settings, store, platform));
     workers::spawn_all(&node_runtime);
-    let catalog = Arc::new(Catalog::new(node_runtime.clone(), Providers::standard(&http_client()), cfg.source_poll));
+    let catalog =
+        Arc::new(Catalog::new(node_runtime.clone(), Providers::standard(&http_client()), cfg.source_poll));
     tokio::spawn(neocloud_source::catalog::poll(catalog.clone()));
 
     let listener = tokio::net::TcpListener::bind(&listen).await?;
@@ -167,14 +176,16 @@ async fn run_node(
 }
 
 fn is_loopback(listen: &str) -> bool {
-    listen.parse::<std::net::SocketAddr>().is_ok_and(|a| a.ip().is_loopback()) || listen.starts_with("localhost:")
+    listen.parse::<std::net::SocketAddr>().is_ok_and(|a| a.ip().is_loopback())
+        || listen.starts_with("localhost:")
 }
 
 /// Ctrl-C or SIGTERM (what `docker stop` sends).
 async fn shutdown() {
     #[cfg(unix)]
     {
-        let Ok(mut terminate) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) else {
+        let Ok(mut terminate) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        else {
             return std::future::pending().await;
         };
         tokio::select! {

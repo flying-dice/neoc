@@ -8,7 +8,10 @@ use axum::{
 };
 use serde_json::{Value, json};
 
-pub async fn install(State(runtime): RuntimeState, Json(body): Json<ops::InstallAdapter>) -> Result<(StatusCode, Json<Value>), ApiError> {
+pub async fn install(
+    State(runtime): RuntimeState,
+    Json(body): Json<ops::InstallAdapter>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
     Ok((StatusCode::CREATED, Json(ops::install_adapter(&runtime, body).await?)))
 }
 
@@ -16,7 +19,10 @@ pub async fn list(State(runtime): RuntimeState) -> Result<Json<Value>, ApiError>
     Ok(Json(json!({ "adapters": ops::list_adapters(&runtime).await? })))
 }
 
-pub async fn toggle(State(runtime): RuntimeState, Path((name, action)): Path<(String, String)>) -> Result<Json<Value>, ApiError> {
+pub async fn toggle(
+    State(runtime): RuntimeState,
+    Path((name, action)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
     let active = match action.as_str() {
         "activate" => true,
         "deactivate" => false,

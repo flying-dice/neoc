@@ -35,7 +35,9 @@ pub struct Compile {
 
 /// The library of the native module `name`, found on `cpath` and checked to be one this neoc can load.
 fn library(cpath: &str, name: &str) -> Result<Native, String> {
-    let files: Vec<String> = templates(cpath).map(|template| expand(template, name)).collect();
+    let files: Vec<String> = templates(cpath)
+        .map(|template| expand(template, name))
+        .collect();
     let Some(path) = files.iter().find(|file| Path::new(file).is_file()) else {
         return Err(format!(
             "native module `{name}` is allowed in {FILE_NAME} but is not built: looked for {}. Build it first, with \
@@ -66,18 +68,35 @@ pub fn run(args: &Compile) -> Result<PathBuf, String> {
     let project = Project::open()?;
     let entry = Path::new(&args.entry);
     if !entry.is_file() {
-        return Err(format!("{}: there is no script to run (--entry)", entry.display()));
+        return Err(format!(
+            "{}: there is no script to run (--entry)",
+            entry.display()
+        ));
     }
     let source = project.bundle(entry)?;
-    let allow = project.config.as_ref().map(|config| config.allow.clone()).unwrap_or_default();
+    let allow = project
+        .config
+        .as_ref()
+        .map(|config| config.allow.clone())
+        .unwrap_or_default();
     // a bare name is a native module; the built-in ones carry their namespace. Where it is built is where the app
     // points `package.cpath` (the bundle holds every script), then `LUA_CPATH`.
-    let cpath = literal_cpath_templates(&source).join(";") + ";" + &PackageConfig::default().cpath();
+    let cpath =
+        literal_cpath_templates(&source).join(";") + ";" + &PackageConfig::default().cpath();
     let mut natives = Vec::new();
     for name in allow.iter().filter(|name| !name.contains(':')) {
         natives.push(library(&cpath, name)?);
     }
     let stub = std::env::current_exe().map_err(|e| format!("cannot find neoc itself: {e}"))?;
-    pack(&stub, source.as_bytes(), Some(Allowed { allow: &allow, natives: &natives }), &output).map_err(|e| e.to_string())?;
+    pack(
+        &stub,
+        source.as_bytes(),
+        Some(Allowed {
+            allow: &allow,
+            natives: &natives,
+        }),
+        &output,
+    )
+    .map_err(|e| e.to_string())?;
     Ok(output)
 }

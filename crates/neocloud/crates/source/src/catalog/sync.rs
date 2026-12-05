@@ -28,9 +28,19 @@ impl Catalog {
         match self.runtime().store().record_sync(app, failure).await {
             Ok(Some(before)) => match (failure, before) {
                 (Some(now), before) if before.as_deref() != Some(now) => {
-                    self.runtime().event(app, "-", "warn", format!("could not fetch releases from {}: {now}", source.location));
+                    self.runtime().event(
+                        app,
+                        "-",
+                        "warn",
+                        format!("could not fetch releases from {}: {now}", source.location),
+                    );
                 }
-                (None, Some(_)) => self.runtime().event(app, "-", "info", format!("fetching releases from {} works again", source.location)),
+                (None, Some(_)) => self.runtime().event(
+                    app,
+                    "-",
+                    "info",
+                    format!("fetching releases from {} works again", source.location),
+                ),
                 _ => {}
             },
             Ok(None) => {}
@@ -46,26 +56,38 @@ impl Catalog {
             Listing::Unchanged => 0,
             Listing::Releases { releases, etag } => {
                 let count = releases.len();
-                let picked: Vec<_> = releases.iter().map(|release| (release, pick(&release.assets, &source.asset))).collect();
+                let picked: Vec<_> =
+                    releases.iter().map(|release| (release, pick(&release.assets, &source.asset))).collect();
                 let listed: Vec<ListedRelease<'_>> = picked
                     .iter()
                     .map(|(release, picked)| match picked {
                         Ok(asset) => ListedRelease { release, asset: Some(asset), problem: None },
-                        Err(problem) => ListedRelease { release, asset: None, problem: Some(problem.as_str()) },
+                        Err(problem) => {
+                            ListedRelease { release, asset: None, problem: Some(problem.as_str()) }
+                        }
                     })
                     .collect();
-                let found = self.runtime().store().record_releases(&source.app, &listed, etag.as_deref()).await?;
+                let found =
+                    self.runtime().store().record_releases(&source.app, &listed, etag.as_deref()).await?;
                 // oldest first, so the log reads in the order they were published
                 for new in found.into_iter().rev() {
                     let tag = new.tag;
                     let location = &source.location;
                     match (new.asset, new.problem) {
-                        (Some(asset), _) => self.runtime().event(&source.app, "-", "info", format!("found release {tag} on {location} ({asset})")),
+                        (Some(asset), _) => self.runtime().event(
+                            &source.app,
+                            "-",
+                            "info",
+                            format!("found release {tag} on {location} ({asset})"),
+                        ),
                         (None, problem) => self.runtime().event(
                             &source.app,
                             "-",
                             "warn",
-                            format!("found release {tag} on {location}, with no archive for this app: {}", problem.unwrap_or_default()),
+                            format!(
+                                "found release {tag} on {location}, with no archive for this app: {}",
+                                problem.unwrap_or_default()
+                            ),
                         ),
                     }
                 }

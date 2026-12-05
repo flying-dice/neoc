@@ -7,7 +7,11 @@ use std::sync::Arc;
 
 /// Outside the API token: a health check can't send it.
 pub async fn health(State(runtime): RuntimeState) -> Result<Json<Value>, ApiError> {
-    runtime.store().ping().await.map_err(|e| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, format!("postgres: {e}")))?;
+    runtime
+        .store()
+        .ping()
+        .await
+        .map_err(|e| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, format!("postgres: {e}")))?;
     Ok(Json(json!({ "ok": true, "node": runtime.settings().node })))
 }
 

@@ -8,7 +8,6 @@ use neocloud_ports::{Command, Reply};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-
 /// How `cache.set` writes.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Options)]
 #[serde(default, deny_unknown_fields)]
@@ -103,7 +102,12 @@ pub mod api {
 
     /// `SET` with `ex`/`px`/`nx`/`xx`/`get`: `"OK"`, the previous value with `get`, or `nil` when `nx`/`xx` refused.
     #[host("Wait")]
-    pub async fn set(lua: Lua, key: String, value: CacheValue, options: Option<SetOptions>) -> mlua::Result<Option<Node>> {
+    pub async fn set(
+        lua: Lua,
+        key: String,
+        value: CacheValue,
+        options: Option<SetOptions>,
+    ) -> mlua::Result<Option<Node>> {
         let o = options.unwrap_or_default();
         let px = o.px.or_else(|| o.ex.map(millis));
         run(&lua, Command::Set { key, value: value.text(), px, nx: o.nx, xx: o.xx, get: o.get }).await
@@ -163,7 +167,11 @@ pub mod api {
 
     /// `HDEL`: how many fields were removed.
     #[host("Wait")]
-    pub async fn hdel(lua: Lua, key: String, fields: mlua_ir::Variadic<String>) -> mlua::Result<Option<Node>> {
+    pub async fn hdel(
+        lua: Lua,
+        key: String,
+        fields: mlua_ir::Variadic<String>,
+    ) -> mlua::Result<Option<Node>> {
         run(&lua, Command::HDel(key, fields.0)).await
     }
 
@@ -193,7 +201,11 @@ pub mod api {
 
     /// `ZREM`: how many members were removed.
     #[host("Wait")]
-    pub async fn zrem(lua: Lua, key: String, members: mlua_ir::Variadic<String>) -> mlua::Result<Option<Node>> {
+    pub async fn zrem(
+        lua: Lua,
+        key: String,
+        members: mlua_ir::Variadic<String>,
+    ) -> mlua::Result<Option<Node>> {
         run(&lua, Command::ZRem(key, members.0)).await
     }
 
@@ -205,14 +217,26 @@ pub mod api {
 
     /// `ZRANGE` by rank (negative counts from the end), as one `lib:json` array.
     #[host("Wait")]
-    pub async fn zrange(lua: Lua, key: String, start: i64, stop: i64, options: Option<RangeOptions>) -> mlua::Result<Option<Node>> {
+    pub async fn zrange(
+        lua: Lua,
+        key: String,
+        start: i64,
+        stop: i64,
+        options: Option<RangeOptions>,
+    ) -> mlua::Result<Option<Node>> {
         let o = options.unwrap_or_default();
         run(&lua, Command::ZRange { key, start, stop, rev: o.rev, with_scores: o.withscores }).await
     }
 
     /// `ZRANGE … BYSCORE` (inclusive), as one `lib:json` array.
     #[host("Wait")]
-    pub async fn zrangebyscore(lua: Lua, key: String, min: f64, max: f64, options: Option<RangeOptions>) -> mlua::Result<Option<Node>> {
+    pub async fn zrangebyscore(
+        lua: Lua,
+        key: String,
+        min: f64,
+        max: f64,
+        options: Option<RangeOptions>,
+    ) -> mlua::Result<Option<Node>> {
         let o = options.unwrap_or_default();
         run(&lua, Command::ZRangeByScore { key, min, max, limit: o.limit }).await
     }
@@ -221,7 +245,9 @@ pub mod api {
     #[host("Wait")]
     pub async fn lock(lua: Lua, key: String, ttl: Option<f64>) -> mlua::Result<bool> {
         let px = millis(ttl.unwrap_or(30.0));
-        let got = run(&lua, Command::Set { key, value: "1".into(), px: Some(px), nx: true, xx: false, get: false }).await?;
+        let got =
+            run(&lua, Command::Set { key, value: "1".into(), px: Some(px), nx: true, xx: false, get: false })
+                .await?;
         Ok(got.is_some())
     }
 

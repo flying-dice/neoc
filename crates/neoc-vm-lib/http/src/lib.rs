@@ -880,7 +880,8 @@ pub mod http {
         }
 
         async fn json_body(&self) -> Result<Vec<u8>, FetchError> {
-            let body = self.take().await?.ok_or_else(|| FetchError::invalid_input("the body was read already"))?;
+            let body =
+                self.take().await?.ok_or_else(|| FetchError::invalid_input("the body was read already"))?;
             self.whole(body).await
         }
 
@@ -997,8 +998,9 @@ pub mod http {
         /// The entire body is validated and counts toward max_body. Unselected values are not retained.
         pub async fn json_fields(&self, fields: Vec<String>) -> Result<JsonObject, FetchError> {
             let bytes = self.json_body().await?;
-            let entries = super::json_fields::parse(&bytes, &fields)
-                .map_err(|e| FetchError::BadResponse { reason: format!("the body is not a JSON object: {e}") })?;
+            let entries = super::json_fields::parse(&bytes, &fields).map_err(|e| {
+                FetchError::BadResponse { reason: format!("the body is not a JSON object: {e}") }
+            })?;
             Ok(JsonObject::from_map(entries))
         }
 

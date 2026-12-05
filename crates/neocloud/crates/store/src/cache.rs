@@ -13,7 +13,6 @@ impl PostgresCache {
     }
 }
 
-
 /// Dynamic SQL built only from constants and validated names (never from request input), so it's safe to send.
 macro_rules! safe {
     ($($t:tt)*) => { sqlx::AssertSqlSafe(format!($($t)*)) };
@@ -35,7 +34,10 @@ impl CachePort for PostgresCache {
     fn purge<'a>(&'a self, app: &'a str) -> BoxFuture<'a, PortResult<()>> {
         Box::pin(async move {
             for table in ["cache_strings", "cache_hashes", "cache_zsets"] {
-                sqlx::query(safe!("DELETE FROM {table} WHERE app = $1 OR starts_with(app, $1 || '.')")).bind(app).execute(&self.0).await?;
+                sqlx::query(safe!("DELETE FROM {table} WHERE app = $1 OR starts_with(app, $1 || '.')"))
+                    .bind(app)
+                    .execute(&self.0)
+                    .await?;
             }
             Ok(())
         })
@@ -335,4 +337,3 @@ impl CachePort for PostgresCache {
         })
     }
 }
-

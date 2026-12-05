@@ -38,17 +38,38 @@ impl Catalog {
     }
 
     /// `accepted_by`: the person or agent accepting the modules the release declares, if one is.
-    pub(super) async fn build(&self, source: &Source, tag: &str, live: bool, accepted_by: Option<&str>) -> anyhow::Result<Value> {
+    pub(super) async fn build(
+        &self,
+        source: &Source,
+        tag: &str,
+        live: bool,
+        accepted_by: Option<&str>,
+    ) -> anyhow::Result<Value> {
         let app = &source.app;
         let store = self.runtime().store();
-        let release = store.release_to_build(app, tag).await?.ok_or_else(|| anyhow!("{app} has no release {tag}: sync first"))?;
+        let release = store
+            .release_to_build(app, tag)
+            .await?
+            .ok_or_else(|| anyhow!("{app} has no release {tag}: sync first"))?;
         let Some(url) = release.asset_url.as_deref() else {
-            return Err(anyhow!("release {tag} has no archive for this app: {}", release.error.as_deref().unwrap_or_default()));
+            return Err(anyhow!(
+                "release {tag} has no archive for this app: {}",
+                release.error.as_deref().unwrap_or_default()
+            ));
         };
         if !store.claim_release(app, tag).await? {
             return Err(anyhow!("release {tag} is already being built"));
         }
-        let claimed = Claimed { tag, name: &release.name, url, built: release.revision.as_deref(), manifest: release.manifest.as_ref(), live, accept: accepted_by.is_some(), by: accepted_by.unwrap_or("install") };
+        let claimed = Claimed {
+            tag,
+            name: &release.name,
+            url,
+            built: release.revision.as_deref(),
+            manifest: release.manifest.as_ref(),
+            live,
+            accept: accepted_by.is_some(),
+            by: accepted_by.unwrap_or("install"),
+        };
         let result = self.build_claimed(source, &claimed).await;
         let held = result.as_ref().is_ok_and(|done| done["needs_approval"] == true);
         let (status, revision, version, failure) = match &result {
@@ -60,8 +81,13 @@ impl Catalog {
         let (revision, version) = result.as_ref().map_or((revision, version), |done| {
             (done["revision"].as_str().map(str::to_owned), done["version"].as_str().map(str::to_owned))
         });
-        let extra: Vec<String> = result.as_ref().ok().and_then(|done| serde_json::from_value(done["extra"].clone()).ok()).unwrap_or_default();
-        let manifest = result.as_ref().ok().map(|done| done["manifest"].clone()).filter(|m| held && !m.is_null());
+        let extra: Vec<String> = result
+            .as_ref()
+            .ok()
+            .and_then(|done| serde_json::from_value(done["extra"].clone()).ok())
+            .unwrap_or_default();
+        let manifest =
+            result.as_ref().ok().map(|done| done["manifest"].clone()).filter(|m| held && !m.is_null());
         let outcome = BuildOutcome {
             status,
             revision: revision.as_deref(),
@@ -75,7 +101,12 @@ impl Catalog {
             None => tracing::info!(%app, %tag, %status, "release built"),
             Some(reason) => {
                 tracing::warn!(%app, %tag, %reason, "could not build a release");
-                self.runtime().event(app, "-", "warn", format!("release {tag} could not be deployed: {reason}"));
+                self.runtime().event(
+                    app,
+                    "-",
+                    "warn",
+                    format!("release {tag} could not be deployed: {reason}"),
+                );
             }
         }
         result
@@ -89,7 +120,8 @@ impl Catalog {
         if let Some(revision) = release.built.filter(|_| live)
             && store.has_revision(app, revision).await?
         {
-            let bundle = store.bundle(app, revision).await?.ok_or_else(|| anyhow!("revision {revision} is gone"))?;
+            let bundle =
+                store.bundle(app, revision).await?.ok_or_else(|| anyhow!("revision {revision} is gone"))?;
             let extra = apis::exceeding(&bundle.apis, &store.granted_modules(app).await?);
             if !extra.is_empty() && !accept {
                 return Ok(self.hold(app, tag, revision, &extra, release.manifest));
@@ -100,15 +132,33 @@ impl Catalog {
                 let (name, description) = manifest_text(release.manifest);
                 store.set_source_title(app, name.as_deref(), description.as_deref()).await?;
                 let granted = granted_text(&bundle.apis);
-                runtime.event(app, revision, "info", format!("deployed {} (accepted release {tag}): granted {granted}, accepted by {by}", short(revision)));
+                runtime.event(
+                    app,
+                    revision,
+                    "info",
+                    format!(
+                        "deployed {} (accepted release {tag}): granted {granted}, accepted by {by}",
+                        short(revision)
+                    ),
+                );
             } else {
-                runtime.event(app, revision, "info", format!("release {tag} is live again as {}", short(revision)));
+                runtime.event(
+                    app,
+                    revision,
+                    "info",
+                    format!("release {tag} is live again as {}", short(revision)),
+                );
             }
             return Ok(json!({ "app": app, "tag": tag, "revision": revision, "live": true, "reused": true }));
         }
         let archive = self.port(source)?.download(account(source), release.url).await?;
         let archive_bytes = i64::try_from(archive.len()).unwrap_or(i64::MAX);
-        runtime.event(app, "-", "info", format!("downloaded the archive of release {tag} ({})", kib(archive.len())));
+        runtime.event(
+            app,
+            "-",
+            "info",
+            format!("downloaded the archive of release {tag} ({})", kib(archive.len())),
+        );
         store.record_archive_size(app, tag, archive_bytes).await?;
         let files = tokio::task::spawn_blocking(move || {
             let package = neoc_package::Package::from_bytes(&archive).map_err(|e| e.to_string())?;
@@ -117,12 +167,18 @@ impl Catalog {
         .await?
         .map_err(|e| anyhow!("{e} (in the asset of {tag})"))?;
         let label = release_label(tag, release.name);
-        let deploy = DeployBody::from_settings(files.body, &label).map_err(|e| anyhow!("neocloud.json: {e}"))?;
+        let deploy =
+            DeployBody::from_settings(files.body, &label).map_err(|e| anyhow!("neocloud.json: {e}"))?;
         deploy.bundle.validate().map_err(|message| anyhow!(message))?;
         let extra = apis::exceeding(&deploy.bundle.apis, &store.granted_modules(app).await?);
         let revision = if !live {
             let revision = store.store_revision(app, &label, &deploy.bundle).await?;
-            runtime.event(app, &revision, "info", format!("stored release {tag} as preview {}", short(&revision)));
+            runtime.event(
+                app,
+                &revision,
+                "info",
+                format!("stored release {tag} as preview {}", short(&revision)),
+            );
             revision
         } else if !extra.is_empty() && !accept {
             let revision = store.store_revision(app, &label, &deploy.bundle).await?;
@@ -132,9 +188,16 @@ impl Catalog {
             return Ok(held);
         } else {
             let apis = deploy.bundle.apis.clone();
-            let deployed = deploy_with(runtime, app, deploy, &grant_change(accept, by, &apis)).await.map_err(|e| anyhow!("{e}"))?;
+            let deployed = deploy_with(runtime, app, deploy, &grant_change(accept, by, &apis))
+                .await
+                .map_err(|e| anyhow!("{e}"))?;
             if accept {
-                runtime.event(app, "-", "info", format!("accepted release {tag}: granted {}, accepted by {by}", granted_text(&apis)));
+                runtime.event(
+                    app,
+                    "-",
+                    "info",
+                    format!("accepted release {tag}: granted {}, accepted by {by}", granted_text(&apis)),
+                );
             }
             deployed["revision"].as_str().unwrap_or_default().to_owned()
         };
@@ -167,12 +230,22 @@ fn manifest_text(manifest: Option<&Value>) -> (Option<String>, Option<String>) {
 impl Catalog {
     /// A release that declares modules beyond the app's grants isn't deployed: it waits for a person to accept it, and the
     /// live version keeps running.
-    fn hold(&self, app: &str, tag: &str, revision: &str, extra: &[String], manifest: Option<&Value>) -> Value {
+    fn hold(
+        &self,
+        app: &str,
+        tag: &str,
+        revision: &str,
+        extra: &[String],
+        manifest: Option<&Value>,
+    ) -> Value {
         self.runtime().event(
             app,
             revision,
             "warn",
-            format!("release {tag} declares modules the app isn't granted ({}): it waits for approval", extra.join(", ")),
+            format!(
+                "release {tag} declares modules the app isn't granted ({}): it waits for approval",
+                extra.join(", ")
+            ),
         );
         json!({ "app": app, "tag": tag, "revision": revision, "live": false, "needs_approval": true, "extra": extra, "manifest": manifest })
     }
@@ -180,7 +253,11 @@ impl Catalog {
 
 /// A revision's label: the tag, with the release's name after it when it says more.
 fn release_label(tag: &str, name: &str) -> String {
-    if name == tag { tag.to_owned() } else { format!("{tag} · {}", name.chars().take(60).collect::<String>()) }
+    if name == tag {
+        tag.to_owned()
+    } else {
+        format!("{tag} · {}", name.chars().take(60).collect::<String>())
+    }
 }
 
 fn kib(bytes: usize) -> String {
@@ -194,7 +271,9 @@ mod tests {
     #[test]
     fn accepting_grants_exactly_the_declared_modules_and_a_plain_deploy_changes_nothing() {
         let declared = vec!["lib:json".to_owned()];
-        assert!(matches!(grant_change(true, "install", &declared), GrantChange::Replace { modules, by: "install" } if modules == declared));
+        assert!(
+            matches!(grant_change(true, "install", &declared), GrantChange::Replace { modules, by: "install" } if modules == declared)
+        );
         assert!(matches!(grant_change(false, "install", &declared), GrantChange::Keep));
         assert_eq!(granted_text(&[]), "no modules");
         assert_eq!(manifest_text(Some(&json!({ "name": "Hello" }))), (Some("Hello".to_owned()), None));

@@ -85,8 +85,11 @@ pub fn kind(name: &str) -> &str {
 
 /// `Ok` when every name is a built-in module or written like a native one, else a message naming the ones that aren't.
 pub fn check_offered<'a>(names: impl IntoIterator<Item = &'a String>) -> Result<(), String> {
-    let unknown: Vec<String> =
-        names.into_iter().filter(|name| !is_offered(name) && !is_native_name(name)).map(|name| format!("`{name}`")).collect();
+    let unknown: Vec<String> = names
+        .into_iter()
+        .filter(|name| !is_offered(name) && !is_native_name(name))
+        .map(|name| format!("`{name}`"))
+        .collect();
     match unknown.as_slice() {
         [] => Ok(()),
         [one] => Err(format!("{one} isn't a module NeoCloud offers to apps")),
@@ -116,7 +119,11 @@ pub fn required_in(source: &str) -> BTreeSet<String> {
 
 /// The offered modules any Luau file of a bundle requires: what an app that predates grants is given.
 pub fn required_by(files: &BTreeMap<String, String>) -> BTreeSet<String> {
-    files.iter().filter(|(path, _)| crate::bundle::is_module(path)).flat_map(|(_, source)| required_in(source)).collect()
+    files
+        .iter()
+        .filter(|(path, _)| crate::bundle::is_module(path))
+        .flat_map(|(_, source)| required_in(source))
+        .collect()
 }
 
 #[cfg(test)]
@@ -131,7 +138,11 @@ mod tests {
     fn the_catalog_has_no_duplicates_and_every_kind_is_known() {
         let names: BTreeSet<_> = OFFERED.iter().map(|o| o.name).collect();
         assert_eq!(names.len(), OFFERED.len());
-        assert!(OFFERED.iter().all(|o| matches!(kind(o.name), "platform" | "std" | "lib" | "vnd") && !o.summary.is_empty()));
+        assert!(
+            OFFERED
+                .iter()
+                .all(|o| matches!(kind(o.name), "platform" | "std" | "lib" | "vnd") && !o.summary.is_empty())
+        );
     }
 
     #[test]
@@ -139,7 +150,13 @@ mod tests {
         let ok = |names: &[&str]| check_declared(&names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>());
         assert!(ok(&["neocloud:http", "lib:json"]).is_ok());
         let unknown = ok(&["neocloud:http", "lib:compile", "std:fs"]).unwrap_err();
-        assert!(unknown.contains("`lib:compile`") && unknown.contains("`std:fs`") && unknown.contains("aren't modules") && !unknown.contains("http"), "{unknown}");
+        assert!(
+            unknown.contains("`lib:compile`")
+                && unknown.contains("`std:fs`")
+                && unknown.contains("aren't modules")
+                && !unknown.contains("http"),
+            "{unknown}"
+        );
         // a bare name is a native module's: whether it is installed is for a node to say
         assert!(ok(&["hello_native"]).is_ok() && ok(&["not a name"]).is_err());
         assert_eq!(kind("hello_native"), "native");
@@ -150,7 +167,9 @@ mod tests {
     fn what_exceeds_a_grant_is_the_declared_modules_not_granted() {
         let declared = vec!["neocloud:http".to_owned(), "neocloud:kv".to_owned(), "lib:json".to_owned()];
         assert_eq!(exceeding(&declared, &set(&["neocloud:http"])), ["neocloud:kv", "lib:json"]);
-        assert!(exceeding(&declared, &set(&["lib:json", "neocloud:kv", "neocloud:http", "std:time"])).is_empty());
+        assert!(
+            exceeding(&declared, &set(&["lib:json", "neocloud:kv", "neocloud:http", "std:time"])).is_empty()
+        );
         assert!(exceeding(&[], &set(&[])).is_empty());
     }
 

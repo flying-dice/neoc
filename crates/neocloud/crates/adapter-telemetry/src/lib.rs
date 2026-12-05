@@ -10,18 +10,17 @@
 //!
 //! Native modules for adapters (a vendor's client library) come later.
 
-
-use neocloud_ports::{AdapterRegistry, AdapterValidator, BoxFuture, Record};
-use neocloud_sandbox::{
-    modules::{Body, json_handle},
-    route_print, sandboxed_engine, within_budget,
-};
 use mlua_ir::{Object, Options};
 use neoc_vm::{
     load_source,
     mlua::{self, Function, Lua, Table},
 };
 use neoc_vm_lib_json::json::{Array, Node};
+use neocloud_ports::{AdapterRegistry, AdapterValidator, BoxFuture, Record};
+use neocloud_sandbox::{
+    modules::{Body, json_handle},
+    route_print, sandboxed_engine, within_budget,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -33,8 +32,20 @@ use tokio::sync::mpsc;
 
 /// The modules an adapter may `require`. No `lib:http`: an adapter's network is `neocloud:adapter.request`.
 pub const ADAPTER_MODULES: &[&str] = &[
-    "std:time", "lib:base64", "lib:chrono", "lib:compress", "lib:crypto", "lib:hash", "lib:hex", "lib:hmac",
-    "lib:json", "lib:random", "lib:text", "lib:url", "vnd:serde_json", "neocloud:adapter",
+    "std:time",
+    "lib:base64",
+    "lib:chrono",
+    "lib:compress",
+    "lib:crypto",
+    "lib:hash",
+    "lib:hex",
+    "lib:hmac",
+    "lib:json",
+    "lib:random",
+    "lib:text",
+    "lib:url",
+    "vnd:serde_json",
+    "neocloud:adapter",
 ];
 
 const BUDGET: Duration = Duration::from_secs(10);
@@ -54,7 +65,10 @@ pub fn http_client() -> reqwest::Client {
 /// The time an adapter's request may take: its `timeout` option kept inside the range; the default when it is not a
 /// number (`from_secs_f64` panics on NaN).
 fn request_timeout(requested: Option<f64>) -> Duration {
-    let seconds = requested.filter(|t| t.is_finite()).unwrap_or(DEFAULT_TIMEOUT).clamp(TIMEOUT_RANGE.0, TIMEOUT_RANGE.1);
+    let seconds = requested
+        .filter(|t| t.is_finite())
+        .unwrap_or(DEFAULT_TIMEOUT)
+        .clamp(TIMEOUT_RANGE.0, TIMEOUT_RANGE.1);
     Duration::from_secs_f64(seconds)
 }
 
@@ -116,7 +130,9 @@ impl AdapterResponse {
 #[allow(clippy::disallowed_methods)]
 #[mlua_ir::module("neocloud:adapter")]
 pub mod adapter_api {
-    use super::{AdapterResponse, Body, MAX_RESPONSE, Node, RequestOptions, adapter, json_handle, request_timeout};
+    use super::{
+        AdapterResponse, Body, MAX_RESPONSE, Node, RequestOptions, adapter, json_handle, request_timeout,
+    };
     use neoc_vm::mlua::{self, Lua};
     use std::sync::Arc;
 
@@ -147,12 +163,10 @@ pub mod adapter_api {
         if !ctx.grants.iter().any(|grant| *grant == host || *grant == with_port) {
             return Err(mlua::Error::runtime(format!("{with_port} is not granted to adapter {}", ctx.name)));
         }
-        let method = reqwest::Method::from_bytes(method.to_uppercase().as_bytes()).map_err(mlua::Error::external)?;
+        let method =
+            reqwest::Method::from_bytes(method.to_uppercase().as_bytes()).map_err(mlua::Error::external)?;
         let options = options.unwrap_or_default();
-        let mut request = ctx
-            .http
-            .request(method, parsed)
-            .timeout(request_timeout(options.timeout));
+        let mut request = ctx.http.request(method, parsed).timeout(request_timeout(options.timeout));
         for (name, value) in options.headers {
             request = request.header(name, value);
         }
@@ -180,9 +194,18 @@ pub mod adapter_api {
 pub struct LuauValidator;
 
 impl AdapterValidator for LuauValidator {
-    fn validate<'a>(&'a self, name: &'a str, source: &'a str, config: Value, grants: Vec<String>) -> BoxFuture<'a, Result<(), String>> {
+    fn validate<'a>(
+        &'a self,
+        name: &'a str,
+        source: &'a str,
+        config: Value,
+        grants: Vec<String>,
+    ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
-            LuauSink::load(name, source, config, grants, http_client()).await.map(|_| ()).map_err(|e| e.to_string())
+            LuauSink::load(name, source, config, grants, http_client())
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         })
     }
 }
@@ -207,7 +230,11 @@ impl LuauSink {
         http: reqwest::Client,
     ) -> anyhow::Result<Self> {
         let deadline = Arc::new(AtomicU64::new(0));
-        let (lua, life) = sandboxed_engine(&neoc_vm::PackageConfig::default().allowing(ADAPTER_MODULES), MEMORY, &deadline)?;
+        let (lua, life) = sandboxed_engine(
+            &neoc_vm::PackageConfig::default().allowing(ADAPTER_MODULES),
+            MEMORY,
+            &deadline,
+        )?;
         let label = name.to_owned();
         route_print(&lua, move |line| tracing::info!(adapter = %label, "{line}"))?;
         let exclude = config
@@ -215,13 +242,14 @@ impl LuauSink {
             .and_then(Value::as_array)
             .map_or_else(Vec::new, |apps| apps.iter().filter_map(Value::as_str).map(str::to_owned).collect());
         lua.set_app_data(Arc::new(AdapterContext { name: name.to_owned(), config, grants, http }));
-        let chunk = load_source(&lua, source.as_bytes()).set_name(format!("=adapter/{name}")).call_async::<Table>(());
+        let chunk =
+            load_source(&lua, source.as_bytes()).set_name(format!("=adapter/{name}")).call_async::<Table>(());
         let exports = within_budget(&deadline, BUDGET, chunk)
             .await
             .map_err(|e| anyhow::anyhow!("adapter {name} failed to load: {e}"))?;
-        let export: Function = exports
-            .get("export_batch")
-            .map_err(|_| anyhow::anyhow!("adapter {name} must return {{ export_batch = function(batch) ... end }}"))?;
+        let export: Function = exports.get("export_batch").map_err(|_| {
+            anyhow::anyhow!("adapter {name} must return {{ export_batch = function(batch) ... end }}")
+        })?;
         Ok(Self { name: name.to_owned(), lua, _life: life, export, exclude, deadline })
     }
 
@@ -236,7 +264,8 @@ impl LuauSink {
             return Ok(());
         }
         // the whole batch is one Rust-held document; the adapter gets a handle onto it
-        let batch = Array::from_items(items).into_lua_ret(&self.lua, "lib:json.Array").map_err(|e| e.to_string())?;
+        let batch =
+            Array::from_items(items).into_lua_ret(&self.lua, "lib:json.Array").map_err(|e| e.to_string())?;
         within_budget(&self.deadline, BUDGET, self.export.call_async::<()>(batch)).await
     }
 }
@@ -251,9 +280,19 @@ impl Sinks {
     async fn reload(&mut self, registry: &dyn AdapterRegistry) -> anyhow::Result<()> {
         let mut luau = Vec::new();
         for script in registry.active("telemetry").await? {
-            match LuauSink::load(&script.name, &script.source, script.config, script.grants, self.http.clone()).await {
+            match LuauSink::load(
+                &script.name,
+                &script.source,
+                script.config,
+                script.grants,
+                self.http.clone(),
+            )
+            .await
+            {
                 Ok(sink) => luau.push(sink),
-                Err(error) => tracing::error!(adapter = %script.name, %error, "telemetry adapter failed to load"),
+                Err(error) => {
+                    tracing::error!(adapter = %script.name, %error, "telemetry adapter failed to load")
+                }
             }
         }
         tracing::info!(adapters = luau.len(), "telemetry adapters loaded");
@@ -298,7 +337,12 @@ async fn refresh(sinks: &mut Sinks, registry: &dyn AdapterRegistry, node: &str) 
 
 /// Run the telemetry fan-out: batches from the log writer go to every sink (and to stdout when `stdout`); adapter
 /// changes in the registry reload them. `node` is this node's name in the platform view.
-pub fn start(registry: Arc<dyn AdapterRegistry>, node: String, stdout: bool, mut batches: mpsc::Receiver<Vec<Record>>) {
+pub fn start(
+    registry: Arc<dyn AdapterRegistry>,
+    node: String,
+    stdout: bool,
+    mut batches: mpsc::Receiver<Vec<Record>>,
+) {
     tokio::spawn(async move {
         let mut sinks = Sinks { luau: Vec::new(), stdout, http: http_client() };
         refresh(&mut sinks, registry.as_ref(), &node).await;

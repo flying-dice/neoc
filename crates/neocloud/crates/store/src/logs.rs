@@ -48,7 +48,13 @@ pub fn start(pool: PgPool, fanout: mpsc::Sender<Vec<Record>>) -> Logs {
 }
 
 /// Lines of an app's log, oldest first, newest `limit` after `after`.
-pub async fn query(pool: &PgPool, app: &str, after: i64, level: Option<&str>, limit: i64) -> anyhow::Result<Vec<Line>> {
+pub async fn query(
+    pool: &PgPool,
+    app: &str,
+    after: i64,
+    level: Option<&str>,
+    limit: i64,
+) -> anyhow::Result<Vec<Line>> {
     let rows = sqlx::query(
         "SELECT id, revision, node, level, message, extract(epoch from at)::float8 FROM logs \
          WHERE app = $1 AND id > $2 AND ($3::text IS NULL OR level = $3) ORDER BY id DESC LIMIT $4",
@@ -61,7 +67,14 @@ pub async fn query(pool: &PgPool, app: &str, after: i64, level: Option<&str>, li
     .await?;
     let mut lines: Vec<Line> = rows
         .into_iter()
-        .map(|row| Line { id: row.get(0), revision: row.get(1), node: row.get(2), level: row.get(3), message: row.get(4), at: row.get(5) })
+        .map(|row| Line {
+            id: row.get(0),
+            revision: row.get(1),
+            node: row.get(2),
+            level: row.get(3),
+            message: row.get(4),
+            at: row.get(5),
+        })
         .collect();
     lines.reverse();
     Ok(lines)

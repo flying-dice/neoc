@@ -16,10 +16,12 @@ use neocloud_domain::{
     bundle::{AppFiles, MAX_BUNDLE_BYTES, check_app, valid_name},
 };
 use neocloud_ports::{AdapterRegistry, NewAdapter};
+use neocloud_runtime::{
+    DeployBody, GRANTORS, Rollback, Runtime, deploy_bundle, deploy_with, missing_native, rollback_revision,
+};
 use neocloud_sandbox::{OFFERED, modules::PLATFORM};
-use neocloud_runtime::{DeployBody, GRANTORS, Rollback, Runtime, deploy_bundle, deploy_with, missing_native, rollback_revision};
-use neocloud_store::GrantChange;
 use neocloud_source::{Catalog, catalog};
+use neocloud_store::GrantChange;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::{collections::HashMap, sync::Arc};
@@ -42,7 +44,11 @@ pub fn app_name(app: &str) -> Result<(), ApiError> {
 }
 
 fn name(kind: &str, value: &str) -> Result<(), ApiError> {
-    if valid_name(value) { Ok(()) } else { Err(ApiError::bad_request(format!("use {kind} name of letters, digits, - and _"))) }
+    if valid_name(value) {
+        Ok(())
+    } else {
+        Err(ApiError::bad_request(format!("use {kind} name of letters, digits, - and _")))
+    }
 }
 
 // ---- cluster and apps --------------------------------------------------------------------------------------------
@@ -91,7 +97,13 @@ pub async fn revisions(runtime: &Runtime, app: &str) -> Op {
 /// One revision's bundle (files, vars, crons, queues).
 pub async fn bundle(runtime: &Runtime, app: &str, revision: &str) -> Op {
     app_name(app)?;
-    json_of(runtime.store().bundle(app, revision).await?.ok_or_else(|| ApiError::not_found("no such revision"))?)
+    json_of(
+        runtime
+            .store()
+            .bundle(app, revision)
+            .await?
+            .ok_or_else(|| ApiError::not_found("no such revision"))?,
+    )
 }
 
 pub async fn deploy(runtime: &Runtime, app: &str, body: DeployBody) -> Op {
@@ -168,7 +180,9 @@ pub async fn rollback(runtime: &Runtime, app: &str, revision: &str, accept: bool
     let by = grantor(by)?;
     match rollback_revision(runtime, app, revision, accept, by).await? {
         Rollback::Done => Ok(json!({ "app": app, "revision": revision, "held": false })),
-        Rollback::Held(extra) => Ok(json!({ "app": app, "revision": revision, "held": true, "extra": extra })),
+        Rollback::Held(extra) => {
+            Ok(json!({ "app": app, "revision": revision, "held": true, "extra": extra }))
+        }
         Rollback::Unknown => Err(ApiError::not_found("no such revision")),
     }
 }
@@ -178,7 +192,11 @@ pub async fn rollback(runtime: &Runtime, app: &str, revision: &str, accept: bool
 /// Who is recorded as granting: `console` unless the caller says `cli`, `dev` or `mcp`.
 fn grantor(by: Option<&str>) -> Result<&str, ApiError> {
     let by = by.unwrap_or("console");
-    if GRANTORS.contains(&by) { Ok(by) } else { Err(ApiError::bad_request("use console, cli, dev or mcp for who is granting")) }
+    if GRANTORS.contains(&by) {
+        Ok(by)
+    } else {
+        Err(ApiError::bad_request("use console, cli, dev or mcp for who is granting"))
+    }
 }
 
 /// The app's grants as the console shows them: what is granted, what its live revision declares, what it declares
@@ -195,18 +213,30 @@ pub async fn grants_view(runtime: &Runtime, app: &str) -> Op {
         None => Vec::new(),
     };
     let pending = apis::exceeding(&declared, &granted);
-    let native = runtime.platform().native.installed().map(|m| json!({ "module": m.name, "kind": "native", "summary": m.summary }));
+    let native = runtime
+        .platform()
+        .native
+        .installed()
+        .map(|m| json!({ "module": m.name, "kind": "native", "summary": m.summary }));
     let offered: Vec<Value> = apis::OFFERED
         .iter()
         .map(|o| json!({ "module": o.name, "kind": apis::kind(o.name), "summary": o.summary }))
         .chain(native)
         .collect();
-    Ok(json!({ "app": app, "granted": granted, "declared": declared, "pending": pending, "offered": offered }))
+    Ok(
+        json!({ "app": app, "granted": granted, "declared": declared, "pending": pending, "offered": offered }),
+    )
 }
 
 /// Change the grants (`replace`: grant exactly `modules`, otherwise grant them as well), then answer the new view. Every
 /// node that has the app loaded rebuilds its VMs.
-pub async fn grants_set(runtime: &Runtime, app: &str, modules: &[String], replace: bool, by: Option<&str>) -> Op {
+pub async fn grants_set(
+    runtime: &Runtime,
+    app: &str,
+    modules: &[String],
+    replace: bool,
+    by: Option<&str>,
+) -> Op {
     app_name(app)?;
     let by = grantor(by)?;
     apis::check_offered(modules).map_err(ApiError::bad_request)?;
@@ -216,9 +246,15 @@ pub async fn grants_set(runtime: &Runtime, app: &str, modules: &[String], replac
     if !runtime.store().app_exists(app).await? {
         return Err(ApiError::not_found(format!("no app {app}")));
     }
-    let change = if replace { GrantChange::Replace { modules, by } } else { GrantChange::Add { modules, by } };
+    let change =
+        if replace { GrantChange::Replace { modules, by } } else { GrantChange::Add { modules, by } };
     runtime.store().change_grants(app, &change).await?;
-    runtime.event(app, "-", "info", format!("{by} {} grants: {}", if replace { "set the" } else { "added to the" }, modules.join(", ")));
+    runtime.event(
+        app,
+        "-",
+        "info",
+        format!("{by} {} grants: {}", if replace { "set the" } else { "added to the" }, modules.join(", ")),
+    );
     grants_view(runtime, app).await
 }
 
@@ -251,7 +287,9 @@ pub async fn secret_names(runtime: &Runtime, app: &str) -> Op {
 pub async fn set_secret(runtime: &Runtime, app: &str, secret: &str, value: &str) -> Result<(), ApiError> {
     app_name(app)?;
     if !valid_name(secret) || value.is_empty() {
-        return Err(ApiError::bad_request("use a secret name of letters, digits, - and _ and a non-empty value"));
+        return Err(ApiError::bad_request(
+            "use a secret name of letters, digits, - and _ and a non-empty value",
+        ));
     }
     Ok(runtime.store().set_secret(app, secret, value).await?)
 }
@@ -289,7 +327,8 @@ impl SqlBody {
     fn returns_rows(&self) -> bool {
         self.rows.unwrap_or_else(|| {
             let first = self.sql.split_whitespace().next().unwrap_or_default().to_lowercase();
-            matches!(first.as_str(), "select" | "with" | "values" | "table" | "show") || self.sql.to_lowercase().contains(" returning ")
+            matches!(first.as_str(), "select" | "with" | "values" | "table" | "show")
+                || self.sql.to_lowercase().contains(" returning ")
         })
     }
 }
@@ -315,7 +354,8 @@ pub async fn logs(runtime: &Runtime, app: &str, after: i64, level: Option<&str>,
 pub async fn queue_status(runtime: &Runtime, app: &str) -> Op {
     app_name(app)?;
     let queue = &runtime.platform().queue;
-    let pending: Map<String, Value> = queue.depth(app).await?.into_iter().map(|(queue, n)| (queue, json!(n))).collect();
+    let pending: Map<String, Value> =
+        queue.depth(app).await?.into_iter().map(|(queue, n)| (queue, json!(n))).collect();
     Ok(json!({ "adapter": queue.name(), "pending": pending, "dead_letters": queue.dead_letters(app).await? }))
 }
 
@@ -361,24 +401,44 @@ fn root_path() -> String {
 
 /// Send a test request to an app on this node and return what it answered.
 pub async fn invoke_app(runtime: &Arc<Runtime>, app: &str, invoke: InvokeBody) -> Op {
-    let loaded = resolve(runtime, app, invoke.revision.as_deref()).await.map_err(|e| ApiError::new(e.status, "the app is not available"))?;
-    let method = Method::from_bytes(invoke.method.to_uppercase().as_bytes()).map_err(ApiError::bad_request)?;
-    let (path, query) = invoke.path.split_once('?').map_or((invoke.path.as_str(), ""), |(path, query)| (path, query));
+    let loaded = resolve(runtime, app, invoke.revision.as_deref())
+        .await
+        .map_err(|e| ApiError::new(e.status, "the app is not available"))?;
+    let method =
+        Method::from_bytes(invoke.method.to_uppercase().as_bytes()).map_err(ApiError::bad_request)?;
+    let (path, query) =
+        invoke.path.split_once('?').map_or((invoke.path.as_str(), ""), |(path, query)| (path, query));
     let mut headers = HeaderMap::new();
     for (name, value) in &invoke.headers {
         if let (Ok(name), Ok(value)) = (name.parse::<HeaderName>(), HeaderValue::from_str(value)) {
             headers.insert(name, value);
         }
     }
-    let request = crate::serve::Incoming { path: path.to_owned(), query: query.to_owned(), headers, body: invoke.body.unwrap_or_default().into(), method };
+    let request = crate::serve::Incoming {
+        path: path.to_owned(),
+        query: query.to_owned(),
+        headers,
+        body: invoke.body.unwrap_or_default().into(),
+        method,
+    };
     let response = respond(runtime, &loaded, request).await;
     let status = response.status().as_u16();
-    let headers: Map<String, Value> = response.headers().iter().map(|(n, v)| (n.to_string(), json!(v.to_str().unwrap_or_default()))).collect();
+    let headers: Map<String, Value> = response
+        .headers()
+        .iter()
+        .map(|(n, v)| (n.to_string(), json!(v.to_str().unwrap_or_default())))
+        .collect();
     let bytes = to_bytes(response.into_body(), MAX_BUNDLE_BYTES).await.unwrap_or_default();
     let text = String::from_utf8_lossy(&bytes);
     let truncated = text.len() > MAX_INVOKE_BODY;
-    let body = if truncated { text[..text.floor_char_boundary(MAX_INVOKE_BODY)].to_owned() } else { text.into_owned() };
-    Ok(json!({ "status": status, "node": runtime.settings().node, "headers": headers, "body": body, "truncated": truncated }))
+    let body = if truncated {
+        text[..text.floor_char_boundary(MAX_INVOKE_BODY)].to_owned()
+    } else {
+        text.into_owned()
+    };
+    Ok(
+        json!({ "status": status, "node": runtime.settings().node, "headers": headers, "body": body, "truncated": truncated }),
+    )
 }
 
 // ---- the catalog -------------------------------------------------------------------------------------------------
@@ -392,7 +452,11 @@ pub async fn source_add(catalog: &Catalog, app: &str, body: catalog::AddBody) ->
 }
 
 pub async fn source_remove(catalog: &Catalog, app: &str) -> Result<(), ApiError> {
-    if catalog.remove(app).await? { Ok(()) } else { Err(ApiError::not_found(format!("{app} isn't in the catalog"))) }
+    if catalog.remove(app).await? {
+        Ok(())
+    } else {
+        Err(ApiError::not_found(format!("{app} isn't in the catalog")))
+    }
 }
 
 pub async fn source_sync(catalog: &Catalog, app: &str) -> Op {
@@ -433,7 +497,9 @@ fn yes() -> bool {
 pub async fn install_adapter(runtime: &Runtime, body: InstallAdapter) -> Op {
     name("an adapter", &body.name)?;
     if body.port != "telemetry" {
-        return Err(ApiError::bad_request("Luau adapters are supported for the telemetry port in this version"));
+        return Err(ApiError::bad_request(
+            "Luau adapters are supported for the telemetry port in this version",
+        ));
     }
     if body.source.len() > MAX_ADAPTER_SOURCE {
         return Err(ApiError::bad_request("an adapter's source is limited to 1 MiB"));
@@ -446,9 +512,18 @@ pub async fn install_adapter(runtime: &Runtime, body: InstallAdapter) -> Op {
         .validate(&body.name, &body.source, config.clone(), body.grants.clone())
         .await
         .map_err(ApiError::bad_request)?;
-    let adapter = NewAdapter { name: body.name, port: body.port, source: body.source, config, grants: body.grants, active: body.activate };
+    let adapter = NewAdapter {
+        name: body.name,
+        port: body.port,
+        source: body.source,
+        config,
+        grants: body.grants,
+        active: body.activate,
+    };
     let installed = runtime.store().install(adapter).await?;
-    Ok(json!({ "name": installed.name, "port": installed.port, "sha256": installed.sha256, "active": installed.active }))
+    Ok(
+        json!({ "name": installed.name, "port": installed.port, "sha256": installed.sha256, "active": installed.active }),
+    )
 }
 
 pub async fn list_adapters(runtime: &Runtime) -> Op {

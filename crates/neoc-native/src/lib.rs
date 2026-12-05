@@ -17,8 +17,8 @@ use std::sync::{Mutex, PoisonError};
 
 use libloading::Library;
 use mlua::{Function, Lua, ffi};
-use object::Object;
 use neoc_vm_core::resolve::{NativeLoader, luaopen_symbol};
+use object::Object;
 
 /// Opens libraries from the file system. A library stays loaded until the process ends: a module's functions live in
 /// it, and a script may keep them.
@@ -51,8 +51,9 @@ fn not_a_module(name: &str, path: &str) -> String {
 /// The ABI string `library` was built with.
 fn abi_of(library: &Library, name: &str, path: &str) -> Result<String, String> {
     // SAFETY: the symbol is `extern "C" fn() -> *const c_char` by the contract in `neoc-abi`
-    let symbol = unsafe { library.get::<unsafe extern "C" fn() -> *const c_char>(neoc_abi::SYMBOL.as_bytes()) }
-        .map_err(|_| not_a_module(name, path))?;
+    let symbol =
+        unsafe { library.get::<unsafe extern "C" fn() -> *const c_char>(neoc_abi::SYMBOL.as_bytes()) }
+            .map_err(|_| not_a_module(name, path))?;
     // SAFETY: it returns a NUL-terminated string that lives as long as the library
     let text = unsafe { CStr::from_ptr(symbol()) };
     Ok(text.to_string_lossy().into_owned())
@@ -65,7 +66,8 @@ fn mlua_version(abi: &str) -> Option<&str> {
 
 /// The refusal of a library built for `built_with` by a neoc that is `expected`: both strings, and how to fix it.
 fn mismatch(name: &str, path: &str, built_with: &str, expected: &str) -> String {
-    let pin = mlua_version(expected).map_or_else(String::new, |version| format!(" and pin `mlua = \"={version}\"` in its Cargo.toml"));
+    let pin = mlua_version(expected)
+        .map_or_else(String::new, |version| format!(" and pin `mlua = \"={version}\"` in its Cargo.toml"));
     format!(
         "native module {name} ({path}) was built for `{built_with}`, but this neoc is `{expected}`. \
          Rebuild it against the neoc-module crate that matches this neoc{pin}"
@@ -80,7 +82,10 @@ fn abi_text(bytes: &[u8]) -> Option<String> {
     let mut from = 0;
     while let Some(at) = bytes[from..].windows(PREFIX.len()).position(|window| window == PREFIX) {
         let start = from + at;
-        let end = bytes[start..].iter().position(|byte| !(0x20..0x7f).contains(byte)).map_or(bytes.len(), |n| start + n);
+        let end = bytes[start..]
+            .iter()
+            .position(|byte| !(0x20..0x7f).contains(byte))
+            .map_or(bytes.len(), |n| start + n);
         from = start + PREFIX.len();
         let Ok(text) = std::str::from_utf8(&bytes[start..end]) else { continue };
         let parts: Vec<&str> = text.split(' ').collect();
@@ -103,7 +108,8 @@ fn abi_text(bytes: &[u8]) -> Option<String> {
 /// library runs its load-time initialisers, so nothing that fails this is ever opened. A file this cannot read as an
 /// object file (it is not a library at all) is left to the system's opening, which says why it cannot be opened.
 fn read_before_opening(file: &Path, name: &str, path: &str) -> Result<(), String> {
-    let bytes = std::fs::read(file).map_err(|e| format!("native module {name} ({path}) cannot be opened: {e}"))?;
+    let bytes =
+        std::fs::read(file).map_err(|e| format!("native module {name} ({path}) cannot be opened: {e}"))?;
     let Ok(object) = object::File::parse(bytes.as_slice()) else { return Ok(()) };
     let exported = object.exports().is_ok_and(|mut exports| {
         exports.any(|export| {
@@ -118,7 +124,10 @@ fn read_before_opening(file: &Path, name: &str, path: &str) -> Result<(), String
     match abi_text(&bytes) {
         Some(built_with) if built_with == neoc_abi::ABI => Ok(()),
         Some(built_with) => Err(mismatch(name, path, &built_with, neoc_abi::ABI)),
-        None => Err(format!("native module {name} ({path}) exports `{}` but carries no ABI string to read", neoc_abi::SYMBOL)),
+        None => Err(format!(
+            "native module {name} ({path}) exports `{}` but carries no ABI string to read",
+            neoc_abi::SYMBOL
+        )),
     }
 }
 
@@ -130,7 +139,8 @@ fn open(path: &str, name: &str) -> Result<Library, String> {
     read_before_opening(&file, name, path)?;
     // SAFETY: loading a library runs its initialisers; the file says it is a neoc module for this neoc, and the
     // person allowed it to load
-    let library = unsafe { Library::new(&file) }.map_err(|e| format!("native module {name} ({path}) cannot be opened: {e}"))?;
+    let library = unsafe { Library::new(&file) }
+        .map_err(|e| format!("native module {name} ({path}) cannot be opened: {e}"))?;
     let built_with = abi_of(&library, name, path)?;
     if built_with != neoc_abi::ABI {
         return Err(mismatch(name, path, &built_with, neoc_abi::ABI));
@@ -159,7 +169,8 @@ impl NativeLoader for DynamicLoader {
 
     fn open(&self, lua: &Lua, path: &str, symbol: &str) -> mlua::Result<Option<Function>> {
         let module = symbol.strip_prefix("luaopen_").unwrap_or(symbol);
-        let library = open(path, module).map_err(|detail| mlua::Error::external(format!("require: {detail}")))?;
+        let library =
+            open(path, module).map_err(|detail| mlua::Error::external(format!("require: {detail}")))?;
         // SAFETY: `luaopen_*` is `int (lua_State*)`, which is what mlua's `#[lua_module]` generates
         let Ok(entry) = (unsafe { library.get::<ffi::lua_CFunction>(symbol.as_bytes()) }) else {
             return Ok(None);
@@ -172,7 +183,8 @@ impl NativeLoader for DynamicLoader {
     }
 
     fn link(&self, path: &str) -> mlua::Result<()> {
-        let library = open(path, "library").map_err(|detail| mlua::Error::external(format!("require: {detail}")))?;
+        let library =
+            open(path, "library").map_err(|detail| mlua::Error::external(format!("require: {detail}")))?;
         self.keep(library);
         Ok(())
     }
@@ -184,7 +196,12 @@ mod tests {
 
     #[test]
     fn a_mismatch_names_both_builds_the_mlua_to_pin_and_the_fix() {
-        let message = mismatch("my_lib", "./my_lib.so", "neoc-module/1 luau/0.600 mlua/0.10.0", "neoc-module/1 luau/0.700 mlua/0.11.4");
+        let message = mismatch(
+            "my_lib",
+            "./my_lib.so",
+            "neoc-module/1 luau/0.600 mlua/0.10.0",
+            "neoc-module/1 luau/0.700 mlua/0.11.4",
+        );
         for expected in [
             "my_lib (./my_lib.so)",
             "`neoc-module/1 luau/0.600 mlua/0.10.0`",

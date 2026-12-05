@@ -171,7 +171,11 @@ fn normalise(command: &Command, out: Reply) -> Reply {
     match (command, out) {
         (Command::ZScore(..), out) => as_float(out),
         (Command::ZRange { with_scores: true, .. }, Reply::Array(items)) => Reply::Array(
-            items.into_iter().enumerate().map(|(i, item)| if i % 2 == 1 { as_float(item) } else { item }).collect(),
+            items
+                .into_iter()
+                .enumerate()
+                .map(|(i, item)| if i % 2 == 1 { as_float(item) } else { item })
+                .collect(),
         ),
         (Command::HGetAll(..), Reply::Array(items)) => {
             let mut pairs: Vec<(String, String)> = items
@@ -212,8 +216,14 @@ impl CachePort for ValkeyCache {
             for pattern in [format!("nc:{app}:*"), format!("nc:{app}.*")] {
                 let mut cursor = 0_u64;
                 loop {
-                    let (next, keys): (u64, Vec<String>) =
-                        redis::cmd("SCAN").arg(cursor).arg("MATCH").arg(&pattern).arg("COUNT").arg(500).query_async(&mut connection).await?;
+                    let (next, keys): (u64, Vec<String>) = redis::cmd("SCAN")
+                        .arg(cursor)
+                        .arg("MATCH")
+                        .arg(&pattern)
+                        .arg("COUNT")
+                        .arg(500)
+                        .query_async(&mut connection)
+                        .await?;
                     if !keys.is_empty() {
                         redis::cmd("DEL").arg(&keys).query_async::<i64>(&mut connection).await?;
                     }
@@ -234,7 +244,8 @@ mod tests {
 
     #[test]
     fn keys_are_prefixed_with_the_app() {
-        let packed = String::from_utf8_lossy(&build("notes", &Command::Get("k".into())).get_packed_command()).into_owned();
+        let packed = String::from_utf8_lossy(&build("notes", &Command::Get("k".into())).get_packed_command())
+            .into_owned();
         assert!(packed.contains("nc:notes:k"));
     }
 

@@ -30,7 +30,13 @@ async fn get(platform: &Platform, scope: &str, key: &str) -> mlua::Result<Option
     Ok(platform.kv.get(scope, key).await.map_err(port_error)?.and_then(json_handle))
 }
 
-async fn put(platform: &Platform, scope: &str, key: &str, value: Input, options: Option<PutOptions>) -> mlua::Result<()> {
+async fn put(
+    platform: &Platform,
+    scope: &str,
+    key: &str,
+    value: Input,
+    options: Option<PutOptions>,
+) -> mlua::Result<()> {
     platform.kv.put(scope, key, value.into_value(), options.and_then(|o| o.ttl)).await.map_err(port_error)
 }
 
@@ -42,7 +48,11 @@ async fn list(platform: &Platform, scope: &str, options: Option<ListOptions>) ->
     let options = options.unwrap_or_default();
     let entries = platform
         .kv
-        .list(scope, options.prefix.as_deref().unwrap_or_default(), options.limit.unwrap_or(100).clamp(1, 1000))
+        .list(
+            scope,
+            options.prefix.as_deref().unwrap_or_default(),
+            options.limit.unwrap_or(100).clamp(1, 1000),
+        )
         .await
         .map_err(port_error)?;
     Ok(Array::from_items(entries.into_iter().filter_map(|e| serde_json::to_value(e).ok()).collect()))

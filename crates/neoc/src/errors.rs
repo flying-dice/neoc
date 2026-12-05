@@ -60,7 +60,12 @@ pub enum NeocError {
 
 /// Where a failing `require` is written: the file named `chunk` and its text, which is `entry`'s own when the `require`
 /// is in the entry script and otherwise what `files` reads for it (nothing, when it cannot be read).
-fn framed(chunk: Option<&str>, entry: &str, entry_source: &str, files: &dyn Fn(&str) -> Option<String>) -> (String, String) {
+fn framed(
+    chunk: Option<&str>,
+    entry: &str,
+    entry_source: &str,
+    files: &dyn Fn(&str) -> Option<String>,
+) -> (String, String) {
     match chunk.filter(|chunk| *chunk != entry) {
         Some(chunk) => (chunk.to_owned(), files(chunk).unwrap_or_default()),
         None => (entry.to_owned(), entry_source.to_owned()),
@@ -82,7 +87,9 @@ pub fn extract_permission_error(
     let (message, help) = inner.split_once(" — ")?;
     // the loader names the call site itself: `... module "lib:http" at scripts/a.lua:12`
     let (message, site) = message.rsplit_once(" at ")?;
-    let (chunk, line) = site.rsplit_once(':').map_or((None, 0), |(chunk, line)| (Some(chunk), line.parse::<usize>().unwrap_or(0)));
+    let (chunk, line) = site.rsplit_once(':').map_or((None, 0), |(chunk, line)| {
+        (Some(chunk), line.parse::<usize>().unwrap_or(0))
+    });
     let (path, source) = framed(chunk, path, source, files);
     Some(NeocError::PermissionDenied {
         message: message.to_string(),
@@ -105,7 +112,12 @@ pub fn unknown_allowed(name: &str, origin: &str, known: &[&str]) -> NeocError {
 
 /// The error `require` raises for a module no loader found (`module 'x' not found:` and a line from each loader), as a
 /// diagnostic at the `require` (in the file it is in), with the closest names and the files that were looked for.
-pub fn extract_require_error(error: &mlua::Error, source: &str, path: &str, files: &dyn Fn(&str) -> Option<String>) -> Option<NeocError> {
+pub fn extract_require_error(
+    error: &mlua::Error,
+    source: &str,
+    path: &str,
+    files: &dyn Fn(&str) -> Option<String>,
+) -> Option<NeocError> {
     let msg = format!("{error}");
     let start = msg[..msg.find("' not found:")?].rfind("module '")?;
     // what `require` says ends where the traceback starts
@@ -116,7 +128,10 @@ pub fn extract_require_error(error: &mlua::Error, source: &str, path: &str, file
     let (suggestion, available) = parse_require_message(said);
     let mut help_parts: Vec<String> = suggestion.into_iter().chain(available).collect();
     // what the loaders after the preload one said: the places looked for a file or library, or why not
-    let tried: Vec<&str> = lines.map(str::trim).filter(|line| !line.starts_with("no field")).collect();
+    let tried: Vec<&str> = lines
+        .map(str::trim)
+        .filter(|line| !line.starts_with("no field"))
+        .collect();
     if !tried.is_empty() {
         help_parts.push(format!("tried:\n  {}", tried.join("\n  ")));
     }
@@ -177,7 +192,10 @@ fn require_span_at(source: &str, line_num: usize) -> miette::SourceSpan {
 /// The name of the chunk an error says it happened in: `other.luau` of `[string "other.luau"]:1: ...`.
 fn chunk_name(message: &str) -> Option<&str> {
     let after = &message[message.find("[string \"")? + "[string \"".len()..];
-    after.split("\"]:").next().filter(|name| name.len() < after.len())
+    after
+        .split("\"]:")
+        .next()
+        .filter(|name| name.len() < after.len())
 }
 
 fn extract_line_number(traceback: &str) -> Option<usize> {
@@ -232,8 +250,12 @@ mod tests {
     fn a_refusal_in_another_file_is_framed_with_that_files_text() {
         let raw = r#"[string "main.luau"]:2: require: permission denied for module "std:fs" at other.luau:1 — not allowed. Add it"#;
         let err = mlua::Error::external(raw);
-        let other = |chunk: &str| (chunk == "other.luau").then(|| "local fs = require(\"std:fs\")".to_owned());
-        let Some(NeocError::PermissionDenied { src, span, .. }) = extract_permission_error(&err, "entry text", "main.luau", &other) else {
+        let other = |chunk: &str| {
+            (chunk == "other.luau").then(|| "local fs = require(\"std:fs\")".to_owned())
+        };
+        let Some(NeocError::PermissionDenied { src, span, .. }) =
+            extract_permission_error(&err, "entry text", "main.luau", &other)
+        else {
             panic!("expected PermissionDenied");
         };
         assert_eq!(src.name(), "other.luau");
@@ -242,7 +264,10 @@ mod tests {
 
     #[test]
     fn a_chunks_name_is_read_from_the_error() {
-        assert_eq!(chunk_name(r#"runtime error: [string "a/b.luau"]:3: boom"#), Some("a/b.luau"));
+        assert_eq!(
+            chunk_name(r#"runtime error: [string "a/b.luau"]:3: boom"#),
+            Some("a/b.luau")
+        );
         assert_eq!(chunk_name("no chunk here"), None);
     }
 
