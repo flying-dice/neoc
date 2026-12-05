@@ -1,0 +1,239 @@
+{
+  "schema": 1,
+  "configuration": {
+    "suite": "neocloud-embedded",
+    "target": "local",
+    "runner": "github-hosted-ubuntu-24.04-x64",
+    "machine": "x86_64",
+    "platform": "linux",
+    "python": "3.12.16",
+    "dependency_settings": {
+      "NEOCLOUD_SPEC_VALKEY_URL": false,
+      "NEOCLOUD_SPEC_KAFKA_BROKERS": false,
+      "NEOCLOUD_SPEC_KAFKA_IMAGE": false,
+      "NEOCLOUD_SPEC_COLD_EMBEDDED": true,
+      "NEOC_EMBEDDING_BIN": false,
+      "SPEC_SKIP_CARGO": false
+    }
+  },
+  "rounds": 3,
+  "outcomes": {
+    "PASSED": 16
+  },
+  "tests": {
+    "neocloud/test_001_one_node.py::test_first_start_downloads_the_database_server_once": {
+      "criteria": [
+        [
+          "neocloud",
+          "001",
+          2
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 17874444926
+    },
+    "neocloud/test_001_one_node.py::test_node_answers_on_every_surface_within_the_start_bounds": {
+      "criteria": [
+        [
+          "neocloud",
+          "001",
+          1
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 1030647028
+    },
+    "neocloud/test_001_one_node.py::test_default_listen_address_is_loopback_8080": {
+      "criteria": [
+        [
+          "neocloud",
+          "001",
+          1
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 3795652
+    },
+    "neocloud/test_001_one_node.py::test_state_survives_a_restart": {
+      "criteria": [
+        [
+          "neocloud",
+          "001",
+          3
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 1059290438
+    },
+    "neocloud/test_001_one_node.py::test_a_setting_is_a_flag_or_an_environment_variable_and_empty_means_unset": {
+      "criteria": [
+        [
+          "neocloud",
+          "001",
+          4
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 720774248
+    },
+    "neocloud/test_001_one_node.py::test_an_empty_numeric_setting_means_unset": {
+      "criteria": [
+        [
+          "neocloud",
+          "001",
+          4
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 720946582
+    },
+    "neocloud/test_001_one_node.py::test_a_node_stops_on_a_signal_and_stops_its_database[15]": {
+      "criteria": [
+        [
+          "neocloud",
+          "001",
+          5
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 720053009
+    },
+    "neocloud/test_001_one_node.py::test_a_node_stops_on_a_signal_and_stops_its_database[2]": {
+      "criteria": [
+        [
+          "neocloud",
+          "001",
+          5
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 720097598
+    },
+    "neocloud/test_008_dev.py::test_dev_starts_a_node_with_a_local_database_deploys_the_folder_and_prints_the_url": {
+      "criteria": [
+        [
+          "neocloud",
+          "008",
+          1
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 1400458
+    },
+    "neocloud/test_008_dev.py::test_saving_a_file_redeploys_within_two_seconds": {
+      "criteria": [
+        [
+          "neocloud",
+          "008",
+          2
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 203972466
+    },
+    "neocloud/test_008_dev.py::test_the_apps_logs_stream_into_the_terminal": {
+      "criteria": [
+        [
+          "neocloud",
+          "008",
+          3
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 401396735
+    },
+    "neocloud/test_008_dev.py::test_everything_the_app_declares_is_granted_and_recorded_as_dev": {
+      "criteria": [
+        [
+          "neocloud",
+          "008",
+          4
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 4117455
+    },
+    "neocloud/test_008_dev.py::test_the_output_says_everything_is_granted": {
+      "criteria": [
+        [
+          "neocloud",
+          "008",
+          4
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 71829
+    },
+    "neocloud/test_015_add_from_releases.py::test_the_token_is_encrypted_even_without_a_cluster_key_on_a_single_node": {
+      "criteria": [
+        [
+          "neocloud",
+          "015",
+          3
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 604372860
+    },
+    "neocloud/test_025_vars_secrets.py::test_a_single_node_with_no_cluster_key_makes_one_and_encrypts": {
+      "criteria": [
+        [
+          "neocloud",
+          "025",
+          3
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 1041387778
+    },
+    "neocloud/test_037_health_and_auth.py::test_a_loopback_node_does_not_warn": {
+      "criteria": [
+        [
+          "neocloud",
+          "037",
+          3
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 116937
+    }
+  },
+  "criteria": {
+    "neocloud/001/1": [
+      "PASSED"
+    ],
+    "neocloud/001/2": [
+      "PASSED"
+    ],
+    "neocloud/001/3": [
+      "PASSED"
+    ],
+    "neocloud/001/4": [
+      "PASSED"
+    ],
+    "neocloud/001/5": [
+      "PASSED"
+    ],
+    "neocloud/008/1": [
+      "PASSED"
+    ],
+    "neocloud/008/2": [
+      "PASSED"
+    ],
+    "neocloud/008/3": [
+      "PASSED"
+    ],
+    "neocloud/008/4": [
+      "PASSED"
+    ],
+    "neocloud/015/3": [
+      "PASSED"
+    ],
+    "neocloud/025/3": [
+      "PASSED"
+    ],
+    "neocloud/037/3": [
+      "PASSED"
+    ]
+  }
+}
