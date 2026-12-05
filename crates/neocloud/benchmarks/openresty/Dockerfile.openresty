@@ -1,15 +1,17 @@
-FROM openresty/openresty:1.27.1.2-0-bookworm-fat@sha256:9a7fc041a1ff93cca037875ed664e923d97bd5a968c6e9ac4fb28d897464
+FROM openresty/openresty:1.27.1.2-0-bookworm-fat@sha256:9a7fc041a1ff93cca037875ed664e549e923d97bd5a968c6e9ac4fb28d897464
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential luarocks liblua5.1-0-dev libexpat1-dev libssl-dev \
+    && apt-get install -y --no-install-recommends build-essential cmake luarocks liblua5.1-0-dev libexpat1-dev libssl-dev \
     && luarocks --lua-version=5.1 install pgmoon 1.18.0-1 \
     && luarocks --lua-version=5.1 install luatz 0.4-1 \
     && luarocks --lua-version=5.1 install lua-resty-aws 1.7.3-1 \
     && rm -rf /var/lib/apt/lists/*
 RUN luarocks --lua-version=5.1 install luasocket 3.1.0-1
-RUN wget -q -O /tmp/lua-simdjson-1.0.1-1.src.rock \
-        https://luarocks.org/manifests/fouriertransformer/lua-simdjson-1.0.1-1.src.rock \
-    && echo 'df017e595f42fe4b44aec33fdafdd3427ae4ef5b3b2fefbddd7fe190d4424ddf  /tmp/lua-simdjson-1.0.1-1.src.rock' | sha256sum -c - \
-    && luarocks --lua-version=5.1 install --deps-mode=none /tmp/lua-simdjson-1.0.1-1.src.rock \
-    && rm /tmp/lua-simdjson-1.0.1-1.src.rock
+RUN wget -q -O /tmp/rapidjson-0.7.2-1.src.rock \
+        https://luarocks.org/manifests/xpol/rapidjson-0.7.2-1.src.rock \
+    && echo 'bbc2689a2776d686f59fd2ac7a92ba3e5bb207b42d69c571f8774a4de3217f2d  /tmp/rapidjson-0.7.2-1.src.rock' | sha256sum -c - \
+    && CXXFLAGS=-DRAPIDJSON_PARSE_DEFAULT_FLAGS=kParseValidateEncodingFlag \
+        luarocks --lua-version=5.1 install --deps-mode=none /tmp/rapidjson-0.7.2-1.src.rock \
+    && rm /tmp/rapidjson-0.7.2-1.src.rock
 COPY nginx.conf /usr/local/openresty/nginx/conf/nginx.conf
 COPY openresty.lua /bench/openresty.lua
+COPY projection.lua /bench/projection.lua

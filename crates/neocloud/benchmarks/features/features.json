@@ -429,10 +429,12 @@
         "neocloud/035/4"
       ],
       "workload_scope": "Fetch the same large JSON document with HTTP and validate two projected values.",
-      "scope_limits": "OpenResty uses lua-resty-http and lua-simdjson JSON Pointer reads. Both selective paths validate the document. OpenResty builds a native DOM, while NeoCloud skips unused values. The full-document run uses bundled CJSON on OpenResty. Covers the table-shaped response path of AC4.",
+      "scope_limits": "OpenResty uses lua-resty-http and lua-rapidjson JSON Pointer reads. Both selective paths validate the document. OpenResty builds a native DOM, while NeoCloud skips unused values. The full-document run uses bundled CJSON on OpenResty. Covers the table-shaped response path of AC4.",
       "fixtures": [
         "crates/neocloud/benchmarks/openresty/load.js",
         "crates/neocloud/benchmarks/openresty/nginx.conf",
+      "crates/neocloud/benchmarks/openresty/Dockerfile.openresty",
+      "crates/neocloud/benchmarks/openresty/projection.lua",
         "crates/neocloud/benchmarks/openresty/openresty.lua",
         "crates/neocloud/benchmarks/openresty/neocloud/http.luau"
       ]

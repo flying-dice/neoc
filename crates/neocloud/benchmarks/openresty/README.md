@@ -10,7 +10,7 @@ CPU set. Docker Compose starts a disposable project with no published ports.
 
 | App | Workload | NeoCloud | OpenResty |
 | --- | --- | --- | --- |
-| HTTP | Small JSON GET, 1 KiB JSON POST, and two fields from a 604,292-byte upstream response | `neocloud:http`, `lib:http` | [ngx_lua](https://github.com/openresty/lua-nginx-module), [lua-resty-http](https://github.com/ledgetech/lua-resty-http), [CJSON](https://github.com/openresty/lua-cjson) and [lua-simdjson](https://github.com/FourierTransformer/lua-simdjson/tree/1.0.1) |
+| HTTP | Small JSON GET, 1 KiB JSON POST, and two fields from a 604,292-byte upstream response | `neocloud:http`, `lib:http` | [ngx_lua](https://github.com/openresty/lua-nginx-module), [lua-resty-http](https://github.com/ledgetech/lua-resty-http), [CJSON](https://github.com/openresty/lua-cjson) and [lua-rapidjson](https://github.com/xpol/lua-rapidjson/tree/v0.7.2) |
 | PostgreSQL | Indexed read of one text value | `neocloud:sql` | [pgmoon](https://github.com/leafo/pgmoon) |
 | Redis | GET of one seeded value on Valkey | `neocloud:cache` | [lua-resty-redis](https://github.com/openresty/lua-resty-redis) |
 | DynamoDB | Signed GetItem on LocalStack | [neoc-vnd-aws](https://github.com/flying-dice/neoc-vnd-aws) with `lib:http` | [Kong lua-resty-aws 1.7.3](https://github.com/Kong/lua-resty-aws/tree/1.7.3) |
@@ -138,12 +138,12 @@ return { value = fields:get("id") .. ":" .. fields:get("state") }
 
 The runtime reads and validates the whole response and retains only the
 requested top-level values. Existing body size and cancellation rules apply. The
-OpenResty control uses `simdjson.open` followed by two JSON Pointer lookups. The
+OpenResty control uses `rapidjson.Document():parse` followed by two JSON Pointer lookups. The
 OpenResty parser builds a native DOM while NeoCloud skips unused values during
 selective deserialization. Both keep the unused fields out of Lua tables.
 OpenResty startup verifies that a malformed unused field and a missing requested
 field are rejected. k6 checks the exact projection of the shared upstream body.
-[Published Lua binding](https://github.com/FourierTransformer/lua-simdjson/tree/1.0.1)
+[Published Lua binding](https://github.com/xpol/lua-rapidjson/tree/v0.7.2)
 NeoCloud also encodes JSON handles directly from their Rust document when sending
 a reply. Accepted HTTP sockets use TCP_NODELAY, matching Nginx's default for
 keep-alive. [Serde selective decoding](https://serde.rs/ignored-any.html) ·

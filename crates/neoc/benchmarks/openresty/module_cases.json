@@ -533,12 +533,12 @@
       },
       "dependency": "upstream",
       "comparator": {
-        "provider": "lua-resty-http and lua-simdjson",
-        "api": "resty.http:request_uri; simdjson.open; document:atPointer",
-        "source": "https://github.com/FourierTransformer/lua-simdjson#open-some-json",
+        "provider": "lua-resty-http and lua-rapidjson",
+        "api": "resty.http:request_uri; rapidjson.Document:parse; document:get",
+        "source": "https://github.com/xpol/lua-rapidjson/blob/master/API.md#documentget",
         "kind": "module",
         "parity": "matched",
-        "limits": "Each client fetches the same response, extracts two top-level scalars, verifies a missing key and avoids building a Lua table for the 512 records. The HTTP body is buffered on both sides. simdjson builds a native document and exposes JSON Pointer lookups.",
+        "limits": "Both fetch and validate all JSON, extract the same two top-level scalars and verify a missing key. Neither creates a Lua table for the 512 records. RapidJSON builds a native DOM. The fixture uses unique keys and a buffered HTTP response.",
         "timed": true
       }
     },

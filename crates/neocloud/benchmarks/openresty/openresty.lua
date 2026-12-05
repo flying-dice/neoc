@@ -12,8 +12,7 @@ if app == "http" then
             local doc = json.decode(response.body)
             result = { value = doc.id .. ":" .. doc.state }
         else
-            local doc = require("simdjson").open(response.body)
-            result = { value = doc:atPointer("/id") .. ":" .. doc:atPointer("/state") }
+            result = { value = require("projection")(response.body) }
         end
     elseif ngx.req.get_method() == "POST" then
         ngx.req.read_body()
