@@ -53,7 +53,8 @@ fn stdout(out: &Output) -> String {
         "stderr: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    String::from_utf8_lossy(&out.stdout).into_owned()
+    // Windows ends a printed line with `\r\n`
+    String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n")
 }
 
 fn tar_gz(under: &str) -> Vec<u8> {

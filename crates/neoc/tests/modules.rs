@@ -27,8 +27,11 @@ fn neoc(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
         .unwrap()
 }
 
+/// What the run printed, its lines ended with `\n` on every platform (Windows prints `\r\n`).
 fn stdout(out: &Output) -> String {
-    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .replace("\r\n", "\n")
 }
 
 fn stderr(out: &Output) -> String {
@@ -112,9 +115,17 @@ fn a_missing_module_lists_every_place_tried_and_lua_path_comes_first() {
         "./nope.luau",
         "./nope.lua",
         "./nope/init.luau",
-        "./nope.so",
-        "./nope.dylib",
-    ] {
+    ]
+    .into_iter()
+    .chain(
+        if cfg!(unix) {
+            ["./nope.so", "./nope.dylib"].as_slice()
+        } else {
+            ["./nope.dll"].as_slice()
+        }
+        .iter()
+        .copied(),
+    ) {
         assert!(err.contains(place), "{place} missing from {err}");
     }
     assert!(
