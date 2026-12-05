@@ -1,0 +1,123 @@
+name: Native module CI
+
+# Builds a native module in its own repository and tests it with a released neoc
+# binary: the same binary that loads it in production, so the repository needs no
+# test host. Call it at the tag of the neoc you test with, and pin `neoc-module`
+# to the same tag in the module's Cargo.toml:
+#
+#   jobs:
+#     test:
+#       uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@vX.Y.Z
+#       with:
+#         neoc-version: vX.Y.Z
+#         module: my_lib
+#
+# See crates/neoc-module/README.md ("Test it with a released neoc").
+on:
+  workflow_call:
+    inputs:
+      neoc-version:
+        description: The neoc release tag whose binary tests the module (vX.Y.Z)
+        type: string
+        required: true
+      module:
+        description: The module's name, which is the require name, the --allow name and lib<module>.<so|dylib>
+        type: string
+        required: true
+      working-directory:
+        description: The folder with the module's Cargo.toml
+        type: string
+        default: "."
+      tests:
+        description: The scripts `neoc run` runs (neoc expands globs). Empty skips the run
+        type: string
+        default: "tests/*.luau"
+      allow:
+        description: Modules the tests need besides the module itself (comma-separated)
+        type: string
+        default: "std:io,std:time"
+      cargo-args:
+        description: Arguments to `cargo build`
+        type: string
+        default: "--release --locked"
+      platforms:
+        description: JSON list of {runner, target, ext} to test on
+        type: string
+        default: >-
+          [{"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","ext":"so"},
+           {"runner":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-gnu","ext":"so"},
+           {"runner":"macos-15","target":"aarch64-apple-darwin","ext":"dylib"},
+           {"runner":"macos-15-intel","target":"x86_64-apple-darwin","ext":"dylib"}]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test:${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.platforms) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+    env:
+      NEOC_VERSION: ${{ inputs.neoc-version }}
+      MODULE: ${{ inputs.module }}
+      TARGET: ${{ matrix.target }}
+      EXT: ${{ matrix.ext }}
+      TESTS: ${{ inputs.tests }}
+      ALLOW: ${{ inputs.allow }}
+      CARGO_ARGS: ${{ inputs.cargo-args }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download neoc ${{ inputs.neoc-version }}
+        run: |
+          [[ "$NEOC_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::neoc-version must be a release tag (vX.Y.Z)"; exit 1; }
+          [[ "$MODULE" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "::error::module must be a Lua identifier"; exit 1; }
+          bin="$RUNNER_TEMP/neoc-bin"
+          mkdir -p "$bin"
+          base="https://github.com/flying-dice/neoc/releases/download/$NEOC_VERSION"
+          curl --retry 3 -fsSL "$base/neoc-$TARGET" -o "$bin/neoc-$TARGET"
+          curl --retry 3 -fsSL "$base/SHA256SUMS" -o "$bin/SHA256SUMS"
+          (cd "$bin" && grep " neoc-$TARGET\$" SHA256SUMS | shasum -a 256 -c -)
+          mv "$bin/neoc-$TARGET" "$bin/neoc"
+          chmod +x "$bin/neoc"
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/neoc" --version
+      - name: Build the module
+        # RUSTFLAGS would replace .cargo/config.toml's rustflags (the macOS link setting)
+        run: |
+          read -r -a args <<< "$CARGO_ARGS"
+          env -u RUSTFLAGS cargo build "${args[@]}"
+      - name: Install and check the library
+        run: |
+          profile=release
+          [[ " $CARGO_ARGS " == *" --release "* ]] || profile=debug
+          target_dir="$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)"
+          install_dir="$RUNNER_TEMP/neoc-modules"
+          mkdir -p "$install_dir"
+          cp "$target_dir/$profile/lib$MODULE.$EXT" "$install_dir/$MODULE.$EXT"
+          echo "LUA_CPATH=$install_dir/?.$EXT" >> "$GITHUB_ENV"
+          abi="$(neoc module check "$install_dir/$MODULE.$EXT")"
+          echo "Module ABI: \`$abi\` (neoc $NEOC_VERSION, $TARGET)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Refused without the grant
+        # outside the repository, so a neoc.json there (`neoc init` writes one) grants nothing
+        working-directory: ${{ runner.temp }}
+        run: |
+          if neoc run --no-prompt -e "require('$MODULE')" 2> refusal.txt; then
+            echo "::error::$MODULE loaded without --allow $MODULE"
+            exit 1
+          fi
+          grep -q "permission denied" refusal.txt || { cat refusal.txt; exit 1; }
+      - name: Run the tests
+        if: inputs.tests != ''
+        run: |
+          read -r -a scripts <<< "$TESTS"
+          neoc run "${scripts[@]}" --no-prompt --allow "$MODULE${ALLOW:+,$ALLOW}"
