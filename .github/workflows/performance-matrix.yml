@@ -245,6 +245,17 @@ jobs:
             neoc-host|neocloud-offline|embedding) target=local ;;
           esac
           "${adapter[@]}" python3 -B crates/neocloud/benchmarks/features/bench.py run --suite "$SUITE" --rounds 3 --runner "$PROFILE" --out "$RUNNER_TEMP/perf/$SUITE" "${args[@]}" -- --target "$target" "${selection[@]}"
+      - name: Identify the CPU target for native OpenResty modules
+        if: matrix.suite == 'platform' || matrix.suite == 'modules'
+        id: openresty_cpu
+        run: |
+          set -euo pipefail
+          cpu_target="$RUNNER_TEMP/openresty-cpu.txt"
+          awk -F: '$1 ~ /^(vendor_id|cpu family|model|stepping|flags)[[:space:]]*$/ {print}' /proc/cpuinfo | LC_ALL=C sort -u > "$cpu_target"
+          grep -q '^flags' "$cpu_target"
+          fingerprint=$(sha256sum "$cpu_target" | cut -d' ' -f1)
+          echo "scope=perf-openresty-reference-$fingerprint" >> "$GITHUB_OUTPUT"
+          cp "$cpu_target" "$RUNNER_TEMP/perf/openresty-build-cpu.txt"
       - name: Build the pinned OpenResty reference
         if: matrix.suite == 'platform' || matrix.suite == 'modules'
         uses: docker/build-push-action@v6
@@ -253,8 +264,8 @@ jobs:
           file: crates/neoc/benchmarks/openresty/Dockerfile.openresty
           load: true
           tags: openresty:matrix
-          cache-from: type=gha,scope=perf-openresty-reference
-          cache-to: type=gha,mode=max,scope=perf-openresty-reference
+          cache-from: type=gha,scope=${{ steps.openresty_cpu.outputs.scope }}
+          cache-to: type=gha,mode=max,scope=${{ steps.openresty_cpu.outputs.scope }}
       - name: Measure platform API pairs
         if: matrix.suite == 'platform'
         env:
