@@ -16,7 +16,7 @@ elseif operation == "cache" then
     value = assert(redis:get("nc:" .. app .. ":item"))
     assert(redis:set_keepalive(60000, 64))
 elseif operation == "cpu" and app == "tenant10" then
-    local digest = assert(require("resty.openssl.digest").new("sha256"))
+    local digest = assert(require("resty.sha256"):new())
     local chunk = require("neighbor_chunk")
     for _ = 1, 256 do
         assert(digest:update(chunk))

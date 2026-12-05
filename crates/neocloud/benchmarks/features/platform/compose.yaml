@@ -15,7 +15,8 @@ services:
       POSTGRES_USER: feature
       POSTGRES_PASSWORD: feature
     volumes:
-      - ./seed.sql:/docker-entrypoint-initdb.d/feature.sql:ro
+      - "${FEATURE_PGMQ_SQL:?set by run.sh}:/docker-entrypoint-initdb.d/01-pgmq.sql:ro"
+      - ./seed.sql:/docker-entrypoint-initdb.d/02-feature.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U feature -d feature"]
       interval: 1s

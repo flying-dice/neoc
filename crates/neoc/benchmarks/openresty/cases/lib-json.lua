@@ -1,9 +1,8 @@
+local jsonpath = require("jsonpath")
 local book = { catalogue = { products = { { versions = { { number = 42 } } } } } }
-local path = { "catalogue", "products", 1, "versions", 1, "number" }
+local path = assert(jsonpath.grammer():match("$.catalogue.products[0].versions[0].number"))
 return {
     { "nested-path-scalar", function()
-        local value = book
-        for _, step in ipairs(path) do value = value[step] end
-        return value
+        return jsonpath.value(book, path)
     end, 42 },
 }

@@ -10,17 +10,17 @@ CPU set. Docker Compose starts a disposable project with no published ports.
 
 | App | Workload | NeoCloud | OpenResty |
 | --- | --- | --- | --- |
-| HTTP | Small JSON GET, 1 KiB JSON POST, and two fields from a 604,292-byte upstream response | `neocloud:http`, `lib:http` | ngx Lua, resty.http and CJSON |
-| PostgreSQL | Indexed read of one text value | `neocloud:sql` | pgmoon |
-| Redis | GET of one seeded value on Valkey | `neocloud:cache` | `lua-resty-redis` |
-| DynamoDB | Signed GetItem on LocalStack | [neoc-vnd-aws](https://github.com/flying-dice/neoc-vnd-aws) with `lib:http` | Kong `lua-resty-aws` |
+| HTTP | Small JSON GET, 1 KiB JSON POST, and two fields from a 604,292-byte upstream response | `neocloud:http`, `lib:http` | [ngx_lua](https://github.com/openresty/lua-nginx-module), [lua-resty-http](https://github.com/ledgetech/lua-resty-http) and [CJSON](https://github.com/openresty/lua-cjson) |
+| PostgreSQL | Indexed read of one text value | `neocloud:sql` | [pgmoon](https://github.com/leafo/pgmoon) |
+| Redis | GET of one seeded value on Valkey | `neocloud:cache` | [lua-resty-redis](https://github.com/openresty/lua-resty-redis) |
+| DynamoDB | Signed GetItem on LocalStack | [neoc-vnd-aws](https://github.com/flying-dice/neoc-vnd-aws) with `lib:http` | [Kong lua-resty-aws 1.7.3](https://github.com/Kong/lua-resty-aws/tree/1.7.3) |
 
 NeoCloud uses its default two VMs per app and two Tokio worker threads. OpenResty
 uses two workers with `multi_accept on`, LuaJIT, its bundled CJSON parser and upstream HTTP keepalive. Each run checks the effective listener setting and saves it in `provenance.txt`.
 The stacks share the same backing services
 and data, and each runtime uses its own HTTP serving and client libraries. The benchmark
 measures the whole path, including driver and emulator behavior. It covers warm
-keep-alive HTTP/1.1 over the Docker network. It excludes TLS, proxies and cold starts.
+keep-alive HTTP/1.1 over the Docker network. It excludes TLS, proxies and cold starts. The DynamoDB control calls `DynamoDB:getItem` through Kong’s generated client, including its SigV4 signer. The hosted receipt records the SDK and transport versions. [SDK API](https://kong.github.io/lua-resty-aws/classes/AWS.html) · [Four-app results by route](../../../../_docs/performance/neocloud.md#four-app-http-service)
 
 ## Run
 

@@ -5,6 +5,16 @@ description: Establish or check GitHub performance references for neoc and NeoCl
 
 # Establish a performance baseline
 
+## Choose the OpenResty control
+
+For each operation, start with its documented OpenResty, NGINX or bundled LuaJIT API. If it lacks the operation, search upstream module documentation and source for a compatible implementation. Verify the actual method and version in the benchmark image, pin the dependency, exercise a representative input and check the returned value or observable side effect. Record the provider, API, upstream link, required backend, and any material limits. A generic transport, mock store or hand-written adapter alone cannot stand in for a missing product capability.
+
+Answer two questions independently. For feature parity, say which inputs, results and semantics match, which remain partial, or which have no verified equivalent. For performance parity, measure the same user-visible task on both sides and quote the metric, samples and direction. A partial API match can still have a comparable end-to-end operation if both paths produce the agreed result. Keep neoc-only measurements for capabilities with no qualified comparator. Recalibrate changed workloads, controls or dependency pins before publishing a new ratio.
+
+For library cost, the reporting convention calls neoc within 15% when the median paired neoc/OpenResty ratio is between 0.85 and 1.15 inclusive. Outside the band report the faster runtime and the ratio. The band is a practical interpretation, independent of the historical regression gate or statistical significance. Treat throughput as higher-is-better and latency as lower-is-better.
+
+## Measure and maintain the evidence
+
 1. Identify the affected neoc or NeoCloud story, public operation and workload. Read the [performance guides](../../../_docs/performance/neocloud.md) and the [feature inventory](../../../crates/neocloud/benchmarks/features/README.md). For a binding, inspect its [paired fixture](../../../crates/neoc/benchmarks/openresty/module_cases.json). If a capability is missing, add its workload and correctness check before taking timings.
 2. Match useful work across runtimes: input bytes, expected output or side effect, backend, cache warmth, concurrency, isolation and limits. Keep OpenResty’s LuaJIT and optimized libraries enabled. Record material differences such as a helper process, a worker pool, or a mock store. For host-specific features, time their own acceptance scenario and state the missing equivalent. A skipped or expected-failing case supplies no performance reference.
 3. For a fast coverage and external release audit, run `gh workflow run performance-matrix.yml --ref main -f suite=inventory` and inspect its CSV. Select the matching measurement job for a timing reference. Library pairs measure warm calls; CLI pairs measure process launch; feature suites time black-box requirements and keep setup, call and teardown separate. Service tests measure valid throughput, p95/p99, failures and dropped arrivals for both runtimes on two vCPUs and 2 GiB. Inspect per-route evidence, especially DynamoDB and upstream JSON. Profiling belongs in a separate diagnostic run.

@@ -1,6 +1,8 @@
 # neoc library performance against OpenResty
 
-The matrix has 90 checked workload pairs across the 60 registered neoc modules. The manifest identifies each operation, both fixtures, the neoc grants, any backing service and material differences between implementations. Coverage means a representative operation for each module. The catalogue still defines the full API. [Workload manifest](module_cases.json) · [Built-in module catalogue](../../requirements/designs/006-built-in-module-catalogue.md)
+The matrix covers 90 operations across 60 registered neoc modules. For 75 operations in 50 modules, a native OpenResty or LuaJIT API or a published module performs the same user task. Each row names the API and links to its upstream documentation. Of those 75 operations, 57 match the tested feature and 18 have documented differences. The other 15 have neoc-only timings and a reason an OpenResty ratio would be misleading. [Workload manifest](module_cases.json) · [Feature and performance verdicts](../../../neocloud/benchmarks/features/references/libraries.csv)
+
+Feature parity applies to the stated operation and input. Performance parity compares median paired cost per call. A neoc/OpenResty ratio between 0.85 and 1.15 is labeled “within 15%”. Smaller and larger values identify which runtime took less time. This band is a reporting convention. Regression checks separately test change against an accepted revision. [Built-in module catalogue](../../requirements/designs/006-built-in-module-catalogue.md)
 
 ## Run the matrix
 
@@ -29,7 +31,7 @@ Results preserve elapsed nanoseconds, counts, order, fixture hashes, runtime ide
 python3 "$bench/paired.py" check "$output/modules.json" /path/to/reference/modules.json
 ```
 
-The compilation case compares complete standalone builds, including the external compiler used by luastatic. Worker dispatch uses OpenResty's thread pool and a new neoc worker VM. Keyring and service manager fixtures use in-memory backends. The HTTP client and SQL cases include the cost of their configured local dependencies. For runtime startup and hosted service metrics, use the corresponding feature and service benchmarks. [Feature benchmarks](../../../neocloud/benchmarks/features/README.md) · [Hosted service benchmark](../../../neocloud/benchmarks/openresty/README.md)
+The compilation case compares complete standalone builds, including the external compiler used by luastatic. Worker dispatch, keyring and service-manager operations have standalone neoc timings. OpenResty's thread pool reuses a worker VM, and the researched system-service APIs do different work from the in-memory test backends. The HTTP client and SQL cases include the cost of their configured local dependencies. For runtime startup and hosted service metrics, use the corresponding feature and service benchmarks. [Feature benchmarks](../../../neocloud/benchmarks/features/README.md) · [Hosted service benchmark](../../../neocloud/benchmarks/openresty/README.md)
 
 Run the GitHub workflow on `main` to produce a CI reference. Inspect the successful `measure (modules)` job and its `perf-modules-<attempt>` artifact before accepting it. Local reports retain their local provenance. [Library and feature performance workflow](../../../../.github/workflows/performance-matrix.yml) · [Baseline procedure](../../../../.agents/skills/performance-baseline/SKILL.md)
 

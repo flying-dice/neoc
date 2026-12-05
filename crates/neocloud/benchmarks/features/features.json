@@ -26,8 +26,8 @@
         "scope": "Trust records keyed by package identity are neoc policy."
       },
       "007": {
-        "kind": "product-only",
-        "scope": "Executable folder, ZIP and tarball packages are neoc distribution formats."
+        "kind": "analogue",
+        "scope": "LuaRocks installs packaged Lua sources. Executing neoc folders and archives directly has different entry points and dependency resolution."
       },
       "008": {
         "kind": "paired",
@@ -46,36 +46,36 @@
         "scope": "neoc module ABI matching and refusals depend on its own module format."
       },
       "012": {
-        "kind": "product-only",
-        "scope": "neoc project scaffolding depends on the project's four native kinds."
+        "kind": "analogue",
+        "scope": "LuaRocks init scaffolds a rockspec. The four neoc project kinds and their generated file layouts differ."
       },
       "013": {
-        "kind": "product-only",
-        "scope": "The scaffold's Rust module structure, offline build and ABI validation are neoc contracts."
+        "kind": "analogue",
+        "scope": "LuaRocks can build native C modules. The generated Rust module, offline build and neoc ABI validation differ."
       },
       "014": {
-        "kind": "product-only",
-        "scope": "The neoc single-file bundle and its permissions are tied to neoc's format."
+        "kind": "analogue",
+        "scope": "lua-amalg bundles Lua source and dependencies. The neoc bundle also carries a manifest and grants."
       },
       "015": {
-        "kind": "product-only",
-        "scope": "neoc executable generation packages code, native libraries and grants together."
+        "kind": "analogue",
+        "scope": "luastatic builds an executable with LuaJIT. lib:compile measures the single-script case. Bundled grants and native-module packaging differ."
       },
       "016": {
         "kind": "product-only",
         "scope": "Embedded permissions and runtime refusal in a standalone executable are neoc contracts."
       },
       "017": {
-        "kind": "analogue",
-        "scope": "Both launchers report Lua errors. neoc's diagnostic frames, guidance and policy context are product-specific."
+        "kind": "paired",
+        "scope": "Both runtimes report the faulting file and line on stderr and return status 1. Rich policy, ABI and configuration diagnostics remain neoc-specific."
       },
       "018": {
         "kind": "analogue",
         "scope": "Individual built-in operations have their own module benchmarks. The declared API catalog and module permission behavior are neoc contracts."
       },
       "019": {
-        "kind": "product-only",
-        "scope": "An embedding host injecting its own sources, policy and modules depends on the neoc API."
+        "kind": "analogue",
+        "scope": "LuaJIT hosts can register functions and package loaders. neoc supplies Luau-specific policies, host sources and worker inheritance."
       },
       "020": {
         "kind": "paired",
@@ -90,16 +90,16 @@
         "scope": "Accepting several scripts and globs in one isolated neoc run is a neoc CLI contract."
       },
       "023": {
-        "kind": "product-only",
-        "scope": "The neoc test harness, time limits and script-level verdict are product features."
+        "kind": "analogue",
+        "scope": "Busted supplies Lua test discovery, assertions and reporting. The neoc test format, limits and script-level verdict differ."
       },
       "024": {
         "kind": "paired",
-        "scope": "Successful CLI exit is checked in matched runs. neoc's failure codes, child process ownership, shutdown and diagnostics remain product cases."
+        "scope": "The CLI workloads check success and a line-numbered failure with status 1. Child ownership, shutdown and other exit codes retain neoc-specific behavior."
       },
       "025": {
-        "kind": "product-only",
-        "scope": "The neoc worker model and inheritance of per-module grants are neoc contracts."
+        "kind": "analogue",
+        "scope": "OpenResty worker threads can offload a named module function into a thread-pool VM. neoc creates a fresh isolated VM with inherited grants and supplied source."
       },
       "026": {
         "kind": "analogue",
@@ -128,8 +128,8 @@
         "scope": "NeoCloud package inputs and validation depend on the platform release contract."
       },
       "005": {
-        "kind": "product-only",
-        "scope": "Live revision changes with cluster propagation and in-flight request draining are NeoCloud operations."
+        "kind": "analogue",
+        "scope": "NGINX can gracefully reload and let old workers drain. NeoCloud adds cluster-wide revision announcements and app-level deployment. See the service guide for the native reload API and a proposed matched subset."
       },
       "006": {
         "kind": "product-only",
@@ -201,7 +201,7 @@
       },
       "023": {
         "kind": "paired",
-        "scope": "Enqueue the same immediate message and observe a worker commit its matching result to the shared PostgreSQL service. Both idle consumers check every 500 ms. Captures enqueue and observed delivery; delay, retries, dead letters and durability after worker loss are separate platform contracts."
+        "scope": "Enqueue the same immediate message and observe a worker commit its matching result to the shared PostgreSQL service. OpenResty calls the PGMQ SQL API through pgmoon. Both idle consumers check every 500 ms. Delay, retries, dead-letter redrive and worker-loss recovery are acceptance checks."
       },
       "024": {
         "kind": "paired",
@@ -216,12 +216,12 @@
         "scope": "One Valkey cache GET has matched service coverage. PostgreSQL parity, switchover semantics and the rest of the cache command contract are platform tests."
       },
       "027": {
-        "kind": "product-only",
-        "scope": "The Kafka queue adapter's event, offset and retry contracts belong to the NeoCloud queue service."
+        "kind": "analogue",
+        "scope": "OpenResty has a published Kafka cosocket client for publishing and fetching records. Adapter switching, persisted offsets, retries and dead letters are NeoCloud contracts. A broker-level pair is pending."
       },
       "028": {
         "kind": "analogue",
-        "scope": "Both systems log events. This story exercises app log routing, retention and the NeoCloud adapter handoff."
+        "scope": "OpenResty has native request and error logging. This story exercises app log routing, retention and the NeoCloud adapter handoff."
       },
       "029": {
         "kind": "product-only",
@@ -257,7 +257,7 @@
       },
       "037": {
         "kind": "analogue",
-        "scope": "OpenResty can serve a health route. NeoCloud readiness and control-surface authentication are separate product semantics."
+        "scope": "NGINX can serve a static probe and OpenResty has a published active upstream health-check module. NeoCloud readiness and control-surface authentication are separate product semantics."
       },
       "038": {
         "kind": "product-only",
@@ -429,7 +429,7 @@
         "neocloud/035/4"
       ],
       "workload_scope": "Fetch the same large JSON document with HTTP and validate two projected values.",
-      "scope_limits": "CJSON fully decodes the body. Set BENCH_NEO_JSON_MODE to select or full in separate runs. Covers the table-shaped response path of AC4.",
+      "scope_limits": "OpenResty uses lua-resty-http and bundled CJSON to fetch and fully decode the body. Set BENCH_NEO_JSON_MODE to select or full for separate NeoCloud runs. Covers the table-shaped response path of AC4.",
       "fixtures": [
         "crates/neocloud/benchmarks/openresty/load.js",
         "crates/neocloud/benchmarks/openresty/nginx.conf",
@@ -471,7 +471,7 @@
         "neocloud/035/4"
       ],
       "workload_scope": "Read the same item with signed DynamoDB GetItem requests against LocalStack, then return matching JSON.",
-      "scope_limits": "Exercises the table-shaped response path of AC4 and the external client; DynamoDB is outside the platform module catalog.",
+      "scope_limits": "Exercises the table-shaped response path of AC4 and the external client. OpenResty uses Kong lua-resty-aws 1.7.3 and its SigV4 implementation against LocalStack. Production AWS credentials, TLS and other DynamoDB operations are outside this fixture.",
       "fixtures": [
         "crates/neocloud/benchmarks/openresty/load.js",
         "crates/neocloud/benchmarks/openresty/nginx.conf",
@@ -487,7 +487,7 @@
         "neocloud/026/1"
       ],
       "workload_scope": "Validate ten warm apps with status, JSON POST and Valkey reads under the same foreground traffic, then repeat while the tenth app performs CPU or I/O work.",
-      "scope_limits": "The aggregate CPU/memory cap is shared. VM/pool and worker process boundaries differ. Demonstrates neighbour interference and progress under load. Admission-slot, timeout and coroutine return contracts are outside the comparison.",
+      "scope_limits": "The aggregate CPU/memory cap is shared. OpenResty uses bundled resty.sha256 in the CPU profile and lua-resty-http in the I/O profile. VM/pool and worker process boundaries differ. Admission-slot, timeout and coroutine return contracts are outside the comparison.",
       "fixtures": [
         "crates/neocloud/benchmarks/openresty/neighbors/load.js",
         "crates/neocloud/benchmarks/openresty/neighbors/nginx.conf",
@@ -546,13 +546,15 @@
         "neocloud/023/1"
       ],
       "workload_scope": "Enqueue the same immediate message and observe a worker commit its matching result to the shared PostgreSQL service.",
-      "scope_limits": "Both idle consumers check every 500 ms. Captures enqueue and observed delivery; delay, retries, dead letters and durability after worker loss are separate platform contracts.",
+      "scope_limits": "Both idle consumers check every 500 ms. OpenResty calls pinned PGMQ send, read, and delete through pgmoon. Captures enqueue and observed delivery. Delay, retries, dead letters and worker-loss recovery are outside this pair.",
       "fixtures": [
         "crates/neocloud/benchmarks/features/platform/measure.py",
         "crates/neocloud/benchmarks/features/platform/nginx.conf",
         "crates/neocloud/benchmarks/features/platform/neocloud/main.luau",
         "crates/neocloud/benchmarks/features/platform/platform_app.lua",
-        "crates/neocloud/benchmarks/features/platform/seed.sql"
+        "crates/neocloud/benchmarks/features/platform/seed.sql",
+        "crates/neocloud/benchmarks/features/platform/pgmq.lock",
+        "crates/neocloud/benchmarks/features/platform/run.sh"
       ]
     },
     "platform-cron": {
@@ -568,6 +570,18 @@
         "crates/neocloud/benchmarks/features/platform/neocloud/main.luau",
         "crates/neocloud/benchmarks/features/platform/platform_app.lua",
         "crates/neocloud/benchmarks/features/platform/seed.sql"
+      ]
+    },
+    "cli-error": {
+      "harness": "cli",
+      "criteria": [
+        "neoc/017/8",
+        "neoc/024/2"
+      ],
+      "workload_scope": "Cold launch a two-line script that raises the same error. Validate exit 1, empty stdout, and the filename, line and marker on stderr.",
+      "scope_limits": "Measures a user script error surfaced by the native resty launcher. Module policy and product-specific diagnostic codes are outside this operation.",
+      "fixtures": [
+        "crates/neocloud/benchmarks/features/cli_cases.py"
       ]
     }
   },

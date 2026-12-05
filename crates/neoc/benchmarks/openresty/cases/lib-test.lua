@@ -1,3 +1,4 @@
+local tablex = require("pl.tablex")
 local needle = "status=202"
 local log = string.rep("job=queued status=102 elapsed_ms=45\n", 512) .. "job=accepted " .. needle
 local item = {}
@@ -10,10 +11,7 @@ local function assert_text()
 end
 
 local function assert_member()
-    for _, value in ipairs(values) do
-        if value == item then return end
-    end
-    error("expected table value")
+    assert(tablex.find(values, item), "expected table value")
 end
 
 return {

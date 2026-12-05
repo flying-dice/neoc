@@ -34,7 +34,8 @@ def source_for_replay(candidate, reference, problems):
         if current[key] != old[key]:
             return None
     def workload(report):
-        return {name: row["fixture"] for name, row in report["cases"].items()}
+        return {section: {name: row["fixture"] for name, row in report.get(section, {}).items()}
+                for section in ("cases", "neoc_only")}
     if any(workload(candidate[lane]) != workload(reference[lane]) for lane in ("modules", "cli")):
         return None
     for lane, key in (("modules", "runner"), ("cli", "environment")):

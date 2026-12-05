@@ -47,3 +47,11 @@ The two-CPU benchmark, selective upstream reads and both fixed-load modes were v
 - On macOS an operator can save a native heap graph for a reproducible command and inspect retained allocations after the process exits.
 
 The four-app replay exported 513 retained requests, including HTTP body-read timeouts and DynamoDB connection-phase timeouts. The ten-app CPU replay exported 271 requests across all ten apps with VM turn-wait and cgroup measurements. The I/O replay exported 153 requests. Perfetto read all 83 spans in the mixed replay’s portable timeline. A controlled HTTP 500 exercised the export allowlist with binding spans enabled and disabled. Native CPU sampling resolved Luau and Rust frames, and the macOS heap capture reopened after process exit. These are diagnostic runs. The performance baseline comes from the uninstrumented harness. See the [operator guide](../../benchmarks/diagnostics/README.md).
+
+## OpenResty comparator selection
+
+Use the public OpenResty, NGINX or bundled LuaJIT API when it provides the required operation. Otherwise research a published OpenResty-compatible module, cite its upstream API, and exercise that module through its supported interface. Identify external backends, mocks, configuration and missing semantics. A hand-written substitute or an untested module cannot establish comparable performance.
+
+Assess feature coverage separately from timing. Record the exact matched operation, remaining differences, measurement provenance and the direction of the performance ratio. Mark changed or unmeasured comparators pending until a correctness-checked paired run measures them.
+
+Use the pinned release of PGMQ through pgmoon for the OpenResty PostgreSQL queue control. Seed one queue, send an immediate message, read it with a visibility timeout, and acknowledge it in the transaction that records its result. Validate the same message ID at the client before timing. Keep the shared PostgreSQL service and 500 ms poll interval. Record the PGMQ source and checksum with the fixture. The older SQL queue samples describe their original fixture. A new hosted platform reference requires calibration.

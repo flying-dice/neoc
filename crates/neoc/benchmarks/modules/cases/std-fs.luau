@@ -15,6 +15,8 @@ assert(fs.exists(file))
 return {
     { "list-32-file-directory", function()
         local entries = assert(fs.read_dir(dir:path()))
+        assert(entries[1].path == file and entries[#entries].file_name == "row-9")
+        assert(entries[1].kind == "file" and entries[1].depth == 1)
         return #entries
     end, 32 },
     { "read-56-kib-file", function()

@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from paired import grade
+from paired import assess, grade, validate_comparator
 
 
 def evidence(neoc=100, resty=80):
@@ -33,6 +33,19 @@ class PairedRegressionTests(unittest.TestCase):
         other['cases']['json/read']['fixture'] = 'different'
         self.assertTrue(grade(other, evidence()))
 
+    def test_standalone_samples_are_checked_without_a_paired_row(self):
+        report = evidence()
+        report['cases'] = {}
+        report['neoc_only'] = {'worker': {'fixture': 'xyz', 'samples': [
+            {'iterations': 2, 'neoc_ns': 12} for _ in range(report['rounds'])]}}
+        self.assertEqual(grade(report, report), [])
+        slower = copy.deepcopy(report)
+        for sample in slower['neoc_only']['worker']['samples']:
+            sample['neoc_ns'] *= 2
+        self.assertTrue(grade(slower, report))
+        slower['neoc_only']['worker']['samples'].pop()
+        self.assertTrue(grade(slower, slower))
+
     def test_neither_incomplete_nor_invalid_trials_can_be_promoted(self):
         for change in ('missing', 'zero', 'errors', 'rounds'):
             other = evidence()
@@ -46,3 +59,28 @@ class PairedRegressionTests(unittest.TestCase):
             else:
                 other['rounds'] = 1
             self.assertTrue(grade(evidence(), other), change)
+
+
+class ParityTests(unittest.TestCase):
+    def setUp(self):
+        self.meta = dict(kind='native', provider='OpenResty', api='ngx.example',
+                         source='https://example.org/api', parity='matched', limits='One warm call.', timed=True)
+        self.measurement = evidence()['cases']['json/read']
+
+    def test_missing_or_substitute_comparator_cannot_certify_a_time(self):
+        with self.assertRaises(ValueError):
+            validate_comparator('example', {**self.meta, 'kind': 'unmatched'})
+
+    def test_changed_workload_or_control_never_inherits_an_old_time(self):
+        for fixture, control in [('different', True), ('abc', False)]:
+            status, values = assess(self.meta, self.measurement, fixture, control)
+            self.assertEqual((status, values), ('pending calibration', {}))
+
+    def test_partial_feature_can_time_the_same_user_operation(self):
+        status, values = assess({**self.meta, 'parity': 'partial'}, self.measurement, 'abc', True)
+        self.assertEqual(status, 'neoc slower')
+        self.assertEqual(values['paired_cost_ratio'], 1.25)
+
+    def test_unqualified_fixture_has_no_public_ratio(self):
+        self.assertEqual(assess({**self.meta, 'timed': False}, self.measurement, 'abc', True),
+                         ('no comparable timing', {}))

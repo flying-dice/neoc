@@ -16,26 +16,27 @@ local function connect()
     return pg
 end
 
-local function query(text)
+local function query(text, ...)
     local pg = connect()
-    local rows = assert(pg:query(text))
+    local rows = assert(pg:query(text, ...))
     assert(pg:keepalive())
     return rows
 end
 
 local function consume(premature)
     if premature then return end
-    local rows = query([[
-        UPDATE feature_resty.queue SET state = 'claimed'
-        WHERE id IN (
-            SELECT id FROM feature_resty.queue
-            WHERE state = 'ready' ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 10
-        ) RETURNING id
+    local messages = query([[
+        SELECT msg_id::text AS msg_id, message->>'id' AS id
+        FROM pgmq.read('feature_jobs', 30, 10)
     ]])
-    for _, row in ipairs(rows) do
-        local id = literal(row.id)
-        query("INSERT INTO feature_resty.queue_result VALUES (" .. id .. ") ON CONFLICT DO NOTHING")
-        query("DELETE FROM feature_resty.queue WHERE id = " .. id)
+    for _, message in ipairs(messages) do
+        local rows = query([[
+            WITH result AS (
+                INSERT INTO feature_resty.queue_result VALUES ($1) ON CONFLICT DO NOTHING
+            )
+            SELECT pgmq.delete('feature_jobs', $2::bigint) AS acknowledged
+        ]], message.id, message.msg_id)
+        assert(rows[1].acknowledged)
     end
 end
 
@@ -84,7 +85,8 @@ function app.request()
         local rows = query("SELECT value FROM feature_resty.kv WHERE id = " .. key)
         if rows[1] then return ngx.print(rows[1].value) end
     elseif route == "queue" and method == "POST" then
-        query("INSERT INTO feature_resty.queue (id) VALUES (" .. literal(id) .. ")")
+        local rows = query("SELECT pgmq.send('feature_jobs', jsonb_build_object('id', $1::text)) AS msg_id", id)
+        assert(rows[1].msg_id)
         ngx.status = 202
         return ngx.print(id)
     elseif route == "queue-result" then

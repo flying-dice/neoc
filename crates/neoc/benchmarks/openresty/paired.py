@@ -27,6 +27,25 @@ def shell(*args, **kwargs):
     return subprocess.check_output(args, text=True, **kwargs).strip()
 
 
+def validate_comparator(name, comparator):
+    for field in ('provider', 'api', 'source', 'limits'):
+        if not isinstance(comparator.get(field), str) or not comparator[field].strip():
+            raise ValueError(f'{name}: missing comparator {field}')
+    if not comparator['source'].startswith('https://'):
+        raise ValueError(f'{name}: cite the upstream API or researched alternative')
+    if comparator.get('kind') not in ('native', 'module', 'unmatched'):
+        raise ValueError(f'{name}: unknown comparator kind')
+    if comparator.get('parity') not in ('matched', 'partial', 'unmatched'):
+        raise ValueError(f'{name}: unknown feature verdict')
+    if type(comparator.get('timed')) is not bool or (comparator['timed'] and
+            (comparator['kind'] == 'unmatched' or comparator['parity'] == 'unmatched')):
+        raise ValueError(f'{name}: an unmatched operation cannot establish performance parity')
+
+
+def sides(row):
+    return SIDES if row['comparator']['timed'] else ('neoc',)
+
+
 def cases():
     manifest = json.loads(MANIFEST.read_text())
     rows = manifest['cases']
@@ -35,7 +54,8 @@ def cases():
     for row in rows:
         if not row['id'].startswith(row['module'] + '/'):
             raise ValueError(row['id'])
-        for side in SIDES:
+        validate_comparator(row['id'], row.get('comparator', {}))
+        for side in sides(row):
             source = HERE / row[side]['fixture']
             if not source.is_file() or not row[side]['case']:
                 raise ValueError(f'Invalid {side} workload: {row["id"]}')
@@ -45,17 +65,20 @@ def cases():
 def inventory(matrix):
     registrations = {line.split()[0] for line in shell(
         'python3', str(HERE.parent / 'modules/run.py'), 'list').splitlines()}
-    paired = {row['module'] for row in matrix['cases']}
+    covered = {row['module'] for row in matrix['cases']}
+    paired = {row['module'] for row in matrix['cases'] if row['comparator']['timed']}
     gaps = {row['module'] for row in matrix['gaps']}
-    if paired & gaps or registrations != paired | gaps:
-        raise ValueError(f'inventory differs from registrations: {sorted(registrations ^ (paired | gaps))}, '
-                         f'ambiguous: {sorted(paired & gaps)}')
+    if covered & gaps or registrations != covered | gaps:
+        raise ValueError(f'inventory differs from registrations: {sorted(registrations ^ (covered | gaps))}, '
+                         f'ambiguous: {sorted(covered & gaps)}')
     return {'registered_modules': sorted(registrations), 'paired_modules': sorted(paired),
-            'workloads': [r['id'] for r in matrix['cases']], 'gaps': matrix['gaps']}
+            'workloads': [r['id'] for r in matrix['cases'] if r['comparator']['timed']],
+            'neoc_only': [r['id'] for r in matrix['cases'] if not r['comparator']['timed']], 'gaps': matrix['gaps']}
 
 
 def bad_report(report):
-    if (report.get('schema') != 1 or report.get('errors') or not report.get('cases')
+    if (report.get('schema') != 1 or report.get('errors') or not isinstance(report.get('cases'), dict)
+            or not (report['cases'] or report.get('neoc_only'))
             or not report.get('runner') or not report.get('control') or report.get('rounds', 0) < 3):
         return 'incomplete measurements or invalid profile'
     for name, row in report['cases'].items():
@@ -66,6 +89,12 @@ def bad_report(report):
             if (sample['first'] != SIDES[i % 2] or any(type(sample[k]) is not int or sample[k] <= 0
                     for k in ('iterations', 'neoc_ns', 'openresty_ns'))):
                 return f'{name}: invalid pair'
+    for name, row in report.get('neoc_only', {}).items():
+        if name in report['cases'] or not row['fixture'] or len(row['samples']) != report['rounds']:
+            return f'{name}: invalid standalone samples'
+        if any(type(sample.get(k)) is not int or sample[k] <= 0
+               for sample in row['samples'] for k in ('iterations', 'neoc_ns')):
+            return f'{name}: invalid standalone timing'
     return None
 
 
@@ -78,22 +107,65 @@ def metrics(row):
     }
 
 
+def build_inputs():
+    # These files define installed dependencies, fixture data and external services.
+    names = ('Dockerfile.openresty', 'openresty-rocks.txt', 'generate_inputs.py', 'compose.yaml', 'upstream.py')
+    return {name: sha((HERE / name).read_bytes()) for name in names}
+
+
+def fixture_id(case, files=None):
+    if files is None:
+        files = {side: ('bench.luau' if side == 'neoc' else 'bench.lua', sha(driver(case, side).encode()))
+             for side in sides(case)}
+    # Explanatory prose does not change an executed fixture.
+    execution = {k: v for k, v in case.items() if k != 'comparator'}
+    return sha(json.dumps([execution, files], sort_keys=True).encode())
+
+
+def assess(comparator, result, fixture, compatible):
+    if not comparator['timed']:
+        return 'no comparable timing', {}
+    if not compatible or not result or result['fixture'] != fixture:
+        return 'pending calibration', {}
+    values = metrics(result)
+    ratio = values['paired_cost_ratio']
+    if ratio < 0.85:
+        return 'neoc faster', values
+    if ratio > 1.15:
+        return 'neoc slower', values
+    return 'within 15%', values
+
+
+def standby_cost(row):
+    return median(s['neoc_ns'] / s['iterations'] for s in row['samples'])
+
+
 def write_table(reference, out):
     report = json.loads(reference.read_text())
     if error := bad_report(report):
         raise ValueError(error)
+    compatible = report['control'].get('inputs') == build_inputs()
     with out.open('w', encoding='utf-8', newline='') as stream:
         writer = csv.writer(stream, lineterminator='\n')
-        writer.writerow(['library', 'workload', 'paired trials', 'neoc ns per call',
-                         'OpenResty ns per call', 'paired cost ratio (neoc/OpenResty)',
-                         'dependency', 'comparison notes'])
+        writer.writerow(['library', 'workload', 'feature parity', 'comparison scope', 'provider kind',
+                         'OpenResty provider or researched alternative', 'API', 'upstream source', 'performance parity',
+                         'paired trials', 'neoc ns per call', 'OpenResty ns per call', 'paired cost ratio (neoc/OpenResty)',
+                         'dependency', 'measurement source'])
         for case in cases()['cases']:
-            result = report['cases'].get(case['id'])
-            values = metrics(result) if result else {}
-            writer.writerow([case['module'], case['id'], len(result['pairs']) if result else 0,
-                             *(round(values[key], 3) if result else '' for key in
-                               ('neoc_ns_per_call', 'openresty_ns_per_call', 'paired_cost_ratio')),
-                             case.get('dependency'), case.get('note')])
+            name = case['id']
+            comparator = case['comparator']
+            fixture = fixture_id(case)
+            result = report['cases'].get(name)
+            status, values = assess(comparator, result, fixture, compatible)
+            neoc_only = report.get('neoc_only', {}).get(name)
+            solo = neoc_only and compatible and neoc_only['fixture'] == fixture
+            neo = standby_cost(neoc_only) if solo else values.get('neoc_ns_per_call')
+            writer.writerow([case['module'], name, comparator['parity'], comparator['limits'], comparator['kind'],
+                             comparator['provider'], comparator['api'], comparator['source'], status,
+                             len(result['pairs']) if values else 0, round(neo, 3) if neo is not None else '',
+                             round(values['openresty_ns_per_call'], 3) if values else '',
+                             round(values['paired_cost_ratio'], 3) if values else '', case.get('dependency'),
+                             report['source'] if values or solo else ''])
 
 
 def grade(current, previous, tolerance=0.15):
@@ -120,6 +192,15 @@ def grade(current, previous, tolerance=0.15):
         drift = now['openresty_ns_per_call'] / before['openresty_ns_per_call'] - 1
         if abs(drift) > tolerance:
             failures.append(f'{name}: OpenResty control moved {drift:+.1%}; investigate runner variance')
+    current_solo, previous_solo = current.get('neoc_only', {}), previous.get('neoc_only', {})
+    if current_solo.keys() != previous_solo.keys():
+        return failures + ['standalone case set changed; calibrate the new matrix']
+    for name, row in current_solo.items():
+        old = previous_solo[name]
+        if row['fixture'] != old['fixture']:
+            failures.append(f'{name}: changed standalone workload')
+        elif standby_cost(row) > standby_cost(old) * (1 + tolerance):
+            failures.append(f'{name}: standalone neoc cost exceeded tolerance')
     return failures
 
 
@@ -230,7 +311,7 @@ def record(args):
                        'cpuset': args.cpus, 'cpu_limit': 2, 'memory_bytes': 2147483648}
             topology = json.loads(os.environ.get('NEOC_BENCH_TOPOLOGY', '{}'))
             report = {'schema': 1, 'runner': profile, 'control': {'software_sha256': sha(software.encode()),
-                          'recipe_sha256': sha((HERE / 'Dockerfile.openresty').read_bytes())},
+                          'recipe_sha256': sha((HERE / 'Dockerfile.openresty').read_bytes()), 'inputs': build_inputs()},
                       'source': shell('git', 'rev-parse', 'HEAD', cwd=ROOT), 'rounds': args.rounds,
                       'topology': topology, 'topology_profile': {
                           'files': topology.get('files', {}),
@@ -239,13 +320,14 @@ def record(args):
                       'run_id': os.getenv('GITHUB_RUN_ID'), 'attempt': os.getenv('GITHUB_RUN_ATTEMPT'),
                       'repository': os.getenv('GITHUB_REPOSITORY'), 'runner_image': os.getenv('ImageVersion'),
                       'neoc_binary_sha256': digest, 'openresty_image_id': shell('docker','image','inspect',
-                          '--format','{{.Id}}',args.resty_image), 'gaps': matrix['gaps'], 'cases': {}, 'errors': {}}
+                          '--format','{{.Id}}',args.resty_image), 'gaps': matrix['gaps'], 'cases': {}, 'neoc_only': {}, 'errors': {}}
             save()
             for row in rows:
                 name = row['id']
                 try:
                     files = {}
-                    for side in SIDES:
+                    engines = sides(row)
+                    for side in engines:
                         data = driver(row, side).encode()
                         path = work / ('bench.luau' if side == 'neoc' else 'bench.lua')
                         path.write_bytes(data)
@@ -270,21 +352,25 @@ def record(args):
                     limit = row.get('max_iterations', MAX_CALLS)
                     count = 1
                     while True:
-                        times = [sample(side, count) for side in SIDES]
+                        times = [sample(side, count) for side in engines]
                         if max(times) >= 3_000_000 or count >= limit:
                             count = max(1,min(limit, round(count * min(40_000_000/min(times), 200_000_000/max(times)))))
                             break
                         count = min(limit, count * 16)
                     pairs = []
                     for i in range(args.rounds):
-                        order = SIDES if i % 2 == 0 else SIDES[::-1]
+                        order = engines if i % 2 == 0 else engines[::-1]
                         pair = {'first': order[0], 'iterations': count}
                         for side in order:
                             pair[side + '_ns'] = sample(side, count)
                         pairs.append(pair)
-                    identity = sha(json.dumps([row, files],sort_keys=True).encode())
-                    report['cases'][name] = {'fixture':identity, 'pairs':pairs}
-                    print(name,metrics(report['cases'][name]), flush=True)
+                    identity = fixture_id(row, files)
+                    if row['comparator']['timed']:
+                        report['cases'][name] = {'fixture': identity, 'pairs': pairs}
+                        print(name, metrics(report['cases'][name]), flush=True)
+                    else:
+                        report['neoc_only'][name] = {'fixture': identity, 'samples': pairs}
+                        print(name, 'standalone neoc ns/call', standby_cost(report['neoc_only'][name]), flush=True)
                 except (ValueError, subprocess.SubprocessError) as exc:
                     # Only publish diagnostics from these controlled public test fixtures.
                     report['errors'][name] = str(exc)
@@ -325,7 +411,7 @@ def main():
         if args.out:
             args.out.write_text(json.dumps(summary, indent=2) + '\n')
         print(f"{len(summary['paired_modules'])}/{len(summary['registered_modules'])} modules have paired cases; "
-              f"{len(summary['workloads'])} paired workloads; {len(summary['gaps'])} explicit gaps")
+              f"{len(summary['workloads'])} paired workloads; {len(summary['neoc_only'])} neoc-only workloads")
         return 0
     if args.action == 'run':
         if args.rounds < 3:

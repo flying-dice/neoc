@@ -1,13 +1,11 @@
-local ffi = require("ffi")
-ffi.cdef[[struct fixture_timespec { long sec; long nsec; };
-int clock_gettime(int, void *);]]
-local first = ffi.new("struct fixture_timespec[1]")
-local second = ffi.new("struct fixture_timespec[1]")
+local time = require("posix.time")
+local clock_gettime = time.clock_gettime
+local monotonic = assert(time.CLOCK_MONOTONIC)
 return {
     { "monotonic-clock-elapsed", function()
-        assert(ffi.C.clock_gettime(1, first) == 0)
-        assert(ffi.C.clock_gettime(1, second) == 0)
-        return second[0].sec > first[0].sec
-            or (second[0].sec == first[0].sec and second[0].nsec >= first[0].nsec)
+        local first = assert(clock_gettime(monotonic))
+        local second = assert(clock_gettime(monotonic))
+        local elapsed_ns = (second.tv_sec - first.tv_sec) * 1e9 + second.tv_nsec - first.tv_nsec
+        return elapsed_ns >= 0
     end, true },
 }

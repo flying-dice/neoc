@@ -1,9 +1,12 @@
 CREATE SCHEMA feature_resty;
 CREATE ROLE feature_resty LOGIN PASSWORD 'feature_resty';
 ALTER SCHEMA feature_resty OWNER TO feature_resty;
+SELECT pgmq.create('feature_jobs');
+GRANT USAGE ON SCHEMA pgmq TO feature_resty;
+GRANT SELECT, INSERT, UPDATE, DELETE ON pgmq.q_feature_jobs TO feature_resty;
+GRANT USAGE ON SEQUENCE pgmq.q_feature_jobs_msg_id_seq TO feature_resty;
 SET ROLE feature_resty;
 SET search_path TO feature_resty, public;
 CREATE TABLE kv (id text PRIMARY KEY, value text NOT NULL);
-CREATE TABLE queue (id text PRIMARY KEY, state text NOT NULL DEFAULT 'ready');
 CREATE TABLE queue_result (id text PRIMARY KEY);
 CREATE TABLE cron_result (scheduled timestamptz NOT NULL, ran timestamptz NOT NULL DEFAULT clock_timestamp());

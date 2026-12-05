@@ -116,7 +116,7 @@ def ready(client):
 def environment(args):
     fixture = hashlib.sha256()
     root = Path(__file__).resolve().parent
-    for name in ("compose.yaml", "nginx.conf", "seed.sql", "platform_app.lua", "measure.py",
+    for name in ("compose.yaml", "nginx.conf", "seed.sql", "pgmq.lock", "platform_app.lua", "measure.py",
                  "neocloud/main.luau", "neocloud/neocloud.json"):
         fixture.update(name.encode())
         fixture.update((root / name).read_bytes())

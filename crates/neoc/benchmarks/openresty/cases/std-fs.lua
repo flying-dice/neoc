@@ -20,8 +20,16 @@ return {
     { "list-32-file-directory", function()
         local entries = {}
         for name in lfs.dir(root) do
-            if name ~= "." and name ~= ".." then entries[#entries + 1] = name end
+            if name ~= "." and name ~= ".." then
+                local path = root .. "/" .. name
+                entries[#entries + 1] = {
+                    file_name = name, path = path, kind = assert(lfs.symlinkattributes(path, "mode")), depth = 1,
+                }
+            end
         end
+        table.sort(entries, function(a, b) return a.file_name < b.file_name end)
+        assert(entries[1].path == file and entries[#entries].file_name == "row-9")
+        assert(entries[1].kind == "file" and entries[1].depth == 1)
         return #entries
     end, 32 },
     { "read-56-kib-file", function()

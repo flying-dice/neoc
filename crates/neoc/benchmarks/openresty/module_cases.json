@@ -13,6 +13,15 @@
       "openresty": {
         "fixture": "cases/lib-archive.lua",
         "case": "zip-read-entry"
+      },
+      "comparator": {
+        "provider": "lua-inflate",
+        "api": "inflate.new; BitStream:unzip",
+        "source": "https://github.com/TohruMKDM/lua-inflate#bitstreamunzipfilepath-verify",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Reads the same named deflated entry from an already opened in-memory ZIP and verifies its CRC. Only this valid ZIP and one entry are exercised.",
+        "timed": true
       }
     },
     {
@@ -26,6 +35,15 @@
       "openresty": {
         "fixture": "cases/lib-args.lua",
         "case": "parse-subcommand-with-22-options"
+      },
+      "comparator": {
+        "provider": "Lua argparse",
+        "api": "parser:parse",
+        "source": "https://argparse.readthedocs.io/en/stable/commands.html",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Both configure the parser and parse the same argv, covering subcommand, numeric option, defaults and positional argument. Diagnostics and value shapes vary.",
+        "timed": true
       }
     },
     {
@@ -39,6 +57,15 @@
       "openresty": {
         "fixture": "cases/lib-args.lua",
         "case": "render-simple-help"
+      },
+      "comparator": {
+        "provider": "Lua argparse",
+        "api": "parser:get_help",
+        "source": "https://argparse.readthedocs.io/en/stable/messages.html",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Both create a small parser and render help containing the command and option. Formatting and the surrounding usage text differ.",
+        "timed": true
       }
     },
     {
@@ -52,6 +79,15 @@
       "openresty": {
         "fixture": "cases/lib-base64.lua",
         "case": "decode-standard-padded"
+      },
+      "comparator": {
+        "provider": "OpenResty",
+        "api": "ngx.decode_base64",
+        "source": "https://github.com/openresty/lua-nginx-module#ngxdecode_base64",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Valid padded standard alphabet, with byte-for-byte output comparison. Malformed input and error behavior are outside the fixture.",
+        "timed": true
       }
     },
     {
@@ -65,6 +101,15 @@
       "openresty": {
         "fixture": "cases/lib-base64.lua",
         "case": "encode-url-safe-no-pad"
+      },
+      "comparator": {
+        "provider": "OpenResty lua-resty-core",
+        "api": "ngx.base64.encode_base64url",
+        "source": "https://github.com/openresty/lua-resty-core/blob/master/lib/ngx/base64.md",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Same bytes and unpadded URL-safe alphabet, with exact output comparison.",
+        "timed": true
       }
     },
     {
@@ -78,6 +123,15 @@
       "openresty": {
         "fixture": "cases/lib-cache.lua",
         "case": "length"
+      },
+      "comparator": {
+        "provider": "OpenResty lua-resty-lrucache",
+        "api": "resty.lrucache:count",
+        "source": "https://github.com/openresty/lua-resty-lrucache#count",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Counts 4096 warm, unexpired entries in a local in-process cache.",
+        "timed": true
       }
     },
     {
@@ -91,6 +145,15 @@
       "openresty": {
         "fixture": "cases/lib-cache.lua",
         "case": "replace-with-ttl"
+      },
+      "comparator": {
+        "provider": "OpenResty lua-resty-lrucache",
+        "api": "resty.lrucache:set; resty.lrucache:get",
+        "source": "https://github.com/openresty/lua-resty-lrucache#set",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Replaces and reads a warm key with a one-hour TTL. OpenResty sets the TTL per write, and the trial does not wait for eviction or expiry.",
+        "timed": true
       }
     },
     {
@@ -104,6 +167,15 @@
       "openresty": {
         "fixture": "cases/lib-chrono.lua",
         "case": "leap-day-parse"
+      },
+      "comparator": {
+        "provider": "Penlight",
+        "api": "Date.Format:parse; Date:yday",
+        "source": "https://lunarmodules.github.io/Penlight/classes/pl.Date.html#Date.Format:parse",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Same ISO leap-day input and ordinal. Penlight uses a local date/time representation and its parsing errors differ from neoc.",
+        "timed": true
       }
     },
     {
@@ -123,7 +195,15 @@
         "case": "package-standalone-script"
       },
       "max_iterations": 4,
-      "note": "Both workflows turn the same Lua input into a standalone executable and check its output outside timing. OpenResty uses luastatic with statically linked OpenResty LuaJIT and an external C compiler."
+      "comparator": {
+        "provider": "luastatic and OpenResty lua-resty-core",
+        "api": "luastatic CLI via ngx.pipe.spawn",
+        "source": "https://github.com/ers35/luastatic#usage",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Both produce a standalone binary from the same script and verify its stdout outside timing. luastatic invokes a C compiler and embeds LuaJIT. neoc embeds Luau in a copy of the runtime and can carry grants.",
+        "timed": true
+      }
     },
     {
       "id": "lib:compress/gzip-decode-payload",
@@ -138,6 +218,15 @@
       "openresty": {
         "fixture": "cases/lib-compress.lua",
         "case": "gzip-decode-payload"
+      },
+      "comparator": {
+        "provider": "lua-zlib",
+        "api": "zlib.inflate(31)",
+        "source": "https://github.com/brimworks/lua-zlib",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Decodes one gzip member from the same bytes. Output is checked byte for byte. Limits and concatenated members are outside the fixture.",
+        "timed": true
       }
     },
     {
@@ -153,6 +242,15 @@
       "openresty": {
         "fixture": "cases/lib-compress.lua",
         "case": "zstd-decode-at-limit"
+      },
+      "comparator": {
+        "provider": "lua-zstd",
+        "api": "zstd.getFrameContentSize; zstd.decompress",
+        "source": "https://github.com/neoxic/lua-zstd/blob/0.2.0/doc/main.md",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Decodes the same single frame with a declared content size after checking it against the same output limit. Streaming frames without a declared size and multi-frame semantics are outside this comparison.",
+        "timed": true
       }
     },
     {
@@ -166,6 +264,15 @@
       "openresty": {
         "fixture": "cases/lib-crypto.lua",
         "case": "aes256-gcm-decrypt"
+      },
+      "comparator": {
+        "provider": "lua-resty-openssl",
+        "api": "cipher.new; cipher:decrypt",
+        "source": "https://github.com/fffonion/lua-resty-openssl#cipherdecrypt",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Same AES-256-GCM key, nonce, AAD, tag and ciphertext. Checks all plaintext bytes. Invalid tags and cipher configuration are outside the fixture.",
+        "timed": true
       }
     },
     {
@@ -179,6 +286,15 @@
       "openresty": {
         "fixture": "cases/lib-crypto.lua",
         "case": "chacha20-poly1305-short-encrypt"
+      },
+      "comparator": {
+        "provider": "lua-resty-openssl",
+        "api": "cipher:encrypt; cipher:get_aead_tag",
+        "source": "https://github.com/fffonion/lua-resty-openssl#cipherencrypt",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Same key, nonce and short plaintext without AAD. Compares ciphertext plus a 16-byte authentication tag.",
+        "timed": true
       }
     },
     {
@@ -192,6 +308,15 @@
       "openresty": {
         "fixture": "cases/lib-csv.lua",
         "case": "typed-records"
+      },
+      "comparator": {
+        "provider": "ftcsv",
+        "api": "ftcsv.parse",
+        "source": "https://github.com/FourierTransformer/ftcsv#usage",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Parses the same 512 named rows and converts their numeric and boolean fields in Lua. ftcsv has no matching schema validation or typed parse API.",
+        "timed": true
       }
     },
     {
@@ -205,6 +330,15 @@
       "openresty": {
         "fixture": "cases/lib-csv.lua",
         "case": "quoted-fields"
+      },
+      "comparator": {
+        "provider": "ftcsv",
+        "api": "ftcsv.parse with headers=false",
+        "source": "https://github.com/FourierTransformer/ftcsv#usage",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Same headerless CSV with commas, escaped double quotes and a newline inside quoted fields.",
+        "timed": true
       }
     },
     {
@@ -218,6 +352,15 @@
       "openresty": {
         "fixture": "cases/lib-diff.lua",
         "case": "diff-ascii-character-edits"
+      },
+      "comparator": {
+        "provider": "Diff Match Patch",
+        "api": "diff_main; diff_text1; diff_text2",
+        "source": "https://github.com/google/diff-match-patch/wiki/API",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Finds the same ASCII deletion and insertion and reconstructs the texts. Diff Match Patch can group changes differently and its text reconstruction differs from neoc source-checked edit application.",
+        "timed": true
       }
     },
     {
@@ -232,7 +375,15 @@
         "fixture": "cases/lib-glob.lua",
         "case": "match-filename-once"
       },
-      "note": "Uses Linux fnmatch for single-basename shell-style matching."
+      "comparator": {
+        "provider": "luaposix",
+        "api": "posix.fnmatch.fnmatch",
+        "source": "https://luaposix.github.io/luaposix/modules/posix.fnmatch.html#fnmatch",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Matches the same ASCII basename against a bracket range and wildcard using libc fnmatch. neoc-specific syntax errors, recursive paths and filesystem walking are outside the fixture.",
+        "timed": true
+      }
     },
     {
       "id": "lib:hash/sha256-short-one-shot",
@@ -245,6 +396,15 @@
       "openresty": {
         "fixture": "cases/lib-hash.lua",
         "case": "sha256-short-one-shot"
+      },
+      "comparator": {
+        "provider": "OpenResty lua-resty-string",
+        "api": "resty.sha256:new; update; final",
+        "source": "https://github.com/openresty/lua-resty-string",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Hashes the same three bytes with SHA-256. OpenResty uses bundled incremental calls for one update and the same raw 32-byte output.",
+        "timed": true
       }
     },
     {
@@ -258,6 +418,15 @@
       "openresty": {
         "fixture": "cases/lib-hex.lua",
         "case": "encode-8-kib"
+      },
+      "comparator": {
+        "provider": "OpenResty lua-resty-string",
+        "api": "resty.string.to_hex",
+        "source": "https://github.com/openresty/lua-resty-string",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Same 8 KiB binary input and lowercase two-digit hex for every byte.",
+        "timed": true
       }
     },
     {
@@ -271,6 +440,15 @@
       "openresty": {
         "fixture": "cases/lib-hmac.lua",
         "case": "sha256-one-shot"
+      },
+      "comparator": {
+        "provider": "lua-resty-openssl",
+        "api": "hmac.new; hmac:final",
+        "source": "https://github.com/fffonion/lua-resty-openssl#hmac",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Same short key, one message, and raw HMAC-SHA-256 output from an RFC 4231 test vector.",
+        "timed": true
       }
     },
     {
@@ -284,6 +462,15 @@
       "openresty": {
         "fixture": "cases/lib-hmac.lua",
         "case": "sha512-streaming"
+      },
+      "comparator": {
+        "provider": "lua-resty-openssl",
+        "api": "hmac.new; hmac:update; hmac:final",
+        "source": "https://github.com/fffonion/lua-resty-openssl#hmac",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Two updates with the same chunks, then raw HMAC-SHA-512 output from an RFC 4231 test vector.",
+        "timed": true
       }
     },
     {
@@ -297,6 +484,15 @@
       "openresty": {
         "fixture": "cases/lib-html.lua",
         "case": "sparse"
+      },
+      "comparator": {
+        "provider": "lua-resty-template",
+        "api": "resty.template.escape",
+        "source": "https://github.com/bungle/lua-resty-template",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Same UTF-8 text with one HTML tag, checked byte for byte. Other punctuation and escaping contexts are outside the fixture.",
+        "timed": true
       }
     },
     {
@@ -310,6 +506,15 @@
       "openresty": {
         "fixture": "cases/lib-html.lua",
         "case": "dense"
+      },
+      "comparator": {
+        "provider": "lua-resty-template",
+        "api": "resty.template.escape",
+        "source": "https://github.com/bungle/lua-resty-template",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Same dense sequence of four shared HTML metacharacters, checked byte for byte. Other characters and escaping contexts are outside the fixture.",
+        "timed": true
       }
     },
     {
@@ -327,7 +532,15 @@
         "case": "fetch-and-select-fields-from-512-row-json"
       },
       "dependency": "upstream",
-      "note": "neoc projects response JSON fields directly. OpenResty decodes the complete body with Lua CJSON and builds the same projection."
+      "comparator": {
+        "provider": "lua-resty-http and OpenResty Lua CJSON",
+        "api": "resty.http:request_uri; cjson.safe.decode; field reads",
+        "source": "https://github.com/ledgetech/lua-resty-http#request_uri",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Same HTTP upstream fixture, response bytes and selected fields. OpenResty decodes the entire payload before selecting fields. The ratio measures the end-to-end task, without isolating selective JSON parsing.",
+        "timed": true
+      }
     },
     {
       "id": "lib:http/fetch-decode-and-project-512-row-json",
@@ -343,7 +556,16 @@
         "fixture": "cases/lib-http.lua",
         "case": "fetch-decode-and-project-512-row-json"
       },
-      "dependency": "upstream"
+      "dependency": "upstream",
+      "comparator": {
+        "provider": "lua-resty-http and OpenResty Lua CJSON",
+        "api": "resty.http:request_uri; cjson.safe.decode; field reads",
+        "source": "https://github.com/ledgetech/lua-resty-http#request_uri",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Same HTTP upstream fixture and complete JSON decode followed by the same field selection. The decoded container representations differ.",
+        "timed": true
+      }
     },
     {
       "id": "lib:http/fetch-response-headers",
@@ -359,7 +581,16 @@
         "fixture": "cases/lib-http.lua",
         "case": "fetch-response-headers"
       },
-      "dependency": "upstream"
+      "dependency": "upstream",
+      "comparator": {
+        "provider": "lua-resty-http",
+        "api": "resty.http:request_uri with HEAD; response.headers",
+        "source": "https://github.com/ledgetech/lua-resty-http#request_uri",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Same HTTP upstream fixture, HEAD status and case-insensitive Content-Type lookup. TLS and header iteration are outside the fixture.",
+        "timed": true
+      }
     },
     {
       "id": "lib:ini/parse-128-sections",
@@ -372,6 +603,15 @@
       "openresty": {
         "fixture": "cases/lib-ini.lua",
         "case": "parse-128-sections"
+      },
+      "comparator": {
+        "provider": "Penlight",
+        "api": "pl.config.read; pl.stringio.open",
+        "source": "https://lunarmodules.github.io/Penlight/libraries/pl.config.html#read",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Parses the same 128 sections from an in-memory stream with string values. General INI dialect, default handling and parse errors can differ.",
+        "timed": true
       }
     },
     {
@@ -386,7 +626,15 @@
         "fixture": "cases/lib-json.lua",
         "case": "nested-path-scalar"
       },
-      "note": "OpenResty traverses a Lua table using the same path segments."
+      "comparator": {
+        "provider": "Lua JsonPath",
+        "api": "jsonpath.grammer; jsonpath.value",
+        "source": "https://github.com/hy05190134/lua-jsonpath#jpvalueobj-pathexpression",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Returns the same nested scalar using a prepared path and a warm object. JSONPath uses zero-based path syntax and traverses Lua tables. neoc uses 1-based path segments and a live JSON container.",
+        "timed": true
+      }
     },
     {
       "id": "lib:log/filter-info-with-25-fields",
@@ -399,6 +647,15 @@
       "openresty": {
         "fixture": "cases/lib-log.lua",
         "case": "filter-info-with-25-fields"
+      },
+      "comparator": {
+        "provider": "LuaLogging",
+        "api": "logging.new at OFF; logger:info",
+        "source": "https://lunarmodules.github.io/lualogging/manual.html",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Both suppress an info message passed an existing 25-field table. LuaLogging treats the table as an unused formatting argument when filtered. neoc validates structured fields.",
+        "timed": true
       }
     },
     {
@@ -412,6 +669,15 @@
       "openresty": {
         "fixture": "cases/lib-mime.lua",
         "case": "detect-by-path"
+      },
+      "comparator": {
+        "provider": "lua-mimetypes",
+        "api": "mimetypes.guess",
+        "source": "https://github.com/lunarmodules/lua-mimetypes",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Maps the same .png path to image/png. MIME database coverage and unknown extensions may differ. NGINX types is a response configuration directive.",
+        "timed": true
       }
     },
     {
@@ -425,6 +691,15 @@
       "openresty": {
         "fixture": "cases/lib-pkey.lua",
         "case": "ed25519-sign"
+      },
+      "comparator": {
+        "provider": "lua-resty-openssl",
+        "api": "pkey:sign",
+        "source": "https://github.com/fffonion/lua-resty-openssl#pkeysign",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Same RFC 8032 key and empty message with byte-identical signature. Key import is outside timing.",
+        "timed": true
       }
     },
     {
@@ -438,6 +713,15 @@
       "openresty": {
         "fixture": "cases/lib-pkey.lua",
         "case": "ed25519-verify"
+      },
+      "comparator": {
+        "provider": "lua-resty-openssl",
+        "api": "pkey:verify",
+        "source": "https://github.com/fffonion/lua-resty-openssl#pkeyverify",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Same RFC 8032 public key, signature and empty message. Key import and negative verification are outside timing.",
+        "timed": true
       }
     },
     {
@@ -451,6 +735,15 @@
       "openresty": {
         "fixture": "cases/lib-random.lua",
         "case": "random-bytes"
+      },
+      "comparator": {
+        "provider": "OpenResty lua-resty-string",
+        "api": "resty.random.bytes with strong=true",
+        "source": "https://github.com/openresty/lua-resty-string",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Requests 2048 cryptographically secure bytes and checks their length. Generator and entropy management differ.",
+        "timed": true
       }
     },
     {
@@ -464,6 +757,15 @@
       "openresty": {
         "fixture": "cases/lib-regex.lua",
         "case": "one-shot-match"
+      },
+      "comparator": {
+        "provider": "OpenResty",
+        "api": "ngx.re.find with j",
+        "source": "https://github.com/openresty/lua-nginx-module#ngxrefind",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "One uncached pattern search against the same ASCII text. PCRE JIT stays enabled. Regex syntax and pathological-pattern limits differ.",
+        "timed": true
       }
     },
     {
@@ -477,6 +779,15 @@
       "openresty": {
         "fixture": "cases/lib-regex.lua",
         "case": "compiled-dense-captures"
+      },
+      "comparator": {
+        "provider": "OpenResty",
+        "api": "ngx.re.gmatch with jo",
+        "source": "https://github.com/openresty/lua-nginx-module#ngxregmatch",
+        "kind": "native",
+        "parity": "partial",
+        "limits": "Warm cached PCRE JIT pattern and materialized capture tables for the same 256 matches. Captures are checked by group name and number. The iterator does not expose match and capture byte spans.",
+        "timed": true
       }
     },
     {
@@ -490,6 +801,15 @@
       "openresty": {
         "fixture": "cases/lib-semver.lua",
         "case": "compare-numeric-prerelease-labels"
+      },
+      "comparator": {
+        "provider": "semver.lua",
+        "api": "semver constructor; less-than operator",
+        "source": "https://github.com/kikito/semver.lua",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Parses both version strings each time and compares numeric prerelease labels rc.4 and rc.10.",
+        "timed": true
       }
     },
     {
@@ -500,11 +820,16 @@
         "case": "create-and-close-named-tempfile",
         "grants": []
       },
-      "openresty": {
-        "fixture": "cases/lib-tempfile.lua",
-        "case": "create-and-close-named-tempfile"
-      },
-      "max_iterations": 4096
+      "max_iterations": 4096,
+      "comparator": {
+        "provider": "LuaJIT FFI and libc (researched)",
+        "api": "mkstemps; close; unlink",
+        "source": "https://sourceware.org/glibc/manual/latest/html_node/Temporary-Files.html",
+        "kind": "unmatched",
+        "parity": "unmatched",
+        "limits": "The native Lua temporary-file API and the published luaposix mkstemp binding cannot preserve a caller-supplied suffix. libc mkstemps does, but no matching published OpenResty or LuaJIT binding was verified.",
+        "timed": false
+      }
     },
     {
       "id": "lib:template/one-shot-loop-render",
@@ -517,6 +842,15 @@
       "openresty": {
         "fixture": "cases/lib-template.lua",
         "case": "one-shot-loop-render"
+      },
+      "comparator": {
+        "provider": "lua-resty-template",
+        "api": "resty.template.compile with no caching; render closure",
+        "source": "https://github.com/bungle/lua-resty-template",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Both parse or compile one template and render the same uppercase rows each time. OpenResty uses Lua template code and escaped interpolation, with identical output for this data.",
+        "timed": true
       }
     },
     {
@@ -530,6 +864,15 @@
       "openresty": {
         "fixture": "cases/lib-template.lua",
         "case": "compiled-loop-render"
+      },
+      "comparator": {
+        "provider": "lua-resty-template",
+        "api": "resty.template.compile; render closure",
+        "source": "https://github.com/bungle/lua-resty-template",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Same 32 rows and rendered bytes from a reused compiled source. Template language, escaping rules and available host functions differ.",
+        "timed": true
       }
     },
     {
@@ -544,7 +887,15 @@
         "fixture": "cases/lib-test.lua",
         "case": "find-status-at-end-of-text"
       },
-      "note": "OpenResty uses Lua assertions for the same checked expectations."
+      "comparator": {
+        "provider": "LuaJIT standard library",
+        "api": "string.find with plain=true; assert",
+        "source": "https://www.lua.org/manual/5.1/manual.html#pdf-string.find",
+        "kind": "native",
+        "parity": "partial",
+        "limits": "Asserts the same literal substring at the end of the same text. Matcher construction is outside the timed interval and failure diagnostics differ.",
+        "timed": true
+      }
     },
     {
       "id": "lib:test/match-table-value-by-identity",
@@ -558,7 +909,15 @@
         "fixture": "cases/lib-test.lua",
         "case": "match-table-value-by-identity"
       },
-      "note": "OpenResty uses Lua assertions for the same checked expectations."
+      "comparator": {
+        "provider": "Penlight and LuaJIT standard library",
+        "api": "pl.tablex.find; assert",
+        "source": "https://lunarmodules.github.io/Penlight/libraries/pl.tablex.html#find",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Asserts the identical plain table appears in the same ordered array. Custom equality and matcher diagnostics are outside the comparison.",
+        "timed": true
+      }
     },
     {
       "id": "lib:text/short-prefix",
@@ -568,9 +927,14 @@
         "case": "short-prefix",
         "grants": []
       },
-      "openresty": {
-        "fixture": "cases/lib-text.lua",
-        "case": "short-prefix"
+      "comparator": {
+        "provider": "Terminal",
+        "api": "terminal.text.width.truncate_ellipsis",
+        "source": "https://lunarmodules.github.io/terminal.lua/modules/terminal.text.width.html#truncate_ellipsis",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "The published right-truncation API drops the trailing combining acute accent at the tested boundary. The neoc fixture preserves it, so the expected bytes differ.",
+        "timed": false
       }
     },
     {
@@ -584,6 +948,15 @@
       "openresty": {
         "fixture": "cases/lib-text.lua",
         "case": "fits"
+      },
+      "comparator": {
+        "provider": "Terminal",
+        "api": "terminal.text.width.truncate_ellipsis",
+        "source": "https://lunarmodules.github.io/terminal.lua/modules/terminal.text.width.html#truncate_ellipsis",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Returns the same input unchanged when it fits a 9000-column width. Truncations and mismatches in Unicode width tables are outside this case.",
+        "timed": true
       }
     },
     {
@@ -599,7 +972,16 @@
         "case": "emit-warning-to-stderr"
       },
       "max_iterations": 256,
-      "stderr_marker": "baseline-tracing-event"
+      "stderr_marker": "baseline-tracing-event",
+      "comparator": {
+        "provider": "OpenResty",
+        "api": "ngx.log with ngx.WARN",
+        "source": "https://github.com/openresty/lua-nginx-module#ngxlog",
+        "kind": "native",
+        "parity": "partial",
+        "limits": "Both emit a visible warning to stderr with the same message. OpenResty records an NGINX error-log line, while neoc uses its tracing subscriber and event metadata.",
+        "timed": true
+      }
     },
     {
       "id": "lib:unicode/ascii-nfc",
@@ -612,6 +994,15 @@
       "openresty": {
         "fixture": "cases/lib-unicode.lua",
         "case": "ascii-nfc"
+      },
+      "comparator": {
+        "provider": "Lua-UTF8",
+        "api": "utf8.normalize_nfc",
+        "source": "https://github.com/starwing/luautf8",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Normalizes the same ASCII bytes and checks that they stay unchanged. The Unicode implementation and quick-check internals differ.",
+        "timed": true
       }
     },
     {
@@ -625,6 +1016,15 @@
       "openresty": {
         "fixture": "cases/lib-unicode.lua",
         "case": "compose"
+      },
+      "comparator": {
+        "provider": "Lua-UTF8",
+        "api": "utf8.normalize_nfc",
+        "source": "https://github.com/starwing/luautf8",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Normalizes the same repeated decomposed UTF-8 inputs to NFC and checks the composed bytes. Unicode version differences outside this alphabet are untested.",
+        "timed": true
       }
     },
     {
@@ -638,6 +1038,15 @@
       "openresty": {
         "fixture": "cases/lib-url.lua",
         "case": "percent-decode-unescaped"
+      },
+      "comparator": {
+        "provider": "OpenResty",
+        "api": "ngx.unescape_uri",
+        "source": "https://github.com/openresty/lua-nginx-module#ngxunescape_uri",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Checks identical output for unescaped URI bytes. Literal plus and malformed escapes are outside this case.",
+        "timed": true
       }
     },
     {
@@ -651,6 +1060,15 @@
       "openresty": {
         "fixture": "cases/lib-url.lua",
         "case": "percent-decode-escaped"
+      },
+      "comparator": {
+        "provider": "OpenResty",
+        "api": "ngx.unescape_uri",
+        "source": "https://github.com/openresty/lua-nginx-module#ngxunescape_uri",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Decodes the same percent-escaped UTF-8 and punctuation. Raw plus handling and invalid input behavior are outside this case.",
+        "timed": true
       }
     },
     {
@@ -664,11 +1082,15 @@
           "std:fs"
         ]
       },
-      "openresty": {
-        "fixture": "cases/lib-vcr.lua",
-        "case": "open-and-replay-64-entries"
-      },
-      "note": "The OpenResty fixture reads the same JSON cassette shape and replays a key through Lua CJSON."
+      "comparator": {
+        "provider": "OpenResty Lua CJSON (researched)",
+        "api": "cjson.safe.decode",
+        "source": "https://github.com/openresty/lua-cjson",
+        "kind": "unmatched",
+        "parity": "unmatched",
+        "limits": "Lua CJSON parses the cassette bytes but supplies no keyed function replay, callback bypass, or duplicate-key tracking. The previous handwritten replay is excluded.",
+        "timed": false
+      }
     },
     {
       "id": "lib:websocket/persistent-binary-echo-8-kib",
@@ -684,7 +1106,16 @@
         "fixture": "cases/lib-websocket.lua",
         "case": "persistent-binary-echo-8-kib"
       },
-      "dependency": "upstream"
+      "dependency": "upstream",
+      "comparator": {
+        "provider": "OpenResty lua-resty-websocket",
+        "api": "resty.websocket.client:send_binary; recv_frame",
+        "source": "https://github.com/openresty/lua-resty-websocket#send_binary",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Same unencrypted WebSocket echo fixture and existing connection. Checks frame type and all 8192 echoed bytes. The handshake and fragmentation are outside the timing.",
+        "timed": true
+      }
     },
     {
       "id": "lib:websocket/persistent-unicode-text-echo",
@@ -700,7 +1131,16 @@
         "fixture": "cases/lib-websocket.lua",
         "case": "persistent-unicode-text-echo"
       },
-      "dependency": "upstream"
+      "dependency": "upstream",
+      "comparator": {
+        "provider": "OpenResty lua-resty-websocket",
+        "api": "resty.websocket.client:send_text; recv_frame",
+        "source": "https://github.com/openresty/lua-resty-websocket#send_text",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Same unencrypted WebSocket fixture and warmed connection. Checks the echoed frame type and UTF-8 bytes. Invalid UTF-8 behavior is outside the fixture.",
+        "timed": true
+      }
     },
     {
       "id": "std:collections/replace-scalar-map-value",
@@ -714,7 +1154,15 @@
         "fixture": "cases/std-collections.lua",
         "case": "replace-scalar-map-value"
       },
-      "note": "OpenResty uses a Lua table for scalar keyed storage."
+      "comparator": {
+        "provider": "LuaJIT",
+        "api": "table key assignment and subscript lookup",
+        "source": "https://www.lua.org/manual/5.1/manual.html#2.2",
+        "kind": "native",
+        "parity": "partial",
+        "limits": "Replaces and reads one scalar in an existing map. Lua tables use Lua key and reference semantics. neoc Map owns and copies supported values, including nested tables.",
+        "timed": true
+      }
     },
     {
       "id": "std:env/lookup-path-variable",
@@ -727,6 +1175,15 @@
       "openresty": {
         "fixture": "cases/std-env.lua",
         "case": "lookup-path-variable"
+      },
+      "comparator": {
+        "provider": "LuaJIT",
+        "api": "os.getenv",
+        "source": "https://www.lua.org/manual/5.1/manual.html#pdf-os.getenv",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Reads PATH from the worker process environment. This covers one available ASCII variable, with environment configured by the resty launcher.",
+        "timed": true
       }
     },
     {
@@ -742,6 +1199,15 @@
       "openresty": {
         "fixture": "cases/std-fs.lua",
         "case": "list-32-file-directory"
+      },
+      "comparator": {
+        "provider": "LuaFileSystem",
+        "api": "lfs.dir, lfs.symlinkattributes",
+        "source": "https://lunarmodules.github.io/luafilesystem/manual.html#reference",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Both materialize and sort 32 name, path, kind and depth records for the same fixture contents. LuaFileSystem uses a metadata lookup per entry. OpenResty does synchronous filesystem work, while neoc offloads it.",
+        "timed": true
       }
     },
     {
@@ -757,6 +1223,15 @@
       "openresty": {
         "fixture": "cases/std-fs.lua",
         "case": "read-56-kib-file"
+      },
+      "comparator": {
+        "provider": "LuaJIT",
+        "api": "io.open, file:read('*a'), file:close",
+        "source": "https://www.lua.org/manual/5.1/manual.html#5.7",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "One fresh open, full binary read and close for the same warm fixture. Lua I/O blocks the NGINX worker. neoc offloads the read and applies its own file-size limit.",
+        "timed": true
       }
     },
     {
@@ -770,6 +1245,15 @@
       "openresty": {
         "fixture": "cases/std-io.lua",
         "case": "read-all-56-kib-string"
+      },
+      "comparator": {
+        "provider": "LuaJIT",
+        "api": "string.buffer.new, buffer:set, buffer:get",
+        "source": "https://luajit.org/ext_buffer.html",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Constructs an in-memory reader and consumes the same complete binary string. LuaJIT can reference the source string without copying. This case covers the whole-buffer read and excludes stream I/O and line handling.",
+        "timed": true
       }
     },
     {
@@ -783,6 +1267,15 @@
       "openresty": {
         "fixture": "cases/std-net.lua",
         "case": "listener-address"
+      },
+      "comparator": {
+        "provider": "LuaSocket",
+        "api": "socket.bind, server:getsockname",
+        "source": "https://lunarmodules.github.io/luasocket/tcp.html",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Reads the address of a pre-bound IPv4 loopback TCP listener on an ephemeral port. The binary address is rendered as host:port in the Lua fixture. The native OpenResty TCP cosocket is for outbound connections.",
+        "timed": true
       }
     },
     {
@@ -796,6 +1289,15 @@
       "openresty": {
         "fixture": "cases/std-net.lua",
         "case": "bind-occupied-loopback-port"
+      },
+      "comparator": {
+        "provider": "LuaSocket",
+        "api": "socket.bind",
+        "source": "https://lunarmodules.github.io/luasocket/tcp.html",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "A live TCP listener holds the same IPv4 loopback address while a second bind is refused. LuaSocket returns a Linux error string and neoc reports an error kind. LuaSocket's helper sets address reuse before binding.",
+        "timed": true
       }
     },
     {
@@ -809,6 +1311,15 @@
       "openresty": {
         "fixture": "cases/std-path.lua",
         "case": "normalize-64-relative-segments"
+      },
+      "comparator": {
+        "provider": "Penlight",
+        "api": "pl.path.normpath",
+        "source": "https://lunarmodules.github.io/Penlight/libraries/pl.path.html#normpath",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Pure lexical normalization of the same Linux relative path. No symlink resolution, filesystem lookup or Windows path rules are exercised.",
+        "timed": true
       }
     },
     {
@@ -822,6 +1333,15 @@
       "openresty": {
         "fixture": "cases/std-path.lua",
         "case": "replace-file-extension"
+      },
+      "comparator": {
+        "provider": "Penlight",
+        "api": "pl.path.splitext",
+        "source": "https://lunarmodules.github.io/Penlight/libraries/pl.path.html#splitext",
+        "kind": "module",
+        "parity": "partial",
+        "limits": "Penlight splits the same basename into stem and suffix, then the fixture appends .csv. It does not validate the replacement extension with neoc's separator rules. The known-valid replacement is comparable.",
+        "timed": true
       }
     },
     {
@@ -838,7 +1358,16 @@
         "fixture": "cases/std-process.lua",
         "case": "spawn-read-pipe-and-wait"
       },
-      "max_iterations": 32
+      "max_iterations": 32,
+      "comparator": {
+        "provider": "OpenResty lua-resty-core",
+        "api": "ngx.pipe.spawn, proc:stdout_read_all, proc:wait",
+        "source": "https://github.com/openresty/lua-resty-core/blob/v0.1.31/lib/ngx/pipe.md",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Spawns the same /bin/sh command and checks its stdout and normal exit status. OpenResty reads the complete pipe in one call. neoc explicitly drains its process reader and closes the handle.",
+        "timed": true
+      }
     },
     {
       "id": "std:task/spawn-await-return-value",
@@ -851,6 +1380,15 @@
       "openresty": {
         "fixture": "cases/std-task.lua",
         "case": "spawn-await-return-value"
+      },
+      "comparator": {
+        "provider": "OpenResty ngx_lua",
+        "api": "ngx.thread.spawn, ngx.thread.wait",
+        "source": "https://github.com/openresty/lua-nginx-module#ngxthreadspawn",
+        "kind": "native",
+        "parity": "partial",
+        "limits": "Spawns a cooperative coroutine that immediately adds two numbers and joins its result. The case does not exercise deferred start, cancellation, interleaved I/O, or OpenResty's request lifetime.",
+        "timed": true
       }
     },
     {
@@ -861,13 +1399,17 @@
         "case": "offload-and-join-string-result",
         "grants": []
       },
-      "openresty": {
-        "fixture": "cases/std-thread.lua",
-        "case": "offload-and-join-string-result"
-      },
       "max_iterations": 64,
       "worker_thread_pool": true,
-      "note": "neoc creates an isolated worker VM per operation. OpenResty runs the same calculation in its two-thread Nginx pool."
+      "comparator": {
+        "provider": "OpenResty ngx_lua",
+        "api": "ngx.run_worker_thread",
+        "source": "https://github.com/openresty/lua-nginx-module#ngxrun_worker_thread",
+        "kind": "native",
+        "parity": "partial",
+        "limits": "NGINX's configured two-thread pool offloads a known module function and can reuse a worker VM. neoc creates a fresh isolated VM and executes supplied source with marshaled input on each call. The extra VM initialization and code execution prevent matched timing.",
+        "timed": false
+      }
     },
     {
       "id": "std:time/monotonic-clock-elapsed",
@@ -881,7 +1423,15 @@
         "fixture": "cases/std-time.lua",
         "case": "monotonic-clock-elapsed"
       },
-      "note": "Both sides use an uncached monotonic clock."
+      "comparator": {
+        "provider": "luaposix",
+        "api": "posix.time.clock_gettime(CLOCK_MONOTONIC)",
+        "source": "https://luaposix.github.io/luaposix/modules/posix.time.html#clock_gettime",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Both read the uncached Linux monotonic clock twice and check a nonnegative nanosecond interval. OpenResty's resty.core.time.monotonic_time instead reads NGINX's cached millisecond clock.",
+        "timed": true
+      }
     },
     {
       "id": "std:workers/poll-unfired-shutdown-signal",
@@ -894,6 +1444,15 @@
       "openresty": {
         "fixture": "cases/std-workers.lua",
         "case": "poll-unfired-shutdown-signal"
+      },
+      "comparator": {
+        "provider": "OpenResty ngx_lua",
+        "api": "ngx.worker.exiting",
+        "source": "https://github.com/openresty/lua-nginx-module#ngxworkerexiting",
+        "kind": "native",
+        "parity": "partial",
+        "limits": "Checks an unfired shutdown flag once on a running worker. OpenResty exposes the NGINX worker's exiting state directly, while neoc polls a previously acquired shutdown signal. Acquisition, shutdown delivery, and host permissions are outside the workload.",
+        "timed": true
       }
     },
     {
@@ -906,12 +1465,16 @@
           "std:process"
         ]
       },
-      "openresty": {
-        "fixture": "cases/vnd-agent_client_protocol.lua",
-        "case": "prompt-with-16-updates"
-      },
       "max_iterations": 64,
-      "note": "The OpenResty fixture exchanges ACP JSON-RPC frames with the same persistent Python peer through ngx.pipe."
+      "comparator": {
+        "provider": "CodeCompanion.nvim (candidate)",
+        "api": "ACP stdio session prompt and streaming notifications",
+        "source": "https://codecompanion.olimorris.dev/agent-client-protocol",
+        "kind": "unmatched",
+        "parity": "partial",
+        "limits": "The published Lua ACP client requires Neovim APIs. ngx.pipe provides transport, but the old OpenResty fixture implemented its own ACP framing and dispatch. No published OpenResty client is configured to process the sixteen notifications with the same mock peer.",
+        "timed": false
+      }
     },
     {
       "id": "vnd:agent_client_protocol/prompt-with-one-unicode-update",
@@ -923,12 +1486,16 @@
           "std:process"
         ]
       },
-      "openresty": {
-        "fixture": "cases/vnd-agent_client_protocol.lua",
-        "case": "prompt-with-one-unicode-update"
-      },
       "max_iterations": 64,
-      "note": "The OpenResty fixture exchanges ACP JSON-RPC frames with the same persistent Python peer through ngx.pipe."
+      "comparator": {
+        "provider": "CodeCompanion.nvim (candidate)",
+        "api": "ACP stdio session prompt and streaming notifications",
+        "source": "https://codecompanion.olimorris.dev/agent-client-protocol",
+        "kind": "unmatched",
+        "parity": "partial",
+        "limits": "The published Lua ACP client requires Neovim APIs. Native process I/O and CJSON do not supply ACP session processing for the single Unicode notification used by the mock peer.",
+        "timed": false
+      }
     },
     {
       "id": "vnd:bollard/list-64-container-responses",
@@ -940,12 +1507,16 @@
           "std:env"
         ]
       },
-      "openresty": {
-        "fixture": "cases/vnd-bollard.lua",
-        "case": "list-64-container-responses"
-      },
       "dependency": "upstream",
-      "note": "Both clients call the same read-only mock Docker API. OpenResty uses lua-resty-http and Lua CJSON."
+      "comparator": {
+        "provider": "LuaRocks docker (candidate)",
+        "api": "docker.list",
+        "source": "https://luarocks.org/modules/epicfile/docker/0.1-4",
+        "kind": "unmatched",
+        "parity": "partial",
+        "limits": "The published client's list() fixes the transport to a local UNIX socket and provides no all or filters options for the TCP mock Engine workload. Calling the Docker endpoint with a generic HTTP client only exercises the transport and JSON decoding.",
+        "timed": false
+      }
     },
     {
       "id": "vnd:bollard/inspect-one-container-response",
@@ -957,12 +1528,16 @@
           "std:env"
         ]
       },
-      "openresty": {
-        "fixture": "cases/vnd-bollard.lua",
-        "case": "inspect-one-container-response"
-      },
       "dependency": "upstream",
-      "note": "Both clients call the same read-only mock Docker API. OpenResty uses lua-resty-http and Lua CJSON."
+      "comparator": {
+        "provider": "LuaRocks docker (candidate)",
+        "api": "No container inspect method",
+        "source": "https://luarocks.org/modules/epicfile/docker/0.1-4",
+        "kind": "unmatched",
+        "parity": "partial",
+        "limits": "The published Lua Docker module has no inspect operation. The historical HTTP request to the read-only mock did not use a Docker client API.",
+        "timed": false
+      }
     },
     {
       "id": "vnd:hyper/get-health-body-and-status",
@@ -979,7 +1554,16 @@
         "case": "get-health-body-and-status"
       },
       "max_iterations": 128,
-      "dependency": "upstream"
+      "dependency": "upstream",
+      "comparator": {
+        "provider": "lua-resty-http",
+        "api": "resty.http.new, httpc:request_uri",
+        "source": "https://github.com/ledgetech/lua-resty-http#request_uri",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Same buffered HTTP GET, status and body against the shared upstream health fixture. Both can reuse an HTTP/1.1 connection. A native outbound cosocket alone provides no HTTP response parser.",
+        "timed": true
+      }
     },
     {
       "id": "vnd:jsonschema/validate-64-jobs",
@@ -992,6 +1576,15 @@
       "openresty": {
         "fixture": "cases/vnd-jsonschema.lua",
         "case": "validate-64-jobs"
+      },
+      "comparator": {
+        "provider": "api7/jsonschema",
+        "api": "jsonschema.generate_validator and its returned validator",
+        "source": "https://github.com/api7/jsonschema#usage",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Both compile the same schema outside timing and validate the same 64-object document. The schema uses the shared keyword subset. Draft-specific behavior and violation collection are outside timing.",
+        "timed": true
       }
     },
     {
@@ -1002,11 +1595,15 @@
         "case": "mock-search-64-of-129",
         "grants": []
       },
-      "openresty": {
-        "fixture": "cases/vnd-keyring.lua",
-        "case": "mock-search-64-of-129"
-      },
-      "note": "Both operations use in-memory test backends."
+      "comparator": {
+        "provider": "Secret Service API (candidate backend)",
+        "api": "org.freedesktop.Secret.Service.SearchItems",
+        "source": "https://specifications.freedesktop.org/secret-service/latest/",
+        "kind": "unmatched",
+        "parity": "unmatched",
+        "limits": "Secret Service searches a D-Bus daemon, while the measured keyring uses an in-process mock credential store. No equivalent published OpenResty mock backend is configured. Searching a fixture-owned Lua table omitted keyring behavior.",
+        "timed": false
+      }
     },
     {
       "id": "vnd:keyring/mock-binary-secret-read",
@@ -1016,11 +1613,15 @@
         "case": "mock-binary-secret-read",
         "grants": []
       },
-      "openresty": {
-        "fixture": "cases/vnd-keyring.lua",
-        "case": "mock-binary-secret-read"
-      },
-      "note": "Both operations use in-memory test backends."
+      "comparator": {
+        "provider": "Secret Service API (candidate backend)",
+        "api": "org.freedesktop.Secret.Item.GetSecret",
+        "source": "https://specifications.freedesktop.org/secret-service/latest/",
+        "kind": "unmatched",
+        "parity": "unmatched",
+        "limits": "Secret Service reads from a D-Bus daemon, while neoc reads binary data through its in-process keyring mock. Returning the preconstructed string skipped opening an entry and reading its secret.",
+        "timed": false
+      }
     },
     {
       "id": "vnd:portable_pty/spawn-tty-verify-exit-code",
@@ -1030,12 +1631,16 @@
         "case": "spawn-tty-verify-exit-code",
         "grants": []
       },
-      "openresty": {
-        "fixture": "cases/vnd-portable_pty.lua",
-        "case": "spawn-tty-verify-exit-code"
-      },
       "max_iterations": 8,
-      "note": "OpenResty uses the Linux script helper through ngx.pipe. neoc uses its native pseudoterminal binding."
+      "comparator": {
+        "provider": "lpty (candidate)",
+        "api": "lpty.new, pty:startproc, pty:exitstatus",
+        "source": "https://www.tset.de/lpty/README.html",
+        "kind": "unmatched",
+        "parity": "partial",
+        "limits": "lpty has PTY spawn and exit-status APIs, but owns a process-wide child-reaping signal handler and leaves PTY closure to GC. No verified direct spawn, wait and close flow is installed in the NGINX worker. The former util-linux script workflow launched an additional process.",
+        "timed": false
+      }
     },
     {
       "id": "vnd:quick_xml/decode-repeated-elements",
@@ -1048,6 +1653,15 @@
       "openresty": {
         "fixture": "cases/vnd-quick_xml.lua",
         "case": "decode-repeated-elements"
+      },
+      "comparator": {
+        "provider": "LuaExpat",
+        "api": "lxp.lom.parse",
+        "source": "https://lunarmodules.github.io/luaexpat/lom.html",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Parses the same 128-element UTF-8 document and checks equivalent attributes and text. LuaExpat creates Lua Object Model nodes, and neoc uses map keys and arrays.",
+        "timed": true
       }
     },
     {
@@ -1061,6 +1675,15 @@
       "openresty": {
         "fixture": "cases/vnd-quick_xml.lua",
         "case": "decode-entities"
+      },
+      "comparator": {
+        "provider": "LuaExpat",
+        "api": "lxp.lom.parse",
+        "source": "https://lunarmodules.github.io/luaexpat/lom.html",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Parses the same named entities and UTF-8 text and checks the same unescaped bytes. LuaExpat returns the text inside a node, while neoc returns text for a simple element.",
+        "timed": true
       }
     },
     {
@@ -1074,6 +1697,15 @@
       "openresty": {
         "fixture": "cases/vnd-rusqlite.lua",
         "case": "query-128-rows"
+      },
+      "comparator": {
+        "provider": "LuaSQLite3",
+        "api": "lsqlite3.open_memory, db:prepare, stmt:reset, stmt:bind_values, stmt:nrows",
+        "source": "https://lua.sqlite.org/home/doc/tip/doc/lsqlite3.wiki",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Queries the same in-memory data, SQL and bound values using reused prepared statements. LuaSQLite3 links the image's system SQLite. rusqlite uses the SQLite build selected by neoc.",
+        "timed": true
       }
     },
     {
@@ -1087,6 +1719,15 @@
       "openresty": {
         "fixture": "cases/vnd-rusqlite.lua",
         "case": "query-one-indexed-row"
+      },
+      "comparator": {
+        "provider": "LuaSQLite3",
+        "api": "stmt:reset, stmt:bind_values, stmt:step, stmt:get_named_values",
+        "source": "https://lua.sqlite.org/home/doc/tip/doc/lsqlite3.wiki",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Rebinds the same key on a warm prepared statement against the same in-memory primary-key table and checks the same named result. No-row and parameter-count error contracts are outside timing.",
+        "timed": true
       }
     },
     {
@@ -1100,6 +1741,15 @@
       "openresty": {
         "fixture": "cases/vnd-serde_json.lua",
         "case": "decode-128-jobs"
+      },
+      "comparator": {
+        "provider": "OpenResty Lua CJSON",
+        "api": "cjson.safe.decode",
+        "source": "https://www.kyne.au/~mark/software/lua-cjson-manual.html#_decode",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Decodes identical input bytes to tables and checks the same values. JSON null, large integer precision, and invalid-input diagnostics are outside this workload.",
+        "timed": true
       }
     },
     {
@@ -1113,6 +1763,15 @@
       "openresty": {
         "fixture": "cases/vnd-serde_yaml.lua",
         "case": "decode-block-jobs"
+      },
+      "comparator": {
+        "provider": "lyaml",
+        "api": "lyaml.load",
+        "source": "https://github.com/gvvaughan/lyaml/blob/v6.2.8/lib/lyaml/init.lua#L477",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Decodes the same block mapping and nested sequences with scalar strings, numbers and booleans. The workload covers this shared YAML subset.",
+        "timed": true
       }
     },
     {
@@ -1126,6 +1785,15 @@
       "openresty": {
         "fixture": "cases/vnd-serde_yaml.lua",
         "case": "decode-flow-aliases"
+      },
+      "comparator": {
+        "provider": "lyaml",
+        "api": "lyaml.load",
+        "source": "https://github.com/gvvaughan/lyaml/blob/v6.2.8/lib/lyaml/init.lua#L477",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Decodes a flow sequence with 32 aliases and checks equivalent values. Shared Lua table identity and alias limits are outside the check.",
+        "timed": true
       }
     },
     {
@@ -1136,11 +1804,15 @@
         "case": "mock-list-128-services",
         "grants": []
       },
-      "openresty": {
-        "fixture": "cases/vnd-service_manager.lua",
-        "case": "mock-list-128-services"
-      },
-      "note": "Both operations use in-memory test backends."
+      "comparator": {
+        "provider": "lua-systemd (candidate)",
+        "api": "Unit control requires the systemd D-Bus API",
+        "source": "https://github.com/daurnimator/lua-systemd#components",
+        "kind": "unmatched",
+        "parity": "unmatched",
+        "limits": "lua-systemd has no equivalent in-process mock for listing 128 service records. Its documented unit control requires D-Bus. The previous sorted Lua table exercised neither a service manager nor a published mock.",
+        "timed": false
+      }
     },
     {
       "id": "vnd:service_manager/mock-get-one-service",
@@ -1150,11 +1822,15 @@
         "case": "mock-get-one-service",
         "grants": []
       },
-      "openresty": {
-        "fixture": "cases/vnd-service_manager.lua",
-        "case": "mock-get-one-service"
-      },
-      "note": "Both operations use in-memory test backends."
+      "comparator": {
+        "provider": "lua-systemd (candidate)",
+        "api": "Unit control requires the systemd D-Bus API",
+        "source": "https://github.com/daurnimator/lua-systemd#components",
+        "kind": "unmatched",
+        "parity": "unmatched",
+        "limits": "lua-systemd has no equivalent in-process service mock. Fetching a predefined record from a fixture Lua table did not execute a service manager lookup.",
+        "timed": false
+      }
     },
     {
       "id": "vnd:sqlx_mysql/query-128-rows",
@@ -1171,7 +1847,15 @@
         "case": "query-128-rows"
       },
       "dependency": "mysql",
-      "note": "Both clients execute identical static SQL. SQLx and lua-resty-mysql use their respective driver protocols."
+      "comparator": {
+        "provider": "OpenResty lua-resty-mysql",
+        "api": "resty.mysql.new, db:connect, db:query",
+        "source": "https://github.com/openresty/lua-resty-mysql#query",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Identical static SQL and checked rows from the same MySQL server, using warmed connections. The bundled driver uses the text query protocol. SQLx uses its prepared-statement path.",
+        "timed": true
+      }
     },
     {
       "id": "vnd:sqlx_mysql/query-one-row",
@@ -1188,7 +1872,15 @@
         "case": "query-one-row"
       },
       "dependency": "mysql",
-      "note": "Both clients execute identical static SQL. SQLx and lua-resty-mysql use their respective driver protocols."
+      "comparator": {
+        "provider": "OpenResty lua-resty-mysql",
+        "api": "db:query",
+        "source": "https://github.com/openresty/lua-resty-mysql#query",
+        "kind": "native",
+        "parity": "matched",
+        "limits": "Identical SQL yields exactly one row on the same MySQL server. The bundled driver returns an array with one row and uses the text query protocol. SQLx uses its prepared-statement path and query_one API.",
+        "timed": true
+      }
     },
     {
       "id": "vnd:sqlx_postgres/query-128-rows",
@@ -1204,7 +1896,16 @@
         "fixture": "cases/vnd-sqlx_postgres.lua",
         "case": "query-128-rows"
       },
-      "dependency": "postgres"
+      "dependency": "postgres",
+      "comparator": {
+        "provider": "pgmoon",
+        "api": "pgmoon.new, db:query(sql, ...)",
+        "source": "https://github.com/leafo/pgmoon/tree/v1.18.0#extended-and-simple-query-protocols",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Uses the same PostgreSQL service, SQL and bound values over OpenResty's cosocket. pgmoon uses the extended query protocol. Driver statement caching and result decoding can differ.",
+        "timed": true
+      }
     },
     {
       "id": "vnd:sqlx_postgres/query-one-bound-row",
@@ -1220,7 +1921,16 @@
         "fixture": "cases/vnd-sqlx_postgres.lua",
         "case": "query-one-bound-row"
       },
-      "dependency": "postgres"
+      "dependency": "postgres",
+      "comparator": {
+        "provider": "pgmoon",
+        "api": "db:query(sql, ...)",
+        "source": "https://github.com/leafo/pgmoon/tree/v1.18.0#extended-and-simple-query-protocols",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Binds the same integer and text to the same PostgreSQL statement and checks the sole row. pgmoon returns an array. neoc query_one returns the row directly and has a separate no-row contract.",
+        "timed": true
+      }
     },
     {
       "id": "vnd:sysinfo/read-cached-memory-snapshot",
@@ -1230,9 +1940,14 @@
         "case": "read-cached-memory-snapshot",
         "grants": []
       },
-      "openresty": {
-        "fixture": "cases/vnd-sysinfo.lua",
-        "case": "read-cached-memory-snapshot"
+      "comparator": {
+        "provider": "libgtop (candidate)",
+        "api": "glibtop_get_mem",
+        "source": "https://github.com/GNOME/libgtop/blob/master/include/glibtop/mem.h",
+        "kind": "unmatched",
+        "parity": "partial",
+        "limits": "System memory readers can refresh live counters. No equivalent published cached snapshot API covers the four neoc memory fields. The previous fixture parsed /proc/meminfo once and rebuilt a Lua table, so the timed code never exercised a system-information binding.",
+        "timed": false
       }
     },
     {
@@ -1243,13 +1958,17 @@
         "case": "start-wait-stop-remove",
         "grants": []
       },
-      "openresty": {
-        "fixture": "cases/vnd-testcontainers_modules.lua",
-        "case": "start-wait-stop-remove"
-      },
       "max_iterations": 2,
       "dependency": "engine",
-      "note": "Both workflows run the same container and wait for the same output using a dedicated nested Docker Engine."
+      "comparator": {
+        "provider": "Testcontainers Native (candidate)",
+        "api": "Testcontainers C shared library",
+        "source": "https://testcontainers.github.io/testcontainers-native/",
+        "kind": "unmatched",
+        "parity": "partial",
+        "limits": "The upstream native project documents C interfaces and experimental Lua applicability, but no working Lua/OpenResty binding for generic container startup, log readiness, stop and removal was verified. The former driver manually orchestrated Docker Engine HTTP calls.",
+        "timed": false
+      }
     },
     {
       "id": "vnd:toml/decode-array-of-tables",
@@ -1262,6 +1981,15 @@
       "openresty": {
         "fixture": "cases/vnd-toml.lua",
         "case": "decode-array-of-tables"
+      },
+      "comparator": {
+        "provider": "toml2lua",
+        "api": "toml.parse",
+        "source": "https://github.com/olegpustovit/toml2lua#-api-reference",
+        "kind": "module",
+        "parity": "matched",
+        "limits": "Decodes the same 96 array-of-table entries with integers, strings, booleans and arrays. Date and time values, syntax errors, and version-specific TOML behavior are outside timing.",
+        "timed": true
       }
     }
   ],

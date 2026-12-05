@@ -20,10 +20,10 @@ seed and 1,200 offered foreground requests per second.
 
 The noisy phase adds eight continuously active clients requesting SHA-256
 of 16 MiB of data from tenant10. The foreground trace stays in place, including
-ordinary traffic to tenant10. NeoCloud uses `lib:hash` and OpenResty uses
-`lua-resty-openssl`. Both return the same checked digest. The extra traffic is
+ordinary traffic to tenant10. NeoCloud uses `lib:hash` and OpenResty uses the
+bundled `resty.sha256` incremental API. Both return the same checked digest. The extra traffic is
 closed loop, so its actual throughput is an outcome. Foreground request
-arrivals are open loop. [k6 constant-arrival-rate](https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/constant-arrival-rate/)
+arrivals are open loop. [OpenResty SHA-256 API](https://github.com/openresty/lua-resty-string/blob/master/lib/resty/sha256.lua) · [k6 constant-arrival-rate](https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/constant-arrival-rate/)
 
 The aggregate p95 and p99 exclude tenant10 and cover the nine other apps.
 The report also gives p95 for each app and separates foreground errors,
@@ -72,6 +72,8 @@ done
 The [concurrent HTTP results](../platform-throughput.md) repeat the isolated comparison with two NeoCloud VMs per app and a manifest-controlled HTTP limit.
 
 ## Hosted regression check
+
+The former CPU snapshots used `lua-resty-openssl`. Their CPU measurements describe that control only. The digest fixture is part of both hosted fingerprints, so calibrate both profiles after adopting `resty.sha256`. The earlier I/O samples exercised the same HTTP client and upstream delay.
 
 The [ten-app workflow](../../../../../.github/workflows/performance-neighbors.yml) runs the isolated CPU and delayed HTTP profiles on separate Ubuntu 24.04 x86-64 runners. The active runtime uses CPUs 0 and 1 with 2 GiB of memory. k6 uses CPU 2, and PostgreSQL, Valkey and the delayed upstream share CPU 3. The hosted profile offers 600 foreground requests/s for three matched eight-second trials with eight extra clients. NeoCloud uses two VMs per app and allows eight concurrent HTTP handlers per VM.
 

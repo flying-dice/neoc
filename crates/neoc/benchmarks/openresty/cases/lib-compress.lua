@@ -1,10 +1,5 @@
-local ffi = require("ffi")
 local zlib = require("zlib")
-ffi.cdef[[
-    size_t ZSTD_decompress(void *, size_t, const void *, size_t);
-    unsigned int ZSTD_isError(size_t);
-]]
-local libzstd = ffi.load("libzstd.so.1")
+local zstd = require("zstd")
 local function read(filename)
     local file = assert(io.open("/opt/neoc-bench/" .. filename, "rb"))
     local bytes = assert(file:read("*a"))
@@ -12,7 +7,13 @@ local function read(filename)
     return bytes
 end
 local raw = string.rep("neoc sample row 0123456789\0\xFF\n", 4096)
-local gzip, zstd = read("payload.gz"), read("payload.zstd")
+local gzip, zstandard = read("payload.gz"), read("payload.zstd")
+local function decode_zstd(limit)
+    local size = assert(zstd.getFrameContentSize(zstandard))
+    if size > limit then return nil end
+    return assert(zstd.decompress(zstandard))
+end
+assert(decode_zstd(#raw - 1) == nil)
 return {
     { "gzip-decode-payload", function()
         local output, done = zlib.inflate(31)(gzip)
@@ -20,9 +21,6 @@ return {
         return output
     end, raw },
     { "zstd-decode-at-limit", function()
-        local buf = ffi.new("char[?]", #raw)
-        local size = libzstd.ZSTD_decompress(buf, #raw, zstd, #zstd)
-        assert(libzstd.ZSTD_isError(size) == 0 and size == #raw)
-        return ffi.string(buf, size)
+        return decode_zstd(#raw)
     end, raw },
 }

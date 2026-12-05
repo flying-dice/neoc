@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 from time import perf_counter_ns
 
-CASES = ("cli-inline", "cli-args", "cli-require")
+CASES = ("cli-inline", "cli-args", "cli-require", "cli-error")
 SIDES = ("neoc", "openresty")
 
 
@@ -37,10 +37,13 @@ def plan(case, work):
             'print(a.value)\n', encoding="utf-8",
         )
         return ["run", "require.lua"], ["require.lua"], "ready\n"
+    if case == "cli-error":
+        (work / "failure.lua").write_text('local line = 2\nerror("parity-sentinel")\n', encoding="utf-8")
+        return ["run", "failure.lua"], ["failure.lua"], ""
     raise ValueError(f"Unknown CLI case {case}")
 
 
-def trial(runtime, command, work, env, expected):
+def trial(runtime, command, work, env, expected, expected_exit=0, diagnostic=""):
     start = perf_counter_ns()
     try:
         result = subprocess.run(command, cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True,
@@ -52,7 +55,7 @@ def trial(runtime, command, work, env, expected):
     return {
         "runtime": runtime, "command": command, "duration_ns": elapsed, "exit": result.returncode,
         "stdout": result.stdout, "stderr": result.stderr,
-        "valid": result.returncode == 0 and result.stdout == expected,
+        "valid": result.returncode == expected_exit and result.stdout == expected and diagnostic in result.stderr,
     }
 
 
@@ -81,21 +84,28 @@ def record(case, out, rounds, neoc, resty):
         neo_args, resty_args, expected = plan(case, work)
         inputs = {str(path.relative_to(work)): path.read_text(encoding="utf-8")
                   for path in work.rglob("*.lua")}
-        fixture = sha256(json.dumps([inputs, neo_args, resty_args, expected], sort_keys=True).encode()).hexdigest()
+        expected_exit = 1 if case == "cli-error" else 0
+        diagnostic = {"neoc": "", "openresty": ""}
+        if case == "cli-error":
+            diagnostic = {"neoc": '[string "failure.lua"]:2: parity-sentinel',
+                          "openresty": "failure.lua:2: parity-sentinel"}
+        checks = [inputs, neo_args, resty_args, expected, expected_exit, diagnostic]
+        fixture = sha256(json.dumps(checks, sort_keys=True).encode()).hexdigest()
         command = {"neoc": [neoc, *neo_args], "openresty": [resty, *resty_args]}
         with (out / "trials.jsonl").open("w", encoding="utf-8") as raw:
             for number in range(rounds + 1):
                 order = SIDES if number % 2 else SIDES[::-1]
                 for runtime in order:
                     record = {"round": number, "preflight": number == 0,
-                              **trial(runtime, command[runtime], work, env, expected)}
+                              **trial(runtime, command[runtime], work, env, expected, expected_exit, diagnostic[runtime])}
                     raw.write(json.dumps(record) + "\n")
                     raw.flush()
                     records.append(record)
                 if number == 0 and not all(record["valid"] for record in records):
                     break
     valid = len(records) == 2 * (rounds + 1) and all(record["valid"] for record in records)
-    summary = {"fixture": fixture, "valid": valid, "expected_stdout": expected}
+    summary = {"fixture": fixture, "valid": valid, "expected_stdout": expected,
+               "expected_exit": expected_exit, "required_stderr": diagnostic}
     if valid:
         summary["pairs_ns"] = [
             {row["runtime"]: row["duration_ns"] for row in records if row["round"] == number}

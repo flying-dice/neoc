@@ -39,3 +39,9 @@ When a fixture starts a service or a child process that lasts across operations,
 For each public module and product feature, identify the workload, its checked result and its reference in the performance matrix. Exercise equivalent operations with optimized neoc and OpenResty on the same runner. Keep explicit coverage gaps and product-specific features visible. Never use an unrelated operation as a substitute.
 
 A GitHub run must preserve its source revision, runner profile, input and implementation identities, trial order, raw times and validation outcome. Collect calibration evidence separately from comparison against an accepted baseline. Missing cases, changed workloads, failed results and incompatible runner profiles must be visible before performance is graded. Track absolute neoc cost and the paired OpenResty ratio so a slowdown shared by both can be seen.
+
+## OpenResty comparator selection
+
+Use the public OpenResty, NGINX or bundled LuaJIT API when it provides the required operation. Otherwise research a published OpenResty-compatible module, cite its upstream API, and exercise that module through its supported interface. Identify external backends, mocks, configuration and missing semantics. A hand-written substitute or an untested module cannot establish comparable performance.
+
+Assess feature coverage separately from timing. Record the exact matched operation, remaining differences, measurement provenance and the direction of the performance ratio. Mark changed or unmeasured comparators pending until a correctness-checked paired run measures them.

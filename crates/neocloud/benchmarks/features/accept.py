@@ -63,10 +63,15 @@ def import_run(run_id, suite, output, attempt=None):
         if suite == 'modules':
             import sys
             sys.path.insert(0, str(HERE.parents[2] / 'neoc/benchmarks/openresty'))
-            from paired import bad_report, cases
-            expected = {row['id'] for row in cases()['cases']}
-            if set(reference['cases']) != expected:
-                raise ValueError('module report does not cover the current workload matrix')
+            from paired import bad_report, build_inputs, cases, fixture_id
+            if reference['control'].get('inputs') != build_inputs():
+                raise ValueError('module calibration uses different dependency or service inputs')
+            rows = cases()['cases']
+            for section, timed in (('cases', True), ('neoc_only', False)):
+                expected = {row['id']: fixture_id(row) for row in rows if row['comparator']['timed'] == timed}
+                observed = {key: item['fixture'] for key, item in reference.get(section, {}).items()}
+                if expected != observed:
+                    raise ValueError(f'module calibration has stale or missing {section} fixtures')
             if reference['source'] != run['head_sha'] or bad_report(reference) or reference['rounds'] < 7:
                 raise ValueError('incomplete or invalid paired module report')
         elif suite == 'platform':
@@ -94,8 +99,9 @@ def import_run(run_id, suite, output, attempt=None):
                     if not raw.get(f'{suite}/round-{number:02d}/{name}'):
                         raise ValueError('missing feature execution receipts')
         else:
+            from cli_cases import CASES
             if (not read('cli/gate.json')['passed'] or reference['source'] != run['head_sha'] or
-                    set(reference['cases']) != {'cli-inline', 'cli-args', 'cli-require'} or reference['rounds'] < 3):
+                    set(reference['cases']) != set(CASES) or reference['rounds'] < 3):
                 raise ValueError('incomplete CLI calibration')
             for item in archive.namelist():
                 if item.startswith('cli/') and item.endswith('trials.jsonl'):
