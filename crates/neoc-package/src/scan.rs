@@ -91,7 +91,8 @@ pub fn package_path_assignments(source: &str) -> Vec<usize> {
             while let Some(at) = rest.find(TARGET) {
                 let before = code[..code.len() - rest.len() + at].chars().next_back();
                 rest = &rest[at + TARGET.len()..];
-                let assigned = rest.trim_start().strip_prefix('=').is_some_and(|after| !after.starts_with('='));
+                let assigned =
+                    rest.trim_start().strip_prefix('=').is_some_and(|after| !after.starts_with('='));
                 if assigned && !before.is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '.')) {
                     return Some(index + 1);
                 }
@@ -111,11 +112,15 @@ pub fn literal_cpath_templates(source: &str) -> Vec<String> {
     let mut rest = source;
     while let Some(at) = rest.find(TARGET) {
         rest = &rest[at + TARGET.len()..];
-        let Some(assigned) = rest.trim_start().strip_prefix('=').filter(|after| !after.starts_with('=')) else { continue };
+        let Some(assigned) = rest.trim_start().strip_prefix('=').filter(|after| !after.starts_with('='))
+        else {
+            continue;
+        };
         let Some(literal) = assigned.trim_start().strip_prefix(['"', '\'']) else { continue };
         let quote = assigned.trim_start().chars().next().unwrap_or('"');
         if let Some(end) = literal.find(quote) {
-            found.extend(literal[..end].split(';').filter(|template| !template.is_empty()).map(str::to_owned));
+            found
+                .extend(literal[..end].split(';').filter(|template| !template.is_empty()).map(str::to_owned));
         }
     }
     found
@@ -136,11 +141,15 @@ local dynamic = require("neocloud:" .. name)
 local lookalike = my_require("lib:csv")
 local field = obj.require("lib:hex")
 "#;
-        let expected: BTreeSet<String> =
-            ["my_lib", "neocloud:", "neocloud:http", "lib:json", "std:time"].iter().map(|n| (*n).to_owned()).collect();
+        let expected: BTreeSet<String> = ["my_lib", "neocloud:", "neocloud:http", "lib:json", "std:time"]
+            .iter()
+            .map(|n| (*n).to_owned())
+            .collect();
         assert_eq!(literal_requires(source), expected);
         assert!(literal_requires("return 1").is_empty());
-        assert!(literal_requires("require(").is_empty() && literal_requires("require(\"unterminated").is_empty());
+        assert!(
+            literal_requires("require(").is_empty() && literal_requires("require(\"unterminated").is_empty()
+        );
     }
 
     #[test]

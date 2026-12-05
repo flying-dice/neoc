@@ -30,11 +30,11 @@ pub mod script_env;
 pub mod span;
 
 pub use engine::{
-    WorkerEngineFn, install_runtime_state, load_source, make_bare_engine, make_engine, make_engine_in, make_engine_with,
-    prepare_script, set_worker_engine, worker_engine,
+    WorkerEngineFn, install_runtime_state, load_source, make_bare_engine, make_engine, make_engine_in,
+    make_engine_with, prepare_script, set_worker_engine, worker_engine,
 };
-pub use package::PackageConfig;
 pub use lifecycle::{Life, VM_THREAD_STACK};
+pub use package::PackageConfig;
 
 /// The `mlua` this crate is built on, re-exported so an embedder names the one binding the engine and the hooks in
 /// [`lifecycle`] speak.

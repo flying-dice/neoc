@@ -156,13 +156,18 @@ impl Package {
         if MANIFESTS.iter().any(|name| files.contains_key(*name)) {
             return files;
         }
-        let Some(top) = files.keys().next().and_then(|path| path.split_once('/')).map(|(dir, _)| format!("{dir}/")) else {
+        let Some(top) =
+            files.keys().next().and_then(|path| path.split_once('/')).map(|(dir, _)| format!("{dir}/"))
+        else {
             return files;
         };
         if !files.keys().all(|path| path.starts_with(&top)) {
             return files;
         }
-        files.into_iter().filter_map(|(path, bytes)| Some((path.strip_prefix(&top)?.to_owned(), bytes))).collect()
+        files
+            .into_iter()
+            .filter_map(|(path, bytes)| Some((path.strip_prefix(&top)?.to_owned(), bytes)))
+            .collect()
     }
 
     /// Every file, by path.
@@ -184,7 +189,9 @@ impl Package {
     /// # Errors
     /// The file is not a JSON object.
     pub fn manifest(&self, names: &[&str]) -> Result<Option<Map<String, Value>>, PackageError> {
-        let Some((name, bytes)) = names.iter().find_map(|name| self.files.get(*name).map(|bytes| (*name, bytes))) else {
+        let Some((name, bytes)) =
+            names.iter().find_map(|name| self.files.get(*name).map(|bytes| (*name, bytes)))
+        else {
             return Ok(None);
         };
         match serde_json::from_slice(bytes) {
@@ -196,7 +203,11 @@ impl Package {
 
     /// The entry module: the manifest's `main` (or `entry`), else `main.luau`.
     pub fn entry(manifest: &Map<String, Value>) -> String {
-        ["main", "entry"].iter().find_map(|key| manifest.get(*key).and_then(Value::as_str)).unwrap_or(DEFAULT_ENTRY).to_owned()
+        ["main", "entry"]
+            .iter()
+            .find_map(|key| manifest.get(*key).and_then(Value::as_str))
+            .unwrap_or(DEFAULT_ENTRY)
+            .to_owned()
     }
 }
 

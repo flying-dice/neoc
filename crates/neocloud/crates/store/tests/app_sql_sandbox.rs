@@ -24,7 +24,13 @@ async fn app_sql_cannot_regain_platform_privileges_or_reach_another_app() {
 
     // RESET ROLE lands on the app's own login, which has no privileges
     let result = sql
-        .batch("sbx-b", vec![statement("RESET ROLE", false), statement("SELECT current_user::text AS u, session_user::text AS s", true)])
+        .batch(
+            "sbx-b",
+            vec![
+                statement("RESET ROLE", false),
+                statement("SELECT current_user::text AS u, session_user::text AS s", true),
+            ],
+        )
         .await
         .unwrap();
     assert_eq!(result[1]["rows"], json!([{ "u": "nc_app_sbx_b", "s": "nc_app_sbx_b" }]));
@@ -40,7 +46,10 @@ async fn app_sql_cannot_regain_platform_privileges_or_reach_another_app() {
         "CREATE TABLE public.leak (v text)",
     ] {
         assert!(sql.exec("sbx-b", attack, vec![]).await.is_err(), "exec allowed: {attack}");
-        assert!(sql.batch("sbx-b", vec![statement("RESET ROLE", false), statement(attack, false)]).await.is_err(), "batch allowed: {attack}");
+        assert!(
+            sql.batch("sbx-b", vec![statement("RESET ROLE", false), statement(attack, false)]).await.is_err(),
+            "batch allowed: {attack}"
+        );
     }
     // the refused batch left nothing behind, and the other app's data is intact
     let rows = sql.query("sbx-a", "SELECT v FROM t", vec![]).await.unwrap();
@@ -54,5 +63,8 @@ async fn app_sql_cannot_regain_platform_privileges_or_reach_another_app() {
     ] {
         assert!(sql.query_read_only("sbx-a", attempt, vec![]).await.is_err(), "read-only allowed: {attempt}");
     }
-    assert_eq!(sql.query("sbx-a", "SELECT count(*)::int AS n FROM t", vec![]).await.unwrap(), json!([{ "n": 1 }]));
+    assert_eq!(
+        sql.query("sbx-a", "SELECT count(*)::int AS n FROM t", vec![]).await.unwrap(),
+        json!([{ "n": 1 }])
+    );
 }

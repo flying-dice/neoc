@@ -47,7 +47,11 @@ struct Resolved {
 
 /// The request's meaning given the app's existing source: the host kind, its API, which token carries over (never to
 /// another host), the canonical location and the asset pattern. Pure: nothing is stored or asked of the host.
-fn resolve(body: AddBody, existing: Option<&Source>, providers: &Providers) -> Result<Resolved, CatalogError> {
+fn resolve(
+    body: AddBody,
+    existing: Option<&Source>,
+    providers: &Providers,
+) -> Result<Resolved, CatalogError> {
     let kind = match (body.kind.as_deref().map(str::trim).filter(|k| !k.is_empty()), existing) {
         (Some(kind), _) => kind.to_owned(),
         (None, Some(existing)) => existing.kind.clone(),
@@ -69,12 +73,15 @@ fn resolve(body: AddBody, existing: Option<&Source>, providers: &Providers) -> R
         Some(token) => Some(token.trim().to_owned()),
         None => same_kind.filter(|e| e.api == api).and_then(|e| e.token.clone()),
     };
-    let location = port
-        .parse_location(&body.location, Account { api: &api, token: token.as_deref() })
-        .ok_or_else(|| CatalogError::invalid(format!("`{}` isn't a {} location", body.location.trim(), port.title())))?;
+    let location =
+        port.parse_location(&body.location, Account { api: &api, token: token.as_deref() }).ok_or_else(
+            || CatalogError::invalid(format!("`{}` isn't a {} location", body.location.trim(), port.title())),
+        )?;
     let asset = body.asset.unwrap_or_default().trim().to_owned();
     if !asset.chars().all(|c| c.is_ascii_alphanumeric() || "._-*+".contains(c)) || asset.len() > 200 {
-        return Err(CatalogError::invalid("an asset pattern is a file name where * matches anything, like notes-*.tar.gz"));
+        return Err(CatalogError::invalid(
+            "an asset pattern is a file name where * matches anything, like notes-*.tar.gz",
+        ));
     }
     Ok(Resolved {
         port: port.clone(),
@@ -97,12 +104,18 @@ impl Catalog {
         let resolved = resolve(body, existing.as_ref(), self.providers())?;
         let account = Account { api: &resolved.api, token: resolved.token.as_deref() };
         let who = resolved.port.check(account).await.map_err(|e| CatalogError::invalid(format!("{e:#}")))?;
-        resolved.port.releases(account, &resolved.location, None).await.map_err(|e| CatalogError::invalid(format!("{e:#}")))?;
+        resolved
+            .port
+            .releases(account, &resolved.location, None)
+            .await
+            .map_err(|e| CatalogError::invalid(format!("{e:#}")))?;
         let secret = match &existing {
             Some(source) => source.hook_token.clone(),
             None => random_hex(32)?,
         };
-        let moved = existing.as_ref().is_some_and(|s| s.kind != resolved.kind || s.api != resolved.api || s.location != resolved.location);
+        let moved = existing.as_ref().is_some_and(|s| {
+            s.kind != resolved.kind || s.api != resolved.api || s.location != resolved.location
+        });
         let source = NewSource {
             app,
             kind: &resolved.kind,

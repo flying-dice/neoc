@@ -75,7 +75,11 @@ async fn heartbeat(runtime: Arc<Runtime>) {
     let mut every = tokio::time::interval(HEARTBEAT_EVERY);
     loop {
         every.tick().await;
-        if let Err(error) = runtime.store().heartbeat(&runtime.settings().node, runtime.summary(), &runtime.platform().native.names()).await {
+        if let Err(error) = runtime
+            .store()
+            .heartbeat(&runtime.settings().node, runtime.summary(), &runtime.platform().native.names())
+            .await
+        {
             tracing::warn!(%error, "heartbeat failed");
         }
     }
@@ -115,7 +119,11 @@ impl Failure {
 /// The retry policy: what to do with a message after `attempts` deliveries, given the queue's `max_retries`. Backoff
 /// doubles per attempt, to a minute.
 fn disposition(outcome: &Result<(), Failure>, attempts: i32, max_retries: i32) -> Settle {
-    let retry = || Settle::Retry { backoff_secs: f64::from(2_i32.saturating_pow(u32::try_from(attempts).unwrap_or(0)).min(MAX_BACKOFF_SECS)) };
+    let retry = || Settle::Retry {
+        backoff_secs: f64::from(
+            2_i32.saturating_pow(u32::try_from(attempts).unwrap_or(0)).min(MAX_BACKOFF_SECS),
+        ),
+    };
     match outcome {
         Ok(()) => Settle::Ack,
         Err(Failure::NoConsumer | Failure::NoDeployment) => Settle::DeadLetter,
@@ -171,7 +179,10 @@ async fn deliver_one(runtime: &Runtime, message: &Message) {
                 &message.app,
                 "-",
                 "warn",
-                format!("message {} on {} was dead-lettered after {} attempts: {reason}", message.id, message.queue, message.attempts),
+                format!(
+                    "message {} on {} was dead-lettered after {} attempts: {reason}",
+                    message.id, message.queue, message.attempts
+                ),
             );
             queue.dead_letter(message, &reason).await
         }
@@ -276,6 +287,9 @@ mod tests {
     fn what_retrying_cannot_fix_is_dead_lettered_and_a_platform_failure_is_always_retried() {
         assert_eq!(disposition(&Err(Failure::NoConsumer), 1, 3), Settle::DeadLetter);
         assert_eq!(disposition(&Err(Failure::NoDeployment), 1, 3), Settle::DeadLetter);
-        assert_eq!(disposition(&Err(Failure::Platform("down".into())), 99, 0), Settle::Retry { backoff_secs: 60.0 });
+        assert_eq!(
+            disposition(&Err(Failure::Platform("down".into())), 99, 0),
+            Settle::Retry { backoff_secs: 60.0 }
+        );
     }
 }

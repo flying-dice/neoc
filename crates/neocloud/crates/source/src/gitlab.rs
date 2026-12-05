@@ -3,9 +3,12 @@
 //! file in the project's generic package registry, which CI uploads with its job token). GitLab has no prerelease
 //! flag, so an upcoming release or a semver prerelease tag (`v1.2.0-rc.1`) counts as one.
 
-use super::{Account, Listing, Release, SourcePort, check_asset_url, detail, read_limited, release_name, response_etag, same_origin, semver_prerelease};
-use neocloud_ports::{BoxFuture, PortResult};
+use super::{
+    Account, Listing, Release, SourcePort, check_asset_url, detail, read_limited, release_name,
+    response_etag, same_origin, semver_prerelease,
+};
 use anyhow::{Context as _, anyhow};
+use neocloud_ports::{BoxFuture, PortResult};
 use serde::Deserialize;
 
 pub struct GitLab {
@@ -18,7 +21,8 @@ impl GitLab {
     }
 
     fn get(&self, url: &str, account: Account<'_>) -> reqwest::RequestBuilder {
-        let request = self.http.get(url).header("user-agent", concat!("neocloud/", env!("CARGO_PKG_VERSION")));
+        let request =
+            self.http.get(url).header("user-agent", concat!("neocloud/", env!("CARGO_PKG_VERSION")));
         match account.token {
             // personal, project and group access tokens; never sent to another host
             Some(token) if same_origin(url, account.api) => request.header("private-token", token),
@@ -107,28 +111,53 @@ impl SourcePort for GitLab {
         let text = input.trim();
         let text = text.split_once("/-/").map_or(text, |(project, _)| project).trim_end_matches('/');
         let text = text.strip_suffix(".git").unwrap_or(text);
-        let text = text.split_once("://").map_or(text, |(_, rest)| rest.split_once('/').map_or("", |(_, path)| path));
+        let text = text
+            .split_once("://")
+            .map_or(text, |(_, rest)| rest.split_once('/').map_or("", |(_, path)| path));
         let parts: Vec<&str> = text.split('/').collect();
-        let part = |s: &&str| !s.is_empty() && s.len() <= 255 && !s.starts_with('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+        let part = |s: &&str| {
+            !s.is_empty()
+                && s.len() <= 255
+                && !s.starts_with('.')
+                && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        };
         (parts.len() >= 2 && parts.len() <= 20 && parts.iter().all(part)).then(|| parts.join("/"))
     }
 
     fn check<'a>(&'a self, account: Account<'a>) -> BoxFuture<'a, PortResult<String>> {
         Box::pin(async move {
             if account.token.is_none() {
-                let response = self.get(&format!("{}/projects?per_page=1&simple=true", account.api), account).send().await.context("GitLab didn't answer")?;
+                let response = self
+                    .get(&format!("{}/projects?per_page=1&simple=true", account.api), account)
+                    .send()
+                    .await
+                    .context("GitLab didn't answer")?;
                 refused(response, "no API here").await?;
                 return Ok("no token: public projects only".to_owned());
             }
-            let response = self.get(&format!("{}/user", account.api), account).send().await.context("GitLab didn't answer")?;
+            let response = self
+                .get(&format!("{}/user", account.api), account)
+                .send()
+                .await
+                .context("GitLab didn't answer")?;
             let user: User = refused(response, "no user for this token").await?.json().await?;
             Ok(format!("signed in as {}", user.username))
         })
     }
 
-    fn releases<'a>(&'a self, account: Account<'a>, project: &'a str, etag: Option<&'a str>) -> BoxFuture<'a, PortResult<Listing>> {
+    fn releases<'a>(
+        &'a self,
+        account: Account<'a>,
+        project: &'a str,
+        etag: Option<&'a str>,
+    ) -> BoxFuture<'a, PortResult<Listing>> {
         Box::pin(async move {
-            let url = format!("{}/projects/{}/releases?per_page={}", account.api, neocloud_domain::percent::encode(project), super::RELEASES_READ);
+            let url = format!(
+                "{}/projects/{}/releases?per_page={}",
+                account.api,
+                neocloud_domain::percent::encode(project),
+                super::RELEASES_READ
+            );
             let mut request = self.get(&url, account);
             if let Some(etag) = etag {
                 request = request.header("if-none-match", etag);
@@ -139,7 +168,8 @@ impl SourcePort for GitLab {
             }
             let response = refused(response, &format!("no project {project}")).await?;
             let etag = response_etag(&response);
-            let listed: Vec<GlRelease> = response.json().await.context("GitLab answered something other than releases")?;
+            let listed: Vec<GlRelease> =
+                response.json().await.context("GitLab answered something other than releases")?;
             let releases = listed
                 .into_iter()
                 .map(|r| Release {
@@ -148,7 +178,12 @@ impl SourcePort for GitLab {
                     tag: r.tag_name,
                     published_at: r.released_at,
                     web_url: r.links.page,
-                    assets: r.assets.links.into_iter().map(|l| super::Asset { name: l.name, url: l.url, size: None }).collect(),
+                    assets: r
+                        .assets
+                        .links
+                        .into_iter()
+                        .map(|l| super::Asset { name: l.name, url: l.url, size: None })
+                        .collect(),
                 })
                 .collect();
             Ok(Listing::Releases { releases, etag })
@@ -164,7 +199,9 @@ impl SourcePort for GitLab {
     }
 
     fn webhook_help(&self, project: &str) -> String {
-        format!("On GitLab: {project} → Settings → Webhooks → Add new webhook, with this URL and Releases events.")
+        format!(
+            "On GitLab: {project} → Settings → Webhooks → Add new webhook, with this URL and Releases events."
+        )
     }
 }
 
@@ -188,7 +225,10 @@ mod tests {
             assert_eq!(gitlab.parse_location(input, ACCOUNT), None, "{input}");
         }
         assert_eq!(gitlab.api_url("").unwrap(), "https://gitlab.com/api/v4");
-        assert_eq!(gitlab.api_url("https://gitlab.example.com/").unwrap(), "https://gitlab.example.com/api/v4");
+        assert_eq!(
+            gitlab.api_url("https://gitlab.example.com/").unwrap(),
+            "https://gitlab.example.com/api/v4"
+        );
         assert!(gitlab.api_url("gitlab.example.com").is_err());
     }
 }

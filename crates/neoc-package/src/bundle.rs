@@ -22,7 +22,10 @@
 //! A name that is not a Luau file there (a built-in `std:`/`lib:`/`vnd:` module, a native library, a name built at
 //! run time) is left to the loaders the program has. Native libraries are never inside a bundle.
 
-use crate::{PackageError, scan::{computed_requires, literal_requires, package_path_assignments}};
+use crate::{
+    PackageError,
+    scan::{computed_requires, literal_requires, package_path_assignments},
+};
 use neoc_vm_core::resolve::{ModuleSource, expand, normalize, not_a_file_name, templates};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -59,14 +62,18 @@ fn quote(text: &str) -> String {
 type Reach = (BTreeMap<String, String>, BTreeMap<String, BTreeSet<String>>, Vec<String>);
 
 fn reach(entry: &str, source: &dyn ModuleSource, path: &str) -> Result<Reach, PackageError> {
-    let (mut files, mut names, mut warnings) = (BTreeMap::new(), BTreeMap::<String, BTreeSet<String>>::new(), Vec::new());
+    let (mut files, mut names, mut warnings) =
+        (BTreeMap::new(), BTreeMap::<String, BTreeSet<String>>::new(), Vec::new());
     let mut queue = VecDeque::from([entry.to_owned()]);
     let mut seen = BTreeSet::from([entry.to_owned()]);
     while let Some(file) = queue.pop_front() {
         let bytes = source.read(&file).ok_or_else(|| PackageError::new(format!("there is no {file}")))?;
-        let text = String::from_utf8(bytes).map_err(|_| PackageError::new(format!("{file} is not UTF-8 text")))?;
+        let text =
+            String::from_utf8(bytes).map_err(|_| PackageError::new(format!("{file} is not UTF-8 text")))?;
         for name in literal_requires(&text).into_iter().filter(|name| !not_a_file_name(name)) {
-            let found = templates(path).map(|template| normalize(&expand(template, &name))).find(|target| source.exists(target));
+            let found = templates(path)
+                .map(|template| normalize(&expand(template, &name)))
+                .find(|target| source.exists(target));
             if let Some(target) = found {
                 if seen.insert(target.clone()) {
                     queue.push_back(target.clone());
@@ -98,7 +105,12 @@ pub struct Built {
 ///
 /// # Errors
 /// The entry (or a file it requires) is missing or not UTF-8 text.
-pub fn write(entry: &str, source: &dyn ModuleSource, path: &str, manifest: &Map<String, Value>) -> Result<String, PackageError> {
+pub fn write(
+    entry: &str,
+    source: &dyn ModuleSource,
+    path: &str,
+    manifest: &Map<String, Value>,
+) -> Result<String, PackageError> {
     build(entry, source, path, manifest).map(|built| built.text)
 }
 
@@ -106,12 +118,20 @@ pub fn write(entry: &str, source: &dyn ModuleSource, path: &str, manifest: &Map<
 ///
 /// # Errors
 /// As [`write`].
-pub fn build(entry: &str, source: &dyn ModuleSource, path: &str, manifest: &Map<String, Value>) -> Result<Built, PackageError> {
+pub fn build(
+    entry: &str,
+    source: &dyn ModuleSource,
+    path: &str,
+    manifest: &Map<String, Value>,
+) -> Result<Built, PackageError> {
     let entry = normalize(entry);
     let (files, names, warnings) = reach(&entry, source, path)?;
     let json = serde_json::to_string_pretty(manifest).map_err(|e| PackageError::new(e.to_string()))?;
     // a level of `=` the manifest does not close early
-    let level = (0..=json.len()).map(|n| "=".repeat(n)).find(|level| !json.contains(&format!("]{level}]"))).unwrap_or_default();
+    let level = (0..=json.len())
+        .map(|n| "=".repeat(n))
+        .find(|level| !json.contains(&format!("]{level}]")))
+        .unwrap_or_default();
     let mut out = format!("--[{level}[{MAGIC} {VERSION}\n{json}\n]{level}]\n");
     for (file, text) in files.iter().filter(|(file, _)| **file != entry) {
         // the source follows the marker's line, so its lines are the file's own
@@ -148,7 +168,11 @@ pub fn chunks(text: &str) -> Vec<Chunk<'_>> {
         let after = &rest[at + CHUNK.len()..];
         let Some(end) = after.find("]]") else { break };
         let body = &after[end + 2..];
-        let next = body.match_indices(CHUNK).map(|(at, _)| at).find(|at| at_line_start(body, *at)).unwrap_or(body.len());
+        let next = body
+            .match_indices(CHUNK)
+            .map(|(at, _)| at)
+            .find(|at| at_line_start(body, *at))
+            .unwrap_or(body.len());
         found.push(Chunk { file: &after[..end], text: &body[..next] });
         rest = &body[next..];
     }
@@ -167,9 +191,12 @@ pub fn header(text: &str) -> Option<Result<Map<String, Value>, PackageError>> {
     let close = format!("]{}]", "=".repeat(level));
     Some((|| {
         if version.trim() != VERSION.to_string() {
-            return Err(PackageError::new(format!("a {MAGIC} of version{version}: this build reads version {VERSION}")));
+            return Err(PackageError::new(format!(
+                "a {MAGIC} of version{version}: this build reads version {VERSION}"
+            )));
         }
-        let (json, _) = rest.split_once(&close).ok_or_else(|| PackageError::new("the bundle's header is not closed"))?;
+        let (json, _) =
+            rest.split_once(&close).ok_or_else(|| PackageError::new("the bundle's header is not closed"))?;
         match serde_json::from_str(json) {
             Ok(Value::Object(manifest)) => Ok(manifest),
             _ => Err(PackageError::new("the bundle's header is not a JSON object")),
@@ -214,7 +241,8 @@ mod tests {
     #[test]
     fn the_header_round_trips_and_a_plain_script_has_none() {
         let source = memory(&[("main.luau", "return 1")]);
-        let manifest = serde_json::from_str::<Map<String, Value>>(r#"{"allow":["lib:json"],"note":"]]"}"#).unwrap();
+        let manifest =
+            serde_json::from_str::<Map<String, Value>>(r#"{"allow":["lib:json"],"note":"]]"}"#).unwrap();
         let text = write("main.luau", &source, DEFAULT_PATH, &manifest).unwrap();
         assert!(text.starts_with("--[=[neoc-bundle 1\n"), "{text}");
         assert_eq!(header(&text).unwrap().unwrap(), manifest);
@@ -225,15 +253,26 @@ mod tests {
 
     #[test]
     fn a_computed_require_is_a_warning_naming_the_file_and_line() {
-        let source = memory(&[("main.luau", "local a = require('a')\nlocal b = require('x' .. n)"), ("a.luau", "\n\nreturn require(name)")]);
+        let source = memory(&[
+            ("main.luau", "local a = require('a')\nlocal b = require('x' .. n)"),
+            ("a.luau", "\n\nreturn require(name)"),
+        ]);
         let built = build("main.luau", &source, DEFAULT_PATH, &Map::new()).unwrap();
         assert_eq!(built.warnings.len(), 2, "{:?}", built.warnings);
         for expected in ["a.luau:3:", "main.luau:2:", "can't be included", "looked up at run time"] {
-            assert!(built.warnings.iter().any(|w| w.contains(expected)), "{expected} in {:?}", built.warnings);
+            assert!(
+                built.warnings.iter().any(|w| w.contains(expected)),
+                "{expected} in {:?}",
+                built.warnings
+            );
         }
         let assigned = memory(&[("main.luau", "package.path = './x/?.luau;' .. package.path")]);
         let built = build("main.luau", &assigned, DEFAULT_PATH, &Map::new()).unwrap();
-        assert!(built.warnings.iter().any(|w| w.starts_with("main.luau:1: package.path is assigned")), "{:?}", built.warnings);
+        assert!(
+            built.warnings.iter().any(|w| w.starts_with("main.luau:1: package.path is assigned")),
+            "{:?}",
+            built.warnings
+        );
         let plain = build("a.luau", &memory(&[("a.luau", "return 1")]), DEFAULT_PATH, &Map::new()).unwrap();
         assert!(plain.warnings.is_empty());
     }

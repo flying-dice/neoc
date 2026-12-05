@@ -68,8 +68,14 @@ pub mod hex {
             ::hex::FromHexError::InvalidHexCharacter { c, index } => DecodeError::InvalidCharacter {
                 character: c.to_string(),
                 // Only invalid input needs the mapping back to the original bytes.
-                offset: wide(input.iter().enumerate().filter(|(_, b)| !b.is_ascii_whitespace())
-                    .nth(index).map_or(index, |(at, _)| at)),
+                offset: wide(
+                    input
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, b)| !b.is_ascii_whitespace())
+                        .nth(index)
+                        .map_or(index, |(at, _)| at),
+                ),
             },
             // `hex` raises this only for fixed-size targets, which `decode` to a Vec never is
             ::hex::FromHexError::OddLength | ::hex::FromHexError::InvalidStringLength => {

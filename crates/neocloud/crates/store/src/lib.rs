@@ -19,7 +19,10 @@ mod store;
 
 pub use bindings::{references_to, resolve as resolve_bindings};
 pub use cache::PostgresCache;
-pub use catalog::{BuildOutcome, ListedRelease, NewRelease, NewSource, NewestStable, ReleaseToBuild, SourceRecord, SourceStatus};
+pub use catalog::{
+    BuildOutcome, ListedRelease, NewRelease, NewSource, NewestStable, ReleaseToBuild, SourceRecord,
+    SourceStatus,
+};
 pub use grants::{GrantChange, GrantEvent};
 pub use kv::PostgresKv;
 pub use listen::Listener;

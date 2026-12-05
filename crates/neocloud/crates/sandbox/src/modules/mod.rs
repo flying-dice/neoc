@@ -38,9 +38,9 @@ pub use queue::Message;
 
 use crate::{Platform, Resources};
 use mlua_ir::IntoLuaRet as _;
-use neocloud_domain::{bundle::Kind, resource::Resolved};
 use neoc_vm::mlua::{self, Function, Lua};
 use neoc_vm_lib_json::json::Node;
+use neocloud_domain::{bundle::Kind, resource::Resolved};
 use parking_lot::Mutex;
 use serde_json::Value;
 use std::{
@@ -49,8 +49,16 @@ use std::{
 };
 
 /// The platform modules, for the allowlist.
-pub const PLATFORM: &[&str] =
-    &["neocloud:http", "neocloud:kv", "neocloud:cache", "neocloud:sql", "neocloud:queue", "neocloud:cron", "neocloud:env", "neocloud:node"];
+pub const PLATFORM: &[&str] = &[
+    "neocloud:http",
+    "neocloud:kv",
+    "neocloud:cache",
+    "neocloud:sql",
+    "neocloud:queue",
+    "neocloud:cron",
+    "neocloud:env",
+    "neocloud:node",
+];
 
 /// What the app's entry registered.
 #[derive(Default)]

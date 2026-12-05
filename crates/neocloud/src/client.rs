@@ -45,10 +45,15 @@ impl Client {
         if let Some(body) = body {
             request = request.json(&body);
         }
-        let response = request.send().await.with_context(|| format!("no NeoCloud node answered at {}", self.base))?;
+        let response =
+            request.send().await.with_context(|| format!("no NeoCloud node answered at {}", self.base))?;
         let status = response.status();
         let text = response.text().await?;
-        let value: Value = if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::String(text)) };
+        let value: Value = if text.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text).unwrap_or(Value::String(text))
+        };
         if !status.is_success() {
             let message = value["error"].as_str().map_or_else(|| value.to_string(), str::to_owned);
             if status == reqwest::StatusCode::UNAUTHORIZED {
@@ -67,15 +72,24 @@ impl Client {
             body.insert("grant_declared".to_owned(), json!(true));
             body.insert("granted_by".to_owned(), json!(by));
         }
-        let result = self.send("POST", &format!("/api/apps/{app}/deployments"), Some(Value::Object(body))).await?;
+        let result =
+            self.send("POST", &format!("/api/apps/{app}/deployments"), Some(Value::Object(body))).await?;
         let revision = result["revision"].as_str().unwrap_or_default().to_owned();
-        let names = |key: &str| result[key].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(str::to_owned)).collect();
+        let names = |key: &str| {
+            result[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|m| m.as_str().map(str::to_owned))
+                .collect()
+        };
         Ok(Deployed { app, revision, pending: names("pending"), granted: names("granted") })
     }
 
     /// An app's log lines after the line `after`, at most `limit`.
     pub async fn log_lines(&self, app: &str, after: i64, limit: i64) -> anyhow::Result<Vec<Value>> {
-        let result = self.send("GET", &format!("/api/apps/{app}/logs?after={after}&limit={limit}"), None).await?;
+        let result =
+            self.send("GET", &format!("/api/apps/{app}/logs?after={after}&limit={limit}"), None).await?;
         Ok(result["lines"].as_array().cloned().unwrap_or_default())
     }
 }

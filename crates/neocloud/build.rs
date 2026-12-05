@@ -7,7 +7,13 @@
 use std::{path::Path, process::Command};
 
 fn main() -> std::io::Result<()> {
-    for path in ["console/src", "console/index.html", "console/package.json", "console/vite.config.ts", "console/public"] {
+    for path in [
+        "console/src",
+        "console/index.html",
+        "console/package.json",
+        "console/vite.config.ts",
+        "console/public",
+    ] {
         println!("cargo:rerun-if-changed={path}");
     }
     println!("cargo:rerun-if-env-changed=NEOCLOUD_SKIP_CONSOLE_BUILD");
@@ -37,7 +43,9 @@ fn main() -> std::io::Result<()> {
              <h1>NeoCloud</h1><p>This binary was built without its console. Install <a href=\"https://bun.sh\">Bun</a> \
              and rebuild, or run <code>bun run build</code> in <code>crates/neocloud/console</code> first.</p>",
         )?;
-        println!("cargo:warning=no console build found: embedding a placeholder page (install bun to build it)");
+        println!(
+            "cargo:warning=no console build found: embedding a placeholder page (install bun to build it)"
+        );
     }
     Ok(())
 }

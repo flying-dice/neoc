@@ -41,7 +41,8 @@ pub async fn serve(dir: Option<PathBuf>, assets: Arc<dyn Assets>, uri: Uri) -> R
     };
     let mime = mime_guess::from_path(served).first_or_octet_stream();
     // hashed assets never change; index.html must always be fresh
-    let cache = if served.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
+    let cache =
+        if served.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
     let mut response = Response::new(Body::from(bytes));
     if let Ok(value) = HeaderValue::from_str(mime.as_ref()) {
         response.headers_mut().insert(header::CONTENT_TYPE, value);

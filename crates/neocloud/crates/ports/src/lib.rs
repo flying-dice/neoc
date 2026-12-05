@@ -106,7 +106,14 @@ pub trait QueuePort: Send + Sync {
 #[derive(Clone, Debug)]
 pub enum Command {
     Get(String),
-    Set { key: String, value: String, px: Option<i64>, nx: bool, xx: bool, get: bool },
+    Set {
+        key: String,
+        value: String,
+        px: Option<i64>,
+        nx: bool,
+        xx: bool,
+        get: bool,
+    },
     Del(Vec<String>),
     Exists(Vec<String>),
     IncrBy(String, i64),
@@ -122,8 +129,19 @@ pub enum Command {
     ZRem(String, Vec<String>),
     ZCard(String),
     /// By rank, inclusive, negative counts from the end; `rev` for descending.
-    ZRange { key: String, start: i64, stop: i64, rev: bool, with_scores: bool },
-    ZRangeByScore { key: String, min: f64, max: f64, limit: Option<i64> },
+    ZRange {
+        key: String,
+        start: i64,
+        stop: i64,
+        rev: bool,
+        with_scores: bool,
+    },
+    ZRangeByScore {
+        key: String,
+        min: f64,
+        max: f64,
+        limit: Option<i64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -155,11 +173,26 @@ pub trait SqlPort: Send + Sync {
     /// Let go of the connections held for the app's databases (the app was deleted, here or on another node).
     fn forget(&self, _app: &str) {}
     /// Rows as JSON objects: a `SELECT`, or a statement with `RETURNING`.
-    fn query<'a>(&'a self, app: &'a str, sql: &'a str, params: Vec<Value>) -> BoxFuture<'a, PortResult<Value>>;
+    fn query<'a>(
+        &'a self,
+        app: &'a str,
+        sql: &'a str,
+        params: Vec<Value>,
+    ) -> BoxFuture<'a, PortResult<Value>>;
     /// A query in a read-only transaction: a binding the owner shared with `"access": "read"`. A write fails.
-    fn query_read_only<'a>(&'a self, app: &'a str, sql: &'a str, params: Vec<Value>) -> BoxFuture<'a, PortResult<Value>>;
+    fn query_read_only<'a>(
+        &'a self,
+        app: &'a str,
+        sql: &'a str,
+        params: Vec<Value>,
+    ) -> BoxFuture<'a, PortResult<Value>>;
     /// Any statement; returns `{ rows_affected }`.
-    fn exec<'a>(&'a self, app: &'a str, sql: &'a str, params: Vec<Value>) -> BoxFuture<'a, PortResult<Value>>;
+    fn exec<'a>(&'a self, app: &'a str, sql: &'a str, params: Vec<Value>)
+    -> BoxFuture<'a, PortResult<Value>>;
     /// Statements in one transaction: all apply or none do. Each result is `{ rows }` or `{ rows_affected }`.
-    fn batch<'a>(&'a self, app: &'a str, statements: Vec<(String, Vec<Value>, bool)>) -> BoxFuture<'a, PortResult<Value>>;
+    fn batch<'a>(
+        &'a self,
+        app: &'a str,
+        statements: Vec<(String, Vec<Value>, bool)>,
+    ) -> BoxFuture<'a, PortResult<Value>>;
 }

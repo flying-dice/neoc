@@ -22,9 +22,14 @@ use sha2::{Digest, Sha256};
 
 use crate::config::{self, Config, FILE_NAME};
 use crate::errors::NeocError;
-use crate::host::{block_on_runtime, drain_scheduler, engine_with_args, execute, install_shutdown_handler, package_config, report_error};
+use crate::host::{
+    block_on_runtime, drain_scheduler, engine_with_args, execute, install_shutdown_handler,
+    package_config, report_error,
+};
 use crate::permissions::Answer;
-use crate::{PermissionFlags, check_known, dirs, native, policy_for, report_script_error, terminal_prompter};
+use crate::{
+    PermissionFlags, check_known, dirs, native, policy_for, report_script_error, terminal_prompter,
+};
 
 /// What `neoc bundle` takes.
 #[derive(Debug, Args)]
@@ -45,7 +50,8 @@ pub struct Project {
 impl Project {
     /// The project the process is run in.
     pub fn open() -> Result<Self, String> {
-        let cwd = std::env::current_dir().map_err(|e| format!("cannot read the working directory: {e}"))?;
+        let cwd = std::env::current_dir()
+            .map_err(|e| format!("cannot read the working directory: {e}"))?;
         let config = Config::discover(&cwd).map_err(|e| e.to_string())?;
         Ok(Self { cwd, config })
     }
@@ -58,7 +64,8 @@ impl Project {
         let manifest = header_manifest(&self.cwd, self.config.as_ref())?;
         // the files that become modules are the ones a run here would find: by the `package.path` it would start with
         let path = PackageConfig::default().path();
-        let built = bundle::build(&entry.to_string_lossy(), &FsSource, &path, &manifest).map_err(|e| e.to_string())?;
+        let built = bundle::build(&entry.to_string_lossy(), &FsSource, &path, &manifest)
+            .map_err(|e| e.to_string())?;
         for warning in &built.warnings {
             eprintln!("warning: {warning}");
         }
@@ -131,15 +138,29 @@ fn open(path: &str) -> Result<Opened, String> {
     let location = Path::new(path);
     let unreadable = |e: &dyn std::fmt::Display| format!("{path}: {e}");
     if location.is_dir() {
-        let package = Package::from_dir(location, &|file| file.ends_with(".luau") || file.ends_with(".lua")).map_err(|e| unreadable(&e))?;
+        let package = Package::from_dir(location, &|file| {
+            file.ends_with(".luau") || file.ends_with(".lua")
+        })
+        .map_err(|e| unreadable(&e))?;
         let home = std::fs::canonicalize(location).map_err(|e| unreadable(&e))?;
-        let trust_name = format!("{:x}.json", Sha256::digest(home.to_string_lossy().as_bytes()));
-        return Ok(Opened { package, answers: location.join(FILE_NAME), trust_name });
+        let trust_name = format!(
+            "{:x}.json",
+            Sha256::digest(home.to_string_lossy().as_bytes())
+        );
+        return Ok(Opened {
+            package,
+            answers: location.join(FILE_NAME),
+            trust_name,
+        });
     }
     let bytes = std::fs::read(location).map_err(|e| unreadable(&e))?;
     let trust_name = format!("{:x}.json", Sha256::digest(&bytes));
     let answers = dirs::trust_store()?.join(&trust_name);
-    Ok(Opened { package: Package::from_bytes(&bytes).map_err(|e| unreadable(&e))?, answers, trust_name })
+    Ok(Opened {
+        package: Package::from_bytes(&bytes).map_err(|e| unreadable(&e))?,
+        answers,
+        trust_name,
+    })
 }
 
 /// The modules the package asks for that nothing has granted yet: not accepted before, not given by a flag.
@@ -147,13 +168,22 @@ fn unanswered(requested: &[String], trusted: &[String], flags: &PermissionFlags)
     if flags.allow_all {
         return Vec::new();
     }
-    requested.iter().filter(|module| !trusted.contains(module) && !flags.allow.contains(module)).cloned().collect()
+    requested
+        .iter()
+        .filter(|module| !trusted.contains(module) && !flags.allow.contains(module))
+        .cloned()
+        .collect()
 }
 
 /// What the person decides about `requested`, the modules a package's `neoc.json` asks for: those to grant. Asked once,
 /// at a terminal; "always" is kept in `trust`. "No" grants none (each is then asked about when it is required).
 /// Without a terminal the package is refused, with the list and the way to allow it.
-fn confirm(path: &str, requested: &[String], trust: &Path, flags: &PermissionFlags) -> Result<Vec<String>, Box<NeocError>> {
+fn confirm(
+    path: &str,
+    requested: &[String],
+    trust: &Path,
+    flags: &PermissionFlags,
+) -> Result<Vec<String>, Box<NeocError>> {
     let Some(mut prompter) = terminal_prompter(flags) else {
         let list = requested.join(", ");
         return Err(runtime_error(format!(
@@ -165,42 +195,85 @@ fn confirm(path: &str, requested: &[String], trust: &Path, flags: &PermissionFla
         Answer::No => Ok(Vec::new()),
         Answer::Once => Ok(requested.to_vec()),
         Answer::Always => {
-            config::record(trust, requested).map_err(|e| Box::new(NeocError::Config(e.to_string())))?;
+            config::record(trust, requested)
+                .map_err(|e| Box::new(NeocError::Config(e.to_string())))?;
             Ok(requested.to_vec())
         }
     }
 }
 
 fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>> {
-    let Opened { package, answers, trust_name } = open(path).map_err(runtime_error)?;
+    let Opened {
+        package,
+        answers,
+        trust_name,
+    } = open(path).map_err(runtime_error)?;
     // what `neoc.json` says about modules is read as it is for a project on disk
-    let text = package.files().get(MANIFESTS[0]).map_or_else(|| "{}".to_owned(), |bytes| String::from_utf8_lossy(bytes).into_owned());
-    let config = Config::parse(Path::new(MANIFESTS[0]), &text).map_err(|e| Box::new(NeocError::Config(format!("{path}: {e}"))))?;
-    let manifest = package.manifest(&MANIFESTS[..1]).ok().flatten().unwrap_or_default();
+    let text = package.files().get(MANIFESTS[0]).map_or_else(
+        || "{}".to_owned(),
+        |bytes| String::from_utf8_lossy(bytes).into_owned(),
+    );
+    let config = Config::parse(Path::new(MANIFESTS[0]), &text)
+        .map_err(|e| Box::new(NeocError::Config(format!("{path}: {e}"))))?;
+    let manifest = package
+        .manifest(&MANIFESTS[..1])
+        .ok()
+        .flatten()
+        .unwrap_or_default();
     check_known(&config.allow, &format!("neoc.json in {path}"))?;
     check_known(&flags.allow, "--allow")?;
     // what the package asks for is a request: only what the person accepted (now or before) is granted
     let trust = dirs::trust_store().map(|store| store.join(&trust_name));
     let accepted_in = trust.as_ref().ok().cloned();
     let trusted = match &trust {
-        Ok(file) if file.is_file() => Config::load(file).map_err(|e| Box::new(NeocError::Config(e.to_string())))?.allow,
+        Ok(file) if file.is_file() => {
+            Config::load(file)
+                .map_err(|e| Box::new(NeocError::Config(e.to_string())))?
+                .allow
+        }
         _ => Vec::new(),
     };
     let requested = unanswered(&config.allow, &trusted, flags);
-    let accepted = if requested.is_empty() { Vec::new() } else { confirm(path, &requested, &trust.map_err(runtime_error)?, flags)? };
+    let accepted = if requested.is_empty() {
+        Vec::new()
+    } else {
+        confirm(path, &requested, &trust.map_err(runtime_error)?, flags)?
+    };
     let entry = Package::entry(&manifest);
     let source = package
         .read(&entry)
         .and_then(|bytes| String::from_utf8(bytes).ok())
-        .ok_or_else(|| runtime_error(format!("{path}: there is no {entry} (set \"main\" in neoc.json to name the entry)")))?;
-    let libraries = package.natives().into_iter().filter_map(|file| package.files().get(file).map(|bytes| (file, bytes.as_slice())));
+        .ok_or_else(|| {
+            runtime_error(format!(
+                "{path}: there is no {entry} (set \"main\" in neoc.json to name the entry)"
+            ))
+        })?;
+    let libraries = package.natives().into_iter().filter_map(|file| {
+        package
+            .files()
+            .get(file)
+            .map(|bytes| (file, bytes.as_slice()))
+    });
     let cpath = native::extract(libraries).map_err(runtime_error)?;
-    let dir = std::env::current_dir().map_err(|e| runtime_error(format!("cannot read the working directory: {e}")))?;
-    let allow = trusted.into_iter().chain(accepted).chain(flags.allow.clone());
-    let policy = Arc::new(policy_for(flags, allow, dir, Some(answers)).with_acceptance(accepted_in));
+    let dir = std::env::current_dir()
+        .map_err(|e| runtime_error(format!("cannot read the working directory: {e}")))?;
+    let allow = trusted
+        .into_iter()
+        .chain(accepted)
+        .chain(flags.allow.clone());
+    let policy =
+        Arc::new(policy_for(flags, allow, dir, Some(answers)).with_acceptance(accepted_in));
     let package = Arc::new(package);
-    let config = PackageConfig { cpath_first: cpath, ..package_config(package.clone(), Some(policy)) };
-    Ok(Launch { package, config, entry, source })
+    let config = PackageConfig {
+        cpath_first: cpath,
+        ..package_config(package.clone(), Some(policy))
+    };
+    Ok(Launch {
+        package,
+        config,
+        entry,
+        source,
+    })
 }
 
 impl Launch {
@@ -210,7 +283,11 @@ impl Launch {
         // named for the entry's path in the package, as the chunk of a file is
         let chunk = neoc_vm::load_source(&engine, &self.source).set_name(normalize(&self.entry));
         if let Err(e) = execute(chunk).await {
-            let other = |chunk: &str| self.package.read(chunk).and_then(|bytes| String::from_utf8(bytes).ok());
+            let other = |chunk: &str| {
+                self.package
+                    .read(chunk)
+                    .and_then(|bytes| String::from_utf8(bytes).ok())
+            };
             report_script_error(&e, &self.source, &self.entry, &other);
         }
         drain_scheduler(&engine).await;

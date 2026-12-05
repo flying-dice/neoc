@@ -35,7 +35,13 @@ async fn offer_grants(client: &Client, app: &str, pending: &[String]) -> anyhow:
         let mut answer = String::new();
         std::io::stdin().lock().read_line(&mut answer)?;
         if matches!(answer.trim().to_lowercase().as_str(), "y" | "yes") {
-            client.send("POST", &format!("/api/apps/{app}/grants"), Some(json!({ "modules": pending, "by": "cli" }))).await?;
+            client
+                .send(
+                    "POST",
+                    &format!("/api/apps/{app}/grants"),
+                    Some(json!({ "modules": pending, "by": "cli" })),
+                )
+                .await?;
             println!("{} granted {list} to {app}", paint("32", "✓"));
             return Ok(());
         }
@@ -48,8 +54,17 @@ pub async fn rollback(client: &Client, app: &str, revision: &str, accept: bool) 
     let body = json!({ "revision": revision, "accept": accept, "by": "cli" });
     let result = client.send("POST", &format!("/api/apps/{app}/rollback"), Some(body)).await?;
     if result["held"] == true {
-        let extra = result["extra"].as_array().into_iter().flatten().filter_map(|m| m.as_str()).collect::<Vec<_>>().join(", ");
-        println!("{} {revision} needs {extra}, which {app} isn't granted: it waits for approval and the live revision keeps serving", paint("33", "!"));
+        let extra = result["extra"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| m.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        println!(
+            "{} {revision} needs {extra}, which {app} isn't granted: it waits for approval and the live revision keeps serving",
+            paint("33", "!")
+        );
         println!("  grant them and roll back with `neocloud rollback {app} {revision} --accept`");
     } else {
         println!("{} {app} is live as {revision}", paint("32", "✓"));
@@ -105,7 +120,10 @@ pub async fn secret(action: SecretAction) -> anyhow::Result<()> {
                 std::io::stdin().read_to_string(&mut value)?;
                 value.trim_end_matches(['\n', '\r']).to_owned()
             };
-            remote.client().send("PUT", &format!("/api/apps/{app}/secrets/{name}"), Some(json!({ "value": value }))).await?;
+            remote
+                .client()
+                .send("PUT", &format!("/api/apps/{app}/secrets/{name}"), Some(json!({ "value": value })))
+                .await?;
             println!("{} set {name} on {app}", paint("32", "✓"));
         }
         SecretAction::List { app, remote } => {

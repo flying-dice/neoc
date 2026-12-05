@@ -1,6 +1,9 @@
 //! The route table.
 
-use crate::{ApiSettings, AppState, Assets, adapters, apps, auth::authenticate, catalog, cluster, console, data, grants, mcp, serve};
+use crate::{
+    ApiSettings, AppState, Assets, adapters, apps, auth::authenticate, catalog, cluster, console, data,
+    grants, mcp, serve,
+};
 use axum::{
     Router,
     http::Uri,
@@ -12,7 +15,12 @@ use neocloud_runtime::Runtime;
 use neocloud_source::Catalog;
 use std::sync::Arc;
 
-pub fn router(runtime: Arc<Runtime>, catalog: Arc<Catalog>, assets: Arc<dyn Assets>, settings: ApiSettings) -> Router {
+pub fn router(
+    runtime: Arc<Runtime>,
+    catalog: Arc<Catalog>,
+    assets: Arc<dyn Assets>,
+    settings: ApiSettings,
+) -> Router {
     let settings = Arc::new(settings);
     let control: Router<AppState> = Router::new()
         .route("/api/platform", get(cluster::platform))
@@ -25,7 +33,9 @@ pub fn router(runtime: Arc<Runtime>, catalog: Arc<Catalog>, assets: Arc<dyn Asse
         // a package body may be as large as an archive (a JSON deployment is limited to 8 MiB by the bundle's own check)
         .route(
             "/api/apps/{app}/deployments",
-            post(apps::deploy).layer(axum::extract::DefaultBodyLimit::max(neoc_package::MAX_ARCHIVE)).get(apps::deployments),
+            post(apps::deploy)
+                .layer(axum::extract::DefaultBodyLimit::max(neoc_package::MAX_ARCHIVE))
+                .get(apps::deployments),
         )
         .route("/api/apps/{app}/deployments/{revision}", get(apps::revision))
         .route("/api/apps/{app}/rollback", post(apps::rollback))
@@ -42,7 +52,10 @@ pub fn router(runtime: Arc<Runtime>, catalog: Arc<Catalog>, assets: Arc<dyn Asse
         .route("/api/apps/{app}/queues/{queue}/messages", post(data::send_message))
         .route("/api/apps/{app}/dead-letters/redrive", post(data::redrive))
         .route("/api/sources", get(catalog::source_kinds))
-        .route("/api/apps/{app}/source", get(catalog::source_view).put(catalog::source_add).delete(catalog::source_remove))
+        .route(
+            "/api/apps/{app}/source",
+            get(catalog::source_view).put(catalog::source_add).delete(catalog::source_remove),
+        )
         .route("/api/apps/{app}/source/sync", post(catalog::source_sync))
         .route("/api/apps/{app}/source/releases/{tag}/{action}", post(catalog::release_action))
         .route("/api/adapters", get(adapters::list).post(adapters::install))

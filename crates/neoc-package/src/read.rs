@@ -30,7 +30,10 @@ impl Budget {
     fn file(&mut self, path: &str, size: usize) -> Result<(), PackageError> {
         self.total = self.total.saturating_add(size).saturating_add(path.len());
         if self.total > MAX_FILES {
-            return Err(PackageError::new(format!("the package's files are over {} MiB", MAX_FILES / 1024 / 1024)));
+            return Err(PackageError::new(format!(
+                "the package's files are over {} MiB",
+                MAX_FILES / 1024 / 1024
+            )));
         }
         Ok(())
     }
@@ -49,7 +52,10 @@ fn clean(name: &str) -> Result<Option<String>, PackageError> {
         return Err(PackageError::new(format!("the package holds an entry outside its directory: {name}")));
     }
     if path.len() > MAX_PATH {
-        return Err(PackageError::new(format!("the package holds a path over {MAX_PATH} characters: {}…", &path[..40.min(path.len())])));
+        return Err(PackageError::new(format!(
+            "the package holds a path over {MAX_PATH} characters: {}…",
+            &path[..40.min(path.len())]
+        )));
     }
     let path = path.trim_end_matches('/');
     Ok((!path.is_empty()).then(|| path.to_owned()))
@@ -58,12 +64,23 @@ fn clean(name: &str) -> Result<Option<String>, PackageError> {
 /// The files under `dir`, by path relative to it. Hidden files and links are skipped, and so is a file `keep` doesn't
 /// name (a manifest and a native library are always named: the caller must see them to refuse them).
 pub(crate) fn dir(dir: &Path, keep: &dyn Fn(&str) -> bool) -> Result<Files, PackageError> {
-    fn walk(root: &Path, dir: &Path, keep: &dyn Fn(&str) -> bool, budget: &mut Budget, files: &mut Files) -> Result<(), PackageError> {
-        let unreadable = |path: &Path, e: std::io::Error| PackageError::new(format!("{}: {e}", path.display()));
+    fn walk(
+        root: &Path,
+        dir: &Path,
+        keep: &dyn Fn(&str) -> bool,
+        budget: &mut Budget,
+        files: &mut Files,
+    ) -> Result<(), PackageError> {
+        let unreadable =
+            |path: &Path, e: std::io::Error| PackageError::new(format!("{}: {e}", path.display()));
         for entry in std::fs::read_dir(dir).map_err(|e| unreadable(dir, e))? {
             let entry = entry.map_err(|e| unreadable(dir, e))?;
             let path = entry.path();
-            let relative = path.strip_prefix(root).map_err(|e| PackageError::new(e.to_string()))?.to_string_lossy().replace('\\', "/");
+            let relative = path
+                .strip_prefix(root)
+                .map_err(|e| PackageError::new(e.to_string()))?
+                .to_string_lossy()
+                .replace('\\', "/");
             if hidden(&relative) {
                 continue;
             }

@@ -39,7 +39,10 @@ pub async fn init_from_template(
     Path(app): Path<String>,
     Json(body): Json<InitBody>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    Ok((StatusCode::CREATED, Json(ops::init_from_template(&runtime, assets.as_ref(), &app, &body.template).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(ops::init_from_template(&runtime, assets.as_ref(), &app, &body.template).await?),
+    ))
 }
 
 /// How a deploy sent as a package (not JSON) says what a JSON body says inside it.
@@ -61,9 +64,15 @@ pub async fn deploy(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let json = headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|kind| kind.contains("json"));
+    let json =
+        headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|kind| kind.contains("json"));
     let (body, skipped) = if json {
-        (serde_json::from_slice::<DeployBody>(&body).map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, format!("the deployment: {e}")))?, Vec::new())
+        (
+            serde_json::from_slice::<DeployBody>(&body).map_err(|e| {
+                ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, format!("the deployment: {e}"))
+            })?,
+            Vec::new(),
+        )
     } else {
         ops::package_deployment(&body, &query)?
     };
@@ -93,11 +102,19 @@ pub struct RollbackBody {
     by: Option<String>,
 }
 
-pub async fn rollback(State(runtime): RuntimeState, Path(app): Path<String>, Json(body): Json<RollbackBody>) -> Reply {
+pub async fn rollback(
+    State(runtime): RuntimeState,
+    Path(app): Path<String>,
+    Json(body): Json<RollbackBody>,
+) -> Reply {
     Ok(Json(ops::rollback(&runtime, &app, &body.revision, body.accept, body.by.as_deref()).await?))
 }
 
-pub async fn invoke(State(runtime): RuntimeState, Path(app): Path<String>, Json(body): Json<ops::InvokeBody>) -> Reply {
+pub async fn invoke(
+    State(runtime): RuntimeState,
+    Path(app): Path<String>,
+    Json(body): Json<ops::InvokeBody>,
+) -> Reply {
     Ok(Json(ops::invoke_app(&runtime, &app, body).await?))
 }
 
@@ -108,6 +125,10 @@ pub struct DeleteQuery {
 }
 
 /// `DELETE /api/apps/<app>[?force=true]`: remove the app and everything it owns.
-pub async fn delete_app(State(runtime): RuntimeState, Path(app): Path<String>, Query(query): Query<DeleteQuery>) -> Reply {
+pub async fn delete_app(
+    State(runtime): RuntimeState,
+    Path(app): Path<String>,
+    Query(query): Query<DeleteQuery>,
+) -> Reply {
     Ok(Json(ops::delete_app(&runtime, &app, query.force).await?))
 }

@@ -28,8 +28,10 @@ pub async fn run(mut args: NodeArgs, mut dirs: Vec<PathBuf>) -> anyhow::Result<(
     if dirs.is_empty() && Path::new("main.luau").exists() {
         dirs.push(PathBuf::from("."));
     }
-    let dirs: Vec<PathBuf> =
-        dirs.iter().map(|d| d.canonicalize().with_context(|| format!("no directory {}", d.display()))).collect::<Result<_, _>>()?;
+    let dirs: Vec<PathBuf> = dirs
+        .iter()
+        .map(|d| d.canonicalize().with_context(|| format!("no directory {}", d.display())))
+        .collect::<Result<_, _>>()?;
     args.data_dir.get_or_insert_with(|| PathBuf::from(".neocloud"));
     args.node.get_or_insert_with(|| "local".to_owned());
     let cfg = Config::from_args(args);
@@ -50,7 +52,11 @@ pub async fn run(mut args: NodeArgs, mut dirs: Vec<PathBuf>) -> anyhow::Result<(
 
 /// Start the node in the background and wait until it listens: its address as a base URL, and the node's task.
 async fn boot_node(cfg: Config) -> anyhow::Result<(String, JoinHandle<anyhow::Result<()>>)> {
-    println!("{}  {}", paint("1;35", "NeoCloud"), paint("2", concat!("v", env!("CARGO_PKG_VERSION"), " · dev")));
+    println!(
+        "{}  {}",
+        paint("1;35", "NeoCloud"),
+        paint("2", concat!("v", env!("CARGO_PKG_VERSION"), " · dev"))
+    );
     if cfg.database_url.is_none() {
         println!("{}", paint("2", "  starting the embedded Postgres (the first run downloads it)…"));
     }
@@ -72,7 +78,12 @@ async fn deploy_all(client: &Client, base: &str, dirs: &[PathBuf]) -> Names {
     for dir in dirs {
         match client.deploy(dir, "dev", Grant::Declared("dev")).await {
             Ok(deployed) => {
-                println!("  {}  {base}/apps/{}/  {}", paint("32", &format!("{:<7}", deployed.app)), deployed.app, paint("2", &deployed.revision));
+                println!(
+                    "  {}  {base}/apps/{}/  {}",
+                    paint("32", &format!("{:<7}", deployed.app)),
+                    deployed.app,
+                    paint("2", &deployed.revision)
+                );
                 println!("{}", paint("2", &granted_line(&deployed)));
                 names.insert(dir.clone(), deployed.app);
             }
@@ -119,7 +130,12 @@ fn watch_and_redeploy(client: &Client, dirs: Vec<PathBuf>, names: Names) -> anyh
                 let name = names.get(dir).cloned().unwrap_or_else(|| dir.display().to_string());
                 match client.deploy(dir, "dev", Grant::Declared("dev")).await {
                     Ok(deployed) => {
-                        println!("{} {} redeployed  {}", stamp(), paint("32", &deployed.app), paint("2", &deployed.revision));
+                        println!(
+                            "{} {} redeployed  {}",
+                            stamp(),
+                            paint("32", &deployed.app),
+                            paint("2", &deployed.revision)
+                        );
                         println!("{}", paint("2", &granted_line(&deployed)));
                     }
                     Err(error) => println!("{} {} {name}: {error:#}", stamp(), paint("31", "✗")),
@@ -136,7 +152,11 @@ fn tail_logs(client: &Client, apps: Vec<String>) {
     tokio::spawn(async move {
         let mut after: HashMap<String, i64> = HashMap::new();
         for app in &apps {
-            let latest = client.log_lines(app, 0, 1).await.ok().and_then(|lines| lines.last().and_then(|l| l["id"].as_i64()));
+            let latest = client
+                .log_lines(app, 0, 1)
+                .await
+                .ok()
+                .and_then(|lines| lines.last().and_then(|l| l["id"].as_i64()));
             after.insert(app.clone(), latest.unwrap_or(0));
         }
         loop {

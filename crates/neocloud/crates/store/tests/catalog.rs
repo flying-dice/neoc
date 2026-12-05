@@ -48,7 +48,8 @@ async fn a_catalog_app_is_stored_synced_claimed_and_built() {
     let status = store.source_status(app).await.unwrap().unwrap();
     assert_eq!(status.who.as_deref(), Some("me"));
 
-    let (stable, pre) = (release("v1", false, "2026-01-01T00:00:00Z"), release("v2-rc", true, "2026-02-01T00:00:00Z"));
+    let (stable, pre) =
+        (release("v1", false, "2026-01-01T00:00:00Z"), release("v2-rc", true, "2026-02-01T00:00:00Z"));
     let asset = Asset { name: "a.tar.gz".into(), url: "https://x/a".into(), size: Some(3) };
     let listed = [
         ListedRelease { release: &stable, asset: Some(&asset), problem: None },
@@ -64,8 +65,18 @@ async fn a_catalog_app_is_stored_synced_claimed_and_built() {
     assert!(store.available_prereleases(app, None).await.unwrap().is_empty(), "the prerelease has no asset");
 
     assert!(store.claim_release(app, "v1").await.unwrap());
-    assert!(!store.claim_release(app, "v1").await.unwrap(), "a second node can't claim a release being built");
-    let outcome = BuildOutcome { status: "deployed", revision: Some("abc"), version: Some("1.0.0"), failure: None, extra: &[], manifest: None };
+    assert!(
+        !store.claim_release(app, "v1").await.unwrap(),
+        "a second node can't claim a release being built"
+    );
+    let outcome = BuildOutcome {
+        status: "deployed",
+        revision: Some("abc"),
+        version: Some("1.0.0"),
+        failure: None,
+        extra: &[],
+        manifest: None,
+    };
     store.finish_release(app, "v1", &outcome).await.unwrap();
     let built = store.release_to_build(app, "v1").await.unwrap().unwrap();
     assert_eq!((built.revision.as_deref(), built.asset_url.as_deref()), (Some("abc"), Some("https://x/a")));

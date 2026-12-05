@@ -29,12 +29,12 @@ pub async fn resolve(store: &Store, app: &str, bundle: &Bundle) -> anyhow::Resul
             };
             owners.insert(owner.to_owned(), active);
         }
-        let owner_bundle = if owner == app { Some(bundle) } else { owners.get(owner).and_then(Option::as_ref) };
+        let owner_bundle =
+            if owner == app { Some(bundle) } else { owners.get(owner).and_then(Option::as_ref) };
         table.insert(binding_name.clone(), grant(app, owner, name, kind, owner_bundle));
     }
     Ok(table)
 }
-
 
 /// Exact references to the live provider that would be broken by deletion. Patterns may match other providers
 /// and carry no expectation that this app exists. Historical required bindings retain their deletion safeguard.

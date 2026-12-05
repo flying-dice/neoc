@@ -35,7 +35,10 @@ pub fn run(dir: &Path, template: &str, force: bool) -> anyhow::Result<()> {
         }
     }
     if !dir.join("neocloud.json").exists() {
-        std::fs::write(dir.join("neocloud.json"), serde_json::to_string_pretty(&json!({ "app": name }))? + "\n")?;
+        std::fs::write(
+            dir.join("neocloud.json"),
+            serde_json::to_string_pretty(&json!({ "app": name }))? + "\n",
+        )?;
     }
     println!("{} created {} from the {template} template", paint("32", "✓"), dir.display());
     println!("  neocloud dev {}", dir.display());

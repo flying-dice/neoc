@@ -13,7 +13,11 @@ use neocloud_domain::token::sha256_hex;
 use neocloud_ports::{BoxFuture, PortResult, SqlPort};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
-use sqlx::{PgPool, Postgres, Row, Transaction, postgres::{PgArguments, PgPoolOptions}, query::Query};
+use sqlx::{
+    PgPool, Postgres, Row, Transaction,
+    postgres::{PgArguments, PgPoolOptions},
+    query::Query,
+};
 use std::{collections::HashMap, time::Duration};
 
 /// Dynamic SQL built only from constants and validated names, so it's safe to send. The app's own SQL never goes
@@ -61,30 +65,38 @@ impl PostgresSql {
         }
         // Postgres cuts names at 63 bytes, which could make two databases one
         if role.len() > MAX_ROLE {
-            anyhow::bail!("the SQL database {app} has too long a name: keep the app's and the database's names under 55 characters together");
+            anyhow::bail!(
+                "the SQL database {app} has too long a name: keep the app's and the database's names under 55 characters together"
+            );
         }
         self.provision(&role).await?;
         let options = (*self.admin.connect_options()).clone().username(&role).password(&self.password(&role));
-        let pool = PgPoolOptions::new().max_connections(APP_CONNECTIONS).idle_timeout(APP_IDLE).connect_lazy_with(options);
+        let pool = PgPoolOptions::new()
+            .max_connections(APP_CONNECTIONS)
+            .idle_timeout(APP_IDLE)
+            .connect_lazy_with(options);
         Ok(self.pools.lock().entry(role).or_insert(pool).clone())
     }
 
     /// Drop the app's database and its named ones: each role, with its schema and everything in it. Idempotent. Skipped
     /// when another app's name maps to the same role (`a-b` and `a_b` both become `nc_app_a_b`), which owns it too.
     pub(crate) async fn drop_databases(admin: &PgPool, app: &str) -> PortResult<()> {
-        let shared = sqlx::query("SELECT 1 FROM apps WHERE name <> $1 AND replace(name, '-', '_') = replace($1, '-', '_')")
-            .bind(app)
-            .fetch_optional(admin)
-            .await?;
+        let shared = sqlx::query(
+            "SELECT 1 FROM apps WHERE name <> $1 AND replace(name, '-', '_') = replace($1, '-', '_')",
+        )
+        .bind(app)
+        .fetch_optional(admin)
+        .await?;
         if shared.is_some() {
             return Ok(());
         }
         let prefix = format!("{}.", Self::role(app));
-        let roles = sqlx::query("SELECT rolname FROM pg_roles WHERE rolname = $1 OR starts_with(rolname, $2)")
-            .bind(Self::role(app))
-            .bind(&prefix)
-            .fetch_all(admin)
-            .await?;
+        let roles =
+            sqlx::query("SELECT rolname FROM pg_roles WHERE rolname = $1 OR starts_with(rolname, $2)")
+                .bind(Self::role(app))
+                .bind(&prefix)
+                .fetch_all(admin)
+                .await?;
         for row in roles {
             let role: String = row.get(0);
             let mut tx = admin.begin().await?;
@@ -99,7 +111,11 @@ impl PostgresSql {
     async fn provision(&self, role: &str) -> PortResult<()> {
         let mut tx = self.admin.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))").bind(role).execute(&mut *tx).await?;
-        let exists = sqlx::query("SELECT 1 FROM pg_roles WHERE rolname = $1").bind(role).fetch_optional(&mut *tx).await?.is_some();
+        let exists = sqlx::query("SELECT 1 FROM pg_roles WHERE rolname = $1")
+            .bind(role)
+            .fetch_optional(&mut *tx)
+            .await?
+            .is_some();
         // the role name is generated from a validated app name and the password is hex, so both are safe to splice;
         // ALTER also moves a role made by an earlier version (NOLOGIN, a member of the platform user) onto this model
         let verb = if exists { "ALTER" } else { "CREATE" };
@@ -120,7 +136,11 @@ impl PostgresSql {
         let role = Self::role(app);
         // PostgreSQL applies all three commands in one exchange. SQLx still owns the
         // transaction and rolls it back if the caller is cancelled.
-        Ok(pool.begin_with(safe!("BEGIN; SET LOCAL search_path TO \"{role}\"; SET LOCAL statement_timeout = '10s'")).await?)
+        Ok(pool
+            .begin_with(safe!(
+                "BEGIN; SET LOCAL search_path TO \"{role}\"; SET LOCAL statement_timeout = '10s'"
+            ))
+            .await?)
     }
 }
 
@@ -140,13 +160,22 @@ fn bind(mut query: Query<'_, Postgres, PgArguments>, params: Vec<Value>) -> Quer
     query
 }
 
-async fn run_query(tx: &mut Transaction<'static, Postgres>, sql: &str, params: Vec<Value>) -> PortResult<Value> {
-    let wrapped = format!("WITH ds_rows AS ({sql}) SELECT coalesce(json_agg(ds_rows), '[]'::json) FROM ds_rows");
+async fn run_query(
+    tx: &mut Transaction<'static, Postgres>,
+    sql: &str,
+    params: Vec<Value>,
+) -> PortResult<Value> {
+    let wrapped =
+        format!("WITH ds_rows AS ({sql}) SELECT coalesce(json_agg(ds_rows), '[]'::json) FROM ds_rows");
     let row = bind(sqlx::query(sqlx::AssertSqlSafe(wrapped)), params).fetch_one(&mut **tx).await?;
     Ok(row.get::<Value, _>(0))
 }
 
-async fn run_exec(tx: &mut Transaction<'static, Postgres>, sql: &str, params: Vec<Value>) -> PortResult<Value> {
+async fn run_exec(
+    tx: &mut Transaction<'static, Postgres>,
+    sql: &str,
+    params: Vec<Value>,
+) -> PortResult<Value> {
     let done = if params.is_empty() {
         // the app's own SQL, run on its own login and schema
         sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_owned())).execute(&mut **tx).await?
@@ -162,7 +191,12 @@ impl SqlPort for PostgresSql {
         self.pools.lock().retain(|role, _| *role != own && !role.starts_with(&prefix));
     }
 
-    fn query<'a>(&'a self, app: &'a str, sql: &'a str, params: Vec<Value>) -> BoxFuture<'a, PortResult<Value>> {
+    fn query<'a>(
+        &'a self,
+        app: &'a str,
+        sql: &'a str,
+        params: Vec<Value>,
+    ) -> BoxFuture<'a, PortResult<Value>> {
         Box::pin(async move {
             let mut tx = self.enter(app).await?;
             let rows = run_query(&mut tx, sql, params).await?;
@@ -171,7 +205,12 @@ impl SqlPort for PostgresSql {
         })
     }
 
-    fn query_read_only<'a>(&'a self, app: &'a str, sql: &'a str, params: Vec<Value>) -> BoxFuture<'a, PortResult<Value>> {
+    fn query_read_only<'a>(
+        &'a self,
+        app: &'a str,
+        sql: &'a str,
+        params: Vec<Value>,
+    ) -> BoxFuture<'a, PortResult<Value>> {
         Box::pin(async move {
             let mut tx = self.enter(app).await?;
             sqlx::raw_sql("SET LOCAL transaction_read_only = on").execute(&mut *tx).await?;
@@ -183,7 +222,12 @@ impl SqlPort for PostgresSql {
         })
     }
 
-    fn exec<'a>(&'a self, app: &'a str, sql: &'a str, params: Vec<Value>) -> BoxFuture<'a, PortResult<Value>> {
+    fn exec<'a>(
+        &'a self,
+        app: &'a str,
+        sql: &'a str,
+        params: Vec<Value>,
+    ) -> BoxFuture<'a, PortResult<Value>> {
         Box::pin(async move {
             let mut tx = self.enter(app).await?;
             let result = run_exec(&mut tx, sql, params).await?;
@@ -192,7 +236,11 @@ impl SqlPort for PostgresSql {
         })
     }
 
-    fn batch<'a>(&'a self, app: &'a str, statements: Vec<(String, Vec<Value>, bool)>) -> BoxFuture<'a, PortResult<Value>> {
+    fn batch<'a>(
+        &'a self,
+        app: &'a str,
+        statements: Vec<(String, Vec<Value>, bool)>,
+    ) -> BoxFuture<'a, PortResult<Value>> {
         Box::pin(async move {
             let mut tx = self.enter(app).await?;
             let mut results = Vec::with_capacity(statements.len());

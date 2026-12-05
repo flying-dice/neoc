@@ -3,7 +3,8 @@ use neoc_vm_core::resolve::{DEFAULT_PATH, MemorySource};
 use std::{io::Write as _, path::Path, sync::Arc};
 
 fn tar_gz(files: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
+    let mut builder =
+        tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
     for (path, body) in files {
         let mut header = tar::Header::new_gnu();
         header.set_size(body.len() as u64);
@@ -30,8 +31,16 @@ fn paths(package: &Package) -> Vec<&str> {
 
 #[test]
 fn an_archive_is_the_directory_at_its_root_or_under_one_folder_and_hidden_files_are_left_out() {
-    let flat = [("./neoc.json", &b"{}"[..]), ("./main.luau", b"return 1"), ("./lib/a.luau", b"x"), ("./.env", b"s")];
-    let nested = [("._app", &b"mac"[..]), ("app/neoc.json", b"{}"), ("app/._main.luau", b"mac"), ("app/main.luau", b"return 1"), ("app/.env", b"x"), ("__MACOSX/app/x", b"m")];
+    let flat =
+        [("./neoc.json", &b"{}"[..]), ("./main.luau", b"return 1"), ("./lib/a.luau", b"x"), ("./.env", b"s")];
+    let nested = [
+        ("._app", &b"mac"[..]),
+        ("app/neoc.json", b"{}"),
+        ("app/._main.luau", b"mac"),
+        ("app/main.luau", b"return 1"),
+        ("app/.env", b"x"),
+        ("__MACOSX/app/x", b"m"),
+    ];
     for (name, make) in [("tar.gz", tar_gz as fn(&[(&str, &[u8])]) -> Vec<u8>), ("zip", zip_of)] {
         let package = Package::from_bytes(&make(&flat)).unwrap();
         assert_eq!(paths(&package), ["lib/a.luau", "main.luau", "neoc.json"], "{name}");
@@ -50,7 +59,8 @@ fn too_many_entries_an_escaping_path_or_a_long_one_are_refused() {
     let long = "a/".repeat(MAX_PATH);
     assert!(Package::from_bytes(&tar_gz(&[(&long, b"x")])).unwrap_err().to_string().contains("over 240"));
     // the writers refuse `..`, so the name goes into the header's bytes
-    let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
+    let mut builder =
+        tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
     let mut header = tar::Header::new_gnu();
     header.set_size(1);
     header.as_old_mut().name[..8].copy_from_slice(b"../evil\0");
@@ -59,7 +69,9 @@ fn too_many_entries_an_escaping_path_or_a_long_one_are_refused() {
     let hostile = builder.into_inner().unwrap().finish().unwrap();
     assert!(Package::from_bytes(&hostile).unwrap_err().to_string().contains("outside"));
     assert!(Package::from_bytes(&zip_of(&[("../evil", b"x")])).unwrap_err().to_string().contains("outside"));
-    assert!(Package::from_bytes(&zip_of(&[("/etc/passwd", b"x")])).unwrap_err().to_string().contains("outside"));
+    assert!(
+        Package::from_bytes(&zip_of(&[("/etc/passwd", b"x")])).unwrap_err().to_string().contains("outside")
+    );
 }
 
 #[test]
@@ -78,12 +90,21 @@ fn a_directory_skips_links_hidden_files_and_what_the_reader_does_not_keep_but_sh
     std::fs::create_dir_all(root.join("lib")).unwrap();
     std::fs::create_dir_all(root.join(".git")).unwrap();
     std::fs::create_dir_all(root.join("node_modules")).unwrap();
-    for (path, body) in [("main.luau", "return 1"), ("lib/a.luau", "x"), ("notes.md", "n"), (".git/HEAD", "h"), ("node_modules/x.luau", "n"), ("neoc.json", "{}"), ("lib/n.so", "elf")] {
+    for (path, body) in [
+        ("main.luau", "return 1"),
+        ("lib/a.luau", "x"),
+        ("notes.md", "n"),
+        (".git/HEAD", "h"),
+        ("node_modules/x.luau", "n"),
+        ("neoc.json", "{}"),
+        ("lib/n.so", "elf"),
+    ] {
         std::fs::write(root.join(path), body).unwrap();
     }
     #[cfg(unix)]
     std::os::unix::fs::symlink("/etc/hosts", root.join("link.luau")).unwrap();
-    let package = Package::from_dir(root, &|path| Path::new(path).extension().is_some_and(|e| e == "luau")).unwrap();
+    let package =
+        Package::from_dir(root, &|path| Path::new(path).extension().is_some_and(|e| e == "luau")).unwrap();
     assert_eq!(paths(&package), ["lib/a.luau", "lib/n.so", "main.luau", "neoc.json"]);
     assert_eq!(package.natives(), ["lib/n.so"]);
 }
@@ -93,8 +114,14 @@ fn a_directorys_files_all_count_against_the_size_limit_though_only_some_are_read
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("main.luau"), "return 1").unwrap();
     // a sparse file: it weighs nothing on disk and is not read
-    std::fs::File::create(dir.path().join("blob.bin")).unwrap().set_len(u64::try_from(MAX_FILES).unwrap() + 1).unwrap();
-    let error = Package::from_dir(dir.path(), &|path| Path::new(path).extension().is_some_and(|e| e == "luau")).unwrap_err().to_string();
+    std::fs::File::create(dir.path().join("blob.bin"))
+        .unwrap()
+        .set_len(u64::try_from(MAX_FILES).unwrap() + 1)
+        .unwrap();
+    let error =
+        Package::from_dir(dir.path(), &|path| Path::new(path).extension().is_some_and(|e| e == "luau"))
+            .unwrap_err()
+            .to_string();
     assert!(error.contains("over 32 MiB"), "{error}");
 }
 
@@ -136,7 +163,8 @@ fn names_that_are_packages() {
 }
 
 fn run_bundle(files: &[(&str, &str)], entry: &str) -> mlua::Result<String> {
-    let source = Arc::new(MemorySource::new(files.iter().map(|(p, s)| ((*p).to_owned(), s.as_bytes().to_vec()))));
+    let source =
+        Arc::new(MemorySource::new(files.iter().map(|(p, s)| ((*p).to_owned(), s.as_bytes().to_vec()))));
     let text = bundle::write(entry, source.as_ref(), DEFAULT_PATH, &Map::new()).unwrap();
     neoc_vm_core::make_engine().expect("engine").load(text).set_name("bundle.luau").eval::<String>()
 }
@@ -144,7 +172,10 @@ fn run_bundle(files: &[(&str, &str)], entry: &str) -> mlua::Result<String> {
 #[test]
 fn a_bundle_runs_and_each_module_runs_once() {
     let files = [
-        ("main.luau", "local a = require('a')\nlocal b = require('b')\nreturn a.name .. b.name .. COUNT .. require('dir.c')"),
+        (
+            "main.luau",
+            "local a = require('a')\nlocal b = require('b')\nreturn a.name .. b.name .. COUNT .. require('dir.c')",
+        ),
         ("a.luau", "COUNT = (COUNT or 0) + 1\nlocal c = require('dir.c')\nreturn { name = 'a' .. c }"),
         ("b.luau", "local a = require('a')\nreturn { name = 'b' .. a.name }"),
         ("dir/c.luau", "return require('dir.d')"),
@@ -155,9 +186,14 @@ fn a_bundle_runs_and_each_module_runs_once() {
 
 #[test]
 fn a_bundle_names_a_cycle_and_leaves_unknown_names_to_the_loaders() {
-    let cycle = [("main.luau", "return require('a')"), ("a.luau", "return require('b')"), ("b.luau", "return require('a')")];
+    let cycle = [
+        ("main.luau", "return require('a')"),
+        ("a.luau", "return require('b')"),
+        ("b.luau", "return require('a')"),
+    ];
     let error = run_bundle(&cycle, "main.luau").unwrap_err().to_string();
     assert!(error.contains("loop or previous error loading module 'a'"), "{error}");
-    let unknown = run_bundle(&[("main.luau", "return require('nothing')")], "main.luau").unwrap_err().to_string();
+    let unknown =
+        run_bundle(&[("main.luau", "return require('nothing')")], "main.luau").unwrap_err().to_string();
     assert!(unknown.contains("module 'nothing' not found:"), "{unknown}");
 }

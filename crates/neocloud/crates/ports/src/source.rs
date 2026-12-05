@@ -34,7 +34,10 @@ pub struct Asset {
 pub enum Listing {
     /// Nothing changed since the `ETag` was given.
     Unchanged,
-    Releases { releases: Vec<Release>, etag: Option<String> },
+    Releases {
+        releases: Vec<Release>,
+        etag: Option<String>,
+    },
 }
 
 /// A release host.
@@ -51,11 +54,16 @@ pub trait SourcePort: Send + Sync {
     /// Check the host and token: who the token signs in as, or why it can't.
     fn check<'a>(&'a self, account: Account<'a>) -> BoxFuture<'a, PortResult<String>>;
     /// The location's newest releases (drafts left out), newest first.
-    fn releases<'a>(&'a self, account: Account<'a>, location: &'a str, etag: Option<&'a str>) -> BoxFuture<'a, PortResult<Listing>>;
+    fn releases<'a>(
+        &'a self,
+        account: Account<'a>,
+        location: &'a str,
+        etag: Option<&'a str>,
+    ) -> BoxFuture<'a, PortResult<Listing>>;
     /// An asset's bytes, up to `neoc_package::MAX_ARCHIVE`.
-    fn download<'a>(&'a self, account: Account<'a>, asset_url: &'a str) -> BoxFuture<'a, PortResult<Vec<u8>>>;
+    fn download<'a>(&'a self, account: Account<'a>, asset_url: &'a str)
+    -> BoxFuture<'a, PortResult<Vec<u8>>>;
     /// Where to add the app's webhook URL on this host, for the dashboard. The webhook only starts a fetch: hosts
     /// need no signature scheme here, and nothing in a delivery is read.
     fn webhook_help(&self, location: &str) -> String;
 }
-

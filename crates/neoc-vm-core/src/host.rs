@@ -92,7 +92,10 @@ impl Host for Neoc {
     fn wrap(&self, call: &Call, body: Body) -> Body {
         if spanned(call) {
             let span = span(call);
-            Box::pin(leaf(role(call.hint), recorded(span.clone(), body).instrument(bridge_span(call)).instrument(span)))
+            Box::pin(leaf(
+                role(call.hint),
+                recorded(span.clone(), body).instrument(bridge_span(call)).instrument(span),
+            ))
         } else {
             Box::pin(leaf(role(call.hint), body))
         }
@@ -151,7 +154,9 @@ mod tests {
     fn dynamic_spans_respect_the_subscribers_metadata_filter() {
         tracing::subscriber::with_default(Recorded::default(), || {
             assert!(crate::span::dyn_span("excluded", "method").is_disabled());
-            assert!(crate::span::script_span("excluded", "app", tracing::Level::INFO, "private").is_disabled());
+            assert!(
+                crate::span::script_span("excluded", "app", tracing::Level::INFO, "private").is_disabled()
+            );
         });
     }
 

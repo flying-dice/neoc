@@ -10,7 +10,14 @@ pub trait Coordination: Send + Sync {
     fn live_nodes(&self) -> BoxFuture<'_, PortResult<i64>>;
     /// Take or renew `node`'s lease on a partition for `ttl_secs`. A lease another node holds is taken over only
     /// when it has expired and `takeover` is set. Returns whether `node` now holds it.
-    fn lease<'a>(&'a self, topic: &'a str, partition: i32, node: &'a str, ttl_secs: f64, takeover: bool) -> BoxFuture<'a, PortResult<bool>>;
+    fn lease<'a>(
+        &'a self,
+        topic: &'a str,
+        partition: i32,
+        node: &'a str,
+        ttl_secs: f64,
+        takeover: bool,
+    ) -> BoxFuture<'a, PortResult<bool>>;
     /// Let go of a lease `node` holds.
     fn release<'a>(&'a self, topic: &'a str, partition: i32, node: &'a str) -> BoxFuture<'a, PortResult<()>>;
     /// The committed offset of a partition, if one was ever committed.
@@ -18,7 +25,13 @@ pub trait Coordination: Send + Sync {
     /// Overwrite a committed offset (the log it pointed into is gone).
     fn reset<'a>(&'a self, topic: &'a str, partition: i32, offset: i64) -> BoxFuture<'a, PortResult<()>>;
     /// Move a committed offset forward, only while `node` still holds the partition's lease.
-    fn commit<'a>(&'a self, topic: &'a str, partition: i32, offset: i64, node: &'a str) -> BoxFuture<'a, PortResult<()>>;
+    fn commit<'a>(
+        &'a self,
+        topic: &'a str,
+        partition: i32,
+        offset: i64,
+        node: &'a str,
+    ) -> BoxFuture<'a, PortResult<()>>;
     /// Keep a message that ran out of retries.
     fn dead_letter<'a>(&'a self, message: &'a Message, reason: &'a str) -> BoxFuture<'a, PortResult<()>>;
     fn dead_letters<'a>(&'a self, app: &'a str) -> BoxFuture<'a, PortResult<Vec<DeadLetter>>>;

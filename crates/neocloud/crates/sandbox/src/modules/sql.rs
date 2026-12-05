@@ -29,7 +29,8 @@ mlua_ir::unknown_reason!(
 
 mlua_ir::unknown_reason!(
     /// Why a SQL parameter has no declared shape.
-    SqlParam = "a value bound to a positional parameter: a string, number, boolean, nil, or a table stored as JSON"
+    SqlParam =
+        "a value bound to a positional parameter: a string, number, boolean, nil, or a table stored as JSON"
 );
 
 type Parameters = Option<Vec<Unknown<SqlParam>>>;
@@ -41,7 +42,13 @@ fn params(given: Parameters) -> Vec<Value> {
 // The three calls, in a given scope: the app's own (`ctx.app`) or a binding's.
 
 #[tracing::instrument(target = "neoc_perf", level = "trace", name = "sql.query", skip_all)]
-async fn query(platform: &Platform, scope: &str, sql: &str, parameters: Parameters, read_only: bool) -> mlua::Result<Option<Node>> {
+async fn query(
+    platform: &Platform,
+    scope: &str,
+    sql: &str,
+    parameters: Parameters,
+    read_only: bool,
+) -> mlua::Result<Option<Node>> {
     let rows = if read_only {
         platform.sql.query_read_only(scope, sql, params(parameters)).await
     } else {
@@ -56,7 +63,12 @@ async fn exec(platform: &Platform, scope: &str, sql: &str, parameters: Parameter
 }
 
 /// `call` names the script function in a malformed-statements error (`batch` or `sql.batch`).
-async fn batch(platform: &Platform, scope: &str, statements: Unknown<BatchStatements>, call: &str) -> mlua::Result<Array> {
+async fn batch(
+    platform: &Platform,
+    scope: &str,
+    statements: Unknown<BatchStatements>,
+    call: &str,
+) -> mlua::Result<Array> {
     let statements: Vec<Statement> =
         serde_json::from_value(statements.value).map_err(|e| mlua::Error::runtime(format!("{call}: {e}")))?;
     let statements = statements.into_iter().map(|s| (s.sql, s.params, s.rows)).collect();
@@ -92,7 +104,11 @@ impl SqlDatabase {
     }
 
     /// Rows of a query as one `lib:json` array of row objects.
-    pub async fn query(&self, sql: String, parameters: Option<Vec<Unknown<SqlParam>>>) -> mlua::Result<Option<Node>> {
+    pub async fn query(
+        &self,
+        sql: String,
+        parameters: Option<Vec<Unknown<SqlParam>>>,
+    ) -> mlua::Result<Option<Node>> {
         let b = &self.inner;
         let resolved = b.access(false).await?;
         query(b.platform(), &resolved.scope(), &sql, parameters, resolved.read_only).await
@@ -125,14 +141,22 @@ pub mod api {
     /// Rows of a query (or a statement with `RETURNING`) as one `lib:json` array of row objects, in the app's own
     /// schema.
     #[host("Wait")]
-    pub async fn query(lua: Lua, sql: String, parameters: Option<Vec<Unknown<SqlParam>>>) -> mlua::Result<Option<Node>> {
+    pub async fn query(
+        lua: Lua,
+        sql: String,
+        parameters: Option<Vec<Unknown<SqlParam>>>,
+    ) -> mlua::Result<Option<Node>> {
         let ctx = context(&lua)?;
         super::query(&ctx.platform, &ctx.app, &sql, parameters, false).await
     }
 
     /// Run a statement; returns how many rows it changed.
     #[host("Wait")]
-    pub async fn exec(lua: Lua, sql: String, parameters: Option<Vec<Unknown<SqlParam>>>) -> mlua::Result<u64> {
+    pub async fn exec(
+        lua: Lua,
+        sql: String,
+        parameters: Option<Vec<Unknown<SqlParam>>>,
+    ) -> mlua::Result<u64> {
         let ctx = context(&lua)?;
         super::exec(&ctx.platform, &ctx.app, &sql, parameters).await
     }

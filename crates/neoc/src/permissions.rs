@@ -86,7 +86,10 @@ impl<R: BufRead + Send, W: Write + Send> LinePrompter<R, W> {
     /// Asks, once and for all of them, about the modules a package's `neoc.json` lists in its `allow`: the package
     /// asks, the person decides. "Always" is kept in `trust`.
     pub fn ask_package(&mut self, package: &str, modules: &[String], trust: &Path) -> Answer {
-        let _ = writeln!(self.output, "\u{26a0} {package} asks to load these modules:");
+        let _ = writeln!(
+            self.output,
+            "\u{26a0} {package} asks to load these modules:"
+        );
         for module in modules {
             let _ = writeln!(self.output, "    {module}");
         }
@@ -237,7 +240,10 @@ impl Permissions {
 
     /// The file "allow always" writes.
     fn config_path(&self, state: &State) -> PathBuf {
-        state.config.clone().unwrap_or_else(|| self.dir.join(config::FILE_NAME))
+        state
+            .config
+            .clone()
+            .unwrap_or_else(|| self.dir.join(config::FILE_NAME))
     }
 
     /// Adds `module` to the config file ("allow always"), creating it when it is not there yet: `neoc.json` in the
@@ -263,7 +269,12 @@ impl Permissions {
 
 impl Permissions {
     /// The decision for `module`, a native one when `native_file` is its file.
-    fn decide(&self, module: &str, native_file: Option<&str>, site: &CallSite) -> Result<(), String> {
+    fn decide(
+        &self,
+        module: &str,
+        native_file: Option<&str>,
+        site: &CallSite,
+    ) -> Result<(), String> {
         if self.allow_all {
             return Ok(());
         }
@@ -423,13 +434,23 @@ mod tests {
         assert_eq!(answer, Answer::Once);
         let shown = String::from_utf8(out).unwrap();
         assert!(
-            shown.starts_with("\u{26a0} neoc wants to load native module my_lib (./my_lib.dylib)\n"),
+            shown
+                .starts_with("\u{26a0} neoc wants to load native module my_lib (./my_lib.dylib)\n"),
             "{shown}"
         );
         let dir = tempfile::tempdir().unwrap();
         let (policy, _) = asked(dir.path(), vec![Answer::Always]);
-        assert!(policy.permit_native("my_lib", "./my_lib.so", &site(1)).is_ok());
-        assert_eq!(Config::load(&dir.path().join(config::FILE_NAME)).unwrap().allow, ["my_lib"]);
+        assert!(
+            policy
+                .permit_native("my_lib", "./my_lib.so", &site(1))
+                .is_ok()
+        );
+        assert_eq!(
+            Config::load(&dir.path().join(config::FILE_NAME))
+                .unwrap()
+                .allow,
+            ["my_lib"]
+        );
     }
 
     #[test]
@@ -452,10 +473,25 @@ mod tests {
 
     #[test]
     fn an_allowed_bare_name_nobody_answers_to_says_to_build_the_library() {
-        let policy = Permissions::new(["my_lib".to_owned(), "lib:json".to_owned()], false, Context::Run, PathBuf::new());
-        assert!(policy.not_found("my_lib").unwrap().contains("cargo build --release"));
+        let policy = Permissions::new(
+            ["my_lib".to_owned(), "lib:json".to_owned()],
+            false,
+            Context::Run,
+            PathBuf::new(),
+        );
+        assert!(
+            policy
+                .not_found("my_lib")
+                .unwrap()
+                .contains("cargo build --release")
+        );
         assert!(policy.not_found("other").is_none() && policy.not_found("lib:json").is_none());
-        let compiled = Permissions::new(["my_lib".to_owned()], false, Context::Compiled, PathBuf::new());
+        let compiled = Permissions::new(
+            ["my_lib".to_owned()],
+            false,
+            Context::Compiled,
+            PathBuf::new(),
+        );
         assert!(compiled.not_found("my_lib").is_none());
     }
 
@@ -485,7 +521,12 @@ mod tests {
         let (policy, _) = asked(dir.path(), vec![Answer::Always]);
         let policy = policy.with_acceptance(Some(trust.clone()));
         assert!(policy.permit("std:fs", &site(1)).is_ok());
-        assert_eq!(Config::load(&dir.path().join(config::FILE_NAME)).unwrap().allow, ["std:fs"]);
+        assert_eq!(
+            Config::load(&dir.path().join(config::FILE_NAME))
+                .unwrap()
+                .allow,
+            ["std:fs"]
+        );
         assert_eq!(Config::load(&trust).unwrap().allow, ["std:fs"]);
     }
 
@@ -531,7 +572,11 @@ mod tests {
                 Box::new(LinePrompter::new(Cursor::new("a\n"), Sink(shown.clone()))),
             ),
         );
-        let lua = neoc_vm::make_engine_with(neoc_vm::Life::new(), &neoc_vm::PackageConfig::default().policed(policy.clone())).unwrap();
+        let lua = neoc_vm::make_engine_with(
+            neoc_vm::Life::new(),
+            &neoc_vm::PackageConfig::default().policed(policy.clone()),
+        )
+        .unwrap();
         let ran: bool = neoc_vm::load_source(&lua, fs::read_to_string(&script).unwrap())
             .set_name(chunk.as_str())
             .eval()
@@ -581,7 +626,11 @@ mod tests {
     fn a_package_asks_once_listing_every_module_it_requests() {
         let mut out = Vec::new();
         let modules = ["lib:json".to_owned(), "std:fs".to_owned()];
-        let answer = LinePrompter::new(Cursor::new("a\n".to_owned()), &mut out).ask_package("app.zip", &modules, Path::new("trust/x.json"));
+        let answer = LinePrompter::new(Cursor::new("a\n".to_owned()), &mut out).ask_package(
+            "app.zip",
+            &modules,
+            Path::new("trust/x.json"),
+        );
         assert_eq!(answer, Answer::Always);
         assert_eq!(
             String::from_utf8(out).unwrap(),

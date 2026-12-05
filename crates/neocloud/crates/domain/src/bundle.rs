@@ -102,7 +102,10 @@ impl Share {
         match self {
             Self::Everyone(star) if star == "*" => Ok(()),
             Self::Everyone(other) => Err(format!("share `{other}`: use \"*\" or a list of apps")),
-            Self::Apps(apps) => apps.iter().find(|a| !valid_app(a)).map_or(Ok(()), |a| Err(format!("share: `{a}` isn't an app name"))),
+            Self::Apps(apps) => apps
+                .iter()
+                .find(|a| !valid_app(a))
+                .map_or(Ok(()), |a| Err(format!("share: `{a}` isn't an app name"))),
         }
     }
 }
@@ -251,7 +254,9 @@ impl Bundle {
         let mut roles = std::collections::BTreeMap::new();
         for name in self.resources.sql.keys() {
             if let Some(other) = roles.insert(name.replace('-', "_"), name) {
-                return Err(format!("sql `{name}` and `{other}` are the same database to Postgres: rename one"));
+                return Err(format!(
+                    "sql `{name}` and `{other}` are the same database to Postgres: rename one"
+                ));
             }
         }
         for pattern in &self.resource_allowlist {
@@ -311,7 +316,8 @@ pub struct AppFiles {
 /// Whether a file (a path relative to the app's root, `/`-separated) is a Luau module: what `package.path` finds by
 /// default (`.luau` and `.lua`).
 pub fn is_module(path: &str) -> bool {
-    #[allow(clippy::case_sensitive_file_extension_comparisons)] // module names are case-sensitive, like `require`
+    #[allow(clippy::case_sensitive_file_extension_comparisons)]
+    // module names are case-sensitive, like `require`
     let module = path.ends_with(".luau") || path.ends_with(".lua");
     module
 }
@@ -332,7 +338,8 @@ impl AppFiles {
                  on every node), not deployed with an app; see \"Native modules\" in the NeoCloud README"
             ));
         }
-        let mut settings = package.manifest(&["neocloud.json", "neoc.json"]).map_err(|e| e.to_string())?.unwrap_or_default();
+        let mut settings =
+            package.manifest(&["neocloud.json", "neoc.json"]).map_err(|e| e.to_string())?.unwrap_or_default();
         // a neoc project's `allow` is what an app declares in `apis`; `main` is its `entry`
         if let Some(allow) = settings.remove("allow") {
             settings.entry("apis").or_insert(allow);
@@ -356,7 +363,8 @@ impl AppFiles {
             Some(serde_json::Value::String(value)) => Some(value),
             _ => None,
         };
-        let (app, name, version, description) = (text("app"), text("name"), text("version"), text("description"));
+        let (app, name, version, description) =
+            (text("app"), text("name"), text("version"), text("description"));
         let entry = settings.get("entry").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
         if !texts.contains_key(&entry) {
             return Err(format!("there is no {entry}"));
@@ -427,7 +435,12 @@ mod tests {
 
     #[test]
     fn only_modules_and_public_files_are_wanted() {
-        assert!(!wanted("README.md") && !wanted("neocloud.json") && wanted("lib/util.luau") && wanted("public/a.css"));
+        assert!(
+            !wanted("README.md")
+                && !wanted("neocloud.json")
+                && wanted("lib/util.luau")
+                && wanted("public/a.css")
+        );
     }
 
     fn package(files: &[(&str, &str)]) -> Package {
@@ -437,21 +450,36 @@ mod tests {
     #[test]
     fn an_apps_files_come_from_a_package_with_its_manifest_and_a_native_library_is_refused() {
         let app = AppFiles::from_package(package(&[
-            ("neocloud.json", r#"{"app":"hi","name":"Hi","version":"1","main":"src/app.luau","allow":["lib:json"]}"#),
+            (
+                "neocloud.json",
+                r#"{"app":"hi","name":"Hi","version":"1","main":"src/app.luau","allow":["lib:json"]}"#,
+            ),
             ("src/app.luau", "return 1"),
             ("lib/util.luau", "return 2"),
             ("public/index.html", "x"),
             ("README.md", "x"),
         ]))
         .unwrap();
-        assert_eq!((app.app.as_deref(), app.name.as_deref(), app.version.as_deref()), (Some("hi"), Some("Hi"), Some("1")));
+        assert_eq!(
+            (app.app.as_deref(), app.name.as_deref(), app.version.as_deref()),
+            (Some("hi"), Some("Hi"), Some("1"))
+        );
         assert_eq!(app.body["entry"], "src/app.luau");
         assert_eq!(app.body["apis"], serde_json::json!(["lib:json"]));
-        assert_eq!(app.body["files"].as_object().map(|f| f.keys().cloned().collect::<Vec<_>>()), Some(vec!["lib/util.luau".into(), "public/index.html".into(), "src/app.luau".into()]));
+        assert_eq!(
+            app.body["files"].as_object().map(|f| f.keys().cloned().collect::<Vec<_>>()),
+            Some(vec!["lib/util.luau".into(), "public/index.html".into(), "src/app.luau".into()])
+        );
         assert!(AppFiles::from_package(package(&[("main.luau", "x")])).is_ok());
-        assert!(AppFiles::from_package(package(&[("neoc.json", "{}")])).unwrap_err().contains("no main.luau"));
-        let native = AppFiles::from_package(package(&[("main.luau", "x"), ("native/m.dylib", "elf")])).unwrap_err();
-        assert!(native.contains("installed by the node operator") && native.contains("native/m.dylib"), "{native}");
+        assert!(
+            AppFiles::from_package(package(&[("neoc.json", "{}")])).unwrap_err().contains("no main.luau")
+        );
+        let native =
+            AppFiles::from_package(package(&[("main.luau", "x"), ("native/m.dylib", "elf")])).unwrap_err();
+        assert!(
+            native.contains("installed by the node operator") && native.contains("native/m.dylib"),
+            "{native}"
+        );
     }
 
     #[test]
