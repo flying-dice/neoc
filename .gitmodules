@@ -46,3 +46,6 @@
 [submodule "crates/neoc-vm-vnd/toml"]
 	path = crates/neoc-vm-vnd/toml
 	url = https://github.com/flying-dice/neoc-vnd-toml.git
+[submodule ".agents/skills/executable-specs"]
+	path = .agents/skills/executable-specs
+	url = https://github.com/flying-dice/executable-specs.git
