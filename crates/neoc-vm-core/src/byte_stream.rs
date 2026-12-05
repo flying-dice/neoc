@@ -286,9 +286,15 @@ pub async fn submit(
             Err(_) => Err(WriteFailed::Closed),
         }
     };
-    tokio::select! {
+    let result = tokio::select! {
+        biased;
+        _ = closed.wait_for(|closed| *closed) => return Err(WriteFailed::Closed),
         result = write => result,
-        _ = closed.wait_for(|closed| *closed) => Err(WriteFailed::Closed),
+    };
+    match result {
+        // closing a stream can make the write fail first (a killed process's pipe answers EPIPE): that is the close
+        Err(WriteFailed::Io(_)) if *closed.borrow() => Err(WriteFailed::Closed),
+        other => other,
     }
 }
 
