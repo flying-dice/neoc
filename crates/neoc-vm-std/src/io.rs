@@ -9,7 +9,13 @@
 //! local reader = io.from_string("one\ntwo\n")
 //! local line = reader:read_line()   -- "one"
 //! local rest = reader:read_all()    -- "two\n"
+//! local sink = io.buffer()          -- a writer that keeps its bytes
+//! sink:write(rest)
+//! assert(sink:contents() == "two\n")
 //! ```
+//!
+//! Both are userdata with methods, so a native module that takes "something with `read_all`" or "something with
+//! `write`" takes them as they are: `io.from_string` and `io.buffer` are the in-memory pair for its tests.
 //!
 //! The API's rules:
 //! - The types are `Reader` and `Writer`.
@@ -208,12 +214,32 @@ pub mod io {
     #[derive(Clone, Object)]
     pub struct Writer {
         sink: Arc<Mutex<Box<dyn Write + Send>>>,
+        /// What an in-memory writer (`buffer()`) has been given; `None` for one that hands its bytes on.
+        kept: Option<Arc<Mutex<Vec<u8>>>>,
+    }
+
+    /// The sink of [`buffer`]: the bytes, kept where the writer's `contents` reads them.
+    struct Memory(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Memory {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            let mut bytes = self.0.lock();
+            bytes
+                .try_reserve(buf.len())
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::OutOfMemory, e))?;
+            bytes.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
 
     impl Writer {
         /// A handle on `sink`, for the module that opens it (`std:fs` for a file).
         pub fn of<W: Write + Send + 'static>(sink: W) -> Self {
-            Self { sink: Arc::new(Mutex::new(Box::new(sink))) }
+            Self { sink: Arc::new(Mutex::new(Box::new(sink))), kept: None }
         }
 
         /// Writes all of `bytes`, holding the lock for the call.
@@ -233,6 +259,33 @@ pub mod io {
         pub fn flush(&self) -> Result<(), IoError> {
             Ok(self.sink.lock().flush()?)
         }
+
+        /// Everything written so far, when the writer keeps it in memory (`io.buffer()`); `nil` for a writer that
+        /// hands its bytes on (a file).
+        ///
+        /// ```luau
+        /// local sink = io.buffer()
+        /// assert(sink:contents() == "")
+        /// sink:write("hello, ")
+        /// sink:write("world")
+        /// assert(sink:contents() == "hello, world")
+        /// ```
+        pub fn contents(&self) -> Option<Bytes> {
+            self.kept.as_ref().map(|kept| Bytes(kept.lock().clone()))
+        }
+    }
+
+    /// A writer that keeps what it is given in memory, for anything that takes a writer; `contents()` reads it
+    /// back. A native module's stream argument takes it too.
+    ///
+    /// ```luau
+    /// local sink = io.buffer()
+    /// assert(io.copy(io.from_string("abc"), sink) == 3)
+    /// assert(sink:contents() == "abc")
+    /// ```
+    pub fn buffer() -> Writer {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        Writer { sink: Arc::new(Mutex::new(Box::new(Memory(kept.clone())))), kept: Some(kept) }
     }
 
     /// A reader over the bytes of `data`, for anything that takes a reader.
@@ -330,6 +383,24 @@ mod tests {
 
     fn eval<T: mlua::FromLuaMulti>(code: &str) -> T {
         engine("std:io", "io").0.load(code).eval().unwrap()
+    }
+
+    #[test]
+    fn a_buffer_keeps_what_it_is_written_and_other_writers_keep_nothing() {
+        let (text, other, copies): (String, Option<String>, String) = eval(
+            r#"
+            local sink = io.buffer()
+            local copy = sink
+            assert(sink:write("one ") == nil or true)
+            copy:write("\0two")
+            assert(io.copy(io.from_string(" three"), sink) == 6)
+            assert(sink:flush() == nil or true)
+            return sink:contents(), writer:contents(), copy:contents()
+            "#,
+        );
+        assert_eq!(text, "one \0two three");
+        assert_eq!(other, None, "a writer over another sink keeps nothing");
+        assert_eq!(copies, text, "copies of the handle are the same buffer");
     }
 
     #[test]

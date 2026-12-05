@@ -3845,9 +3845,29 @@ declare extern type std_io_Writer with
 	write: (self: std_io_Writer, data: string) -> (boolean?, std_io_IoError?)
 	--- Hand any buffered bytes to the underlying sink.
 	flush: (self: std_io_Writer) -> (boolean?, std_io_IoError?)
+	--- Everything written so far, when the writer keeps it in memory (`io.buffer()`); `nil` for a writer that
+	--- hands its bytes on (a file).
+	---
+	--- ```luau
+	--- local sink = io.buffer()
+	--- assert(sink:contents() == "")
+	--- sink:write("hello, ")
+	--- sink:write("world")
+	--- assert(sink:contents() == "hello, world")
+	--- ```
+	contents: (self: std_io_Writer) -> string?
 end
 
 export type std_io = {
+	--- A writer that keeps what it is given in memory, for anything that takes a writer; `contents()` reads it
+	--- back. A native module's stream argument takes it too.
+	---
+	--- ```luau
+	--- local sink = io.buffer()
+	--- assert(io.copy(io.from_string("abc"), sink) == 3)
+	--- assert(sink:contents() == "abc")
+	--- ```
+	buffer: () -> std_io_Writer,
 	--- A reader over the bytes of `data`, for anything that takes a reader.
 	---
 	--- ```luau
@@ -4495,6 +4515,18 @@ export type std_time = {
 	Instant: std_time_InstantStatics,
 	--- The current point on the clock (the same as `Instant.now()`).
 	now: () -> std_time_Instant,
+	--- Nanoseconds on the monotonic clock since a fixed point early in the process, as a plain number: the cheapest
+	--- way to time a loop, since it makes no `Instant`. Only differences mean anything. Whole nanoseconds, exact for
+	--- 104 days of process life (2^53 ns), where it saturates.
+	---
+	--- ```luau
+	--- local start = time.monotonic_ns()
+	--- local sum = 0
+	--- for i = 1, 1000 do sum += i end
+	--- local took = time.monotonic_ns() - start
+	--- assert(sum == 500500 and took >= 0 and took == math.floor(took))
+	--- ```
+	monotonic_ns: () -> number,
 	--- Wait for `duration` without blocking other scripts; the time that actually passed.
 	---
 	--- ```luau

@@ -13,6 +13,9 @@ use std::time::Duration as StdDuration;
 /// The largest whole number a Lua number holds exactly; a longer count saturates here.
 const MAX_COUNT: u64 = 1 << 53;
 
+/// The point `monotonic_ns` counts from: its first call, or the first `std:time` engine's.
+static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
 #[mlua_ir::module("std:time")]
 pub mod time {
     use std::time::{Duration as StdDuration, Instant as StdInstant};
@@ -328,6 +331,22 @@ pub mod time {
         Instant::now()
     }
 
+    /// Nanoseconds on the monotonic clock since a fixed point early in the process, as a plain number: the cheapest
+    /// way to time a loop, since it makes no `Instant`. Only differences mean anything. Whole nanoseconds, exact for
+    /// 104 days of process life (2^53 ns), where it saturates.
+    ///
+    /// ```luau
+    /// local start = time.monotonic_ns()
+    /// local sum = 0
+    /// for i = 1, 1000 do sum += i end
+    /// local took = time.monotonic_ns() - start
+    /// assert(sum == 500500 and took >= 0 and took == math.floor(took))
+    /// ```
+    pub fn monotonic_ns() -> u64 {
+        let nanos = super::ORIGIN.get_or_init(StdInstant::now).elapsed().as_nanos();
+        u64::try_from(nanos).unwrap_or(u64::MAX).min(MAX_COUNT)
+    }
+
     /// Wait for `duration` without blocking other scripts; the time that actually passed.
     ///
     /// ```luau
@@ -505,6 +524,23 @@ mod tests {
 
     fn eval<T: mlua::FromLuaMulti>(code: &str) -> T {
         make_engine().unwrap().load(code).eval().unwrap()
+    }
+
+    #[test]
+    fn monotonic_ns_is_a_whole_number_that_never_goes_back() {
+        let (first, second, slept): (f64, f64, f64) = eval(
+            r#"
+            local time = require("std:time")
+            local first = time.monotonic_ns()
+            local spin = time.now()
+            while spin:elapsed():as_micros() < 200 do end
+            local second = time.monotonic_ns()
+            return first, second, spin:elapsed():as_nanos()
+        "#,
+        );
+        assert_eq!(first, first.trunc());
+        assert!(second - first >= 200_000.0, "{first} then {second}");
+        assert!(second - first <= slept + 1_000_000.0);
     }
 
     #[test]
