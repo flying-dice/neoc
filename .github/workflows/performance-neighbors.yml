@@ -8,7 +8,6 @@ on:
       - 'crates/**'
       - 'Cargo.*'
       - 'rust-toolchain.toml'
-      - '.gitmodules'
   workflow_dispatch:
     inputs:
       mode:
@@ -95,7 +94,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
           persist-credentials: false
       - name: Verify the hosted profile
         run: |
@@ -144,6 +142,7 @@ jobs:
         with:
           ref: ${{ steps.control.outputs.source }}
           path: control-src
+          # Accepted revisions from before the vendor crates returned to the tree pin them as submodules.
           submodules: recursive
           persist-credentials: false
       - name: Build the accepted NeoCloud revision

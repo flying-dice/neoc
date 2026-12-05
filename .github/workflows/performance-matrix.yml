@@ -10,7 +10,6 @@ on:
       - 'rust-toolchain.toml'
       - 'Dockerfile'
       - '.dockerignore'
-      - '.gitmodules'
   workflow_dispatch:
     inputs:
       mode:
@@ -40,7 +39,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          submodules: recursive
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -119,7 +117,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
           persist-credentials: false
       - name: Require the selected GitHub references
         if: env.MODE == 'check'
@@ -290,6 +287,7 @@ jobs:
         with:
           ref: ${{ steps.platform_control.outputs.source }}
           path: platform-control-src
+          # Accepted revisions from before the vendor crates returned to the tree pin them as submodules.
           submodules: recursive
           persist-credentials: false
       - name: Build the accepted platform revision
@@ -336,6 +334,7 @@ jobs:
         with:
           ref: ${{ steps.control.outputs.source }}
           path: control-src
+          # Accepted revisions from before the vendor crates returned to the tree pin them as submodules.
           submodules: recursive
           persist-credentials: false
       - name: Build the accepted neoc revision

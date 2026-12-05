@@ -6,7 +6,6 @@ on:
     paths:
       - .github/workflows/performance.yml
       - .github/actionlint.yaml
-      - .gitmodules
       - .dockerignore
       - Cargo.lock
       - Cargo.toml
@@ -99,7 +98,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          submodules: recursive
       - name: Set output directory
         run: printf 'BENCH_RESULTS=%s\n' "$RUNNER_TEMP/neoc-performance-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
       - name: Capture mixed-workload diagnostics
@@ -196,7 +194,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          submodules: recursive
       - name: Set output directory
         run: printf 'BENCH_RESULTS=%s\n' "$RUNNER_TEMP/neoc-performance-hosted-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
       - name: Verify the runner profile
@@ -267,6 +264,7 @@ jobs:
         with:
           ref: ${{ steps.measure.outputs.source }}
           path: service-control-src
+          # Accepted revisions from before the vendor crates returned to the tree pin them as submodules.
           submodules: recursive
           persist-credentials: false
       - name: Build the accepted NeoCloud revision

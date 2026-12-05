@@ -33,7 +33,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
           fetch-depth: 0
       - name: Tag is a release tag
         run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
@@ -76,8 +75,6 @@ jobs:
       NEOC_RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - name: Stamp version from tag
         run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
       - name: Install pinned toolchain
@@ -136,8 +133,6 @@ jobs:
       CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - name: Stamp version from tag
         run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
       - name: Install MinGW
