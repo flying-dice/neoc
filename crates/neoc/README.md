@@ -18,11 +18,6 @@ neoc init my-app --kind app          # or luau-lib, rust-lib, app-rust; without 
 cd my-app && neoc run main.luau
 ```
 
-For a source build, clone with `git clone --recurse-submodules https://github.com/flying-dice/neoc.git`.
-In an existing checkout, run `git submodule update --init --recursive` after pulling. The
-[vendor module requirements](requirements/designs/007-vendored-native-plugins.md) describe how to
-work on a module in its own repository.
-
 `neoc init [dir] [--kind app|luau-lib|rust-lib|app-rust] [--name n]` writes a project into `dir` (made if needed) and
 never overwrites a file. The name is the folder's unless `--name` says otherwise; a module's name is it with `-` as `_`.
 

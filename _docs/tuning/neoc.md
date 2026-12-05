@@ -2,7 +2,7 @@
 
 Measure the Luau call your script actually makes. A benchmark of a Rust decoder alone misses the cost of passing the input into Rust and returning the result to Luau. For a parser, choose one representative document and a second input that takes a different path. Check the output on both.
 
-From a recursive checkout, the following commands establish how much the *same* binary varies on your machine. The build needs a clean checkout. Run one timing job at a time.
+From the repository root, the following commands establish how much the *same* binary varies on your machine. The build needs a clean checkout. Run one timing job at a time.
 
 ```sh
 runner=crates/neoc/benchmarks/modules/run.py

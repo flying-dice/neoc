@@ -9,7 +9,6 @@ Feature parity applies to the stated operation and input. Performance parity com
 Use Python 3, Docker Compose and a Docker host with four available CPUs. The full run starts disposable HTTP, WebSocket, PostgreSQL, MySQL and Docker fixtures. The nested Docker daemon needs a privileged container and exposes a Unix socket only to this project's benchmark containers.
 
 ```sh
-git submodule update --init --recursive
 bench=crates/neoc/benchmarks/openresty
 output=$(mktemp -d)
 python3 "$bench/paired.py" inventory
