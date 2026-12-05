@@ -1,5 +1,7 @@
 # Reading the GitHub baseline
 
+The first accepted matrix contains 90 OpenResty workload pairs across all 60 registered neoc libraries. Across 66 neoc and NeoCloud stories, 394 of the 397 acceptance criteria have at least one passing GitHub timing. The three remaining criteria cover public catalog release workflows, downloadable assets and installation documentation. All three have external evidence. Of 804 collected test IDs, 794 have a passing timing in at least one configuration. The matrix lists the other ten by name, including the skipped cron recovery scenario and expected-failing interrupt case. [Library matrix](libraries.csv) · [Feature coverage](coverage.csv) · [Catalog evidence](catalog-releases.json) · [Full API calibration](https://github.com/flying-dice/neoc/actions/runs/47454768224/job/145465645017)
+
 A reference is the result of a successful calibration job. Each `<lane>.source.json` identifies the exact commit, run, attempt, job and artifact. It records SHA-256 digests for the GitHub artifact and the copy kept here, along with the runner’s CPU model and kernel. For a product-only timing alert, compare the hardware in the check and calibration before attributing a change to the application. Git history retains earlier calibrations when the workloads change.
 
 | Lane | Unit of work | Evidence to inspect |

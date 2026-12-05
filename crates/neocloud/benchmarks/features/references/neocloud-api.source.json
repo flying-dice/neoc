@@ -1,0 +1,16 @@
+{
+  "run": "https://github.com/flying-dice/neoc/actions/runs/47454768224",
+  "attempt": 1,
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47454768224/job/145465645017",
+  "source": "9fcf61e3d765d5f15c6a6d265bb44569a8ab7949",
+  "artifact_id": 15905113754,
+  "artifact_digest": "sha256:8cb4c69df43a652322605ce06b14511da242505c6cd9ecd3917935a65031f787",
+  "snapshot_sha256": "5de8ef3a01af8bc89b527691aadcafd9232c24c0abdb8b58115bf929ece6d891",
+  "runner_hardware": {
+    "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+    "cpu_count": "4",
+    "architecture": "x86_64",
+    "kernel": "7.0.0-1020-azure"
+  },
+  "raw_sha256": "6536d97a9ad3f833cb440d9d796da3de2d371b802787324af3eaf1f3eed662ea"
+}
