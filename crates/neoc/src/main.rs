@@ -8,6 +8,7 @@ mod dirs;
 mod errors;
 mod host;
 mod init;
+mod module;
 mod native;
 mod package;
 mod permissions;
@@ -32,7 +33,7 @@ use permissions::{Context, LinePrompter, Permissions};
 /// the script with everything that module can do; this is not an operating
 /// system sandbox.
 #[derive(Debug, Parser)]
-#[command(name = "neoc", version, about, long_about = None)]
+#[command(name = "neoc", version, long_version = module::long_version(), about, long_about = None)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -63,6 +64,8 @@ enum Commands {
     Compile(compile::Compile),
     /// Make one `.luau` file of a script and the Luau files it requires, which `neoc run` runs as it is.
     Bundle(package::Bundle),
+    /// Native modules: the ABI this neoc loads, and whether a built library is one it loads.
+    Module(module::Module),
 }
 
 /// A subcommand's failure, as the plain line the others print.
@@ -339,6 +342,7 @@ fn main() {
             let output = ok_or_exit(package::bundle(&args));
             println!("built {}", output.display());
         }
+        Commands::Module(args) => println!("{}", ok_or_exit(module::run(&args))),
         Commands::Run {
             paths,
             eval,

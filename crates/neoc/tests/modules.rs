@@ -193,6 +193,46 @@ fn a_native_module_tells_an_empty_array_neoc_built_from_an_empty_table() {
 }
 
 #[test]
+fn module_check_reads_a_library_and_names_its_abi_or_what_is_wrong() {
+    let abi = neoc(Path::new("."), &["module", "abi"], &[]);
+    assert!(
+        abi.status.success() && stdout(&abi).starts_with("neoc-module/1 luau/"),
+        "{}",
+        stderr(&abi)
+    );
+    let dir = native_project("", "");
+    let file = format!("hello_native.{EXT}");
+    let ok = neoc(dir.path(), &["module", "check", &file], &[]);
+    assert!(ok.status.success(), "{}", stderr(&ok));
+    assert_eq!(stdout(&ok), stdout(&abi));
+    let wrong_name = neoc(
+        dir.path(),
+        &["module", "check", &file, "--name", "other"],
+        &[],
+    );
+    assert_eq!(wrong_name.status.code(), Some(1));
+    assert!(
+        stderr(&wrong_name).contains("has no `luaopen_other`"),
+        "{}",
+        stderr(&wrong_name)
+    );
+    let stale = native_project("stale-abi", "");
+    let refused = neoc(stale.path(), &["module", "check", &file], &[]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(
+        stderr(&refused).contains("built for `neoc-module/1 luau/1 mlua/0.0.0`"),
+        "{}",
+        stderr(&refused)
+    );
+    let version = neoc(Path::new("."), &["--version"], &[]);
+    assert!(
+        stdout(&version).ends_with(&format!("module ABI: {}", stdout(&abi))),
+        "{}",
+        stdout(&version)
+    );
+}
+
+#[test]
 fn a_native_module_allowed_in_neoc_json_by_its_bare_name_loads() {
     let dir = native_project("", USES_NATIVE);
     write(dir.path(), "neoc.json", r#"{ "allow": ["hello_native"] }"#);

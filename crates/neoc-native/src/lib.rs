@@ -99,27 +99,59 @@ fn abi_text(bytes: &[u8]) -> Option<String> {
     found
 }
 
+/// The names an object file exports, without the `_` Mach-O puts before a C name.
+fn exported_names(object: &object::File<'_>) -> Vec<String> {
+    let Ok(exports) = object.exports() else { return Vec::new() };
+    exports
+        .filter_map(|export| {
+            let export = export.ok()?;
+            let name = export.name();
+            let name = std::str::from_utf8(name.name()?).ok()?;
+            Some(name.strip_prefix('_').unwrap_or(name).to_owned())
+        })
+        .collect()
+}
+
+/// The ABI string of a library whose exports are `exports` and whose bytes are `bytes`, refused when it is not a neoc
+/// module or was built for another neoc.
+fn abi_of_file(bytes: &[u8], exports: &[String], name: &str, path: &str) -> Result<String, String> {
+    if !exports.iter().any(|export| export == neoc_abi::SYMBOL) {
+        return Err(not_a_module(name, path));
+    }
+    match abi_text(bytes) {
+        Some(built_with) if built_with == neoc_abi::ABI => Ok(built_with),
+        Some(built_with) => Err(mismatch(name, path, &built_with, neoc_abi::ABI)),
+        None => Err(format!("native module {name} ({path}) exports `{}` but carries no ABI string to read", neoc_abi::SYMBOL)),
+    }
+}
+
 /// Refuses a library that is not a neoc module, or was built for another neoc, by reading its file: opening a shared
 /// library runs its load-time initialisers, so nothing that fails this is ever opened. A file this cannot read as an
 /// object file (it is not a library at all) is left to the system's opening, which says why it cannot be opened.
 fn read_before_opening(file: &Path, name: &str, path: &str) -> Result<(), String> {
     let bytes = std::fs::read(file).map_err(|e| format!("native module {name} ({path}) cannot be opened: {e}"))?;
     let Ok(object) = object::File::parse(bytes.as_slice()) else { return Ok(()) };
-    let exported = object.exports().is_ok_and(|mut exports| {
-        exports.any(|export| {
-            let name = export.ok().and_then(|export| export.name().name().map(<[u8]>::to_vec));
-            let symbol = name.as_deref().and_then(|name| std::str::from_utf8(name).ok()).unwrap_or_default();
-            symbol.strip_prefix('_').unwrap_or(symbol) == neoc_abi::SYMBOL
-        })
-    });
-    if !exported {
-        return Err(not_a_module(name, path));
+    abi_of_file(&bytes, &exported_names(&object), name, path).map(|_| ())
+}
+
+/// Whether the library at `path` is the native module `name` built for this neoc, read from its file alone: it is a
+/// shared library, exports `neoc_module_abi` and `luaopen_<name>`, and carries this neoc's ABI string. Nothing in it
+/// runs, not even its load-time initialisers. Returns the ABI string, which is then [`neoc_abi::ABI`].
+///
+/// # Errors
+/// What is wrong with the library, in a sentence that names it.
+pub fn inspect(path: &str, name: &str) -> Result<String, String> {
+    let bytes =
+        std::fs::read(path).map_err(|e| format!("native module {name} ({path}) cannot be read: {e}"))?;
+    let object = object::File::parse(bytes.as_slice())
+        .map_err(|e| format!("native module {name} ({path}) is not a shared library: {e}"))?;
+    let exports = exported_names(&object);
+    let abi = abi_of_file(&bytes, &exports, name, path)?;
+    let entry = luaopen_symbol(name);
+    if !exports.contains(&entry) {
+        return Err(format!("native module {name} ({path}) has no `{entry}`: is it the module {name}?"));
     }
-    match abi_text(&bytes) {
-        Some(built_with) if built_with == neoc_abi::ABI => Ok(()),
-        Some(built_with) => Err(mismatch(name, path, &built_with, neoc_abi::ABI)),
-        None => Err(format!("native module {name} ({path}) exports `{}` but carries no ABI string to read", neoc_abi::SYMBOL)),
-    }
+    Ok(abi)
 }
 
 /// Opens the library at `path` as the module `name` and checks that it was built for this neoc: what [`DynamicLoader`]
@@ -211,6 +243,20 @@ mod tests {
         let exe = std::env::current_exe().unwrap();
         let error = check(&exe.to_string_lossy(), "x").unwrap_err();
         assert!(error.contains("is not a neoc module"), "{error}");
+    }
+
+    #[test]
+    fn inspecting_a_file_that_is_not_a_module_says_so_without_opening_it() {
+        let exe = std::env::current_exe().unwrap();
+        let error = inspect(&exe.to_string_lossy(), "x").unwrap_err();
+        assert!(error.contains("is not a neoc module"), "{error}");
+        let dir = std::env::temp_dir().join(format!("neoc-native-inspect-{}", std::process::id()));
+        std::fs::write(&dir, b"not a library").unwrap();
+        let error = inspect(&dir.to_string_lossy(), "x").unwrap_err();
+        std::fs::remove_file(&dir).unwrap();
+        assert!(error.contains("is not a shared library"), "{error}");
+        let error = inspect("/nonexistent/libx.so", "x").unwrap_err();
+        assert!(error.contains("cannot be read"), "{error}");
     }
 
     #[test]
