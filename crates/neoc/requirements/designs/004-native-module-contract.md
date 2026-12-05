@@ -54,7 +54,7 @@ The permission is asked first. Then the file is read, without being opened: it m
 - Return `LuaResult` from callbacks and do not `unwrap` in them.
 - mlua's `send` and `async` features are unavailable in module mode: callbacks are plain and cannot hold a Lua value across threads.
 - A library stays loaded until the process ends.
-- The host and each module link their own mlua, so each has its own array metatable. The host publishes the metatable that marks its arrays in the Lua registry under `neoc.array_metatable`. A module that must tell an empty array from an empty table compares a table's metatable with that entry and with its own, by identity. The first module to rely on this is the standalone TOML module ([flying-dice/neoc-vnd-toml](https://github.com/flying-dice/neoc-vnd-toml/blob/main/native/README.md)).
+- The host and each module link their own mlua, so each has its own array metatable. Before it runs a module's `luaopen_*`, the host stores the table its `Lua::array_metatable()` returns in the Lua registry with `set_named_registry_value("neoc.array_metatable", …)`. A module that must tell an empty array from an empty table treats a table as an array when its metatable is, by identity, either that entry or the module's own array metatable. When the entry is missing, the module uses its own marker only, so an empty array the host built reads as an empty table. The first module to rely on this is the standalone TOML module ([flying-dice/neoc-vnd-toml README at 859281b](https://github.com/flying-dice/neoc-vnd-toml/blob/859281b/native/README.md)).
 
 ### Proposal
 
