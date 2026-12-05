@@ -196,6 +196,11 @@ fn fixture(features: &str) -> PathBuf {
     // module mode has features the host build does not, so it is built apart, in a target directory of its own
     let mut build = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     build.args(["build", "--target-dir"]).arg(&target);
+    // RUSTFLAGS (CI sets `-D warnings`) replaces the fixture's `.cargo/config.toml` rustflags, and with them the macOS
+    // `-undefined dynamic_lookup` it needs to link, so the fixture is built as a user builds it, without them.
+    build
+        .env_remove("RUSTFLAGS")
+        .env_remove("CARGO_ENCODED_RUSTFLAGS");
     if !features.is_empty() {
         build.args(["--features", features]);
     }
