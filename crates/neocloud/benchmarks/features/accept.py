@@ -19,6 +19,15 @@ def api(path):
     return json.loads(subprocess.check_output(['gh','api', f'repos/{REPO}/{path}']))
 
 
+def verify_control_inputs(revision, files):
+    root = HERE.parents[3]
+    changed = subprocess.check_output(
+        ['git', 'diff', '--name-only', revision, '--', *files], cwd=root, text=True,
+    ).splitlines()
+    if changed:
+        raise ValueError('calibration differs from the current fixtures: ' + ', '.join(changed))
+
+
 def import_run(run_id, suite, output, attempt=None):
     run = api(f'actions/runs/{run_id}')
     if (run['path'] != WORKFLOW or run['event'] != 'workflow_dispatch' or
@@ -75,6 +84,11 @@ def import_run(run_id, suite, output, attempt=None):
             if reference['source'] != run['head_sha'] or bad_report(reference) or reference['rounds'] < 7:
                 raise ValueError('incomplete or invalid paired module report')
         elif suite == 'platform':
+            verify_control_inputs(run['head_sha'], [
+                'crates/neocloud/benchmarks/features/platform',
+                'crates/neoc/benchmarks/openresty/Dockerfile.openresty',
+                'crates/neoc/benchmarks/openresty/openresty-rocks.txt',
+            ])
             if (not read('platform/gate.json')['passed'] or reference['rounds'] < 3 or
                     reference['source'] != run['head_sha'] or
                     set(reference['cases']) != {'env', 'node', 'kv', 'queue', 'cron'}):
@@ -100,6 +114,12 @@ def import_run(run_id, suite, output, attempt=None):
                         raise ValueError('missing feature execution receipts')
         else:
             from cli_cases import CASES
+            verify_control_inputs(run['head_sha'], [
+                'crates/neocloud/benchmarks/features/cli_cases.py',
+                'crates/neocloud/benchmarks/features/cli-in-container.sh',
+                'crates/neoc/benchmarks/openresty/Dockerfile.openresty',
+                'crates/neoc/benchmarks/openresty/openresty-rocks.txt',
+            ])
             if (not read('cli/gate.json')['passed'] or reference['source'] != run['head_sha'] or
                     set(reference['cases']) != set(CASES) or reference['rounds'] < 3):
                 raise ValueError('incomplete CLI calibration')

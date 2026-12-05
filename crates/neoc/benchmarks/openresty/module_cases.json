@@ -533,12 +533,12 @@
       },
       "dependency": "upstream",
       "comparator": {
-        "provider": "lua-resty-http and OpenResty Lua CJSON",
-        "api": "resty.http:request_uri; cjson.safe.decode; field reads",
-        "source": "https://github.com/ledgetech/lua-resty-http#request_uri",
+        "provider": "lua-resty-http and lua-simdjson",
+        "api": "resty.http:request_uri; simdjson.open; document:atPointer",
+        "source": "https://github.com/FourierTransformer/lua-simdjson#open-some-json",
         "kind": "module",
-        "parity": "partial",
-        "limits": "Same HTTP upstream fixture, response bytes and selected fields. OpenResty decodes the entire payload before selecting fields. The ratio measures the end-to-end task, without isolating selective JSON parsing.",
+        "parity": "matched",
+        "limits": "Each client fetches the same response, extracts two top-level scalars, verifies a missing key and avoids building a Lua table for the 512 records. The HTTP body is buffered on both sides. simdjson builds a native document and exposes JSON Pointer lookups.",
         "timed": true
       }
     },

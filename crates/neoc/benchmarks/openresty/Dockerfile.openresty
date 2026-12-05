@@ -16,6 +16,12 @@ RUN wget -q -O /usr/local/share/lua/5.1/diff_match_patch.lua \
         https://raw.githubusercontent.com/google/diff-match-patch/62f2e689f498f9c92dbc588c58750addec9b1654/lua/diff_match_patch.lua \
     && echo '28aa4dc47b3f3d8814f73a58d71b1fad92c5dda81e603b71c8b4ee9395194014  /usr/local/share/lua/5.1/diff_match_patch.lua' | sha256sum -c -
 
+RUN wget -q -O /tmp/lua-simdjson-1.0.1-1.src.rock \
+        https://luarocks.org/manifests/fouriertransformer/lua-simdjson-1.0.1-1.src.rock \
+    && echo 'df017e595f42fe4b44aec33fdafdd3427ae4ef5b3b2fefbddd7fe190d4424ddf  /tmp/lua-simdjson-1.0.1-1.src.rock' | sha256sum -c - \
+    && luarocks --lua-version=5.1 install --deps-mode=none /tmp/lua-simdjson-1.0.1-1.src.rock \
+    && rm /tmp/lua-simdjson-1.0.1-1.src.rock
+
 RUN wget -q -O /usr/local/share/lua/5.1/inflate.lua \
         https://raw.githubusercontent.com/TohruMKDM/lua-inflate/50ce4023fda174d402da862d38e923cb76650d62/inflate.lua \
     && echo 'fd74c7684783841f61422449b49e14494abf7849790d72c6d1ef95ebb6c3097f  /usr/local/share/lua/5.1/inflate.lua' | sha256sum -c -

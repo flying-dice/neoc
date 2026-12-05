@@ -1,8 +1,8 @@
 # neoc library performance against OpenResty
 
-The matrix covers 90 operations across 60 registered neoc modules. For 75 operations in 50 modules, a native OpenResty or LuaJIT API or a published module performs the same user task. Each row names the API and links to its upstream documentation. Of those 75 operations, 57 match the tested feature and 18 have documented differences. The other 15 have neoc-only timings and a reason an OpenResty ratio would be misleading. [Workload manifest](module_cases.json) · [Feature and performance verdicts](../../../neocloud/benchmarks/features/references/libraries.csv)
+The matrix covers 90 operations across 60 registered neoc modules. For 75 operations in 50 modules, a native OpenResty or LuaJIT API or a published module performs the same user task. Each row names the API and links to its upstream documentation. Of those 75 operations, 58 match the tested feature and 17 have documented differences. The other 15 have neoc-only timings and a reason an OpenResty ratio would be misleading. [Workload manifest](module_cases.json) · [Feature and performance verdicts](../../../neocloud/benchmarks/features/references/libraries.csv)
 
-Feature parity applies to the stated operation and input. Performance parity compares median paired cost per call. A neoc/OpenResty ratio between 0.85 and 1.15 is labeled “within 15%”. Smaller and larger values identify which runtime took less time. This band is a reporting convention. Regression checks separately test change against an accepted revision. [Built-in module catalogue](../../requirements/designs/006-built-in-module-catalogue.md)
+Feature parity applies to the stated operation and input. Performance parity compares median paired cost per call. A neoc/OpenResty ratio between 0.85 and 1.15 is labeled “within 15%”. Smaller and larger values identify which runtime took less time. This band is a reporting convention. Regression checks separately test change against an accepted revision. [Built-in module catalogue](../../requirements/designs/006-built-in-module-catalogue.md) · [Standalone CLI and embedding counterparts](standalone.md)
 
 ## Run the matrix
 
