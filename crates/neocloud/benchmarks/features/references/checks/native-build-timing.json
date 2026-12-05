@@ -1,0 +1,40 @@
+{
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47454911733/job/145466156400",
+  "source": "39a1c3e2660ebd52e99db310303678e4907cf5bf",
+  "attempt": 1,
+  "artifact_id": 15904023151,
+  "artifact_digest": "sha256:4458604d280c48452fd0cd4f972b517ce46ccc82b00157d88b82d0d70638ddb0",
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "reference_job": "https://github.com/flying-dice/neoc/actions/runs/47450814485/job/145452025431",
+  "reference_cpu": "AMD EPYC 9V45 96-Core Processor",
+  "reference_sha256": "4282655fd414524f7bf5708ccc43daffe42eaf01b439ce7b0624f7c44baa9b4e",
+  "gate": {
+    "passed": false,
+    "problems": [
+      "neoc/test_013_build_a_native_module_with_cargo.py::test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it: median call time increased from 7075.870 ms to 8988.673 ms"
+    ]
+  },
+  "call_receipts": [
+    {
+      "nodeid": "neoc/test_013_build_a_native_module_with_cargo.py::test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it",
+      "phase": "call",
+      "outcome": "PASSED",
+      "duration_ns": 8843836185,
+      "reason": null
+    },
+    {
+      "nodeid": "neoc/test_013_build_a_native_module_with_cargo.py::test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it",
+      "phase": "call",
+      "outcome": "PASSED",
+      "duration_ns": 8988673060,
+      "reason": null
+    },
+    {
+      "nodeid": "neoc/test_013_build_a_native_module_with_cargo.py::test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it",
+      "phase": "call",
+      "outcome": "PASSED",
+      "duration_ns": 9183757400,
+      "reason": null
+    }
+  ]
+}

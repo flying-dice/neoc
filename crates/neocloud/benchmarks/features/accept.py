@@ -107,6 +107,16 @@ def import_run(run_id, suite, output, attempt=None):
              'snapshot_sha256':hashlib.sha256(encoded).hexdigest()}
     output.mkdir(parents=True,exist_ok=True)
     (output / f'{suite}.json').write_bytes(encoded)
+    hardware = {}
+    for key, label in (('cpu_model', 'Model name'), ('cpu_count', 'CPU(s)'), ('architecture', 'Architecture')):
+        value = re.search(rf'^{re.escape(label)}:[ \t]+(.+)$', provenance, re.M)
+        if value:
+            hardware[key] = value.group(1).strip()
+    kernel = re.search(r'^Linux \S+ (\S+)', provenance, re.M)
+    if kernel:
+        hardware['kernel'] = kernel.group(1)
+    if hardware:
+        proof['runner_hardware'] = hardware
     if raw:
         capture = gzip.compress(json.dumps(raw, sort_keys=True).encode(),mtime=0)
         (output / f'{suite}.raw.json.gz').write_bytes(capture)

@@ -6,5 +6,11 @@
   "artifact_id": 15902647220,
   "artifact_digest": "sha256:cd36a9d4598f2d394f2ce567a11506a77e69d4f1b87b39142c91b73dfdefb97f",
   "snapshot_sha256": "8a43252a719d6c3bc8b03171298f3ab8ec3cfc5b78216f6229f86f1032b2587b",
+  "runner_hardware": {
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "cpu_count": "4",
+    "architecture": "x86_64",
+    "kernel": "7.0.0-1018-aws"
+  },
   "raw_sha256": "42a341a1d11b5b8dfa27fcbc0e4e467f316b6165b494d7ebe5bec9709cf13f38"
 }

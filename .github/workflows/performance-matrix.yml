@@ -351,6 +351,31 @@ jobs:
           args=()
           if [[ -d "$RUNNER_TEMP/perf/replay" ]]; then args+=(--replay "$RUNNER_TEMP/perf/replay"); fi
           python3 crates/neocloud/benchmarks/features/grade_libraries.py "$RUNNER_TEMP/perf" crates/neocloud/benchmarks/features/references "${args[@]}"
+      - name: Summarize feature results and runner hardware
+        if: always() && matrix.suite != 'modules' && matrix.suite != 'platform'
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          suite = os.environ['SUITE']
+          result = Path(os.environ['RUNNER_TEMP'], 'perf', suite)
+          if not (result / 'gate.json').is_file():
+              raise SystemExit()
+          gate = json.loads((result / 'gate.json').read_text())
+          cpu = re.search(r'^model name\s*:\s*(.+)$', Path('/proc/cpuinfo').read_text(), re.M)
+          receipt = Path(f'crates/neocloud/benchmarks/features/references/{suite}.source.json')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
+              print(f"## {suite} — {'passed' if gate['passed'] else 'failed'}", file=out)
+              if cpu:
+                  print(f"\nCandidate CPU: {cpu.group(1)}", file=out)
+              if receipt.is_file():
+                  reference = json.loads(receipt.read_text())
+                  print(f"\nReference CPU: {reference.get('runner_hardware', {}).get('cpu_model', 'see calibration artifact')}", file=out)
+              if gate['problems']:
+                  print('\nFirst 20 findings (the artifact contains all findings):\n', file=out)
+                  for problem in gate['problems'][:20]:
+                      print('-', problem, file=out)
+          PY
       - uses: actions/upload-artifact@v7
         if: always()
         with:

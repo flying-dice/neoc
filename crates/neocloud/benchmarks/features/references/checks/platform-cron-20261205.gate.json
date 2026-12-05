@@ -1,0 +1,18 @@
+{
+  "status": "regression",
+  "replay_source": null,
+  "same_runner": null,
+  "problems": [
+    "cron/neocloud/dispatch_and_commit_ns: 1177.935 ms became 1659.370 ms"
+  ],
+  "historical": {
+    "configuration": [],
+    "cpu_model_changed": false,
+    "openresty_drift": [],
+    "neocloud_regressions": [
+      "cron/neocloud/dispatch_and_commit_ns: 1177.935 ms became 1659.370 ms"
+    ]
+  },
+  "accepted_source": "867ed522e40961cb5db5212e89c012a99c5ae728",
+  "accepted_snapshot_sha256": "56d44a28ea9c00538ceef3939600a68871625aad713db14ee2a1e9677ed90299"
+}

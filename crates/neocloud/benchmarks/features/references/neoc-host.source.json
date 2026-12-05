@@ -6,5 +6,11 @@
   "artifact_id": 15901644063,
   "artifact_digest": "sha256:e29179242a94867ed95bf902332f04cd0fd76cc80b1e73694b9227ce821105b3",
   "snapshot_sha256": "4282655fd414524f7bf5708ccc43daffe42eaf01b439ce7b0624f7c44baa9b4e",
+  "runner_hardware": {
+    "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+    "cpu_count": "4",
+    "architecture": "x86_64",
+    "kernel": "7.0.0-1020-azure"
+  },
   "raw_sha256": "dc8e885983b9ae98d91298f25c1a514f113185d195ca8e982b50c69cf5d13019"
 }

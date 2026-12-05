@@ -10,3 +10,9 @@ These GitHub Actions jobs measured candidate revision `e13c10c95daeb8a48b7867c46
 | I/O neighbors | Inconclusive | OpenResty exceeded tolerance in three per-app p99 measurements. Clean tenant04 moved from 0.927 to 1.392 ms. Both revisions completed 12 trials with zero invalid responses and drops. [Gate](neighbors-io.gate.json) · [Actions job](https://github.com/flying-dice/neoc/actions/runs/47450837437/job/145452056800) |
 
 The neighbor gates retain the three NeoCloud p99 alarms in each profile. The drifting control prevents attributing those changes to NeoCloud. All four jobs completed measurement, replay and grading.
+
+The later platform cron check records a threshold crossing on a compatible historical runner profile. [Cron evidence](platform-cron-20261205.md)
+
+The native scaffold check also caught a Cargo build-time increase from 7.08 to 8.99 seconds across two different AMD CPU models. All four host checks passed their functional assertions. The source receipt and three candidate calls are retained for investigation. [Native build alert](native-build-timing.json)
+
+The original worker-isolation check failed once in each of three full API rounds. A probe that observes an app log emitted after SQL returns passed three times on GitHub x86-64. It times the neighbour's ability to respond while the busy request still holds its slot. [Failed rounds and independent probe](api-worker-isolation.json)

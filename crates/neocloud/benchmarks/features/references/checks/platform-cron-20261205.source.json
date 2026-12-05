@@ -1,0 +1,53 @@
+{
+  "run": "https://github.com/flying-dice/neoc/actions/runs/47454911733",
+  "attempt": 1,
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47454911733/job/145466156444",
+  "job_conclusion": "failure",
+  "source": "39a1c3e2660ebd52e99db310303678e4907cf5bf",
+  "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+  "artifact": {
+    "id": 15904344229,
+    "digest": "sha256:ef4335a18ab91d744016f6ca9b4633edd140a4f6e690de436809fa3cca9466aa"
+  },
+  "gate": {
+    "file": "platform-cron-20261205.gate.json",
+    "artifact_path": "platform/comparison.json",
+    "sha256": "9c38fc8aedcc88ec079931225323f11adaae5c61f5b522cb114b69913ad842f0"
+  },
+  "candidate": {
+    "file": "platform-cron-20261205.raw.json.gz",
+    "raw_sha256": "e7378e1a2f5ca6ab64a6f20b46f6383af7cfd785d36185c22003bd2a185f80d3",
+    "snapshot_sha256": "e993b84d2193dc8937f0323eca3c3e81ce6fa8ac91deb16446a16408587be562",
+    "raw_file_sha256": {
+      "run.json": "6d7a926a95dc9f8bf0b7137668a95eb931d19cd36a055e2af5494104b34453f1",
+      "platform/baseline.json": "e993b84d2193dc8937f0323eca3c3e81ce6fa8ac91deb16446a16408587be562",
+      "platform/platform-trials.jsonl": "3a780c690076d8dddf5693c519907f6d99732b4e82dfe388a7889a415604dc4e",
+      "platform/gate.json": "fb230741c698e7331a06d1fccf636d868f7447dda8b9a27c9490e19490f8aa81",
+      "platform/provenance.txt": "986f3f582654c2d96f926e17d72fc77aa9f824bc3cb07c12b9ba431b070f5315",
+      "platform/runner.txt": "dca2f504b7e6ba29bb25b949ec4720e145876f059ea56d2759a6818c5df91028"
+    }
+  },
+  "accepted": {
+    "run": "https://github.com/flying-dice/neoc/actions/runs/47446629285",
+    "attempt": 1,
+    "job": "https://github.com/flying-dice/neoc/actions/runs/47446629285/job/145437905755",
+    "source": "867ed522e40961cb5db5212e89c012a99c5ae728",
+    "artifact_id": 15899599896,
+    "artifact_digest": "sha256:5fe077aaf7b319a076b804667b988f1c9ddf0387c3f5a14a7a47555312341068",
+    "snapshot_sha256": "56d44a28ea9c00538ceef3939600a68871625aad713db14ee2a1e9677ed90299",
+    "raw_sha256": "1822f60e522fed9b80d8a79f349e8c7e448097aed69b98401fb8da1db00d5e8a",
+    "snapshot": "../platform.json",
+    "raw": "../platform.raw.json.gz",
+    "source_receipt": "../platform.source.json",
+    "platform_trials_sha256": "342791cfc76123648af298c87e90f8de2c17a1eb449c881e707c7e07eda337a9",
+    "artifact_source_receipt_sha256": "76cf385b47dc70b55b9db6227848484a883181d9eb02c97becc51f64017fee73"
+  },
+  "matching_source_sha256": {
+    "crates/neocloud/crates/runtime/src/workers.rs": "4a1c9245e2225be4f44ab513a4046ad3007f88eae0323b101e6f31f36e3bedde",
+    "crates/neocloud/crates/store/src/store.rs": "2699488576185260f7077e7444dc6de8480e7641bcb25d5d7491696b45503caa",
+    "crates/neocloud/crates/store/src/sql.rs": "1743ff772cefd315387a898f0d0473eed2c9c647508e01ffe615c623410fe6c2",
+    "crates/neocloud/benchmarks/features/platform/measure.py": "76be51c180ebd79b79196b7ba0a8bbe40484340de4d55b3b1370d5fb565c1ba9",
+    "crates/neocloud/benchmarks/features/platform/neocloud/main.luau": "6b1e79c13f97fbe73858cbcb56fa0be94e68d078df4b9306f010c41857204e92",
+    "crates/neocloud/benchmarks/features/platform/platform_app.lua": "474b303e757424d71255cdabec75e6af425522c8e4d0c7303a5d0b8710621a2b"
+  }
+}

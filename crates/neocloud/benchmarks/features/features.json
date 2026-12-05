@@ -205,7 +205,7 @@
       },
       "024": {
         "kind": "paired",
-        "scope": "Fire a single-node callback for the same future UTC minute and record the result in the same PostgreSQL service. The NeoCloud app receives the rule and epoch time. OpenResty uses an aligned in-process timer. Reports callback dispatch plus result commit. Distributed claiming and recurrence guarantees are separate."
+        "scope": "Fire a single-node callback for the same future UTC minute and record the result in the same PostgreSQL service. The NeoCloud app receives the rule and epoch time. OpenResty uses an aligned in-process timer. Measures elapsed time from the deadline to the PostgreSQL timestamp taken during the callback’s INSERT. The committed row is then checked. Distributed claiming and recurrence guarantees are separate."
       },
       "025": {
         "kind": "paired",
@@ -561,7 +561,7 @@
         "neocloud/024/1"
       ],
       "workload_scope": "Fire a single-node callback for the same future UTC minute and record the result in the same PostgreSQL service.",
-      "scope_limits": "The NeoCloud app receives the rule and epoch time. OpenResty uses an aligned in-process timer. Reports callback dispatch plus result commit. Distributed claiming and recurrence guarantees are separate.",
+      "scope_limits": "The NeoCloud app receives the rule and epoch time. OpenResty uses an aligned in-process timer. Measures elapsed time from the deadline to the PostgreSQL timestamp taken during the callback’s INSERT. The committed row is then checked. Distributed claiming and recurrence guarantees are separate.",
       "fixtures": [
         "crates/neocloud/benchmarks/features/platform/measure.py",
         "crates/neocloud/benchmarks/features/platform/nginx.conf",

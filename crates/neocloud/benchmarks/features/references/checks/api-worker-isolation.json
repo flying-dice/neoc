@@ -53,5 +53,39 @@
       "Round 2: pytest exited 1, see /home/runner/work/_temp/perf/neocloud-api/round-02/pytest.log",
       "Round 3: pytest exited 1, see /home/runner/work/_temp/perf/neocloud-api/round-03/pytest.log"
     ]
+  },
+  "independent_observer_probe": {
+    "job": "https://github.com/flying-dice/neoc/actions/runs/47454765229/job/145465553981",
+    "source": "9fcf61e3d765d5f15c6a6d265bb44569a8ab7949",
+    "attempt": 1,
+    "artifact_id": 15904833716,
+    "artifact_digest": "sha256:eda61b4ea40b83f6627457dd1ea43a4361185bb4a24788c862a7b107246e289d",
+    "gate": {
+      "passed": true,
+      "problems": []
+    },
+    "calls": [
+      {
+        "nodeid": "neocloud/test_033_limits.py::test_cpu_bound_handler_yields_to_a_neighbour_and_keeps_its_admission_slot",
+        "phase": "call",
+        "outcome": "PASSED",
+        "duration_ns": 9569955164,
+        "reason": null
+      },
+      {
+        "nodeid": "neocloud/test_033_limits.py::test_cpu_bound_handler_yields_to_a_neighbour_and_keeps_its_admission_slot",
+        "phase": "call",
+        "outcome": "PASSED",
+        "duration_ns": 6032690613,
+        "reason": null
+      },
+      {
+        "nodeid": "neocloud/test_033_limits.py::test_cpu_bound_handler_yields_to_a_neighbour_and_keeps_its_admission_slot",
+        "phase": "call",
+        "outcome": "PASSED",
+        "duration_ns": 6027747525,
+        "reason": null
+      }
+    ]
   }
 }

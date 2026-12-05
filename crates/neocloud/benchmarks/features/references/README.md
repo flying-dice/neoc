@@ -1,6 +1,6 @@
 # Reading the GitHub baseline
 
-A reference is the result of a successful calibration job. Each `<lane>.source.json` identifies the exact commit, run, attempt, job and artifact. It records SHA-256 digests for the GitHub artifact and the copy kept here. Git history retains earlier calibrations when the workloads change.
+A reference is the result of a successful calibration job. Each `<lane>.source.json` identifies the exact commit, run, attempt, job and artifact. It records SHA-256 digests for the GitHub artifact and the copy kept here, along with the runner’s CPU model and kernel. For a product-only timing alert, compare the hardware in the check and calibration before attributing a change to the application. Git history retains earlier calibrations when the workloads change.
 
 | Lane | Unit of work | Evidence to inspect |
 | --- | --- | --- |
