@@ -39,8 +39,9 @@ def trace_receiver(tmp_path_factory):
             }
             query = f"http://{published[16686]}"
             if target.is_docker():
+                # Docker 29 dropped the top-level NetworkSettings.IPAddress: read it from the container's network
                 address = subprocess.check_output([
-                    "docker", "inspect", "--format", "{{.NetworkSettings.IPAddress}}", container,
+                    "docker", "inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", container,
                 ], text=True).strip()
                 otlp = f"http://{address}:4318"
             else:

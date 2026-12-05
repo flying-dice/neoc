@@ -43,6 +43,8 @@ jobs:
           file: Dockerfile
           load: true
           tags: neoc:spec-ci
+          # there is no .git in the build context: the commit `neoc init` pins a module's neoc-module dependency to
+          build-args: REVISION=${{ github.event.pull_request.head.sha || github.sha }}
           cache-from: type=gha,scope=neoc-amd64
           cache-to: type=gha,mode=max,scope=neoc-amd64
 
@@ -55,6 +57,7 @@ jobs:
           target: native-test
           load: true
           tags: neoc-native-builder:spec-ci
+          build-args: REVISION=${{ github.event.pull_request.head.sha || github.sha }}
           cache-from: type=gha,scope=neoc-amd64
 
       - name: Build the neocloud image
