@@ -18,7 +18,9 @@ fi
 version="${BASH_REMATCH[1]}"
 
 manifest="$(cd "$(dirname "$0")/.." && pwd)/Cargo.toml"
-sed -i -E '0,/^version = ".*"$/s//version = "'"$version"'"/' "$manifest"
+# the first `version = "..."` line only ([workspace.package]); perl, because GNU and BSD sed differ on in-place edits
+# and first-match addressing, and the release builds on Linux and macOS
+VERSION="$version" perl -0pi -e 's/^version = ".*"$/version = "$ENV{VERSION}"/m' "$manifest"
 
 if [ "$(grep -c "^version = \"$version\"\$" "$manifest")" -ne 1 ]; then
     echo "error: could not stamp version into $manifest" >&2
