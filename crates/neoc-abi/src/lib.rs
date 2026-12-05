@@ -26,6 +26,12 @@ pub const ABI_NUL: &str = concat!(env!("NEOC_ABI"), "\0");
 /// compares a table's metatable, by identity, with its own `array_metatable()` and with the value under this key.
 pub const ARRAY_METATABLE: &str = "neoc.array_metatable";
 
+/// How many containers a value may nest, in both directions, for neoc and the modules it loads: one under
+/// `serde_json`'s parse limit (it reads 127 levels back and refuses 128), so whatever one side writes the other reads.
+/// `lib:json`'s `MAX_DEPTH` is this number. A module refuses a value nested deeper, and a table that contains itself,
+/// instead of overflowing.
+pub const MAX_DEPTH: usize = 127;
+
 #[cfg(test)]
 mod tests {
     use super::*;

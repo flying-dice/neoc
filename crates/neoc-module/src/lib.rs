@@ -1,22 +1,42 @@
-//! The one line a native neoc module adds to a plain mlua module. See the README for the whole path from
-//! `cargo new` to `require`.
+//! What a native neoc module needs from NeoC, at the NeoC version it is built for: the ABI it declares, the facts it
+//! must agree with neoc on, the mlua and mlua-ir it is built with, and (behind features) the shared pieces every module
+//! would otherwise copy. See the README for the whole path from `cargo new` to `require`.
 //!
 //! ```ignore
-//! use mlua::prelude::*;
+//! use neoc_module::{mlua, mlua_ir};
 //!
-//! #[mlua::lua_module]
-//! pub fn my_lib(lua: &Lua) -> LuaResult<LuaTable> {
-//!     let exports = lua.create_table()?;
-//!     exports.set("add", lua.create_function(|_, (a, b): (f64, f64)| Ok(a + b))?)?;
-//!     Ok(exports)
+//! #[mlua_ir::module("my_lib")]
+//! mod api {
+//!     /// `a` plus `b`.
+//!     ///
+//!     /// ```luau
+//!     /// assert(my_lib.add(1, 2) == 3)
+//!     /// ```
+//!     pub fn add(a: f64, b: f64) -> f64 {
+//!         a + b
+//!     }
 //! }
 //!
-//! neoc_module::abi!();
+//! neoc_module::module!(my_lib, api);
 //! ```
 //!
-//! `#[mlua::lua_module]` is what makes the module (`luaopen_my_lib`). [`abi!`] adds the one thing neoc asks of it: a
-//! `neoc_module_abi` function that says which neoc, Luau and mlua the library was built for, so a library built for
-//! another is refused with both versions named instead of failing in the middle of a call.
+//! [`module!`] makes the library a module neoc loads (`luaopen_my_lib`), with the one thing neoc asks of it on top:
+//! a `neoc_module_abi` function that says which neoc, Luau and mlua the library was built for, so a library built for
+//! another is refused with both versions named instead of failing in the middle of a call. A plain mlua module without
+//! mlua-ir writes `#[mlua::lua_module]` and [`abi!`] itself.
+//!
+//! - [`mlua`] and [`mlua_ir`] are re-exported: a module depends on this crate alone, and mlua-ir's macros find
+//!   themselves through it, so one pin keeps the three at one NeoC version.
+//! - Feature `module`: mlua's module mode, for the shipped library (Luau comes from the neoc that loads it).
+//! - Feature `serde`: [`serde`](crate::serde), a Lua ⇄ serde bridge on the raw Lua stack.
+//! - Feature `testing`: [`testing`](crate::testing), the unit-test helpers every module repository uses.
+
+// mlua-ir's macros write their paths from `::neoc_module::mlua_ir` in a crate that has no mlua-ir of its own, this one
+// included (its tests).
+extern crate self as neoc_module;
+
+pub use mlua;
+pub use mlua_ir;
 
 /// The ABI string this module is built for: what `neoc_module_abi` returns.
 pub use neoc_abi::ABI;
@@ -26,7 +46,35 @@ pub use neoc_abi::ABI;
 /// because each links its own mlua.
 pub use neoc_abi::ARRAY_METATABLE;
 
-/// Exports `neoc_module_abi`, which tells neoc what the library was built for. Once per library.
+/// How many containers a value may nest, in both directions: neoc's own limit (`lib:json`'s `MAX_DEPTH`), which is
+/// what serde_json reads back. A module refuses a value nested deeper, and a table that contains itself, instead of
+/// overflowing.
+pub use neoc_abi::MAX_DEPTH;
+
+/// [`ARRAY_METATABLE`] as a C string, for `lua_getfield`.
+const ARRAY_METATABLE_C: &std::ffi::CStr = c"neoc.array_metatable";
+
+/// Pushes the array marker, the metatable neoc publishes under [`ARRAY_METATABLE`], onto the stack of `state`: a
+/// decoder sets it on the arrays it builds, so an empty one is still an array, and an encoder compares a table's
+/// metatable with it. The neoc of this version always publishes it (`testing::lua` does too); a state without it
+/// gets `nil`, which marks nothing.
+///
+/// # Safety
+///
+/// `state` is a running Lua state (inside `Lua::exec_raw`) with room for one more value.
+pub unsafe fn push_array_metatable(state: *mut mlua::ffi::lua_State) {
+    // SAFETY: as the caller promises; the key is a NUL-terminated string.
+    unsafe { mlua::ffi::lua_getfield(state, mlua::ffi::LUA_REGISTRYINDEX, ARRAY_METATABLE_C.as_ptr()) };
+}
+
+#[cfg(feature = "serde")]
+pub mod serde;
+
+#[cfg(feature = "testing")]
+pub mod testing;
+
+/// Exports `neoc_module_abi`, which tells neoc what the library was built for. Once per library; [`module!`] writes
+/// it for a module built with mlua-ir.
 #[macro_export]
 macro_rules! abi {
     () => {
@@ -38,6 +86,52 @@ macro_rules! abi {
     };
 }
 
+/// The module: `neoc_module::module!(<name>, <api>);` after `#[mlua_ir::module("<name>")] mod <api> { ... }`.
+///
+/// - `pub fn <name>(lua: &Lua) -> mlua::Result<Table>`: the module's table, as `require("<name>")` returns it (for
+///   the unit tests and benches, which embed Luau).
+/// - `pub fn schema() -> mlua_ir::ir::Ir`, without the crate's `module` feature (tests and declaration builds only,
+///   never the shipped library): what `types/<name>.d.luau` is generated from.
+/// - With the crate's `module` feature: `luaopen_<name>`, the entry neoc's `require` calls, and [`abi!`].
+///
+/// The crate's own features decide: its `module` feature must turn on `neoc-module/module`.
+#[macro_export]
+macro_rules! module {
+    ($name:ident, $api:ident) => {
+        /// The module's table, as `require` returns it.
+        pub fn $name(lua: &$crate::mlua::Lua) -> $crate::mlua::Result<$crate::mlua::Table> {
+            $api::__mlua_ir_install(lua)
+        }
+
+        /// The module's schema, from which its declarations are generated. Not part of the shipped library.
+        #[cfg(not(feature = "module"))]
+        pub fn schema() -> $crate::mlua_ir::ir::Ir {
+            $crate::mlua_ir::schema(env!("CARGO_PKG_VERSION"))
+        }
+
+        /// The entry neoc's `require` calls.
+        #[cfg(feature = "module")]
+        #[unsafe(export_name = concat!("luaopen_", stringify!($name)))]
+        unsafe extern "C-unwind" fn __neoc_module_luaopen(
+            state: *mut $crate::mlua::lua_State,
+        ) -> ::std::os::raw::c_int {
+            // SAFETY: neoc calls the entry with its running state, as for any Lua C module.
+            unsafe { $crate::mlua::Lua::entrypoint1(state, $name) }
+        }
+
+        #[cfg(feature = "module")]
+        $crate::abi!();
+    };
+}
+
 /// [`ABI`] with its NUL, for `neoc_module_abi` to return.
 #[doc(hidden)]
 pub const ABI_C: &str = neoc_abi::ABI_NUL;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_array_metatable_key_is_the_hosts() {
+        assert_eq!(super::ARRAY_METATABLE_C.to_str(), Ok(super::ARRAY_METATABLE));
+    }
+}

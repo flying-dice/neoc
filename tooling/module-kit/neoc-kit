@@ -22,8 +22,9 @@ Reports go to <kit.toml folder>/out/.
 
 One NeoC version: the kit is published per NeoC version (ghcr.io/flying-dice/neoc-module-kit:<version>, :edge)
 and carries that NeoC's neoc. Every command first names it, then refuses a module whose Cargo.lock
-pins neoc-module to another NeoC release or mlua to another version, a library the kit's neoc would
-not load (`neoc module check`), and (units) a gungraun other than the kit's gungraun-runner.
+pins neoc-module or neoc-module-spec to another NeoC release or mlua to another version, locks a second
+mlua-ir (one besides neoc-module's) or a second cucumber (one besides neoc-module-spec's), a library the
+kit's neoc would not load (`neoc module check`), and (units) a gungraun other than the kit's gungraun-runner.
 
 References are never built. kind = "openresty" loads a library OpenResty ships (cjson, ...);
 kind = "lua" uses a pinned git revision of plain Lua sources as published.
@@ -78,13 +79,13 @@ class Kit:
         runner = f", gungraun-runner {self.gungraun}" if self.gungraun else ""
         return f"neoc-module-kit {self.version}: neoc {self.neoc} ({commit}), module ABI {self.abi}{runner}"
 
-    def pin(self):
-        """The Cargo.toml line that pins neoc-module to this kit's NeoC."""
+    def pin(self, name="neoc-module"):
+        """The Cargo.toml line that pins a NeoC crate (neoc-module, neoc-module-spec) to this kit's NeoC."""
         if self.release:
-            return f'neoc-module = {{ git = "{NEOC_REPO}", tag = "{self.tag}" }}'
+            return f'{name} = {{ git = "{NEOC_REPO}", tag = "{self.tag}" }}'
         if self.commit:
-            return f'neoc-module = {{ git = "{NEOC_REPO}", rev = "{self.commit}" }}'
-        return f'neoc-module = {{ git = "{NEOC_REPO}", ... }} at the NeoC commit this kit was built from'
+            return f'{name} = {{ git = "{NEOC_REPO}", rev = "{self.commit}" }}'
+        return f'{name} = {{ git = "{NEOC_REPO}", ... }} at the NeoC commit this kit was built from'
 
     def report(self):
         return dict(image=f"{IMAGE}:{self.version}", neoc=self.neoc, commit=self.commit or None, abi=self.abi,
@@ -159,8 +160,65 @@ def lockfile(project):
     return lock
 
 
+def check_neoc_pin(k, lock, locked, name, problems, notes, required):
+    """One NeoC crate (neoc-module, neoc-module-spec) in the lock against this kit's NeoC version."""
+    packages = locked.get(name)
+    if not packages:
+        if required:
+            problems.append(f"{lock} has no {name}. A neoc module depends on it for `neoc_module::module!()` (or "
+                            f"`abi!()`): add {k.pin(name)} to [dependencies].")
+        return
+    if len(packages) > 1:
+        sources = ", ".join(p.get("source", "a path") for p in packages)
+        problems.append(f"{name} is locked {len(packages)} times ({sources}): pin it once, at one NeoC version: "
+                        f"{k.pin(name)}, then `cargo update -p {name}`.")
+        return
+    if "source" not in packages[0]:
+        notes.append(f"{name} comes from a path, so its NeoC version is not checked (the library's ABI is).")
+        return
+    source = packages[0]["source"]
+    match = re.match(r"git\+[^?#]+(?:\?(tag|rev|branch)=([^#]+))?#([0-9a-f]+)$", source)
+    kind, ref, commit = match.groups() if match else (None, None, "")
+    pinned = f"{kind} {ref}" if kind else source
+    if k.release and (commit != k.commit or (kind == "tag" and ref != k.tag)):
+        other = f" or run {IMAGE}:{ref.lstrip('v')} if you meant {ref}." if kind == "tag" else ""
+        problems.append(f"{name} is pinned to NeoC {pinned} (commit {commit[:12]}), but this kit is NeoC "
+                        f"{k.version} (commit {k.commit[:12]}). Pin one NeoC version everywhere: {k.pin(name)} in "
+                        f"Cargo.toml, then `cargo update -p {name}`{';' + other if other else '.'}")
+    elif not k.release and kind == "tag":
+        problems.append(f"{name} is pinned to the NeoC release {ref}, but this kit is {k.version}, not a "
+                        f"release. Use the kit of that release, {IMAGE}:{ref.lstrip('v')} (and the NeoC "
+                        f"workflows @{ref} with `neoc: {ref.lstrip('v')}`), or pin {k.pin(name)} to follow "
+                        f"{k.version}.")
+    elif not k.release and k.commit and commit != k.commit:
+        notes.append(f"{name} is locked at NeoC commit {commit[:12]}; this {k.version} kit is "
+                     f"{k.commit[:12]}. The library's ABI check decides; to follow {k.version}, pin "
+                     f"{k.pin(name)} and run `cargo update -p {name}`.")
+
+
+# What neoc-module re-exports: a module that depends on these itself pins them twice.
+REEXPORTED = {"mlua": "neoc_module::mlua", "mlua-ir": "neoc_module::mlua_ir", "mlua-ir-gen": "neoc_module::testing"}
+
+
+def direct_dependencies(project):
+    """The names a module's Cargo.toml depends on, in any dependency table (renames read through `package`)."""
+    try:
+        manifest = tomllib.loads((project / "Cargo.toml").read_text())
+    except (OSError, tomllib.TOMLDecodeError):
+        return set()
+    tables = [manifest.get(key, {}) for key in ("dependencies", "dev-dependencies", "build-dependencies")]
+    for target in manifest.get("target", {}).values():
+        tables += [target.get(key, {}) for key in ("dependencies", "dev-dependencies", "build-dependencies")]
+    names = set()
+    for table in tables:
+        for key, spec in table.items():
+            names.add(spec.get("package", key) if isinstance(spec, dict) else key)
+    return names
+
+
 def check_pins(cfg, units=False):
-    """The module's Cargo.lock against this kit: one NeoC version for the kit, neoc-module and mlua; the kit's
+    """The module's Cargo.lock against this kit: one NeoC version for the kit, neoc-module, neoc-module-spec and mlua;
+    one mlua-ir (the one neoc-module brings) and one cucumber (the one neoc-module-spec uses); the kit's
     gungraun-runner for gungraun (required for `units`, checked whenever locked). Raises with the fix on a mismatch;
     notes what it cannot decide."""
     k = kit()
@@ -169,37 +227,34 @@ def check_pins(cfg, units=False):
     for package in tomllib.loads(lock.read_text()).get("package", []):
         locked.setdefault(package["name"], []).append(package)
     problems, notes = [], []
-    module = locked.get("neoc-module")
-    if not module:
-        problems.append(f"{lock} has no neoc-module. A neoc module depends on it for `neoc_module::abi!()`: add "
-                        f"{k.pin()} to [dependencies].")
-    elif "source" not in module[0]:
-        notes.append("neoc-module comes from a path, so its NeoC version is not checked (the library's ABI is).")
-    else:
-        source = module[0]["source"]
-        match = re.match(r"git\+[^?#]+(?:\?(tag|rev|branch)=([^#]+))?#([0-9a-f]+)$", source)
-        kind, ref, commit = match.groups() if match else (None, None, "")
-        pinned = f"{kind} {ref}" if kind else source
-        if k.release and (commit != k.commit or (kind == "tag" and ref != k.tag)):
-            other = f" or run {IMAGE}:{ref.lstrip('v')} if you meant {ref}." if kind == "tag" else ""
-            problems.append(f"neoc-module is pinned to NeoC {pinned} (commit {commit[:12]}), but this kit is NeoC "
-                            f"{k.version} (commit {k.commit[:12]}). Pin one NeoC version everywhere: {k.pin()} in "
-                            f"Cargo.toml, then `cargo update -p neoc-module`{';' + other if other else '.'}")
-        elif not k.release and kind == "tag":
-            problems.append(f"neoc-module is pinned to the NeoC release {ref}, but this kit is {k.version}, not a "
-                            f"release. Use the kit of that release, {IMAGE}:{ref.lstrip('v')} (and the NeoC "
-                            f"workflows @{ref} with `neoc: {ref.lstrip('v')}`), or pin {k.pin()} to follow "
-                            f"{k.version}.")
-        elif not k.release and k.commit and commit != k.commit:
-            notes.append(f"neoc-module is locked at NeoC commit {commit[:12]}; this {k.version} kit is "
-                         f"{k.commit[:12]}. The library's ABI check decides; to follow {k.version}, pin "
-                         f"{k.pin()} and run `cargo update -p neoc-module`.")
+    check_neoc_pin(k, lock, locked, "neoc-module", problems, notes, required=True)
+    check_neoc_pin(k, lock, locked, "neoc-module-spec", problems, notes, required=False)
     mlua = k.parts.get("mlua")
     versions = [p["version"] for p in locked.get("mlua", [])]
     if mlua and versions and mlua not in versions:
         problems.append(f"mlua is locked at {', '.join(versions)}, but this kit's neoc loads modules built with mlua "
-                        f"{mlua} (`neoc module abi`: {k.abi}). Pin mlua = \"={mlua}\" and neoc-module to the same "
-                        f"NeoC ({k.pin()}), then `cargo update -p mlua -p neoc-module`.")
+                        f"{mlua} (`neoc module abi`: {k.abi}). mlua comes with neoc-module: pin neoc-module to this "
+                        f"kit's NeoC ({k.pin()}), drop any mlua of your own, then `cargo update -p neoc-module`.")
+    irs = locked.get("mlua-ir", [])
+    if len(irs) > 1:
+        sources = ", ".join(p.get("source", "a path").rsplit("#", 1)[-1][:12] for p in irs)
+        problems.append(f"mlua-ir is locked {len(irs)} times ({sources}), but a module builds with the one "
+                        f"neoc-module brings, NeoC's own: remove mlua-ir and mlua-ir-gen from Cargo.toml, use "
+                        f"`neoc_module::mlua_ir` (its macros find themselves through neoc-module), then "
+                        f"`cargo update -p neoc-module`.")
+    cucumbers = [p["version"] for p in locked.get("cucumber", [])]
+    if locked.get("neoc-module-spec") and len(cucumbers) > 1:
+        spec_dependencies = locked["neoc-module-spec"][0].get("dependencies", [])
+        wanted = next((d.split()[1] for d in spec_dependencies if d.startswith("cucumber ")), None)
+        wanted = wanted or next((d for d in cucumbers), "?")
+        problems.append(f"cucumber is locked at {', '.join(cucumbers)}, but the spec's World is neoc-module-spec's, "
+                        f"built with cucumber {wanted}: set cucumber = \"{wanted.rsplit('.', 1)[0]}\" in "
+                        f"[dev-dependencies] and run `cargo update -p cucumber`.")
+    direct = sorted(direct_dependencies(cfg.project) & set(REEXPORTED)) if locked.get("neoc-module") else []
+    if direct:
+        notes.append("neoc-module re-exports what Cargo.toml also depends on directly ("
+                     + ", ".join(f"{name}: {REEXPORTED[name]}" for name in direct)
+                     + "): drop the direct dependencies, so one neoc-module pin keeps them at NeoC's versions.")
     versions = [p["version"] for p in locked.get("gungraun", [])]
     if units or versions:
         if not versions:
@@ -542,7 +597,8 @@ def spec(cfg, args):
     """Build and bench the release library, then run the module's cucumber spec against it as a black box:
     the spec gets this image's neoc, the library's path and the bench report, and builds nothing itself."""
     library = cfg.lib / "module" / f"neoc-{cfg.name}.so"
-    env = dict(os.environ, NEOC=shutil.which(NEOC) or NEOC, SPEC_LIBRARY=str(library))
+    env = dict(os.environ, NEOC=shutil.which(NEOC) or NEOC, SPEC_LIBRARY=str(library), SPEC_CONFIG=str(cfg.path),
+               SPEC_MODULE=cfg.name)
     benched = 0
     if args.no_bench and args.coverage:
         check_pins(cfg)
@@ -608,6 +664,9 @@ def coverage_units(cfg, rest):
     manifest = ["--manifest-path", str(cfg.project / "Cargo.toml")]
     # cargo llvm-cov takes no --target-dir; it builds in $CARGO_TARGET_DIR/llvm-cov-target
     env = dict(os.environ, CARGO_TARGET_DIR=str(CACHE / "target" / "coverage-units"))
+    # The target lives in the cache volume, shared by every run: drop the profiles of earlier runs (an earlier version
+    # of the module, with files since renamed or removed), so the report is this run's alone.
+    subprocess.run(["cargo", "llvm-cov", "clean", "--workspace", *manifest], env=env, check=True)
     tested = subprocess.run(["cargo", "llvm-cov", "--no-report", "--locked", "--no-default-features", "--lib",
                              *manifest, *rest], env=env).returncode
     if tested:

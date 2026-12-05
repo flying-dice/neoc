@@ -1,0 +1,23 @@
+[package]
+name = "neoc-module-spec"
+description = "The executable spec every native neoc module shares: cucumber-rs World, kit contract, generic steps and standard features"
+version.workspace = true
+edition.workspace = true
+publish = false
+# a native module builds against this crate with its own toolchain: ask only for edition 2024, not neoc's pin
+rust-version = "1.85"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# A module's own steps use cucumber's macros, which name `::cucumber`: it depends on cucumber 0.23 too (one version;
+# the kit's doctor refuses two).
+cucumber = "0.23"
+futures = "0.3"
+serde_json = { workspace = true }
+toml = { workspace = true }
+# Turns on neoc_module::testing for the module's unit tests, which this crate's dev-dependency makes available.
+neoc-module = { workspace = true, features = ["testing"] }
+
+[lints.cargo]
+missing_lints_inheritance = "allow"

@@ -612,6 +612,12 @@ mod tests {
     }
 
     #[test]
+    fn the_nesting_limit_is_the_one_native_modules_get() {
+        // neoc_abi::MAX_DEPTH is what neoc_module::MAX_DEPTH gives every native module
+        assert_eq!(super::json::MAX_DEPTH as usize, neoc_abi::MAX_DEPTH);
+    }
+
+    #[test]
     fn direct_encoding_reads_the_current_node_and_writes_null_for_a_missing_place() {
         let root = super::Place::new(json!({"child": {"score": 1}}));
         let child = root.child(super::Step::Key("child".into()));

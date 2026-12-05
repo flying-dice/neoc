@@ -1,6 +1,6 @@
 [package]
 name = "neoc-module"
-description = "The one line a native neoc module adds to a plain mlua module: the ABI it was built for"
+description = "What a native neoc module needs from NeoC: its ABI, mlua and mlua-ir at NeoC's pins, a Lua-serde bridge and test helpers"
 version.workspace = true
 edition.workspace = true
 publish = false
@@ -9,8 +9,31 @@ rust-version = "1.85"
 license.workspace = true
 repository.workspace = true
 
+[features]
+# mlua's module mode, for the shipped library: Luau comes from the neoc that loads it. A module's own `module` feature
+# turns this on. Never on inside NeoC's workspace, whose crates embed Luau with mlua's `send`.
+module = ["mlua/module"]
+# neoc_module::serde: the Lua-serde bridge on the raw Lua stack.
+serde = ["dep:serde", "dep:itoa"]
+# neoc_module::testing: the unit-test helpers (a Lua state as neoc sets it up, declarations and doc examples checked).
+testing = ["dep:mlua-ir-gen"]
+
 [dependencies]
 neoc-abi = { workspace = true }
+# The mlua and mlua-ir a module is built with, re-exported: a module depends on this crate alone. mlua is the ABI's
+# version (tests/pins.rs); mlua-ir is the workspace's revision without its `send` feature, which module mode refuses
+# (tests/pins.rs keeps the two revisions one).
+mlua = { version = "=0.12.2", features = ["luau", "serialize"] }
+mlua-ir = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "c5ff8c72543c684b1063ad21d3d7aeb802102fd1" }
+serde = { version = "1", optional = true }
+itoa = { version = "1", optional = true }
+mlua-ir-gen = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "c5ff8c72543c684b1063ad21d3d7aeb802102fd1", optional = true }
+
+[dev-dependencies]
+# Its own tests use every feature but `module`.
+neoc-module = { path = ".", features = ["serde", "testing"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { workspace = true }
 
 [lints.cargo]
 missing_lints_inheritance = "allow"

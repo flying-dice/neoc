@@ -38,7 +38,7 @@ Reports go to `out/` beside kit.toml.
 
 | command | what it does |
 |---|---|
-| `spec [--no-bench] [bench options]` | Builds the release library, checks it, benches it (unless `--no-bench`), then runs the module's spec, `cargo test --locked --test spec`, with `NEOC` (the image's neoc), `SPEC_LIBRARY` (the library, `neoc-<name>.so`) and `SPEC_BENCH_REPORT` (bench.json; absent with `--no-bench`). Fails when the spec fails or the bench fails a gate. |
+| `spec [--no-bench] [bench options]` | Builds the release library, checks it, benches it (unless `--no-bench`), then runs the module's spec, `cargo test --locked --test spec`, with `NEOC` (the image's neoc), `SPEC_LIBRARY` (the library, `neoc-<name>.so`), `SPEC_BENCH_REPORT` (bench.json; absent with `--no-bench`), `SPEC_CONFIG` (the kit.toml read) and `SPEC_MODULE` (the module's name). A spec built on [neoc-module-spec](../../crates/neoc-module/README.md#what-neoc-module-spec-gives-a-module) reads the module's name, gate and references from that kit.toml and runs its standard features (require, types, performance) with the module's own. Fails when the spec fails or the bench fails a gate. |
 | `bench [--trials N] [--cpu N] [--memory SIZE] [--unconstrained]` | Times every operation in `bench.lua` under neoc and under OpenResty's LuaJIT for each reference: rotated paired trials, each run pinned to one CPU (`taskset`) with its data memory capped (`prlimit`, default 1g). Writes `bench.md` and `bench.json` (and appends bench.md to `GITHUB_STEP_SUMMARY` when set). Fails when a gated operation is slower than `max_ratio` times the reference, gives a different result, or raises; warns (a `WARN` result, and a GitHub annotation in Actions) when it is slower than the optional `warn_ratio` but within `max_ratio`. |
 | `spec --coverage [--no-bench]` | The feature coverage gate: as `spec`, but the spec runs against a coverage-instrumented build of the library. Fails under 100% of the lines of the module's `src/`, listing the lines that did not run. See [Coverage gates](#coverage-gates). |
 | `coverage-units [-- cargo llvm-cov args]` | The unit coverage gate: the module's Rust unit tests, `cargo llvm-cov --no-default-features --lib`, in-process with Luau embedded. Fails under 100% of the lines of `src/`, listing the lines that did not run. |
@@ -54,13 +54,17 @@ Keep the cache volume (`-v neoc-kit-cache:/cache`): it holds cargo's registry an
 
 ## One NeoC version, checked
 
-A module repository pins one NeoC version in three places: this image's tag, its `neoc-module` dependency and the
-reusable workflows' ref. The kit refuses a module that does not match it before building anything, and a library
-its neoc would not load after building it. Each refusal names the fix and exits 2:
+A module repository pins one NeoC version in three places: this image's tag, its `neoc-module` and
+`neoc-module-spec` dependencies and the reusable workflows' ref. mlua and mlua-ir come with `neoc-module` (re-exported
+as `neoc_module::mlua` and `neoc_module::mlua_ir`; mlua-ir's macros find themselves through it), so they are not pinned
+again. The kit refuses a module that does not match it before building anything, and a library its neoc would not load
+after building it. Each refusal names the fix and exits 2:
 
-- **neoc-module.** Read from the module's `Cargo.lock`. A release image (`0.2.0`) requires `neoc-module` at
-  `tag = "v0.2.0"` or at that tag's commit. An `edge` image refuses a `tag` pin (use that release's image), and notes,
-  without failing, a `rev` other than its own commit: edge moves with every push, so the ABI check decides.
+- **neoc-module and neoc-module-spec.** Read from the module's `Cargo.lock`. A release image (`0.2.0`) requires each
+  at `tag = "v0.2.0"` or at that tag's commit. An `edge` image refuses a `tag` pin (use that release's image), and
+  notes, without failing, a `rev` other than its own commit: edge moves with every push, so the ABI check decides.
+  `neoc-module` is required; `neoc-module-spec` is checked when locked. Either locked twice (two revisions) is
+  refused.
 
   ```
   - neoc-module is pinned to NeoC tag v0.1.0 (commit …), but this kit is NeoC 0.2.0 (commit …). Pin one NeoC version
@@ -72,8 +76,29 @@ its neoc would not load after building it. Each refusal names the fix and exits 
 
   ```
   - mlua is locked at 0.12.1, but this kit's neoc loads modules built with mlua 0.12.2 (`neoc module abi`: …).
-    Pin mlua = "=0.12.2" and neoc-module to the same NeoC (…), then `cargo update -p mlua -p neoc-module`.
+    mlua comes with neoc-module: pin neoc-module to this kit's NeoC (…), drop any mlua of your own, then
+    `cargo update -p neoc-module`.
   ```
+
+- **mlua-ir.** Only the one `neoc-module` brings, NeoC's own revision, may be locked: a second one means the module
+  depends on mlua-ir itself, at another revision.
+
+  ```
+  - mlua-ir is locked 2 times (66fbbb7cdc23, c5ff8c72543c), but a module builds with the one neoc-module brings,
+    NeoC's own: remove mlua-ir and mlua-ir-gen from Cargo.toml, use `neoc_module::mlua_ir` (its macros find
+    themselves through neoc-module), then `cargo update -p neoc-module`.
+  ```
+
+- **cucumber.** With `neoc-module-spec` locked, only its cucumber may be: the spec's World is built with it, and a
+  module's `#[when]`/`#[then]` must use the same one.
+
+  ```
+  - cucumber is locked at 0.22.1, 0.23.0, but the spec's World is neoc-module-spec's, built with cucumber 0.23.0:
+    set cucumber = "0.23" in [dev-dependencies] and run `cargo update -p cucumber`.
+  ```
+
+- **Direct mlua, mlua-ir or mlua-ir-gen** (a note, not a refusal, when the revisions agree): neoc-module re-exports
+  them, so the module can drop them and keep one pin.
 
 - **The library.** After each build, `neoc module check neoc-<name>.so --name <name>` must accept it: it exports
   `neoc_module_abi` and `luaopen_<name>` and carries the image's ABI string.
@@ -93,7 +118,7 @@ its neoc would not load after building it. Each refusal names the fix and exits 
     Set gungraun = "=0.20.1" in [dev-dependencies] and run `cargo update -p gungraun`.
   ```
 
-`coverage-units` checks the pins too (neoc-module, mlua and, when locked, gungraun).
+`coverage-units` checks the pins too (neoc-module, neoc-module-spec, mlua, mlua-ir, cucumber and, when locked, gungraun).
 
 `bench.json` records the image under `kit` (image, neoc version, commit, ABI, gungraun-runner) and `bench.md` ends
 with the same line the commands start with.
@@ -136,10 +161,13 @@ Writing a module for both gates:
 
 - Keep unit tests in `src/<file>_tests.rs`, included as `#[cfg(all(test, not(feature = "module")))]
   #[path = "<file>_tests.rs"] mod tests;`.
-- Gate the entry point on the module feature, `#[cfg_attr(feature = "module", mlua::lua_module)]`, so the unit tests
-  call the plain function with an embedded Luau.
-- A macro's code counts on the macro's line. `neoc_module::abi!()` runs when neoc loads the library (feature
-  coverage); a unit test covers it by calling `neoc_module_abi()`.
+- Gate the entry point on the module feature, so the unit tests call the plain function with an embedded Luau:
+  `neoc_module::module!(<name>, <api>)` does (`luaopen_<name>` and `neoc_module_abi` only with the `module` feature);
+  a plain mlua module writes `#[cfg_attr(feature = "module", mlua::lua_module)]`.
+- A macro's code counts on the macro's line. `neoc_module::module!` and `neoc_module::abi!()` run when neoc loads the
+  library (feature coverage); in the unit tests `module!`'s line runs through `<name>(lua)` and `schema()`.
+- What NeoC's crates hold (neoc-module's serde bridge, `mlua_ir::Null`, the spec crate) is NeoC's to cover, not the
+  module's: neither gate counts it.
 
 The [example module](example) reaches 100% on both.
 
