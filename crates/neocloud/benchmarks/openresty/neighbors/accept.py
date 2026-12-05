@@ -15,7 +15,7 @@ from report import PROFILES, RUNTIMES
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[4]
 sys.path.append(str(HERE.parent))
-from accept_evidence import calibration_run, measurement_archive, sha, source_receipt
+from accept_evidence import calibration_run, measurement_archive, sha, source_receipt, verify_trial_order
 
 WORKFLOW = ".github/workflows/performance-neighbors.yml"
 OPERATIONS = ("cpu", "io")
@@ -77,6 +77,11 @@ def calibration_artifact(archive, operation, run, attempt, fixtures):
     }
     if {file for file in files if file.startswith("trials/") and file.endswith(".json")} != trial_names.keys():
         raise ValueError("missing or unexpected raw trials")
+    odd_round = (("neocloud", "clean"), ("openresty", "clean"), ("openresty", "noisy"), ("neocloud", "noisy"))
+    even_round = odd_round[2:] + odd_round[:2]
+    verify_trial_order(archive, [f"trials/{runtime}-{profile}-{round_no}.json"
+                                 for round_no, order in enumerate((odd_round, even_round, odd_round), start=1)
+                                 for runtime, profile in order])
     trial_hashes = {}
     trials = []
     for name, (runtime, profile, round_no) in sorted(trial_names.items()):

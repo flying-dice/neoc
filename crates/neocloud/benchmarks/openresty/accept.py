@@ -8,7 +8,7 @@ import re
 import subprocess
 import zipfile
 
-from accept_evidence import calibration_run, github, measurement_archive, sha, source_receipt
+from accept_evidence import calibration_run, github, measurement_archive, sha, source_receipt, verify_trial_order
 from report import measured_routes
 
 HERE = Path(__file__).resolve().parent
@@ -70,9 +70,8 @@ def calibration_artifact(archive, run, attempt, required_rocks):
                 expected_trials[f"{runtime}-{mode}-{round_no}.json"] = (runtime, mode)
     if {f for f in archive.namelist() if f.endswith(".json")} != {"baseline.json", *expected_trials}:
         raise ValueError("missing or unexpected raw trials")
-    trial_order = sorted(expected_trials, key=lambda name: archive.getinfo(name).date_time)
-    if trial_order != list(expected_trials) or len({archive.getinfo(name).date_time for name in trial_order}) != len(trial_order):
-        raise ValueError("raw trial timestamps do not match the alternating trial order")
+    trial_order = list(expected_trials)
+    verify_trial_order(archive, trial_order)
     hashes = {}
     samples = []
     for name, (runtime, mode) in sorted(expected_trials.items()):

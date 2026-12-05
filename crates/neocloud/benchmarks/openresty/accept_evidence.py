@@ -53,6 +53,12 @@ def measurement_archive(jobs, artifacts, job_name, artifact_name):
     return matching_jobs[0], artifact, archive
 
 
+def verify_trial_order(archive, expected):
+    timestamps = [archive.getinfo(name).date_time for name in expected]
+    if timestamps != sorted(set(timestamps)):
+        raise ValueError("raw trial timestamps do not match the alternating trial order")
+
+
 def source_receipt(run, attempt, job, artifact, encoded, trials):
     return {
         "run": run["html_url"], "attempt": attempt, "job": job["html_url"], "source": run["head_sha"],

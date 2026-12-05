@@ -73,7 +73,7 @@ The [concurrent HTTP results](../platform-throughput.md) repeat the isolated com
 
 ## Hosted regression check
 
-The former CPU snapshots used `lua-resty-openssl`. Their CPU measurements describe that control only. The digest fixture is part of both hosted fingerprints, so calibrate both profiles after adopting `resty.sha256`. The earlier I/O samples exercised the same HTTP client and upstream delay.
+The former CPU snapshots used `lua-resty-openssl`. Their CPU measurements describe that control only. Both hosted profiles were recalibrated together after adopting `resty.sha256` because the digest fixture contributes to both fingerprints. The earlier I/O samples exercised the same HTTP client and upstream delay. [Current CPU receipt](reference-github-hosted-cpu.source.json) · [Current I/O receipt](reference-github-hosted-io.source.json)
 
 The [ten-app workflow](../../../../../.github/workflows/performance-neighbors.yml) runs the isolated CPU and delayed HTTP profiles on separate Ubuntu 24.04 x86-64 runners. The active runtime uses CPUs 0 and 1 with 2 GiB of memory. k6 uses CPU 2, and PostgreSQL, Valkey and the delayed upstream share CPU 3. The hosted profile offers 600 foreground requests/s for three matched eight-second trials with eight extra clients. NeoCloud uses two VMs per app and allows eight concurrent HTTP handlers per VM.
 

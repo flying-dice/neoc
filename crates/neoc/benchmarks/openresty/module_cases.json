@@ -822,9 +822,9 @@
       },
       "max_iterations": 4096,
       "comparator": {
-        "provider": "LuaJIT FFI and libc (researched)",
-        "api": "mkstemps; close; unlink",
-        "source": "https://sourceware.org/glibc/manual/latest/html_node/Temporary-Files.html",
+        "provider": "luaposix (researched)",
+        "api": "posix.stdlib.mkstemp",
+        "source": "https://github.com/luaposix/luaposix/blob/master/ext/posix/stdlib.c",
         "kind": "unmatched",
         "parity": "unmatched",
         "limits": "The native Lua temporary-file API and the published luaposix mkstemp binding cannot preserve a caller-supplied suffix. libc mkstemps does, but no matching published OpenResty or LuaJIT binding was verified.",
@@ -1083,12 +1083,12 @@
         ]
       },
       "comparator": {
-        "provider": "OpenResty Lua CJSON (researched)",
-        "api": "cjson.safe.decode",
-        "source": "https://github.com/openresty/lua-cjson",
+        "provider": "Luassert (researched)",
+        "api": "spy.new and stub",
+        "source": "https://github.com/lunarmodules/luassert#spies-and-stubs",
         "kind": "unmatched",
         "parity": "unmatched",
-        "limits": "Lua CJSON parses the cassette bytes but supplies no keyed function replay, callback bypass, or duplicate-key tracking. The previous handwritten replay is excluded.",
+        "limits": "Luassert can record and stub function calls in memory. It offers no verified equivalent for opening a durable keyed cassette and replaying 64 entries with duplicate-key and callback checks.",
         "timed": false
       }
     },

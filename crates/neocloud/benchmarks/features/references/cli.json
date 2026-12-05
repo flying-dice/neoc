@@ -4,7 +4,7 @@
     "runner": "github-hosted-ubuntu-24.04-x64",
     "openresty": "resty 0.29\nnginx version: openresty/1.27.1.2\nbuilt with OpenSSL 3.4.1 11 Feb 2025\nTLS SNI support enabled\nconfigure arguments: --prefix=/usr/local/openresty/nginx --with-cc-opt='-O2 -DNGX_LUA_ABORT_AT_PANIC -I/usr/local/openresty/zlib/include -I/usr/local/openresty/pcre2/include -I/usr/local/openresty/openssl3/include' --add-module=../ngx_devel_kit-0.3.3 --add-module=../echo-nginx-module-0.63 --add-module=../xss-nginx-module-0.06 --add-module=../ngx_coolkit-0.2 --add-module=../set-misc-nginx-module-0.33 --add-module=../form-input-nginx-module-0.12 --add-module=../encrypted-session-nginx-module-0.09 --add-module=../srcache-nginx-module-0.33 --add-module=../ngx_lua-0.10.28 --add-module=../ngx_lua_upstream-0.07 --add-module=../headers-more-nginx-module-0.37 --add-module=../array-var-nginx-module-0.06 --add-module=../memc-nginx-module-0.20 --add-module=../redis2-nginx-module-0.15 --add-module=../redis-nginx-module-0.3.9 --add-module=../ngx_stream_lua-0.0.16 --with-ld-opt='-Wl,-rpath,/usr/local/openresty/luajit/lib -L/usr/local/openresty/zlib/lib -L/usr/local/openresty/pcre2/lib -L/usr/local/openresty/openssl3/lib -Wl,-rpath,/usr/local/openresty/zlib/lib:/usr/local/openresty/pcre2/lib:/usr/local/openresty/openssl3/lib' --with-pcre-jit --with-stream --with-stream_ssl_module --with-stream_ssl_preread_module --with-http_v2_module --with-http_v3_module --without-mail_pop3_module --without-mail_imap_module --without-mail_smtp_module --with-http_stub_status_module --with-http_realip_module --with-http_addition_module --with-http_auth_request_module --with-http_secure_link_module --with-http_random_index_module --with-http_gzip_static_module --with-http_sub_module --with-http_dav_module --with-http_flv_module --with-http_mp4_module --with-http_slice_module --with-http_gunzip_module --with-threads --with-compat --with-stream --with-http_ssl_module\n",
     "os": "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nNAME=\"Debian GNU/Linux\"\nVERSION_ID=\"12\"\nVERSION=\"12 (bookworm)\"\nVERSION_CODENAME=bookworm\nID=debian\nHOME_URL=\"https://www.debian.org/\"\nSUPPORT_URL=\"https://www.debian.org/support\"\nBUG_REPORT_URL=\"https://bugs.debian.org/\"\n",
-    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
     "cpuset": [
       0,
       1
@@ -17,165 +17,237 @@
     "openresty": "resty 0.29\nnginx version: openresty/1.27.1.2\nbuilt with OpenSSL 3.4.1 11 Feb 2025\nTLS SNI support enabled\nconfigure arguments: --prefix=/usr/local/openresty/nginx --with-cc-opt='-O2 -DNGX_LUA_ABORT_AT_PANIC -I/usr/local/openresty/zlib/include -I/usr/local/openresty/pcre2/include -I/usr/local/openresty/openssl3/include' --add-module=../ngx_devel_kit-0.3.3 --add-module=../echo-nginx-module-0.63 --add-module=../xss-nginx-module-0.06 --add-module=../ngx_coolkit-0.2 --add-module=../set-misc-nginx-module-0.33 --add-module=../form-input-nginx-module-0.12 --add-module=../encrypted-session-nginx-module-0.09 --add-module=../srcache-nginx-module-0.33 --add-module=../ngx_lua-0.10.28 --add-module=../ngx_lua_upstream-0.07 --add-module=../headers-more-nginx-module-0.37 --add-module=../array-var-nginx-module-0.06 --add-module=../memc-nginx-module-0.20 --add-module=../redis2-nginx-module-0.15 --add-module=../redis-nginx-module-0.3.9 --add-module=../ngx_stream_lua-0.0.16 --with-ld-opt='-Wl,-rpath,/usr/local/openresty/luajit/lib -L/usr/local/openresty/zlib/lib -L/usr/local/openresty/pcre2/lib -L/usr/local/openresty/openssl3/lib -Wl,-rpath,/usr/local/openresty/zlib/lib:/usr/local/openresty/pcre2/lib:/usr/local/openresty/openssl3/lib' --with-pcre-jit --with-stream --with-stream_ssl_module --with-stream_ssl_preread_module --with-http_v2_module --with-http_v3_module --without-mail_pop3_module --without-mail_imap_module --without-mail_smtp_module --with-http_stub_status_module --with-http_realip_module --with-http_addition_module --with-http_auth_request_module --with-http_secure_link_module --with-http_random_index_module --with-http_gzip_static_module --with-http_sub_module --with-http_dav_module --with-http_flv_module --with-http_mp4_module --with-http_slice_module --with-http_gunzip_module --with-threads --with-compat --with-stream --with-http_ssl_module\n"
   },
   "rounds": 10,
-  "source": "6ad042ed2a749bf80c2a72fb10b923c8bbab7275",
-  "openresty_image_id": "sha256:b80501ee647ca1ddfa7b8b492fece28e98071b59b4763d25c2e94891a0956257",
-  "neoc_binary_sha256": "3b9e1d65da5924c7822fafddf7a368e6d2cd7b94cec9c07d9044a2b8f48dfcaa",
+  "source": "e2541cf5f4a601ff728eaa34e772745675d194ed",
+  "openresty_image_id": "sha256:62a760f6045726cc6b308deffdf7e1fd6067a6c4338f6f9abb446ca19f3558b9",
+  "neoc_binary_sha256": "474b24ffea958375387f2f0ec9de128c3e1ab43a89c8b9707d86183678730a6a",
   "cases": {
     "cli-inline": {
-      "fixture": "a2aa6e86c1fd0214c0ee585871e82729124e70bef59f8811cc27048123f8a314",
+      "fixture": "597d644af3551b9cb5a58094e0d98325c778835528e5b541f6fbaa621355eef4",
       "valid": true,
       "expected_stdout": "3\n",
+      "expected_exit": 0,
+      "required_stderr": {
+        "neoc": "",
+        "openresty": ""
+      },
       "pairs_ns": [
         {
-          "neoc": 4739196,
-          "openresty": 20194439
+          "neoc": 3679112,
+          "openresty": 13835936
         },
         {
-          "openresty": 19440338,
-          "neoc": 5351792
+          "openresty": 13438925,
+          "neoc": 3953277
         },
         {
-          "neoc": 4883265,
-          "openresty": 20042355
+          "neoc": 3554213,
+          "openresty": 13692350
         },
         {
-          "openresty": 19533201,
-          "neoc": 5252827
+          "openresty": 13139463,
+          "neoc": 3821807
         },
         {
-          "neoc": 4852016,
-          "openresty": 20004664
+          "neoc": 3501654,
+          "openresty": 13483932
         },
         {
-          "openresty": 19531217,
-          "neoc": 5226759
+          "openresty": 13045583,
+          "neoc": 3939406
         },
         {
-          "neoc": 4634008,
-          "openresty": 20222793
+          "neoc": 3610792,
+          "openresty": 13606474
         },
         {
-          "openresty": 19618039,
-          "neoc": 5312139
+          "openresty": 13233362,
+          "neoc": 4118683
         },
         {
-          "neoc": 4643416,
-          "openresty": 19699061
+          "neoc": 3713869,
+          "openresty": 13836588
         },
         {
-          "openresty": 19276721,
-          "neoc": 5058684
+          "openresty": 13512743,
+          "neoc": 4164280
         }
       ],
       "median_ns": {
-        "neoc": 4970974.5,
-        "openresty": 19658550.0
+        "neoc": 3767838.0,
+        "openresty": 13498337.5
       },
-      "median_ratio": 0.25303588637148144
+      "median_ratio": 0.2796370430691286
     },
     "cli-args": {
-      "fixture": "f5b5e98e2412b618e30522f25d0835e47781833a6811258225ae06ecff3a6576",
+      "fixture": "49494a44dd6fe09d91710a9aaed55ea244f9f591f8926ede5e472a15231843bb",
       "valid": true,
       "expected_stdout": "alpha:beta\n",
+      "expected_exit": 0,
+      "required_stderr": {
+        "neoc": "",
+        "openresty": ""
+      },
       "pairs_ns": [
         {
-          "neoc": 4770735,
-          "openresty": 19472868
+          "neoc": 3758676,
+          "openresty": 13903198
         },
         {
-          "openresty": 19093979,
-          "neoc": 4858268
+          "openresty": 13320286,
+          "neoc": 4138840
         },
         {
-          "neoc": 4683862,
-          "openresty": 19635072
+          "neoc": 3719895,
+          "openresty": 13840742
         },
         {
-          "openresty": 19261272,
-          "neoc": 5167868
+          "openresty": 13347917,
+          "neoc": 4097339
         },
         {
-          "neoc": 4796874,
-          "openresty": 19956664
+          "neoc": 3721890,
+          "openresty": 13771490
         },
         {
-          "openresty": 19568957,
-          "neoc": 6335255
+          "openresty": 13374889,
+          "neoc": 4080976
         },
         {
-          "neoc": 4810369,
-          "openresty": 20016737
+          "neoc": 3693510,
+          "openresty": 13658540
         },
         {
-          "openresty": 19599805,
-          "neoc": 5234693
+          "openresty": 13334197,
+          "neoc": 4105299
         },
         {
-          "neoc": 4756648,
-          "openresty": 19998443
+          "neoc": 3664917,
+          "openresty": 13400552
         },
         {
-          "openresty": 19476244,
-          "neoc": 5360048
+          "openresty": 12941343,
+          "neoc": 3945193
         }
       ],
       "median_ns": {
-        "neoc": 4834318.5,
-        "openresty": 19584381.0
+        "neoc": 3851934.5,
+        "openresty": 13387720.5
       },
-      "median_ratio": 0.2497168736894309
+      "median_ratio": 0.28917095116949376
     },
     "cli-require": {
-      "fixture": "b2f74c2486b68869a571655bbd028a7bb4acd06062e353e93fa2e217019f5564",
+      "fixture": "b493a548c5a36054fe4f7d9f99f02295e7ddccad622b42f24d3e174676e611ec",
       "valid": true,
       "expected_stdout": "ready\n",
+      "expected_exit": 0,
+      "required_stderr": {
+        "neoc": "",
+        "openresty": ""
+      },
       "pairs_ns": [
         {
-          "neoc": 4981479,
-          "openresty": 20178750
+          "neoc": 3637559,
+          "openresty": 13487857
         },
         {
-          "openresty": 19556304,
-          "neoc": 5346553
+          "openresty": 13105637,
+          "neoc": 4051398
         },
         {
-          "neoc": 4852788,
-          "openresty": 19908604
+          "neoc": 3716751,
+          "openresty": 13742749
         },
         {
-          "openresty": 20074655,
-          "neoc": 5571184
+          "openresty": 13467781,
+          "neoc": 4172803
         },
         {
-          "neoc": 4832370,
-          "openresty": 20064125
+          "neoc": 3811970,
+          "openresty": 13703736
         },
         {
-          "openresty": 20321537,
-          "neoc": 5524075
+          "openresty": 13105105,
+          "neoc": 4104584
         },
         {
-          "neoc": 4808445,
-          "openresty": 20089944
+          "neoc": 3729098,
+          "openresty": 13531826
         },
         {
-          "openresty": 19817644,
-          "neoc": 5513164
+          "openresty": 13073065,
+          "neoc": 4104944
         },
         {
-          "neoc": 4903793,
-          "openresty": 20074515
+          "neoc": 3636846,
+          "openresty": 13574061
         },
         {
-          "openresty": 19390955,
-          "neoc": 5322788
+          "openresty": 13324178,
+          "neoc": 4086793
         }
       ],
       "median_ns": {
-        "neoc": 5152133.5,
-        "openresty": 20069320.0
+        "neoc": 3931684.0,
+        "openresty": 13477819.0
       },
-      "median_ratio": 0.2593505471528136
+      "median_ratio": 0.2924451062751854
+    },
+    "cli-error": {
+      "fixture": "bd77014508e25492cc35a5420f3623b08e9309a2584294c396f7f9777c1f89c0",
+      "valid": true,
+      "expected_stdout": "",
+      "expected_exit": 1,
+      "required_stderr": {
+        "neoc": "[string \"failure.lua\"]:2: parity-sentinel",
+        "openresty": "failure.lua:2: parity-sentinel"
+      },
+      "pairs_ns": [
+        {
+          "neoc": 3565886,
+          "openresty": 13160921
+        },
+        {
+          "openresty": 12891786,
+          "neoc": 5025760
+        },
+        {
+          "neoc": 3698853,
+          "openresty": 13085328
+        },
+        {
+          "openresty": 12862032,
+          "neoc": 4006244
+        },
+        {
+          "neoc": 3546211,
+          "openresty": 12882098
+        },
+        {
+          "openresty": 12986254,
+          "neoc": 4043700
+        },
+        {
+          "neoc": 3509236,
+          "openresty": 13050327
+        },
+        {
+          "openresty": 12776337,
+          "neoc": 3936870
+        },
+        {
+          "neoc": 3519704,
+          "openresty": 13153158
+        },
+        {
+          "openresty": 12883074,
+          "neoc": 3972835
+        }
+      ],
+      "median_ns": {
+        "neoc": 3817861.5,
+        "openresty": 12939020.0
+      },
+      "median_ratio": 0.29540469866385966
     }
   }
 }

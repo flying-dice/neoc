@@ -98,7 +98,7 @@ dedicated job and the hosted job can still be dispatched manually.
 
 The first hosted calibration used an Intel Xeon 6975P-C and recorded all twelve
 trials with valid responses and zero dropped arrivals. Its results include both
-400 offered requests/s and 32 concurrent clients. [Results and source receipt](../../../../_docs/performance/log/2026-12-04-calibrate-the-two-cpu-service-benchmark.md) · [Raw calibration](reference-github-hosted.json)
+400 offered requests/s and 32 concurrent clients. [Results and source receipt](../../../../_docs/performance/log/2026-12-04-calibrate-the-two-cpu-service-benchmark.md) · [Raw calibration](https://github.com/flying-dice/neoc/blob/c24bd7504bf655a9b6cc06b10da642cb4447a0bd/crates/neocloud/benchmarks/openresty/reference-github-hosted.json)
 
 ## Dedicated GitHub Actions runner
 
@@ -141,8 +141,8 @@ requested top-level values. Existing body size and cancellation rules apply. The
 OpenResty control uses `rapidjson.Document():parse` followed by two JSON Pointer lookups. The
 OpenResty parser builds a native DOM while NeoCloud skips unused values during
 selective deserialization. Both keep the unused fields out of Lua tables.
-OpenResty startup verifies that a malformed unused field and a missing requested
-field are rejected. k6 checks the exact projection of the shared upstream body.
+OpenResty startup verifies rejection of a malformed unused field, invalid UTF-8,
+a raw NUL byte and a missing requested field. k6 checks the exact projection of the shared upstream body.
 [Published Lua binding](https://github.com/xpol/lua-rapidjson/tree/v0.7.2)
 NeoCloud also encodes JSON handles directly from their Rust document when sending
 a reply. Accepted HTTP sockets use TCP_NODELAY, matching Nginx's default for

@@ -1,0 +1,37 @@
+{
+  "run": "https://github.com/flying-dice/neoc/actions/runs/47464923789",
+  "attempt": 1,
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47464923789/job/145499325602",
+  "source": "e2541cf5f4a601ff728eaa34e772745675d194ed",
+  "artifact_id": 15909431826,
+  "artifact_digest": "sha256:7e1ef41f7e08217f548c3793cf7f1a8641b3b200b81d4ce6b45b00dfadff27ed",
+  "snapshot_sha256": "a4480b83c053ddeda95eabca6a8a6ce906fe914b5c45722881a2016a4cb1d063",
+  "raw_trial_sha256": {
+    "neocloud-concurrency-1.json": "a4cebd7cc10c7a863036a6551a3af097065672688ae3d972e4425028022c5606",
+    "neocloud-concurrency-2.json": "c0b2249f74ca4fede4670dfc2bbff54134261ffb7c81af4497d7dfba6596bbed",
+    "neocloud-concurrency-3.json": "58b93e8a4275ba5d4b8df1e4fbe9dc1d07db74ebcdb5c4a611c5a966716350d2",
+    "neocloud-rate-1.json": "d101694e8eb20e491bebe3d99411682babc4b0b44cba73e472d4641d492357b1",
+    "neocloud-rate-2.json": "31bfb9b6476e030f3d3067ef53ae1ac7643eeac60c06efc132d6663927c2efea",
+    "neocloud-rate-3.json": "22fa8864eebc061a61566bd8a2161bcfe40df0b6204be04f872f428245b1104c",
+    "openresty-concurrency-1.json": "3960b8bfc33c80096af15aa6a47bb5587f0f0a2c6ded355645961f17c800c3a6",
+    "openresty-concurrency-2.json": "01c74db7e9bfed30aad9c890ec834645ac435afd9267d5b9cbc575c5ffa633ef",
+    "openresty-concurrency-3.json": "d45c044addfa571eb2caaf467a11ebb51035a1ce8921406974f61b1f64af3cc4",
+    "openresty-rate-1.json": "5f21ee5e2001a0d570d106a2001156498cbd396317761dffa775bd6072c15d68",
+    "openresty-rate-2.json": "f7745adb78e9f2ed47b6c5fcd7699d217d4d2e39a685006936c1bbe0ac7cf304",
+    "openresty-rate-3.json": "074b18367405f42d200d0b44a7e2b626b922be81839e9d97aa4a317854c3ab2c"
+  },
+  "trial_order": [
+    "neocloud-rate-1.json",
+    "openresty-rate-1.json",
+    "neocloud-concurrency-1.json",
+    "openresty-concurrency-1.json",
+    "openresty-rate-2.json",
+    "neocloud-rate-2.json",
+    "openresty-concurrency-2.json",
+    "neocloud-concurrency-2.json",
+    "neocloud-rate-3.json",
+    "openresty-rate-3.json",
+    "neocloud-concurrency-3.json",
+    "openresty-concurrency-3.json"
+  ]
+}

@@ -1,8 +1,8 @@
 # NeoCloud and OpenResty service comparisons
 
-NeoCloud and OpenResty perform the same tested HTTP, PostgreSQL, Valkey and DynamoDB operations. The differences depend on the workload. At 400 offered requests/s, NeoCloud's mixed p99 was **3.24 ms** and OpenResty's was **8.43 ms**. At 32 concurrent clients, the runtimes completed **1,773** and **1,814** requests/s respectively, and NeoCloud's mixed p99 was **1.51×** OpenResty's. Both served every request with a valid response in these trials. [Four-app calibration](log/2026-12-04-calibrate-the-two-cpu-service-benchmark.md)
+NeoCloud and OpenResty perform the same tested HTTP, PostgreSQL, Valkey and DynamoDB operations. At 400 offered requests/s, NeoCloud's mixed p99 was **3.36 ms** and OpenResty's was **4.81 ms**. At 32 concurrent clients, the runtimes completed **1,761** and **1,791** requests/s, with mixed p99 of **96.17 ms** and **98.72 ms**. Both served valid responses with zero drops. [Accepted four-app calibration](https://github.com/flying-dice/neoc/actions/runs/47464923789/job/145499325602)
 
-The benchmark now uses lua-rapidjson for selective JSON projection, PGMQ for the PostgreSQL queue and bundled `resty.sha256` for ten-app CPU work. Earlier projection, mixed service, queue and CPU measurements describe their original controls. The platform, service and neighbour gates require fresh hosted snapshots after the fixture changes. [Comparator audit and verification](log/2026-12-05-openresty-service-controls.md)
+The accepted controls use RapidJSON for selective projection, PGMQ for the PostgreSQL queue and bundled `resty.sha256` for ten-app CPU work. Earlier projection, mixed service, queue and CPU measurements describe their original controls. [Comparator audit and verification](log/2026-12-05-openresty-service-controls.md)
 
 - [Feature coverage](#feature-coverage)
 - [Four-app HTTP service](#four-app-http-service)
@@ -28,49 +28,48 @@ The feature inventory maps each timed subset to product acceptance criteria and 
 
 ## Four-app HTTP service
 
-Historical control with OpenResty full CJSON and NeoCloud selective projection. GitHub-hosted Ubuntu 24.04 x64, Intel Xeon 6975P-C. The tests alternated runtimes on the same two vCPUs and 2 GiB. PostgreSQL, Valkey, LocalStack and the upstream JSON server shared a third vCPU. k6 had its own vCPU. Each cell reports the median of three 12-second trial percentiles in milliseconds. The final columns divide NeoCloud p99 by OpenResty p99. Values below 1 mean lower NeoCloud latency. [Raw trials and environment](../../crates/neocloud/benchmarks/openresty/reference-github-hosted.json)
+Accepted selective pair on GitHub-hosted Ubuntu 24.04 x64, Intel Xeon 6975P-C. The tests alternated runtimes on the same two vCPUs and 2 GiB. PostgreSQL, Valkey, LocalStack and the upstream JSON server shared a third vCPU. k6 had its own vCPU. Each cell reports the median of three 12-second trial percentiles in milliseconds. The final columns divide NeoCloud p99 by OpenResty p99. Values below 1 mean lower NeoCloud latency. [Raw trials and environment](../../crates/neocloud/benchmarks/openresty/reference-github-hosted.json)
 
 | Route | 400/s NeoCloud p95 / p99 | 400/s OpenResty p95 / p99 | p99 ratio | 32 clients NeoCloud p95 / p99 | 32 clients OpenResty p95 / p99 | p99 ratio |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Mixed | 2.68 / 3.24 | 6.25 / 8.43 | 0.38× | 81.01 / 96.62 | 45.43 / 64.09 | 1.51× |
-| Small JSON GET | 0.24 / 0.54 | 0.17 / 0.52 | 1.05× | 1.18 / 2.22 | 11.00 / 13.16 | 0.17× |
-| 1 KiB JSON POST | 0.28 / 0.64 | 0.20 / 0.33 | 1.94× | 1.53 / 2.18 | 10.97 / 12.67 | 0.17× |
-| Upstream JSON projection | 2.00 / 2.89 | 7.16 / 8.58 | 0.34× | 3.34 / 4.58 | 31.21 / 35.70 | 0.13× |
-| PostgreSQL indexed read | 0.87 / 1.48 | 4.38 / 5.52 | 0.27× | 2.49 / 4.24 | 18.82 / 36.89 | 0.11× |
-| Valkey GET | 0.45 / 0.83 | 1.81 / 2.69 | 0.31× | 1.51 / 2.71 | 16.65 / 19.27 | 0.14× |
-| LocalStack DynamoDB GetItem | 3.13 / 4.50 | 8.14 / 9.42 | 0.48× | 94.50 / 110.05 | 61.94 / 80.32 | 1.37× |
+| Mixed | 2.94 / 3.36 | 2.94 / 4.81 | 0.70× | 81.36 / 96.17 | 81.15 / 98.72 | 0.97× |
+| Small JSON GET | 0.23 / 0.50 | 0.18 / 0.49 | 1.02× | 1.13 / 2.08 | 3.45 / 5.12 | 0.41× |
+| 1 KiB JSON POST | 0.26 / 0.41 | 0.19 / 0.35 | 1.16× | 1.54 / 2.32 | 3.26 / 5.15 | 0.45× |
+| Upstream JSON projection | 2.08 / 2.49 | 3.55 / 4.45 | 0.56× | 3.28 / 4.30 | 7.47 / 10.45 | 0.41× |
+| PostgreSQL indexed read | 0.94 / 1.57 | 0.77 / 1.63 | 0.96× | 2.44 / 4.06 | 5.76 / 7.93 | 0.51× |
+| Valkey GET | 0.45 / 0.79 | 0.39 / 0.77 | 1.02× | 1.48 / 2.61 | 4.48 / 6.45 | 0.40× |
+| LocalStack DynamoDB GetItem | 3.27 / 4.40 | 4.73 / 5.56 | 0.79× | 94.57 / 108.68 | 96.42 / 115.92 | 0.94× |
 
-Mixed throughput at 32 clients was **0.98×** OpenResty's. The DynamoDB tail was the longest under this load, and the 32-client run measures achieved throughput for this mix. For a handler that uses only a small part of a large upstream JSON object, NeoCloud's `response:json_fields({ "id", "state" })` reads and validates the full document while keeping unused fields out of Luau tables. The table gives the earlier NeoCloud selective result against OpenResty’s full-document CJSON. The new hosted selective pair is pending. The full-document pair remains available for each runtime. [Workload and reproduction](../../crates/neocloud/benchmarks/openresty/README.md#bridge-and-host-behavior)
+Mixed throughput at 32 clients was **0.98×** OpenResty's. The DynamoDB tail was the longest under this load, and the 32-client run measures achieved throughput for this mix. For a handler that uses only a small part of a large upstream JSON object, NeoCloud's `response:json_fields({ "id", "state" })` reads and validates the full document while keeping unused fields out of Luau tables. The measured OpenResty selective route uses RapidJSON. The full-document pair remains available for both runtimes. [Workload and reproduction](../../crates/neocloud/benchmarks/openresty/README.md#bridge-and-host-behavior)
 
-In a hosted repeat at the same offered rate, OpenResty's DynamoDB p95 fell 32.7% while NeoCloud's rose 1.0%. The latency ratio rose 50.2% and the gate failed. A later hosted run moved from Intel to AMD, with both runtimes losing about a third of their 32-client throughput. A same-machine replay still found 16.2% variation in OpenResty's overall p95, yielding an inconclusive verdict. The Apple M5 soak with dedicated backing-service CPUs had a different throughput balance, at 2,911 and 2,380 valid requests/s for NeoCloud and OpenResty. Compare only matched runner and fixture profiles. [Hosted control drift](log/2026-12-04-hosted-service-control-drift.md) · [Apple M5 soak](../../crates/neocloud/benchmarks/openresty/platform-throughput.md) · [Request diagnostics](log/2026-12-04-time-at-the-runtime-boundary.md)
+In a hosted repeat of the earlier full-CJSON fixture at the same offered rate, OpenResty's DynamoDB p95 fell 32.7% while NeoCloud's rose 1.0%. The latency ratio rose 50.2% and the gate failed. A later hosted run moved from Intel to AMD, with both runtimes losing about a third of their 32-client throughput. A same-machine replay still found 16.2% variation in OpenResty's overall p95, yielding an inconclusive verdict. The Apple M5 soak with dedicated backing-service CPUs had a different throughput balance, at 2,911 and 2,380 valid requests/s for NeoCloud and OpenResty. Compare only matched runner and fixture profiles. [Hosted control drift](log/2026-12-04-hosted-service-control-drift.md) · [Apple M5 soak](../../crates/neocloud/benchmarks/openresty/platform-throughput.md) · [Request diagnostics](log/2026-12-04-time-at-the-runtime-boundary.md)
 
 ## Platform API timing
 
-Warm HTTP client durations on the accepted Intel GitHub platform fixture, in milliseconds. Cron measures from the shared UTC deadline to the database timestamp taken during the callback's INSERT. The harness verifies that exactly one row committed. The ratio is NeoCloud/OpenResty. [Hosted platform trials](../../crates/neocloud/benchmarks/features/references/platform.json) · [Measurement protocol](../../crates/neocloud/benchmarks/features/README.md#run-the-containerized-cli-and-platform-gates)
+Median warm HTTP client durations in milliseconds on the hosted AMD EPYC 7763 runner, with three paired trials. Cron measures from the shared UTC deadline to the database timestamp taken during the callback's INSERT. The harness verifies that exactly one row committed. The ratio is NeoCloud/OpenResty. [Platform calibration](https://github.com/flying-dice/neoc/actions/runs/47464868443/job/145499261889) · [Raw samples](../../crates/neocloud/benchmarks/features/references/platform.json) · [Measurement protocol](../../crates/neocloud/benchmarks/features/README.md#run-the-containerized-cli-and-platform-gates)
 
-| Operation | NeoCloud | OpenResty | Ratio | Evidence |
-| --- | ---: | ---: | ---: | --- |
-| Read environment variable | 0.070 | 0.059 | 1.19× | Hosted |
-| Read configured node label | 0.080 | 0.077 | 1.03× | Hosted |
-| Durable scalar KV put | 0.359 | 0.213 | 1.68× | Hosted |
-| Durable scalar KV get | 0.297 | 0.160 | 1.86× | Hosted |
-| Queue submission with PGMQ | 1.106 | 0.750 | 1.47× | Local Apple M5 trial, hosted calibration pending |
-| Queue delivery observed with PGMQ | 499.704 | 492.934 | 1.01× | Local Apple M5 trial, hosted calibration pending |
-| UTC callback dispatch to database timestamp | 1,177.935 | 0.600 | 1,963× | Hosted, different scheduling policies |
+| Operation | NeoCloud | OpenResty | Ratio |
+| --- | ---: | ---: | ---: |
+| Read environment variable | 0.187 | 0.139 | 1.34× |
+| Read configured node label | 0.162 | 0.142 | 1.14× |
+| Durable scalar KV put | 0.674 | 0.486 | 1.39× |
+| Durable scalar KV get | 0.519 | 0.368 | 1.41× |
+| Queue submission with PGMQ | 0.851 | 0.848 | 1.00× |
+| Queue delivery observed with PGMQ | 500.156 | 492.968 | 1.01× |
+| UTC callback dispatch to database timestamp | 1,699.244 | 0.800 | 2,124× |
 
-The queue's observed delivery includes both the worker's half-second poll interval and the client's observation interval. The hosted queue comparison in the earlier fixture used handwritten SQL. Its numbers belong to that control. Cron dispatch includes the scheduler's wake phase. The NeoCloud story records that it normally fires about a second into the minute. [Corrected comparator verification](log/2026-12-05-openresty-service-controls.md) · [NeoCloud cron requirements](../../crates/neocloud/requirements/stories/024-run-work-on-a-schedule.md)
+The queue's observed delivery includes the worker's half-second poll interval and the client's observation interval. Cron dispatch includes the scheduler's wake phase. NeoCloud generally wakes about a second into the minute and checks clustered claims. The OpenResty fixture wakes a single in-process timer at the deadline. [Comparator verification](log/2026-12-05-openresty-service-controls.md) · [NeoCloud cron requirements](../../crates/neocloud/requirements/stories/024-run-work-on-a-schedule.md)
 
 ## Ten-app interference
 
-The GitHub reference offered 600 foreground requests/s for three paired eight-second trials. Eight extra clients called either the SHA-256 route or the 30 ms delayed upstream. Both runtimes served all foreground traffic without invalid responses or drops. Ratios are NeoCloud/OpenResty. The CPU row records the earlier `lua-resty-openssl` control. The I/O path still uses the same published HTTP client, while the shared fixture fingerprint requires a fresh hosted snapshot. [Hosted evidence and per-app results](../../crates/neocloud/benchmarks/openresty/neighbors/README.md#hosted-regression-check)
+The hosted calibration offered 600 foreground requests/s on Intel Xeon 6975P-C for three paired eight-second trials. Eight extra clients called either the SHA-256 route or the 30 ms delayed upstream. Both runtimes served every foreground arrival with zero invalid responses and drops. The p99 ratio is NeoCloud/OpenResty for the nine apps beside the busy tenth app. [CPU calibration](https://github.com/flying-dice/neoc/actions/runs/47464927964/job/145499392581) · [I/O calibration](https://github.com/flying-dice/neoc/actions/runs/47464927964/job/145499392981) · [Fixture and per-app results](../../crates/neocloud/benchmarks/openresty/neighbors/README.md#hosted-regression-check)
 
-| Work from the tenth app | Other nine apps' p99, NeoCloud / OpenResty | p99 ratio | Noisy jobs/s, NeoCloud / OpenResty |
-| --- | ---: | ---: | ---: |
-| SHA-256 of 16 MiB, earlier CPU control | 22.49 / 3.95 ms | 5.69× | 203.8 / 215.4 |
-| SHA-256 of 16 MiB, bundled control | Hosted calibration pending | — | — |
-| 30 ms upstream HTTP | 1.74 / 1.44 ms | 1.21× | 262.1 / 262.0 |
+| Work from the tenth app | Clean p99, NeoCloud / OpenResty | Noisy p99, NeoCloud / OpenResty | Noisy p99 ratio | Noisy work/s, NeoCloud / OpenResty |
+| --- | ---: | ---: | ---: | ---: |
+| SHA-256 of 16 MiB | 1.57 / 1.45 ms | 23.47 / 3.96 ms | 5.93× | 202.4 / 206.2 |
+| 30 ms upstream HTTP | 1.40 / 1.71 ms | 1.74 / 1.98 ms | 0.88× | 261.0 / 261.2 |
 
-A later check flagged six clean per-app p99s and one noisy per-app p95 while the four-app service gate passed. Per-app results show interference that aggregate service results can hide. [Measured ten-app regression](log/2026-12-05-ten-app-tail-regression.md)
+The CPU trial measures interference while both runtimes complete about 200 hashes/s. With a delayed upstream, they completed about 261 extra requests/s each and the other nine apps had similar p99. An earlier check of the old fixture detected six clean per-app p99s and one noisy per-app p95 outside tolerance. Per-app results expose effects that the nine-app aggregate can hide. [Earlier per-app regression](log/2026-12-05-ten-app-tail-regression.md)
 
 ## Further feature comparisons
 
@@ -81,6 +80,6 @@ A later check flagged six clean per-app p99s and one noisy per-app p95 while the
 | Queue retry and recovery | PGMQ delayed send, visibility timeout and archive | Extend the fixture by killing a receiver before acknowledgement and observing redelivery. A matched dead-letter case also requires a common retry schedule and an explicit redrive operation. [PGMQ SQL API](https://pgmq.github.io/pgmq/api/sql/functions/) |
 | Cluster cron | `ngx.timer` for local callbacks and published `pg_cron` for scheduled SQL jobs | A `pg_cron` comparison would move scheduling into PostgreSQL. A pair needs to define where the app callback runs and how node loss affects a claimed occurrence. NeoCloud currently skips missed minutes and does not retry a claim lost with its node. [pg_cron design](https://access.crunchydata.com/documentation/pg_cron/latest/) · [NeoCloud cron requirements](../../crates/neocloud/requirements/stories/024-run-work-on-a-schedule.md) |
 | App logs, health and ingress limits | Native `ngx.log`, NGINX `access_log` and `limit_req`, and `lua-resty-upstream-healthcheck` | Match a log write to a visible sink, a status probe, or reject-and-recover behaviour under a shared limit. App log retention, adapter installation, authenticated node readiness and per-app VM heap limits are separate contracts. [Access logs](https://nginx.org/en/docs/http/ngx_http_log_module.html) · [Rate limits](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html) · [Health-check module](https://github.com/openresty/lua-resty-upstream-healthcheck) |
-| HTTP streaming and WebSockets | Native ngx_lua output and bundled `lua-resty-websocket` | Present on OpenResty. NeoCloud currently lists both outside its product scope. [OpenResty response API](https://github.com/openresty/lua-nginx-module#ngxflush) · [WebSocket module](https://github.com/openresty/lua-resty-websocket) · [NeoCloud scope](../../crates/neocloud/requirements/index.md#out-of-scope) |
+| Server-side HTTP streaming and WebSocket upgrades | Native ngx_lua output and bundled `lua-resty-websocket` | Present on OpenResty. NeoCloud currently lists both server-side operations outside its product scope. [OpenResty response API](https://github.com/openresty/lua-nginx-module#ngxflush) · [WebSocket module](https://github.com/openresty/lua-resty-websocket) · [NeoCloud scope](../../crates/neocloud/requirements/index.md#out-of-scope) |
 
 NeoCloud's integrated hosting features include bootstrapping PostgreSQL with the node, a release catalog and revision history, per-app module grants, owner-authorized resource URIs, project views, and operator APIs including MCP. OpenResty's worker, networking and Lua APIs supply building blocks for an operator-managed stack. The listed analogues cover their own operations and leave those integrated acceptance scenarios to the product tests. [NeoCloud requirements](../../crates/neocloud/requirements/index.md) · [OpenResty components](https://github.com/openresty/openresty/tree/v1.27.1.2)

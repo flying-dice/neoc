@@ -14,34 +14,34 @@
     "neocloud_http_concurrency": 8
   },
   "fixtures": {
-    "../compose.yaml": "da7d9b32997d90577b15a5bcf2c364d71d373530c7de256d16287d9ca7aa5508",
-    "../Dockerfile.openresty": "7cd1ab8e7dd096fce237e8d3698329f8018d5a393d7f5f731be577e8e6563145",
+    "../compose.yaml": "db5812c24d09e169c3b2cafa6e7899a0ecf282aa62d11d0638c1cbf04bc33925",
+    "../Dockerfile.openresty": "efd8949e39e1f202216bed4bb744df336525af17746c735704de3f5dded5377b",
     "compose.yaml": "4f1469f4964a9aa443454dc18b8fca897164afd7ca1a744ad2218c1697413987",
     "delay.conf": "231347fa7b544bddc0fb5df40fe47a11395b77ab0d2b322f28a8d17a6fe3a983",
     "gateway.conf": "f8e1c413cdcfafaee2c23c4894b9be7d11a2b75fa20c6716258006551daf0cff",
     "load.js": "f312d7351c009639a675404bbf2a8621c819655be2340eff1e5b431736338390",
     "neocloud.luau": "01518ac754c516c36beb7a564eaab2c65653f04734e7572858ffe49aa7ef3364",
     "nginx.conf": "e4d97e1b290bd7ca1eb74f2a6f41477588643cc06310fac6807cbd5c38723b3e",
-    "openresty.lua": "dfa6cb9bff7ddad64803dd291d56f9bf92a89cd66e856a662269845896749ca8",
+    "openresty.lua": "4ce07698019076fc3172c65d97e9425ffeba9da87db5c21bd5a1ccf8ddaa362a",
     "run.sh": "05a41271caba6f7247565a101d88d8469e7bec6efb5712403291c3de03aa622a",
     "start-neighbors.sh": "1c47fbf9d8a628e0dfadfaa76a8f4f2a8be81804567e1d653748f54185e922e6"
   },
-  "source": "760500d100ea1828378ff10b10ff792a606e9eea",
+  "source": "e2541cf5f4a601ff728eaa34e772745675d194ed",
   "mode": "calibrate",
-  "run": "47447379424",
+  "run": "47464927964",
   "attempt": "1",
   "runner_image": "20261129.29.1",
   "provenance": [
-    "2026-12-04T23:41:54Z",
-    "https://github.com/flying-dice/neoc/actions/runs/47447379424 attempt 1 (calibrate)",
+    "2026-12-05T02:13:18Z",
+    "https://github.com/flying-dice/neoc/actions/runs/47464927964 attempt 1 (calibrate)",
     "NeoCloud HTTP concurrency per VM=8",
-    "source revision 760500d100ea1828378ff10b10ff792a606e9eea",
-    "docker x86_64 4 vCPUs 16464269312 bytes 7.0.0-1018-aws",
+    "source revision e2541cf5f4a601ff728eaa34e772745675d194ed",
+    "docker x86_64 4 vCPUs 16464265216 bytes 7.0.0-1018-aws",
     "NeoCloud VMs per app=2, 2 Tokio threads",
     "OpenResty topology=isolated",
     "load CPU quota=1 cpuset=2",
-    "neocloud sha256:0928a3c9fe8f935237b4d645763c93c4ffa305df530aa9683226f72a8aafd1c3 NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=0,1",
-    "openresty sha256:586c1e813cb5c410b1de841fac6d6c86c3d35e20602cd0a23ddd848e1f818a1c NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=0,1",
+    "neocloud sha256:dc37e22ba65fe83a5896643a1b4c33a2a8464998903739dbb4a8fbb53518059f NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=0,1",
+    "openresty sha256:a648a0c3d65ca0baf3352fa53c2a4c69bfb1b24ba553c0b5f4f1c4fb1392f803 NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=0,1",
     "postgres sha256:fa7e2700e906190f900a3c9d47e87f9032cfa38b60d9ac25129a357f85c2da8c NanoCPUs=1000000000 MemoryBytes=536870912 Cpuset=3",
     "redis sha256:1ec4438b2778bd51ddfb0042cd6b660d111f4660a9289d1182836ad3acf7020c NanoCPUs=1000000000 MemoryBytes=268435456 Cpuset=3",
     "neocloud 1.0.0-rc.1",
@@ -57,40 +57,41 @@
     "luatz\t0.4-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
     "penlight\t1.15.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
     "pgmoon\t1.18.0-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
+    "rapidjson\t0.7.2-1\tinstalled\t/usr/local/lib/luarocks/rocks-5.1",
     "SERVICE    #   UID     PID    PPID   C   STIME  TTY  TIME      CMD",
-    "openresty  1   root    35980  35902  0   23:41  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-gateway/ -c /tmp/neoc-neighbors-gateway/nginx.conf -g daemon off;",
-    "openresty  1   root    36132  35980  0   23:41  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant01/ -c /tmp/neoc-neighbors-tenant01/nginx.conf",
-    "openresty  1   nobody  36133  36132  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36134  36132  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   root    36151  35980  0   23:41  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant02/ -c /tmp/neoc-neighbors-tenant02/nginx.conf",
-    "openresty  1   nobody  36152  36151  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36153  36151  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   root    36159  35980  0   23:41  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant03/ -c /tmp/neoc-neighbors-tenant03/nginx.conf",
-    "openresty  1   nobody  36160  36159  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36161  36159  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   root    36167  35980  0   23:41  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant04/ -c /tmp/neoc-neighbors-tenant04/nginx.conf",
-    "openresty  1   nobody  36168  36167  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36169  36167  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   root    36174  35980  0   23:41  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant05/ -c /tmp/neoc-neighbors-tenant05/nginx.conf",
-    "openresty  1   nobody  36175  36174  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36176  36174  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   root    36181  35980  0   23:41  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant06/ -c /tmp/neoc-neighbors-tenant06/nginx.conf",
-    "openresty  1   nobody  36182  36181  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36183  36181  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   root    36188  35980  0   23:41  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant07/ -c /tmp/neoc-neighbors-tenant07/nginx.conf",
-    "openresty  1   nobody  36189  36188  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36190  36188  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   root    36195  35980  0   23:41  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant08/ -c /tmp/neoc-neighbors-tenant08/nginx.conf",
-    "openresty  1   nobody  36196  36195  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36197  36195  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   root    36203  35980  0   23:41  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant09/ -c /tmp/neoc-neighbors-tenant09/nginx.conf",
-    "openresty  1   nobody  36204  36203  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36205  36203  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   root    36210  35980  0   23:41  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant10/ -c /tmp/neoc-neighbors-tenant10/nginx.conf",
-    "openresty  1   nobody  36211  36210  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36212  36210  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36214  35980  0   23:41  ?    00:00:00  nginx: worker process",
-    "openresty  1   nobody  36215  35980  0   23:41  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36351  36248  0   02:13  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-gateway/ -c /tmp/neoc-neighbors-gateway/nginx.conf -g daemon off;",
+    "openresty  1   root    36487  36351  0   02:13  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant01/ -c /tmp/neoc-neighbors-tenant01/nginx.conf",
+    "openresty  1   nobody  36488  36487  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36489  36487  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36516  36351  0   02:13  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant02/ -c /tmp/neoc-neighbors-tenant02/nginx.conf",
+    "openresty  1   nobody  36519  36516  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36520  36516  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36533  36351  0   02:13  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant03/ -c /tmp/neoc-neighbors-tenant03/nginx.conf",
+    "openresty  1   nobody  36535  36533  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36536  36533  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36541  36351  0   02:13  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant04/ -c /tmp/neoc-neighbors-tenant04/nginx.conf",
+    "openresty  1   nobody  36542  36541  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36543  36541  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36549  36351  0   02:13  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant05/ -c /tmp/neoc-neighbors-tenant05/nginx.conf",
+    "openresty  1   nobody  36550  36549  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36551  36549  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36556  36351  0   02:13  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant06/ -c /tmp/neoc-neighbors-tenant06/nginx.conf",
+    "openresty  1   nobody  36557  36556  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36558  36556  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36563  36351  0   02:13  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant07/ -c /tmp/neoc-neighbors-tenant07/nginx.conf",
+    "openresty  1   nobody  36564  36563  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36565  36563  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36570  36351  0   02:13  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant08/ -c /tmp/neoc-neighbors-tenant08/nginx.conf",
+    "openresty  1   nobody  36571  36570  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36572  36570  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36578  36351  0   02:13  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant09/ -c /tmp/neoc-neighbors-tenant09/nginx.conf",
+    "openresty  1   nobody  36579  36578  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36580  36578  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   root    36585  36351  0   02:13  ?    00:00:00  nginx: master process openresty -p /tmp/neoc-neighbors-tenant10/ -c /tmp/neoc-neighbors-tenant10/nginx.conf",
+    "openresty  1   nobody  36586  36585  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36587  36585  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36589  36351  0   02:13  ?    00:00:00  nginx: worker process",
+    "openresty  1   nobody  36590  36351  0   02:13  ?    00:00:00  nginx: worker process",
     "OpenResty listener multi_accept on;"
   ],
   "trials": [
@@ -109,18 +110,18 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "p(95)": 0.418607,
-          "p(99)": 2.20195,
-          "med": 0.120526
+          "p(99)": 1.751507,
+          "med": 0.122574,
+          "p(95)": 0.411176
         }
       },
       "neighbours": {
         "total": 4434,
         "errors": 0,
         "latency": {
-          "med": 0.12036150000000001,
-          "p(95)": 0.4190889499999997,
-          "p(99)": 2.20411611
+          "med": 0.12230250000000001,
+          "p(95)": 0.4101818499999999,
+          "p(99)": 1.7443849400000015
         }
       },
       "noise": {
@@ -133,90 +134,90 @@
           "total": 752,
           "errors": 0,
           "latency": {
-            "p(95)": 0.4542916,
-            "p(99)": 1.4092827100000012,
-            "med": 0.119195
+            "med": 0.12395400000000001,
+            "p(95)": 0.41783594999999984,
+            "p(99)": 1.4321090200000006
           }
         },
         "tenant02": {
           "total": 664,
           "errors": 0,
           "latency": {
-            "med": 0.120092,
-            "p(95)": 0.39180095,
-            "p(99)": 1.621664710000001
+            "med": 0.12092800000000001,
+            "p(95)": 0.40728275,
+            "p(99)": 1.14024746
           }
         },
         "tenant03": {
           "total": 520,
           "errors": 0,
           "latency": {
-            "p(95)": 0.44447049999999966,
-            "p(99)": 2.3565040999999973,
-            "med": 0.12133550000000001
+            "med": 0.1223195,
+            "p(95)": 0.40618375,
+            "p(99)": 1.537110229999965
           }
         },
         "tenant04": {
           "total": 528,
           "errors": 0,
           "latency": {
-            "p(95)": 0.40130659999999996,
-            "p(99)": 1.762426780000004,
-            "med": 0.120976
+            "med": 0.12062300000000001,
+            "p(95)": 0.39639905,
+            "p(99)": 1.6377424100000062
           }
         },
         "tenant05": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "med": 0.118141,
-            "p(95)": 0.4396905999999993,
-            "p(99)": 2.859948719999998
+            "med": 0.122652,
+            "p(95)": 0.4543255999999988,
+            "p(99)": 3.329579159999982
           }
         },
         "tenant06": {
           "total": 375,
           "errors": 0,
           "latency": {
-            "med": 0.123268,
-            "p(95)": 0.3996739,
-            "p(99)": 2.7938727199999973
+            "med": 0.125459,
+            "p(95)": 0.38175460000000006,
+            "p(99)": 2.1226869199999965
           }
         },
         "tenant07": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 0.12405,
-            "p(95)": 0.4336085999999999,
-            "p(99)": 2.0070648800000024
+            "p(99)": 1.0281967600000048,
+            "med": 0.124894,
+            "p(95)": 0.43334619999999974
           }
         },
         "tenant08": {
           "total": 344,
           "errors": 0,
           "latency": {
-            "p(99)": 2.54632204,
-            "med": 0.1224895,
-            "p(95)": 0.42240395
+            "med": 0.120875,
+            "p(95)": 0.45527309999999965,
+            "p(99)": 2.0494181999999963
           }
         },
         "tenant09": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "p(99)": 1.412410400000002,
-            "med": 0.119373,
-            "p(95)": 0.39896119999999985
+            "med": 0.122297,
+            "p(95)": 0.4014525999999999,
+            "p(99)": 1.9005069200000029
           }
         },
         "tenant10": {
           "total": 367,
           "errors": 0,
           "latency": {
-            "med": 0.122429,
-            "p(95)": 0.39915439999999996,
-            "p(99)": 1.6878731199999992
+            "p(95)": 0.41613649999999996,
+            "p(99)": 1.480961239999969,
+            "med": 0.125643
           }
         }
       }
@@ -236,18 +237,18 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "med": 0.113736,
-          "p(95)": 0.380409,
-          "p(99)": 1.359384
+          "p(95)": 0.401002,
+          "p(99)": 1.417971,
+          "med": 0.119811
         }
       },
       "neighbours": {
         "total": 4430,
         "errors": 0,
         "latency": {
-          "p(95)": 0.3832559000000001,
-          "p(99)": 1.3957986400000004,
-          "med": 0.1136725
+          "med": 0.119615,
+          "p(95)": 0.40088680000000004,
+          "p(99)": 1.36733693
         }
       },
       "noise": {
@@ -260,90 +261,90 @@
           "total": 665,
           "errors": 0,
           "latency": {
-            "med": 0.114761,
-            "p(95)": 0.39008159999999964,
-            "p(99)": 2.1450106400000095
+            "med": 0.118555,
+            "p(95)": 0.3743351999999998,
+            "p(99)": 0.943057280000001
           }
         },
         "tenant02": {
           "total": 719,
           "errors": 0,
           "latency": {
-            "p(95)": 0.3736857000000001,
-            "p(99)": 1.817468480000019,
-            "med": 0.110247
+            "med": 0.118243,
+            "p(95)": 0.4007716,
+            "p(99)": 1.154749060000001
           }
         },
         "tenant03": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "p(95)": 0.39065439999999996,
-            "p(99)": 0.9175318799999955,
-            "med": 0.117106
+            "med": 0.122445,
+            "p(95)": 0.4031271999999998,
+            "p(99)": 1.402662319999973
           }
         },
         "tenant04": {
           "total": 542,
           "errors": 0,
           "latency": {
-            "med": 0.1129575,
-            "p(95)": 0.37279989999999985,
-            "p(99)": 0.8583291400000019
+            "p(95)": 0.4128248499999991,
+            "p(99)": 1.2939242100000057,
+            "med": 0.1206555
           }
         },
         "tenant05": {
           "total": 501,
           "errors": 0,
           "latency": {
-            "p(99)": 2.33264,
-            "med": 0.11227,
-            "p(95)": 0.416302
+            "med": 0.115629,
+            "p(95)": 0.400124,
+            "p(99)": 1.773513
           }
         },
         "tenant06": {
           "total": 400,
           "errors": 0,
           "latency": {
-            "med": 0.1175185,
-            "p(95)": 0.38316174999999997,
-            "p(99)": 0.8614009099999951
+            "p(95)": 0.42180719999999977,
+            "p(99)": 1.3678799999999998,
+            "med": 0.1218605
           }
         },
         "tenant07": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 0.114174,
-            "p(95)": 0.36131139999999995,
-            "p(99)": 1.2530323200000033
+            "med": 0.121424,
+            "p(95)": 0.3986315999999999,
+            "p(99)": 1.830887080000025
           }
         },
         "tenant08": {
           "total": 352,
           "errors": 0,
           "latency": {
-            "med": 0.1143035,
-            "p(95)": 0.38544734999999997,
-            "p(99)": 1.2494170700000025
+            "med": 0.12053549999999999,
+            "p(95)": 0.4022963499999999,
+            "p(99)": 0.8295448600000005
           }
         },
         "tenant09": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 0.111213,
-            "p(95)": 0.3617413999999999,
-            "p(99)": 0.8995507200000057
+            "med": 0.116786,
+            "p(95)": 0.3913356,
+            "p(99)": 0.631026840000006
           }
         },
         "tenant10": {
           "total": 371,
           "errors": 0,
           "latency": {
-            "med": 0.114063,
-            "p(95)": 0.35558350000000005,
-            "p(99)": 0.4235592000000001
+            "med": 0.121792,
+            "p(95)": 0.403659,
+            "p(99)": 1.7821429000000069
           }
         }
       }
@@ -363,18 +364,18 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "med": 0.11283,
-          "p(95)": 0.380295,
-          "p(99)": 1.053842
+          "p(95)": 0.419142,
+          "p(99)": 1.508179,
+          "med": 0.126348
         }
       },
       "neighbours": {
         "total": 4443,
         "errors": 0,
         "latency": {
-          "med": 0.112997,
-          "p(95)": 0.38028569999999995,
-          "p(99)": 1.0841895199999998
+          "med": 0.126203,
+          "p(95)": 0.41729039999999945,
+          "p(99)": 1.5730788799999982
         }
       },
       "noise": {
@@ -387,90 +388,90 @@
           "total": 708,
           "errors": 0,
           "latency": {
-            "med": 0.112441,
-            "p(95)": 0.3813678,
-            "p(99)": 1.2666194499999952
+            "med": 0.125222,
+            "p(95)": 0.4170435999999999,
+            "p(99)": 1.4546546199999988
           }
         },
         "tenant02": {
           "total": 687,
           "errors": 0,
           "latency": {
-            "p(95)": 0.39428549999999996,
-            "p(99)": 0.7978143199999995,
-            "med": 0.110809
+            "med": 0.126203,
+            "p(95)": 0.42624099999999954,
+            "p(99)": 1.2089599599999974
           }
         },
         "tenant03": {
           "total": 556,
           "errors": 0,
           "latency": {
-            "p(95)": 0.3808995,
-            "p(99)": 1.6183437000000118,
-            "med": 0.113332
+            "med": 0.1256065,
+            "p(95)": 0.41921725,
+            "p(99)": 0.8340903000000098
           }
         },
         "tenant04": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "med": 0.112402,
-            "p(95)": 0.3679549999999999,
-            "p(99)": 0.6575365999999927
+            "med": 0.125967,
+            "p(95)": 0.4232159999999999,
+            "p(99)": 1.8583750399999908
           }
         },
         "tenant05": {
           "total": 513,
           "errors": 0,
           "latency": {
-            "med": 0.110721,
-            "p(95)": 0.3837821999999999,
-            "p(99)": 1.0829814399999997
+            "p(95)": 0.40249499999999994,
+            "p(99)": 1.103880119999999,
+            "med": 0.126308
           }
         },
         "tenant06": {
           "total": 329,
           "errors": 0,
           "latency": {
-            "med": 0.115421,
-            "p(95)": 0.3685,
-            "p(99)": 0.7042792399999969
+            "p(95)": 0.4395115999999995,
+            "p(99)": 0.9672080799999999,
+            "med": 0.130085
           }
         },
         "tenant07": {
           "total": 362,
           "errors": 0,
           "latency": {
-            "med": 0.114448,
-            "p(95)": 0.38555815,
-            "p(99)": 1.4941203399999983
+            "p(95)": 0.41306754999999995,
+            "p(99)": 2.0282465899999917,
+            "med": 0.1237885
           }
         },
         "tenant08": {
           "total": 387,
           "errors": 0,
           "latency": {
-            "med": 0.114798,
-            "p(95)": 0.3598823,
-            "p(99)": 0.5238357799999998
+            "med": 0.128848,
+            "p(95)": 0.40538529999999995,
+            "p(99)": 0.8014702999999864
           }
         },
         "tenant09": {
           "total": 356,
           "errors": 0,
           "latency": {
-            "p(95)": 0.4013405,
-            "p(99)": 0.7213463499999988,
-            "med": 0.1143965
+            "med": 0.1257875,
+            "p(95)": 0.408302,
+            "p(99)": 2.349512549999998
           }
         },
         "tenant10": {
           "total": 358,
           "errors": 0,
           "latency": {
-            "med": 0.11093900000000001,
-            "p(95)": 0.37001614999999966,
-            "p(99)": 0.641997020000002
+            "p(99)": 1.14160759,
+            "med": 0.1304855,
+            "p(95)": 0.42709435
           }
         }
       }
@@ -490,27 +491,27 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "med": 4.209095,
-          "p(95)": 15.417957,
-          "p(99)": 23.74635
+          "med": 4.734459,
+          "p(95)": 15.919718,
+          "p(99)": 25.184186
         }
       },
       "neighbours": {
         "total": 4434,
         "errors": 0,
         "latency": {
-          "med": 4.0419184999999995,
-          "p(95)": 14.98403764999998,
-          "p(99)": 22.49218893
+          "p(95)": 15.519575099999994,
+          "p(99)": 23.511533110000002,
+          "med": 4.5045855
         }
       },
       "noise": {
-        "total": 1620,
+        "total": 1619,
         "errors": 0,
         "latency": {
-          "med": 39.7022755,
-          "p(95)": 69.8118189,
-          "p(99)": 78.49858148999999
+          "med": 40.389773,
+          "p(95)": 68.10091589999999,
+          "p(99)": 75.49309957999999
         }
       },
       "per_app": {
@@ -518,90 +519,90 @@
           "total": 752,
           "errors": 0,
           "latency": {
-            "p(95)": 14.103483749999992,
-            "p(99)": 20.94799863,
-            "med": 3.9012605000000002
+            "p(95)": 15.444065649999997,
+            "p(99)": 25.561644150000003,
+            "med": 4.65435
           }
         },
         "tenant02": {
           "total": 664,
           "errors": 0,
           "latency": {
-            "p(95)": 14.474124800000002,
-            "p(99)": 22.71435608,
-            "med": 4.654916
+            "med": 4.1660865,
+            "p(95)": 15.141510900000004,
+            "p(99)": 24.38653816000001
           }
         },
         "tenant03": {
           "total": 520,
           "errors": 0,
           "latency": {
-            "med": 3.569088,
-            "p(95)": 13.974347299999984,
-            "p(99)": 20.931204239999982
+            "med": 4.0986175,
+            "p(95)": 16.14036294999999,
+            "p(99)": 23.015178969999972
           }
         },
         "tenant04": {
           "total": 528,
           "errors": 0,
           "latency": {
-            "med": 4.287499,
-            "p(95)": 14.669626099999997,
-            "p(99)": 20.47108243
+            "med": 3.4372214999999997,
+            "p(95)": 15.417268199999997,
+            "p(99)": 21.74013066000002
           }
         },
         "tenant05": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "med": 3.983278,
-            "p(95)": 13.881883999999998,
-            "p(99)": 23.124958679999924
+            "p(99)": 25.328747599999957,
+            "med": 5.483529,
+            "p(95)": 15.89480039999999
           }
         },
         "tenant06": {
           "total": 375,
           "errors": 0,
           "latency": {
-            "med": 4.592496,
-            "p(95)": 16.1497348,
-            "p(99)": 25.19275335999999
+            "med": 4.637524,
+            "p(95)": 16.0901721,
+            "p(99)": 20.423985619999993
           }
         },
         "tenant07": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 2.06798,
-            "p(95)": 15.874505399999999,
-            "p(99)": 22.10891156000002
+            "med": 4.673809,
+            "p(95)": 15.847020999999993,
+            "p(99)": 23.98920460000003
           }
         },
         "tenant08": {
           "total": 344,
           "errors": 0,
           "latency": {
-            "p(99)": 24.657305529999988,
-            "med": 4.494593,
-            "p(95)": 15.172665649999981
+            "med": 4.828281499999999,
+            "p(95)": 15.112935499999995,
+            "p(99)": 21.72153620999999
           }
         },
         "tenant09": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "p(99)": 21.131550120000004,
-            "med": 4.615721,
-            "p(95)": 15.58887619999999
+            "med": 4.154879,
+            "p(95)": 13.988321799999998,
+            "p(99)": 20.99172144
           }
         },
         "tenant10": {
           "total": 367,
           "errors": 0,
           "latency": {
-            "p(99)": 30.08378083999999,
-            "med": 6.080185,
-            "p(95)": 20.1363044
+            "med": 6.957275,
+            "p(95)": 22.117353999999974,
+            "p(99)": 31.89411062
           }
         }
       }
@@ -621,27 +622,27 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "p(99)": 24.863157,
-          "med": 4.21578,
-          "p(95)": 15.56491
+          "med": 4.838383,
+          "p(95)": 16.234834,
+          "p(99)": 23.08474
         }
       },
       "neighbours": {
         "total": 4430,
         "errors": 0,
         "latency": {
-          "med": 4.0118395,
-          "p(95)": 15.071790600000009,
-          "p(99)": 23.789973080000003
+          "med": 4.669234,
+          "p(95)": 15.980835250000002,
+          "p(99)": 22.62800459
         }
       },
       "noise": {
-        "total": 1636,
+        "total": 1619,
         "errors": 0,
         "latency": {
-          "p(99)": 74.79061630000002,
-          "med": 40.2242685,
-          "p(95)": 68.494606
+          "p(99)": 77.65691779999996,
+          "med": 39.411611,
+          "p(95)": 68.00047829999998
         }
       },
       "per_app": {
@@ -649,90 +650,90 @@
           "total": 665,
           "errors": 0,
           "latency": {
-            "p(99)": 23.188792600000006,
-            "med": 4.085956,
-            "p(95)": 15.25235379999998
+            "p(99)": 22.015990000000006,
+            "med": 4.548027,
+            "p(95)": 15.511675799999995
           }
         },
         "tenant02": {
           "total": 719,
           "errors": 0,
           "latency": {
-            "med": 3.681358,
-            "p(95)": 13.513408100000007,
-            "p(99)": 21.662777900000034
+            "p(99)": 23.323856920000015,
+            "med": 4.983158,
+            "p(95)": 16.3918737
           }
         },
         "tenant03": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "med": 3.657072,
-            "p(95)": 16.04126719999999,
-            "p(99)": 25.55826475999995
+            "med": 5.280955,
+            "p(95)": 16.89465139999999,
+            "p(99)": 22.964806559999985
           }
         },
         "tenant04": {
           "total": 542,
           "errors": 0,
           "latency": {
-            "p(95)": 14.387507549999999,
-            "p(99)": 21.03635332000004,
-            "med": 4.380328
+            "med": 4.8399585,
+            "p(95)": 15.953157599999995,
+            "p(99)": 22.608093350000036
           }
         },
         "tenant05": {
           "total": 501,
           "errors": 0,
           "latency": {
-            "med": 4.017767,
-            "p(95)": 15.191693,
-            "p(99)": 24.566863
+            "med": 4.436932,
+            "p(95)": 16.048764,
+            "p(99)": 20.835025
           }
         },
         "tenant06": {
           "total": 400,
           "errors": 0,
           "latency": {
-            "med": 4.337225999999999,
-            "p(95)": 16.6204264,
-            "p(99)": 20.595607289999986
+            "med": 4.656397,
+            "p(95)": 16.220116499999996,
+            "p(99)": 21.573138169999982
           }
         },
         "tenant07": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 4.168372,
-            "p(95)": 14.758435999999989,
-            "p(99)": 24.632184200000044
+            "med": 3.89723,
+            "p(95)": 15.260555199999994,
+            "p(99)": 22.25724288000001
           }
         },
         "tenant08": {
           "total": 352,
           "errors": 0,
           "latency": {
-            "med": 3.4627075,
-            "p(95)": 14.981722799999998,
-            "p(99)": 25.542314830000002
+            "med": 4.2011725,
+            "p(95)": 15.10771855,
+            "p(99)": 22.947658840000003
           }
         },
         "tenant09": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 4.305128,
-            "p(95)": 13.9864248,
-            "p(99)": 19.577902040000005
+            "med": 4.352174,
+            "p(95)": 14.112562799999997,
+            "p(99)": 21.047182560000007
           }
         },
         "tenant10": {
           "total": 371,
           "errors": 0,
           "latency": {
-            "p(99)": 26.711091700000015,
-            "med": 6.010902,
-            "p(95)": 19.859929
+            "med": 6.800369,
+            "p(95)": 19.1200835,
+            "p(99)": 27.839434100000005
           }
         }
       }
@@ -752,27 +753,27 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "med": 4.248723,
-          "p(95)": 15.499752,
-          "p(99)": 23.178891
+          "med": 5.040723,
+          "p(95)": 16.000494,
+          "p(99)": 23.810253
         }
       },
       "neighbours": {
         "total": 4443,
         "errors": 0,
         "latency": {
-          "med": 4.02645,
-          "p(95)": 15.146298099999997,
-          "p(99)": 22.05589762
+          "med": 4.877375,
+          "p(95)": 15.8592508,
+          "p(99)": 23.47327014
         }
       },
       "noise": {
-        "total": 1630,
+        "total": 1614,
         "errors": 0,
         "latency": {
-          "med": 39.0222305,
-          "p(95)": 68.947063,
-          "p(99)": 75.33979081000001
+          "med": 39.958178000000004,
+          "p(95)": 67.704572,
+          "p(99)": 76.64275916999999
         }
       },
       "per_app": {
@@ -780,90 +781,90 @@
           "total": 708,
           "errors": 0,
           "latency": {
-            "med": 4.180209,
-            "p(95)": 15.14260195,
-            "p(99)": 21.997950179999968
+            "med": 4.805237,
+            "p(95)": 16.32274795,
+            "p(99)": 21.895178739999963
           }
         },
         "tenant02": {
           "total": 687,
           "errors": 0,
           "latency": {
-            "med": 3.817282,
-            "p(95)": 16.696839399999995,
-            "p(99)": 23.199085359999994
+            "med": 5.045199,
+            "p(95)": 15.74692079999999,
+            "p(99)": 22.922074959999993
           }
         },
         "tenant03": {
           "total": 556,
           "errors": 0,
           "latency": {
-            "med": 3.9815695,
-            "p(95)": 14.87881525,
-            "p(99)": 19.860808600000002
+            "med": 5.846114999999999,
+            "p(95)": 16.452167,
+            "p(99)": 25.9870609000001
           }
         },
         "tenant04": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "med": 4.672688,
-            "p(95)": 15.304260999999997,
-            "p(99)": 21.63797235999995
+            "med": 4.742796,
+            "p(95)": 15.70370339999999,
+            "p(99)": 23.085009399999993
           }
         },
         "tenant05": {
           "total": 513,
           "errors": 0,
           "latency": {
-            "med": 3.683313,
-            "p(95)": 13.952132999999996,
-            "p(99)": 22.576069799999992
+            "med": 4.864397,
+            "p(95)": 15.105960599999996,
+            "p(99)": 21.829447439999992
           }
         },
         "tenant06": {
           "total": 329,
           "errors": 0,
           "latency": {
-            "med": 4.248723,
-            "p(95)": 14.18826039999999,
-            "p(99)": 23.24689963999995
+            "med": 4.268457,
+            "p(95)": 13.867664399999999,
+            "p(99)": 20.63386503999998
           }
         },
         "tenant07": {
           "total": 362,
           "errors": 0,
           "latency": {
-            "med": 4.6826305,
-            "p(95)": 14.5750522,
-            "p(99)": 22.569260169999993
+            "med": 3.6368385,
+            "p(95)": 15.479387249999997,
+            "p(99)": 22.236965249999997
           }
         },
         "tenant08": {
           "total": 387,
           "errors": 0,
           "latency": {
-            "med": 4.415414,
-            "p(95)": 16.8334408,
-            "p(99)": 19.989132979999997
+            "med": 4.971428,
+            "p(95)": 14.9950906,
+            "p(99)": 20.75218718
           }
         },
         "tenant09": {
           "total": 356,
           "errors": 0,
           "latency": {
-            "med": 3.7151665,
-            "p(95)": 15.067917,
-            "p(99)": 19.77606249999998
+            "med": 4.8755465000000004,
+            "p(95)": 17.0171595,
+            "p(99)": 25.686145399999987
           }
         },
         "tenant10": {
           "total": 358,
           "errors": 0,
           "latency": {
-            "med": 6.001877,
-            "p(95)": 21.690774649999998,
-            "p(99)": 28.011052850000006
+            "med": 7.1382460000000005,
+            "p(95)": 19.099061049999996,
+            "p(99)": 25.85315956000001
           }
         }
       }
@@ -883,18 +884,18 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "p(99)": 1.293269,
-          "med": 0.161844,
-          "p(95)": 0.585819
+          "p(99)": 1.386014,
+          "med": 0.173146,
+          "p(95)": 0.539281
         }
       },
       "neighbours": {
         "total": 4434,
         "errors": 0,
         "latency": {
-          "p(99)": 1.2899102600000008,
-          "med": 0.16218749999999998,
-          "p(95)": 0.5866024999999999
+          "p(99)": 1.448457040000002,
+          "med": 0.1730895,
+          "p(95)": 0.5375892999999998
         }
       },
       "noise": {
@@ -907,90 +908,90 @@
           "total": 752,
           "errors": 0,
           "latency": {
-            "med": 0.15966249999999998,
-            "p(95)": 0.57119405,
-            "p(99)": 1.0600672500000003
+            "med": 0.1718505,
+            "p(95)": 0.5797434499999997,
+            "p(99)": 1.5829518000000005
           }
         },
         "tenant02": {
           "total": 664,
           "errors": 0,
           "latency": {
-            "med": 0.1592365,
-            "p(95)": 0.5866534,
-            "p(99)": 1.5723330300000016
+            "p(95)": 0.4957757,
+            "p(99)": 1.2701780300000003,
+            "med": 0.17058050000000002
           }
         },
         "tenant03": {
           "total": 520,
           "errors": 0,
           "latency": {
-            "med": 0.16333,
-            "p(95)": 0.6019104999999996,
-            "p(99)": 1.3226141799999904
+            "med": 0.170289,
+            "p(95)": 0.5363992999999998,
+            "p(99)": 1.5035275599999784
           }
         },
         "tenant04": {
           "total": 528,
           "errors": 0,
           "latency": {
-            "p(95)": 0.55698805,
-            "p(99)": 2.0265589500000205,
-            "med": 0.161014
+            "p(99)": 1.4611628800000045,
+            "med": 0.174225,
+            "p(95)": 0.52121375
           }
         },
         "tenant05": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "med": 0.159585,
-            "p(95)": 0.5955383999999999,
-            "p(99)": 1.097299599999999
+            "med": 0.171627,
+            "p(95)": 0.5474199999999999,
+            "p(99)": 1.1330093599999989
           }
         },
         "tenant06": {
           "total": 375,
           "errors": 0,
           "latency": {
-            "med": 0.167247,
-            "p(95)": 0.6053484000000001,
-            "p(99)": 1.2768065999999982
+            "med": 0.173713,
+            "p(95)": 0.5233479000000001,
+            "p(99)": 1.3528582399999998
           }
         },
         "tenant07": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 0.16427,
-            "p(95)": 0.5682136,
-            "p(99)": 1.7826503200000112
+            "p(99)": 1.6184086000000026,
+            "med": 0.190584,
+            "p(95)": 0.5574088
           }
         },
         "tenant08": {
           "total": 344,
           "errors": 0,
           "latency": {
-            "med": 0.17681449999999999,
-            "p(95)": 0.5516161499999996,
-            "p(99)": 2.1215293500000003
+            "med": 0.17335699999999998,
+            "p(95)": 0.5123504,
+            "p(99)": 0.9393230699999999
           }
         },
         "tenant09": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 0.164845,
-            "p(95)": 0.6167937999999997,
-            "p(99)": 0.9319511600000011
+            "med": 0.171024,
+            "p(95)": 0.5482017999999999,
+            "p(99)": 1.6011918400000251
           }
         },
         "tenant10": {
           "total": 367,
           "errors": 0,
           "latency": {
-            "med": 0.158796,
-            "p(95)": 0.5406210999999999,
-            "p(99)": 1.3829259199999868
+            "med": 0.173866,
+            "p(95)": 0.5438359,
+            "p(99)": 1.0561877399999986
           }
         }
       }
@@ -1010,18 +1011,18 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "med": 0.167555,
-          "p(95)": 0.583377,
-          "p(99)": 1.708573
+          "p(99)": 1.529373,
+          "med": 0.183154,
+          "p(95)": 0.592128
         }
       },
       "neighbours": {
         "total": 4430,
         "errors": 0,
         "latency": {
-          "med": 0.1675355,
-          "p(95)": 0.5774950000000001,
-          "p(99)": 1.6806562500000028
+          "med": 0.1828515,
+          "p(95)": 0.5871062,
+          "p(99)": 1.5113004900000024
         }
       },
       "noise": {
@@ -1034,90 +1035,90 @@
           "total": 665,
           "errors": 0,
           "latency": {
-            "med": 0.171357,
-            "p(95)": 0.5798236,
-            "p(99)": 2.556478360000001
+            "p(95)": 0.6256127999999987,
+            "p(99)": 1.091340680000001,
+            "med": 0.189628
           }
         },
         "tenant02": {
           "total": 719,
           "errors": 0,
           "latency": {
-            "med": 0.166152,
-            "p(95)": 0.5781844000000004,
-            "p(99)": 1.6765200200000119
+            "med": 0.167784,
+            "p(95)": 0.5822155,
+            "p(99)": 1.6528166200000074
           }
         },
         "tenant03": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "med": 0.169834,
-            "p(95)": 0.5651877999999998,
-            "p(99)": 2.1562215999999896
+            "med": 0.185788,
+            "p(95)": 0.5600517999999998,
+            "p(99)": 1.1635603999999928
           }
         },
         "tenant04": {
           "total": 542,
           "errors": 0,
           "latency": {
-            "med": 0.1688,
-            "p(95)": 0.5792949499999998,
-            "p(99)": 0.9163028800000016
+            "p(95)": 0.5330265999999999,
+            "p(99)": 1.4726614800000122,
+            "med": 0.18327149999999998
           }
         },
         "tenant05": {
           "total": 501,
           "errors": 0,
           "latency": {
-            "med": 0.162442,
-            "p(95)": 0.57079,
-            "p(99)": 1.581439
+            "med": 0.180246,
+            "p(95)": 0.624587,
+            "p(99)": 2.067125
           }
         },
         "tenant06": {
           "total": 400,
           "errors": 0,
           "latency": {
-            "med": 0.1658285,
-            "p(95)": 0.5946479999999992,
-            "p(99)": 1.4988262699999981
+            "med": 0.18199149999999997,
+            "p(95)": 0.5623654999999999,
+            "p(99)": 2.5802661299999974
           }
         },
         "tenant07": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 0.169959,
-            "p(95)": 0.5793875999999999,
-            "p(99)": 1.521474960000007
+            "p(99)": 1.0130569600000028,
+            "med": 0.182154,
+            "p(95)": 0.6043795999999999
           }
         },
         "tenant08": {
           "total": 352,
           "errors": 0,
           "latency": {
-            "med": 0.168808,
-            "p(95)": 0.5577056499999998,
-            "p(99)": 1.4635808300000004
+            "med": 0.193419,
+            "p(95)": 0.5809869999999994,
+            "p(99)": 1.1354833700000002
           }
         },
         "tenant09": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "p(95)": 0.5647107999999997,
-            "p(99)": 1.6807104000000033,
-            "med": 0.160802
+            "med": 0.194166,
+            "p(95)": 0.5810909999999996,
+            "p(99)": 0.9707640800000001
           }
         },
         "tenant10": {
           "total": 371,
           "errors": 0,
           "latency": {
-            "p(99)": 2.1202407000000054,
-            "med": 0.169879,
-            "p(95)": 0.626297
+            "med": 0.185931,
+            "p(95)": 0.6449155,
+            "p(99)": 1.5626231000000042
           }
         }
       }
@@ -1137,18 +1138,18 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "p(99)": 1.456521,
-          "med": 0.158243,
-          "p(95)": 0.585494
+          "p(95)": 0.53502,
+          "p(99)": 1.347386,
+          "med": 0.182501
         }
       },
       "neighbours": {
         "total": 4443,
         "errors": 0,
         "latency": {
-          "p(95)": 0.5887518999999997,
-          "p(99)": 1.463748379999999,
-          "med": 0.158558
+          "med": 0.182474,
+          "p(95)": 0.5326055999999998,
+          "p(99)": 1.265112239999997
         }
       },
       "noise": {
@@ -1161,90 +1162,90 @@
           "total": 708,
           "errors": 0,
           "latency": {
-            "p(99)": 1.1954307399999993,
-            "med": 0.15999950000000002,
-            "p(95)": 0.584032
+            "med": 0.172342,
+            "p(95)": 0.47828259999999995,
+            "p(99)": 1.1595985599999852
           }
         },
         "tenant02": {
           "total": 687,
           "errors": 0,
           "latency": {
-            "med": 0.156026,
-            "p(95)": 0.5504491999999996,
-            "p(99)": 1.3308085999999977
+            "med": 0.177058,
+            "p(95)": 0.5543581999999999,
+            "p(99)": 0.9726463399999999
           }
         },
         "tenant03": {
           "total": 556,
           "errors": 0,
           "latency": {
-            "med": 0.1539455,
-            "p(95)": 0.595777,
-            "p(99)": 1.014476100000005
+            "med": 0.181034,
+            "p(95)": 0.50469025,
+            "p(99)": 0.9819915500000018
           }
         },
         "tenant04": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "med": 0.154927,
-            "p(95)": 0.5362109999999999,
-            "p(99)": 0.917436039999991
+            "med": 0.18528,
+            "p(95)": 0.5501939999999995,
+            "p(99)": 1.7017800399999825
           }
         },
         "tenant05": {
           "total": 513,
           "errors": 0,
           "latency": {
-            "med": 0.165486,
-            "p(95)": 0.6696143999999994,
-            "p(99)": 2.303453479999998
+            "p(99)": 1.3656411599999987,
+            "med": 0.176805,
+            "p(95)": 0.5388013999999999
           }
         },
         "tenant06": {
           "total": 329,
           "errors": 0,
           "latency": {
-            "p(99)": 1.288587799999981,
-            "med": 0.161368,
-            "p(95)": 0.5425722
+            "med": 0.194432,
+            "p(95)": 0.6201847999999998,
+            "p(99)": 1.4486323199999995
           }
         },
         "tenant07": {
           "total": 362,
           "errors": 0,
           "latency": {
-            "med": 0.1601,
-            "p(95)": 0.6456724499999995,
-            "p(99)": 2.289880839999998
+            "p(99)": 1.3004648699999994,
+            "med": 0.1876335,
+            "p(95)": 0.5342378999999998
           }
         },
         "tenant08": {
           "total": 387,
           "errors": 0,
           "latency": {
-            "med": 0.165866,
-            "p(95)": 0.7118450999999999,
-            "p(99)": 1.5717120399999938
+            "med": 0.190448,
+            "p(95)": 0.5559192,
+            "p(99)": 0.973337539999997
           }
         },
         "tenant09": {
           "total": 356,
           "errors": 0,
           "latency": {
-            "med": 0.1577275,
-            "p(95)": 0.5328195,
-            "p(99)": 0.8671915499999994
+            "med": 0.1915225,
+            "p(95)": 0.46836099999999997,
+            "p(99)": 0.6897121999999992
           }
         },
         "tenant10": {
           "total": 358,
           "errors": 0,
           "latency": {
-            "med": 0.1555915,
-            "p(95)": 0.55367995,
-            "p(99)": 1.2975050200000018
+            "med": 0.186703,
+            "p(95)": 0.5743535499999998,
+            "p(99)": 1.593716050000003
           }
         }
       }
@@ -1264,27 +1265,27 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "med": 1.683926,
-          "p(95)": 24.925919,
-          "p(99)": 54.428978
+          "med": 1.213588,
+          "p(95)": 20.049011,
+          "p(99)": 49.999553
         }
       },
       "neighbours": {
         "total": 4434,
         "errors": 0,
         "latency": {
-          "p(99)": 3.95253418,
-          "med": 1.2917939999999999,
-          "p(95)": 3.0331406999999997
+          "med": 1.0507499999999999,
+          "p(95)": 3.054128149999999,
+          "p(99)": 3.95444137
         }
       },
       "noise": {
-        "total": 1723,
+        "total": 1650,
         "errors": 0,
         "latency": {
-          "med": 36.945965,
-          "p(95)": 56.277928,
-          "p(99)": 62.99390986
+          "med": 39.817385,
+          "p(95)": 61.90068599999999,
+          "p(99)": 76.24539336
         }
       },
       "per_app": {
@@ -1292,90 +1293,90 @@
           "total": 752,
           "errors": 0,
           "latency": {
-            "med": 0.987001,
-            "p(95)": 2.95030565,
-            "p(99)": 3.8400854800000013
+            "med": 1.7733560000000002,
+            "p(95)": 3.1816346999999996,
+            "p(99)": 4.03364453
           }
         },
         "tenant02": {
           "total": 664,
           "errors": 0,
           "latency": {
-            "med": 1.8352125,
-            "p(95)": 3.1394485000000008,
-            "p(99)": 3.9281148999999997
+            "med": 0.9086749999999999,
+            "p(95)": 2.76219215,
+            "p(99)": 3.75666775
           }
         },
         "tenant03": {
           "total": 520,
           "errors": 0,
           "latency": {
-            "p(99)": 4.820369539999997,
-            "med": 1.558118,
-            "p(95)": 3.0369168999999996
+            "med": 1.547795,
+            "p(95)": 3.31380485,
+            "p(99)": 5.242576419999965
           }
         },
         "tenant04": {
           "total": 528,
           "errors": 0,
           "latency": {
-            "med": 1.7179185000000001,
-            "p(95)": 3.0715324,
-            "p(99)": 4.029271820000001
+            "med": 1.040125,
+            "p(95)": 3.0042668999999997,
+            "p(99)": 3.8963580600000003
           }
         },
         "tenant05": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "p(95)": 3.0219276,
-            "p(99)": 3.9590572799999997,
-            "med": 1.517525
+            "p(95)": 2.9624745999999997,
+            "p(99)": 3.5772874399999988,
+            "med": 0.948153
           }
         },
         "tenant06": {
           "total": 375,
           "errors": 0,
           "latency": {
-            "med": 1.745372,
-            "p(95)": 3.2736447,
-            "p(99)": 4.093894199999998
+            "p(99)": 3.9202479199999996,
+            "med": 1.758783,
+            "p(95)": 3.0977906
           }
         },
         "tenant07": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 0.960829,
-            "p(95)": 2.9184515999999996,
-            "p(99)": 3.799407320000001
+            "med": 1.68197,
+            "p(95)": 3.1462627999999984,
+            "p(99)": 4.042159440000001
           }
         },
         "tenant08": {
           "total": 344,
           "errors": 0,
           "latency": {
-            "p(99)": 3.86365632,
-            "med": 1.2530715,
-            "p(95)": 3.0529993999999996
+            "med": 1.0964900000000002,
+            "p(95)": 3.0636334999999995,
+            "p(99)": 3.91325087
           }
         },
         "tenant09": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 1.707467,
-            "p(95)": 3.0275898,
-            "p(99)": 3.7699304800000006
+            "med": 1.312253,
+            "p(95)": 3.110731,
+            "p(99)": 4.3320034000000005
           }
         },
         "tenant10": {
           "total": 367,
           "errors": 0,
           "latency": {
-            "med": 29.308601,
-            "p(95)": 75.45017709999999,
-            "p(99)": 97.39105913999973
+            "p(95)": 77.6709472,
+            "p(99)": 106.3182889799999,
+            "med": 25.315094
           }
         }
       }
@@ -1395,27 +1396,27 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "med": 1.276508,
-          "p(95)": 23.013833,
-          "p(99)": 44.541135
+          "med": 1.072847,
+          "p(95)": 21.698788,
+          "p(99)": 55.385174
         }
       },
       "neighbours": {
         "total": 4430,
         "errors": 0,
         "latency": {
-          "med": 1.069626,
-          "p(95)": 3.0000633500000005,
-          "p(99)": 3.96900199
+          "med": 1.0084585000000001,
+          "p(95)": 3.05582095,
+          "p(99)": 3.9717665299999996
         }
       },
       "noise": {
-        "total": 1731,
+        "total": 1616,
         "errors": 0,
         "latency": {
-          "med": 36.945801,
-          "p(95)": 55.353563,
-          "p(99)": 56.518582800000004
+          "med": 37.524702500000004,
+          "p(95)": 68.51368525,
+          "p(99)": 84.41728679999996
         }
       },
       "per_app": {
@@ -1423,90 +1424,90 @@
           "total": 665,
           "errors": 0,
           "latency": {
-            "med": 1.148548,
-            "p(95)": 3.023161,
-            "p(99)": 3.9471660400000004
+            "med": 1.755103,
+            "p(95)": 3.141155,
+            "p(99)": 3.96840804
           }
         },
         "tenant02": {
           "total": 719,
           "errors": 0,
           "latency": {
-            "p(99)": 4.02378092,
-            "med": 1.231419,
-            "p(95)": 2.9962523
+            "med": 0.914125,
+            "p(95)": 3.0021465000000003,
+            "p(99)": 3.8399218600000005
           }
         },
         "tenant03": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "med": 0.98049,
-            "p(95)": 2.949501,
-            "p(99)": 3.9344565599999997
+            "p(95)": 3.0027075999999995,
+            "p(99)": 3.9671215199999876,
+            "med": 1.048013
           }
         },
         "tenant04": {
           "total": 542,
           "errors": 0,
           "latency": {
-            "med": 1.5868105,
-            "p(95)": 3.1382434999999993,
-            "p(99)": 4.124513150000005
+            "med": 0.9455484999999999,
+            "p(95)": 2.9583562499999982,
+            "p(99)": 3.8421138000000004
           }
         },
         "tenant05": {
           "total": 501,
           "errors": 0,
           "latency": {
-            "med": 1.277788,
-            "p(95)": 2.972675,
-            "p(99)": 3.828238
+            "p(95)": 3.030473,
+            "p(99)": 3.840556,
+            "med": 1.007051
           }
         },
         "tenant06": {
           "total": 400,
           "errors": 0,
           "latency": {
-            "med": 1.8281035,
-            "p(95)": 3.034920049999999,
-            "p(99)": 3.9766173999999994
+            "p(99)": 4.071806409999998,
+            "med": 1.6942135,
+            "p(95)": 3.660122099999999
           }
         },
         "tenant07": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 0.953607,
-            "p(95)": 2.8866327999999997,
-            "p(99)": 3.7417242000000046
+            "med": 1.773656,
+            "p(95)": 3.2618783999999987,
+            "p(99)": 4.072902080000001
           }
         },
         "tenant08": {
           "total": 352,
           "errors": 0,
           "latency": {
-            "p(99)": 4.9067931300000005,
-            "med": 1.0835025,
-            "p(95)": 3.0319756499999997
+            "med": 0.8802565,
+            "p(95)": 2.5801317499999987,
+            "p(99)": 3.659057730000003
           }
         },
         "tenant09": {
           "total": 353,
           "errors": 0,
           "latency": {
-            "med": 0.936401,
-            "p(95)": 2.8920707999999995,
-            "p(99)": 3.8104986400000005
+            "p(99)": 3.99022056,
+            "med": 1.541848,
+            "p(95)": 3.271780599999998
           }
         },
         "tenant10": {
           "total": 371,
           "errors": 0,
           "latency": {
-            "med": 27.877792,
-            "p(95)": 63.4770265,
-            "p(99)": 82.0409679
+            "med": 28.413502,
+            "p(95)": 76.1820215,
+            "p(99)": 94.41359390000001
           }
         }
       }
@@ -1526,27 +1527,27 @@
         "total": 4801,
         "errors": 0,
         "latency": {
-          "med": 1.174544,
-          "p(95)": 27.722763,
-          "p(99)": 56.243983
+          "med": 1.642499,
+          "p(95)": 27.944564,
+          "p(99)": 47.124251
         }
       },
       "neighbours": {
         "total": 4443,
         "errors": 0,
         "latency": {
-          "med": 1.020329,
-          "p(95)": 3.0495029,
-          "p(99)": 3.9529604999999997
+          "med": 1.222171,
+          "p(95)": 3.0302008,
+          "p(99)": 3.9593176199999998
         }
       },
       "noise": {
-        "total": 1646,
+        "total": 1699,
         "errors": 0,
         "latency": {
-          "p(99)": 77.64738759999999,
-          "med": 36.971671,
-          "p(95)": 57.84013925
+          "p(99)": 58.37907372,
+          "med": 37.388633,
+          "p(95)": 56.836718299999994
         }
       },
       "per_app": {
@@ -1554,90 +1555,90 @@
           "total": 708,
           "errors": 0,
           "latency": {
-            "med": 1.6985005000000002,
-            "p(95)": 3.08456675,
-            "p(99)": 3.953924749999999
+            "med": 1.672692,
+            "p(95)": 3.0124770499999993,
+            "p(99)": 3.96075973
           }
         },
         "tenant02": {
           "total": 687,
           "errors": 0,
           "latency": {
-            "med": 0.955226,
-            "p(95)": 2.9819790999999998,
-            "p(99)": 3.916445499999999
+            "med": 1.948868,
+            "p(95)": 3.0860736,
+            "p(99)": 4.103817999999999
           }
         },
         "tenant03": {
           "total": 556,
           "errors": 0,
           "latency": {
-            "med": 0.993977,
-            "p(95)": 3.0450885000000003,
-            "p(99)": 3.877317350000003
+            "p(99)": 4.049833750000002,
+            "med": 1.7524004999999998,
+            "p(95)": 3.1258937500000004
           }
         },
         "tenant04": {
           "total": 545,
           "errors": 0,
           "latency": {
-            "p(95)": 3.027788,
-            "p(99)": 3.9040588399999936,
-            "med": 1.144273
+            "med": 0.920783,
+            "p(95)": 2.9140109999999986,
+            "p(99)": 3.798605919999998
           }
         },
         "tenant05": {
           "total": 513,
           "errors": 0,
           "latency": {
-            "med": 0.94542,
-            "p(95)": 3.0104711999999996,
-            "p(99)": 3.78568264
+            "med": 1.061556,
+            "p(95)": 2.9774453999999997,
+            "p(99)": 3.92933016
           }
         },
         "tenant06": {
           "total": 329,
           "errors": 0,
           "latency": {
-            "p(99)": 4.434447799999983,
-            "med": 1.01739,
-            "p(95)": 3.4506239999999826
+            "med": 1.075723,
+            "p(95)": 3.1143483999999986,
+            "p(99)": 3.9449707199999997
           }
         },
         "tenant07": {
           "total": 362,
           "errors": 0,
           "latency": {
-            "p(95)": 2.99426325,
-            "p(99)": 3.82409791,
-            "med": 1.0836484999999998
+            "p(95)": 3.0222999500000003,
+            "p(99)": 3.820033689999999,
+            "med": 1.076549
           }
         },
         "tenant08": {
           "total": 387,
           "errors": 0,
           "latency": {
-            "med": 1.809312,
-            "p(95)": 3.5189507999999985,
-            "p(99)": 5.742876859999995
+            "med": 0.946787,
+            "p(95)": 2.9698429,
+            "p(99)": 3.93839264
           }
         },
         "tenant09": {
           "total": 356,
           "errors": 0,
           "latency": {
-            "med": 0.917575,
-            "p(95)": 2.94384875,
-            "p(99)": 4.138914399999995
+            "med": 1.768534,
+            "p(95)": 3.06204,
+            "p(99)": 3.9492426
           }
         },
         "tenant10": {
           "total": 358,
           "errors": 0,
           "latency": {
-            "p(95)": 72.0598517,
-            "p(99)": 96.28677568000002,
-            "med": 32.298355
+            "p(99)": 83.52232462,
+            "med": 31.6016675,
+            "p(95)": 63.8040632
           }
         }
       }
