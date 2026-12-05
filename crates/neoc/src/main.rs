@@ -417,7 +417,9 @@ mod tests {
                 .unwrap()
                 .iter()
                 .map(|path| {
+                    // Windows separates with `\`; compare the names as written below.
                     path.trim_start_matches(&root)
+                        .replace('\\', "/")
                         .trim_start_matches('/')
                         .to_owned()
                 })

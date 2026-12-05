@@ -355,7 +355,12 @@ fn neoc_module_dependency(crate_dir: &Path) -> String {
         && dir.starts_with(&root)
         && let Some(path) = relative(&dir, &module)
     {
-        return format!("path = {:?}", path.display().to_string());
+        // Joined with `/`, which Cargo reads on every platform, so the manifest is the same wherever it was made.
+        let path: Vec<_> = path
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect();
+        return format!("path = {:?}", path.join("/"));
     }
     let repository = env!("CARGO_PKG_REPOSITORY");
     if let Some(tag) = Some(env!("NEOC_RELEASE_TAG")).filter(|tag| !tag.is_empty()) {
