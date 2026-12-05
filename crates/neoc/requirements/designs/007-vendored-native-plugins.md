@@ -7,19 +7,21 @@ status: IN PROGRESS
 
 Ship selected first-party `vnd:` modules as platform-specific native libraries. Operators install the libraries in a directory on `LUA_CPATH`. A runtime release identifies matching plugin binaries as separate downloads.
 
-## GitHub source split
+## Source location
 
-Each of the 16 vendor crates has its own public `flying-dice/neoc-vnd-<name>` repository. Repository names use hyphens. Export each crate's history from NeoC and preserve its Rust package name, tests and Luau API. NeoC pins a commit from each repository in its Cargo workspace using a Git submodule. Builds, tests and image jobs populate those submodules as part of checkout.
+The 16 vendor crates live in NeoC's tree at `crates/neoc-vm-vnd/<name>`. They are members of the Cargo workspace and share its `Cargo.lock`. A plain clone builds and tests them, with no submodules to initialise. Each keeps its Rust package name (`neoc-vm-vnd-<name>`), tests and Luau API, and NeoC keeps registering the existing `vnd:*` imports until a module passes the native cutover checks below.
 
-Each module repository runs the shared NeoC vendor CI against a pinned NeoC workspace. The source split keeps the existing `vnd:*` runtime registrations in service until each module passes the native cutover checks below. Native plugin work starts from `neoc init --kind rust-lib`.
+A native plugin is separate work. It is rebuilt as a standalone native module that scripts load with `require`, starting from `neoc init --kind rust-lib`. Building one does not move the linked crate out of NeoC's tree. The linked crate is removed only at its cutover.
 
-### Source split acceptance
+On 2026-12-04 the crates were moved into `flying-dice/neoc-vnd-<name>` repositories and pinned back in as Git submodules. That was never the intention, and on 2026-12-05 the crates returned to the tree with the content of the pinned commits, so the changes made after the move were kept.
 
-- All 16 GitHub repos have the corresponding crate history and current source. Each has a default branch that triggers the shared module CI on pushes and pull requests.
-- An independent recursive checkout of NeoC can see every pinned module and pass Cargo workspace discovery with the existing lockfile.
+### Source location acceptance
+
+- A clone made without `--recurse-submodules` builds `neoc` and resolves every vendor crate with the existing lockfile.
+- `git submodule status` lists no vendor crate, and no workflow, script or guide asks for a vendor submodule.
 - The full VM test suite continues to exercise the existing module registrations and Luau contracts.
 
-**Verification:** All 16 module repositories contain their original crate history. A clean recursive checkout resolves all 16 packages with the existing lockfile. The NeoC VM suite passes all 37 tests, including the module scripts and strict Luau checks.
+**Verification:** On 2026-12-05, in a clone made without `--recurse-submodules` on arm64 macOS, `cargo build --locked -p neoc` succeeded without changing `Cargo.lock` and `git submodule status` printed nothing. `cargo test --locked -p neoc-vm` passed all 44 tests, including the module scripts and strict Luau checks. Each vendor crate's own tests passed, except the ones that need Docker, a database server or the user's credential store, which are ignored by default. Two `service_manager` launchd tests refuse temporary files that carry a `com.apple.provenance` attribute in that environment. `cargo clippy` on the 16 crates reported no warnings.
 
 ## Repository and release layout
 
