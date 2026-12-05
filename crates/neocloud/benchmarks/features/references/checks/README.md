@@ -1,0 +1,12 @@
+# First same-runner checks
+
+These GitHub Actions jobs measured candidate revision `e13c10c95daeb8a48b7867c4697827a22d16d0dc` and replayed each accepted revision on the candidate's runner. Each gate file preserves the job's original verdict and historical comparison. The receipt records the job, artifact ID and GitHub digest, source revisions, and SHA-256 for every archived candidate and replay file. [Source receipt](same-runner-checks-20261205.source.json) · [Raw measurements](same-runner-checks-20261205.tar.gz)
+
+| Lane | Verdict | What the same-runner check found |
+| --- | --- | --- |
+| Platform | Pass | All 15 pairs per revision passed across five operations. The OpenResty control and NeoCloud stayed within tolerance. [Gate](platform.gate.json) · [Actions job](https://github.com/flying-dice/neoc/actions/runs/47450837330/job/145452220641) |
+| Libraries and cold CLI | Inconclusive | All 630 module and 30 CLI pairs per revision were valid. The sole alarm was a 20.1% increase in OpenResty's ASCII character diff time. [Gate](libraries.gate.json) · [Actions job](https://github.com/flying-dice/neoc/actions/runs/47450837330/job/145452220733) |
+| CPU neighbors | Inconclusive | OpenResty exceeded tolerance in three per-app tail measurements. Clean tenant01 p99 moved from 1.291 to 2.143 ms. Both revisions completed 12 trials with zero invalid responses and drops. [Gate](neighbors-cpu.gate.json) · [Actions job](https://github.com/flying-dice/neoc/actions/runs/47450837437/job/145452056556) |
+| I/O neighbors | Inconclusive | OpenResty exceeded tolerance in three per-app p99 measurements. Clean tenant04 moved from 0.927 to 1.392 ms. Both revisions completed 12 trials with zero invalid responses and drops. [Gate](neighbors-io.gate.json) · [Actions job](https://github.com/flying-dice/neoc/actions/runs/47450837437/job/145452056800) |
+
+The neighbor gates retain the three NeoCloud p99 alarms in each profile. The drifting control prevents attributing those changes to NeoCloud. All four jobs completed measurement, replay and grading.

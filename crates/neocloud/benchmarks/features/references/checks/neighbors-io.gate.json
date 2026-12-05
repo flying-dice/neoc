@@ -1,0 +1,44 @@
+{
+  "status": "control_drift",
+  "replay_source": "760500d100ea1828378ff10b10ff792a606e9eea",
+  "same_runner": {
+    "configuration": [],
+    "cpu_model_changed": false,
+    "openresty_drift": [
+      "openresty clean tenant04 p(99) moved from 0.927 to 1.392",
+      "openresty noisy tenant07 p(99) moved from 2.107 to 1.343",
+      "openresty noisy tenant09 p(99) moved from 1.000 to 1.648"
+    ],
+    "neocloud_regressions": [
+      "neocloud noisy tenant02 p(99) moved from 1.154 to 1.909",
+      "neocloud noisy tenant05 p(99) moved from 1.177 to 2.167",
+      "neocloud noisy tenant07 p(99) moved from 1.411 to 2.227"
+    ]
+  },
+  "problems": [
+    "openresty clean tenant04 p(99) moved from 0.927 to 1.392",
+    "openresty noisy tenant07 p(99) moved from 2.107 to 1.343",
+    "openresty noisy tenant09 p(99) moved from 1.000 to 1.648"
+  ],
+  "historical": {
+    "configuration": [],
+    "cpu_model_changed": true,
+    "openresty_drift": [
+      "openresty clean tenant05 p(99) moved from 2.243 to 1.583",
+      "openresty clean tenant06 p(99) moved from 0.813 to 1.402",
+      "openresty noisy tenant01 p(99) moved from 1.263 to 2.288",
+      "openresty noisy tenant02 p(99) moved from 1.349 to 2.088",
+      "openresty noisy tenant03 p(99) moved from 0.914 to 1.634"
+    ],
+    "neocloud_regressions": [
+      "neocloud clean tenant01 p(99) moved from 0.990 to 1.942",
+      "neocloud clean tenant09 p(99) moved from 1.210 to 1.672",
+      "neocloud noisy tenant02 p(99) moved from 1.421 to 1.909",
+      "neocloud noisy tenant05 p(99) moved from 1.613 to 2.167",
+      "neocloud noisy tenant07 p(99) moved from 1.471 to 2.227",
+      "neocloud noisy tenant08 p(99) moved from 1.315 to 1.789"
+    ]
+  },
+  "accepted_source": "760500d100ea1828378ff10b10ff792a606e9eea",
+  "accepted_snapshot_sha256": "290a0c84a202b03f6cb276080280f2a4da25c318043f173d6826b28ed02151da"
+}

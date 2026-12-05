@@ -2,6 +2,7 @@
 """Time validated Luau and OpenResty workloads inside matched Linux containers."""
 import argparse
 from contextlib import contextmanager
+import csv
 import hashlib
 import json
 import os
@@ -75,6 +76,24 @@ def metrics(row):
         'openresty_ns_per_call': median(p['openresty_ns'] / p['iterations'] for p in pairs),
         'paired_cost_ratio': median(p['neoc_ns'] / p['openresty_ns'] for p in pairs),
     }
+
+
+def write_table(reference, out):
+    report = json.loads(reference.read_text())
+    if error := bad_report(report):
+        raise ValueError(error)
+    with out.open('w', encoding='utf-8', newline='') as stream:
+        writer = csv.writer(stream, lineterminator='\n')
+        writer.writerow(['library', 'workload', 'paired trials', 'neoc ns per call',
+                         'OpenResty ns per call', 'paired cost ratio (neoc/OpenResty)',
+                         'dependency', 'comparison notes'])
+        for case in cases()['cases']:
+            result = report['cases'].get(case['id'])
+            values = metrics(result) if result else {}
+            writer.writerow([case['module'], case['id'], len(result['pairs']) if result else 0,
+                             *(round(values[key], 3) if result else '' for key in
+                               ('neoc_ns_per_call', 'openresty_ns_per_call', 'paired_cost_ratio')),
+                             case.get('dependency'), case.get('note')])
 
 
 def grade(current, previous, tolerance=0.15):
@@ -279,6 +298,9 @@ def main():
     subs = p.add_subparsers(dest='action', required=True)
     inventory_cmd = subs.add_parser('inventory')
     inventory_cmd.add_argument('--out', type=Path)
+    table = subs.add_parser('table', help='publish median per-call times from an accepted reference')
+    table.add_argument('reference', type=Path)
+    table.add_argument('--out', type=Path, required=True)
     r = subs.add_parser('run')
     r.add_argument('--neoc-image', required=True)
     r.add_argument('--resty-image', required=True)
@@ -295,6 +317,9 @@ def main():
     g.add_argument('baseline',type=Path)
     g.add_argument('--tolerance',type=float,default=.15)
     args = p.parse_args()
+    if args.action == 'table':
+        write_table(args.reference, args.out)
+        return 0
     if args.action == 'inventory':
         summary = inventory(cases())
         if args.out:

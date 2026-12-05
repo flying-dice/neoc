@@ -50,13 +50,12 @@ jobs:
           operations = ["cpu", "io"]
           if os.environ["REQUESTED_PROFILE"] != "all":
               operations = [os.environ["REQUESTED_PROFILE"]]
-          pending = [op for op in operations if not Path(f"reference-github-hosted-{op}.json").is_file()]
           if os.environ["MODE"] == "check":
-              for op in pending:
-                  print(f"::notice::{op} has no accepted hosted reference")
-              if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch" and pending:
-                  raise SystemExit("calibrate the selected profiles on main first")
-              operations = [op for op in operations if op not in pending]
+              missing = [f"reference-github-hosted-{op}{suffix}" for op in operations
+                         for suffix in (".json", ".source.json")
+                         if not Path(f"reference-github-hosted-{op}{suffix}").is_file()]
+              if missing:
+                  raise SystemExit(f"Missing accepted GitHub references: {', '.join(missing)}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print("operations=" + json.dumps(operations), file=output)
           PY

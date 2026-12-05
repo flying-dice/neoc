@@ -1,4 +1,5 @@
 """Regression checks for feature receipts and the baseline gate."""
+import hashlib
 import json
 from pathlib import Path
 import os
@@ -6,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from bench import aggregate, grade, process, summarize
+from bench import aggregate, grade, process, summarize, verify_evidence
 
 
 class BaselineTests(unittest.TestCase):
@@ -16,6 +17,18 @@ class BaselineTests(unittest.TestCase):
 
     def report(self, call=None):
         return aggregate([{self.node: call or self.call}] * 3, self.configuration)
+
+    def test_coverage_rejects_altered_raw_evidence(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "neoc.json").write_bytes(b"snapshot")
+            (root / "neoc.raw.json.gz").write_bytes(b"substituted")
+            (root / "neoc.source.json").write_text(json.dumps({
+                "snapshot_sha256": hashlib.sha256(b"snapshot").hexdigest(),
+                "raw_sha256": hashlib.sha256(b"original trials").hexdigest(),
+            }))
+            with self.assertRaisesRegex(ValueError, "neoc.raw.json.gz"):
+                verify_evidence(root)
 
     def test_gate_detects_changed_selection_and_criterion(self):
         before = self.report()

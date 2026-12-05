@@ -1,0 +1,57 @@
+{
+  "run": "https://github.com/flying-dice/neoc/actions/runs/47448671136",
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47448671136/job/145444778631",
+  "source": "a1fe93bb2b9c75a6e15edfa00844fd0e97e8ddbf",
+  "attempt": 1,
+  "artifact_id": 15903991087,
+  "artifact_digest": "sha256:2f61f74bfa81955108313f5bb4093d3982197c598210640d26258971240daf6d",
+  "rounds": {
+    "1": {
+      "receipts_sha256": "c3d19d0f8710ec4da8b5abeac78a34a9b85de40b21473209c6a3c64c876d620d",
+      "passing_calls": 364,
+      "failed_calls": [
+        {
+          "nodeid": "neocloud/test_033_limits.py::test_cpu_bound_handler_yields_to_a_neighbour_and_keeps_its_admission_slot",
+          "phase": "call",
+          "outcome": "FAILED",
+          "duration_ns": 8571678868,
+          "reason": "neocloud/test_033_limits.py:196: AssertionError"
+        }
+      ]
+    },
+    "2": {
+      "receipts_sha256": "39eada5afe2613efb0993f1b7e29dca109201de129258fb2acc17205876127fb",
+      "passing_calls": 364,
+      "failed_calls": [
+        {
+          "nodeid": "neocloud/test_033_limits.py::test_cpu_bound_handler_yields_to_a_neighbour_and_keeps_its_admission_slot",
+          "phase": "call",
+          "outcome": "FAILED",
+          "duration_ns": 8641526667,
+          "reason": "neocloud/test_033_limits.py:196: AssertionError"
+        }
+      ]
+    },
+    "3": {
+      "receipts_sha256": "4e9656049b7443e14a5dc23d22bf6835b472ebc969f940e11d4d7b5f288d05f4",
+      "passing_calls": 364,
+      "failed_calls": [
+        {
+          "nodeid": "neocloud/test_033_limits.py::test_cpu_bound_handler_yields_to_a_neighbour_and_keeps_its_admission_slot",
+          "phase": "call",
+          "outcome": "FAILED",
+          "duration_ns": 8572895564,
+          "reason": "neocloud/test_033_limits.py:196: AssertionError"
+        }
+      ]
+    }
+  },
+  "gate": {
+    "passed": false,
+    "problems": [
+      "Round 1: pytest exited 1, see /home/runner/work/_temp/perf/neocloud-api/round-01/pytest.log",
+      "Round 2: pytest exited 1, see /home/runner/work/_temp/perf/neocloud-api/round-02/pytest.log",
+      "Round 3: pytest exited 1, see /home/runner/work/_temp/perf/neocloud-api/round-03/pytest.log"
+    ]
+  }
+}

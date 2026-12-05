@@ -16,8 +16,11 @@ on:
       mode:
         description: Record raw calibration or check against the committed reference
         type: choice
-        options: [check, calibrate]
+        options: [check, calibrate, probe]
         default: check
+      test_filter:
+        description: Pytest -k expression for a single feature suite in probe mode
+        type: string
       suite:
         description: Benchmark selection
         type: choice
@@ -47,10 +50,19 @@ jobs:
           python3 -B -m unittest discover -s crates/neocloud/benchmarks/features
           python3 -B -m unittest discover -s crates/neocloud/benchmarks/features/platform
       - run: python3 crates/neocloud/benchmarks/features/bench.py validate --out "$RUNNER_TEMP/inventory"
+      - name: Verify the published coverage matrix
+        if: github.event_name == 'push' || inputs.mode == 'check'
+        run: diff -u crates/neocloud/benchmarks/features/references/coverage.csv "$RUNNER_TEMP/inventory/coverage.csv"
       - working-directory: crates/neoc/benchmarks/openresty
         run: |
           python3 -B -m unittest discover
           python3 -B paired.py inventory --out "$RUNNER_TEMP/inventory/modules.json"
+      - name: Check the published library timings against their source
+        if: github.event_name == 'push' || inputs.mode == 'check'
+        run: |
+          references=crates/neocloud/benchmarks/features/references
+          python3 -B crates/neoc/benchmarks/openresty/paired.py table "$references/modules.json" --out "$RUNNER_TEMP/inventory/libraries.csv"
+          diff -u "$references/libraries.csv" "$RUNNER_TEMP/inventory/libraries.csv"
       - name: Verify external catalog release and documentation evidence
         if: inputs.suite == 'inventory' || (inputs.mode == 'calibrate' && inputs.suite == 'all')
         env:
@@ -62,25 +74,33 @@ jobs:
       - name: Select workloads and identify missing reference files
         id: plan
         env:
+          TEST_FILTER: ${{ inputs.test_filter }}
           SUITE: ${{ inputs.suite || 'all' }}
-          DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+          MODE: ${{ inputs.mode || 'check' }}
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import json, os
           lanes = ['modules','platform','neoc','neoc-host','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
           selected = os.environ['SUITE']
+          if os.environ['MODE'] == 'probe':
+              if selected not in lanes or selected in ('modules', 'platform') or not os.environ['TEST_FILTER'].strip():
+                  raise SystemExit('Probe mode needs one feature suite and a nonempty pytest -k expression')
+          elif os.environ['TEST_FILTER']:
+              raise SystemExit('Test filters are supported only in probe mode')
           if selected == 'inventory':
               lanes = []
           elif selected == 'features':
               lanes = ['neoc','neoc-host','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
           elif selected != 'all':
               lanes = [selected]
-          for lane in lanes.copy():
-              if not Path(f'crates/neocloud/benchmarks/features/references/{lane}.json').is_file():
-                  print(f'::notice::{lane} has no accepted GitHub reference')
-                  if os.environ['DISPATCH'] != 'true':
-                      lanes.remove(lane)
+          if os.environ['MODE'] == 'check':
+              references = Path('crates/neocloud/benchmarks/features/references')
+              required = lanes + (['cli'] if 'modules' in lanes else [])
+              missing = [f'{lane}{suffix}' for lane in required for suffix in ('.json', '.source.json')
+                         if not (references / f'{lane}{suffix}').is_file()]
+              if missing:
+                  raise SystemExit(f"Missing accepted GitHub references: {', '.join(missing)}")
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               print('lanes='+json.dumps(lanes),file=f)
           PY
@@ -200,11 +220,14 @@ jobs:
       - name: Measure product features
         if: matrix.suite != 'modules' && matrix.suite != 'platform'
         env:
+          TEST_FILTER: ${{ inputs.test_filter }}
           NEOCLOUD_OFFLINE_IMAGE: ${{ matrix.suite == 'neocloud-offline' && 'neocloud:offline' || '' }}
           GITHUB_TOKEN: ${{ matrix.suite == 'neocloud-embedded' && github.token || '' }}
         run: |
           args=()
           if [[ "$MODE" = check ]]; then args+=(--baseline "crates/neocloud/benchmarks/features/references/$SUITE.json"); fi
+          selection=()
+          if [[ "$MODE" = probe ]]; then selection=(-k "$TEST_FILTER"); fi
           adapter=()
           target=docker
           case "$SUITE" in
@@ -215,7 +238,7 @@ jobs:
               ;;
             neoc-host|neocloud-offline|embedding) target=local ;;
           esac
-          "${adapter[@]}" python3 -B crates/neocloud/benchmarks/features/bench.py run --suite "$SUITE" --rounds 3 --runner "$PROFILE" --out "$RUNNER_TEMP/perf/$SUITE" "${args[@]}" -- --target "$target"
+          "${adapter[@]}" python3 -B crates/neocloud/benchmarks/features/bench.py run --suite "$SUITE" --rounds 3 --runner "$PROFILE" --out "$RUNNER_TEMP/perf/$SUITE" "${args[@]}" -- --target "$target" "${selection[@]}"
       - name: Build the pinned OpenResty reference
         if: matrix.suite == 'platform' || matrix.suite == 'modules'
         uses: docker/build-push-action@v6

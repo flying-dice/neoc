@@ -1,0 +1,19 @@
+{
+  "passed": false,
+  "status": "control_drift",
+  "historical_comparison": {
+    "cli": [
+      "CLI reference requires matching environment"
+    ],
+    "modules": [
+      "incompatible runner"
+    ]
+  },
+  "replayed_source": "6ad042ed2a749bf80c2a72fb10b923c8bbab7275",
+  "problems": {
+    "cli": [],
+    "modules": [
+      "lib:diff/diff-ascii-character-edits: OpenResty control moved +20.1%; investigate runner variance"
+    ]
+  }
+}

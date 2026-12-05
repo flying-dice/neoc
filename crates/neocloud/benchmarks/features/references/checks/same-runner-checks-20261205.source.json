@@ -1,0 +1,226 @@
+{
+  "archive": {
+    "file": "same-runner-checks-20261205.tar.gz",
+    "sha256": "f5054118ceed0463e8a2f48ce5302948bc21ba4ed86950ca6fb5f13e1ffb519c"
+  },
+  "checks": {
+    "libraries": {
+      "run": "https://github.com/flying-dice/neoc/actions/runs/47450837330",
+      "attempt": 1,
+      "job": "https://github.com/flying-dice/neoc/actions/runs/47450837330/job/145452220733",
+      "job_conclusion": "failure",
+      "artifact": {
+        "id": 15904012515,
+        "digest": "sha256:2813bd2274ff66311e48be47c77f666141f52d6e6a9d559616b8eae8496804c8"
+      },
+      "verdict": "control_drift",
+      "accepted_source": "6ad042ed2a749bf80c2a72fb10b923c8bbab7275",
+      "gate": {
+        "file": "libraries.gate.json",
+        "artifact_path": "gate.json",
+        "sha256": "0fde7f23d851fc913b7d2b2fe4d563aedc7c19a181da0249e8831bf72896844a"
+      },
+      "candidate": {
+        "source": "e13c10c95daeb8a48b7867c4697827a22d16d0dc",
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "module_pairs": 630,
+        "cli_pairs": 30,
+        "raw_sha256": {
+          "cli/baseline.json": "9045ba134fcf04be22da553b75dc7baeabb53c3bec81345c311806e568b98f08",
+          "cli/cli-args/trials.jsonl": "d8539f089bdcedcf9b52641405c5738c29fe634eb051b655444980cfc4a24b15",
+          "cli/cli-inline/trials.jsonl": "59c4bd1898907c696c8d8a4fdd144c3998c5956ce15a6e883c1b76c38e2668c5",
+          "cli/cli-require/trials.jsonl": "6403bcf8888b76a3df34f405a0e5e4b4343c2c09bcc12f574859191c0cc0ddf4",
+          "cli/gate.json": "fb230741c698e7331a06d1fccf636d868f7447dda8b9a27c9490e19490f8aa81",
+          "modules.json": "a84860ba95beebadd803b26d158c03e2c5d1392367f5fb21670d22a12302943a",
+          "provenance.txt": "5987c46d0a03581b087436f69cd94ff1a6f37b5f86ff2224d15e9e96599af8c8",
+          "run.json": "3d9fc4503f90ad2146719349617d2404fdbdd6534e43b11bb55f4c6efa3e111a"
+        }
+      },
+      "replay": {
+        "source": "6ad042ed2a749bf80c2a72fb10b923c8bbab7275",
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "module_pairs": 630,
+        "cli_pairs": 30,
+        "raw_sha256": {
+          "replay/cli/baseline.json": "6f394ca8bb0d1a4b503b505a7a83c1e7ebd8b739b88a5b4937ab1296c4fe0af1",
+          "replay/cli/cli-args/trials.jsonl": "9a5f5d289877ac0c435c0a6aa3729b77b16ff4a97ec2d457c3d2d3600c727906",
+          "replay/cli/cli-inline/trials.jsonl": "8cc676ece297aecc87c991bfafefc93edad3d8b576abfd0318b94c16141c7455",
+          "replay/cli/cli-require/trials.jsonl": "ed3e0af7e2c7d8a3c729d81bc2936c947bba6d027da326fe07ee3cd79f2c95ca",
+          "replay/cli/gate.json": "fb230741c698e7331a06d1fccf636d868f7447dda8b9a27c9490e19490f8aa81",
+          "replay/modules.json": "de02f4a0aabe255ed018bc92ae8d4e76def92294e24736bc7acbc14c4adadece"
+        }
+      }
+    },
+    "neighbors-cpu": {
+      "run": "https://github.com/flying-dice/neoc/actions/runs/47450837437",
+      "attempt": 1,
+      "job": "https://github.com/flying-dice/neoc/actions/runs/47450837437/job/145452056556",
+      "job_conclusion": "failure",
+      "artifact": {
+        "id": 15903157285,
+        "digest": "sha256:45134719726d025a2129b1492cf2d1e8be45c89bf8bdb2a6f35db212098a7251"
+      },
+      "verdict": "control_drift",
+      "accepted_source": "760500d100ea1828378ff10b10ff792a606e9eea",
+      "gate": {
+        "file": "neighbors-cpu.gate.json",
+        "artifact_path": "grade.json",
+        "sha256": "6308c7b18775858cf9a79988046c705dcac01f2971417ab703774aef91158bc0"
+      },
+      "candidate": {
+        "source": "e13c10c95daeb8a48b7867c4697827a22d16d0dc",
+        "cpu": "Intel(R) Xeon(R) 6975P-C",
+        "trials": 12,
+        "drops": 0,
+        "invalid": 0,
+        "raw_sha256": {
+          "baseline.json": "81dfc87e3427ebea24b0b61e63d87edcdd1b8b726b7a1669ac1c37d6cb468467",
+          "trials/neocloud-clean-1.json": "32903339705499d4747843382c4e8dda099bd84f12f482c05bc2c7fd515d3859",
+          "trials/neocloud-clean-2.json": "c81ddaa42e747df8a52f4bf34b857844a0793e8132b7e8c73e860cb3e0068428",
+          "trials/neocloud-clean-3.json": "ce7640c685a041d28dcaefb0d8925bdb02dccc993ffbae2e13851b62fea86937",
+          "trials/neocloud-noisy-1.json": "c41cc45cdf1f317bf2b22acfaaff04a0af33c2b896775d2b1208a6d324261a07",
+          "trials/neocloud-noisy-2.json": "a8feeb0e88f0da8ca0ecb670aed1c3a498445da5e1e51c97232e390db4cceb4c",
+          "trials/neocloud-noisy-3.json": "fabd792e21a9885e9a1d17573f9b7e92b9ccbcdfb49d6d384abaf6d8f1e91948",
+          "trials/openresty-clean-1.json": "a10394bc39fa143b7f6bb80df804a958c74da6584cbe81b18d9f1161c4d61313",
+          "trials/openresty-clean-2.json": "861744658183640cdd8dc48e0b5e4e95f63840449ed7e4a697740015e918cd7a",
+          "trials/openresty-clean-3.json": "eae096ddec038149d7d8f355e15227e4f1e26622c228059ed2f0225cb3ad3231",
+          "trials/openresty-noisy-1.json": "56621b1abdcd9c8186bd8d14488e44d8ece28bd0e5ae0e434156af427eb88bcb",
+          "trials/openresty-noisy-2.json": "5b0feffed6f2df7a14d42525f472086415bab0992a2963a3a95416612ad75aee",
+          "trials/openresty-noisy-3.json": "19197440b391e8d78080dbf39f62e806bd44cfccf068ec36e14dc8c68e156098",
+          "trials/provenance.txt": "d49eaf9b1542f83e9f97612eb7fdf521c46f9e9ae977dcdaef6389dd90bac4c6",
+          "trials/report.md": "d867ffc39e2066f7d2a5f8d39f256c6f1939b26badefe09a38b08029ec52ece8"
+        }
+      },
+      "replay": {
+        "source": "760500d100ea1828378ff10b10ff792a606e9eea",
+        "cpu": "Intel(R) Xeon(R) 6975P-C",
+        "trials": 12,
+        "drops": 0,
+        "invalid": 0,
+        "raw_sha256": {
+          "replay/baseline.json": "48507525dd51753667f8d2836ff5f9687d53a1f07167184849d2bf1f71986c0d",
+          "replay/trials/neocloud-clean-1.json": "2e80825480e3dabc117a5f7ce857ae4f989dbc62081489394ff213338dcd8d37",
+          "replay/trials/neocloud-clean-2.json": "ba7a3c68588340d758bfccc92dbb6e7f2f6945f5890081ff9c19a6078fff8f5c",
+          "replay/trials/neocloud-clean-3.json": "3c8a85bf60ad7e6925b18ab31ae411f27939cd6cc6ee23ee47405711522c3cfd",
+          "replay/trials/neocloud-noisy-1.json": "5085b05ab82bf682f4ae111b224fb36431edfdc987e3286bc1fb729002c73358",
+          "replay/trials/neocloud-noisy-2.json": "ca5a05ed6d9e48eb81e5907c3b7aa6e8dde28a89c59133e516be821c690462d6",
+          "replay/trials/neocloud-noisy-3.json": "73df01e82737ac776f07c9932f15a423215d4369ee34209b4266d36019ac547d",
+          "replay/trials/openresty-clean-1.json": "941008b5cb536bb6f73b6c9dd1f2ca97d88322fea9bca0ec02e6a834fa8a009e",
+          "replay/trials/openresty-clean-2.json": "ba47373e75ec3ad5e439d241108b262b222c7968be252d854fa66bcd8fb75290",
+          "replay/trials/openresty-clean-3.json": "e8c15202c99b007a9188a117b58bd65c4d716fed7628e1127f356dda3888a48a",
+          "replay/trials/openresty-noisy-1.json": "c4fbc2d533ed3cb9ce7c0ecb1de5506b7b92f657f2f56f29c9cc284d496a7ce6",
+          "replay/trials/openresty-noisy-2.json": "dd509bf24cdf12c864936a018f0e458fe4e7ebe99343ce8a941684e2574d3b18",
+          "replay/trials/openresty-noisy-3.json": "5a8ea995c662a6d7e6a904f2b6c91dc642fb103ecdd76c45e0296073fbce8ac5",
+          "replay/trials/provenance.txt": "a3a10998be59c62edb32bc6b6cda16a989360bd6f3592f58a35d492d5f5dc540",
+          "replay/trials/report.md": "6c46371b0972fdbda32b52a69b0c4b48c0bf245ddf33951de65526ebdfc20ee4"
+        }
+      }
+    },
+    "neighbors-io": {
+      "run": "https://github.com/flying-dice/neoc/actions/runs/47450837437",
+      "attempt": 1,
+      "job": "https://github.com/flying-dice/neoc/actions/runs/47450837437/job/145452056800",
+      "job_conclusion": "failure",
+      "artifact": {
+        "id": 15904105582,
+        "digest": "sha256:cfc4289d340e70b987b732f7a6ec826bd67ca840c4a4235e0457c19da8e5edaa"
+      },
+      "verdict": "control_drift",
+      "accepted_source": "760500d100ea1828378ff10b10ff792a606e9eea",
+      "gate": {
+        "file": "neighbors-io.gate.json",
+        "artifact_path": "grade.json",
+        "sha256": "fb18aba86e599163bd3bcb9e4e0ba944528728fbe91f806c88ff8bb87cb48bdb"
+      },
+      "candidate": {
+        "source": "e13c10c95daeb8a48b7867c4697827a22d16d0dc",
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "trials": 12,
+        "drops": 0,
+        "invalid": 0,
+        "raw_sha256": {
+          "baseline.json": "ceed8d4d991143dca127ad72d85e922936f1caf83b8bf46545c6072c957c27e1",
+          "trials/neocloud-clean-1.json": "5d0d631b129e131294ce91a6fc1018f4316c7f4b538b305830f6128213414036",
+          "trials/neocloud-clean-2.json": "ffaec44082015214a17be18f06295d7a791546f13b13dbece4ff515d072287d8",
+          "trials/neocloud-clean-3.json": "a589fd5fa3cfa306b19294006eada0e93f18b60bf93fe823b90e2f65b69fe918",
+          "trials/neocloud-noisy-1.json": "e2c08caa4e2fa34130a5f1ca3bed6a8921aabb3a631dd6cc00adab42110679bc",
+          "trials/neocloud-noisy-2.json": "1608d063bedfabdc3306d4df40872167a74ec1b8e9b56c14f8aabd633ed2e0d0",
+          "trials/neocloud-noisy-3.json": "cf3c31e059b81bad71fccda21c56826578544b870d5c184248ad44ae09b741da",
+          "trials/openresty-clean-1.json": "25815e79cd8c75bf417ad0498fa36a88c9f8dc9d046e126f13d72ddec8bb982a",
+          "trials/openresty-clean-2.json": "9822a1af1c16cee3e41173ca561386ec36be62b2ba7583efbc2a8513c4b9bda7",
+          "trials/openresty-clean-3.json": "806c14c451f61fdf44868662b092140b94505c95147cd41224409ec7e1dd92c9",
+          "trials/openresty-noisy-1.json": "53e82772252c896b7acab435d04cdad6146737a4078e2860bd0e9a9485c67f62",
+          "trials/openresty-noisy-2.json": "ab5019908eecedf3d861ad26ce8402dda79127cdf592b0b296c94e3baae9c58a",
+          "trials/openresty-noisy-3.json": "b71eda7d9291d4bf1950a8b78d62431ee9842ccf2886b5536fa172fd7d65f016",
+          "trials/provenance.txt": "560bb7450b820f54cf599560334ff7adf0ded0401da99d35099d518269cdb126",
+          "trials/report.md": "01416c2abae7ea2517d4644a6aaafd64877a9495dfb70ca38ca598a335b01619"
+        }
+      },
+      "replay": {
+        "source": "760500d100ea1828378ff10b10ff792a606e9eea",
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "trials": 12,
+        "drops": 0,
+        "invalid": 0,
+        "raw_sha256": {
+          "replay/baseline.json": "6e6006d86235693aeefee060eb2f6345d2467b5f06e5ec9eaacab28d13af3740",
+          "replay/trials/neocloud-clean-1.json": "75a220d5dbb84ca029f5b1000bad51d6fa55af86e89db1ecdb0211855aad9e82",
+          "replay/trials/neocloud-clean-2.json": "b85db2541e2e90eb5c5e8439638a48811bbe5167b99c531238aef53f45ceb68c",
+          "replay/trials/neocloud-clean-3.json": "95ca9a702a0582ae5bd366aea3616a49d1d909359f2c1942690bedaccc8a42a4",
+          "replay/trials/neocloud-noisy-1.json": "800f60a0b775a4c23d7c977890ae1c38c5c740e129e87a755e910f0291bf0723",
+          "replay/trials/neocloud-noisy-2.json": "0a273c5247636fa04f54a7a330cc30fef6961c479820b7efdbe342fec20a8477",
+          "replay/trials/neocloud-noisy-3.json": "26bc298c96a73dc40c9ec93b9615ca2f4b9d068febb6e7795ab2ac84bea8db37",
+          "replay/trials/openresty-clean-1.json": "3c44a8908263add867405e75ce9072d1c5ba36dbf452323c46e34a9a321db609",
+          "replay/trials/openresty-clean-2.json": "d9865d9a888c1bb7a47f8be2d5e930fce933cdc4fbe98c71b3770e547f637590",
+          "replay/trials/openresty-clean-3.json": "2c8a64f097846c53e39e9525ed5e31421bd14341752e281525c854c7cc1d020f",
+          "replay/trials/openresty-noisy-1.json": "c4d67e2571827e720c5ef60976e30bb9a3519e7f6dcd25aba535191bac16e4cb",
+          "replay/trials/openresty-noisy-2.json": "4de224a418b6b08a8a1e53c75e7ff68754249741e1837fda30ae11e9e6179d99",
+          "replay/trials/openresty-noisy-3.json": "b83182b4c48b627c626788cd526e48ef9ee0d90311a80385a570d27ca13793f2",
+          "replay/trials/provenance.txt": "4d834463cce8568c45f29e3ad2ac7c6b857af03f621472bc10626a3b58355f1c",
+          "replay/trials/report.md": "502af12225b5ca789120fba76e063c70ba983210fc5a1e0975b9445dbcc739fc"
+        }
+      }
+    },
+    "platform": {
+      "run": "https://github.com/flying-dice/neoc/actions/runs/47450837330",
+      "attempt": 1,
+      "job": "https://github.com/flying-dice/neoc/actions/runs/47450837330/job/145452220641",
+      "job_conclusion": "success",
+      "artifact": {
+        "id": 15903242807,
+        "digest": "sha256:fd71a8489c6ef3e32c2260e2d03d912d8cf8473d17d37b34cd0bba3265bb2f2d"
+      },
+      "verdict": "pass",
+      "accepted_source": "867ed522e40961cb5db5212e89c012a99c5ae728",
+      "gate": {
+        "file": "platform.gate.json",
+        "artifact_path": "platform/comparison.json",
+        "sha256": "753444ba8fdf17346f43faa4445b68103a2d2492bdbd6782db2fd6f1d3bec65e"
+      },
+      "candidate": {
+        "source": "e13c10c95daeb8a48b7867c4697827a22d16d0dc",
+        "cpu": "AMD EPYC 7763 64-Core Processor",
+        "scored_pairs": 15,
+        "raw_sha256": {
+          "platform/baseline.json": "92b3c3c5e206bc1fe46d07896b51db548ae2c509eb6647877c475ca3e1f3b8e0",
+          "platform/gate.json": "fb230741c698e7331a06d1fccf636d868f7447dda8b9a27c9490e19490f8aa81",
+          "platform/platform-trials.jsonl": "051278231d3bbad6976d0af01e3ca0ba358a76cc911efe22b4d9f1bc108728ce",
+          "platform/provenance.txt": "fcfbd58bc6dc455a68abab4dfee971ec113f61389cd02c52e6639b2cd778d049",
+          "platform/runner.txt": "1a0edd5210b88216c20d4c821ca316c52638c55566228e39f6e0f8af08191dcd"
+        }
+      },
+      "replay": {
+        "source": "867ed522e40961cb5db5212e89c012a99c5ae728",
+        "cpu": "AMD EPYC 7763 64-Core Processor",
+        "scored_pairs": 15,
+        "raw_sha256": {
+          "platform/replay/baseline.json": "fda1a9749f38ca3972dba26f45b75281e2033579e32c38bb3e0a1a95c6d85cf9",
+          "platform/replay/gate.json": "fb230741c698e7331a06d1fccf636d868f7447dda8b9a27c9490e19490f8aa81",
+          "platform/replay/platform-trials.jsonl": "fe26693e713e599a2525f5aef1af092cd5d0434c72ba6b4bc97642c1ba5be237",
+          "platform/replay/provenance.txt": "976a80d8ca8616187c7cca9c9de81ecd3ffa3560819146bc509b8be7380ba3e9",
+          "platform/replay/runner.txt": "1a0edd5210b88216c20d4c821ca316c52638c55566228e39f6e0f8af08191dcd"
+        }
+      }
+    }
+  }
+}

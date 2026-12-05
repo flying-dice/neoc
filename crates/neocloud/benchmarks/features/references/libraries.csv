@@ -1,0 +1,91 @@
+library,workload,paired trials,neoc ns per call,OpenResty ns per call,paired cost ratio (neoc/OpenResty),dependency,comparison notes
+lib:archive,lib:archive/zip-read-entry,7,7561.242,1990.058,3.78,,
+lib:args,lib:args/parse-subcommand-with-22-options,7,149210.934,138789.57,1.144,,
+lib:args,lib:args/render-simple-help,7,15829.549,13573.003,1.171,,
+lib:base64,lib:base64/decode-standard-padded,7,8986.012,39591.351,0.227,,
+lib:base64,lib:base64/encode-url-safe-no-pad,7,715.485,41.212,17.543,,
+lib:cache,lib:cache/length,7,415.399,0.408,1019.377,,
+lib:cache,lib:cache/replace-with-ttl,7,1488.525,24.4,61.591,,
+lib:chrono,lib:chrono/leap-day-parse,7,1071.222,67.001,15.888,,
+lib:compile,lib:compile/package-standalone-script,7,188992762.0,132935600.0,1.407,,Both workflows turn the same Lua input into a standalone executable and check its output outside timing. OpenResty uses luastatic with statically linked OpenResty LuaJIT and an external C compiler.
+lib:compress,lib:compress/gzip-decode-payload,7,122738.477,90482.875,1.359,,
+lib:compress,lib:compress/zstd-decode-at-limit,7,217745.374,77922.642,2.794,,
+lib:crypto,lib:crypto/aes256-gcm-decrypt,7,27283.292,16295.115,1.69,,
+lib:crypto,lib:crypto/chacha20-poly1305-short-encrypt,7,2838.155,1717.539,1.651,,
+lib:csv,lib:csv/typed-records,7,748764.444,392050.503,1.874,,
+lib:csv,lib:csv/quoted-fields,7,19068.134,6572.869,2.888,,
+lib:diff,lib:diff/diff-ascii-character-edits,7,35895037.333,68056.167,529.21,,
+lib:glob,lib:glob/match-filename-once,7,79008.349,72.891,1082.539,,Uses Linux fnmatch for single-basename shell-style matching.
+lib:hash,lib:hash/sha256-short-one-shot,7,1064.787,138.939,7.648,,
+lib:hex,lib:hex/encode-8-kib,7,30782.171,7486.442,4.1,,
+lib:hmac,lib:hmac/sha256-one-shot,7,1350.748,1609.048,0.845,,
+lib:hmac,lib:hmac/sha512-streaming,7,4955.574,2520.688,1.949,,
+lib:html,lib:html/sparse,7,13071.042,141725.747,0.092,,
+lib:html,lib:html/dense,7,15580.611,222587.088,0.07,,
+lib:http,lib:http/fetch-and-select-fields-from-512-row-json,7,579640.255,699034.309,0.825,upstream,neoc projects response JSON fields directly. OpenResty decodes the complete body with Lua CJSON and builds the same projection.
+lib:http,lib:http/fetch-decode-and-project-512-row-json,7,959698.462,694907.942,1.387,upstream,
+lib:http,lib:http/fetch-response-headers,7,833629.424,419018.37,1.972,upstream,
+lib:ini,lib:ini/parse-128-sections,7,485023.988,589272.284,0.82,,
+lib:json,lib:json/nested-path-scalar,7,2497.502,53.375,46.803,,OpenResty traverses a Lua table using the same path segments.
+lib:log,lib:log/filter-info-with-25-fields,7,10670.491,4.963,2149.822,,
+lib:mime,lib:mime/detect-by-path,7,843.172,141.25,5.919,,
+lib:pkey,lib:pkey/ed25519-sign,7,20715.224,44998.265,0.459,,
+lib:pkey,lib:pkey/ed25519-verify,7,42277.649,118926.249,0.354,,
+lib:random,lib:random/random-bytes,7,8122.792,1728.264,4.709,,
+lib:regex,lib:regex/one-shot-match,7,44701.358,9130.912,4.872,,
+lib:regex,lib:regex/compiled-dense-captures,7,933199.682,68633.765,13.739,,
+lib:semver,lib:semver/compare-numeric-prerelease-labels,7,2730.362,4248.05,0.641,,
+lib:tempfile,lib:tempfile/create-and-close-named-tempfile,7,52441.996,42053.388,1.235,,
+lib:template,lib:template/one-shot-loop-render,7,67855.923,119386.023,0.563,,
+lib:template,lib:template/compiled-loop-render,7,68588.389,10239.895,6.712,,
+lib:test,lib:test/find-status-at-end-of-text,7,1104.634,5.326,204.776,,OpenResty uses Lua assertions for the same checked expectations.
+lib:test,lib:test/match-table-value-by-identity,7,4194.499,41.558,100.932,,OpenResty uses Lua assertions for the same checked expectations.
+lib:text,lib:text/short-prefix,7,20667.38,195222.468,0.106,,
+lib:text,lib:text/fits,7,43379.385,188014.745,0.231,,
+lib:tracing,lib:tracing/emit-warning-to-stderr,7,4913.355,2923.336,1.599,,
+lib:unicode,lib:unicode/ascii-nfc,7,4492.314,43647.725,0.103,,
+lib:unicode,lib:unicode/compose,7,202677.743,179795.204,1.127,,
+lib:url,lib:url/percent-decode-unescaped,7,16316.219,81251.999,0.2,,
+lib:url,lib:url/percent-decode-escaped,7,93937.759,233677.0,0.419,,
+lib:vcr,lib:vcr/open-and-replay-64-entries,7,142369.328,60617.883,2.349,,The OpenResty fixture reads the same JSON cassette shape and replays a key through Lua CJSON.
+lib:websocket,lib:websocket/persistent-binary-echo-8-kib,7,121849.367,96413.907,1.265,upstream,
+lib:websocket,lib:websocket/persistent-unicode-text-echo,7,97197.586,47191.544,2.067,upstream,
+std:collections,std:collections/replace-scalar-map-value,7,1372.464,1.11,1209.291,,OpenResty uses a Lua table for scalar keyed storage.
+std:env,std:env/lookup-path-variable,7,680.423,46.385,14.702,,
+std:fs,std:fs/list-32-file-directory,7,127920.17,30963.345,4.098,,
+std:fs,std:fs/read-56-kib-file,7,24778.752,34970.464,0.721,,
+std:io,std:io/read-all-56-kib-string,7,44831.783,261.692,170.843,,
+std:net,std:net/listener-address,7,815.995,946.156,0.879,,
+std:net,std:net/bind-occupied-loopback-port,7,12854.732,14591.475,0.882,,
+std:path,std:path/normalize-64-relative-segments,7,3574.386,23565.052,0.15,,
+std:path,std:path/replace-file-extension,7,990.335,83.374,11.878,,
+std:process,std:process/spawn-read-pipe-and-wait,7,794412.719,986268.812,0.81,,
+std:task,std:task/spawn-await-return-value,7,2922.692,722.855,4.022,,
+std:thread,std:thread/offload-and-join-string-result,7,779796.641,53517.469,14.571,,neoc creates an isolated worker VM per operation. OpenResty runs the same calculation in its two-thread Nginx pool.
+std:time,std:time/monotonic-clock-elapsed,7,1511.948,55.983,26.821,,Both sides use an uncached monotonic clock.
+std:workers,std:workers/poll-unfired-shutdown-signal,7,411.851,2.802,147.666,,
+vnd:agent_client_protocol,vnd:agent_client_protocol/prompt-with-16-updates,7,1285701.906,299403.344,4.3,,The OpenResty fixture exchanges ACP JSON-RPC frames with the same persistent Python peer through ngx.pipe.
+vnd:agent_client_protocol,vnd:agent_client_protocol/prompt-with-one-unicode-update,7,402383.062,82195.734,4.876,,The OpenResty fixture exchanges ACP JSON-RPC frames with the same persistent Python peer through ngx.pipe.
+vnd:bollard,vnd:bollard/list-64-container-responses,7,756572.94,374348.94,2.011,upstream,Both clients call the same read-only mock Docker API. OpenResty uses lua-resty-http and Lua CJSON.
+vnd:bollard,vnd:bollard/inspect-one-container-response,7,432567.558,161203.524,2.706,upstream,Both clients call the same read-only mock Docker API. OpenResty uses lua-resty-http and Lua CJSON.
+vnd:hyper,vnd:hyper/get-health-body-and-status,7,182347.953,162912.555,1.119,upstream,
+vnd:jsonschema,vnd:jsonschema/validate-64-jobs,7,135882.515,14154.951,9.59,,
+vnd:keyring,vnd:keyring/mock-search-64-of-129,7,69917.24,1947.159,35.957,,Both operations use in-memory test backends.
+vnd:keyring,vnd:keyring/mock-binary-secret-read,7,36683.896,3.167,11608.988,,Both operations use in-memory test backends.
+vnd:portable_pty,vnd:portable_pty/spawn-tty-verify-exit-code,7,1901581.625,11793422.875,0.161,,OpenResty uses the Linux script helper through ngx.pipe. neoc uses its native pseudoterminal binding.
+vnd:quick_xml,vnd:quick_xml/decode-repeated-elements,7,330631.252,389801.73,0.851,,
+vnd:quick_xml,vnd:quick_xml/decode-entities,7,29303.868,28944.685,1.037,,
+vnd:rusqlite,vnd:rusqlite/query-128-rows,7,134894.243,108455.865,1.258,,
+vnd:rusqlite,vnd:rusqlite/query-one-indexed-row,7,2133.365,1146.664,1.859,,
+vnd:serde_json,vnd:serde_json/decode-128-jobs,7,181951.021,70850.701,2.54,,
+vnd:serde_yaml,vnd:serde_yaml/decode-block-jobs,7,530837.383,4483979.936,0.119,,
+vnd:serde_yaml,vnd:serde_yaml/decode-flow-aliases,7,37732.066,109565.397,0.346,,
+vnd:service_manager,vnd:service_manager/mock-list-128-services,7,398496.729,72349.063,5.467,,Both operations use in-memory test backends.
+vnd:service_manager,vnd:service_manager/mock-get-one-service,7,43954.681,243.024,177.412,,Both operations use in-memory test backends.
+vnd:sqlx_mysql,vnd:sqlx_mysql/query-128-rows,7,553689.227,299564.733,1.869,mysql,Both clients execute identical static SQL. SQLx and lua-resty-mysql use their respective driver protocols.
+vnd:sqlx_mysql,vnd:sqlx_mysql/query-one-row,7,218751.567,66449.535,3.299,mysql,Both clients execute identical static SQL. SQLx and lua-resty-mysql use their respective driver protocols.
+vnd:sqlx_postgres,vnd:sqlx_postgres/query-128-rows,7,614522.8,382925.31,1.598,postgres,
+vnd:sqlx_postgres,vnd:sqlx_postgres/query-one-bound-row,7,156811.253,102929.24,1.541,postgres,
+vnd:sysinfo,vnd:sysinfo/read-cached-memory-snapshot,7,1068.462,0.655,1574.952,,
+vnd:testcontainers_modules,vnd:testcontainers_modules/start-wait-stop-remove,7,284202957.0,293096866.0,0.955,engine,Both workflows run the same container and wait for the same output using a dedicated nested Docker Engine.
+vnd:toml,vnd:toml/decode-array-of-tables,7,364633.844,4310556.689,0.084,,

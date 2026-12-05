@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from harness import target
 from neocloud.helpers import HTTP, clean_env, echo_app, routed, until
 
 STORY = "033"
@@ -189,11 +190,19 @@ def test_cpu_bound_handler_yields_to_a_neighbour_and_keeps_its_admission_slot(fr
         observations = []
 
         def handler_started():
+            if target.is_docker():
+                # Read the committed marker out of band. The neighbouring app
+                # request below is the probe of the single HTTP worker.
+                schema = "nc_app_" + busy.replace("-", "_")
+                count = n.stack.psql(f'SELECT count(*) FROM "{schema}".started')
+                observations.append(count)
+                return count == "1"
             reply = n.post(f"/api/apps/{busy}/sql", {"sql": "SELECT count(*)::int AS count FROM started", "rows": True})
             observations.append((reply.status, reply.data))
-            return reply.status == 200 and reply.data["rows"] == [{"count": 1}] and not active.done()
+            return reply.status == 200 and reply.data["rows"] == [{"count": 1}]
 
         assert until(handler_started, timeout=5, every=0.02), (observations[-3:], active.result(timeout=5))
+        assert not active.done(), "the CPU-bound request ended before the neighbouring request could be tested"
         waiting = pool.submit(n.app, busy)
         for _ in range(3):
             assert n.app(neighbour).text == "neighbour"

@@ -618,6 +618,53 @@ mod tests {
         assert_eq!(result.unwrap(), "complete");
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn a_busy_http_handler_yields_after_an_async_binding() {
+        use tokio::sync::Notify;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let listening = Arc::new(Notify::new());
+        let ready_to_accept = listening.clone();
+        let peer = tokio::spawn(async move {
+            ready_to_accept.notify_one();
+            listener.accept().await.unwrap();
+        });
+        listening.notified().await;
+        let started = Arc::new(Notify::new());
+        let reached_loop = started.clone();
+        let busy = tokio::spawn(async move {
+            let deadline = Arc::new(AtomicU64::new(0));
+            let (lua, _life) = sandboxed_engine(&PackageConfig::default(), 8 << 20, &deadline).unwrap();
+            let pause = async_function(&lua, Role::Wait, |_, ()| async {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                Ok(())
+            })
+            .unwrap();
+            let signal = lua.create_function(move |_, ()| {
+                reached_loop.notify_one();
+                Ok(())
+            })
+            .unwrap();
+            let handler = lua.load("local pause, signal = ...; pause(); signal(); while true do end")
+                .into_function()
+                .unwrap();
+            within_budget(
+                &deadline,
+                Duration::from_millis(500),
+                schedule_http(handler.call_async::<()>((pause, signal))),
+            )
+            .await
+        });
+
+        tokio::time::timeout(Duration::from_secs(1), started.notified()).await.unwrap();
+        std::thread::sleep(Duration::from_millis(30));
+        let _connection = std::net::TcpStream::connect(address).unwrap();
+        tokio::time::timeout(Duration::from_secs(1), peer).await.unwrap().unwrap();
+        assert!(!busy.is_finished(), "Tokio accepted a second connection only after the HTTP handler stopped");
+        assert!(busy.await.unwrap().unwrap_err().to_string().contains(BUDGET_EXCEEDED));
+    }
+
     #[test]
     fn an_io_wake_at_the_end_of_a_cpu_slice_is_delivered_once() {
         use std::sync::atomic::AtomicBool;

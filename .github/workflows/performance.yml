@@ -63,7 +63,13 @@ jobs:
           python3 -B -m unittest test_report.py
       - name: Look for runner baselines
         id: baseline
+        env:
+          REQUIRE_BASELINE: ${{ github.event_name == 'push' }}
         run: |
+          if [[ "$REQUIRE_BASELINE" == "true" && ! -f reference-dedicated.json && ! -f reference-github-hosted.json ]]; then
+            echo "::error::Missing the accepted service baseline"
+            exit 1
+          fi
           if [ -f reference-dedicated.json ]; then
             echo "calibrated=true" >> "$GITHUB_OUTPUT"
           fi

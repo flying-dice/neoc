@@ -6,6 +6,7 @@ import argparse
 from collections import Counter, defaultdict
 from contextlib import nullcontext
 import csv
+import hashlib
 import json
 import math
 import os
@@ -189,6 +190,19 @@ def build_inventory(manifest, selection):
     }
 
 
+def verify_evidence(references):
+    for receipt in references.glob("*.source.json"):
+        lane = receipt.name.removesuffix(".source.json")
+        source = read(receipt)
+        files = [(f"{lane}.json", source["snapshot_sha256"])]
+        if lane != "modules":
+            files.append((f"{lane}.raw.json.gz", source["raw_sha256"]))
+        for name, expected in files:
+            path = references / name
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+                raise ValueError(f"{name} does not match its GitHub evidence receipt")
+
+
 def validate(out, manifest):
     code, selection = pytest_run(out / "collection", None, [], collect=True)
     if code or selection is None:
@@ -199,6 +213,7 @@ def validate(out, manifest):
     for case, comparison in inventory["comparisons"].items():
         for criterion in comparison["criteria"]:
             pairs[criterion].append(case)
+    verify_evidence(HERE / "references")
     timings = defaultdict(set)
     for lane in SUITES:
         reference = HERE / "references" / f"{lane}.json"
@@ -210,14 +225,15 @@ def validate(out, manifest):
     with (out / "coverage.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(["criterion", "story", "requirement", "acceptance criterion", "collected specs",
-                         "specs with accepted GitHub timings", "reference lanes", "OpenResty workload IDs",
+                         "specs with accepted GitHub timings", "specs without accepted timings", "reference lanes", "OpenResty workload IDs",
                          "comparison scope", "known coverage limits", "external evidence"])
         for story in inventory["stories"].values():
             for ac in story["criteria"]:
                 samples = [(lane, node) for lane, node in timings[ac["id"]] if node in ac["tests"]]
+                timed = {node for _, node in samples}
                 gap = ac["gap"] or {}
                 writer.writerow([ac["id"], story["title"], story["requirement"], ac["text"],
-                                 "\n".join(ac["tests"]), len({node for _, node in samples}),
+                                 "\n".join(ac["tests"]), len(timed), "\n".join(node for node in ac["tests"] if node not in timed),
                                  ", ".join(sorted({lane for lane, _ in samples})), ", ".join(pairs[ac["id"]]),
                                  story["comparison_scope"]["scope"], gap.get("reason") or ac["spec_scope"],
                                  gap.get("external_evidence")])

@@ -1,0 +1,47 @@
+{
+  "status": "control_drift",
+  "replay_source": "760500d100ea1828378ff10b10ff792a606e9eea",
+  "same_runner": {
+    "configuration": [],
+    "cpu_model_changed": false,
+    "openresty_drift": [
+      "openresty clean tenant01 p(99) moved from 1.291 to 2.143",
+      "openresty clean tenant03 p(99) moved from 1.057 to 2.081",
+      "openresty noisy tenant05 p(95) moved from 3.042 to 2.139"
+    ],
+    "neocloud_regressions": [
+      "neocloud clean tenant04 p(99) moved from 1.292 to 1.861",
+      "neocloud clean tenant08 p(99) moved from 0.995 to 1.858",
+      "neocloud clean tenant10 p(99) moved from 1.745 to 2.522"
+    ]
+  },
+  "problems": [
+    "openresty clean tenant01 p(99) moved from 1.291 to 2.143",
+    "openresty clean tenant03 p(99) moved from 1.057 to 2.081",
+    "openresty noisy tenant05 p(95) moved from 3.042 to 2.139"
+  ],
+  "historical": {
+    "configuration": [],
+    "cpu_model_changed": false,
+    "openresty_drift": [
+      "openresty clean tenant01 p(99) moved from 1.195 to 2.143",
+      "openresty clean tenant03 p(99) moved from 1.323 to 2.081",
+      "openresty clean tenant04 p(99) moved from 0.917 to 1.350",
+      "openresty clean tenant07 p(99) moved from 1.783 to 1.019",
+      "openresty clean tenant09 p(99) moved from 0.932 to 1.645",
+      "openresty noisy tenant05 p(95) moved from 3.010 to 2.139",
+      "openresty noisy tenant08 p(99) moved from 4.907 to 3.885"
+    ],
+    "neocloud_regressions": [
+      "neocloud clean tenant04 p(99) moved from 0.858 to 1.861",
+      "neocloud clean tenant06 p(99) moved from 0.861 to 1.752",
+      "neocloud clean tenant08 p(99) moved from 1.249 to 1.858",
+      "neocloud clean tenant10 p(99) moved from 0.642 to 2.522",
+      "neocloud noisy tenant02 p(95) moved from 14.474 to 17.175",
+      "neocloud noisy tenant03 p(99) moved from 20.931 to 24.653",
+      "neocloud noisy tenant04 p(95) moved from 14.670 to 17.827"
+    ]
+  },
+  "accepted_source": "760500d100ea1828378ff10b10ff792a606e9eea",
+  "accepted_snapshot_sha256": "d7678f4adf0aea6cf69f7b154d872f6bde81361842fcc3632f670d86c5f23a99"
+}
