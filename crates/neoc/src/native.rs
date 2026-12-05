@@ -28,6 +28,7 @@ fn write_once(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let error = |e: std::io::Error| format!("{}: {e}", file.display());
     let mut builder = tempfile::Builder::new();
+    builder.prefix(".neoc-native-");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
