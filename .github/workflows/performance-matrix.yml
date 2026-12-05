@@ -71,7 +71,7 @@ jobs:
           features=crates/neocloud/benchmarks/features
           python3 "$features/catalog_evidence.py" --out "$RUNNER_TEMP/inventory/catalog-releases.json"
           diff -u "$features/references/catalog-releases.json" "$RUNNER_TEMP/inventory/catalog-releases.json"
-      - name: Select workloads and identify missing reference files
+      - name: Select workloads
         id: plan
         env:
           TEST_FILTER: ${{ inputs.test_filter }}
@@ -79,7 +79,6 @@ jobs:
           MODE: ${{ inputs.mode || 'check' }}
         run: |
           python3 - <<'PY'
-          from pathlib import Path
           import json, os
           lanes = ['modules','platform','neoc','neoc-host','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
           selected = os.environ['SUITE']
@@ -94,13 +93,6 @@ jobs:
               lanes = ['neoc','neoc-host','neocloud-api','neocloud-ui','neocloud-embedded','neocloud-offline','embedding']
           elif selected != 'all':
               lanes = [selected]
-          if os.environ['MODE'] == 'check':
-              references = Path('crates/neocloud/benchmarks/features/references')
-              required = lanes + (['cli'] if 'modules' in lanes else [])
-              missing = [f'{lane}{suffix}' for lane in required for suffix in ('.json', '.source.json')
-                         if not (references / f'{lane}{suffix}').is_file()]
-              if missing:
-                  raise SystemExit(f"Missing accepted GitHub references: {', '.join(missing)}")
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               print('lanes='+json.dumps(lanes),file=f)
           PY
@@ -129,6 +121,20 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Require the selected GitHub references
+        if: env.MODE == 'check'
+        run: |
+          references=crates/neocloud/benchmarks/features/references
+          lanes=("$SUITE")
+          if [[ "$SUITE" == modules ]]; then lanes+=(cli); fi
+          for lane in "${lanes[@]}"; do
+            for suffix in .json .source.json; do
+              if [[ ! -f "$references/$lane$suffix" ]]; then
+                echo "::error::Missing accepted GitHub reference $lane$suffix"
+                exit 1
+              fi
+            done
+          done
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
