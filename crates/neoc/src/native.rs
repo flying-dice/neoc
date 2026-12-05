@@ -87,8 +87,9 @@ mod tests {
 
     #[test]
     fn only_this_platforms_libraries_are_extracted() {
+        let foreign = if cfg!(windows) { "a.so" } else { "a.dll" };
         assert_eq!(
-            extract([("main.luau", b"x".as_slice()), ("a.dll", b"x".as_slice())]).unwrap(),
+            extract([("main.luau", b"x".as_slice()), (foreign, b"x".as_slice())]).unwrap(),
             Vec::<String>::new()
         );
     }
@@ -103,7 +104,10 @@ mod tests {
         let (name, bytes) = (
             format!(
                 "x.{}",
-                extension_of("x.so").or(extension_of("x.dylib")).unwrap()
+                extension_of("x.so")
+                    .or(extension_of("x.dylib"))
+                    .or(extension_of("x.dll"))
+                    .unwrap()
             ),
             b"x".as_slice(),
         );
