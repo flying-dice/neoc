@@ -19,8 +19,6 @@ repository"](../../crates/neoc-module/README.md#a-module-repository).
 GHCR is the default and the name to pin. Docker Hub carries the same images and tags as `flyingdice/<image>`,
 for GUIs and tools that only source from Docker Hub.
 
-
-
 | tag | built from | its neoc |
 |---|---|---|
 | `0.2.0`, `0.2`, `latest` | the tag `v0.2.0` | the release `v0.2.0` (same commit, same ABI as its binaries) |
@@ -41,7 +39,7 @@ Reports go to `out/` beside kit.toml.
 | command | what it does |
 |---|---|
 | `spec [--no-bench] [bench options]` | Builds the release library, checks it, benches it (unless `--no-bench`), then runs the module's spec, `cargo test --locked --test spec`, with `NEOC` (the image's neoc), `SPEC_LIBRARY` (the library, `neoc-<name>.so`) and `SPEC_BENCH_REPORT` (bench.json; absent with `--no-bench`). Fails when the spec fails or the bench fails a gate. |
-| `bench [--trials N] [--cpu N] [--memory SIZE] [--unconstrained]` | Times every operation in `bench.lua` under neoc and under OpenResty's LuaJIT for each reference: rotated paired trials, each run pinned to one CPU (`taskset`) with its data memory capped (`prlimit`, default 1g). Writes `bench.md` and `bench.json` (and appends bench.md to `GITHUB_STEP_SUMMARY` when set). Fails when a gated operation is slower than `max_ratio` times the reference, gives a different result, or raises. |
+| `bench [--trials N] [--cpu N] [--memory SIZE] [--unconstrained]` | Times every operation in `bench.lua` under neoc and under OpenResty's LuaJIT for each reference: rotated paired trials, each run pinned to one CPU (`taskset`) with its data memory capped (`prlimit`, default 1g). Writes `bench.md` and `bench.json` (and appends bench.md to `GITHUB_STEP_SUMMARY` when set). Fails when a gated operation is slower than `max_ratio` times the reference, gives a different result, or raises; warns (a `WARN` result, and a GitHub annotation in Actions) when it is slower than the optional `warn_ratio` but within `max_ratio`. |
 | `spec --coverage [--no-bench]` | The feature coverage gate: as `spec`, but the spec runs against a coverage-instrumented build of the library. Fails under 100% of the lines of the module's `src/`, listing the lines that did not run. See [Coverage gates](#coverage-gates). |
 | `coverage-units [-- cargo llvm-cov args]` | The unit coverage gate: the module's Rust unit tests, `cargo llvm-cov --no-default-features --lib`, in-process with Luau embedded. Fails under 100% of the lines of `src/`, listing the lines that did not run. |
 | `units [-- gungraun args]` | The module's gungraun unit benches, `cargo bench --no-default-features --bench units`: instructions per call with Luau embedded. `-- --save-baseline=NAME` and `-- --baseline=NAME` compare runs (baselines live in the cache volume). ASLR stays on (`GUNGRAUN_ALLOW_ASLR=yes`), since Docker's seccomp profile refuses `setarch`. |
@@ -159,7 +157,8 @@ path = ".."            # its cargo project (default ".")
 [bench]
 script = "bench.lua"   # default
 trials = 8             # default 8
-max_ratio = 1.0        # the gate: neoc time / reference time (default 1.0)
+max_ratio = 1.5        # the gate: fail over this neoc time / reference time (default 1.0)
+warn_ratio = 1.1       # optional: pass with a warning over this (a GitHub annotation in CI)
 # allow = []           # grants bench.lua needs besides the module and std:time
 # units = "units"      # the gungraun bench target (default units)
 

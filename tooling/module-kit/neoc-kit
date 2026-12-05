@@ -455,6 +455,8 @@ def bench(cfg, args):
         limits = dict(pinned_cpu=cpu, data_limit=args.memory)
     trials = args.trials or cfg.bench.get("trials", 8)
     max_ratio = cfg.bench.get("max_ratio", 1.0)
+    warn_ratio = cfg.bench.get("warn_ratio")   # optional: a gated operation over it passes with a warning
+    warnings = []
     sides = commands(cfg, envs, [])
     order = list(sides)
     runs = {side: [] for side in order}
@@ -473,7 +475,7 @@ def bench(cfg, args):
     for name, message in neoc_runs[0]["error"].items():
         log(f"neoc {name} failed: {message}")
     report = dict(kit=kit().report(), environment=environment(limits), trials=trials, max_ratio=max_ratio,
-                  operations={})
+                  warn_ratio=warn_ratio, operations={})
     rows = ["| operation | reference | neoc + module µs | reference µs | median ratio | result |",
             "|---|---|--:|--:|--:|---|"]
     neoc_median = {name: statistics.median(r["time"][name] for r in neoc_runs) for name in operations}
@@ -494,7 +496,12 @@ def bench(cfg, args):
                 same = first["check"].get(name) == neoc_runs[0]["check"].get(name)
                 problems = ([] if ratio <= max_ratio else [f"slower than {max_ratio}×"]) + \
                            ([] if same else ["results differ"])
-                if not problems:
+                if not problems and gated and warn_ratio is not None and ratio > warn_ratio:
+                    result = f"WARN: slower than {warn_ratio}×"
+                    entry["warned"] = True
+                    warnings.append(f"{name} against {ref['name']}: {ratio:.3f}× its time, over the warning bound "
+                                    f"{warn_ratio}× (the gate is {max_ratio}×)")
+                elif not problems:
                     result = "pass" if gated else "pass (not gated)"
                 elif gated:
                     result = "FAIL: " + ", ".join(problems)
@@ -514,12 +521,17 @@ def bench(cfg, args):
                   + (f"; pinned to CPU {env['pinned_cpu']}, data ≤ {env['data_limit'] >> 20} MiB"
                      if env["pinned_cpu"] is not None else "; UNCONSTRAINED")
                   + f"; cgroup cpu.max {env['cgroup_cpu_max']}, memory.max {env['cgroup_memory_max']}"
-                  + f"; {trials} rotated trials; ratio = neoc time / reference time, gate ≤ {max_ratio}")
+                  + f"; {trials} rotated trials; ratio = neoc time / reference time, gate ≤ {max_ratio}"
+                  + (f", warning over {warn_ratio}" if warn_ratio is not None else ""))
     table = "\n".join(rows) + "\n\n" + conditions + "\n\n" + kit().describe() + "\n"
     cfg.out.mkdir(parents=True, exist_ok=True)
     (cfg.out / "bench.md").write_text(table)
     (cfg.out / "bench.json").write_text(json.dumps(report, indent=2) + "\n")
     print(table)
+    for warning in warnings:
+        log(f"warning: {warning}")
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::warning title=neoc module kit bench::{warning}", flush=True)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a") as f:
             f.write(table)
