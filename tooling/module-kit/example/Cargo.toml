@@ -1,0 +1,31 @@
+[package]
+name = "neoc-kit-example"
+version = "0.1.0"
+edition = "2024"
+description = "kit_example: the smallest module the neoc module kit can spec and bench (its image smoke test)"
+publish = false
+
+[lib]
+# The library, its luaopen_kit_example entry and require("kit_example") share this name.
+name = "kit_example"
+crate-type = ["cdylib", "rlib"]   # rlib: the unit tests and coverage-units link it
+
+[features]
+# On for the shipped library, which takes Luau from the neoc that loads it. Off for the unit tests, which embed Luau:
+# the kit's coverage-units runs cargo llvm-cov --no-default-features --lib.
+default = ["module"]
+module = ["mlua/module"]
+
+[dependencies]
+mlua = { version = "=0.12.2", features = ["luau", "macros"] }
+# A module repository pins neoc-module by git tag (or rev) at the NeoC its kit image is; this example is built from
+# NeoC's own tree, so it takes the crate from there.
+neoc-module = { path = "../../../crates/neoc-module" }
+
+# The spec: the kit hands it NEOC, SPEC_LIBRARY and SPEC_BENCH_REPORT. A real module uses cucumber here.
+[[test]]
+name = "spec"
+harness = false
+
+# Not a member of the repository workspace: module mode must not be unified with the host's mlua features.
+[workspace]

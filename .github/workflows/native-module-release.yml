@@ -1,0 +1,301 @@
+name: Native module release
+
+# Packages a native module for the four targets neoc loads native modules on, against one NeoC release, and on a tag
+# attaches the archives to the calling repository's GitHub Release:
+#
+#   neoc-<name>-<version>-<target>.tar.gz    neoc-<name>.<so|dylib>, types/<name>.d.luau, manifest.json
+#   neoc-<name>-<version>-<target>.tar.gz.sha256
+#
+# manifest.json: name, version, target, abi (what `neoc module check` read from the library), neoc (the NeoC release),
+# library and types (paths in the archive). Each library is checked with the neoc release binary for its target, then
+# the archive is unpacked and the module is loaded from it, refused without its grant and (spec: true) put through the
+# module's spec. Call it at the NeoC release given as `neoc`, which the module's neoc-module is pinned to, and grant
+# contents: write (it attaches to the release only on a tag, but the grant is checked on every run):
+#
+#   jobs:
+#     release:
+#       permissions:
+#         contents: write
+#         actions: read
+#       uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.2.0
+#       with:
+#         neoc: 0.2.0
+#
+# The version is the module crate's Cargo.toml version; a tag must be v<version>. Linux builds on ubuntu-22.04, like
+# the neoc binaries, so the library needs glibc 2.35 or later. crates/neoc-module/README.md ("A module repository").
+on:
+  workflow_call:
+    inputs:
+      neoc:
+        description: >-
+          The NeoC release, such as 0.2.0: its neoc binaries check the libraries, its kit checks Cargo.lock, and it is
+          this workflow's ref (@v0.2.0) and the module's neoc-module pin. edge is refused: it has no macOS binaries.
+        type: string
+        required: true
+      config:
+        description: The module's kit.toml, relative to the repository root. It names the module and its cargo project.
+        type: string
+        default: bench/kit.toml
+      types:
+        description: The module's luau-lsp declarations, relative to the repository root. Default types/<name>.d.luau.
+        type: string
+        default: ""
+      spec:
+        description: Run the module's spec (cargo test --test <spec>) against each unpacked library.
+        type: boolean
+        default: true
+      publish:
+        description: On a tag, attach the archives and checksums to the GitHub Release of that tag (created if missing).
+        type: boolean
+        default: true
+      kit-image:
+        description: The kit image repository, for a mirror (it checks Cargo.lock). Its tag is always `neoc`.
+        type: string
+        default: flyingdice/neoc-module-kit
+
+# No workflow-wide permissions: the pins job inherits the caller's, so that a caller granting actions: read lets it
+# check this workflow's ref. Every other job asks for what it needs.
+jobs:
+  pins:
+    name: one NeoC version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      neoc: ${{ steps.resolve.outputs.neoc }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      name: ${{ steps.resolve.outputs.name }}
+      lib: ${{ steps.resolve.outputs.lib }}
+      crate: ${{ steps.resolve.outputs.crate }}
+      features: ${{ steps.resolve.outputs.features }}
+      spec-test: ${{ steps.resolve.outputs.spec-test }}
+      types: ${{ steps.resolve.outputs.types }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Resolve the NeoC release and the module
+        id: resolve
+        env:
+          NEOC: ${{ inputs.neoc }}
+          CONFIG: ${{ inputs.config }}
+          TYPES: ${{ inputs.types }}
+          KIT_IMAGE: ${{ inputs.kit-image }}
+        run: |
+          python3 - <<'PY'
+          import json, os, posixpath, re, subprocess, sys, tomllib
+          def fail(message):
+              print(f"::error::{message}")
+              sys.exit(1)
+          neoc = os.environ["NEOC"].strip()
+          match = re.fullmatch(r"v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)", neoc)
+          if not match:
+              fail(f"neoc must be a NeoC release such as 0.2.0, not {neoc!r}: a release is built against released "
+                   f"neoc binaries, and edge has none for macOS")
+          config = os.environ["CONFIG"]
+          try:
+              with open(config, "rb") as f:
+                  data = tomllib.load(f)
+          except FileNotFoundError:
+              fail(f"{config} not found: the input config names the module's kit.toml")
+          module = data.get("module", {})
+          name = module.get("name") or fail(f"{config} has no [module] name")
+          if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+              fail(f"{config}: [module] name {name!r} is not a Lua identifier")
+          crate = posixpath.normpath(posixpath.join(posixpath.dirname(config) or ".", module.get("path", ".")))
+          manifest = os.path.abspath(posixpath.join(crate, "Cargo.toml"))
+          metadata = json.loads(subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps",
+                                                "--manifest-path", manifest], check=True, capture_output=True).stdout)
+          version = next(p["version"] for p in metadata["packages"] if os.path.abspath(p["manifest_path"]) == manifest)
+          types = os.environ["TYPES"] or f"types/{name}.d.luau"
+          if not os.path.isfile(types):
+              fail(f"{types} not found: a release ships the module's luau-lsp declarations (input types)")
+          if os.environ["GITHUB_REF_TYPE"] == "tag" and os.environ["GITHUB_REF_NAME"] != f"v{version}":
+              fail(f"the tag is {os.environ['GITHUB_REF_NAME']} but {crate}/Cargo.toml's version is {version}: "
+                   f"tag v{version}, or set the version to the tag's")
+          outputs = dict(version=version, neoc=match[1], tag=f"v{match[1]}", name=name, lib=module.get("lib", name),
+                         crate=crate, features=",".join(module.get("features", [])), types=types,
+                         image=f"{os.environ['KIT_IMAGE']}:{match[1]}")
+          outputs["spec-test"] = data.get("spec", {}).get("test", "spec")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.writelines(f"{key}={value}\n" for key, value in outputs.items())
+          print("\n".join(f"{key}: {value}" for key, value in outputs.items()))
+          PY
+      - name: This workflow is NeoC ${{ steps.resolve.outputs.tag }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          # The run lists the reusable workflows it called and at which ref (readable with actions: read).
+          if ! called="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+                --jq '.referenced_workflows[]? | select(.path | test("/neoc/\\.github/workflows/native-module-")) | [.path, (.ref // ""), .sha] | @tsv' 2> err.txt)"; then
+            echo "::warning::cannot read which NeoC ref this run called ($(head -c 200 err.txt)), so it is not checked against neoc: $TAG. Grant the calling job actions: read."
+            exit 0
+          fi
+          if [ -z "$called" ]; then
+            echo "::warning::this run lists no NeoC native-module workflow, so its ref is not checked against neoc: $TAG"
+            exit 0
+          fi
+          commit="$(git ls-remote https://github.com/flying-dice/neoc "refs/tags/$TAG" "refs/tags/$TAG^{}" | sort -k2 | awk 'END { print $1 }')"
+          [ -n "$commit" ] || { echo "::error::NeoC has no tag $TAG: neoc must name a NeoC release"; exit 1; }
+          while IFS=$'\t' read -r path ref sha; do
+            if [ "$ref" = "refs/tags/$TAG" ] || [ "$sha" = "$commit" ]; then
+              echo "$path: NeoC ${ref:-$sha}, as neoc wants"
+            else
+              echo "::error::$path is NeoC ${ref:-$sha}, but neoc is ${TAG#v}. Use one NeoC version: uses: flying-dice/neoc/.github/workflows/native-module-release.yml@$TAG with neoc: ${TAG#v}, and the same NeoC for neoc-module in Cargo.toml."
+              exit 1
+            fi
+          done <<< "$called"
+      - name: The module's pins match the kit
+        env:
+          IMAGE: ${{ steps.resolve.outputs.image }}
+          KIT_CONFIG: ${{ inputs.config }}
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -e KIT_CONFIG "$IMAGE" doctor
+
+  package:
+    name: package (${{ matrix.target }})
+    needs: [pins]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
+            ext: so
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+            ext: so
+          - target: aarch64-apple-darwin
+            runner: macos-15
+            ext: dylib
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+            ext: dylib
+    permissions:
+      contents: read
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      EXT: ${{ matrix.ext }}
+      TAG: ${{ needs.pins.outputs.tag }}
+      NEOC: ${{ needs.pins.outputs.neoc }}
+      VERSION: ${{ needs.pins.outputs.version }}
+      NAME: ${{ needs.pins.outputs.name }}
+      LIB: ${{ needs.pins.outputs.lib }}
+      CRATE: ${{ needs.pins.outputs.crate }}
+      FEATURES: ${{ needs.pins.outputs.features }}
+      TYPES: ${{ needs.pins.outputs.types }}
+      SPEC_TEST: ${{ needs.pins.outputs.spec-test }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download neoc ${{ needs.pins.outputs.tag }}
+        run: |
+          bin="$RUNNER_TEMP/neoc-bin"
+          mkdir -p "$bin"
+          base="https://github.com/flying-dice/neoc/releases/download/$TAG"
+          curl --retry 3 -fsSL "$base/neoc-$TARGET" -o "$bin/neoc-$TARGET"
+          curl --retry 3 -fsSL "$base/SHA256SUMS" -o "$bin/SHA256SUMS"
+          (cd "$bin" && grep " neoc-$TARGET\$" SHA256SUMS | shasum -a 256 -c -)
+          mv "$bin/neoc-$TARGET" "$bin/neoc"
+          chmod +x "$bin/neoc"
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/neoc" --version
+      # RUSTFLAGS would replace .cargo/config.toml's rustflags (the macOS link setting)
+      - name: Build the release library
+        working-directory: ${{ needs.pins.outputs.crate }}
+        run: |
+          args=(--release --locked --lib)
+          [ -z "$FEATURES" ] || args+=(--features "$FEATURES")
+          env -u RUSTFLAGS cargo build "${args[@]}"
+          echo "BUILT=$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)/release/lib$LIB.$EXT" >> "$GITHUB_ENV"
+      - name: Package
+        run: |
+          stage="$RUNNER_TEMP/stage"
+          rm -rf "$stage" && mkdir -p "$stage/types" dist
+          cp "$BUILT" "$stage/neoc-$NAME.$EXT"
+          cp "$TYPES" "$stage/types/$NAME.d.luau"
+          # the ABI the library was built for, read from the file by the neoc that will load it; refuses a mismatch
+          ABI="$(neoc module check "$stage/neoc-$NAME.$EXT" --name "$NAME")"
+          export ABI
+          archive="neoc-$NAME-$VERSION-$TARGET.tar.gz"
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python3 - "$stage" "dist/$archive" <<'PY'
+          import json, os, sys, tarfile
+          stage, archive = sys.argv[1:]
+          e = os.environ
+          library, types = f"neoc-{e['NAME']}.{e['EXT']}", f"types/{e['NAME']}.d.luau"
+          manifest = dict(name=e["NAME"], version=e["VERSION"], target=e["TARGET"], abi=e["ABI"], neoc=e["NEOC"],
+                          library=library, types=types)
+          with open(os.path.join(stage, "manifest.json"), "w") as f:
+              f.write(json.dumps(manifest, indent=2) + "\n")
+          mtime = int(e["SOURCE_DATE_EPOCH"])
+          with tarfile.open(archive, "w:gz") as tar:
+              for name in (library, types, "manifest.json"):
+                  info = tar.gettarinfo(os.path.join(stage, name), arcname=name)
+                  info.mode = 0o755 if name == library else 0o644
+                  info.uid = info.gid = 0
+                  info.uname = info.gname = ""
+                  info.mtime = mtime
+                  with open(os.path.join(stage, name), "rb") as contents:
+                      tar.addfile(info, contents)
+          print(json.dumps(manifest, indent=2))
+          PY
+          (cd dist && shasum -a 256 "$archive" > "$archive.sha256" && cat "$archive.sha256")
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+          echo "\`$archive\`: \`$ABI\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the archive
+        run: |
+          (cd dist && shasum -a 256 -c "$ARCHIVE.sha256")
+          install="$RUNNER_TEMP/install"
+          rm -rf "$install" && mkdir -p "$install" && tar -xzf "dist/$ARCHIVE" -C "$install"
+          neoc module check "$install/neoc-$NAME.$EXT" --name "$NAME"
+          cd "$RUNNER_TEMP"   # outside the repository: a neoc.json there would grant nothing here
+          export LUA_CPATH="$install/neoc-?.$EXT"
+          neoc run --no-prompt --allow "$NAME" -e "assert(require('$NAME'))"
+          if neoc run --no-prompt -e "require('$NAME')" 2> refusal.txt; then
+            echo "::error::$NAME loaded without --allow $NAME"; exit 1
+          fi
+          grep -q "permission denied" refusal.txt || { cat refusal.txt; exit 1; }
+          echo "SPEC_LIBRARY=$install/neoc-$NAME.$EXT" >> "$GITHUB_ENV"
+      - name: Spec against the unpacked library
+        if: inputs.spec
+        working-directory: ${{ needs.pins.outputs.crate }}
+        run: NEOC="$(command -v neoc)" env -u RUSTFLAGS cargo test --locked --test "$SPEC_TEST"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: neoc-${{ needs.pins.outputs.name }}-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: attach to the release
+    needs: [pins, package]
+    if: github.ref_type == 'tag' && inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # the only job that writes: it checks out no code
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: neoc-${{ needs.pins.outputs.name }}-*
+          path: dist
+          merge-multiple: true
+      - name: Attach the archives and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEOC: ${{ needs.pins.outputs.neoc }}
+        run: |
+          ls -l dist
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY" \
+              --notes "Built for and checked with neoc $NEOC. Each archive's manifest.json names the module ABI."
+          fi

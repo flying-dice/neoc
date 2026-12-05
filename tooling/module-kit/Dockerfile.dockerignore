@@ -1,0 +1,49 @@
+# The neoc module kit's build context (tooling/module-kit/Dockerfile, built from the repository root). BuildKit reads
+# this file instead of the root .dockerignore, which leaves the kit out of the neoc and neocloud images' context so
+# that a change to the kit does not rebuild them. Keep the rest in step with the root .dockerignore.
+
+.git
+**/.git
+.idea
+.tmp
+.DS_Store
+target
+**/target
+**/*.log
+
+# Python and JS tooling that no build reads
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+node_modules
+**/node_modules
+/dist
+crates/neocloud/console/dist
+**/storybook-static
+test-results
+playwright-report
+.claude
+
+# vos (the host, apps, client and kit) and the spec suite: the images build only `neoc` and `neocloud`, and
+# `cargo build --bin <x>` reads none of these. The `crates/` sources stay: cargo loads every workspace member's
+# manifest and each member's declared targets (a dropped path fails the build: NEOC-26).
+client
+packages
+apps
+e2e
+lua
+spec
+
+# The performance workflows bind-mount their fixtures and evidence separately.
+# Publishing a new reference should reuse the unchanged runtime build layer.
+crates/neoc/benchmarks
+crates/neocloud/benchmarks
+_docs
+.agents
+.github
+AGENTS.md
+CLAUDE.md
+
+# The kit copies neoc-kit and harness.lua; its example module is mounted at run time, never built into the image.
+tooling/module-kit/example

@@ -1,0 +1,823 @@
+#!/usr/bin/env python3
+"""neoc module kit: test, bench and profile a neoc native module against OpenResty references.
+
+Run from a module repository mounted at /work (kit.toml defaults to bench/kit.toml; --config PATH or
+KIT_CONFIG picks another, before the command):
+
+  neoc-kit spec    [--no-bench] [--coverage] [bench options]   the module's spec against the built library
+                   (benches first); --coverage runs it against an instrumented library: 100% of src/ lines or fail
+  neoc-kit bench   [--trials N] [--cpu N] [--memory SIZE] [--unconstrained]
+  neoc-kit units   [-- gungraun args, e.g. --save-baseline=NAME | --baseline=NAME]
+  neoc-kit coverage-units [-- cargo llvm-cov args]   the module's Rust unit tests, Luau embedded: 100% of src/ lines
+  neoc-kit profile OPERATION [--side neoc|REFERENCE|all] [--iterations N] [--perf]
+                   [--save-baseline NAME | --baseline NAME]
+  neoc-kit build
+  neoc-kit doctor                  this kit's NeoC, and the module's pins checked against it (builds nothing)
+  neoc-kit neoc ARGS...            neoc with the module on LUA_CPATH
+  neoc-kit luajit|resty ARGS...    with a reference loadable (KIT_REFERENCE, default the first)
+  neoc-kit sh
+
+bench pins every run to one CPU and caps its data memory unless --unconstrained.
+Reports go to <kit.toml folder>/out/.
+
+One NeoC version: the kit is published per NeoC version (flyingdice/neoc-module-kit:<version>, :edge)
+and carries that NeoC's neoc. Every command first names it, then refuses a module whose Cargo.lock
+pins neoc-module to another NeoC release or mlua to another version, a library the kit's neoc would
+not load (`neoc module check`), and (units) a gungraun other than the kit's gungraun-runner.
+
+References are never built. kind = "openresty" loads a library OpenResty ships (cjson, ...);
+kind = "lua" uses a pinned git revision of plain Lua sources as published.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+KIT = Path(os.environ.get("KIT_HOME", "/opt/kit"))
+CACHE = Path(os.environ.get("KIT_CACHE", "/cache"))
+NEOC = os.environ.get("KIT_NEOC", "neoc")
+LUAJIT = os.environ.get("KIT_LUAJIT", "/usr/local/openresty/luajit/bin/luajit")
+LUALIB = os.environ.get("KIT_LUALIB", "/usr/local/openresty/lualib")
+RESTY = os.environ.get("KIT_RESTY", "/usr/local/openresty/bin/resty")
+NEOC_REPO = "https://github.com/flying-dice/neoc"
+IMAGE = "flyingdice/neoc-module-kit"
+RELEASE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
+
+
+class Kit:
+    """What this image is: its version (a NeoC release such as 0.2.0, or edge, pr-N, dev), the neoc it carries
+    (version, commit, the module ABI it loads) and its gungraun-runner."""
+
+    def __init__(self):
+        self.version = os.environ.get("NEOC_KIT_VERSION", "dev")
+        self.gungraun = os.environ.get("NEOC_KIT_GUNGRAUN", "")
+        lines = subprocess.run([NEOC, "--version"], capture_output=True, text=True).stdout.splitlines()
+        fields = dict(line.split(": ", 1) for line in lines[1:] if ": " in line)
+        self.neoc = lines[0].split()[-1] if lines else "unknown"
+        commit = fields.get("commit", "unknown")
+        self.commit = "" if commit == "unknown" else commit
+        self.abi = fields.get("module ABI", "unknown")
+        self.parts = dict(part.split("/", 1) for part in self.abi.split() if "/" in part)
+        self.release = bool(RELEASE.match(self.version))
+
+    @property
+    def tag(self):
+        return f"v{self.version}" if self.release else None
+
+    def describe(self):
+        commit = self.commit[:12] or "unknown commit"
+        runner = f", gungraun-runner {self.gungraun}" if self.gungraun else ""
+        return f"neoc-module-kit {self.version}: neoc {self.neoc} ({commit}), module ABI {self.abi}{runner}"
+
+    def pin(self):
+        """The Cargo.toml line that pins neoc-module to this kit's NeoC."""
+        if self.release:
+            return f'neoc-module = {{ git = "{NEOC_REPO}", tag = "{self.tag}" }}'
+        if self.commit:
+            return f'neoc-module = {{ git = "{NEOC_REPO}", rev = "{self.commit}" }}'
+        return f'neoc-module = {{ git = "{NEOC_REPO}", ... }} at the NeoC commit this kit was built from'
+
+    def report(self):
+        return dict(image=f"{IMAGE}:{self.version}", neoc=self.neoc, commit=self.commit or None, abi=self.abi,
+                    gungraun_runner=self.gungraun or None)
+
+
+_KIT = None
+
+
+def kit():
+    global _KIT
+    if _KIT is None:
+        _KIT = Kit()
+    return _KIT
+
+
+def log(message):
+    print(message, file=sys.stderr, flush=True)
+
+
+def run(command, **kwargs):
+    log("+ " + " ".join(map(str, command)))
+    return subprocess.run(command, check=True, **kwargs)
+
+
+class Config:
+    """bench/kit.toml: the module, the references and how to bench them."""
+
+    def __init__(self, path):
+        self.path = Path(path).resolve()
+        if not self.path.is_file() and not Path(path).is_absolute():
+            self.path = (Path("/work") / path).resolve()   # the repository root, from any folder in it
+        if not self.path.is_file():
+            raise SystemExit(f"{self.path} not found: run from the module repository or pass --config")
+        self.dir = self.path.parent
+        data = tomllib.loads(self.path.read_text())
+        self.module = data["module"]
+        self.references = data["reference"]
+        if isinstance(self.references, dict):
+            self.references = [self.references]
+        for ref in self.references:
+            ref.setdefault("kind", "openresty")
+            ref.setdefault("name", ref.get("git", ref["kind"]).rstrip("/").rsplit("/", 1)[-1])
+        self.bench = data.get("bench", {})
+        self.spec = data.get("spec", {})
+        self.name = self.module["name"]
+        self.script = self.bench.get("script", "bench.lua")
+        self.out = self.dir / "out"
+        self.lib = self.out / "lib"
+        self.project = (self.dir / self.module.get("path", ".")).resolve()
+        self.checked = False
+
+    def reference(self, name):
+        for ref in self.references:
+            if ref["name"] == name:
+                return ref
+        raise SystemExit(f"no reference named {name}: {', '.join(r['name'] for r in self.references)}")
+
+
+class Drift(SystemExit):
+    pass
+
+
+def lockfile(project):
+    """The Cargo.lock that builds the module: its workspace's."""
+    located = subprocess.run(["cargo", "locate-project", "--workspace", "--message-format", "plain",
+                              "--manifest-path", project / "Cargo.toml"], capture_output=True, text=True)
+    root = Path(located.stdout.strip()).parent if located.returncode == 0 else project
+    lock = root / "Cargo.lock"
+    if not lock.is_file():
+        raise SystemExit(f"{lock} not found: the kit builds with --locked; run `cargo generate-lockfile` and commit it")
+    return lock
+
+
+def check_pins(cfg, units=False):
+    """The module's Cargo.lock against this kit: one NeoC version for the kit, neoc-module and mlua; the kit's
+    gungraun-runner for gungraun (required for `units`, checked whenever locked). Raises with the fix on a mismatch;
+    notes what it cannot decide."""
+    k = kit()
+    lock = lockfile(cfg.project)
+    locked = {}
+    for package in tomllib.loads(lock.read_text()).get("package", []):
+        locked.setdefault(package["name"], []).append(package)
+    problems, notes = [], []
+    module = locked.get("neoc-module")
+    if not module:
+        problems.append(f"{lock} has no neoc-module. A neoc module depends on it for `neoc_module::abi!()`: add "
+                        f"{k.pin()} to [dependencies].")
+    elif "source" not in module[0]:
+        notes.append("neoc-module comes from a path, so its NeoC version is not checked (the library's ABI is).")
+    else:
+        source = module[0]["source"]
+        match = re.match(r"git\+[^?#]+(?:\?(tag|rev|branch)=([^#]+))?#([0-9a-f]+)$", source)
+        kind, ref, commit = match.groups() if match else (None, None, "")
+        pinned = f"{kind} {ref}" if kind else source
+        if k.release and (commit != k.commit or (kind == "tag" and ref != k.tag)):
+            other = f" or run {IMAGE}:{ref.lstrip('v')} if you meant {ref}." if kind == "tag" else ""
+            problems.append(f"neoc-module is pinned to NeoC {pinned} (commit {commit[:12]}), but this kit is NeoC "
+                            f"{k.version} (commit {k.commit[:12]}). Pin one NeoC version everywhere: {k.pin()} in "
+                            f"Cargo.toml, then `cargo update -p neoc-module`{';' + other if other else '.'}")
+        elif not k.release and kind == "tag":
+            problems.append(f"neoc-module is pinned to the NeoC release {ref}, but this kit is {k.version}, not a "
+                            f"release. Use the kit of that release, {IMAGE}:{ref.lstrip('v')} (and the NeoC "
+                            f"workflows @{ref} with `neoc: {ref.lstrip('v')}`), or pin {k.pin()} to follow "
+                            f"{k.version}.")
+        elif not k.release and k.commit and commit != k.commit:
+            notes.append(f"neoc-module is locked at NeoC commit {commit[:12]}; this {k.version} kit is "
+                         f"{k.commit[:12]}. The library's ABI check decides; to follow {k.version}, pin "
+                         f"{k.pin()} and run `cargo update -p neoc-module`.")
+    mlua = k.parts.get("mlua")
+    versions = [p["version"] for p in locked.get("mlua", [])]
+    if mlua and versions and mlua not in versions:
+        problems.append(f"mlua is locked at {', '.join(versions)}, but this kit's neoc loads modules built with mlua "
+                        f"{mlua} (`neoc module abi`: {k.abi}). Pin mlua = \"={mlua}\" and neoc-module to the same "
+                        f"NeoC ({k.pin()}), then `cargo update -p mlua -p neoc-module`.")
+    versions = [p["version"] for p in locked.get("gungraun", [])]
+    if units or versions:
+        if not versions:
+            problems.append(f"{lock} has no gungraun: the unit benches need gungraun = \"={k.gungraun}\" in "
+                            f"[dev-dependencies], the version of this kit's gungraun-runner.")
+        elif k.gungraun and k.gungraun not in versions:
+            problems.append(f"gungraun is locked at {', '.join(versions)}, but this kit's gungraun-runner is "
+                            f"{k.gungraun}; they must be the same version. Set gungraun = \"={k.gungraun}\" in "
+                            f"[dev-dependencies] and run `cargo update -p gungraun`.")
+    for note in notes:
+        log(f"kit: note: {note}")
+    if problems:
+        raise Drift("neoc-module-kit: the module does not match this kit (" + k.describe() + "):\n  - "
+                    + "\n  - ".join(problems))
+
+
+def cargo_build(project, target, features, lib):
+    command = ["cargo", "build", "--release", "--locked", "--lib",
+               "--manifest-path", project / "Cargo.toml", "--target-dir", target]
+    if features:
+        command += ["--features", ",".join(features)]
+    run(command)
+    return target / "release" / f"lib{lib}.so"
+
+
+def fetch(cfg, ref):
+    """A kind = "lua" reference's sources: a local path, or its pinned git revision, as published."""
+    if "path" in ref:
+        return (cfg.dir / ref["path"]).resolve()
+    source = CACHE / "reference" / ref["rev"]
+    if not (source / ".kit-ready").exists():
+        shutil.rmtree(source, ignore_errors=True)
+        source.mkdir(parents=True)
+        run(["git", "init", "-q", source])
+        run(["git", "-C", source, "fetch", "-q", "--depth", "1", ref["git"], ref["rev"]])
+        run(["git", "-C", source, "checkout", "-q", "FETCH_HEAD"])
+        (source / ".kit-ready").touch()
+    return source
+
+
+def build_module(cfg):
+    module = cfg.module
+    if not cfg.checked:
+        check_pins(cfg)   # before the build: a pin that cannot work fails in seconds, not after it
+    built = cargo_build(cfg.project, CACHE / "target" / "module",
+                        module.get("features", []), module.get("lib", cfg.name))
+    folder = cfg.lib / "module"
+    folder.mkdir(parents=True, exist_ok=True)
+    library = folder / f"neoc-{cfg.name}.so"
+    shutil.copy2(built, library)
+    if not cfg.checked:
+        check_library(cfg, library)
+        cfg.checked = True
+    return {"LUA_CPATH": str(folder / "neoc-?.so")}
+
+
+def check_library(cfg, library):
+    """Would this kit's neoc load it? Reads the file: neoc_module_abi, luaopen_<name> and the ABI string."""
+    checked = subprocess.run([NEOC, "module", "check", library, "--name", cfg.name], capture_output=True, text=True)
+    if checked.returncode != 0:
+        k = kit()
+        raise Drift(f"neoc-module-kit: this kit's neoc would not load {library}:\n  "
+                    f"{(checked.stderr or checked.stdout).strip()}\n"
+                    f"This kit ({k.describe()}) loads `{k.abi}`. Build the module against the same NeoC: "
+                    f"{k.pin()} and mlua = \"={k.parts.get('mlua', '?')}\" in Cargo.toml, then "
+                    f"`cargo update -p neoc-module -p mlua`; or use the kit image of the NeoC your Cargo.lock pins.")
+    log(f"kit: {library.name} loads in this kit's neoc: {checked.stdout.strip()}")
+
+
+def build_instrumented(cfg):
+    """The release library with LLVM coverage instrumentation in the module's own crate only (not its dependencies,
+    not the spec): every process that loads it writes a profile to LLVM_PROFILE_FILE when it exits."""
+    module = cfg.module
+    target = CACHE / "target" / "coverage-features"
+    command = ["cargo", "rustc", "--release", "--locked", "--lib", "--manifest-path", cfg.project / "Cargo.toml",
+               "--target-dir", target]
+    if module.get("features"):
+        command += ["--features", ",".join(module["features"])]
+    run(command + ["--", "-C", "instrument-coverage"])
+    folder = cfg.lib / "coverage"
+    folder.mkdir(parents=True, exist_ok=True)
+    library = folder / f"neoc-{cfg.name}.so"
+    shutil.copy2(target / "release" / f"lib{module.get('lib', cfg.name)}.so", library)
+    check_library(cfg, library)
+    return library
+
+
+def llvm_tool(name):
+    """llvm-profdata or llvm-cov from the toolchain's llvm-tools component, which matches its LLVM."""
+    sysroot = subprocess.run(["rustc", "--print", "sysroot"], capture_output=True, text=True, check=True).stdout.strip()
+    host = next(line.split()[1] for line in subprocess.run(["rustc", "-vV"], capture_output=True, text=True,
+                                                            check=True).stdout.splitlines() if line.startswith("host:"))
+    tool = Path(sysroot) / "lib" / "rustlib" / host / "bin" / name
+    if not tool.is_file():
+        raise SystemExit(f"{tool} not found: the toolchain needs the llvm-tools component (rustup component add "
+                         f"llvm-tools); a module's own rust-toolchain.toml must list it")
+    return tool
+
+
+# What neither coverage gate counts: dependencies, the toolchain, and unit tests kept beside the code they test
+# (src/<file>_tests.rs, included as `#[cfg(all(test, not(feature = "module")))] #[path = "<file>_tests.rs"] mod tests;`).
+COVERAGE_IGNORE = r"(registry|rustc)/|_tests\.rs$"
+
+
+def coverage_report(cfg, summary, shown, title, name):
+    """The gate: 100% of the lines of the module's src/ (without *_tests.rs), as llvm-cov counts them. `summary` is
+    llvm-cov's JSON export (-summary-only); `shown` its text view with instantiations, from which the lines that did
+    not run are listed: llvm-cov misses a line when any instantiation of it misses it, which the merged view hides.
+    Regions are reported, not gated (`?` after a call that fails only when memory runs out never takes its error
+    path). Writes out/<name>.txt and .json, prints the report, returns 1 under 100%."""
+    src = str(cfg.project / "src") + os.sep
+    tests = re.compile(r"_tests\.rs$")
+
+    def ours(path):
+        return path.startswith(src) and not tests.search(path)
+
+    files = {f["filename"]: f["summary"] for f in summary["data"][0]["files"] if ours(f["filename"])}
+    cfg.out.mkdir(parents=True, exist_ok=True)
+    (cfg.out / f"{name}.json").write_text(json.dumps(summary, indent=2) + "\n")
+    if not files:
+        raise SystemExit(f"{title}: llvm-cov reports no line of {src}: was the module built from there?")
+    missed, current = {}, next(iter(files)) if len(files) == 1 else None
+    for line in shown.splitlines():
+        if line.startswith("/") and line.endswith(":"):
+            current = line[:-1]
+            continue
+        match = re.match(r"^[\s|]*(\d+)\|\s*0\|", line)
+        if match and current and ours(current):
+            missed.setdefault(current, set()).add(int(match[1]))
+    total = sum(f["lines"]["count"] for f in files.values())
+    ran = sum(f["lines"]["covered"] for f in files.values())
+    regions = sum(f["regions"]["count"] for f in files.values())
+    regions_ran = regions - sum(f["regions"]["notcovered"] for f in files.values())
+    rows, listed = [], []
+    for path in sorted(files):
+        f, relative = files[path], os.path.relpath(path, cfg.project)
+        rows.append(f"  {relative}: {f['lines']['covered']}/{f['lines']['count']} lines "
+                    f"({f['lines']['percent']:.1f}%), {f['regions']['count'] - f['regions']['notcovered']}/"
+                    f"{f['regions']['count']} regions")
+        source = Path(path).read_text().splitlines()
+        listed += [f"  {relative}:{n}: {source[n - 1].strip() if n <= len(source) else ''}"
+                   for n in sorted(missed.get(path, ()))]
+    passed = ran == total
+    verdict = "pass" if passed else "FAIL: under 100% of lines"
+    report = (f"{title}: {ran}/{total} lines of src/ ran ({100 * ran / max(total, 1):.2f}%), regions "
+              f"{regions_ran}/{regions} (not gated): {verdict}\n" + "\n".join(rows))
+    if not passed:
+        report += "\n\nLines that did not run:\n" + ("\n".join(listed) or "  (llvm-cov listed none: see the .json)")
+    report += "\n\n" + kit().describe() + "\n"
+    (cfg.out / f"{name}.txt").write_text(report)
+    print(report)
+    return 0 if passed else 1
+
+
+def build_reference(cfg, ref):
+    """The environment that lets LuaJIT require one reference. Nothing is compiled."""
+    if ref["kind"] == "openresty":
+        return {"LUA_CPATH": f"{LUALIB}/?.so;;", "LUA_PATH": f"./?.lua;{LUALIB}/?.lua;;"}
+    if ref["kind"] == "lua":
+        # Plain Lua sources on LUA_PATH, after the run folder (harness, bench script).
+        source = fetch(cfg, ref)
+        patterns = ref.get("lua_path", ["?.lua", "?/init.lua"])
+        lua_path = ";".join(["./?.lua"] + [str(source / p) for p in patterns]) + ";;"
+        return {"LUA_PATH": lua_path, "LUA_CPATH": ";;"}
+    raise SystemExit(f"reference {ref['name']}: unknown kind {ref['kind']!r} (openresty or lua)")
+
+
+def build(cfg, only=None):
+    """Environments for each side: 'neoc' and every reference (or just those named)."""
+    envs = {"neoc": build_module(cfg)}
+    for ref in cfg.references:
+        if only is None or ref["name"] in only:
+            envs[ref["name"]] = build_reference(cfg, ref)
+    return envs
+
+
+def stage(cfg):
+    """A run folder: the module's bench files plus the harness, so every runtime finds them."""
+    folder = CACHE / "run"
+    shutil.rmtree(folder, ignore_errors=True)
+    shutil.copytree(cfg.dir, folder, ignore=shutil.ignore_patterns("out"))
+    shutil.copy2(KIT / "harness.lua", folder / "harness.lua")
+    return folder
+
+
+def commands(cfg, envs, options):
+    """The command and environment of each side, given harness options (key=value words)."""
+    allow = ",".join([cfg.name, "std:time"] + cfg.bench.get("allow", []))
+    sides = {}
+    for side, env in envs.items():
+        if side == "neoc":
+            sides[side] = ([NEOC, "run", "--no-prompt", "--allow", allow, cfg.script, "--", *options], env)
+        else:
+            sides[side] = ([LUAJIT, cfg.script, *options], env)
+    return sides
+
+
+def parse(output):
+    """The harness's lines: time, check, unsupported and error, per operation."""
+    result = {"time": {}, "check": {}, "unsupported": set(), "error": {}}
+    for line in output.splitlines():
+        kind, _, rest = line.partition(" ")
+        name, _, value = rest.partition(" ")
+        if kind == "time":
+            result["time"][name] = float(value)
+        elif kind == "check":
+            result["check"][name] = value
+        elif kind == "unsupported":
+            result["unsupported"].add(name)
+        elif kind == "error":
+            result["error"][name] = value
+    return result
+
+
+def size(text):
+    units = {"k": 1 << 10, "m": 1 << 20, "g": 1 << 30}
+    match = re.fullmatch(r"(\d+)([kmg]?)", text.lower())
+    if not match:
+        raise argparse.ArgumentTypeError(f"not a size: {text}")
+    return int(match[1]) * units.get(match[2], 1)
+
+
+def read(path):
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return None
+
+
+def environment(limits):
+    lscpu = dict(line.split(":", 1) for line in
+                 subprocess.run(["lscpu"], capture_output=True, text=True).stdout.splitlines() if ":" in line)
+    model = " ".join(lscpu.get(k, "").strip() for k in ("Vendor ID", "Model name")).strip(" -")
+    return dict(cpu=model or platform.machine(), arch=platform.machine(), kernel=platform.release(),
+                docker_desktop="linuxkit" in platform.release(),
+                visible_cpus=len(os.sched_getaffinity(0)),
+                cgroup_cpu_max=read("/sys/fs/cgroup/cpu.max"),
+                cgroup_cpuset=read("/sys/fs/cgroup/cpuset.cpus.effective"),
+                cgroup_memory_max=read("/sys/fs/cgroup/memory.max"),
+                neoc=subprocess.run([NEOC, "--version"], capture_output=True, text=True).stdout.strip(),
+                luajit=subprocess.run([LUAJIT, "-v"], capture_output=True, text=True).stdout.strip(),
+                **limits)
+
+
+def bench(cfg, args):
+    envs = build(cfg)
+    folder = stage(cfg)
+    if args.unconstrained:
+        prefix, limits = [], dict(pinned_cpu=None, data_limit=None)
+    else:
+        cpu = args.cpu if args.cpu is not None else max(os.sched_getaffinity(0))
+        prefix = ["taskset", "-c", str(cpu), "prlimit", f"--data={args.memory}", "--"]
+        limits = dict(pinned_cpu=cpu, data_limit=args.memory)
+    trials = args.trials or cfg.bench.get("trials", 8)
+    max_ratio = cfg.bench.get("max_ratio", 1.0)
+    sides = commands(cfg, envs, [])
+    order = list(sides)
+    runs = {side: [] for side in order}
+    for trial in range(trials):
+        # Rotate who goes first, so no side always runs on a warmer or cooler machine.
+        shift = trial % len(order)
+        for side in order[shift:] + order[:shift]:
+            command, env = sides[side]
+            out = subprocess.run(prefix + command, cwd=folder, env=dict(os.environ, **env), check=True,
+                                 capture_output=True, text=True).stdout
+            runs[side].append(parse(out))
+
+    neoc_runs = runs["neoc"]
+    operations = list(neoc_runs[0]["time"])
+    failed = bool(neoc_runs[0]["error"])
+    for name, message in neoc_runs[0]["error"].items():
+        log(f"neoc {name} failed: {message}")
+    report = dict(kit=kit().report(), environment=environment(limits), trials=trials, max_ratio=max_ratio,
+                  operations={})
+    rows = ["| operation | reference | neoc + module µs | reference µs | median ratio | result |",
+            "|---|---|--:|--:|--:|---|"]
+    neoc_median = {name: statistics.median(r["time"][name] for r in neoc_runs) for name in operations}
+    for name in operations:
+        report["operations"][name] = {"neoc": dict(times=[r["time"][name] for r in neoc_runs])}
+        for ref in cfg.references:
+            first = runs[ref["name"]][0]
+            gated = name in ref.get("gate", operations)
+            entry = dict(gated=gated)
+            if name in first["unsupported"]:
+                result, ref_us, ratio_text = "n/a: not provided", "–", "–"
+            elif name in first["error"]:
+                entry["error"] = first["error"][name]
+                result, ref_us, ratio_text = f"n/a: raised `{first['error'][name][:60]}`", "–", "–"
+            else:
+                theirs = [r["time"][name] for r in runs[ref["name"]]]
+                ratio = statistics.median(n["time"][name] / t for n, t in zip(neoc_runs, theirs))
+                same = first["check"].get(name) == neoc_runs[0]["check"].get(name)
+                problems = ([] if ratio <= max_ratio else [f"slower than {max_ratio}×"]) + \
+                           ([] if same else ["results differ"])
+                if not problems:
+                    result = "pass" if gated else "pass (not gated)"
+                elif gated:
+                    result = "FAIL: " + ", ".join(problems)
+                    failed = True
+                else:
+                    result = "not gated: " + ", ".join(problems)
+                entry.update(times=theirs, ratio=ratio, same_result=same,
+                             their_check=None if same else first["check"].get(name, "")[:200])
+                ref_us, ratio_text = f"{statistics.median(theirs) * 1e6:.1f}", f"{ratio:.3f}"
+            entry["result"] = result
+            report["operations"][name][ref["name"]] = entry
+            rows.append(f"| {name} | {ref['name']} | {neoc_median[name] * 1e6:.1f} | {ref_us} | {ratio_text} "
+                        f"| {result} |")
+    env = report["environment"]
+    conditions = (f"{env['cpu']} ({env['arch']}), kernel {env['kernel']}"
+                  + (" on Docker Desktop" if env["docker_desktop"] else "")
+                  + (f"; pinned to CPU {env['pinned_cpu']}, data ≤ {env['data_limit'] >> 20} MiB"
+                     if env["pinned_cpu"] is not None else "; UNCONSTRAINED")
+                  + f"; cgroup cpu.max {env['cgroup_cpu_max']}, memory.max {env['cgroup_memory_max']}"
+                  + f"; {trials} rotated trials; ratio = neoc time / reference time, gate ≤ {max_ratio}")
+    table = "\n".join(rows) + "\n\n" + conditions + "\n\n" + kit().describe() + "\n"
+    cfg.out.mkdir(parents=True, exist_ok=True)
+    (cfg.out / "bench.md").write_text(table)
+    (cfg.out / "bench.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(table)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a") as f:
+            f.write(table)
+    return 1 if failed else 0
+
+
+def spec(cfg, args):
+    """Build and bench the release library, then run the module's cucumber spec against it as a black box:
+    the spec gets this image's neoc, the library's path and the bench report, and builds nothing itself."""
+    library = cfg.lib / "module" / f"neoc-{cfg.name}.so"
+    env = dict(os.environ, NEOC=shutil.which(NEOC) or NEOC, SPEC_LIBRARY=str(library))
+    benched = 0
+    if args.no_bench and args.coverage:
+        check_pins(cfg)
+        cfg.checked = True
+    elif args.no_bench:
+        build_module(cfg)
+    else:
+        # The spec reads the report it writes (@kit scenarios); a gate it fails fails spec too, after the spec runs.
+        benched = bench(cfg, args)
+        env["SPEC_BENCH_REPORT"] = str(cfg.out / "bench.json")
+    profiles = Path("/tmp/neoc-kit-coverage")
+    if args.coverage:
+        # The library under test is the instrumented one; each neoc process the spec starts writes a profile when it
+        # exits. The spec's own test binary is not instrumented.
+        library = build_instrumented(cfg)
+        shutil.rmtree(profiles, ignore_errors=True)
+        profiles.mkdir(parents=True)
+        env.update(SPEC_LIBRARY=str(library), LLVM_PROFILE_FILE=str(profiles / "%p-%m.profraw"))
+    project = cfg.project
+    test = cfg.spec.get("test", "spec")
+    log(f"spec: {test} against {library}")
+    tested = subprocess.run(["cargo", "test", "--locked", "--test", test, "--manifest-path", project / "Cargo.toml",
+                             "--target-dir", CACHE / "target" / "spec"], env=env).returncode
+    if benched:
+        log("spec: the bench failed a gate or an operation raised (see bench.md)")
+    covered = 0
+    if args.coverage:
+        raw = sorted(profiles.glob("*.profraw"))
+        if not raw:
+            raise SystemExit(f"spec --coverage: no coverage profile was written: no neoc process loaded {library} "
+                             f"and exited normally")
+        merged = profiles / "spec.profdata"
+        run([llvm_tool("llvm-profdata"), "merge", "-sparse", *raw, "-o", merged])
+        llvm_cov = [f"-instr-profile={merged}", f"-ignore-filename-regex={COVERAGE_IGNORE}", str(library)]
+        summary = json.loads(subprocess.run([llvm_tool("llvm-cov"), "export", "-summary-only", *llvm_cov],
+                                            capture_output=True, text=True, check=True).stdout)
+        shown = subprocess.run([llvm_tool("llvm-cov"), "show", "-show-instantiations", "-use-color=false", *llvm_cov],
+                               capture_output=True, text=True, check=True).stdout
+        covered = coverage_report(cfg, summary, shown, f"feature coverage ({len(raw)} neoc processes)",
+                                  "coverage-features")
+    return tested or benched or covered
+
+
+def units(cfg, rest):
+    """The module's gungraun unit benches: instruction counts per function, with Luau embedded (the
+    module's default `module` feature off). gungraun keeps its baselines in the cache volume."""
+    check_pins(cfg, units=True)
+    project = cfg.project
+    bench_name = cfg.bench.get("units", "units")
+    # Docker's default seccomp profile refuses setarch, which gungraun uses to disable ASLR. Instruction
+    # counts hardly depend on it; with --privileged, pass -e GUNGRAUN_ALLOW_ASLR=no to disable it anyway.
+    env = dict(os.environ)
+    env.setdefault("GUNGRAUN_ALLOW_ASLR", "yes")
+    return subprocess.run(["cargo", "bench", "--locked", "--no-default-features", "--bench", bench_name,
+                           "--manifest-path", project / "Cargo.toml", "--target-dir", CACHE / "target" / "units",
+                           "--", *rest], env=env).returncode
+
+
+def coverage_units(cfg, rest):
+    """The module's Rust unit tests in-process, with Luau embedded (its default `module` feature off, as for the unit
+    benches), measured by cargo llvm-cov: 100% of src/ lines or fail."""
+    check_pins(cfg)
+    manifest = ["--manifest-path", str(cfg.project / "Cargo.toml")]
+    # cargo llvm-cov takes no --target-dir; it builds in $CARGO_TARGET_DIR/llvm-cov-target
+    env = dict(os.environ, CARGO_TARGET_DIR=str(CACHE / "target" / "coverage-units"))
+    tested = subprocess.run(["cargo", "llvm-cov", "--no-report", "--locked", "--no-default-features", "--lib",
+                             *manifest, *rest], env=env).returncode
+    if tested:
+        log("coverage-units: the unit tests failed, so there is no coverage to report")
+        return tested
+
+    def report(*options):
+        return subprocess.run(["cargo", "llvm-cov", "report", *manifest, "--ignore-filename-regex", COVERAGE_IGNORE,
+                               *options], env=env, capture_output=True, text=True, check=True).stdout
+
+    summary = json.loads(report("--json", "--summary-only"))
+    shown = report("--text", "--show-instantiations")
+    return coverage_report(cfg, summary, shown, "unit coverage", "coverage-units")
+
+
+def function_costs(n_file, zero_file, calls):
+    """Instructions per call spent in each function itself: its count over `calls` calls minus its count
+    with none, so start-up and warm-up cancel out."""
+    def selfcost(path):
+        out = subprocess.run(["callgrind_annotate", "--inclusive=no", "--threshold=100", path],
+                             capture_output=True, text=True, check=True).stdout
+        costs = {}
+        for line in out.splitlines():
+            match = re.match(r"\s*([\d,]+) \([ \d.]+%\)\s+(.*?)(?: \[([^\]]+)\])?$", line)
+            if match and "PROGRAM TOTALS" not in line:
+                name = re.sub(r"'\d+$", "", match[2].split(":", 1)[-1])
+                where = Path(match[3]).name if match[3] else "?"
+                key = f"{name} [{where}]"
+                costs[key] = costs.get(key, 0) + int(match[1].replace(",", ""))
+        return costs
+    n, zero = selfcost(n_file), selfcost(zero_file)
+    per_call = {k: (n.get(k, 0) - zero.get(k, 0)) / calls for k in set(n) | set(zero)}
+    ranked = sorted(((v, k) for k, v in per_call.items() if v > 0), reverse=True)[:25]
+    return [dict(function=k, instructions_per_call=round(v)) for v, k in ranked]
+
+
+def compare(cfg, operation, summary, baseline):
+    path = cfg.out / "baselines" / baseline / f"{operation}.profile.json"
+    if not path.is_file():
+        raise SystemExit(f"no baseline {baseline} for {operation}: run profile {operation} --save-baseline {baseline}")
+    old = json.loads(path.read_text())
+    lines = [f"\n{operation} against baseline {baseline} (instructions per call):"]
+    for side, now in summary.items():
+        if "instructions_per_call" not in now or "instructions_per_call" not in old.get(side, {}):
+            continue
+        before, after = old[side]["instructions_per_call"], now["instructions_per_call"]
+        lines.append(f"  {side}: {before:,.0f} -> {after:,.0f} ({(after - before) / before:+.1%})")
+        was = {f["function"]: f["instructions_per_call"] for f in old[side].get("functions", [])}
+        changes = sorted(((f["instructions_per_call"] - was.get(f["function"], 0), f["function"])
+                          for f in now.get("functions", [])), key=lambda c: -abs(c[0]))[:8]
+        for delta, function in changes:
+            if delta:
+                lines.append(f"      {delta:+,}  {function[:110]}")
+    report = "\n".join(lines) + "\n"
+    print(report)
+    (cfg.out / f"{operation}.compare-{baseline}.txt").write_text(report)
+
+
+def instructions(path):
+    for line in Path(path).read_text().splitlines():
+        if line.startswith(("summary:", "totals:")):
+            return int(line.split()[1])
+    raise SystemExit(f"no totals in {path}")
+
+
+def profile(cfg, args):
+    if args.side == "all":
+        chosen = ["neoc"] + [r["name"] for r in cfg.references]
+    else:
+        chosen = [args.side]
+        if args.side != "neoc":
+            cfg.reference(args.side)
+    envs = build(cfg, only=set(chosen))
+    folder = stage(cfg)
+    cfg.out.mkdir(parents=True, exist_ok=True)
+    summary = {}
+    for side in chosen:
+        stem = cfg.out / f"{args.operation}.{side}"
+
+        def command(iterations):
+            options = [f"only={args.operation}", f"iterations={iterations}", "warmups=3", "check=false"]
+            return commands(cfg, {side: envs[side]}, options)[side]
+
+        # Instructions per call: the difference between N calls and none, so start-up and
+        # warm-up cancel out. Deterministic, so it shows a 1% change that timing cannot.
+        counts = {}
+        for iterations in (0, args.iterations):
+            cmd, env = command(iterations)
+            out = f"{stem}.{iterations}.callgrind"
+            printed = run(["valgrind", "--tool=callgrind", "--quiet", f"--callgrind-out-file={out}", *cmd],
+                          cwd=folder, env=dict(os.environ, **env), capture_output=True, text=True).stdout
+            outcome = parse(printed)
+            if outcome["unsupported"] or outcome["error"]:
+                Path(out).unlink(missing_ok=True)
+                summary[side] = dict(skipped=outcome["error"].get(args.operation, "not provided"))
+                break
+            counts[iterations] = instructions(out)
+        if side in summary:
+            log(f"{side}: {args.operation} skipped ({summary[side]['skipped']})")
+            continue
+        per_call = (counts[args.iterations] - counts[0]) / args.iterations
+        functions = function_costs(f"{stem}.{args.iterations}.callgrind", f"{stem}.0.callgrind", args.iterations)
+        annotated = subprocess.run(["callgrind_annotate", "--inclusive=yes", "--threshold=99",
+                                    f"{stem}.{args.iterations}.callgrind"],
+                                   capture_output=True, text=True, check=True).stdout
+        Path(f"{stem}.callgrind.txt").write_text(annotated)
+        Path(f"{stem}.0.callgrind").unlink()
+        Path(f"{stem}.{args.iterations}.callgrind").rename(f"{stem}.callgrind")
+        summary[side] = dict(instructions_per_call=per_call, functions=functions,
+                             callgrind=f"{stem}.callgrind", annotated=f"{stem}.callgrind.txt")
+        if args.perf:
+            cmd, env = command(args.iterations * 20)
+            data = f"{stem}.perf.data"
+            run(["perf", "record", "-q", "-F", "4999", "-g", "-o", data, "--", *cmd],
+                cwd=folder, env=dict(os.environ, **env), stdout=subprocess.DEVNULL)
+            script = subprocess.run(["perf", "script", "-i", data], capture_output=True, check=True).stdout
+            folded = subprocess.run(["inferno-collapse-perf"], input=script, capture_output=True, check=True).stdout
+            Path(f"{stem}.folded").write_bytes(folded)
+            svg = subprocess.run(["inferno-flamegraph", "--title", f"{args.operation} ({side})"],
+                                 input=folded, capture_output=True, check=True).stdout
+            Path(f"{stem}.svg").write_bytes(svg)
+            summary[side].update(folded=f"{stem}.folded", flamegraph=f"{stem}.svg")
+        log(f"{side}: {per_call:,.0f} instructions per {args.operation}")
+    (cfg.out / f"{args.operation}.profile.json").write_text(json.dumps(summary, indent=2) + "\n")
+    for side, data in summary.items():
+        if "functions" in data:
+            log(f"\n{side}: {data['instructions_per_call']:,.0f} instructions per {args.operation}; most per call:")
+            for f in data["functions"][:10]:
+                log(f"  {f['instructions_per_call']:>10,}  {f['function'][:110]}")
+    if args.save_baseline:
+        folder = cfg.out / "baselines" / args.save_baseline
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{args.operation}.profile.json").write_text(json.dumps(summary, indent=2) + "\n")
+        log(f"saved baseline {args.save_baseline} for {args.operation}")
+    if args.baseline:
+        compare(cfg, args.operation, summary, args.baseline)
+    return 0
+
+
+def passthrough(cfg, tool, rest):
+    if tool == "neoc":
+        os.environ.update(build_module(cfg))
+        os.execvp(NEOC, [NEOC, *rest])
+    ref = cfg.reference(os.environ["KIT_REFERENCE"]) if "KIT_REFERENCE" in os.environ else cfg.references[0]
+    os.environ.update(build_reference(cfg, ref))
+    binary = LUAJIT if tool == "luajit" else RESTY
+    os.execvp(binary, [binary, *rest])
+
+
+def doctor(cfg):
+    """The kit, the module and its pins, without building anything."""
+    k = kit()
+    print(json.dumps(dict(kit=k.report(), module=cfg.name, project=str(cfg.project), config=str(cfg.path)), indent=2))
+    check_pins(cfg)
+    print("pins match this kit")
+    return 0
+
+
+def main():
+    argv = sys.argv[1:]
+    config = os.environ.get("KIT_CONFIG", "bench/kit.toml")
+    if len(argv) > 1 and argv[0] == "--config":
+        config, argv = argv[1], argv[2:]
+    elif argv and argv[0].startswith("--config="):
+        config, argv = argv[0].split("=", 1)[1], argv[1:]
+    log(kit().describe())
+    try:
+        return command(config, argv)
+    except Drift as drift:
+        log(str(drift))
+        return 2
+
+
+def command(config, argv):
+    if argv and argv[0] == "units":
+        return units(Config(config), [a for a in argv[1:] if a != "--"])
+    if argv and argv[0] == "coverage-units":
+        return coverage_units(Config(config), [a for a in argv[1:] if a != "--"])
+    if argv and argv[0] in ("neoc", "luajit", "resty", "sh"):
+        if argv[0] == "sh":
+            os.execvp("bash", ["bash", *argv[1:]])
+        return passthrough(Config(config), argv[0], argv[1:])
+    parser = argparse.ArgumentParser(prog="neoc-kit", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--config", default=config, help="the module's kit.toml (default bench/kit.toml)")
+    subcommands = parser.add_subparsers(dest="command", required=True)
+    def bench_options(command):
+        command.add_argument("--trials", type=int)
+        command.add_argument("--cpu", type=int, help="CPU to pin every run to (default: the last one available)")
+        command.add_argument("--memory", type=size, default=size("1g"), help="data memory limit per run (default 1g)")
+        command.add_argument("--unconstrained", action="store_true", help="no CPU pinning or memory limit")
+    bench_options(subcommands.add_parser("bench", help="rotated timing against every reference"))
+    s = subcommands.add_parser("spec", help="the cucumber spec against the built library (benches first)")
+    s.add_argument("--no-bench", action="store_true", help="skip the bench and the @kit scenarios")
+    s.add_argument("--coverage", action="store_true",
+                   help="run the spec against a coverage-instrumented library; fail under 100%% of src/ lines")
+    bench_options(s)
+    p = subcommands.add_parser("profile", help="instruction counts, annotated hot spots, flamegraph")
+    p.add_argument("operation")
+    p.add_argument("--side", default="all", help="neoc, a reference name, or all (default)")
+    p.add_argument("--iterations", type=int, default=50)
+    p.add_argument("--perf", action="store_true", help="also sample with perf and draw a flamegraph")
+    p.add_argument("--save-baseline", metavar="NAME", help="keep this profile as baseline NAME")
+    p.add_argument("--baseline", metavar="NAME", help="compare with baseline NAME: total and per function")
+    subcommands.add_parser("build", help="build the module and every reference")
+    subcommands.add_parser("doctor", help="this kit's NeoC and the module's pins, checked; builds nothing")
+    subcommands.add_parser("units", help="the module's gungraun unit benches (arguments after -- go to gungraun)")
+    subcommands.add_parser("coverage-units",
+                           help="the module's unit tests under cargo llvm-cov; fail under 100%% of src/ lines")
+    args = parser.parse_args(argv)
+    cfg = Config(args.config)
+    if args.command == "doctor":
+        return doctor(cfg)
+    if args.command == "bench":
+        return bench(cfg, args)
+    if args.command == "spec":
+        return spec(cfg, args)
+    if args.command == "profile":
+        return profile(cfg, args)
+    print(json.dumps(build(cfg), indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

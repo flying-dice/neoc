@@ -40,3 +40,6 @@ _docs
 .github
 AGENTS.md
 CLAUDE.md
+
+# The neoc module kit builds from its own tooling/module-kit/Dockerfile.dockerignore; a kit change must not rebuild neoc.
+tooling/module-kit

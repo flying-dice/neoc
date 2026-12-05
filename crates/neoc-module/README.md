@@ -133,19 +133,140 @@ What a test has for the module's arguments and for measuring it:
 
 ### In CI
 
-`.github/workflows/native-module-ci.yml` does all of the above on Linux x86-64 and arm64 and on macOS arm64 and x86-64:
+A module repository's CI and release run NeoC's reusable workflows; see [A module repository](#a-module-repository).
+
+## A module repository
+
+A native module lives in its own repository, `flying-dice/neoc-vnd-<name>`, and develops, tests, benches and releases
+with only what NeoC publishes: the module kit image, the `neoc-module` crate, the release binaries and two reusable
+workflows. [`neoc-vnd-simd-json`](https://github.com/flying-dice/neoc-vnd-simd-json) is the reference.
+
+```
+Cargo.toml             cdylib + rlib; features: default = ["module"], module = ["mlua/module"];
+                       neoc-module pinned (below); mlua = "=<the ABI's mlua>"; dev: cucumber, gungraun = "=0.20.1";
+                       [[test]] spec and [[bench]] units, both harness = false
+Cargo.lock             committed: everything builds --locked
+.cargo/config.toml     the macOS link setting
+src/lib.rs             #[cfg_attr(feature = "module", mlua::lua_module)] fn <name>(lua) ...; neoc_module::abi!();
+src/<file>_tests.rs    unit tests, Luau embedded: #[cfg(all(test, not(feature = "module")))] #[path = ...] mod tests;
+types/<name>.d.luau    luau-lsp declarations, shipped in the release archive
+features/*.feature     the spec, in Gherkin
+tests/spec.rs          cucumber, against NEOC and SPEC_LIBRARY (and SPEC_BENCH_REPORT for @kit scenarios)
+benches/units.rs       gungraun unit benches
+bench/kit.toml         the module, its OpenResty references and the bench gate
+bench/bench.lua        the operations, the same code under neoc and LuaJIT
+.github/workflows/     ci.yml and release.yml, below
+```
+
+The kit, its commands and kit.toml: [tooling/module-kit/README.md](../../tooling/module-kit/README.md).
+
+### One NeoC version
+
+Each repository pins one NeoC version in three places, and the tools refuse a mismatch with the fix in the message:
+
+| | a release (`0.2.0`) | edge (`develop`) |
+|---|---|---|
+| `neoc-module` in Cargo.toml | `{ git = "https://github.com/flying-dice/neoc", tag = "v0.2.0" }` | `{ git = "https://github.com/flying-dice/neoc", rev = "<develop commit>" }` |
+| kit image | `flyingdice/neoc-module-kit:0.2.0` | `flyingdice/neoc-module-kit:edge` |
+| workflows | `uses: …@v0.2.0` with `neoc: 0.2.0` | `uses: …@develop` with `neoc: edge` |
+
+- The kit (every command, and the workflows' first job, `neoc-kit doctor`) reads Cargo.lock. Under a release kit,
+  `neoc-module` must be at that release's tag or its commit. Under edge, a `tag` pin is refused, and a `rev` other
+  than the kit's commit is noted; the library's ABI check decides. `mlua` must be the ABI's version, and `gungraun`
+  the kit's gungraun-runner (0.20.1).
+- After each build, `neoc module check` must accept the library: the ABI string is the image's neoc's.
+- The workflows read which ref of themselves the run called (`referenced_workflows`, readable with `actions: read`)
+  and refuse one that is not `v<neoc>` (or `develop` for edge). Without `actions: read` they warn and go on.
+- macOS and the release use the release binaries of `v<neoc>`, which do not exist for edge: the CI's macOS jobs are
+  skipped with a notice, and the release workflow refuses edge.
+
+### The kit
+
+```sh
+kit="docker run --rm -v $PWD:/work -v neoc-kit-cache:/cache flyingdice/neoc-module-kit:0.2.0"
+$kit spec                    # build, check, bench, then the spec (fails on a spec failure or a bench gate)
+$kit spec --coverage         # the spec against an instrumented library: 100% of src/ lines or fail
+$kit coverage-units          # the unit tests under cargo llvm-cov: 100% of src/ lines or fail
+$kit bench                   # rotated paired timing against the OpenResty references -> bench/out/bench.md, .json
+$kit units -- --save-baseline=before    # gungraun instruction counts; then -- --baseline=before
+$kit profile decode --side neoc         # callgrind instructions per call, hottest functions; --perf: flamegraph
+$kit doctor                  # the kit's NeoC and the module's pins, checked; builds nothing
+```
+
+### CI
+
+`.github/workflows/ci.yml`:
 
 ```yaml
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+  actions: read          # lets the workflow check its own ref against `neoc`
 jobs:
-  test:
+  ci:
     uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@v0.2.0
     with:
-      neoc-version: v0.2.0          # the release whose binary tests the module; pin neoc-module at the same tag
-      module: my_lib                # the require name, the --allow name and lib<module>.<so|dylib>
-      working-directory: .          # the folder with the module's Cargo.toml
-      tests: tests/*.luau           # what `neoc run` runs (neoc expands the glob)
-      allow: std:io,std:time        # modules the tests need besides the module itself
+      neoc: 0.2.0
 ```
+
+On Linux x86-64 (ubuntu-24.04) and arm64 (ubuntu-24.04-arm), in the kit image: `spec` (which benches),
+`spec --coverage --no-bench`, `units` and `coverage-units`. bench.md and both coverage reports go to the job summary,
+and the kit's `bench/out` is uploaded as `bench-<name>-linux-<arch>`. On macOS arm64 (macos-15) and x86-64
+(macos-15-intel): the release library is built, checked with the `v<neoc>` binary and put through the spec (`NEOC`,
+`SPEC_LIBRARY`, no bench). Inputs:
+
+| input | default | |
+|---|---|---|
+| `neoc` | required | `edge` or a NeoC release such as `0.2.0` (`v0.2.0` is accepted) |
+| `config` | `bench/kit.toml` | the module's kit.toml: its name, crate path, library name, features and spec test |
+| `spec-args` | `""` | extra arguments to `spec` on Linux, such as `--trials 12` |
+| `units` | `true` | run the gungraun unit benches |
+| `coverage` | `true` | hold both coverage gates |
+| `macos` | `true` | run the spec on macOS (never for edge) |
+| `kit-image` | `flyingdice/neoc-module-kit` | the kit image repository, for a mirror; the tag is always `neoc` |
+
+### Release
+
+`.github/workflows/release.yml`:
+
+```yaml
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    permissions:
+      contents: write    # attach to the release (on a tag only, but the grant is checked on every run)
+      actions: read
+    uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.2.0
+    with:
+      neoc: 0.2.0
+```
+
+For each of `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` (on ubuntu-22.04 and ubuntu-22.04-arm, so
+glibc 2.35 or later, like the neoc binaries) and `aarch64-apple-darwin` and `x86_64-apple-darwin` (macos-15,
+macos-15-intel): build the release library, name it `neoc-<name>.so|dylib`, check it with that target's `v<neoc>`
+binary, and package `neoc-<name>-<version>-<target>.tar.gz` with the library, `types/<name>.d.luau` and a
+`manifest.json` (`name`, `version`, `target`, `abi`, `neoc`, `library`, `types`), plus its `.sha256`. Each archive
+is unpacked and its library loaded, refused without its grant, and put through the spec. On a tag, which must be
+`v<version>` of the crate's Cargo.toml, the archives and checksums are attached to the repository's release.
+
+| input | default | |
+|---|---|---|
+| `neoc` | required | a NeoC release such as `0.2.0`; edge is refused |
+| `config` | `bench/kit.toml` | the module's kit.toml |
+| `types` | `types/<name>.d.luau` | the declarations shipped in the archive |
+| `spec` | `true` | run the spec against each unpacked library |
+| `publish` | `true` | on a tag, attach the archives and checksums to its release (created if missing) |
+| `kit-image` | `flyingdice/neoc-module-kit` | the kit image repository (it checks Cargo.lock) |
 
 ## Versions
 

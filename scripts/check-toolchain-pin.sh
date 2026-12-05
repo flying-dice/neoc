@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fails unless rust-toolchain.toml pins an exact `1.x.y` and every other site
-# that names a Rust version agrees with it: the Dockerfile builder image,
+# that names a Rust version agrees with it: the Dockerfile builder images (root and module kit),
 # and any `.github` workflow. A toolchain bump
 # is an explicit PR that edits all sites and fixes lint fallout.
 set -euo pipefail
@@ -13,7 +13,7 @@ if ! [[ "$channel" =~ ^1\.[0-9]+\.[0-9]+$ ]]; then
 fi
 
 status=0
-files=(Dockerfile)
+files=(Dockerfile tooling/module-kit/Dockerfile)
 while IFS= read -r f; do files+=("$f"); done < <(find .github -type f \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null)
 
 for f in "${files[@]}"; do

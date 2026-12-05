@@ -1,0 +1,14 @@
+# kit_example under neoc against cjson as OpenResty ships it. Paths are relative to this file.
+
+[module]
+name = "kit_example"   # the require and grant name
+path = ".."            # its cargo project
+
+[bench]
+script = "bench.lua"
+trials = 3
+
+[[reference]]
+name = "openresty-cjson"
+kind = "openresty"     # /usr/local/openresty/lualib/cjson.so: nothing to fetch or build
+gate = []              # a smoke test of the pipeline, not a performance claim: no operation is gated

@@ -1,0 +1,3 @@
+# A native module leaves the Luau C API to the neoc that loads it; macOS has to be told.
+[target.'cfg(target_os = "macos")']
+rustflags = ["-C", "link-args=-undefined dynamic_lookup"]
