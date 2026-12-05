@@ -148,10 +148,19 @@ mod tests {
         );
         let report = serde_json::json!({ "operations": { "decode": {}, "encode": {} } });
         let text = performance(&config, &report);
-        assert!(text.starts_with("@kit\nFeature: m as fast as openresty-cjson and lua-x and ungated\n"), "{text}");
-        assert!(text.contains("never more than 50% slower,\n  and to hear about it when it is more than 10% slower"));
+        assert!(
+            text.starts_with("@kit\nFeature: m as fast as openresty-cjson and lua-x and ungated\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "never more than 50% slower,\n  and to hear about it when it is more than 10% slower"
+            )
+        );
         assert!(text.contains("Scenario Outline: <operation> is within 1.5 times openresty-cjson's time"));
-        assert!(text.contains("      | decode |\n      | encode |\n\n  Scenario Outline: <operation> is within 1.5 times lua-x"));
+        assert!(text.contains(
+            "      | decode |\n      | encode |\n\n  Scenario Outline: <operation> is within 1.5 times lua-x"
+        ));
         assert!(text.ends_with("Then m takes at most 1.5 times lua-x's time\n\n    Examples:\n      | operation |\n      | decode |\n"));
         assert!(!text.contains("ungated's time"));
         let parsed = gherkin::Feature::parse(&text, GherkinEnv::default()).expect("the feature parses");
