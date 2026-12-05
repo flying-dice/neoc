@@ -70,7 +70,17 @@ def networkless_node(request):
     ).stdout.strip()
     try:
         assert docker("inspect", "--format", "{{.HostConfig.NetworkMode}}", container).stdout.strip() == "none"
-        assert in_container(container, "ls", "/sys/class/net").stdout.split() == ["lo"]
+        # Linux can create inactive tunnel devices even in an unconnected namespace.
+        links = in_container(container, "sh", "-c", """
+            for link in /sys/class/net/*/flags; do
+                read -r flags < "$link"
+                if [ "$((flags & 1))" -ne 0 ]; then basename "$(dirname "$link")"; fi
+            done
+        """).stdout.split()
+        assert links == ["lo"]
+        assert len(in_container(container, "cat", "/proc/net/route").stdout.splitlines()) == 1
+        assert all(row.split()[-1] == "lo" for row in
+                   in_container(container, "cat", "/proc/net/ipv6_route").stdout.splitlines())
         in_container(container, "test", "!", "-e", INSTALL_DIR)
         in_container(container, "test", "!", "-e", f"{DATA_DIR}/postgres")
         if request.param == "warm":

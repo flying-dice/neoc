@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "configuration": {
+    "suite": "neocloud-offline",
+    "target": "local",
+    "runner": "github-hosted-ubuntu-24.04-x64",
+    "machine": "x86_64",
+    "platform": "linux",
+    "python": "3.12.16",
+    "dependency_settings": {
+      "NEOCLOUD_SPEC_VALKEY_URL": false,
+      "NEOCLOUD_SPEC_KAFKA_BROKERS": false,
+      "NEOCLOUD_SPEC_KAFKA_IMAGE": false,
+      "NEOCLOUD_SPEC_COLD_EMBEDDED": false,
+      "NEOC_EMBEDDING_BIN": false,
+      "SPEC_SKIP_CARGO": false
+    }
+  },
+  "rounds": 3,
+  "outcomes": {
+    "PASSED": 2
+  },
+  "tests": {
+    "neocloud/test_001_bundled_offline.py::test_the_bundled_build_runs_without_a_network[cold]": {
+      "criteria": [
+        [
+          "neocloud",
+          "001",
+          2
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 1409797046
+    },
+    "neocloud/test_001_bundled_offline.py::test_the_bundled_build_runs_without_a_network[warm]": {
+      "criteria": [
+        [
+          "neocloud",
+          "001",
+          2
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 639189886
+    }
+  },
+  "criteria": {
+    "neocloud/001/2": [
+      "PASSED"
+    ]
+  }
+}

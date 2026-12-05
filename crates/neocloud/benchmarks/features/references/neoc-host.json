@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "configuration": {
+    "suite": "neoc-host",
+    "target": "local",
+    "runner": "github-hosted-ubuntu-24.04-x64",
+    "machine": "x86_64",
+    "platform": "linux",
+    "python": "3.12.16",
+    "dependency_settings": {
+      "NEOCLOUD_SPEC_VALKEY_URL": false,
+      "NEOCLOUD_SPEC_KAFKA_BROKERS": false,
+      "NEOCLOUD_SPEC_KAFKA_IMAGE": false,
+      "NEOCLOUD_SPEC_COLD_EMBEDDED": false,
+      "NEOC_EMBEDDING_BIN": false,
+      "SPEC_SKIP_CARGO": false
+    }
+  },
+  "rounds": 3,
+  "outcomes": {
+    "PASSED": 4
+  },
+  "tests": {
+    "neoc/test_002_decide_at_a_permission_prompt.py::test_the_prompt_names_the_module_the_call_site_and_goes_to_stderr": {
+      "criteria": [
+        [
+          "neoc",
+          "002",
+          1
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 167461341
+    },
+    "neoc/test_004_refuse_clearly_without_a_terminal.py::test_with_no_terminal_an_unallowed_module_does_not_wait_for_input": {
+      "criteria": [
+        [
+          "neoc",
+          "004",
+          1
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 120408779
+    },
+    "neoc/test_013_build_a_native_module_with_cargo.py::test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it": {
+      "criteria": [
+        [
+          "neoc",
+          "013",
+          5
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 7075869804
+    },
+    "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_module_dependency_is_a_relative_path_inside_a_checkout": {
+      "criteria": [
+        [
+          "neoc",
+          "013",
+          10
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 5427687
+    }
+  },
+  "criteria": {
+    "neoc/002/1": [
+      "PASSED"
+    ],
+    "neoc/004/1": [
+      "PASSED"
+    ],
+    "neoc/013/10": [
+      "PASSED"
+    ],
+    "neoc/013/5": [
+      "PASSED"
+    ]
+  }
+}
