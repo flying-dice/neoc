@@ -47,6 +47,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Workers never get more than the script that started them](stories/025-workers-inherit-permissions.md)
 - [Run scripts as plain Luau text](stories/026-run-scripts-as-plain-luau-text.md)
 - [Know where neoc keeps what is mine](stories/027-know-where-neoc-keeps-its-files.md)
+- [Test my native module with a released neoc](stories/028-test-a-native-module-with-a-released-neoc.md)
 
 ## Designs
 

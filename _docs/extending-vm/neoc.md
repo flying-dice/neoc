@@ -11,6 +11,10 @@ neoc run example.luau
 
 The generated example puts Cargo’s release directory on `package.cpath` and imports `hello_native`. The scaffold includes the matching SDK and mlua version, the module entry point, an ABI marker and a project grant. Keep the library name, entry point and require name in agreement. Dynamic Luau modules currently support Linux and macOS.
 
+To test the module, use the `neoc` binary of a release; the module needs no test host of its own. `neoc module check target/release/libhello_native.dylib` reads the library without running it, then prints the ABI it was built for or says why this neoc would refuse it. `neoc run 'tests/*.luau' --no-prompt --allow hello_native` runs your test scripts against it. In-memory `std:io` streams (`io.from_string`, `io.buffer`) can be passed to a module's reader and writer arguments, and `std:time.monotonic_ns()` times loops. Pin `neoc-module` to the release tag of the binary you test with. In CI, `native-module-ci.yml` does this on Linux and macOS. [How-to](../../crates/neoc-module/README.md#test-it-with-a-released-neoc) · [Journal: the released neoc as test host](log/2026-12-05-test-native-modules-with-the-released-neoc.md)
+
+neoc and the module each link their own copy of mlua. To recognise an empty array from neoc (for example, from `lib:json`'s `to_table`), compare its metatable with the one neoc publishes under `neoc.array_metatable`.
+
 When distributing a native extension, choose the artifact for the user’s OS, architecture and runtime ABI. A native grant follows the module name across rebuilds, so users must also trust whoever can replace the library at that path.
 
 If you are embedding neoc in a Rust application, you can extend the host at the loader boundary. Choose the built-ins to offer, provide a source for Luau files and supply the permission policy. Native loading requires a native loader supplied by the host. Workers inherit these choices. [Embedding contract](../../crates/neoc/requirements/stories/019-embed-the-runtime.md)

@@ -18,7 +18,7 @@ As a core engineer, I want the files `neoc init` writes to build with plain carg
 - `--kind app-rust` writes a Luau app that points `package.cpath` at `./rust/target/release/`, plus the library crate in `rust/`.
 - No `neoc` command runs cargo, builds a library or edits a `Cargo.lock`.
 - `neoc.json` of a Rust kind allows the new module by name.
-- The `neoc-module` dependency is a path relative to the crate when the project is made inside a checkout of this repository, and otherwise a git dependency on the revision this neoc was built from.
+- The `neoc-module` dependency is a path relative to the crate when the project is made inside a checkout of this repository. Otherwise, it is a git dependency on the release tag this neoc was built for (`tag = "vX.Y.Z"`, set by the release workflow) or, outside a release build, on the revision this neoc was built from.
 
 **Status today:** met 1, 2, 3, 4, 5, 6, 7, 8, 9, 10. The footguns are in comments of `Cargo.toml` (the mismatched name, `panic = "abort"`), `src/lib.rs` (`unwrap`) and `.cargo/config.toml` (`RUSTFLAGS`), and in the generated `README.md`. Building needs the person's own cargo and crates.io, by decision. In the neoc image the dependency's `rev` is the commit the image was built from (build argument `REVISION`).
 
