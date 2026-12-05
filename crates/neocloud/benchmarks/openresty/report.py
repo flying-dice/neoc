@@ -23,6 +23,8 @@ def group(samples, path):
             raise SystemExit(f"Incomplete {sample['runtime']} {sample['mode']} trial in {path}")
         signature = tuple(sample[key] for key in ("workload", "duration", "vus", "rate"))
         signature += (sample.get("http_concurrency", 1),)
+        if sample["workload"] in ("mixed", "projection"):
+            signature += (sample.get("neo_json_mode", "select"), sample.get("openresty_json_mode", "full"))
         groups[sample["runtime"], sample["mode"], signature].append(sample)
     if not groups:
         raise SystemExit(f"No benchmark samples in {path}")

@@ -78,7 +78,7 @@ NEIGHBOR_NOISE_OPERATION=io BENCH_SKIP_BUILD=1 BENCH_NEO_IMAGE=neocloud:neighbor
   spec/.venv/bin/python "$feature_runner" compare --case neighbors --out .tmp/neighbors-io
 ```
 
-For the projection workload, run once with `BENCH_NEO_JSON_MODE=full` and once with `BENCH_NEO_JSON_MODE=select`, using separate output directories. Each compares with the same OpenResty full-document CJSON path. The story and platform-module specs cover broader contracts such as role isolation, durable state, revocable grants and adapter switching.
+The projection workload defaults to a selective pair. For a full-document pair set `BENCH_NEO_JSON_MODE=full BENCH_OPENRESTY_JSON_MODE=full` and use a separate output directory. OpenResty defaults to the published `lua-simdjson` DOM and JSON Pointer API and uses bundled CJSON in full mode. The story and platform-module specs cover broader contracts such as role isolation, durable state, revocable grants and adapter switching.
 
 ## Run the containerized CLI and platform gates
 

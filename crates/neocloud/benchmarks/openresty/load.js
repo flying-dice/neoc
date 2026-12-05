@@ -81,6 +81,8 @@ export function handleSummary({ metrics }) {
   const result = {
     runtime, mode, workload, duration, vus, rate: mode === "rate" ? rate : null,
     http_concurrency: Number(__ENV.HTTP_CONCURRENCY || 1),
+    neo_json_mode: __ENV.NEO_JSON_MODE || "select",
+    openresty_json_mode: __ENV.OPENRESTY_JSON_MODE || "full",
     successful_rps: count("successful_responses") / duration,
     invalid: count("invalid_responses"),
     dropped: count("dropped_iterations"),

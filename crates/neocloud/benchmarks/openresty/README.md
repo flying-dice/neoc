@@ -10,7 +10,7 @@ CPU set. Docker Compose starts a disposable project with no published ports.
 
 | App | Workload | NeoCloud | OpenResty |
 | --- | --- | --- | --- |
-| HTTP | Small JSON GET, 1 KiB JSON POST, and two fields from a 604,292-byte upstream response | `neocloud:http`, `lib:http` | [ngx_lua](https://github.com/openresty/lua-nginx-module), [lua-resty-http](https://github.com/ledgetech/lua-resty-http) and [CJSON](https://github.com/openresty/lua-cjson) |
+| HTTP | Small JSON GET, 1 KiB JSON POST, and two fields from a 604,292-byte upstream response | `neocloud:http`, `lib:http` | [ngx_lua](https://github.com/openresty/lua-nginx-module), [lua-resty-http](https://github.com/ledgetech/lua-resty-http), [CJSON](https://github.com/openresty/lua-cjson) and [lua-simdjson](https://github.com/FourierTransformer/lua-simdjson/tree/1.0.1) |
 | PostgreSQL | Indexed read of one text value | `neocloud:sql` | [pgmoon](https://github.com/leafo/pgmoon) |
 | Redis | GET of one seeded value on Valkey | `neocloud:cache` | [lua-resty-redis](https://github.com/openresty/lua-resty-redis) |
 | DynamoDB | Signed GetItem on LocalStack | [neoc-vnd-aws](https://github.com/flying-dice/neoc-vnd-aws) with `lib:http` | [Kong lua-resty-aws 1.7.3](https://github.com/Kong/lua-resty-aws/tree/1.7.3) |
@@ -41,8 +41,12 @@ Latency measures HTTP send, wait and receive time, excluding connection establis
 
 Use `BENCH_RATE`, `BENCH_RATE_VUS`, `BENCH_VUS`, `BENCH_ROUNDS`, and `BENCH_DURATION` to change trial
 parameters. Use `BENCH_WORKLOAD=http|json|projection|postgres|redis|dynamo` for an individual
-case. Set `BENCH_NEO_JSON_MODE=full` to compare the same upstream call with full JSON
-decoding in NeoCloud. Compose exposes `BENCH_RUNTIME_CPUS`, `BENCH_LOAD_CPUS`,
+case. In the default `select` mode NeoCloud and OpenResty fetch the same JSON object,
+validate the whole input and retain the two requested fields in the script.
+Set `BENCH_NEO_JSON_MODE=full BENCH_OPENRESTY_JSON_MODE=full` to compare full decoding
+against bundled CJSON. The modes can also be changed independently for diagnosis.
+The harness requires matching modes for mixed and projection baselines. The earlier
+mixed and projection timings used full CJSON on OpenResty. Compose exposes `BENCH_RUNTIME_CPUS`, `BENCH_LOAD_CPUS`,
 `BENCH_POSTGRES_CPU`, `BENCH_REDIS_CPU`, `BENCH_LOCALSTACK_CPU` and `BENCH_UPSTREAM_CPU` for equivalent CPU allocation on a
 different runner. Build a fresh NeoCloud image by default or explicitly select an
 existing image with `BENCH_SKIP_BUILD=1` and `BENCH_NEO_IMAGE`.
@@ -133,7 +137,13 @@ return { value = fields:get("id") .. ":" .. fields:get("state") }
 ```
 
 The runtime reads and validates the whole response and retains only the
-requested top-level values. Existing body size and cancellation rules apply.
+requested top-level values. Existing body size and cancellation rules apply. The
+OpenResty control uses `simdjson.open` followed by two JSON Pointer lookups. The
+OpenResty parser builds a native DOM while NeoCloud skips unused values during
+selective deserialization. Both keep the unused fields out of Lua tables.
+OpenResty startup verifies that a malformed unused field and a missing requested
+field are rejected. k6 checks the exact projection of the shared upstream body.
+[Published Lua binding](https://github.com/FourierTransformer/lua-simdjson/tree/1.0.1)
 NeoCloud also encodes JSON handles directly from their Rust document when sending
 a reply. Accepted HTTP sockets use TCP_NODELAY, matching Nginx's default for
 keep-alive. [Serde selective decoding](https://serde.rs/ignored-any.html) ·
@@ -150,10 +160,10 @@ change. An app-wide idle VM queue would address that scheduling behavior.
 
 The default SQL pool allows four connections per NeoCloud app on the node.
 The OpenResty sample permits four per worker, or eight across the two workers.
-OpenResty also reuses upstream connections. NeoCloud's outbound HTTP currently
-closes after each response. Reuse needs to keep stale response cancellation,
-TCP idle timers and TLS policies isolated between borrowers. These differences
-matter for the mixed test independently of JSON decoding.
+Both current controls can reuse upstream HTTP/1.1 connections after reading a
+response to completion. NeoCloud pools connections per VM and OpenResty uses
+worker-local cosocket pools. The early DynamoDB diagnostic below used a NeoCloud
+client that opened a fresh connection for each request.
 
 ## HTTP concurrency and SQL transaction setup
 

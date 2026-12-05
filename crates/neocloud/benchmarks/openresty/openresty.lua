@@ -8,8 +8,13 @@ if app == "http" then
         client:set_timeout(3000)
         local response = assert(client:request_uri("http://upstream/records.json"))
         assert(response.status == 200)
-        local doc = json.decode(response.body)
-        result = { value = doc.id .. ":" .. doc.state }
+        if os.getenv("BENCH_OPENRESTY_JSON_MODE") == "full" then
+            local doc = json.decode(response.body)
+            result = { value = doc.id .. ":" .. doc.state }
+        else
+            local doc = require("simdjson").open(response.body)
+            result = { value = doc:atPointer("/id") .. ":" .. doc:atPointer("/state") }
+        end
     elseif ngx.req.get_method() == "POST" then
         ngx.req.read_body()
         local data = json.decode(ngx.req.get_body_data())

@@ -57,6 +57,11 @@ case "$json_mode" in
     full|select) ;;
     *) echo "Unknown upstream JSON mode $json_mode" >&2; exit 2 ;;
 esac
+export BENCH_OPENRESTY_JSON_MODE=${BENCH_OPENRESTY_JSON_MODE:-select}
+case "$BENCH_OPENRESTY_JSON_MODE" in
+    full|select) ;;
+    *) echo "Unknown OpenResty upstream JSON mode $BENCH_OPENRESTY_JSON_MODE" >&2; exit 2 ;;
+esac
 python3 - "$BENCH_FIXTURES/upstream.json" <<'PY'
 import json
 import sys
@@ -131,8 +136,8 @@ printf '\n'
     printf 'AWS client %s\n' "$aws_revision"
     printf 'dynamo settings neo_vm_pool=%s openresty_keepalive_ms=%s localstack_cpus=%s\n' \
         "${BENCH_VM_POOL_SIZE:-2}" "${BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS:-60000}" "${BENCH_LOCALSTACK_CPUS:-1}"
-    printf '2 vCPUs, 2 GiB per worker. %s-byte upstream body, NeoCloud JSON mode %s\n' \
-        "$(wc -c < "$BENCH_FIXTURES/upstream.json" | tr -d ' ')" "$json_mode"
+    printf '2 vCPUs, 2 GiB per worker. %s-byte upstream body, NeoCloud JSON mode %s, OpenResty JSON mode %s\n' \
+        "$(wc -c < "$BENCH_FIXTURES/upstream.json" | tr -d ' ')" "$json_mode" "$BENCH_OPENRESTY_JSON_MODE"
     worker_budget="NanoCPUs=2000000000 MemoryBytes=2147483648 Cpuset=${BENCH_RUNTIME_CPUS:-0,6}"
     for service in neocloud openresty postgres redis localstack upstream; do
         budget=$(docker inspect --format 'NanoCPUs={{.HostConfig.NanoCpus}} MemoryBytes={{.HostConfig.Memory}} Cpuset={{.HostConfig.CpusetCpus}}' \
@@ -167,6 +172,7 @@ measure() {
     "${compose[@]}" pause "$other"
     "${compose[@]}" run --rm --no-deps -T --user "$(id -u):$(id -g)" \
         -e "RUNTIME=$1" -e "MODE=$2" -e "WORKLOAD=$workload" -e "DURATION=$duration" \
+        -e "NEO_JSON_MODE=$json_mode" -e "OPENRESTY_JSON_MODE=$BENCH_OPENRESTY_JSON_MODE" \
         -e "HTTP_CONCURRENCY=$http_concurrency" -e "RATE=$rate" -e "VUS=$vus" -e "RATE_VUS=$rate_vus" -e "FILE=$1-$2-$3.json" \
         load run --quiet /work/load.js || status=$?
     if [ -n "${NEOC_DIAGNOSTIC_SERVICE:-}" ]; then

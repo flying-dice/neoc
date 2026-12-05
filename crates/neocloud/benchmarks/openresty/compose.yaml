@@ -26,6 +26,7 @@ services:
       dockerfile: Dockerfile.openresty
     environment:
       AWS_EC2_METADATA_DISABLED: "true"
+      BENCH_OPENRESTY_JSON_MODE: "${BENCH_OPENRESTY_JSON_MODE:-select}"
       BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS: "${BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS:-60000}"
 
   upstream:

@@ -58,6 +58,18 @@ class RegressionCheck(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("no baseline with matching workload parameters", result.stderr)
 
+    def test_selective_openresty_projection_needs_its_own_calibration(self):
+        candidate = [dict(sample, openresty_json_mode="select") for sample in REFERENCE]
+        result = self.run_report(candidate)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no baseline with matching workload parameters", result.stderr)
+
+    def test_full_neo_projection_needs_its_own_calibration(self):
+        candidate = [dict(sample, neo_json_mode="full") for sample in REFERENCE]
+        result = self.run_report(candidate)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no baseline with matching workload parameters", result.stderr)
+
     def test_matching_baseline_and_control_are_reported(self):
         result = self.run_report(REFERENCE)
         self.assertEqual(result.returncode, 0, result.stderr)
