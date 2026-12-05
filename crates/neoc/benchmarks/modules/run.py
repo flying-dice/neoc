@@ -40,14 +40,7 @@ def write_json(path, data):
         handle.write("\n")
 
 
-def require_submodules():
-    status = subprocess.check_output(["git", "submodule", "status", "--recursive"], cwd=ROOT, text=True)
-    if any(line.startswith("-") for line in status.splitlines()):
-        raise ValueError("initialize pinned module crates with git submodule update --init --recursive")
-
-
 def build(destination):
-    require_submodules()
     if not destination.parent.is_dir() or destination.exists():
         raise ValueError("choose a new snapshot directory under an existing parent")
     if output("git", "status", "--porcelain"):
@@ -218,7 +211,6 @@ def compare(args):
 
 
 def inventory(pending):
-    require_submodules()
     measured = set()
     for report in (HERE / "results").glob("*/comparison.json"):
         measured.update(json.loads(report.read_text())["modules"])
