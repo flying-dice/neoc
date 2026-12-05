@@ -51,7 +51,7 @@ on:
       kit-image:
         description: The kit image repository, for a mirror (it checks Cargo.lock). Its tag is always `neoc`.
         type: string
-        default: flyingdice/neoc-module-kit
+        default: ghcr.io/flying-dice/neoc-module-kit
 
 # No workflow-wide permissions: the pins job inherits the caller's, so that a caller granting actions: read lets it
 # check this workflow's ref. Every other job asks for what it needs.

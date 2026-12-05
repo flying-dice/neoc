@@ -13,7 +13,7 @@
 #   -f compose.kafka.yaml    queue port on Kafka (Redpanda)
 #
 # Settings (all optional; the defaults are for development, so set the key, token and password for anything else):
-#   NEOCLOUD_IMAGE          neocloud image                     (flyingdice/neocloud:latest)
+#   NEOCLOUD_IMAGE          neocloud image                     (ghcr.io/flying-dice/neocloud:latest)
 #   NEOCLOUD_NODES          replicas of `node`                 (2)
 #   NEOCLOUD_BIND           address the ingress publishes on   (127.0.0.1)
 #   NEOCLOUD_APPS_PORT      published apps port, 0 = random    (8788)
@@ -55,7 +55,7 @@ services:
 
   # Scale it: `--scale node=3`. Each replica's node name is its container id (set NEOCLOUD_NODE only for one node).
   node:
-    image: "${NEOCLOUD_IMAGE:-flyingdice/neocloud:latest}"
+    image: "${NEOCLOUD_IMAGE:-ghcr.io/flying-dice/neocloud:latest}"
     build:
       context: ../..
       dockerfile: crates/neocloud/Dockerfile

@@ -20,7 +20,7 @@ KIT_CONFIG picks another, before the command):
 bench pins every run to one CPU and caps its data memory unless --unconstrained.
 Reports go to <kit.toml folder>/out/.
 
-One NeoC version: the kit is published per NeoC version (flyingdice/neoc-module-kit:<version>, :edge)
+One NeoC version: the kit is published per NeoC version (ghcr.io/flying-dice/neoc-module-kit:<version>, :edge)
 and carries that NeoC's neoc. Every command first names it, then refuses a module whose Cargo.lock
 pins neoc-module to another NeoC release or mlua to another version, a library the kit's neoc would
 not load (`neoc module check`), and (units) a gungraun other than the kit's gungraun-runner.
@@ -49,7 +49,7 @@ LUAJIT = os.environ.get("KIT_LUAJIT", "/usr/local/openresty/luajit/bin/luajit")
 LUALIB = os.environ.get("KIT_LUALIB", "/usr/local/openresty/lualib")
 RESTY = os.environ.get("KIT_RESTY", "/usr/local/openresty/bin/resty")
 NEOC_REPO = "https://github.com/flying-dice/neoc"
-IMAGE = "flyingdice/neoc-module-kit"
+IMAGE = "ghcr.io/flying-dice/neoc-module-kit"
 RELEASE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
 
 

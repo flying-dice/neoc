@@ -39,12 +39,12 @@ instead, so a run depends on neither your cargo target dir nor a database left o
 
 ```sh
 spec/.venv/bin/pytest spec/neoc spec/neocloud --target docker               # images built from this tree, tagged spec-local
-spec/.venv/bin/pytest spec/neocloud --target docker --image-tag edge        # the published flyingdice/neoc:edge and /neocloud:edge
+spec/.venv/bin/pytest spec/neocloud --target docker --image-tag edge        # the published ghcr.io/flying-dice/neoc:edge and /neocloud:edge
 NEOC_IMAGE=neoc:ci NEOCLOUD_IMAGE=neocloud:ci spec/.venv/bin/pytest spec --target docker   # any references (also --neoc-image, --neocloud-image)
 ```
 
 Images: given references (flags or `NEOC_IMAGE` / `NEOCLOUD_IMAGE`) are used as they are and pulled when missing; `--image-tag TAG`
-(namespace from `DOCKERHUB_NAMESPACE`, default `flyingdice`) names the published ones; otherwise both are built from the working
+(namespace from `NEOC_IMAGE_NAMESPACE`, default `ghcr.io/flying-dice`) names the published ones; otherwise both are built from the working
 tree with `docker build` (cached, so unchanged sources cost seconds). Native-module libraries are always built from this tree, in the
 `native-test` stage of the neoc Dockerfile (`--native-builder-image` / `NEOC_NATIVE_BUILDER_IMAGE` names a prebuilt one).
 

@@ -3,14 +3,14 @@
 # image per NeoC version. OpenResty (the performance baseline), the neoc built from this commit of NeoC, NeoC's Rust
 # toolchain, the bench harness, the profilers and the coverage tools. A module repository mounts itself at /work:
 #
-#   docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache flyingdice/neoc-module-kit:<neoc> spec
+#   docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:<neoc> spec
 #
 # Build from the repository root (the build compiles neoc from this checkout):
 #
 #   docker build -f tooling/module-kit/Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t neoc-module-kit:dev .
 #
-# Tools: tooling/module-kit/README.md. Published as flyingdice/neoc-module-kit by .github/workflows/images.yml, with
-# the same tags as flyingdice/neoc.
+# Tools: tooling/module-kit/README.md. Published as ghcr.io/flying-dice/neoc-module-kit by .github/workflows/images.yml, with
+# the same tags as ghcr.io/flying-dice/neoc.
 
 ARG VERSION=dev
 ARG REVISION=unknown

@@ -31,7 +31,7 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 - **Resource URIs:** `require` resolves KV, SQL, queues and flat IPC exports through the consumer’s `resource_allowlist` and the provider’s active sharing policy. Globs cover later providers. Each operation rechecks access.
 - **Apps can be deleted** from the API, CLI, MCP and console. Exact authorized references to shared resources and historical required bindings block deletion unless forced.
 - **Console:** Svelte 5 + shadcn-svelte, atomic design, data layer separate from components, Storybook for everything (337 stories), stable `data-testid` on every interactive element (`bun run check:testids`).
-- **Docker:** published images `flyingdice/neoc` and `flyingdice/neocloud` (`.github/workflows/images.yml`), and a fleet in `crates/neocloud/compose.yaml` (Postgres + scalable nodes + an nginx ingress that re-resolves nodes).
+- **Docker:** published images `ghcr.io/flying-dice/neoc` and `ghcr.io/flying-dice/neocloud` (`.github/workflows/images.yml`), and a fleet in `crates/neocloud/compose.yaml` (Postgres + scalable nodes + an nginx ingress that re-resolves nodes).
 - **MCP:** 35 tools at `/mcp`.
 - Requirements: [`crates/neocloud/requirements/`](crates/neocloud/requirements/index.md). Manual: [`crates/neocloud/README.md`](crates/neocloud/README.md). Handover: the NeoCloud section of [`CLAUDE.md`](CLAUDE.md).
 
@@ -79,13 +79,13 @@ Each is a **Decision** issue in Jira (project NEOC), assigned to the product own
 - Native module loading is proven on macOS; Linux is exercised in the Docker images; **Windows can't load native modules** (mlua has no Luau module mode there).
 - NeoCloud across several real nodes with native modules (a node missing a module) is specified and unit-tested, not exercised end to end.
 - Identity (`neocloud:identity`, multi-user auth) is **shelved**; the console and API use one token.
-- The Docker Hub push needs the `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets (and optionally `DOCKERHUB_NAMESPACE`) in GitHub; nothing has been published yet.
+- Images publish to the GitHub Container Registry (`ghcr.io/flying-dice/…`) with the workflow's own token; no secrets are needed.
 - The tokens pasted during setup (GitLab project and group tokens) should be rotated.
 
 ## Next
 
 1. Answer the eight Decision issues above (NEOC-560 to NEOC-567); the vaults and the spec turn each answer into criteria and tests. New decisions go into Jira the same way.
-2. Add the Docker Hub secrets and publish the first images (`v0.x` tag or a push to `develop` for `edge`).
+2. Publish the first versioned images with a `v0.x` tag (a push to `develop` publishes `edge`).
 3. Linux end-to-end for native modules outside Docker; a multi-node native-module run.
 4. **Long term: move the vos apps onto NeoCloud**, as was done for Notes and Calculator (see below).
 

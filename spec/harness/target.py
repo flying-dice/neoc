@@ -5,7 +5,7 @@ stack of its own (see harness/stack.py). Images come from, in order:
 
   --neoc-image / env NEOC_IMAGE, --neocloud-image / env NEOCLOUD_IMAGE   a reference to use as it is (pulled when missing)
   --image-tag TAG                                                        <namespace>/neoc:TAG and <namespace>/neocloud:TAG
-                                                                         (namespace: env DOCKERHUB_NAMESPACE, default flyingdice)
+                                                                         (namespace: env NEOC_IMAGE_NAMESPACE, default ghcr.io/flying-dice)
   nothing given                                                          built from this working tree, tagged `spec-local`
 
 Everything the run starts is registered here and removed at the end, on Ctrl-C and on SIGTERM too.
@@ -81,7 +81,7 @@ def _have(ref: str) -> bool:
 
 
 def _namespace() -> str:
-    return os.environ.get("DOCKERHUB_NAMESPACE") or "flyingdice"
+    return os.environ.get("NEOC_IMAGE_NAMESPACE") or "ghcr.io/flying-dice"
 
 
 def image(kind: str) -> str:

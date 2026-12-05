@@ -15,7 +15,7 @@ services:
     build:
       context: ../..
       dockerfile: crates/neocloud/Dockerfile
-    image: "${NEOCLOUD_IMAGE:-flyingdice/neocloud:latest}"
+    image: "${NEOCLOUD_IMAGE:-ghcr.io/flying-dice/neocloud:latest}"
     pull_policy: missing
     init: true
     restart: unless-stopped

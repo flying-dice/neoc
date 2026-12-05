@@ -1,7 +1,7 @@
 name: Native module CI
 
 # A native module repository's CI, at one NeoC version. On Linux x86-64 and arm64 the neoc module kit image of that
-# version (flyingdice/neoc-module-kit:<neoc>) builds the module, checks it loads, benches it against its OpenResty
+# version (ghcr.io/flying-dice/neoc-module-kit:<neoc>) builds the module, checks it loads, benches it against its OpenResty
 # references, runs its spec and its gungraun unit benches, and holds two coverage gates, each 100% of the lines of the
 # module's src/: the spec against an instrumented library (black box) and the Rust unit tests (white box). On macOS arm64 and x86-64 the neoc release binary of that
 # version runs the spec against the release library (no bench). Call it at the version you give as `neoc`, which is
@@ -53,7 +53,7 @@ on:
       kit-image:
         description: The kit image repository, for a mirror. Its tag is always `neoc`.
         type: string
-        default: flyingdice/neoc-module-kit
+        default: ghcr.io/flying-dice/neoc-module-kit
 
 # No workflow-wide permissions: the pins job inherits the caller's, so that a caller granting actions: read lets it
 # check this workflow's ref. Every other job asks for what it needs.

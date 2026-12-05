@@ -6,7 +6,7 @@ harness, valgrind (callgrind), perf, inferno, gungraun-runner, cargo-llvm-cov an
 `bench/kit.toml`, and mounts itself at `/work`:
 
 ```sh
-docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache flyingdice/neoc-module-kit:0.2.0 spec
+docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.2.0 spec
 ```
 
 How a module repository is laid out, pinned and wired into CI: [crates/neoc-module/README.md, "A module
@@ -14,8 +14,8 @@ repository"](../../crates/neoc-module/README.md#a-module-repository).
 
 ## Images
 
-`flyingdice/neoc-module-kit`, for linux/amd64 and linux/arm64, published by
-[`.github/workflows/images.yml`](../../.github/workflows/images.yml) with the same tags as `flyingdice/neoc`:
+`ghcr.io/flying-dice/neoc-module-kit`, for linux/amd64 and linux/arm64, published by
+[`.github/workflows/images.yml`](../../.github/workflows/images.yml) with the same tags as `ghcr.io/flying-dice/neoc`:
 
 | tag | built from | its neoc |
 |---|---|---|
@@ -63,7 +63,7 @@ its neoc would not load after building it. Each refusal names the fix and exits 
   ```
   - neoc-module is pinned to NeoC tag v0.1.0 (commit …), but this kit is NeoC 0.2.0 (commit …). Pin one NeoC version
     everywhere: neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.2.0" } in Cargo.toml, then
-    `cargo update -p neoc-module`; or run flyingdice/neoc-module-kit:0.1.0 if you meant v0.1.0.
+    `cargo update -p neoc-module`; or run ghcr.io/flying-dice/neoc-module-kit:0.1.0 if you meant v0.1.0.
   ```
 
 - **mlua.** The version locked must be the one in the image's ABI (`neoc module abi`).

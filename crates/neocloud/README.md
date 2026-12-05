@@ -127,7 +127,7 @@ Override files swap adapters: `-f compose.valkey.yaml` (cache on Valkey), `-f co
 
 ### Run a fleet
 
-The images are published to Docker Hub: `flyingdice/neocloud` and `flyingdice/neoc` (tags: `latest`, `<version>`,
+The images are published to the GitHub Container Registry: `ghcr.io/flying-dice/neocloud` and `ghcr.io/flying-dice/neoc` (tags: `latest`, `<version>`,
 `<major>.<minor>`, and `edge` for the `develop` branch; linux/amd64 and linux/arm64). The compose files in this
 directory use them by default; `NEOCLOUD_IMAGE` picks another, and `up --build` builds from the checkout instead.
 
@@ -159,12 +159,12 @@ Ports: `NEOCLOUD_APPS_PORT` and `NEOCLOUD_API_PORT` (`0` picks a free one: `dock
   on the nodes; nothing else looks there.
 - **Another Postgres.** Set `NEOCLOUD_DATABASE_URL` on the nodes (and drop the `postgres` service). Without it a node
   runs an embedded Postgres in `/var/lib/neocloud`, which is what `compose.single.yaml` and
-  `docker run -v neocloud-data:/var/lib/neocloud -p 8080:8080 flyingdice/neocloud` do.
+  `docker run -v neocloud-data:/var/lib/neocloud -p 8080:8080 ghcr.io/flying-dice/neocloud` do.
 - **An isolated stack** (tests): `COMPOSE_PROJECT_NAME=nc-test NEOCLOUD_APPS_PORT=0 NEOCLOUD_API_PORT=0 docker compose up -d --wait`,
   and `docker compose down -v` throws it away. A unique project name keeps containers, network and volumes apart.
 
-The images are built by `.github/workflows/images.yml` (needs the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`
-and, to publish under another namespace, the repository variable `DOCKERHUB_NAMESPACE`).
+The images are built by `.github/workflows/images.yml`, which pushes with the workflow's own `GITHUB_TOKEN`; no
+secrets are needed.
 
 ### Checks
 

@@ -167,7 +167,7 @@ Each repository pins one NeoC version in three places, and the tools refuse a mi
 | | a release (`0.2.0`) | edge (`develop`) |
 |---|---|---|
 | `neoc-module` in Cargo.toml | `{ git = "https://github.com/flying-dice/neoc", tag = "v0.2.0" }` | `{ git = "https://github.com/flying-dice/neoc", rev = "<develop commit>" }` |
-| kit image | `flyingdice/neoc-module-kit:0.2.0` | `flyingdice/neoc-module-kit:edge` |
+| kit image | `ghcr.io/flying-dice/neoc-module-kit:0.2.0` | `ghcr.io/flying-dice/neoc-module-kit:edge` |
 | workflows | `uses: …@v0.2.0` with `neoc: 0.2.0` | `uses: …@develop` with `neoc: edge` |
 
 - The kit (every command, and the workflows' first job, `neoc-kit doctor`) reads Cargo.lock. Under a release kit,
@@ -183,7 +183,7 @@ Each repository pins one NeoC version in three places, and the tools refuse a mi
 ### The kit
 
 ```sh
-kit="docker run --rm -v $PWD:/work -v neoc-kit-cache:/cache flyingdice/neoc-module-kit:0.2.0"
+kit="docker run --rm -v $PWD:/work -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.2.0"
 $kit spec                    # build, check, bench, then the spec (fails on a spec failure or a bench gate)
 $kit spec --coverage         # the spec against an instrumented library: 100% of src/ lines or fail
 $kit coverage-units          # the unit tests under cargo llvm-cov: 100% of src/ lines or fail
@@ -227,7 +227,7 @@ and the kit's `bench/out` is uploaded as `bench-<name>-linux-<arch>`. On macOS a
 | `units` | `true` | run the gungraun unit benches |
 | `coverage` | `true` | hold both coverage gates |
 | `macos` | `true` | run the spec on macOS (never for edge) |
-| `kit-image` | `flyingdice/neoc-module-kit` | the kit image repository, for a mirror; the tag is always `neoc` |
+| `kit-image` | `ghcr.io/flying-dice/neoc-module-kit` | the kit image repository, for a mirror; the tag is always `neoc` |
 
 ### Release
 
@@ -266,7 +266,7 @@ is unpacked and its library loaded, refused without its grant, and put through t
 | `types` | `types/<name>.d.luau` | the declarations shipped in the archive |
 | `spec` | `true` | run the spec against each unpacked library |
 | `publish` | `true` | on a tag, attach the archives and checksums to its release (created if missing) |
-| `kit-image` | `flyingdice/neoc-module-kit` | the kit image repository (it checks Cargo.lock) |
+| `kit-image` | `ghcr.io/flying-dice/neoc-module-kit` | the kit image repository (it checks Cargo.lock) |
 
 ## Versions
 
