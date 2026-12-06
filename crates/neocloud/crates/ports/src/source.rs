@@ -50,7 +50,7 @@ pub trait SourcePort: Send + Sync {
     /// GitLab are given as their web URL, and the API path is added.
     fn api_url(&self, input: &str) -> Result<String, String>;
     /// The location's canonical form from what a person typed (a name or a URL on this host); `None` when it isn't one.
-    fn parse_location(&self, input: &str, account: Account<'_>) -> Option<String>;
+    fn parse_location(&self, input: &str) -> Option<String>;
     /// Check the host and token: who the token signs in as, or why it can't.
     fn check<'a>(&'a self, account: Account<'a>) -> BoxFuture<'a, PortResult<String>>;
     /// The location's newest releases (drafts left out), newest first.

@@ -73,10 +73,9 @@ fn resolve(
         Some(token) => Some(token.trim().to_owned()),
         None => same_kind.filter(|e| e.api == api).and_then(|e| e.token.clone()),
     };
-    let location =
-        port.parse_location(&body.location, Account { api: &api, token: token.as_deref() }).ok_or_else(
-            || CatalogError::invalid(format!("`{}` isn't a {} location", body.location.trim(), port.title())),
-        )?;
+    let location = port.parse_location(&body.location).ok_or_else(|| {
+        CatalogError::invalid(format!("`{}` isn't a {} location", body.location.trim(), port.title()))
+    })?;
     let asset = body.asset.unwrap_or_default().trim().to_owned();
     if !asset.chars().all(|c| c.is_ascii_alphanumeric() || "._-*+".contains(c)) || asset.len() > 200 {
         return Err(CatalogError::invalid(

@@ -107,7 +107,7 @@ impl SourcePort for GitLab {
 
     /// The project path from `group/project`, `group/sub/project`, or a project URL (with or without `.git`, and with
     /// any `/-/…` page after it).
-    fn parse_location(&self, input: &str, _account: Account<'_>) -> Option<String> {
+    fn parse_location(&self, input: &str) -> Option<String> {
         let text = input.trim();
         let text = text.split_once("/-/").map_or(text, |(project, _)| project).trim_end_matches('/');
         let text = text.strip_suffix(".git").unwrap_or(text);
@@ -209,8 +209,6 @@ impl SourcePort for GitLab {
 mod tests {
     use super::*;
 
-    const ACCOUNT: Account<'static> = Account { api: "https://gitlab.example.com/api/v4", token: None };
-
     #[test]
     fn projects_and_hosts_are_read_from_what_people_type() {
         let gitlab = GitLab::new(reqwest::Client::new());
@@ -219,10 +217,10 @@ mod tests {
             ("https://gitlab.com/group/sub/project.git", "group/sub/project"),
             ("https://gitlab.example.com/group/project/-/releases", "group/project"),
         ] {
-            assert_eq!(gitlab.parse_location(input, ACCOUNT).as_deref(), Some(project), "{input}");
+            assert_eq!(gitlab.parse_location(input).as_deref(), Some(project), "{input}");
         }
         for input in ["project", "group/../x", "group/.hidden"] {
-            assert_eq!(gitlab.parse_location(input, ACCOUNT), None, "{input}");
+            assert_eq!(gitlab.parse_location(input), None, "{input}");
         }
         assert_eq!(gitlab.api_url("").unwrap(), "https://gitlab.com/api/v4");
         assert_eq!(

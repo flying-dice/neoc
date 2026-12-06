@@ -100,7 +100,7 @@ impl SourcePort for GitHub {
     }
 
     /// `owner/name` from `owner/name` or a repository URL (with or without `.git`).
-    fn parse_location(&self, input: &str, _account: Account<'_>) -> Option<String> {
+    fn parse_location(&self, input: &str) -> Option<String> {
         let text = input.trim();
         let text = text.split_once("/releases").map_or(text, |(repo, _)| repo).trim_end_matches('/');
         let text = text.strip_suffix(".git").unwrap_or(text);
@@ -203,8 +203,6 @@ impl SourcePort for GitHub {
 mod tests {
     use super::*;
 
-    const ACCOUNT: Account<'static> = Account { api: "https://api.github.com", token: None };
-
     #[test]
     fn repositories_and_hosts_are_read_from_what_people_type() {
         let github = GitHub::new(reqwest::Client::new());
@@ -214,10 +212,10 @@ mod tests {
             "https://github.com/flying-dice/neoc/releases/tag/v1",
             "https://ghe.example.com/flying-dice/neoc.git",
         ] {
-            assert_eq!(github.parse_location(input, ACCOUNT).as_deref(), Some("flying-dice/neoc"), "{input}");
+            assert_eq!(github.parse_location(input).as_deref(), Some("flying-dice/neoc"), "{input}");
         }
         for input in ["neoc", "a/b/c", "own.er/repo"] {
-            assert_eq!(github.parse_location(input, ACCOUNT), None, "{input}");
+            assert_eq!(github.parse_location(input), None, "{input}");
         }
         assert_eq!(github.api_url("").unwrap(), "https://api.github.com");
         assert_eq!(github.api_url("https://ghe.example.com/").unwrap(), "https://ghe.example.com/api/v3");
