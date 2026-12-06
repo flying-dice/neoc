@@ -219,6 +219,10 @@ impl ModuleSource for Package {
     fn exists(&self, path: &str) -> bool {
         self.files.contains_key(&normalize(path))
     }
+
+    fn is_dir(&self, path: &str) -> bool {
+        neoc_vm_core::resolve::is_folder_of(self.files.keys(), path)
+    }
 }
 
 #[cfg(test)]

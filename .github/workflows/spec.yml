@@ -44,6 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          submodules: true
           fetch-depth: 0
       - id: affected
         uses: ./.github/actions/affected
@@ -66,6 +67,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - id: mode
         env:
           IMAGES: ${{ needs.changes.outputs.images }}
@@ -153,6 +156,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: docker/setup-buildx-action@v3
 
       - name: Build the neoc image

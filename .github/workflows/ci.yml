@@ -67,6 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          submodules: true
           fetch-depth: 0
       - id: affected
         uses: ./.github/actions/affected
@@ -85,6 +86,8 @@ jobs:
       ARGS: ${{ needs.changes.outputs.cargo_args }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - name: Check toolchain pin sites agree
         run: scripts/check-toolchain-pin.sh
       # the selector decides what every other job runs: its own tests run on every change
@@ -130,6 +133,8 @@ jobs:
       CARGO_DENY_SHA256: "98c56e6a408bfa5c3c60744b6015aaa6aa08f743fdeb88386d06fca035bb1786"
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - name: Install cargo-deny (pinned, sha256-verified)
         run: |
           base="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
@@ -168,6 +173,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
         if: env.ARGS != ''
       - name: Install pinned toolchain
         if: env.ARGS != ''

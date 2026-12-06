@@ -5,6 +5,8 @@ importance: "Must have"
 
 # Use the built-in modules for common needs
 
+> **Changing 2026-12-06:** built-in modules move from the `std:` and `lib:` names to `@neoc/<name>` ([decision 029](../decisions/029-neocs-own-library-lives-under-neoc-and-stays-reference-first.md)). The criteria below describe what ships today.
+
 As a product engineer or home-lab user, I want a curated library of modules ready to require, so that my Luau is the business logic and each small idea needs no dependency of its own.
 
 ## Acceptance criteria

@@ -36,6 +36,12 @@ pub trait ModuleSource: Send + Sync {
     fn exists(&self, path: &str) -> bool {
         self.read(path).is_some()
     }
+
+    /// Whether there is a folder at `path` (`""` is the source's root). A source that cannot tell says no, so only a
+    /// file is ever found in it by `require` by path.
+    fn is_dir(&self, _path: &str) -> bool {
+        false
+    }
 }
 
 /// The file system: `path` is handed to the operating system as it is.
@@ -49,6 +55,10 @@ impl ModuleSource for FsSource {
 
     fn exists(&self, path: &str) -> bool {
         Path::new(path).is_file()
+    }
+
+    fn is_dir(&self, path: &str) -> bool {
+        Path::new(if path.is_empty() { "." } else { path }).is_dir()
     }
 }
 
@@ -68,6 +78,20 @@ impl ModuleSource for MemorySource {
     fn read(&self, path: &str) -> Option<Vec<u8>> {
         self.0.get(&normalize(path)).cloned()
     }
+
+    fn is_dir(&self, path: &str) -> bool {
+        is_folder_of(self.0.keys(), path)
+    }
+}
+
+/// Whether `path` is a folder of a source holding the files `paths` (normalised): the root is when it holds any file.
+pub fn is_folder_of<'a>(mut paths: impl Iterator<Item = &'a String>, path: &str) -> bool {
+    let path = normalize(path);
+    if path.is_empty() {
+        return paths.next().is_some();
+    }
+    let prefix = format!("{path}/");
+    paths.any(|file| file.starts_with(&prefix))
 }
 
 /// An embedder's loader of native libraries, behind `package.cpath` and `package.loadlib`.

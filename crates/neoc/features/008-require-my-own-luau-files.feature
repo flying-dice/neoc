@@ -152,9 +152,9 @@ Feature: Require my own Luau files
     Then it exits with status 0
     And stdout contains `'<name>' is a path, not a module name: use dots for folders`
 
+    # A name that starts with ./, ../ or @ is a path for Luau's require-by-string instead (story 031).
     Examples:
       | name |
-      | ../x |
       | a/b  |
       | a\\b |
 

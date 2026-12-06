@@ -11,12 +11,13 @@ use crate::package::PackageConfig;
 use crate::scheduler::Scheduler;
 
 /// Globals removed after the standard libraries load. Each is a sandbox hazard: runtime code loading
-/// (`loadstring`, which mlua adds to Luau), environment and identity tampering (`getfenv`, `setfenv`, `newproxy`),
+/// (`loadstring`, which mlua adds to Luau), environment tampering (`getfenv`, `setfenv`),
 /// GC control (`collectgarbage`, `gcinfo`) and mlua's file-system `require` (the engine's own is installed by
-/// [`package::install`](crate::package::install)). The `io`, `os`, `package`, `debug`, `utf8`, `vector` and `integer` libraries are not opened
+/// [`package::install`](crate::package::install)). The `io`, `os`, `package`, `debug`, `vector` and `integer` libraries are not opened
 /// either and stay on the list so a library a future mlua opens by default is removed. Paths are dotted; the last
 /// segment is the key removed from its parent table. `coroutine.close` goes too: it kills a suspended thread
-/// whoever made it (a task's thread, whose `await` would then return nothing at all).
+/// whoever made it (a task's thread, whose `await` would then return nothing at all). `newproxy` stays: Luau's makes an
+/// empty userdata and nothing more, Lute offers it, and Lute's `@std/json` calls it as it loads.
 const STRIPPED_GLOBALS: &[&str] = &[
     "load",
     "loadstring",
@@ -24,7 +25,6 @@ const STRIPPED_GLOBALS: &[&str] = &[
     "loadfile",
     "getfenv",
     "setfenv",
-    "newproxy",
     "module",
     "collectgarbage",
     "gcinfo",
@@ -35,12 +35,11 @@ const STRIPPED_GLOBALS: &[&str] = &[
     "os",
     "package",
     "debug",
-    "utf8",
     "vector",
     "integer",
 ];
 
-/// A fresh engine: the language libraries only (`coroutine`, `table`, `string`, `math`, `bit32`, `buffer`, and the
+/// A fresh engine: the language libraries only (`coroutine`, `table`, `string`, `utf8`, `math`, `bit32`, `buffer`, and the
 /// base library mlua always opens), the unsafe globals stripped, the string metatable locked, `package` and `require`
 /// over every module (`require("<namespace>:<name>")`).
 ///
@@ -99,7 +98,13 @@ pub fn install_runtime_state(lua: &Lua, life: Life) {
 pub fn make_bare_engine() -> mlua::Result<Lua> {
     crate::host::install();
     let lua = Lua::new_with(
-        StdLib::COROUTINE | StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::BIT | StdLib::BUFFER,
+        StdLib::COROUTINE
+            | StdLib::TABLE
+            | StdLib::STRING
+            | StdLib::UTF8
+            | StdLib::MATH
+            | StdLib::BIT
+            | StdLib::BUFFER,
         mlua::LuaOptions::new(),
     )?;
     publish_array_metatable(&lua)?;

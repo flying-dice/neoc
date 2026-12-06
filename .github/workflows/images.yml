@@ -43,6 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          submodules: true
           fetch-depth: 0
       - id: affected
         uses: ./.github/actions/affected
@@ -77,6 +78,8 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - name: Stamp version from tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: scripts/stamp-version.sh "$GITHUB_REF_NAME"

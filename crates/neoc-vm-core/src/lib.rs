@@ -18,6 +18,7 @@ pub mod host;
 pub mod lifecycle;
 pub mod limits;
 pub mod log_sink;
+pub mod luau_require;
 pub mod modules;
 pub mod osstr;
 pub mod package;

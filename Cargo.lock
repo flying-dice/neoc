@@ -2578,6 +2578,7 @@ dependencies = [
  "mlua",
  "mlua-ir",
  "neoc-abi",
+ "neoc-vm-lute",
  "parking_lot",
  "rand 0.10.4",
  "serde",
@@ -3065,6 +3066,13 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite 0.30.0",
+]
+
+[[package]]
+name = "neoc-vm-lute"
+version = "0.2.0"
+dependencies = [
+ "rust-embed",
 ]
 
 [[package]]

@@ -5,6 +5,8 @@ decided_on: 2026-12-02
 
 # Follow Lua 5.1 module loading exactly
 
+> **Superseded 2026-12-06** by [Resolve modules by Luau's require-by-string rules, as Lute does](027-resolve-modules-by-luau-require-by-string.md). Kept as a record.
+
 `require` and `package` follow the Lua 5.1 manual §5.3: `package.loaded`, `package.loaders` (preload, Lua, C, all-in-one), `package.path`, `package.cpath`, `LUA_PATH` and `LUA_CPATH` with `;;`, scripts may reassign `package.path` and `package.cpath`, `luaopen_` naming and the hyphen rule. No invented conventions: no config keys for search paths, no extra environment variables, no special folders. The default path also covers `.luau`.
 
 ## Rationale

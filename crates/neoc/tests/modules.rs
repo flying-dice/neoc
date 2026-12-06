@@ -177,13 +177,15 @@ fn lua_path_replaces_the_default_unless_it_has_a_double_semicolon_and_a_script_m
 }
 
 #[test]
-fn a_module_name_is_never_a_path() {
+fn a_path_cannot_climb_above_the_folder_a_script_runs_in() {
     let dir = tempdir().unwrap();
-    write(dir.path(), "main.luau", "require('../secret')");
-    let out = neoc(dir.path(), &["run", "main.luau"], &[]);
+    write(&dir.path().join("app"), "main.luau", "require('../secret')");
+    write(dir.path(), "secret.luau", "print('escaped')");
+    let out = neoc(&dir.path().join("app"), &["run", "main.luau"], &[]);
     assert_eq!(out.status.code(), Some(1));
     assert!(
-        stderr(&out).contains("is a path, not a module name"),
+        !String::from_utf8_lossy(&out.stdout).contains("escaped")
+            && stderr(&out).contains("could not get parent of requiring context"),
         "{}",
         stderr(&out)
     );

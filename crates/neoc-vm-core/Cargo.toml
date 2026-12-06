@@ -14,6 +14,7 @@ path = "src/lib.rs"
 
 [dependencies]
 neoc-abi = { workspace = true }
+neoc-vm-lute = { workspace = true }
 mlua-ir = { workspace = true }
 # The engine is Luau.
 mlua = { workspace = true, features = ["async", "send", "macros"] }

@@ -38,6 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          submodules: true
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -113,6 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          submodules: true
           persist-credentials: false
       - name: Require the selected GitHub references
         if: env.MODE == 'check'
@@ -279,6 +281,8 @@ jobs:
           python3 -B crates/neocloud/benchmarks/features/platform/grade_hosted.py \
             "$platform" "$platform/accepted.json" --plan "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
+        with:
+          submodules: true
         if: steps.platform_control.outputs.source != ''
         with:
           ref: ${{ steps.platform_control.outputs.source }}
@@ -324,6 +328,8 @@ jobs:
         if: matrix.suite == 'modules' && env.MODE == 'check'
         run: python3 crates/neocloud/benchmarks/features/grade_libraries.py "$RUNNER_TEMP/perf" crates/neocloud/benchmarks/features/references --plan "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
+        with:
+          submodules: true
         if: steps.control.outputs.source != ''
         with:
           ref: ${{ steps.control.outputs.source }}

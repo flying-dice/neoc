@@ -10,3 +10,6 @@
 [submodule ".agents/skills/fd-coordinate"]
 	path = .agents/skills/fd-coordinate
 	url = https://github.com/flying-dice/fd-coordinate-skill.git
+[submodule "crates/neoc-vm-lute/lute"]
+	path = crates/neoc-vm-lute/lute
+	url = https://github.com/luau-lang/lute.git

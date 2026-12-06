@@ -33,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          submodules: true
           persist-credentials: false
       - name: Validate runner and select profiles
         id: plan
@@ -99,6 +100,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          submodules: true
           persist-credentials: false
       - name: Verify the hosted profile
         run: |
@@ -143,6 +145,8 @@ jobs:
           python3 -B grade_hosted.py "$NEIGHBOR_OUTPUT/baseline.json" "$NEIGHBOR_OUTPUT/accepted.json" \
             --out "$NEIGHBOR_OUTPUT/grade.json" --plan "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
+        with:
+          submodules: true
         if: steps.control.outputs.source != ''
         with:
           ref: ${{ steps.control.outputs.source }}

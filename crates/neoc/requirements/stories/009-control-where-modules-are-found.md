@@ -5,6 +5,8 @@ importance: "Must have"
 
 # Control where modules are found, the Lua way
 
+> **Superseded 2026-12-06** by [decision 027](../decisions/027-resolve-modules-by-luau-require-by-string.md). Its criteria describe what ships today and will be removed with the Lua 5.1 loader.
+
 As a product engineer, I want to point neoc at my libraries the way Lua does, so that I can reuse a library from another folder with a variable or one line and nothing neoc-specific.
 
 ## Acceptance criteria

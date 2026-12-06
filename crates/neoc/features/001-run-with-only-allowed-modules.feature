@@ -47,8 +47,8 @@ Feature: Run a script with only the modules it was allowed
   Scenario: The globals that would bypass the module system are absent and the safe ones stay
     Given a file `main.luau` containing:
       """
-      local removed = { "load", "loadstring", "dofile", "loadfile", "getfenv", "setfenv", "newproxy", "module",
-        "collectgarbage", "gcinfo", "io", "os", "debug", "utf8", "vector", "integer" }
+      local removed = { "load", "loadstring", "dofile", "loadfile", "getfenv", "setfenv", "module",
+        "collectgarbage", "gcinfo", "io", "os", "debug", "vector", "integer" }
       local present = {}
       for _, name in ipairs(removed) do
         if _G[name] ~= nil then present[#present + 1] = name end
@@ -57,7 +57,7 @@ Feature: Run a script with only the modules it was allowed
       if coroutine.close ~= nil then present[#present + 1] = "coroutine.close" end
       print("present:" .. table.concat(present, ","))
       local missing = {}
-      for _, name in ipairs({ "coroutine", "table", "string", "math", "bit32", "buffer", "require", "package", "print", "pcall" }) do
+      for _, name in ipairs({ "coroutine", "table", "string", "math", "bit32", "buffer", "require", "package", "print", "pcall", "newproxy", "utf8" }) do
         if _G[name] == nil then missing[#missing + 1] = name end
       end
       print("missing:" .. table.concat(missing, ","))

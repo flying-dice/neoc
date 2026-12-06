@@ -11,7 +11,7 @@ As a product engineer, I want a script to load only the modules I allowed, so th
 
 - A script that uses only Luau and no `require` runs with no permission and no prompt.
 - A script that requires `std:fs` without it being allowed cannot read or write a file until the module is allowed.
-- The globals that would bypass the module system are absent (`load`, `loadstring`, `dofile`, `loadfile`, `getfenv`, `setfenv`, `newproxy`, `module`, `collectgarbage`, `gcinfo`, `string.dump`, `coroutine.close`, and the libraries `io`, `os`, `debug`, `utf8`, `vector`, `integer`), so a script cannot reach an unallowed capability except through `require`.
+- The globals that would bypass the module system are absent (`load`, `loadstring`, `dofile`, `loadfile`, `getfenv`, `setfenv`, `module`, `collectgarbage`, `gcinfo`, `string.dump`, `coroutine.close`, and the libraries `io`, `os`, `debug`, `vector`, `integer`), so a script cannot reach an unallowed capability except through `require`. `newproxy` and `utf8` stay: Luau's `newproxy` makes only an empty userdata and `utf8` is string functions, Lute offers both, and Lute's `@std/json` needs them ([story 031](031-use-lutes-json-library-unchanged.md)).
 - Permission is per module (`lib:http`, `std:fs`, a native library): allowing `lib:http` does not allow `lib:json`.
 - The first `require` of an unallowed module is the moment permission is decided; looking a name up without loading it asks nothing.
 - A module that is allowed loads for the run without any further check, however often it is required.

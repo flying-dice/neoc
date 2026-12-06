@@ -30,7 +30,7 @@ use crate::resolve::{
 };
 
 /// The names of the libraries the engine opens, which `package.loaded` holds from the start.
-const OPENED: &[&str] = &["coroutine", "table", "string", "math", "bit32", "buffer"];
+const OPENED: &[&str] = &["coroutine", "table", "string", "utf8", "math", "bit32", "buffer"];
 
 /// What an engine's `package` is made of. The default offers every built-in module, reads no files and loads no
 /// native libraries; the embedder says where files come from and whether native code may load.
@@ -158,7 +158,10 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     package.raw_set("loaders", loaders)?;
     package.raw_set("loadlib", loadlib(lua, &natives)?)?;
     package.raw_set("seeall", seeall(lua)?)?;
-    globals.raw_set("require", require(lua, &package, loaded)?)?;
+    let by_path =
+        lua.create_require_function(crate::luau_require::LuteRequirer::new(config.source.clone()))?;
+    lua.set_app_data(ByPath(by_path.clone()));
+    globals.raw_set("require", require(lua, &package, loaded, by_path)?)?;
     globals.raw_set("package", package)?;
     let config = config.clone();
     crate::engine::set_worker_engine(lua, Arc::new(move |life| make_engine(life, &config)));
@@ -393,9 +396,16 @@ impl Loading {
     }
 }
 
-fn require(lua: &Lua, package: &Table, loaded: Table) -> mlua::Result<Function> {
+/// Luau's require-by-string for this engine, which `require` hands a path to ([`crate::luau_require`]).
+#[derive(Clone)]
+struct ByPath(Function);
+
+fn require(lua: &Lua, package: &Table, loaded: Table, by_path: Function) -> mlua::Result<Function> {
     let (package, loading) = (package.clone(), Arc::new(Loading::default()));
     lua.create_function(move |lua, name: String| {
+        if crate::luau_require::is_path(&name) {
+            return by_path.call::<Value>(name);
+        }
         let value: Value = loaded.get(name.as_str())?;
         if value.as_boolean() != Some(false) && !value.is_nil() {
             return Ok(value);
@@ -425,6 +435,12 @@ pub fn install_yielding_require(lua: &Lua) -> mlua::Result<()> {
         crate::lifecycle::async_function(lua, crate::lifecycle::Role::Vm, move |lua, name: String| {
             let (package, loaded, loading) = (package.clone(), loaded.clone(), loading.clone());
             async move {
+                if crate::luau_require::is_path(&name) {
+                    let by_path = lua.app_data_ref::<ByPath>().map(|by_path| by_path.0.clone());
+                    if let Some(by_path) = by_path {
+                        return by_path.call_async::<Value>(name).await;
+                    }
+                }
                 let value: Value = loaded.get(name.as_str())?;
                 if value.as_boolean() != Some(false) && !value.is_nil() {
                     return Ok(value);
@@ -643,9 +659,11 @@ mod tests {
     }
 
     #[test]
-    fn a_name_is_a_module_name_and_never_a_path() {
-        let error = run(&config(&[("x.luau", "return 1")]), "return require('./x')").unwrap_err().to_string();
+    fn a_name_is_a_module_name_and_a_path_goes_to_luaus_require_by_string() {
+        let files = config(&[("a/x.luau", "return 1")]);
+        let error = run(&files, "return require('a/x')").unwrap_err().to_string();
         assert!(error.contains("is a path, not a module name"), "{error}");
+        assert_eq!(run(&files, "return require('./a/x')").unwrap(), "1");
         assert!(
             !run(&config(&[]), "return require('lib:nothing')").unwrap_err().to_string().contains("no file")
         );

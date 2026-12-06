@@ -7,6 +7,8 @@ status: "DRAFT"
 
 neoc is a Luau runtime and its `neoc` command line. It runs scripts, apps and libraries with a curated standard library, loads only the modules a run was allowed, and lets teams add their own Rust modules.
 
+**Direction since 6 December 2026:** neoc becomes a drop-in replacement for [Lute](https://github.com/luau-lang/lute), the way Bun is for Node. Lute's APIs behave the same on neoc (`require`, `@lute/*`, and Lute's own Luau library `@std/*` and `@batteries/*`), and neoc's own reference-first library, toolchain and zero-trust model sit on top under `@neoc/` ([decision 025](decisions/025-be-a-drop-in-replacement-for-lute.md)). [Story 030](stories/030-run-my-lute-project-unchanged.md) carries the work one slice at a time; pages written for the Lua 5.1 conventions are marked superseded or changing.
+
 ## Objective
 
 Bring the supply chain inside the runtime: a rich library of modules backed by popular Rust crates, so the Luau environment is just business logic. Core engineers build abstract platform modules; product engineers iterate quickly on top of them; home-lab users get "all the usual home-labbing goodness without a million dependencies in every little random idea". A run can use only what it was allowed, as under Deno, and what ships (a bundle, a package, an executable) carries what it needs and nothing it was not given.
@@ -50,6 +52,11 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Test my native module with a released neoc](stories/028-test-a-native-module-with-a-released-neoc.md)
 - [Develop, bench and release my native module at one NeoC version](stories/029-develop-a-native-module-at-one-neoc-version.md)
 
+### Lute compatibility
+
+- [Run my Lute project on neoc unchanged](stories/030-run-my-lute-project-unchanged.md) (the umbrella, with its backlog)
+- [Use Lute's JSON library unchanged](stories/031-use-lutes-json-library-unchanged.md) (slice 1)
+
 ## Designs
 
 - [Permission prompt and refusal](designs/001-permission-prompt-and-refusal.md)
@@ -67,7 +74,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Ask at the first require, showing the call site](decisions/003-ask-per-module-at-first-require.md)
 - [Write allow always where the code lives](decisions/004-write-allow-always-where-the-code-lives.md)
 - [Local Luau files need no permission; native libraries do](decisions/005-trust-local-luau-files-but-not-native-libraries.md)
-- [Follow Lua 5.1 module loading exactly](decisions/006-follow-lua-51-module-loading-exactly.md)
+- [Follow Lua 5.1 module loading exactly](decisions/006-follow-lua-51-module-loading-exactly.md) (superseded by [decision 027](decisions/027-resolve-modules-by-luau-require-by-string.md))
 - [Let people bring native modules, checked for version](decisions/007-let-people-bring-native-modules.md)
 - [neoc is not a Rust toolchain: it never runs cargo](decisions/008-never-run-cargo.md)
 - [Support dynamic native modules on Linux and macOS only](decisions/009-support-native-modules-on-linux-and-macos-only.md)
@@ -86,12 +93,18 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Native allow always records the module name only](decisions/021-native-grants-record-the-name-only.md) (decided by the user)
 - [No backward-compatibility or migration obligations before the first release](decisions/022-no-compatibility-obligations-before-the-first-release.md) (decided by the user)
 - [neoc works offline and needs no toolchain; building Rust is the user's job](decisions/023-neoc-works-offline-and-needs-no-toolchain.md) (decided by the user)
-- [Grade performance against the pinned OpenResty reference, where a criterion asks](decisions/024-grade-performance-against-the-openresty-reference.md) (decided by the product owner)
+- [Grade performance against the pinned OpenResty reference, where a criterion asks](decisions/024-grade-performance-against-the-openresty-reference.md) (decided by the product owner; superseded for neoc by [decision 026](decisions/026-lute-is-neocs-reference.md), still NeoCloud's)
+- [Be a drop-in replacement for Lute](decisions/025-be-a-drop-in-replacement-for-lute.md) (decided by the product owner, 2026-12-06)
+- [Lute is neoc's reference for compatibility and performance](decisions/026-lute-is-neocs-reference.md) (decided by the product owner, 2026-12-06)
+- [Resolve modules by Luau's require-by-string rules, as Lute does](decisions/027-resolve-modules-by-luau-require-by-string.md) (decided by the product owner, 2026-12-06)
+- [Run Lute's own Luau library unchanged](decisions/028-run-lutes-own-luau-library-unchanged.md) (decided by the product owner, 2026-12-06)
+- [neoc's own library lives under `@neoc/` and stays reference-first](decisions/029-neocs-own-library-lives-under-neoc-and-stays-reference-first.md) (decided by the product owner, 2026-12-06)
 
 ## Scope
 
 - A permission model for modules: prompt, flags, `neoc.json`, trust store, refusal.
-- Module loading by Lua 5.1 rules: Luau files, native libraries, `LUA_PATH`, `LUA_CPATH`.
+- Lute compatibility: Luau require-by-string, the native `@lute/*` modules, Lute's own `@std/*` and `@batteries/*` running unchanged, and `task` ordering on tokio.
+- neoc's own reference-first library under `@neoc/`, with exact conversion to and from Lute's values.
 - Native modules written in Rust with mlua, their version check, and `neoc init` for four project kinds.
 - Running: a script, an inline snippet, many scripts and globs, test files, arguments, exit status.
 - Packaging: folder, `.zip`, `.tar.gz`, `neoc bundle`, `neoc compile`.
@@ -100,7 +113,8 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 ## Non-functional requirements
 
 - **Zero trust by default.** A run can use only the modules allowed by a flag, `neoc.json`, the trust store or an answer at the prompt. Nothing a script does widens its own permissions. Pure Luau needs no permission. Verifiable: a script requiring `std:fs` with no allow fails with a denial naming the call site.
-- **Standard Lua semantics.** `require` and `package` behave as the Lua 5.1 manual §5.3 describes ([Follow Lua 5.1 module loading exactly](decisions/006-follow-lua-51-module-loading-exactly.md)). Deliberate departures are listed in the open questions, not scattered.
+- **Lute semantics.** What Lute's APIs promise, neoc does: Lute's own tests at the pinned release pass on neoc except the files listed as deferred ([decision 026](decisions/026-lute-is-neocs-reference.md)). Deliberate departures are listed in the open questions, not scattered. (This replaces "Standard Lua semantics", [decision 006](decisions/006-follow-lua-51-module-loading-exactly.md).)
+- **Performance against Lute.** Paired workloads take at most 1.5x Lute's time and warn above 1.1x; OpenResty remains the reference for NeoCloud only.
 - **Actionable error messages.** A failure about modules, permissions or packaging names what happened, shows the call site where there is one, and says what to do ([Understand a failure from its message](stories/017-understand-a-failure.md)).
 - **Offline, and no toolchain.** `neoc run`, `bundle`, running a zip or tar.gz, `compile` from prebuilt libraries and `init` work offline and need no toolchain; neoc itself makes no network call. Building a native module is the person's own Rust toolchain's job, with its usual network access ([decision](decisions/023-neoc-works-offline-and-needs-no-toolchain.md)).
 - **No terminal, no hang.** With no terminal, or `--no-prompt`, neoc never waits for input. A compiled executable never prompts.
@@ -124,6 +138,8 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - NeoCloud's own behaviour (hosting, grants by an operator, clusters).
 - Compatibility with anything before the first release.
 - A UI: neoc has no screen, so there is no prototype stage.
+- Lute's own command line and toolchain (`lute test`, `lint`, `format`, `doc`, `pkg`, `debug`, `self`): neoc brings its own ([decision 025](decisions/025-be-a-drop-in-replacement-for-lute.md)).
+- Lute's implementation underneath its API (libuv, its scheduler's internals): neoc stays on tokio.
 
 ## Open questions
 
@@ -141,6 +157,8 @@ Each item quotes the statements in tension, with their source: a user decision o
 8. **Settled: a refusal quotes the file the `require` is in.** The framed snippet is cut from that file (the entry script, another Luau file of the script, package or bundle), as the story says. See [Be refused clearly when there is nobody to ask](stories/004-refuse-clearly-without-a-terminal.md).
 
 ### Module loading against Lua 5.1 §5.3
+
+Superseded by [decision 027](decisions/027-resolve-modules-by-luau-require-by-string.md): questions 9 to 11 describe the Lua 5.1 loader that Luau's require-by-string replaces, and are kept as a record.
 
 9. **Settled: what `neoc.json` holds.** `allow`, and in a package `main` (or `entry`); every other key is kept in place when allow always rewrites the file. The READMEs now say so. See [neoc.json and the per-user trust store](designs/002-neoc-json-and-trust-store.md).
 10. **Departures from §5.3 that are deliberate.** The default `package.path` is `./?.luau;./?.lua;./?/init.luau;./?/init.lua` and the default `package.cpath` is `./?.so;./?.dylib` (`./?.dll` where there is no Unix); `./?/init.*` is not among Lua 5.1's `./`-relative defaults. README says "the extensions are the only change from Lua's default", which is not true of `init.*`. Also a name with `/`, `\`, `:` or NUL is never a file (stricter than §5.3, and it answers whether `:` is allowed in file names: it is not), and `package.cpath` starts with the extraction folder in a package or executable. Accept each as deliberate and record it, or revert?
@@ -164,6 +182,10 @@ Each item quotes the statements in tension, with their source: a user decision o
 19. **Limits count a folder's every entry.** Settled: every file of a folder counts toward the 32 MiB, whether or not neoc reads it. Open: `neoc run <dir>` counts every non-hidden file and folder against the 2,000-entry limit too, including a Rust `target/` folder, so an `app-rust` project folder is probably refused. Should a folder be read differently from an archive (skip `target/`)? See [Run an app from a folder, a zip or a tar.gz](stories/007-run-an-app-from-a-folder-or-archive.md). Decision in Jira: [NEOC-562](https://flying-dice.atlassian.net/browse/NEOC-562).
 20. **`*.test.luau` is not a test file.** README says nothing; the code summarises only `*.test.lua` and `*.spec.lua`, so a `greet.test.luau` runs, prints no summary and a failing test does not fail the run. Intended, given that the apps use `.luau`? See [Run test files and read the verdict](stories/023-run-tests.md). Decision in Jira: [NEOC-561](https://flying-dice.atlassian.net/browse/NEOC-561).
 21. **Ctrl-C on a script that ignores shutdown.** Code: neoc takes over Ctrl-C and SIGTERM to fire a shutdown signal for `std:workers`; a script that never waits for it may not be interruptible (inferred; not run). What should Ctrl-C do? See [Rely on the exit status and a clean shutdown](stories/024-rely-on-exit-status.md). Decision in Jira: [NEOC-560](https://flying-dice.atlassian.net/browse/NEOC-560).
+
+### Lute compatibility
+
+Raised and answered one slice at a time, when a slice runs into them (see [story 030](stories/030-run-my-lute-project-unchanged.md)).
 
 The READMEs that disagreed with the code were corrected on 2026-12-02: the native prompt shows `(my_lib.dylib)`; what `neoc.json` holds; bare names are not checked; `.tgz` and the `entry` key are accepted; `neoc init` writes a relative path inside the checkout and a pinned git dependency elsewhere; Windows native modules are unsupported (its default `cpath` is `./?.dll`, which nothing can use).
 
