@@ -159,12 +159,18 @@ impl LuteRequirer {
     }
 
     fn go(&mut self, root: Root, path: String) -> Result<(), NavigateError> {
+        self.release_config();
         let resolved = self.resolve(root, &path)?;
         // a native file resolves only when it is offered (`is_file`), so it names a module
         self.native =
             if root == Root::Native { resolved.as_deref().and_then(crate::lute::file) } else { None };
         (self.root, self.path, self.resolved) = (root, path, resolved);
         Ok(())
+    }
+
+    /// Drops the configuration bytes kept for Luau's buffer retry, once resolution has moved past that read.
+    fn release_config(&mut self) {
+        self.config.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner).take();
     }
 
     /// The chunk name a module file runs under, as Lute names it (`RequireVfs::getChunkname`): `@` and its path for the
@@ -222,6 +228,7 @@ impl Require for LuteRequirer {
     }
 
     fn reset(&mut self, chunk_name: &str) -> Result<(), NavigateError> {
+        self.release_config();
         let noted = (without_line(chunk_name) == REQUIRE_CHUNK)
             .then_some(self.caller.as_ref())
             .flatten()
@@ -304,11 +311,15 @@ impl Require for LuteRequirer {
 
     fn config(&self) -> io::Result<Vec<u8>> {
         // mlua asks only after `has_config` found and read the file, and asks again when Luau's buffer was too small
-        // for it: every ask gets the same bytes.
+        // for it: every ask gets the same bytes. Both asks happen inside one `getConfig` call, before Luau navigates
+        // again or loads (mlua 0.12.2 `get_config_status`, then `get_config`, retried on `BufferTooSmall`), so the
+        // bytes are released when the next navigation step or the load begins (`release_config`).
         Ok(self.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().unwrap_or_default())
     }
 
     fn loader(&self, lua: &Lua) -> mlua::Result<Function> {
+        // resolution is over: Luau has read whatever configuration it wanted
+        self.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
         let file = self.resolved.as_deref().unwrap_or(&self.path);
         if let Some(module) = self.native {
             return Self::native_loader(lua, module);
@@ -576,6 +587,33 @@ mod tests {
         let files = [(".luaurc", config.as_str()), ("lib/util.luau", "return 'util'")];
         let answer = run(&files, "return require('@util')");
         assert_eq!(answer.as_deref().map_err(ToString::to_string), Ok("util"));
+    }
+
+    /// The configuration kept for Luau's buffer retry is released when resolution moves on, and when loading begins.
+    #[test]
+    fn the_configuration_bytes_are_released_once_resolution_moves_on() {
+        use mlua::luau::Require;
+        let source = MemorySource::new([
+            ("lib/.luaurc".to_owned(), b"{}".to_vec()),
+            ("lib/x.luau".to_owned(), b"return 1".to_vec()),
+        ]);
+        let mut requirer = LuteRequirer::new(Arc::new(source));
+        let held = |requirer: &LuteRequirer| requirer.config.lock().is_ok_and(|c| c.is_some());
+        let at_lib = |requirer: &mut LuteRequirer| {
+            assert!(requirer.reset("@lib/x.luau").is_ok() && requirer.to_parent().is_ok());
+        };
+        at_lib(&mut requirer);
+        assert!(requirer.has_config() && held(&requirer));
+        assert_eq!(requirer.config().ok().as_deref(), Some(&b"{}"[..]));
+        assert_eq!(requirer.config().ok().as_deref(), Some(&b"{}"[..]), "the retry gets the bytes again");
+        assert!(requirer.to_parent().is_ok() && !held(&requirer), "navigation releases them");
+        at_lib(&mut requirer);
+        assert!(requirer.has_config() && held(&requirer));
+        assert!(requirer.reset("@lib/x.luau").is_ok() && !held(&requirer), "reset releases them");
+        assert!(requirer.to_parent().is_ok() && requirer.has_config() && held(&requirer));
+        let lua = mlua::Lua::new();
+        let _ = requirer.loader(&lua);
+        assert!(!held(&requirer), "loading releases them");
     }
 
     /// A named pipe where a configuration would be is not a configuration: reading it would wait for a writer. The

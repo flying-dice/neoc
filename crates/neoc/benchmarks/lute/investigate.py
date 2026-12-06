@@ -33,7 +33,18 @@ def parse_runtime(text):
     kind, _, path = rest.partition(":")
     if not name or kind not in ("neoc", "lute") or not path:
         raise argparse.ArgumentTypeError(f"expected NAME=neoc|lute:PATH, got {text!r}")
+    if "/" in path:
+        # a path with a directory part is the caller's: the trials run from a scratch directory, so fix it here, once
+        path = os.path.abspath(path)
     return {"name": name, "kind": kind, "path": path}
+
+
+def reject_duplicates(runtimes):
+    """Outputs and samples are keyed by name: a repeated name would overwrite the first runtime's."""
+    names = [r["name"] for r in runtimes]
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        raise SystemExit(f"each --runtime needs its own NAME; repeated: {', '.join(repeated)}")
 
 
 def check(workload, runtimes, cwd, env):
@@ -68,6 +79,7 @@ def main(argv=None):
     parser.add_argument("--case", action="append")
     parser.add_argument("--scratch", default=None)
     args = parser.parse_args(argv)
+    reject_duplicates(args.runtime)
 
     manifest = paired.load_manifest()
     catalogue = {w["id"]: w for w in PROBES + manifest["workloads"] if w["kind"] != "placeholder"}

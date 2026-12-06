@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 import fixtures
+import investigate
 import paired
 
 
@@ -90,6 +91,22 @@ class PairedTests(unittest.TestCase):
                 json.load(handle)
             modules = [name for name in fixtures.write(one) if name.startswith("tree/") and name != "tree/root.luau"]
             self.assertEqual(len(modules), 50)
+
+    def test_a_runtime_name_used_twice_is_refused_before_anything_runs(self):
+        with tempfile.TemporaryDirectory() as out:
+            report = os.path.join(out, "report.json")
+            with self.assertRaises(SystemExit) as refused:
+                investigate.main(["--runtime", "lute=lute:/no/a", "--runtime", "lute=lute:/no/b", "--out", report])
+            self.assertIn("lute", str(refused.exception.code))
+            self.assertFalse(os.path.exists(report))
+        investigate.reject_duplicates([investigate.parse_runtime("a=lute:/x"), investigate.parse_runtime("b=lute:/x")])
+
+    def test_a_relative_runtime_path_is_made_absolute_once_and_a_bare_name_is_left_for_the_path(self):
+        explicit = investigate.parse_runtime("lute=lute:./build/release/lute")
+        self.assertEqual(explicit["path"], os.path.abspath("./build/release/lute"))
+        self.assertTrue(os.path.isabs(explicit["path"]))
+        self.assertEqual(investigate.parse_runtime("lute=lute:lute")["path"], "lute")
+        self.assertEqual(investigate.parse_runtime("n=neoc:/opt/neoc")["path"], "/opt/neoc")
 
 
 if __name__ == "__main__":

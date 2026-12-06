@@ -19,6 +19,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out="${1:-target/lute-coverage}"
 only="${2:-both}"
+case "$only" in
+  both | white | black | summary) ;;
+  *)
+    echo "usage: scripts/lute-coverage.sh [out-dir] [white|black|summary]  (unknown mode '$only')" >&2
+    exit 2
+    ;;
+esac
 mkdir -p "$out"
 
 # The Lute work's own source: the require resolver and Lute host in core, the lute crate, every native crate.
@@ -101,6 +108,10 @@ fi
 
 if [ "$only" = summary ]; then
   for gate in white black; do [ -f "$out/$gate.lcov" ] && gates+=("$gate"); done
+  if [ "${#gates[@]}" -eq 0 ]; then
+    echo "no coverage report to summarise: neither $out/white.lcov nor $out/black.lcov exists (run a gate first)" >&2
+    exit 1
+  fi
 fi
 for gate in ${gates[@]+"${gates[@]}"}; do
   if [ ! -f "$out/$gate.lcov" ]; then
