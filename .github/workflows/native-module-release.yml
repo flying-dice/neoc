@@ -21,8 +21,10 @@ name: Native module release
 #       with:
 #         neoc: 0.2.0
 #
-# The version is the module crate's Cargo.toml version; a tag must be v<version>. Linux builds on ubuntu-22.04, like
-# the neoc binaries, so the library needs glibc 2.35 or later. crates/neoc-module/README.md ("A module repository").
+# Before anything is built, `neoc-kit doctor --strict` checks the pins against the kit and the DRY rules
+# (tooling/module-kit/README.md). The version is the module crate's Cargo.toml version; a tag must be v<version>.
+# Linux builds on ubuntu-22.04, like the neoc binaries, so the library needs glibc 2.35 or later.
+# crates/neoc-module/README.md ("A module repository").
 on:
   workflow_call:
     inputs:
@@ -146,11 +148,12 @@ jobs:
               exit 1
             fi
           done <<< "$called"
-      - name: The module's pins match the kit
+      # the pins against the kit, then the DRY rules: a module keeps only what is its own (tooling/module-kit/README.md)
+      - name: The module's pins match the kit, and it keeps only what is its own
         env:
           IMAGE: ${{ steps.resolve.outputs.image }}
           KIT_CONFIG: ${{ inputs.config }}
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -e KIT_CONFIG "$IMAGE" doctor
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -e KIT_CONFIG "$IMAGE" doctor --strict
 
   package:
     name: package (${{ matrix.target }})

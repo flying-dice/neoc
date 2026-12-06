@@ -275,6 +275,7 @@ kit="docker run --rm -v $PWD:/work -v neoc-kit-cache:/cache ghcr.io/flying-dice/
 $kit spec                    # build, check, bench, then the spec (fails on a spec failure or a bench gate)
 $kit spec --coverage --no-bench   # the spec against an instrumented library: 100% of src/ lines or fail
 $kit coverage-units          # the unit tests under cargo llvm-cov: 100% of src/ lines or fail
+$kit lint                    # rustfmt's default style and clippy -D warnings, on every target
 $kit bench                   # rotated paired timing against the OpenResty references -> bench/out/bench.md, .json
 $kit units -- --save-baseline=before    # gungraun instruction counts; then -- --baseline=before
 $kit profile decode --side neoc         # callgrind instructions per call, hottest functions; --perf: flamegraph
@@ -301,8 +302,9 @@ jobs:
       neoc: 0.2.0
 ```
 
-On Linux x86-64 (ubuntu-24.04) and arm64 (ubuntu-24.04-arm), in the kit image: `spec` (which benches),
-`spec --coverage --no-bench`, `units` and `coverage-units`. bench.md and both coverage reports go to the job summary,
+First `doctor --strict`: the pins and the [DRY rules](../../tooling/module-kit/README.md#dry-rules). Then on Linux
+x86-64 (ubuntu-24.04) and arm64 (ubuntu-24.04-arm), in the kit image: `spec` (which benches),
+`spec --coverage --no-bench`, `units`, `coverage-units` and `lint`. bench.md and both coverage reports go to the job summary,
 and the kit's `bench/out` is uploaded as `bench-<name>-linux-<arch>`. On macOS arm64 (macos-15) and x86-64
 (macos-15-intel): the release library is built, checked with the `v<neoc>` binary and put through the spec (`NEOC`,
 `SPEC_LIBRARY`, no bench). Inputs:

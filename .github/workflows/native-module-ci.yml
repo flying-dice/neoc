@@ -2,7 +2,7 @@ name: Native module CI
 
 # A native module repository's CI, at one NeoC version. On Linux x86-64 and arm64 the neoc module kit image of that
 # version (ghcr.io/flying-dice/neoc-module-kit:<neoc>) builds the module, checks it loads, benches it against its OpenResty
-# references, runs its spec and its gungraun unit benches, and holds two coverage gates, each 100% of the lines of the
+# references, runs its spec and its gungraun unit benches, lints it, and holds two coverage gates, each 100% of the lines of the
 # module's src/: the spec against an instrumented library (black box) and the Rust unit tests (white box). On macOS arm64 and x86-64 the neoc release binary of that
 # version runs the spec against the release library (no bench). Call it at the version you give as `neoc`, which is
 # also the version the module's neoc-module is pinned to:
@@ -14,8 +14,10 @@ name: Native module CI
 #         neoc: 0.2.0
 #
 # Before anything is built it refuses a mismatch: this workflow's ref against `neoc`, and the module's Cargo.lock
-# (neoc-module, mlua, gungraun) against the kit. `neoc: edge` uses the kit built from develop: call the workflow
-# @develop and pin neoc-module by rev. No macOS binaries exist for edge, so its macOS jobs are skipped with a notice.
+# (neoc-module, mlua, gungraun) against the kit; and `neoc-kit doctor --strict` refuses a repository that breaks a DRY
+# rule (a copy of what NeoC provides, or a template file left out). `neoc: edge` uses the kit built from develop: call
+# the workflow @develop and pin neoc-module by rev. No macOS binaries exist for edge, so its macOS jobs are skipped
+# with a notice.
 # The module is described by its kit.toml: crates/neoc-module/README.md ("A module repository") and
 # tooling/module-kit/README.md.
 on:
@@ -150,11 +152,12 @@ jobs:
               exit 1
             fi
           done <<< "$called"
-      - name: The module's pins match the kit
+      # the pins against the kit, then the DRY rules: a module keeps only what is its own (tooling/module-kit/README.md)
+      - name: The module's pins match the kit, and it keeps only what is its own
         env:
           IMAGE: ${{ steps.resolve.outputs.image }}
           KIT_CONFIG: ${{ inputs.config }}
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -e KIT_CONFIG "$IMAGE" doctor
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" -e KIT_CONFIG "$IMAGE" doctor --strict
       - name: No macOS for edge
         if: steps.resolve.outputs.release != 'true' && inputs.macos
         run: echo "::notice title=macOS skipped::neoc edge has no macOS release binaries; the macOS jobs run for a NeoC release (neoc X.Y.Z)."
@@ -210,6 +213,10 @@ jobs:
       - name: Unit coverage (the Rust unit tests)
         if: ${{ !cancelled() && inputs.coverage }}
         run: docker run --rm -v "$GITHUB_WORKSPACE:/work" -v "$RUNNER_TEMP/neoc-kit-cache:/cache" -e KIT_CONFIG "$IMAGE" coverage-units
+      # rustfmt's default style and clippy -D warnings, the same for every module
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/work" -v "$RUNNER_TEMP/neoc-kit-cache:/cache" -e KIT_CONFIG "$IMAGE" lint
       - name: Reports to the summary
         if: ${{ !cancelled() }}
         env:
