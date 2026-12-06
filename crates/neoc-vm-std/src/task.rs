@@ -1,6 +1,8 @@
 //! Cooperative tasks: `std:task`.
 //!
-//! The scheduler is [`neoc_vm_core::scheduler`]; this is what a script reaches of it.
+//! The scheduler is [`neoc_vm_core::scheduler`]; this is what a script reaches of it. Tasks run on the same queue
+//! as `@lute/task`'s threads, in Lute's order, and `neoc run` lasts until they have all ended (a task still waiting
+//! when the script returns is waited for, not cancelled).
 //!
 //! ```lua
 //! local task = require("std:task")
@@ -120,7 +122,8 @@ pub mod task {
     }
 
     /// Queue `body`, called with `args`, to run after the code that is running now reaches a wait or ends.
-    /// Deferred tasks run in the order they were queued, each after the one before it has ended.
+    /// Deferred tasks start in the order they were queued, and take turns at their waits: one that waits lets the
+    /// next one run, as Lute's `task.defer` does.
     pub fn defer(lua: &Lua, body: Body, args: Variadic<Live<TaskArgument>>) -> mlua::Result<Task> {
         scheduler::defer(lua, body.into_function(), passed_on(args.0)).map(Task::from)
     }

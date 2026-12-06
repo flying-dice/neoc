@@ -15,7 +15,9 @@
 //! [`RequirePolicy`]'s, asked as the entry is about to load and never when a name is only looked up. Files the Lua
 //! loader finds run on the script's globals, shared as Lua 5.1 shares them between a script and its modules (a module
 //! required by path gets a global table of its own in a read-only engine, see [`luau_require`](crate::luau_require)).
-//! By default their top level runs synchronously. Embedders can install a yielding require.
+//! A module required by path may yield at its top level (wait for a file or a timer), as in Lute: `require` is Luau
+//! code that hands the path to Luau's require-by-string with a Luau call. One the Lua 5.1 loaders find by name runs its
+//! top level in the call. Embedders can install a yielding require for those too.
 
 use ::std::sync::{Arc, Mutex, PoisonError};
 use std::fmt::Write as _;
@@ -583,6 +585,35 @@ mod tests {
 
     fn run(config: &PackageConfig, main: &str) -> mlua::Result<String> {
         engine(config).load(main).set_name("main.luau").eval::<String>()
+    }
+
+    /// A module required by path may wait at its top level, as in Lute (`require` hands the path over with a Luau
+    /// call), and still resolves its own requires from its file.
+    #[tokio::test]
+    async fn a_module_required_by_path_may_wait_at_its_top_level() {
+        // writable, so the global the test sets reaches the module
+        let lua = make_writable_engine(
+            crate::Life::new(),
+            &config(&[
+                ("lib/m.luau", "local n = pause(20) return require('./n') .. n"),
+                ("lib/n.luau", "return 'n'"),
+            ]),
+        )
+        .expect("engine");
+        let pause =
+            crate::lifecycle::async_function(&lua, crate::lifecycle::Role::Timer, |_, n: i64| async move {
+                tokio::task::yield_now().await;
+                Ok(n + 1)
+            });
+        lua.globals().set("pause", pause.expect("pause")).expect("global");
+        let (value, again, refused): (String, String, String) = lua
+            .load("local _, e = pcall(require, './none') return require('./lib/m'), require('./lib/m'), tostring(e)")
+            .set_name("@main.luau")
+            .eval_async()
+            .await
+            .expect("script");
+        assert_eq!((value.as_str(), again.as_str()), ("n21", "n21"));
+        assert!(refused.contains("none"), "{refused}");
     }
 
     #[test]

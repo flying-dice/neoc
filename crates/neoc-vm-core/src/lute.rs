@@ -286,6 +286,33 @@ mod tests {
         assert_eq!(direct, "Error: no file supplied\n");
     }
 
+    /// An async function waits in its future, and raises as a sync one does: an argument refused before it waits after
+    /// the calling line, what the work refused as the message alone.
+    #[tokio::test]
+    async fn an_async_function_waits_and_raises_as_lute_does() {
+        let lua = mlua::Lua::new();
+        let double = super::async_function(&lua, |_, n: i64| -> LuteResult<_> {
+            if n < 0 {
+                return Err(LuteError::Located("negative".to_owned()));
+            }
+            Ok(async move {
+                tokio::task::yield_now().await;
+                if n == 0 { Err(LuteError::Plain("zero".to_owned())) } else { Ok(n * 2) }
+            })
+        });
+        lua.globals().set("double", double.expect("a function")).expect("a global");
+        let (value, negative, zero): (i64, String, String) = lua
+            .load(
+                "local _, negative = pcall(function()\n  double(-1)\nend)\nlocal _, zero = pcall(double, 0)\n\
+                 return double(21), negative, zero",
+            )
+            .set_name("@main.luau")
+            .eval_async()
+            .await
+            .expect("script");
+        assert_eq!((value, negative.as_str(), zero.as_str()), (42, "main.luau:2: negative", "zero"));
+    }
+
     #[test]
     fn values_pass_through_and_engine_errors_stay_the_engines() {
         let lua = lua();

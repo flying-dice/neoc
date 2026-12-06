@@ -457,3 +457,73 @@ fn a_modules_tasks_keep_its_globals() {
         assert_eq!((read.as_str(), seen.as_str()), ("module", "script"));
     });
 }
+
+/// Deferred tasks take turns at their waits, as Lute's deferred threads do: one that waits lets the next one run
+/// (they once ran one after another, each after the one before it had ended).
+#[test]
+fn deferred_tasks_take_turns_at_their_waits() {
+    rt().block_on(async {
+        let e = engine();
+        let order: Vec<String> = e
+            .load(
+                r#"
+                local order = {}
+                local a = defer(function() table.insert(order, "a1") wait(0) table.insert(order, "a2") end)
+                local b = defer(function() table.insert(order, "b1") wait(0) table.insert(order, "b2") end)
+                await(a) await(b)
+                return order
+            "#,
+            )
+            .eval_async()
+            .await
+            .expect("defer");
+        assert_eq!(order, ["a1", "b1", "a2", "b2"]);
+    });
+}
+
+/// A task whose thread the script closes ends as cancelled, and whoever awaits it goes on.
+#[test]
+fn a_task_whose_thread_is_closed_ends_as_cancelled() {
+    rt().block_on(async {
+        let e = engine();
+        let run = e
+            .load(
+                r#"
+                local thread
+                local t = spawn(function() thread = coroutine.running() wait(60) end)
+                assert(coroutine.close(thread))
+                local value, err = await(t)
+                return value == nil and err.kind, t:is_finished()
+            "#,
+            )
+            .eval_async::<(String, bool)>();
+        let (kind, finished) = tokio::time::timeout(std::time::Duration::from_secs(10), run)
+            .await
+            .expect("the await of a closed task returned")
+            .expect("the script ran");
+        assert_eq!((kind.as_str(), finished), ("cancelled", true));
+    });
+}
+
+/// `Scheduler::run` (what `neoc run` does) lasts until no work is left: a task still waiting when the main chunk
+/// returns is waited for, not cancelled.
+#[test]
+fn a_run_waits_for_the_tasks_the_script_left() {
+    rt().block_on(async {
+        let e = engine();
+        let main = e
+            .load(
+                r#"
+                done = {}
+                delay(0.02, function() table.insert(done, "delayed") end)
+                spawn(function() wait(0.01) table.insert(done, "waited") end)
+                table.insert(done, "main")
+            "#,
+            )
+            .into_function()
+            .expect("chunk");
+        Scheduler::run(&e, main).await.expect("run");
+        let done: Vec<String> = e.load("return done").eval().expect("done");
+        assert_eq!(done, ["main", "waited", "delayed"]);
+    });
+}
