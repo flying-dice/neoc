@@ -1,5 +1,5 @@
 # cargo-deny policy: `cargo deny check` (advisories, bans, licenses, sources)
-# must pass. CI runs `cargo deny check advisories` (job `deny`).
+# must pass. CI runs it (job `deny`).
 # Every advisory ignore carries a reason, an upstream link and whether a fixed
 # version exists; delete the entry as soon as the upstream fix is adopted.
 #

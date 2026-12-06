@@ -82,9 +82,10 @@ jobs:
           mkdir -p "$HOME/.local/bin"
           tar -xzf /tmp/cargo-deny.tar.gz -C "$HOME/.local/bin" --strip-components=1 "${base}/cargo-deny"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      # The advisory DB is fetched fresh on every run on purpose: a stale
-      # cache would hide new advisories.
-      - run: cargo-deny check advisories
+      # The whole deny.toml policy: advisories, bans (the wrapper and OpenSSL
+      # bans), licenses and sources. The advisory DB is fetched fresh on every
+      # run on purpose: a stale cache would hide new advisories.
+      - run: cargo-deny check
 
   test:
     name: test (${{ matrix.os }})
