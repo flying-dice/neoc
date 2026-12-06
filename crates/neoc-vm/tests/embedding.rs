@@ -171,7 +171,11 @@ fn native_code_needs_a_loader() {
     let script = "return require('allowed')";
     let error =
         engine(&no_loader).load(script).eval::<String>().expect_err("native lookup needs an explicit loader");
-    assert!(error.to_string().contains(&format!("no file '{}'", library.display())), "{error}");
+    // the candidate as the `cpath` template spells it (`/` before the name, whatever the platform's separator)
+    assert!(
+        error.to_string().contains(&format!("no file '{}/allowed.so'", directory.path().display())),
+        "{error}"
+    );
     let value: String = engine(&config().loading_native(Arc::new(Loader::default())))
         .load(script)
         .eval()
