@@ -1,11 +1,11 @@
 # neoc-module
 
-What a native neoc module adds to a plain mlua module: one line, `neoc_module::abi!();`. A module repository
-(`flying-dice/neoc-vnd-<name>`) gets more from it: mlua and mlua-ir at NeoC's pins, the module entry, a Lua-serde
-bridge and its test helpers ([A module repository](#a-module-repository)).
+What a native neoc module builds on: the mlua and mlua-ir NeoC builds with (one pin for both), the module entry and the
+ABI marker neoc checks (`neoc_module::module!`), a Lua-serde bridge and test helpers. A module repository
+(`flying-dice/neoc-vnd-<name>`) gets the rest from the module kit ([A module repository](#a-module-repository)).
 
-A native module is an ordinary mlua `cdylib` that a script loads with `require("my_lib")`. neoc never builds it: `neoc
-init --kind rust-lib` writes the files, `cargo build --release` builds it, and the script points `package.cpath` at cargo's
+A native module is an mlua `cdylib` that a script loads with `require("my_lib")`. neoc never builds it: `neoc init
+--kind rust-lib` writes the files, `cargo build --release` builds it, and the script points `package.cpath` at cargo's
 own output folder.
 
 ## Write it
@@ -16,38 +16,51 @@ own output folder.
 name = "my_lib"            # the package name, this, and the Lua module are one identifier
 crate-type = ["cdylib"]
 
+[features]
+default = ["module"]
+module = ["neoc-module/module"]   # mlua's module mode for the shipped library; off for unit tests that embed Luau
+
 [dependencies]
-mlua = { version = "=0.12.2", features = ["luau", "module", "macros"] }   # exactly the neoc's mlua
-# the release of neoc you test with: the same tag as the binary (`neoc module abi` names the mlua above)
+# the one pin: the release of neoc you test with (the same tag as the binary), which brings its mlua and mlua-ir
 neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.2.0" }
 ```
 
 ```rust
 // src/lib.rs
-use mlua::prelude::*;
+use neoc_module::{mlua, mlua_ir};
 
-#[mlua::lua_module]
-pub fn my_lib(lua: &Lua) -> LuaResult<LuaTable> {
-    let exports = lua.create_table()?;
-    exports.set("add", lua.create_function(|_, (a, b): (f64, f64)| Ok(a + b))?)?;
-    Ok(exports)
+/// my_lib, a native module for neoc.
+#[mlua_ir::module("my_lib")]
+mod api {
+    use super::mlua;
+
+    /// The sum of `a` and `b`.
+    ///
+    /// ```luau
+    /// assert(my_lib.add(1, 2) == 3)
+    /// ```
+    pub fn add(a: f64, b: f64) -> mlua::Result<f64> {
+        Ok(a + b)
+    }
 }
 
-neoc_module::abi!();
+neoc_module::module!(my_lib, api);
 ```
 
-`#[mlua::lua_module]` makes `luaopen_my_lib` (the function's name is the module's). `abi!` makes `neoc_module_abi`, which
-says which neoc, Luau and mlua the library was built for. mlua's `module` feature leaves the Luau C API to the `neoc`
-that loads the library, so on macOS the linker has to be told (`.cargo/config.toml`, which cargo reads from the folder
-it is run in and the ones above; `neoc init` writes it):
+`#[mlua_ir::module]` declares the API, which the luau-lsp declarations are generated from. `module!` makes
+`luaopen_my_lib` (the name is the module's, and must be the `[lib]` name) and `neoc_module_abi`, which says which neoc,
+Luau and mlua the library was built for ([What neoc-module gives a module](#what-neoc-module-gives-a-module)). Add no
+mlua of your own: a library and neoc share mlua's data, so neoc refuses one built with another. mlua's `module`
+feature leaves the Luau C API to the `neoc` that loads the library, so on macOS the linker has to be told
+(`.cargo/config.toml`, which cargo reads from the folder it is run in and the ones above; `neoc init` writes it):
 
 ```toml
 [target.'cfg(target_os = "macos")']
 rustflags = ["-C", "link-args=-undefined dynamic_lookup"]
 ```
 
-Don't set `panic = "abort"`: mlua turns a Rust unwind into a Lua error. Return `LuaResult` from callbacks, and don't
-`unwrap` in them. A `RUSTFLAGS` environment variable (CI often sets `-D warnings`) replaces `.cargo/config.toml`'s
+Don't set `panic = "abort"`: mlua turns a Rust unwind into a Lua error. Return `mlua::Result` from the API's functions,
+and don't `unwrap` in them. A `RUSTFLAGS` environment variable (CI often sets `-D warnings`) replaces `.cargo/config.toml`'s
 `rustflags`, macOS link setting included. Unset it for the build, or put the setting in a `build.rs` instead:
 
 ```rust
