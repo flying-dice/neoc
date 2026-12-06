@@ -66,6 +66,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Packages, bundles and compiled executables](designs/005-package-bundle-and-compile.md)
 - [Built-in module catalogue and the script environment](designs/006-built-in-module-catalogue.md)
 - [Native modules live in their own repositories](designs/007-vendored-native-plugins.md)
+- [Module authoring process after the Lute pivot](designs/008-module-authoring-process.md) (analysis of 2026-12-06: the process, gaps in neoc-module-dev-skill and mlua-ir, order of work)
 
 ## Decisions
 

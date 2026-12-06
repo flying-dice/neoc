@@ -99,7 +99,7 @@ Plain Luau runs 1.2-1.9x slower on neoc. Lead: neoc's Luau is compiled with its 
 
 ## Module alignment track
 
-Bringing module authoring into line with the pivot (decisions 033-036), so existing modules can be aligned after v0.3.0. The process analysis is kept with the work; the repositories each have a `lute` branch.
+Bringing module authoring into line with the pivot (decisions 033-036), so existing modules can be aligned after v0.3.0. The process analysis is [design 008](../designs/008-module-authoring-process.md); the repositories each have a `lute` branch.
 
 | Slice | What | Where | Done |
 | --- | --- | --- | --- |
