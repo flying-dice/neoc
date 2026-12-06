@@ -198,7 +198,7 @@ jobs:
           cargo build $ARGS
       # bun runs story 030's scoreboard: the `@needs-bun` features below and the scoreboard step after them.
       - uses: oven-sh/setup-bun@v2
-        if: env.ARGS != '' && matrix.os == 'ubuntu-latest'
+        if: env.ARGS != '' && matrix.os == 'ubuntu-latest' && needs.changes.outputs.lute == 'true'
         with:
           bun-version: "1.4.5"
       # the affected crates' tests: the runtime (`neoc-*`, with the `neoc` binary's CLI integration tests and Gherkin
