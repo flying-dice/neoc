@@ -22,6 +22,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 SPEC = REPO / "spec"
 OPENRESTY = HERE.parent / "openresty"
+import ratio_lanes  # noqa: E402  (beside this file; puts the shared ratio_gate on the path)
+
 SUITES = {
     "embedding": ["neoc/test_019_embed_the_runtime.py",
                   "neoc/test_025_workers_inherit_permissions.py::test_a_worker_of_an_embedder_is_built_with_the_embedders_choices"],
@@ -506,6 +508,16 @@ def strip_separator(args):
     return args[1:] if args[:1] == ["--"] else args
 
 
+def graded(out, lane, ratios):
+    """Grade a finished paired run against the criterion (ratio_gate) and keep the verdict beside its results."""
+    result = ratio_lanes.grade(lane, ratios)
+    write(out / "ratio.json", result)
+    problems = ratio_lanes.ratio_gate.problems(result)
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    return int(bool(problems))
+
+
 def compare(args, manifest):
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -516,7 +528,9 @@ def compare(args, manifest):
     if case["harness"] == "cli":
         from cli_cases import compare_cli
         args.rounds = args.rounds or 10
-        return compare_cli(args, out)
+        code = compare_cli(args, out)
+        summary = read(out / "summary.json")
+        return code or graded(out, "cli", ratio_lanes.cli_ratios({"cases": {args.case: summary}}))
     if case["harness"] == "platform":
         if args.pytest_args:
             raise ValueError("Use platform/run.sh for platform baseline grading and suite options")
@@ -524,7 +538,9 @@ def compare(args, manifest):
         operation = args.case.removeprefix("platform-")
         rounds = args.rounds or (3 if operation == "cron" else 10)
         command = ["bash", str(HERE / "platform/run.sh"), "--case", operation, "--rounds", str(rounds)]
-        return process(command, REPO, env, out / "benchmark.log")
+        code = process(command, REPO, env, out / "benchmark.log")
+        report = out / "samples/baseline.json"
+        return code or (graded(out, "platform", ratio_lanes.platform_ratios(read(report))) if report.exists() else 0)
     env = {**os.environ, "BENCH_RESULTS": str(out / "samples")}
     if case["harness"] == "neighbors":
         if args.pytest_args:

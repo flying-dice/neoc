@@ -677,7 +677,7 @@
     },
     "neocloud/021/5": {
       "kind": "paired-reference-lane",
-      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane platform-kv (fail above 1.5x, warn above 1.1x), not by a scenario; it moves into the features with the module kit's builtin mode."
+      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane platform-kv, which grades the neocloud/OpenResty ratio of the scalar put and get (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py), not by a scenario; it moves into the features with the module kit's builtin mode."
     }
   },
   "partial_specs": {

@@ -4,8 +4,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 
 from measure import grade, valid_report
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ratio_lanes
 
 
 HOSTED_PROFILE = "github-hosted-ubuntu-24.04-x64"
@@ -66,6 +70,11 @@ def decision(current, accepted, replay=None):
         return {**result, "status": "control_drift", "problems": observed["openresty_drift"]}
     if observed["neocloud_regressions"]:
         return {**result, "status": "regression", "problems": observed["neocloud_regressions"]}
+    # The criterion, independent of the self-baseline above: each paired workload against the OpenResty reference.
+    ratios = ratio_lanes.grade("platform", ratio_lanes.platform_ratios(current))
+    result["ratio"] = ratios
+    if ratio_lanes.ratio_gate.problems(ratios):
+        return {**result, "status": "ratio", "problems": ratio_lanes.ratio_gate.problems(ratios)}
     return {**result, "status": "pass"}
 
 

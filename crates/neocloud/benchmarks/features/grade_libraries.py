@@ -7,6 +7,7 @@ import re
 import sys
 
 import cli_cases
+import ratio_lanes
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "neoc/benchmarks/openresty"))
 import paired
@@ -103,9 +104,16 @@ def main():
         raise ValueError("this runner needs its accepted revision replay before grading")
     control_drift = any("OpenResty control moved" in line for line in problems["modules"]) or any(
         "openresty median changed" in line for line in problems["cli"])
-    status = "control_drift" if control_drift else "regression" if any(problems.values()) else "pass"
+    # The criterion, independent of any self-baseline: each paired workload against the OpenResty reference.
+    ratios = {"cli": ratio_lanes.grade("cli", ratio_lanes.cli_ratios(sample["cli"]))}
+    if not paired.bad_report(sample["modules"]):
+        ratios["modules"] = ratio_lanes.grade("modules", ratio_lanes.modules_ratios(sample["modules"]))
+    ratio_problems = {lane: ratio_lanes.ratio_gate.problems(found) for lane, found in ratios.items()}
+    status = ("control_drift" if control_drift else "regression" if any(problems.values())
+              else "ratio" if any(ratio_problems.values()) else "pass")
+    problems = {lane: messages + ratio_problems.get(lane, []) for lane, messages in problems.items()}
     result = {"passed": status == "pass", "status": status, "historical_comparison": historical,
-              "replayed_source": source, "problems": problems}
+              "replayed_source": source, "problems": problems, "ratio": ratios}
     (args.candidate / "gate.json").write_text(json.dumps(result, indent=2) + "\n")
     for lane, messages in problems.items():
         for message in messages:
