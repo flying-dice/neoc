@@ -394,4 +394,45 @@ mod tests {
             lua.app_data_ref::<neoc_vm_core::scheduler::Scheduler>().expect("scheduler").had_task_errors();
         assert!(failed);
     }
+
+    /// What cannot be waited on, delayed or resumed is refused in Lute's words (checked against Lute v1.0.0).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn bad_arguments_are_refused_in_lutes_words() {
+        let lua = lua();
+        run(
+            &lua,
+            r#"
+            log = {}
+            local function try(f, ...)
+                local ok, e = pcall(f, ...)
+                table.insert(log, tostring(ok) .. " " .. tostring(e))
+            end
+            local proxy = newproxy()
+            try(task.delay, "soon", print)
+            try(task.delay, proxy, print)
+            try(task.wait, proxy)
+            try(task.delay, 0, 42)
+            local running
+            running = coroutine.create(function() try(task.resume, running) end)
+            coroutine.resume(running)
+            local outer
+            local inner = coroutine.create(function() try(task.resume, outer) end)
+            outer = coroutine.create(function() coroutine.resume(inner) end)
+            coroutine.resume(outer)
+            "#,
+        )
+        .await
+        .expect("run");
+        assert_eq!(
+            log(&lua),
+            [
+                "false invalid type string passed into task.delay",
+                "false invalid argument #1 to 'delay' (duration expected, got userdata)",
+                "false invalid argument #1 to 'wait' (duration expected, got userdata)",
+                "false can only pass threads or functions to task.spawn",
+                "false cannot resume thread with status running",
+                "false cannot resume thread with status normal",
+            ]
+        );
+    }
 }

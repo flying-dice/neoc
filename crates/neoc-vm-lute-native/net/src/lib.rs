@@ -337,4 +337,52 @@ mod tests {
             ]
         );
     }
+
+    /// What `fail` raised, as text.
+    fn refusal<T>(result: neoc_vm_core::lute::LuteResult<T>) -> String {
+        match result {
+            Err(neoc_vm_core::lute::LuteError::Located(message)) => message,
+            _ => String::from("not refused"),
+        }
+    }
+
+    /// Arguments are read as `luaL_checkstring` and `luaL_typeerrorL` read them: a number is the string it makes, a
+    /// missing argument and one of another type are refused in their own words.
+    #[test]
+    fn arguments_are_read_and_refused_as_luau_reads_them() {
+        use mlua::Value;
+        let lua = mlua::Lua::new();
+        let check = |value: Option<&Value>| super::check_string(&lua, value, 2, "f");
+        assert_eq!(check(Some(&Value::Integer(12))).ok(), Some(b"12".to_vec()));
+        assert_eq!(check(Some(&Value::Number(1.5))).ok(), Some(b"1.5".to_vec()));
+        assert_eq!(refusal(check(None)), "missing argument #2 to 'f' (string expected)");
+        assert_eq!(
+            refusal(check(Some(&Value::Boolean(true)))),
+            "invalid argument #2 to 'f' (string expected, got boolean)"
+        );
+        let light = Value::LightUserData(mlua::LightUserData(std::ptr::null_mut()));
+        assert_eq!(super::type_name(Some(&light)), "userdata");
+        assert_eq!(super::type_name(None), "no value");
+    }
+
+    /// A payload is binary from a buffer, text from a string or a number, and refused otherwise; text that is not UTF-8
+    /// goes in a text frame as it is.
+    #[test]
+    fn a_payload_is_read_and_framed_as_lute_sends_it() {
+        use mlua::Value;
+        use tokio_tungstenite::tungstenite::Message;
+        let lua = mlua::Lua::new();
+        let of = |value: Option<&Value>| super::Payload::of(&lua, value, 1, "send");
+        let binary = of(Some(&Value::Buffer(lua.create_buffer(b"ab").unwrap()))).ok().unwrap();
+        assert_eq!(binary.len(), 2);
+        assert!(matches!(binary.into_message(), Message::Binary(bytes) if bytes.as_ref() == b"ab"));
+        let number = of(Some(&Value::Integer(7))).ok().unwrap();
+        assert!(matches!(number.into_message(), Message::Text(text) if text.as_str() == "7"));
+        let raw = of(Some(&Value::String(lua.create_string(b"\xff").unwrap()))).ok().unwrap();
+        assert!(matches!(raw.into_message(), Message::Frame(frame) if frame.payload()[..] == b"\xff"[..]));
+        assert_eq!(
+            refusal(of(Some(&Value::Table(lua.create_table().unwrap())))),
+            "invalid argument #1 to 'send' (string or buffer expected, got table)"
+        );
+    }
 }
