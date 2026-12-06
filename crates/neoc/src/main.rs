@@ -373,13 +373,17 @@ fn terminal_prompter(
 
 /// Whether a first argument that is not a subcommand names a script: an existing file, or a name ending in `.luau` or
 /// `.lua`, in any case (so a missing script is reported as missing). Any other word stays clap's unknown subcommand,
-/// exit 2 (story 024).
+/// exit 2 (story 024). The name's end is matched as it is written, so `.luau` alone is a script's name too (where
+/// `Path::extension` sees a file named `.luau` with no extension).
 fn names_a_script(first: &str) -> bool {
-    let path = std::path::Path::new(first);
-    let script = path.extension().is_some_and(|extension| {
-        extension.eq_ignore_ascii_case("luau") || extension.eq_ignore_ascii_case("lua")
-    });
-    script || path.is_file()
+    let ends_with = |suffix: &str| {
+        first
+            .len()
+            .checked_sub(suffix.len())
+            .and_then(|at| first.as_bytes().get(at..))
+            .is_some_and(|end| end.eq_ignore_ascii_case(suffix.as_bytes()))
+    };
+    ends_with(".luau") || ends_with(".lua") || std::path::Path::new(first).is_file()
 }
 
 /// The command line as clap reads it. A first argument that is no subcommand or flag and names a script

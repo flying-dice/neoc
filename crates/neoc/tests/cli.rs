@@ -551,7 +551,7 @@ fn a_process_lutes_run_started_does_not_outlive_its_worker_or_the_run() {
             "{WAITS_FOR_THE_PID}{}",
             r#"local process = require("@lute/process")
 local thread = require("std:thread")
-local worker = assert(thread.spawn(`require("@lute/process").system("echo $$ > '{file}'; exec sleep 300")`))
+local worker = assert(thread.spawn(`require("@lute/process").system("echo $$ > '{file}'; exec sleep 300", \{ system = "/bin/sh" })`))
 local pid = started()
 worker:terminate()
 for _ = 1, 500 do
@@ -589,7 +589,7 @@ error("the process outlived its worker: " .. pid)
         &format!(
             "{WAITS_FOR_THE_PID}{}",
             r#"task.spawn(function()
-    require("@lute/process").system(`echo $$ > '{file}'; exec sleep 300`)
+    require("@lute/process").system(`echo $$ > '{file}'; exec sleep 300`, { system = "/bin/sh" })
 end)
 print("pid " .. started())
 error("boom")
