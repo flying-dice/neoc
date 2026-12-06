@@ -19,7 +19,7 @@ That is the one measure. Every step below turns more of those files green, and t
 - All 26 pass.
 - A script that requires only `@std`, `@batteries`, `@lute` and its own files gives the same output and exit status under `neoc run` as under `lute run`.
 
-**Status today:** 0 of 26 (no runner yet). Slice 1, [Lute's JSON library unchanged](031-use-lutes-json-library-unchanged.md), is done: `require` by path, the pinned library embedded, `newproxy` and `utf8` back.
+**Status today:** 0 of 26. Run the scoreboard with `bun scripts/lute-tests.ts` (after `cargo build -p neoc`). Slice 1, [Lute's JSON library unchanged](031-use-lutes-json-library-unchanged.md), is done: `require` by path, the pinned library embedded, `newproxy` and `utf8` back.
 
 ## Plan
 
@@ -27,7 +27,7 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 
 | Step | What it builds | Test files it turns green | Done |
 | --- | --- | --- | --- |
-| 1 | **The scoreboard.** A command that runs each test file on neoc the way `lute test` does (require the file, run the registered tests with `@std/test`'s runner and reporter) and prints the table. Record the baseline. | none (0/26 recorded) | [ ] |
+| 1 | **The scoreboard** (`scripts/lute-tests.ts`). A command that runs each test file on neoc the way `lute test` does (require the file, run the registered tests with `@std/test`'s runner and reporter) and prints the table. Record the baseline. | none (0/26 recorded) | [x] |
 | 2 | **Native modules and `@lute/process`, enough for the runner.** The way neoc provides `@lute/*` (where the code lives, how a module is granted), and the parts of `@lute/process` the runner and reporter call (`exit` and what `@std/process` needs to load). | `tests/std/stringext`, `tests/std/tableext`, `tests/batteries/base64`, `cli`, `collections/deque`, `difftext`, `toml` (7) | [ ] |
 | 3 | **Luau's built-ins as Lute offers them.** Every global and library Lute's runtime gives a script (`os`, `debug`, `vector`, `getfenv`, `setfenv`, `collectgarbage("count")`, `coroutine.close`), read-only as in Lute. Independent of step 2. | whatever the earlier steps left red for a missing built-in | [ ] |
 | 4 | **`@lute/system`, and `@std/path` on it.** Values as Lute's implementation gives them (`os` is `uname`'s system name). | `tests/std/path/path.posix`, `path.win32` (2) | [ ] |
@@ -46,7 +46,7 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 
 | Date | Passing | Note |
 | --- | ---: | --- |
-| 2026-12-06 | 0 / 26 | no runner yet |
+| 2026-12-06 | 0 / 26 | scoreboard in place; every file stops at `@std/test`'s `require("@self/types")`, which neoc cannot resolve from an embedded `init` module |
 
 ## How the work is done
 
