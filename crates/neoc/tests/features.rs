@@ -333,6 +333,13 @@ fn without_environment(args: &[&str]) -> Options {
     Options::from_arg_matches(&command.get_matches_from(args)).unwrap()
 }
 
+/// The options of the process's own command line, less the child-only markers that this binary gives itself (`clap`
+/// would refuse them): the real run's filters, including `CUCUMBER_FILTER_TAGS`, come from here.
+fn parsed_options() -> Options {
+    let args = std::env::args().filter(|arg| arg != CHILD_GUARDS && arg != CHILD_RUN);
+    Options::from_arg_matches(&Options::command().get_matches_from(args)).unwrap()
+}
+
 /// Runs the features that `filter` selects: how many scenarios started, and whether the run failed.
 ///
 /// cucumber lets a `--name` or `--tags` of the command line replace the filter it is given, so a valid one would run
@@ -344,7 +351,7 @@ where
         + 'static,
 {
     STARTED.store(0, Ordering::SeqCst);
-    let mut options = args.map_or_else(Options::parsed, without_environment);
+    let mut options = args.map_or_else(parsed_options, without_environment);
     let (name, tags) = (options.re_filter.take(), options.tags_filter.take());
     let selected = move |feature: &cucumber::gherkin::Feature,
                          rule: Option<&cucumber::gherkin::Rule>,
@@ -438,14 +445,20 @@ fn selection_is_valid(ran: usize) -> bool {
     ran > 0
 }
 
-/// Set in the child that `guards_ignore_the_environment` starts: run the guards and nothing else.
-const GUARDS_ONLY: &str = "NEOC_FEATURES_GUARDS_ONLY";
+/// The first argument of the child that `guards_ignore_the_environment` starts: run the guards and nothing else. It is an
+/// explicit argument, never read from the environment, so nothing the caller has set can make the normal run skip its
+/// suite (an inherited flag once could).
+const CHILD_GUARDS: &str = "--child-guards-only";
+
+/// The first argument of the child that `ambient_flags_do_not_suppress_the_run` starts: the real run alone, without
+/// the self-checks (which would start children of their own).
+const CHILD_RUN: &str = "--child-run-only";
 
 /// The guards give the same verdict when the caller's environment filters scenarios (`CUCUMBER_FILTER_TAGS`): this
 /// binary is run again, in that environment, for the guards alone.
 fn guards_ignore_the_environment() {
     let status = Command::new(std::env::current_exe().unwrap())
-        .env(GUARDS_ONLY, "1")
+        .arg(CHILD_GUARDS)
         .env("CUCUMBER_FILTER_TAGS", "@no-such-tag")
         .status()
         .unwrap();
@@ -455,12 +468,30 @@ fn guards_ignore_the_environment() {
     );
 }
 
-fn main() {
-    check_the_guards();
-    if std::env::var_os(GUARDS_ONLY).is_some() {
-        return;
-    }
-    guards_ignore_the_environment();
+/// A guard-only flag in the caller's environment (the old `NEOC_FEATURES_GUARDS_ONLY`, or one a caller invents) must not
+/// make the target exit without running its suite: the real run is started with such flags set and has to run scenarios.
+fn ambient_flags_do_not_suppress_the_run() {
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            CHILD_RUN,
+            "--name",
+            "^A module that failed with a syntax fault is not remembered",
+        ])
+        .env("NEOC_FEATURES_GUARDS_ONLY", "1")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success()
+            && stdout
+                .lines()
+                .any(|line| line.ends_with(" scenarios ran") && !line.starts_with("0 ")),
+        "an ambient guard-only flag made the run skip its scenarios: {stdout}"
+    );
+}
+
+/// Runs the features this process was asked for, on top of the platform filter: how many scenarios ran.
+fn run_the_suite() -> usize {
     // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name)
     let unix = cfg!(unix);
     let (ran, failed) = run_features(None, move |_, _, scenario| {
@@ -471,5 +502,17 @@ fn main() {
         selection_is_valid(ran),
         "no scenario ran: nothing matched the features, name or tags given"
     );
-    println!("{ran} scenarios ran");
+    ran
+}
+
+fn main() {
+    match std::env::args().nth(1).as_deref() {
+        Some(CHILD_GUARDS) => return check_the_guards(),
+        Some(CHILD_RUN) => return println!("{} scenarios ran", run_the_suite()),
+        _ => {}
+    }
+    check_the_guards();
+    guards_ignore_the_environment();
+    ambient_flags_do_not_suppress_the_run();
+    println!("{} scenarios ran", run_the_suite());
 }
