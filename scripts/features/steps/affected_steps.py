@@ -68,9 +68,7 @@ def depends(context, crate, dep):
 @given("the base commit is made")
 @given("the base commit is made again")
 def base(context):
-    write(context, "spec/neocloud/test_examples.py",
-          '"""bundles examples/text_utils into neocloud-demo, serves fast_hash"""\n')
-    for path in ("examples/text_utils/main.luau", "examples/fast_hash/main.luau", "examples/hash-tool/main.luau",
+    for path in ("examples/text_utils/main.luau", "examples/hash-tool/rust/src/lib.rs",
                  "crates/neoc-module/tests/fixture/src/lib.rs", "README.md", "crates/neoc/README.md", "crates/neoc/docs/guide.md", "crates/neoc/templates/app/README.md",
                  "crates/neoc/src/extra.rs", "crates/neoc-vm-core/src/extra.rs", "crates/neocloud/requirements/stories/001-serve.md",
                  "crates/neoc/requirements/stories/001-run.md", "Cargo.lock"):

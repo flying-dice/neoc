@@ -157,24 +157,6 @@ class Workspace:
             return not self.embedded(path, root)  # a package's root README is prose unless a source embeds it
         return False  # templates/, console/, fixtures/ ...: an input of the package
 
-    @staticmethod
-    def cloud_spec_examples(root: str = ".") -> set[str]:
-        """The example folders the NeoCloud spec names (spec/neocloud/**/*.py): derived, so a new example the spec
-        deploys or bundles needs no list entry. A folder name anywhere in a spec file counts: over-selecting is safe."""
-        try:
-            folders = [e for e in os.listdir(os.path.join(root, "examples")) if os.path.isdir(os.path.join(root, "examples", e))]
-        except OSError:
-            return set()
-        text = ""
-        for here, _, names in os.walk(os.path.join(root, "spec", "neocloud")):
-            for name in names:
-                if name.endswith(".py"):
-                    try:
-                        text += open(os.path.join(here, name), encoding="utf-8").read()
-                    except OSError:
-                        pass
-        return {e for e in folders if re.search(r"(?<![\w-])" + re.escape(e) + r"(?![\w-])", text)}
-
     def dependents(self, changed: set[str]) -> set[str]:
         seen, todo = set(changed), list(changed)
         while todo:
@@ -236,9 +218,7 @@ def select(ws: Workspace, files: list[str], full_reason: str | None = None) -> d
         elif path.startswith(EXAMPLES):
             changed.add("neoc")  # neoc's module tests build the Rust examples
             flags["spec_neoc"] = True
-            example = path[len(EXAMPLES):].split("/", 1)[0]
-            if example in ws.cloud_spec_examples():
-                flags["spec_neocloud"] = True
+            flags["spec_neocloud"] = True  # both specs bundle, build or deploy them (incl. hash-tool via `example_libs`)
         elif (owner := ws.owner(path)) is not None:
             changed.add(owner)
             flags["console"] |= path.startswith(CONSOLE)

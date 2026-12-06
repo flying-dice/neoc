@@ -35,20 +35,16 @@ Feature: Select what a change can affect
     Then the change is not documentation only
     And the packages are "neoc"
 
-  Scenario Outline: An example the NeoCloud spec bundles or deploys also runs that spec
-    When I change "examples/<example>/main.luau"
+  Scenario Outline: Any change under examples runs both specs
+    When I <action> "<path>"
     Then the neoc spec runs
     And the neocloud spec runs
 
     Examples:
-      | example    |
-      | text_utils |
-      | fast_hash  |
-
-  Scenario: An example only the neoc spec uses leaves the NeoCloud spec alone
-    When I change "examples/hash-tool/main.luau"
-    Then the neoc spec runs
-    And the neocloud spec does not run
+      | action | path                                |
+      | change | examples/text_utils/main.luau       |
+      | delete | examples/text_utils/main.luau       |
+      | change | examples/hash-tool/rust/src/lib.rs  |
 
   Scenario: The native fixture crate runs both specs although Cargo does not connect it to neoc
     When I change "crates/neoc-module/tests/fixture/src/lib.rs"
