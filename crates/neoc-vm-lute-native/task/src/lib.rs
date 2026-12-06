@@ -16,9 +16,8 @@
 //! Errors are raised as Lute's are, as plain strings ([`neoc_vm_core::lute::function`]), after the calling line.
 //!
 //! In a coroutine the script resumes itself (`coroutine.resume`), `wait`, `deferSelf` and the other modules' calls that
-//! wait yield it to whoever resumed it, and the scheduler resumes it in its turn, as in Lute. Known difference: in a
-//! coroutine resumed by the main chunk of an engine its embedder drives (not `neoc run`), they yield an mlua marker
-//! to the resumer and the coroutine is not resumed again.
+//! wait yield it to whoever resumed it, and the scheduler resumes it in its turn, as in Lute: in `neoc run`, and in an
+//! engine its embedder drives ([`neoc_vm_core::lute::async_function`]).
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
@@ -139,7 +138,11 @@ fn defer_self(lua: &Lua) -> mlua::Result<mlua::Function> {
             scheduler::next_turn().await;
             Ok(())
         })?;
-    lua.load(DEFER_SELF).set_name("=task.deferSelf").call((queue, turn))
+    // on the engine's own built-ins: a script that shadowed `coroutine` before it required the module changes nothing
+    lua.load(DEFER_SELF)
+        .set_name("=task.deferSelf")
+        .set_environment(neoc_vm_core::engine::built_ins(lua)?)
+        .call((queue, turn))
 }
 
 /// Whole milliseconds of `seconds`, as Lute's `static_cast<uint64_t>(seconds * 1000)` reads them (here what is not a
@@ -328,6 +331,31 @@ mod tests {
             say(coroutine.status(waiting) .. " " .. coroutine.status(deferring))
             "##,
         )
+        .await
+        .expect("run");
+        assert_eq!(log(&lua), ["w1", "1", "d1", "1", "d2", "other", "w2", "dead dead"]);
+    }
+
+    /// The same in the main chunk of an engine its embedder drives itself (`exec_async`, as `NeoCloud` does): the
+    /// coroutine yields to the main chunk, and the scheduler's own loop finishes it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_coroutine_the_script_resumes_in_an_embedded_engine_yields_to_it_too() {
+        let lua = lua();
+        lua.load(
+            r##"
+            log = {}
+            local function say(s) table.insert(log, s) end
+            local waiting = coroutine.create(function() say("w1") task.wait(0.01) say("w2") end)
+            local deferring = coroutine.create(function() say("d1") task.deferSelf() say("d2") end)
+            say(tostring(select("#", coroutine.resume(waiting))))
+            say(tostring(select("#", coroutine.resume(deferring))))
+            task.defer(function() say("other") end)
+            task.wait(0.05)
+            say(coroutine.status(waiting) .. " " .. coroutine.status(deferring))
+            "##,
+        )
+        .set_name("@main.luau")
+        .exec_async()
         .await
         .expect("run");
         assert_eq!(log(&lua), ["w1", "1", "d1", "1", "d2", "other", "w2", "dead dead"]);

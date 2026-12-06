@@ -113,8 +113,12 @@ impl UserData for Duration {
         registry.add_meta_field_with("__index", duration_index);
         registry.add_meta_field_with("__add", |lua| function(lua, |_, args: MultiValue| duration_add(&args)));
         registry.add_meta_field_with("__sub", |lua| function(lua, |_, args: MultiValue| duration_sub(&args)));
-        registry.add_meta_field_with("__mul", |lua| function(lua, |_, args: MultiValue| duration_mul(&args)));
-        registry.add_meta_field_with("__div", |lua| function(lua, |_, args: MultiValue| duration_div(&args)));
+        registry.add_meta_field_with("__mul", |lua| {
+            function(lua, |lua, args: MultiValue| duration_mul(lua, &args))
+        });
+        registry.add_meta_field_with("__div", |lua| {
+            function(lua, |lua, args: MultiValue| duration_div(lua, &args))
+        });
         registry
             .add_meta_field_with("__eq", |lua| comparison(lua, "Duration__eq", duration_at, |a, b| a == b));
         registry.add_meta_field_with("__lt", |lua| comparison(lua, "Duration__lt", duration_at, Spec::lt));
@@ -248,14 +252,11 @@ fn instant_at(args: &MultiValue, index: usize, function: &str) -> LuteResult<Spe
     }
 }
 
-/// `luaL_checknumber`: a number, or a string that reads as one.
-#[allow(clippy::cast_precision_loss)]
-fn number_at(args: &MultiValue, index: usize, function: &str) -> LuteResult<f64> {
+/// `luaL_checknumber`: a number, or a string Luau reads as one (its own number grammar, so `"0x10"` is 16).
+fn number_at(lua: &Lua, args: &MultiValue, index: usize, function: &str) -> LuteResult<f64> {
     match args.get(index) {
-        Some(Value::Number(number)) => Ok(*number),
-        Some(Value::Integer(integer)) => Ok(*integer as f64),
-        Some(Value::String(text)) => {
-            match text.to_str().ok().and_then(|text| text.trim().parse::<f64>().ok()) {
+        Some(value @ (Value::Number(_) | Value::Integer(_) | Value::String(_))) => {
+            match lua.coerce_number(value.clone())? {
                 Some(number) => Ok(number),
                 None => type_error(args, index, function, "number"),
             }
@@ -266,8 +267,8 @@ fn number_at(args: &MultiValue, index: usize, function: &str) -> LuteResult<f64>
 
 /// `luaL_checkinteger`: a number truncated to an integer.
 #[allow(clippy::cast_possible_truncation)]
-fn integer_at(args: &MultiValue, index: usize, function: &str) -> LuteResult<i64> {
-    number_at(args, index, function).map(|number| number as i64)
+fn integer_at(lua: &Lua, args: &MultiValue, index: usize, function: &str) -> LuteResult<i64> {
+    number_at(lua, args, index, function).map(|number| number as i64)
 }
 
 fn fail<T>(message: &str) -> LuteResult<T> {
@@ -311,8 +312,8 @@ fn new_duration(lua: &Lua, spec: Spec) -> LuteResult<AnyUserData> {
 
 /// `duration.create(seconds, subsecnanos)`.
 fn create(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
-    let mut seconds = integer_at(args, 0, "create")?;
-    let mut nanoseconds = integer_at(args, 1, "create")?;
+    let mut seconds = integer_at(lua, args, 0, "create")?;
+    let mut nanoseconds = integer_at(lua, args, 1, "create")?;
     if seconds < 0 || nanoseconds < 0 {
         return fail("duration components cannot be negative");
     }
@@ -326,7 +327,7 @@ fn create(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
 
 /// `duration.nanoseconds(n)`.
 fn nanoseconds(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
-    let nanoseconds = integer_at(args, 0, "nanoseconds")?;
+    let nanoseconds = integer_at(lua, args, 0, "nanoseconds")?;
     if nanoseconds < 0 {
         return fail("duration cannot be negative");
     }
@@ -335,7 +336,7 @@ fn nanoseconds(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
 
 /// `duration.microseconds(n)`: only a count past a second is split, as the C++ does.
 fn microseconds(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
-    let mut micros = number_at(args, 0, "microseconds")?;
+    let mut micros = number_at(lua, args, 0, "microseconds")?;
     if micros < 0.0 {
         return fail("duration cannot be negative");
     }
@@ -353,7 +354,7 @@ fn microseconds(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
 
 /// `duration.milliseconds(n)`.
 fn milliseconds(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
-    let millis = number_at(args, 0, "milliseconds")?;
+    let millis = number_at(lua, args, 0, "milliseconds")?;
     if millis < 0.0 {
         return fail("duration cannot be negative");
     }
@@ -365,7 +366,7 @@ fn milliseconds(lua: &Lua, args: &MultiValue) -> LuteResult<AnyUserData> {
 /// `duration.seconds`, `minutes`, `hours`, `days` and `weeks`: `count` units of `unit` seconds. The larger units
 /// refuse a count that would overflow 64-bit seconds (`guard`).
 fn scaled(lua: &Lua, args: &MultiValue, name: &str, unit: f64, guard: bool) -> LuteResult<AnyUserData> {
-    let count = number_at(args, 0, name)?;
+    let count = number_at(lua, args, 0, name)?;
     if count < 0.0 {
         return fail("duration cannot be negative");
     }
@@ -400,16 +401,16 @@ fn duration_sub(args: &MultiValue) -> LuteResult<Duration> {
 }
 
 #[allow(clippy::cast_possible_truncation)]
-fn duration_mul(args: &MultiValue) -> LuteResult<Duration> {
+fn duration_mul(lua: &Lua, args: &MultiValue) -> LuteResult<Duration> {
     let left = duration_at(args, 0, "Duration__mul")?;
-    let factor = number_at(args, 1, "Duration__mul")?;
+    let factor = number_at(lua, args, 1, "Duration__mul")?;
     Ok(Duration(Spec::from_nanoseconds((left.nanoseconds() * factor) as i64).clamped()))
 }
 
 #[allow(clippy::cast_possible_truncation)]
-fn duration_div(args: &MultiValue) -> LuteResult<Duration> {
+fn duration_div(lua: &Lua, args: &MultiValue) -> LuteResult<Duration> {
     let left = duration_at(args, 0, "Duration__div")?;
-    let factor = number_at(args, 1, "Duration__div")?;
+    let factor = number_at(lua, args, 1, "Duration__div")?;
     Ok(Duration(Spec::from_nanoseconds((left.nanoseconds() / factor) as i64).clamped()))
 }
 
@@ -488,6 +489,17 @@ mod tests {
             text.ends_with("invalid argument #2 to 'Duration__add' (duration expected, got number)"),
             "{text}"
         );
+        Ok(())
+    }
+
+    /// `luaL_checknumber` reads a string with Luau's own number grammar: hexadecimal, blanks around it.
+    #[test]
+    fn a_number_in_a_string_is_read_as_luau_reads_it() -> mlua::Result<()> {
+        let text = run(r#"local d = time.duration
+            return tostring(d.seconds("0x10"):toSeconds()) .. "|" .. tostring(d.create(" 2 ", "0x1"):toNanoseconds())
+                .. "|" .. tostring((d.seconds(1) * "0x2"):toSeconds())
+                .. "|" .. tostring(select(2, pcall(d.seconds, "ten")))"#)?;
+        assert_eq!(text, "16|2000000001|2|invalid argument #1 to 'seconds' (number expected, got string)");
         Ok(())
     }
 

@@ -94,6 +94,19 @@ Feature: Pass arguments to a script
       | run --allow @lute/process ./lute.luau      | ./lute.luau     |
 
   @ac-7
+  Scenario: @lute/process.args holds the invocation whatever the script did to _NEOC_ARGS before requiring it
+    Given a file `lute.luau` containing:
+      """
+      table.remove(_NEOC_ARGS, 1)
+      _NEOC_ARGS[1] = "changed"
+      _NEOC_ARGS = { "replaced" }
+      print(table.concat(require("@lute/process").args, "|"))
+      """
+    When I run neoc run --allow @lute/process lute.luau -- a b
+    Then it exits with status 0
+    And stdout is `lute.luau|a|b`
+
+  @ac-7
   Scenario: An inline snippet is <eval> in @lute/process.args, as it is in its errors
     When I run neoc run --allow @lute/process -e 'print(table.concat(require("@lute/process").args, "|"))' -- a
     Then it exits with status 0

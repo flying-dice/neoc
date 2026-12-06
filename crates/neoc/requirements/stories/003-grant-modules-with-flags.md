@@ -29,7 +29,7 @@ As a product engineer or a CI author, I want to allow modules on the command lin
 
 Whether `neoc compile` should accept `--allow` is part of open question 2.
 
-No environment variable stands for `-A`: every module a run needs can be named in `NEOC_ALLOW`, and allowing everything from the environment would reach every process below the one it was set for, unseen in any command line.
+No environment variable is spelt `-A`: every module a run needs can be named in `NEOC_ALLOW`. That does not keep the environment from granting full trust. A grant trusts everything its module can do ([decision 031](../decisions/031-a-grant-trusts-everything-the-module-can-do.md)), and `@lute/process` (or `std:process`) runs any program, `neoc -A` included, and reads and writes the environment. So `NEOC_ALLOW=@lute/process` is effectively full trust for the whole process tree below the one it was set for, unseen in any command line.
 
 ## Related
 

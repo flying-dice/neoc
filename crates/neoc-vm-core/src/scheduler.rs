@@ -879,6 +879,13 @@ pub fn next_turn() -> impl Future<Output = ()> + Send {
     })
 }
 
+/// Whether `lua` has a scheduler ([`install_runtime_state`](crate::install_runtime_state)), which can resume a thread
+/// that waits ([`wait_yielding`]).
+#[must_use]
+pub fn installed(lua: &Lua) -> bool {
+    shared(lua).is_ok()
+}
+
 /// Whether the calling thread is a coroutine the script resumed itself (`coroutine.resume`) inside a thread the
 /// scheduler is running: Lute yields such a coroutine to the code that resumed it when it waits, and resumes it from
 /// its loop when the wait is over ([`wait_yielding`]).
@@ -891,9 +898,10 @@ pub fn nested(lua: &Lua) -> bool {
     stepped.is_some_and(|stepped| stepped != lua.current_thread().to_pointer())
 }
 
-/// Wait for `work` in the calling thread as Lute waits in a coroutine the script resumed itself ([`nested`]): the
-/// coroutine yields (nothing) to whoever resumed it, and the scheduler resumes it when `work` can go on, as Lute's
-/// loop resumes the thread a finished request belongs to. Call it from the future of an async host function.
+/// Wait for `work` in the calling thread as Lute waits in a coroutine the script resumed itself (inside a scheduler
+/// thread, [`nested`], or in the main chunk of an engine the embedder drives): the coroutine yields (nothing) to
+/// whoever resumed it, and the scheduler resumes it when `work` can go on, as Lute's loop resumes the thread a
+/// finished request belongs to. Call it from the future of an async host function.
 ///
 /// # Errors
 /// The engine has no scheduler, or the coroutine cannot yield.
@@ -923,9 +931,9 @@ pub async fn wait_yielding<F: Future>(lua: &Lua, work: F) -> mlua::Result<F::Out
 }
 
 /// Put the calling thread at the back of the FIFO, for `task.deferSelf`; the caller then yields (`coroutine.yield`):
-/// to the scheduler, or, in a coroutine the script resumed itself inside a scheduler thread, to whoever resumed it, as
-/// in Lute. `false` when no scheduler thread is running (the main chunk of an engine the embedder drives itself):
-/// nothing is queued, and the caller lets the others run some other way ([`next_turn`]).
+/// to the scheduler, or, in a coroutine the script resumed itself, to whoever resumed it, as in Lute. `false` when
+/// the calling thread is one the embedder resumes outside the scheduler (the main chunk of an engine the embedder
+/// drives itself): nothing is queued, and the caller lets the others run some other way ([`next_turn`]).
 ///
 /// # Errors
 /// The engine has no scheduler.
@@ -934,6 +942,10 @@ pub fn defer_current(lua: &Lua) -> mlua::Result<bool> {
     let current = lua.current_thread();
     let stepped = shared.state.lock().stepping.last().cloned();
     let managed = match stepped {
+        // a coroutine the script resumed itself in the main chunk of an engine the embedder drives
+        None if crate::lifecycle::host_resumes(lua) == Some(false) => {
+            Managed { id: shared.new_id(), thread: current, kind: Kind::Lute }
+        }
         None => return Ok(false),
         Some(stepped) if stepped.thread.to_pointer() == current.to_pointer() => stepped,
         Some(_) => Managed { id: shared.new_id(), thread: current, kind: Kind::Lute },

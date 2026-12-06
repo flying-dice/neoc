@@ -29,20 +29,24 @@ pub struct LuteModule {
 
 inventory::collect!(LuteModule);
 
-/// What an engine is running, as it was given on the command line: Lute's `process.args[1]`.
-struct Program(String);
+/// What an engine is running and its arguments, as they were given on the command line: Lute's `process.args`.
+struct Invocation(Vec<String>);
 
-/// Records what `lua` is running, as the person gave it (`s.luau` of `neoc run s.luau`), for `@lute/process.args`,
-/// which starts with it as Lute's does (`lute run s.luau a b` gives `{"s.luau", "a", "b"}`). A host sets it before the
-/// script runs; an engine without one gives the arguments alone.
-pub fn set_program(lua: &Lua, program: &str) {
-    lua.set_app_data(Program(program.to_owned()));
+/// Records what `lua` is running, as the person gave it (`s.luau` of `neoc run s.luau`), and the script's arguments,
+/// for `@lute/process.args`, which holds both as Lute's does (`lute run s.luau a b` gives `{"s.luau", "a", "b"}`). A
+/// host sets it before the script runs, so what the script does to its own `_NEOC_ARGS` changes nothing here; an
+/// engine without one has no arguments.
+pub fn set_invocation(lua: &Lua, program: &str, args: &[String]) {
+    let mut invocation = Vec::with_capacity(args.len() + 1);
+    invocation.push(program.to_owned());
+    invocation.extend_from_slice(args);
+    lua.set_app_data(Invocation(invocation));
 }
 
-/// What [`set_program`] recorded for `lua`, if anything.
+/// What [`set_invocation`] recorded for `lua`, the program first, if anything.
 #[must_use]
-pub fn program(lua: &Lua) -> Option<String> {
-    lua.app_data_ref::<Program>().map(|program| program.0.clone())
+pub fn invocation(lua: &Lua) -> Option<Vec<String>> {
+    lua.app_data_ref::<Invocation>().map(|invocation| invocation.0.clone())
 }
 
 /// What a native Lute function raises, as Lute's C++ raises it.
@@ -126,12 +130,23 @@ const ASYNC_CALLER: usize = 3;
 
 /// A function of a native Lute module that waits, as Lute's yield to its scheduler: `body` checks the call's arguments
 /// and starts the work (a [`LuteError::Located`] it returns has the caller's position, as from [`function`]); the
-/// calling thread waits for the future it returns, and other threads run meanwhile. Called in a coroutine the script
-/// resumed itself (`coroutine.resume`), it yields that coroutine (with no values) to its resumer, and the scheduler
-/// resumes it when the work is done, as Lute's loop does ([`wait_yielding`](crate::scheduler::wait_yielding)). What
-/// the future fails with is
+/// calling thread waits for the future it returns, and other threads run meanwhile. What the future fails with is
 /// raised as a plain string (a [`LuteError::Located`] one too: the position is no longer known), as Lute's
 /// `UVRequest::fail` raises it.
+///
+/// How the calling thread waits ([`Wait`]):
+/// - a thread the host resumes (the main chunk, a scheduler thread, a `std:thread` worker:
+///   [`host_resumes`](crate::lifecycle::host_resumes)) waits in the future, and the host resumes it when the work is
+///   done;
+/// - a coroutine the script resumed itself (`coroutine.resume`, `coroutine.wrap`) yields (with no values) to its
+///   resumer, and the scheduler resumes it when the work is done, as Lute's loop does
+///   ([`wait_yielding`](crate::scheduler::wait_yielding));
+/// - in an engine with no scheduler, nothing would resume such a coroutine: the call waits in it, holding the VM, and
+///   gives the coroutine its result.
+///
+/// Where the script may not yield (inside a metamethod, a `table.sort` comparator, the top level of a module the Lua
+/// 5.1 loaders find by name) a call that has to wait fails as Lute's does ("attempt to yield across
+/// metamethod/C-call boundary").
 ///
 /// # Errors
 /// Fails when the engine cannot allocate the function.
@@ -142,6 +157,9 @@ where
     F: Fn(&Lua, A) -> LuteResult<Fut> + Send + 'static,
     Fut: Future<Output = LuteResult<R>> + Send + 'static,
 {
+    // an engine set up without the record of the threads the host resumes (a bare `Lua`) starts it now, before the
+    // script calls the function: the thread running now is recorded at its next resume
+    crate::lifecycle::record_host_threads(lua);
     let native = host_async_function(lua, Role::Wait, move |lua: Lua, args: A| {
         let started = match body(&lua, args) {
             Err(LuteError::Located(message)) => {
@@ -149,14 +167,16 @@ where
             }
             other => other,
         };
-        // a coroutine the script resumed itself inside a scheduler thread yields to its resumer while it waits, as
-        // in Lute, and the scheduler resumes it
-        let nested = crate::scheduler::nested(&lua);
+        let wait = Wait::of(&lua);
         async move {
             let message = match started {
                 Ok(work) => {
-                    match if nested { crate::scheduler::wait_yielding(&lua, work).await? } else { work.await }
-                    {
+                    let done = match wait {
+                        Wait::InTheFuture => work.await,
+                        Wait::Yielding => crate::scheduler::wait_yielding(&lua, work).await?,
+                        Wait::InTheCall => in_the_call(work)?,
+                    };
+                    match done {
                         Ok(values) => {
                             let mut values = values.into_lua_multi(&lua)?;
                             values.push_front(Value::Boolean(true));
@@ -175,6 +195,74 @@ where
     raise(lua)?.call(native)
 }
 
+/// How a call to an [`async_function`] waits for its work.
+#[derive(Clone, Copy)]
+enum Wait {
+    /// In the future: the host resumes the calling thread once the work can go on.
+    InTheFuture,
+    /// The calling coroutine yields to whoever resumed it, and the scheduler resumes it.
+    Yielding,
+    /// In the call, holding the VM: nothing would resume the calling coroutine.
+    InTheCall,
+}
+
+impl Wait {
+    /// How the calling thread of `lua` waits (see [`async_function`]).
+    fn of(lua: &Lua) -> Self {
+        if crate::scheduler::nested(lua) {
+            // a coroutine the script resumed itself inside a scheduler thread, even one the scheduler resumed before
+            return Self::Yielding;
+        }
+        match crate::lifecycle::host_resumes(lua) {
+            // nothing known: as for a thread the host resumes
+            Some(true) | None => Self::InTheFuture,
+            Some(false) if crate::scheduler::installed(lua) => Self::Yielding,
+            Some(false) => Self::InTheCall,
+        }
+    }
+}
+
+/// Runs `work` to its end in the call ([`Wait::InTheCall`]): on a multi-threaded runtime without starving its other
+/// tasks (`block_in_place`); on a runtime of one thread, by parking the thread until the work wakes it (the work must
+/// not need that runtime's timers or sockets: a process's or a file's wait runs on the blocking pool); outside a
+/// runtime, on a runtime of its own.
+fn in_the_call<F: Future>(work: F) -> mlua::Result<F::Output> {
+    use tokio::runtime::{Builder, Handle, RuntimeFlavor};
+    match Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == RuntimeFlavor::MultiThread => {
+            Ok(tokio::task::block_in_place(|| handle.block_on(work)))
+        }
+        Ok(_) => Ok(park_on(work)),
+        Err(_) => Ok(Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(mlua::Error::external)?
+            .block_on(work)),
+    }
+}
+
+/// Polls `work` on this thread, parking it until the work wakes it.
+fn park_on<F: Future>(work: F) -> F::Output {
+    struct Unpark(std::thread::Thread);
+    impl std::task::Wake for Unpark {
+        fn wake(self: std::sync::Arc<Self>) {
+            self.0.unpark();
+        }
+        fn wake_by_ref(self: &std::sync::Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+    let waker = std::task::Waker::from(std::sync::Arc::new(Unpark(std::thread::current())));
+    let mut cx = std::task::Context::from_waker(&waker);
+    let mut work = std::pin::pin!(work);
+    loop {
+        if let std::task::Poll::Ready(done) = work.as_mut().poll(&mut cx) {
+            return done;
+        }
+        std::thread::park();
+    }
+}
+
 /// `luaL_where(L, level)`: `<short_src>:<line>: ` of the function `level` up the stack when it is Luau code running a
 /// line, and otherwise nothing.
 fn position(lua: &Lua, level: usize) -> String {
@@ -191,8 +279,13 @@ fn raise(lua: &Lua) -> mlua::Result<Function> {
     if let Some(raise) = lua.app_data_ref::<Raise>() {
         return Ok(raise.0.clone());
     }
-    let raise: Function = lua.load(RAISE).set_name("=lute").eval()?;
-    lua.set_app_data(Raise(raise.clone()));
+    // on the engine's own built-ins: a script that shadowed `error` before its first `require("@lute/...")` changes
+    // nothing here
+    let raise: Function =
+        lua.load(RAISE).set_name("=lute").set_environment(crate::engine::built_ins(lua)?).eval()?;
+    // kept for the next module, unless the engine's app data is borrowed now (a module required inside a `std:task`
+    // task, while the scheduler holds its own): then it is compiled again next time
+    let _ = lua.try_set_app_data(Raise(raise.clone()));
     Ok(raise)
 }
 

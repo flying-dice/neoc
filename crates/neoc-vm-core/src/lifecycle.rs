@@ -50,7 +50,8 @@ use std::{
     task::Poll,
 };
 
-use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua};
+use mlua::thread::{ThreadEvent, ThreadTriggers};
+use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, Table};
 use parking_lot::Mutex;
 use tokio::{sync::watch, task::AbortHandle};
 
@@ -138,6 +139,9 @@ impl Life {
     /// Adopt `life` as this engine's registry (a worker joins the registry of the script that started it).
     pub(crate) fn adopt(lua: &Lua, life: Self) {
         lua.set_app_data(life);
+        // the engine is being set up: every coroutine the host resumes from now on is recorded, the main chunk's
+        // first
+        record_host_threads(lua);
     }
 
     /// Spawn on the current tokio runtime and register the task. After [`Life::shutdown`] the task is
@@ -291,6 +295,10 @@ pub(crate) fn leaf<R: Send + 'static>(
 ///
 /// `f` only builds the future; whatever it does before returning runs in the call that invoked the function.
 ///
+/// The function is made on the engine's own built-ins ([`on_built_ins`](crate::engine::on_built_ins)): mlua takes
+/// `coroutine.yield` from the globals as it makes it, so a script that set `coroutine = {}` before a module it
+/// requires made its async functions would otherwise leave that module unable to load.
+///
 /// # Errors
 /// mlua could not create the function.
 pub fn async_function<A, R, F, Fut>(lua: &Lua, role: Role, f: F) -> mlua::Result<Function>
@@ -300,8 +308,65 @@ where
     F: Fn(Lua, A) -> Fut + Send + 'static,
     Fut: Future<Output = mlua::Result<R>> + Send + 'static,
 {
-    #[allow(clippy::disallowed_methods)] // the one place
-    lua.create_async_function(move |lua, args| leaf(role, f(lua, args)))
+    crate::engine::on_built_ins(lua, || {
+        #[allow(clippy::disallowed_methods)] // the one place
+        lua.create_async_function(move |lua, args| leaf(role, f(lua, args)))
+    })
+}
+
+/// The coroutines the host resumes ([`record_host_threads`]), kept with the engine, and Luau's own
+/// `coroutine.running`, which names the thread that is running (`Lua::current_thread` names the thread that started
+/// an mlua async call instead of the one mlua made for it).
+struct HostThreads(Table, Function);
+
+/// Records, from now on, the coroutines the host resumes, as the keys of a table whose keys are weak: those mlua
+/// resumes for it (`Thread::resume`, and the async calls that drive a coroutine: the main chunk, a scheduler thread, a
+/// `std:thread` worker). A coroutine the script resumes itself (`coroutine.resume`, `coroutine.wrap`) is not one.
+/// [`host_resumes`] answers from the record; [`lute::async_function`](crate::lute::async_function) asks it how a call
+/// that waits should wait.
+///
+/// The record is made with the engine's thread event callback (`Lua::set_thread_event_callback`, which fires before
+/// mlua resumes a thread and never for a `coroutine.resume` in Luau). This is its only user: nothing else in the
+/// runtime sets that callback, of which an engine has one. [`Life::adopt`] starts the record as the engine is set up;
+/// an engine set up without it (a bare `Lua`) starts it on first use, and a coroutine the host resumed before then is
+/// recorded at its next resume. Nothing is recorded when the engine cannot allocate the table, or while its app data
+/// is borrowed: [`host_resumes`] then knows nothing.
+pub(crate) fn record_host_threads(lua: &Lua) {
+    if lua.app_data_ref::<HostThreads>().is_some() {
+        return;
+    }
+    let made = (|| -> mlua::Result<(Table, Function)> {
+        let threads = lua.create_table()?;
+        let weak = lua.create_table()?;
+        weak.raw_set("__mode", "k")?;
+        threads.set_metatable(Some(weak))?;
+        let running = crate::engine::built_ins(lua)?.get::<Table>("coroutine")?.get::<Function>("running")?;
+        Ok((threads, running))
+    })();
+    let Ok((threads, running)) = made else { return };
+    if lua.try_set_app_data(HostThreads(threads.clone(), running)).is_err() {
+        return;
+    }
+    lua.set_thread_event_callback(ThreadTriggers::ON_RESUME, move |_, event| {
+        if let ThreadEvent::Resume(thread) = event {
+            // a record that cannot be made (out of memory) leaves the coroutine unrecorded
+            let _ = threads.raw_set(thread, true);
+        }
+        Ok(())
+    });
+}
+
+/// Whether the host resumes the thread that is running now ([`record_host_threads`]): `Some(true)` for one it has
+/// resumed, `Some(false)` for one it never has (a coroutine the script resumes itself), `None` when the engine keeps
+/// no record. Call it from a host function, as the script calls it.
+#[must_use]
+pub fn host_resumes(lua: &Lua) -> Option<bool> {
+    let (threads, running) =
+        lua.app_data_ref::<HostThreads>().map(|host| (host.0.clone(), host.1.clone()))?;
+    let Ok(Some(thread)) = running.call::<Option<mlua::Thread>>(()) else {
+        return Some(false);
+    };
+    Some(threads.raw_get::<Option<bool>>(thread).ok().flatten().unwrap_or(false))
 }
 
 #[cfg(test)]
@@ -415,5 +480,35 @@ mod tests {
     #[tokio::test]
     async fn idle_is_a_plain_wait() {
         assert_eq!(idle(async { 7 }).await.expect("idle"), 7);
+    }
+
+    /// An async function made after the script shadowed or replaced `coroutine` (mlua reads `coroutine.yield` from the
+    /// globals as it makes one) is made, and waits, on the engine's own built-ins: in an engine whose built-ins are
+    /// read-only, where the script's global shadows them, and in one whose built-ins stay writable, where the script
+    /// replaced them.
+    #[tokio::test]
+    async fn an_async_function_made_after_the_script_replaced_coroutine_works() {
+        for read_only in [true, false] {
+            let lua = crate::engine::make_bare_engine().expect("engine");
+            if read_only {
+                crate::engine::make_read_only(&lua).expect("read-only");
+            }
+            let make = lua
+                .create_function(|lua, ()| {
+                    async_function(lua, Role::Timer, |_, n: i64| async move {
+                        tokio::task::yield_now().await;
+                        Ok(n * 2)
+                    })
+                })
+                .expect("make");
+            lua.globals().set("make", make).expect("global");
+            let doubled: i64 = lua
+                .load("coroutine = {} return make()(21)")
+                .set_name("@main.luau")
+                .eval_async()
+                .await
+                .unwrap_or_else(|error| panic!("read-only {read_only}: {error}"));
+            assert_eq!(doubled, 42, "read-only {read_only}");
+        }
     }
 }

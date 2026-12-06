@@ -20,3 +20,7 @@ The published matrix lists the passing tests with accepted timings, the matching
 Use the service harness for offered-load, saturation and tail-latency measurements. [Comparison definitions](../features.json) · [Four-app service benchmark](../../openresty/README.md) · [Ten-app benchmark](../../openresty/neighbors/README.md) · [Calibration and promotion procedure](../../../../../.agents/skills/performance-baseline/SKILL.md)
 
 The `neocloud-embedded` suite uses the optimized Linux executable with its own PostgreSQL installation. The `neocloud-offline` suite starts its bundled distribution in a container with only loopback networking. Both record startup and clean shutdown. The embedded installation also checks whether a second node can reuse its cached distribution.
+
+## Pending recalibration
+
+- `cli` `cli-error`: neoc now names a failing chunk by its file, so the case requires `failure.lua:2: parity-sentinel` on neoc's stderr (`cli_cases.py`) where the accepted calibration's raw trials hold `[string "failure.lua"]:2:`. The kept `cli.json` and `cli.source.json` stay as that GitHub artifact recorded them, so the case's fixture differs from the reference until the lane is recalibrated and promoted with the [performance-baseline procedure](../../../../../.agents/skills/performance-baseline/SKILL.md). Do not edit the reference by hand.

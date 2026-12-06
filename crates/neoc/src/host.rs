@@ -108,14 +108,15 @@ pub fn fs_package_config(policy: Option<Arc<Permissions>>) -> PackageConfig {
 /// Builds the Lua engine (unsafe globals stripped, `package` and `require` as `config` says),
 /// binding `user_args` as the `_NEOC_ARGS` global when any were supplied. `program` is what is being run, as it was
 /// given (a script's path, a package's, `<eval>`, a compiled executable's own name), which `@lute/process.args` puts
-/// before the arguments as Lute does. Exits the process on engine-init failure.
+/// before the arguments as Lute does, both recorded as they are now. Exits the process on engine-init failure.
 pub fn engine_with_args(program: &str, user_args: &[String], config: &PackageConfig) -> mlua::Lua {
     let made = tracing::info_span!(target: "neoc_perf", "vm.engine")
         .in_scope(|| neoc_vm::package::make_engine(neoc_vm::Life::new(), config));
     let engine = made.unwrap_or_else(|e| {
         report_error(NeocError::EngineInit(e.to_string()));
     });
-    neoc_vm::lute::set_program(&engine, program);
+    // the whole invocation, kept before the script runs: `process.args` is not what the script made of `_NEOC_ARGS`
+    neoc_vm::lute::set_invocation(&engine, program, user_args);
     if !user_args.is_empty() {
         let bound = engine.create_table().and_then(|tbl| {
             for (i, arg) in user_args.iter().enumerate() {
