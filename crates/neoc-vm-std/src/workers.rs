@@ -1,7 +1,9 @@
 //! Process-level coordination: `std:workers`.
 //!
 //! `workers.on_shutdown()` is the signal the program fires when it is asked to stop (Ctrl-C), so that what runs
-//! for ever (a server's `wait`) can end cleanly.
+//! for ever (a server's `wait`) can end cleanly. The program can ask whether anything waits on it
+//! ([`ShutdownSignal::has_waiters`](workers::ShutdownSignal::has_waiters)): `neoc run` lets a script that waits clean
+//! up, and ends one that does not.
 //!
 //! ```lua
 //! local workers = require("std:workers")
@@ -12,7 +14,7 @@
 
 #[mlua_ir::module("std:workers")]
 pub mod workers {
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, OnceLock};
 
     use mlua_ir::Object;
@@ -22,6 +24,24 @@ pub mod workers {
     struct Inner {
         notify: Notify,
         fired: AtomicBool,
+        /// The waits under way now.
+        waiting: AtomicUsize,
+    }
+
+    /// A wait under way, counted while it lasts.
+    struct Waiting<'a>(&'a AtomicUsize);
+
+    impl<'a> Waiting<'a> {
+        fn new(count: &'a AtomicUsize) -> Self {
+            count.fetch_add(1, Ordering::SeqCst);
+            Self(count)
+        }
+    }
+
+    impl Drop for Waiting<'_> {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 
     /// A signal that fires once and stays fired. Copies of the handle are the same signal.
@@ -43,6 +63,11 @@ pub mod workers {
                 self.inner.notify.notify_waiters();
             }
         }
+
+        /// Whether something waits on the signal now (a script's `on_shutdown():wait()`, in any engine).
+        pub fn has_waiters(&self) -> bool {
+            self.inner.waiting.load(Ordering::SeqCst) > 0
+        }
     }
 
     #[mlua_ir::object]
@@ -54,6 +79,7 @@ pub mod workers {
 
         /// Wait until the signal fires; at once when it already has.
         pub async fn wait(&self) {
+            let _waiting = Waiting::new(&self.inner.waiting);
             // the listener is enabled before the flag is read, so a `fire` between the two is not missed
             let notified = self.inner.notify.notified();
             tokio::pin!(notified);
@@ -113,13 +139,16 @@ mod tests {
         let signal = ShutdownSignal::default();
         lua.globals().set("signal", signal.clone()).unwrap();
 
+        assert!(!signal.has_waiters());
         let waiting = tokio::spawn(lua.load("signal:wait() return signal:is_fired()").eval_async::<bool>());
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(!waiting.is_finished() && !signal.is_fired(), "nothing fired it yet");
+        assert!(signal.has_waiters(), "the script waits on it");
 
         signal.fire();
         let fired = tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("the wait ended");
         assert!(fired.unwrap().unwrap());
+        assert!(!signal.has_waiters(), "the wait is over");
 
         // fired for good: firing again changes nothing, and a later wait does not wait
         signal.fire();

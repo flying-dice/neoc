@@ -140,8 +140,8 @@ impl Life {
     pub(crate) fn adopt(lua: &Lua, life: Self) {
         lua.set_app_data(life);
         // the engine is being set up: every coroutine the host resumes from now on is recorded, the main chunk's
-        // first; one that cannot be (out of memory) leaves the calls that ask to wait in the call
-        let _ = host_threads(lua);
+        // first
+        record_host_threads(lua);
     }
 
     /// Spawn on the current tokio runtime and register the task. After [`Life::shutdown`] the task is
@@ -269,24 +269,115 @@ pub async fn idle<F: Future>(future: F) -> mlua::Result<F::Output> {
     Ok(future.await)
 }
 
-/// Run an async host function's body as a leaf: once it has finished, polling it again is an error (a script resumed
-/// a coroutine parked at a host call that already returned), not a resumed completed future, which would panic.
-pub(crate) fn leaf<R: Send + 'static>(
-    _role: Role,
-    body: impl Future<Output = mlua::Result<R>> + Send + 'static,
-) -> impl Future<Output = mlua::Result<R>> + Send + 'static {
-    let mut body: Option<Pin<Box<dyn Future<Output = mlua::Result<R>> + Send>>> = Some(Box::pin(body));
-    std::future::poll_fn(move |cx| {
+/// The body of a host call in flight, which the scheduler can let go of: when the call's thread is closed or its task
+/// cancelled, the body is dropped at once (a child process is killed, a request closed), not when the collector
+/// gets to the thread.
+struct InFlight<R>(Mutex<Option<Body<R>>>);
+
+/// An async host function's body.
+type Body<R> = Pin<Box<dyn Future<Output = mlua::Result<R>> + Send>>;
+
+impl<R> InFlight<R> {
+    fn poll(&self, cx: &mut std::task::Context<'_>) -> Poll<mlua::Result<R>> {
+        let mut body = self.0.lock();
         let Some(future) = body.as_mut() else {
             return Poll::Ready(Err(mlua::Error::runtime(
-                "this host call has already returned: the coroutine waiting at it was resumed again",
+                "this host call was let go: its thread was closed or its task cancelled",
             )));
         };
         let polled = future.as_mut().poll(cx);
         if polled.is_ready() {
-            body = None;
+            *body = None;
         }
         polled
+    }
+}
+
+impl<R> crate::scheduler::Release for InFlight<R> {
+    fn release(&self) {
+        let body = self.0.lock().take();
+        drop(body);
+    }
+}
+
+/// How far a leaf has got.
+enum Stage<R> {
+    /// Not polled yet.
+    First,
+    /// Polled in the future of the call: whoever resumes its thread polls it.
+    Direct,
+    /// Its thread is a coroutine the script resumed itself: it yields to its resumer, and the scheduler resumes it
+    /// ([`wait_yielding`](crate::scheduler::wait_yielding)).
+    Yielding(Pin<Box<dyn Future<Output = mlua::Result<mlua::Result<R>>> + Send>>),
+    Done,
+}
+
+/// Whether the thread polling a host call in `lua` waits by yielding to its resumer, as Lute's coroutines do: a
+/// coroutine the script resumed itself inside a thread the scheduler runs, or, at the call (`check_host`), in an
+/// engine whose main chunk the embedder drives.
+fn waits_yielding(lua: &Lua, check_host: bool) -> bool {
+    crate::scheduler::nested(lua)
+        || (check_host && host_resumes(lua) == Some(false) && crate::scheduler::installed(lua))
+}
+
+/// Run an async host function's body as a leaf, the one way each runs:
+/// - once it has finished, polling it again is an error (a script resumed a coroutine parked at a host call that
+///   already returned), not a resumed completed future, which would panic;
+/// - in a coroutine the script resumed itself, the call yields that coroutine to its resumer and the scheduler resumes
+///   it when the body can go on, as Lute's loop does; checked at each poll, so a scheduler thread the script resumes
+///   itself (`coroutine.resume` of a task) waits that way from then on. `lua` is the engine when the function was made
+///   with it; without it (an mlua-ir module's), the engine whose scheduler is resuming a thread now;
+/// - the scheduler can let go of the body ([`InFlight`]) when the call's thread leaves it.
+pub(crate) fn leaf<R: Send + 'static>(
+    _role: Role,
+    lua: Option<mlua::WeakLua>,
+    body: impl Future<Output = mlua::Result<R>> + Send + 'static,
+) -> impl Future<Output = mlua::Result<R>> + Send + 'static {
+    let call: Arc<InFlight<R>> = Arc::new(InFlight(Mutex::new(Some(Box::pin(body)))));
+    let mut stage = Stage::First;
+    std::future::poll_fn(move |cx| {
+        loop {
+            match &mut stage {
+                Stage::Done => {
+                    return Poll::Ready(Err(mlua::Error::runtime(
+                        "this host call has already returned: the coroutine waiting at it was resumed again",
+                    )));
+                }
+                Stage::Yielding(waiting) => {
+                    let Poll::Ready(done) = waiting.as_mut().poll(cx) else { return Poll::Pending };
+                    stage = Stage::Done;
+                    return Poll::Ready(done.and_then(|done| done));
+                }
+                Stage::First | Stage::Direct => {
+                    let first = matches!(stage, Stage::First);
+                    stage = Stage::Direct;
+                    let engine = lua
+                        .as_ref()
+                        .and_then(mlua::WeakLua::try_upgrade)
+                        .or_else(crate::scheduler::stepping_lua);
+                    if let Some(engine) = engine
+                        && waits_yielding(&engine, first && lua.is_some())
+                    {
+                        let polled = call.clone();
+                        let work = std::future::poll_fn(move |cx| polled.poll(cx));
+                        let release: Arc<dyn crate::scheduler::Release> = call.clone();
+                        stage = Stage::Yielding(Box::pin(crate::scheduler::wait_yielding(
+                            engine,
+                            work,
+                            Some(release),
+                        )));
+                        continue;
+                    }
+                    let polled = call.poll(cx);
+                    if polled.is_ready() {
+                        stage = Stage::Done;
+                    } else {
+                        crate::scheduler::note_pending(call.clone());
+                    }
+                    return polled;
+                }
+            }
+        }
     })
 }
 
@@ -294,6 +385,10 @@ pub(crate) fn leaf<R: Send + 'static>(
 /// module docs). Use this, not `Lua::create_async_function`.
 ///
 /// `f` only builds the future; whatever it does before returning runs in the call that invoked the function.
+///
+/// The function is made on the engine's own built-ins ([`on_built_ins`](crate::engine::on_built_ins)): mlua takes
+/// `coroutine.yield` from the globals as it makes it, so a script that set `coroutine = {}` before a module it
+/// requires made its async functions would otherwise leave that module unable to load.
 ///
 /// # Errors
 /// mlua could not create the function.
@@ -304,48 +399,68 @@ where
     F: Fn(Lua, A) -> Fut + Send + 'static,
     Fut: Future<Output = mlua::Result<R>> + Send + 'static,
 {
-    #[allow(clippy::disallowed_methods)] // the one place
-    lua.create_async_function(move |lua, args| leaf(role, f(lua, args)))
+    crate::engine::on_built_ins(lua, || {
+        #[allow(clippy::disallowed_methods)] // the one place
+        lua.create_async_function(move |lua, args| {
+            let weak = lua.weak();
+            leaf(role, Some(weak), f(lua, args))
+        })
+    })
 }
 
-/// The table of [`host_threads`], kept with the engine.
-struct HostThreads(Table);
+/// The coroutines the host resumes ([`record_host_threads`]), kept with the engine, and Luau's own
+/// `coroutine.running`, which names the thread that is running (`Lua::current_thread` names the thread that started
+/// an mlua async call instead of the one mlua made for it).
+struct HostThreads(Table, Function);
 
-/// The coroutines the host resumes, as the keys of a table whose keys are weak: those mlua resumes for it
-/// (`Thread::resume`, and the async calls that drive a coroutine: the main chunk, a `std:task` task, a `std:thread`
-/// worker, a module a loader runs). When an async host function waits in one of them, the host resumes it once the
-/// wait ends. A coroutine the script resumes itself (`coroutine.resume`, `coroutine.wrap`) is not one: there a wait
-/// would hand mlua's internal "pending" value to the script's `coroutine.resume` and leave the coroutine suspended, so
-/// a function that can also wait in the call does that there (`driven[coroutine.running()]` is `nil`).
+/// Records, from now on, the coroutines the host resumes, as the keys of a table whose keys are weak: those mlua
+/// resumes for it (`Thread::resume`, and the async calls that drive a coroutine: the main chunk, a scheduler thread, a
+/// `std:thread` worker). A coroutine the script resumes itself (`coroutine.resume`, `coroutine.wrap`) is not one.
+/// [`host_resumes`] answers from the record; [`lute::async_function`](crate::lute::async_function) asks it how a call
+/// that waits should wait.
 ///
 /// The record is made with the engine's thread event callback (`Lua::set_thread_event_callback`, which fires before
-/// mlua resumes a thread and never for a `coroutine.resume` in Luau), taken on first use: [`Life::adopt`] makes it as
-/// the engine is set up. A coroutine the host resumed before the first use is recorded at its next resume.
-///
-/// # Errors
-/// Fails when the engine cannot allocate the table.
-pub fn host_threads(lua: &Lua) -> mlua::Result<Table> {
-    if let Some(threads) = lua.app_data_ref::<HostThreads>() {
-        return Ok(threads.0.clone());
+/// mlua resumes a thread and never for a `coroutine.resume` in Luau). This is its only user: nothing else in the
+/// runtime sets that callback, of which an engine has one. [`Life::adopt`] starts the record as the engine is set up;
+/// an engine set up without it (a bare `Lua`) starts it on first use, and a coroutine the host resumed before then is
+/// recorded at its next resume. Nothing is recorded when the engine cannot allocate the table, or while its app data
+/// is borrowed: [`host_resumes`] then knows nothing.
+pub(crate) fn record_host_threads(lua: &Lua) {
+    if lua.app_data_ref::<HostThreads>().is_some() {
+        return;
     }
-    let threads = lua.create_table()?;
-    let weak = lua.create_table()?;
-    weak.raw_set("__mode", "k")?;
-    threads.set_metatable(Some(weak))?;
-    // the engine's app data is borrowed now (a module required inside a `std:task` task): nothing is recorded, and
-    // the caller's calls wait in the call, until a later first use
-    if lua.try_set_app_data(HostThreads(threads.clone())).is_err() {
-        return Ok(threads);
+    let made = (|| -> mlua::Result<(Table, Function)> {
+        let threads = lua.create_table()?;
+        let weak = lua.create_table()?;
+        weak.raw_set("__mode", "k")?;
+        threads.set_metatable(Some(weak))?;
+        let running = crate::engine::built_ins(lua)?.get::<Table>("coroutine")?.get::<Function>("running")?;
+        Ok((threads, running))
+    })();
+    let Ok((threads, running)) = made else { return };
+    if lua.try_set_app_data(HostThreads(threads.clone(), running)).is_err() {
+        return;
     }
-    let record = threads.clone();
     lua.set_thread_event_callback(ThreadTriggers::ON_RESUME, move |_, event| {
         if let ThreadEvent::Resume(thread) = event {
-            // a record that cannot be made (out of memory) leaves the coroutine's calls waiting in the call
-            let _ = record.raw_set(thread, true);
+            // a record that cannot be made (out of memory) leaves the coroutine unrecorded
+            let _ = threads.raw_set(thread, true);
         }
         Ok(())
     });
-    Ok(threads)
+}
+
+/// Whether the host resumes the thread that is running now ([`record_host_threads`]): `Some(true)` for one it has
+/// resumed, `Some(false)` for one it never has (a coroutine the script resumes itself), `None` when the engine keeps
+/// no record. Call it from a host function, as the script calls it.
+#[must_use]
+pub fn host_resumes(lua: &Lua) -> Option<bool> {
+    let (threads, running) =
+        lua.app_data_ref::<HostThreads>().map(|host| (host.0.clone(), host.1.clone()))?;
+    let Ok(Some(thread)) = running.call::<Option<mlua::Thread>>(()) else {
+        return Some(false);
+    };
+    Some(threads.raw_get::<Option<bool>>(thread).ok().flatten().unwrap_or(false))
 }
 
 #[cfg(test)]
@@ -450,7 +565,7 @@ mod tests {
     /// already returned) is an error, not a resumed completed future.
     #[tokio::test]
     async fn a_finished_leaf_polled_again_is_an_error_not_a_panic() {
-        let mut once = Box::pin(leaf(Role::Mixed, async { Ok(7) }));
+        let mut once = Box::pin(leaf(Role::Mixed, None, async { Ok(7) }));
         assert!(matches!(poll_once(&mut once), Poll::Ready(Ok(7))));
         let Poll::Ready(again) = poll_once(&mut once) else { panic!("over") };
         assert!(again.unwrap_err().to_string().contains("already returned"));
@@ -459,5 +574,35 @@ mod tests {
     #[tokio::test]
     async fn idle_is_a_plain_wait() {
         assert_eq!(idle(async { 7 }).await.expect("idle"), 7);
+    }
+
+    /// An async function made after the script shadowed or replaced `coroutine` (mlua reads `coroutine.yield` from the
+    /// globals as it makes one) is made, and waits, on the engine's own built-ins: in an engine whose built-ins are
+    /// read-only, where the script's global shadows them, and in one whose built-ins stay writable, where the script
+    /// replaced them.
+    #[tokio::test]
+    async fn an_async_function_made_after_the_script_replaced_coroutine_works() {
+        for read_only in [true, false] {
+            let lua = crate::engine::make_bare_engine().expect("engine");
+            if read_only {
+                crate::engine::make_read_only(&lua).expect("read-only");
+            }
+            let make = lua
+                .create_function(|lua, ()| {
+                    async_function(lua, Role::Timer, |_, n: i64| async move {
+                        tokio::task::yield_now().await;
+                        Ok(n * 2)
+                    })
+                })
+                .expect("make");
+            lua.globals().set("make", make).expect("global");
+            let doubled: i64 = lua
+                .load("coroutine = {} return make()(21)")
+                .set_name("@main.luau")
+                .eval_async()
+                .await
+                .unwrap_or_else(|error| panic!("read-only {read_only}: {error}"));
+            assert_eq!(doubled, 42, "read-only {read_only}");
+        }
     }
 }

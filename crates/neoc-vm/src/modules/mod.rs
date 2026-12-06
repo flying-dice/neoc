@@ -46,10 +46,12 @@ pub mod lib {
 /// `@lute/*`: Lute's native modules, one `neoc-vm-lute-<module>` crate each, reached by Luau's require-by-string
 /// (`require("@lute/process")`). Their registry is `neoc-vm-core`'s `lute`.
 pub mod lute {
+    pub use neoc_vm_lute_crypto as crypto;
     pub use neoc_vm_lute_fs as fs;
     pub use neoc_vm_lute_io as io;
     pub use neoc_vm_lute_process as process;
     pub use neoc_vm_lute_system as system;
+    pub use neoc_vm_lute_task as task;
     pub use neoc_vm_lute_time as time;
 }
 /// `std:*`: the modules of `neoc-vm-std`, under the paths they had.

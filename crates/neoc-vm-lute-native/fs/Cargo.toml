@@ -15,6 +15,12 @@ path = "src/lib.rs"
 [dependencies]
 # The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on.
 neoc-vm-core = { workspace = true }
+# `stat` gives a file's times as `@lute/time` durations.
+neoc-vm-lute-time = { workspace = true }
+# Each call's work runs on the blocking pool while the calling thread waits in the scheduler.
+tokio = { workspace = true }
+# `watch`: the system's file events, as libuv's `uv_fs_event` reads them.
+notify = { workspace = true }
 
 # `open` takes Lute's flags as they are (`O_CREAT | O_EXCL` on a read-only handle, a creation mode), which std's
 # `OpenOptions` cannot say.
@@ -25,6 +31,9 @@ rustix = { version = "1", features = ["fs"] }
 # does not expose on Windows.
 [target.'cfg(not(unix))'.dependencies]
 same-file = "1"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true

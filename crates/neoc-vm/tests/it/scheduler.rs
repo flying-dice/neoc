@@ -457,3 +457,366 @@ fn a_modules_tasks_keep_its_globals() {
         assert_eq!((read.as_str(), seen.as_str()), ("module", "script"));
     });
 }
+
+/// Deferred tasks take turns at their waits, as Lute's deferred threads do: one that waits lets the next one run
+/// (they once ran one after another, each after the one before it had ended).
+#[test]
+fn deferred_tasks_take_turns_at_their_waits() {
+    rt().block_on(async {
+        let e = engine();
+        let order: Vec<String> = e
+            .load(
+                r#"
+                local order = {}
+                local a = defer(function() table.insert(order, "a1") wait(0) table.insert(order, "a2") end)
+                local b = defer(function() table.insert(order, "b1") wait(0) table.insert(order, "b2") end)
+                await(a) await(b)
+                return order
+            "#,
+            )
+            .eval_async()
+            .await
+            .expect("defer");
+        assert_eq!(order, ["a1", "b1", "a2", "b2"]);
+    });
+}
+
+/// A task whose thread the script closes ends as cancelled, and whoever awaits it goes on.
+#[test]
+fn a_task_whose_thread_is_closed_ends_as_cancelled() {
+    rt().block_on(async {
+        let e = engine();
+        let run = e
+            .load(
+                r"
+                local thread
+                local t = spawn(function() thread = coroutine.running() wait(60) end)
+                assert(coroutine.close(thread))
+                local value, err = await(t)
+                return value == nil and err.kind, t:is_finished()
+            ",
+            )
+            .eval_async::<(String, bool)>();
+        let (kind, finished) = tokio::time::timeout(std::time::Duration::from_secs(10), run)
+            .await
+            .expect("the await of a closed task returned")
+            .expect("the script ran");
+        assert_eq!((kind.as_str(), finished), ("cancelled", true));
+    });
+}
+
+/// `Scheduler::run` (what `neoc run` does) lasts until no work is left: a task still waiting when the main chunk
+/// returns is waited for, not cancelled.
+#[test]
+fn a_run_waits_for_the_tasks_the_script_left() {
+    rt().block_on(async {
+        let e = engine();
+        let main = e
+            .load(
+                r#"
+                done = {}
+                delay(0.02, function() table.insert(done, "delayed") end)
+                spawn(function() wait(0.01) table.insert(done, "waited") end)
+                table.insert(done, "main")
+            "#,
+            )
+            .into_function()
+            .expect("chunk");
+        Scheduler::run(&e, main).await.expect("run");
+        let done: Vec<String> = e.load("return done").eval().expect("done");
+        assert_eq!(done, ["main", "waited", "delayed"]);
+    });
+}
+
+/// A task that yields by itself (`coroutine.yield`) goes on in its next turn, as it always has.
+#[test]
+fn a_task_that_yields_by_itself_goes_on() {
+    rt().block_on(async {
+        let e = engine();
+        let order: Vec<String> = e
+            .load(
+                r#"
+                local order = {}
+                local t = spawn(function()
+                    table.insert(order, "t1")
+                    coroutine.yield()
+                    table.insert(order, "t2")
+                    return "done"
+                end)
+                table.insert(order, "main")
+                table.insert(order, (await(t)))
+                return order
+            "#,
+            )
+            .eval_async()
+            .await
+            .expect("yield");
+        assert_eq!(order, ["t1", "main", "t2", "done"]);
+    });
+}
+
+/// Run `source` as `neoc run` does, within `secs` (fails if the run does not end by then); the script's `log`.
+fn run_logged(source: &str, secs: u64) -> Vec<String> {
+    rt().block_on(async {
+        let e = engine();
+        let main = e.load(source).set_name("@main.luau").into_function().expect("chunk");
+        tokio::time::timeout(std::time::Duration::from_secs(secs), Scheduler::run(&e, main))
+            .await
+            .expect("the run ended")
+            .expect("run");
+        e.load("return log").eval().expect("log")
+    })
+}
+
+/// A task waiting in `wait` that the script resumes itself (`coroutine.resume`) yields back to it and keeps its
+/// wake-up: it finishes, as a task, and the run ends (it once waited for ever).
+#[test]
+fn a_waiting_task_the_script_resumes_itself_still_wakes_and_finishes() {
+    let log = run_logged(
+        r#"
+        log = {}
+        local th
+        local t = spawn(function() th = coroutine.running() wait(0.05) table.insert(log, "task done") return 7 end)
+        table.insert(log, tostring(coroutine.resume(th)))
+        table.insert(log, tostring(await(t)))
+        "#,
+        10,
+    );
+    assert_eq!(log, ["true", "task done", "7"]);
+}
+
+/// A `std:*` call that waits inside a coroutine the script resumes itself yields the coroutine (with no values) to
+/// whoever resumed it, as an `@lute/*` call does, and the scheduler finishes the coroutine; it once handed the
+/// coroutine's resumer mlua's internal pending value and never resumed it.
+#[test]
+fn a_std_wait_in_a_coroutine_the_script_resumes_yields_to_it() {
+    let log = run_logged(
+        r##"
+        log = {}
+        local co = coroutine.wrap(function()
+            table.insert(log, "co start")
+            wait(0.01)
+            table.insert(log, "co after wait")
+            return "r"
+        end)
+        table.insert(log, "co returned " .. select("#", co()))
+        local t = spawn(function()
+            local c2 = coroutine.wrap(function() wait(0.01) table.insert(log, "inner after wait") return "inner" end)
+            table.insert(log, "inner returned " .. select("#", c2()))
+        end)
+        await(t)
+        wait(0.05)
+        table.insert(log, "end")
+        "##,
+        10,
+    );
+    assert_eq!(
+        log,
+        ["co start", "co returned 0", "inner returned 0", "co after wait", "inner after wait", "end"]
+    );
+}
+
+/// A delayed task that is cancelled takes its timer out of the scheduler's queue at once: a script that replaces a
+/// delayed task over and over (a debounce) holds no timer for the ones it cancelled, and the run does not wait for
+/// their deadlines.
+#[test]
+fn a_cancelled_delay_takes_its_timer_out() {
+    let started = std::time::Instant::now();
+    let log = run_logged(
+        r#"
+        log = {}
+        local pending
+        for i = 1, 2000 do
+            if pending then pending:cancel() end
+            pending = delay(30, function() end)
+        end
+        pending:cancel()
+        table.insert(log, "replaced")
+        "#,
+        10,
+    );
+    assert_eq!(log, ["replaced"]);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+/// A task resumes in the tracing span it was started in, each time (`lib:tracing`'s `Span:in_scope` promise): a call
+/// it makes after a wait is a child of the span that was current when it was spawned (NEOC-521, NEOC-522).
+#[test]
+fn a_task_resumes_in_the_span_it_was_started_in() {
+    use std::sync::{Arc, Mutex};
+    use tracing_core::span::{Attributes, Current, Id, Record};
+    use tracing_core::{Event, Metadata, Subscriber};
+
+    /// A span's name and its parent's.
+    type Made = (String, Option<String>);
+
+    /// Each span made, with its parent; the spans entered, per thread.
+    #[derive(Default)]
+    struct Parents {
+        made: Mutex<Vec<(&'static Metadata<'static>, Option<u64>)>>,
+        stack: Mutex<Vec<u64>>,
+        seen: Arc<Mutex<Vec<Made>>>,
+    }
+    impl Subscriber for Parents {
+        fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+            metadata.target() != "neoc_bridge"
+        }
+        fn new_span(&self, span: &Attributes<'_>) -> Id {
+            let parent = span.parent().map(Id::into_u64).or_else(|| {
+                span.is_contextual().then(|| self.stack.lock().unwrap().last().copied()).flatten()
+            });
+            let mut made = self.made.lock().unwrap();
+            made.push((span.metadata(), parent));
+            let parent_name = parent.map(|id| made[usize::try_from(id - 1).unwrap()].0.name().to_owned());
+            self.seen.lock().unwrap().push((span.metadata().name().to_owned(), parent_name));
+            Id::from_u64(made.len() as u64)
+        }
+        fn record(&self, _: &Id, _: &Record<'_>) {}
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, _: &Event<'_>) {}
+        fn enter(&self, span: &Id) {
+            self.stack.lock().unwrap().push(span.into_u64());
+        }
+        fn exit(&self, _: &Id) {
+            self.stack.lock().unwrap().pop();
+        }
+        fn current_span(&self) -> Current {
+            match self.stack.lock().unwrap().last() {
+                Some(id) => {
+                    let metadata = self.made.lock().unwrap()[usize::try_from(id - 1).unwrap()].0;
+                    Current::new(Id::from_u64(*id), metadata)
+                }
+                None => Current::none(),
+            }
+        }
+    }
+
+    let parents = Parents::default();
+    let seen = parents.seen.clone();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+    tracing::subscriber::with_default(parents, || {
+        runtime.block_on(async {
+            let e = engine();
+            let start: mlua::Function = e
+                .load(
+                    r#"
+                    local time = require("std:time")
+                    return function()
+                        return spawn(function()
+                            wait(0.01)
+                            time.sleep(time.Duration.from_millis(1))
+                        end)
+                    end
+                    "#,
+                )
+                .eval()
+                .unwrap();
+            let request = tracing::info_span!("request");
+            let task: Value = request.in_scope(|| start.call(())).unwrap();
+            e.globals().set("t", task).unwrap();
+            tokio::time::timeout(std::time::Duration::from_secs(10), e.load("await(t)").exec_async())
+                .await
+                .expect("the task ended")
+                .unwrap();
+        });
+    });
+    let seen = seen.lock().unwrap().clone();
+    // the task was admitted inside the call that spawned it, itself in `request`
+    let parent =
+        |name: &str| seen.iter().find(|(made, _)| made == name).and_then(|(_, parent)| parent.clone());
+    assert_eq!(parent("time.sleep").as_deref(), Some("task.spawn"), "{seen:?}");
+    assert_eq!(parent("task.spawn").as_deref(), Some("request"), "{seen:?}");
+}
+
+/// What a host call that never ends (it wakes itself at every poll) says when its future is dropped.
+struct Dropped(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for Dropped {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// An engine with `spin()`, a host call that wakes itself at every poll and never ends, and `dropped()`, whether a
+/// `spin` call's future has been let go of.
+fn spinning_engine() -> Lua {
+    let e = engine();
+    let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let held = flag.clone();
+    let spin = neoc_vm::lifecycle::async_function(&e, neoc_vm::lifecycle::Role::Wait, move |_, ()| {
+        let guard = Dropped(held.clone());
+        async move {
+            let _guard = guard;
+            std::future::poll_fn(|cx| {
+                cx.waker().wake_by_ref();
+                std::task::Poll::<()>::Pending
+            })
+            .await;
+            Ok(())
+        }
+    })
+    .expect("spin");
+    e.globals().set("spin", spin).expect("global");
+    let dropped =
+        e.create_function(move |_, ()| Ok(flag.load(std::sync::atomic::Ordering::SeqCst))).expect("dropped");
+    e.globals().set("dropped", dropped).expect("global");
+    e
+}
+
+/// A thread a wake put in the queue still waits in its call (a wake says the call can be polled again, not that it
+/// has ended): closing the thread or cancelling its task before its turn lets go of the call at once.
+#[test]
+fn a_thread_a_wake_queued_lets_go_of_its_call_when_closed_or_cancelled_before_its_turn() {
+    for (how, script) in [
+        (
+            "closed",
+            r"
+            log = {}
+            local th
+            spawn(function() th = coroutine.running() spin() end)
+            -- runs after the wake has queued `th`, before `th`'s turn
+            defer(function() coroutine.close(th) table.insert(log, tostring(dropped())) end)
+            wait(0.05)
+            ",
+        ),
+        (
+            "cancelled",
+            r"
+            log = {}
+            local t = spawn(function() spin() end)
+            t:cancel()
+            wait(0.05)
+            table.insert(log, tostring(dropped()))
+            ",
+        ),
+    ] {
+        rt().block_on(async {
+            let e = spinning_engine();
+            let main = e.load(script).set_name("@main.luau").into_function().expect("chunk");
+            tokio::time::timeout(std::time::Duration::from_secs(10), Scheduler::run(&e, main))
+                .await
+                .expect("the run ended")
+                .expect("run");
+            let log: Vec<String> = e.load("return log").eval().expect("log");
+            assert_eq!(log, ["true"], "the call of a thread {how} before its turn was kept");
+        });
+    }
+}
+
+/// Story 024: a failed task said on stderr when it failed counts for the exit status, though the script awaits the
+/// task later (after the turn it failed in).
+#[test]
+fn a_failure_said_before_the_script_awaits_its_task_still_counts() {
+    rt().block_on(async {
+        let e = engine();
+        let main = e
+            .load(r#"local t = spawn(function() error("the feed went away") end) wait(0.05) pcall(await, t)"#)
+            .set_name("@main.luau")
+            .into_function()
+            .expect("chunk");
+        Scheduler::run(&e, main).await.expect("run");
+        let scheduler = e.app_data_ref::<Scheduler>().expect("scheduler");
+        scheduler.wait_all();
+        assert!(scheduler.had_task_errors(), "a failure said did not count");
+    });
+}

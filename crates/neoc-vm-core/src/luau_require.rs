@@ -60,13 +60,30 @@ pub struct LuteRequirer {
     /// The native modules offered, by their `@lute/` names (`None`: every one the program links), as
     /// [`PackageConfig::allowed`](crate::package::PackageConfig::allowed) offers the built-in ones.
     allowed: Option<Arc<[String]>>,
+    /// The chunk that called the engine's `require`, which notes it here just before it hands a path over: the Luau
+    /// `require` stands between that chunk and mlua's require-by-string ([`REQUIRE_CHUNK`]).
+    caller: Option<Caller>,
 }
+
+/// The chunk name of the engine's `require` ([`package`](crate::package)): Luau code, so that a module required by
+/// path may yield at its top level as in Lute, which stands between the requiring chunk and mlua's require-by-string.
+pub const REQUIRE_CHUNK: &str = "=__neoc_require";
+
+/// Where the engine's `require` notes the chunk that called it, for the requirer to stand at that chunk's file.
+pub type Caller = Arc<std::sync::Mutex<Option<String>>>;
 
 impl LuteRequirer {
     /// A requirer reading the script's files from `source`.
     #[must_use]
     pub fn new(source: Arc<dyn ModuleSource>) -> Self {
-        Self { source, root: Root::Source, path: String::new(), resolved: None, allowed: None }
+        Self { source, root: Root::Source, path: String::new(), resolved: None, allowed: None, caller: None }
+    }
+
+    /// Reads the requiring chunk from `caller` when the chunk mlua names is the engine's `require` ([`REQUIRE_CHUNK`]).
+    #[must_use]
+    pub fn noting(mut self, caller: Caller) -> Self {
+        self.caller = Some(caller);
+        self
     }
 
     /// Offers only the native modules `allowed` names (`@lute/process`), as an engine offers only the built-in
@@ -198,7 +215,11 @@ impl Require for LuteRequirer {
     }
 
     fn reset(&mut self, chunk_name: &str) -> Result<(), NavigateError> {
-        let chunk_name = without_line(chunk_name);
+        let noted = (without_line(chunk_name) == REQUIRE_CHUNK)
+            .then_some(self.caller.as_ref())
+            .flatten()
+            .and_then(|caller| caller.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone());
+        let chunk_name = without_line(noted.as_deref().unwrap_or(chunk_name));
         if chunk_name.starts_with('=') {
             // A chunk with no file (`--eval`, a compiled script): it stands at the source's root.
             (self.root, self.path, self.resolved) = (Root::Source, "(chunk)".to_owned(), None);
@@ -282,11 +303,22 @@ impl Require for LuteRequirer {
         })?;
         let chunk = load_source(lua, bytes.as_slice()).set_name(self.chunk_name(file));
         // In an engine made read-only, each module runs on a global table of its own, as Lute runs it.
-        match module_environment(lua)? {
+        let chunk = match module_environment(lua)? {
             Some(globals) => chunk.set_environment(globals),
             None => chunk,
         }
-        .into_function()
+        .into_function()?;
+        // Two threads that require the module while its top level waits share that one run (the engine's `require`)
+        let once =
+            lua.try_app_data_ref::<crate::package::RequireOnce>().ok().flatten().map(|once| once.0.clone());
+        match once {
+            Some(wrap) => {
+                let key = self.cache_key();
+                let label = key.strip_prefix('@').unwrap_or(&key).to_owned();
+                wrap.call((format!("path:{key}"), label, chunk))
+            }
+            None => Ok(chunk),
+        }
     }
 }
 

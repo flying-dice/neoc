@@ -3,8 +3,8 @@
 //!
 //! Each function behaves as Lute's C++ does where that differs from its `.luau` definitions, and raises its errors as
 //! Lute does, as plain strings ([`neoc_vm_core::lute::function`]). The pinned Lute has no `pid` and no `onSignal`, so
-//! neither is here. `run` and `system` ([`spawn`]) wait without holding the VM in a coroutine the host resumes, as Lute
-//! yields to its scheduler, and in the call elsewhere (a coroutine the script resumes itself, a module's top level).
+//! neither is here. `run` and `system` ([`spawn`]) yield the calling thread while the process runs, as Lute's do
+//! ([`neoc_vm_core::lute::async_function`]).
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
@@ -27,8 +27,8 @@ neoc_vm_core::inventory::submit! {
 /// Fails when the engine cannot allocate the table or a function.
 pub fn open(lua: &Lua) -> mlua::Result<Table> {
     let process = lua.create_table()?;
-    process.raw_set("run", spawn::run(lua)?)?;
-    process.raw_set("system", spawn::system(lua)?)?;
+    process.raw_set("run", neoc_vm_core::lute::async_function(lua, spawn::run)?)?;
+    process.raw_set("system", neoc_vm_core::lute::async_function(lua, spawn::system)?)?;
     process.raw_set("homedir", homedir(lua)?)?;
     process.raw_set("cwd", cwd(lua)?)?;
     process.raw_set("exit", exit(lua)?)?;
@@ -378,8 +378,9 @@ mod tests {
         assert!(fired < std::time::Duration::from_millis(300), "the timer waited for the process: {fired:?}");
     }
 
-    /// In a coroutine the script resumes itself (`coroutine.wrap`, `coroutine.resume`) the host would not resume a
-    /// wait, so the call waits in the call there and gives its result to the coroutine, which runs on to its end.
+    /// In a coroutine the script resumes itself (`coroutine.wrap`, `coroutine.resume`) of an engine with no scheduler,
+    /// nothing would resume a wait, so the call waits in the call there and gives its result to the coroutine, which
+    /// runs on to its end. (With a scheduler the coroutine yields to its resumer as in Lute: `@lute/task`'s tests.)
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn in_a_coroutine_the_script_resumes_run_gives_its_result() {
@@ -530,6 +531,66 @@ mod tests {
         let signal = tokio::time::timeout(std::time::Duration::from_secs(5), running).await;
         assert_eq!(signal.unwrap().unwrap().unwrap(), "9");
         assert!(gone(pid));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The process of a `std:task` task that is cancelled, and of a coroutine the script closes, is killed at once,
+    /// while the script runs on (it once lived until the collector got to the thread, or to the end of the run).
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_process_is_killed_when_its_task_is_cancelled_or_its_thread_closed() {
+        let dir = std::env::temp_dir().join(format!("neoc-lute-process-let-go-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (cancelled, closed) = (dir.join("cancelled"), dir.join("closed"));
+        let lua = neoc_vm_core::make_engine().unwrap();
+        let main = lua
+            .load(format!(
+                r#"
+                local process = require("@lute/process")
+                local task = require("std:task")
+                local t = task.spawn(function()
+                    process.system("echo $$ > '{}'; exec sleep 300", {{ system = "/bin/sh" }})
+                end)
+                local co = coroutine.create(function()
+                    process.system("echo $$ > '{}'; exec sleep 300", {{ system = "/bin/sh" }})
+                end)
+                assert(coroutine.resume(co))
+                task.wait(0.3)
+                assert(t:cancel())
+                coroutine.close(co)
+                task.wait(3)
+                "#,
+                cancelled.display(),
+                closed.display()
+            ))
+            .set_name("@main.luau")
+            .into_function()
+            .unwrap();
+        let started = std::time::Instant::now();
+        let running = tokio::spawn(async move { neoc_vm_core::scheduler::Scheduler::run(&lua, main).await });
+        let pid = |file: std::path::PathBuf| {
+            (0..400)
+                .find_map(|_| {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    std::fs::read_to_string(&file).ok().and_then(|text| text.trim().parse::<i32>().ok())
+                })
+                .unwrap()
+        };
+        let pids = tokio::task::spawn_blocking(move || [pid(cancelled), pid(closed)]).await.unwrap();
+        let gone = tokio::task::spawn_blocking(move || {
+            (0..400).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                pids.iter().all(|pid| !runs(*pid))
+            })
+        })
+        .await
+        .unwrap();
+        assert!(gone, "a process outlived its cancelled task or closed thread");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(3),
+            "the processes lived until the run ended"
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(10), running).await.unwrap().unwrap().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

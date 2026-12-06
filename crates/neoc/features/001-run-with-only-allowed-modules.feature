@@ -54,13 +54,13 @@ Feature: Run a script with only the modules it was allowed
         if _G[name] ~= nil then present[#present + 1] = name end
       end
       if string.dump ~= nil then present[#present + 1] = "string.dump" end
-      if coroutine.close ~= nil then present[#present + 1] = "coroutine.close" end
       print("present:" .. table.concat(present, ","))
       local missing = {}
       for _, name in ipairs({ "coroutine", "table", "string", "math", "bit32", "buffer", "utf8", "os", "debug",
         "vector", "integer", "gcinfo", "newproxy", "require", "package", "print", "pcall" }) do
         if _G[name] == nil then missing[#missing + 1] = name end
       end
+      if coroutine.close == nil then missing[#missing + 1] = "coroutine.close" end
       print("missing:" .. table.concat(missing, ","))
       """
     When I run neoc run main.luau

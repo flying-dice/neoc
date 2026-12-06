@@ -19,9 +19,8 @@ use crate::scheduler::Scheduler;
 /// The `io` and `package` libraries are not opened either and stay on the list so a library a future mlua opens by
 /// default is removed. Paths are dotted; the last segment is the key removed from its parent table.
 ///
-/// `coroutine.close` goes too, although Lute has it: it kills a suspended thread whoever made it, and a `std:task`
-/// task's thread killed that way fails with "coroutine is non-resumable" instead of ending as cancelled. It comes back
-/// with real threads for `task` (story 030, step 8).
+/// `coroutine.close` stays, as in Lute: an engine with a scheduler makes it tell the scheduler
+/// ([`install_runtime_state`]), so a `std:task` task whose thread is closed ends as cancelled.
 const STRIPPED_GLOBALS: &[&str] = &[
     "load",
     "loadstring",
@@ -33,7 +32,6 @@ const STRIPPED_GLOBALS: &[&str] = &[
     "collectgarbage",
     "require",
     "string.dump",
-    "coroutine.close",
     "io",
     "package",
 ];
@@ -83,9 +81,15 @@ pub fn worker_engine(lua: &Lua) -> Option<WorkerEngineFn> {
 /// What the modules keep per engine: the registry of what the script spawns and the `std:task` scheduler over it.
 /// [`make_engine_in`] sets it; an embedder that builds its own engine from [`make_bare_engine`] and offers the modules
 /// itself calls this first.
+///
+/// `coroutine.close` is made to tell the scheduler when a script closes one of its threads
+/// ([`install_close`](crate::scheduler::install_close)); an engine that cannot allocate that wrapper keeps Luau's own,
+/// and a closed task then ends when its wait does.
 pub fn install_runtime_state(lua: &Lua, life: Life) {
     Life::adopt(lua, life.clone());
     lua.set_app_data(Scheduler::with_life(life));
+    // only out of memory fails here, and the engine still works without the wrapper
+    let _wrapped = crate::scheduler::install_close(lua);
 }
 
 /// An engine with the curated standard library and nothing else: no modules, no scheduler and no `require`. For an
@@ -116,7 +120,69 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
     strip_unsafe_globals(&lua)?;
     lock_string_metatable(&lua)?;
     install_assert(&lua)?;
+    keep_built_ins(&lua)?;
     Ok(lua)
+}
+
+/// The built-ins as [`make_bare_engine`] made them, before any script ran: a read-only copy of the global table, each
+/// library copied too ([`built_ins`]).
+struct Originals(mlua::Table);
+
+/// Keeps a copy of the built-ins as they are now, for the code the host builds later ([`built_ins`]): a script that
+/// shadows or overwrites a global (`coroutine = {}`) changes nothing in the copy.
+fn keep_built_ins(lua: &Lua) -> mlua::Result<()> {
+    let copy = lua.create_table()?;
+    for pair in lua.globals().pairs::<Value, Value>() {
+        let (name, value) = pair?;
+        if name.to_string().ok().as_deref() == Some("_G") {
+            continue;
+        }
+        let value = match value {
+            Value::Table(library) => {
+                let own = lua.create_table()?;
+                for entry in library.pairs::<Value, Value>() {
+                    let (key, value) = entry?;
+                    own.raw_set(key, value)?;
+                }
+                own.set_readonly(true);
+                Value::Table(own)
+            }
+            other => other,
+        };
+        copy.raw_set(name, value)?;
+    }
+    copy.set_readonly(true);
+    lua.set_app_data(Originals(copy));
+    Ok(())
+}
+
+/// The built-ins as the engine was made, for code the host builds while a script runs (mlua's wrapper of an async
+/// function, which reads `coroutine.yield` from the globals as it is made; the Luau that raises a Lute module's errors):
+/// whatever the script did to its globals (`coroutine = {}`, `error = nil`, in an engine whose built-ins stay writable
+/// too), that code gets Luau's own. Read-only. An engine [`make_bare_engine`] did not make has no such copy: its
+/// globals as they are now.
+///
+/// # Errors
+/// Never in an engine [`make_bare_engine`] made; kept fallible for the engines it did not.
+pub fn built_ins(lua: &Lua) -> mlua::Result<mlua::Table> {
+    Ok(lua.app_data_ref::<Originals>().map_or_else(|| lua.globals(), |originals| originals.0.clone()))
+}
+
+/// Runs `make` with the running thread's globals set to the engine's own built-ins ([`built_ins`]), and puts the
+/// script's back afterwards: for what reads the globals as it is made (`Lua::create_async_function`). An engine
+/// [`make_bare_engine`] did not make runs `make` on its globals as they are.
+///
+/// # Errors
+/// What `make` fails with, or the globals cannot be swapped.
+pub fn on_built_ins<T>(lua: &Lua, make: impl FnOnce() -> mlua::Result<T>) -> mlua::Result<T> {
+    let Some(originals) = lua.app_data_ref::<Originals>().map(|originals| originals.0.clone()) else {
+        return make();
+    };
+    let globals = lua.globals();
+    lua.set_globals(originals)?;
+    let result = make();
+    lua.set_globals(globals)?;
+    result
 }
 
 /// Makes the built-ins read-only as Lute does once its state is set up (`luaL_sandbox`, then each script and each
@@ -332,7 +398,7 @@ mod tests {
             .expect("script");
         assert_eq!(
             (load.as_str(), os.as_str(), close.as_str(), require.as_str()),
-            ("nil", "table", "nil", "function")
+            ("nil", "table", "function", "function")
         );
     }
 

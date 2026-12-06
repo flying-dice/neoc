@@ -1,0 +1,27 @@
+[package]
+name = "neoc-vm-lute-task"
+description = "@lute/task, as Lute's lute/task builds it"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_vm_lute_task"
+path = "src/lib.rs"
+
+[dependencies]
+# The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on.
+neoc-vm-core = { workspace = true }
+# `wait` and `delay` take a `@lute/time` Duration as well as seconds.
+neoc-vm-lute-time = { workspace = true }
+# `wait` sleeps on tokio's timer.
+tokio = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

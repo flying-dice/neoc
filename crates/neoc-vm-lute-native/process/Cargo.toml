@@ -17,8 +17,7 @@ path = "src/lib.rs"
 neoc-vm-core = { workspace = true }
 # `exit` ends the program as every neoc exit does: the processes scripts started are killed first.
 neoc-vm-std = { workspace = true }
-# `run` and `system` wait for their process without holding the VM (`spawn_blocking`), or without starving the
-# runtime's other tasks where they wait in the call (`block_in_place`).
+# `run` and `system` wait for their process on the blocking pool while the calling thread yields.
 tokio = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
@@ -27,10 +26,6 @@ tokio = { workspace = true }
 rustix = { version = "1", features = ["process", "event"] }
 # `homedir`'s fallback, as libuv's: the account's entry in the password database (`getpwuid_r`).
 nix = { version = "0.32", default-features = false, features = ["user"] }
-
-[dev-dependencies]
-# The tests run scripts as neoc does, in a runtime, so that `run` and `system` wait without holding the VM.
-tokio = { workspace = true }
 
 [lints]
 workspace = true
