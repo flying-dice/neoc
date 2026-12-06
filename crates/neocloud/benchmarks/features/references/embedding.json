@@ -30,7 +30,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 4611075
+      "median_call_ns": 4061883
     },
     "neoc/test_019_embed_the_runtime.py::test_embedder_supplies_a_policy": {
       "criteria": [
@@ -41,7 +41,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 3858929
+      "median_call_ns": 4026138
     },
     "neoc/test_019_embed_the_runtime.py::test_embedder_supplies_where_luau_files_are_read_from": {
       "criteria": [
@@ -52,7 +52,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 4076905
+      "median_call_ns": 3241333
     },
     "neoc/test_019_embed_the_runtime.py::test_with_no_source_no_luau_file_is_read": {
       "criteria": [
@@ -63,7 +63,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 4931100
+      "median_call_ns": 3835173
     },
     "neoc/test_019_embed_the_runtime.py::test_native_code_loads_only_with_a_native_loader": {
       "criteria": [
@@ -74,7 +74,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 4753478
+      "median_call_ns": 3714867
     },
     "neoc/test_019_embed_the_runtime.py::test_embedder_can_supply_lua_path_values": {
       "criteria": [
@@ -85,7 +85,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 3945500
+      "median_call_ns": 3039667
     },
     "neoc/test_019_embed_the_runtime.py::test_a_worker_is_built_with_the_same_choices": {
       "criteria": [
@@ -96,7 +96,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 4257315
+      "median_call_ns": 3458322
     },
     "neoc/test_025_workers_inherit_permissions.py::test_a_worker_of_an_embedder_is_built_with_the_embedders_choices": {
       "criteria": [
@@ -107,7 +107,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 4108121
+      "median_call_ns": 3438142
     }
   },
   "criteria": {

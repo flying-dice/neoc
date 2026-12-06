@@ -1,16 +1,16 @@
 {
-  "run": "https://github.com/flying-dice/neoc/actions/runs/47449522757",
+  "run": "https://github.com/flying-dice/neoc/actions/runs/47607050946",
   "attempt": 1,
-  "job": "https://github.com/flying-dice/neoc/actions/runs/47449522757/job/145447683156",
-  "source": "c46f08116d25c6844fbd5c7372fc4dd3c5f28dba",
-  "artifact_id": 15902647220,
-  "artifact_digest": "sha256:cd36a9d4598f2d394f2ce567a11506a77e69d4f1b87b39142c91b73dfdefb97f",
-  "snapshot_sha256": "8a43252a719d6c3bc8b03171298f3ab8ec3cfc5b78216f6229f86f1032b2587b",
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47607050946/job/145948019857",
+  "source": "9d6310380b2e803d9702660e4067aa0ce5fe9e76",
+  "artifact_id": 15969634406,
+  "artifact_digest": "sha256:1338d43522020556378254d5d00c383e569990d6fe26459d7d2b84526ffce9bb",
+  "snapshot_sha256": "a6cf7c0128a40a91e2517e9848894861f895a17cf950a0acbf053092c268be60",
   "runner_hardware": {
-    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "cpu_model": "INTEL(R) XEON(R) PLATINUM 8573C",
     "cpu_count": "4",
     "architecture": "x86_64",
-    "kernel": "7.0.0-1018-aws"
+    "kernel": "7.0.0-1020-azure"
   },
-  "raw_sha256": "42a341a1d11b5b8dfa27fcbc0e4e467f316b6165b494d7ebe5bec9709cf13f38"
+  "raw_sha256": "07c57849b40a73fa551fd692e1a950b63eff06baec84db2ed5a8c5d67809bd0f"
 }

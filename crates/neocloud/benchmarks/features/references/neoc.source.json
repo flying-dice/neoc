@@ -1,16 +1,16 @@
 {
-  "run": "https://github.com/flying-dice/neoc/actions/runs/47448671424",
+  "run": "https://github.com/flying-dice/neoc/actions/runs/47607050946",
   "attempt": 1,
-  "job": "https://github.com/flying-dice/neoc/actions/runs/47448671424/job/145444840254",
-  "source": "a1fe93bb2b9c75a6e15edfa00844fd0e97e8ddbf",
-  "artifact_id": 15902666357,
-  "artifact_digest": "sha256:9565243e74cf0cd86a8d8e8f4ed62ec14e52c596c2d4b5def6fa906882fc87e3",
-  "snapshot_sha256": "f2f097526bc32b50a806371253cd5c73b48423f11252a3955747df5624aef323",
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47607050946/job/145948019879",
+  "source": "9d6310380b2e803d9702660e4067aa0ce5fe9e76",
+  "artifact_id": 15970655353,
+  "artifact_digest": "sha256:4c4687a220cc1015f738feb8e14575578e3fe7c8d52770ac4eaaeeab6a8d155b",
+  "snapshot_sha256": "c27b17dd558182e0dc7b570e57149eaf69b6d7afa38f0b370d625cd9593ba738",
   "runner_hardware": {
-    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "cpu_model": "AMD EPYC 9V45 96-Core Processor",
     "cpu_count": "4",
     "architecture": "x86_64",
-    "kernel": "7.0.0-1018-aws"
+    "kernel": "7.0.0-1020-azure"
   },
-  "raw_sha256": "4cbb33805293941f4c360d34f387e465c1a9d8a21db167f36fe425a5c30631ca"
+  "raw_sha256": "7db2a11e2575729412e0538823f8377e9d18c9bd0caefcfc399774b2401b7cf1"
 }

@@ -30,7 +30,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 167461341
+      "median_call_ns": 168531102
     },
     "neoc/test_004_refuse_clearly_without_a_terminal.py::test_with_no_terminal_an_unallowed_module_does_not_wait_for_input": {
       "criteria": [
@@ -41,7 +41,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 120408779
+      "median_call_ns": 117987936
     },
     "neoc/test_013_build_a_native_module_with_cargo.py::test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it": {
       "criteria": [
@@ -52,7 +52,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 7075869804
+      "median_call_ns": 18323265804
     },
     "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_module_dependency_is_a_relative_path_inside_a_checkout": {
       "criteria": [
@@ -63,7 +63,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 5427687
+      "median_call_ns": 4638069
     }
   },
   "criteria": {
