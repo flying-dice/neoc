@@ -142,3 +142,9 @@ strip = "none"
 [profile.dev.package.mlua-sys]
 opt-level = 2
 
+
+# @lute/crypto's password.hash runs Argon2id at libsodium's sensitive limits (1 GiB, t=4), as Lute does. Unoptimised,
+# one hash takes over 3 minutes in a dev build, so feature 030's @slow password scenario would dominate a spec run;
+# build the hash optimised even in a dev build.
+[profile.dev.package.argon2]
+opt-level = 3
