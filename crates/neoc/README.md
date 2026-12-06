@@ -40,11 +40,14 @@ cargo, and neither does any other command. The Rust kinds follow `dcs-studio`'s 
 - One identifier is the package name, the `[lib]` name and the Lua module name (hyphens in the folder become `_`). It
   must be valid in Rust and in Luau: a leading digit, a keyword of either language, or a name the crate would collide with
   (`mlua`, `std`...) is refused with a message.
-- `Cargo.toml`: `crate-type = ["cdylib"]`, `mlua` pinned to exactly this neoc's version with `luau`, `module` and `macros`,
-  `neoc-module` (a path inside this repository, otherwise a git dependency at the revision this neoc was built from), and
-  its own `[workspace]` so it never joins one around it. Don't set `panic = "abort"`.
-- `src/lib.rs`: plain mlua, `#[mlua::lua_module] pub fn <ident>(lua: &Lua) -> LuaResult<LuaTable>`, plus the one line neoc
-  asks for, `neoc_module::abi!();`, which says which neoc the library was built for.
+- `Cargo.toml`: `crate-type = ["cdylib"]` and one dependency, `neoc-module` (a path inside this repository, otherwise a
+  git dependency at the revision this neoc was built from), which brings exactly this neoc's mlua and mlua-ir; its
+  default `module` feature is mlua's module mode. Its own `[workspace]` keeps it out of any workspace around it. Don't
+  set `panic = "abort"`.
+- `src/lib.rs`: the API as an mlua-ir module, `#[mlua_ir::module("<ident>")] mod api { ... }`, then
+  `neoc_module::module!(<ident>, api);`, which makes the `luaopen_<ident>` entry and the `neoc_module_abi` that says
+  which neoc the library was built for: the style of every module repository
+  ([neoc-module-template](https://github.com/flying-dice/neoc-module-template)).
 - `.cargo/config.toml` replaces a `build.rs`: on macOS it passes `-undefined dynamic_lookup`, as the Luau C API is left to
   neoc. Cargo reads it from the folder it is run in and the ones above.
 - `example.luau` / `main.luau` begin with `package.cpath = "./target/release/lib?.dylib;./target/release/lib?.so;" .. package.cpath`

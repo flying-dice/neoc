@@ -23,8 +23,9 @@ neoc never runs cargo for you: it only wrote these files, so that cargo works. R
   dynamic_lookup`). Cargo reads it from the folder it is run in and the ones above, so it works from here and from
   `rust/`. Linux needs nothing.
 - `rust/`: the crate, written as `neoc init --kind rust-lib` writes it. `Cargo.toml` has one name for the package, the
-  library and the Lua module, and `mlua` pinned to exactly the version of the neoc that wrote this. `src/lib.rs` is plain
-  mlua (`#[mlua::lua_module]`), plus the one line neoc adds, `neoc_module::abi!();`.
+  library and the Lua module, and one dependency, `neoc-module`, which brings exactly the mlua of the neoc that wrote
+  this. `src/lib.rs` is an mlua-ir module (`#[mlua_ir::module(...)] mod api`) and `neoc_module::module!`, which makes
+  the entry `require` calls and the ABI neoc checks.
 
 ## `neoc compile`
 
@@ -36,6 +37,7 @@ the libraries to `~/.cache/neoc/native/<sha256>/` when it starts and loads them 
 
 - Build before you run or compile: `cargo build --release` for `rust/`. A library built for another neoc is refused,
   naming both versions; rebuild after updating neoc.
-- Keep the module name the same in `rust/Cargo.toml` (`[lib] name`), in `src/lib.rs` (the function) and in `neoc.json`.
+- Keep the module name the same in `rust/Cargo.toml` (`[lib] name`), in `src/lib.rs` (`mlua_ir::module` and `module!`)
+  and in `neoc.json`.
 - `RUSTFLAGS` in the environment replaces the `rustflags` in `.cargo/config.toml`, and with it the macOS link argument.
 - Don't set `panic = "abort"`, and don't `unwrap` in a function Lua calls (see `rust/src/lib.rs`).

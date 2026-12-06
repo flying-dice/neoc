@@ -43,29 +43,29 @@ def test_package_lib_and_lua_module_name_are_one_identifier_and_the_crate_type_i
     assert package == lib == "fast_hash"
     assert re.search(r'^crate-type = \["cdylib"\]', toml, re.M)
     lib_rs = (root / "src" / "lib.rs").read_text()
-    assert re.search(r"pub fn %s\(" % lib, lib_rs)  # the Rust function: luaopen_<name>
+    assert "module!(%s, api)" % lib in lib_rs  # what makes luaopen_<name>
     assert json.loads((root / "neoc.json").read_text()) == {"allow": [lib]}
     assert 'require("%s")' % lib in (root / "example.luau").read_text()
 
 
 @pytest.mark.story(*STORY, ac=3)
-def test_mlua_is_pinned_to_the_version_this_neoc_was_built_with(sandbox, neoc_abi):
-    """`mlua` is pinned to exactly the version this neoc was built with, with `luau`, `module` and `macros`."""
-    version = neoc_abi.rsplit("mlua/", 1)[1]
+def test_neoc_module_is_the_one_pin_and_brings_mlua(sandbox):
+    """`neoc-module` is the crate's one NeoC dependency and brings exactly the mlua this neoc was built with: `Cargo.toml` has no `mlua` of its own, and its default `module` feature turns on `neoc-module/module` (mlua's module mode)."""
     for kind, manifest in (("rust-lib", "Cargo.toml"), ("app-rust", "rust/Cargo.toml")):
         toml = (init(sandbox, kind, name="k-" + kind.replace("-", "_")) / manifest).read_text()
-        line = [l for l in toml.splitlines() if l.startswith("mlua")][0]
-        assert 'version = "=%s"' % version in line, line
-        for feature in ("luau", "module", "macros"):
-            assert '"%s"' % feature in line
+        dependencies = [l for l in toml.splitlines() if re.match(r"^[A-Za-z0-9_-]+ = ", l) and not l.startswith(("name", "version", "edition", "crate-type", "default", "module"))]
+        assert [l.split(" = ")[0] for l in dependencies] == ["neoc-module"], toml
+        assert not re.search(r"^mlua", toml, re.M), toml
+        assert 'default = ["module"]' in toml and 'module = ["neoc-module/module"]' in toml, toml
 
 
 @pytest.mark.story(*STORY, ac=4)
-def test_lib_rs_is_plain_mlua_with_one_extra_line(sandbox):
-    """`src/lib.rs` is plain mlua with `#[mlua::lua_module]` and one extra line, `neoc_module::abi!();`."""
-    text = (init(sandbox, "rust-lib") / "src" / "lib.rs").read_text()
-    assert "#[mlua::lua_module]" in text and "use mlua::prelude::*;" in text
-    assert len(re.findall(r"^neoc_module::abi!\(\);$", text, re.M)) == 1
+def test_lib_rs_is_an_mlua_ir_module_and_module_macro(sandbox):
+    """`src/lib.rs` declares the API as `#[mlua_ir::module("<name>")] mod api { ... }` and ends with `neoc_module::module!(<name>, api);`, the style of every module repository."""
+    text = (init(sandbox, "rust-lib", name="fast-hash") / "src" / "lib.rs").read_text()
+    assert '#[mlua_ir::module("fast_hash")]' in text and "mod api {" in text
+    assert text.rstrip().endswith("neoc_module::module!(fast_hash, api);")
+    assert "lua_module" not in text and "abi!" not in text
 
 
 @pytest.mark.story(*STORY, ac=5)

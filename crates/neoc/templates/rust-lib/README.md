@@ -16,12 +16,15 @@ neoc run example.luau          # hello, world   0.1.0
 
 ## What each file is
 
-- `Cargo.toml`: the package, the library and the Lua module share one name, `{{module}}`. `mlua` is pinned to exactly
-  the version of the neoc that wrote this, with `module` (the Luau C API comes from neoc) and `macros`. `[workspace]`
-  keeps the crate out of any workspace around it.
-- `src/lib.rs`: plain mlua. `#[mlua::lua_module]` on `pub fn {{module}}` makes the `luaopen_{{module}}` that `require`
-  calls, and `neoc_module::abi!();` is the one line neoc adds: it says which neoc, Luau and mlua the library was built
-  for.
+- `Cargo.toml`: the package, the library and the Lua module share one name, `{{module}}`. Its one dependency,
+  `neoc-module`, brings exactly the mlua and mlua-ir of the neoc that wrote this (`neoc_module::mlua`,
+  `neoc_module::mlua_ir`); the `module` feature, on by default, is mlua's module mode (the Luau C API comes from
+  neoc). `[workspace]` keeps the crate out of any workspace around it.
+- `src/lib.rs`: the API as an mlua-ir module, `#[mlua_ir::module("{{module}}")] mod api { ... }`, then
+  `neoc_module::module!({{module}}, api);`, which makes the `luaopen_{{module}}` that `require` calls and the
+  `neoc_module_abi` that says which neoc, Luau and mlua the library was built for. It is the style of every module
+  repository ([neoc-module-template](https://github.com/flying-dice/neoc-module-template)), so the crate grows into one
+  without a rewrite.
 - `.cargo/config.toml`: on macOS, tells the linker that the Luau C API is left for neoc to provide (`-undefined
   dynamic_lookup`). Linux needs nothing.
 - `neoc.json`: `allow` names the module (a native module is allowed by its bare name, and has the process's full
@@ -35,13 +38,13 @@ neoc run example.luau          # hello, world   0.1.0
 `require("{{module}}")` is Lua's (manual §5.3): it tries `package.preload`, then Luau files by `package.path`, then each
 `package.cpath` template with `?` replaced by `{{module}}`, here
 `./target/release/lib{{module}}.dylib`. The file is opened, its `neoc_module_abi` is checked against this neoc, and its
-`luaopen_{{module}}` is called. The name must match everywhere: the `[lib]` name, the function in `src/lib.rs`, and the
-string passed to `require`.
+`luaopen_{{module}}` is called. The name must match everywhere: the `[lib]` name, the name in `src/lib.rs`
+(`#[mlua_ir::module("{{module}}")]` and `module!({{module}}, api)`), and the string passed to `require`.
 
 ## Footguns
 
-- A library built for another neoc is refused, naming both versions. Rebuild after updating neoc: `mlua` and the
-  `neoc-module` dependency in `Cargo.toml` must be the ones that neoc was built with.
+- A library built for another neoc is refused, naming both versions. Rebuild after updating neoc: the `neoc-module`
+  dependency in `Cargo.toml` must be the one that neoc was built with (it brings mlua; add no mlua of your own).
 - Don't set `panic = "abort"` in a profile: it would take neoc down instead of raising a Lua error.
 - `RUSTFLAGS` in the environment replaces the `rustflags` in `.cargo/config.toml`, and with it the macOS link argument.
-- Don't `unwrap`/`expect` in a function that Lua calls: return `LuaResult`.
+- Don't `unwrap`/`expect` in a function that Lua calls: return `mlua::Result`.

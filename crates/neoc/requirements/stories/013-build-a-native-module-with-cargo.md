@@ -11,8 +11,8 @@ As a core engineer, I want the files `neoc init` writes to build with plain carg
 
 - `neoc init --kind rust-lib` writes `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json`, `example.luau` and `README.md`.
 - In `Cargo.toml` the package name, the `[lib]` name and the Lua module name are one identifier, and the crate type is `cdylib`.
-- `mlua` is pinned to exactly the version this neoc was built with, with `luau`, `module` and `macros`.
-- `src/lib.rs` is plain mlua with `#[mlua::lua_module]` and one extra line, `neoc_module::abi!();`.
+- `neoc-module` is the crate's one NeoC dependency and brings exactly the mlua this neoc was built with: `Cargo.toml` has no `mlua` of its own, and its default `module` feature turns on `neoc-module/module` (mlua's module mode).
+- `src/lib.rs` declares the API as `#[mlua_ir::module("<name>")] mod api { ... }` and ends with `neoc_module::module!(<name>, api);`, the style of every module repository.
 - On macOS `.cargo/config.toml` passes `-undefined dynamic_lookup`, so `cargo build --release` links.
 - Comments in the generated files name the footguns: a mismatched name, `RUSTFLAGS` replacing the config, `panic = "abort"`, `unwrap` in a callback.
 - `--kind app-rust` writes a Luau app that points `package.cpath` at `./rust/target/release/`, plus the library crate in `rust/`.
@@ -24,7 +24,9 @@ As a core engineer, I want the files `neoc init` writes to build with plain carg
 
 ## Notes
 
-The user wanted a project that follows `dcs-studio`'s `rust-dll` template: one name, plain mlua, comments that explain footguns. The `.gitignore` of `app-rust` is in `rust/`.
+The user wanted a project that follows `dcs-studio`'s `rust-dll` template: one name, comments that explain footguns. The `.gitignore` of `app-rust` is in `rust/`.
+
+On 2026-12-06 the user moved the scaffold from plain mlua (`mlua` pinned in `Cargo.toml`, `#[mlua::lua_module]` and `neoc_module::abi!();`) to the style of [neoc-module-template](https://github.com/flying-dice/neoc-module-template): one pin through `neoc-module`, an mlua-ir module and `neoc_module::module!`, which the module kit's `doctor --strict` accepts, so a scaffolded crate grows into a module repository without a rewrite.
 
 ## Notes (decided)
 

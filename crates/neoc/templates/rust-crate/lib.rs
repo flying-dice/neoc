@@ -1,30 +1,36 @@
-// {{name}}: a native module for neoc (an mlua cdylib).
+// {{name}}: a native module for neoc, written the way every module repository writes one
+// (https://github.com/flying-dice/neoc-module-template).
 //
-// #[mlua::lua_module] makes the luaopen_{{module}} entry point that require("{{module}}") calls. The function
-// name below IS the module name: it must match the [lib] name in Cargo.toml.
+// #[mlua_ir::module("{{module}}")] declares the API (the luau-lsp declarations can be generated from it);
+// neoc_module::module!({{module}}, api) makes the luaopen_{{module}} entry that require("{{module}}") calls and the
+// neoc_module_abi that tells neoc which neoc, Luau and mlua the library was built for. The name in both IS the module
+// name: it must match the [lib] name in Cargo.toml.
 //
-// FFI rules: mlua turns a Rust panic into a Lua error, but don't lean on it. No unwrap or expect in a callback:
-// return LuaResult and let the error raise in Lua, never unwind across the FFI line.
-use mlua::prelude::*;
+// FFI rules: mlua turns a Rust panic into a Lua error, but don't lean on it. No unwrap or expect in a function Lua
+// calls: return mlua::Result and let the error raise in Lua, never unwind across the FFI line.
+use neoc_module::{mlua, mlua_ir};
 
-#[mlua::lua_module]
-pub fn {{module}}(lua: &Lua) -> LuaResult<LuaTable> {
-    let exports = lua.create_table()?;
-    // Prove the load from Lua: print(require("{{module}}").version)
-    exports.set("version", env!("CARGO_PKG_VERSION"))?;
+/// {{name}}, a native module for neoc.
+#[mlua_ir::module("{{module}}")]
+mod api {
+    use super::mlua;
 
-    // Lua-callable Rust. Returning Err raises a Lua error the caller can pcall.
-    let greet = lua.create_function(|_, who: String| {
+    /// The library's version. Prove the load from Lua: `print(require("{{module}}").version)`.
+    #[allow(non_upper_case_globals)]
+    pub const version: &str = env!("CARGO_PKG_VERSION");
+
+    /// A greeting for `who`. Returning Err raises a Lua error the caller can pcall.
+    ///
+    /// ```luau
+    /// assert({{module}}.greet("world") == "hello, world")
+    /// assert(not pcall({{module}}.greet, ""))
+    /// ```
+    pub fn greet(who: String) -> mlua::Result<String> {
         if who.is_empty() {
-            return Err(LuaError::runtime("greet: name must not be empty"));
+            return Err(mlua::Error::runtime("greet: name must not be empty"));
         }
         Ok(format!("hello, {who}"))
-    })?;
-    exports.set("greet", greet)?;
-
-    Ok(exports)
+    }
 }
 
-// The one line neoc asks for: it exports neoc_module_abi, so a library built for another neoc, Luau or mlua is
-// refused with both versions named instead of failing in the middle of a call.
-neoc_module::abi!();
+neoc_module::module!({{module}}, api);
