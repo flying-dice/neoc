@@ -68,19 +68,23 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 - **`@lute/*` in NeoCloud:** an app is offered a `@lute/<m>` module only if it is granted, and none is offered to apps today (PR 1 review). Path requires do not work in NeoCloud apps yet: its yielding `require` makes mlua's navigator fail with "require is not supported in this context" (backlog).
 - **Not yet compiled on Linux:** the Linux-only code of `threadCount` (cgroup quotas, affinity) and `uptime`. The work stays local, so no CI runs it; check it once Docker or a Linux cross-toolchain is available.
 
-## Performance against Lute (local evidence, 2026-12-06)
+## Performance (local evidence, 2026-12-06)
 
-Paired, Docker on Apple silicon, aarch64, 11 rounds; ratio is neoc's time over Lute's (median of per-round ratios). Details: `crates/neoc/benchmarks/lute/results/2026-12-06-baseline.json` and `_docs/performance/log/2026-12-06-neoc-against-lute.md`.
+**The reference is a release build of Lute v1.0.0**, not the published arm64 binary: Lute's arm64 release job configures its build directory twice and loses `Release`, so `ghcr.io/luau-lang/lute:bin-1.0.0` on arm64 runs unoptimised and plain Luau 4-5x slower than v1.0.0 built as Lute intends (`crates/neoc/benchmarks/lute/results/2026-12-06-lute-reference.md`; to report upstream). Decision 026's "Lute, pinned at one release" holds; the harness builds the pinned tag as a release.
+
+Paired, Docker on Apple silicon, aarch64; ratio is neoc's time over release Lute's.
 
 | Workload | Ratio | Verdict |
 | --- | ---: | --- |
-| `@std/json` deserialize 4 KB / 512 KB | 0.66 / 0.67 | pass |
-| `@std/json` serialize 4 KB / 512 KB | 0.55 / 0.61 | pass |
-| require a tree of 50 modules | 0.27 | pass |
-| empty script start-up | 1.78 | **fail** |
-| `@lute/fs` 1 KiB write and read | 0.04 | pass (measured before step 8 made file calls yield) |
-| `@lute/crypto` sha256 1 MiB | 1.09 | pass, near the 1.1 warning |
-| `task` scheduling | | waits for step 8 |
+| `@std/json` deserialize 4 KB / 512 KB | 2.2 / 2.0-2.4 | **fail** |
+| `@std/json` serialize 4 KB / 512 KB | 2.1-2.2 | **fail** |
+| require a tree of 50 modules | 0.62 | pass |
+| empty script start-up | 2.1 | **fail** |
+| `@lute/fs` 1 KiB write and read | 0.04 | pass (before step 8's yielding calls) |
+| `@lute/crypto` sha256 1 MiB | 1.04-1.08 | pass |
+| `task` scheduling | | not yet measured |
+
+Plain Luau runs 1.2-1.9x slower on neoc. Lead: neoc's Luau is compiled with its assertions on (no `NDEBUG`); turning them off gained 15-30%. Step 14 is acting on it. The user's bar is also OpenResty (decision 024: no module OpenResty beats), with Go as a further informative reference; that comparison is being measured.
 
 ## Scoreboard
 
