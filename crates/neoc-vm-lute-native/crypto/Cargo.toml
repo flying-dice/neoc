@@ -1,0 +1,29 @@
+[package]
+name = "neoc-vm-lute-crypto"
+description = "@lute/crypto, as Lute's lute/crypto builds it"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_vm_lute_crypto"
+path = "src/lib.rs"
+
+[dependencies]
+# The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on.
+neoc-vm-core = { workspace = true }
+# Lute's digests are BoringSSL's: MD5, SHA-1, SHA-256, SHA-512 and BLAKE2b-256.
+md-5 = "0.11"
+sha1 = "0.11"
+sha2 = { workspace = true }
+blake2 = "0.11"
+# `secretbox` is libsodium's `crypto_secretbox_easy` (XSalsa20-Poly1305); `password` is `crypto_pwhash_str` (Argon2id).
+crypto_secretbox = "0.1"
+argon2 = "0.5"
+getrandom = { workspace = true }
+
+[lints]
+workspace = true
