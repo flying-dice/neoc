@@ -81,7 +81,7 @@ A failure prints what to change (for example, `` `Notes` can't be an app name: s
 
 ## Notes
 
-Compose files in the repository show one cluster (Postgres, three nodes, a load balancer that serves apps and the API on separate ports of the same nodes), a single container, and the Valkey and Kafka overrides. The split of ports is the load balancer's; every node serves everything on its one address.
+`compose.yaml` shows one cluster (Postgres, scalable nodes, a load balancer that serves apps and the API on separate ports of the same nodes); a single container is one `docker run`, and Valkey or Kafka is set by URL on the nodes. The split of ports is the load balancer's; every node serves everything on its one address.
 
 ## Related
 

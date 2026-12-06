@@ -121,8 +121,8 @@ before `docker compose up`; the nodes pass them through. One container with its 
 
 The images are published to the GitHub Container Registry, the default (Docker Hub mirrors them as `flyingdice/<image>` for GUIs
 and tools that only source from Docker Hub): `ghcr.io/flying-dice/neocloud` and `ghcr.io/flying-dice/neoc` (tags: `latest`, `<version>`,
-`<major>.<minor>`, and `edge` for the `develop` branch; linux/amd64 and linux/arm64). The compose files in this
-directory use them by default; `NEOCLOUD_IMAGE` picks another, and `up --build` builds from the checkout instead.
+`<major>.<minor>`, and `edge` for the `develop` branch; linux/amd64 and linux/arm64). `compose.yaml` in this
+directory uses them by default; `NEOCLOUD_IMAGE` picks another, and `up --build` builds from the checkout instead.
 
 ```sh
 cd crates/neocloud
@@ -361,7 +361,7 @@ local message = require("ipc://provider/tools_ping")("Ada")
 
 | Limit | Default | Setting |
 | --- | --- | --- |
-| Time per call: Luau's interrupt stops busy code, and a timeout abandons a call stuck waiting | 10 s (the compose files set 5 s) | `NEOCLOUD_CALL_BUDGET_MS` |
+| Time per call: Luau's interrupt stops busy code, and a timeout abandons a call stuck waiting | 10 s (`compose.yaml` sets 5 s) | `NEOCLOUD_CALL_BUDGET_MS` |
 | Heap per VM | 64 MiB | `NEOCLOUD_VM_MEMORY_MB` |
 | VMs per app per node | 2 | `NEOCLOUD_POOL_SIZE` |
 | Idle time before an app is unloaded | 120 s | `NEOCLOUD_IDLE_EVICT_SECS` |
