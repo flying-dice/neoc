@@ -17,7 +17,7 @@ use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use mlua::{AnyUserData, Lua, MultiValue, Table, UserData, Value};
+use neoc_vm_core::mlua::{self, AnyUserData, Lua, MultiValue, Table, UserData, Value};
 
 neoc_vm_core::inventory::submit! {
     neoc_vm_core::lute::LuteModule { name: "fs", open }
@@ -557,7 +557,7 @@ fn os_bytes(name: &OsStr) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::open;
+    use super::{mlua, open};
 
     /// A Lua with `fs` and a scratch folder `dir` that is empty and removed at the end by the script itself.
     fn lua(name: &str) -> (mlua::Lua, std::path::PathBuf) {
