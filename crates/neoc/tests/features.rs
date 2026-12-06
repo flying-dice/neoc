@@ -34,6 +34,10 @@ use tempfile::TempDir;
 /// How long one program may run before it is killed (the previous black-box runner gave each child 60 seconds).
 const DEADLINE: Duration = Duration::from_secs(60);
 
+/// How long a program of a `@slow` scenario may run: one that does deliberately costly work (a password hash that
+/// takes a gibibyte of memory, as Lute's does).
+const SLOW_DEADLINE: Duration = Duration::from_secs(600);
+
 /// Scenarios that started in this process since the counter was last taken.
 static STARTED: AtomicUsize = AtomicUsize::new(0);
 
@@ -61,6 +65,10 @@ struct Cli {
     cwd: Option<PathBuf>,
     /// What the same script printed under Lute (in its Docker image), for the scenarios that compare the two.
     lute: Option<Run>,
+    /// What the programs read on standard input, for the scenarios that pipe something in; none reads nothing.
+    stdin: Option<String>,
+    /// How long each program may run: `DEADLINE`, or `SLOW_DEADLINE` in a `@slow` scenario.
+    deadline: Duration,
 }
 
 #[derive(Debug)]
@@ -83,6 +91,8 @@ impl Cli {
             env: Vec::new(),
             cwd: None,
             lute: None,
+            stdin: None,
+            deadline: DEADLINE,
         }
     }
 
@@ -132,13 +142,15 @@ impl Cli {
             .env_remove("XDG_CACHE_HOME");
         command.env("TERM", "dumb").env("RUST_BACKTRACE", "0");
         command.envs(self.env.iter().map(|(name, value)| (name, value)));
-        let out = output_within(&mut command, DEADLINE).unwrap_or_else(|why| {
-            panic!(
-                "scenario \"{}\": {why}: {} {args:?}",
-                self.scenario,
-                command.get_program().display()
-            )
-        });
+        let out = output_within(&mut command, self.stdin.as_deref(), self.deadline).unwrap_or_else(
+            |why| {
+                panic!(
+                    "scenario \"{}\": {why}: {} {args:?}",
+                    self.scenario,
+                    command.get_program().display()
+                )
+            },
+        );
         self.run = Some(Run {
             status: out.status.code().unwrap_or(-1),
             stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -161,15 +173,28 @@ fn drain(mut pipe: impl std::io::Read + Send + 'static) -> std::thread::JoinHand
     })
 }
 
-/// Runs `command` with no terminal and collects what it printed, or kills it, waits for it and says so when it has not
-/// ended within `deadline`.
-fn output_within(command: &mut Command, deadline: Duration) -> Result<Output, String> {
+/// Runs `command` with no terminal, `stdin` piped in (or nothing to read), and collects what it printed, or kills it,
+/// waits for it and says so when it has not ended within `deadline`.
+fn output_within(
+    command: &mut Command,
+    stdin: Option<&str>,
+    deadline: Duration,
+) -> Result<Output, String> {
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("could not start: {error}"))?;
+    if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
+        // written from a thread of its own and then closed, so the program sees the end of its input
+        let text = text.to_owned();
+        std::thread::spawn(move || pipe.write_all(text.as_bytes()));
+    }
     let stdout = drain(child.stdout.take().unwrap());
     let stderr = drain(child.stderr.take().unwrap());
     let started = Instant::now();
@@ -264,6 +289,11 @@ fn environment_variable(cli: &mut Cli, name: String, value: String) {
     cli.env.push((name, value));
 }
 
+#[given(regex = r"^standard input holds:$")]
+fn standard_input(cli: &mut Cli, step: &Step) {
+    cli.stdin = Some(format!("{}\n", docstring(step)));
+}
+
 #[given(regex = r"^I am in the folder `([^`]+)`$")]
 fn in_folder(cli: &mut Cli, folder: String) {
     cli.folder = PathBuf::from(folder);
@@ -345,6 +375,14 @@ fn file_missing(cli: &mut Cli, path: String) {
     assert!(!cli.work().join(&path).exists(), "{path} exists");
 }
 
+#[then(regex = r"^the file `([^`]+)` holds the line `(.*)`$")]
+fn file_holds_line(cli: &mut Cli, path: String, line: String) {
+    assert_eq!(
+        fs::read_to_string(cli.work().join(path)).unwrap(),
+        format!("{line}\n")
+    );
+}
+
 #[then(regex = r"^the file `([^`]+)` contains `(.*)`$")]
 fn file_contains(cli: &mut Cli, path: String, text: String) {
     assert_eq!(fs::read_to_string(cli.work().join(path)).unwrap(), text);
@@ -417,6 +455,60 @@ fn reporter_shows_all_passed(cli: &mut Cli) {
         "{:?}",
         cli.last()
     );
+}
+
+/// The full names `reporter.simple` lists under `Failed Tests (n):`, each after its `❌`, and the `n` it counts.
+fn reported_failures(stdout: &str) -> (Vec<String>, Option<usize>) {
+    // the reporter colours its lines when it thinks it can: drop the escape sequences
+    let mut plain = String::new();
+    let mut chars = stdout.chars();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            chars.by_ref().find(char::is_ascii_alphabetic);
+        } else {
+            plain.push(c);
+        }
+    }
+    let lines: Vec<&str> = plain.lines().map(str::trim).collect();
+    let Some(heading) = lines
+        .iter()
+        .position(|line| line.starts_with("Failed Tests (") && line.ends_with("):"))
+    else {
+        return (Vec::new(), None);
+    };
+    let counted = lines[heading]
+        .trim_start_matches("Failed Tests (")
+        .trim_end_matches("):")
+        .parse()
+        .ok();
+    let names = lines[heading + 1..]
+        .iter()
+        .filter_map(|line| line.strip_prefix('❌'))
+        .map(|name| name.trim().to_owned())
+        .collect();
+    (names, counted)
+}
+
+#[then(regex = r"^Lute's reporter shows these cases failed, and no others:$")]
+fn reporter_shows_failed(cli: &mut Cli, step: &Step) {
+    let (names, counted) = reported_failures(&cli.last().stdout);
+    let expected: Vec<String> = docstring(step)
+        .lines()
+        .map(|line| line.trim().to_owned())
+        .collect();
+    assert_eq!(names, expected, "{:?}", cli.last());
+    assert_eq!(counted, Some(expected.len()), "{:?}", cli.last());
+}
+
+#[then(regex = r"^Lute's reporter shows (\d+) cases passed$")]
+fn reporter_shows_passed(cli: &mut Cli, passed: u32) {
+    let report = flat(&cli.last().stdout);
+    let count = report
+        .split("Passed:")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|n| n.parse::<u32>().ok());
+    assert_eq!(count, Some(passed), "{:?}", cli.last());
 }
 
 #[when(regex = r"^I check the Lute scoreboard on its own fixtures(?: with `(.*)`)?$")]
@@ -621,6 +713,9 @@ where
             .before(|_, _, scenario, cli| {
                 STARTED.fetch_add(1, Ordering::SeqCst);
                 cli.scenario.clone_from(&scenario.name);
+                if scenario.tags.iter().any(|tag| tag == "slow") {
+                    cli.deadline = SLOW_DEADLINE;
+                }
                 async {}.boxed_local()
             })
             .with_cli(options)
@@ -678,6 +773,7 @@ fn check_the_guards() {
         Command::new(neoc)
             .args(["run", "hang.luau"])
             .current_dir(work.path()),
+        None,
         Duration::from_secs(1),
     );
     assert!(
