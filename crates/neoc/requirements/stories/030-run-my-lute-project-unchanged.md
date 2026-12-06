@@ -97,6 +97,21 @@ Plain Luau runs 1.2-1.9x slower on neoc. Lead: neoc's Luau is compiled with its 
 | 2026-12-06 | 13 / 26 | PR 3 so far: step 6 (`@lute/process`, `@lute/io`) and step 7 (`@lute/time`); `std/process` and `std/time` pass; `std/io` and `std/test` wait for decision 030's environment allow list, `neoc <file>` and Lute's chunk names |
 | 2026-12-06 | 15 / 26 | PR 3: `NEOC_ALLOW` (decision 030), `neoc <file>`, Lute's chunk names, `process.args`; `std/io` and `std/test` pass |
 
+## Module alignment track
+
+Bringing module authoring into line with the pivot (decisions 033-036), so existing modules can be aligned after v0.3.0. The process analysis is kept with the work; the repositories each have a `lute` branch.
+
+| Slice | What | Where | Done |
+| --- | --- | --- | --- |
+| M1 | The module authoring process written for authors: names, aliases, grants, errors, `buffer`, definitions, gates, change process | `neoc-module-dev-skill` `lute` (01e4889) | [x] |
+| M2 | mlua-ir: `@neoc/<m>` names give valid type names; `buffer` both ways; async functions and methods built by the host (a script shadowing `coroutine` cannot break them) | `mlua-ir` `lute` | [ ] |
+| M3 | neoc takes mlua-ir's `lute` (how it is consumed is decided then: a pushed rev or a local patch) and adds a feature for a script that shadows `coroutine` | neoc | [ ] |
+| M4 | mlua-ir: Luau-worded argument errors as strings, raised error tables, the one-`.luau`-per-module definitions generator (decision 035) | `mlua-ir` `lute` | [ ] |
+| M5 | Rename the 45 `std:`/`lib:` modules to `@neoc/*` (decision 029) | neoc | [ ] |
+| M6 | Native modules load through Luau aliases (decision 033): how a library file is named and found where a `.luau` would resolve, how its entry point and ABI check work then, granted by library name; `neoc-module-spec`'s standard `require.feature` updated | neoc, `crates/neoc-module*` | [ ] |
+| M7 | Module kit: `lute` and `go` benchmark reference kinds; `kit doctor` rejects reserved (`@neoc`, `@lute`, `@std`, `@batteries`) and `@`-prefixed grant names | neoc `tooling/module-kit` | [ ] |
+| M8 | Merge `lute` into `develop`, cut v0.3.0; move the skill's pins, the template and the `neoc-vnd-*` repositories together (regenerate `neoc-vnd-serde-json` and `neoc-vnd-toml` from the template first) | all | [ ] |
+
 ## How the work is done
 
 As local pull requests fanned out to workers, gated on Lute's own test files, the features, coverage and paired benchmarks, and reviewed by Codex and Claude together: the [lute-compat skill](../../../../.agents/skills/lute-compat/SKILL.md) is the process, so any agent can pick up the next step.
