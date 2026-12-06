@@ -10,14 +10,18 @@ use crate::lifecycle::Life;
 use crate::package::PackageConfig;
 use crate::scheduler::Scheduler;
 
-/// Globals removed after the standard libraries load. Each is a sandbox hazard: runtime code loading
-/// (`loadstring`, which mlua adds to Luau), environment tampering (`getfenv`, `setfenv`),
-/// GC control (`collectgarbage`, `gcinfo`) and mlua's file-system `require` (the engine's own is installed by
-/// [`package::install`](crate::package::install)). The `io`, `os`, `package`, `debug`, `vector` and `integer` libraries are not opened
-/// either and stay on the list so a library a future mlua opens by default is removed. Paths are dotted; the last
-/// segment is the key removed from its parent table. `coroutine.close` goes too: it kills a suspended thread
-/// whoever made it (a task's thread, whose `await` would then return nothing at all). `newproxy` stays: Luau's makes an
-/// empty userdata and nothing more, Lute offers it, and Lute's `@std/json` calls it as it loads.
+/// Globals removed after the standard libraries load, so the engine offers what Lute's runtime offers a script and
+/// nothing more (Lute opens every Luau library, then removes `getfenv` and `setfenv`: `luaL_openlibs` and
+/// `setupState` in Lute's `runtime.cpp`). Each removed global is one Lute does not have: runtime code loading
+/// (`loadstring`, which mlua adds to Luau, and Lua 5.1's `load`, `dofile`, `loadfile`), environment tampering
+/// (`getfenv`, `setfenv`), GC control (`collectgarbage`, which mlua adds; Luau's VM has none), mlua's file-system
+/// `require` (the engine's own is installed by [`package::install`](crate::package::install)) and `string.dump`.
+/// The `io` and `package` libraries are not opened either and stay on the list so a library a future mlua opens by
+/// default is removed. Paths are dotted; the last segment is the key removed from its parent table.
+///
+/// `coroutine.close` goes too, although Lute has it: it kills a suspended thread whoever made it, and a `std:task`
+/// task's thread killed that way fails with "coroutine is non-resumable" instead of ending as cancelled. It comes back
+/// with real threads for `task` (story 030, step 8).
 const STRIPPED_GLOBALS: &[&str] = &[
     "load",
     "loadstring",
@@ -27,21 +31,17 @@ const STRIPPED_GLOBALS: &[&str] = &[
     "setfenv",
     "module",
     "collectgarbage",
-    "gcinfo",
     "require",
     "string.dump",
     "coroutine.close",
     "io",
-    "os",
     "package",
-    "debug",
-    "vector",
-    "integer",
 ];
 
-/// A fresh engine: the language libraries only (`coroutine`, `table`, `string`, `utf8`, `math`, `bit32`, `buffer`, and the
-/// base library mlua always opens), the unsafe globals stripped, the string metatable locked, `package` and `require`
-/// over every module (`require("<namespace>:<name>")`).
+/// A fresh engine: Luau's libraries as Lute offers them (`coroutine`, `table`, `string`, `utf8`, `math`, `bit32`,
+/// `buffer`, `os`, `debug`, `vector`, `integer`, and the base library mlua always opens), the globals Lute does not have
+/// stripped, `package` and `require` over every module (`require("<namespace>:<name>")`), then the built-ins made
+/// read-only as Lute makes them ([`make_read_only`]).
 ///
 /// # Errors
 /// Fails when the engine or a module cannot be set up.
@@ -91,7 +91,8 @@ pub fn install_runtime_state(lua: &Lua, life: Life) {
 /// An engine with the curated standard library and nothing else: no modules, no scheduler and no `require`. For an
 /// embedder that offers some of the modules itself ([`modules::build`](crate::modules::build), after [`install_runtime_state`]). A
 /// script on it cannot start a `std:thread` worker until the embedder says how to build one ([`set_worker_engine`],
-/// which [`package::install`](crate::package::install) calls).
+/// which [`package::install`](crate::package::install) calls). Its built-ins are still writable: an embedder that
+/// wants them read-only as Lute has them calls [`make_read_only`] once it has set the engine up.
 ///
 /// # Errors
 /// Fails when the engine or a library cannot be set up.
@@ -104,7 +105,11 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
             | StdLib::UTF8
             | StdLib::MATH
             | StdLib::BIT
-            | StdLib::BUFFER,
+            | StdLib::BUFFER
+            | StdLib::OS
+            | StdLib::DEBUG
+            | StdLib::VECTOR
+            | StdLib::INTEGER,
         mlua::LuaOptions::new(),
     )?;
     publish_array_metatable(&lua)?;
@@ -112,6 +117,50 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
     lock_string_metatable(&lua)?;
     install_assert(&lua)?;
     Ok(lua)
+}
+
+/// Makes the built-ins read-only as Lute does once its state is set up (`luaL_sandbox`, then each script's thread
+/// given a global table of its own over them, `luaL_sandboxthread`). Afterwards:
+/// - every library table (`string`, `table`, `math`, `os`, ...) and the global table itself (`_G`) refuse a write:
+///   `string.x = 1` and `_G.x = 1` raise "attempt to modify a readonly table";
+/// - a script's own global (`x = 1`, or `print = myprint`) goes to the script's global table and shadows the
+///   built-in for that script, as in Lute;
+/// - the string metatable is read-only, and `getmetatable("")` gives it, as in Lute (it no longer answers `"locked"`);
+/// - `package` stays writable (Lute has no `package`; Lua's `package.path` and `package.preload` are the script's to
+///   change). The tables inside a library (`package.loaded`) were never frozen.
+///
+/// Call it last, on an engine no script has run in yet: a global the host sets afterwards (`lua.globals().set`) lands
+/// in the script's global table.
+///
+/// Unlike Lute, the environment is not marked safe (`lua_setsafeenv`, which mlua's `Lua::sandbox` sets): with it,
+/// Luau resolves `a.b` of a global table once, when a chunk loads, and `package` is writable, so a chunk that sets
+/// `package.path` would go on reading the old value. Without it a script that shadows a built-in sees its own value
+/// at once, and builtin calls such as `math.abs` take Luau's ordinary path rather than its fast one.
+///
+/// # Errors
+/// Fails when Luau cannot make the change (out of memory).
+pub fn make_read_only(lua: &Lua) -> mlua::Result<()> {
+    if let Some(meta) = lua.type_metatable::<mlua::LuaString>() {
+        meta.raw_set("__metatable", Value::Nil)?;
+        meta.set_readonly(true);
+    }
+    let globals = lua.globals();
+    for pair in globals.pairs::<Value, Value>() {
+        let (name, value) = pair?;
+        if let Value::Table(library) = value
+            && name.to_string().ok().as_deref() != Some("package")
+        {
+            library.set_readonly(true);
+        }
+    }
+    globals.set_readonly(true);
+    // the script's own global table, reading through to the built-ins (`luaL_sandboxthread`)
+    let reads = lua.create_table()?;
+    reads.raw_set("__index", globals)?;
+    reads.set_readonly(true);
+    let own = lua.create_table()?;
+    own.set_metatable(Some(reads))?;
+    lua.set_globals(own)
 }
 
 /// The global `assert`, as Lua 5.x has it: a falsy first argument raises the second **as it is** (any value;
@@ -244,8 +293,89 @@ mod tests {
             .expect("script");
         assert_eq!(
             (load.as_str(), os.as_str(), close.as_str(), require.as_str()),
-            ("nil", "nil", "nil", "function")
+            ("nil", "table", "nil", "function")
         );
+    }
+
+    /// The globals and libraries Lute's runtime offers are there, and what Lute does not offer is not.
+    #[test]
+    fn the_built_ins_are_lutes() {
+        let lua = make_engine().expect("engine");
+        let (present, absent): (String, String) = lua
+            .load(
+                r#"
+                local present, absent = {}, {}
+                for _, name in { "os", "debug", "vector", "integer", "utf8", "buffer", "bit32", "gcinfo",
+                    "newproxy", "typeof" } do
+                    if _G[name] ~= nil then table.insert(present, name) end
+                end
+                for _, name in { "load", "loadstring", "dofile", "loadfile", "getfenv", "setfenv", "module",
+                    "collectgarbage", "io" } do
+                    if _G[name] ~= nil then table.insert(absent, name) end
+                end
+                if string.dump ~= nil then table.insert(absent, "string.dump") end
+                return table.concat(present, ","), table.concat(absent, ",")
+                "#,
+            )
+            .eval()
+            .expect("script");
+        assert_eq!(present, "os,debug,vector,integer,utf8,buffer,bit32,gcinfo,newproxy,typeof");
+        assert_eq!(absent, "", "Lute has none of these");
+
+        let (clock, traceback, length, kilobytes): (f64, String, f64, f64) = lua
+            .load(
+                "return os.clock(), debug.traceback('here'), vector.magnitude(vector.create(3, 4, 0)), gcinfo()",
+            )
+            .eval()
+            .expect("script");
+        assert!(clock >= 0.0 && kilobytes > 0.0);
+        assert!(traceback.starts_with("here"), "{traceback}");
+        assert!((length - 5.0).abs() < 1e-6);
+    }
+
+    /// As in Lute: a library field or `_G` refuses a write, a script's own global shadows the built-in, and the host
+    /// can still set a global after the engine is made.
+    #[test]
+    fn the_built_ins_are_read_only_as_in_lute() {
+        let lua = make_engine().expect("engine");
+        for write in
+            ["string.extra = 1", "_G.extra = 1", "math.pi = 3", "os.time = nil", "table.insert = print"]
+        {
+            let error = lua.load(write).exec().expect_err(write).to_string();
+            assert!(error.contains("readonly"), "{write}: {error}");
+        }
+        let (mine, printed): (i64, String) = lua
+            .load("mine = 7; local p = print; print = 'shadowed'; local s = print; print = p; return mine, s")
+            .eval()
+            .expect("a script's own globals");
+        assert_eq!((mine, printed.as_str()), (7, "shadowed"));
+
+        lua.globals().set("from_host", 1).expect("the host sets a global");
+        let from_host: i64 = lua.load("return from_host").eval().expect("script");
+        assert_eq!(from_host, 1);
+    }
+
+    /// `package` is Lua's and stays the script's to change; Lute has none.
+    #[test]
+    fn package_stays_writable() {
+        let lua = make_engine().expect("engine");
+        let path: String =
+            lua.load("package.path = './?.lua'; package.preload.mine = function() return 1 end; return package.path")
+                .eval()
+                .expect("script");
+        assert_eq!(path, "./?.lua");
+    }
+
+    /// A bare engine is not made read-only: its embedder sets it up first (`NeoCloud` keeps its libraries writable and
+    /// its string metatable locked).
+    #[test]
+    fn a_bare_engine_stays_writable_until_its_embedder_says() {
+        let lua = make_bare_engine().expect("engine");
+        let (meta, extra): (String, i64) =
+            lua.load("string.extra = 1; return getmetatable(''), string.extra").eval().expect("script");
+        assert_eq!((meta.as_str(), extra), ("locked", 1));
+        make_read_only(&lua).expect("read-only");
+        assert!(lua.load("string.extra = 2").exec().is_err());
     }
 
     /// A native module finds the host's array metatable in the registry, and it is the one the host's arrays carry.
@@ -301,10 +431,12 @@ mod tests {
     }
 
     #[test]
-    fn the_string_metatable_is_locked() {
+    fn the_string_metatable_is_read_only_as_in_lute() {
         let lua = make_engine().expect("engine");
-        let meta: String = lua.load("return getmetatable('')").eval().expect("script");
-        assert_eq!(meta, "locked");
+        let same: bool = lua.load("return getmetatable('').__index == string").eval().expect("script");
+        assert!(same, "getmetatable('') gives the string metatable, as in Lute");
+        let error = lua.load("getmetatable('').__index = {}").exec().expect_err("read-only").to_string();
+        assert!(error.contains("readonly"), "{error}");
     }
 
     #[test]
