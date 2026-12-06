@@ -117,7 +117,8 @@ pub mod api {
         super::send(&ctx.platform, &ctx.app, &name, body, options).await
     }
 
-    /// A queue through one of the app's bindings (`"bindings": { "JOBS": { "queue": "worker/jobs" } }`), to send to.
+    /// Historical: a queue to send to through a named binding of a revision deployed before resource URIs. New deploys
+    /// refuse `bindings`: declare the URI in `resource_allowlist` and `require("queue://<app>/<name>")` instead.
     pub fn bind(lua: &Lua, name: String) -> mlua::Result<QueueProducer> {
         Ok(QueueProducer { inner: Bound::open(lua, name, neocloud_domain::bundle::Kind::Queue)? })
     }

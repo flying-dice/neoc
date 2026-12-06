@@ -24,7 +24,7 @@ pub const OFFERED: &[Offered] = &[
     module("neocloud:queue", "Send and consume messages on queues"),
     module("neocloud:cron", "Run scheduled work on cron expressions"),
     module("neocloud:env", "Read the app's variables and secrets"),
-    module("neocloud:node", "Which node is serving, and the platform's limits"),
+    module("neocloud:node", "Which node, app and revision is running"),
     module("std:collections", "Sets, deques and other collections"),
     module("std:io", "Standard streams and in-memory readers and writers"),
     module("std:path", "Build and take apart file paths (no file access)"),

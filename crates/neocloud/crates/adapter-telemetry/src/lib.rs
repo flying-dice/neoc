@@ -1,6 +1,7 @@
 //! The telemetry fan-out: sinks that receive every batch of app log records. Several run at once.
 //!
-//! - `postgres` (always on): the `logs` table, written by `logs::Logs`; it feeds the console and `GET …/logs`.
+//! - `postgres` (always on): the `logs` table, written by `neocloud_store::logs::start`; it feeds the console and
+//!   `GET …/logs`.
 //! - `stdout` (`NEOCLOUD_TELEMETRY_STDOUT=1`): JSON lines, for a container log collector.
 //! - **Luau adapters:** a script uploaded through `POST /api/adapters`, stored in the platform store and run by every
 //!   node on its own sandboxed neoc VM. The script returns `{ export_batch = function(batch) ... end }`; `batch` is

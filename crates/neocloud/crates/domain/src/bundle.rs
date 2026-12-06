@@ -131,7 +131,7 @@ impl Access {
 #[serde(deny_unknown_fields)]
 pub struct Binding {
     /// The app deploys even when this binding can't resolve (the owner isn't on this node, or doesn't share it); using
-    /// it then fails with the reason. For something an app can do without, like appearing on a desktop.
+    /// it then fails with the reason.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub optional: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -374,7 +374,7 @@ impl AppFiles {
     }
 }
 
-/// App, queue and secret names: 1–48 letters, digits, `-` or `_`.
+/// Queue, secret, resource and native module names: 1–48 letters, digits, `-` or `_` (apps use [`valid_app`]).
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 48

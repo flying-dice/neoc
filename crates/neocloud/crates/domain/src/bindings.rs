@@ -1,4 +1,5 @@
-//! Named bindings in stored revisions. New deployments use URI allowlists.
+//! A stored revision's named bindings, each resolved or refused (new deployments use URI allowlists instead). The
+//! tests check the sharing rules those bindings resolve by (`resource::grant`).
 
 use crate::resource::Resolved;
 use std::collections::BTreeMap;

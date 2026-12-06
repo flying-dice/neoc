@@ -154,7 +154,7 @@ export const offered: OfferedModule[] = [
   ...offer("platform", {
     http: "Handle HTTP requests and build responses", kv: "Key-value storage in the app's own and bound namespaces", cache: "Fast shared cache: strings, hashes and sorted sets",
     sql: "SQL in the app's own Postgres schema, and bound databases", queue: "Send and consume messages on queues", cron: "Run scheduled work on cron expressions",
-    env: "Read the app's variables and secrets", node: "Which node is serving, and the platform's limits",
+    env: "Read the app's variables and secrets", node: "Which node, app and revision is running",
   }),
   ...offer("std", { collections: "Sets, deques and other collections", io: "Standard streams and in-memory readers and writers", path: "Build and take apart file paths (no file access)", task: "Run async tasks and wait on them", time: "Clocks, sleeping and durations" }),
   ...offer("lib", {

@@ -133,7 +133,8 @@ pub mod api {
     use mlua_ir::Unknown;
     use neoc_vm::mlua::{self, Lua};
 
-    /// A SQL database through one of the app's bindings (`"bindings": { "DB": { "sql": "billing/ledger" } }`).
+    /// Historical: a SQL database through a named binding of a revision deployed before resource URIs. New deploys
+    /// refuse `bindings`: declare the URI in `resource_allowlist` and `require("sql://<app>/<name>")` instead.
     pub fn bind(lua: &Lua, name: String) -> mlua::Result<SqlDatabase> {
         Ok(SqlDatabase { inner: Bound::open(lua, name, neocloud_domain::bundle::Kind::Sql)? })
     }

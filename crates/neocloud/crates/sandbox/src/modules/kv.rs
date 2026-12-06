@@ -115,8 +115,8 @@ pub mod api {
     use super::{Array, Bound, Input, KvNamespace, ListOptions, Node, PutOptions, context};
     use neoc_vm::mlua::{self, Lua};
 
-    /// A KV namespace through one of the app's bindings (`"bindings": { "REGISTRY": { "kv": "apps/registry" } }`):
-    /// another app's that shares it, or a named one of the app's own.
+    /// Historical: a KV namespace through a named binding of a revision deployed before resource URIs. New deploys
+    /// refuse `bindings`: declare the URI in `resource_allowlist` and `require("kv://<app>/<name>")` instead.
     pub fn bind(lua: &Lua, name: String) -> mlua::Result<KvNamespace> {
         Ok(KvNamespace { inner: Bound::open(lua, name, neocloud_domain::bundle::Kind::Kv)? })
     }
