@@ -1,6 +1,6 @@
 //! The schema, one fragment per owner. [`ALL`] is applied in order under an advisory lock when a node connects.
 
-/// Apps, revisions, deployments, secrets, cron claims, node heartbeats and the platform settings.
+/// Apps, revisions, secrets, cron claims, node heartbeats and the platform settings.
 pub(crate) const CORE: &str = r"
 CREATE TABLE IF NOT EXISTS apps (
   name TEXT PRIMARY KEY,
@@ -14,13 +14,6 @@ CREATE TABLE IF NOT EXISTS revisions (
   bundle JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (app, id)
-);
-CREATE TABLE IF NOT EXISTS deployments (
-  seq BIGSERIAL PRIMARY KEY,
-  app TEXT NOT NULL,
-  revision TEXT NOT NULL,
-  action TEXT NOT NULL,
-  at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS secrets (
   app TEXT NOT NULL,

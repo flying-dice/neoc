@@ -109,7 +109,7 @@ impl Runtime {
         &self.cfg
     }
 
-    /// The platform store (deployments, secrets, nodes, logs).
+    /// The platform store (revisions, secrets, nodes, logs).
     pub fn store(&self) -> &Store {
         &self.store
     }

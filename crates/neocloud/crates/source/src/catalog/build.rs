@@ -127,7 +127,7 @@ impl Catalog {
                 return Ok(self.hold(app, tag, revision, &extra, release.manifest));
             }
             let change = grant_change(accept, by, &bundle.apis);
-            store.activate(app, revision, "deploy", &change).await?;
+            store.activate(app, revision, &change).await?;
             if accept {
                 let (name, description) = manifest_text(release.manifest);
                 store.set_source_title(app, name.as_deref(), description.as_deref()).await?;

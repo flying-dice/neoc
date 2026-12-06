@@ -162,7 +162,6 @@ impl Store {
             .await?;
         for table in [
             "revisions",
-            "deployments",
             "secrets",
             "cron_runs",
             "queue_messages",
@@ -219,7 +218,7 @@ impl Store {
         let mut tx = self.pool.begin().await?;
         let revision = Self::store_in(&mut tx, app, label, bundle).await?;
         grants.apply(&mut tx, app).await?;
-        Self::activate_in(&mut tx, app, &revision, "deploy").await?;
+        Self::activate_in(&mut tx, app, &revision).await?;
         tx.commit().await?;
         Ok(revision)
     }
@@ -256,16 +255,10 @@ impl Store {
     }
 
     /// Make a stored revision active and announce it (a catalog release built before, deployed again).
-    pub async fn activate(
-        &self,
-        app: &str,
-        revision: &str,
-        action: &str,
-        grants: &GrantChange<'_>,
-    ) -> anyhow::Result<()> {
+    pub async fn activate(&self, app: &str, revision: &str, grants: &GrantChange<'_>) -> anyhow::Result<()> {
         let mut tx = self.pool.begin().await?;
         grants.apply(&mut tx, app).await?;
-        Self::activate_in(&mut tx, app, revision, action).await?;
+        Self::activate_in(&mut tx, app, revision).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -289,7 +282,7 @@ impl Store {
             return Ok(false);
         }
         grants.apply(&mut tx, app).await?;
-        Self::activate_in(&mut tx, app, revision, "rollback").await?;
+        Self::activate_in(&mut tx, app, revision).await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -312,7 +305,6 @@ impl Store {
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         app: &str,
         revision: &str,
-        action: &str,
     ) -> anyhow::Result<()> {
         sqlx::query("UPDATE apps SET active_revision = $2, updated_at = now() WHERE name = $1")
             .bind(app)
@@ -321,12 +313,6 @@ impl Store {
             .await?;
         // whatever was waiting to be rolled back to is overtaken
         sqlx::query("DELETE FROM held_rollbacks WHERE app = $1").bind(app).execute(&mut **tx).await?;
-        sqlx::query("INSERT INTO deployments (app, revision, action) VALUES ($1, $2, $3)")
-            .bind(app)
-            .bind(revision)
-            .bind(action)
-            .execute(&mut **tx)
-            .await?;
         // delivered when the transaction commits, so no node can hear of a revision it cannot read yet
         sqlx::query("SELECT pg_notify($1, $2)").bind(CHANNEL).bind(app).execute(&mut **tx).await?;
         Ok(())
