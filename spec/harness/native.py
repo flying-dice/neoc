@@ -1,6 +1,7 @@
 """Native-module fixtures, built with the person's own tools, as the vault says (neoc itself never runs cargo)."""
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -49,11 +50,33 @@ def compile_c(src: Path, out: Path, darwin_flags: list) -> None:
     subprocess.run([cc] + flags + ["-o", str(out), str(src)], check=True)
 
 
-def run_cargo(cmd, cwd: Path) -> None:
+def run_cargo(cmd, cwd: Path, env: Optional[Dict[str, str]] = None) -> None:
     """Run cargo, and say what it printed when it fails."""
-    done = subprocess.run(cmd, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    done = subprocess.run(cmd, cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          universal_newlines=True)
     if done.returncode != 0:
         raise RuntimeError("%s failed in %s:\n%s" % (" ".join(cmd), cwd, done.stdout[-3000:]))
+
+
+EXAMPLES = REPO / "examples"
+# The Rust examples: library name -> (example folder, the crate's folder in it).
+RUST_EXAMPLES = {"fast_hash": ("fast_hash", "."), "hash_tool": ("hash-tool", "rust")}
+
+
+def build_examples(root: Path) -> Dict[str, Path]:
+    """The Rust examples' libraries, built with `cargo build --release` as their READMEs say, from each example's folder
+    (cargo reads the macOS link setting in its .cargo/config.toml from there), into `root/target`: {library: path}.
+    Docker target: in the builder image, for Linux."""
+    built = {}
+    for lib, (folder, crate) in RUST_EXAMPLES.items():
+        cmd = ["cargo", "build", "--release", "--manifest-path", "%s/Cargo.toml" % crate, "--target-dir", str(root / "target")]
+        if target.is_docker():
+            in_builder("cd /src/examples/%s && %s" % (folder, " ".join(cmd)), root)
+        else:
+            env = {k: v for k, v in os.environ.items() if k != "RUSTFLAGS"}  # it would replace that config
+            run_cargo(cmd, EXAMPLES / folder, env)
+        built[lib] = root / "target" / "release" / ("lib%s.%s" % (lib, ext()))
+    return built
 
 
 class NativeLibs:

@@ -19,7 +19,7 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 ### neoc
 - **Zero trust like Deno:** a run loads only allowed modules. At a terminal neoc asks, naming the module and the call site: no / allow once / allow always (written to `neoc.json`). In CI or with `--no-prompt` it refuses with the fix. `--allow`, `-A`. A package's own `neoc.json` is a request you confirm once (trust store, keyed by an archive's content).
 - **Modules follow Lua 5.1 §5.3 exactly:** `package.loaded`, `preload`, `path`, `cpath`, all-in-one; `LUA_PATH` / `LUA_CPATH` with `;;`. Built-ins are `package.preload` entries.
-- **Native modules:** plain mlua `#[mlua::lua_module]` plus `neoc_module::abi!();`, found on `package.cpath`, version-checked by reading the file before it's loaded.
+- **Native modules:** an mlua-ir module plus `neoc_module::module!`, with mlua from `neoc-module` (what `neoc init --kind rust-lib` writes and every module repository uses; a plain mlua module adds `neoc_module::abi!();`), found on `package.cpath`, version-checked by reading the file before it's loaded.
 - **Projects:** `neoc init` (app, Luau library, Rust library, app + Rust) writes files only; neoc never runs cargo. `neoc bundle`, `neoc run <dir|zip|tar.gz>`, `neoc compile` (one executable with prebuilt native libraries).
 - Requirements: [`crates/neoc/requirements/`](crates/neoc/requirements/index.md). Manual: [`crates/neoc/README.md`](crates/neoc/README.md).
 
@@ -40,7 +40,7 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 [`spec/`](spec/README.md): a pytest suite that drives neoc and NeoCloud as black boxes, every test tagged with the story and acceptance criterion it encodes (`pytest --spec-report` prints the coverage table). Criteria the vaults mark "not met" are strict xfails, so they fail the day the code catches up. Runs against local builds (`--target local`) or the Docker images and throwaway Compose stacks (`--target docker`); CI runs it against freshly built images (`.github/workflows/spec.yml`).
 
 ### Examples
-[`examples/`](examples/README.md): one of each project kind (`greeter-app`, `text_utils`, `fast_hash`, `hash-tool`) and `neocloud-demo` (a Luau library bundled in and a native module from the node's `LUA_CPATH`), each with "In neoc" and "In NeoCloud" instructions; `bun examples/check.ts` runs the chain.
+[`examples/`](examples/README.md): one of each project kind (`greeter-app`, `text_utils`, `fast_hash`, `hash-tool`) and `neocloud-demo` (a Luau library bundled in and a native module from the node's `LUA_CPATH`), each with "In neoc" and "In NeoCloud" instructions; [`spec/neoc/test_examples.py`](spec/neoc/test_examples.py) builds and runs them.
 
 ### Apps already on NeoCloud
 The local demo node follows the public GitHub releases for [Apps v1.11.1](https://github.com/flying-dice/neocloud-apps/releases/tag/v1.11.1), [Notes v1.6.1](https://github.com/flying-dice/neocloud-notes/releases/tag/v1.6.1), and [Calculator v1.1.1](https://github.com/flying-dice/neocloud-calculator/releases/tag/v1.1.1). GitHub Actions publishes the archives, and the node checks GitHub every five minutes without an account token. The [default app catalog](crates/neocloud/README.md#default-app-catalog) lists the settings for installing them on another node.

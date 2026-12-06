@@ -15,8 +15,8 @@ checked (see [Checking the examples](#checking-the-examples)).
 
 - **Luau library**: logic you can write in Luau. It is plain source, needs no permission of its own, runs in whatever
   sandbox the user has, and works unchanged in neoc and NeoCloud. Start here.
-- **Native library**: you need a Rust crate, speed, or a system call Luau lacks. It is an `mlua` `cdylib` with one extra
-  line (`neoc_module::abi!();`), runs with the process's full power, and is trusted by name (neoc: `allow`; NeoCloud:
+- **Native library**: you need a Rust crate, speed, or a system call Luau lacks. It is a `cdylib` on `neoc-module`, an
+  mlua-ir module plus `neoc_module::module!`, as every module repository writes one; it runs with the process's full power, and is trusted by name (neoc: `allow`; NeoCloud:
   the operator puts it on the node's `LUA_CPATH`, then each app is granted it). Linux and macOS only.
 - **App with a native module** (`app-rust`): a program that ships its own native code, in one project; `neoc compile` packs
   it into one executable. neoc only: NeoCloud apps cannot carry native files.
@@ -39,16 +39,16 @@ and `LUA_CPATH` (`;;` in either stands for the default), and a script may assign
 
 ## Checking the examples
 
+[`spec/neoc/test_examples.py`](../spec/neoc/test_examples.py), part of the executable spec, keeps them honest. It
+builds the two Rust examples with `cargo build --release` (the test runs cargo, neoc does not), runs each neoc example,
+bundles `greeter-app` and `neocloud-demo`, and runs `neoc compile` on `hash-tool` and the executable it makes:
+
 ```sh
-cargo build -p neoc -p neocloud
-bun examples/check.ts
+spec/.venv/bin/pytest spec/neoc/test_examples.py -q
 ```
 
-It builds the two Rust examples with cargo (the script runs cargo, neoc does not), runs each neoc example, runs `neoc
-compile` on `hash-tool` and the executable it makes, then starts a scratch NeoCloud node on `127.0.0.1:18540` (data in
-a temporary directory, `LUA_CPATH` naming a directory with `fast_hash`), bundles and deploys `neocloud-demo`, and
-`curl`s it. It needs `cargo` and `bun` and, the first time, the network for crates.io. Each Rust example builds in its
-own `target/` (git-ignored), so it never touches the workspace's.
+Setting up `spec/.venv` is in [spec/README.md](../spec/README.md). The Rust builds need `cargo` and, the first time, the
+network for crates.io; they go to a temporary target directory, never the workspace's.
 
 ## Notes
 

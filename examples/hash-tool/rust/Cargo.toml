@@ -5,19 +5,24 @@ version = "0.1.0"
 edition = "2024"
 
 # The lib name is the Lua module name: require("hash_tool") looks for libhash_tool.dylib (.so on Linux) on
-# package.cpath (main.luau puts cargo's output there), and calls the luaopen_hash_tool that #[mlua::lua_module] makes from the function of this name in
-# src/lib.rs. Keep the three in sync.
+# package.cpath (main.luau puts cargo's output there), and calls the luaopen_hash_tool that
+# neoc_module::module!(hash_tool, api) in src/lib.rs makes. Keep the three in sync.
 [lib]
 name = "hash_tool"
 crate-type = ["cdylib"]
 
+[features]
+# On for the library neoc loads, which takes the Luau C API from neoc (mlua's module mode). Off
+# (--no-default-features) for unit tests that embed Luau.
+default = ["module"]
+module = ["neoc-module/module"]
+
 [dependencies]
-# Exactly the mlua of the neoc this was written by: a library and neoc share mlua's data, so neoc refuses one built
-# with another. "module" leaves the Luau C API to neoc, which provides it.
-mlua = { version = "=0.12.2", features = ["luau", "module", "macros"] }
 # The digest itself: any crate works, a native module is an ordinary Rust library.
 sha2 = "0.10"
-# One line: neoc_module::abi!() says which neoc this library was built for.
+# The one pin: neoc-module brings exactly the mlua and mlua-ir of the neoc this was written by (neoc_module::mlua,
+# neoc_module::mlua_ir). A library and neoc share mlua's data, so neoc refuses one built with another: add no mlua of
+# your own.
 neoc-module = { path = "../../../crates/neoc-module" }
 
 # Do NOT set panic = "abort" for release: mlua turns a Rust unwind into a Lua error, and aborting would take neoc down

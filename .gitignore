@@ -15,7 +15,7 @@
 # Test scratch
 .tmp/
 
-# JavaScript and Storybook (the NeoCloud console, the examples' check)
+# JavaScript and Storybook (the NeoCloud console)
 node_modules
 dist
 .eslintcache

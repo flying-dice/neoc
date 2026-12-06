@@ -1,4 +1,5 @@
 """Shared fixtures for the executable requirements (spec/README.md says how to run them)."""
+import os
 import sys
 
 import pytest
@@ -78,6 +79,16 @@ def multi_library(tmp_path_factory, native_libs):
 def panic_library(native_libs):
     """The fixture crate with a `boom()` function that panics, built after the others (shared target dir)."""
     return native_mod.build_panic_library(native_libs)
+
+
+@pytest.fixture(scope="session")
+def example_libs(tmp_path_factory):
+    """The Rust examples' libraries (examples/fast_hash, examples/hash-tool), built once: {library: path}."""
+    if not native_mod.supported():
+        pytest.skip("dynamic native modules are supported on Linux and macOS only (vault decision 009)")
+    if os.environ.get("SPEC_SKIP_CARGO") == "1":
+        pytest.skip("SPEC_SKIP_CARGO=1")
+    return native_mod.build_examples(tmp_path_factory.mktemp("examples"))
 
 
 @pytest.fixture(scope="session")

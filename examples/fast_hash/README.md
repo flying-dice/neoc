@@ -82,13 +82,15 @@ A worked deploy, with a Luau library as well, is [`neocloud-demo`](../neocloud-d
 
 ## Files
 
-- `Cargo.toml`: the package, the library and the Lua module share one name. `mlua` is pinned to exactly the neoc's
-  version, with `module` and `macros`; `neoc-module` is a path to this repository's crate (the examples use a relative path);
-  `[workspace]` keeps the crate out of any workspace around it. Don't set `panic = "abort"`.
-- `src/lib.rs`: plain mlua. `#[mlua::lua_module]` on `pub fn fast_hash` makes the `luaopen_fast_hash` that `require`
-  calls, and `neoc_module::abi!();` says which neoc, Luau and mlua it was built for.
+- `Cargo.toml`: the package, the library and the Lua module share one name. `neoc-module`, a path to this repository's
+  crate (the examples use a relative path), is the one pin: it brings the neoc's mlua and mlua-ir, and the default
+  `module` feature is mlua's module mode. `[workspace]` keeps the crate out of any workspace around it. Don't set
+  `panic = "abort"`.
+- `src/lib.rs`: the API as an mlua-ir module, `#[mlua_ir::module("fast_hash")] mod api { ... }`, then
+  `neoc_module::module!(fast_hash, api);`, which makes the `luaopen_fast_hash` that `require` calls and the
+  `neoc_module_abi` that says which neoc, Luau and mlua it was built for.
 - `.cargo/config.toml`: on macOS, `-undefined dynamic_lookup`, as the Luau C API is left to the host.
 - `neoc.json` (`allow`), `example.luau` (sets `package.cpath`).
 
-Footguns: the name must match in `[lib] name`, the function in `src/lib.rs` and the `require`; `RUSTFLAGS` in the
+Footguns: the name must match in `[lib] name`, `src/lib.rs` (`mlua_ir::module` and `module!`) and the `require`; `RUSTFLAGS` in the
 environment replaces `.cargo/config.toml`'s flags; don't `unwrap`/`expect` in a function Lua calls.

@@ -15,8 +15,10 @@ spec/.venv/bin/pytest spec/neoc/test_007_run_a_package.py -q     # one story
 - `NEOC_BIN=/path/to/neoc` tests an existing binary instead of building one.
 - `SPEC_SKIP_CARGO=1` skips the one test that runs `cargo build --release` on a scaffolded crate.
 - Native-module tests build `crates/neoc-module/tests/fixture` with cargo into a temp target dir (once per session) and a
-  few tiny C libraries with `cc`; they skip off Linux/macOS or without a C compiler. No network is used by the tests
-  (cargo runs with the dependencies already in its cache).
+  few tiny C libraries with `cc`; they skip off Linux/macOS or without a C compiler. The examples tests
+  (`neoc/test_examples.py`, `neocloud/test_examples.py`) build the two Rust examples in `examples/` the same way, with
+  `cargo build --release`; the first build fetches their crates (`xxhash-rust`, `sha2`) unless cargo has them cached.
+  `SPEC_SKIP_CARGO=1` skips those too.
 - Tests run in temp dirs with their own `HOME` and a scrubbed environment; nothing outside `spec/` is touched
   (`spec/.scratch/` is used briefly for the one test that needs a folder inside the checkout).
 
