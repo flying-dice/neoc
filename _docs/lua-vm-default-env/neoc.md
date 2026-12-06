@@ -6,7 +6,7 @@ A script starts with the Luau globals and libraries Lute offers ([journal](log/2
 
 Lute does not offer `io`, `load`, `loadstring`, `dofile`, `loadfile`, `getfenv`, `setfenv`, `collectgarbage` or `string.dump`, so neoc leaves them out too. Lute does offer `coroutine.close`, but neoc keeps it out for now: closing a `std:task` task's thread would report the task as failed rather than cancelled.
 
-The built-ins are read-only, as in Lute. `string.x = 1` and `_G.x = 1` raise "attempt to modify a readonly table". A global you set yourself (`x = 1`, or `print = myprint`) belongs to your script and shadows the built-in. `package` stays writable, so `package.path` and `package.preload` can be changed.
+The built-ins are read-only, as in Lute. `string.x = 1` and `_G.x = 1` raise "attempt to modify a readonly table". A global you set yourself (`x = 1`, or `print = myprint`) belongs to your script and shadows the built-in. Each module you `require` by path (`require("./util")`, `require("@std/test")`) gets a global table of its own over the built-ins, as in Lute: a global it sets does not reach your script, and your `print = myprint` does not reach it. A module found by name through `package.path` (`require("util")`) shares your script's globals, as Lua 5.1's modules do. `package` stays writable, so `package.path` and `package.preload` can be changed.
 
 Try this without granting any modules:
 

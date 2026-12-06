@@ -12,8 +12,10 @@
 //!
 //! The runtime's own modules (`std:*`, `lib:*`) are entries of `package.preload`. Where `require` finds files
 //! is the [`ModuleSource`] of the [`PackageConfig`]; whether a built-in module or a native library may be loaded is the
-//! [`RequirePolicy`]'s, asked as the entry is about to load and never when a name is only looked up. Luau files run
-//! on the engine's globals. By default their top level runs synchronously. Embedders can install a yielding require.
+//! [`RequirePolicy`]'s, asked as the entry is about to load and never when a name is only looked up. Files the Lua
+//! loader finds run on the script's globals, shared as Lua 5.1 shares them between a script and its modules (a module
+//! required by path gets a global table of its own in a read-only engine, see [`luau_require`](crate::luau_require)).
+//! By default their top level runs synchronously. Embedders can install a yielding require.
 
 use ::std::sync::{Arc, Mutex, PoisonError};
 use std::fmt::Write as _;
@@ -124,15 +126,23 @@ impl PackageConfig {
 /// # Errors
 /// Fails when the engine or a module cannot be set up.
 pub fn make_engine(life: crate::Life, config: &PackageConfig) -> mlua::Result<Lua> {
-    let lua = make_bare_engine()?;
-    install_runtime_state(&lua, life);
-    install(&lua, config)?;
+    let lua = make_writable_engine(life, config)?;
     make_read_only(&lua)?;
     Ok(lua)
 }
 
+/// [`make_engine`] with its built-ins left writable: what [`install`] builds a worker with, made read-only afterwards
+/// only when its parent is ([`make_read_only`] says so to the worker factory).
+fn make_writable_engine(life: crate::Life, config: &PackageConfig) -> mlua::Result<Lua> {
+    let lua = make_bare_engine()?;
+    install_runtime_state(&lua, life);
+    install(&lua, config)?;
+    Ok(lua)
+}
+
 /// Installs `package` and `require` as `config` says, and makes the engine of a `std:thread` worker the script starts
-/// the same.
+/// the same: offered the same, and with built-ins writable or read-only as this engine's are (a worker is made
+/// read-only when this engine is, by [`make_read_only`]).
 ///
 /// # Errors
 /// Fails when a module cannot be built.
@@ -170,7 +180,7 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     globals.raw_set("require", require(lua, &package, loaded, by_path)?)?;
     globals.raw_set("package", package)?;
     let config = config.clone();
-    crate::engine::set_worker_engine(lua, Arc::new(move |life| make_engine(life, &config)));
+    crate::engine::set_worker_engine(lua, Arc::new(move |life| make_writable_engine(life, &config)));
     Ok(())
 }
 
@@ -807,6 +817,78 @@ mod tests {
                 .contains("\n\tbuild it first")
         );
         assert!(!run(&config, "return require('other')").unwrap_err().to_string().contains("build it first"));
+    }
+
+    /// As Lute runs each module on a thread of its own (`luaL_sandboxthread`): a module required by path sets globals
+    /// of its own, which the script does not see, and reads the built-ins, not the script's globals.
+    #[test]
+    fn a_module_required_by_path_has_globals_of_its_own() {
+        let config = config(&[
+            ("leaks.luau", "leaked = 'from module'\nreturn leaked"),
+            ("reads.luau", "return type(print) .. ',' .. tostring(mine)"),
+        ]);
+        assert_eq!(run(&config, "require('./leaks') return tostring(leaked)").unwrap(), "nil");
+        assert_eq!(
+            run(&config, "mine = 1 print = 'shadowed' return require('./reads')").unwrap(),
+            "function,nil"
+        );
+        // its own global is still its own, and the built-ins stay read-only to it
+        assert_eq!(run(&config, "return require('./leaks')").unwrap(), "from module");
+        let config = super::tests::config(&[("writes.luau", "string.extra = 1 return 1")]);
+        assert!(run(&config, "return require('./writes')").unwrap_err().to_string().contains("readonly"));
+    }
+
+    /// A module's functions keep the module's globals wherever they run: called from the script, inside a coroutine.
+    #[test]
+    fn a_modules_functions_keep_its_globals() {
+        let config = config(&[(
+            "m.luau",
+            "secret = 42\nreturn { get = function() return coroutine.wrap(function() return secret end)() end }",
+        )]);
+        assert_eq!(run(&config, "secret = 1 return tostring(require('./m').get())").unwrap(), "42");
+    }
+
+    /// Lute's `@std` libraries see the original built-ins, whatever the script shadows.
+    #[test]
+    fn lutes_std_sees_the_original_print() {
+        let out = run(
+            &config(&[]),
+            r#"
+            local seen = 0
+            print = function() seen += 1 end
+            require("@std/test/reporter").simple({ failures = {}, total = 0, passed = 0, failed = 0 })
+            return tostring(seen)
+            "#,
+        );
+        assert_eq!(out.unwrap(), "0", "the reporter printed through the built-in print, not the script's");
+    }
+
+    /// A module the Lua 5.1 loaders find by name shares the script's globals, as Lua 5.1's modules do.
+    #[test]
+    fn a_module_found_by_name_shares_the_scripts_globals() {
+        let config = config(&[("named.luau", "from_named = 1\nreturn tostring(from_main)")]);
+        assert_eq!(
+            run(&config, "from_main = 2 return require('named') .. tostring(from_named)").unwrap(),
+            "21"
+        );
+    }
+
+    /// A worker's built-ins are read-only exactly when its parent's are.
+    #[test]
+    fn a_worker_follows_its_parents_read_only_choice() {
+        let worker_of =
+            |parent: &Lua| crate::worker_engine(parent).expect("worker engine")(crate::Life::new());
+        let frozen = worker_of(&engine(&config(&[]))).expect("worker");
+        assert!(frozen.load("string.extra = 1").exec().unwrap_err().to_string().contains("readonly"));
+
+        let writable = make_bare_engine().expect("engine");
+        install_runtime_state(&writable, crate::Life::new());
+        install(&writable, &config(&[])).expect("install");
+        let worker = worker_of(&writable).expect("worker");
+        let extra: i64 =
+            worker.load("string.extra = 1 return string.extra").eval().expect("a writable worker");
+        assert_eq!(extra, 1);
+        writable.load("string.extra = 2").exec().expect("the parent stays writable too");
     }
 
     #[test]

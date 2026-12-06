@@ -10,6 +10,10 @@
 //!
 //! A name is a path when it starts with `./`, `../` or `@` ([`is_path`]); the runtime's other names (`std:fs`, a
 //! native module) still go to the Lua 5.1 loaders of [`package`](crate::package).
+//!
+//! In an engine whose built-ins are read-only ([`make_read_only`](crate::engine::make_read_only)), each module file
+//! runs on a global table of its own over the built-ins, as Lute runs each module on its own sandboxed thread
+//! (`luaL_sandboxthread` in `lute/require/src/require.cpp`): what it sets as a global stays its own.
 
 use std::io;
 use std::sync::Arc;
@@ -17,7 +21,7 @@ use std::sync::Arc;
 use mlua::luau::{NavigateError, Require};
 use mlua::{Function, Lua};
 
-use crate::engine::load_source;
+use crate::engine::{load_source, module_environment};
 use crate::modules::{call_site, permission_denied, policy};
 use crate::resolve::{ModuleSource, normalize};
 
@@ -273,7 +277,13 @@ impl Require for LuteRequirer {
         let bytes = self.read(self.root, file).ok_or_else(|| {
             mlua::Error::runtime(format!("module file '{}' could not be read", self.chunk_name(file)))
         })?;
-        load_source(lua, bytes.as_slice()).set_name(self.chunk_name(file)).into_function()
+        let chunk = load_source(lua, bytes.as_slice()).set_name(self.chunk_name(file));
+        // In an engine made read-only, each module runs on a global table of its own, as Lute runs it.
+        match module_environment(lua)? {
+            Some(globals) => chunk.set_environment(globals),
+            None => chunk,
+        }
+        .into_function()
     }
 }
 

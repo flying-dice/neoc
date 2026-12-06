@@ -119,18 +119,24 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
     Ok(lua)
 }
 
-/// Makes the built-ins read-only as Lute does once its state is set up (`luaL_sandbox`, then each script's thread
-/// given a global table of its own over them, `luaL_sandboxthread`). Afterwards:
+/// Makes the built-ins read-only as Lute does once its state is set up (`luaL_sandbox`, then each script and each
+/// module it requires run on a thread given a global table of its own over them, `luaL_sandboxthread`). Afterwards:
 /// - every library table (`string`, `table`, `math`, `os`, ...) and the global table itself (`_G`) refuse a write:
 ///   `string.x = 1` and `_G.x = 1` raise "attempt to modify a readonly table";
-/// - a script's own global (`x = 1`, or `print = myprint`) goes to the script's global table and shadows the
-///   built-in for that script, as in Lute;
+/// - the main script's own global (`x = 1`, or `print = myprint`) goes to its global table and shadows the built-in
+///   for it alone, as in Lute;
+/// - each module `require` loads by path (`./util`, `@std/test`, see [`luau_require`](crate::luau_require)) runs on a
+///   global table of its own over the built-ins ([`module_environment`]): its globals do not reach the script or other
+///   modules, and the script's (a shadowed `print`) do not reach it, Lute's `@std` included. A module the Lua 5.1
+///   loaders find by name (`require("util")`) shares the script's globals, as Lua 5.1's modules do;
 /// - the string metatable is read-only, and `getmetatable("")` gives it, as in Lute (it no longer answers `"locked"`);
 /// - `package` stays writable (Lute has no `package`; Lua's `package.path` and `package.preload` are the script's to
-///   change). The tables inside a library (`package.loaded`) were never frozen.
+///   change). The tables inside a library (`package.loaded`) were never frozen;
+/// - a `std:thread` worker the script starts is made read-only too, whatever builds it ([`set_worker_engine`] before
+///   this call): an engine that never calls this keeps writable built-ins in its workers as in itself.
 ///
 /// Call it last, on an engine no script has run in yet: a global the host sets afterwards (`lua.globals().set`) lands
-/// in the script's global table.
+/// in the main script's global table, which modules required by path do not read. Calling it again does nothing.
 ///
 /// Unlike Lute, the environment is not marked safe (`lua_setsafeenv`, which mlua's `Lua::sandbox` sets): with it,
 /// Luau resolves `a.b` of a global table once, when a chunk loads, and `package` is writable, so a chunk that sets
@@ -140,6 +146,9 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
 /// # Errors
 /// Fails when Luau cannot make the change (out of memory).
 pub fn make_read_only(lua: &Lua) -> mlua::Result<()> {
+    if lua.app_data_ref::<BuiltIns>().is_some() {
+        return Ok(());
+    }
     if let Some(meta) = lua.type_metatable::<mlua::LuaString>() {
         meta.raw_set("__metatable", Value::Nil)?;
         meta.set_readonly(true);
@@ -154,13 +163,43 @@ pub fn make_read_only(lua: &Lua) -> mlua::Result<()> {
         }
     }
     globals.set_readonly(true);
-    // the script's own global table, reading through to the built-ins (`luaL_sandboxthread`)
+    // what every global table of a script or module reads through to (`luaL_sandboxthread`)
     let reads = lua.create_table()?;
     reads.raw_set("__index", globals)?;
     reads.set_readonly(true);
     let own = lua.create_table()?;
+    own.set_metatable(Some(reads.clone()))?;
+    lua.set_globals(own)?;
+    lua.set_app_data(BuiltIns(reads));
+    if let Some(factory) = worker_engine(lua) {
+        set_worker_engine(
+            lua,
+            Arc::new(move |life| {
+                let worker = factory(life)?;
+                make_read_only(&worker)?;
+                Ok(worker)
+            }),
+        );
+    }
+    Ok(())
+}
+
+/// The metatable of every global table [`make_read_only`] makes: `__index` is the frozen built-ins.
+struct BuiltIns(mlua::Table);
+
+/// The global table a module gets in an engine made read-only ([`make_read_only`]): a new table of its own that reads
+/// through to the frozen built-ins, as Lute gives each module it requires (`luaL_sandboxthread`). `None` in an engine
+/// whose built-ins stay writable, where a module runs on the engine's globals.
+///
+/// # Errors
+/// Fails when Luau cannot allocate the table.
+pub fn module_environment(lua: &Lua) -> mlua::Result<Option<mlua::Table>> {
+    let Some(reads) = lua.app_data_ref::<BuiltIns>().map(|built_ins| built_ins.0.clone()) else {
+        return Ok(None);
+    };
+    let own = lua.create_table()?;
     own.set_metatable(Some(reads))?;
-    lua.set_globals(own)
+    Ok(Some(own))
 }
 
 /// The global `assert`, as Lua 5.x has it: a falsy first argument raises the second **as it is** (any value;

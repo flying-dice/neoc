@@ -5,6 +5,7 @@
 //! is in the table; `cpus` is absent until it is built, not imitated: Lute's per-processor times come from a Mach call
 //! on macOS that no safe Rust API offers.
 
+use neoc_vm_core::lute::{LuteError, LuteResult, function};
 use neoc_vm_core::mlua::{self, Function, Lua, Table};
 
 neoc_vm_core::inventory::submit! {
@@ -20,12 +21,12 @@ const BYTES_PER_MB: f64 = 1024.0 * 1024.0;
 /// Fails when the engine cannot allocate the table or a function.
 pub fn open(lua: &Lua) -> mlua::Result<Table> {
     let system = lua.create_table()?;
-    system.raw_set("threadCount", lua.create_function(|_, ()| Ok(thread_count()))?)?;
-    system.raw_set("freeMemory", lua.create_function(|_, ()| Ok(mib(free_memory())))?)?;
-    system.raw_set("totalMemory", lua.create_function(|_, ()| Ok(mib(total_memory())))?)?;
+    system.raw_set("threadCount", function(lua, |_, ()| Ok(thread_count()))?)?;
+    system.raw_set("freeMemory", function(lua, |_, ()| Ok(mib(free_memory())))?)?;
+    system.raw_set("totalMemory", function(lua, |_, ()| Ok(mib(total_memory())))?)?;
     system.raw_set("hostName", host_name(lua)?)?;
-    system.raw_set("uptime", lua.create_function(|_, ()| uptime())?)?;
-    system.raw_set("tmpdir", lua.create_function(|lua, ()| lua.create_string(tmpdir()))?)?;
+    system.raw_set("uptime", function(lua, |_, ()| uptime())?)?;
+    system.raw_set("tmpdir", function(lua, |lua, ()| Ok(lua.create_string(tmpdir())?))?)?;
     let (os, arch) = uname();
     system.raw_set("os", os)?;
     system.raw_set("arch", arch)?;
@@ -183,10 +184,12 @@ fn free_memory() -> u64 {
     (free + speculative).saturating_mul(page)
 }
 
-/// `hostName()`: the machine's host name, as libuv's `uv_os_gethostname` gives it (`gethostname`).
+/// `hostName()`: the machine's host name, as libuv's `uv_os_gethostname` gives it (`gethostname`), and Lute's
+/// `luaL_error` when there is none.
 fn host_name(lua: &Lua) -> mlua::Result<Function> {
-    lua.create_function(|_, ()| {
-        host_name_now().ok_or_else(|| mlua::Error::runtime("failed to get hostname: the system gave none"))
+    function(lua, |_, ()| {
+        host_name_now()
+            .ok_or_else(|| LuteError::Located("failed to get hostname: the system gave none".to_owned()))
     })
 }
 
@@ -210,7 +213,7 @@ fn host_name_now() -> Option<String> {
 /// no safe Rust API reads.
 #[cfg(not(target_os = "macos"))]
 #[allow(clippy::unnecessary_wraps)]
-fn uptime() -> mlua::Result<f64> {
+fn uptime() -> LuteResult<f64> {
     #[cfg(target_os = "linux")]
     if let Some(seconds) = std::fs::read_to_string("/proc/uptime").ok().as_deref().and_then(parse_proc_uptime)
     {
@@ -224,16 +227,16 @@ fn uptime() -> mlua::Result<f64> {
 
 /// The uptime on macOS: `time(NULL)` less `kern.boottime`'s seconds, as libuv's `uv_uptime` takes them.
 #[cfg(target_os = "macos")]
-fn uptime() -> mlua::Result<f64> {
+fn uptime() -> LuteResult<f64> {
     use sysctl::Sysctl as _;
     let boot = sysctl::Ctl::new("kern.boottime")
         .and_then(|ctl| ctl.value())
-        .map_err(|error| mlua::Error::runtime(format!("libuv error: {error}")))?;
+        .map_err(|error| LuteError::Located(format!("libuv error: {error}")))?;
     let seconds = match boot {
         sysctl::CtlValue::Struct(bytes) => boot_seconds(&bytes),
         _ => None,
     }
-    .ok_or_else(|| mlua::Error::runtime("libuv error: kern.boottime is not a timeval"))?;
+    .ok_or_else(|| LuteError::Located("libuv error: kern.boottime is not a timeval".to_owned()))?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX));
