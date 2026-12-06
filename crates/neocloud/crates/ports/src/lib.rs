@@ -101,8 +101,8 @@ pub trait QueuePort: Send + Sync {
 // ---- cache -------------------------------------------------------------------------------------------------------
 
 /// The cache port: a Valkey-shaped command subset (`neocloud:cache`). A command is in the subset only when every
-/// adapter gives it the same semantics (`scripts/conformance.ts` checks that). A cache may lose data. Expiry (`ex`,
-/// `px`, `expire`, `ttl`) applies to string keys in this version.
+/// adapter gives it the same semantics (`spec/neocloud/fixtures/conformance` checks that). A cache may lose data.
+/// Expiry (`ex`, `px`, `expire`, `ttl`) applies to string keys in this version.
 #[derive(Clone, Debug)]
 pub enum Command {
     Get(String),

@@ -1,5 +1,7 @@
 //! Everything the binary carries with it: the console (built by `build.rs`) and the app templates that
-//! `neocloud init` writes out (the `examples/` directory). The control API reaches them through its `Assets` trait.
+//! `neocloud init` writes out (the `examples/` directory: only templates a user starts from belong there, since every
+//! directory in it is offered; test fixtures live in `spec/neocloud/fixtures/`). The control API reaches them through
+//! its `Assets` trait.
 
 use neocloud_api::Assets;
 use rust_embed::RustEmbed;

@@ -71,7 +71,7 @@ fn app_tools() -> Vec<Tool> {
         },
         Tool {
             name: "init_app",
-            description: "Create an app from a template bundled in the binary (hello, notes, platform, ...), granting the modules the template's code requires and declares. Refused when the app exists.",
+            description: "Create an app from a template bundled in the binary (hello), granting the modules the template's code requires and declares. Refused when the app exists.",
             schema: with(&json!({ "template": string() }), &["app", "template"]),
         },
         Tool {

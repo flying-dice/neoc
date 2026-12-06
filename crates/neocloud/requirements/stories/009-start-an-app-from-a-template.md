@@ -9,14 +9,14 @@ As an app developer, I want `neocloud init` to write a working app, so that I be
 
 ## Acceptance criteria
 
-- `neocloud init <dir>` writes the hello template; `-t` picks another bundled template.
+- `neocloud init <dir>` writes the hello template; `-t` picks a bundled template by name.
 - The written app deploys without changes.
 - The templates ship inside the binary, with no network needed.
 - A folder that already has files is refused unless `--force` is given, and the folder's name is the app's name.
 
 **Status today:** criteria 1, 2, 3, 4 met.
 
-Evidence from the code: (1) the templates are `hello`, `notes`, `platform`, `collector` and `conformance`. (2) `neocloud dev` also grants its modules; `neocloud deploy` leaves them pending until `--grant-declared` or a grant.
+Evidence from the code: (1) the one template is `hello`; test fixtures live with the spec, not in the binary. (2) `neocloud dev` also grants its modules; `neocloud deploy` leaves them pending until `--grant-declared` or a grant.
 
 ## Notes
 

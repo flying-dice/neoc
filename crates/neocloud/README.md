@@ -26,7 +26,7 @@ Clone the source with `--recurse-submodules`. In an existing NeoC checkout, run
 
 ```sh
 cargo install --path crates/neocloud      # or: bun run build (in crates/neocloud)
-neocloud init my-app                      # from the hello template; `-t notes` for the Framework7 notes app
+neocloud init my-app                      # from the hello template, bundled in the binary
 neocloud dev my-app
 ```
 
@@ -49,7 +49,7 @@ starts in about a second.
 | --- | --- |
 | `neocloud` / `neocloud serve` | run a node: console, control API, MCP and every app |
 | `neocloud dev [dirs…]` | a local node that deploys app directories and redeploys them on save |
-| `neocloud init <dir> [-t template]` | write a new app from a template bundled in the binary (`hello`, `notes`, `platform`, …) |
+| `neocloud init <dir> [-t template]` | write a new app from a template bundled in the binary (`hello`) |
 | `neocloud deploy [dir] [-l label]` | deploy an app directory; it is live on every node at once |
 | `neocloud apps` | the apps and their live revisions |
 | `neocloud apps rm <app> [--force]` | delete an app and everything it owns (exact authorized references block deletion unless `--force`) |
@@ -95,23 +95,19 @@ a runnable `.luau` whose header comment carries the manifest). Over the API send
 (`content-type: application/json`) is the deployment itself, as before. Native libraries can't be deployed; see
 [Native modules](#native-modules).
 
-### Examples
+### The template
 
-| Example | Shows |
-| --- | --- |
-| [`hello`](examples/hello) | HTTP, KV with TTL, a queue with retries and dead letters, cron, variables and secrets, a static page |
-| [`notes`](examples/notes) | the Framework7 iPad Notes app from DarkSpark: the window from `public/`, a notes API on the app's own Postgres schema (Postgres builds every response document), grapheme-exact limits, an agent API of four operations |
-| [`platform`](examples/platform) | the cache (Valkey API), SQL with an atomic batch, logs, and the sandbox's limits |
-| [`collector`](examples/collector) | a target for a telemetry adapter |
-| [`conformance`](examples/conformance) | the cache port's conformance suite |
+[`hello`](examples/hello), the template `neocloud init` writes, shows HTTP, KV with TTL, a queue with retries and dead
+letters, cron, variables and secrets, and a static page. Every directory under `examples/` is embedded in the binary as
+a template, so only things a user starts from belong there; test fixtures live with the spec in `spec/neocloud/fixtures/`.
 
 ## A cluster
 
 ```sh
 cd crates/neocloud
 bun run up                                # docker compose: Postgres, three nodes, nginx (builds the image here)
-neocloud deploy examples/notes --url http://127.0.0.1:3100 --token dev-token
-open http://127.0.0.1:8788/apps/notes/
+neocloud deploy examples/hello --url http://127.0.0.1:3100 --token dev-token
+open http://127.0.0.1:8788/apps/hello/
 open http://127.0.0.1:3100/console/       # API token: dev-token
 ```
 

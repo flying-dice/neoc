@@ -1,7 +1,0 @@
-{
-  "apis": [
-    "neocloud:http",
-    "neocloud:kv",
-    "lib:json"
-  ]
-}

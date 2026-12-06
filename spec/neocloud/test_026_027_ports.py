@@ -4,25 +4,25 @@ Valkey and Kafka are separate services: set NEOCLOUD_SPEC_VALKEY_URL / NEOCLOUD_
 need them (docker compose -f crates/neocloud/compose.valkey.yaml / compose.kafka.yaml start them); otherwise they skip."""
 import json
 import os
-import subprocess
+import shutil
 import time
+from pathlib import Path
 
 import pytest
 
-from neocloud.helpers import CRATE, HTTP, clean_env, routed, until
+from neocloud.helpers import HTTP, routed, until
 
 VALKEY = os.environ.get("NEOCLOUD_SPEC_VALKEY_URL")
 KAFKA = os.environ.get("NEOCLOUD_SPEC_KAFKA_BROKERS")
-GOLDEN = CRATE / "scripts" / "conformance.golden.json"
+FIXTURES = Path(__file__).parent / "fixtures"
+GOLDEN = FIXTURES / "conformance.golden.json"
 
 
-def conformance(node, tmp_path, binary):
+def conformance(node, tmp_path):
     app = "conformance"
-    subprocess.run([str(binary), "init", str(tmp_path / app), "-t", "conformance"], check=True, env=clean_env({"HOME": str(tmp_path)}),
-                   stdout=subprocess.PIPE)
+    shutil.copytree(str(FIXTURES / app), str(tmp_path / app))  # under the temp root, which a docker-target CLI can see
     assert node.cli("deploy", str(tmp_path / app), "--grant-declared").returncode == 0
     node.wait_app(app, lambda r: r.status == 200, "/?run=warm")
-    import time
     result = node.app(app, "/?run=c%d" % int(time.time() * 1000)).data
     expected = json.loads(GOLDEN.read_text())
     diffs = [(e[0], e[1], r[1]) for e, r in zip(expected, result) if e[1] != r[1]]
@@ -45,9 +45,9 @@ def test_the_cache_works_on_postgres_by_default(node, tmp_path):
 
 
 @pytest.mark.story("neocloud", "026", ac=2)
-def test_the_conformance_suite_passes_on_postgres(node, tmp_path, neocloud_bin):
+def test_the_conformance_suite_passes_on_postgres(node, tmp_path):
     """A conformance suite passes against both (here against the Postgres cache: every recorded command matches)."""
-    expected, result, diffs = conformance(node, tmp_path, neocloud_bin)
+    expected, result, diffs = conformance(node, tmp_path)
     assert len(result) == len(expected) >= 40, (len(result), len(expected))
     assert diffs == [], diffs
 
@@ -60,7 +60,7 @@ def test_the_cache_works_on_valkey_with_the_same_results(neocloud_bin, scratch, 
     n = Node(neocloud_bin, scratch, "spec-valkey", args=["--valkey-url", VALKEY]).start()
     try:
         assert n.get("/api/platform").data["adapters"]["cache"] == "valkey"
-        expected, result, diffs = conformance(n, tmp_path, neocloud_bin)
+        expected, result, diffs = conformance(n, tmp_path)
         assert diffs == [], diffs
     finally:
         n.stop()

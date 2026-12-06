@@ -1,5 +1,6 @@
 -- The cache port's conformance sequence: every command in the subset, run under a fresh key prefix. Two adapters
--- conform when this returns the same result on both (scripts/conformance.ts).
+-- conform when this returns the same result on both (spec/neocloud/test_026_027_ports.py compares it with
+-- conformance.golden.json).
 local http = require("neocloud:http")
 local cache = require("neocloud:cache")
 local json = require("lib:json")

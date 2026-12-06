@@ -1,9 +1,0 @@
-{
-  "app": "notes",
-  "apis": [
-    "neocloud:http",
-    "neocloud:sql",
-    "lib:json",
-    "lib:unicode"
-  ]
-}

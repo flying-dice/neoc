@@ -6,7 +6,7 @@ import pytest
 from neocloud.helpers import clean_env
 
 STORY = "009"
-TEMPLATES = ["hello", "notes", "platform", "collector", "conformance"]
+TEMPLATES = ["hello"]
 
 
 def init(binary, cwd, *args):
@@ -15,23 +15,23 @@ def init(binary, cwd, *args):
 
 
 @pytest.mark.story("neocloud", STORY, ac=1)
-def test_init_writes_the_hello_template_and_t_picks_another(neocloud_bin, tmp_path):
-    """`neocloud init <dir>` writes the hello template; `-t` picks another bundled template."""
+def test_init_writes_the_hello_template_and_t_picks_one_by_name(neocloud_bin, tmp_path):
+    """`neocloud init <dir>` writes the hello template; `-t` picks a bundled template by name."""
     r = init(neocloud_bin, tmp_path, "myhello")
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "myhello" / "main.luau").exists() and (tmp_path / "myhello" / "neocloud.json").exists()
     assert "kv" in (tmp_path / "myhello" / "main.luau").read_text()
-    for t in TEMPLATES[1:]:
+    for t in TEMPLATES:
         r = init(neocloud_bin, tmp_path, "from-" + t, "-t", t)
         assert r.returncode == 0, (t, r.stderr)
         assert (tmp_path / ("from-" + t) / "main.luau").exists(), t
-    assert (tmp_path / "from-notes" / "public").is_dir()
+    assert (tmp_path / "from-hello" / "public").is_dir()
     assert init(neocloud_bin, tmp_path, "x", "-t", "no-such-template").returncode != 0
 
 
 @pytest.mark.story("neocloud", STORY, ac=1)
 def test_the_node_lists_the_bundled_templates(node):
-    """...the templates are `hello`, `notes`, `platform`, `collector` and `conformance`."""
+    """...the one template is `hello`: test fixtures are not offered as templates."""
     assert sorted(node.get("/api/templates").data["templates"]) == sorted(TEMPLATES)
 
 

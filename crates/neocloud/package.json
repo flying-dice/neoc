@@ -5,7 +5,7 @@
   "type": "module",
   "description": "NeoCloud: the neocloud binary (Rust, ../../), its console (console/) and the end-to-end checks (scripts/).",
   "scripts": {
-    "dev": "cargo run -p neocloud -- dev examples/hello examples/notes",
+    "dev": "cargo run -p neocloud -- dev examples/hello",
     "console": "bun run --cwd console dev",
     "storybook": "bun run --cwd console storybook",
     "build-storybook": "bun run --cwd console build-storybook",

@@ -14,7 +14,7 @@ The command line, the node's flags and environment variables, and their defaults
 |---|---|
 | `neocloud` / `neocloud serve [flags]` | Run a node: console, control API, MCP and every app. A bare flag list means `serve`. |
 | `neocloud dev [dirs…] [flags]` | A local node (embedded database in `./.neocloud`, node `local`) that deploys each folder, grants what it declares, redeploys on save and prints the logs. |
-| `neocloud init <dir> [-t template] [--force]` | Write an app from a bundled template (`hello`, `notes`, `platform`, `collector`, `conformance`). |
+| `neocloud init <dir> [-t template] [--force]` | Write an app from a bundled template (`hello`). |
 | `neocloud deploy [dir\|file] [-l label] [--grant-declared]` | Deploy a folder, `.zip`, `.tar.gz` or bundle file. |
 | `neocloud apps` | List apps and their live revisions. |
 | `neocloud logs <app> [-f]` | The newest 200 lines; `-f` keeps printing. |
@@ -72,8 +72,8 @@ The client commands take `--url` (`NEOCLOUD_URL`, default `http://127.0.0.1:8080
 | Call | Result |
 |---|---|
 | `neocloud serve` | a node on `127.0.0.1:8080` with an embedded Postgres in `~/.neocloud` |
-| `neocloud deploy examples/notes --url http://127.0.0.1:3100 --token dev-token` | `✓ notes is live as <revision>` and `http://127.0.0.1:3100/apps/notes/` |
-| `neocloud deploy` with modules pending, off a terminal | the app is live; `! notes declares modules that aren't granted: …` and how to grant them |
+| `neocloud deploy examples/hello --url http://127.0.0.1:3100 --token dev-token` | `✓ hello is live as <revision>` and `http://127.0.0.1:3100/apps/hello/` |
+| `neocloud deploy` with modules pending, off a terminal | the app is live; `! hello declares modules that aren't granted: …` and how to grant them |
 
 ### Errors
 
