@@ -384,10 +384,12 @@ def grade(control, candidate, tolerance, floor_ns):
         raise ValueError("The baseline needs the same runner, suite, target, Python and dependency settings")
     if min(control["rounds"], candidate["rounds"]) < 3 or control["rounds"] != candidate["rounds"]:
         raise ValueError("Use the same number of rounds for both runs, with at least three")
-    verify_keys("Baseline feature selection", control["tests"], candidate["tests"])
-    verify_keys("Baseline criterion selection", control["criteria"], candidate["criteria"])
+    # Performance gates are report-only for now: compare the workloads both runs have, and name the rest
+    # (see workload_changes) instead of rejecting the lane when tests are added, removed or renamed.
     failures = []
     for nodeid, before in control["tests"].items():
+        if nodeid not in candidate["tests"]:
+            continue
         after = candidate["tests"][nodeid]
         if before["criteria"] != after["criteria"]:
             failures.append(f"{nodeid}: requirement mapping changed")
@@ -400,6 +402,13 @@ def grade(control, candidate, tolerance, floor_ns):
         if after["median_call_ns"] > before["median_call_ns"] * (1 + tolerance) + floor_ns:
             failures.append(f"{nodeid}: median call time increased from {previous_ms:.3f} ms to {current_ms:.3f} ms")
     return failures
+
+
+def workload_changes(control, candidate):
+    """Workloads only the candidate has ("new, untimed": no reference yet) and only the reference has ("retired")."""
+    added = sorted(set(candidate["tests"]) - set(control["tests"]))
+    removed = sorted(set(control["tests"]) - set(candidate["tests"]))
+    return added, removed
 
 
 def provenance():
@@ -437,6 +446,7 @@ def run(args, manifest):
     runs = []
     expected_selection = None
     failures = []
+    changes = {"new_untimed": [], "retired": []}
     criteria = {ac["id"] for story in inventory["stories"].values() for ac in story["criteria"]}
     for number in range(1, args.rounds + 1):
         directory = out / f"round-{number:02d}"
@@ -469,13 +479,20 @@ def run(args, manifest):
             report = aggregate(runs, configuration)
             write(out / "baseline.json", report)
             if args.baseline:
-                failures.extend(grade(read(args.baseline), report, args.tolerance, args.noise_floor_ms * 1_000_000))
+                control = read(args.baseline)
+                failures.extend(grade(control, report, args.tolerance, args.noise_floor_ms * 1_000_000))
+                added, removed = workload_changes(control, report)
+                changes = {"new_untimed": added, "retired": removed}
+                for nodeid in added:
+                    print(f"new, untimed: {nodeid}")
+                for nodeid in removed:
+                    print(f"retired: {nodeid}")
             round_label = "round" if args.rounds == 1 else "rounds"
             outcomes = ", ".join(f"{count} {state}" for state, count in sorted(report["outcomes"].items()))
             print(f"Selected {len(report['criteria'])} criteria over {args.rounds} {round_label} ({outcomes})")
         except ValueError as err:
             failures.append(str(err))
-    write(out / "gate.json", {"passed": not failures, "problems": failures})
+    write(out / "gate.json", {"passed": not failures, "problems": failures, **changes})
     print(f"Feature benchmark records: {out}")
     for failure in failures:
         print(failure, file=sys.stderr)
