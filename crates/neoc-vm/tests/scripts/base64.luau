@@ -55,9 +55,15 @@ do
   local data = assert(b64.decode("AAECgP8="))
   assert(data == "\0\1\2\128\255")
 
+  -- a buffer is bytes as well
+  assert(b64.encode(buffer.fromstring("hello")) == "aGVsbG8=")
+
   -- a wrong argument is refused with its place
   local ok, refused = pcall(b64.encode, 1 :: any) -- deliberate refusal test: a number is not bytes
-  assert(not ok and tostring(refused):find("lib:base64.encode: argument #1 'input': expected a string, got 1", 1, true))
+  assert(
+    not ok
+      and tostring(refused):find("lib:base64.encode: argument #1 'input': expected a string or a buffer, got 1", 1, true)
+  )
 end
 
 return out

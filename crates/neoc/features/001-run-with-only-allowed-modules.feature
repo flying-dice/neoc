@@ -175,3 +175,40 @@ Feature: Run a script with only the modules it was allowed
     When I run neoc run main.luau --allow std:fs --no-prompt
     Then it exits with status 0
     And stdout is `same`
+
+  @ac-7
+  Scenario: A script that shadows coroutine still uses the modules that wait
+    Given a file `child.luau` containing:
+      """
+      return { double = function(n) return n * 2 end }
+      """
+    And a file `main.luau` containing:
+      """
+      coroutine = {}
+      local task = require("std:task")
+      local lute = require("@lute/task")
+      local vm = require("@lute/vm")
+      print("waited " .. tostring(task.wait(0) >= 0))
+      local handle = task.spawn(function(n)
+        task.wait(0)
+        return n * 2
+      end, 21)
+      local value, err = handle:await()
+      print("awaited " .. tostring(value) .. " " .. tostring(err))
+      lute.wait(0)
+      print("lute waited")
+      print("child doubled " .. tostring(vm.create("./child").double(21)))
+      local csv = require("lib:csv")
+      local row, rowErr = csv.rows("a,b\n1,2\n"):next()
+      print("first row " .. tostring(row and row[1]) .. " " .. tostring(rowErr))
+      """
+    When I run neoc run main.luau --allow std:task,@lute/task,@lute/vm,lib:csv --no-prompt
+    Then it exits with status 0
+    And stdout is:
+      """
+      waited true
+      awaited 42 nil
+      lute waited
+      child doubled 42
+      first row a nil
+      """

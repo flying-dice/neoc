@@ -15,8 +15,9 @@ As a product engineer, I want a script to load only the modules I allowed, so th
 - Permission is per module (`lib:http`, `std:fs`, a native library): allowing `lib:http` does not allow `lib:json`.
 - The first `require` of an unallowed module is the moment permission is decided; looking a name up without loading it asks nothing.
 - A module that is allowed loads for the run without any further check, however often it is required.
+- A script's own globals never break the modules it requires: a script that shadows a built-in library first (`coroutine = {}`) still uses every module that waits, a built-in module's functions, methods and stream reads (`std:task`'s `wait` and a task's `await`, `lib:csv`'s `rows():next()`) and a Lute module's (`@lute/task`'s `wait`, `@lute/vm`'s `create` and the functions of the child it returns), because neoc makes them over the built-ins as they were before the script ran.
 
-**Status today:** met 1, 2, 3, 4, 5, 6. The lists in criterion 3 are the engine's own (`STRIPPED_GLOBALS` and `make_bare_engine` in `neoc-vm-core`), and the [built-in module catalogue](../designs/006-built-in-module-catalogue.md#globals-a-script-does-not-have) matches them.
+**Status today:** met 1, 2, 3, 4, 5, 6, 7. The lists in criterion 3 are the engine's own (`STRIPPED_GLOBALS` and `make_bare_engine` in `neoc-vm-core`), and the [built-in module catalogue](../designs/006-built-in-module-catalogue.md#globals-a-script-does-not-have) matches them.
 
 ## Notes
 
