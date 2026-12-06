@@ -2654,10 +2654,13 @@ dependencies = [
  "neoc-vm-lute-crypto",
  "neoc-vm-lute-fs",
  "neoc-vm-lute-io",
+ "neoc-vm-lute-luau",
+ "neoc-vm-lute-net",
  "neoc-vm-lute-process",
  "neoc-vm-lute-system",
  "neoc-vm-lute-task",
  "neoc-vm-lute-time",
+ "neoc-vm-lute-vm",
  "neoc-vm-std",
  "serde_json",
  "tempfile",
@@ -3208,6 +3211,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "neoc-vm-lute-luau"
+version = "0.2.0"
+dependencies = [
+ "cc",
+ "neoc-vm-core",
+]
+
+[[package]]
+name = "neoc-vm-lute-net"
+version = "0.2.0"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "neoc-net",
+ "neoc-vm-core",
+ "neoc-vm-lute-process",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "url",
+]
+
+[[package]]
 name = "neoc-vm-lute-process"
 version = "0.2.0"
 dependencies = [
@@ -3243,6 +3271,16 @@ version = "0.2.0"
 dependencies = [
  "neoc-vm-core",
  "rustix",
+]
+
+[[package]]
+name = "neoc-vm-lute-vm"
+version = "0.2.0"
+dependencies = [
+ "neoc-vm-core",
+ "neoc-vm-lute-task",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

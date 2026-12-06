@@ -62,10 +62,13 @@ neoc-vm-lib-vcr = { path = "crates/neoc-vm-lib/vcr" }
 neoc-vm-lute-crypto = { path = "crates/neoc-vm-lute-native/crypto" }
 neoc-vm-lute-fs = { path = "crates/neoc-vm-lute-native/fs" }
 neoc-vm-lute-io = { path = "crates/neoc-vm-lute-native/io" }
+neoc-vm-lute-luau = { path = "crates/neoc-vm-lute-native/luau" }
+neoc-vm-lute-net = { path = "crates/neoc-vm-lute-native/net" }
 neoc-vm-lute-process = { path = "crates/neoc-vm-lute-native/process" }
 neoc-vm-lute-system = { path = "crates/neoc-vm-lute-native/system" }
 neoc-vm-lute-task = { path = "crates/neoc-vm-lute-native/task" }
 neoc-vm-lute-time = { path = "crates/neoc-vm-lute-native/time" }
+neoc-vm-lute-vm = { path = "crates/neoc-vm-lute-native/vm" }
 # Lua APIs written once in Rust (the macros in neoc-vm's modules, the schema the declarations are read from)
 # Pinned on mlua-ir's `lute` branch (scoped `@neoc/<m>` type names, `buffer` for bytes, `Host::async_function`).
 mlua-ir     = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "68e9248e15a3038b860a6cccbf370dd2fd55cff2", features = ["send"] }

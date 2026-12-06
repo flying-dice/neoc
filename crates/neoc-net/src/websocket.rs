@@ -16,8 +16,9 @@ use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
 use url::Url;
 
 use crate::error::{NetError, TimeLimit, chain};
-use crate::exchange::{Target, tcp_connect};
+use crate::exchange::{Target, tcp_connect, tcp_connect_to};
 use crate::options::{DEFAULT_CONNECT, headers_of, roots_of};
+use crate::proxy::Proxy;
 use crate::tls::Tls;
 
 /// How much of a refused upgrade's body is quoted in the error, in characters.
@@ -67,6 +68,12 @@ pub struct Connected {
 
 /// Connect to `url` (`ws://` or `wss://`) and complete the upgrade.
 pub async fn connect(url: &str, opts: &Options) -> Result<Connected, NetError> {
+    connect_via(url, opts, None).await
+}
+
+/// [`connect`], through the HTTP `proxy` when there is one: a `CONNECT` tunnel to the server's host and port, then the
+/// upgrade (and TLS, for `wss://`) through it.
+pub async fn connect_via(url: &str, opts: &Options, proxy: Option<&Proxy>) -> Result<Connected, NetError> {
     let parsed = Url::parse(url).map_err(|e| NetError::invalid_url(format!("{url}: {e}")))?;
     let tls = match parsed.scheme() {
         "ws" => false,
@@ -94,7 +101,14 @@ pub async fn connect(url: &str, opts: &Options) -> Result<Connected, NetError> {
         .map_err(|()| NetError::invalid_url(format!("{url}: not a ws:// or wss:// URL")))?;
     let attempt = async {
         let target = Target::new(&http)?;
-        let tcp = tcp_connect(&target).await?;
+        let tcp = match proxy {
+            None => tcp_connect(&target).await?,
+            Some(proxy) => {
+                let mut tcp = tcp_connect_to(proxy.authority().to_owned()).await?;
+                crate::proxy::tunnel(&mut tcp, proxy, &target.authority()).await?;
+                tcp
+            }
+        };
         let local_address = tcp.local_addr().map_err(|e| NetError::connect(e.to_string()))?.ip().to_string();
         let io: Box<dyn Io> = if tls {
             let name = ServerName::try_from(target.host.to_owned())

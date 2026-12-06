@@ -1,0 +1,38 @@
+[package]
+name = "neoc-vm-lute-net"
+description = "@lute/net, as Lute's lute/net builds it"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_vm_lute_net"
+path = "src/lib.rs"
+
+[dependencies]
+# The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on.
+neoc-vm-core = { workspace = true }
+# The client: HTTP requests and WebSocket connections (rustls, the platform's trust store), as `lib:http` and
+# `lib:websocket` make them, in curl's place.
+neoc-net = { workspace = true }
+# The environment as `@lute/process.env` leaves it: the proxy variables are read there, as curl reads `setenv`'s.
+neoc-vm-lute-process = { workspace = true }
+# A redirect's `Location` resolved against the URL it came from, and the host a proxy is chosen for.
+url = "2"
+# The server, in uWebSockets' place: hyper's HTTP/1.1 on tokio's sockets, upgraded to tungstenite's WebSockets.
+tokio = { workspace = true, features = ["net"] }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+tokio-tungstenite = { workspace = true }
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true
