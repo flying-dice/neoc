@@ -1,0 +1,5 @@
+{
+  "batteries/gap.test.luau": { "why": "fixture gap", "cases": ["gap.is not built"] },
+  "batteries/gapmore.test.luau": { "why": "fixture gap", "cases": ["gapmore.is not built"] },
+  "batteries/gapstale.test.luau": { "why": "fixture gap", "cases": ["gapstale.is not built", "gapstale.was built since"] }
+}

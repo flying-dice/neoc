@@ -16,7 +16,12 @@
 //   - neoc grants modules and Lute does not: the run allows every native module Lute offers (each `@lute/*` its
 //     `definitions` folder declares) through `NEOC_ALLOW`, which the `neoc` processes a test starts inherit (decision 030).
 // The scope is the files under <root>/tests/{std,lute,batteries}; Lute's tests/cli exercises the `lute` binary itself.
-// Exit status: 0 when every selected file passes, 1 when one fails, 2 when the command is used wrongly. With
+// Expected gaps: a file may fail only the cases a decision leaves unbuilt (decision 032: `std/luau`'s
+// `LuauTypeofModuleSuite` typeofModule cases). They are listed by file and full case name in
+// scripts/lute-tests.gaps.json (for another --root, its own gaps.json, if any). A file whose failed cases are all
+// listed for it is GAP, not FAIL; one that fails any other case, or fails without the reporter naming its cases, is
+// FAIL; a listed case that passes is reported as a stale gap to remove from the list.
+// Exit status: 0 when every selected file passes or is GAP, 1 when one fails, 2 when the command is used wrongly. With
 // `--at-least n` (CI passes the floor in scripts/lute-tests.floor), 0 when at least n pass and 1 when fewer do: a
 // regression from the recorded count fails, and more passing is welcome (raise the floor with it).
 // Its own acceptance check is scripts/lute-tests.check.ts, over the fixtures in scripts/lute-tests.fixtures.
@@ -97,11 +102,29 @@ if (selected.length === 0) {
   process.exit(2);
 }
 
+/**
+ * The expected gaps of the tests folder: for each file (as listed, `std/luau.test.luau`), the full names of the cases it
+ * is expected to fail and why. Lute's are in scripts/lute-tests.gaps.json; another root keeps its own in `gaps.json`.
+ */
+type Gaps = Record<string, { why: string; cases: string[] }>;
+const gapsPath = root === lute ? resolve(import.meta.dir, "lute-tests.gaps.json") : resolve(root, "gaps.json");
+const gaps: Gaps = existsSync(gapsPath) ? await Bun.file(gapsPath).json() : {};
+
 /** The driver (scripts/lute-tests.driver.luau, shared with the specification) for one file, with its path filled in. */
 const driverTemplate = await Bun.file(resolve(import.meta.dir, "lute-tests.driver.luau")).text();
 const driver = (file: string) => driverTemplate.replaceAll("@FILE@", file.replace(/\.luau$/, ""));
 
-type Result = { file: string; pass: boolean; reason: string; exit: number | null; timedOut: boolean };
+type Result = {
+  file: string;
+  pass: boolean;
+  /** Fails only cases its expected gap lists. */
+  gap: boolean;
+  reason: string;
+  exit: number | null;
+  timedOut: boolean;
+  /** The cases the reporter listed as failed, in its order. */
+  failedCases: string[];
+};
 const results: Result[] = [];
 const ansi = /\x1b\[[0-9;]*m/g;
 
@@ -127,6 +150,19 @@ function firstFailure(out: string): string {
   const text = lines.filter((l) => l && !/^[=-]+$/.test(l));
   const hit = text.find((l) => /error|Error|failed|FAIL|❌/.test(l) && !l.startsWith("stack traceback"));
   return clip(hit ?? text[0] ?? "no output");
+}
+
+/**
+ * The full names of the cases `reporter.simple` lists under `Failed Tests (n):`, or `undefined` when it lists fewer
+ * than it counts or no list at all (a file that did not load, a run that was killed).
+ */
+function failedCases(out: string): string[] | undefined {
+  const lines = out.replace(ansi, "").split("\n").map((l) => l.trim());
+  const heading = lines.findIndex((l) => /^Failed Tests \(\d+\):$/.test(l));
+  if (heading < 0) return undefined;
+  const count = Number(lines[heading].replace(/^Failed Tests \((\d+)\):$/, "$1"));
+  const names = lines.slice(heading + 1).filter((l) => l.startsWith("❌")).map((l) => l.replace(/^❌\s*/, ""));
+  return names.length === count ? names : undefined;
 }
 
 function clip(line: string): string {
@@ -186,20 +222,38 @@ async function run(file: string): Promise<Result> {
   const code = proc.exitCode;
   const text = new TextDecoder().decode(Buffer.concat(out)) + "\n" + new TextDecoder().decode(Buffer.concat(err));
   const pass = !timedOut && code === 0;
-  const reason = pass ? "" : timedOut ? `timed out after ${timeoutS}s` : firstFailure(text);
-  return { file, pass, reason, exit: timedOut ? null : code, timedOut };
+  const failed = pass || timedOut ? undefined : failedCases(text);
+  const expected = gaps[file]?.cases ?? [];
+  const unexpected = failed?.filter((name) => !expected.includes(name)) ?? [];
+  const gap = !pass && code === 1 && failed !== undefined && failed.length > 0 && unexpected.length === 0;
+  let reason = "";
+  if (gap) reason = `fails only its expected gap (${gaps[file].why}): ${failed.join(", ")}`;
+  else if (timedOut) reason = `timed out after ${timeoutS}s`;
+  else if (!pass) reason = expected.length && unexpected.length ? clip(`fails outside its expected gap: ${unexpected.join(", ")}`) : firstFailure(text);
+  return { file, pass, gap, reason, exit: timedOut ? null : code, timedOut, failedCases: failed ?? [] };
+}
+
+/** The cases listed for `result`'s file that no longer fail: the gap list should lose them. */
+function stale(result: Result): string[] {
+  if (!result.pass && !result.gap) return [];
+  return (gaps[result.file]?.cases ?? []).filter((name) => !result.failedCases.includes(name));
 }
 
 for (const file of selected) {
   const result = await run(file);
   results.push(result);
-  console.log(`${result.pass ? "PASS" : "FAIL"}  ${file}${result.reason ? `  ${result.reason}` : ""}`);
+  const label = result.pass ? "PASS" : result.gap ? "GAP " : "FAIL";
+  console.log(`${label}  ${file}${result.reason ? `  ${result.reason}` : ""}`);
+  const passed = stale(result);
+  if (passed.length) console.log(`      stale gap: remove from ${relative(repo, gapsPath)}, these now pass: ${passed.join(", ")}`);
 }
 
 const n = results.filter((r) => r.pass).length;
+const withGap = results.filter((r) => r.gap).map((r) => r.file);
 console.log(`\nPassing: ${n} / ${selected.length}`);
+if (withGap.length) console.log(`Expected gaps: ${withGap.length} (${withGap.join(", ")}); every other case passes`);
 if (jsonPath) {
-  const report = { neoc: relative(repo, neoc), root: relative(repo, root), passing: n, total: selected.length, results };
+  const report = { neoc: relative(repo, neoc), root: relative(repo, root), passing: n, gaps: withGap.length, total: selected.length, results };
   await Bun.write(jsonPath, JSON.stringify(report, null, 2) + "\n");
 }
 if (atLeast !== undefined) {
@@ -207,4 +261,4 @@ if (atLeast !== undefined) {
   else if (n > atLeast) console.log(`Above the floor of ${atLeast}: raise scripts/lute-tests.floor to ${n}`);
   process.exit(n >= atLeast ? 0 : 1);
 }
-process.exit(n === selected.length ? 0 : 1);
+process.exit(n + withGap.length === selected.length ? 0 : 1);

@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // Acceptance check for the scoreboard (scripts/lute-tests.ts) itself, over scripts/lute-tests.fixtures:
-// it tells a passing file from a failing one, names the first failing case, ends hung runs, and refuses bad usage.
+// it tells a passing file from a failing one, names the first failing case, accepts a file that fails only its expected
+// gap (and nothing else), ends hung runs, and refuses bad usage.
 //
 //   cargo build -p neoc && bun scripts/lute-tests.check.ts
 import { resolve } from "node:path";
@@ -40,6 +41,21 @@ const floorMissed = await scoreboard("--root", fixtures, "--at-least", "2", "std
 check("--at-least fails when fewer pass, and says so", floorMissed.code === 1 && floorMissed.out.includes("fewer than the floor of 2"), floorMissed);
 const floorBelow = await scoreboard("--root", fixtures, "--at-least", "0", "std/");
 check("--at-least names a floor to raise", floorBelow.code === 0 && floorBelow.out.includes("raise scripts/lute-tests.floor to 1"), floorBelow);
+
+// expected gaps (the root's gaps.json): a file that fails only listed cases meets the goal, any other failure does not
+const gap = await scoreboard("--root", fixtures, "batteries/gap.test");
+check("a file failing only its expected gap is GAP and exits 0",
+  gap.code === 0 && gap.out.includes("GAP   batteries/gap.test.luau  fails only its expected gap (fixture gap): gap.is not built\n")
+    && gap.out.includes("Passing: 0 / 1") && gap.out.includes("Expected gaps: 1 (batteries/gap.test.luau)"), gap);
+const gapMore = await scoreboard("--root", fixtures, "batteries/gapmore");
+check("a file failing a case outside its gap is FAIL, naming that case, and exits 1",
+  gapMore.code === 1 && gapMore.out.includes("FAIL  batteries/gapmore.test.luau  fails outside its expected gap: gapmore.regressed\n"), gapMore);
+const gapStale = await scoreboard("--root", fixtures, "batteries/gapstale");
+check("a listed case that passes is reported as a stale gap",
+  gapStale.code === 0 && gapStale.out.includes("GAP   batteries/gapstale.test.luau")
+    && gapStale.out.includes("stale gap: remove from scripts/lute-tests.fixtures/gaps.json, these now pass: gapstale.was built since"), gapStale);
+const noGap = await scoreboard("--root", fixtures, "std/fail");
+check("a failing file with no gap listed stays FAIL", noGap.code === 1 && noGap.out.includes("FAIL  std/fail.test.luau") && !noGap.out.includes("GAP"), noGap);
 
 const none = await scoreboard("--root", fixtures, "no-such-file");
 check("a selection matching no file exits 2 and says so", none.code === 2 && none.err.includes("matches"), none);
