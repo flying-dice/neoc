@@ -7,3 +7,6 @@
 [submodule ".agents/skills/fd-review"]
 	path = .agents/skills/fd-review
 	url = https://github.com/flying-dice/fd-review-skill.git
+[submodule ".agents/skills/fd-coordinate"]
+	path = .agents/skills/fd-coordinate
+	url = https://github.com/flying-dice/fd-coordinate-skill.git
