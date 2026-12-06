@@ -132,7 +132,7 @@ def test_sql_runs_a_statement_as_the_app(ui, node):
     ui.t("sql-run").click()
     expect(ui.t("sql-error")).to_be_visible()
     ui.t("table-notes").click()
-    expect(ui.t("sql-statement")).to_have_value("select * from notes limit 100")
+    expect(ui.t("sql-statement")).to_have_value('select * from "notes" limit 100')
 
 
 @pytest.mark.story("neocloud", STORY, ac=4)
