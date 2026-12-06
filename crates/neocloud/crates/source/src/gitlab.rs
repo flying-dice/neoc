@@ -4,8 +4,8 @@
 //! flag, so an upcoming release or a semver prerelease tag (`v1.2.0-rc.1`) counts as one.
 
 use super::{
-    Account, Listing, Release, SourcePort, check_asset_url, detail, read_limited, release_name,
-    response_etag, same_origin, semver_prerelease,
+    Account, Listing, Release, SourcePort, api_url_with, check_asset_url, detail, location_path,
+    read_limited, release_name, response_etag, same_origin, semver_prerelease, send_listing,
 };
 use anyhow::{Context as _, anyhow};
 use neocloud_ports::{BoxFuture, PortResult};
@@ -95,26 +95,19 @@ impl SourcePort for GitLab {
     }
 
     fn api_url(&self, input: &str) -> Result<String, String> {
-        let input = input.trim().trim_end_matches('/');
-        if input.is_empty() {
-            return Ok("https://gitlab.com/api/v4".to_owned());
-        }
-        if !input.starts_with("https://") && !input.starts_with("http://") {
-            return Err("give a self-managed GitLab as its URL, like https://gitlab.example.com".into());
-        }
-        Ok(if input.ends_with("/api/v4") { input.to_owned() } else { format!("{input}/api/v4") })
+        api_url_with(
+            input,
+            &[],
+            "https://gitlab.com/api/v4",
+            "/api/v4",
+            "give a self-managed GitLab as its URL, like https://gitlab.example.com",
+        )
     }
 
     /// The project path from `group/project`, `group/sub/project`, or a project URL (with or without `.git`, and with
     /// any `/-/…` page after it).
     fn parse_location(&self, input: &str) -> Option<String> {
-        let text = input.trim();
-        let text = text.split_once("/-/").map_or(text, |(project, _)| project).trim_end_matches('/');
-        let text = text.strip_suffix(".git").unwrap_or(text);
-        let text = text
-            .split_once("://")
-            .map_or(text, |(_, rest)| rest.split_once('/').map_or("", |(_, path)| path));
-        let parts: Vec<&str> = text.split('/').collect();
+        let parts: Vec<&str> = location_path(input, "/-/").split('/').collect();
         let part = |s: &&str| {
             !s.is_empty()
                 && s.len() <= 255
@@ -158,14 +151,9 @@ impl SourcePort for GitLab {
                 neocloud_domain::percent::encode(project),
                 super::RELEASES_READ
             );
-            let mut request = self.get(&url, account);
-            if let Some(etag) = etag {
-                request = request.header("if-none-match", etag);
-            }
-            let response = request.send().await.context("GitLab didn't answer")?;
-            if response.status() == reqwest::StatusCode::NOT_MODIFIED {
+            let Some(response) = send_listing(self.get(&url, account), etag, "GitLab").await? else {
                 return Ok(Listing::Unchanged);
-            }
+            };
             let response = refused(response, &format!("no project {project}")).await?;
             let etag = response_etag(&response);
             let listed: Vec<GlRelease> =

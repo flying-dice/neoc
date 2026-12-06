@@ -3,8 +3,8 @@
 //! limit), and assets from their API URL with `Accept: application/octet-stream`.
 
 use super::{
-    Account, Listing, Release, SourcePort, check_asset_url, detail, read_limited, release_name,
-    response_etag, same_origin,
+    Account, Listing, Release, SourcePort, api_url_with, check_asset_url, detail, location_path,
+    read_limited, release_name, response_etag, same_origin, send_listing,
 };
 use anyhow::{Context as _, anyhow};
 use neocloud_ports::{BoxFuture, PortResult};
@@ -89,25 +89,18 @@ impl SourcePort for GitHub {
     }
 
     fn api_url(&self, input: &str) -> Result<String, String> {
-        let input = input.trim().trim_end_matches('/');
-        if input.is_empty() || input == "https://github.com" || input == "https://api.github.com" {
-            return Ok("https://api.github.com".to_owned());
-        }
-        if !input.starts_with("https://") && !input.starts_with("http://") {
-            return Err("give GitHub Enterprise as its URL, like https://github.example.com".into());
-        }
-        Ok(if input.ends_with("/api/v3") { input.to_owned() } else { format!("{input}/api/v3") })
+        api_url_with(
+            input,
+            &["https://github.com", "https://api.github.com"],
+            "https://api.github.com",
+            "/api/v3",
+            "give GitHub Enterprise as its URL, like https://github.example.com",
+        )
     }
 
     /// `owner/name` from `owner/name` or a repository URL (with or without `.git`).
     fn parse_location(&self, input: &str) -> Option<String> {
-        let text = input.trim();
-        let text = text.split_once("/releases").map_or(text, |(repo, _)| repo).trim_end_matches('/');
-        let text = text.strip_suffix(".git").unwrap_or(text);
-        let text = text
-            .split_once("://")
-            .map_or(text, |(_, rest)| rest.split_once('/').map_or("", |(_, path)| path));
-        let (owner, name) = text.split_once('/')?;
+        let (owner, name) = location_path(input, "/releases").split_once('/')?;
         let part = |s: &str| {
             !s.is_empty()
                 && s.len() <= 100
@@ -146,14 +139,10 @@ impl SourcePort for GitHub {
     ) -> BoxFuture<'a, PortResult<Listing>> {
         Box::pin(async move {
             let url = format!("{}/repos/{repo}/releases?per_page={}", account.api, super::RELEASES_READ);
-            let mut request = self.get(&url, account).header("accept", "application/vnd.github+json");
-            if let Some(etag) = etag {
-                request = request.header("if-none-match", etag);
-            }
-            let response = request.send().await.context("GitHub didn't answer")?;
-            if response.status() == reqwest::StatusCode::NOT_MODIFIED {
+            let request = self.get(&url, account).header("accept", "application/vnd.github+json");
+            let Some(response) = send_listing(request, etag, "GitHub").await? else {
                 return Ok(Listing::Unchanged);
-            }
+            };
             let response = refused(response, &format!("no repository {repo}")).await?;
             let etag = response_etag(&response);
             let listed: Vec<GhRelease> =

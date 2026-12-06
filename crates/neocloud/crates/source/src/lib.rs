@@ -20,7 +20,7 @@ pub mod gitlab;
 pub use catalog::{Catalog, CatalogError};
 use neocloud_ports::{Account, Asset, Listing, Release, SourcePort};
 
-use anyhow::bail;
+use anyhow::{Context as _, bail};
 use neoc_package::{MAX_ARCHIVE, is_package_name};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
@@ -110,6 +110,50 @@ pub fn release_name(name: Option<String>, tag: &str) -> String {
 /// The `ETag` a response carries.
 pub fn response_etag(response: &reqwest::Response) -> Option<String> {
     response.headers().get("etag").and_then(|v| v.to_str().ok()).map(str::to_owned)
+}
+
+/// A self-hosted API from what a person typed as the host's URL: `public` (the public host's API) when the input is
+/// empty or one of `public_inputs`, else the web URL with `suffix` (`/api/v3`, `/api/v4`) added once. `hint` is the
+/// refusal for something that isn't a URL.
+pub fn api_url_with(
+    input: &str,
+    public_inputs: &[&str],
+    public: &str,
+    suffix: &str,
+    hint: &str,
+) -> Result<String, String> {
+    let input = input.trim().trim_end_matches('/');
+    if input.is_empty() || public_inputs.contains(&input) {
+        return Ok(public.to_owned());
+    }
+    if !input.starts_with("https://") && !input.starts_with("http://") {
+        return Err(hint.to_owned());
+    }
+    Ok(if input.ends_with(suffix) { input.to_owned() } else { format!("{input}{suffix}") })
+}
+
+/// The path a person means by a location: the input with any page after `marker` (`/releases`, `/-/`), a trailing
+/// `/` and `.git`, and a URL's scheme and host taken off.
+pub fn location_path<'a>(input: &'a str, marker: &str) -> &'a str {
+    let text = input.trim();
+    let text = text.split_once(marker).map_or(text, |(path, _)| path).trim_end_matches('/');
+    let text = text.strip_suffix(".git").unwrap_or(text);
+    text.split_once("://").map_or(text, |(_, rest)| rest.split_once('/').map_or("", |(_, path)| path))
+}
+
+/// Send a release listing, conditional on the `ETag` of the last one: `None` when the host answers 304 (nothing
+/// changed, and no rate limit spent). `host` names it in the error when it doesn't answer.
+pub async fn send_listing(
+    request: reqwest::RequestBuilder,
+    etag: Option<&str>,
+    host: &str,
+) -> anyhow::Result<Option<reqwest::Response>> {
+    let request = match etag {
+        Some(etag) => request.header("if-none-match", etag),
+        None => request,
+    };
+    let response = request.send().await.with_context(|| format!("{host} didn't answer"))?;
+    Ok((response.status() != reqwest::StatusCode::NOT_MODIFIED).then_some(response))
 }
 
 /// A download URL an adapter may fetch. A release's asset links come from the host's JSON, which a hostile repository
