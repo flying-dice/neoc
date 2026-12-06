@@ -120,14 +120,18 @@ start() {
 
 start_container() {
   local name="$1" token="$2"; shift 2
-  local c="neocloud-features-$$-$name" port
-  containers+=("$c")
-  docker run -d --init --pull never --name "$c" --label neocloud-features=1 -p 127.0.0.1::8080 \
-    -e "NEOCLOUD_NODE=$name" ${token:+-e "NEOCLOUD_API_TOKEN=$token"} ${GITHUB_TOKEN:+-e GITHUB_TOKEN} \
-    "$image" serve "$@" >/dev/null
-  port="$(docker port "$c" 8080/tcp | head -1 | sed 's/.*://')"
-  container_alive() { [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" = true ]; }
-  container_log() { docker logs "$c" 2>&1; }
+  local id port
+  # Ownership is the ID `docker create` returns for the container this run made, never a name or label: a name that
+  # clashes makes create fail with nothing registered, so cleanup can only ever touch containers this run created.
+  id="$(docker create --init --pull never --name "neocloud-features-$$-$RANDOM-$name" --label neocloud-features=1 \
+    -p 127.0.0.1::8080 -e "NEOCLOUD_NODE=$name" ${token:+-e "NEOCLOUD_API_TOKEN=$token"} ${GITHUB_TOKEN:+-e GITHUB_TOKEN} \
+    "$image" serve "$@")"
+  [ -n "$id" ] || { echo "docker create returned no container ID for node $name" >&2; exit 1; }
+  containers+=("$id")
+  docker start "$id" >/dev/null
+  port="$(docker port "$id" 8080/tcp | head -1 | sed 's/.*://')"
+  container_alive() { [ "$(docker inspect -f '{{.State.Running}}' "$id" 2>/dev/null)" = true ]; }
+  container_log() { docker logs "$id" 2>&1; }
   wait_healthy "http://127.0.0.1:$port" "$name" container_alive container_log
 }
 

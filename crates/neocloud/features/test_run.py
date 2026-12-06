@@ -52,12 +52,19 @@ def alive(pid):
     except OSError: return False
 if cmd == "image inspect":
     sys.exit(0 if os.environ.get("FAKE_IMAGE_MISSING") is None else 1)
-elif cmd == "run":
+elif cmd == "create":
     name = args[args.index("--name") + 1]
+    if os.environ.get("FAKE_CREATE_FAILS"):  # a name that is taken: nothing is created
+        sys.stderr.write("Conflict. The container name is already in use\\n"); sys.exit(125)
+    open(os.path.join(d, "id-" + name + ".created"), "w").write("1")
+    print("id-" + name)
+elif cmd == "start":
+    name = args[-1]
+    if os.environ.get("FAKE_START_FAILS"):
+        sys.exit(1)
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
     p = subprocess.Popen([os.environ["FAKE_NODE"]], env={{**os.environ, "FAKE_PORT": str(port)}}, start_new_session=True)
     open(os.path.join(d, name + ".pid"), "w").write(str(p.pid)); open(os.path.join(d, name + ".port"), "w").write(str(port))
-    print("container-id")
 elif cmd == "port":
     print("127.0.0.1:" + open(os.path.join(d, args[1] + ".port")).read())
 elif cmd == "inspect":
@@ -142,23 +149,26 @@ class LauncherTests(unittest.TestCase):
         self.assertFalse([pid for pid in pids if alive(int(pid))])
         self.assertFalse(Path(work).exists())
 
+    def calls(self):
+        return [json.loads(line) for line in (self.docker / "calls.log").read_text().splitlines()]
+
     def test_the_image_mode_runs_each_node_as_a_container_and_removes_both(self):
         result = self.run_launcher("crates/neocloud/features", NEOCLOUD_IMAGE="neocloud:test")
         self.assertEqual(result.returncode, 0, result.stderr)
-        calls = [json.loads(line) for line in (self.docker / "calls.log").read_text().splitlines()]
-        runs = [c for c in calls if c[0] == "run"]
-        self.assertEqual(len(runs), 2)
-        for run in runs:
-            self.assertIn("neocloud:test", run)
-            self.assertIn("127.0.0.1::8080", run)  # loopback only, a port Docker picks
-            self.assertNotIn("-v", run)  # no mount of the caller's files
-        names = [c[c.index("--name") + 1] for c in runs]
-        self.assertEqual(len(set(names)), 2)
-        for name in names:
-            self.assertTrue((self.docker / f"{name}.gone").exists(), f"{name} was not removed")
-        self.assertTrue(all(["rm", "-f", "-v", name] in calls for name in names))
-        self.assertIn("--cluster-key", " ".join(runs[1]))
-        pids = [int((self.docker / f"{name}.pid").read_text()) for name in names]
+        calls = self.calls()
+        creates = [c for c in calls if c[0] == "create"]
+        self.assertEqual(len(creates), 2)
+        for create in creates:
+            self.assertIn("neocloud:test", create)
+            self.assertIn("127.0.0.1::8080", create)  # loopback only, a port Docker picks
+            self.assertNotIn("-v", create)  # no mount of the caller's files
+        ids = ["id-" + c[c.index("--name") + 1] for c in creates]
+        self.assertEqual(len(set(ids)), 2)
+        for cid in ids:
+            self.assertTrue((self.docker / f"{cid}.gone").exists(), f"{cid} was not removed")
+            self.assertIn(["rm", "-f", "-v", cid], calls)
+        self.assertIn("--cluster-key", " ".join(creates[1]))
+        pids = [int((self.docker / f"{cid}.pid").read_text()) for cid in ids]
         for _ in range(50):
             if not any(alive(pid) for pid in pids):
                 break
@@ -170,6 +180,34 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result.returncode, 4)
         removed = list(self.docker.glob("*.gone"))
         self.assertEqual(len(removed), 2)
+
+    def preexisting_container(self):
+        """A container this run did not create, with a process behind it, as a stray from another run or the caller."""
+        p = subprocess.Popen([str(self.fakes / "neocloud")], env={**os.environ, "FAKE_PORT": "0"}, start_new_session=True)
+        self.addCleanup(lambda: (p.kill(), p.wait()))
+        (self.docker / "other-id.pid").write_text(str(p.pid))
+        return p
+
+    def test_a_failed_create_leaves_a_container_it_did_not_make_alone(self):
+        other = self.preexisting_container()
+        result = self.run_launcher("crates/neocloud/features", NEOCLOUD_IMAGE="neocloud:test", FAKE_CREATE_FAILS="1")
+        self.assertNotEqual(result.returncode, 0)
+        touched = [c for c in self.calls() if c[0] in ("stop", "rm", "kill")]
+        self.assertEqual(touched, [], "cleanup acted on a container this run never created")
+        self.assertIsNone(other.poll())
+        self.assertFalse((self.docker / "other-id.gone").exists())
+
+    def test_a_failed_start_removes_only_the_container_this_run_created(self):
+        other = self.preexisting_container()
+        result = self.run_launcher("crates/neocloud/features", NEOCLOUD_IMAGE="neocloud:test", FAKE_START_FAILS="1")
+        self.assertNotEqual(result.returncode, 0)
+        calls = self.calls()
+        create = next(c for c in calls if c[0] == "create")
+        own = "id-" + create[create.index("--name") + 1]
+        removed = [c[-1] for c in calls if c[0] == "rm"]
+        self.assertEqual(removed, [own])
+        self.assertIsNone(other.poll())
+        self.assertFalse((self.docker / "other-id.gone").exists())
 
     def test_the_image_and_a_binary_are_not_both_accepted_and_the_image_must_exist(self):
         both = self.run_launcher("crates/neocloud/features", NEOCLOUD_IMAGE="neocloud:test", NEOCLOUD_BIN=str(self.fakes / "neocloud"))
