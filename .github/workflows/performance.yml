@@ -17,6 +17,7 @@ on:
       - crates/neoc-package/**
       - crates/neoc-vm*/**
       - crates/neocloud/**
+      - '!**/*.md'
   workflow_dispatch:
     inputs:
       mode:

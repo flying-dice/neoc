@@ -13,16 +13,10 @@ on:
   push:
     branches: [develop]
     tags: ["v*"]
+  # No `paths:` filter: the selector (scripts/affected.py) knows which crates the images are built from. When nothing
+  # an image is built from changed, the build is skipped (a push to develop leaves `edge` at the previous, identical
+  # image); a tag, a manual run and a change to this workflow build everything.
   pull_request:
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - crates/**
-      - Cargo.toml
-      - Cargo.lock
-      - rust-toolchain.toml
-      - tooling/module-kit/**
-      - .github/workflows/images.yml
   workflow_dispatch:
 
 concurrency:
@@ -39,11 +33,27 @@ env:
   PUSH: ${{ github.event_name != 'pull_request' && github.repository_owner == 'flying-dice' }}
 
 jobs:
+  # What can this change affect? See ci.yml and AGENTS.md ("CI: only what a change can affect").
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      images: ${{ steps.affected.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: affected
+        uses: ./.github/actions/affected
+
   # `neoc`, `neocloud` and the module kit (tooling/module-kit): each architecture builds and is smoke-tested natively on
   # its own runner (no QEMU, which took arm64 past the job's time limit), is pushed by digest to both registries, and
   # image-manifest tags the two as one image. Pull requests build and smoke-test both architectures and push nothing.
   image:
     name: image:${{ matrix.image }} (${{ matrix.arch }})
+    needs: [changes]
+    if: needs.changes.outputs.images == 'true'
     permissions:
       contents: read
       packages: write
@@ -196,6 +206,7 @@ jobs:
       contents: read
       packages: write
     needs: [image]
+    # (skipped with `image` when no image is affected)
     if: github.event_name != 'pull_request' && github.repository_owner == 'flying-dice'
     runs-on: ubuntu-latest
     timeout-minutes: 15

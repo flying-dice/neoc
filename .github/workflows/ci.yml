@@ -11,7 +11,15 @@ on:
       - "**/*.md"
       - "CODEOWNERS"
       - ".claude/**"
+  # Everything, every night: the safety net under the selector (see "CI: only what a change can affect" in AGENTS.md).
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Run everything (false: only what this branch changed against the default branch)"
+        type: boolean
+        default: true
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
@@ -35,36 +43,86 @@ env:
 # cargo's mtime fingerprints accepting another branch's rlibs).
 
 jobs:
+  # What can this change affect? One selector (scripts/affected.py) answers for every workflow; the jobs below run only
+  # what its outputs name. A job that is skipped still reports success, so required checks keep their names. A new job
+  # or suite plugs in by `needs: [changes]` and one condition (AGENTS.md, "CI: only what a change can affect").
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      full: ${{ steps.affected.outputs.full }}
+      reason: ${{ steps.affected.outputs.reason }}
+      docs_only: ${{ steps.affected.outputs.docs_only }}
+      rust: ${{ steps.affected.outputs.rust }}
+      cargo_args: ${{ steps.affected.outputs.cargo_args }}
+      cargo_args_no_neocloud: ${{ steps.affected.outputs.cargo_args_no_neocloud }}
+      neoc: ${{ steps.affected.outputs.neoc }}
+      neocloud: ${{ steps.affected.outputs.neocloud }}
+      console: ${{ steps.affected.outputs.console }}
+      kit: ${{ steps.affected.outputs.kit }}
+      images: ${{ steps.affected.outputs.images }}
+      bench: ${{ steps.affected.outputs.bench }}
+      deps: ${{ steps.affected.outputs.deps }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: affected
+        uses: ./.github/actions/affected
+        with:
+          full: ${{ inputs.full }}
+
   lint:
     name: lint
+    needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       CLEAN_ARGS: ""
+      # `--workspace` or `-p a -p b` for the affected packages (empty: no Rust is affected, the Rust steps are skipped).
+      # A package is linted when it or anything it depends on changed; fmt checks the whole workspace (it is cheap).
+      ARGS: ${{ needs.changes.outputs.cargo_args }}
     steps:
       - uses: actions/checkout@v7
       - name: Check toolchain pin sites agree
         run: scripts/check-toolchain-pin.sh
+      # the selector decides what every other job runs: its own tests run on every change
+      - name: Test the change selector
+        run: python3 -m unittest discover -s scripts
+      # the selector's black-box spec (Gherkin, run by behave as fd-build names for a Python CLI): it drives the entry point on temporary Git repositories
+      - name: Spec the change selector (behave)
+        run: pipx run --spec behave==1.3.3 behave scripts/features
       # pyflakes rules over the executable spec: unused imports, dead locals, undefined names
       - name: Lint spec (ruff)
         run: pipx run ruff==0.17.6 check --select F spec
       - name: Install pinned toolchain
+        if: env.ARGS != ''
         run: rustup show
       - uses: Swatinem/rust-cache@v2
+        if: env.ARGS != ''
         with:
           shared-key: lint
           key: ${{ github.ref }}
           save-if: true
       - name: Clean workspace crates
+        if: env.ARGS != ''
         run: |
           crates=$(cargo tree --workspace --depth 0 --prefix none | awk 'NF {print $1}')
           test -n "$crates"
           cargo clean $(printf -- '-p %s ' $crates) $CLEAN_ARGS
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets
+      - if: env.ARGS != ''
+        run: cargo fmt --check
+      - if: env.ARGS != ''
+        run: |
+          # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words
+          cargo clippy --all-targets $ARGS
 
   deny:
     name: deny
+    needs: [changes]
+    # a manifest, a lock file or deny.toml changed (or everything runs; the nightly run also refreshes the advisories)
+    if: needs.changes.outputs.deps == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -88,7 +146,7 @@ jobs:
 
   test:
     name: test (${{ matrix.os }})
-    needs: [lint]
+    needs: [lint, changes]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -99,30 +157,42 @@ jobs:
     timeout-minutes: 60
     env:
       CLEAN_ARGS: ""
+      # The affected packages (`--workspace` on a full run): a package is tested when it or anything it depends on
+      # changed, so its unit tests, integration tests and per-crate `.feature` suites (all cargo test targets) run with
+      # it and a new suite needs no step of its own. NeoCloud is built for Linux and macOS only: Windows gets the list
+      # without it. Empty means nothing to do: every step is skipped, not the job, so `test (<os>)` always reports.
+      # (two expressions, one empty: `a && b || c` falls through to c when b is the empty string)
+      ARGS: ${{ matrix.os != 'windows-latest' && needs.changes.outputs.cargo_args || '' }}${{ matrix.os == 'windows-latest' && needs.changes.outputs.cargo_args_no_neocloud || '' }}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        if: env.ARGS != ''
       - name: Install pinned toolchain
+        if: env.ARGS != ''
         run: rustup show
       - uses: Swatinem/rust-cache@v2
+        if: env.ARGS != ''
         with:
           shared-key: test
           key: ${{ github.ref }}
           save-if: true
       - name: Clean workspace crates
+        if: env.ARGS != ''
         run: |
           crates=$(cargo tree --workspace --depth 0 --prefix none | awk 'NF {print $1}')
           test -n "$crates"
           cargo clean $(printf -- '-p %s ' $crates) $CLEAN_ARGS
-      - run: cargo build
-      # neoc's own suite: runtime lib tests plus the `neoc` binary's CLI
-      # integration tests and Gherkin spec.
-      # (`neoc-*`: the runtime's crates, `neoc-vm-core`, `neoc-vm-std` and `neoc-vm-lib-*`, with their tests)
-      - run: cargo test --no-fail-fast -p neoc -p 'neoc-*'
-      # NeoCloud's crates (its store tests that need NEOCLOUD_TEST_DATABASE_URL are ignored without one). NeoCloud is
-      # built for Linux and macOS only.
-      - name: cargo test -p 'neocloud*'
-        if: runner.os != 'Windows'
-        run: cargo test -p 'neocloud*'
+      - if: env.ARGS != ''
+        run: |
+          # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words
+          cargo build $ARGS
+      # the affected crates' tests: the runtime (`neoc-*`, with the `neoc` binary's CLI integration tests and Gherkin
+      # spec) and NeoCloud (its store tests that need NEOCLOUD_TEST_DATABASE_URL are ignored without one).
+      # Add a step with `if: env.ARGS != ''` for anything that is not a cargo test target.
+      - name: cargo test (affected packages)
+        if: env.ARGS != ''
+        run: |
+          # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words
+          cargo test --no-fail-fast $ARGS

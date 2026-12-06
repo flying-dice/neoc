@@ -43,6 +43,48 @@ each lives in its own repository on `crates/neoc-module`, `crates/neoc-module-sp
 (`tooling/module-kit`), and is distributed separately. See
 [design 007](crates/neoc/requirements/designs/007-vendored-native-plugins.md).
 
+## CI: only what a change can affect
+
+CI tests what a change can reach, not everything. [`scripts/affected.py`](scripts/affected.py) (stdlib only, tested by
+`scripts/test_affected.py`, which the `lint` job runs) is the one selector; the `affected` composite action
+(`.github/actions/affected`) runs it for the event and every workflow reads its outputs from a `changes` job.
+
+How it selects:
+
+- The change is `github.event.before..sha` on a push and the merge base of the base branch on a pull request.
+- Each changed file maps to the workspace package whose directory holds it (`cargo metadata`, deepest directory wins), then
+  to every package that depends on it, transitively, by normal, dev and build dependencies. A change to `neoc-vm-core`
+  fans out to nearly everything; one to a `lib` crate is the crate, `neoc-vm`, `neoc` and whatever else uses it.
+- Products come from that set: `neoc` / `neocloud` (a binary is affected), `console`, `kit`, `images`, `spec_neoc` /
+  `spec_neocloud` (the executable spec), `bench`, `deps` (a manifest or `Cargo.lock` changed: `cargo deny`).
+- Documentation-only changes (`*.md`, `requirements/`, `_docs/`, `.claude/`, `.agents/`) select no Rust, no images and
+  no spec. An example project's README is spec input and does select the spec.
+- A path the selector does not know selects everything: add it to the tables at the top of the script.
+
+What forces a full run: a shared root (`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `clippy.toml`, `rustfmt.toml`,
+`deny.toml`, `.cargo/`, `.github/workflows/`, `.github/actions/`, the selector and its tests), an unknown base (a new branch, a
+force push, a first push), a tag, the nightly schedule (the safety net: a selector bug cannot hide a regression for
+long), and a manual run. Force one by hand with Actions, "Run workflow", `full: true` (the default; `false` selects
+against the default branch). Locally: `scripts/affected.py --base origin/develop --head HEAD --merge-base`.
+
+How a job uses it: a job `needs: [changes]` and either takes a job-level `if:` on an output (a static job name that is
+skipped still reports success), or, for a matrix whose expanded names are required checks, gates its steps on a value that
+is empty when there is nothing to do (`ci.yml` `test`: `env.ARGS != ''`). Never run `cargo` bare when the list is empty.
+
+Plugging in a new suite:
+
+- A per-crate `.feature` suite that is a cargo test target (next to the crate's README) runs with its crate in `test`
+  through `cargo test $ARGS`: nothing to add. Its crate's dependents run it again when the crate changes, as they should.
+- A suite that is its own step or job: `needs: [changes]` and `if: needs.changes.outputs.<neoc|neocloud|kit|bench|...> == 'true'`
+  for a job, or `if: env.ARGS != ''` for a step of `test`. Expose a new output by adding a key in `select()` and the
+  `ci.yml` `changes` outputs; add a unit test.
+- A new kind of path (a new top-level folder): add it to the tables in `scripts/affected.py` with a test.
+- A `.feature` suite that runs through spec/ or the kit belongs to `spec_*` or `kit`; the selector already routes
+  `spec/neoc`, `spec/neocloud` and `tooling/module-kit` to them.
+
+A subset run builds only the affected packages, so cargo's feature unification is over them, not the workspace (the same
+as `cargo test -p <crate>` while iterating); the nightly full run is what proves the combination.
+
 ## Logging and tracing in a script
 
 The runtime records most failures without the script doing anything. Don't log these again:
