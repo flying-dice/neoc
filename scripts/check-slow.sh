@@ -6,8 +6,7 @@
 # One mechanism for every slow suite: a test that is too slow for the gate is `#[ignore = "slow: ..."]`, and this
 # script runs those tests and no other ignored one. It finds them by that reason: the function after each
 # `ignore = "slow:` under `crates/` (any spacing, plain or inside a `cfg_attr`, tracked by git or not), in the test
-# binary its file compiles into, and runs each by binary id and full test path. The `neoc` crate is left out: its
-# cucumber harness takes no libtest flags and has no ignored test. Add a new slow test with
+# binary its file compiles into, and runs each by binary id and full test path. Add a new slow test with
 # `#[ignore = "slow: run with scripts/check-slow.sh"]` within three lines above its `fn`; nothing here changes.
 #
 # It fails closed. It checks its selection against `cargo nextest list --run-ignored only`: every ignored test must be
@@ -82,7 +81,7 @@ count=$(printf '%s\n' "$slow" | grep -c . || true)
 # when its binary id and the last segment of its path are a slow: entry; it is then selected by binary id and full
 # path, so an ignored test of the same name in another binary is not run as slow. Two ignored tests of one binary
 # that end in the same slow: name stop the script instead of guessing which one it is.
-ignored=$(cargo nextest list --workspace --exclude neoc --run-ignored only --message-format oneline) ||
+ignored=$(cargo nextest list --workspace --run-ignored only --message-format oneline) ||
   fail "cargo nextest list failed"
 selected=() unexpected=() seen=()
 while IFS= read -r line; do
@@ -116,7 +115,7 @@ if [ "$mode" = list ]; then
   exit 0
 fi
 
-step "slow tests ($count): cargo nextest run --workspace --exclude neoc --run-ignored only -E '$filter'"
-cargo nextest run --workspace --exclude neoc --run-ignored only --no-fail-fast -E "$filter"
+step "slow tests ($count): cargo nextest run --workspace --run-ignored only -E '$filter'"
+cargo nextest run --workspace --run-ignored only --no-fail-fast -E "$filter"
 
 printf '\nslow suites passed\n'

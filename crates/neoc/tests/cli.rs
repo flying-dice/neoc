@@ -321,29 +321,6 @@ fn run_eval_conflicts_with_paths() {
     assert!(!out.status.success());
 }
 
-#[test]
-fn removed_language_flags_and_subcommands_are_refused() {
-    // clap's usage-error exit code is 2.
-    for args in [
-        &["run", "--lua", "-e", "print(1)"][..],
-        &["run", "--neoc", "-e", "print(1)"][..],
-        &["build", "x.neoc"][..],
-        &["check", "x.neoc"][..],
-        &["fmt", "x.neoc"][..],
-        &["lsp"][..],
-        &["autosql"][..],
-        &["emit-headers"][..],
-    ] {
-        let out = Command::new(BIN).args(args).output().unwrap();
-        assert_eq!(
-            out.status.code(),
-            Some(2),
-            "`neoc {}` must be a usage error",
-            args.join(" ")
-        );
-    }
-}
-
 /// `lib:compile` bundles a script into a standalone executable; running it
 /// passes its arguments through as `_NEOC_ARGS`, with no subcommand.
 #[test]

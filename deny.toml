@@ -30,7 +30,7 @@ deny = [
 yanked = "warn"
 unmaintained = "all"
 ignore = [
-    { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained (it wraps chrono, which is unmaintained), no vulnerability advisory, no fixed version. Dev-dependency only: pulled by cucumber 0.23 for the Gherkin CLI spec (crates/neoc/tests/cucumber.rs), never linked into the neoc binary. Upstream: https://github.com/chronotope/chrono/issues/1768 and https://rustsec.org/advisories/RUSTSEC-2026-0542. Remove once cucumber drops humantime. Review: 2027-01-10." },
+    { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained (it wraps chrono, which is unmaintained), no vulnerability advisory, no fixed version. Pulled by cucumber 0.23 through neoc-module-spec, the spec crate a native module repository runs as a test dependency; never linked into the neoc binary. Upstream: https://github.com/chronotope/chrono/issues/1768 and https://rustsec.org/advisories/RUSTSEC-2026-0542. Remove once cucumber drops humantime. Review: 2027-01-10." },
     { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained (an advisory of the unmaintained kind: no vulnerability, no fixed version). Pulled by rskafka under NeoCloud's Kafka adapter (cargo tree -i chrono); not used directly. Upstream: https://github.com/chronotope/chrono/issues/1768 and https://rustsec.org/advisories/RUSTSEC-2026-0543. Revisit when rskafka drops it. Review: 2027-01-10." },
 ]
 
