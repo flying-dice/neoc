@@ -106,6 +106,10 @@ words as its docstring. The plugin fails collection when a test has no marker, n
 vault, or a criterion number the story does not have. `--spec-report` lists every criterion of every story of the
 projects collected, with `NO TEST` for any criterion nothing covers.
 
+Stories that have moved to Gherkin features (`crates/<project>/features/*.feature`, run by cucumber-rs with `cargo test`, not by
+pytest) have no tests here, except a test that needs a terminal, which keeps its marker. The inventory (`bench.py validate`)
+reads the features' `@story-<id>` and `@ac-<n>` tags, so `coverage.csv` lists their scenarios; `--spec-report` does not.
+
 ## Not-met and partly-met criteria
 
 A criterion the vault's "Status today" says is not met (or the met part's remainder) is
