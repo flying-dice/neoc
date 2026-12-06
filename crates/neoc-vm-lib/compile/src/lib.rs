@@ -1,7 +1,7 @@
 //! Single-file executables: `lib:compile`.
 //!
 //! `bundle` packages a Lua source file into a standalone executable: a copy of the running `neoc` binary with the
-//! source appended, which the binary finds and runs when it starts ([`detect_embedded_payload_from`]). Modelled on
+//! source appended, which the binary finds and runs when it starts ([`detect_embedded_from`]). Modelled on
 //! [Bun.build](https://bun.sh/docs/bundler): called from a build script, not from a command line.
 //!
 //! ## Trailer format
@@ -50,11 +50,11 @@ use compile::BundleError;
 // Trailer constants: shared between the bundler and the startup detector.
 // ---------------------------------------------------------------------------
 
-pub const TRAILER_MAGIC: &[u8; 7] = b"NEOC_BL";
-pub const TRAILER_VERSION: u8 = 0x01;
+pub(crate) const TRAILER_MAGIC: &[u8; 7] = b"NEOC_BL";
+pub(crate) const TRAILER_VERSION: u8 = 0x01;
 /// The trailer version whose payload starts with a header: the module allowlist and the native libraries carried.
-pub const TRAILER_VERSION_ALLOW: u8 = 0x02;
-pub const TRAILER_SIZE: u64 = 20;
+pub(crate) const TRAILER_VERSION_ALLOW: u8 = 0x02;
+pub(crate) const TRAILER_SIZE: u64 = 20;
 const TRAILER_LEN: usize = 20;
 
 // ---------------------------------------------------------------------------
@@ -144,14 +144,9 @@ fn extract_payload(
     Ok(Some(payload))
 }
 
-/// Detect and read an embedded payload from the binary at `exe`.
-///
-/// - `Ok(Some(payload))`: a valid trailer, and the payload it points at.
-/// - `Ok(None)`: no magic; this is a plain binary.
-///
-/// # Errors
-/// The magic matched but the trailer is malformed.
-pub fn detect_embedded_payload_from(exe: &Path) -> Result<Option<Vec<u8>>, TrailerError> {
+/// The source of the payload [`detect_embedded_from`] finds: what the trailer tests read.
+#[cfg(test)]
+fn detect_embedded_payload_from(exe: &Path) -> Result<Option<Vec<u8>>, TrailerError> {
     Ok(detect_embedded_from(exe)?.map(|embedded| embedded.source))
 }
 
@@ -187,7 +182,11 @@ struct NativeEntry {
     len: usize,
 }
 
-/// [`detect_embedded_payload_from`], with the allowlist and libraries a version 2 payload carries.
+/// Detect and read an embedded payload from the binary at `exe`, with the allowlist and libraries a version 2 payload
+/// carries.
+///
+/// - `Ok(Some(payload))`: a valid trailer, and the payload it points at.
+/// - `Ok(None)`: no magic; this is a plain binary.
 ///
 /// # Errors
 /// The magic matched but the trailer is malformed, or its header is.
@@ -352,7 +351,7 @@ pub fn pack(
 ///
 /// # Errors
 /// The entrypoint cannot be read, or see [`pack`].
-pub fn bundle_with(
+pub(crate) fn bundle_with(
     stub: &Path,
     entrypoint: &Path,
     output: &Path,
