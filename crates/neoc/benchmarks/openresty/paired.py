@@ -256,7 +256,7 @@ def driver(row, side):
 
 
 @contextmanager
-def containers(neoc_image, resty_image, work, cpus, network, environment, docker_volume):
+def containers(neoc_image, resty_image, work, cpus, network, environment):
     ids = []
     try:
         original = shell('docker', 'create', neoc_image)
@@ -267,11 +267,6 @@ def containers(neoc_image, resty_image, work, cpus, network, environment, docker
         for side in SIDES:
             options = ['--cpus=2', '--cpuset-cpus=' + cpus, '--memory=2g', '--memory-swap=2g',
                        '--workdir=/tmp', '--entrypoint=/bin/sleep']
-            if docker_volume:
-                if not re.fullmatch(r'neocbench-[0-9]+_engine-socket', docker_volume):
-                    raise ValueError('expected the disposable Compose engine volume')
-                options += ['--mount',f'type=volume,src={docker_volume},dst=/var/run/neoc-engine',
-                            '--env','DOCKER_HOST=unix:///var/run/neoc-engine/docker.sock']
             if network:
                 options += ['--network', network]
             for var in environment:
@@ -300,7 +295,7 @@ def record(args):
         tmp.replace(args.out)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        with containers(args.neoc_image, args.resty_image, work, args.cpus, args.network, args.env, args.docker_socket_volume) as (ids, digest):
+        with containers(args.neoc_image, args.resty_image, work, args.cpus, args.network, args.env) as (ids, digest):
             def inside(side, *cmd):
                 return shell('docker', 'exec', ids[side], *cmd)
             resty = '/usr/local/openresty/bin/resty'
@@ -394,7 +389,6 @@ def main():
     r.add_argument('--cpus', default='0,1')
     r.add_argument('--rounds', type=int, default=7)
     r.add_argument('--network')
-    r.add_argument('--docker-socket-volume')
     r.add_argument('--env', action='append', default=[])
     r.add_argument('--case', action='append')
     r.add_argument('--out', type=Path, required=True)

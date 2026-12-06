@@ -1,26 +1,16 @@
-"""Disposable HTTP and WebSocket peer with a read-only mock Docker API."""
+"""Disposable HTTP and WebSocket peer."""
 from base64 import b64encode
 from hashlib import sha1
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import socket
 import struct
-from urllib.parse import parse_qs, urlsplit
 
 RECORDS = {
     "status": 202,
     "result": "accepted",
     "records": [{"id": i, "name": f"build-{i}", "complete": True} for i in range(512)],
 }
-CONTAINERS = [
-    {
-        "Id": f"id-{i}", "Names": [f"/worker-{i}"], "Image": "alpine:3.20",
-        "State": "running", "Status": "Up 2 hours", "Labels": {"com.docker.compose.project": "bench"},
-    }
-    for i in range(1, 65)
-]
-CONTAINER = {"Id": "id-1", "Name": "/worker-1", "State": {"Status": "running", "Running": True}}
-VERSION = {"Version": "25.0.3", "ApiVersion": "1.44", "Os": "linux"}
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -46,26 +36,13 @@ class Fixture(BaseHTTPRequestHandler):
             self.reply(404, {"message": "unknown fixture"}, headers_only=True)
 
     def do_GET(self):
-        request = urlsplit(self.path)
-        path = request.path
-        if path.startswith("/v") and path.split("/", 2)[1][1:2].isdigit():
-            path = "/" + path.split("/", 2)[2]
+        path = self.path
         if path == "/health":
             self.reply(200, {"ready": True})
         elif path == "/result":
             self.reply(200, RECORDS)
         elif path == "/echo" and self.headers.get("Upgrade", "").lower() == "websocket":
             self.websocket()
-        elif path == "/version":
-            self.reply(200, VERSION)
-        elif path == "/containers/json":
-            params = parse_qs(request.query)
-            if params.get("all") != ["true"] or json.loads(params.get("filters", ["{}"])[0]) != {"status": ["running"]}:
-                self.reply(400, {"message": "invalid fixture filters"})
-                return
-            self.reply(200, CONTAINERS)
-        elif path == "/containers/worker-1/json":
-            self.reply(200, CONTAINER)
         else:
             self.reply(404, {"message": "unknown fixture"})
 

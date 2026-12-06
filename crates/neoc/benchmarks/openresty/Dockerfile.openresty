@@ -2,7 +2,7 @@ FROM openresty/openresty:1.27.1.2-0-bookworm-fat@sha256:9a7fc041a1ff93cca037875e
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential luarocks git libzstd-dev \
-        liblua5.1-0-dev libexpat1-dev libpcre3-dev libssl-dev libsqlite3-dev libyaml-dev zlib1g-dev python3 libzip4 \
+        liblua5.1-0-dev libssl-dev zlib1g-dev python3 libzip4 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY openresty-rocks.txt /tmp/openresty-rocks.txt

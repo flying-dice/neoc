@@ -13,18 +13,6 @@ compose=(docker compose --project-name "$project" --file "$bench_dir/compose.yam
 trap '"${compose[@]}" down --volumes --remove-orphans' EXIT
 "${compose[@]}" up --wait --wait-timeout 150
 
-# Preload exactly one image before measuring either runtime.
-alpine=alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
-docker pull "$alpine" >/dev/null
-layers=$(docker image inspect --format '{{json .RootFS.Layers}}' "$alpine")
-docker image save "$alpine" | "${compose[@]}" exec -T engine docker image load >/dev/null
-# containerd can identify the host image by its multi-arch index. The nested
-# engine may identify the same loaded image by its platform configuration.
-loaded=$("${compose[@]}" exec -T engine docker image ls --all --no-trunc --quiet | sort -u)
-[[ "$loaded" =~ ^sha256:[a-f0-9]{64}$ ]]
-[[ "$("${compose[@]}" exec -T engine docker image inspect --format '{{json .RootFS.Layers}}' "$loaded")" = "$layers" ]]
-"${compose[@]}" exec -T engine docker tag "$loaded" alpine:3.20
-
 address() {
     local container
     container=$("${compose[@]}" ps -q "$1")
@@ -32,8 +20,6 @@ address() {
 }
 
 upstream=$(address upstream)
-postgres=$(address postgres)
-mysql=$(address mysql)
 export NEOC_BENCH_TOPOLOGY
 NEOC_BENCH_TOPOLOGY=$(python3 - "$bench_dir" "$("${compose[@]}" ps -q)" <<'TOPOLOGY'
 import hashlib
@@ -63,7 +49,4 @@ print(json.dumps({"files": checksums, "services": services}, sort_keys=True))
 TOPOLOGY
 )
 python3 "$bench_dir/paired.py" run --resty-image "$NEOC_BENCH_RESTY_IMAGE" \
-    --network "${project}_default" --docker-socket-volume "${project}_engine-socket" \
-    --env "NEOC_BENCH_UPSTREAM=$upstream:8080" \
-    --env "NEOC_BENCH_POSTGRES_URL=postgres://bench:bench@$postgres:5432/bench" \
-    --env "NEOC_BENCH_MYSQL_URL=mysql://bench:bench@$mysql:3306/bench" "$@"
+    --network "${project}_default" --env "NEOC_BENCH_UPSTREAM=$upstream:8080" "$@"
