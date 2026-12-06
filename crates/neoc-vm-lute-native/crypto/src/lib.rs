@@ -70,13 +70,17 @@ fn algorithm(value: &Value) -> Option<usize> {
     (0..HASHES.len()).find(|index| address(*index) == *pointer)
 }
 
-/// `luaL_typeerrorL`: `invalid argument #<n> to '<function>' (<expected> expected, got <type>)`.
-fn type_error(index: usize, function: &str, expected: &str, got: &Value) -> LuteError {
-    let got = match got {
-        Value::Nil => "no value",
+/// The type Luau names a value by: mlua tells integers from other numbers, Luau calls both `number`.
+fn luau_type(value: &Value) -> &'static str {
+    match value {
         Value::Integer(_) | Value::Number(_) => "number",
         other => other.type_name(),
-    };
+    }
+}
+
+/// `luaL_typeerrorL`: `invalid argument #<n> to '<function>' (<expected> expected, got <type>)`.
+fn type_error(index: usize, function: &str, expected: &str, got: &Value) -> LuteError {
+    let got = if got.is_nil() { "no value" } else { luau_type(got) };
     LuteError::Located(format!("invalid argument #{index} to '{function}' ({expected} expected, got {got})"))
 }
 
@@ -213,7 +217,7 @@ fn open_box(lua: &Lua, args: &MultiValue) -> LuteResult<Buffer> {
         return match &args[0] {
             Value::String(_) => Err(type_error(2, "open", "buffer", &Value::Nil)),
             other => {
-                Err(LuteError::Located(format!("attempt to index {} with 'ciphertext'", other.type_name())))
+                Err(LuteError::Located(format!("attempt to index {} with 'ciphertext'", luau_type(other))))
             }
         };
     };
@@ -414,6 +418,9 @@ mod tests {
                 "invalid argument #2 to 'open' (buffer expected, got no value)",
             ),
             ("crypto.secretbox.open(true)".to_owned(), "attempt to index boolean with 'ciphertext'"),
+            // Luau calls integers and other numbers alike `number`, as Lute's message does
+            ("crypto.secretbox.open(1)".to_owned(), "attempt to index number with 'ciphertext'"),
+            ("crypto.secretbox.open(1.5)".to_owned(), "attempt to index number with 'ciphertext'"),
             (
                 format!("crypto.secretbox.open({sealed}, key = buffer.create(3) }})"),
                 "open: key buffer should be 32 bytes",

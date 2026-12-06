@@ -52,13 +52,13 @@ fn write(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
                 text.extend_from_slice(&part.as_bytes());
                 continue;
             }
-            number @ (Value::Integer(_) | Value::Number(_)) => match lua.coerce_string(number)? {
-                Some(part) => {
-                    text.extend_from_slice(&part.as_bytes());
-                    continue;
-                }
-                None => "number",
-            },
+            // a number always makes a string
+            number @ (Value::Integer(_) | Value::Number(_)) => {
+                text.extend(
+                    lua.coerce_string(number)?.map_or_else(Vec::new, |part| part.as_bytes().to_vec()),
+                );
+                continue;
+            }
             other => other.type_name(),
         };
         return Err(LuteError::Located(format!(

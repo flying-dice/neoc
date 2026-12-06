@@ -91,11 +91,9 @@ fn check_string(lua: &Lua, args: &MultiValue, index: usize, function: &str) -> L
     let value = args.get(index - 1).cloned();
     let got = match value {
         Some(Value::String(text)) => return Ok(text.as_bytes().to_vec()),
+        // a number always makes a string
         Some(number @ (Value::Integer(_) | Value::Number(_))) => {
-            if let Some(text) = lua.coerce_string(number)? {
-                return Ok(text.as_bytes().to_vec());
-            }
-            "number"
+            return Ok(lua.coerce_string(number)?.map_or_else(Vec::new, |text| text.as_bytes().to_vec()));
         }
         Some(other) => other.type_name(),
         None => return fail(format!("missing argument #{index} to '{function}' (string expected)")),

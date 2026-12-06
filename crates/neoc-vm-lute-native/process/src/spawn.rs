@@ -90,15 +90,16 @@ pub fn run(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
     for i in 1..=list.raw_len() {
         command.push(c_str(check_string(lua, list.raw_get::<Value>(i)?, -1, "run")?));
     }
-    match command.first() {
+    let mut command = command.into_iter();
+    let program = match command.next() {
         None => return located("process.run requires a non-empty table of arguments"),
         Some(program) if program.is_empty() => {
             return located("process.run requires a non-empty command as the first argument");
         }
-        Some(_) => {}
-    }
+        Some(program) => program,
+    };
     let options = options(lua, args.next(), "run")?;
-    execute(lua, command, &options)
+    execute(lua, program, command.collect(), &options)
 }
 
 /// `system(command, options?)`: runs `command` through the shell: `options.system`, else `$SHELL` (`%COMSPEC%` on
@@ -121,21 +122,19 @@ pub fn system(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = Lu
             .filter(|shell| shell.len() < 1024)
             .unwrap_or_else(|| fallback.into()),
     };
-    execute(lua, vec![shell, flag.into(), command], &options)
+    execute(lua, shell, vec![flag.into(), command], &options)
 }
 
-/// `executionHelper`: starts the process as `options` say; the future waits for it and makes the result table.
+/// `executionHelper`: starts `program` with `args` as `options` say; the future waits for it and makes the result
+/// table.
 fn execute(
     lua: &Lua,
-    argv: Vec<Vec<u8>>,
+    program: Vec<u8>,
+    args: Vec<Vec<u8>>,
     options: &Options,
 ) -> LuteResult<impl Future<Output = LuteResult<Table>> + use<>> {
-    let mut argv = argv.into_iter().map(os_string);
-    let Some(program) = argv.next() else {
-        return located("process.run requires a non-empty table of arguments");
-    };
-    let mut command = Command::new(program);
-    command.args(argv);
+    let mut command = Command::new(os_string(program));
+    command.args(args.into_iter().map(os_string));
     env::apply(&mut command);
     for (name, value) in &options.env {
         command.env(os_string(name.clone()), os_string(value.clone()));

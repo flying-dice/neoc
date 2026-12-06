@@ -13,11 +13,9 @@ use neoc_vm_core::mlua::{Lua, Value};
 pub fn check_string(lua: &Lua, value: Value, index: i32, function: &str) -> LuteResult<Vec<u8>> {
     let got = match value {
         Value::String(text) => return Ok(text.as_bytes().to_vec()),
+        // a number always makes a string
         number @ (Value::Integer(_) | Value::Number(_)) => {
-            if let Some(text) = lua.coerce_string(number)? {
-                return Ok(text.as_bytes().to_vec());
-            }
-            "number"
+            return Ok(lua.coerce_string(number)?.map_or_else(Vec::new, |text| text.as_bytes().to_vec()));
         }
         other => other.type_name(),
     };

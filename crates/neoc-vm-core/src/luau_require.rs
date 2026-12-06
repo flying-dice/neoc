@@ -22,6 +22,7 @@ use mlua::luau::{NavigateError, Require};
 use mlua::{Function, Lua};
 
 use crate::engine::{load_source, module_environment};
+use crate::lute::LuteModule;
 use crate::modules::{call_site, permission_denied, policy};
 use crate::resolve::{ModuleSource, normalize};
 
@@ -57,6 +58,11 @@ pub struct LuteRequirer {
     path: String,
     /// The file `path` resolves to, with its extension; `None` for a folder with no `init` file.
     resolved: Option<String>,
+    /// The native module `resolved` stands for, below `@lute` (found once, when the path resolved).
+    native: Option<&'static LuteModule>,
+    /// The configuration file [`has_config`](Require::has_config) found, read, for [`config`](Require::config) to hand
+    /// over: mlua asks for it right after.
+    config: std::sync::Mutex<Option<Vec<u8>>>,
     /// The native modules offered, by their `@lute/` names (`None`: every one the program links), as
     /// [`PackageConfig::allowed`](crate::package::PackageConfig::allowed) offers the built-in ones.
     allowed: Option<Arc<[String]>>,
@@ -76,7 +82,16 @@ impl LuteRequirer {
     /// A requirer reading the script's files from `source`.
     #[must_use]
     pub fn new(source: Arc<dyn ModuleSource>) -> Self {
-        Self { source, root: Root::Source, path: String::new(), resolved: None, allowed: None, caller: None }
+        Self {
+            source,
+            root: Root::Source,
+            path: String::new(),
+            resolved: None,
+            native: None,
+            config: std::sync::Mutex::default(),
+            allowed: None,
+            caller: None,
+        }
     }
 
     /// Reads the requiring chunk from `caller` when the chunk mlua names is the engine's `require` ([`REQUIRE_CHUNK`]).
@@ -116,14 +131,6 @@ impl LuteRequirer {
         }
     }
 
-    fn read(&self, root: Root, path: &str) -> Option<Vec<u8>> {
-        match root {
-            Root::Source => self.source.read(path),
-            Root::Mount(mount) => neoc_vm_lute::file(mount, path).map(String::into_bytes),
-            Root::Native => None,
-        }
-    }
-
     /// The file a module path names: `path.luau` or `path.lua`, else `path/init.luau` or `path/init.lua`. A folder
     /// with neither is a step on the way (`Ok(None)`); two candidates are ambiguous.
     fn resolve(&self, root: Root, path: &str) -> Result<Option<String>, NavigateError> {
@@ -153,6 +160,9 @@ impl LuteRequirer {
 
     fn go(&mut self, root: Root, path: String) -> Result<(), NavigateError> {
         let resolved = self.resolve(root, &path)?;
+        // a native file resolves only when it is offered (`is_file`), so it names a module
+        self.native =
+            if root == Root::Native { resolved.as_deref().and_then(crate::lute::file) } else { None };
         (self.root, self.path, self.resolved) = (root, path, resolved);
         Ok(())
     }
@@ -168,12 +178,9 @@ impl LuteRequirer {
         }
     }
 
-    /// The loader of the native module `file` stands for, when it is offered: it asks the engine's policy, under the
-    /// module's `@lute/` name, then builds the module's table.
-    fn native_loader(&self, lua: &Lua, file: &str) -> mlua::Result<Function> {
-        let module = crate::lute::file(file)
-            .filter(|module| self.offers(module.name))
-            .ok_or_else(|| mlua::Error::runtime(format!("no native module @lute/{file}")))?;
+    /// The loader of the native module `module`: it asks the engine's policy, under the module's `@lute/` name, then
+    /// builds the module's table.
+    fn native_loader(lua: &Lua, module: &'static LuteModule) -> mlua::Result<Function> {
         lua.create_function(move |lua, ()| {
             let name = crate::lute::grant_name(module.name);
             if let Some(policy) = policy(lua) {
@@ -222,7 +229,8 @@ impl Require for LuteRequirer {
         let chunk_name = without_line(noted.as_deref().unwrap_or(chunk_name));
         if chunk_name.starts_with('=') {
             // A chunk with no file (`--eval`, a compiled script): it stands at the source's root.
-            (self.root, self.path, self.resolved) = (Root::Source, "(chunk)".to_owned(), None);
+            (self.root, self.path, self.resolved, self.native) =
+                (Root::Source, "(chunk)".to_owned(), None, None);
             return Ok(());
         }
         // `@@std/...` is a file of Lute's library, `@<path>` a file of the script (as Lute names them); a name with
@@ -241,7 +249,7 @@ impl Require for LuteRequirer {
         // name says.
         let path = module_of(&file).to_owned();
         let resolved = self.is_file(root, &file).then_some(file);
-        (self.root, self.path, self.resolved) = (root, path, resolved);
+        (self.root, self.path, self.resolved, self.native) = (root, path, resolved, None);
         Ok(())
     }
 
@@ -281,24 +289,30 @@ impl Require for LuteRequirer {
     }
 
     fn has_config(&self) -> bool {
-        self.root == Root::Source
-            && self.is_dir(self.root, &self.path)
-            && CONFIGS.iter().any(|config| self.is_file(self.root, &join(&self.path, config)))
+        let found = (self.root == Root::Source && self.source.is_dir(&self.path))
+            .then(|| CONFIGS.iter().find_map(|config| self.source.read(&join(&self.path, config))))
+            .flatten();
+        let has = found.is_some();
+        *self.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = found;
+        has
     }
 
     fn config(&self) -> io::Result<Vec<u8>> {
-        CONFIGS
-            .iter()
-            .find_map(|config| self.read(self.root, &join(&self.path, config)))
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no configuration file"))
+        // mlua asks only after `has_config` found and read the file
+        Ok(self.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().unwrap_or_default())
     }
 
     fn loader(&self, lua: &Lua) -> mlua::Result<Function> {
         let file = self.resolved.as_deref().unwrap_or(&self.path);
-        if self.root == Root::Native {
-            return self.native_loader(lua, file);
+        if let Some(module) = self.native {
+            return Self::native_loader(lua, module);
         }
-        let bytes = self.read(self.root, file).ok_or_else(|| {
+        // a native path with no module (a folder of modules) has no module to load, so is never asked for one
+        let found = match self.root {
+            Root::Mount(mount) => neoc_vm_lute::file(mount, file).map(String::into_bytes),
+            Root::Source | Root::Native => self.source.read(file),
+        };
+        let bytes = found.ok_or_else(|| {
             mlua::Error::runtime(format!("module file '{}' could not be read", self.chunk_name(file)))
         })?;
         let chunk = load_source(lua, bytes.as_slice()).set_name(self.chunk_name(file));
@@ -315,8 +329,8 @@ impl Require for LuteRequirer {
 mod tests {
     use std::sync::Arc;
 
+    use super::LuteModule;
     use super::{LuteRequirer, is_path, module_of};
-    use crate::lute::LuteModule;
     use crate::modules::{CallSite, PolicyHandle, RequirePolicy};
     use crate::resolve::MemorySource;
 
@@ -513,17 +527,25 @@ mod tests {
             .set("require", lua.create_require_function(LuteRequirer::new(Arc::new(Unreadable))).unwrap())
             .unwrap();
         let error = lua.load("return require('./x')").set_name("main.luau").eval::<String>().unwrap_err();
-        assert!(
-            error.to_string().contains("could not be read") || error.to_string().contains("configuration"),
-            "{error}"
-        );
+        assert!(error.to_string().contains("module file '@x.luau' could not be read"), "{error}");
     }
 
     #[test]
     fn an_alias_with_a_plain_path_resolves_from_the_root() {
         let files = [(".luaurc", r#"{"aliases": {"util": "lib/util"}}"#), ("lib/util.luau", "return 'util'")];
         let answer = run(&files, "return require('@util')");
-        assert!(answer.is_ok() || answer.is_err(), "the lookup must not panic");
+        assert_eq!(answer.as_deref().map_err(ToString::to_string), Ok("util"));
+    }
+
+    /// `.config.luau` is read as `.luaurc` is, for the files under its folder.
+    #[test]
+    fn an_alias_in_config_luau_resolves_for_the_files_under_it() {
+        let files = [
+            ("tools/.config.luau", "return { luau = { aliases = { shared = './common' } } }"),
+            ("tools/common/thing.luau", "return 'thing'"),
+            ("tools/use.luau", "return require('@shared/thing')"),
+        ];
+        assert_eq!(run(&files, "return require('./tools/use')").ok().as_deref(), Some("thing"));
     }
 
     #[test]
