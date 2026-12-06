@@ -10,16 +10,19 @@
 //!   curl's 300 s to connect. A failure is raised as `network request failed: <why>`.
 //! - **Proxies** are read from the environment as curl reads them, for each hop: `http_proxy` (lower case only),
 //!   `https_proxy` / `HTTPS_PROXY`, then `all_proxy` / `ALL_PROXY`; `no_proxy` / `NO_PROXY` lists the hosts that go
-//!   direct (`*`, names that cover their subdomains, addresses, `address/bits` ranges). A proxy is `http://`, its port
-//!   1080 unless given, its `user:password` sent as `Proxy-Authorization: Basic`; `https://` goes through a `CONNECT`
-//!   tunnel. A WebSocket reads `ws_proxy` / `wss_proxy` (and `all_proxy`) the same way and always tunnels.
+//!   direct (`*` alone, names that cover their subdomains, addresses, `address/bits` ranges). They are read as
+//!   `@lute/process.env` leaves the environment, as curl sees Lute's `setenv`. A proxy is `http://`, its port 1080
+//!   unless given, its `user:password` sent as `Proxy-Authorization: Basic` (never shown in an error, which names
+//!   the variable); `https://` goes through a `CONNECT` tunnel. A WebSocket reads `ws_proxy` / `wss_proxy` (and
+//!   `all_proxy`) the same way and always tunnels.
 //! - `websocket(url, options?)` waits until the connection is open, then returns its handle (`send`, `close`) and
 //!   calls `onopen` on a thread of its own, queued before anything the server sends; each message (a string for
 //!   text, a buffer for binary) goes to `onmessage`, the end to `onclose(code, reason)` and a failure to
 //!   `onerror(message)` then `onclose(1006, "")`. A `Sec-WebSocket-Protocol` among `headers` is offered in the
 //!   upgrade. `close` sends an empty close frame and calls `onclose(1000, "")` at once, as Lute does. The connection
 //!   keeps the run alive, even once the script has let go of its handle, until it closes and, after `close`, until
-//!   its close frame is sent.
+//!   what was queued and its close frame are sent, for at most 5 s: a peer that stops reading has its connection
+//!   dropped then.
 //!
 //! Known differences from Lute: response header names are lower case (curl keeps the server's case) and are those of
 //! the last response of a redirect chain (curl's `curl_easy_nextheader(…, 0, …)` gives the first's), several
@@ -28,7 +31,8 @@
 //! `CURLSSLOPT_NATIVE_CA` checks it. A hop to another origin drops `Authorization`, `Cookie`, `Proxy-Authorization`,
 //! `Origin` and `Host` (curl drops the first two). Only `http://` proxies are built (curl also takes `https://` and
 //! SOCKS proxies, which are refused here). A WebSocket that offers a subprotocol fails when the server answers with
-//! none, or with one it did not offer (curl does not check).
+//! none, or with one it did not offer (curl does not check). A closed WebSocket gets 5 s to send what was queued and
+//! its close frame; Lute's keep-alive waits as long as the peer takes.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -45,7 +49,7 @@ use neoc_vm_core::mlua::{
     self, AnyUserData, Function, IntoLua, Lua, MultiValue, Table, UserData, UserDataFields, Value,
 };
 use neoc_vm_core::scheduler::{self, Callbacks, Hold};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::{Payload, Received, check_string, fail, string_of, type_error};
@@ -56,6 +60,12 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_REDIRECTS: u32 = 30;
 /// curl has no limit on a quiet connection; `neoc-net` needs one, so it is a year.
 const IDLE_TIMEOUT: f64 = 365.0 * 24.0 * 3600.0;
+/// How long a WebSocket the script (or the peer) closed may take to send what was queued and its close frame: a peer
+/// that stops reading would otherwise hold the run forever. After it, the connection is dropped.
+#[cfg(not(test))]
+pub(crate) const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+#[cfg(test)]
+pub(crate) const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The module's table, read-only as Lute leaves it.
 ///
@@ -154,6 +164,7 @@ fn request(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
         // `CURLOPT_CUSTOMREQUEST` for any method but `GET`: sent on every hop
         explicit: (method != "GET").then_some(method),
         body: (!body.is_empty()).then(|| bytes::Bytes::from(body)),
+        body_dropped: false,
         headers: sent,
         form_type,
         proxies: ProxyVariables::of(lua),
@@ -177,6 +188,8 @@ struct Plan {
     explicit: Option<String>,
     /// The body, while the hops still carry it.
     body: Option<bytes::Bytes>,
+    /// A redirect dropped the body: a `Content-Length` the script set no longer describes what is sent.
+    body_dropped: bool,
     /// The script's headers (and `Accept`), as given.
     headers: BTreeMap<String, String>,
     /// Send curl's `application/x-www-form-urlencoded` with the body.
@@ -195,9 +208,9 @@ impl Plan {
         let mut followed = 0;
         loop {
             let response = self.hop(&url, spawn).await?;
-            let location =
-                response.headers.iter().find(|(name, _)| name == "location").map(|(_, value)| value.clone());
-            let Some(location) = location.filter(|_| matches!(response.status, 301 | 302 | 303 | 307 | 308))
+            // the first `Location` field as sent, as curl keeps the first: `headers` joins several into one value
+            let Some(location) =
+                response.location.as_ref().filter(|_| matches!(response.status, 301 | 302 | 303 | 307 | 308))
             else {
                 return Ok(response);
             };
@@ -205,7 +218,10 @@ impl Plan {
                 return Err(NetError::TooManyRedirects { max_redirects: MAX_REDIRECTS });
             }
             followed += 1;
-            let next = url.join(&location).map_err(|e| NetError::InvalidUrl {
+            let location = std::str::from_utf8(location).map_err(|_| NetError::InvalidUrl {
+                reason: format!("the {} response's Location is not valid UTF-8", response.status),
+            })?;
+            let next = url.join(location).map_err(|e| NetError::InvalidUrl {
                 reason: format!("the {} response's Location is not a valid URL: {e}", response.status),
             })?;
             if !matches!(next.scheme(), "http" | "https") {
@@ -217,8 +233,8 @@ impl Plan {
                     ),
                 });
             }
-            if matches!(response.status, 301..=303) {
-                self.body = None;
+            if matches!(response.status, 301..=303) && self.body.take().is_some() {
+                self.body_dropped = true;
             }
             let same_origin = url.scheme() == next.scheme()
                 && url.host_str() == next.host_str()
@@ -247,8 +263,11 @@ impl Plan {
             }
             RequestBody::Full(body.clone())
         } else {
-            // a length the script set no longer describes the (dropped) body
-            headers.retain(|name, _| !name.eq_ignore_ascii_case("content-length"));
+            // a length the script set no longer describes a body a redirect dropped; on a request that never had
+            // one it stays, and `Prepared` checks it (`0` is sent, any other length refused)
+            if self.body_dropped {
+                headers.retain(|name, _| !name.eq_ignore_ascii_case("content-length"));
+            }
             RequestBody::Empty
         };
         let options = ClientOptions {
@@ -269,8 +288,8 @@ impl Plan {
 
 // ---- Proxies ----
 
-/// The proxy variables curl reads, as the engine sees them: the process's environment, unless the embedder gave the
-/// engine its own ([`set_proxy_variables`]).
+/// The proxy variables curl reads, as the engine sees them: the process's environment as `@lute/process.env` leaves
+/// it (curl sees Lute's `setenv`), unless the embedder gave the engine its own ([`set_proxy_variables`]).
 #[derive(Clone, Default)]
 struct ProxyVariables(Option<Arc<BTreeMap<String, String>>>);
 
@@ -290,14 +309,17 @@ impl ProxyVariables {
     fn get(&self, name: &str) -> Option<String> {
         let value = match &self.0 {
             Some(variables) => variables.get(name).cloned(),
-            None => std::env::var(name).ok(),
+            None => {
+                neoc_vm_lute_process::env_var(name).map(|value| String::from_utf8_lossy(&value).into_owned())
+            }
         };
         value.filter(|value| !value.trim().is_empty())
     }
 
     /// The proxy curl would use for `url`: none when `no_proxy` (or `NO_PROXY`) covers its host; otherwise
     /// `<scheme>_proxy` (lower case, then upper case, except `HTTP_PROXY`, which curl never reads), then `all_proxy`
-    /// (`ALL_PROXY`).
+    /// (`ALL_PROXY`). A proxy address that is not valid is an error naming the variable, never its value (which may
+    /// hold a password).
     fn proxy_for(&self, url: &url::Url) -> Result<Option<neoc_net::Proxy>, NetError> {
         let Some(host) = url.host() else { return Ok(None) };
         let no_proxy = self.get("no_proxy").or_else(|| self.get("NO_PROXY"));
@@ -305,20 +327,31 @@ impl ProxyVariables {
             return Ok(None);
         }
         let scheme = url.scheme().to_ascii_lowercase();
-        let named = format!("{scheme}_proxy");
-        let spec = self
-            .get(&named)
-            .or_else(|| if scheme == "http" { None } else { self.get(&named.to_ascii_uppercase()) })
-            .or_else(|| self.get("all_proxy"))
-            .or_else(|| self.get("ALL_PROXY"));
-        spec.map(|spec| neoc_net::Proxy::parse(&spec)).transpose()
+        let lower = format!("{scheme}_proxy");
+        let upper = lower.to_ascii_uppercase();
+        let mut names = vec![lower.as_str()];
+        if scheme != "http" {
+            names.push(upper.as_str());
+        }
+        names.extend(["all_proxy", "ALL_PROXY"]);
+        let Some((name, spec)) = names.into_iter().find_map(|name| self.get(name).map(|spec| (name, spec)))
+        else {
+            return Ok(None);
+        };
+        neoc_net::Proxy::parse(&spec)
+            .map(Some)
+            .map_err(|error| NetError::InvalidInput { reason: format!("the proxy in `{name}`: {error}") })
     }
 }
 
-/// Whether curl's `no_proxy` list (names and addresses, separated by commas or spaces) covers `host`: `*` covers every
-/// host; a name covers itself and its subdomains (a leading `.` is ignored, case is not); an address covers itself,
-/// or an address range when written `address/bits`.
+/// Whether curl's `no_proxy` list (names and addresses, separated by commas or spaces) covers `host`: a list that is
+/// `*` alone covers every host (a `*` among other entries matches nothing, as in curl); a name covers itself and its
+/// subdomains (a leading `.` is ignored, case is not); an address covers itself, or an address range when written
+/// `address/bits`.
 fn no_proxy_covers(list: &str, host: &url::Host<&str>) -> bool {
+    if list == "*" {
+        return true;
+    }
     let address: Option<std::net::IpAddr> = match host {
         url::Host::Ipv4(ip) => Some((*ip).into()),
         url::Host::Ipv6(ip) => Some((*ip).into()),
@@ -329,9 +362,6 @@ fn no_proxy_covers(list: &str, host: &url::Host<&str>) -> bool {
         _ => String::new(),
     };
     list.split([',', ' ', '\t']).map(str::trim).filter(|entry| !entry.is_empty()).any(|entry| {
-        if entry == "*" {
-            return true;
-        }
         if let Some(address) = address {
             let entry = entry.trim_start_matches('[').trim_end_matches(']');
             return match entry.split_once('/') {
@@ -408,6 +438,9 @@ struct Connection {
     close_ran: AtomicBool,
     /// The connection's task has ended: a close frame the script asked for has been sent (or could not be).
     transport_done: AtomicBool,
+    /// When the script closed the connection, the time by which the task must have sent what was queued and the
+    /// close frame; it drops the connection then, even in the middle of a write a stalled peer never reads.
+    close_by: watch::Sender<Option<tokio::time::Instant>>,
 }
 
 impl Connection {
@@ -550,6 +583,7 @@ fn close(_: &Lua, args: MultiValue) -> LuteResult<()> {
     let handle = data.borrow::<Handle>()?;
     handle.connection.finish(1000, Vec::new());
     if !handle.connection.closed.swap(true, Ordering::SeqCst) {
+        handle.connection.close_by.send_replace(Some(tokio::time::Instant::now() + CLOSE_TIMEOUT));
         let _ = handle.commands.send(Command::Close);
     }
     Ok(())
@@ -590,6 +624,7 @@ fn connect(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
         close_scheduled: AtomicBool::new(false),
         close_ran: AtomicBool::new(false),
         transport_done: AtomicBool::new(false),
+        close_by: watch::Sender::new(None),
     });
     // curl sends a `Sec-WebSocket-Protocol` the script sets as it is; `neoc-net` makes that header from the offers
     let (offers, headers): (Vec<_>, Vec<_>) =
@@ -645,17 +680,26 @@ async fn transport(
 ) {
     // the handle may be collected while the connection is open: its commands end, the connection goes on
     let mut listening = true;
+    let mut close_by = connection.close_by.subscribe();
     loop {
         tokio::select! {
             command = commands.recv(), if listening => match command {
                 Some(Command::Send(message)) => {
-                    if let Err(error) = socket.send(message).await {
+                    let sent = tokio::select! {
+                        sent = socket.send(message) => sent,
+                        // closed, and the peer has not taken what was queued in time: dropped
+                        () = passed(&mut close_by) => return,
+                    };
+                    if let Err(error) = sent {
                         connection.failed(format!("websocket send failed: {error}"));
                         return;
                     }
                 }
                 Some(Command::Close) => {
-                    let _ = socket.send(Message::Close(None)).await;
+                    tokio::select! {
+                        _ = socket.send(Message::Close(None)) => {}
+                        () = passed(&mut close_by) => {}
+                    }
                     return;
                 }
                 None => listening = false,
@@ -670,7 +714,8 @@ async fn transport(
                     if !connection.closed.swap(true, Ordering::SeqCst) {
                         connection.finish(code, reason);
                     }
-                    let _ = socket.close(None).await;
+                    // the answering close frame, as long as a peer that stopped reading allows
+                    let _ = tokio::time::timeout(CLOSE_TIMEOUT, socket.close(None)).await;
                     return;
                 }
                 Some(Ok(_)) => {}
@@ -684,6 +729,19 @@ async fn transport(
                 }
             },
         }
+    }
+}
+
+/// Once the script has closed the connection and its time to finish (`close_by`) has passed; never before.
+async fn passed(close_by: &mut watch::Receiver<Option<tokio::time::Instant>>) {
+    let at = match close_by.wait_for(Option::is_some).await {
+        Ok(at) => *at,
+        // the connection is gone, and with it any close
+        Err(_) => None,
+    };
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -720,6 +778,22 @@ mod tests {
         assert!(socks.proxy_for(&url::Url::parse("http://x.example/").unwrap()).is_err());
     }
 
+    /// A proxy address that is not valid is reported by the variable that holds it, never by its value.
+    #[test]
+    fn a_bad_proxy_is_named_by_its_variable_not_its_value() {
+        for (name, spec) in [
+            ("http_proxy", "socks5://user:s3cr3t@s:1"),
+            ("HTTPS_PROXY", "http://user:s3cr3t@proxy.example:99999"),
+            ("ALL_PROXY", "http://user:s3cr3t@"),
+        ] {
+            let env = variables(&[(name, spec)]);
+            let url = if name == "HTTPS_PROXY" { "https://x.example/" } else { "http://x.example/" };
+            let error = env.proxy_for(&url::Url::parse(url).unwrap()).err().unwrap().to_string();
+            assert!(error.contains(&format!("`{name}`")), "{error}");
+            assert!(!error.contains("s3cr3t") && !error.contains("user"), "{error}");
+        }
+    }
+
     #[test]
     fn no_proxy_covers_names_subdomains_addresses_and_ranges() {
         let covers = |list: &str, url: &str| {
@@ -727,6 +801,10 @@ mod tests {
             no_proxy_covers(list, &url.host().unwrap())
         };
         assert!(covers("*", "http://anything.example/"));
+        // as curl: `*` bypasses only as the whole list; among other entries it matches nothing
+        assert!(!covers("localhost,*", "http://anything.example/"));
+        assert!(!covers("* localhost", "http://10.0.0.1/"));
+        assert!(covers("localhost,*", "http://localhost/"));
         assert!(covers("example.com", "http://example.com/"));
         assert!(covers("example.com", "http://www.EXAMPLE.com/"));
         assert!(covers(".example.com", "http://www.example.com/"));

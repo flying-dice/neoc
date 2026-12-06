@@ -173,6 +173,23 @@ mod tests {
         Ok(())
     }
 
+    /// A block string over several lines, as a table type's key or as an expression: its span and its token's end
+    /// on the line where it ends, not on its first line.
+    #[test]
+    fn a_multi_line_block_string_ends_on_its_last_line() -> mlua::Result<()> {
+        let text = run(
+            r"local entry = luau.parse('type U = { [ [[a\nbc]] ]: number }').root.statements[1].type.entries[1]
+            local expr = luau.parse('local s = [[x\nyz]]').root.statements[1].values[1].node
+            local function span(s) return `{s.beginLine}:{s.beginColumn}-{s.endLine}:{s.endColumn}` end
+            return table.concat({
+                span(entry.key.location), span(entry.key.token.location), span(entry.colon.location),
+                span(expr.token.location),
+            }, '|')",
+        )?;
+        assert_eq!(text, "1:14-2:3|1:14-2:3|2:7-2:8|1:11-2:3");
+        Ok(())
+    }
+
     #[test]
     fn span_numbers_out_of_range_are_clamped() -> mlua::Result<()> {
         let text = run(
@@ -185,23 +202,29 @@ mod tests {
 
     #[test]
     fn resolve_module_stops_a_config_that_never_ends() -> mlua::Result<()> {
-        let dir = std::env::temp_dir().join(format!("neoc-lute-luau-config-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).map_err(mlua::Error::external)?;
-        std::fs::write(dir.join(".config.luau"), "while true do end\nreturn {}")
-            .map_err(mlua::Error::external)?;
-        std::fs::write(dir.join("main.luau"), "return 1").map_err(mlua::Error::external)?;
-        let main = dir.join("main.luau").to_string_lossy().replace('\\', "/");
-        let started = std::time::Instant::now();
-        let text = run(&format!(
-            r"local ok, e = pcall(luau.resolveModule, '@alias/thing', '@{main}')
-            return tostring(ok) .. '|' .. e"
-        ));
-        let took = started.elapsed();
-        std::fs::remove_dir_all(&dir).map_err(mlua::Error::external)?;
-        let text = text?;
-        assert!(text.starts_with("false|"), "{text}");
-        assert!(text.contains("configuration execution timed out"), "{text}");
-        assert!(took < std::time::Duration::from_secs(10), "took {took:?}");
+        // on the config's main thread, and in a coroutine it starts (whose errors `wrap` passes on)
+        for (case, config) in [
+            ("main", "while true do end\nreturn {}"),
+            ("coroutine", "coroutine.wrap(function() while true do end end)()\nreturn {}"),
+        ] {
+            let dir =
+                std::env::temp_dir().join(format!("neoc-lute-luau-config-{case}-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).map_err(mlua::Error::external)?;
+            std::fs::write(dir.join(".config.luau"), config).map_err(mlua::Error::external)?;
+            std::fs::write(dir.join("main.luau"), "return 1").map_err(mlua::Error::external)?;
+            let main = dir.join("main.luau").to_string_lossy().replace('\\', "/");
+            let started = std::time::Instant::now();
+            let text = run(&format!(
+                r"local ok, e = pcall(luau.resolveModule, '@alias/thing', '@{main}')
+                return tostring(ok) .. '|' .. e"
+            ));
+            let took = started.elapsed();
+            std::fs::remove_dir_all(&dir).map_err(mlua::Error::external)?;
+            let text = text?;
+            assert!(text.starts_with("false|"), "{case}: {text}");
+            assert!(text.contains("configuration execution timed out"), "{case}: {text}");
+            assert!(took < std::time::Duration::from_secs(10), "{case}: took {took:?}");
+        }
         Ok(())
     }
 

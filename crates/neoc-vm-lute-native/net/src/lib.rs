@@ -163,8 +163,16 @@ mod tests {
     use neoc_vm_core::scheduler::{Scheduler, defer_current};
 
     /// An engine with `client`, `server` and `net` as globals, and `pass()`, which lets the scheduler's other threads
-    /// run (as `task.deferSelf` does).
+    /// run (as `task.deferSelf` does). It reads no proxy variables (an empty set in place of the environment's), so
+    /// that a proxy in the shell running the tests cannot take loopback requests away from their listeners.
     fn lua() -> mlua::Lua {
+        let lua = engine();
+        super::client::set_proxy_variables(&lua, std::collections::BTreeMap::new());
+        lua
+    }
+
+    /// [`lua`], reading its proxy variables from the environment as `@lute/process.env` leaves it.
+    fn engine() -> mlua::Lua {
         let lua = neoc_vm_core::make_engine().unwrap();
         lua.globals().set("client", super::client::open(&lua).unwrap()).unwrap();
         lua.globals().set("server", super::server::open(&lua).unwrap()).unwrap();
@@ -730,5 +738,172 @@ mod tests {
             "#,
         );
         assert_eq!(strings(&lua, "big"), ["413", "Payload Too Large", "nil"]);
+    }
+
+    /// Proxy variables a script sets or unsets through `@lute/process.env` are the ones its requests use, as curl
+    /// sees Lute's `setenv`.
+    #[test]
+    fn proxy_variables_set_through_process_env_are_read() {
+        let proxy = outside_proxy();
+        let lua = engine();
+        lua.globals().set("process", neoc_vm_lute_process::open(&lua).unwrap()).unwrap();
+        run(
+            &lua,
+            &format!(
+                r#"
+                local instance = server.serve({{ port = 0, handler = function() return "direct" end }})
+                local url = `127.0.0.1:{{instance.port}}/path`
+                -- set in this order so that whatever the shell running the tests holds is overridden
+                process.env.no_proxy = "none.invalid"
+                process.env.http_proxy = "127.0.0.1:{proxy}"
+                local proxied = client.request(url).body
+                process.env.no_proxy = "127.0.0.1"
+                local bypassed = client.request(url).body
+                process.env.no_proxy = "none.invalid"
+                process.env.http_proxy = nil
+                process.env.all_proxy = nil
+                process.env.ALL_PROXY = nil
+                local unset = client.request(url).body
+                process.env.no_proxy = nil
+                results = {{ proxied, bypassed, unset }}
+                instance.close()
+                "#
+            ),
+        );
+        let results = strings(&lua, "results");
+        assert!(results[0].starts_with("proxied GET http://127.0.0.1:"), "{results:?}");
+        assert_eq!(results[1..], ["direct", "direct"], "{results:?}");
+    }
+
+    /// A server outside the engine that answers each request with `answer(request line, head)` and closes. Gives
+    /// its port.
+    fn raw_server(answer: fn(&str, &str) -> String) -> u16 {
+        use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+            runtime.block_on(async move {
+                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+                while let Ok((socket, _)) = listener.accept().await {
+                    let mut reader = BufReader::new(socket);
+                    let mut first = String::new();
+                    let mut head = String::new();
+                    reader.read_line(&mut first).await.unwrap();
+                    loop {
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).await.unwrap() == 0 || line == "\r\n" {
+                            break;
+                        }
+                        head.push_str(&line.to_ascii_lowercase());
+                    }
+                    let mut socket = reader.into_inner();
+                    socket.write_all(answer(first.trim(), &head).as_bytes()).await.unwrap();
+                    let _ = socket.shutdown().await;
+                }
+            });
+        });
+        port
+    }
+
+    /// A redirect with two `Location` fields goes to the first, as curl takes it, not to the two joined.
+    #[test]
+    fn a_redirect_goes_to_the_first_location_field() {
+        let port = raw_server(|first, _| {
+            let (status, extra, body) = if first.starts_with("GET /start ") {
+                ("302 Found", "Location: /dest?a=1\r\nLocation: /elsewhere\r\n", "")
+            } else if first.starts_with("GET /dest?a=1 ") {
+                ("200 OK", "", "arrived")
+            } else {
+                ("404 Not Found", "", "lost")
+            };
+            format!(
+                "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        });
+        let lua = lua();
+        run(&lua, &format!(r#"result = client.request("127.0.0.1:{port}/start").body"#));
+        let result: String = lua.load("return result").eval().unwrap();
+        assert_eq!(result, "arrived");
+    }
+
+    /// A `Content-Length` the script sets on a request without a body is sent when it is `0` and refused otherwise;
+    /// a body a redirect drops takes the script's length with it (the `0` on the next hop is the empty `PUT`'s own).
+    #[test]
+    fn a_content_length_without_a_body_is_kept_and_checked() {
+        let port = raw_server(|first, head| {
+            let length = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length: "))
+                .unwrap_or("none")
+                .trim()
+                .to_owned();
+            let (status, extra) = if first.starts_with("PUT /move ") {
+                ("303 See Other", "Location: /dest\r\n")
+            } else {
+                ("200 OK", "")
+            };
+            let body = format!("{} {length}", first.split(' ').next().unwrap_or_default());
+            format!(
+                "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        });
+        let lua = lua();
+        run(
+            &lua,
+            &format!(
+                r#"
+                local base = "127.0.0.1:{port}"
+                local zero = client.request(`{{base}}/`, {{ method = "DELETE", headers = {{ ["Content-Length"] = "0" }} }})
+                local ok, e = pcall(client.request, `{{base}}/`, {{ method = "DELETE", headers = {{ ["Content-Length"] = "5" }} }})
+                local moved = client.request(`{{base}}/move`, {{ method = "PUT", body = "abc", headers = {{ ["Content-Length"] = "3" }} }})
+                results = {{ zero.body, tostring(ok), tostring(string.find(e, "Content-Length", 1, true) ~= nil), moved.body }}
+                "#
+            ),
+        );
+        assert_eq!(strings(&lua, "results"), ["DELETE 0", "false", "true", "PUT 0"]);
+    }
+
+    /// A script that closes a WebSocket whose peer has stopped reading ends anyway: what was queued gets the close
+    /// time limit, then the connection is dropped and the run let go; `onclose(1000, "")` has run.
+    #[test]
+    fn a_close_ends_the_run_when_the_peer_stops_reading() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+            runtime.block_on(async move {
+                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+                let (socket, _) = listener.accept().await.unwrap();
+                let ws = tokio_tungstenite::accept_async(socket).await.unwrap();
+                // never reads again
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                drop(ws);
+            });
+        });
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let lua = lua();
+            let started = std::time::Instant::now();
+            run(
+                &lua,
+                &format!(
+                    r#"local ws = client.websocket("ws://127.0.0.1:{port}", {{ onclose = function(code) closed = code end }})
+                    ws:send(string.rep("x", 32 * 1024 * 1024))
+                    ws:close()"#
+                ),
+            );
+            let closed: i64 = lua.load("return closed").eval().unwrap();
+            let _ = done.send((closed, started.elapsed()));
+        });
+        let (closed, took) = finished
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("the run never ended: the stalled connection held it");
+        assert_eq!(closed, 1000);
+        assert!(took >= super::client::CLOSE_TIMEOUT / 2, "the queued message was not given time: {took:?}");
     }
 }

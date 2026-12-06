@@ -23,6 +23,7 @@
 #include "lua.h"
 #include "lualib.h"
 
+#include <algorithm>
 #include <climits>
 #include <cstddef>
 #include <cstring>
@@ -324,6 +325,17 @@ struct AstSerialize : public Luau::AstVisitor
         if (!node)
             throw std::runtime_error("@lute/luau: the parser kept no concrete syntax for a node");
         return node;
+    }
+
+    // neoc: where `contents` ends when it starts at `from`, across its line feeds as advancePosition counts them. Lute
+    // added the length to the column, which put the end of a multi-line token (a block string) on its first line.
+    static Luau::Position endAfter(Luau::Position from, std::string_view contents)
+    {
+        const size_t lastNewline = contents.rfind('\n');
+        if (lastNewline == std::string_view::npos)
+            return Luau::Position{from.line, from.column + static_cast<uint32_t>(contents.size())};
+        const auto lines = static_cast<uint32_t>(std::count(contents.begin(), contents.end(), '\n'));
+        return Luau::Position{from.line + lines, static_cast<uint32_t>(contents.size() - lastNewline - 1)};
     }
 
     void advancePosition(std::string_view contents)
@@ -724,7 +736,7 @@ struct AstSerialize : public Luau::AstVisitor
 
         size_t textLength = strlen(text);
 
-        Luau::Position endPosition{position.line, position.column + static_cast<uint32_t>(textLength)};
+        Luau::Position endPosition = endAfter(position, std::string_view{text, textLength}); // neoc: across lines
         serialize(Luau::Location{position, endPosition});
         lua_setfield(L, -2, "location");
 
@@ -2113,9 +2125,8 @@ struct AstSerialize : public Luau::AstVisitor
                         lua_createtable(L, 0, preambleSize + 2);
 
                         Luau::Position initialPosition = item.stringPosition;
-                        Luau::Position endPosition = {
-                            initialPosition.line, initialPosition.column + static_cast<uint32_t>(strlen(item.stringInfo->sourceString.data))
-                        };
+                        // neoc: across the lines of a multi-line `[[...]]` key, as the token's own end is
+                        Luau::Position endPosition = endAfter(initialPosition, item.stringInfo->sourceString.data);
                         withLocation(Luau::Location{initialPosition, endPosition});
 
                         lua_pushstring(L, "type");

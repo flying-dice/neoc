@@ -3229,6 +3229,7 @@ dependencies = [
  "hyper-util",
  "neoc-net",
  "neoc-vm-core",
+ "neoc-vm-lute-process",
  "tokio",
  "tokio-tungstenite 0.30.0",
  "url",

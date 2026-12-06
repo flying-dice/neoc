@@ -56,6 +56,9 @@ pub struct Response {
     pub status: u16,
     /// The headers, one entry per name (see [`crate::collect_headers`]).
     pub headers: Vec<(String, String)>,
+    /// The first `Location` field, as the server sent it: for a caller that follows redirects itself (`headers`
+    /// joins several fields of one name into one value).
+    pub location: Option<Vec<u8>>,
     /// The URL the response came from: the last one of the chain.
     pub url: String,
     /// At least one redirect was followed.
@@ -142,9 +145,11 @@ async fn send_inner(
     let closer = BodyCloser(Arc::new(Mutex::new(Some(conn.driver.clone()))));
     let status = resp.status().as_u16();
     let headers = crate::collect_headers(resp.headers());
+    let location = resp.headers().get(LOCATION).map(|value| value.as_bytes().to_vec());
     Ok(Response {
         status,
         headers,
+        location,
         url: url.to_string(),
         redirected,
         body: Body { incoming: resp.into_body(), conn: Some(conn), closer, reuse, deadline, done: false },
@@ -320,7 +325,7 @@ async fn head(prepared: Prepared, spawn: &Spawner, pool: Option<&HttpPool>) -> R
         if let Some(proxy) = proxy.as_ref().filter(|_| !target.tls) {
             *request.uri_mut() = target
                 .absolute_target()
-                .parse()
+                .parse::<hyper::Uri>()
                 .map_err(|e: hyper::http::uri::InvalidUri| NetError::invalid_url(e.to_string()))?;
             if let Some(value) = proxy.authorization()
                 && !request.headers().contains_key(hyper::header::PROXY_AUTHORIZATION)
@@ -467,9 +472,11 @@ impl<'u> Target<'u> {
         &self.url[Position::BeforePath..Position::AfterQuery]
     }
 
-    /// The URL without its fragment: the request target in absolute form, as a proxy takes it.
-    fn absolute_target(&self) -> &str {
-        &self.url[..Position::AfterQuery]
+    /// The request target in absolute form, as a proxy takes it: the scheme, host, port, path and query. Never the
+    /// URL's user and password (the origin form never sent them; a proxy would write them to its log) nor its
+    /// fragment.
+    fn absolute_target(&self) -> String {
+        format!("{}://{}{}", self.url.scheme(), self.host_header(), self.request_target())
     }
 
     /// `host:port`, an IPv6 address in brackets: what a TCP connect, or a proxy's `CONNECT`, takes.

@@ -62,7 +62,7 @@ static NC::ConfigStatus convert(ConfigStatus status)
 // hangs `resolveModule` in a Luau state of its own, which the caller's interrupt does not reach.
 static constexpr std::chrono::milliseconds kConfigBudget{2000};
 
-// neoc: the deadline of the config being run, kept as the config state's thread data.
+// neoc: the deadline of the config being run, kept as the thread data of the config state's main thread.
 struct ConfigDeadline
 {
     std::chrono::steady_clock::time_point at;
@@ -99,16 +99,18 @@ FileVfsContext::FileVfsContext(std::string requirerChunkname)
     // neoc: Luau calls these around running a `.config.luau` (`extractLuauConfig`): the first starts the clock on the
     // config's fresh state, the second (at loop back edges, calls and returns) raises an error once the budget is
     // spent, which ends the config and reaches the caller as a resolution error. Never from the collector (gc >= 0).
+    // The deadline is kept on the state's main thread and read from there: the interrupt runs on whichever thread
+    // is executing, and a coroutine the config creates has no thread data of its own.
     luauConfigInit = [this](lua_State* L)
     {
         configDeadline.at = std::chrono::steady_clock::now() + kConfigBudget;
-        lua_setthreaddata(L, &configDeadline);
+        lua_setthreaddata(lua_mainthread(L), &configDeadline);
     };
     luauConfigInterrupt = [](lua_State* L, int gc)
     {
         if (gc >= 0)
             return;
-        const auto* deadline = static_cast<const ConfigDeadline*>(lua_getthreaddata(L));
+        const auto* deadline = static_cast<const ConfigDeadline*>(lua_getthreaddata(lua_mainthread(L)));
         if (deadline && std::chrono::steady_clock::now() >= deadline->at)
             luaL_errorL(L, "configuration execution timed out");
     };

@@ -20,11 +20,24 @@ const DEFAULT_PORT: u16 = 1080;
 const MAX_ANSWER: usize = 16 * 1024;
 
 /// An HTTP proxy: where it is, and the credentials of its address, if any (sent as `Proxy-Authorization: Basic`).
-#[derive(Clone, Debug)]
+///
+/// Its address may carry a password, so neither it nor the credentials are ever shown: errors name no part of the
+/// address but the scheme, `Debug` shows only `host:port` and whether there are credentials, and the header is
+/// marked sensitive (hyper's `Debug` of a request shows `Sensitive` for it).
+#[derive(Clone)]
 pub struct Proxy {
     /// `host:port`, an IPv6 address in brackets: what to connect to.
     authority: String,
     authorization: Option<HeaderValue>,
+}
+
+impl std::fmt::Debug for Proxy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Proxy")
+            .field("authority", &self.authority)
+            .field("credentials", &self.authorization.is_some())
+            .finish()
+    }
 }
 
 impl Proxy {
@@ -32,23 +45,27 @@ impl Proxy {
     /// when none is given. Only `http://` proxies are built.
     ///
     /// # Errors
-    /// `invalid_input` when `spec` is not such an address.
+    /// `invalid_input` when `spec` is not such an address. The message says why, never what the address is: it may
+    /// hold a password.
     pub fn parse(spec: &str) -> Result<Self, NetError> {
         let spec = spec.trim();
         let with_scheme = if spec.contains("://") { spec.to_owned() } else { format!("http://{spec}") };
+        // `url`'s parse errors are fixed phrases ("invalid port number"), never the input
         let url = Url::parse(&with_scheme)
-            .map_err(|e| NetError::invalid_input(format!("the proxy address `{spec}` is not valid: {e}")))?;
+            .map_err(|e| NetError::invalid_input(format!("the proxy address is not valid: {e}")))?;
         if url.scheme() != "http" {
             return Err(NetError::invalid_input(format!(
-                "the proxy `{spec}` is a {}:// proxy; only http:// proxies are supported",
+                "the proxy address names a {}:// proxy; only http:// proxies are supported",
                 url.scheme()
             )));
         }
         let host = url
             .host_str()
             .filter(|host| !host.is_empty())
-            .ok_or_else(|| NetError::invalid_input(format!("the proxy address `{spec}` has no host")))?;
-        let authority = format!("{host}:{}", url.port().unwrap_or(DEFAULT_PORT));
+            .ok_or_else(|| NetError::invalid_input("the proxy address has no host"))?;
+        // `Url` drops a port that is the scheme's own: an `http://host:80` it gives back without one
+        let port = url.port().unwrap_or(if names_port(&with_scheme) { 80 } else { DEFAULT_PORT });
+        let authority = format!("{host}:{port}");
         let authorization = if url.username().is_empty() && url.password().is_none() {
             None
         } else {
@@ -58,10 +75,10 @@ impl Proxy {
             credentials.push(b':');
             credentials.extend_from_slice(&password);
             let value = format!("Basic {}", base64(&credentials));
-            Some(
-                HeaderValue::from_str(&value)
-                    .map_err(|_| NetError::invalid_input("the proxy's credentials are not valid"))?,
-            )
+            let mut value = HeaderValue::from_str(&value)
+                .map_err(|_| NetError::invalid_input("the proxy's credentials are not valid"))?;
+            value.set_sensitive(true);
+            Some(value)
         };
         Ok(Self { authority, authorization })
     }
@@ -111,6 +128,18 @@ pub(crate) async fn tunnel(stream: &mut TcpStream, proxy: &Proxy, authority: &st
             proxy.authority
         ))),
     }
+}
+
+/// Whether the address (`scheme://…`) writes a port after its host, as curl tells `host:80` from `host`.
+fn names_port(with_scheme: &str) -> bool {
+    let rest = with_scheme.split_once("://").map_or(with_scheme, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or_default();
+    let host_port = authority.rsplit_once('@').map_or(authority, |(_, host_port)| host_port);
+    let after_host = match host_port.rfind(']') {
+        Some(end) => host_port.get(end + 1..).unwrap_or_default(),
+        None => host_port,
+    };
+    after_host.rsplit_once(':').is_some_and(|(_, port)| !port.is_empty())
 }
 
 /// `%XX` escapes decoded, as the user and password of a URL are written.
@@ -170,6 +199,47 @@ mod tests {
         assert!(Proxy::parse("http://").is_err());
     }
 
+    #[test]
+    fn an_explicit_port_80_is_kept_and_only_a_missing_port_is_1080() {
+        for (spec, authority) in [
+            ("http://proxy.example:80", "proxy.example:80"),
+            ("proxy.example:80", "proxy.example:80"),
+            ("http://u:p@proxy.example:80/", "proxy.example:80"),
+            ("[::1]:80", "[::1]:80"),
+            ("http://proxy.example", "proxy.example:1080"),
+            ("u:p@proxy.example", "proxy.example:1080"),
+            ("proxy.example:", "proxy.example:1080"),
+            ("[::1]", "[::1]:1080"),
+        ] {
+            assert_eq!(Proxy::parse(spec).unwrap().authority(), authority, "{spec}");
+        }
+    }
+
+    /// The address may hold a password: no error, `Debug` or header `Debug` shows it, or the credential made of it.
+    #[test]
+    fn a_proxy_password_is_never_shown() {
+        for spec in [
+            "http://user:s3cr3t@proxy.example:99999",
+            "socks5://user:s3cr3t@proxy.example:1080",
+            "https://user:s3cr3t@proxy.example",
+            "http://user:s3cr3t@",
+            "http://user:s3cr3t@proxy example",
+        ] {
+            let error = Proxy::parse(spec).err().unwrap();
+            let shown = format!("{error} {error:?}");
+            assert!(!shown.contains("s3cr3t") && !shown.contains("user"), "{spec}: {shown}");
+        }
+        let proxy = Proxy::parse("http://user:s3cr3t@proxy.example:8080").unwrap();
+        // base64("user:s3cr3t")
+        let credential = "dXNlcjpzM2NyM3Q=";
+        let authorization = proxy.authorization().unwrap();
+        assert!(authorization.is_sensitive());
+        for shown in [format!("{proxy:?}"), format!("{proxy:#?}"), format!("{authorization:?}")] {
+            assert!(!shown.contains("s3cr3t") && !shown.contains(credential), "{shown}");
+        }
+        assert_eq!(format!("{proxy:?}"), r#"Proxy { authority: "proxy.example:8080", credentials: true }"#);
+    }
+
     /// A loopback proxy: `CONNECT host:port` opens a tunnel (`200`, then bytes both ways); any other request is
     /// answered `200` with its request line and its `Proxy-Authorization` as the body. Gives its port and the request
     /// lines it saw.
@@ -223,9 +293,10 @@ mod tests {
         let (port, _) = proxy().await;
         let spawn: crate::Spawner = std::sync::Arc::new(|future| tokio::spawn(future).abort_handle());
         let proxy = Proxy::parse(&format!("http://user:pw@127.0.0.1:{port}")).unwrap();
+        // the destination's user and password stay out of the request line, where the proxy would log them
         let prepared = crate::Prepared::new(
             "GET",
-            "http://origin.invalid:8080/path?q=1#fragment".to_owned(),
+            "http://ou:opw@origin.invalid:8080/path?q=1#fragment".to_owned(),
             crate::RequestBody::Empty,
             &crate::ClientOptions::default(),
         )
