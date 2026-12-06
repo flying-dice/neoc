@@ -44,15 +44,16 @@ fn report_script_error(
     neoc_vm::exit(1);
 }
 
-/// Runs one chunk of a script, named `name`, and exits through [`report_script_error`] when it fails: the one way every
-/// entry (a file, `--eval`, a package, a compiled executable) runs script code, so each gets the same diagnostics.
+/// Runs one chunk of a script, the file `name` (or `<eval>`, `<compiled>`), and exits through [`report_script_error`]
+/// when it fails: the one way every entry (a file, `--eval`, a package, a compiled executable) runs script code, so each
+/// gets the same diagnostics. The chunk is named `@<name>`, as Lute names a script, so an error reads `<name>:<line>:`.
 pub async fn run_script(
     engine: &mlua::Lua,
     source: &[u8],
     name: &str,
     files: &(dyn Fn(&str) -> Option<String> + Sync),
 ) {
-    let chunk = neoc_vm::load_source(engine, source).set_name(name);
+    let chunk = neoc_vm::load_source(engine, source).set_name(format!("@{name}"));
     if let Err(e) = execute(chunk).await {
         report_script_error(&e, &String::from_utf8_lossy(source), name, files);
     }
@@ -105,14 +106,16 @@ pub fn fs_package_config(policy: Option<Arc<Permissions>>) -> PackageConfig {
 }
 
 /// Builds the Lua engine (unsafe globals stripped, `package` and `require` as `config` says),
-/// binding `user_args` as the `_NEOC_ARGS` global when any were supplied. Exits the process on engine-init
-/// failure.
-pub fn engine_with_args(user_args: &[String], config: &PackageConfig) -> mlua::Lua {
+/// binding `user_args` as the `_NEOC_ARGS` global when any were supplied. `program` is what is being run, as it was
+/// given (a script's path, a package's, `<eval>`, a compiled executable's own name), which `@lute/process.args` puts
+/// before the arguments as Lute does. Exits the process on engine-init failure.
+pub fn engine_with_args(program: &str, user_args: &[String], config: &PackageConfig) -> mlua::Lua {
     let made = tracing::info_span!(target: "neoc_perf", "vm.engine")
         .in_scope(|| neoc_vm::package::make_engine(neoc_vm::Life::new(), config));
     let engine = made.unwrap_or_else(|e| {
         report_error(NeocError::EngineInit(e.to_string()));
     });
+    neoc_vm::lute::set_program(&engine, program);
     if !user_args.is_empty() {
         let bound = engine.create_table().and_then(|tbl| {
             for (i, arg) in user_args.iter().enumerate() {
@@ -182,7 +185,13 @@ fn detect_embedded_payload() -> Option<Embedded> {
 async fn run_embedded(embedded: &Embedded) {
     install_shutdown_handler();
 
-    let user_args: Vec<String> = env::args().skip(1).collect();
+    // Lute hands a bundled executable its whole command line, its own name first (`argv[0]`)
+    let mut user_args: Vec<String> = env::args().collect();
+    let program = if user_args.is_empty() {
+        String::new()
+    } else {
+        user_args.remove(0)
+    };
 
     let policy = embedded.allow.as_ref().map(|allow| {
         let dir = env::current_dir().unwrap_or_default();
@@ -202,7 +211,7 @@ async fn run_embedded(embedded: &Embedded) {
         cpath_first: cpath,
         ..fs_package_config(policy)
     };
-    let engine = engine_with_args(&user_args, &config);
+    let engine = engine_with_args(&program, &user_args, &config);
 
     run_chunks(&engine, embedded.source.as_slice()).await;
 

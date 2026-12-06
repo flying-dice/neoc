@@ -27,8 +27,9 @@ use std::sync::Arc;
 use neoc_vm::PackageConfig;
 use std::{env, fs};
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory as _, Parser, Subcommand};
 use permissions::{Context, LinePrompter, Permissions};
+use std::ffi::OsString;
 
 /// neoc — a Lua runtime with a curated standard library. Unsafe Lua globals are
 /// stripped, and a script loads only the modules it is allowed (`neoc.json`,
@@ -86,7 +87,9 @@ fn ok_or_exit<T>(result: Result<T, String>) -> T {
 struct PermissionFlags {
     /// Allow a module for this run (repeatable, or comma-separated), for
     /// example `--allow lib:http,std:fs`. A native module is named bare:
-    /// `--allow my_lib`.
+    /// `--allow my_lib`. `NEOC_ALLOW` in the environment, written the same
+    /// way, allows its modules too, and a process the script starts inherits
+    /// it.
     #[arg(long = "allow", value_name = "MODULE", value_delimiter = ',')]
     allow: Vec<String>,
     /// Allow every module, without asking.
@@ -95,6 +98,45 @@ struct PermissionFlags {
     /// Never ask: refuse a module that is not allowed, even at a terminal.
     #[arg(long = "no-prompt")]
     no_prompt: bool,
+    /// The modules `NEOC_ALLOW` allows ([`ALLOW_VARIABLE`]), read by [`PermissionFlags::with_environment`].
+    #[arg(skip)]
+    environment: Vec<String>,
+}
+
+/// The environment variable that allows modules alongside `--allow`, with its syntax (decision 030).
+const ALLOW_VARIABLE: &str = "NEOC_ALLOW";
+
+/// The modules an `NEOC_ALLOW` value names: comma-separated as `--allow` takes them, with blanks around a name and empty
+/// entries (an empty value, a trailing comma) ignored.
+fn allow_list(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+impl PermissionFlags {
+    /// These flags with what `NEOC_ALLOW` allows added: the environment and the flags are combined, never one in place
+    /// of the other.
+    fn with_environment(mut self) -> Self {
+        // unset (or not text) allows nothing, as an empty value does
+        self.environment = allow_list(&env::var(ALLOW_VARIABLE).unwrap_or_default());
+        self
+    }
+
+    /// Every module allowed by name: by `--allow`, then by `NEOC_ALLOW`.
+    fn allowed(&self) -> impl Iterator<Item = &String> {
+        self.allow.iter().chain(&self.environment)
+    }
+}
+
+/// A namespaced module in `--allow` or `NEOC_ALLOW` that is not one of the runtime's is an error naming where it was
+/// written.
+fn check_flags(flags: &PermissionFlags) -> Result<(), Box<NeocError>> {
+    check_known(&flags.allow, "--allow")?;
+    check_known(&flags.environment, ALLOW_VARIABLE)
 }
 
 /// Expand one glob pattern to the matching file paths, walking from its leading
@@ -200,7 +242,7 @@ async fn run(paths: &[String], user_args: &[String], config: &PackageConfig) {
             neoc_vm::exit(1);
         });
 
-        let engine = engine_with_args(user_args, config);
+        let engine = engine_with_args(path, user_args, config);
         run_script(&engine, source.as_bytes(), path, &|chunk| {
             fs::read_to_string(chunk).ok()
         })
@@ -250,7 +292,7 @@ async fn run(paths: &[String], user_args: &[String], config: &PackageConfig) {
 async fn run_eval(source: &str, user_args: &[String], config: &PackageConfig) {
     install_shutdown_handler();
 
-    let engine = engine_with_args(user_args, config);
+    let engine = engine_with_args("<eval>", user_args, config);
     run_script(&engine, source.as_bytes(), "<eval>", &|_| None).await;
     drain_scheduler(&engine).await;
 }
@@ -269,7 +311,7 @@ fn check_known(modules: &[String], origin: &str) -> Result<(), Box<NeocError>> {
     }
 }
 
-/// What `package` and `require` are made of for this run: `neoc.json` and `--allow` grant modules, `-A` grants
+/// What `package` and `require` are made of for this run: `neoc.json`, `--allow` and `NEOC_ALLOW` grant modules, `-A` grants
 /// them all, and a person at a terminal is asked about the rest.
 fn build_package_config(
     flags: &PermissionFlags,
@@ -284,12 +326,12 @@ fn build_package_config(
     if let Some(config) = &config {
         check_known(&config.allow, &config.path.display().to_string())?;
     }
-    check_known(&flags.allow, "--allow")?;
+    check_flags(flags)?;
 
     let allow: Vec<String> = config
         .iter()
         .flat_map(|c| c.allow.clone())
-        .chain(flags.allow.clone())
+        .chain(flags.allowed().cloned())
         .collect();
     let mut policy = policy_for(flags, allow, dir, config.map(|c| c.path));
     if let Some(source) = eval_source {
@@ -329,6 +371,31 @@ fn terminal_prompter(
     })
 }
 
+/// The command line as clap reads it. A first argument that is neither a subcommand nor a flag is a script to run, as
+/// Lute's CLI takes it (`climain.cpp`, "Default to 'run' command"): `neoc s.luau a b` is `neoc run s.luau -- a b`, every
+/// argument after the script being the script's own.
+fn command_line(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
+    let mut args: Vec<OsString> = args.into_iter().collect();
+    let command = Cli::command();
+    let known = |name: &str| {
+        name == "help"
+            || command.get_subcommands().any(|sub| {
+                sub.get_name() == name || sub.get_all_aliases().any(|alias| alias == name)
+            })
+    };
+    let script = args.get(1).is_some_and(|first| {
+        let first = first.to_string_lossy();
+        !first.starts_with('-') && !known(&first)
+    });
+    if script {
+        let rest = args.split_off(2);
+        args.insert(1, OsString::from("run"));
+        args.push(OsString::from("--"));
+        args.extend(rest);
+    }
+    args
+}
+
 fn main() {
     // A self-contained executable carries its payload in a trailer and is invoked as `<exe> [script args]`, with no
     // subcommand: run it before clap parses, so bundled binaries never see a CLI surface.
@@ -336,7 +403,7 @@ fn main() {
         return;
     }
 
-    match Cli::parse().command {
+    match Cli::parse_from(command_line(env::args_os())).command {
         Commands::Init(args) => ok_or_exit(init::run(&args)),
         Commands::Compile(args) => {
             let output = ok_or_exit(compile::run(&args));
@@ -353,6 +420,7 @@ fn main() {
             permissions,
             args,
         } => {
+            let permissions = permissions.with_environment();
             // a directory, a .zip or a .tar.gz is a package: its own entry, files and permissions
             if let ([path], None) = (paths.as_slice(), &eval)
                 && package::is_package_path(path)
@@ -382,6 +450,42 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn line(args: &[&str]) -> Vec<String> {
+        command_line(args.iter().map(OsString::from))
+            .into_iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn a_first_argument_that_is_no_subcommand_or_flag_is_a_script_to_run() {
+        assert_eq!(
+            line(&["neoc", "s.luau", "a", "-A"]),
+            ["neoc", "run", "s.luau", "--", "a", "-A"]
+        );
+        assert_eq!(line(&["neoc", "s.luau"]), ["neoc", "run", "s.luau", "--"]);
+        for kept in [
+            &["neoc", "run", "s.luau"][..],
+            &["neoc", "help"],
+            &["neoc", "bundle", "x"],
+            &["neoc", "-A", "s.luau"],
+            &["neoc", "--version"],
+            &["neoc"],
+        ] {
+            assert_eq!(line(kept), kept, "{kept:?}");
+        }
+    }
+
+    #[test]
+    fn neoc_allow_is_split_as_allow_is_and_blanks_are_ignored() {
+        assert_eq!(allow_list("lib:http,std:fs"), ["lib:http", "std:fs"]);
+        assert_eq!(
+            allow_list(" @lute/io , ,@lute/fs,"),
+            ["@lute/io", "@lute/fs"]
+        );
+        assert!(allow_list("").is_empty());
+    }
 
     #[test]
     fn a_single_star_stays_in_one_folder_and_a_double_star_goes_through_them() {

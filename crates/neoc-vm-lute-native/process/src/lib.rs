@@ -116,11 +116,15 @@ fn exec_path(lua: &Lua) -> mlua::Result<Function> {
     })
 }
 
-/// `args`: the script's arguments, read-only. Lute gives the arguments from the script's path on (`lute run
-/// script.luau a b` is `{"script.luau", "a", "b"}`); neoc gives a script the arguments after `--` (`_NEOC_ARGS`, read
-/// when the module is first required), and the script's path is not among them.
+/// `args`: what is being run and its arguments, read-only, as Lute gives them from the script's path on (`lute run
+/// script.luau a b` is `{"script.luau", "a", "b"}`): the program the host recorded
+/// ([`set_program`](neoc_vm_core::lute::set_program)), then the script's arguments (`_NEOC_ARGS`, read when the module
+/// is first required).
 fn args(lua: &Lua) -> mlua::Result<Table> {
     let args = lua.create_table()?;
+    if let Some(program) = neoc_vm_core::lute::program(lua) {
+        args.raw_push(program)?;
+    }
     if let Value::Table(given) = lua.globals().raw_get::<Value>("_NEOC_ARGS")? {
         for arg in given.sequence_values::<Value>() {
             if let Value::String(arg) = arg? {
@@ -229,6 +233,22 @@ mod tests {
         assert_eq!(caught(&lua, "process.args[3] = 'c'"), "main.luau:1: attempt to modify a readonly table");
         let none: i64 = super::tests::lua().load("return #process.args").eval().unwrap();
         assert_eq!(none, 0);
+    }
+
+    #[test]
+    fn args_start_with_the_program_as_lutes_do() {
+        let lua = mlua::Lua::new();
+        neoc_vm_core::lute::set_program(&lua, "s.luau");
+        lua.load("_NEOC_ARGS = { 'a', 'b' }").exec().unwrap();
+        lua.globals().set("process", open(&lua).unwrap()).unwrap();
+        let joined: String = lua.load("return table.concat(process.args, '|')").eval().unwrap();
+        assert_eq!(joined, "s.luau|a|b");
+
+        let alone = mlua::Lua::new();
+        neoc_vm_core::lute::set_program(&alone, "s.luau");
+        alone.globals().set("process", open(&alone).unwrap()).unwrap();
+        let joined: String = alone.load("return table.concat(process.args, '|')").eval().unwrap();
+        assert_eq!(joined, "s.luau");
     }
 
     /// Refused as Lute's `luaL_optinteger` refuses it: a string after the calling line, which `pcall` catches.
