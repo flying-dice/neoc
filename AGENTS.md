@@ -22,6 +22,10 @@ In the same change, revise each affected product guide to reflect the latest sup
 
 For cross-runtime benchmarks and GitHub regression evidence, follow the [performance-baseline skill](.agents/skills/performance-baseline/SKILL.md). Keep the capability matrix current when adding a library or product feature.
 
+## Lute compatibility
+
+For any step of making neoc a drop-in replacement for Lute (story 030 in `crates/neoc/requirements/`), use the repository's [lute-compat skill](.agents/skills/lute-compat/SKILL.md): the local pull-request process, the worker brief, the gates and the review.
+
 ## Module performance tuning
 
 For a module performance assignment, use the repository’s [tune-neoc-module skill](.agents/skills/tune-neoc-module/SKILL.md). It defines the control, profiling, paired measurement and worker handoff.

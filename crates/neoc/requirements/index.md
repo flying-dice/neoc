@@ -54,7 +54,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 
 ### Lute compatibility
 
-- [Run my Lute project on neoc unchanged](stories/030-run-my-lute-project-unchanged.md) (the goal: all 26 of Lute's test files pass; the plan and scoreboard)
+- [Run my Lute project on neoc unchanged](stories/030-run-my-lute-project-unchanged.md) (the goal: 25 of Lute's 26 test files pass, `std/luau` all but `typeofModule`; the plan and scoreboard)
 - [Use Lute's JSON library unchanged](stories/031-use-lutes-json-library-unchanged.md) (slice 1)
 
 ## Designs
@@ -66,6 +66,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Packages, bundles and compiled executables](designs/005-package-bundle-and-compile.md)
 - [Built-in module catalogue and the script environment](designs/006-built-in-module-catalogue.md)
 - [Native modules live in their own repositories](designs/007-vendored-native-plugins.md)
+- [Module authoring process after the Lute pivot](designs/008-module-authoring-process.md) (analysis of 2026-12-06: the process, gaps in neoc-module-dev-skill and mlua-ir, order of work)
 
 ## Decisions
 
@@ -101,6 +102,11 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [neoc's own library lives under `@neoc/` and stays reference-first](decisions/029-neocs-own-library-lives-under-neoc-and-stays-reference-first.md) (decided by the product owner, 2026-12-06)
 - [Environment variables configure the allow list, alongside the flags](decisions/030-environment-variables-configure-the-allow-list.md) (decided by the product owner, 2026-12-06)
 - [A grant trusts everything the module can do, `@lute/process` included](decisions/031-a-grant-trusts-everything-the-module-can-do.md) (decided by the product owner, 2026-12-06)
+- [No Luau type checker for now: `luau.typeofModule` stays absent](decisions/032-no-luau-type-checker-for-now.md) (decided by the product owner, 2026-12-06)
+- [Native modules are required through Luau aliases](decisions/033-native-modules-are-required-through-luau-aliases.md) (decided by the product owner, 2026-12-06)
+- [neoc's own and third-party modules keep fd-build's error model](decisions/034-neoc-modules-keep-fd-builds-error-model.md) (decided by the product owner, 2026-12-06)
+- [Type definitions are one `.luau` file per module](decisions/035-type-definitions-are-one-luau-file-per-module.md) (decided by the product owner, 2026-12-06)
+- [External modules move to the new process after `lute` lands, as v0.3.0](decisions/036-external-modules-move-after-lute-lands-as-v0-3-0.md) (decided by the product owner, 2026-12-06)
 
 ## Scope
 

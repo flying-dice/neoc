@@ -9,14 +9,14 @@ As a Lute user, I want to run my project's scripts with neoc without changing th
 
 ## The goal
 
-**All 26 of Lute's own test files, at the pinned release (v1.0.0, `crates/neoc-vm-lute/lute/tests`), pass on neoc.**
+**25 of Lute's own 26 test files, at the pinned release (v1.0.0, `crates/neoc-vm-lute/lute/tests`), pass on neoc, and the 26th, `std/luau`, passes every case but the three that need Luau's type checker** ([decision 032](../decisions/032-no-luau-type-checker-for-now.md)).
 
 That is the one measure. Every step below turns more of those files green, and the scoreboard says how far we are.
 
 ## Acceptance criteria
 
 - One command runs each of the 26 test files on neoc, from the Lute checkout, and prints which pass and which fail, with the count.
-- All 26 pass.
+- 25 pass, and `std/luau` fails only its `LuauTypeofModuleSuite` cases ([decision 032](../decisions/032-no-luau-type-checker-for-now.md)).
 - A script that requires only `@std`, `@batteries`, `@lute` and its own files gives the same output and exit status under `neoc run` as under `lute run`.
 - Performance, against Lute v1.0.0 on the same machine in paired trials (`crates/neoc/benchmarks/lute/`, [decision 026](../decisions/026-lute-is-neocs-reference.md)): requiring a tree of 50 small modules by path, running an empty script, a `@lute/fs` write-then-read loop on 1 KiB files, `@lute/crypto` sha256 of 1 MiB, and `task` spawn/defer/delay each take at most 1.5x Lute's time, and warn above 1.1x.
 
@@ -40,7 +40,7 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 | 10 | **`@lute/net`.** The client, the server, WebSockets both ways, as callbacks. | `tests/lute/net`, `tests/std/net` (2) | [ ] |
 | 11 | **`@lute/vm`.** `vm.create`. | `tests/lute/vm` (1) | [ ] |
 | 12 | **`@lute/luau` and `@lute/syntax`.** `compile`, `load`, `resolveModule`, and Luau's parser as Lute's tree types describe it. | `tests/std/luau`, `tests/std/syntax/parser`, `printer`, `query`, `utils` (5) | [ ] |
-| 13 | **Running a script like `lute run` does**, found by comparing neoc with Lute's own image (feature 030): an uncaught error prints as Lute prints it (`<msg>`, `stacktrace:`, the frames) and not `runtime error:` / `stack traceback:`; a script run as `main.luau` is named `./main.luau` as Lute names it; `require("@batteries/...")` from a user script is "not a valid alias" as in Lute (Lute's own library keeps it). | none directly; feature 030's "same output as `lute run`" scenarios compare the whole stderr | [ ] |
+| 13 | **Running a script like `lute run` does**, found by comparing neoc with Lute's own image (feature 030): an uncaught error prints as Lute prints it (`<msg>`, `stacktrace:`, the frames) and not `runtime error:` / `stack traceback:`; a script run as `main.luau` is named `./main.luau` as Lute names it; `require("@batteries/...")` from a user script is "not a valid alias" as in Lute (Lute's own library keeps it). Also found against Lute's image (standards round 2): `@lute/net`'s connection-refused wording; `vm`'s forwarded call returns the arguments before the results (`2 3 5`) and its missing-module error text; `@lute/crypto` accepts a number where Lute uses its string form; `@lute/time`'s missing-argument and `got duration` wording; the unreadable-module error; neoc's own frames in tracebacks. | none directly; feature 030's "same output as `lute run`" scenarios compare the whole stderr | [ ] |
 | 14 | **Performance within Lute's bound.** Startup of an empty script is 1.76x Lute's (fails the 1.5x bound): neoc's larger binary and engine setup. Try Lute's compiler settings (optimisation 2), trimming start-up work, and re-measure everything after step 8 (file calls now yield through tokio's blocking pool, and `task` gets its workload). Native code generation was measured and not kept: Lute v1.0.0 never compiles natively, and it slowed neoc's start-up and require. | none; the performance criterion | [ ] |
 
 7 (step 2) + 2 (4) + 2 (5) + 3 (6) + 1 (7) + 2 (8) + 1 (9) + 2 (10) + 1 (11) + 5 (12) = 26.
@@ -60,26 +60,31 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 - **`@lute/process` and `@lute/io` (step 6):** everything the pinned Lute has (`run`, `system`, `homedir`, `cwd`, `exit`, `execPath`, `env`, `args`; `pid` and `onSignal` are not in v1.0.0). `env` writes go to a record the module keeps, because Rust 2024's `setenv` is `unsafe`: reads, `run` and `system` see them, `std:env` and `std:process` do not. `run`, `system` and `io` wait inside the call until step 8. A child neoc gets its grants from the environment ([decision 030](../decisions/030-environment-variables-configure-the-allow-list.md)).
 - **`@lute/time` (step 7):** all 23 functions with Lute's arithmetic quirks (subtraction clamps each part at zero, `toDays`/`toWeeks` truncate, elapsed time is single precision). Durations take 64-bit integers where Lute's `luaL_checkinteger` overflows at 32 bits; `getmetatable(d)` is `false` where Lute gives "The metatable is locked", because mlua locks userdata metatables with `false`.
 - **Running like Lute (PR 3):** `neoc <file> a b` runs the file as `neoc run <file> -- a b`; chunks are named as Lute names them (`@<path>`, Lute's library `@@std/…`), so errors read `<path>:<line>:`; `@lute/process.args[1]` is the program (a script's path, `<eval>` for `-e`, a compiled executable's `argv[0]`). `NEOC_ALLOW` takes the names `--allow` takes; there is no variable for `-A`, so an allow-all never reaches child processes unseen.
-- **`@lute/vm` (step 11):** `vm.create(path)` starts a child engine through the `std:thread` worker factory (the parent's grants and read-only choice, never more), requires `path` in it as the calling script would, and returns one forwarding function per string-keyed function the module exported. Calls copy nil, booleans, numbers, strings and tables (by value, no metatables) both ways, run on a new thread of the child's scheduler and wait in the caller; anything else is refused (`Failed to copy arguments between VMs`). A module error reads `Failed to spawn, target module error: <error>` with a stacktrace. Differs from Lute where a child function raises: the call raises that message, where Lute leaves the caller waiting for ever. The child ends when the table is dropped.
 - **One grant per module, honestly described ([decision 031](../decisions/031-a-grant-trusts-everything-the-module-can-do.md)):** `@lute/process`, which Lute's `@std/path` loads, trusts a script to run any program and read and write the environment, so it is effectively full trust; the guides say so. `neoc bogus` still exits 2: the `neoc <file>` shorthand applies only to an existing file or a `.luau`/`.lua` name. (PR 3 review.)
 - **Backlog from PR 3:** recalibrate the OpenResty `cli` lane's `cli-error` reference with the performance-baseline procedure (neoc's error text is now `failure.lua:2:`; needs a GitHub calibration run).
+- **`@lute/vm` (step 11):** a child engine comes from neoc's worker factory, so it never has more grants than its parent and is read-only exactly when its parent is; when a child function raises, the call raises (Lute leaves the caller waiting forever).
+- **`@lute/luau` (step 12):** one crate compiles Lute's own C++ (`luau.cpp` without `typeofModule`, its module resolvers) against the Luau mlua already builds, so the binary carries one Luau; the only unsafe code is one documented line in that crate. `luau.load` accepts only the value `luau.compile` returned in the same process ([decision 015](../decisions/015-never-run-luau-bytecode.md) holds); `resolveModule` reports paths on the real file system, as Lute does, and loads nothing. v1.0.0 has no separate `@lute/syntax`: the tree lives in `@lute/luau`.
 - **Known differences from Lute:** a path cannot climb above the folder neoc runs in, so an `init.luau` at that root stays module `init` and its `./` stays inside; `exit` also ends processes the script started, as every neoc exit does (steps 1 and 2); Windows `uptime` is whole seconds, where libuv keeps the fraction (step 4).
 - **`@lute/*` in NeoCloud:** an app is offered a `@lute/<m>` module only if it is granted, and none is offered to apps today (PR 1 review). Path requires do not work in NeoCloud apps yet: its yielding `require` makes mlua's navigator fail with "require is not supported in this context" (backlog).
 - **Not yet compiled on Linux:** the Linux-only code of `threadCount` (cgroup quotas, affinity) and `uptime`. The work stays local, so no CI runs it; check it once Docker or a Linux cross-toolchain is available.
 
-## Performance against Lute (local evidence, 2026-12-06)
+## Performance (local evidence, 2026-12-06)
 
-Paired, Docker on Apple silicon, aarch64, 11 rounds; ratio is neoc's time over Lute's (median of per-round ratios). Details: `crates/neoc/benchmarks/lute/results/2026-12-06-baseline.json` and `_docs/performance/log/2026-12-06-neoc-against-lute.md`.
+**The reference is a release build of Lute v1.0.0**, not the published arm64 binary: Lute's arm64 release job configures its build directory twice and loses `Release`, so `ghcr.io/luau-lang/lute:bin-1.0.0` on arm64 runs unoptimised and plain Luau 4-5x slower than v1.0.0 built as Lute intends (`crates/neoc/benchmarks/lute/results/2026-12-06-lute-reference.md`; to report upstream). Decision 026's "Lute, pinned at one release" holds; the harness builds the pinned tag as a release.
+
+Paired, Docker on Apple silicon, aarch64; ratio is neoc's time over release Lute's.
 
 | Workload | Ratio | Verdict |
 | --- | ---: | --- |
-| `@std/json` deserialize 4 KB / 512 KB | 0.66 / 0.67 | pass |
-| `@std/json` serialize 4 KB / 512 KB | 0.55 / 0.61 | pass |
-| require a tree of 50 modules | 0.27 | pass |
-| empty script start-up | 1.78 | **fail** |
-| `@lute/fs` 1 KiB write and read | 0.04 | pass (measured before step 8 made file calls yield) |
-| `@lute/crypto` sha256 1 MiB | 1.09 | pass, near the 1.1 warning |
-| `task` scheduling | | waits for step 8 |
+| `@std/json` deserialize 4 KB / 512 KB | 2.2 / 2.0-2.4 | **fail** |
+| `@std/json` serialize 4 KB / 512 KB | 2.1-2.2 | **fail** |
+| require a tree of 50 modules | 0.62 | pass |
+| empty script start-up | 2.1 | **fail** |
+| `@lute/fs` 1 KiB write and read | 0.04 | pass (before step 8's yielding calls) |
+| `@lute/crypto` sha256 1 MiB | 1.04-1.08 | pass |
+| `task` scheduling | | not yet measured |
+
+Plain Luau runs 1.2-1.9x slower on neoc. Lead: neoc's Luau is compiled with its assertions on (no `NDEBUG`); turning them off gained 15-30%. Step 14 is acting on it. The user's bar is also OpenResty (decision 024: no module OpenResty beats), with Go as a further informative reference; that comparison is being measured.
 
 ## Scoreboard
 
@@ -91,16 +96,25 @@ Paired, Docker on Apple silicon, aarch64, 11 rounds; ratio is neoc's time over L
 | 2026-12-06 | 11 / 26 | PR 2: step 3 (built-ins, read-only in `neoc run`) and step 5 (`@lute/fs`); `std/json` and `batteries/glob` pass; `std/process` now names its failing cases |
 | 2026-12-06 | 13 / 26 | PR 3 so far: step 6 (`@lute/process`, `@lute/io`) and step 7 (`@lute/time`); `std/process` and `std/time` pass; `std/io` and `std/test` wait for decision 030's environment allow list, `neoc <file>` and Lute's chunk names |
 | 2026-12-06 | 15 / 26 | PR 3: `NEOC_ALLOW` (decision 030), `neoc <file>`, Lute's chunk names, `process.args`; `std/io` and `std/test` pass |
-| 2026-12-06 | 19 / 26 | step 11: `@lute/vm`; `lute/vm` passes (with the other native modules built since: crypto, task) |
+
+## Module alignment track
+
+Bringing module authoring into line with the pivot (decisions 033-036), so existing modules can be aligned after v0.3.0. The process analysis is [design 008](../designs/008-module-authoring-process.md); the repositories each have a `lute` branch.
+
+| Slice | What | Where | Done |
+| --- | --- | --- | --- |
+| M1 | The module authoring process written for authors: names, aliases, grants, errors, `buffer`, definitions, gates, change process | `neoc-module-dev-skill` `lute` (01e4889) | [x] |
+| M2 | mlua-ir: `@neoc/<m>` names give valid type names; `buffer` both ways; async functions and methods built by the host (a script shadowing `coroutine` cannot break them) | `mlua-ir` `lute` | [ ] |
+| M3 | neoc takes mlua-ir's `lute` (how it is consumed is decided then: a pushed rev or a local patch) and adds a feature for a script that shadows `coroutine` | neoc | [ ] |
+| M4 | mlua-ir: Luau-worded argument errors as strings, raised error tables, the one-`.luau`-per-module definitions generator (decision 035) | `mlua-ir` `lute` | [ ] |
+| M5 | Rename the 45 `std:`/`lib:` modules to `@neoc/*` (decision 029) | neoc | [ ] |
+| M6 | Native modules load through Luau aliases (decision 033): how a library file is named and found where a `.luau` would resolve, how its entry point and ABI check work then, granted by library name; `neoc-module-spec`'s standard `require.feature` updated | neoc, `crates/neoc-module*` | [ ] |
+| M7 | Module kit: `lute` and `go` benchmark reference kinds; `kit doctor` rejects reserved (`@neoc`, `@lute`, `@std`, `@batteries`) and `@`-prefixed grant names | neoc `tooling/module-kit` | [ ] |
+| M8 | Merge `lute` into `develop`, cut v0.3.0; move the skill's pins, the template and the `neoc-vnd-*` repositories together (regenerate `neoc-vnd-serde-json` and `neoc-vnd-toml` from the template first) | all | [ ] |
 
 ## How the work is done
 
-A local pull-request process; nothing is pushed.
-
-- `lute` is the integration branch. Each pull request is a local branch `lute-pr/<n>-<slug>` cut from `lute`, holding one or more steps of the plan.
-- Workers build on the pull request's branch. The coordinator commits their work as `fd-shockwave-bot` and keeps the scoreboard row current.
-- Review happens once, when the pull request is ready (its steps' test files pass and the checks that cover the change pass), not per commit: Codex (`codex review --base lute`, GPT-6.2-Sol at high effort, read-only) and a Claude reviewer (the `fd-review` checklist over `git diff lute...HEAD`) run at the same time. The coordinator merges their findings, a worker fixes the real ones, and the pull request is reviewed again only if the fixes were substantial.
-- Merging is `git merge --no-ff` into `lute`, with a message that reads as the pull request: what it delivers, the steps it ticks, the scoreboard before and after, and what review found and how it was settled.
+As local pull requests fanned out to workers, gated on Lute's own test files, the features, coverage and paired benchmarks, and reviewed by Codex and Claude together: the [lute-compat skill](../../../../.agents/skills/lute-compat/SKILL.md) is the process, so any agent can pick up the next step.
 
 ## Related
 
