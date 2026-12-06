@@ -2577,6 +2577,7 @@ dependencies = [
  "neoc-vm-lute-fs",
  "neoc-vm-lute-process",
  "neoc-vm-lute-system",
+ "neoc-vm-lute-time",
  "neoc-vm-std",
  "serde_json",
  "tempfile",
@@ -3116,6 +3117,14 @@ dependencies = [
  "rustix",
  "sysctl",
  "sysinfo",
+]
+
+[[package]]
+name = "neoc-vm-lute-time"
+version = "0.2.0"
+dependencies = [
+ "neoc-vm-core",
+ "rustix",
 ]
 
 [[package]]
