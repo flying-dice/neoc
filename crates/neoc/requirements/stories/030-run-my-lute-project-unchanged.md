@@ -39,6 +39,7 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 | 10 | **`@lute/net`.** The client, the server, WebSockets both ways, as callbacks. | `tests/lute/net`, `tests/std/net` (2) | [ ] |
 | 11 | **`@lute/vm`.** `vm.create`. | `tests/lute/vm` (1) | [ ] |
 | 12 | **`@lute/luau` and `@lute/syntax`.** `compile`, `load`, `resolveModule`, and Luau's parser as Lute's tree types describe it. | `tests/std/luau`, `tests/std/syntax/parser`, `printer`, `query`, `utils` (5) | [ ] |
+| 13 | **Running a script like `lute run` does**, found by comparing neoc with Lute's own image (feature 030): an uncaught error prints as Lute prints it (`<msg>`, `stacktrace:`, the frames) and not `runtime error:` / `stack traceback:`; a script run as `main.luau` is named `./main.luau` as Lute names it; `require("@batteries/...")` from a user script is "not a valid alias" as in Lute (Lute's own library keeps it). | none directly; feature 030's "same output as `lute run`" scenarios compare the whole stderr | [ ] |
 
 7 (step 2) + 2 (4) + 2 (5) + 3 (6) + 1 (7) + 2 (8) + 1 (9) + 2 (10) + 1 (11) + 5 (12) = 26.
 
