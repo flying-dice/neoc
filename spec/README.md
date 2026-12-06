@@ -64,7 +64,8 @@ What runs where:
   Ctrl-C and on SIGTERM; stacks of a killed run are swept at the next start. The `neocloud` CLI runs from the image on the stack's
   network (`node.cli(...)`, `node.binary`). Fake release hosts and the adapter sink run on the host and are reached as
   `host.docker.internal` (`extra_hosts: host-gateway`).
-- Skipped in docker, each with its reason in the report: the embedded-Postgres node (signals, `postmaster.pid`), `neocloud dev` (laptop mode, watches host folders), scaffold-then-host-`cargo`,
+- Skipped in docker, each with its reason in the report: the embedded-Postgres node (signals, `postmaster.pid`; the embedded-Postgres
+  container is covered by the Images workflow's `docker run` smoke test), `neocloud dev` (laptop mode, watches host folders), scaffold-then-host-`cargo`,
   the checkout-relative `neoc init`, and the loopback-node-does-not-warn check (a container listens on 0.0.0.0).
 - The GUI part has a node of its own (`ui/conftest.py` overrides `node`), so what the API part deployed never shows in the screens' lists
   and counts. Playwright runs on the host against the published port.

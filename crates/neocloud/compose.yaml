@@ -8,9 +8,9 @@
 # Control: http://127.0.0.1:3100/api/…   (bearer token: NEOCLOUD_API_TOKEN, default "dev-token")
 # Console: http://127.0.0.1:3100/console/
 #
-# Swap adapters with an override file:
-#   -f compose.valkey.yaml   cache port on Valkey
-#   -f compose.kafka.yaml    queue port on Kafka (Redpanda)
+# Swap adapters by pointing the nodes at a service you run (the nodes pass these through):
+#   NEOCLOUD_VALKEY_URL     cache port on Valkey             (redis://…)
+#   NEOCLOUD_KAFKA_BROKERS  queue port on Kafka or Redpanda  (host:port,…)
 #
 # Settings (all optional; the defaults are for development, so set the key, token and password for anything else):
 #   NEOCLOUD_IMAGE          neocloud image                     (ghcr.io/flying-dice/neocloud:latest)

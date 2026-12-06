@@ -116,10 +116,10 @@ open http://127.0.0.1:3100/console/       # API token: dev-token
 | `postgres` | the platform store and every default adapter |
 | `node` | the `neocloud` image (`neocloud serve`), scaled with `--scale node=N` |
 | `ingress` | nginx round-robin with no affinity, re-resolving the nodes' addresses every 2 s. `:8788` apps; `:3100` API (`/api`), MCP (`/mcp`) and console (`/console/`) |
-| `valkey`, `kafka` | only with their override file |
 
-Override files swap adapters: `-f compose.valkey.yaml` (cache on Valkey), `-f compose.kafka.yaml` (queue on Kafka).
-`compose.single.yaml` runs one container with its embedded Postgres in a volume.
+To swap adapters, set `NEOCLOUD_VALKEY_URL` (cache on Valkey) or `NEOCLOUD_KAFKA_BROKERS` (queue on Kafka or Redpanda)
+before `docker compose up`; the nodes pass them through. One container with its embedded Postgres in a volume is
+`docker run -v neocloud-data:/var/lib/neocloud -p 8080:8080 ghcr.io/flying-dice/neocloud`.
 
 ### Run a fleet
 
@@ -155,8 +155,8 @@ Ports: `NEOCLOUD_APPS_PORT` and `NEOCLOUD_API_PORT` (`0` picks a free one: `dock
 - **Native modules for apps.** Mount a directory at `/opt/neocloud/native` and set `LUA_CPATH='/opt/neocloud/native/?.so;;'`
   on the nodes; nothing else looks there.
 - **Another Postgres.** Set `NEOCLOUD_DATABASE_URL` on the nodes (and drop the `postgres` service). Without it a node
-  runs an embedded Postgres in `/var/lib/neocloud`, which is what `compose.single.yaml` and
-  `docker run -v neocloud-data:/var/lib/neocloud -p 8080:8080 ghcr.io/flying-dice/neocloud` do.
+  runs an embedded Postgres in `/var/lib/neocloud`, which is what
+  `docker run -v neocloud-data:/var/lib/neocloud -p 8080:8080 ghcr.io/flying-dice/neocloud` does.
 - **An isolated stack** (tests): `COMPOSE_PROJECT_NAME=nc-test NEOCLOUD_APPS_PORT=0 NEOCLOUD_API_PORT=0 docker compose up -d --wait`,
   and `docker compose down -v` throws it away. A unique project name keeps containers, network and volumes apart.
 

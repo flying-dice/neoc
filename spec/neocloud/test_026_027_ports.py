@@ -1,7 +1,8 @@
 """Stories 026 and 027: the cache port and its Valkey adapter, queues and their Kafka adapter.
 
 Valkey and Kafka are separate services: set NEOCLOUD_SPEC_VALKEY_URL / NEOCLOUD_SPEC_KAFKA_BROKERS to run the tests that
-need them (docker compose -f crates/neocloud/compose.valkey.yaml / compose.kafka.yaml start them); otherwise they skip."""
+need them (crates/neocloud/benchmarks/features/with-api-adapters.sh starts both and sets them, as CI does); otherwise
+they skip."""
 import json
 import os
 import shutil
@@ -53,7 +54,7 @@ def test_the_conformance_suite_passes_on_postgres(node, tmp_path):
 
 
 @pytest.mark.story("neocloud", "026", ac=1)
-@pytest.mark.skipif(not VALKEY, reason="needs a Valkey service: set NEOCLOUD_SPEC_VALKEY_URL (compose.valkey.yaml)")
+@pytest.mark.skipif(not VALKEY, reason="needs a Valkey service: set NEOCLOUD_SPEC_VALKEY_URL (crates/neocloud/benchmarks/features/with-api-adapters.sh)")
 def test_the_cache_works_on_valkey_with_the_same_results(neocloud_bin, scratch, tmp_path):
     """...and on Valkey when a Valkey URL is configured, with the same results."""
     from neocloud.helpers import Node
@@ -74,7 +75,7 @@ def test_platform_and_mcp_report_the_active_cache_adapter(node):
 
 
 @pytest.mark.story("neocloud", "026", ac=4)
-@pytest.mark.skipif(not VALKEY, reason="needs a Valkey service: set NEOCLOUD_SPEC_VALKEY_URL (compose.valkey.yaml)")
+@pytest.mark.skipif(not VALKEY, reason="needs a Valkey service: set NEOCLOUD_SPEC_VALKEY_URL (crates/neocloud/benchmarks/features/with-api-adapters.sh)")
 def test_switching_the_cache_starts_it_empty(neocloud_bin, scratch):
     """Switching the cache starts it empty: nothing is copied between the two."""
     from neocloud.helpers import Node
@@ -95,7 +96,7 @@ def test_switching_the_cache_starts_it_empty(neocloud_bin, scratch):
 
 
 @pytest.mark.story("neocloud", "027", ac=1)
-@pytest.mark.skipif(not KAFKA, reason="needs a Kafka-compatible broker: set NEOCLOUD_SPEC_KAFKA_BROKERS (compose.kafka.yaml)")
+@pytest.mark.skipif(not KAFKA, reason="needs a Kafka-compatible broker: set NEOCLOUD_SPEC_KAFKA_BROKERS (crates/neocloud/benchmarks/features/with-api-adapters.sh)")
 def test_queue_sends_and_handlers_work_on_kafka_with_delays_and_dead_letters(neocloud_bin, scratch):
     """With a broker list configured, queue sends and handlers work as before with delays and dead letters."""
     from neocloud.helpers import Node
@@ -115,7 +116,7 @@ require("neocloud:queue").on_message("jobs", function(m) if m:body():get("task")
 
 
 @pytest.mark.story("neocloud", "027", ac=3)
-@pytest.mark.skipif(not KAFKA, reason="needs a Kafka-compatible broker: set NEOCLOUD_SPEC_KAFKA_BROKERS (compose.kafka.yaml)")
+@pytest.mark.skipif(not KAFKA, reason="needs a Kafka-compatible broker: set NEOCLOUD_SPEC_KAFKA_BROKERS (crates/neocloud/benchmarks/features/with-api-adapters.sh)")
 def test_switching_to_kafka_does_not_move_queued_messages(neocloud_bin, scratch):
     """Switching to Kafka does not move queued messages: messages still waiting in Postgres are not delivered while Kafka
     is configured."""

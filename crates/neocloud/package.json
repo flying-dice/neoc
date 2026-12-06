@@ -13,7 +13,6 @@
     "deploy": "cargo run -q -p neocloud -- deploy",
     "check": "bun run --cwd console check && cargo clippy -p neocloud -p neocloud-adapter-kafka -p neocloud-adapter-telemetry -p neocloud-adapter-valkey -p neocloud-api -p neocloud-domain -p neocloud-ports -p neocloud-runtime -p neocloud-sandbox -p neocloud-source -p neocloud-store -p neoc-package --all-targets && cargo test -p neoc-package -p neocloud -p neocloud-adapter-kafka -p neocloud-adapter-telemetry -p neocloud-adapter-valkey -p neocloud-api -p neocloud-domain -p neocloud-ports -p neocloud-runtime -p neocloud-sandbox -p neocloud-source -p neocloud-store",
     "up": "docker compose up -d --build --wait --scale node=3",
-    "up:single": "docker compose -f compose.single.yaml up -d --build --wait",
     "down": "docker compose down"
   }
 }
