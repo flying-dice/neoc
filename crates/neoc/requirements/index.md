@@ -102,6 +102,10 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Environment variables configure the allow list, alongside the flags](decisions/030-environment-variables-configure-the-allow-list.md) (decided by the product owner, 2026-12-06)
 - [A grant trusts everything the module can do, `@lute/process` included](decisions/031-a-grant-trusts-everything-the-module-can-do.md) (decided by the product owner, 2026-12-06)
 - [No Luau type checker for now: `luau.typeofModule` stays absent](decisions/032-no-luau-type-checker-for-now.md) (decided by the product owner, 2026-12-06)
+- [Native modules are required through Luau aliases](decisions/033-native-modules-are-required-through-luau-aliases.md) (decided by the product owner, 2026-12-06)
+- [neoc's own and third-party modules keep fd-build's error model](decisions/034-neoc-modules-keep-fd-builds-error-model.md) (decided by the product owner, 2026-12-06)
+- [Type definitions are one `.luau` file per module](decisions/035-type-definitions-are-one-luau-file-per-module.md) (decided by the product owner, 2026-12-06)
+- [External modules move to the new process after `lute` lands, as v0.3.0](decisions/036-external-modules-move-after-lute-lands-as-v0-3-0.md) (decided by the product owner, 2026-12-06)
 
 ## Scope
 
