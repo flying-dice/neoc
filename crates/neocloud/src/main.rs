@@ -120,6 +120,8 @@ async fn run_node(
         ),
         None => Arc::new(store.queue()),
     };
+    let providers = Providers::standard(&http_client());
+    let sources: Vec<String> = providers.all().map(|provider| provider.title().to_lowercase()).collect();
     let adapters = serde_json::json!({
         "store": if cfg.database_url.is_some() { "postgres" } else { "embedded postgres" },
         "kv": "postgres",
@@ -128,7 +130,7 @@ async fn run_node(
         "queue": queue.name(),
         "secrets": "postgres",
         "bundles": "postgres",
-        "source": ["github releases", "gitlab releases"],
+        "source": sources,
         "telemetry": ["postgres"],
     });
     let platform = Arc::new(Platform {
@@ -154,8 +156,7 @@ async fn run_node(
     let node = cfg.settings.node.clone();
     let node_runtime = Arc::new(Runtime::new(cfg.settings, store, platform));
     workers::spawn_all(&node_runtime);
-    let catalog =
-        Arc::new(Catalog::new(node_runtime.clone(), Providers::standard(&http_client()), cfg.source_poll));
+    let catalog = Arc::new(Catalog::new(node_runtime.clone(), providers, cfg.source_poll));
     tokio::spawn(neocloud_source::catalog::poll(catalog.clone()));
 
     let listener = tokio::net::TcpListener::bind(&listen).await?;
