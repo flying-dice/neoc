@@ -1,0 +1,23 @@
+[package]
+name = "neoc-vm-lute-process"
+description = "@lute/process, as Lute's lute/process builds it"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_vm_lute_process"
+path = "src/lib.rs"
+
+[dependencies]
+neoc-vm-core = { workspace = true }
+# `exit` ends the program as every neoc exit does: the processes scripts started are killed first.
+neoc-vm-std = { workspace = true }
+# The engine is Luau.
+mlua = { workspace = true, features = ["async", "send", "macros"] }
+
+[lints]
+workspace = true

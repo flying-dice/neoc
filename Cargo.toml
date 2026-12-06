@@ -1,8 +1,9 @@
 [workspace]
 resolver = "3"
 # The runtime's `lib:*` modules are one crate each, in `crates/neoc-vm-lib/<module>`: that folder holds crates and is
-# not a crate, so `crates/*` would fail on it, and the patterns name what is directly under `crates/`.
-members = ["crates/neocloud", "crates/neocloud/crates/*", "crates/neoc", "crates/neoc-abi", "crates/neoc-diagnostics", "crates/neoc-module", "crates/neoc-module-spec", "crates/neoc-native", "crates/neoc-package", "crates/neoc-net", "crates/neoc-vm", "crates/neoc-vm-core", "crates/neoc-vm-lute", "crates/neoc-vm-std", "crates/neoc-vm-lib/*"]
+# not a crate, so `crates/*` would fail on it, and the patterns name what is directly under `crates/`. Lute's native
+# modules (`@lute/*`) are likewise one crate each, in `crates/neoc-vm-lute-native/<module>`.
+members = ["crates/neocloud", "crates/neocloud/crates/*", "crates/neoc", "crates/neoc-abi", "crates/neoc-diagnostics", "crates/neoc-module", "crates/neoc-module-spec", "crates/neoc-native", "crates/neoc-package", "crates/neoc-net", "crates/neoc-vm", "crates/neoc-vm-core", "crates/neoc-vm-lute", "crates/neoc-vm-std", "crates/neoc-vm-lib/*", "crates/neoc-vm-lute-native/*"]
 # built on its own (mlua module mode clashes with the workspace's `send` feature): see crates/neoc/tests/modules.rs; the examples/ crates are native modules too
 exclude = ["crates/neoc-module/tests/fixture", "examples/fast_hash", "examples/hash-tool/rust"]
 
@@ -58,6 +59,8 @@ neoc-vm-lib-tracing = { path = "crates/neoc-vm-lib/tracing" }
 neoc-vm-lib-unicode = { path = "crates/neoc-vm-lib/unicode" }
 neoc-vm-lib-url = { path = "crates/neoc-vm-lib/url" }
 neoc-vm-lib-vcr = { path = "crates/neoc-vm-lib/vcr" }
+neoc-vm-lute-process = { path = "crates/neoc-vm-lute-native/process" }
+neoc-vm-lute-system = { path = "crates/neoc-vm-lute-native/system" }
 # Lua APIs written once in Rust (the macros in neoc-vm's modules, the schema the declarations are read from)
 mlua-ir     = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "c5ff8c72543c684b1063ad21d3d7aeb802102fd1", features = ["send"] }
 mlua-ir-gen = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "c5ff8c72543c684b1063ad21d3d7aeb802102fd1" }

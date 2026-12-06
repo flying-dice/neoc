@@ -13,6 +13,7 @@
 //     (isolation and a per-file timeout) so one file cannot hide or hang another.
 //   - The report is the plain `@std/test/reporter` (`simple`), not the CLI's coloured one.
 //   - Lute's CLI args (--suite, --case, --list) and `snapshots` are not mirrored.
+//   - neoc grants modules and Lute does not: the run allows every module (`-A`), as Lute offers them all.
 // The scope is the 26 files under tests/{std,lute,batteries}; tests/cli exercises the `lute` binary itself.
 import { Glob } from "bun";
 import { existsSync } from "node:fs";
@@ -73,7 +74,10 @@ function firstError(out: string): string {
 }
 
 for (const file of selected) {
-  const proc = Bun.spawn([neoc, "run", "--no-prompt", "-e", driver(file)], {
+  // `-A`: Lute has no permission model, so every `@lute/*` module is there for a script as it is under `lute test`;
+  // neoc asks its policy about each one by its `@lute/<module>` name, and granting them all mirrors Lute. `--no-prompt`
+  // keeps a run from waiting on a terminal.
+  const proc = Bun.spawn([neoc, "run", "-A", "--no-prompt", "-e", driver(file)], {
     cwd: lute, stdout: "pipe", stderr: "pipe",
   });
   let timedOut = false;

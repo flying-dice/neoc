@@ -19,7 +19,7 @@ That is the one measure. Every step below turns more of those files green, and t
 - All 26 pass.
 - A script that requires only `@std`, `@batteries`, `@lute` and its own files gives the same output and exit status under `neoc run` as under `lute run`.
 
-**Status today:** 0 of 26. Run the scoreboard with `bun scripts/lute-tests.ts` (after `cargo build -p neoc`). Slice 1, [Lute's JSON library unchanged](031-use-lutes-json-library-unchanged.md), is done: `require` by path, the pinned library embedded, `newproxy` and `utf8` back.
+**Status today:** 7 of 26. Run the scoreboard with `bun scripts/lute-tests.ts` (after `cargo build -p neoc`). Slice 1, [Lute's JSON library unchanged](031-use-lutes-json-library-unchanged.md), is done: `require` by path, the pinned library embedded, `newproxy` and `utf8` back.
 
 ## Plan
 
@@ -28,7 +28,7 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 | Step | What it builds | Test files it turns green | Done |
 | --- | --- | --- | --- |
 | 1 | **The scoreboard** (`scripts/lute-tests.ts`). A command that runs each test file on neoc the way `lute test` does (require the file, run the registered tests with `@std/test`'s runner and reporter) and prints the table. Record the baseline. | none (0/26 recorded) | [x] |
-| 2 | **Native modules and `@lute/process`, enough for the runner.** The way neoc provides `@lute/*` (where the code lives, how a module is granted), and the parts of `@lute/process` the runner and reporter call (`exit` and what `@std/process` needs to load). | `tests/std/stringext`, `tests/std/tableext`, `tests/batteries/base64`, `cli`, `collections/deque`, `difftext`, `toml` (7) | [ ] |
+| 2 | **Native modules and `@lute/process`, enough for the runner.** The way neoc provides `@lute/*` (where the code lives, how a module is granted), and the parts of `@lute/process` the runner and reporter call (`exit` and what `@std/process` needs to load). | `tests/std/stringext`, `tests/std/tableext`, `tests/batteries/base64`, `cli`, `collections/deque`, `difftext`, `toml` (7) | [x] |
 | 3 | **Luau's built-ins as Lute offers them.** Every global and library Lute's runtime gives a script (`os`, `debug`, `vector`, `getfenv`, `setfenv`, `collectgarbage("count")`, `coroutine.close`), read-only as in Lute. Independent of step 2. | whatever the earlier steps left red for a missing built-in | [ ] |
 | 4 | **`@lute/system`, and `@std/path` on it.** Values as Lute's implementation gives them (`os` is `uname`'s system name). | `tests/std/path/path.posix`, `path.win32` (2) | [ ] |
 | 5 | **`@lute/fs`.** Files, folders, handles, `readIntoBuffer`, `watch`; errors raised as Lute raises them; binary data as `buffer`. | `tests/std/json`, `tests/std/fs`, `tests/batteries/glob`, `tests/std/test` (4) | [ ] |
@@ -42,11 +42,19 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 
 7 + 2 + 4 + 2 + 1 + 1 + 1 + 2 + 1 + 5 = 26.
 
+## Decisions made along the way
+
+- **Native `@lute/*` modules** live one crate per module in `crates/neoc-vm-lute-native/<module>` (`neoc-vm-lute-<module>`), in plain mlua because Lute's shapes do not fit mlua-ir's typing, and register through `neoc_vm_core::lute`, not mlua-ir, so they stay out of the `std:`/`lib:` schema and codegen. `neoc-vm` links them all. (Step 2.)
+- **Grants:** a `@lute/<m>` module is asked of the engine's `RequirePolicy` under that name when it loads, so `--allow @lute/process`, `neoc.json`, the prompt and `-A` work as for any module. Lute's pure-Luau library and a script's own files need none. The scoreboard runs with `-A`, as Lute has no permissions. (Step 2.)
+- **A module only offers what is built:** an unbuilt function is absent, never a stub. (Step 2.)
+- **Known differences from Lute:** a path cannot climb above the folder neoc runs in, so an `init.luau` at that root stays module `init` and its `./` stays inside; `exit` also ends processes the script started, as every neoc exit does. (Steps 1 and 2.)
+
 ## Scoreboard
 
 | Date | Passing | Note |
 | --- | ---: | --- |
-| 2026-12-06 | 0 / 26 | scoreboard in place; every file stops at `@std/test`'s `require("@self/types")`, which neoc cannot resolve from an embedded `init` module |
+| 2026-12-06 | 0 / 26 | scoreboard in place; every file stops at the first native module, `@lute/process` |
+| 2026-12-06 | 7 / 26 | step 2: `@self` and `./` from `init` modules, native `@lute/*` modules, `@lute/process.exit`, `@lute/system.os`/`arch`; `path.posix` runs 75 of 77 cases (the rest need `process.cwd`) |
 
 ## How the work is done
 

@@ -1,0 +1,81 @@
+//! `@lute/process`, as Lute's `lute/process/src/process.cpp` builds it (`luteopen_process`): a read-only table of
+//! functions.
+//!
+//! Only what neoc implements is in the table, each as Lute's C++ behaves; the rest of Lute's (`run`, `system`,
+//! `homedir`, `cwd`, `execPath`, `env`, `args`) is absent until it is built, not imitated.
+
+use mlua::{Function, Lua, Table, Value};
+
+neoc_vm_core::inventory::submit! {
+    neoc_vm_core::lute::LuteModule { name: "process", open }
+}
+
+/// The module's table, read-only as Lute leaves it.
+///
+/// # Errors
+/// Fails when the engine cannot allocate the table or a function.
+pub fn open(lua: &Lua) -> mlua::Result<Table> {
+    let process = lua.create_table()?;
+    process.raw_set("exit", exit(lua)?)?;
+    process.set_readonly(true);
+    Ok(process)
+}
+
+/// `exit(code?)`: ends the program with `code`. As Lute's `exitFunc`: `code` is read as `luaL_optinteger` reads it
+/// (absent or `nil` is 0, a number is truncated, a numeric string is converted, anything else is refused), and the
+/// program ends as C's `exit` ends it, with what was printed written out. neoc ends it as it ends every run
+/// ([`neoc_vm_std::exit`]): the processes the script started are killed first.
+fn exit(lua: &Lua) -> mlua::Result<Function> {
+    lua.create_function(|lua, code: Option<Value>| -> mlua::Result<()> {
+        let code = match code {
+            None | Some(Value::Nil) => 0,
+            Some(value) => {
+                let kind = value.type_name();
+                lua.coerce_integer(value)?.ok_or_else(|| {
+                    mlua::Error::runtime(format!(
+                        "invalid argument #1 to 'exit' (number expected, got {kind})"
+                    ))
+                })?
+            }
+        };
+        flush();
+        // Luau's `luaL_optinteger` gives a C `int`, which Lute hands to `exit` as it is.
+        #[allow(clippy::cast_possible_truncation)]
+        neoc_vm_std::exit(code as i32)
+    })
+}
+
+/// Writes out what Rust's standard streams hold, as C's `exit` flushes C's: `print` writes through C's `stdout`, which
+/// `exit` flushes, and a module's writes through Rust's are flushed here.
+fn flush() {
+    use std::io::Write as _;
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::open;
+
+    #[test]
+    fn the_table_is_read_only_and_holds_only_what_is_built() {
+        let lua = mlua::Lua::new();
+        let process = open(&lua).unwrap();
+        assert!(process.is_readonly());
+        assert!(process.get::<mlua::Function>("exit").is_ok());
+        assert!(process.get::<mlua::Value>("run").unwrap().is_nil());
+    }
+
+    #[test]
+    fn a_code_that_is_not_a_number_is_refused_as_lute_refuses_it() {
+        let lua = mlua::Lua::new();
+        lua.globals().set("process", open(&lua).unwrap()).unwrap();
+        let error = lua.load("process.exit({})").exec().unwrap_err().to_string();
+        assert!(error.contains("invalid argument #1 to 'exit' (number expected, got table)"), "{error}");
+    }
+
+    #[test]
+    fn the_module_is_registered_at_lute_process() {
+        assert!(neoc_vm_core::lute::module("process").is_some());
+    }
+}

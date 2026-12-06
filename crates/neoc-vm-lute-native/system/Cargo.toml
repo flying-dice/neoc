@@ -1,0 +1,25 @@
+[package]
+name = "neoc-vm-lute-system"
+description = "@lute/system, as Lute's lute/system builds it"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_vm_lute_system"
+path = "src/lib.rs"
+
+[dependencies]
+neoc-vm-core = { workspace = true }
+# The engine is Luau.
+mlua = { workspace = true, features = ["async", "send", "macros"] }
+
+# `os` and `arch` are uname's system name and machine, as libuv's `uv_os_uname` gives them to Lute.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["system"] }
+
+[lints]
+workspace = true

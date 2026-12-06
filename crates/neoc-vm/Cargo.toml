@@ -48,6 +48,9 @@ neoc-vm-lib-text = { workspace = true }
 neoc-vm-lib-unicode = { workspace = true }
 neoc-vm-lib-url = { workspace = true }
 neoc-vm-lib-vcr = { workspace = true }
+# Lute's native modules (`@lute/*`), one crate each.
+neoc-vm-lute-process = { workspace = true }
+neoc-vm-lute-system = { workspace = true }
 mlua-ir = { workspace = true }
 mlua-ir-gen = { workspace = true }
 

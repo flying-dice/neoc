@@ -2,8 +2,9 @@
 //!
 //! Luau's own navigator (shipped by mlua) does the resolving: `./` and `../` against the requiring file, `@self`, and
 //! aliases from `.luaurc` and `.config.luau`. [`LuteRequirer`] tells it what is where: the script's files come from
-//! the engine's [`ModuleSource`], and Lute's own library is mounted at `@std` and `@batteries` from
-//! [`neoc_vm_lute`], whatever a project's configuration says, as Lute reserves them.
+//! the engine's [`ModuleSource`], Lute's own library is mounted at `@std` and `@batteries` from [`neoc_vm_lute`], and
+//! Lute's native modules at `@lute` from [`lute`](crate::lute), whatever a project's configuration says, as Lute
+//! reserves them. A native module is the one a policy is asked about (`@lute/process`); Luau files are not.
 //!
 //! A name is a path when it starts with `./`, `../` or `@` ([`is_path`]); the runtime's other names (`std:fs`, a
 //! native module) still go to the Lua 5.1 loaders of [`package`](crate::package).
@@ -15,6 +16,7 @@ use mlua::luau::{NavigateError, Require};
 use mlua::{Function, Lua};
 
 use crate::engine::load_source;
+use crate::modules::{call_site, permission_denied, policy};
 use crate::resolve::{ModuleSource, normalize};
 
 /// The extensions a module file may have, in Luau's order.
@@ -36,6 +38,8 @@ enum Root {
     Source,
     /// Lute's embedded library, under one of its aliases.
     Mount(&'static str),
+    /// Lute's native modules, at `@lute`: virtual `.luau` files, each built in Rust when it loads.
+    Native,
 }
 
 /// Luau's navigator's view of the files: where the requiring module or the folder being walked is, and the file it
@@ -60,6 +64,7 @@ impl LuteRequirer {
         match root {
             Root::Source => self.source.exists(path),
             Root::Mount(mount) => neoc_vm_lute::file(mount, path).is_some(),
+            Root::Native => crate::lute::file(path).is_some(),
         }
     }
 
@@ -67,6 +72,7 @@ impl LuteRequirer {
         match root {
             Root::Source => self.source.is_dir(path),
             Root::Mount(mount) => neoc_vm_lute::is_dir(mount, path),
+            Root::Native => crate::lute::is_dir(path),
         }
     }
 
@@ -74,6 +80,7 @@ impl LuteRequirer {
         match root {
             Root::Source => self.source.read(path),
             Root::Mount(mount) => neoc_vm_lute::file(mount, path).map(String::into_bytes),
+            Root::Native => None,
         }
     }
 
@@ -111,18 +118,45 @@ impl LuteRequirer {
     }
 
     /// The chunk name a module file runs under: its path for the script's files, as neoc names every file it loads,
-    /// and `@std/...` / `@batteries/...` for Lute's.
+    /// and `@std/...` / `@batteries/...` / `@lute/...` for Lute's.
     fn chunk_name(&self, file: &str) -> String {
         match self.root {
             Root::Source => file.to_owned(),
             Root::Mount(mount) => format!("@{mount}/{file}"),
+            Root::Native => format!("@{}/{file}", crate::lute::ALIAS),
         }
+    }
+
+    /// The loader of the native module `file` stands for: it asks the engine's policy, under the module's `@lute/`
+    /// name, then builds the module's table.
+    fn native_loader(lua: &Lua, file: &str) -> mlua::Result<Function> {
+        let module = crate::lute::file(file)
+            .ok_or_else(|| mlua::Error::runtime(format!("no native module @lute/{file}")))?;
+        lua.create_function(move |lua, ()| {
+            let name = crate::lute::grant_name(module.name);
+            if let Some(policy) = policy(lua) {
+                let site = call_site(lua);
+                policy.permit(&name, &site).map_err(|reason| permission_denied(&name, &site, &reason))?;
+            }
+            (module.open)(lua)
+        })
     }
 }
 
 /// `path` and `name` joined, normalised.
 fn join(path: &str, name: &str) -> String {
     normalize(&if path.is_empty() { name.to_owned() } else { format!("{path}/{name}") })
+}
+
+/// The module a file is, as Luau's require-by-string names it: the path without its extension, and a folder for its
+/// `init` file (`test/init.luau` is the module `test`). An `init` file at the root stays `init`, as a path cannot
+/// climb above the root.
+fn module_of(file: &str) -> &str {
+    let module = EXTENSIONS
+        .iter()
+        .find_map(|extension| file.strip_suffix(extension).and_then(|rest| rest.strip_suffix('.')))
+        .unwrap_or(file);
+    module.strip_suffix("/init").filter(|folder| !folder.is_empty()).unwrap_or(module)
 }
 
 /// A chunk name without a trailing `:<line>`.
@@ -152,14 +186,13 @@ impl Require for LuteRequirer {
                     .find(|mount| **mount == alias)
                     .map(|mount| (Root::Mount(mount), normalize(rest)))
             });
-        let (root, path) =
+        let (root, file) =
             mounted.unwrap_or_else(|| (Root::Source, normalize(chunk_name.trim_start_matches('@'))));
-        // A chunk's name is its file, extension included, which a module path never has; a chunk with no file behind
-        // it (a script handed over as text) still stands where its name says.
-        let resolved = match self.resolve(root, &path) {
-            Err(NavigateError::NotFound) => self.is_file(root, &path).then(|| path.clone()),
-            result => result?,
-        };
+        // A chunk's name is its file; the requirer stands at the file's module, which `@self` names and whose parent
+        // `./` is relative to. A chunk with no file behind it (a script handed over as text) still stands where its
+        // name says.
+        let path = module_of(&file).to_owned();
+        let resolved = self.is_file(root, &file).then_some(file);
         (self.root, self.path, self.resolved) = (root, path, resolved);
         Ok(())
     }
@@ -170,6 +203,9 @@ impl Require for LuteRequirer {
 
     fn to_alias_override(&mut self, alias: &str) -> Result<(), NavigateError> {
         let alias = alias.to_ascii_lowercase();
+        if alias == crate::lute::ALIAS {
+            return self.go(Root::Native, String::new());
+        }
         let mount =
             neoc_vm_lute::MOUNTS.iter().find(|mount| **mount == alias).ok_or(NavigateError::NotFound)?;
         self.go(Root::Mount(mount), String::new())
@@ -211,6 +247,9 @@ impl Require for LuteRequirer {
 
     fn loader(&self, lua: &Lua) -> mlua::Result<Function> {
         let file = self.resolved.as_deref().unwrap_or(&self.path);
+        if self.root == Root::Native {
+            return Self::native_loader(lua, file);
+        }
         let bytes = self.read(self.root, file).ok_or_else(|| {
             mlua::Error::runtime(format!("module file '{}' could not be read", self.chunk_name(file)))
         })?;
@@ -222,8 +261,15 @@ impl Require for LuteRequirer {
 mod tests {
     use std::sync::Arc;
 
-    use super::{LuteRequirer, is_path};
+    use super::{LuteRequirer, is_path, module_of};
+    use crate::lute::LuteModule;
+    use crate::modules::{CallSite, PolicyHandle, RequirePolicy};
     use crate::resolve::MemorySource;
+
+    // A native module only the tests link, at `@lute/neoc-test/answer` (a folder, so its parent is a step on the way).
+    crate::inventory::submit! {
+        LuteModule { name: "neoc-test/answer", open: |lua| lua.create_table_from([("answer", 42)]) }
+    }
 
     fn run(files: &[(&str, &str)], script: &str) -> mlua::Result<String> {
         let lua = mlua::Lua::new();
@@ -264,6 +310,72 @@ mod tests {
         assert_eq!(
             run(&files, "return type(require('@std/json').serialize)").ok().as_deref(),
             Some("function")
+        );
+    }
+
+    #[test]
+    fn a_files_module_drops_its_extension_and_an_init_file_is_its_folder() {
+        assert_eq!(module_of("lib/a.luau"), "lib/a");
+        assert_eq!(module_of("lib/a.lua"), "lib/a");
+        assert_eq!(module_of("test/init.luau"), "test");
+        assert_eq!(module_of("a/b/init.lua"), "a/b");
+        assert_eq!(module_of("init.luau"), "init");
+        assert_eq!(module_of("script"), "script");
+    }
+
+    #[test]
+    fn self_in_an_init_file_is_its_folder() {
+        let files =
+            [("pkg/init.luau", "return require('@self/types')"), ("pkg/types.luau", "return 'types'")];
+        assert_eq!(run(&files, "return require('./pkg')").ok().as_deref(), Some("types"));
+    }
+
+    #[test]
+    fn self_in_a_file_is_the_folder_of_its_name() {
+        let files = [("lib/a.luau", "return require('@self/inner')"), ("lib/a/inner.luau", "return 'inner'")];
+        assert_eq!(run(&files, "return require('./lib/a')").ok().as_deref(), Some("inner"));
+    }
+
+    #[test]
+    fn dot_in_an_init_file_is_relative_to_the_folders_parent() {
+        let files = [("pkg/init.luau", "return require('./sibling')"), ("sibling.luau", "return 'sibling'")];
+        assert_eq!(run(&files, "return require('./pkg')").ok().as_deref(), Some("sibling"));
+    }
+
+    #[test]
+    fn self_and_dot_work_inside_lutes_library() {
+        // `@std/test/init.luau` requires `@self/types`; `@std/test/assert.luau` requires `./failure`, its sibling.
+        let script = "return type(require('@std/test').suite) .. type(require('@std/test/assert').eq)";
+        assert_eq!(run(&[], script).ok().as_deref(), Some("functionfunction"));
+    }
+
+    #[test]
+    fn a_native_module_is_mounted_at_lute() {
+        let script = "local m = require('@lute/neoc-test/answer') return tostring(m.answer) .. tostring(m == require('@lute/neoc-test/answer'))";
+        assert_eq!(run(&[], script).ok().as_deref(), Some("42true"));
+        assert!(run(&[], "return require('@lute/neoc-test')").is_err());
+        assert!(run(&[], "return require('@lute/missing')").is_err());
+    }
+
+    #[test]
+    fn a_native_module_is_granted_by_the_policy_under_its_lute_name() {
+        struct Deny;
+        impl RequirePolicy for Deny {
+            fn permit(&self, module: &str, site: &CallSite) -> Result<(), String> {
+                Err(format!("{module} refused at {site}"))
+            }
+        }
+        let lua = mlua::Lua::new();
+        lua.set_app_data(PolicyHandle(Arc::new(Deny)));
+        let source = Arc::new(MemorySource::default());
+        lua.globals()
+            .set("require", lua.create_require_function(LuteRequirer::new(source)).unwrap())
+            .unwrap();
+        let chunk = lua.load("\nreturn require('@lute/neoc-test/answer')").set_name("main.luau");
+        let error = chunk.exec().unwrap_err().to_string();
+        assert!(
+            error.contains("permission denied for module \"@lute/neoc-test/answer\" at main.luau:2"),
+            "{error}"
         );
     }
 

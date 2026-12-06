@@ -19,6 +19,7 @@ pub mod lifecycle;
 pub mod limits;
 pub mod log_sink;
 pub mod luau_require;
+pub mod lute;
 pub mod modules;
 pub mod osstr;
 pub mod package;
@@ -35,6 +36,8 @@ pub use engine::{
 pub use lifecycle::{Life, VM_THREAD_STACK};
 pub use package::PackageConfig;
 
+/// `inventory`, re-exported for the crates that submit a [`lute::LuteModule`].
+pub use inventory;
 /// The `mlua` this crate is built on, re-exported so an embedder names the one binding the engine speaks.
 pub use mlua;
 /// mlua-ir, re-exported: the schema (`mlua_ir::schema`) is the API's description.
