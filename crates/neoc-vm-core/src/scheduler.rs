@@ -12,8 +12,9 @@
 //!   its turn, resumes it, which polls the future to its end inside the thread. A thread parked again (resumed by
 //!   something else meanwhile: `task.resume`, `coroutine.resume`) replaces its entry, and a wake for the entry it
 //!   replaced is passed over.
-//! - **Timers** are the scheduler's own, one ordered queue as libuv's: `task.delay` parks a thread on one, and
-//!   `@lute/task.wait` waits on one ([`sleep`]). Each step first fires the timers that are due, in the order of their
+//! - **Timers** are the scheduler's own, one ordered queue as libuv's: `std:task`'s `delay` parks its new thread on
+//!   one, each `@lute/task.delay` is a timer that queues its thread when it fires (two delays of a thread resume it
+//!   twice, as Lute's two timers do), and `@lute/task.wait` waits on one ([`sleep`]). Each step first fires the timers that are due, in the order of their
 //!   deadlines and then of their making, so a `task.delay(0, f)` made before a `task.wait()` runs `f` first.
 //! - **A step** ([`step`]) fires the timers due, takes in every continuation, then resumes the thread at the front,
 //!   and runs while the VM is locked, so nothing the script does can come between a check and a resume (a task
@@ -25,9 +26,10 @@
 //!   here.
 //!
 //! A thread a script closes (`coroutine.close`), or a `std:task` task it cancels, leaves the scheduler and lets go of
-//! what it waited on at once: the in-flight host call's future is dropped ([`Release`]: a child process is killed, a
-//! request closed, a timer removed), and a queued one is passed over when its turn comes, as Lute passes over a closed
-//! thread. A thread resumes in the tracing span it was started in.
+//! what it waited on at once, whether it was parked or a wake had queued it: the in-flight host call's future is
+//! dropped ([`Release`]: a child process is killed, a request closed, a timer removed), its places in the FIFO and its
+//! delayed resumes are dropped, and the module top levels it was running are given up (`package`'s `abandon`). A
+//! thread resumes in the tracing span it was started in.
 //!
 //! A host function that panics inside a thread fails that thread like an error does (see [`crate::panics`]). A task
 //! that fails while nothing is waiting for it is said when it fails: where the engine's log lines go, when the
@@ -102,6 +104,7 @@ impl TaskInner {
         let failed = matches!(outcome, Outcome::Failed(_)) && !self.awaited.load(Ordering::Relaxed);
         if let (Outcome::Failed(error), Some(sink), true) = (&outcome, &self.sink, failed) {
             self.reported.store(true, Ordering::Relaxed);
+            self.counted();
             sink("error", &failed_task_line(error));
         }
         *guard = Some(outcome);
@@ -115,13 +118,23 @@ impl TaskInner {
         }
     }
 
-    /// Say the failure on stderr, unless something awaited the task or it was said already.
+    /// Say the failure on stderr, unless something awaited the task or it was said already. A failure said counts for
+    /// the run's exit status, even if the script awaits the task later.
     fn report_unawaited(&self) {
         if self.awaited.load(Ordering::Relaxed) || self.reported.swap(true, Ordering::Relaxed) {
             return;
         }
         if let Some(Outcome::Failed(error)) = &*self.outcome.lock() {
+            self.counted();
             eprintln!("error in un-awaited task: {error}");
+        }
+    }
+
+    /// The failure was said: the run's exit status says so ([`Scheduler::had_task_errors`]).
+    fn counted(&self) {
+        let shared = self.entry.lock().as_ref().and_then(|(shared, _)| shared.upgrade());
+        if let Some(shared) = shared {
+            shared.had_errors.store(true, Ordering::Relaxed);
         }
     }
 
@@ -261,6 +274,22 @@ impl Managed {
 struct Ready {
     managed: Managed,
     args: MultiValue,
+    /// The host call it waits in, when a wake queued it: a wake means its future can be polled again, not that it has
+    /// ended, so the call is let go of if the thread leaves the scheduler before its turn.
+    release: Option<Arc<dyn Release>>,
+}
+
+impl Ready {
+    fn new(managed: Managed, args: MultiValue) -> Self {
+        Self { managed, args, release: None }
+    }
+
+    /// Let go of the call it waits in, if any: it leaves the scheduler without running.
+    fn release(self) {
+        if let Some(call) = self.release {
+            call.release();
+        }
+    }
 }
 
 /// What lets go of the work an in-flight host call waits on: dropping its future (a child process is killed, a socket
@@ -289,8 +318,11 @@ type TimerKey = (Instant, u64);
 
 /// What a timer does when it is due.
 enum Timer {
-    /// Queue the thread parked on it with this generation (`delay`).
+    /// Queue the thread parked on it with this generation (`std:task`'s `delay`).
     Thread { key: Key, generation: u64 },
+    /// Queue this thread with these arguments, whatever it waits on meanwhile (`@lute/task`'s `delay`): each delay of a
+    /// thread is a resume of its own, as each of Lute's is a libuv timer of its own.
+    Resume(Ready),
     /// Wake a [`sleep`]: the thread waiting in it goes on.
     Waker(Waker),
 }
@@ -304,6 +336,8 @@ enum Continuation {
     Woken { key: Key, generation: u64 },
     /// A delayed thread's time came.
     Timer { key: Key, generation: u64 },
+    /// A delayed resume's time came (`@lute/task`'s `delay`).
+    Resume(Ready),
     /// A task was cancelled: its thread is let go.
     Cancelled { key: Key },
     /// A native module calls the callback of a [`Hold`] on a thread of its own (Lute's `scheduleLuauCallback`).
@@ -376,6 +410,32 @@ impl State {
             self.timers.remove(at);
         }
         old
+    }
+
+    /// Take out what would resume a thread the scheduler lets go of: its places in the FIFO and its delayed resumes.
+    fn take_resumes(&mut self, key: Key) -> Vec<Ready> {
+        let mut taken = Vec::new();
+        let mut kept = VecDeque::with_capacity(self.ready.len());
+        for ready in self.ready.drain(..) {
+            if ready.managed.key() == key {
+                taken.push(ready);
+            } else {
+                kept.push_back(ready);
+            }
+        }
+        self.ready = kept;
+        let delayed: Vec<TimerKey> = self
+            .timers
+            .iter()
+            .filter(|(_, timer)| matches!(timer, Timer::Resume(ready) if ready.managed.key() == key))
+            .map(|(at, _)| *at)
+            .collect();
+        for at in delayed {
+            if let Some(Timer::Resume(ready)) = self.timers.remove(&at) {
+                taken.push(ready);
+            }
+        }
+        taken
     }
 
     fn has_work(&self) -> bool {
@@ -469,6 +529,7 @@ impl Shared {
         for timer in due {
             match timer {
                 Timer::Thread { key, generation } => self.push(Continuation::Timer { key, generation }),
+                Timer::Resume(ready) => self.push(Continuation::Resume(ready)),
                 Timer::Waker(waker) => waker.wake(),
             }
         }
@@ -626,9 +687,7 @@ impl Scheduler {
             let mut state = shared.state.lock();
             state.driven = true;
             state.main = Some(Main::Running);
-            state
-                .ready
-                .push_back(Ready { managed: Managed::new(thread, Kind::Main), args: MultiValue::new() });
+            state.ready.push_back(Ready::new(Managed::new(thread, Kind::Main), MultiValue::new()));
         }
         let closed = shared.life.closed();
         tokio::pin!(closed);
@@ -734,35 +793,47 @@ pub fn install_close(lua: &Lua) -> mlua::Result<()> {
     set
 }
 
-/// A thread the script closed: if it was parked, it leaves the scheduler (a task ends as cancelled) and what it waited
-/// on is let go of.
+/// A thread the script closed: it leaves the scheduler (a task ends as cancelled), what it waited on is let go of,
+/// whether it was parked or queued (a wake had queued it, or a `delay`), and its delayed resumes are dropped.
 fn forget(lua: &Lua, shared: &Shared, thread: &Thread) {
     if thread.status() == ThreadStatus::Resumable {
         return;
     }
-    let gone = shared.state.lock().unpark(key(thread));
-    if let Some(parked) = &gone {
-        ended_unrun(lua, &parked.managed);
+    let key = key(thread);
+    let (gone, resumes) = {
+        let mut state = shared.state.lock();
+        (state.unpark(key), state.take_resumes(key))
+    };
+    match gone.as_ref().map(|parked| &parked.managed).or_else(|| resumes.first().map(|ready| &ready.managed))
+    {
+        Some(managed) => ended_unrun(lua, managed),
+        None => crate::package::abandon(lua, thread),
     }
     release(gone);
+    for ready in resumes {
+        ready.release();
+    }
 }
 
-/// A thread that leaves the scheduler without ending: a task's outcome is that it was cancelled.
-fn ended_unrun(_lua: &Lua, managed: &Managed) {
+/// A thread that leaves the scheduler without ending: a task's outcome is that it was cancelled, and the module top
+/// levels it was running are given up.
+fn ended_unrun(lua: &Lua, managed: &Managed) {
     if let Kind::Task(task) = &managed.kind {
         task.complete(Outcome::Cancelled);
     }
+    crate::package::abandon(lua, &managed.thread);
 }
 
-/// Close `thread` (Luau's `coroutine.close`), as the scheduler lets a cancelled task go. A thread that cannot be
-/// closed (it is running) is left: it is let go when it next stops.
-fn close(shared: &Shared, thread: &Thread) {
+/// Close `thread` (Luau's `coroutine.close`), as the scheduler lets a cancelled task go, and give up the module top
+/// levels it was running. A thread that cannot be closed (it is running) is left: it is let go when it next stops.
+fn close(lua: &Lua, shared: &Shared, thread: &Thread) {
     if thread.status() != ThreadStatus::Resumable {
         return;
     }
     if let Some(close) = shared.close.get() {
         let _ = close.call::<MultiValue>(thread.clone());
     }
+    crate::package::abandon(lua, thread);
 }
 
 /// The function that runs one [`step`] with the VM locked (made once per engine).
@@ -838,18 +909,23 @@ fn step(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<bool> {
         take_in(lua, shared, continuation)?;
     }
     let next = shared.state.lock().ready.pop_front();
-    let Some(Ready { managed, args }) = next else {
+    let Some(ready) = next else {
         return Ok(false);
     };
-    if managed.cancelled() {
-        close(shared, &managed.thread);
+    if ready.managed.cancelled() {
+        let thread = ready.managed.thread.clone();
+        ready.release();
+        close(lua, shared, &thread);
         return Ok(true);
     }
-    if managed.thread.status() != ThreadStatus::Resumable {
+    if ready.managed.thread.status() != ThreadStatus::Resumable {
         // closed (or ended) before its turn came: passed over, as Lute passes over a closed thread
-        ended_unrun(lua, &managed);
+        ended_unrun(lua, &ready.managed);
+        ready.release();
         return Ok(true);
     }
+    // the thread polls the call it waits in itself, if any
+    let Ready { managed, args, release: _ } = ready;
     resume(lua, shared, managed, args);
     Ok(true)
 }
@@ -859,9 +935,10 @@ fn take_in(lua: &Lua, shared: &Arc<Shared>, continuation: Continuation) -> mlua:
         Continuation::Woken { key, generation } => {
             let mut state = shared.state.lock();
             if matches!(state.parked.get(&key), Some(Parked { generation: parked, wait: Waiting::Native(_), .. }) if *parked == generation)
-                && let Some(parked) = state.parked.remove(&key)
+                && let Some(Parked { managed, wait: Waiting::Native(release), .. }) =
+                    state.parked.remove(&key)
             {
-                state.ready.push_back(Ready { managed: parked.managed, args: MultiValue::new() });
+                state.ready.push_back(Ready { managed, args: MultiValue::new(), release });
             }
         }
         Continuation::Timer { key, generation } => {
@@ -870,15 +947,26 @@ fn take_in(lua: &Lua, shared: &Arc<Shared>, continuation: Continuation) -> mlua:
                 && let Some(Parked { managed, wait: Waiting::Timer { args, .. }, .. }) =
                     state.parked.remove(&key)
             {
-                state.ready.push_back(Ready { managed, args });
+                state.ready.push_back(Ready::new(managed, args));
             }
         }
+        Continuation::Resume(ready) => shared.state.lock().ready.push_back(ready),
         Continuation::Cancelled { key } => {
-            let parked = shared.state.lock().unpark(key);
-            if let Some(parked) = parked {
-                let thread = parked.managed.thread.clone();
-                release(Some(parked));
-                close(shared, &thread);
+            // let go of the thread wherever it is: parked, queued, or delayed
+            let (parked, resumes) = {
+                let mut state = shared.state.lock();
+                (state.unpark(key), state.take_resumes(key))
+            };
+            let thread = parked
+                .as_ref()
+                .map(|parked| parked.managed.thread.clone())
+                .or_else(|| resumes.first().map(|ready| ready.managed.thread.clone()));
+            release(parked);
+            for ready in resumes {
+                ready.release();
+            }
+            if let Some(thread) = thread {
+                close(lua, shared, &thread);
             }
         }
         Continuation::Callback { hold, args } => {
@@ -888,7 +976,7 @@ fn take_in(lua: &Lua, shared: &Arc<Shared>, continuation: Continuation) -> mlua:
             };
             let thread = lua.create_thread(callback)?;
             let args = args(lua)?;
-            shared.queue(Ready { managed: Managed::new(thread, Kind::Lute), args });
+            shared.queue(Ready::new(Managed::new(thread, Kind::Lute), args));
         }
         Continuation::Report(task) => task.report_unawaited(),
     }
@@ -983,7 +1071,7 @@ fn resume(lua: &Lua, shared: &Arc<Shared>, managed: Managed, args: MultiValue) {
             if let (Resumed::Waiting, Some(call)) = (&resumed, call) {
                 call.release();
             }
-            close(shared, &thread);
+            close(lua, shared, &thread);
         }
         Resumed::Waiting => {
             let old = shared.state.lock().park(Parked { managed, generation, wait: Waiting::Native(call) });
@@ -998,7 +1086,7 @@ fn resume(lua: &Lua, shared: &Arc<Shared>, managed: Managed, args: MultiValue) {
                 if !state.parked.contains_key(&key)
                     && !state.ready.iter().any(|ready| ready.managed.key() == key)
                 {
-                    state.ready.push_back(Ready { managed, args: MultiValue::new() });
+                    state.ready.push_back(Ready::new(managed, MultiValue::new()));
                     drop(state);
                     shared.wake.notify_one();
                 }
@@ -1059,18 +1147,21 @@ pub fn resume_now(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result<(
 pub fn defer_thread(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result<()> {
     let shared = shared(lua)?;
     let managed = managed_for(&shared, thread);
-    shared.queue(Ready { managed, args });
+    shared.queue(Ready::new(managed, args));
     ensure_driven(lua, &shared)
 }
 
-/// Resume `thread` with `args` once `after` has passed (at the back of the FIFO then): `task.delay`.
+/// Resume `thread` with `args` once `after` has passed (at the back of the FIFO then): `task.delay`. Each call is a
+/// resume of its own, as each of Lute's is a timer of its own: two delays of one thread resume it twice, and a delay
+/// stands whatever the thread waits on meanwhile. Closing the thread drops its delays.
 ///
 /// # Errors
 /// The engine has no scheduler.
 pub fn delay_thread(lua: &Lua, after: Duration, thread: Thread, args: MultiValue) -> mlua::Result<()> {
     let shared = shared(lua)?;
     let managed = managed_for(&shared, thread);
-    park_for(&shared, managed, args, after);
+    shared.state.lock().add_timer(after, Timer::Resume(Ready::new(managed, args)));
+    shared.wake.notify_one();
     ensure_driven(lua, &shared)
 }
 
@@ -1227,7 +1318,7 @@ pub fn defer_current(lua: &Lua) -> mlua::Result<bool> {
     // a thread being resumed by the scheduler, or a coroutine the script resumed itself (in a scheduler thread, or in
     // the main chunk of an engine the embedder drives)
     let managed = managed_for(&shared, current);
-    shared.queue(Ready { managed, args: MultiValue::new() });
+    shared.queue(Ready::new(managed, MultiValue::new()));
     ensure_driven(lua, &shared)?;
     Ok(true)
 }
@@ -1312,7 +1403,7 @@ pub fn defer(lua: &Lua, body: Function, args: MultiValue) -> mlua::Result<TaskHa
         Ok(admitted) => admitted,
         Err(cancelled) => return Ok(cancelled),
     };
-    shared.queue(Ready { managed, args });
+    shared.queue(Ready::new(managed, args));
     ensure_driven(lua, &shared)?;
     Ok(handle)
 }

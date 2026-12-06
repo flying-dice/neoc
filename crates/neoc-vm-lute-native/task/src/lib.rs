@@ -310,6 +310,39 @@ mod tests {
         assert_eq!(log(&lua), ["main end", "woke"]);
     }
 
+    /// Decision 025: each `delay` of one thread is a resume of its own, as each of Lute's is a timer of its own: two
+    /// delays of a coroutine resume it twice, in the order of their deadlines; closing a thread drops its delays.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn two_delays_of_one_thread_resume_it_twice() {
+        let lua = lua();
+        let started = std::time::Instant::now();
+        run(
+            &lua,
+            r#"
+            log = {}
+            local co = coroutine.create(function(...)
+                table.insert(log, "first " .. table.concat({ ... }, ","))
+                while true do
+                    table.insert(log, "again " .. table.concat({ coroutine.yield() }, ","))
+                end
+            end)
+            task.delay(0.04, co, "b")
+            task.delay(0.02, co, "a")
+            local closed = coroutine.create(function() table.insert(log, "never") end)
+            task.delay(5, closed)
+            task.delay(6, closed)
+            coroutine.close(closed)
+            "#,
+        )
+        .await
+        .expect("run");
+        assert_eq!(log(&lua), ["first a", "again b"]);
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(4),
+            "the run waited for a closed thread's delays"
+        );
+    }
+
     /// The thread `spawn` returns waits suspended; `coroutine.close` lets it go and the run ends without waiting for
     /// its timer.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

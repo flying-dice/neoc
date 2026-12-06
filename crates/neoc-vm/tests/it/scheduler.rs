@@ -727,3 +727,96 @@ fn a_task_resumes_in_the_span_it_was_started_in() {
     assert_eq!(parent("time.sleep").as_deref(), Some("task.spawn"), "{seen:?}");
     assert_eq!(parent("task.spawn").as_deref(), Some("request"), "{seen:?}");
 }
+
+/// What a host call that never ends (it wakes itself at every poll) says when its future is dropped.
+struct Dropped(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for Dropped {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// An engine with `spin()`, a host call that wakes itself at every poll and never ends, and `dropped()`, whether a
+/// `spin` call's future has been let go of.
+fn spinning_engine() -> Lua {
+    let e = engine();
+    let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let held = flag.clone();
+    let spin = neoc_vm::lifecycle::async_function(&e, neoc_vm::lifecycle::Role::Wait, move |_, ()| {
+        let guard = Dropped(held.clone());
+        async move {
+            let _guard = guard;
+            std::future::poll_fn(|cx| {
+                cx.waker().wake_by_ref();
+                std::task::Poll::<()>::Pending
+            })
+            .await;
+            Ok(())
+        }
+    })
+    .expect("spin");
+    e.globals().set("spin", spin).expect("global");
+    let dropped =
+        e.create_function(move |_, ()| Ok(flag.load(std::sync::atomic::Ordering::SeqCst))).expect("dropped");
+    e.globals().set("dropped", dropped).expect("global");
+    e
+}
+
+/// A thread a wake put in the queue still waits in its call (a wake says the call can be polled again, not that it
+/// has ended): closing the thread or cancelling its task before its turn lets go of the call at once.
+#[test]
+fn a_thread_a_wake_queued_lets_go_of_its_call_when_closed_or_cancelled_before_its_turn() {
+    for (how, script) in [
+        (
+            "closed",
+            r"
+            log = {}
+            local th
+            spawn(function() th = coroutine.running() spin() end)
+            -- runs after the wake has queued `th`, before `th`'s turn
+            defer(function() coroutine.close(th) table.insert(log, tostring(dropped())) end)
+            wait(0.05)
+            ",
+        ),
+        (
+            "cancelled",
+            r"
+            log = {}
+            local t = spawn(function() spin() end)
+            t:cancel()
+            wait(0.05)
+            table.insert(log, tostring(dropped()))
+            ",
+        ),
+    ] {
+        rt().block_on(async {
+            let e = spinning_engine();
+            let main = e.load(script).set_name("@main.luau").into_function().expect("chunk");
+            tokio::time::timeout(std::time::Duration::from_secs(10), Scheduler::run(&e, main))
+                .await
+                .expect("the run ended")
+                .expect("run");
+            let log: Vec<String> = e.load("return log").eval().expect("log");
+            assert_eq!(log, ["true"], "the call of a thread {how} before its turn was kept");
+        });
+    }
+}
+
+/// Story 024: a failed task said on stderr when it failed counts for the exit status, though the script awaits the
+/// task later (after the turn it failed in).
+#[test]
+fn a_failure_said_before_the_script_awaits_its_task_still_counts() {
+    rt().block_on(async {
+        let e = engine();
+        let main = e
+            .load(r#"local t = spawn(function() error("the feed went away") end) wait(0.05) pcall(await, t)"#)
+            .set_name("@main.luau")
+            .into_function()
+            .expect("chunk");
+        Scheduler::run(&e, main).await.expect("run");
+        let scheduler = e.app_data_ref::<Scheduler>().expect("scheduler");
+        scheduler.wait_all();
+        assert!(scheduler.had_task_errors(), "a failure said did not count");
+    });
+}
