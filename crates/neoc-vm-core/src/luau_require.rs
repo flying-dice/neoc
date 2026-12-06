@@ -140,13 +140,14 @@ impl LuteRequirer {
         Ok(())
     }
 
-    /// The chunk name a module file runs under: its path for the script's files, as neoc names every file it loads,
-    /// and `@std/...` / `@batteries/...` / `@lute/...` for Lute's.
+    /// The chunk name a module file runs under, as Lute names it (`RequireVfs::getChunkname`): `@` and its path for the
+    /// script's files, so an error reads `lib/a.luau:3:`, and `@@std/...` / `@@batteries/...` / `@@lute/...` for Lute's,
+    /// so it reads `@std/test/init.luau:3:` and is never taken for a file of the script.
     fn chunk_name(&self, file: &str) -> String {
         match self.root {
-            Root::Source => file.to_owned(),
-            Root::Mount(mount) => format!("@{mount}/{file}"),
-            Root::Native => format!("@{}/{file}", crate::lute::ALIAS),
+            Root::Source => format!("@{file}"),
+            Root::Mount(mount) => format!("@@{mount}/{file}"),
+            Root::Native => format!("@@{}/{file}", crate::lute::ALIAS),
         }
     }
 
@@ -203,15 +204,17 @@ impl Require for LuteRequirer {
             (self.root, self.path, self.resolved) = (Root::Source, "(chunk)".to_owned(), None);
             return Ok(());
         }
+        // `@@std/...` is a file of Lute's library, `@<path>` a file of the script (as Lute names them); a name with
+        // neither (a chunk an embedder named) is taken for a file of the script too.
         let mounted =
-            chunk_name.strip_prefix('@').and_then(|rest| rest.split_once('/')).and_then(|(alias, rest)| {
+            chunk_name.strip_prefix("@@").and_then(|rest| rest.split_once('/')).and_then(|(alias, rest)| {
                 neoc_vm_lute::MOUNTS
                     .iter()
                     .find(|mount| **mount == alias)
                     .map(|mount| (Root::Mount(mount), normalize(rest)))
             });
-        let (root, file) =
-            mounted.unwrap_or_else(|| (Root::Source, normalize(chunk_name.trim_start_matches('@'))));
+        let (root, file) = mounted
+            .unwrap_or_else(|| (Root::Source, normalize(chunk_name.strip_prefix('@').unwrap_or(chunk_name))));
         // A chunk's name is its file; the requirer stands at the file's module, which `@self` names and whose parent
         // `./` is relative to. A chunk with no file behind it (a script handed over as text) still stands where its
         // name says.

@@ -23,6 +23,22 @@ pub struct LuteModule {
 
 inventory::collect!(LuteModule);
 
+/// What an engine is running, as it was given on the command line: Lute's `process.args[1]`.
+struct Program(String);
+
+/// Records what `lua` is running, as the person gave it (`s.luau` of `neoc run s.luau`), for `@lute/process.args`,
+/// which starts with it as Lute's does (`lute run s.luau a b` gives `{"s.luau", "a", "b"}`). A host sets it before the
+/// script runs; an engine without one gives the arguments alone.
+pub fn set_program(lua: &Lua, program: &str) {
+    lua.set_app_data(Program(program.to_owned()));
+}
+
+/// What [`set_program`] recorded for `lua`, if anything.
+#[must_use]
+pub fn program(lua: &Lua) -> Option<String> {
+    lua.app_data_ref::<Program>().map(|program| program.0.clone())
+}
+
 /// What a native Lute function raises, as Lute's C++ raises it.
 #[derive(Debug)]
 pub enum LuteError {

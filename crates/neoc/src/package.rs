@@ -26,7 +26,9 @@ use crate::host::{
     report_error, run_script,
 };
 use crate::permissions::Answer;
-use crate::{PermissionFlags, check_known, dirs, native, policy_for, terminal_prompter};
+use crate::{
+    PermissionFlags, check_flags, check_known, dirs, native, policy_for, terminal_prompter,
+};
 
 /// What `neoc bundle` takes.
 #[derive(Debug, Args)]
@@ -109,6 +111,8 @@ pub fn run(path: &str, args: Vec<String>, flags: &PermissionFlags) {
 
 /// A package ready to run: the engine's rules and the entry's source.
 struct Launch {
+    /// The package's path as it was given, which `@lute/process.args` starts with.
+    path: String,
     package: Arc<Package>,
     config: PackageConfig,
     entry: String,
@@ -169,7 +173,9 @@ fn unanswered(requested: &[String], trusted: &[String], flags: &PermissionFlags)
     }
     requested
         .iter()
-        .filter(|module| !trusted.contains(module) && !flags.allow.contains(module))
+        .filter(|module| {
+            !trusted.contains(module) && !flags.allowed().any(|allowed| allowed == *module)
+        })
         .cloned()
         .collect()
 }
@@ -220,7 +226,7 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>
         .flatten()
         .unwrap_or_default();
     check_known(&config.allow, &format!("neoc.json in {path}"))?;
-    check_known(&flags.allow, "--allow")?;
+    check_flags(flags)?;
     // what the package asks for is a request: only what the person accepted (now or before) is granted
     let trust = dirs::trust_store().map(|store| store.join(&trust_name));
     let accepted_in = trust.as_ref().ok().cloned();
@@ -259,7 +265,7 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>
     let allow = trusted
         .into_iter()
         .chain(accepted)
-        .chain(flags.allow.clone());
+        .chain(flags.allowed().cloned());
     let policy =
         Arc::new(policy_for(flags, allow, dir, Some(answers)).with_acceptance(accepted_in));
     let package = Arc::new(package);
@@ -268,6 +274,7 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>
         ..package_config(package.clone(), Some(policy))
     };
     Ok(Launch {
+        path: path.to_owned(),
         package,
         config,
         entry,
@@ -278,7 +285,7 @@ fn prepare(path: &str, flags: &PermissionFlags) -> Result<Launch, Box<NeocError>
 impl Launch {
     async fn run(self, args: &[String]) {
         install_shutdown_handler();
-        let engine = engine_with_args(args, &self.config);
+        let engine = engine_with_args(&self.path, args, &self.config);
         let other = |chunk: &str| {
             self.package
                 .read(chunk)

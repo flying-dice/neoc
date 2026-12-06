@@ -15,8 +15,9 @@ As a product engineer or home-lab user, I want to hand a script command-line arg
 - A compiled executable takes every argument after its own name as the script's arguments, with no `--`, and does not interpret them as neoc flags (`./app --allow x` passes `--allow` and `x` to the script).
 - Arguments after `--` are not read as neoc flags.
 - Passing arguments to a script responds within 1.5x of the pinned OpenResty reference for the same program; above 1.1x it warns. ([decision](../decisions/024-grade-performance-against-the-openresty-reference.md))
+- `@lute/process.args` is what is run, as it was given, then the script's arguments, as Lute's is (`lute run s.luau a b` gives `{"s.luau", "a", "b"}`): `neoc run s.luau -- a b` and `neoc s.luau a b` give `{"s.luau", "a", "b"}`, a package its path as given, `-e` the name `<eval>`, a compiled executable its own name as it was invoked. `_NEOC_ARGS` is unchanged.
 
-**Status today:** met 1, 2, 3, 4, 5; 6 is measured by the paired `cli-args` reference lane as the neoc/OpenResty ratio through `ratio_gate` (fail above 1.5x, warn above 1.1x; see the [decision](../decisions/024-grade-performance-against-the-openresty-reference.md)), which moves into the features with the module kit's builtin mode.
+**Status today:** met 1, 2, 3, 4, 5, 7 (7 by [the feature](../../features/021-pass-arguments-to-a-script.feature), except for a compiled executable, which `neoc-vm-lute-process`'s tests and the host's code cover); 6 is measured by the paired `cli-args` reference lane as the neoc/OpenResty ratio through `ratio_gate` (fail above 1.5x, warn above 1.1x; see the [decision](../decisions/024-grade-performance-against-the-openresty-reference.md)), which moves into the features with the module kit's builtin mode.
 
 *Inferred from the code and its tests (`_NEOC_ARGS`, the compiled-executable test); the README mentions `[-- script args]` only.*
 

@@ -6,7 +6,15 @@ Allow the module by its exact name. For a repeatable run in CI, specify the capa
 neoc run --no-prompt --allow lib:base64 -e 'print(require("lib:base64").encode("hello"))'
 ```
 
-This prints `aGVsbG8=`. For multiple modules, repeat `--allow` or use a comma-separated list. To keep a project’s choice, put names in the `allow` array of its `neoc.json`. Review those entries when running someone else’s project. A grant gives the script the full capability of that module. Granting `std:fs`, for example, allows filesystem operations with the process’s rights.
+This prints `aGVsbG8=`. For multiple modules, repeat `--allow` or use a comma-separated list. To keep a project’s choice, put names in the `allow` array of its `neoc.json`.
+
+To configure a whole process tree, such as a CI job or a Lute project whose tests start `neoc` again, set `NEOC_ALLOW` with the same comma-separated names. It adds to `--allow` and `neoc.json` and replaces neither. Every `neoc` started below it inherits the grant, where a flag stays with its own command:
+
+```sh
+NEOC_ALLOW=lib:base64 neoc run --no-prompt -e 'print(require("lib:base64").encode("hello"))'
+```
+
+A compiled executable ignores `NEOC_ALLOW`, as it ignores `--allow`. No environment variable stands for `-A`. Review those entries when running someone else’s project. A grant gives the script the full capability of that module. Granting `std:fs`, for example, allows filesystem operations with the process’s rights.
 
 Loading your own Luau helper requires no prompt. If that helper imports a protected module, the permission check still applies. At a terminal neoc can ask at first use. With `--no-prompt`, a missing permission yields an error naming the module and call site.
 
@@ -19,4 +27,4 @@ neoc run --no-prompt --allow @lute/system,@lute/process \
 
 This prints `a/b`. The `@lute/process` grant also lets the script end the program with `process.exit`. `@lute/system` reveals the host name and memory figures. Grant only the `@lute/*` modules the run needs, not `-A`.
 
-[Journal: Lute's library needs native grants](log/2026-12-06-lutes-library-needs-native-grants.md) · [Journal: where grants live](log/2026-12-04-who-approves-a-new-dependency.md) · [CLI permission choices](../../crates/neoc/requirements/designs/001-permission-prompt-and-refusal.md)
+[Journal: NEOC_ALLOW reaches child processes](log/2026-12-06-neoc-allow-reaches-child-processes.md) · [Journal: Lute's library needs native grants](log/2026-12-06-lutes-library-needs-native-grants.md) · [Journal: where grants live](log/2026-12-04-who-approves-a-new-dependency.md) · [CLI permission choices](../../crates/neoc/requirements/designs/001-permission-prompt-and-refusal.md)

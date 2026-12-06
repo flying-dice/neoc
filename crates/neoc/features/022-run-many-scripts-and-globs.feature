@@ -1,0 +1,50 @@
+@story-022
+Feature: Run scripts from the command line
+  As a product engineer or CI author
+  I want to run a script by naming it, as I would with Lute
+  So that `neoc main.luau` does what `lute main.luau` does
+
+  Story: [022 Run many scripts and globs in one command](../requirements/stories/022-run-many-scripts-and-globs.md)
+
+  Background:
+    Given a file `show.luau` containing:
+      """
+      print("ran show: " .. (_NEOC_ARGS == nil and "nil" or table.concat(_NEOC_ARGS, "|")))
+      """
+
+  @ac-8
+  Scenario: A file named first runs as neoc run does, with every later argument its own
+    When I run neoc show.luau a b
+    Then it exits with status 0
+    And stdout is `ran show: a|b`
+
+  @ac-8
+  Scenario: With no arguments the file runs as it does under neoc run
+    When I run neoc show.luau
+    Then it exits with status 0
+    And stdout is `ran show: nil`
+
+  @ac-8
+  Scenario: Flags and paths after the file are the script's arguments, not neoc's
+    Given a file `other.luau` containing:
+      """
+      print("ran other")
+      """
+    When I run neoc show.luau other.luau --allow std:fs -A
+    Then it exits with status 0
+    And stdout is `ran show: other.luau|--allow|std:fs|-A`
+
+  @ac-8
+  Scenario: A subcommand or a flag named first keeps its meaning
+    When I run neoc --bogus show.luau
+    Then it exits with status 2
+    And stdout does not contain `ran show`
+    When I run neoc run show.luau -- a
+    Then it exits with status 0
+    And stdout is `ran show: a`
+
+  @ac-8
+  Scenario: A file named first that does not exist fails as neoc run does
+    When I run neoc missing.luau
+    Then it exits with status 1
+    And stderr says `missing.luau`
