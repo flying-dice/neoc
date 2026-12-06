@@ -73,14 +73,14 @@ pub fn literal_requires(source: &str) -> BTreeSet<String> {
 /// The lines of the `require` calls in a Luau source whose name is computed (`require(name)`, `require("a" .. b)`),
 /// which no one can follow without running the code. Calls in a comment are not counted.
 #[must_use]
-pub fn computed_requires(source: &str) -> Vec<usize> {
+pub(crate) fn computed_requires(source: &str) -> Vec<usize> {
     calls(source).into_iter().filter(|call| call.computed && !call.commented).map(|call| call.line).collect()
 }
 
 /// The lines where a Luau source assigns `package.path`, which changes where its later `require`s look: files found only
 /// through the new value can't be known without running the code. A mention in a comment, or a comparison, is not one.
 #[must_use]
-pub fn package_path_assignments(source: &str) -> Vec<usize> {
+pub(crate) fn package_path_assignments(source: &str) -> Vec<usize> {
     const TARGET: &str = "package.path";
     source
         .lines()

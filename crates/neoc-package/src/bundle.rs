@@ -32,11 +32,11 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
 
 /// The word after the comment's opening bracket.
-pub const MAGIC: &str = "neoc-bundle";
+pub(crate) const MAGIC: &str = "neoc-bundle";
 /// What a marker line starts with, then the file's name and `]]`.
 const CHUNK: &str = "--[[neoc-chunk ";
 /// The format's version, after [`MAGIC`].
-pub const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 1;
 
 /// A string as a Luau literal.
 fn quote(text: &str) -> String {
@@ -47,8 +47,12 @@ fn quote(text: &str) -> String {
             '\\' => out.push_str("\\\\"),
             '"' => out.push_str("\\\""),
             '\n' => out.push_str("\\n"),
+            // every byte of the character's UTF-8, so the literal is the same string as the name (a C1 control,
+            // U+0080 to U+009F, is two bytes; one escape of its code point was a different key)
             c if c.is_control() => {
-                let _ = write!(out, "\\{:03}", c as u32 & 0xff);
+                for byte in c.encode_utf8(&mut [0; 4]).bytes() {
+                    let _ = write!(out, "\\{byte:03}");
+                }
             }
             c => out.push(c),
         }
@@ -101,23 +105,10 @@ pub struct Built {
 }
 
 /// A bundle of `entry` and every Luau file it requires, found by `path` (a `package.path`) over `source`, carrying
-/// `manifest` in its header.
+/// `manifest` in its header, with the warnings for the files it could not follow.
 ///
 /// # Errors
 /// The entry (or a file it requires) is missing or not UTF-8 text.
-pub fn write(
-    entry: &str,
-    source: &dyn ModuleSource,
-    path: &str,
-    manifest: &Map<String, Value>,
-) -> Result<String, PackageError> {
-    build(entry, source, path, manifest).map(|built| built.text)
-}
-
-/// [`write`], with the warnings for the files it could not follow.
-///
-/// # Errors
-/// As [`write`].
 pub fn build(
     entry: &str,
     source: &dyn ModuleSource,
@@ -183,7 +174,7 @@ pub fn chunks(text: &str) -> Vec<Chunk<'_>> {
 ///
 /// # Errors
 /// The text is a bundle whose header is not a JSON object, or is not closed.
-pub fn header(text: &str) -> Option<Result<Map<String, Value>, PackageError>> {
+pub(crate) fn header(text: &str) -> Option<Result<Map<String, Value>, PackageError>> {
     let rest = text.strip_prefix("--[")?;
     let level = rest.len() - rest.trim_start_matches('=').len();
     let rest = rest.get(level..)?.strip_prefix('[')?.strip_prefix(MAGIC)?;
@@ -221,7 +212,7 @@ mod tests {
             ("sub/b.luau", "return 1"),
             ("unused.luau", "return 2"),
         ]);
-        let text = write("main.luau", &source, DEFAULT_PATH, &Map::new()).unwrap();
+        let text = build("main.luau", &source, DEFAULT_PATH, &Map::new()).unwrap().text;
         let files: Vec<_> = chunks(&text).iter().map(|chunk| chunk.file).collect();
         assert_eq!(files, ["a.luau", "sub/b.luau", "main.luau"], "{text}");
         assert!(!text.contains("unused") && !text.contains("preload[\"lib:json\"]"), "{text}");
@@ -231,7 +222,7 @@ mod tests {
     #[test]
     fn a_chunk_keeps_its_files_line_numbers() {
         let source = memory(&[("main.luau", "local a = require('a')\nerror('x')"), ("a.luau", "\nreturn 1")]);
-        let text = write("main.luau", &source, DEFAULT_PATH, &Map::new()).unwrap();
+        let text = build("main.luau", &source, DEFAULT_PATH, &Map::new()).unwrap().text;
         let all = chunks(&text);
         assert_eq!(all.last().unwrap().text, "local a = require('a')\nerror('x')");
         assert!(all[0].text.starts_with("do local __module = function(...) \nreturn 1"), "{:?}", all[0]);
@@ -243,7 +234,7 @@ mod tests {
         let source = memory(&[("main.luau", "return 1")]);
         let manifest =
             serde_json::from_str::<Map<String, Value>>(r#"{"allow":["lib:json"],"note":"]]"}"#).unwrap();
-        let text = write("main.luau", &source, DEFAULT_PATH, &manifest).unwrap();
+        let text = build("main.luau", &source, DEFAULT_PATH, &manifest).unwrap().text;
         assert!(text.starts_with("--[=[neoc-bundle 1\n"), "{text}");
         assert_eq!(header(&text).unwrap().unwrap(), manifest);
         assert!(header("print('hi')").is_none());
@@ -279,12 +270,23 @@ mod tests {
 
     #[test]
     fn a_missing_entry_is_named() {
-        let error = write("main.luau", &memory(&[]), DEFAULT_PATH, &Map::new()).unwrap_err();
+        let error = build("main.luau", &memory(&[]), DEFAULT_PATH, &Map::new()).unwrap_err();
         assert_eq!(error.to_string(), "there is no main.luau");
     }
 
     #[test]
     fn quoting_escapes_what_a_literal_cannot_hold() {
         assert_eq!(quote("a\"b\\c\nd"), r#""a\"b\\c\nd""#);
+    }
+
+    /// A name with a control character (C0, DEL or a two-byte C1 one) quotes to a literal Luau reads back as the same
+    /// string, so `package.preload[...]` holds the module under the name `require` asks for.
+    #[test]
+    fn a_quoted_name_reads_back_as_the_same_string() {
+        let lua = mlua::Lua::new();
+        for name in ["plain", "tab\there", "del\u{7f}", "c1\u{85}name", "nel\u{9f}é"] {
+            let back: mlua::LuaString = lua.load(format!("return {}", quote(name))).eval().unwrap();
+            assert_eq!(back.as_bytes(), name.as_bytes(), "{name:?}");
+        }
     }
 }

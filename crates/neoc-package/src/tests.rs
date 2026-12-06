@@ -129,7 +129,7 @@ fn a_directorys_files_all_count_against_the_size_limit_though_only_some_are_read
 fn a_bundle_is_a_package_of_itself_and_a_plain_script_is_main() {
     let source = Arc::new(MemorySource::new([("main.luau".to_owned(), b"return 1".to_vec())]));
     let manifest = serde_json::from_str(r#"{"allow":["lib:json"]}"#).unwrap();
-    let text = bundle::write("main.luau", source.as_ref(), DEFAULT_PATH, &manifest).unwrap();
+    let text = bundle::build("main.luau", source.as_ref(), DEFAULT_PATH, &manifest).unwrap().text;
     let package = Package::from_bytes(text.as_bytes()).unwrap();
     assert_eq!(package.manifest(&["neoc.json"]).unwrap().unwrap(), manifest);
     assert_eq!(package.read("main.luau").unwrap(), text.as_bytes());
@@ -165,7 +165,7 @@ fn names_that_are_packages() {
 fn run_bundle(files: &[(&str, &str)], entry: &str) -> mlua::Result<String> {
     let source =
         Arc::new(MemorySource::new(files.iter().map(|(p, s)| ((*p).to_owned(), s.as_bytes().to_vec()))));
-    let text = bundle::write(entry, source.as_ref(), DEFAULT_PATH, &Map::new()).unwrap();
+    let text = bundle::build(entry, source.as_ref(), DEFAULT_PATH, &Map::new()).unwrap().text;
     neoc_vm_core::make_engine().expect("engine").load(text).set_name("bundle.luau").eval::<String>()
 }
 

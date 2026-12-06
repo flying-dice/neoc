@@ -22,7 +22,7 @@ use neoc_vm_core::resolve::{ModuleSource, normalize};
 use serde_json::{Map, Value};
 use std::{collections::BTreeMap, path::Path};
 
-pub use scan::{computed_requires, literal_cpath_templates, literal_requires, package_path_assignments};
+pub use scan::{literal_cpath_templates, literal_requires};
 
 /// The most a package archive may weigh, compressed.
 pub const MAX_ARCHIVE: usize = 64 * 1024 * 1024;
@@ -57,13 +57,13 @@ pub fn hidden(path: &str) -> bool {
 
 /// Whether `path` is a package's manifest file.
 #[must_use]
-pub fn is_manifest(path: &str) -> bool {
+pub(crate) fn is_manifest(path: &str) -> bool {
     MANIFESTS.contains(&path)
 }
 
 /// Whether `path` names a native library (`.so`, `.dylib`, `.dll`).
 #[must_use]
-pub fn is_native_file(path: &str) -> bool {
+pub(crate) fn is_native_file(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     [".so", ".dylib", ".dll"].iter().any(|extension| lower.ends_with(extension))
 }
