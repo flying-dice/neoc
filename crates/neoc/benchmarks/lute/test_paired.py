@@ -37,6 +37,26 @@ class PairedTests(unittest.TestCase):
         self.assertFalse(paired.same_output(b'{"a": 1}', b'not json', "json"))
         self.assertFalse(paired.same_output(b'{"a":1}', b'{"a": 1}', "bytes"))
 
+    def test_a_json_number_is_not_the_string_of_its_digits(self):
+        self.assertFalse(paired.same_output(b'{"id":42}', b'{"id":"42"}', "json"))
+        self.assertFalse(paired.same_output(b'[1.5]', b'["1.5"]', "json"))
+        self.assertTrue(paired.same_output(b'{"id":42,"n":"42"}', b'{"n":"42","id":42}', "json"))
+
+    def test_an_unknown_case_is_refused_before_anything_runs(self):
+        with tempfile.TemporaryDirectory() as out:
+            report = os.path.join(out, "report.json")
+            with self.assertRaises(SystemExit) as refused:
+                paired.main(["run", "--neoc", "/no/neoc", "--lute", "/no/lute", "--out", report,
+                             "--case", "json-deserialize-4k", "--case", "no-such-case"])
+            self.assertNotEqual(refused.exception.code, 0)
+            self.assertIn("no-such-case", str(refused.exception.code))
+            self.assertFalse(os.path.exists(report))
+
+    def test_known_cases_are_selected_in_manifest_order(self):
+        manifest = {"workloads": [{"id": "a"}, {"id": "b"}, {"id": "c"}]}
+        self.assertEqual([w["id"] for w in paired.select(manifest, ["c", "a"])], ["a", "c"])
+        self.assertEqual([w["id"] for w in paired.select(manifest, None)], ["a", "b", "c"])
+
     def test_the_driver_line_is_parsed_and_its_absence_is_an_error(self):
         self.assertEqual(paired.parse_elapsed(b"noise\nELAPSED_NS 1500 ITERS 3\n"), (1500, 3))
         with self.assertRaises(paired.WorkloadError):

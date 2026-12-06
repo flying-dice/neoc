@@ -76,6 +76,12 @@ def parse_elapsed(stdout):
     raise WorkloadError(f"no ELAPSED_NS line in {stdout[:200]!r}")
 
 
+def number_literal(text):
+    """A JSON number as its spelling, tagged so that it never equals the string of the same digits (`42` is not
+    `"42"`); a JSON array parses to a list, so no JSON value equals the tuple."""
+    return ("number", text)
+
+
 def same_output(neoc, lute, compare):
     """Byte-identical output, or for `compare: json` the same JSON value: the same members with the same number
     literals, in any member order. Lute's `@std/json` writes an object's members in `pairs` order, which differs
@@ -83,7 +89,7 @@ def same_output(neoc, lute, compare):
     if compare != "json":
         return neoc == lute
     try:
-        literal = {"parse_float": str, "parse_int": str}
+        literal = {"parse_float": number_literal, "parse_int": number_literal}
         return json.loads(neoc, **literal) == json.loads(lute, **literal)
     except ValueError:
         return False
@@ -174,10 +180,20 @@ def provenance():
     }
 
 
+def select(manifest, cases):
+    """The workloads `cases` names (every one when none is named), in the manifest's order. A name the manifest does
+    not hold ends the run before anything is measured."""
+    ids = [w["id"] for w in manifest["workloads"]]
+    unknown = sorted(set(cases or []) - set(ids))
+    if unknown:
+        raise SystemExit(f"unknown --case {', '.join(unknown)}; the workloads are: {', '.join(ids)}")
+    wanted = set(cases or [])
+    return [w for w in manifest["workloads"] if not wanted or w["id"] in wanted]
+
+
 def run(args):
     manifest = load_manifest()
-    wanted = set(args.case or [])
-    workloads = [w for w in manifest["workloads"] if not wanted or w["id"] in wanted]
+    workloads = select(manifest, args.case)
     binaries = {"neoc": args.neoc, "lute": args.lute}
     env = dict(os.environ, NEOC_ALLOW=manifest["allow"])
     versions = {}
