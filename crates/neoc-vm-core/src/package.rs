@@ -593,15 +593,18 @@ mod tests {
     fn a_missing_module_lists_what_every_loader_tried() {
         let config = config(&[]);
         let error = run(&config, "return require('zzz.y')").unwrap_err().to_string();
-        let wanted = [
+        // The native loader tries the platform's library names (DEFAULT_CPATH): .so and .dylib on Unix, .dll elsewhere.
+        #[cfg(unix)]
+        let native = ["\n\tno file './zzz/y.so'", "\n\tno file './zzz/y.dylib'", "\n\tno file './zzz.so'"];
+        #[cfg(not(unix))]
+        let native = ["\n\tno file './zzz/y.dll'", "\n\tno file './zzz.dll'"];
+        let mut wanted = vec![
             "module 'zzz.y' not found:",
             "\n\tno field package.preload['zzz.y']",
             "\n\tno file './zzz/y.luau'",
             "\n\tno file './zzz/y/init.lua'",
-            "\n\tno file './zzz/y.so'",
-            "\n\tno file './zzz/y.dylib'",
-            "\n\tno file './zzz.so'",
         ];
+        wanted.extend(native);
         let at = |part: &str| error.find(part).unwrap_or_else(|| panic!("{part:?} is not in {error}"));
         assert!(wanted.windows(2).all(|pair| at(pair[0]) < at(pair[1])), "{error}");
     }
