@@ -17,7 +17,7 @@ path = "src/lib.rs"
 neoc-vm-core = { workspace = true }
 # `exit` ends the program as every neoc exit does: the processes scripts started are killed first.
 neoc-vm-std = { workspace = true }
-# `run` and `system` wait for their process without starving the runtime's other tasks (`block_in_place`).
+# `run` and `system` wait for their process on the blocking pool while the calling thread yields.
 tokio = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]

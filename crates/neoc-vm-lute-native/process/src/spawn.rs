@@ -7,10 +7,13 @@
 //! [`DRAIN`] after the end when something the process started keeps them open, so nothing the process wrote before
 //! it ended is lost to the race between its end and the last read.
 //!
-//! Lute yields to its scheduler while the process runs; here the script waits in the call (see [`blocking`]), until
-//! neoc's Lute scheduler (step 8).
+//! As in Lute, the calling thread yields while the process runs
+//! ([`async_function`](neoc_vm_core::lute::async_function)): the wait runs on tokio's blocking pool and the scheduler's
+//! other threads run meanwhile. What can be refused before the process starts (arguments, options, a failed spawn) is raised in the call,
+//! after the calling line.
 
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::io;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
@@ -21,7 +24,7 @@ use neoc_vm_core::lute::{LuteError, LuteResult};
 use neoc_vm_core::mlua::{Lua, MultiValue, Table, Value};
 
 use crate::env;
-use crate::uv::{blocking, c_str, check_arg, check_string, os_string, strerror};
+use crate::uv::{c_str, check_arg, check_string, os_string, strerror};
 
 /// How long the readers of a process's output are given after it ended, when something it started still holds its
 /// pipes open.
@@ -78,7 +81,7 @@ fn options(lua: &Lua, value: Option<Value>, function: &str) -> LuteResult<Option
 }
 
 /// `run(args, options?)`: runs `args[1]` with the rest of `args` as its arguments.
-pub fn run(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
+pub fn run(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<Table>> + use<>> {
     let mut args = args.into_iter();
     let Some(Value::Table(list)) = args.next() else {
         return located("process.run expects a table of arguments as the first parameter");
@@ -100,7 +103,7 @@ pub fn run(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
 
 /// `system(command, options?)`: runs `command` through the shell: `options.system`, else `$SHELL` (`%COMSPEC%` on
 /// Windows), else `/bin/sh` (`cmd.exe`), with `-c` (`/c`).
-pub fn system(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
+pub fn system(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<Table>> + use<>> {
     let args: Vec<Value> = args.into_iter().collect();
     let command = c_str(check_arg(lua, &args, 1, "system")?);
     if command.is_empty() {
@@ -121,8 +124,12 @@ pub fn system(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
     execute(lua, vec![shell, flag.into(), command], &options)
 }
 
-/// `executionHelper`: starts the process as `options` say, waits for it and makes the result table.
-fn execute(lua: &Lua, argv: Vec<Vec<u8>>, options: &Options) -> LuteResult<Table> {
+/// `executionHelper`: starts the process as `options` say; the future waits for it and makes the result table.
+fn execute(
+    lua: &Lua,
+    argv: Vec<Vec<u8>>,
+    options: &Options,
+) -> LuteResult<impl Future<Output = LuteResult<Table>> + use<>> {
     let mut argv = argv.into_iter().map(os_string);
     let Some(program) = argv.next() else {
         return located("process.run requires a non-empty table of arguments");
@@ -156,9 +163,14 @@ fn execute(lua: &Lua, argv: Vec<Vec<u8>>, options: &Options) -> LuteResult<Table
     flush();
     let child =
         command.spawn().or_else(|error| located(format!("Failed to spawn process: {}", strerror(&error))))?;
-    let ended = blocking(|| wait(child, captured))
-        .map_err(|error| LuteError::Plain(format!("Process error: {error}")))?;
-    result(lua, &ended)
+    let lua = lua.clone();
+    Ok(async move {
+        let ended = match tokio::task::spawn_blocking(move || wait(child, captured)).await {
+            Ok(ended) => ended.map_err(|error| LuteError::Plain(format!("Process error: {error}")))?,
+            Err(error) => return Err(LuteError::Plain(format!("Process error: {error}"))),
+        };
+        result(&lua, &ended)
+    })
 }
 
 /// How a process ended and what it wrote.

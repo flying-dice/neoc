@@ -15,7 +15,7 @@ path = "src/lib.rs"
 [dependencies]
 # The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on.
 neoc-vm-core = { workspace = true }
-# `read` and `write` wait for the standard streams without starving the runtime's other tasks (`block_in_place`).
+# `read` and `write` wait for the standard streams on the blocking pool while the calling thread yields.
 tokio = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]

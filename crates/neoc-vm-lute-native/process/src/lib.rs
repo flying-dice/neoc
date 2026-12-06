@@ -3,8 +3,7 @@
 //!
 //! Each function behaves as Lute's C++ does where that differs from its `.luau` definitions, and raises its errors as
 //! Lute does, as plain strings ([`neoc_vm_core::lute::function`]). The pinned Lute has no `pid` and no `onSignal`, so
-//! neither is here. `run` and `system` ([`spawn`]) wait in the call where Lute yields to its scheduler, until neoc's
-//! Lute scheduler (step 8).
+//! neither is here. `run` and `system` ([`spawn`]) yield the calling thread while the process runs, as Lute's do.
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
@@ -27,8 +26,8 @@ neoc_vm_core::inventory::submit! {
 /// Fails when the engine cannot allocate the table or a function.
 pub fn open(lua: &Lua) -> mlua::Result<Table> {
     let process = lua.create_table()?;
-    process.raw_set("run", function(lua, spawn::run)?)?;
-    process.raw_set("system", function(lua, spawn::system)?)?;
+    process.raw_set("run", neoc_vm_core::lute::async_function(lua, spawn::run)?)?;
+    process.raw_set("system", neoc_vm_core::lute::async_function(lua, spawn::system)?)?;
     process.raw_set("homedir", homedir(lua)?)?;
     process.raw_set("cwd", cwd(lua)?)?;
     process.raw_set("exit", exit(lua)?)?;
@@ -149,6 +148,26 @@ mod tests {
     use super::{exit_code, open};
     use neoc_vm_core::mlua;
 
+    /// `run` and `system` wait, as Lute's yield: a chunk runs to its end on a runtime of its own.
+    trait Blocking {
+        fn exec_now(self) -> mlua::Result<()>;
+        fn eval_now<T: mlua::FromLuaMulti>(self) -> mlua::Result<T>;
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+    }
+
+    impl Blocking for mlua::chunk::Chunk<'_> {
+        fn exec_now(self) -> mlua::Result<()> {
+            runtime().block_on(self.exec_async())
+        }
+
+        fn eval_now<T: mlua::FromLuaMulti>(self) -> mlua::Result<T> {
+            runtime().block_on(self.eval_async())
+        }
+    }
+
     /// A Lua with `process` as a global.
     fn lua() -> mlua::Lua {
         let lua = mlua::Lua::new();
@@ -163,7 +182,7 @@ mod tests {
                 "local ok, e = pcall(function() {code} end) assert(not ok, 'no error') return typeof(e), e"
             ))
             .set_name("@main.luau")
-            .eval()
+            .eval_now()
             .unwrap();
         assert_eq!(kind, "string", "{code}");
         message
@@ -217,7 +236,7 @@ mod tests {
     fn home_and_exec_path_are_the_systems() {
         let lua = lua();
         let (home, exe): (String, String) =
-            lua.load("return process.homedir(), process.execPath()").eval().unwrap();
+            lua.load("return process.homedir(), process.execPath()").eval_now().unwrap();
         assert_eq!(Some(std::path::PathBuf::from(home)), std::env::home_dir());
         assert_eq!(std::path::PathBuf::from(exe), std::env::current_exe().unwrap().canonicalize().unwrap());
     }
@@ -225,13 +244,13 @@ mod tests {
     #[test]
     fn args_are_the_scripts_arguments() {
         let lua = mlua::Lua::new();
-        lua.load("_NEOC_ARGS = { 'a', 'b' }").exec().unwrap();
+        lua.load("_NEOC_ARGS = { 'a', 'b' }").exec_now().unwrap();
         lua.globals().set("process", open(&lua).unwrap()).unwrap();
         let (count, first, second): (i64, String, String) =
-            lua.load("return #process.args, process.args[1], process.args[2]").eval().unwrap();
+            lua.load("return #process.args, process.args[1], process.args[2]").eval_now().unwrap();
         assert_eq!((count, first.as_str(), second.as_str()), (2, "a", "b"));
         assert_eq!(caught(&lua, "process.args[3] = 'c'"), "main.luau:1: attempt to modify a readonly table");
-        let none: i64 = super::tests::lua().load("return #process.args").eval().unwrap();
+        let none: i64 = super::tests::lua().load("return #process.args").eval_now().unwrap();
         assert_eq!(none, 0);
     }
 
@@ -239,15 +258,15 @@ mod tests {
     fn args_start_with_the_program_as_lutes_do() {
         let lua = mlua::Lua::new();
         neoc_vm_core::lute::set_program(&lua, "s.luau");
-        lua.load("_NEOC_ARGS = { 'a', 'b' }").exec().unwrap();
+        lua.load("_NEOC_ARGS = { 'a', 'b' }").exec_now().unwrap();
         lua.globals().set("process", open(&lua).unwrap()).unwrap();
-        let joined: String = lua.load("return table.concat(process.args, '|')").eval().unwrap();
+        let joined: String = lua.load("return table.concat(process.args, '|')").eval_now().unwrap();
         assert_eq!(joined, "s.luau|a|b");
 
         let alone = mlua::Lua::new();
         neoc_vm_core::lute::set_program(&alone, "s.luau");
         alone.globals().set("process", open(&alone).unwrap()).unwrap();
-        let joined: String = alone.load("return table.concat(process.args, '|')").eval().unwrap();
+        let joined: String = alone.load("return table.concat(process.args, '|')").eval_now().unwrap();
         assert_eq!(joined, "s.luau");
     }
 
@@ -269,13 +288,13 @@ mod tests {
                 "local r = process.run({ 'sh', '-c', 'printf \"a\\r\\nb\"; printf e >&2; exit 3' }) \
                  return r.ok, r.exitcode, r.stdout, r.stderr, r.signal",
             )
-            .eval()
+            .eval_now()
             .unwrap();
         assert_eq!((ok, code, out.as_str(), err.as_str(), signal), (false, 3.0, "a\nb", "e", None));
 
         let (ok, code, signal): (bool, f64, String) = lua
             .load("local r = process.run({ 'sh', '-c', 'kill -9 $$' }) return r.ok, r.exitcode, r.signal")
-            .eval()
+            .eval_now()
             .unwrap();
         assert_eq!((ok, code, signal.as_str()), (false, 0.0, "9"));
     }
@@ -294,7 +313,7 @@ mod tests {
                 return dir, var, none, inherited
                 "#,
             )
-            .eval()
+            .eval_now()
             .unwrap();
         assert_eq!((dir.as_str(), var.as_str(), none.as_str(), inherited.as_str()), ("/\n", "y", "", ""));
     }
@@ -317,7 +336,7 @@ mod tests {
                 return set, child, walked, process.env.NEOC_LUTE_PROCESS_LIB_TEST == nil
                 "#,
             )
-            .eval()
+            .eval_now()
             .unwrap();
         assert_eq!((set.as_str(), child.as_str(), walked, unset), ("v", "v", true, true));
         assert_eq!(
