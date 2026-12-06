@@ -19,8 +19,9 @@ As a product engineer, I want `require("name")` to load my own Luau files, so th
 - A local Luau file loads with no prompt and no entry in `allow`; what it requires itself is still checked against the allowed modules.
 - When no loader finds a module, the error lists each place tried (the preload entry, each `package.path` file, each `package.cpath` file).
 - A module with a syntax or run-time fault names the module and its file, and a failed module is not remembered as loaded.
+- Requiring my own file responds within 1.5x of the pinned OpenResty reference for the same program; above 1.1x it warns.
 
-**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8, 9, 10.
+**Status today:** met 1, 2, 3, 4, 5, 6, 7, 8, 9, 10; 11 is measured by the paired `cli-require` reference lane (fail above 1.5x, warn above 1.1x), which moves into the features with the module kit's builtin mode.
 
 ## Related
 

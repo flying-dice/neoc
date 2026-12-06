@@ -53,8 +53,6 @@ struct Cli {
 
 #[derive(Debug)]
 struct Run {
-    /// How long the program ran, from its start to its end: what `it finishes within` is held to.
-    took: Duration,
     status: i32,
     stdout: String,
     stderr: String,
@@ -112,7 +110,6 @@ impl Cli {
             .env_remove("XDG_CONFIG_HOME")
             .env_remove("XDG_CACHE_HOME");
         command.env("TERM", "dumb").env("RUST_BACKTRACE", "0");
-        let started = Instant::now();
         let out = output_within(&mut command, DEADLINE).unwrap_or_else(|why| {
             panic!(
                 "scenario \"{}\": {why}: {} {args:?}",
@@ -121,7 +118,6 @@ impl Cli {
             )
         });
         self.run = Some(Run {
-            took: started.elapsed(),
             status: out.status.code().unwrap_or(-1),
             stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
@@ -260,27 +256,6 @@ fn run(cli: &mut Cli, program: String, args: String) {
 #[then(regex = r"^it exits with status (\d+)$")]
 fn exits_with(cli: &mut Cli, status: i32) {
     assert_eq!(cli.last().status, status, "{:?}", cli.last());
-}
-
-/// A duration budget: an error naming the time taken and the budget when `took` is over it.
-fn within_budget(took: Duration, budget_ms: u64) -> Result<(), String> {
-    if took <= Duration::from_millis(budget_ms) {
-        Ok(())
-    } else {
-        Err(format!(
-            "took {} ms, over the budget of {budget_ms} ms",
-            took.as_millis()
-        ))
-    }
-}
-
-/// Timing is a feature: the user's expectation of how fast the last program ends, as a budget from the accepted
-/// measurement of the workload (`crates/neocloud/benchmarks/features/README.md`).
-#[then(regex = r"^it finishes within (\d+) ms$")]
-fn finishes_within(cli: &mut Cli, budget_ms: u64) {
-    if let Err(why) = within_budget(cli.last().took, budget_ms) {
-        panic!("{why}: {:?}", cli.last());
-    }
 }
 
 #[then(regex = r"^stdout is `(.*)`$")]
@@ -441,9 +416,6 @@ fn check_the_guards() {
         ran == 0 && !failed && !selection_is_valid(ran),
         "a --name must not bring back a scenario the platform filter excludes"
     );
-    // a budget is exceeded by one millisecond more than it allows, and only then
-    assert!(within_budget(Duration::from_millis(5), 5).is_ok());
-    assert!(within_budget(Duration::from_millis(6), 5).is_err());
     let work = TempDir::new().unwrap();
     fs::write(work.path().join("hang.luau"), "while true do end\n").unwrap();
     let neoc = std::env::var_os("NEOC")

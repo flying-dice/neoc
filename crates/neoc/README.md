@@ -243,11 +243,6 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
   `cargo test -p neoc` on Linux, macOS and Windows, or on their own: `cargo test -p neoc --test features` (`NEOC=/path/to/neoc`
   tries another binary; scenarios tagged `@unix` are skipped on Windows). An undefined or skipped step fails the run. Stories
   move here from `spec/` one at a time; `bench.py validate` (the inventory job) reads the tags into `coverage.csv`.
-  Timing is a feature too: a scenario ends with the user's expectation, `And it finishes within <N> ms`, held to the wall time
-  of the last program it ran. A budget is `max(100, ceil(5 x M))` ms, where M is the accepted GitHub median of the pytest test
-  the scenario replaced (`crates/neocloud/benchmarks/features/references/neoc.json`): five times the median leaves room for a
-  shared runner. The comment beside each budget names the test and its median. `bench.py validate` lists a scenario with a
-  budget under "specs timed by a feature budget" in `coverage.csv`; the pytest timing lanes stay for the stories not yet moved.
 - `spec`: the vault as an executable acceptance suite, driving the built binary as a black box: `python3 -m venv spec/.venv && spec/.venv/bin/pip install -r spec/requirements.txt`, then `spec/.venv/bin/pytest spec/neoc -q` (add `--spec-report` for the criterion-by-criterion table). See `spec/README.md`.
 
 ## Profile a standalone run

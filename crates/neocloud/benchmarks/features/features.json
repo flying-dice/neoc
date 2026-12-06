@@ -372,7 +372,8 @@
       "harness": "cli",
       "criteria": [
         "neoc/021/1",
-        "neoc/024/1"
+        "neoc/024/1",
+        "neoc/021/6"
       ],
       "workload_scope": "Run a Lua file with two arguments and validate their order and the process result.",
       "scope_limits": "Uses each launcher's argument convention. Package and executable argument handling are outside the fixture.",
@@ -386,7 +387,8 @@
         "neoc/008/3",
         "neoc/008/4",
         "neoc/009/4",
-        "neoc/024/1"
+        "neoc/024/1",
+        "neoc/008/11"
       ],
       "workload_scope": "Set the same package.path, load a dotted Lua module, and check that repeated require uses the same package.loaded value.",
       "scope_limits": "Uses identical .lua fixture files and identical Lua text. Default Luau extension order, security policy and language-specific diagnostics are outside the fixture.",
@@ -678,6 +680,14 @@
     "neocloud/021/5": {
       "kind": "paired-reference-lane",
       "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane platform-kv, which grades the neocloud/OpenResty ratio of the scalar put and get (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py), not by a scenario; it moves into the features with the module kit's builtin mode."
+    },
+    "neoc/008/11": {
+      "kind": "paired-reference-lane",
+      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-require (fail above 1.5x, warn above 1.1x), not by a scenario; it moves into the features with the module kit's builtin mode."
+    },
+    "neoc/021/6": {
+      "kind": "paired-reference-lane",
+      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-args (fail above 1.5x, warn above 1.1x), not by a scenario; it moves into the features with the module kit's builtin mode."
     }
   },
   "partial_specs": {
