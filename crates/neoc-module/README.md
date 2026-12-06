@@ -167,7 +167,7 @@ bench/kit.toml         the module, its OpenResty references and the bench gate (
 bench/bench.lua        the operations, the same code under neoc and LuaJIT
 bench/workloads.lua    (the pattern) the inputs, defined once for bench.lua, benches/units.rs and the size stories
 .github/workflows/     ci.yml and release.yml, below, and nothing else
-.agents/skills/neoc-module-dev   the neoc-module-dev skill, a submodule; .claude/skills/neoc-module-dev links to it
+.agents/skills/         the neoc-module-dev and executable-specs skills, submodules; .claude/skills/ links to each
 README.md, LICENSE-*, .gitignore (target/, bench/out/)
 ```
 
