@@ -1,11 +1,11 @@
 {
-  "run": "https://github.com/flying-dice/neoc/actions/runs/47464865094",
+  "run": "https://github.com/flying-dice/neoc/actions/runs/47607050946",
   "attempt": 1,
-  "job": "https://github.com/flying-dice/neoc/actions/runs/47464865094/job/145499260072",
-  "source": "e2541cf5f4a601ff728eaa34e772745675d194ed",
-  "artifact_id": 15909952218,
-  "artifact_digest": "sha256:4572b64d12c52a3b5c27ac864c3f53559d13e83c50d56c8ca00ae200924cecd3",
-  "snapshot_sha256": "24384ce871544183271850b190318eb2ec37cb324541bacb709d3a192d74bb48",
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47607050946/job/145948019838",
+  "source": "9d6310380b2e803d9702660e4067aa0ce5fe9e76",
+  "artifact_id": 15970485097,
+  "artifact_digest": "sha256:416e49e2d22c44ee2f4aff81e7447020e16f47c1ab91682951be61c9d855b168",
+  "snapshot_sha256": "bb982b9f9cd35c132b8f7895cc6cd4949f85a14269eb18a85db9146a68fbd551",
   "runner_hardware": {
     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
     "cpu_count": "4",

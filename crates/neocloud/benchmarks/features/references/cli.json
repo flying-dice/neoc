@@ -13,13 +13,13 @@
     "arch": "x86_64"
   },
   "versions": {
-    "neoc": "neoc 0.1.0\n",
+    "neoc": "neoc 0.2.0\ncommit: 9d6310380b2e803d9702660e4067aa0ce5fe9e76\nmodule ABI: neoc-module/1 luau/740 mlua/0.12.2\n",
     "openresty": "resty 0.29\nnginx version: openresty/1.27.1.2\nbuilt with OpenSSL 3.4.1 11 Feb 2025\nTLS SNI support enabled\nconfigure arguments: --prefix=/usr/local/openresty/nginx --with-cc-opt='-O2 -DNGX_LUA_ABORT_AT_PANIC -I/usr/local/openresty/zlib/include -I/usr/local/openresty/pcre2/include -I/usr/local/openresty/openssl3/include' --add-module=../ngx_devel_kit-0.3.3 --add-module=../echo-nginx-module-0.63 --add-module=../xss-nginx-module-0.06 --add-module=../ngx_coolkit-0.2 --add-module=../set-misc-nginx-module-0.33 --add-module=../form-input-nginx-module-0.12 --add-module=../encrypted-session-nginx-module-0.09 --add-module=../srcache-nginx-module-0.33 --add-module=../ngx_lua-0.10.28 --add-module=../ngx_lua_upstream-0.07 --add-module=../headers-more-nginx-module-0.37 --add-module=../array-var-nginx-module-0.06 --add-module=../memc-nginx-module-0.20 --add-module=../redis2-nginx-module-0.15 --add-module=../redis-nginx-module-0.3.9 --add-module=../ngx_stream_lua-0.0.16 --with-ld-opt='-Wl,-rpath,/usr/local/openresty/luajit/lib -L/usr/local/openresty/zlib/lib -L/usr/local/openresty/pcre2/lib -L/usr/local/openresty/openssl3/lib -Wl,-rpath,/usr/local/openresty/zlib/lib:/usr/local/openresty/pcre2/lib:/usr/local/openresty/openssl3/lib' --with-pcre-jit --with-stream --with-stream_ssl_module --with-stream_ssl_preread_module --with-http_v2_module --with-http_v3_module --without-mail_pop3_module --without-mail_imap_module --without-mail_smtp_module --with-http_stub_status_module --with-http_realip_module --with-http_addition_module --with-http_auth_request_module --with-http_secure_link_module --with-http_random_index_module --with-http_gzip_static_module --with-http_sub_module --with-http_dav_module --with-http_flv_module --with-http_mp4_module --with-http_slice_module --with-http_gunzip_module --with-threads --with-compat --with-stream --with-http_ssl_module\n"
   },
   "rounds": 10,
-  "source": "e2541cf5f4a601ff728eaa34e772745675d194ed",
-  "openresty_image_id": "sha256:62a760f6045726cc6b308deffdf7e1fd6067a6c4338f6f9abb446ca19f3558b9",
-  "neoc_binary_sha256": "474b24ffea958375387f2f0ec9de128c3e1ab43a89c8b9707d86183678730a6a",
+  "source": "9d6310380b2e803d9702660e4067aa0ce5fe9e76",
+  "openresty_image_id": "sha256:665cdf8e12d2edf0237009de558f449d2d5e01c4a64ce1f7775a7bf5eb193d02",
+  "neoc_binary_sha256": "791a1c84715bfcd441592945a135f6e1b458288fe03aff22b8697a0034d2064b",
   "cases": {
     "cli-inline": {
       "fixture": "597d644af3551b9cb5a58094e0d98325c778835528e5b541f6fbaa621355eef4",
@@ -32,51 +32,51 @@
       },
       "pairs_ns": [
         {
-          "neoc": 3679112,
-          "openresty": 13835936
+          "neoc": 3359427,
+          "openresty": 14022992
         },
         {
-          "openresty": 13438925,
-          "neoc": 3953277
+          "openresty": 13477003,
+          "neoc": 3449816
         },
         {
-          "neoc": 3554213,
-          "openresty": 13692350
+          "neoc": 3107006,
+          "openresty": 13704704
         },
         {
-          "openresty": 13139463,
-          "neoc": 3821807
+          "openresty": 13374490,
+          "neoc": 3233338
         },
         {
-          "neoc": 3501654,
-          "openresty": 13483932
+          "neoc": 2981869,
+          "openresty": 13416950
         },
         {
-          "openresty": 13045583,
-          "neoc": 3939406
+          "openresty": 13252462,
+          "neoc": 3355286
         },
         {
-          "neoc": 3610792,
-          "openresty": 13606474
+          "neoc": 3094752,
+          "openresty": 13881492
         },
         {
-          "openresty": 13233362,
-          "neoc": 4118683
+          "openresty": 13718091,
+          "neoc": 3417810
         },
         {
-          "neoc": 3713869,
-          "openresty": 13836588
+          "neoc": 3169075,
+          "openresty": 13697793
         },
         {
-          "openresty": 13512743,
-          "neoc": 4164280
+          "openresty": 13302684,
+          "neoc": 3286298
         }
       ],
       "median_ns": {
-        "neoc": 3767838.0,
-        "openresty": 13498337.5
+        "neoc": 3259818.0,
+        "openresty": 13587398.0
       },
-      "median_ratio": 0.2796370430691286
+      "median_ratio": 0.24065987584531262
     },
     "cli-args": {
       "fixture": "49494a44dd6fe09d91710a9aaed55ea244f9f591f8926ede5e472a15231843bb",
@@ -89,51 +89,51 @@
       },
       "pairs_ns": [
         {
-          "neoc": 3758676,
-          "openresty": 13903198
+          "neoc": 2975615,
+          "openresty": 13594613
         },
         {
-          "openresty": 13320286,
-          "neoc": 4138840
+          "openresty": 13240937,
+          "neoc": 3371666
         },
         {
-          "neoc": 3719895,
-          "openresty": 13840742
+          "neoc": 3058877,
+          "openresty": 13530019
         },
         {
-          "openresty": 13347917,
-          "neoc": 4097339
+          "openresty": 13259490,
+          "neoc": 3352021
         },
         {
-          "neoc": 3721890,
-          "openresty": 13771490
+          "neoc": 2927237,
+          "openresty": 13210026
         },
         {
-          "openresty": 13374889,
-          "neoc": 4080976
+          "openresty": 12959145,
+          "neoc": 3181614
         },
         {
-          "neoc": 3693510,
-          "openresty": 13658540
+          "neoc": 2993693,
+          "openresty": 13107600
         },
         {
-          "openresty": 13334197,
-          "neoc": 4105299
+          "openresty": 13237959,
+          "neoc": 3138764
         },
         {
-          "neoc": 3664917,
-          "openresty": 13400552
+          "neoc": 2859928,
+          "openresty": 13515095
         },
         {
-          "openresty": 12941343,
-          "neoc": 3945193
+          "openresty": 13179908,
+          "neoc": 3286582
         }
       ],
       "median_ns": {
-        "neoc": 3851934.5,
-        "openresty": 13387720.5
+        "neoc": 3098820.5,
+        "openresty": 13239448.0
       },
-      "median_ratio": 0.28917095116949376
+      "median_ratio": 0.2327484989087607
     },
     "cli-require": {
       "fixture": "b493a548c5a36054fe4f7d9f99f02295e7ddccad622b42f24d3e174676e611ec",
@@ -146,51 +146,51 @@
       },
       "pairs_ns": [
         {
-          "neoc": 3637559,
-          "openresty": 13487857
+          "neoc": 3113609,
+          "openresty": 13626248
         },
         {
-          "openresty": 13105637,
-          "neoc": 4051398
+          "openresty": 13361410,
+          "neoc": 3379464
         },
         {
-          "neoc": 3716751,
-          "openresty": 13742749
+          "neoc": 3085578,
+          "openresty": 13637033
         },
         {
-          "openresty": 13467781,
-          "neoc": 4172803
+          "openresty": 13264796,
+          "neoc": 3419766
         },
         {
-          "neoc": 3811970,
-          "openresty": 13703736
+          "neoc": 3115272,
+          "openresty": 13374008
         },
         {
-          "openresty": 13105105,
-          "neoc": 4104584
+          "openresty": 13248848,
+          "neoc": 3476540
         },
         {
-          "neoc": 3729098,
-          "openresty": 13531826
+          "neoc": 3220850,
+          "openresty": 13506291
         },
         {
-          "openresty": 13073065,
-          "neoc": 4104944
+          "openresty": 13146454,
+          "neoc": 3442792
         },
         {
-          "neoc": 3636846,
-          "openresty": 13574061
+          "neoc": 3183445,
+          "openresty": 13792557
         },
         {
-          "openresty": 13324178,
-          "neoc": 4086793
+          "openresty": 13405310,
+          "neoc": 3526967
         }
       ],
       "median_ns": {
-        "neoc": 3931684.0,
-        "openresty": 13477819.0
+        "neoc": 3300157.0,
+        "openresty": 13389659.0
       },
-      "median_ratio": 0.2924451062751854
+      "median_ratio": 0.2456987764240146
     },
     "cli-error": {
       "fixture": "bd77014508e25492cc35a5420f3623b08e9309a2584294c396f7f9777c1f89c0",
@@ -203,51 +203,51 @@
       },
       "pairs_ns": [
         {
-          "neoc": 3565886,
-          "openresty": 13160921
+          "neoc": 3132701,
+          "openresty": 13070963
         },
         {
-          "openresty": 12891786,
-          "neoc": 5025760
+          "openresty": 12932866,
+          "neoc": 3263501
         },
         {
-          "neoc": 3698853,
-          "openresty": 13085328
+          "neoc": 3005589,
+          "openresty": 12965374
         },
         {
-          "openresty": 12862032,
-          "neoc": 4006244
+          "openresty": 12790099,
+          "neoc": 4294638
         },
         {
-          "neoc": 3546211,
-          "openresty": 12882098
+          "neoc": 3053222,
+          "openresty": 13226737
         },
         {
-          "openresty": 12986254,
-          "neoc": 4043700
+          "openresty": 13340184,
+          "neoc": 3278669
         },
         {
-          "neoc": 3509236,
-          "openresty": 13050327
+          "neoc": 2831009,
+          "openresty": 13303692
         },
         {
-          "openresty": 12776337,
-          "neoc": 3936870
+          "openresty": 12988016,
+          "neoc": 4190767
         },
         {
-          "neoc": 3519704,
-          "openresty": 13153158
+          "neoc": 2983232,
+          "openresty": 13105754
         },
         {
-          "openresty": 12883074,
-          "neoc": 3972835
+          "openresty": 12884740,
+          "neoc": 4343860
         }
       ],
       "median_ns": {
-        "neoc": 3817861.5,
-        "openresty": 12939020.0
+        "neoc": 3198101.0,
+        "openresty": 13029489.5
       },
-      "median_ratio": 0.29540469866385966
+      "median_ratio": 0.24272130928091612
     }
   }
 }

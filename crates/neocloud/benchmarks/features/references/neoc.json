@@ -18,7 +18,7 @@
   },
   "rounds": 3,
   "outcomes": {
-    "PASSED": 353,
+    "PASSED": 359,
     "SKIPPED": 14,
     "XFAIL": 1
   },
@@ -32,7 +32,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 363329154
+      "median_call_ns": 488297759
     },
     "neoc/test_001_run_with_only_allowed_modules.py::test_unallowed_std_fs_cannot_read_or_write_a_file_until_allowed": {
       "criteria": [
@@ -43,7 +43,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 261576034
+      "median_call_ns": 367758507
     },
     "neoc/test_001_run_with_only_allowed_modules.py::test_globals_that_bypass_the_module_system_are_absent": {
       "criteria": [
@@ -54,7 +54,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129663466
+      "median_call_ns": 198329488
     },
     "neoc/test_001_run_with_only_allowed_modules.py::test_permission_is_per_module": {
       "criteria": [
@@ -65,7 +65,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128275384
+      "median_call_ns": 185944583
     },
     "neoc/test_001_run_with_only_allowed_modules.py::test_permission_is_decided_at_the_first_require_not_at_a_lookup": {
       "criteria": [
@@ -76,7 +76,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127337708
+      "median_call_ns": 181414500
     },
     "neoc/test_001_run_with_only_allowed_modules.py::test_an_allowed_module_loads_without_further_check_however_often": {
       "criteria": [
@@ -87,7 +87,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127990889
+      "median_call_ns": 188847239
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_the_prompt_names_the_module_the_call_site_and_goes_to_stderr": {
       "criteria": [
@@ -109,7 +109,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 282019590
+      "median_call_ns": 337601326
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_no_enter_and_end_of_input_refuse[no]": {
       "criteria": [
@@ -120,7 +120,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 284790683
+      "median_call_ns": 348395229
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_no_enter_and_end_of_input_refuse[enter]": {
       "criteria": [
@@ -131,7 +131,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 283584328
+      "median_call_ns": 338223023
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_no_enter_and_end_of_input_refuse[end-of-input]": {
       "criteria": [
@@ -142,7 +142,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 234516076
+      "median_call_ns": 299814598
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_allow_once_holds_for_the_run_from_any_call_site_and_the_next_run_asks_again": {
       "criteria": [
@@ -153,7 +153,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 564523825
+      "median_call_ns": 688207552
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_allow_always_is_remembered_in_neoc_json": {
       "criteria": [
@@ -164,7 +164,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 420408475
+      "median_call_ns": 548575303
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_allow_always_that_cannot_write_warns_and_allows_for_this_run_only": {
       "criteria": [
@@ -175,7 +175,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 286799446
+      "median_call_ns": 328826816
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[N-False]": {
       "criteria": [
@@ -186,7 +186,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 289956624
+      "median_call_ns": 327798849
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[NO-False]": {
       "criteria": [
@@ -197,7 +197,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 284843951
+      "median_call_ns": 339726512
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[O-True]": {
       "criteria": [
@@ -208,7 +208,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 284453602
+      "median_call_ns": 348482252
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[ONCE-True]": {
       "criteria": [
@@ -219,7 +219,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 289422029
+      "median_call_ns": 337914244
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[Once-True]": {
       "criteria": [
@@ -230,7 +230,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 285340545
+      "median_call_ns": 355142908
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[A-True]": {
       "criteria": [
@@ -241,7 +241,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 288494159
+      "median_call_ns": 351034218
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[ALWAYS-True]": {
       "criteria": [
@@ -252,7 +252,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 288817602
+      "median_call_ns": 337534104
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_answers_are_case_insensitive_and_words_work[always-True]": {
       "criteria": [
@@ -263,7 +263,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 294959628
+      "median_call_ns": 357170274
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_any_other_answer_asks_again": {
       "criteria": [
@@ -274,7 +274,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 394034110
+      "median_call_ns": 428696509
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_a_module_is_asked_about_once_and_a_refusal_holds_for_the_run": {
       "criteria": [
@@ -285,7 +285,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 289151883
+      "median_call_ns": 343714267
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_eval_asks_in_the_same_way_with_call_site_eval_1": {
       "criteria": [
@@ -296,7 +296,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 281195515
+      "median_call_ns": 338719979
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_the_prompt_names_the_file_an_always_answer_will_write": {
       "criteria": [
@@ -307,7 +307,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 583127612
+      "median_call_ns": 696927429
     },
     "neoc/test_002_decide_at_a_permission_prompt.py::test_a_script_reading_stdin_still_receives_what_was_typed_after_the_answer": {
       "criteria": [
@@ -318,7 +318,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 794498365
+      "median_call_ns": 837260574
     },
     "neoc/test_003_grant_modules_with_flags.py::test_allow_allows_that_module_for_this_run_and_nothing_else": {
       "criteria": [
@@ -329,7 +329,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 266207570
+      "median_call_ns": 375931581
     },
     "neoc/test_003_grant_modules_with_flags.py::test_allow_can_be_repeated_or_comma_separated": {
       "criteria": [
@@ -340,7 +340,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 256631674
+      "median_call_ns": 398633300
     },
     "neoc/test_003_grant_modules_with_flags.py::test_allow_adds_to_neoc_json_and_flag_order_does_not_matter": {
       "criteria": [
@@ -351,7 +351,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 263991013
+      "median_call_ns": 381797378
     },
     "neoc/test_003_grant_modules_with_flags.py::test_allow_all_allows_every_module_without_asking": {
       "criteria": [
@@ -362,7 +362,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 499702895
+      "median_call_ns": 679103772
     },
     "neoc/test_003_grant_modules_with_flags.py::test_no_prompt_refuses_even_at_a_terminal": {
       "criteria": [
@@ -373,7 +373,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 231846924
+      "median_call_ns": 289098493
     },
     "neoc/test_003_grant_modules_with_flags.py::test_allow_all_wins_over_no_prompt[flags0]": {
       "criteria": [
@@ -384,7 +384,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 134861029
+      "median_call_ns": 184541010
     },
     "neoc/test_003_grant_modules_with_flags.py::test_allow_all_wins_over_no_prompt[flags1]": {
       "criteria": [
@@ -395,7 +395,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125536008
+      "median_call_ns": 193933481
     },
     "neoc/test_003_grant_modules_with_flags.py::test_an_unknown_namespaced_name_in_a_flag_is_an_error_and_the_script_does_not_start": {
       "criteria": [
@@ -406,7 +406,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127744742
+      "median_call_ns": 186553017
     },
     "neoc/test_003_grant_modules_with_flags.py::test_allow_by_bare_name_allows_a_native_library": {
       "criteria": [
@@ -417,7 +417,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 285633139
+      "median_call_ns": 541932204
     },
     "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag0-command0]": {
       "criteria": [
@@ -428,7 +428,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 136722246
+      "median_call_ns": 188332369
     },
     "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag0-command1]": {
       "criteria": [
@@ -439,7 +439,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124988886
+      "median_call_ns": 198371018
     },
     "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag1-command0]": {
       "criteria": [
@@ -450,7 +450,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 121390010
+      "median_call_ns": 210873508
     },
     "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag1-command1]": {
       "criteria": [
@@ -461,7 +461,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 130751241
+      "median_call_ns": 178669953
     },
     "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag2-command0]": {
       "criteria": [
@@ -472,7 +472,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129396088
+      "median_call_ns": 178132740
     },
     "neoc/test_003_grant_modules_with_flags.py::test_compile_and_bundle_take_none_of_these_flags[flag2-command1]": {
       "criteria": [
@@ -483,7 +483,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 122206893
+      "median_call_ns": 190791525
     },
     "neoc/test_004_refuse_clearly_without_a_terminal.py::test_with_no_terminal_an_unallowed_module_does_not_wait_for_input": {
       "criteria": [
@@ -505,7 +505,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 232837312
+      "median_call_ns": 292223649
     },
     "neoc/test_004_refuse_clearly_without_a_terminal.py::test_the_error_names_the_module_the_call_site_and_the_three_fixes": {
       "criteria": [
@@ -516,7 +516,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 135137905
+      "median_call_ns": 187631324
     },
     "neoc/test_004_refuse_clearly_without_a_terminal.py::test_the_framed_snippet_shows_the_file_that_made_the_require": {
       "criteria": [
@@ -527,7 +527,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 134030379
+      "median_call_ns": 188419665
     },
     "neoc/test_004_refuse_clearly_without_a_terminal.py::test_the_process_exits_with_status_1": {
       "criteria": [
@@ -538,7 +538,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 130828869
+      "median_call_ns": 198374643
     },
     "neoc/test_004_refuse_clearly_without_a_terminal.py::test_a_script_that_catches_the_error_with_pcall_reads_the_same_message": {
       "criteria": [
@@ -549,7 +549,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124517615
+      "median_call_ns": 198020604
     },
     "neoc/test_004_refuse_clearly_without_a_terminal.py::test_a_refusal_writes_nothing_to_disk": {
       "criteria": [
@@ -560,7 +560,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127376464
+      "median_call_ns": 189803264
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_neoc_json_allow_allows_a_module_with_no_prompt_and_no_flag": {
       "criteria": [
@@ -571,7 +571,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 368168234
+      "median_call_ns": 519912001
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_the_nearest_neoc_json_from_the_working_directory_upward_is_used": {
       "criteria": [
@@ -582,7 +582,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 401797923
+      "median_call_ns": 586085100
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_allow_always_updates_the_file_it_found": {
       "criteria": [
@@ -593,7 +593,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 285212807
+      "median_call_ns": 356714621
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_allow_always_creates_neoc_json_in_the_working_directory_when_there_is_none": {
       "criteria": [
@@ -604,7 +604,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 297571125
+      "median_call_ns": 355634008
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_rewriting_keeps_other_keys_in_place_and_allow_sorted_one_per_line": {
       "criteria": [
@@ -615,7 +615,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 288730399
+      "median_call_ns": 350176620
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_an_invalid_neoc_json_stops_the_run_naming_the_file[syntax]": {
       "criteria": [
@@ -626,7 +626,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 133018427
+      "median_call_ns": 177401098
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_an_invalid_neoc_json_stops_the_run_naming_the_file[not-an-object]": {
       "criteria": [
@@ -637,7 +637,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 122385483
+      "median_call_ns": 196402126
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_an_invalid_neoc_json_stops_the_run_naming_the_file[allow-string]": {
       "criteria": [
@@ -648,7 +648,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 117397317
+      "median_call_ns": 199322483
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_an_invalid_neoc_json_stops_the_run_naming_the_file[allow-number-item]": {
       "criteria": [
@@ -659,7 +659,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124355210
+      "median_call_ns": 188478449
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_an_invalid_neoc_json_stops_the_run_naming_the_file[allow-object]": {
       "criteria": [
@@ -670,7 +670,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127918419
+      "median_call_ns": 192607041
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_an_unknown_namespaced_name_in_the_file_names_the_file_and_the_closest_names": {
       "criteria": [
@@ -681,7 +681,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 134356118
+      "median_call_ns": 188177256
     },
     "neoc/test_005_remember_allowed_modules_in_config.py::test_a_native_library_is_allowed_by_its_bare_name": {
       "criteria": [
@@ -692,7 +692,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 271596781
+      "median_call_ns": 500264449
     },
     "neoc/test_006_remember_answers_for_archives.py::test_allow_always_for_an_archive_is_written_to_a_trust_file_keyed_by_its_sha256[zip]": {
       "criteria": [
@@ -703,7 +703,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 290704526
+      "median_call_ns": 353163199
     },
     "neoc/test_006_remember_answers_for_archives.py::test_allow_always_for_an_archive_is_written_to_a_trust_file_keyed_by_its_sha256[targz]": {
       "criteria": [
@@ -714,7 +714,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 290160114
+      "median_call_ns": 347718369
     },
     "neoc/test_006_remember_answers_for_archives.py::test_the_trust_file_lives_under_xdg_config_home_when_set": {
       "criteria": [
@@ -725,7 +725,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 285717561
+      "median_call_ns": 345566799
     },
     "neoc/test_006_remember_answers_for_archives.py::test_a_later_run_of_the_same_archive_does_not_ask": {
       "criteria": [
@@ -736,7 +736,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 640449574
+      "median_call_ns": 830921015
     },
     "neoc/test_006_remember_answers_for_archives.py::test_a_changed_archive_asks_again": {
       "criteria": [
@@ -747,7 +747,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 694598321
+      "median_call_ns": 895065714
     },
     "neoc/test_006_remember_answers_for_archives.py::test_the_archive_on_disk_is_never_modified": {
       "criteria": [
@@ -758,7 +758,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 419155557
+      "median_call_ns": 547373313
     },
     "neoc/test_006_remember_answers_for_archives.py::test_the_prompt_names_the_trust_file_it_will_write": {
       "criteria": [
@@ -769,7 +769,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 276625557
+      "median_call_ns": 352377954
     },
     "neoc/test_006_remember_answers_for_archives.py::test_an_invalid_trust_file_stops_the_run_naming_it": {
       "criteria": [
@@ -780,7 +780,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128102882
+      "median_call_ns": 195953154
     },
     "neoc/test_006_remember_answers_for_archives.py::test_an_archive_run_with_no_home_and_no_xdg_config_home_stops_saying_so": {
       "criteria": [
@@ -791,7 +791,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127152658
+      "median_call_ns": 188829709
     },
     "neoc/test_007_run_a_package.py::test_run_a_folder_runs_main_luau": {
       "criteria": [
@@ -802,7 +802,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 133543950
+      "median_call_ns": 193349755
     },
     "neoc/test_007_run_a_package.py::test_run_a_folder_runs_the_main_or_entry_named_in_neoc_json[main]": {
       "criteria": [
@@ -813,7 +813,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 133291272
+      "median_call_ns": 193208251
     },
     "neoc/test_007_run_a_package.py::test_run_a_folder_runs_the_main_or_entry_named_in_neoc_json[entry]": {
       "criteria": [
@@ -824,7 +824,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131081456
+      "median_call_ns": 188600923
     },
     "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[at-root-app.zip-zip]": {
       "criteria": [
@@ -835,7 +835,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 137980049
+      "median_call_ns": 195170946
     },
     "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[at-root-app.tar.gz-targz]": {
       "criteria": [
@@ -846,7 +846,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 135169816
+      "median_call_ns": 200982613
     },
     "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[at-root-app.tgz-targz]": {
       "criteria": [
@@ -857,7 +857,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125329036
+      "median_call_ns": 199759320
     },
     "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[under-one-folder-app.zip-zip]": {
       "criteria": [
@@ -868,7 +868,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127261935
+      "median_call_ns": 194202922
     },
     "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[under-one-folder-app.tar.gz-targz]": {
       "criteria": [
@@ -879,7 +879,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128633674
+      "median_call_ns": 197801049
     },
     "neoc/test_007_run_a_package.py::test_archives_run_the_same_entry_from_root_or_one_folder[under-one-folder-app.tgz-targz]": {
       "criteria": [
@@ -890,7 +890,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 133663217
+      "median_call_ns": 188798460
     },
     "neoc/test_007_run_a_package.py::test_inside_a_package_require_reads_only_the_packages_files[dir]": {
       "criteria": [
@@ -901,7 +901,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 132980371
+      "median_call_ns": 198107307
     },
     "neoc/test_007_run_a_package.py::test_inside_a_package_require_reads_only_the_packages_files[zip]": {
       "criteria": [
@@ -912,7 +912,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129051256
+      "median_call_ns": 198625155
     },
     "neoc/test_007_run_a_package.py::test_a_native_library_in_a_package_is_extracted_to_the_cache_and_asks_permission": {
       "criteria": [
@@ -923,7 +923,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 801906356
+      "median_call_ns": 1235618290
     },
     "neoc/test_007_run_a_package.py::test_an_unallowed_native_library_in_a_package_is_refused_without_a_terminal": {
       "criteria": [
@@ -934,7 +934,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 449597742
+      "median_call_ns": 725342729
     },
     "neoc/test_007_run_a_package.py::test_over_32_mib_of_files_is_refused_with_the_limit[zip]": {
       "criteria": [
@@ -945,7 +945,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 249626785
+      "median_call_ns": 295693249
     },
     "neoc/test_007_run_a_package.py::test_over_32_mib_of_files_is_refused_with_the_limit[dir]": {
       "criteria": [
@@ -956,7 +956,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 158648326
+      "median_call_ns": 370906123
     },
     "neoc/test_007_run_a_package.py::test_over_32_mib_of_any_files_in_a_folder_is_refused": {
       "criteria": [
@@ -967,7 +967,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 173728716
+      "median_call_ns": 388958332
     },
     "neoc/test_007_run_a_package.py::test_an_archive_over_64_mib_is_refused_with_the_limit": {
       "criteria": [
@@ -978,7 +978,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 425883749
+      "median_call_ns": 776296742
     },
     "neoc/test_007_run_a_package.py::test_more_than_2000_entries_is_refused_with_the_limit[zip]": {
       "criteria": [
@@ -989,7 +989,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 166434401
+      "median_call_ns": 231187324
     },
     "neoc/test_007_run_a_package.py::test_more_than_2000_entries_is_refused_with_the_limit[dir]": {
       "criteria": [
@@ -1000,7 +1000,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 204958991
+      "median_call_ns": 333759341
     },
     "neoc/test_007_run_a_package.py::test_a_path_over_240_characters_is_refused_with_the_limit": {
       "criteria": [
@@ -1011,7 +1011,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 130723739
+      "median_call_ns": 191095680
     },
     "neoc/test_007_run_a_package.py::test_hidden_entries_and_node_modules_and_macosx_are_skipped": {
       "criteria": [
@@ -1022,7 +1022,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 244375475
+      "median_call_ns": 384703260
     },
     "neoc/test_007_run_a_package.py::test_links_in_an_archive_are_skipped": {
       "criteria": [
@@ -1033,7 +1033,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131445710
+      "median_call_ns": 194368245
     },
     "neoc/test_007_run_a_package.py::test_an_entry_with_an_absolute_path_or_dotdot_refuses_the_whole_package[../evil.luau]": {
       "criteria": [
@@ -1044,7 +1044,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131338849
+      "median_call_ns": 192678089
     },
     "neoc/test_007_run_a_package.py::test_an_entry_with_an_absolute_path_or_dotdot_refuses_the_whole_package[/abs.luau]": {
       "criteria": [
@@ -1055,7 +1055,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 132585086
+      "median_call_ns": 194598487
     },
     "neoc/test_007_run_a_package.py::test_an_entry_with_an_absolute_path_or_dotdot_refuses_the_whole_package[ok/../../evil.luau]": {
       "criteria": [
@@ -1066,7 +1066,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126905528
+      "median_call_ns": 231889967
     },
     "neoc/test_007_run_a_package.py::test_a_packages_allow_list_is_one_prompt_listing_the_requested_modules": {
       "criteria": [
@@ -1077,7 +1077,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 285733833
+      "median_call_ns": 340968924
     },
     "neoc/test_007_run_a_package.py::test_the_answer_to_a_request_is_stored_in_the_trust_store_keyed_by_the_archives_content": {
       "criteria": [
@@ -1088,7 +1088,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 552966053
+      "median_call_ns": 737039638
     },
     "neoc/test_007_run_a_package.py::test_a_directory_packages_request_answer_is_stored_in_the_trust_store": {
       "criteria": [
@@ -1099,7 +1099,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 416948085
+      "median_call_ns": 548359298
     },
     "neoc/test_007_run_a_package.py::test_without_a_terminal_the_request_is_refused_before_it_runs": {
       "criteria": [
@@ -1110,7 +1110,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 256850449
+      "median_call_ns": 405846081
     },
     "neoc/test_007_run_a_package.py::test_the_working_directorys_neoc_json_plays_no_part": {
       "criteria": [
@@ -1121,7 +1121,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 134387785
+      "median_call_ns": 199085929
     },
     "neoc/test_007_run_a_package.py::test_a_package_with_no_entry_says_so_and_suggests_main[dir]": {
       "criteria": [
@@ -1132,7 +1132,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 138223039
+      "median_call_ns": 187460588
     },
     "neoc/test_007_run_a_package.py::test_a_package_with_no_entry_says_so_and_suggests_main[zip]": {
       "criteria": [
@@ -1143,7 +1143,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125987782
+      "median_call_ns": 198608121
     },
     "neoc/test_007_run_a_package.py::test_arguments_after_dashdash_reach_the_packages_script[dir]": {
       "criteria": [
@@ -1154,7 +1154,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129410867
+      "median_call_ns": 184233136
     },
     "neoc/test_007_run_a_package.py::test_arguments_after_dashdash_reach_the_packages_script[zip]": {
       "criteria": [
@@ -1165,7 +1165,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 130710706
+      "median_call_ns": 188097491
     },
     "neoc/test_007_run_a_package.py::test_a_module_allowed_always_at_a_prompt_in_a_folder_is_not_asked_about_again_by_the_request": {
       "criteria": [
@@ -1176,7 +1176,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 521908987
+      "median_call_ns": 645858132
     },
     "neoc/test_007_run_a_package.py::test_a_folder_with_no_library_needs_no_home_folder": {
       "criteria": [
@@ -1187,7 +1187,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 130656253
+      "median_call_ns": 197727363
     },
     "neoc/test_008_require_my_own_luau_files.py::test_require_tries_luau_lua_init_luau_init_lua_in_that_order": {
       "criteria": [
@@ -1198,7 +1198,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 520924521
+      "median_call_ns": 800038783
     },
     "neoc/test_008_require_my_own_luau_files.py::test_the_root_is_the_working_directory_not_the_scripts_folder": {
       "criteria": [
@@ -1209,7 +1209,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 262457149
+      "median_call_ns": 378536947
     },
     "neoc/test_008_require_my_own_luau_files.py::test_a_dotted_name_is_a_folder_path": {
       "criteria": [
@@ -1220,7 +1220,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128235876
+      "median_call_ns": 197710794
     },
     "neoc/test_008_require_my_own_luau_files.py::test_a_file_runs_once_and_later_requires_return_the_same_value": {
       "criteria": [
@@ -1231,7 +1231,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125556183
+      "median_call_ns": 183335359
     },
     "neoc/test_008_require_my_own_luau_files.py::test_a_module_that_returns_nothing_is_stored_as_true": {
       "criteria": [
@@ -1242,7 +1242,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126752650
+      "median_call_ns": 199451898
     },
     "neoc/test_008_require_my_own_luau_files.py::test_a_require_cycle_is_an_error": {
       "criteria": [
@@ -1253,7 +1253,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124596045
+      "median_call_ns": 206442041
     },
     "neoc/test_008_require_my_own_luau_files.py::test_a_name_with_a_slash_backslash_or_colon_is_never_looked_up_as_a_file": {
       "criteria": [
@@ -1264,7 +1264,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 130629980
+      "median_call_ns": 204414711
     },
     "neoc/test_008_require_my_own_luau_files.py::test_a_local_luau_file_loads_with_no_prompt_and_no_allow": {
       "criteria": [
@@ -1275,7 +1275,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 120852980
+      "median_call_ns": 198777214
     },
     "neoc/test_008_require_my_own_luau_files.py::test_what_a_local_file_requires_is_still_checked": {
       "criteria": [
@@ -1286,7 +1286,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 251595500
+      "median_call_ns": 394093809
     },
     "neoc/test_008_require_my_own_luau_files.py::test_a_missing_module_lists_each_place_tried": {
       "criteria": [
@@ -1297,7 +1297,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 259479933
+      "median_call_ns": 415856320
     },
     "neoc/test_008_require_my_own_luau_files.py::test_a_faulty_module_names_the_module_and_its_file_and_is_not_remembered": {
       "criteria": [
@@ -1308,7 +1308,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 135030596
+      "median_call_ns": 198130218
     },
     "neoc/test_009_control_where_modules_are_found.py::test_package_path_starts_as_lua_path_with_double_semicolon_for_the_default_and_empty_is_empty": {
       "criteria": [
@@ -1319,7 +1319,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 521993836
+      "median_call_ns": 798805651
     },
     "neoc/test_009_control_where_modules_are_found.py::test_package_cpath_starts_as_lua_cpath_with_double_semicolon_for_the_default": {
       "criteria": [
@@ -1330,7 +1330,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 256922356
+      "median_call_ns": 404271941
     },
     "neoc/test_009_control_where_modules_are_found.py::test_with_neither_variable_set_the_defaults_apply": {
       "criteria": [
@@ -1341,7 +1341,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126402882
+      "median_call_ns": 204245176
     },
     "neoc/test_009_control_where_modules_are_found.py::test_assigning_package_path_changes_where_the_next_require_looks": {
       "criteria": [
@@ -1352,7 +1352,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128456267
+      "median_call_ns": 199520647
     },
     "neoc/test_009_control_where_modules_are_found.py::test_lua_path_can_point_at_a_sibling_folder_and_still_find_the_scripts_neighbours": {
       "criteria": [
@@ -1363,7 +1363,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129786099
+      "median_call_ns": 198576559
     },
     "neoc/test_009_control_where_modules_are_found.py::test_package_loaded_preload_loaders_loadlib_and_seeall_behave_as_in_lua_51": {
       "criteria": [
@@ -1374,7 +1374,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 134347835
+      "median_call_ns": 199244902
     },
     "neoc/test_009_control_where_modules_are_found.py::test_neoc_json_and_neoc_environment_variables_do_not_change_search_paths": {
       "criteria": [
@@ -1385,7 +1385,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124045419
+      "median_call_ns": 200277455
     },
     "neoc/test_009_control_where_modules_are_found.py::test_in_a_package_the_extraction_folder_comes_first_on_package_cpath[zip]": {
       "criteria": [
@@ -1396,7 +1396,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 448119112
+      "median_call_ns": 749415543
     },
     "neoc/test_009_control_where_modules_are_found.py::test_in_a_package_the_extraction_folder_comes_first_on_package_cpath[dir]": {
       "criteria": [
@@ -1407,7 +1407,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 161476979
+      "median_call_ns": 397585470
     },
     "neoc/test_010_use_a_native_module.py::test_require_opens_cargos_own_output_through_package_cpath": {
       "criteria": [
@@ -1418,7 +1418,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 142573435
+      "median_call_ns": 298864729
     },
     "neoc/test_010_use_a_native_module.py::test_require_a_dot_b_calls_luaopen_a_b_and_a_hyphen_drops_the_prefix": {
       "criteria": [
@@ -1429,7 +1429,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129454125
+      "median_call_ns": 205938965
     },
     "neoc/test_010_use_a_native_module.py::test_the_all_in_one_loader_opens_the_roots_library_and_asks_for_the_whole_name": {
       "criteria": [
@@ -1440,7 +1440,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 551835805
+      "median_call_ns": 748930921
     },
     "neoc/test_010_use_a_native_module.py::test_loadlib_opens_an_entry_directly_and_star_only_links": {
       "criteria": [
@@ -1451,7 +1451,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 150931493
+      "median_call_ns": 300929016
     },
     "neoc/test_010_use_a_native_module.py::test_a_native_library_is_allowed_by_bare_name[flag]": {
       "criteria": [
@@ -1462,7 +1462,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 141798036
+      "median_call_ns": 298752445
     },
     "neoc/test_010_use_a_native_module.py::test_a_native_library_is_allowed_by_bare_name[neoc.json]": {
       "criteria": [
@@ -1473,7 +1473,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 141433377
+      "median_call_ns": 300693601
     },
     "neoc/test_010_use_a_native_module.py::test_allow_always_at_the_native_prompt_records_the_bare_name": {
       "criteria": [
@@ -1484,7 +1484,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 727426299
+      "median_call_ns": 1088537058
     },
     "neoc/test_010_use_a_native_module.py::test_permission_is_asked_before_the_library_is_opened_for_require_and_loadlib": {
       "criteria": [
@@ -1495,7 +1495,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 401889146
+      "median_call_ns": 600984945
     },
     "neoc/test_010_use_a_native_module.py::test_loadlib_asks_under_the_same_name_as_require": {
       "criteria": [
@@ -1506,7 +1506,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 139445433
+      "median_call_ns": 287546860
     },
     "neoc/test_010_use_a_native_module.py::test_a_rust_panic_is_a_lua_error_not_an_abort": {
       "criteria": [
@@ -1517,7 +1517,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 154466806
+      "median_call_ns": 363167511
     },
     "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_library_that_exports_the_abi_string_is_checked_before_its_entry_runs": {
       "criteria": [
@@ -1528,7 +1528,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 305243688
+      "median_call_ns": 578369405
     },
     "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_library_with_a_different_abi_string_is_refused_naming_both_strings": {
       "criteria": [
@@ -1539,7 +1539,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 149741865
+      "median_call_ns": 288563242
     },
     "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_the_error_says_to_rebuild_against_the_matching_neoc_module": {
       "criteria": [
@@ -1550,7 +1550,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 165065933
+      "median_call_ns": 298376111
     },
     "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_the_error_names_the_mlua_version_to_pin": {
       "criteria": [
@@ -1561,7 +1561,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 153544761
+      "median_call_ns": 298772888
     },
     "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_library_without_the_abi_export_is_not_a_neoc_module": {
       "criteria": [
@@ -1572,7 +1572,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 140039335
+      "median_call_ns": 295029443
     },
     "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_refused_librarys_entry_never_runs": {
       "criteria": [
@@ -1583,7 +1583,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129791978
+      "median_call_ns": 201738607
     },
     "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_refused_librarys_load_time_initialisers_never_run_either": {
       "criteria": [
@@ -1594,7 +1594,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 132749339
+      "median_call_ns": 188674060
     },
     "neoc/test_011_refuse_a_native_module_built_for_another_neoc.py::test_a_library_that_cannot_be_opened_names_the_file_and_the_systems_reason": {
       "criteria": [
@@ -1605,7 +1605,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131556056
+      "median_call_ns": 209470174
     },
     "neoc/test_012_start_a_project.py::test_init_app_creates_the_files_and_the_app_runs": {
       "criteria": [
@@ -1616,7 +1616,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 252694442
+      "median_call_ns": 387897663
     },
     "neoc/test_012_start_a_project.py::test_the_generated_app_test_passes": {
       "criteria": [
@@ -1627,7 +1627,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 257068782
+      "median_call_ns": 416352905
     },
     "neoc/test_012_start_a_project.py::test_init_luau_lib_creates_a_module_a_test_and_an_example_that_runs": {
       "criteria": [
@@ -1638,7 +1638,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 386776741
+      "median_call_ns": 600218888
     },
     "neoc/test_012_start_a_project.py::test_without_kind_at_a_terminal_it_lists_the_four_kinds_and_asks_again_on_anything_else[answers0-luau-lib]": {
       "criteria": [
@@ -1649,7 +1649,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 281944810
+      "median_call_ns": 347342160
     },
     "neoc/test_012_start_a_project.py::test_without_kind_at_a_terminal_it_lists_the_four_kinds_and_asks_again_on_anything_else[answers1-luau-lib]": {
       "criteria": [
@@ -1660,7 +1660,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 288102575
+      "median_call_ns": 356571750
     },
     "neoc/test_012_start_a_project.py::test_without_kind_at_a_terminal_it_lists_the_four_kinds_and_asks_again_on_anything_else[answers2-app]": {
       "criteria": [
@@ -1671,7 +1671,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 432764822
+      "median_call_ns": 501170427
     },
     "neoc/test_012_start_a_project.py::test_without_kind_at_a_terminal_it_lists_the_four_kinds_and_asks_again_on_anything_else[answers3-app]": {
       "criteria": [
@@ -1682,7 +1682,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 284671488
+      "median_call_ns": 358497565
     },
     "neoc/test_012_start_a_project.py::test_without_kind_and_without_a_terminal_it_stops_saying_what_to_pass": {
       "criteria": [
@@ -1693,7 +1693,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 135536110
+      "median_call_ns": 190301542
     },
     "neoc/test_012_start_a_project.py::test_the_name_is_the_folders_unless_name_says_otherwise_and_dashes_become_underscores": {
       "criteria": [
@@ -1704,7 +1704,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 630130446
+      "median_call_ns": 1008132329
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[empty-luau-lib]": {
       "criteria": [
@@ -1715,7 +1715,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125303291
+      "median_call_ns": 187682477
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[empty-rust-lib]": {
       "criteria": [
@@ -1726,7 +1726,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 118287952
+      "median_call_ns": 190432970
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[empty-app-rust]": {
       "criteria": [
@@ -1737,7 +1737,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 123537020
+      "median_call_ns": 191076828
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[space-luau-lib]": {
       "criteria": [
@@ -1748,7 +1748,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127076493
+      "median_call_ns": 200491621
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[space-rust-lib]": {
       "criteria": [
@@ -1759,7 +1759,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 116452164
+      "median_call_ns": 187945085
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[space-app-rust]": {
       "criteria": [
@@ -1770,7 +1770,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 117703808
+      "median_call_ns": 188389527
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[dot-luau-lib]": {
       "criteria": [
@@ -1781,7 +1781,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 118874837
+      "median_call_ns": 186136376
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[dot-rust-lib]": {
       "criteria": [
@@ -1792,7 +1792,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 117893957
+      "median_call_ns": 200193171
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[dot-app-rust]": {
       "criteria": [
@@ -1803,7 +1803,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125161836
+      "median_call_ns": 212561059
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[slash-luau-lib]": {
       "criteria": [
@@ -1814,7 +1814,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131199626
+      "median_call_ns": 194314194
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[slash-rust-lib]": {
       "criteria": [
@@ -1825,7 +1825,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126176844
+      "median_call_ns": 208919279
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[slash-app-rust]": {
       "criteria": [
@@ -1836,7 +1836,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 132478022
+      "median_call_ns": 199173322
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[digit-first-luau-lib]": {
       "criteria": [
@@ -1847,7 +1847,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 118623002
+      "median_call_ns": 207292974
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[digit-first-rust-lib]": {
       "criteria": [
@@ -1858,7 +1858,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 122152866
+      "median_call_ns": 197432041
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[digit-first-app-rust]": {
       "criteria": [
@@ -1869,7 +1869,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 123243158
+      "median_call_ns": 196248101
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-luau-lib]": {
       "criteria": [
@@ -1880,7 +1880,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129987330
+      "median_call_ns": 188495660
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-rust-lib]": {
       "criteria": [
@@ -1891,7 +1891,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124248562
+      "median_call_ns": 198289201
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-app-rust]": {
       "criteria": [
@@ -1902,7 +1902,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124683328
+      "median_call_ns": 198767440
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-2-luau-lib]": {
       "criteria": [
@@ -1913,7 +1913,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 133103943
+      "median_call_ns": 203354700
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-2-rust-lib]": {
       "criteria": [
@@ -1924,7 +1924,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127235263
+      "median_call_ns": 203545414
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[rust-keyword-2-app-rust]": {
       "criteria": [
@@ -1935,7 +1935,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126947373
+      "median_call_ns": 196529294
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-luau-lib]": {
       "criteria": [
@@ -1946,7 +1946,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125050549
+      "median_call_ns": 214950180
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-rust-lib]": {
       "criteria": [
@@ -1957,7 +1957,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128296391
+      "median_call_ns": 187742821
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-app-rust]": {
       "criteria": [
@@ -1968,7 +1968,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124154363
+      "median_call_ns": 197986720
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-2-luau-lib]": {
       "criteria": [
@@ -1979,7 +1979,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127363232
+      "median_call_ns": 199402959
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-2-rust-lib]": {
       "criteria": [
@@ -1990,7 +1990,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128953684
+      "median_call_ns": 199461350
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[luau-keyword-2-app-rust]": {
       "criteria": [
@@ -2001,7 +2001,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125566306
+      "median_call_ns": 207933731
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-mlua-luau-lib]": {
       "criteria": [
@@ -2012,7 +2012,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128187565
+      "median_call_ns": 199212234
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-mlua-rust-lib]": {
       "criteria": [
@@ -2023,7 +2023,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126431150
+      "median_call_ns": 201498442
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-mlua-app-rust]": {
       "criteria": [
@@ -2034,7 +2034,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124054447
+      "median_call_ns": 201546395
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-luau-lib]": {
       "criteria": [
@@ -2045,7 +2045,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127296465
+      "median_call_ns": 197668783
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-rust-lib]": {
       "criteria": [
@@ -2056,7 +2056,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 122818378
+      "median_call_ns": 197259770
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-app-rust]": {
       "criteria": [
@@ -2067,7 +2067,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 123278474
+      "median_call_ns": 199249118
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-dash-luau-lib]": {
       "criteria": [
@@ -2078,7 +2078,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 118919734
+      "median_call_ns": 202421139
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-dash-rust-lib]": {
       "criteria": [
@@ -2089,7 +2089,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124395743
+      "median_call_ns": 207918516
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-neoc-module-dash-app-rust]": {
       "criteria": [
@@ -2100,7 +2100,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 116621120
+      "median_call_ns": 197662042
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-std-luau-lib]": {
       "criteria": [
@@ -2111,7 +2111,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 119372765
+      "median_call_ns": 202658491
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-std-rust-lib]": {
       "criteria": [
@@ -2122,7 +2122,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126496499
+      "median_call_ns": 199638003
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-std-app-rust]": {
       "criteria": [
@@ -2133,7 +2133,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128333523
+      "median_call_ns": 207986518
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-core-luau-lib]": {
       "criteria": [
@@ -2144,7 +2144,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124269331
+      "median_call_ns": 208383809
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-core-rust-lib]": {
       "criteria": [
@@ -2155,7 +2155,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124625741
+      "median_call_ns": 188396095
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-core-app-rust]": {
       "criteria": [
@@ -2166,7 +2166,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 120537852
+      "median_call_ns": 197458625
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-alloc-luau-lib]": {
       "criteria": [
@@ -2177,7 +2177,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 123812541
+      "median_call_ns": 194258588
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-alloc-rust-lib]": {
       "criteria": [
@@ -2188,7 +2188,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131755809
+      "median_call_ns": 208493800
     },
     "neoc/test_012_start_a_project.py::test_a_bad_module_name_is_refused_with_a_message[crate-alloc-app-rust]": {
       "criteria": [
@@ -2199,7 +2199,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 120610215
+      "median_call_ns": 207716227
     },
     "neoc/test_012_start_a_project.py::test_the_app_kind_checks_no_name_because_nothing_is_named_after_it": {
       "criteria": [
@@ -2210,7 +2210,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 136306435
+      "median_call_ns": 217986702
     },
     "neoc/test_012_start_a_project.py::test_init_never_overwrites_a_file[app]": {
       "criteria": [
@@ -2221,7 +2221,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 242943334
+      "median_call_ns": 415837241
     },
     "neoc/test_012_start_a_project.py::test_init_never_overwrites_a_file[luau-lib]": {
       "criteria": [
@@ -2232,7 +2232,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 254678120
+      "median_call_ns": 408170166
     },
     "neoc/test_012_start_a_project.py::test_init_never_overwrites_a_file[rust-lib]": {
       "criteria": [
@@ -2243,7 +2243,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 247495336
+      "median_call_ns": 408756152
     },
     "neoc/test_012_start_a_project.py::test_init_never_overwrites_a_file[app-rust]": {
       "criteria": [
@@ -2254,7 +2254,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 245540567
+      "median_call_ns": 389743042
     },
     "neoc/test_012_start_a_project.py::test_the_directory_is_created_when_it_does_not_exist": {
       "criteria": [
@@ -2265,7 +2265,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125585997
+      "median_call_ns": 198905820
     },
     "neoc/test_012_start_a_project.py::test_it_prints_how_many_files_in_which_folder_and_lists_them[app]": {
       "criteria": [
@@ -2276,7 +2276,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126619676
+      "median_call_ns": 207428353
     },
     "neoc/test_012_start_a_project.py::test_it_prints_how_many_files_in_which_folder_and_lists_them[luau-lib]": {
       "criteria": [
@@ -2287,7 +2287,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131446983
+      "median_call_ns": 196904237
     },
     "neoc/test_012_start_a_project.py::test_it_prints_how_many_files_in_which_folder_and_lists_them[rust-lib]": {
       "criteria": [
@@ -2298,7 +2298,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131328201
+      "median_call_ns": 214564787
     },
     "neoc/test_012_start_a_project.py::test_it_prints_how_many_files_in_which_folder_and_lists_them[app-rust]": {
       "criteria": [
@@ -2309,7 +2309,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 135388028
+      "median_call_ns": 222190633
     },
     "neoc/test_013_build_a_native_module_with_cargo.py::test_init_rust_lib_writes_the_crate_files": {
       "criteria": [
@@ -2320,7 +2320,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 130616782
+      "median_call_ns": 198197957
     },
     "neoc/test_013_build_a_native_module_with_cargo.py::test_package_lib_and_lua_module_name_are_one_identifier_and_the_crate_type_is_cdylib": {
       "criteria": [
@@ -2331,9 +2331,9 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127751968
+      "median_call_ns": 208619425
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_mlua_is_pinned_to_the_version_this_neoc_was_built_with": {
+    "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_module_is_the_one_pin_and_brings_mlua": {
       "criteria": [
         [
           "neoc",
@@ -2342,9 +2342,9 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 247779676
+      "median_call_ns": 397689318
     },
-    "neoc/test_013_build_a_native_module_with_cargo.py::test_lib_rs_is_plain_mlua_with_one_extra_line": {
+    "neoc/test_013_build_a_native_module_with_cargo.py::test_lib_rs_is_an_mlua_ir_module_and_module_macro": {
       "criteria": [
         [
           "neoc",
@@ -2353,7 +2353,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 123109730
+      "median_call_ns": 200883705
     },
     "neoc/test_013_build_a_native_module_with_cargo.py::test_cargo_config_passes_undefined_dynamic_lookup_on_macos": {
       "criteria": [
@@ -2364,7 +2364,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125037665
+      "median_call_ns": 188037745
     },
     "neoc/test_013_build_a_native_module_with_cargo.py::test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it": {
       "criteria": [
@@ -2386,7 +2386,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 123168293
+      "median_call_ns": 196368901
     },
     "neoc/test_013_build_a_native_module_with_cargo.py::test_init_app_rust_writes_an_app_pointing_at_rust_target_release_and_the_crate_in_rust": {
       "criteria": [
@@ -2397,7 +2397,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127312502
+      "median_call_ns": 199986698
     },
     "neoc/test_013_build_a_native_module_with_cargo.py::test_no_neoc_command_runs_cargo_builds_a_library_or_edits_a_cargo_lock": {
       "criteria": [
@@ -2408,7 +2408,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 612533462
+      "median_call_ns": 1007802993
     },
     "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_json_of_a_rust_kind_allows_the_new_module_by_name[rust-lib-neoc.json]": {
       "criteria": [
@@ -2419,7 +2419,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 122490636
+      "median_call_ns": 207953118
     },
     "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_json_of_a_rust_kind_allows_the_new_module_by_name[app-rust-neoc.json]": {
       "criteria": [
@@ -2430,7 +2430,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 117769347
+      "median_call_ns": 188813814
     },
     "neoc/test_013_build_a_native_module_with_cargo.py::test_neoc_module_dependency_is_a_relative_path_inside_a_checkout": {
       "criteria": [
@@ -2452,7 +2452,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124141047
+      "median_call_ns": 202971191
     },
     "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_bundle_writes_one_file_with_the_script_and_every_literally_required_file": {
       "criteria": [
@@ -2463,7 +2463,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 118878550
+      "median_call_ns": 197852209
     },
     "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_the_bundle_runs_alone_and_each_file_runs_once": {
       "criteria": [
@@ -2474,7 +2474,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 252577939
+      "median_call_ns": 397231211
     },
     "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_requires_of_builtin_modules_inside_a_bundle_are_checked": {
       "criteria": [
@@ -2485,7 +2485,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 370906428
+      "median_call_ns": 603223889
     },
     "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_a_native_require_inside_a_bundle_is_checked_and_loaded_from_disk": {
       "criteria": [
@@ -2496,7 +2496,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 397470479
+      "median_call_ns": 719123634
     },
     "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_no_native_library_is_ever_written_into_a_bundle": {
       "criteria": [
@@ -2507,7 +2507,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 135915551
+      "median_call_ns": 283358438
     },
     "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_the_header_carries_neoc_json_allow_and_neocloud_json_without_main_or_entry": {
       "criteria": [
@@ -2518,7 +2518,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 133941022
+      "median_call_ns": 219965166
     },
     "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_the_header_is_information_for_a_host_and_grants_nothing_to_neoc_run": {
       "criteria": [
@@ -2529,7 +2529,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 509351016
+      "median_call_ns": 808936484
     },
     "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_a_missing_entry_stops_the_bundle_step_naming_it": {
       "criteria": [
@@ -2540,7 +2540,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126091278
+      "median_call_ns": 197855946
     },
     "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_a_required_file_that_is_not_utf8_stops_the_bundle_step_naming_it": {
       "criteria": [
@@ -2551,7 +2551,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 122688564
+      "median_call_ns": 199448530
     },
     "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_a_computed_require_is_not_bundled_and_the_bundle_step_says_so": {
       "criteria": [
@@ -2562,7 +2562,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127298101
+      "median_call_ns": 200071603
     },
     "neoc/test_014_ship_an_app_as_one_bundle_file.py::test_a_path_assigned_at_run_time_is_not_bundled_and_the_bundle_step_says_so": {
       "criteria": [
@@ -2573,7 +2573,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126879477
+      "median_call_ns": 199128975
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_compile_writes_an_executable_named_for_the_folder_in_it_and_prints_built": {
       "criteria": [
@@ -2584,7 +2584,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 329201402
+      "median_call_ns": 617354929
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_compile_takes_entry_and_output_and_works_from_the_current_folder": {
       "criteria": [
@@ -2595,7 +2595,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 321977043
+      "median_call_ns": 619332053
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_the_executable_is_a_copy_of_neoc_with_the_app_attached": {
       "criteria": [
@@ -2606,7 +2606,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 295550118
+      "median_call_ns": 478930488
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_the_app_carries_the_entry_the_required_files_and_the_modules_neoc_json_allows": {
       "criteria": [
@@ -2617,7 +2617,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 370709168
+      "median_call_ns": 787109339
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_a_native_library_on_package_cpath_is_carried": {
       "criteria": [
@@ -2628,7 +2628,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 605409689
+      "median_call_ns": 1225340969
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_a_native_library_not_built_yet_names_the_places_and_says_to_build_it": {
       "criteria": [
@@ -2639,7 +2639,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126434904
+      "median_call_ns": 182556293
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_a_library_built_for_another_neoc_is_refused_at_compile": {
       "criteria": [
@@ -2650,7 +2650,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 150399034
+      "median_call_ns": 299053333
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_the_executable_runs_with_no_neoc_json_target_folder_luau_files_or_cargo": {
       "criteria": [
@@ -2661,7 +2661,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 661179037
+      "median_call_ns": 788508601
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_the_executable_needs_no_home_when_it_carries_no_native_library": {
       "criteria": [
@@ -2672,7 +2672,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 744331050
+      "median_call_ns": 813162889
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_at_start_the_executable_extracts_its_libraries_and_puts_the_folder_first_on_cpath": {
       "criteria": [
@@ -2683,7 +2683,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 925418507
+      "median_call_ns": 1217934750
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_the_extracted_libraries_abi_is_checked_at_start": {
       "criteria": [
@@ -2705,7 +2705,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 250465655
+      "median_call_ns": 407064480
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_a_missing_entry_stops_the_command_naming_the_entry": {
       "criteria": [
@@ -2716,7 +2716,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 249319060
+      "median_call_ns": 387727662
     },
     "neoc/test_015_compile_an_app_to_one_executable.py::test_the_executable_is_the_neoc_that_built_it_so_it_runs_where_that_neoc_runs": {
       "criteria": [
@@ -2727,7 +2727,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 381089011
+      "median_call_ns": 645637660
     },
     "neoc/test_016_run_a_compiled_executable_safely.py::test_neoc_compile_carries_the_modules_in_neoc_json": {
       "criteria": [
@@ -2738,7 +2738,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 327784125
+      "median_call_ns": 600826425
     },
     "neoc/test_016_run_a_compiled_executable_safely.py::test_a_lib_compile_build_carries_the_allow_flags": {
       "criteria": [
@@ -2749,7 +2749,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 332897940
+      "median_call_ns": 615798737
     },
     "neoc/test_016_run_a_compiled_executable_safely.py::test_a_lib_compile_build_carries_the_allow_always_answers": {
       "criteria": [
@@ -2760,7 +2760,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 522344137
+      "median_call_ns": 769537287
     },
     "neoc/test_016_run_a_compiled_executable_safely.py::test_the_executable_never_carries_an_allow_once_answer": {
       "criteria": [
@@ -2771,7 +2771,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 497488862
+      "median_call_ns": 771629508
     },
     "neoc/test_016_run_a_compiled_executable_safely.py::test_the_executable_never_prompts_even_at_a_terminal": {
       "criteria": [
@@ -2782,7 +2782,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 424018168
+      "median_call_ns": 721899481
     },
     "neoc/test_016_run_a_compiled_executable_safely.py::test_a_module_outside_the_carried_set_is_refused_saying_it_was_built_without_it": {
       "criteria": [
@@ -2793,7 +2793,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 321702044
+      "median_call_ns": 607352855
     },
     "neoc/test_016_run_a_compiled_executable_safely.py::test_the_refusal_shows_the_call_site": {
       "criteria": [
@@ -2804,7 +2804,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 333700633
+      "median_call_ns": 598260704
     },
     "neoc/test_016_run_a_compiled_executable_safely.py::test_flags_and_a_neoc_json_beside_it_cannot_widen_an_executable": {
       "criteria": [
@@ -2815,7 +2815,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 663839786
+      "median_call_ns": 1037496747
     },
     "neoc/test_017_understand_a_failure.py::test_a_denied_module_shows_the_module_the_call_site_and_the_three_fixes": {
       "criteria": [
@@ -2826,7 +2826,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126742501
+      "median_call_ns": 187978763
     },
     "neoc/test_017_understand_a_failure.py::test_a_module_that_cannot_be_found_lists_everything_tried_in_loader_order": {
       "criteria": [
@@ -2837,7 +2837,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126913879
+      "median_call_ns": 189238248
     },
     "neoc/test_017_understand_a_failure.py::test_a_name_that_looks_like_a_builtin_gets_the_closest_names": {
       "criteria": [
@@ -2848,7 +2848,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 257776092
+      "median_call_ns": 409426161
     },
     "neoc/test_017_understand_a_failure.py::test_an_abi_mismatch_names_both_strings_and_what_to_rebuild": {
       "criteria": [
@@ -2859,7 +2859,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 142898632
+      "median_call_ns": 311540392
     },
     "neoc/test_017_understand_a_failure.py::test_a_library_not_built_yet_names_the_file_and_says_to_run_cargo_build_release_at_compile": {
       "criteria": [
@@ -2870,7 +2870,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 123700412
+      "median_call_ns": 195013053
     },
     "neoc/test_017_understand_a_failure.py::test_a_library_not_built_yet_says_to_run_cargo_build_release_at_run_time_too": {
       "criteria": [
@@ -2881,7 +2881,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 119509289
+      "median_call_ns": 196993355
     },
     "neoc/test_017_understand_a_failure.py::test_an_invalid_neoc_json_names_the_file_what_is_wrong_and_the_expected_shape[{ nope-not valid JSON]": {
       "criteria": [
@@ -2892,7 +2892,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 134346820
+      "median_call_ns": 210089775
     },
     "neoc/test_017_understand_a_failure.py::test_an_invalid_neoc_json_names_the_file_what_is_wrong_and_the_expected_shape[{ \"allow\": \"lib:json\" }-\"allow\" must be an array]": {
       "criteria": [
@@ -2903,7 +2903,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125625792
+      "median_call_ns": 198490316
     },
     "neoc/test_017_understand_a_failure.py::test_an_unknown_module_in_a_flag_or_neoc_json_names_where_it_was_written": {
       "criteria": [
@@ -2914,7 +2914,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 252499327
+      "median_call_ns": 408158133
     },
     "neoc/test_017_understand_a_failure.py::test_an_archive_over_a_limit_names_the_limit": {
       "criteria": [
@@ -2925,7 +2925,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 290684588
+      "median_call_ns": 435725215
     },
     "neoc/test_017_understand_a_failure.py::test_a_runtime_error_in_a_script_shows_the_file_and_line": {
       "criteria": [
@@ -2936,7 +2936,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 241497305
+      "median_call_ns": 398020946
     },
     "neoc/test_017_understand_a_failure.py::test_a_failure_of_the_command_line_itself_is_one_line_starting_error[run-missing-script]": {
       "criteria": [
@@ -2947,7 +2947,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127497799
+      "median_call_ns": 188121743
     },
     "neoc/test_017_understand_a_failure.py::test_a_failure_of_the_command_line_itself_is_one_line_starting_error[bundle-missing-entry]": {
       "criteria": [
@@ -2958,7 +2958,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 123195582
+      "median_call_ns": 208044287
     },
     "neoc/test_017_understand_a_failure.py::test_a_failure_of_the_command_line_itself_is_one_line_starting_error[init-without-kind]": {
       "criteria": [
@@ -2969,7 +2969,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124180179
+      "median_call_ns": 199284951
     },
     "neoc/test_017_understand_a_failure.py::test_a_failure_of_the_command_line_itself_is_one_line_starting_error[compile-missing-folder]": {
       "criteria": [
@@ -2980,7 +2980,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 130849484
+      "median_call_ns": 202638626
     },
     "neoc/test_017_understand_a_failure.py::test_module_permission_and_configuration_failures_carry_stable_codes": {
       "criteria": [
@@ -2991,7 +2991,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 972325227
+      "median_call_ns": 1643922263
     },
     "neoc/test_017_understand_a_failure.py::test_e0003_engine_start_up": {
       "criteria": [
@@ -3004,7 +3004,7 @@
       "outcome": "SKIPPED",
       "median_call_ns": null
     },
-    "neoc/test_018_use_built_in_modules.py::test_the_catalogue_lists_sixty_modules_in_three_namespaces": {
+    "neoc/test_018_use_built_in_modules.py::test_the_catalogue_lists_forty_four_modules_in_two_namespaces": {
       "criteria": [
         [
           "neoc",
@@ -3013,7 +3013,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 70213
+      "median_call_ns": 193338081
     },
     "neoc/test_018_use_built_in_modules.py::test_a_builtin_module_is_a_package_preload_entry_and_follows_the_permission_rules": {
       "criteria": [
@@ -3024,7 +3024,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 132427344
+      "median_call_ns": 202681073
     },
     "neoc/test_018_use_built_in_modules.py::test_every_module_of_the_catalogue_is_present_and_requirable_with_allow[std]": {
       "criteria": [
@@ -3035,7 +3035,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128464361
+      "median_call_ns": 204892786
     },
     "neoc/test_018_use_built_in_modules.py::test_every_module_of_the_catalogue_is_present_and_requirable_with_allow[lib]": {
       "criteria": [
@@ -3046,18 +3046,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124708247
-    },
-    "neoc/test_018_use_built_in_modules.py::test_every_module_of_the_catalogue_is_present_and_requirable_with_allow[vnd]": {
-      "criteria": [
-        [
-          "neoc",
-          "018",
-          3
-        ]
-      ],
-      "outcome": "PASSED",
-      "median_call_ns": 129096726
+      "median_call_ns": 201066381
     },
     "neoc/test_018_use_built_in_modules.py::test_a_builtin_module_needs_nothing_installed_beyond_neoc": {
       "criteria": [
@@ -3068,7 +3057,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124350408
+      "median_call_ns": 188837396
     },
     "neoc/test_018_use_built_in_modules.py::test_a_builtin_that_does_not_exist_lists_the_closest_names": {
       "criteria": [
@@ -3079,7 +3068,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 376374035
+      "median_call_ns": 581483837
     },
     "neoc/test_019_embed_the_runtime.py::test_embedder_chooses_builtin_modules": {
       "criteria": [
@@ -3167,7 +3156,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 123181682
+      "median_call_ns": 185043210
     },
     "neoc/test_020_run_an_inline_snippet.py::test_eval_runs_the_snippet_and_prints[--eval]": {
       "criteria": [
@@ -3178,7 +3167,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 132863248
+      "median_call_ns": 189442556
     },
     "neoc/test_020_run_an_inline_snippet.py::test_eval_with_script_paths_is_a_usage_error": {
       "criteria": [
@@ -3189,7 +3178,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128840479
+      "median_call_ns": 193037204
     },
     "neoc/test_020_run_an_inline_snippet.py::test_a_fault_in_the_snippet_names_the_chunk_eval": {
       "criteria": [
@@ -3200,7 +3189,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 260091561
+      "median_call_ns": 373743288
     },
     "neoc/test_020_run_an_inline_snippet.py::test_permissions_work_as_for_a_script_with_call_site_eval_line": {
       "criteria": [
@@ -3211,7 +3200,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 544920807
+      "median_call_ns": 736165199
     },
     "neoc/test_020_run_an_inline_snippet.py::test_arguments_after_dashdash_reach_the_snippet": {
       "criteria": [
@@ -3222,7 +3211,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 262761247
+      "median_call_ns": 402184171
     },
     "neoc/test_020_run_an_inline_snippet.py::test_require_finds_luau_files_from_the_working_directory": {
       "criteria": [
@@ -3233,7 +3222,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 135081476
+      "median_call_ns": 204383319
     },
     "neoc/test_021_pass_arguments_to_a_script.py::test_arguments_after_dashdash_are_in_neoc_args_from_1": {
       "criteria": [
@@ -3244,7 +3233,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127747592
+      "median_call_ns": 201015379
     },
     "neoc/test_021_pass_arguments_to_a_script.py::test_with_no_arguments_neoc_args_is_nil_not_an_empty_table": {
       "criteria": [
@@ -3255,7 +3244,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 264267235
+      "median_call_ns": 428487295
     },
     "neoc/test_021_pass_arguments_to_a_script.py::test_a_package_and_eval_receive_arguments_the_same_way": {
       "criteria": [
@@ -3266,7 +3255,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 253713090
+      "median_call_ns": 425095690
     },
     "neoc/test_021_pass_arguments_to_a_script.py::test_a_compiled_executable_takes_every_argument_as_the_scripts": {
       "criteria": [
@@ -3277,7 +3266,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 696558583
+      "median_call_ns": 1180442222
     },
     "neoc/test_021_pass_arguments_to_a_script.py::test_arguments_after_dashdash_are_not_read_as_neoc_flags": {
       "criteria": [
@@ -3288,7 +3277,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129238611
+      "median_call_ns": 198412019
     },
     "neoc/test_022_run_many_scripts_and_globs.py::test_scripts_run_in_the_order_given_each_in_a_fresh_engine": {
       "criteria": [
@@ -3299,7 +3288,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131737210
+      "median_call_ns": 201219776
     },
     "neoc/test_022_run_many_scripts_and_globs.py::test_a_glob_is_expanded_by_neoc_sorted_by_name": {
       "criteria": [
@@ -3310,7 +3299,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 516159781
+      "median_call_ns": 856831199
     },
     "neoc/test_022_run_many_scripts_and_globs.py::test_double_star_matches_through_folders": {
       "criteria": [
@@ -3321,7 +3310,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 130472786
+      "median_call_ns": 198664305
     },
     "neoc/test_022_run_many_scripts_and_globs.py::test_a_single_star_does_not_go_through_folders": {
       "criteria": [
@@ -3332,7 +3321,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 123003950
+      "median_call_ns": 207153966
     },
     "neoc/test_022_run_many_scripts_and_globs.py::test_a_glob_that_matches_nothing_is_an_error_with_status_1": {
       "criteria": [
@@ -3343,7 +3332,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131832031
+      "median_call_ns": 188368973
     },
     "neoc/test_022_run_many_scripts_and_globs.py::test_permissions_are_shared_by_the_whole_command": {
       "criteria": [
@@ -3354,7 +3343,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 570268147
+      "median_call_ns": 707200029
     },
     "neoc/test_022_run_many_scripts_and_globs.py::test_the_first_failing_script_ends_the_command_with_status_1": {
       "criteria": [
@@ -3365,7 +3354,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 132899892
+      "median_call_ns": 188811785
     },
     "neoc/test_022_run_many_scripts_and_globs.py::test_a_neoc_path_anywhere_stops_the_command_before_any_script_runs": {
       "criteria": [
@@ -3376,7 +3365,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 253315984
+      "median_call_ns": 416723819
     },
     "neoc/test_022_run_many_scripts_and_globs.py::test_a_single_folder_or_archive_is_a_package_but_with_several_paths_each_must_be_a_script": {
       "criteria": [
@@ -3387,7 +3376,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 638773738
+      "median_call_ns": 987016962
     },
     "neoc/test_023_run_tests.py::test_a_green_test_file_ends_with_n_passed_and_exits_0": {
       "criteria": [
@@ -3398,7 +3387,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 263429594
+      "median_call_ns": 407907421
     },
     "neoc/test_023_run_tests.py::test_a_red_test_file_ends_with_n_passed_m_failed_and_exits_1": {
       "criteria": [
@@ -3409,7 +3398,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 132895872
+      "median_call_ns": 198436322
     },
     "neoc/test_023_run_tests.py::test_several_test_files_print_one_line_each_and_a_total": {
       "criteria": [
@@ -3420,7 +3409,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128565155
+      "median_call_ns": 197426029
     },
     "neoc/test_023_run_tests.py::test_a_test_that_does_not_end_is_reported_as_timed_out_and_exits_124": {
       "criteria": [
@@ -3431,7 +3420,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 1133320001
+      "median_call_ns": 1193171729
     },
     "neoc/test_023_run_tests.py::test_a_file_with_any_other_name_is_run_but_not_summarised_and_does_not_fail_the_run": {
       "criteria": [
@@ -3442,7 +3431,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 144089378
+      "median_call_ns": 190284379
     },
     "neoc/test_023_run_tests.py::test_the_test_file_needs_lib_test_allowed_and_the_luau_lib_template_allows_it": {
       "criteria": [
@@ -3453,7 +3442,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 383312389
+      "median_call_ns": 594029227
     },
     "neoc/test_023_run_tests.py::test_the_summary_uses_colour_codes_whether_or_not_the_output_is_a_terminal": {
       "criteria": [
@@ -3464,7 +3453,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 252616029
+      "median_call_ns": 417847938
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_successful_run_exits_0": {
       "criteria": [
@@ -3475,7 +3464,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 256719392
+      "median_call_ns": 418295670
     },
     "neoc/test_024_rely_on_exit_status.py::test_every_failure_of_a_run_exits_1": {
       "criteria": [
@@ -3486,7 +3475,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 1043099091
+      "median_call_ns": 1633328503
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[unknown-subcommand]": {
       "criteria": [
@@ -3497,7 +3486,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131189309
+      "median_call_ns": 202383759
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[unknown-flag]": {
       "criteria": [
@@ -3508,7 +3497,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125656205
+      "median_call_ns": 198947105
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[eval-with-paths]": {
       "criteria": [
@@ -3519,7 +3508,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124539922
+      "median_call_ns": 201575387
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-flag-lua]": {
       "criteria": [
@@ -3530,7 +3519,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128519801
+      "median_call_ns": 198589170
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-build]": {
       "criteria": [
@@ -3541,7 +3530,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129735367
+      "median_call_ns": 206667756
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-check]": {
       "criteria": [
@@ -3552,7 +3541,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131546887
+      "median_call_ns": 203585191
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-fmt]": {
       "criteria": [
@@ -3563,7 +3552,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 126391865
+      "median_call_ns": 194881834
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-lsp]": {
       "criteria": [
@@ -3574,7 +3563,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127124690
+      "median_call_ns": 193011471
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[removed-flag-neoc]": {
       "criteria": [
@@ -3585,7 +3574,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 123923294
+      "median_call_ns": 213167329
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_mistake_in_the_command_line_exits_2[no-paths]": {
       "criteria": [
@@ -3596,7 +3585,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 128700520
+      "median_call_ns": 198359186
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_test_that_hangs_past_its_limit_exits_124": {
       "criteria": [
@@ -3607,7 +3596,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 1133376727
+      "median_call_ns": 1208091609
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_process_the_script_started_does_not_outlive_the_run[success]": {
       "criteria": [
@@ -3618,7 +3607,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 142228778
+      "median_call_ns": 213243599
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_process_the_script_started_does_not_outlive_the_run[error]": {
       "criteria": [
@@ -3629,7 +3618,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 136016353
+      "median_call_ns": 219340209
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_process_the_script_started_does_not_outlive_the_run[failed-test]": {
       "criteria": [
@@ -3640,7 +3629,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 136171645
+      "median_call_ns": 212204111
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_process_the_script_started_does_not_outlive_the_run[timeout]": {
       "criteria": [
@@ -3651,7 +3640,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 1143031350
+      "median_call_ns": 1219349370
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_signal_tells_the_script_to_shut_down_and_the_run_ends_when_it_has[sigterm]": {
       "criteria": [
@@ -3662,7 +3651,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 265054927
+      "median_call_ns": 315289377
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_signal_tells_the_script_to_shut_down_and_the_run_ends_when_it_has[ctrl-c]": {
       "criteria": [
@@ -3673,7 +3662,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 264948623
+      "median_call_ns": 315514680
     },
     "neoc/test_024_rely_on_exit_status.py::test_a_script_that_never_waits_for_the_signal_is_still_interrupted": {
       "criteria": [
@@ -3695,7 +3684,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 537002626
+      "median_call_ns": 831223543
     },
     "neoc/test_024_trace_capture.py::test_opt_in_trace_records_execution_phase_duration_and_exit_without_script_values[eval]": {
       "criteria": [
@@ -3706,7 +3695,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 547141910
+      "median_call_ns": 837586069
     },
     "neoc/test_024_trace_capture.py::test_opt_in_trace_records_execution_phase_duration_and_exit_without_script_values[package]": {
       "criteria": [
@@ -3717,7 +3706,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 547267078
+      "median_call_ns": 877458988
     },
     "neoc/test_024_trace_capture.py::test_opt_in_trace_records_execution_phase_duration_and_exit_without_script_values[compiled]": {
       "criteria": [
@@ -3728,7 +3717,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 545659549
+      "median_call_ns": 825333253
     },
     "neoc/test_025_workers_inherit_permissions.py::test_a_worker_can_load_exactly_the_modules_the_run_allowed": {
       "criteria": [
@@ -3739,7 +3728,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 140195242
+      "median_call_ns": 214501320
     },
     "neoc/test_025_workers_inherit_permissions.py::test_a_module_a_worker_requires_unallowed_is_refused_with_the_call_site": {
       "criteria": [
@@ -3750,7 +3739,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 420042941
+      "median_call_ns": 571595831
     },
     "neoc/test_025_workers_inherit_permissions.py::test_an_answer_given_for_a_worker_holds_for_the_script_and_other_workers[once]": {
       "criteria": [
@@ -3761,7 +3750,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 293071371
+      "median_call_ns": 363224993
     },
     "neoc/test_025_workers_inherit_permissions.py::test_an_answer_given_for_a_worker_holds_for_the_script_and_other_workers[always]": {
       "criteria": [
@@ -3772,7 +3761,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 292040845
+      "median_call_ns": 350060257
     },
     "neoc/test_025_workers_inherit_permissions.py::test_an_answer_given_for_a_worker_holds_for_the_script_and_other_workers[no]": {
       "criteria": [
@@ -3783,7 +3772,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 287861262
+      "median_call_ns": 369117433
     },
     "neoc/test_025_workers_inherit_permissions.py::test_a_worker_finds_luau_files_as_its_parent_does_and_has_the_same_globals_removed": {
       "criteria": [
@@ -3794,7 +3783,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 147494282
+      "median_call_ns": 209600121
     },
     "neoc/test_025_workers_inherit_permissions.py::test_a_worker_finds_native_libraries_as_its_parent_does": {
       "criteria": [
@@ -3805,7 +3794,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 147112687
+      "median_call_ns": 301937801
     },
     "neoc/test_025_workers_inherit_permissions.py::test_a_worker_of_an_embedder_is_built_with_the_embedders_choices": {
       "criteria": [
@@ -3827,7 +3816,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 132491086
+      "median_call_ns": 209010269
     },
     "neoc/test_026_run_scripts_as_plain_luau_text.py::test_a_shebang_or_bom_script_runs_and_keeps_its_line_numbers[byte-order-mark]": {
       "criteria": [
@@ -3838,7 +3827,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 131146045
+      "median_call_ns": 197522507
     },
     "neoc/test_026_run_scripts_as_plain_luau_text.py::test_luau_types_interpolation_and_continue_are_accepted_and_types_unchecked": {
       "criteria": [
@@ -3849,7 +3838,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129467525
+      "median_call_ns": 208153467
     },
     "neoc/test_026_run_scripts_as_plain_luau_text.py::test_a_file_with_compiled_bytecode_is_refused_and_never_run": {
       "criteria": [
@@ -3860,7 +3849,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 135194066
+      "median_call_ns": 198705866
     },
     "neoc/test_026_run_scripts_as_plain_luau_text.py::test_a_neoc_path_is_refused_before_anything_runs": {
       "criteria": [
@@ -3871,7 +3860,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 124187171
+      "median_call_ns": 209796838
     },
     "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args0]": {
       "criteria": [
@@ -3882,7 +3871,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 120553285
+      "median_call_ns": 188473198
     },
     "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args1]": {
       "criteria": [
@@ -3893,7 +3882,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 127533633
+      "median_call_ns": 197779807
     },
     "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args2]": {
       "criteria": [
@@ -3904,7 +3893,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 125647017
+      "median_call_ns": 198549798
     },
     "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args3]": {
       "criteria": [
@@ -3915,7 +3904,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 129263157
+      "median_call_ns": 200350760
     },
     "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args4]": {
       "criteria": [
@@ -3926,7 +3915,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 133399561
+      "median_call_ns": 198797845
     },
     "neoc/test_026_run_scripts_as_plain_luau_text.py::test_the_retired_languages_commands_and_flags_are_usage_errors[args5]": {
       "criteria": [
@@ -3937,7 +3926,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 130476952
+      "median_call_ns": 197730013
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_native_libraries_are_kept_under_the_cache_folder_by_hash[home]": {
       "criteria": [
@@ -3948,7 +3937,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 867528848
+      "median_call_ns": 1730428580
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_native_libraries_are_kept_under_the_cache_folder_by_hash[xdg]": {
       "criteria": [
@@ -3959,7 +3948,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 846956488
+      "median_call_ns": 1738336290
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_trust_answers_are_kept_under_the_config_folder_by_hash[home]": {
       "criteria": [
@@ -3970,7 +3959,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 293803519
+      "median_call_ns": 348672013
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_trust_answers_are_kept_under_the_config_folder_by_hash[xdg]": {
       "criteria": [
@@ -3981,7 +3970,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 289297520
+      "median_call_ns": 357245153
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_an_empty_xdg_variable_counts_as_not_set": {
       "criteria": [
@@ -3992,7 +3981,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 743404623
+      "median_call_ns": 1127308625
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_with_neither_the_xdg_variable_nor_home_neoc_stops_saying_what_to_set": {
       "criteria": [
@@ -4003,7 +3992,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 130482635
+      "median_call_ns": 198545483
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_the_cache_variable_is_named_when_the_cache_is_what_is_needed": {
       "criteria": [
@@ -4014,7 +4003,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 385817031
+      "median_call_ns": 837725007
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_a_library_is_written_once_per_hash_and_never_overwritten": {
       "criteria": [
@@ -4025,7 +4014,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 802882706
+      "median_call_ns": 1307056746
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_two_runs_at_once_never_see_half_a_file": {
       "criteria": [
@@ -4036,7 +4025,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 744500507
+      "median_call_ns": 1202962930
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_deleting_the_cache_is_safe": {
       "criteria": [
@@ -4047,7 +4036,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 626472490
+      "median_call_ns": 1095901062
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_deleting_a_trust_file_is_safe_and_the_archive_asks_again": {
       "criteria": [
@@ -4058,7 +4047,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 709738467
+      "median_call_ns": 918649573
     },
     "neoc/test_027_know_where_neoc_keeps_its_files.py::test_apart_from_those_two_folders_neoc_writes_only_what_was_asked": {
       "criteria": [
@@ -4069,7 +4058,99 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 1073703969
+      "median_call_ns": 1742648272
+    },
+    "neoc/test_examples.py::test_text_utils_test_passes": {
+      "criteria": [
+        [
+          "neoc",
+          "023",
+          1
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 213299185
+    },
+    "neoc/test_examples.py::test_text_utils_example_requires_its_neighbour": {
+      "criteria": [
+        [
+          "neoc",
+          "008",
+          1
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 194550097
+    },
+    "neoc/test_examples.py::test_greeter_app_uses_text_utils_through_lua_path": {
+      "criteria": [
+        [
+          "neoc",
+          "009",
+          5
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 423952072
+    },
+    "neoc/test_examples.py::test_greeter_app_bundles_into_one_file_that_runs_without_lua_path": {
+      "criteria": [
+        [
+          "neoc",
+          "014",
+          1
+        ],
+        [
+          "neoc",
+          "014",
+          2
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 432639831
+    },
+    "neoc/test_examples.py::test_neocloud_demo_bundles_text_utils_in_through_lua_path": {
+      "criteria": [
+        [
+          "neoc",
+          "014",
+          1
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 212901765
+    },
+    "neoc/test_examples.py::test_fast_hash_loads_from_its_cpath_line_and_is_refused_unless_allowed": {
+      "criteria": [
+        [
+          "neoc",
+          "010",
+          1
+        ],
+        [
+          "neoc",
+          "010",
+          5
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 404740904
+    },
+    "neoc/test_examples.py::test_hash_tool_runs_and_compiles_to_an_executable_that_needs_nothing_beside_it": {
+      "criteria": [
+        [
+          "neoc",
+          "015",
+          2
+        ],
+        [
+          "neoc",
+          "015",
+          4
+        ]
+      ],
+      "outcome": "PASSED",
+      "median_call_ns": 862813399
     }
   },
   "criteria": {

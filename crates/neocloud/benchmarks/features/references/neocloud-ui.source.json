@@ -1,16 +1,16 @@
 {
-  "run": "https://github.com/flying-dice/neoc/actions/runs/47447766669",
+  "run": "https://github.com/flying-dice/neoc/actions/runs/47607050946",
   "attempt": 1,
-  "job": "https://github.com/flying-dice/neoc/actions/runs/47447766669/job/145442056151",
-  "source": "c7f4f35af3c35c7d4a4434c03016fb9e9deb0235",
-  "artifact_id": 15900999904,
-  "artifact_digest": "sha256:c59bb368a26562cdd74fe227a5f4fb19ae1e6838cc0dbd31f11c913e9ab22de8",
-  "snapshot_sha256": "f3e5c2c91a66e5967ea71eb95924e10f07e955207b6d854767aae54cf4fa1582",
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47607050946/job/145948019801",
+  "source": "9d6310380b2e803d9702660e4067aa0ce5fe9e76",
+  "artifact_id": 15970506679,
+  "artifact_digest": "sha256:3bdb0821fc9145d3fa5bb727601d4a3bc823ab7500a372276cf89d1ebeacb54e",
+  "snapshot_sha256": "3d6cac42de6aca6c93f4b068e5b318b5fda70f503b9eae95f89ca7c9bf84e40c",
   "runner_hardware": {
     "cpu_model": "AMD EPYC 9V74 80-Core Processor",
     "cpu_count": "4",
     "architecture": "x86_64",
     "kernel": "7.0.0-1020-azure"
   },
-  "raw_sha256": "33d3d760811d958652e16a91998bdc02dee5bfd158f9efae6322d9dd59f8df3d"
+  "raw_sha256": "970c21d0cbeb04d1642f26287abdab0f5ed9e339d6b8ea894ccc07aff2247d3f"
 }

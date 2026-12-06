@@ -11,6 +11,8 @@
       "NEOCLOUD_SPEC_VALKEY_URL": false,
       "NEOCLOUD_SPEC_KAFKA_BROKERS": false,
       "NEOCLOUD_SPEC_KAFKA_IMAGE": false,
+      "NEOCLOUD_SPEC_COLD_EMBEDDED": false,
+      "NEOC_EMBEDDING_BIN": false,
       "SPEC_SKIP_CARGO": false
     }
   },
@@ -28,7 +30,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 420935573
+      "median_call_ns": 383038966
     },
     "neocloud/ui/test_007_rollback.py::test_preview_serves_that_revision_while_the_live_one_keeps_serving[chromium]": {
       "criteria": [
@@ -39,7 +41,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 252739124
+      "median_call_ns": 204067690
     },
     "neocloud/ui/test_007_rollback.py::test_a_rollback_needing_a_revoked_module_is_held_and_accepted_from_the_page[chromium]": {
       "criteria": [
@@ -50,7 +52,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 418751272
+      "median_call_ns": 487181573
     },
     "neocloud/ui/test_012_environment_modules.py::test_modules_are_listed_as_declared_and_granted_with_pending_ones_marked[chromium]": {
       "criteria": [
@@ -61,7 +63,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 308100311
+      "median_call_ns": 245996864
     },
     "neocloud/ui/test_012_environment_modules.py::test_adding_a_module_opens_a_dialog_with_a_search_box_and_grouped_modules[chromium]": {
       "criteria": [
@@ -72,7 +74,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 365078473
+      "median_call_ns": 284654306
     },
     "neocloud/ui/test_012_environment_modules.py::test_typing_narrows_the_list_and_only_modules_the_app_lacks_are_offered[chromium]": {
       "criteria": [
@@ -83,7 +85,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 436632985
+      "median_call_ns": 331560305
     },
     "neocloud/ui/test_012_environment_modules.py::test_removing_a_module_asks_naming_the_app_and_the_module[chromium]": {
       "criteria": [
@@ -94,7 +96,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 2043313995
+      "median_call_ns": 1523615137
     },
     "neocloud/ui/test_012_environment_modules.py::test_the_page_never_shows_one_long_list_of_every_module[chromium]": {
       "criteria": [
@@ -105,7 +107,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 269492559
+      "median_call_ns": 224245628
     },
     "neocloud/ui/test_012_environment_modules.py::test_history_shows_who_made_each_change_and_a_console_grant_is_recorded_as_console[chromium]": {
       "criteria": [
@@ -121,7 +123,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 718361309
+      "median_call_ns": 628791707
     },
     "neocloud/ui/test_012_environment_modules.py::test_a_grant_made_through_mcp_is_shown_in_the_apps_history_as_mcp[chromium]": {
       "criteria": [
@@ -132,7 +134,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 280114016
+      "median_call_ns": 234080175
     },
     "neocloud/ui/test_012_environment_modules.py::test_arrow_keys_move_enter_adds_and_closes_escape_closes[chromium]": {
       "criteria": [
@@ -143,7 +145,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 1431802163
+      "median_call_ns": 1191350376
     },
     "neocloud/ui/test_012_environment_modules.py::test_the_environment_page_shows_pending_modules_for_the_operator_to_grant[chromium]": {
       "criteria": [
@@ -154,7 +156,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 359052193
+      "median_call_ns": 289688912
     },
     "neocloud/ui/test_015_catalog.py::test_add_from_releases_takes_the_apps_name_host_repository_token_asset_and_auto_deploy[chromium]": {
       "criteria": [
@@ -165,7 +167,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 1168909925
+      "median_call_ns": 836060359
     },
     "neocloud/ui/test_015_catalog.py::test_a_wrong_token_is_reported_before_anything_is_stored[chromium]": {
       "criteria": [
@@ -176,7 +178,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 457091628
+      "median_call_ns": 432959320
     },
     "neocloud/ui/test_015_catalog.py::test_an_app_added_from_releases_is_a_draft_and_its_first_release_that_declares_modules_waits[chromium]": {
       "criteria": [
@@ -187,7 +189,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 407444257
+      "median_call_ns": 380492510
     },
     "neocloud/ui/test_015_catalog.py::test_a_held_release_lists_its_extra_modules_and_is_accepted_from_the_releases_page[chromium]": {
       "criteria": [
@@ -208,7 +210,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 461862506
+      "median_call_ns": 404372227
     },
     "neocloud/ui/test_015_catalog.py::test_the_live_version_keeps_running_while_a_release_is_held_and_only_the_newest_held_one_waits[chromium]": {
       "criteria": [
@@ -224,7 +226,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 588111626
+      "median_call_ns": 513655236
     },
     "neocloud/ui/test_015_catalog.py::test_with_auto_deploy_off_a_newer_version_is_shown_and_every_release_offers_deploy_and_preview[chromium]": {
       "criteria": [
@@ -240,7 +242,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 664868961
+      "median_call_ns": 647588475
     },
     "neocloud/ui/test_015_catalog.py::test_each_app_shows_a_webhook_url_with_its_secret_masked[chromium]": {
       "criteria": [
@@ -251,7 +253,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 391378164
+      "median_call_ns": 326126938
     },
     "neocloud/ui/test_015_catalog.py::test_sync_now_fetches_immediately[chromium]": {
       "criteria": [
@@ -262,7 +264,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 415417335
+      "median_call_ns": 384725234
     },
     "neocloud/ui/test_015_catalog.py::test_changing_the_source_without_a_token_keeps_it_and_a_bad_change_is_refused[chromium]": {
       "criteria": [
@@ -278,7 +280,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 851903730
+      "median_call_ns": 739815753
     },
     "neocloud/ui/test_015_catalog.py::test_remove_token_and_remove_from_catalog[chromium]": {
       "criteria": [
@@ -289,7 +291,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 806304566
+      "median_call_ns": 652161697
     },
     "neocloud/ui/test_025_secrets.py::test_a_secret_is_set_and_deleted_in_the_console_and_never_shown_again[chromium]": {
       "criteria": [
@@ -305,7 +307,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 482519852
+      "median_call_ns": 383203898
     },
     "neocloud/ui/test_029_cluster.py::test_each_node_is_listed_with_its_heartbeat_and_the_apps_it_has_loaded[chromium]": {
       "criteria": [
@@ -316,7 +318,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 7107364485
+      "median_call_ns": 6912386456
     },
     "neocloud/ui/test_029_cluster.py::test_limits_and_the_active_adapters_are_shown[chromium]": {
       "criteria": [
@@ -327,7 +329,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 267410405
+      "median_call_ns": 210742086
     },
     "neocloud/ui/test_029_cluster.py::test_the_node_serving_the_console_is_marked[chromium]": {
       "criteria": [
@@ -338,7 +340,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 211639279
+      "median_call_ns": 161715087
     },
     "neocloud/ui/test_029_cluster.py::test_a_node_that_stops_heartbeating_is_shown_as_missing[chromium]": {
       "criteria": [
@@ -354,7 +356,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 20186337732
+      "median_call_ns": 19992165005
     },
     "neocloud/ui/test_029_cluster.py::test_a_node_missing_a_native_module_the_others_have_is_flagged[chromium]": {
       "criteria": [
@@ -370,7 +372,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 5383553302
+      "median_call_ns": 4965671470
     },
     "neocloud/ui/test_031_projects.py::test_projects_show_the_nodes_and_a_card_per_app_with_its_live_revision_and_what_it_holds[chromium]": {
       "criteria": [
@@ -381,7 +383,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 360381076
+      "median_call_ns": 276757207
     },
     "neocloud/ui/test_031_projects.py::test_a_card_marks_an_app_that_was_never_deployed_as_a_draft_and_one_with_modules_to_grant[chromium]": {
       "criteria": [
@@ -392,7 +394,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 488505602
+      "median_call_ns": 435528223
     },
     "neocloud/ui/test_031_projects.py::test_add_from_releases_and_new_from_template_are_on_the_screen[chromium]": {
       "criteria": [
@@ -403,7 +405,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 382493433
+      "median_call_ns": 302085419
     },
     "neocloud/ui/test_031_projects.py::test_new_from_template_creates_an_app_and_opens_its_code[chromium]": {
       "criteria": [
@@ -414,7 +416,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 528197210
+      "median_call_ns": 437691248
     },
     "neocloud/ui/test_031_projects.py::test_opening_a_card_shows_that_apps_pages[chromium]": {
       "criteria": [
@@ -425,7 +427,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 465409350
+      "median_call_ns": 396242812
     },
     "neocloud/ui/test_031_projects.py::test_a_card_has_shortcuts_to_code_data_and_logs[chromium]": {
       "criteria": [
@@ -436,7 +438,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 1373053047
+      "median_call_ns": 1083761795
     },
     "neocloud/ui/test_031_projects.py::test_projects_can_be_searched_by_name[chromium]": {
       "criteria": [
@@ -447,7 +449,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 478631957
+      "median_call_ns": 384132069
     },
     "neocloud/ui/test_032_app_pages.py::test_overview_runs_a_request_against_the_app_and_shows_the_response[chromium]": {
       "criteria": [
@@ -458,7 +460,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 363003006
+      "median_call_ns": 294596588
     },
     "neocloud/ui/test_032_app_pages.py::test_the_code_editor_deploys_and_shows_the_resulting_revision[chromium]": {
       "criteria": [
@@ -469,7 +471,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 439541448
+      "median_call_ns": 306052662
     },
     "neocloud/ui/test_032_app_pages.py::test_deployments_lists_revisions_with_preview_and_rollback[chromium]": {
       "criteria": [
@@ -480,7 +482,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 332651943
+      "median_call_ns": 356979494
     },
     "neocloud/ui/test_032_app_pages.py::test_environment_variables_are_edited_and_saved_as_a_new_revision[chromium]": {
       "criteria": [
@@ -491,7 +493,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 606819659
+      "median_call_ns": 505743615
     },
     "neocloud/ui/test_032_app_pages.py::test_key_value_browses_keys_shows_a_whole_value_and_filters_by_prefix[chromium]": {
       "criteria": [
@@ -507,7 +509,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 374761352
+      "median_call_ns": 318139745
     },
     "neocloud/ui/test_032_app_pages.py::test_sql_runs_a_statement_as_the_app[chromium]": {
       "criteria": [
@@ -523,7 +525,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 575533979
+      "median_call_ns": 517569247
     },
     "neocloud/ui/test_032_app_pages.py::test_queues_show_dead_letters_and_redrive_puts_them_back[chromium]": {
       "criteria": [
@@ -539,7 +541,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 4250567620
+      "median_call_ns": 4184050578
     },
     "neocloud/ui/test_032_app_pages.py::test_logs_are_live_and_can_be_paused_and_filtered_by_level[chromium]": {
       "criteria": [
@@ -555,7 +557,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 5122494045
+      "median_call_ns": 5038599241
     },
     "neocloud/ui/test_032_app_pages.py::test_releases_of_an_app_deployed_directly_says_so[chromium]": {
       "criteria": [
@@ -566,7 +568,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 390689583
+      "median_call_ns": 321488667
     },
     "neocloud/ui/test_032_app_pages.py::test_overview_shows_resource_sharing_and_allowlist[chromium]": {
       "criteria": [
@@ -577,7 +579,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 538491195
+      "median_call_ns": 479649443
     },
     "neocloud/ui/test_036_adapters.py::test_the_adapters_page_installs_an_adapter_and_lists_its_details[chromium]": {
       "criteria": [
@@ -593,7 +595,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 532635728
+      "median_call_ns": 503632579
     },
     "neocloud/ui/test_036_adapters.py::test_an_adapter_is_deactivated_activated_and_removed[chromium]": {
       "criteria": [
@@ -604,7 +606,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 789598316
+      "median_call_ns": 710191381
     },
     "neocloud/ui/test_036_adapters.py::test_a_script_that_does_not_return_export_batch_is_refused_and_nothing_is_stored[chromium]": {
       "criteria": [
@@ -615,7 +617,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 272239990
+      "median_call_ns": 302380715
     },
     "neocloud/ui/test_037_token.py::test_the_console_loads_without_a_token_and_asks_for_it_when_the_api_answers_401[chromium]": {
       "criteria": [
@@ -626,7 +628,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 1400881574
+      "median_call_ns": 1203115349
     },
     "neocloud/ui/test_038_delete_app.py::test_delete_asks_for_the_apps_name_and_removes_the_app[chromium]": {
       "criteria": [
@@ -637,7 +639,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 1445828700
+      "median_call_ns": 1307724230
     },
     "neocloud/ui/test_038_delete_app.py::test_an_app_others_bind_is_refused_in_the_dialog_until_forced[chromium]": {
       "criteria": [
@@ -648,7 +650,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 978940903
+      "median_call_ns": 923081595
     }
   },
   "criteria": {

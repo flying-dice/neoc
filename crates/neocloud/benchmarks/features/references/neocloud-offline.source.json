@@ -1,16 +1,16 @@
 {
-  "run": "https://github.com/flying-dice/neoc/actions/runs/47450118392",
+  "run": "https://github.com/flying-dice/neoc/actions/runs/47607050946",
   "attempt": 1,
-  "job": "https://github.com/flying-dice/neoc/actions/runs/47450118392/job/145449807502",
-  "source": "e3d785c960d29850288cb3043426d5ddb130f7ac",
-  "artifact_id": 15901009545,
-  "artifact_digest": "sha256:c322b0871602d8066deaa6ab23d178fc2e9e52396a799d5bb2b832136c8a1082",
-  "snapshot_sha256": "aa4f4e45fe89b821fbe3cd14abb3a7f5a4ad9f3cd6fc1a27a415119cb1414692",
+  "job": "https://github.com/flying-dice/neoc/actions/runs/47607050946/job/145948019858",
+  "source": "9d6310380b2e803d9702660e4067aa0ce5fe9e76",
+  "artifact_id": 15970205925,
+  "artifact_digest": "sha256:c343a0e081dcd6ad2e3590c8daef56e8cbfb1c8cbc3f1b7e7ed4c6966a5bd1ac",
+  "snapshot_sha256": "76f800e714c449a175769b37f8271217c094e1bfca690a89372ee2f53d7d10ba",
   "runner_hardware": {
-    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "cpu_model": "AMD EPYC 7763 64-Core Processor",
     "cpu_count": "4",
     "architecture": "x86_64",
-    "kernel": "7.0.0-1018-aws"
+    "kernel": "7.0.0-1020-azure"
   },
-  "raw_sha256": "d8b03d2523be5f9a744709aa12fe1a77eb3b763be5864cfd975c3c32e876b0e8"
+  "raw_sha256": "4c94e85323c02e4402abe4eef3bb68e3f35b2cfa2d9e42d9c74bfdadf510a8a0"
 }

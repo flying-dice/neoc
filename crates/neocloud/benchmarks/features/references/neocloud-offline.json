@@ -30,7 +30,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 1409797046
+      "median_call_ns": 2079735979
     },
     "neocloud/test_001_bundled_offline.py::test_the_bundled_build_runs_without_a_network[warm]": {
       "criteria": [
@@ -41,7 +41,7 @@
         ]
       ],
       "outcome": "PASSED",
-      "median_call_ns": 639189886
+      "median_call_ns": 881363969
     }
   },
   "criteria": {
