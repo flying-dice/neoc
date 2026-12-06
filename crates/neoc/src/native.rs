@@ -11,6 +11,17 @@ use sha2::{Digest, Sha256};
 
 use crate::dirs;
 
+/// The SHA-256 of `bytes` in lower-case hex: the names of the native cache's folders and of the trust store's files.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::with_capacity(64), |mut out, byte| {
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
+}
+
 /// The file extension this platform's libraries have, if `file` has it: the extensions the default cpath names.
 fn extension_of(file: &str) -> Option<&'static str> {
     templates(DEFAULT_CPATH)
@@ -71,7 +82,7 @@ fn extract_into<'a>(
     let mut templates = Vec::new();
     for (path, bytes, extension) in libraries {
         let name = path.rsplit('/').next().unwrap_or(path);
-        let dir = cache.join(format!("{:x}", Sha256::digest(bytes)));
+        let dir = cache.join(sha256_hex(bytes));
         write_once(&dir, name, bytes)?;
         templates.push(format!("{}/?.{extension}", dir.display()));
         if name.starts_with("lib") {
@@ -84,6 +95,15 @@ fn extract_into<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The names already on disk (cache folders, trust files) were written as `{:x}` of the digest: the same text.
+    #[test]
+    fn sha256_hex_is_the_lower_case_digest() {
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
 
     #[test]
     fn only_this_platforms_libraries_are_extracted() {

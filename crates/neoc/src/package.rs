@@ -18,7 +18,6 @@ use neoc_package::{MANIFESTS, Package, bundle};
 use neoc_vm::PackageConfig;
 use neoc_vm::resolve::{FsSource, ModuleSource, normalize};
 use serde_json::{Map, Value};
-use sha2::{Digest, Sha256};
 
 use crate::config::{self, Config, FILE_NAME};
 use crate::errors::NeocError;
@@ -142,8 +141,8 @@ fn open(path: &str) -> Result<Opened, String> {
         .map_err(|e| unreadable(&e))?;
         let home = std::fs::canonicalize(location).map_err(|e| unreadable(&e))?;
         let trust_name = format!(
-            "{:x}.json",
-            Sha256::digest(home.to_string_lossy().as_bytes())
+            "{}.json",
+            native::sha256_hex(home.to_string_lossy().as_bytes())
         );
         return Ok(Opened {
             package,
@@ -152,7 +151,7 @@ fn open(path: &str) -> Result<Opened, String> {
         });
     }
     let bytes = std::fs::read(location).map_err(|e| unreadable(&e))?;
-    let trust_name = format!("{:x}.json", Sha256::digest(&bytes));
+    let trust_name = format!("{}.json", native::sha256_hex(&bytes));
     let answers = dirs::trust_store()?.join(&trust_name);
     Ok(Opened {
         package: Package::from_bytes(&bytes).map_err(|e| unreadable(&e))?,

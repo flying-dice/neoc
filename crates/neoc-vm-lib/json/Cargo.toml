@@ -18,7 +18,7 @@ mlua-ir = { workspace = true }
 mlua = { version = "0.12", features = ["luau", "async", "send", "serialize", "macros"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
-parking_lot = "0.13"
+parking_lot = { workspace = true }
 # `float_roundtrip`: a number a script decodes is the nearest double to its text, so it encodes back to the same text
 # (the vendor modules used to turn it on for the whole build; the runtime keeps it now that they are gone)
 serde_json = { version = "1", features = ["float_roundtrip"] }
