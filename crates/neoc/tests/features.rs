@@ -23,7 +23,9 @@ use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use clap::Parser as _;
 use cucumber::gherkin::{Scenario, Step};
+use cucumber::tag::Ext as _;
 use cucumber::writer::Stats as _;
 use cucumber::{World, given, then, when};
 use futures::FutureExt as _;
@@ -316,13 +318,41 @@ fn file_contains(cli: &mut Cli, path: String, text: String) {
     assert_eq!(fs::read_to_string(cli.work().join(path)).unwrap(), text);
 }
 
+/// The options cucumber reads from a command line, for the runner and writer this suite uses.
+type Options = cucumber::cli::Opts<
+    cucumber::parser::basic::Cli,
+    cucumber::runner::basic::Cli,
+    cucumber::writer::basic::Cli,
+>;
+
 /// Runs the features that `filter` selects: how many scenarios started, and whether the run failed.
-fn run_features<F>(filter: F) -> (usize, bool)
+///
+/// cucumber lets a `--name` or `--tags` of the command line replace the filter it is given, so a valid one would run
+/// scenarios the platform filter excludes (and inside a guard that expects none). The options are read here (`args`, or
+/// the process's own command line when `None`), their filters are taken out and applied on top of `filter` instead.
+fn run_features<F>(args: Option<&[&str]>, filter: F) -> (usize, bool)
 where
     F: Fn(&cucumber::gherkin::Feature, Option<&cucumber::gherkin::Rule>, &Scenario) -> bool
         + 'static,
 {
     STARTED.store(0, Ordering::SeqCst);
+    let mut options = args.map_or_else(Options::parsed, Options::parse_from);
+    let (name, tags) = (options.re_filter.take(), options.tags_filter.take());
+    let selected = move |feature: &cucumber::gherkin::Feature,
+                         rule: Option<&cucumber::gherkin::Rule>,
+                         scenario: &Scenario| {
+        filter(feature, rule, scenario)
+            && name.as_ref().is_none_or(|re| re.is_match(&scenario.name))
+            && tags.as_ref().is_none_or(|expression| {
+                expression.eval(
+                    feature
+                        .tags
+                        .iter()
+                        .chain(rule.iter().flat_map(|rule| &rule.tags))
+                        .chain(scenario.tags.iter()),
+                )
+            })
+    };
     let writer = futures::executor::block_on(
         Cli::cucumber()
             .fail_on_skipped()
@@ -331,7 +361,8 @@ where
                 cli.scenario.clone_from(&scenario.name);
                 async {}.boxed_local()
             })
-            .filter_run(concat!(env!("CARGO_MANIFEST_DIR"), "/features"), filter),
+            .with_cli(options)
+            .filter_run(concat!(env!("CARGO_MANIFEST_DIR"), "/features"), selected),
     );
     (
         STARTED.load(Ordering::SeqCst),
@@ -349,7 +380,7 @@ fn check_the_guards() {
         ),
         ("an unmatched name", |_, _, s| s.name == "no such scenario"),
     ] {
-        let (ran, failed) = run_features(filter);
+        let (ran, failed) = run_features(Some(&["features"]), filter);
         assert!(
             ran == 0 && !failed,
             "{what} should select nothing and not fail by itself"
@@ -359,6 +390,24 @@ fn check_the_guards() {
             "a run that selected nothing (via {what}) must be rejected"
         );
     }
+    // A valid filter of the command line runs real scenarios (so it is not "nothing selected"), and is applied on top of
+    // the platform filter: a scenario the platform excludes stays excluded however it is asked for.
+    let wanted = "^A module that failed with a syntax fault is not remembered";
+    let (ran, failed) = run_features(Some(&["features", "--name", wanted]), |_, _, _| true);
+    assert!(
+        ran >= 1 && !failed && selection_is_valid(ran),
+        "a valid --name should run its scenarios and pass"
+    );
+    let (ran, failed) = run_features(Some(&["features", "--tags", "@ac-10"]), |_, _, _| true);
+    assert!(
+        ran >= 1 && !failed && selection_is_valid(ran),
+        "a valid --tags should run its scenarios and pass"
+    );
+    let (ran, failed) = run_features(Some(&["features", "--name", wanted]), |_, _, _| false);
+    assert!(
+        ran == 0 && !failed && !selection_is_valid(ran),
+        "a --name must not bring back a scenario the platform filter excludes"
+    );
     let work = TempDir::new().unwrap();
     fs::write(work.path().join("hang.luau"), "while true do end\n").unwrap();
     let neoc = std::env::var_os("NEOC")
@@ -385,8 +434,9 @@ fn main() {
     check_the_guards();
     // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name)
     let unix = cfg!(unix);
-    let (ran, failed) =
-        run_features(move |_, _, scenario| unix || !scenario.tags.iter().any(|tag| tag == "unix"));
+    let (ran, failed) = run_features(None, move |_, _, scenario| {
+        unix || !scenario.tags.iter().any(|tag| tag == "unix")
+    });
     assert!(!failed, "the features failed");
     assert!(
         selection_is_valid(ran),
