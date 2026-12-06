@@ -101,14 +101,11 @@ crates/neocloud/                     the binary: wires the adapters into the ser
                      routing), console.rs (static files, safe_join), lib.rs (Assets, ApiSettings)
   console/           Svelte app: src/lib/components/{atoms,molecules,organisms,templates} (+ ui = shadcn), data/ (state,
                      client, mocks), pages/ as containers; 103 story files (337 stories), `bun run build-storybook`
-  examples/          hello, notes (Framework7, from DarkSpark's ipad-notes), platform, collector, conformance
+  examples/          hello, the only `neocloud init` template (the conformance fixture lives in spec/neocloud/fixtures)
   adapters/webhook.luau
-  scripts/           poc.ts, mvp.ts, conformance.ts (+ conformance.golden.json), bindings.ts, source.ts, deploy.ts (used by the scripts)
   compose.yaml       Postgres + one scalable `node` service (`--scale node=N`) + nginx ingress (ports 8788 apps, 3100 API/console), project `neocloud`
-  compose.single.yaml  one container with its embedded Postgres (project `neocloud-single`)
-  compose.valkey.yaml, compose.kafka.yaml   adapter overrides
   Dockerfile         bun console stage → cargo (release-neocloud profile) → debian-slim, CMD ["serve"]
-  package.json       bun run dev | console | build | check | test | test:single | up | down
+  package.json       bun run dev | console | build | check | up | down
 ```
 
 Dependencies point inward: domain ← ports ← adapters, store ← sandbox ← runtime ← source ← api, and only the binary
@@ -123,21 +120,13 @@ Before calling it done, run these from `crates/neocloud`:
 | --- | --- | --- |
 | Rust | `cargo clippy -p <crate> --all-targets` and `cargo test -p <crate>` for `neocloud` and each of `neocloud-{domain,ports,store,adapter-valkey,adapter-kafka,adapter-telemetry,sandbox,runtime,source,api}` | 0 warnings in all 11; 47 unit tests pass (domain 19, sandbox 7, source 9, runtime 3, valkey 2, kafka 2, telemetry 1, api 1, neocloud 3); 5 store tests need Postgres and are ignored |
 | Console | `bun run --cwd console check`, `bun run --cwd console build-storybook` | 0 errors, 0 warnings; 337 stories build; `check:testids` 0 elements without a `data-testid` |
-| Cluster | `bun run up`, then `bun scripts/poc.ts --failover --cron`, `bun scripts/mvp.ts`, `bun scripts/conformance.ts` | all pass |
-| Valkey | `docker compose -f compose.yaml -f compose.valkey.yaml up -d --wait`, `bun scripts/conformance.ts` | 44 commands conform |
-| Kafka | `… -f compose.kafka.yaml up -d --wait`, `poc.ts --failover`, `mvp.ts` | all pass |
-| Single | `bun run up:single`, `NEOCLOUD_SINGLE=1 bun scripts/mvp.ts` | all pass |
-| Resource URIs | `bun run test:bindings` and `spec/neocloud/test_020_bindings.py` | See [Status](../../STATUS.md). |
-| Grants | `bun run test:grants` (zero-trust module grants, starts its own node) | 54 checks pass |
-| Catalog | `bun run test:source` (fake GitHub Enterprise and GitLab release hosts, starts its own node) | 63 checks pass |
-| Native | `bun run test:native` (multi-file apps, zip/tar.gz/bundle deploys, operator native modules, starts its own node) | 26 checks pass |
-| Local | `cargo run -p neocloud -- dev examples/hello examples/notes` | console on :8080/console/ |
+| Behaviour | `pytest spec/neocloud --target local` (API) and `pytest spec/neocloud/ui --target local` (GUI), from the repository root; Valkey/Kafka tests run under `benchmarks/features/with-api-adapters.sh` | see the Spec workflow |
+| Local | `cargo run -p neocloud -- dev examples/hello` | console on :8080/console/ |
 
 Rules for these runs:
 
 - Templates and the console are compiled into the binary, so **rebuild the image** (`docker compose up -d --build`)
   before testing a change to `examples/` or `console/` in compose.
-- Don't touch the DarkSpark celld stack (compose project `darkspark`, ports 8787/3000).
 
 ## Traps already hit
 
@@ -154,11 +143,11 @@ Rules for these runs:
   limits exact parity with JS `Intl.Segmenter`.
 - **Luau `string.lower` is ASCII-only, and so is Postgres `lower()` under the C locale.** The embedded Postgres
   initialises with C. Case-insensitive matching uses `lower(x COLLATE pg_c_utf8)` (Postgres 17+).
-- **A Lua table with a `nil` hole** (`{ nil, x }`) breaks positional SQL params. Use a sentinel (the notes app passes
+- **A Lua table with a `nil` hole** (`{ nil, x }`) breaks positional SQL params. Use a sentinel (for example pass
   `-1` and `coalesce`s).
 - **The embedded server's superuser is `postgres`** whatever `Settings.username` says.
 - **nginx resolves upstreams once, at startup.** After a node container is recreated with a new IP, recreate
-  `ingress` too, or `poc.ts` reports a node that "never serves".
+  `ingress` too, or the ingress keeps routing to the old address.
 - **Kafka offsets live in Postgres (`kafka_offsets`).** A fresh Redpanda with an old Postgres volume left the
   committed offsets past the end of the new log, and queues stopped silently. Fixed: `kafka.rs` `committed()` checks
   the offset against the broker's earliest and latest offsets and rewinds, overwriting the stored value, because
@@ -180,15 +169,14 @@ Rules for these runs:
    UTF-8.
 4. **Native modules (cpath) for adapters, and more adapter-capable ports** (only telemetry today).
 5. **Not yet built:** streaming responses and WebSockets, multi-tenant auth, an egress policy for apps' own
-   `lib:http`, binding-level API docs (DarkSpark's console had an API tab), and wiring the notes agent API to MCP.
-6. **Stale elsewhere:** the notes app cuts titles at 120 code points, not graphemes.
+   `lib:http`, and binding-level API docs.
 
 ## Running it
 
-`bun run up` in `crates/neocloud` starts the cluster (compose project `neocloud`). Then deploy the notes app with
-`neocloud deploy examples/notes --url http://127.0.0.1:3100 --token dev-token`:
+`bun run up` in `crates/neocloud` starts the cluster (compose project `neocloud`). Then deploy the hello app with
+`neocloud deploy examples/hello --url http://127.0.0.1:3100 --token dev-token`:
 
-- apps: http://127.0.0.1:8788/apps/notes/
+- apps: http://127.0.0.1:8788/apps/hello/
 - console: http://127.0.0.1:3100/console/ (token `dev-token`)
 
 Stop it with `bun run down`; add `-v` to drop its data.
