@@ -27,7 +27,7 @@ Feature: Check that a node is healthy
     And match response.modules == { platform: '#[]', library: '#[]', native: '#[]' }
     And match response.modules.platform contains 'neocloud:http'
     And match response.limits == { call_budget_ms: '#number', vm_memory_mb: '#number', pool_size: '#number', idle_evict_secs: '#number', bundle_bytes: '#number' }
-    # a single node makes its own key, so its secrets are encrypted (the unkeyed candidate image reports false: spec/neocloud/test_037_health_and_auth.py)
+    # a single node makes its own key, so its secrets are encrypted: the debug binary's and the candidate image's embedded node alike
     And match response.security == { api_token: false, secrets_encrypted: true }
 
   @ac-2

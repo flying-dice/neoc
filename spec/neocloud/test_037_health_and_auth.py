@@ -1,6 +1,6 @@
 """Story 037: Check that a node is healthy. The rest of the story (health, platform, token guard) is specified in
-crates/neocloud/features/037-*.feature; what stays here needs a database killed, a node's log read or the candidate image
-(the Karate run uses the debug binary with embedded Postgres, whose single node always makes a key)."""
+crates/neocloud/features/037-*.feature; what stays here needs a database killed, a node's log read or the Compose stack.
+(The Karate run also runs against the candidate image, so the embedded-node facts are checked there too.)"""
 import os
 import re
 import signal
@@ -33,7 +33,7 @@ def test_healthz_answers_503_when_postgres_does_not(neocloud_bin, tmp_path):
 @pytest.mark.story("neocloud", STORY, ac=2)
 def test_the_platform_reports_whether_secrets_are_encrypted_for_the_target(node):
     """`GET /api/platform` reports `secrets_encrypted`: true for a single embedded node (it makes its own key), false on
-    the image target, whose unkeyed container node has none (the Karate feature runs the binary, so only this checks the image)."""
+    the image target, whose unkeyed container node has none (the Karate feature's image run uses the image's embedded Postgres, not a Compose stack's shared one)."""
     assert node.get("/api/platform").data["security"]["secrets_encrypted"] is (not target.is_docker())
 
 
