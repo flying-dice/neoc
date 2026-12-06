@@ -18,7 +18,14 @@ Needs Java 21 and, for the console, Chrome or Chromium (`KARATE_CHROME_EXECUTABL
 `KARATE_HEADED=1` to watch). `run.sh` downloads the pinned `karate-2.1.4.jar` once into `~/.cache/neocloud-features`
 (checked against its SHA-256), starts an open node and a token node with their embedded Postgres in a temp dir, runs
 Karate with `karate-config.js` and, however the run ends, stops the nodes, waits for them and then removes their data.
-Reports go to `target/karate-reports/`.
+Reports go to a fresh `run.XXXXXX` directory under `target/karate-reports/` (or `$KARATE_REPORTS`); a run creates its own
+directory and never deletes what is already there.
+
+`NEOCLOUD_IMAGE=<tag>` runs the same features against a built image instead of a binary (`docker build -f
+crates/neocloud/Dockerfile -t <tag> .`): each node is a container of it, with the image's own embedded Postgres in the
+container's own volume, published on a loopback port Docker picks, and removed (with its volume) however the run ends. CI
+does this when an image or the NeoCloud spec is affected, and runs the debug binary otherwise. `test_run.py` tests the launcher
+itself (`python3 -m unittest discover crates/neocloud/features`).
 
 The nodes start with a scrubbed environment (nothing inherited but `PATH`; their `HOME`, temp dir and data are in the
 run's temp dir), and `run.sh` refuses to start if the caller has a backing service configured (`DATABASE_URL`,

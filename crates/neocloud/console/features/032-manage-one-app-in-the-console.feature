@@ -25,11 +25,17 @@ Feature: Manage one app in the console
   @ac-1
   Scenario: I send a body with a POST from the overview
     * def app = 'post' + java.lang.System.nanoTime()
-    * call read('../../features/support/deploy.feature') { url: '#(nodeUrl)', app: '#(app)', code: '#(read("apps/pong.luau"))' }
+    * def payload = 'payload-' + java.lang.System.nanoTime()
+    * call read('../../features/support/deploy.feature') { url: '#(nodeUrl)', app: '#(app)', code: '#(read("apps/echo.luau"))' }
     Given driver nodeUrl + '/console/#/p/' + app
     And waitFor(t('overview-page'))
     When select(t('try-it-method'), 'POST')
-    Then waitFor(t('try-it-body'))
+    And waitFor(t('try-it-body'))
+    And input(t('try-it-body'), payload)
+    And click(t('try-it-send'))
+    Then waitForText(t('try-it-status'), '200')
+    And waitForText(t('try-it-response'), payload)
+    And match text(t('try-it-response')) == 'POST got ' + payload
 
   # Criterion 4 names SQL among the pages; Environment, Key-value, Queues and Logs are still in spec/neocloud/ui.
   @ac-4 @ac-022-4

@@ -44,7 +44,9 @@ class BaselineTests(unittest.TestCase):
     def test_gate_with_no_workload_in_common_reports_every_change(self):
         before = self.report()
         after = aggregate([{"different::test": self.call}] * 3, self.configuration)
-        self.assertEqual(grade(before, after, 0.15, 5), [])
+        problems = grade(before, after, 0.15, 5)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("not comparable", problems[0])  # no comparison happened, so the gate must not pass
         self.assertEqual(workload_changes(before, after), (["different::test"], [self.node]))
 
     def test_gate_still_rejects_a_changed_mapping_of_a_shared_workload(self):

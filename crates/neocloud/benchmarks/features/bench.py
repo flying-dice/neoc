@@ -386,10 +386,13 @@ def grade(control, candidate, tolerance, floor_ns):
         raise ValueError("Use the same number of rounds for both runs, with at least three")
     # Performance gates are report-only for now: compare the workloads both runs have, and name the rest
     # (see workload_changes) instead of rejecting the lane when tests are added, removed or renamed.
+    shared = [nodeid for nodeid in control["tests"] if nodeid in candidate["tests"]]
+    if not shared:
+        # nothing was compared: that is not a pass (workload_changes names what differs)
+        return ["not comparable: the baseline and this run have no workload in common"]
     failures = []
-    for nodeid, before in control["tests"].items():
-        if nodeid not in candidate["tests"]:
-            continue
+    for nodeid in shared:
+        before = control["tests"][nodeid]
         after = candidate["tests"][nodeid]
         if before["criteria"] != after["criteria"]:
             failures.append(f"{nodeid}: requirement mapping changed")

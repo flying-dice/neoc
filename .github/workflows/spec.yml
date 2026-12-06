@@ -38,6 +38,7 @@ jobs:
     outputs:
       neocloud: ${{ steps.affected.outputs.neocloud }}
       console: ${{ steps.affected.outputs.console }}
+      images: ${{ steps.affected.outputs.images }}
       spec_neoc: ${{ steps.affected.outputs.spec_neoc }}
       spec_neocloud: ${{ steps.affected.outputs.spec_neocloud }}
     steps:
@@ -52,8 +53,12 @@ jobs:
   features:
     name: NeoCloud features (Karate)
     needs: [changes]
-    # the API and console features run against a neocloud built here: when it or its console changed, or on a full run
-    if: needs.changes.outputs.neocloud == 'true' || needs.changes.outputs.console == 'true'
+    # the API and console features run against a neocloud: the image built here when an image or the NeoCloud spec is
+    # affected (what the removed docker-target console tests covered), the debug binary (with its console) when only the
+    # neocloud binary or its console is
+    if: >-
+      needs.changes.outputs.neocloud == 'true' || needs.changes.outputs.console == 'true' ||
+      needs.changes.outputs.images == 'true' || needs.changes.outputs.spec_neocloud == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     defaults:
@@ -61,20 +66,49 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - name: Install pinned toolchain
-        run: rustup show
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: neocloud-features
-          key: ${{ github.ref }}
-      - uses: oven-sh/setup-bun@v2
+      - id: mode
+        env:
+          IMAGES: ${{ needs.changes.outputs.images }}
+          SPEC_NEOCLOUD: ${{ needs.changes.outputs.spec_neocloud }}
+        run: |
+          if [ "$IMAGES" = true ] || [ "$SPEC_NEOCLOUD" = true ]; then echo "image=true" >>"$GITHUB_OUTPUT"; else echo "image=false" >>"$GITHUB_OUTPUT"; fi
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
-      # build.rs runs `bun install` and `bun run build`, so the binary carries the console the UI features then drive
+      # the launcher's own tests: stand-in node, java and docker, so no node starts
+      - name: Test the launcher
+        run: python3 -m unittest discover crates/neocloud/features
+
+      # the binary: build.rs runs `bun install` and `bun run build`, so it carries the console the UI features then drive
+      - name: Install pinned toolchain
+        if: steps.mode.outputs.image == 'false'
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        if: steps.mode.outputs.image == 'false'
+        with:
+          shared-key: neocloud-features
+          key: ${{ github.ref }}
+      - uses: oven-sh/setup-bun@v2
+        if: steps.mode.outputs.image == 'false'
       - name: Build neocloud with its console
+        if: steps.mode.outputs.image == 'false'
         run: cargo build -p neocloud
+
+      # the image: the same one the spec job builds (the console is built in its Dockerfile), cached under the same scope
+      - uses: docker/setup-buildx-action@v3
+        if: steps.mode.outputs.image == 'true'
+      - name: Build the neocloud image
+        if: steps.mode.outputs.image == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: crates/neocloud/Dockerfile
+          load: true
+          tags: neocloud:features-ci
+          cache-from: type=gha,scope=neocloud-amd64
+          cache-to: type=gha,mode=max,scope=neocloud-amd64
+
       # the hosted image ships Google Chrome; Karate drives it over the DevTools protocol, headless (karate-config.js)
       - name: Chrome
         run: google-chrome --version
@@ -85,12 +119,18 @@ jobs:
           key: karate-${{ hashFiles('crates/neocloud/features/run.sh') }}
       - name: Run the features (API and console)
         env:
-          NEOCLOUD_BIN: ${{ github.workspace }}/target/debug/neocloud
+          # one launcher, one of these: the image's containers, or the debug binary
+          NEOCLOUD_IMAGE: ${{ steps.mode.outputs.image == 'true' && 'neocloud:features-ci' || '' }}
+          NEOCLOUD_BIN: ${{ steps.mode.outputs.image == 'false' && format('{0}/target/debug/neocloud', github.workspace) || '' }}
           # Ubuntu 24.04 restricts the user namespaces Chrome's sandbox needs
           KARATE_CHROME_ARGS: --no-sandbox --disable-gpu --disable-dev-shm-usage
           # run.sh hands it to the nodes for the one download of the Postgres server (an anonymous GitHub API call is rate limited, 403)
           GITHUB_TOKEN: ${{ github.token }}
         run: crates/neocloud/features/run.sh
+      - name: Nothing is left behind
+        if: always() && steps.mode.outputs.image == 'true'
+        run: |
+          docker ps -aq --filter label=neocloud-features=1 | grep . && { echo "::error::containers left behind"; exit 1; } || true
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
