@@ -148,6 +148,8 @@ start_process() {
   wait_healthy "http://127.0.0.1:$port" "$name" process_alive process_log
 }
 
+# what the nodes are, for the few facts that differ: a container listens beyond loopback, so its unkeyed node makes no key
+export NEOCLOUD_FEATURE_TARGET="$([ -n "$image" ] && echo image || echo binary)"
 export NEOCLOUD_FEATURE_AUTH_TOKEN="feature-secret-token"
 export NEOCLOUD_FEATURE_NODE_NAME="feature-open"
 start "$NEOCLOUD_FEATURE_NODE_NAME" ""

@@ -10,6 +10,7 @@ function fn() {
   // is, and its extra flags, come from KARATE_CHROME_EXECUTABLE and KARATE_CHROME_ARGS (read by Karate itself).
   karate.configure('driver', { type: 'chrome', headless: !java.lang.System.getenv('KARATE_HEADED'), timeout: 20000 });
   return {
+    onImage: env('NEOCLOUD_FEATURE_TARGET') === 'image',  // the nodes are containers of a neocloud image, not a local binary
     nodeName: env('NEOCLOUD_FEATURE_NODE_NAME'),
     nodeUrl: env('NEOCLOUD_FEATURE_NODE_URL'),  // a single node with an open control API
     authUrl: env('NEOCLOUD_FEATURE_AUTH_URL'),  // a node that requires an API token and has a cluster key
