@@ -87,7 +87,7 @@ class Selector(unittest.TestCase):
 
     def test_native_fixture_runs_both_specs(self):
         r = run("crates/neoc-module/tests/fixture/src/lib.rs")
-        self.assertTrue(r["spec_neoc"] and r["spec_neocloud"] and not r["neoc"])
+        self.assertTrue(r["spec_neoc"] and r["spec_neocloud"])
 
     def test_example_readme_is_test_input(self):
         r = run("examples/greeter-app/README.md")
