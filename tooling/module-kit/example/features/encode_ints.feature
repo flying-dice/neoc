@@ -13,4 +13,4 @@ Feature: Encode a list of integers as JSON
 
   Scenario: A list holding something that is not an integer is refused
     When I call kit_example.encode_ints({ 1, "two" })
-    Then the call raises "integer"
+    Then the call raises "whole number"
