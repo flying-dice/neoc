@@ -289,8 +289,13 @@ impl Require for LuteRequirer {
     }
 
     fn has_config(&self) -> bool {
+        // Only a regular file is a configuration: a named pipe or a device there would block the read.
         let found = (self.root == Root::Source && self.source.is_dir(&self.path))
-            .then(|| CONFIGS.iter().find_map(|config| self.source.read(&join(&self.path, config))))
+            .then(|| {
+                CONFIGS.iter().map(|config| join(&self.path, config)).find_map(|config| {
+                    self.source.exists(&config).then(|| self.source.read(&config)).flatten()
+                })
+            })
             .flatten();
         let has = found.is_some();
         *self.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = found;
@@ -298,8 +303,13 @@ impl Require for LuteRequirer {
     }
 
     fn config(&self) -> io::Result<Vec<u8>> {
-        // mlua asks only after `has_config` found and read the file
-        Ok(self.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().unwrap_or_default())
+        // mlua asks only after `has_config` found and read the file, and asks again when Luau's buffer was too small
+        // for it: every ask gets the same bytes.
+        self.config
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no configuration file"))
     }
 
     fn loader(&self, lua: &Lua) -> mlua::Result<Function> {
@@ -557,6 +567,46 @@ mod tests {
             ("tools/use.luau", "return require('@shared/thing')"),
         ];
         assert_eq!(run(&files, "return require('./tools/use')").ok().as_deref(), Some("thing"));
+    }
+
+    /// Luau reads a configuration into a small buffer first and asks again, with a bigger one, when it does not fit:
+    /// the second read gets the same bytes.
+    #[test]
+    fn an_alias_in_a_configuration_bigger_than_luaus_first_buffer_resolves() {
+        let padding: String = (0..200).map(|n| format!("\"pad{n}\": \"./lib/pad{n}\", ")).collect();
+        let config = format!(r#"{{"aliases": {{{padding}"util": "./lib/util"}}}}"#);
+        assert!(config.len() > 4096, "the configuration must outgrow Luau's first buffer");
+        let files = [(".luaurc", config.as_str()), ("lib/util.luau", "return 'util'")];
+        let answer = run(&files, "return require('@util')");
+        assert_eq!(answer.as_deref().map_err(ToString::to_string), Ok("util"));
+    }
+
+    /// A named pipe where a configuration would be is not a configuration: reading it would wait for a writer. The
+    /// regular `.config.luau` beside it is the folder's configuration.
+    #[cfg(unix)]
+    #[test]
+    fn a_named_pipe_at_luaurc_is_passed_over() {
+        let dir = std::env::temp_dir().join(format!("neoc-luaurc-fifo-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("lib")).unwrap();
+        std::fs::write(dir.join("lib/util.luau"), "return 'util'").unwrap();
+        std::fs::write(dir.join(".config.luau"), "return { luau = { aliases = { util = './lib/util' } } }")
+            .unwrap();
+        let status = std::process::Command::new("mkfifo").arg(dir.join(".luaurc")).status().unwrap();
+        assert!(status.success(), "mkfifo failed");
+        // Run where a hang can be told from an answer: a resolver that opens the pipe never returns.
+        let (send, receive) = std::sync::mpsc::channel();
+        let main = dir.join("main.luau");
+        std::thread::spawn(move || {
+            let lua = mlua::Lua::new();
+            let require = lua.create_require_function(LuteRequirer::new(Arc::new(crate::resolve::FsSource)));
+            let answer = require.and_then(|require| lua.globals().set("require", require)).and_then(|()| {
+                lua.load("return require('@util')").set_name(format!("@{}", main.display())).eval::<String>()
+            });
+            let _ = send.send(answer.map_err(|error| error.to_string()));
+        });
+        let answer = receive.recv_timeout(std::time::Duration::from_secs(5));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(answer, Ok(Ok("util".to_owned())), "a pipe at .luaurc must not be opened");
     }
 
     #[test]
