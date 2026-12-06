@@ -99,12 +99,7 @@ Plain Luau runs 1.2-1.9x slower on neoc. Lead: neoc's Luau is compiled with its 
 
 ## How the work is done
 
-A local pull-request process; nothing is pushed.
-
-- `lute` is the integration branch. Each pull request is a local branch `lute-pr/<n>-<slug>` cut from `lute`, holding one or more steps of the plan.
-- Workers build on the pull request's branch. The coordinator commits their work as `fd-shockwave-bot` and keeps the scoreboard row current.
-- Review happens once, when the pull request is ready (its steps' test files pass and the checks that cover the change pass), not per commit: Codex (`codex review --base lute`, GPT-6.2-Sol at high effort, read-only) and a Claude reviewer (the `fd-review` checklist over `git diff lute...HEAD`) run at the same time. The coordinator merges their findings, a worker fixes the real ones, and the pull request is reviewed again only if the fixes were substantial.
-- Merging is `git merge --no-ff` into `lute`, with a message that reads as the pull request: what it delivers, the steps it ticks, the scoreboard before and after, and what review found and how it was settled.
+As local pull requests fanned out to workers, gated on Lute's own test files, the features, coverage and paired benchmarks, and reviewed by Codex and Claude together: the [lute-compat skill](../../../../.agents/skills/lute-compat/SKILL.md) is the process, so any agent can pick up the next step.
 
 ## Related
 
