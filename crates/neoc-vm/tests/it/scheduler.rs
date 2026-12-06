@@ -616,6 +616,92 @@ fn a_std_wait_in_a_coroutine_the_script_resumes_yields_to_it() {
     );
 }
 
+/// A server of one event stream (`text/event-stream`) on a loopback port: each connection gets its headers at once and
+/// then an event every 200 ms (`data: n1`, `data: n2`, ...) until the client goes away. Its base URL.
+fn event_stream_server() -> String {
+    use std::io::{Read as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for connection in listener.incoming() {
+            let Ok(mut connection) = connection else { return };
+            std::thread::spawn(move || {
+                let mut request = Vec::new();
+                let mut byte = [0u8; 1];
+                while !request.ends_with(b"\r\n\r\n") && connection.read(&mut byte).is_ok_and(|n| n == 1) {
+                    request.push(byte[0]);
+                }
+                let head =
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n\r\n";
+                if connection.write_all(head.as_bytes()).is_err() {
+                    return;
+                }
+                for n in 1..=50 {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    if connection.write_all(format!("data: n{n}\n\n").as_bytes()).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    format!("http://127.0.0.1:{port}/")
+}
+
+/// A stream read (an mlua-ir `Stream`'s `next`) that waits inside a coroutine the script resumes itself yields the
+/// coroutine (with no values) to whoever resumed it, as a `std:*` wait does, and the scheduler finishes the coroutine.
+/// The read was once made by mlua rather than by the host: it handed the resumer mlua's internal pending value and
+/// never finished.
+#[test]
+fn a_stream_read_in_a_coroutine_the_script_resumes_yields_to_it_and_finishes() {
+    let base = event_stream_server();
+    let log = run_logged(
+        &format!(
+            r##"
+            log = {{}}
+            local http = require("lib:http")
+            local events = assert(http.events("{base}"))
+            local co = coroutine.create(function()
+                local event, err = events:next()
+                table.insert(log, "read " .. tostring(event and event.data) .. " " .. tostring(err))
+            end)
+            table.insert(log, "resume gave " .. select("#", coroutine.resume(co)))
+            wait(1)
+            table.insert(log, coroutine.status(co))
+            events:close()
+            "##
+        ),
+        10,
+    );
+    assert_eq!(log, ["resume gave 1", "read n1 nil", "dead"]);
+}
+
+/// A task cancelled while it waits in a stream read lets go of the read in the scheduler's next turn, as of any host
+/// call: the stream is free for the next reader, which gets the next event. The read was once made by mlua rather
+/// than by the host, and kept until the cancelled thread was collected ("the stream is already being read").
+#[test]
+fn a_task_cancelled_in_a_stream_read_lets_go_of_the_stream_at_once() {
+    let base = event_stream_server();
+    let log = run_logged(
+        &format!(
+            r#"
+            log = {{}}
+            local http = require("lib:http")
+            local events = assert(http.events("{base}"))
+            local reader = spawn(function() events:next() table.insert(log, "the cancelled task read") end)
+            wait(0.05)
+            reader:cancel()
+            wait(0) -- the scheduler's next turn, where it lets go of the cancelled task's thread
+            local ok, event, err = pcall(function() return events:next() end)
+            table.insert(log, tostring(ok) .. " " .. tostring(ok and event and event.data or event) .. " " .. tostring(err))
+            events:close()
+            "#
+        ),
+        10,
+    );
+    assert_eq!(log, ["true n1 nil"]);
+}
+
 /// A delayed task that is cancelled takes its timer out of the scheduler's queue at once: a script that replaces a
 /// delayed task over and over (a debounce) holds no timer for the ones it cancelled, and the run does not wait for
 /// their deadlines.

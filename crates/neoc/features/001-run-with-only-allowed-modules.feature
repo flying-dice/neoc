@@ -198,8 +198,11 @@ Feature: Run a script with only the modules it was allowed
       lute.wait(0)
       print("lute waited")
       print("child doubled " .. tostring(vm.create("./child").double(21)))
+      local csv = require("lib:csv")
+      local row, rowErr = csv.rows("a,b\n1,2\n"):next()
+      print("first row " .. tostring(row and row[1]) .. " " .. tostring(rowErr))
       """
-    When I run neoc run main.luau --allow std:task,@lute/task,@lute/vm --no-prompt
+    When I run neoc run main.luau --allow std:task,@lute/task,@lute/vm,lib:csv --no-prompt
     Then it exits with status 0
     And stdout is:
       """
@@ -207,4 +210,5 @@ Feature: Run a script with only the modules it was allowed
       awaited 42 nil
       lute waited
       child doubled 42
+      first row a nil
       """
