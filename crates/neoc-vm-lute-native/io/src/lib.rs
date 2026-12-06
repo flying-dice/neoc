@@ -21,12 +21,13 @@
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
+use std::collections::VecDeque;
 use std::future::Future;
 use std::io;
-use std::sync::OnceLock;
 use std::sync::mpsc;
+use std::sync::{Mutex, OnceLock};
 
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
 
 use neoc_vm_core::lute::{LuteError, LuteResult, async_function};
 use neoc_vm_core::mlua::{self, Lua, MultiValue, Table, Value};
@@ -91,8 +92,87 @@ type Answer<T> = oneshot::Receiver<io::Result<T>>;
 /// A write for the output's thread: the bytes, and where it says they are out.
 type Write = (Vec<u8>, oneshot::Sender<io::Result<()>>);
 
-/// A read for the input's thread: where it gives the chunk (`None` at the end of the input).
-type Read = oneshot::Sender<io::Result<Option<Vec<u8>>>>;
+/// What one read of the input gives: a chunk, `None` at the end of the input, or what the system refused.
+type Chunk = io::Result<Option<Vec<u8>>>;
+
+/// The input: its thread reads one chunk for each request, and the chunks wait here, in the order they were read,
+/// until a read that is still wanted takes one. A chunk leaves the queue only in the poll that returns it to its
+/// reader, so a read given up (its coroutine closed) loses nothing: what was read for it goes to the next read.
+struct Input {
+    state: Mutex<InputState>,
+    /// Told whenever a chunk arrives.
+    arrived: Notify,
+    /// Asks the input's thread for one more chunk.
+    requests: mpsc::Sender<()>,
+}
+
+#[derive(Default)]
+struct InputState {
+    /// The chunks read and not yet taken.
+    chunks: VecDeque<Chunk>,
+    /// The reads waiting for a chunk now.
+    waiting: usize,
+    /// The chunks asked of the input's thread and not yet read.
+    asked: usize,
+}
+
+impl Input {
+    fn lock(&self) -> std::sync::MutexGuard<'_, InputState> {
+        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The next chunk: one read already, or one the input's thread is asked for (once per read waiting, so it reads
+    /// only when asked).
+    async fn next(&self) -> LuteResult<Chunk> {
+        let mut waiting: Option<Waiting<'_>> = None;
+        loop {
+            // the listener is enabled before the queue is read, so a chunk that arrives between the two is not missed
+            let arrived = self.arrived.notified();
+            tokio::pin!(arrived);
+            arrived.as_mut().enable();
+            {
+                let mut state = self.lock();
+                if let Some(chunk) = state.chunks.pop_front() {
+                    if let Some(waiting) = waiting.take() {
+                        waiting.done(&mut state);
+                    }
+                    return Ok(chunk);
+                }
+                if waiting.is_none() {
+                    state.waiting += 1;
+                    waiting = Some(Waiting(self, true));
+                }
+                if state.asked < state.waiting {
+                    self.requests
+                        .send(())
+                        .map_err(|_| LuteError::Plain(strerror(&io::ErrorKind::BrokenPipe.into())))?;
+                    state.asked += 1;
+                }
+            }
+            arrived.await;
+        }
+    }
+}
+
+/// A read waiting for a chunk: counted in [`InputState::waiting`] until it takes one or is given up.
+struct Waiting<'a>(&'a Input, bool);
+
+impl Waiting<'_> {
+    /// It took a chunk (the state is locked by the caller): it waits no more.
+    fn done(mut self, state: &mut InputState) {
+        state.waiting = state.waiting.saturating_sub(1);
+        self.1 = false;
+    }
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        if self.1 {
+            let mut state = self.0.lock();
+            state.waiting = state.waiting.saturating_sub(1);
+        }
+    }
+}
 
 /// The output's thread: it writes what it is given, in order, and answers each write once it is out.
 fn output() -> LuteResult<&'static mpsc::Sender<Write>> {
@@ -113,19 +193,30 @@ fn queue_write(text: Vec<u8>) -> LuteResult<Answer<()>> {
     Ok(written)
 }
 
-/// The input's thread: it reads one chunk for each request, only when asked. A chunk read for a request given up
-/// meanwhile goes to the next one.
-fn input() -> LuteResult<&'static mpsc::Sender<Read>> {
-    static INPUT: OnceLock<mpsc::Sender<Read>> = OnceLock::new();
-    stream_thread(&INPUT, "neoc-lute-stdin", |reads| {
-        let mut held = None;
-        for wanted in reads {
-            let chunk = held.take().unwrap_or_else(|| read_once(&mut io::stdin().lock()));
-            if let Err(chunk) = wanted.send(chunk) {
-                held = Some(chunk);
+/// The input, and its thread: it reads one chunk for each request, only when asked, and queues it ([`Input`]).
+fn input() -> LuteResult<&'static Input> {
+    static INPUT: OnceLock<Input> = OnceLock::new();
+    static REQUESTS: OnceLock<mpsc::Sender<()>> = OnceLock::new();
+    if let Some(input) = INPUT.get() {
+        return Ok(input);
+    }
+    let requests = stream_thread(&REQUESTS, "neoc-lute-stdin", |requests| {
+        for () in requests {
+            let chunk = read_once(&mut io::stdin().lock());
+            if let Some(input) = INPUT.get() {
+                let mut state = input.lock();
+                state.asked = state.asked.saturating_sub(1);
+                state.chunks.push_back(chunk);
+                drop(state);
+                input.arrived.notify_waiters();
             }
         }
-    })
+    })?;
+    Ok(INPUT.get_or_init(|| Input {
+        state: Mutex::new(InputState::default()),
+        arrived: Notify::new(),
+        requests: requests.clone(),
+    }))
 }
 
 /// The sender of the stream thread kept in `slot`, started on first use with `work` over what it receives. The thread
@@ -165,11 +256,10 @@ fn write_all(out: &mut impl io::Write, text: &[u8]) -> io::Result<()> {
 
 /// `read()`: what one read of standard input gives. At the end of the input, `end of file`.
 fn read(lua: &Lua, _: MultiValue) -> LuteResult<impl Future<Output = LuteResult<mlua::LuaString>> + use<>> {
-    let (wanted, chunk) = oneshot::channel();
-    input()?.send(wanted).map_err(|_| LuteError::Plain(strerror(&io::ErrorKind::BrokenPipe.into())))?;
+    let input = input()?;
     let lua = lua.clone();
     Ok(async move {
-        match answer(chunk).await? {
+        match input.next().await?.map_err(|error| LuteError::Plain(strerror(&error)))? {
             Some(data) => Ok(lua.create_string(data)?),
             None => Err(LuteError::Plain("end of file".to_owned())),
         }
