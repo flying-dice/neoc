@@ -6,28 +6,36 @@
 //! create), errors are raised as Lute raises them, as plain strings ([`neoc_vm_core::lute::function`]): what libuv
 //! refuses is the message alone (`Error opening file <path>: <libuv's text>`), and a bad argument is `luaL_error`'s,
 //! after the calling line. A listing is sorted as libuv's `scandir` sorts it, and `copy` is libuv's `uv_fs_copyfile`
-//! (a file copied onto itself is left as it is). Only what neoc implements is in the table. Absent until built, not
-//! imitated: `watch` (it calls back through Lute's scheduler, which is step 8's `task`), and the `created`,
-//! `accessed` and `modified` fields of `stat` (they are `@lute/time` durations, step 7). Lute's functions yield to its
-//! scheduler while libuv works; here each runs to completion in the call (a known difference until step 8).
+//! (a file copied onto itself is left as it is). `stat` gives a file's times as `@lute/time` durations since the
+//! epoch. `watch` calls its callback on a thread of its own through the scheduler, as Lute's `scheduleLuauCallback`
+//! does, and keeps a run alive until it is closed, as libuv's handle keeps Lute's loop alive.
+//!
+//! As in Lute, every function but `watch` yields while the system works ([`async_function`]): the work runs on tokio's
+//! blocking pool and the scheduler's other threads run meanwhile (a script that opens a FIFO for reading while a task
+//! writes it goes on). Arguments are checked before the call yields, so their errors name the calling line.
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
 use std::ffi::OsStr;
 use std::fs::File;
+use std::future::Future;
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
-use neoc_vm_core::lute::{LuteError, LuteResult, function};
-use neoc_vm_core::mlua::{self, AnyUserData, Lua, MultiValue, Table, UserData, Value};
+use neoc_vm_core::lute::{LuteError, LuteResult, async_function, function};
+use neoc_vm_core::mlua::{self, AnyUserData, Lua, MultiValue, Table, UserData, UserDataMethods, Value};
+use neoc_vm_core::scheduler;
+use notify::Watcher as _;
 
 neoc_vm_core::inventory::submit! {
     neoc_vm_core::lute::LuteModule { name: "fs", open }
 }
 
 /// An open file. Lute hands scripts a light userdata holding a descriptor; closing it leaves the handle refusing use.
-struct Handle(Mutex<Option<File>>);
+/// The file is shared with the blocking work that reads or writes it.
+struct Handle(Arc<Mutex<Option<File>>>);
 
 impl UserData for Handle {}
 
@@ -37,20 +45,21 @@ impl UserData for Handle {}
 /// Fails when the engine cannot allocate the table or a function.
 pub fn open(lua: &Lua) -> mlua::Result<Table> {
     let fs = lua.create_table()?;
-    fs.raw_set("open", function(lua, open_file)?)?;
-    fs.raw_set("read", function(lua, read)?)?;
-    fs.raw_set("write", function(lua, write)?)?;
-    fs.raw_set("close", function(lua, close)?)?;
-    fs.raw_set("remove", function(lua, remove)?)?;
-    fs.raw_set("stat", function(lua, stat)?)?;
-    fs.raw_set("exists", function(lua, exists)?)?;
-    fs.raw_set("type", function(lua, type_of)?)?;
-    fs.raw_set("link", function(lua, link)?)?;
-    fs.raw_set("symlink", function(lua, symlink)?)?;
-    fs.raw_set("copy", function(lua, copy)?)?;
-    fs.raw_set("mkdir", function(lua, mkdir)?)?;
-    fs.raw_set("listdir", function(lua, listdir)?)?;
-    fs.raw_set("rmdir", function(lua, rmdir)?)?;
+    fs.raw_set("open", async_function(lua, open_file)?)?;
+    fs.raw_set("read", async_function(lua, read)?)?;
+    fs.raw_set("write", async_function(lua, write)?)?;
+    fs.raw_set("close", async_function(lua, close)?)?;
+    fs.raw_set("remove", async_function(lua, remove)?)?;
+    fs.raw_set("stat", async_function(lua, stat)?)?;
+    fs.raw_set("exists", async_function(lua, exists)?)?;
+    fs.raw_set("type", async_function(lua, type_of)?)?;
+    fs.raw_set("link", async_function(lua, link)?)?;
+    fs.raw_set("symlink", async_function(lua, symlink)?)?;
+    fs.raw_set("copy", async_function(lua, copy)?)?;
+    fs.raw_set("mkdir", async_function(lua, mkdir)?)?;
+    fs.raw_set("listdir", async_function(lua, listdir)?)?;
+    fs.raw_set("rmdir", async_function(lua, rmdir)?)?;
+    fs.raw_set("watch", function(lua, watch)?)?;
     fs.set_readonly(true);
     Ok(fs)
 }
@@ -65,6 +74,15 @@ fn fail<T>(message: impl Into<String>) -> LuteResult<T> {
 /// Raises what libuv refused as Lute's `UVRequest::fail` raises it: the message alone.
 fn refused<T>(message: impl Into<String>) -> LuteResult<T> {
     Err(LuteError::Plain(message.into()))
+}
+
+/// The work of a call, run on tokio's blocking pool while the calling thread waits in the scheduler, as Lute's
+/// thread waits while libuv works.
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> LuteResult<T> + Send + 'static) -> LuteResult<T> {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(done) => done,
+        Err(error) => refused(error.to_string()),
+    }
 }
 
 /// `luaL_checkstring(L, index)` (1-based): a string, or a number converted to one; the string's bytes. Otherwise
@@ -266,7 +284,10 @@ fn open_with(path: &Path, flags: &Flags) -> io::Result<File> {
 }
 
 /// `open(path, mode?)`: opens `path`, `mode` defaulting to `"r"`.
-fn open_file(lua: &Lua, args: MultiValue) -> LuteResult<AnyUserData> {
+fn open_file(
+    lua: &Lua,
+    args: MultiValue,
+) -> LuteResult<impl Future<Output = LuteResult<AnyUserData>> + use<>> {
     if args.is_empty() {
         return fail("Error: no file supplied\n");
     }
@@ -278,57 +299,86 @@ fn open_file(lua: &Lua, args: MultiValue) -> LuteResult<AnyUserData> {
     let Some(flags) = Flags::parse(&mode) else {
         return fail(format!("Error decoding mode: {}\n", shown(&mode)));
     };
-    match open_with(&path_of(&path), &flags) {
-        Ok(file) => Ok(lua.create_userdata(Handle(Mutex::new(Some(file))))?),
-        Err(error) => refused(format!("Error opening file {}: {}", shown(&path), uv_strerror(&error))),
+    let lua = lua.clone();
+    Ok(async move {
+        let file = blocking(move || {
+            open_with(&path_of(&path), &flags).or_else(|error| {
+                refused(format!("Error opening file {}: {}", shown(&path), uv_strerror(&error)))
+            })
+        })
+        .await?;
+        Ok(lua.create_userdata(Handle(Arc::new(Mutex::new(Some(file)))))?)
+    })
+}
+
+/// The file of the handle at argument 1, refused as Lute refuses a closed one (`message`) before the call yields.
+fn open_handle(args: &MultiValue, message: &str) -> LuteResult<Arc<Mutex<Option<File>>>> {
+    let data = handle_of(args)?;
+    let file = data.borrow::<Handle>()?.0.clone();
+    if file.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_none() {
+        return fail(message);
     }
+    Ok(file)
 }
 
 /// `read(handle)`: the rest of the file from the handle's position, to its end.
-fn read(lua: &Lua, args: MultiValue) -> LuteResult<mlua::LuaString> {
-    let data = handle_of(&args)?;
-    let handle = data.borrow::<Handle>()?;
-    let mut guard = handle.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(file) = guard.as_mut() else {
-        return fail("File handle is closed");
-    };
-    let mut bytes = Vec::new();
-    match file.read_to_end(&mut bytes) {
-        Ok(_) => Ok(lua.create_string(bytes)?),
-        Err(error) => refused(format!("Error reading file: {}", uv_strerror(&error))),
-    }
+fn read(
+    lua: &Lua,
+    args: MultiValue,
+) -> LuteResult<impl Future<Output = LuteResult<mlua::LuaString>> + use<>> {
+    let file = open_handle(&args, "File handle is closed")?;
+    let lua = lua.clone();
+    Ok(async move {
+        let bytes = blocking(move || {
+            let mut guard = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(file) = guard.as_mut() else {
+                return refused("File handle is closed");
+            };
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes)
+                .map(|_| bytes)
+                .or_else(|error| refused(format!("Error reading file: {}", uv_strerror(&error))))
+        })
+        .await?;
+        Ok(lua.create_string(bytes)?)
+    })
 }
 
 /// `write(handle, contents)`: writes all of `contents` at the handle's position (the end, for an appending one).
-fn write(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+fn write(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<()>> + use<>> {
     let data = handle_of(&args)?;
     let contents = check_string(lua, &args, 2, "write")?;
-    let handle = data.borrow::<Handle>()?;
-    let mut guard = handle.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(file) = guard.as_mut() else {
-        return fail("File handle is closed");
-    };
-    file.write_all(&contents).or_else(|error| refused(format!("Error writing file: {}", uv_strerror(&error))))
+    drop(data);
+    let file = open_handle(&args, "File handle is closed")?;
+    Ok(blocking(move || {
+        let mut guard = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(file) = guard.as_mut() else {
+            return refused("File handle is closed");
+        };
+        file.write_all(&contents)
+            .or_else(|error| refused(format!("Error writing file: {}", uv_strerror(&error))))
+    }))
 }
 
 /// `close(handle)`: closes the handle; closing it again is an error.
-fn close(_lua: &Lua, args: MultiValue) -> LuteResult<()> {
-    let data = handle_of(&args)?;
-    let handle = data.borrow::<Handle>()?;
-    let mut guard = handle.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    match guard.take() {
-        Some(file) => {
-            drop(file);
-            Ok(())
+fn close(_lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<()>> + use<>> {
+    let file = open_handle(&args, "File handle is already closed")?;
+    Ok(blocking(move || {
+        let taken = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        match taken {
+            Some(file) => {
+                drop(file);
+                Ok(())
+            }
+            None => refused("File handle is already closed"),
         }
-        None => fail("File handle is already closed"),
-    }
+    }))
 }
 
 // ---- paths ----
 
 /// `remove(path)`: unlinks a file (a folder is refused, as `unlink` refuses it).
-fn remove(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+fn remove(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<()>> + use<>> {
     if args.is_empty() {
         return fail("Error: no file supplied\n");
     }
@@ -336,23 +386,28 @@ fn remove(lua: &Lua, args: MultiValue) -> LuteResult<()> {
         return fail("Error: too many arguments supplied\n");
     }
     let path = check_string(lua, &args, 1, "remove")?;
-    std::fs::remove_file(path_of(&path))
-        .or_else(|error| refused(format!("Error removing file {}: {}", shown(&path), uv_strerror(&error))))
+    Ok(blocking(move || {
+        std::fs::remove_file(path_of(&path)).or_else(|error| {
+            refused(format!("Error removing file {}: {}", shown(&path), uv_strerror(&error)))
+        })
+    }))
 }
 
 /// `mkdir(path)`: creates one folder, mode 0777 under the umask.
-fn mkdir(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+fn mkdir(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<()>> + use<>> {
     if args.len() != 1 {
         return fail("Error: expected 1 argument\n");
     }
     let path = check_string(lua, &args, 1, "mkdir")?;
-    std::fs::create_dir(path_of(&path)).or_else(|error| {
-        refused(format!("Error creating directory {}: {}", shown(&path), uv_strerror(&error)))
-    })
+    Ok(blocking(move || {
+        std::fs::create_dir(path_of(&path)).or_else(|error| {
+            refused(format!("Error creating directory {}: {}", shown(&path), uv_strerror(&error)))
+        })
+    }))
 }
 
 /// `rmdir(path)`: removes an empty folder.
-fn rmdir(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+fn rmdir(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<()>> + use<>> {
     if args.is_empty() {
         return fail("rmdir: no path supplied\n");
     }
@@ -360,9 +415,11 @@ fn rmdir(lua: &Lua, args: MultiValue) -> LuteResult<()> {
         return fail("rmdir: too many arguments supplied\n");
     }
     let path = check_string(lua, &args, 1, "rmdir")?;
-    std::fs::remove_dir(path_of(&path)).or_else(|error| {
-        refused(format!("Error removing directory {}: {}", shown(&path), uv_strerror(&error)))
-    })
+    Ok(blocking(move || {
+        std::fs::remove_dir(path_of(&path)).or_else(|error| {
+            refused(format!("Error removing directory {}: {}", shown(&path), uv_strerror(&error)))
+        })
+    }))
 }
 
 /// Lute's name for what `mode` says an entry is (`fileModeToType`): checked in its order, symbolic links only for
@@ -433,46 +490,102 @@ fn is_readonly(metadata: &std::fs::Metadata) -> bool {
     }
 }
 
-/// `stat(path)`: `{ type, size, permissions = { readonly } }` of what `path` leads to (links are followed).
-/// `created`, `accessed` and `modified` are absent: they are `@lute/time` durations.
-fn stat(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
+/// A time of a file as libuv's `uv_timespec_t` holds it: seconds and nanoseconds since the epoch (zero when the system
+/// does not keep it, as libuv leaves a birth time it cannot read).
+fn timespec(time: io::Result<SystemTime>) -> (i64, i32) {
+    let Ok(time) = time else {
+        return (0, 0);
+    };
+    match time.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(since) => (
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX),
+            i32::try_from(since.subsec_nanos()).unwrap_or(0),
+        ),
+        Err(before) => {
+            let before = before.duration();
+            (
+                -i64::try_from(before.as_secs()).unwrap_or(i64::MAX),
+                -i32::try_from(before.subsec_nanos()).unwrap_or(0),
+            )
+        }
+    }
+}
+
+/// What `stat` reads of a file before it makes the table.
+struct Stat {
+    kind: &'static str,
+    size: u64,
+    readonly: bool,
+    created: (i64, i32),
+    accessed: (i64, i32),
+    modified: (i64, i32),
+}
+
+/// `stat(path)`: `{ type, size, created, accessed, modified, permissions = { readonly } }` of what `path` leads to
+/// (links are followed); the times are `@lute/time` durations since the epoch, as Lute's
+/// `createDurationFromTimespec` makes them.
+fn stat(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<Table>> + use<>> {
     let path = check_string(lua, &args, 1, "stat")?;
-    let metadata = std::fs::metadata(path_of(&path)).or_else(|error| {
-        refused(format!("Error getting metadata of file {}: {}", shown(&path), uv_strerror(&error)))
-    })?;
-    let table = lua.create_table_with_capacity(0, 3)?;
-    table.raw_set("type", type_name(metadata.file_type()))?;
-    // Lute converts the size to a double, "fine unless the file is 9 petabytes".
-    #[allow(clippy::cast_precision_loss)]
-    table.raw_set("size", metadata.len() as f64)?;
-    let permissions = lua.create_table_with_capacity(0, 1)?;
-    permissions.raw_set("readonly", is_readonly(&metadata))?;
-    table.raw_set("permissions", permissions)?;
-    Ok(table)
+    let lua = lua.clone();
+    Ok(async move {
+        let stat = blocking(move || {
+            let metadata = std::fs::metadata(path_of(&path)).or_else(|error| {
+                refused(format!("Error getting metadata of file {}: {}", shown(&path), uv_strerror(&error)))
+            })?;
+            Ok(Stat {
+                kind: type_name(metadata.file_type()),
+                size: metadata.len(),
+                readonly: is_readonly(&metadata),
+                created: timespec(metadata.created()),
+                accessed: timespec(metadata.accessed()),
+                modified: timespec(metadata.modified()),
+            })
+        })
+        .await?;
+        let table = lua.create_table_with_capacity(0, 6)?;
+        table.raw_set("type", stat.kind)?;
+        // Lute converts the size to a double, "fine unless the file is 9 petabytes".
+        #[allow(clippy::cast_precision_loss)]
+        table.raw_set("size", stat.size as f64)?;
+        for (name, (sec, nsec)) in
+            [("created", stat.created), ("accessed", stat.accessed), ("modified", stat.modified)]
+        {
+            table.raw_set(name, neoc_vm_lute_time::duration_from_timespec(&lua, sec, nsec)?)?;
+        }
+        let permissions = lua.create_table_with_capacity(0, 1)?;
+        permissions.raw_set("readonly", stat.readonly)?;
+        table.raw_set("permissions", permissions)?;
+        Ok(table)
+    })
 }
 
 /// `exists(path)`: whether `path` leads to something (`access(F_OK)`); only "no such entry" is a plain `false`.
-fn exists(lua: &Lua, args: MultiValue) -> LuteResult<bool> {
+fn exists(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<bool>> + use<>> {
     if args.len() > 1 {
         return fail("exists: too many arguments supplied\n");
     }
     let path = check_string(lua, &args, 1, "exists")?;
-    match std::fs::metadata(path_of(&path)) {
+    Ok(blocking(move || match std::fs::metadata(path_of(&path)) {
         Ok(_) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => {
             refused(format!("exists: Error checking existence of {}: {}", shown(&path), uv_strerror(&error)))
         }
-    }
+    }))
 }
 
 /// `type(path)`: what `path` leads to: `file`, `dir`, `char`, `block`, `fifo`, `socket` or `unknown`.
-fn type_of(lua: &Lua, args: MultiValue) -> LuteResult<&'static str> {
+fn type_of(
+    lua: &Lua,
+    args: MultiValue,
+) -> LuteResult<impl Future<Output = LuteResult<&'static str>> + use<>> {
     let path = check_string(lua, &args, 1, "type")?;
-    let metadata = std::fs::metadata(path_of(&path)).or_else(|error| {
-        refused(format!("Error getting type of file {}: {}", shown(&path), uv_strerror(&error)))
-    })?;
-    Ok(type_name(metadata.file_type()))
+    Ok(blocking(move || {
+        let metadata = std::fs::metadata(path_of(&path)).or_else(|error| {
+            refused(format!("Error getting type of file {}: {}", shown(&path), uv_strerror(&error)))
+        })?;
+        Ok(type_name(metadata.file_type()))
+    }))
 }
 
 /// The two paths of `link`, `symlink` and `copy`, after Lute's argument-count check.
@@ -484,29 +597,33 @@ fn pair(lua: &Lua, args: &MultiValue, function: &str) -> LuteResult<(Vec<u8>, Ve
 }
 
 /// `link(path, dest)`: a hard link at `dest` to `path`.
-fn link(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+fn link(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<()>> + use<>> {
     let (path, dest) = pair(lua, &args, "link")?;
-    std::fs::hard_link(path_of(&path), path_of(&dest)).or_else(|error| {
-        refused(format!(
-            "link: Error creating link from {} to {}: {}",
-            shown(&path),
-            shown(&dest),
-            uv_strerror(&error)
-        ))
-    })
+    Ok(blocking(move || {
+        std::fs::hard_link(path_of(&path), path_of(&dest)).or_else(|error| {
+            refused(format!(
+                "link: Error creating link from {} to {}: {}",
+                shown(&path),
+                shown(&dest),
+                uv_strerror(&error)
+            ))
+        })
+    }))
 }
 
 /// `symlink(path, dest)`: a symbolic link at `dest` that says `path`.
-fn symlink(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+fn symlink(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<()>> + use<>> {
     let (path, dest) = pair(lua, &args, "symlink")?;
-    make_symlink(&path_of(&path), &path_of(&dest)).or_else(|error| {
-        refused(format!(
-            "symlink: Error creating symlink from {} to {}: {}",
-            shown(&path),
-            shown(&dest),
-            uv_strerror(&error)
-        ))
-    })
+    Ok(blocking(move || {
+        make_symlink(&path_of(&path), &path_of(&dest)).or_else(|error| {
+            refused(format!(
+                "symlink: Error creating symlink from {} to {}: {}",
+                shown(&path),
+                shown(&dest),
+                uv_strerror(&error)
+            ))
+        })
+    }))
 }
 
 #[cfg(unix)]
@@ -525,16 +642,18 @@ fn make_symlink(target: &Path, link: &Path) -> io::Result<()> {
 }
 
 /// `copy(path, dest)`: copies a file, replacing `dest` (`uv_fs_copyfile` with no flags).
-fn copy(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+fn copy(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<()>> + use<>> {
     let (path, dest) = pair(lua, &args, "copy")?;
-    copy_file(&path_of(&path), &path_of(&dest)).or_else(|error| {
-        refused(format!(
-            "copy: Error copying file from {} to {}: {}",
-            shown(&path),
-            shown(&dest),
-            uv_strerror(&error)
-        ))
-    })
+    Ok(blocking(move || {
+        copy_file(&path_of(&path), &path_of(&dest)).or_else(|error| {
+            refused(format!(
+                "copy: Error copying file from {} to {}: {}",
+                shown(&path),
+                shown(&dest),
+                uv_strerror(&error)
+            ))
+        })
+    }))
 }
 
 /// libuv 1.50's `uv__fs_copyfile` on Unix. The source is opened to read, and the destination to write, created with
@@ -601,32 +720,121 @@ fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
 
 /// `listdir(path)`: `{ { name, type } }` for the entries of a folder, sorted by name as `scandir`'s `alphasort` sorts
 /// in the C locale, a link reported as `link`.
-fn listdir(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
+fn listdir(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<Table>> + use<>> {
     if args.len() > 1 {
         return fail("listdir: too many arguments supplied\n");
     }
     let path = check_string(lua, &args, 1, "listdir")?;
-    let listing = |error: &io::Error| {
-        format!("listdir: Error listing directory {} ({})", shown(&path), uv_strerror(error))
-    };
-    let reader = std::fs::read_dir(path_of(&path)).or_else(|error| refused(listing(&error)))?;
-    let mut entries = Vec::new();
-    for entry in reader {
-        let entry = entry.or_else(|error| {
-            refused(format!("listdir: Error reading directory entry ({})", uv_strerror(&error)))
-        })?;
-        let kind = entry.file_type().map_or("unknown", type_name);
-        entries.push((os_bytes(&entry.file_name()), kind));
+    let lua = lua.clone();
+    Ok(async move {
+        let entries = blocking(move || {
+            let listing = |error: &io::Error| {
+                format!("listdir: Error listing directory {} ({})", shown(&path), uv_strerror(error))
+            };
+            let reader = std::fs::read_dir(path_of(&path)).or_else(|error| refused(listing(&error)))?;
+            let mut entries = Vec::new();
+            for entry in reader {
+                let entry = entry.or_else(|error| {
+                    refused(format!("listdir: Error reading directory entry ({})", uv_strerror(&error)))
+                })?;
+                let kind = entry.file_type().map_or("unknown", type_name);
+                entries.push((os_bytes(&entry.file_name()), kind));
+            }
+            entries.sort();
+            Ok(entries)
+        })
+        .await?;
+        let table = lua.create_table_with_capacity(entries.len(), 0)?;
+        for (name, kind) in entries {
+            let entry = lua.create_table_with_capacity(0, 2)?;
+            entry.raw_set("name", lua.create_string(name)?)?;
+            entry.raw_set("type", kind)?;
+            table.raw_push(entry)?;
+        }
+        Ok(table)
+    })
+}
+
+// ---- watching ----
+
+/// A watcher `watch` returns: the system's watch, and the scheduler's hold that keeps a run alive while it is open.
+/// Closed by `close` or when the collector takes it, as Lute's handle is.
+struct WatchHandle(Mutex<Option<(notify::RecommendedWatcher, scheduler::Hold)>>);
+
+impl UserData for WatchHandle {
+    fn add_fields<F: mlua::UserDataFields<Self>>(fields: &mut F) {
+        fields.add_meta_field("__type", "WatchHandle");
     }
-    entries.sort();
-    let table = lua.create_table_with_capacity(entries.len(), 0)?;
-    for (name, kind) in entries {
-        let entry = lua.create_table_with_capacity(0, 2)?;
-        entry.raw_set("name", lua.create_string(name)?)?;
-        entry.raw_set("type", kind)?;
-        table.raw_push(entry)?;
+
+    fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        methods.add_method("close", |_, this, ()| {
+            let watch = this.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+            drop(watch);
+            Ok(())
+        });
     }
-    Ok(table)
+}
+
+/// What libuv reports of an event (`UV_RENAME`, `UV_CHANGE`): an entry that appears, goes or is renamed is a rename,
+/// anything else that alters it a change. An access alone is not reported.
+fn events(kind: notify::EventKind) -> Option<(bool, bool)> {
+    use notify::EventKind;
+    use notify::event::ModifyKind;
+    match kind {
+        EventKind::Access(_) => None,
+        EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)) => {
+            Some((true, false))
+        }
+        EventKind::Modify(_) | EventKind::Any | EventKind::Other => Some((false, true)),
+    }
+}
+
+/// `luaL_checktype(L, index, LUA_TFUNCTION)`.
+fn check_function(args: &MultiValue, index: usize, function: &str) -> LuteResult<mlua::Function> {
+    match args.get(index - 1) {
+        Some(Value::Function(callback)) => Ok(callback.clone()),
+        Some(other) => fail(format!(
+            "invalid argument #{index} to '{function}' (function expected, got {})",
+            other.type_name()
+        )),
+        None => fail(format!("missing argument #{index} to '{function}' (function expected)")),
+    }
+}
+
+/// A watch error as libuv words it (`uv_strerror`).
+fn watch_error(error: &notify::Error) -> String {
+    match &error.kind {
+        notify::ErrorKind::Io(error) => uv_strerror(error),
+        notify::ErrorKind::PathNotFound => "no such file or directory".to_owned(),
+        notify::ErrorKind::MaxFilesWatch => "no space left on device".to_owned(),
+        _ => "unknown error".to_owned(),
+    }
+}
+
+/// `watch(path, callback)`: calls `callback(filename, { rename, change })` on a thread of its own for each change to
+/// `path` (an entry of a folder, or the file itself); a handle with `close`.
+fn watch(lua: &Lua, args: MultiValue) -> LuteResult<AnyUserData> {
+    let path = check_string(lua, &args, 1, "watch")?;
+    let callback = check_function(&args, 2, "watch")?;
+    let (hold, callbacks) = scheduler::hold(lua, callback)?;
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        let Ok(event) = event else { return };
+        let Some((rename, change)) = events(event.kind) else { return };
+        for changed in &event.paths {
+            let name = changed.file_name().map_or_else(Vec::new, os_bytes);
+            callbacks.call(move |lua| {
+                let event = lua.create_table_with_capacity(0, 2)?;
+                event.raw_set("rename", rename)?;
+                event.raw_set("change", change)?;
+                Ok(MultiValue::from_iter([Value::String(lua.create_string(name)?), Value::Table(event)]))
+            });
+        }
+    })
+    .or_else(|error| fail(watch_error(&error)))?;
+    watcher
+        .watch(&path_of(&path), notify::RecursiveMode::NonRecursive)
+        .or_else(|error| fail(watch_error(&error)))?;
+    Ok(lua.create_userdata(WatchHandle(Mutex::new(Some((watcher, hold)))))?)
 }
 
 /// A name's bytes as the system holds them.
@@ -646,6 +854,26 @@ fn os_bytes(name: &OsStr) -> Vec<u8> {
 mod tests {
     use super::{mlua, open};
 
+    /// The calls of `fs` wait, as Lute's yield: a chunk runs to its end on a runtime of its own.
+    trait Blocking {
+        fn exec_now(self) -> mlua::Result<()>;
+        fn eval_now<T: mlua::FromLuaMulti>(self) -> mlua::Result<T>;
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+    }
+
+    impl Blocking for mlua::chunk::Chunk<'_> {
+        fn exec_now(self) -> mlua::Result<()> {
+            runtime().block_on(self.exec_async())
+        }
+
+        fn eval_now<T: mlua::FromLuaMulti>(self) -> mlua::Result<T> {
+            runtime().block_on(self.eval_async())
+        }
+    }
+
     /// A Lua with `fs` and a scratch folder `dir` that is empty and removed at the end by the script itself.
     fn lua(name: &str) -> (mlua::Lua, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("neoc-lute-fs-{}-{name}", std::process::id()));
@@ -664,7 +892,7 @@ mod tests {
                 "local ok, e = pcall(function() {code} end) assert(not ok, 'no error') return typeof(e), e"
             ))
             .set_name("@main.luau")
-            .eval()
+            .eval_now()
             .unwrap();
         assert_eq!(kind, "string", "{code}");
         message
@@ -677,13 +905,11 @@ mod tests {
         assert!(fs.is_readonly());
         for name in [
             "open", "read", "write", "close", "remove", "stat", "exists", "type", "link", "symlink", "copy",
-            "mkdir", "listdir", "rmdir",
+            "mkdir", "listdir", "rmdir", "watch",
         ] {
             assert!(fs.get::<mlua::Function>(name).is_ok(), "{name}");
         }
-        for name in ["watch", "readIntoBuffer"] {
-            assert!(fs.get::<mlua::Value>(name).unwrap().is_nil(), "{name}");
-        }
+        assert!(fs.get::<mlua::Value>("readIntoBuffer").unwrap().is_nil(), "the pinned Lute has none");
     }
 
     #[test]
@@ -705,7 +931,7 @@ mod tests {
             assert(not fs.exists(file))
         "#,
         )
-        .exec()
+        .exec_now()
         .unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -730,7 +956,7 @@ mod tests {
             h = fs.open(dir .. "/a", "r+") assert(fs.read(h) == "onetwo") fs.close(h)
         "#,
         )
-        .exec()
+        .exec_now()
         .unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -746,7 +972,7 @@ mod tests {
         );
         let usable: String = lua
             .load(r#"local _, e = pcall(fs.open, dir .. "/none") return e:match("no such file") or "?""#)
-            .eval()
+            .eval_now()
             .unwrap();
         assert_eq!(usable, "no such file", "a script can read the message with string functions");
         assert_eq!(
@@ -766,7 +992,7 @@ mod tests {
         let e = caught(&lua, r#"local h = fs.open(dir .. "/c") fs.close(h) fs.read(h)"#);
         assert_eq!(e, "main.luau:1: File handle is closed");
         // called by `pcall` itself, `luaL_error` has no Luau line to name
-        let direct: String = lua.load("local _, e = pcall(fs.open) return e").eval().unwrap();
+        let direct: String = lua.load("local _, e = pcall(fs.open) return e").eval_now().unwrap();
         assert_eq!(direct, "Error: no file supplied\n");
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -790,14 +1016,14 @@ mod tests {
             assert(types.soft == "link" and types.sub == "dir" and types["b.txt"] == "file")
         "#,
         )
-        .exec()
+        .exec_now()
         .unwrap();
         let path = dir.to_string_lossy();
         assert_eq!(
             caught(&lua, "fs.rmdir(dir)"),
             format!("Error removing directory {path}: directory not empty")
         );
-        lua.load(r#"fs.rmdir(dir .. "/sub")"#).exec().unwrap();
+        lua.load(r#"fs.rmdir(dir .. "/sub")"#).exec_now().unwrap();
         let e = caught(&lua, r#"fs.link(dir .. "/none", dir .. "/x")"#);
         assert_eq!(
             e,
@@ -824,7 +1050,7 @@ mod tests {
             assert(fs.stat(file).size == 8)
         "#,
         )
-        .exec()
+        .exec_now()
         .unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -838,7 +1064,7 @@ mod tests {
         std::fs::write(dir.join("src"), "new").unwrap();
         std::fs::set_permissions(dir.join("src"), std::fs::Permissions::from_mode(0o640)).unwrap();
         std::fs::write(dir.join("dst"), "a much longer old text").unwrap();
-        lua.load(r#"fs.copy(dir .. "/src", dir .. "/dst")"#).exec().unwrap();
+        lua.load(r#"fs.copy(dir .. "/src", dir .. "/dst")"#).exec_now().unwrap();
         assert_eq!(std::fs::read_to_string(dir.join("dst")).unwrap(), "new");
         assert_eq!(std::fs::metadata(dir.join("dst")).unwrap().permissions().mode() & 0o777, 0o640);
         let path = dir.to_string_lossy();
@@ -847,6 +1073,110 @@ mod tests {
             format!("copy: Error copying file from {path}/none to {path}/made: no such file or directory")
         );
         assert!(!dir.join("made").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A file's times are `@lute/time` durations since the epoch, as Lute's `stat` gives them.
+    #[test]
+    fn stat_gives_the_times_as_durations() {
+        let (lua, dir) = lua("times");
+        lua.globals().set("time", neoc_vm_lute_time::open(&lua).unwrap()).unwrap();
+        lua.load(
+            r#"
+            local file = dir .. "/t.txt"
+            local h = fs.open(file, "w") fs.write(h, "x") fs.close(h)
+            local m = fs.stat(file)
+            for _, name in { "created", "accessed", "modified" } do
+                assert(typeof(m[name]) == "duration", name)
+                assert(m[name]:toSeconds() > 1e9, name)
+            end
+            assert(tostring(m.modified):match("^%d+%.%d+$"))
+            assert(math.abs(m.modified:toSeconds() - os.time()) < 60)
+        "#,
+        )
+        .exec_now()
+        .unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// An engine as `neoc run` makes one, with `fs`, the scratch folder `dir` and `defer(f)`, which queues `f` on the
+    /// scheduler.
+    fn scheduled(name: &str) -> (mlua::Lua, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("neoc-lute-fs-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let lua = neoc_vm_core::make_engine().unwrap();
+        lua.globals().set("fs", open(&lua).unwrap()).unwrap();
+        lua.globals().set("dir", dir.to_string_lossy().into_owned()).unwrap();
+        let defer = lua
+            .create_function(|lua, body: mlua::Function| {
+                neoc_vm_core::scheduler::defer(lua, body, mlua::MultiValue::new()).map(drop)
+            })
+            .unwrap();
+        lua.globals().set("defer", defer).unwrap();
+        (lua, dir)
+    }
+
+    /// Run `code` as `neoc run` runs a script: on the scheduler, until no work is left.
+    fn run_scheduled(lua: &mlua::Lua, code: &str) {
+        let main = lua.load(code).set_name("@main.luau").into_function().unwrap();
+        let ran = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(neoc_vm_core::scheduler::Scheduler::run(lua, main));
+        ran.unwrap();
+    }
+
+    /// `watch` calls its callback on a thread of its own with the entry's name and what happened, and keeps the run
+    /// alive until it is closed.
+    #[test]
+    fn a_watcher_calls_back_until_it_is_closed() {
+        let (lua, dir) = scheduled("watch");
+        run_scheduled(
+            &lua,
+            r#"
+            seen = {}
+            local handle
+            handle = fs.watch(dir, function(name, event)
+                table.insert(seen, name)
+                assert(type(event.change) == "boolean" and type(event.rename) == "boolean")
+                assert(event.change or event.rename)
+                handle:close()
+            end)
+            assert(typeof(handle) == "WatchHandle")
+            local h = fs.open(dir .. "/watched.txt", "w") fs.write(h, "hi") fs.close(h)
+            "#,
+        );
+        let seen: Vec<String> = lua.load("return seen").eval().unwrap();
+        assert_eq!(seen.first().map(String::as_str), Some("watched.txt"), "{seen:?}");
+        let e: String = lua.load("local ok, e = pcall(fs.watch, dir) return e").eval().unwrap();
+        assert_eq!(e, "missing argument #2 to 'watch' (function expected)");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A call waits without holding the VM: a script that opens a FIFO to read while a deferred thread opens it to
+    /// write goes on (it hung while `fs` ran in the call).
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_read_waits_for_the_writer_thread() {
+        let (lua, dir) = scheduled("fifo");
+        let made = std::process::Command::new("mkfifo").arg(dir.join("pipe")).status().unwrap();
+        assert!(made.success());
+        run_scheduled(
+            &lua,
+            r#"
+            local pipe = dir .. "/pipe"
+            defer(function()
+                local w = fs.open(pipe, "w") fs.write(w, "through the pipe") fs.close(w)
+            end)
+            local r = fs.open(pipe, "r")
+            read = fs.read(r)
+            fs.close(r)
+            "#,
+        );
+        let read: String = lua.load("return read").eval().unwrap();
+        assert_eq!(read, "through the pipe");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

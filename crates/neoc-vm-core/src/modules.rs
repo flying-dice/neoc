@@ -111,8 +111,9 @@ pub(crate) fn call_site(lua: &Lua) -> CallSite {
                 let line = debug.current_line().filter(|line| *line > 0)?;
                 let source = debug.source();
                 let chunk = source.source.as_deref().or(source.short_src.as_deref()).unwrap_or("?");
-                if chunk == REQUIRE_BY_STRING {
-                    // mlua's require-by-string is Luau code between the script and a native module's loader.
+                if chunk == REQUIRE_BY_STRING || chunk == crate::luau_require::REQUIRE_CHUNK {
+                    // mlua's require-by-string, and the engine's own `require`, are Luau code between the script and a
+                    // native module's loader.
                     return None;
                 }
                 let chunk = chunk.strip_prefix(['=', '@']).unwrap_or(chunk);

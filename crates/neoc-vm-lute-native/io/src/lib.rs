@@ -8,15 +8,18 @@
 //! ([`neoc_vm_core::lute::function`]): a bad argument after the calling line, what the system refused as libuv's text
 //! alone.
 //!
-//! Known differences: Lute refuses a standard stream that is neither a terminal, a pipe nor a file (a socket:
-//! `Unsupported stdout type`); neoc reads and writes whatever it is. Lute yields to its scheduler while it reads or
-//! writes; here the script waits in the call, until neoc's Lute scheduler (step 8).
+//! As in Lute, the calling thread yields while it reads or writes ([`async_function`]): the work runs on tokio's
+//! blocking pool and the scheduler's other threads run meanwhile.
+//!
+//! Known difference: Lute refuses a standard stream that is neither a terminal, a pipe nor a file (a socket:
+//! `Unsupported stdout type`); neoc reads and writes whatever it is.
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
+use std::future::Future;
 use std::io::{self, Read, Write};
 
-use neoc_vm_core::lute::{LuteError, LuteResult, function};
+use neoc_vm_core::lute::{LuteError, LuteResult, async_function};
 use neoc_vm_core::mlua::{self, Lua, MultiValue, Table, Value};
 
 neoc_vm_core::inventory::submit! {
@@ -32,8 +35,8 @@ const READ_CHUNK: usize = 64 * 1024;
 /// Fails when the engine cannot allocate the table or a function.
 pub fn open(lua: &Lua) -> mlua::Result<Table> {
     let io = lua.create_table()?;
-    io.raw_set("write", function(lua, write)?)?;
-    io.raw_set("read", function(lua, read)?)?;
+    io.raw_set("write", async_function(lua, write)?)?;
+    io.raw_set("read", async_function(lua, read)?)?;
     io.set_readonly(true);
     Ok(io)
 }
@@ -41,7 +44,7 @@ pub fn open(lua: &Lua) -> mlua::Result<Table> {
 /// `write(...)`: writes its arguments, one after another, to standard output, and returns once they are written.
 /// Each is read as `luaL_checklstring` reads it (a string, or a number made one, embedded NUL bytes kept); nothing at
 /// all is written when they are all empty.
-fn write(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+fn write(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<()>> + use<>> {
     let mut text = Vec::new();
     for (i, value) in args.into_iter().enumerate() {
         let got = match value {
@@ -63,11 +66,12 @@ fn write(lua: &Lua, args: MultiValue) -> LuteResult<()> {
             i + 1
         )));
     }
-    if text.is_empty() {
-        return Ok(());
-    }
-    blocking(|| write_all(&mut io::stdout().lock(), &text))
-        .map_err(|error| LuteError::Plain(strerror(&error)))
+    Ok(async move {
+        if text.is_empty() {
+            return Ok(());
+        }
+        blocking(move || write_all(&mut io::stdout().lock(), &text)).await
+    })
 }
 
 /// Writes `text` and flushes it, so it is out of the program when `write` returns, as Lute's `uv_write` has it.
@@ -77,13 +81,15 @@ fn write_all(out: &mut impl Write, text: &[u8]) -> io::Result<()> {
 }
 
 /// `read()`: what one read of standard input gives. At the end of the input, `end of file`.
-fn read(lua: &Lua, _: MultiValue) -> LuteResult<mlua::LuaString> {
-    let data = blocking(|| read_once(&mut io::stdin().lock()))
-        .map_err(|error| LuteError::Plain(strerror(&error)))?;
-    match data {
-        Some(data) => Ok(lua.create_string(data)?),
-        None => Err(LuteError::Plain("end of file".to_owned())),
-    }
+#[allow(clippy::unnecessary_wraps)] // the shape `async_function` takes
+fn read(lua: &Lua, _: MultiValue) -> LuteResult<impl Future<Output = LuteResult<mlua::LuaString>> + use<>> {
+    let lua = lua.clone();
+    Ok(async move {
+        match blocking(|| read_once(&mut io::stdin().lock())).await? {
+            Some(data) => Ok(lua.create_string(data)?),
+            None => Err(LuteError::Plain("end of file".to_owned())),
+        }
+    })
 }
 
 /// One read of `input`, of at most [`READ_CHUNK`] bytes; `None` at its end.
@@ -132,12 +138,13 @@ fn strerror(error: &io::Error) -> String {
     .to_owned()
 }
 
-/// Runs `work`, which blocks the thread, without starving the runtime's other tasks when it runs on a worker of a
-/// multi-threaded runtime (`block_in_place`); elsewhere it simply runs.
-fn blocking<T>(work: impl FnOnce() -> T) -> T {
-    let multi_threaded = tokio::runtime::Handle::try_current()
-        .is_ok_and(|handle| handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
-    if multi_threaded { tokio::task::block_in_place(work) } else { work() }
+/// Runs `work`, which blocks, on tokio's blocking pool while the calling thread waits in the scheduler; what the
+/// system refused is raised as libuv's text.
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> io::Result<T> + Send + 'static) -> LuteResult<T> {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(done) => done.map_err(|error| LuteError::Plain(strerror(&error))),
+        Err(error) => Err(LuteError::Plain(error.to_string())),
+    }
 }
 
 #[cfg(test)]

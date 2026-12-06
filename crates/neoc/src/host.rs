@@ -54,7 +54,7 @@ pub async fn run_script(
     files: &(dyn Fn(&str) -> Option<String> + Sync),
 ) {
     let chunk = neoc_vm::load_source(engine, source).set_name(format!("@{name}"));
-    if let Err(e) = execute(chunk).await {
+    if let Err(e) = execute(engine, chunk).await {
         report_script_error(&e, &String::from_utf8_lossy(source), name, files);
     }
 }
@@ -130,16 +130,17 @@ pub fn engine_with_args(program: &str, user_args: &[String], config: &PackageCon
     engine
 }
 
-/// Run one named Luau chunk and time its active and suspended polls.
-async fn execute(chunk: mlua::chunk::Chunk<'_>) -> mlua::Result<()> {
-    chunk
-        .exec_async()
+/// Run one named Luau chunk on the engine's scheduler, as Lute runs a script: the chunk is the first thread, and the
+/// run lasts until no work is left (no thread ready or waiting, no live handle). Times its active and suspended polls.
+async fn execute(engine: &mlua::Lua, chunk: mlua::chunk::Chunk<'_>) -> mlua::Result<()> {
+    let main = chunk.into_function()?;
+    neoc_vm::scheduler::Scheduler::run(engine, main)
         .instrument(tracing::info_span!(target: "neoc_perf", "vm.execute"))
         .await
 }
 
-/// Drains any tasks spawned via `std:task` that outlive the main script. Exits
-/// with code 1 if any of them errored.
+/// After a run: reports the `std:task` tasks that failed and that nothing awaited, and exits with code 1 if any did,
+/// or if a thread of `@lute/task` failed (each was reported when it did).
 pub async fn drain_scheduler(engine: &mlua::Lua) {
     if let Some(scheduler) = engine.app_data_ref::<neoc_vm::scheduler::Scheduler>() {
         scheduler.wait_all();

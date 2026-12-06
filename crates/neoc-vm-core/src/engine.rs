@@ -19,9 +19,8 @@ use crate::scheduler::Scheduler;
 /// The `io` and `package` libraries are not opened either and stay on the list so a library a future mlua opens by
 /// default is removed. Paths are dotted; the last segment is the key removed from its parent table.
 ///
-/// `coroutine.close` goes too, although Lute has it: it kills a suspended thread whoever made it, and a `std:task`
-/// task's thread killed that way fails with "coroutine is non-resumable" instead of ending as cancelled. It comes back
-/// with real threads for `task` (story 030, step 8).
+/// `coroutine.close` stays, as in Lute: an engine with a scheduler makes it tell the scheduler
+/// ([`install_runtime_state`]), so a `std:task` task whose thread is closed ends as cancelled.
 const STRIPPED_GLOBALS: &[&str] = &[
     "load",
     "loadstring",
@@ -33,7 +32,6 @@ const STRIPPED_GLOBALS: &[&str] = &[
     "collectgarbage",
     "require",
     "string.dump",
-    "coroutine.close",
     "io",
     "package",
 ];
@@ -83,9 +81,15 @@ pub fn worker_engine(lua: &Lua) -> Option<WorkerEngineFn> {
 /// What the modules keep per engine: the registry of what the script spawns and the `std:task` scheduler over it.
 /// [`make_engine_in`] sets it; an embedder that builds its own engine from [`make_bare_engine`] and offers the modules
 /// itself calls this first.
+///
+/// `coroutine.close` is made to tell the scheduler when a script closes one of its threads
+/// ([`install_close`](crate::scheduler::install_close)); an engine that cannot allocate that wrapper keeps Luau's own,
+/// and a closed task then ends when its wait does.
 pub fn install_runtime_state(lua: &Lua, life: Life) {
     Life::adopt(lua, life.clone());
     lua.set_app_data(Scheduler::with_life(life));
+    // only out of memory fails here, and the engine still works without the wrapper
+    let _wrapped = crate::scheduler::install_close(lua);
 }
 
 /// An engine with the curated standard library and nothing else: no modules, no scheduler and no `require`. For an
@@ -332,7 +336,7 @@ mod tests {
             .expect("script");
         assert_eq!(
             (load.as_str(), os.as_str(), close.as_str(), require.as_str()),
-            ("nil", "table", "nil", "function")
+            ("nil", "table", "function", "function")
         );
     }
 

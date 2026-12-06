@@ -15,7 +15,9 @@
 //! [`RequirePolicy`]'s, asked as the entry is about to load and never when a name is only looked up. Files the Lua
 //! loader finds run on the script's globals, shared as Lua 5.1 shares them between a script and its modules (a module
 //! required by path gets a global table of its own in a read-only engine, see [`luau_require`](crate::luau_require)).
-//! By default their top level runs synchronously. Embedders can install a yielding require.
+//! A module required by path may yield at its top level (wait for a file or a timer), as in Lute: `require` is Luau
+//! code that hands the path to Luau's require-by-string with a Luau call. One the Lua 5.1 loaders find by name runs its
+//! top level in the call. Embedders can install a yielding require for those too.
 
 use ::std::sync::{Arc, Mutex, PoisonError};
 use std::fmt::Write as _;
@@ -173,11 +175,14 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     package.raw_set("loaders", loaders)?;
     package.raw_set("loadlib", loadlib(lua, &natives)?)?;
     package.raw_set("seeall", seeall(lua)?)?;
+    let caller = crate::luau_require::Caller::default();
     let by_path = lua.create_require_function(
-        crate::luau_require::LuteRequirer::new(config.source.clone()).offering(config.allowed.as_deref()),
+        crate::luau_require::LuteRequirer::new(config.source.clone())
+            .offering(config.allowed.as_deref())
+            .noting(caller.clone()),
     )?;
     lua.set_app_data(ByPath(by_path.clone()));
-    globals.raw_set("require", require(lua, &package, loaded, by_path)?)?;
+    globals.raw_set("require", require(lua, &package, loaded, by_path, caller)?)?;
     globals.raw_set("package", package)?;
     let config = config.clone();
     crate::engine::set_worker_engine(lua, Arc::new(move |life| make_writable_engine(life, &config)));
@@ -418,19 +423,62 @@ impl Loading {
 #[derive(Clone)]
 struct ByPath(Function);
 
-fn require(lua: &Lua, package: &Table, loaded: Table, by_path: Function) -> mlua::Result<Function> {
+/// The engine's `require`, Luau code (named [`REQUIRE_CHUNK`](crate::luau_require::REQUIRE_CHUNK)): a path goes to
+/// Luau's require-by-string with a Luau call, so the module's top level may yield (wait for a file, a timer) as in
+/// Lute; a name goes to the Lua 5.1 loaders, whose modules run their top level in the call. Before it hands a path
+/// over it notes the chunk that called it, which the requirer reads as the requiring file.
+const REQUIRE: &str = r"
+local type, is_path, note, by_path, named = type, ...
+return function(name)
+    if type(name) == 'string' and is_path(name) then
+        note()
+        return by_path(name)
+    end
+    return named(name)
+end
+";
+
+fn require(
+    lua: &Lua,
+    package: &Table,
+    loaded: Table,
+    by_path: Function,
+    caller: crate::luau_require::Caller,
+) -> mlua::Result<Function> {
     let (package, loading) = (package.clone(), Arc::new(Loading::default()));
-    lua.create_function(move |lua, name: String| {
-        if crate::luau_require::is_path(&name) {
-            return by_path.call::<Value>(name);
-        }
+    let named = lua.create_function(move |lua, name: String| {
         let value: Value = loaded.get(name.as_str())?;
         if value.as_boolean() != Some(false) && !value.is_nil() {
             return Ok(value);
         }
         let _module = loading.enter(&name)?;
         load(lua, &package, &loaded, &name)
-    })
+    })?;
+    let is_path = lua.create_function(|_, name: mlua::LuaString| {
+        Ok(crate::luau_require::is_path(&name.to_string_lossy()))
+    })?;
+    // the chunk that called `require`: the first frame above it that is not a native function, as mlua's
+    // require-by-string looks for it (level 0 is this function, 1 the Luau `require`)
+    let note = lua.create_function(move |lua, ()| {
+        let mut found = None;
+        for level in 2..64 {
+            let frame = lua.inspect_stack(level, |debug| {
+                let source = debug.source();
+                (source.what != "C").then(|| source.source.map(std::borrow::Cow::into_owned))
+            });
+            match frame {
+                None => break,
+                Some(None) => {}
+                Some(Some(source)) => {
+                    found = source;
+                    break;
+                }
+            }
+        }
+        *caller.lock().unwrap_or_else(PoisonError::into_inner) = found;
+        Ok(())
+    })?;
+    lua.load(REQUIRE).set_name(crate::luau_require::REQUIRE_CHUNK).call((is_path, note, by_path, named))
 }
 
 struct LoadingModule<'a>(&'a Loading, &'a str);
@@ -537,6 +585,35 @@ mod tests {
 
     fn run(config: &PackageConfig, main: &str) -> mlua::Result<String> {
         engine(config).load(main).set_name("main.luau").eval::<String>()
+    }
+
+    /// A module required by path may wait at its top level, as in Lute (`require` hands the path over with a Luau
+    /// call), and still resolves its own requires from its file.
+    #[tokio::test]
+    async fn a_module_required_by_path_may_wait_at_its_top_level() {
+        // writable, so the global the test sets reaches the module
+        let lua = make_writable_engine(
+            crate::Life::new(),
+            &config(&[
+                ("lib/m.luau", "local n = pause(20) return require('./n') .. n"),
+                ("lib/n.luau", "return 'n'"),
+            ]),
+        )
+        .expect("engine");
+        let pause =
+            crate::lifecycle::async_function(&lua, crate::lifecycle::Role::Timer, |_, n: i64| async move {
+                tokio::task::yield_now().await;
+                Ok(n + 1)
+            });
+        lua.globals().set("pause", pause.expect("pause")).expect("global");
+        let (value, again, refused): (String, String, String) = lua
+            .load("local _, e = pcall(require, './none') return require('./lib/m'), require('./lib/m'), tostring(e)")
+            .set_name("@main.luau")
+            .eval_async()
+            .await
+            .expect("script");
+        assert_eq!((value.as_str(), again.as_str()), ("n21", "n21"));
+        assert!(refused.contains("none"), "{refused}");
     }
 
     #[test]

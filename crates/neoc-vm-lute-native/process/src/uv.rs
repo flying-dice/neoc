@@ -112,15 +112,6 @@ pub fn strerror(error: &io::Error) -> String {
     .to_owned()
 }
 
-/// Runs `work`, which blocks the thread, without starving the runtime's other tasks when it runs on a worker of a
-/// multi-threaded runtime (`block_in_place`); elsewhere it simply runs. Lute yields to its scheduler instead; until
-/// neoc's Lute scheduler (step 8) the script waits in the call.
-pub fn blocking<T>(work: impl FnOnce() -> T) -> T {
-    let multi_threaded = tokio::runtime::Handle::try_current()
-        .is_ok_and(|handle| handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
-    if multi_threaded { tokio::task::block_in_place(work) } else { work() }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{c_str, strerror};

@@ -274,6 +274,35 @@ fn fail<T>(message: &str) -> LuteResult<T> {
     Err(LuteError::Located(message.to_owned()))
 }
 
+// ---- what other native modules need of a Duration ----
+
+/// A `Duration` of `sec` seconds and `nsec` nanoseconds, as Lute's `createDurationFromTimespec` makes one (what
+/// `@lute/fs`'s `stat` gives for a file's times).
+///
+/// # Errors
+/// Fails when the engine cannot allocate the userdata.
+pub fn duration_from_timespec(lua: &Lua, sec: i64, nsec: i32) -> mlua::Result<AnyUserData> {
+    lua.create_userdata(Duration(Spec { sec, nsec }))
+}
+
+/// A `Duration` of `seconds`, as Lute's `createDurationFromSeconds` makes one.
+///
+/// # Errors
+/// Fails when the engine cannot allocate the userdata.
+pub fn duration_from_seconds(lua: &Lua, seconds: f64) -> mlua::Result<AnyUserData> {
+    lua.create_userdata(Duration(Spec::from_seconds(seconds)))
+}
+
+/// The seconds of `value` when it is a `Duration` (`getSecondsFromTimespec(getTimespecFromDuration(...))`, what
+/// `@lute/task`'s `wait` and `delay` read), `None` for anything else.
+#[must_use]
+pub fn duration_seconds(value: &Value) -> Option<f64> {
+    match value {
+        Value::UserData(data) => data.borrow::<Duration>().ok().map(|duration| duration.0.seconds()),
+        _ => None,
+    }
+}
+
 // ---- Duration constructors ----
 
 fn new_duration(lua: &Lua, spec: Spec) -> LuteResult<AnyUserData> {

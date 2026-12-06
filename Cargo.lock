@@ -2656,6 +2656,7 @@ dependencies = [
  "neoc-vm-lute-io",
  "neoc-vm-lute-process",
  "neoc-vm-lute-system",
+ "neoc-vm-lute-task",
  "neoc-vm-lute-time",
  "neoc-vm-std",
  "serde_json",
@@ -3190,8 +3191,11 @@ name = "neoc-vm-lute-fs"
 version = "0.2.0"
 dependencies = [
  "neoc-vm-core",
+ "neoc-vm-lute-time",
+ "notify",
  "rustix",
  "same-file",
+ "tokio",
 ]
 
 [[package]]
@@ -3221,6 +3225,15 @@ dependencies = [
  "rustix",
  "sysctl",
  "sysinfo",
+]
+
+[[package]]
+name = "neoc-vm-lute-task"
+version = "0.2.0"
+dependencies = [
+ "neoc-vm-core",
+ "neoc-vm-lute-time",
+ "tokio",
 ]
 
 [[package]]

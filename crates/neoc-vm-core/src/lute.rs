@@ -9,9 +9,15 @@
 //!
 //! A native module's functions raise their errors as Lute's do, as plain Lua strings: build each with [`function`],
 //! which raises a [`LuteError`] as a string (after the caller's position for a [`LuteError::Located`] one, as
-//! `luaL_error` adds it) where an `mlua::Error` would reach the script as an error object.
+//! `luaL_error` adds it) where an `mlua::Error` would reach the script as an error object. A function that waits (a
+//! file, a child process, a stream: where Lute yields to its scheduler) is built with [`async_function`]: its thread
+//! waits in the [scheduler](crate::scheduler) and the others run meanwhile.
+
+use std::future::Future;
 
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, MaybeSend, MultiValue, Table, Value};
+
+use crate::lifecycle::{Role, async_function as host_async_function};
 
 /// One of Lute's native modules: its name below `@lute` (`process`, `net/client`) and what builds its table.
 pub struct LuteModule {
@@ -109,6 +115,62 @@ where
             Err(LuteError::Located(message)) => position(lua, CALLER) + &message,
         };
         Ok(MultiValue::from_iter([Value::Boolean(false), Value::String(lua.create_string(message)?)]))
+    })?;
+    raise(lua)?.call(native)
+}
+
+/// How far up the stack the code that called an [`async_function`] is, seen from the Rust function while it starts
+/// its work: the Rust function (0), mlua's Luau wrapper that polls the future (1), the [`RAISE`] wrapper (2), the
+/// caller (3).
+const ASYNC_CALLER: usize = 3;
+
+/// A function of a native Lute module that waits, as Lute's yield to its scheduler: `body` checks the call's arguments
+/// and starts the work (a [`LuteError::Located`] it returns has the caller's position, as from [`function`]); the
+/// calling thread waits for the future it returns, and other threads run meanwhile. Called in a coroutine the script
+/// resumed itself (`coroutine.resume`), it yields that coroutine (with no values) to its resumer, and the scheduler
+/// resumes it when the work is done, as Lute's loop does ([`wait_yielding`](crate::scheduler::wait_yielding)). What
+/// the future fails with is
+/// raised as a plain string (a [`LuteError::Located`] one too: the position is no longer known), as Lute's
+/// `UVRequest::fail` raises it.
+///
+/// # Errors
+/// Fails when the engine cannot allocate the function.
+pub fn async_function<A, R, F, Fut>(lua: &Lua, body: F) -> mlua::Result<Function>
+where
+    A: FromLuaMulti,
+    R: IntoLuaMulti + 'static,
+    F: Fn(&Lua, A) -> LuteResult<Fut> + Send + 'static,
+    Fut: Future<Output = LuteResult<R>> + Send + 'static,
+{
+    let native = host_async_function(lua, Role::Wait, move |lua: Lua, args: A| {
+        let started = match body(&lua, args) {
+            Err(LuteError::Located(message)) => {
+                Err(LuteError::Plain(position(&lua, ASYNC_CALLER) + &message))
+            }
+            other => other,
+        };
+        // a coroutine the script resumed itself inside a scheduler thread yields to its resumer while it waits, as
+        // in Lute, and the scheduler resumes it
+        let nested = crate::scheduler::nested(&lua);
+        async move {
+            let message = match started {
+                Ok(work) => {
+                    match if nested { crate::scheduler::wait_yielding(&lua, work).await? } else { work.await }
+                    {
+                        Ok(values) => {
+                            let mut values = values.into_lua_multi(&lua)?;
+                            values.push_front(Value::Boolean(true));
+                            return Ok(values);
+                        }
+                        Err(LuteError::Engine(error)) => return Err(error),
+                        Err(LuteError::Plain(message) | LuteError::Located(message)) => message,
+                    }
+                }
+                Err(LuteError::Engine(error)) => return Err(error),
+                Err(LuteError::Plain(message) | LuteError::Located(message)) => message,
+            };
+            Ok(MultiValue::from_iter([Value::Boolean(false), Value::String(lua.create_string(message)?)]))
+        }
     })?;
     raise(lua)?.call(native)
 }
@@ -231,6 +293,33 @@ mod tests {
         assert_eq!(kind, "string");
         assert_eq!(message, "main.luau:2: Error: no file supplied\n");
         assert_eq!(direct, "Error: no file supplied\n");
+    }
+
+    /// An async function waits in its future, and raises as a sync one does: an argument refused before it waits after
+    /// the calling line, what the work refused as the message alone.
+    #[tokio::test]
+    async fn an_async_function_waits_and_raises_as_lute_does() {
+        let lua = mlua::Lua::new();
+        let double = super::async_function(&lua, |_, n: i64| -> LuteResult<_> {
+            if n < 0 {
+                return Err(LuteError::Located("negative".to_owned()));
+            }
+            Ok(async move {
+                tokio::task::yield_now().await;
+                if n == 0 { Err(LuteError::Plain("zero".to_owned())) } else { Ok(n * 2) }
+            })
+        });
+        lua.globals().set("double", double.expect("a function")).expect("a global");
+        let (value, negative, zero): (i64, String, String) = lua
+            .load(
+                "local _, negative = pcall(function()\n  double(-1)\nend)\nlocal _, zero = pcall(double, 0)\n\
+                 return double(21), negative, zero",
+            )
+            .set_name("@main.luau")
+            .eval_async()
+            .await
+            .expect("script");
+        assert_eq!((value, negative.as_str(), zero.as_str()), (42, "main.luau:2: negative", "zero"));
     }
 
     #[test]

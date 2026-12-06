@@ -190,7 +190,8 @@ fn position(message: &str) -> Option<(&str, usize)> {
         let (place, _) = frame.split_once(": in ")?;
         let (chunk, line) = place.rsplit_once(':')?;
         let line = line.parse::<usize>().ok().filter(|&line| line > 0)?;
-        (chunk != "[C]" && chunk != "__mlua_require").then_some((chunk, line))
+        (chunk != "[C]" && chunk != "__mlua_require" && chunk != "__neoc_require")
+            .then_some((chunk, line))
     })
 }
 
