@@ -38,25 +38,35 @@ class RatioGateTests(unittest.TestCase):
         self.assertEqual(verdict(1.3, {"max_ratio": 1.2, "warn_ratio": 1.05}), "fail")
         self.assertEqual(verdict(1.08, {"warn_ratio": 1.05}), "warn")
 
-    def test_grading_a_lane_separates_failures_warnings_and_gaps(self):
-        result = grade_ratios({"a": 0.9, "b": 1.2, "c": 1.7, "d": None})
+    def test_gated_workloads_fail_the_lane_and_the_rest_are_only_reported(self):
+        ratios = {"a": 0.9, "b": 1.2, "c": 1.7, "d": None, "e": 1.7, "f": None}
+        result = grade_ratios(ratios, gated={"a", "b", "c", "d"})
         self.assertEqual(result["passed"], ["a"])
         self.assertTrue(result["warnings"][0].startswith("b:"))
         self.assertTrue(result["failures"][0].startswith("c:"))
-        self.assertTrue(result["not_comparable"][0].startswith("d:"))
+        self.assertTrue(result["failures"][1].startswith("d:"), "a named criterion with no reference cannot be graded")
+        self.assertEqual(len(result["failures"]), 2)
+        self.assertTrue(result["over_limit"][0].startswith("e:"))
+        self.assertEqual(len(result["not_comparable"]), 2)
+        self.assertEqual(result["labels"], {"a": "pass", "b": "warn", "c": "over 1.5x", "d": "not comparable",
+                                            "e": "over 1.5x", "f": "not comparable"})
         self.assertEqual(problems(result), result["failures"])
 
-    def test_warnings_and_single_gaps_do_not_fail_a_lane_but_nothing_comparable_does(self):
-        self.assertEqual(problems(grade_ratios({"a": 1.3, "b": None})), [])
-        self.assertEqual(len(problems(grade_ratios({"a": None}))), 1)
-        self.assertEqual(len(problems(grade_ratios({}))), 1)
+    def test_without_a_criterion_nothing_fails_but_everything_is_labelled(self):
+        result = grade_ratios({"a": 1.2, "b": 3.0, "c": None}, gated=set())
+        self.assertEqual(problems(result), [])
+        self.assertEqual(result["labels"], {"a": "warn", "b": "over 1.5x", "c": "not comparable"})
+
+    def test_by_default_every_workload_is_gated(self):
+        self.assertEqual(len(problems(grade_ratios({"a": 1.7, "b": None}))), 2)
 
     def test_a_warning_is_an_actions_annotation_only_under_actions(self):
         lines = []
-        result = grade_ratios({"kv": 1.3})
+        result = grade_ratios({"kv": 1.3, "slow": 2.0}, gated={"kv"})
         with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
             announce("platform", result, lines.append)
         self.assertTrue(lines[0].startswith("::warning "))
+        self.assertEqual(len(lines), 2, "a reported over-limit workload is annotated too")
         lines.clear()
         with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
             announce("platform", result, lines.append)

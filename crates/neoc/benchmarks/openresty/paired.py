@@ -171,9 +171,11 @@ def write_table(reference, out):
 
 
 def ratio_check(report):
-    """Grade each paired workload's neoc/OpenResty ratio against the criterion (see ratio_gate); the self-baseline
-    comparison in grade() stays report-only."""
-    return ratio_gate.grade_ratios({name: metrics(row)['paired_cost_ratio'] for name, row in report['cases'].items()})
+    """Label each paired module workload's neoc/OpenResty ratio (see ratio_gate). No story criterion names a module
+    workload yet, so none can fail the lane: they are reported until the internal-module rollout adds criteria. The
+    self-baseline comparison in grade() stays report-only."""
+    return ratio_gate.grade_ratios({name: metrics(row)['paired_cost_ratio'] for name, row in report['cases'].items()},
+                                   gated=set())
 
 
 def grade(current, previous, tolerance=0.15):

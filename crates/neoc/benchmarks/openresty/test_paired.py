@@ -16,8 +16,8 @@ def evidence(neoc=100, resty=80):
 
 
 class PairedRatioTests(unittest.TestCase):
-    def test_each_workload_is_graded_by_its_own_paired_ratio(self):
-        for neoc, resty, bucket in ((100, 100, 'passed'), (125, 100, 'warnings'), (160, 100, 'failures')):
+    def test_each_workload_is_labelled_by_its_own_paired_ratio_and_none_fails_the_lane(self):
+        for neoc, resty, bucket in ((100, 100, 'passed'), (125, 100, 'warnings'), (160, 100, 'over_limit')):
             self.assertEqual(len(ratio_check(evidence(neoc, resty))[bucket]), 1, (neoc, resty))
 
     def test_the_self_baseline_comparison_stays_report_only_for_the_ratio(self):
