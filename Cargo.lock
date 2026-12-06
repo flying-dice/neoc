@@ -2654,6 +2654,7 @@ dependencies = [
  "neoc-vm-lute-crypto",
  "neoc-vm-lute-fs",
  "neoc-vm-lute-io",
+ "neoc-vm-lute-net",
  "neoc-vm-lute-process",
  "neoc-vm-lute-system",
  "neoc-vm-lute-task",
@@ -3205,6 +3206,21 @@ dependencies = [
  "neoc-vm-core",
  "rustix",
  "tokio",
+]
+
+[[package]]
+name = "neoc-vm-lute-net"
+version = "0.2.0"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "neoc-net",
+ "neoc-vm-core",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
 ]
 
 [[package]]
