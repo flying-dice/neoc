@@ -31,7 +31,11 @@ fn mlua_ir_is_the_workspaces_revision() {
 
 #[test]
 fn mlua_is_the_abis_version() {
-    let ours = manifest("Cargo.toml");
-    let pin = format!("mlua = {{ version = \"={}\"", neoc_abi::MLUA);
-    assert!(ours.contains(&pin), "neoc-module must pin {pin} ...}}: the mlua the ABI names");
+    let workspace = manifest("../../Cargo.toml");
+    let pin = format!("mlua        = {{ version = \"={}\"", neoc_abi::MLUA);
+    assert!(workspace.contains(&pin), "the workspace must pin {pin} ...}}: the mlua the ABI names");
+    assert!(
+        manifest("Cargo.toml").contains("mlua = { workspace = true }"),
+        "neoc-module takes the workspace's mlua pin"
+    );
 }

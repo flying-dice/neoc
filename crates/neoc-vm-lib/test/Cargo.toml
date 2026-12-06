@@ -17,7 +17,7 @@ neoc-vm-core = { workspace = true }
 neoc-vm-std = { workspace = true }
 mlua-ir = { workspace = true }
 # The engine is Luau.
-mlua = { version = "0.12", features = ["luau", "async", "send", "serialize", "macros"] }
+mlua = { workspace = true, features = ["async", "send", "macros"] }
 memchr = "2"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"

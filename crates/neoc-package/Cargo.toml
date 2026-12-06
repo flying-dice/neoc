@@ -18,7 +18,7 @@ thiserror = { workspace = true }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
-mlua = { version = "0.12", features = ["luau"] }
+mlua = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]

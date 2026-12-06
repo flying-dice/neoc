@@ -22,8 +22,8 @@ testing = ["dep:mlua-ir-gen"]
 neoc-abi = { workspace = true }
 # The mlua and mlua-ir a module is built with, re-exported: a module depends on this crate alone. mlua is the ABI's
 # version (tests/pins.rs); mlua-ir is the workspace's revision without its `send` feature, which module mode refuses
-# (tests/pins.rs keeps the two revisions one).
-mlua = { version = "=0.12.2", features = ["luau", "serialize"] }
+# (tests/pins.rs keeps the two revisions one). mlua's pin is the workspace's single line.
+mlua = { workspace = true }
 mlua-ir = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "c5ff8c72543c684b1063ad21d3d7aeb802102fd1" }
 serde = { version = "1", optional = true }
 itoa = { version = "1", optional = true }
