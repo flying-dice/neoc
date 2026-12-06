@@ -288,6 +288,139 @@ mod tests {
         );
     }
 
+    /// The handler of an upgrade request runs once, as Lute's does: one that yields, or waits in a host call, is let
+    /// go of there (the rest of it never runs) and the request is answered `500 upgrade handler cannot yield`; one
+    /// that accepted the upgrade before it yielded is upgraded. A plain request's handler may still wait.
+    #[test]
+    fn an_upgrade_handler_that_waits_is_answered_500() {
+        let lua = lua();
+        run(
+            &lua,
+            r#"
+            local base
+            local instance = server.serve({
+                port = 0,
+                handler = function(req, current)
+                    if req.path == "/plain" then
+                        return "plain"
+                    elseif req.path == "/yield" then
+                        coroutine.yield()
+                        after_yield = true
+                    elseif req.path == "/wait" then
+                        waited = client.request(base .. "/plain").body
+                    else
+                        current:upgrade(req)
+                        coroutine.yield()
+                        after_accept = true
+                    end
+                end,
+                websocket = { open = function(ws) ws:close(4000, "bye") end },
+            })
+            base = `127.0.0.1:{instance.port}`
+            local key = { ["sec-websocket-key"] = "dGhlIHNhbXBsZSBub25jZQ==", ["sec-websocket-version"] = "13" }
+            local r = client.request(base .. "/yield", { headers = key })
+            yielded = { r.status, r.body }
+            r = client.request(base .. "/wait", { headers = key })
+            waiting = { r.status, r.body }
+            r = client.request(base .. "/plain", { headers = key })
+            plain = { r.status, r.body }
+            local closed = false
+            client.websocket(`ws://{base}/accept`, { onclose = function(code) closed = code end })
+            while not closed do pass() end
+            accepted = { closed }
+            instance.close()
+            "#,
+        );
+        assert_eq!(strings(&lua, "yielded"), ["500", "upgrade handler cannot yield"]);
+        assert_eq!(strings(&lua, "waiting"), ["500", "upgrade handler cannot yield"]);
+        assert_eq!(strings(&lua, "plain"), ["200", "plain"]);
+        assert_eq!(strings(&lua, "accepted"), ["4000"]);
+        let rest: (Option<bool>, Option<String>, Option<bool>) =
+            lua.load("return after_yield, waited, after_accept").eval().unwrap();
+        assert_eq!(rest, (None, None, None), "a handler that stopped never goes on");
+    }
+
+    /// A request waiting on a server that never answers is let go of when its thread is closed, whether the scheduler
+    /// parked it (a thread of its own) or it yielded to the script that resumed it (a coroutine): its connection is
+    /// closed at once, and the run ends.
+    #[test]
+    fn closing_a_thread_lets_go_of_its_request() {
+        use std::io::Read as _;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Duration;
+
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = silent.local_addr().unwrap().port();
+        let connected = Arc::new(AtomicUsize::new(0));
+        // takes both requests (counted once they have started to arrive), then reads each until the client closes its
+        // connection (or 10 s pass)
+        let counted = connected.clone();
+        let server = std::thread::spawn(move || {
+            let mut connections = Vec::new();
+            for _ in 0..2 {
+                let (mut connection, _) = silent.accept().unwrap();
+                connection.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+                let mut first = [0; 4];
+                connection.read_exact(&mut first).unwrap();
+                connections.push((first, connection));
+                counted.fetch_add(1, Ordering::SeqCst);
+            }
+            connections
+                .into_iter()
+                .map(|(first, mut connection)| {
+                    let mut received = first.to_vec();
+                    connection
+                        .read_to_end(&mut received)
+                        .map(|_| String::from_utf8_lossy(&received).into_owned())
+                })
+                .collect::<Vec<_>>()
+        });
+        let lua = lua();
+        let count = lua.create_function(move |_, ()| Ok(connected.load(Ordering::SeqCst))).unwrap();
+        lua.globals().set("connected", count).unwrap();
+        let defer = lua
+            .create_function(|lua, body: mlua::Function| {
+                let thread = lua.create_thread(body)?;
+                neoc_vm_core::scheduler::defer_thread(lua, thread.clone(), mlua::MultiValue::new())?;
+                Ok(thread)
+            })
+            .unwrap();
+        lua.globals().set("defer", defer).unwrap();
+        let main = lua
+            .load(format!(
+                r#"
+                local url = "127.0.0.1:{port}/"
+                local parked = defer(function() client.request(url) done = true end)
+                local co = coroutine.create(function() client.request(url) done = true end)
+                coroutine.resume(co)
+                while connected() < 2 do pass() end
+                waiting = {{ coroutine.status(parked), coroutine.status(co) }}
+                coroutine.close(parked)
+                coroutine.close(co)
+                "#
+            ))
+            .set_name("@main.luau")
+            .into_function()
+            .unwrap();
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        runtime
+            .block_on(async {
+                tokio::time::timeout(Duration::from_secs(20), Scheduler::run(&lua, main)).await
+            })
+            .expect("the run ends once the waiting threads are closed")
+            .unwrap();
+        assert_eq!(strings(&lua, "waiting"), ["suspended", "suspended"]);
+        let done: Option<bool> = lua.load("return done").eval().unwrap();
+        assert_eq!(done, None);
+        // the runtime still runs: only letting go of the requests closed their connections
+        for received in server.join().unwrap() {
+            let received = received.expect("the connection is closed, not left open");
+            assert!(received.starts_with("GET / HTTP/1.1"), "{received}");
+        }
+        drop(runtime);
+    }
+
     /// A WebSocket both ways: a binary message stays a buffer, the client's text is echoed, and the server's close
     /// reaches both sides with its code and reason.
     #[test]

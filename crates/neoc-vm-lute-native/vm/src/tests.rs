@@ -73,3 +73,27 @@ async fn failures_read_as_lutes() {
     assert!(parts[2].ends_with("Failed to copy arguments between VMs"), "{}", parts[2]);
     assert_eq!(parts[3], "bad");
 }
+
+/// Calls into one child overlap: each runs on a thread of the child's own while the callers wait, so a short call made
+/// second answers before a long one made first.
+#[tokio::test(flavor = "multi_thread")]
+async fn calls_into_a_child_overlap() {
+    // the module crate registers `@lute/task` once it is linked
+    let _ = neoc_vm_lute_task::open;
+    let out = run(
+        &[(
+            "slow.luau",
+            r#"local task = require("@lute/task")
+            return { after = function(tag, seconds) task.wait(seconds) return tag end }"#,
+        )],
+        r#"local vm, task = require("@lute/vm"), require("@lute/task")
+        local c = vm.create("./slow")
+        local order = {}
+        task.spawn(function() table.insert(order, c.after("long", 0.3)) end)
+        task.spawn(function() table.insert(order, c.after("short", 0.05)) end)
+        while #order < 2 do task.wait(0.01) end
+        return table.concat(order, ",")"#,
+    )
+    .await;
+    assert_eq!(out.unwrap(), "short,long");
+}

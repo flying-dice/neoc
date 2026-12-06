@@ -3276,6 +3276,7 @@ name = "neoc-vm-lute-vm"
 version = "0.2.0"
 dependencies = [
  "neoc-vm-core",
+ "neoc-vm-lute-task",
  "tokio",
  "tracing",
 ]
