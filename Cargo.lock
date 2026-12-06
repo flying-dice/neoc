@@ -3097,6 +3097,7 @@ version = "0.2.0"
 dependencies = [
  "neoc-vm-core",
  "rustix",
+ "same-file",
 ]
 
 [[package]]

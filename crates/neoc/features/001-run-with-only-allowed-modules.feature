@@ -102,6 +102,31 @@ Feature: Run a script with only the modules it was allowed
       ./?.luau
       """
 
+  @ac-3
+  Scenario: A module required by path has globals of its own, as in Lute
+    Given a file `mod.luau` containing:
+      """
+      leaked = "from module"
+      return { printer = type(print), mine = tostring(mine) }
+      """
+    And a file `main.luau` containing:
+      """
+      mine = "from main"
+      local saved = print
+      print = "shadowed"
+      local seen = require("./mod")
+      print = saved
+      print("module sees print as " .. seen.printer .. " and mine as " .. seen.mine)
+      print("main sees leaked as " .. tostring(leaked))
+      """
+    When I run neoc run main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      module sees print as function and mine as nil
+      main sees leaked as nil
+      """
+
   @ac-4
   Scenario: Allowing one module does not allow another
     Given a file `main.luau` containing:

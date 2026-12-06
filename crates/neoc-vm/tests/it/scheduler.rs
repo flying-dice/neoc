@@ -427,3 +427,33 @@ fn error_in_spawned_task_isolated() {
         assert_eq!(h2_ok, "ok");
     });
 }
+
+/// A module required by path runs on globals of its own, and so do the tasks it spawns: a task reads the module's
+/// global, not the script's, and the script never sees the module's.
+#[test]
+fn a_modules_tasks_keep_its_globals() {
+    rt().block_on(async {
+        let source = neoc_vm::resolve::MemorySource::new([(
+            "m.luau".to_owned(),
+            br#"
+            local task = require("std:task")
+            secret = "module"
+            return {
+                read = function()
+                    return task.spawn(function() task.wait(0.01) return secret end):await()
+                end,
+            }
+            "#
+            .to_vec(),
+        )]);
+        let config = neoc_vm::PackageConfig::default().reading(std::sync::Arc::new(source));
+        let e = neoc_vm::package::make_engine(neoc_vm::Life::new(), &config).expect("engine");
+        let (read, seen): (String, String) = e
+            .load(r#"secret = "script" local m = require("./m") return m.read(), secret"#)
+            .set_name("main.luau")
+            .eval_async()
+            .await
+            .expect("script");
+        assert_eq!((read.as_str(), seen.as_str()), ("module", "script"));
+    });
+}

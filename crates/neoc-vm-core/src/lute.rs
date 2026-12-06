@@ -6,8 +6,12 @@
 //! require-by-string reaches it at `@lute/<name>` ([`luau_require`](crate::luau_require)), and the engine's
 //! [`RequirePolicy`](crate::modules::RequirePolicy) is asked about it under that name, `@lute/process`, as about any
 //! built-in module: Lute's pure-Luau `@std` and `@batteries` need no grant, since they can only use what was granted.
+//!
+//! A native module's functions raise their errors as Lute's do, as plain Lua strings: build each with [`function`],
+//! which raises a [`LuteError`] as a string (after the caller's position for a [`LuteError::Located`] one, as
+//! `luaL_error` adds it) where an `mlua::Error` would reach the script as an error object.
 
-use mlua::{Lua, Table};
+use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, MaybeSend, MultiValue, Table, Value};
 
 /// One of Lute's native modules: its name below `@lute` (`process`, `net/client`) and what builds its table.
 pub struct LuteModule {
@@ -18,6 +22,101 @@ pub struct LuteModule {
 }
 
 inventory::collect!(LuteModule);
+
+/// What a native Lute function raises, as Lute's C++ raises it.
+#[derive(Debug)]
+pub enum LuteError {
+    /// A failure Lute reports through its scheduler (`UVRequest::fail`, then `scheduleLuauError`, which pushes the
+    /// message with `lua_pushlstring` and resumes the thread with it as the error): the message alone.
+    Plain(String),
+    /// `luaL_error` (and the argument checks built on it, `luaL_checkstring`): the message after the position of the
+    /// Luau code that called the function (`main.luau:3: `), or alone when the caller is not Luau code (`pcall(f)`).
+    Located(String),
+    /// An error of the engine itself (out of memory, the script ending with `process.exit`), raised as it is.
+    Engine(mlua::Error),
+}
+
+impl From<mlua::Error> for LuteError {
+    fn from(error: mlua::Error) -> Self {
+        Self::Engine(error)
+    }
+}
+
+/// What a native Lute function returns: its values, or the error it raises as Lute does.
+pub type LuteResult<T> = Result<T, LuteError>;
+
+/// The Luau that raises what a native function reports: given the Rust function, a function that calls it and, when
+/// it reports a message, raises it with `error(message, 0)`, a plain string.
+const RAISE: &str = r"
+local error = error
+local function finish(ok, ...)
+    if ok then
+        return ...
+    end
+    error((...), 0)
+end
+return function(native)
+    return function(...)
+        return finish(native(...))
+    end
+end
+";
+
+/// The function of [`RAISE`] in an engine, compiled once.
+struct Raise(Function);
+
+/// How far up the stack the code that called a native function is, seen from the Rust function: the Rust function
+/// itself (0), the [`RAISE`] wrapper that called it (1), then the caller (2). Luau makes no tail calls, so the wrapper
+/// is always there.
+const CALLER: usize = 2;
+
+/// A function of a native Lute module: `body` run on the call's arguments, the [`LuteError`] it returns raised as a
+/// plain string as Lute raises it, so a `pcall` around it catches a `string` with Lute's exact message.
+///
+/// # Errors
+/// Fails when the engine cannot allocate the function.
+pub fn function<A, R, F>(lua: &Lua, body: F) -> mlua::Result<Function>
+where
+    A: FromLuaMulti,
+    R: IntoLuaMulti,
+    F: Fn(&Lua, A) -> LuteResult<R> + MaybeSend + 'static,
+{
+    let native = lua.create_function(move |lua, args: A| -> mlua::Result<MultiValue> {
+        let message = match body(lua, args) {
+            Ok(values) => {
+                let mut values = values.into_lua_multi(lua)?;
+                values.push_front(Value::Boolean(true));
+                return Ok(values);
+            }
+            Err(LuteError::Engine(error)) => return Err(error),
+            Err(LuteError::Plain(message)) => message,
+            Err(LuteError::Located(message)) => position(lua, CALLER) + &message,
+        };
+        Ok(MultiValue::from_iter([Value::Boolean(false), Value::String(lua.create_string(message)?)]))
+    })?;
+    raise(lua)?.call(native)
+}
+
+/// `luaL_where(L, level)`: `<short_src>:<line>: ` of the function `level` up the stack when it is Luau code running a
+/// line, and otherwise nothing.
+fn position(lua: &Lua, level: usize) -> String {
+    lua.inspect_stack(level, |debug| {
+        let line = debug.current_line().filter(|line| *line > 0)?;
+        let source = debug.source();
+        Some(format!("{}:{line}: ", source.short_src.as_deref().unwrap_or("?")))
+    })
+    .flatten()
+    .unwrap_or_default()
+}
+
+fn raise(lua: &Lua) -> mlua::Result<Function> {
+    if let Some(raise) = lua.app_data_ref::<Raise>() {
+        return Ok(raise.0.clone());
+    }
+    let raise: Function = lua.load(RAISE).set_name("=lute").eval()?;
+    lua.set_app_data(Raise(raise.clone()));
+    Ok(raise)
+}
 
 /// The alias Lute's native modules answer to: `require("@lute/process")`.
 pub const ALIAS: &str = "lute";
@@ -69,4 +168,61 @@ pub fn file(path: &str) -> Option<&'static LuteModule> {
     let (name, is_init) = module.strip_suffix("/init").map_or((module, false), |folder| (folder, true));
     let found = self::module(name)?;
     (is_init == is_dir(name)).then_some(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LuteError, LuteResult, function};
+
+    /// A Lua with four native functions: one failing plainly, one failing as `luaL_error` does, one that works and one
+    /// whose failure is the engine's.
+    fn lua() -> mlua::Lua {
+        let lua = mlua::Lua::new();
+        let plain = function(&lua, |_, ()| -> LuteResult<()> {
+            Err(LuteError::Plain("Error opening file x: no such file or directory".to_owned()))
+        });
+        let located = function(&lua, |_, ()| -> LuteResult<()> {
+            Err(LuteError::Located("Error: no file supplied\n".to_owned()))
+        });
+        let fine = function(&lua, |_, (a, b): (i64, i64)| -> LuteResult<(i64, i64)> { Ok((a + b, a * b)) });
+        let engine = function(&lua, |_, ()| -> LuteResult<()> { Err(mlua::Error::runtime("engine").into()) });
+        for (name, made) in [("plain", plain), ("located", located), ("fine", fine), ("engine", engine)] {
+            lua.globals().set(name, made.expect("a function")).expect("a global");
+        }
+        lua
+    }
+
+    /// A plain failure reaches `pcall` as the string Lute raises, with nothing added.
+    #[test]
+    fn a_plain_failure_is_caught_as_the_string_alone() {
+        let (kind, message): (String, String) = lua()
+            .load("local ok, e = pcall(plain) assert(not ok) return typeof(e), e")
+            .set_name("@main.luau")
+            .eval()
+            .expect("script");
+        assert_eq!(kind, "string");
+        assert_eq!(message, "Error opening file x: no such file or directory");
+    }
+
+    /// `luaL_error` puts the calling line first, and nothing when the caller is not Luau code.
+    #[test]
+    fn a_located_failure_has_the_callers_position() {
+        let (kind, message, direct): (String, String, String) = lua()
+            .load("local ok, e = pcall(function()\n  located()\nend)\nlocal _, d = pcall(located)\nreturn typeof(e), e, d")
+            .set_name("@main.luau")
+            .eval()
+            .expect("script");
+        assert_eq!(kind, "string");
+        assert_eq!(message, "main.luau:2: Error: no file supplied\n");
+        assert_eq!(direct, "Error: no file supplied\n");
+    }
+
+    #[test]
+    fn values_pass_through_and_engine_errors_stay_the_engines() {
+        let lua = lua();
+        let (sum, product): (i64, i64) = lua.load("return fine(2, 3)").eval().expect("script");
+        assert_eq!((sum, product), (5, 6));
+        let kind: String = lua.load("local _, e = pcall(engine) return typeof(e)").eval().expect("script");
+        assert_ne!(kind, "string");
+    }
 }

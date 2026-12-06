@@ -21,5 +21,10 @@ neoc-vm-core = { workspace = true }
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["fs"] }
 
+# `copy` succeeds on one file twice as libuv's `fs__copyfile` does, by comparing the two files' identity, which std
+# does not expose on Windows.
+[target.'cfg(not(unix))'.dependencies]
+same-file = "1"
+
 [lints]
 workspace = true
