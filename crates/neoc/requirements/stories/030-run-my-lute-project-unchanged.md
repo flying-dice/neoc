@@ -19,7 +19,7 @@ That is the one measure. Every step below turns more of those files green, and t
 - All 26 pass.
 - A script that requires only `@std`, `@batteries`, `@lute` and its own files gives the same output and exit status under `neoc run` as under `lute run`.
 
-**Status today:** 9 of 26. Run the scoreboard with `bun scripts/lute-tests.ts` (after `cargo build -p neoc`); `bun scripts/lute-tests.check.ts` checks the scoreboard itself against its fixtures (`scripts/lute-tests.fixtures`). Slice 1, [Lute's JSON library unchanged](031-use-lutes-json-library-unchanged.md), is done: `require` by path, the pinned library embedded, `newproxy` and `utf8` back.
+**Status today:** 11 of 26. Run the scoreboard with `bun scripts/lute-tests.ts` (after `cargo build -p neoc`); `bun scripts/lute-tests.check.ts` checks the scoreboard itself against its fixtures (`scripts/lute-tests.fixtures`). Slice 1, [Lute's JSON library unchanged](031-use-lutes-json-library-unchanged.md), is done: `require` by path, the pinned library embedded, `newproxy` and `utf8` back.
 
 ## Plan
 
@@ -29,18 +29,18 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 | --- | --- | --- | --- |
 | 1 | **The scoreboard** (`scripts/lute-tests.ts`). A command that runs each test file on neoc the way `lute test` does (require the file, run the registered tests with `@std/test`'s runner and reporter) and prints the table. Record the baseline. | none (0/26 recorded) | [x] |
 | 2 | **Native modules and `@lute/process`, enough for the runner.** The way neoc provides `@lute/*` (where the code lives, how a module is granted), and the parts of `@lute/process` the runner and reporter call (`exit` and what `@std/process` needs to load). | `tests/std/stringext`, `tests/std/tableext`, `tests/batteries/base64`, `cli`, `collections/deque`, `difftext`, `toml` (7) | [x] |
-| 3 | **Luau's built-ins as Lute offers them.** Every global and library Lute's runtime gives a script (`os`, `debug`, `vector`, `getfenv`, `setfenv`, `collectgarbage("count")`, `coroutine.close`), read-only as in Lute. Independent of step 2. | whatever the earlier steps left red for a missing built-in | [ ] |
+| 3 | **Luau's built-ins as Lute offers them.** Every global and library Lute's runtime gives a script (`os`, `debug`, `vector`, `integer`, `gcinfo`), read-only as in Lute; `getfenv`, `setfenv` and `collectgarbage` stay out because Lute removes them, and `coroutine.close` waits for step 8. | none directly; Lute's assertions and reporter work (they need `debug`) | [x] |
 | 4 | **`@lute/system`, and `@std/path` on it.** Values as Lute's implementation gives them (`os` is `uname`'s system name). | `tests/std/path/path.posix`, `path.win32` (2) | [x] |
-| 5 | **`@lute/fs`.** Files, folders, handles, `readIntoBuffer`, `watch`; errors raised as Lute raises them; binary data as `buffer`. | `tests/std/json`, `tests/std/fs`, `tests/batteries/glob`, `tests/std/test` (4) | [ ] |
-| 6 | **The rest of `@lute/process`, and `@lute/io`.** `run`, `system`, `onSignal`, `homedir`, `pid`, `execPath` (`cwd` came with step 4); reading and writing the standard streams. | `tests/std/process`, `tests/std/io` (2) | [ ] |
+| 5 | **`@lute/fs`.** Files, folders, handles, links; errors raised as Lute raises them. `watch` waits for step 8 and file times for step 7. (The pinned Lute has no `readIntoBuffer`.) | `tests/std/json`, `tests/batteries/glob` (2) | [x] |
+| 6 | **The rest of `@lute/process`, and `@lute/io`.** `run`, `system`, `onSignal`, `homedir`, `pid`, `execPath` (`cwd` came with step 4); reading and writing the standard streams. | `tests/std/process`, `tests/std/io`, `tests/std/test` (3; `std/test` needs `execPath`, `args` and `run`) | [ ] |
 | 7 | **`@lute/time`.** `Duration` and `Instant` with their operators. | `tests/std/time` (1) | [ ] |
-| 8 | **`task` ordering on tokio.** Real Luau threads from `spawn`, `defer` and `delay`; deferred threads interleave at yields; `spawn` runs inline; a run lasts until no work is left. | `tests/lute/task` (1) | [ ] |
+| 8 | **`task` ordering on tokio.** Real Luau threads from `spawn`, `defer` and `delay`; deferred threads interleave at yields; `spawn` runs inline; a run lasts until no work is left. | `tests/lute/task`, `tests/std/fs` (2; `std/fs` also needs `fs.watch` and step 7's durations) | [ ] |
 | 9 | **`@lute/crypto`.** Digests, `secretbox` compatible with Lute's, `password`. Independent of steps 5 to 8. | `tests/lute/crypto` (1) | [ ] |
 | 10 | **`@lute/net`.** The client, the server, WebSockets both ways, as callbacks. | `tests/lute/net`, `tests/std/net` (2) | [ ] |
 | 11 | **`@lute/vm`.** `vm.create`. | `tests/lute/vm` (1) | [ ] |
 | 12 | **`@lute/luau` and `@lute/syntax`.** `compile`, `load`, `resolveModule`, and Luau's parser as Lute's tree types describe it. | `tests/std/luau`, `tests/std/syntax/parser`, `printer`, `query`, `utils` (5) | [ ] |
 
-7 + 2 + 4 + 2 + 1 + 1 + 1 + 2 + 1 + 5 = 26.
+7 (step 2) + 2 (4) + 2 (5) + 3 (6) + 1 (7) + 2 (8) + 1 (9) + 2 (10) + 1 (11) + 5 (12) = 26.
 
 ## Decisions made along the way
 
@@ -49,6 +49,8 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 - **A module only offers what is built:** an unbuilt function is absent, never a stub. (Step 2.)
 - **The scoreboard's own check:** `--root <dir>` points it at another tests folder, so `scripts/lute-tests.check.ts` can prove it tells a passing file from a failing one, names the first failing case, ends a run that outlives `--timeout` (SIGTERM, then SIGKILL after 2 s, pipes read at most 1 s past the end) and refuses bad usage with exit 2. Until step 3 brings `debug` back, `@std/test`'s assertions cannot record a failure on neoc (they call `debug.info`), so the failing fixture raises the record an assertion raises, and a real file whose failures go unrecorded reports how many failed. (Step 4.)
 - **`@lute/system` values come from where libuv 1.50 reads them**, as Lute's C++ gives them: memory in MiB (Lute's code, not its `.luau` definitions), `uptime` with `/proc/uptime`'s fraction on Linux, `tmpdir` from `TMPDIR`/`TMP`/`TEMP`/`TEMPDIR` then `/tmp` with no trailing `/` and raw bytes kept, `freeMemory` on macOS as free plus speculative pages, `threadCount` as libuv computes it from cgroup quotas and weights, macOS `uptime` raising when the boot time cannot be read. `cpus` stays absent: Lute's per-processor times come from a Mach call on macOS that no safe Rust API offers, and the workspace forbids unsafe code. (Step 4.)
+- **Built-ins are read-only in `neoc run`, not yet in NeoCloud apps.** `make_read_only` freezes the libraries and `_G` and gives the main state a writable global table that reads through, as Lute's `luaL_sandbox` does; a script's own globals may shadow built-ins, as in Lute. Luau's `safeenv` stays off, because with it a chunk keeps reading an old `package.path` after a script assigns it. NeoCloud apps gain the restored libraries but keep writable built-ins until NeoCloud opts in. (Step 3.)
+- **`@lute/fs` runs synchronously** inside the call (a script cannot tell), opens files with Lute's exact flag rules through `rustix` on Unix, and words errors as Lute and libuv do. (Step 5.)
 - **Known differences from Lute:** a path cannot climb above the folder neoc runs in, so an `init.luau` at that root stays module `init` and its `./` stays inside; `exit` also ends processes the script started, as every neoc exit does (steps 1 and 2); Windows `uptime` is whole seconds, where libuv keeps the fraction (step 4).
 - **`@lute/*` in NeoCloud:** an app is offered a `@lute/<m>` module only if it is granted, and none is offered to apps today (PR 1 review). Path requires do not work in NeoCloud apps yet: its yielding `require` makes mlua's navigator fail with "require is not supported in this context" (backlog).
 - **Not yet compiled on Linux:** the Linux-only code of `threadCount` (cgroup quotas, affinity) and `uptime`. The work stays local, so no CI runs it; check it once Docker or a Linux cross-toolchain is available.
@@ -60,6 +62,7 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 | 2026-12-06 | 0 / 26 | scoreboard in place; every file stops at the first native module, `@lute/process` |
 | 2026-12-06 | 7 / 26 | step 2: `@self` and `./` from `init` modules, native `@lute/*` modules, `@lute/process.exit`, `@lute/system.os`/`arch`; `path.posix` runs 75 of 77 cases (the rest need `process.cwd`) |
 | 2026-12-06 | 9 / 26 | step 4: `@lute/system` (all but `cpus`), `@lute/process.cwd`; `path.posix` and `path.win32` pass; the scoreboard ends hung runs, names the first failing case and has its own check |
+| 2026-12-06 | 11 / 26 | PR 2: step 3 (built-ins, read-only in `neoc run`) and step 5 (`@lute/fs`); `std/json` and `batteries/glob` pass; `std/process` now names its failing cases |
 
 ## How the work is done
 
