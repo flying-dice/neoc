@@ -52,18 +52,10 @@ impl Store {
     /// Connect, waiting for Postgres to come up, and create the schema once (an advisory lock keeps three nodes
     /// starting together from racing each other).
     pub async fn connect(url: &str, sealer: Sealer) -> anyhow::Result<Self> {
-        let mut attempt = 0;
-        let pool = loop {
-            match PgPoolOptions::new().max_connections(16).connect(url).await {
-                Ok(pool) => break pool,
-                Err(error) if attempt < 30 => {
-                    attempt += 1;
-                    tracing::info!(%error, "waiting for Postgres");
-                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-                }
-                Err(error) => return Err(error.into()),
-            }
-        };
+        let pool = neocloud_ports::retry_startup("Postgres", 30, || {
+            PgPoolOptions::new().max_connections(16).connect(url)
+        })
+        .await?;
         let mut tx = pool.begin().await?;
         sqlx::query("SELECT pg_advisory_xact_lock(4242)").execute(&mut *tx).await?;
         for fragment in schema::ALL {

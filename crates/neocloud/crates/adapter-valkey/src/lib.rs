@@ -12,18 +12,9 @@ pub struct ValkeyCache {
 impl ValkeyCache {
     pub async fn connect(url: &str) -> anyhow::Result<Self> {
         let client = redis::Client::open(url)?;
-        let mut attempt = 0;
-        loop {
-            match client.get_multiplexed_async_connection().await {
-                Ok(connection) => return Ok(Self { connection }),
-                Err(error) if attempt < 30 => {
-                    attempt += 1;
-                    tracing::info!(%error, "waiting for Valkey");
-                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-                }
-                Err(error) => return Err(error.into()),
-            }
-        }
+        let connection =
+            neocloud_ports::retry_startup("Valkey", 30, || client.get_multiplexed_async_connection()).await?;
+        Ok(Self { connection })
     }
 }
 

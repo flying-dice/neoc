@@ -126,18 +126,10 @@ impl KafkaQueue {
         node: &str,
         coordination: Arc<dyn Coordination>,
     ) -> anyhow::Result<Self> {
-        let mut attempt = 0;
-        let client = loop {
-            match ClientBuilder::new(brokers.to_vec()).client_id(format!("neocloud-{node}")).build().await {
-                Ok(client) => break client,
-                Err(error) if attempt < 60 => {
-                    attempt += 1;
-                    tracing::info!(%error, "waiting for Kafka");
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                }
-                Err(error) => return Err(error.into()),
-            }
-        };
+        let client = neocloud_ports::retry_startup("Kafka", 60, || {
+            ClientBuilder::new(brokers.to_vec()).client_id(format!("neocloud-{node}")).build()
+        })
+        .await?;
         let controller = client.controller_client()?;
         let existing: BTreeSet<String> =
             client.list_topics().await?.into_iter().map(|topic| topic.name).collect();

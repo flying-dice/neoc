@@ -10,12 +10,14 @@ mod clock;
 mod coordination;
 mod logs;
 mod source;
+mod startup;
 
 pub use adapters::{AdapterInfo, AdapterRegistry, AdapterScript, AdapterValidator, Changes, NewAdapter};
 pub use clock::{now_ms, now_secs_f64};
 pub use coordination::Coordination;
 pub use logs::{Logs, Record};
 pub use source::{Account, Asset, Listing, Release, SourcePort};
+pub use startup::retry_startup;
 
 use serde::Serialize;
 use serde_json::Value;
