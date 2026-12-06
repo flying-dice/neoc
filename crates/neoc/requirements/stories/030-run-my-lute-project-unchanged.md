@@ -9,14 +9,14 @@ As a Lute user, I want to run my project's scripts with neoc without changing th
 
 ## The goal
 
-**All 26 of Lute's own test files, at the pinned release (v1.0.0, `crates/neoc-vm-lute/lute/tests`), pass on neoc.**
+**25 of Lute's own 26 test files, at the pinned release (v1.0.0, `crates/neoc-vm-lute/lute/tests`), pass on neoc, and the 26th, `std/luau`, passes every case but the three that need Luau's type checker** ([decision 032](../decisions/032-no-luau-type-checker-for-now.md)).
 
 That is the one measure. Every step below turns more of those files green, and the scoreboard says how far we are.
 
 ## Acceptance criteria
 
 - One command runs each of the 26 test files on neoc, from the Lute checkout, and prints which pass and which fail, with the count.
-- All 26 pass.
+- 25 pass, and `std/luau` fails only its `LuauTypeofModuleSuite` cases ([decision 032](../decisions/032-no-luau-type-checker-for-now.md)).
 - A script that requires only `@std`, `@batteries`, `@lute` and its own files gives the same output and exit status under `neoc run` as under `lute run`.
 - Performance, against Lute v1.0.0 on the same machine in paired trials (`crates/neoc/benchmarks/lute/`, [decision 026](../decisions/026-lute-is-neocs-reference.md)): requiring a tree of 50 small modules by path, running an empty script, a `@lute/fs` write-then-read loop on 1 KiB files, `@lute/crypto` sha256 of 1 MiB, and `task` spawn/defer/delay each take at most 1.5x Lute's time, and warn above 1.1x.
 
@@ -62,6 +62,8 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 - **Running like Lute (PR 3):** `neoc <file> a b` runs the file as `neoc run <file> -- a b`; chunks are named as Lute names them (`@<path>`, Lute's library `@@std/…`), so errors read `<path>:<line>:`; `@lute/process.args[1]` is the program (a script's path, `<eval>` for `-e`, a compiled executable's `argv[0]`). `NEOC_ALLOW` takes the names `--allow` takes; there is no variable for `-A`, so an allow-all never reaches child processes unseen.
 - **One grant per module, honestly described ([decision 031](../decisions/031-a-grant-trusts-everything-the-module-can-do.md)):** `@lute/process`, which Lute's `@std/path` loads, trusts a script to run any program and read and write the environment, so it is effectively full trust; the guides say so. `neoc bogus` still exits 2: the `neoc <file>` shorthand applies only to an existing file or a `.luau`/`.lua` name. (PR 3 review.)
 - **Backlog from PR 3:** recalibrate the OpenResty `cli` lane's `cli-error` reference with the performance-baseline procedure (neoc's error text is now `failure.lua:2:`; needs a GitHub calibration run).
+- **`@lute/vm` (step 11):** a child engine comes from neoc's worker factory, so it never has more grants than its parent and is read-only exactly when its parent is; when a child function raises, the call raises (Lute leaves the caller waiting forever).
+- **`@lute/luau` (step 12):** one crate compiles Lute's own C++ (`luau.cpp` without `typeofModule`, its module resolvers) against the Luau mlua already builds, so the binary carries one Luau; the only unsafe code is one documented line in that crate. `luau.load` accepts only the value `luau.compile` returned in the same process ([decision 015](../decisions/015-never-run-luau-bytecode.md) holds); `resolveModule` reports paths on the real file system, as Lute does, and loads nothing. v1.0.0 has no separate `@lute/syntax`: the tree lives in `@lute/luau`.
 - **Known differences from Lute:** a path cannot climb above the folder neoc runs in, so an `init.luau` at that root stays module `init` and its `./` stays inside; `exit` also ends processes the script started, as every neoc exit does (steps 1 and 2); Windows `uptime` is whole seconds, where libuv keeps the fraction (step 4).
 - **`@lute/*` in NeoCloud:** an app is offered a `@lute/<m>` module only if it is granted, and none is offered to apps today (PR 1 review). Path requires do not work in NeoCloud apps yet: its yielding `require` makes mlua's navigator fail with "require is not supported in this context" (backlog).
 - **Not yet compiled on Linux:** the Linux-only code of `threadCount` (cgroup quotas, affinity) and `uptime`. The work stays local, so no CI runs it; check it once Docker or a Linux cross-toolchain is available.

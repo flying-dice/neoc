@@ -54,7 +54,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 
 ### Lute compatibility
 
-- [Run my Lute project on neoc unchanged](stories/030-run-my-lute-project-unchanged.md) (the goal: all 26 of Lute's test files pass; the plan and scoreboard)
+- [Run my Lute project on neoc unchanged](stories/030-run-my-lute-project-unchanged.md) (the goal: 25 of Lute's 26 test files pass, `std/luau` all but `typeofModule`; the plan and scoreboard)
 - [Use Lute's JSON library unchanged](stories/031-use-lutes-json-library-unchanged.md) (slice 1)
 
 ## Designs
@@ -101,6 +101,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [neoc's own library lives under `@neoc/` and stays reference-first](decisions/029-neocs-own-library-lives-under-neoc-and-stays-reference-first.md) (decided by the product owner, 2026-12-06)
 - [Environment variables configure the allow list, alongside the flags](decisions/030-environment-variables-configure-the-allow-list.md) (decided by the product owner, 2026-12-06)
 - [A grant trusts everything the module can do, `@lute/process` included](decisions/031-a-grant-trusts-everything-the-module-can-do.md) (decided by the product owner, 2026-12-06)
+- [No Luau type checker for now: `luau.typeofModule` stays absent](decisions/032-no-luau-type-checker-for-now.md) (decided by the product owner, 2026-12-06)
 
 ## Scope
 
