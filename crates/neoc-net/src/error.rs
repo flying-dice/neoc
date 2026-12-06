@@ -124,15 +124,15 @@ impl NetError {
         }
     }
 
-    pub fn invalid_input(reason: impl Into<String>) -> Self {
+    pub(crate) fn invalid_input(reason: impl Into<String>) -> Self {
         Self::InvalidInput { reason: reason.into() }
     }
 
-    pub fn invalid_url(reason: impl Into<String>) -> Self {
+    pub(crate) fn invalid_url(reason: impl Into<String>) -> Self {
         Self::InvalidUrl { reason: reason.into() }
     }
 
-    pub fn connect(reason: impl Into<String>) -> Self {
+    pub(crate) fn connect(reason: impl Into<String>) -> Self {
         Self::Connect { reason: reason.into() }
     }
 
@@ -149,7 +149,7 @@ impl NetError {
         Self::timed_out(TimeLimit::IdleTimeout, crate::idle::message(idle))
     }
 
-    pub fn connection_lost(reason: impl Into<String>) -> Self {
+    pub(crate) fn connection_lost(reason: impl Into<String>) -> Self {
         Self::ConnectionLost { reason: reason.into() }
     }
 
@@ -162,7 +162,8 @@ impl NetError {
         let reason = chain(e);
         if io_kind(e) == Some(io::ErrorKind::TimedOut) {
             Self::TimedOut { limit: TimeLimit::System, reason }
-        } else if e.is_parse() || e.is_parse_status() || e.is_parse_too_large() {
+        } else if e.is_parse() {
+            // every parse failure, a status line or a head too large included
             Self::BadResponse { reason }
         } else if e.is_user() && !e.to_string().contains("dispatch task is gone") {
             // a refusal of hyper's own (a method or URI it cannot send); when the connection's driver has gone,
@@ -192,7 +193,7 @@ fn io_kind(e: &(dyn std::error::Error + 'static)) -> Option<io::ErrorKind> {
 }
 
 /// `e` and its causes as one line (`error reading a body from connection: connection reset by peer`).
-pub fn chain(e: &(dyn std::error::Error + 'static)) -> String {
+pub(crate) fn chain(e: &(dyn std::error::Error + 'static)) -> String {
     let mut out = e.to_string();
     let mut cause = e.source();
     while let Some(c) = cause {

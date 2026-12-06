@@ -96,7 +96,6 @@ pub(crate) struct Limits {
     pub idle: Duration,
     /// For the whole request, redirects and body included; none by default.
     pub total: Option<Duration>,
-    pub max_body: u64,
     /// The most redirects to follow; 0 follows none.
     pub redirects: u32,
 }
@@ -132,7 +131,6 @@ impl Prepared {
             connect: seconds("connect_timeout", opts.connect_timeout)?,
             idle: seconds("idle_timeout", opts.idle_timeout)?,
             total: opts.timeout.map(|secs| seconds("timeout", secs)).transpose()?,
-            max_body: opts.max_body,
             redirects: if opts.follow_redirects { opts.max_redirects } else { 0 },
         };
         let prepared = Self { method, url, headers, body, ca_pem, limits };
@@ -253,7 +251,7 @@ mod tests {
         assert_eq!(prepared.limits.connect, Duration::from_secs(10));
         assert_eq!(prepared.limits.idle, Duration::from_secs(60));
         assert_eq!(prepared.limits.total, None);
-        assert_eq!(prepared.limits.max_body, 64 << 20);
+        assert_eq!(ClientOptions::default().max_body, 64 << 20);
         assert_eq!(prepared.limits.redirects, 16);
         assert!(prepared.headers.is_empty() && prepared.ca_pem.is_none());
         assert!(matches!(prepared.body, RequestBody::Empty));

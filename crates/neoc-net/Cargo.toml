@@ -19,7 +19,7 @@ parking_lot = { workspace = true }
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 # The HTTP client. `client-legacy` for its `HttpConnector`: name lookup and Happy Eyeballs (RFC 8305) for the TCP
 # connect.
-hyper = { version = "1", features = ["client", "server", "http1"] }
+hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "client-legacy"] }
 tower-service = "0.3"
 http-body-util = "0.1"

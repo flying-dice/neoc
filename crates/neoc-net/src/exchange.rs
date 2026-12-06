@@ -63,18 +63,6 @@ pub struct Response {
     pub body: Body,
 }
 
-/// A finished response: the last one of the redirect chain, its body read in full.
-pub struct FullResponse {
-    /// The status code.
-    pub status: u16,
-    /// The headers, one entry per name.
-    pub headers: Vec<(String, String)>,
-    /// The body.
-    pub body: Vec<u8>,
-    /// The URL the response came from: the last one of the chain.
-    pub url: String,
-}
-
 /// Idle HTTP/1 connections belonging to one caller, normally one Lua VM.
 #[derive(Clone, Default)]
 pub struct HttpPool(Arc<Mutex<Vec<IdleConnection>>>);
@@ -125,18 +113,9 @@ impl BodyCloser {
     }
 }
 
-/// Perform the request `prepared` describes and read the whole body, at most `max_body` bytes. The connections it
-/// opens are spawned with `spawn`: a spawner that aborts them (an engine shutting down) closes them.
-pub async fn fetch(prepared: Prepared, spawn: &Spawner) -> Result<FullResponse, NetError> {
-    let max_body = prepared.limits.max_body;
-    let response = send(prepared, spawn).await?;
-    let Response { status, headers, url, body, .. } = response;
-    let body = body.read_all(max_body).await?;
-    Ok(FullResponse { status, headers, body, url })
-}
-
 /// Perform the request `prepared` describes, up to the head of the response the chain ends at. The body is read
-/// with [`Body::chunk`] or [`Body::read_all`]; the whole-request `timeout` goes on applying to those reads.
+/// with [`Body::chunk`] or [`Body::read_all`]; the whole-request `timeout` goes on applying to those reads. The
+/// connections it opens are spawned with `spawn`: a spawner that aborts them (an engine shutting down) closes them.
 pub async fn send(prepared: Prepared, spawn: &Spawner) -> Result<Response, NetError> {
     send_inner(prepared, spawn, None).await
 }
@@ -194,7 +173,7 @@ impl Body {
     }
 
     /// The length the response declares (`Content-Length`), when it declares one.
-    pub fn declared_len(&self) -> Option<u64> {
+    fn declared_len(&self) -> Option<u64> {
         self.incoming.size_hint().exact()
     }
 
@@ -635,7 +614,12 @@ fn secs(d: Duration) -> f64 {
 #[cfg(test)]
 mod reuse_tests {
     use super::*;
-    use crate::{ClientOptions, tokio_spawner};
+    use crate::{ClientOptions, Spawner};
+
+    /// A spawner of plain tokio tasks: the test has nothing to register them with.
+    fn tokio_spawner() -> Spawner {
+        Arc::new(|future| tokio::spawn(future).abort_handle())
+    }
     use std::sync::atomic::AtomicUsize;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
