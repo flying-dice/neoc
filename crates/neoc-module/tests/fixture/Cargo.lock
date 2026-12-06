@@ -280,7 +280,7 @@ dependencies = [
 [[package]]
 name = "mlua-ir"
 version = "0.1.0"
-source = "git+https://github.com/flying-dice/mlua-ir.git?rev=c5ff8c72543c684b1063ad21d3d7aeb802102fd1#c5ff8c72543c684b1063ad21d3d7aeb802102fd1"
+source = "git+https://github.com/flying-dice/mlua-ir.git?rev=f54e06639dd3a7bde9806cd82b50620f499f56f2#f54e06639dd3a7bde9806cd82b50620f499f56f2"
 dependencies = [
  "futures",
  "inventory",
@@ -294,7 +294,7 @@ dependencies = [
 [[package]]
 name = "mlua-ir-macros"
 version = "0.1.0"
-source = "git+https://github.com/flying-dice/mlua-ir.git?rev=c5ff8c72543c684b1063ad21d3d7aeb802102fd1#c5ff8c72543c684b1063ad21d3d7aeb802102fd1"
+source = "git+https://github.com/flying-dice/mlua-ir.git?rev=f54e06639dd3a7bde9806cd82b50620f499f56f2#f54e06639dd3a7bde9806cd82b50620f499f56f2"
 dependencies = [
  "heck",
  "proc-macro-crate",
