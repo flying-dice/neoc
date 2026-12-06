@@ -54,7 +54,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 
 ### Lute compatibility
 
-- [Run my Lute project on neoc unchanged](stories/030-run-my-lute-project-unchanged.md) (the umbrella, with its backlog)
+- [Run my Lute project on neoc unchanged](stories/030-run-my-lute-project-unchanged.md) (the goal: all 26 of Lute's test files pass; the plan and scoreboard)
 - [Use Lute's JSON library unchanged](stories/031-use-lutes-json-library-unchanged.md) (slice 1)
 
 ## Designs

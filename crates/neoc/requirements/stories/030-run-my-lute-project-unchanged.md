@@ -7,23 +7,54 @@ importance: "Must have"
 
 As a Lute user, I want to run my project's scripts with neoc without changing their source, so that I can switch runtimes and keep my code.
 
+## The goal
+
+**All 26 of Lute's own test files, at the pinned release (v1.0.0, `crates/neoc-vm-lute/lute/tests`), pass on neoc.**
+
+That is the one measure. Every step below turns more of those files green, and the scoreboard says how far we are.
+
 ## Acceptance criteria
 
-- Lute's own tests at the pinned Lute release (`tests/std`, `tests/lute`, `tests/batteries`) pass when run on neoc.
+- One command runs each of the 26 test files on neoc, from the Lute checkout, and prints which pass and which fail, with the count.
+- All 26 pass.
 - A script that requires only `@std`, `@batteries`, `@lute` and its own files gives the same output and exit status under `neoc run` as under `lute run`.
 
-**Status today:** in progress, one slice at a time.
+**Status today:** 0 of 26 (no runner yet). Slice 1, [Lute's JSON library unchanged](031-use-lutes-json-library-unchanged.md), is done: `require` by path, the pinned library embedded, `newproxy` and `utf8` back.
 
-## How we get there
+## Plan
 
-Slice by slice: each slice makes one more of Lute's test files pass, and the next slice is the next failing file. Decisions are made when a slice runs into them.
+Each step is one slice, done when its test files pass and the scoreboard is updated here. Steps run in order unless marked independent; a step that turns up a product decision records it on this page when it hits it, not before.
 
-- [x] Plan: decisions [025](../decisions/025-be-a-drop-in-replacement-for-lute.md) to [029](../decisions/029-neocs-own-library-lives-under-neoc-and-stays-reference-first.md).
-- [x] Slice 1: [Use Lute's JSON library unchanged](031-use-lutes-json-library-unchanged.md).
+| Step | What it builds | Test files it turns green | Done |
+| --- | --- | --- | --- |
+| 1 | **The scoreboard.** A command that runs each test file on neoc the way `lute test` does (require the file, run the registered tests with `@std/test`'s runner and reporter) and prints the table. Record the baseline. | none (0/26 recorded) | [ ] |
+| 2 | **Native modules and `@lute/process`, enough for the runner.** The way neoc provides `@lute/*` (where the code lives, how a module is granted), and the parts of `@lute/process` the runner and reporter call (`exit` and what `@std/process` needs to load). | `tests/std/stringext`, `tests/std/tableext`, `tests/batteries/base64`, `cli`, `collections/deque`, `difftext`, `toml` (7) | [ ] |
+| 3 | **Luau's built-ins as Lute offers them.** Every global and library Lute's runtime gives a script (`os`, `debug`, `vector`, `getfenv`, `setfenv`, `collectgarbage("count")`, `coroutine.close`), read-only as in Lute. Independent of step 2. | whatever the earlier steps left red for a missing built-in | [ ] |
+| 4 | **`@lute/system`, and `@std/path` on it.** Values as Lute's implementation gives them (`os` is `uname`'s system name). | `tests/std/path/path.posix`, `path.win32` (2) | [ ] |
+| 5 | **`@lute/fs`.** Files, folders, handles, `readIntoBuffer`, `watch`; errors raised as Lute raises them; binary data as `buffer`. | `tests/std/json`, `tests/std/fs`, `tests/batteries/glob`, `tests/std/test` (4) | [ ] |
+| 6 | **The rest of `@lute/process`, and `@lute/io`.** `run`, `system`, `onSignal`, `cwd`, `homedir`, `pid`, `execPath`; reading and writing the standard streams. | `tests/std/process`, `tests/std/io` (2) | [ ] |
+| 7 | **`@lute/time`.** `Duration` and `Instant` with their operators. | `tests/std/time` (1) | [ ] |
+| 8 | **`task` ordering on tokio.** Real Luau threads from `spawn`, `defer` and `delay`; deferred threads interleave at yields; `spawn` runs inline; a run lasts until no work is left. | `tests/lute/task` (1) | [ ] |
+| 9 | **`@lute/crypto`.** Digests, `secretbox` compatible with Lute's, `password`. Independent of steps 5 to 8. | `tests/lute/crypto` (1) | [ ] |
+| 10 | **`@lute/net`.** The client, the server, WebSockets both ways, as callbacks. | `tests/lute/net`, `tests/std/net` (2) | [ ] |
+| 11 | **`@lute/vm`.** `vm.create`. | `tests/lute/vm` (1) | [ ] |
+| 12 | **`@lute/luau` and `@lute/syntax`.** `compile`, `load`, `resolveModule`, and Luau's parser as Lute's tree types describe it. | `tests/std/luau`, `tests/std/syntax/parser`, `printer`, `query`, `utils` (5) | [ ] |
 
-Backlog, unordered, refined when reached: running Lute's own test files (a test runner for `@std/test`, starting with `json.test.luau`, which also needs `@std/fs` and `@std/path`); the rest of the pure-Luau `@std` modules; the native `@lute/*` modules one at a time; `task` ordering on tokio; Luau native code generation and the performance comparison against Lute; `@neoc/` names and conversion between `@neoc/json` handles and Lute's values; zero trust for `@lute/*`; the parser and compiler APIs.
+7 + 2 + 4 + 2 + 1 + 1 + 1 + 2 + 1 + 5 = 26.
+
+## Scoreboard
+
+| Date | Passing | Note |
+| --- | ---: | --- |
+| 2026-12-06 | 0 / 26 | no runner yet |
+
+## How the work is done
+
+Workers build each step on the local branch `lute`; the coordinator reviews the diff, runs the checks that cover it, updates this page and commits. Nothing is pushed. A step starts by reading this page and the step's test files, and ends with the scoreboard row.
 
 ## Related
 
 - Decision: [Be a drop-in replacement for Lute](../decisions/025-be-a-drop-in-replacement-for-lute.md)
 - Decision: [Lute is neoc's reference](../decisions/026-lute-is-neocs-reference.md)
+- Decision: [Run Lute's own Luau library unchanged](../decisions/028-run-lutes-own-luau-library-unchanged.md)
+- Story: [Use Lute's JSON library unchanged](031-use-lutes-json-library-unchanged.md)
