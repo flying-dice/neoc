@@ -5,7 +5,7 @@ description: Profile and tune an assigned neoc module through its Luau API. Use 
 
 # Tune a neoc module
 
-One worker owns one namespaced module on an isolated branch. The dispatcher assigns the module and starting SHA. In a fresh checkout, switch to the assigned SHA and run `git submodule update --init --recursive` to populate the pinned vendor crates. List the in-tree modules with `python3 crates/neoc/benchmarks/modules/run.py list --pending`. Archive one result directory per assignment so workers can merge independently.
+One worker owns one namespaced module on an isolated branch. The dispatcher assigns the module and starting SHA. In a fresh checkout, switch to the assigned SHA. This skill tunes the modules built into neoc (`std:` and `lib:`); a native module, which lives in its own repository, is tuned with the module kit instead (see the [neoc-module-dev skill](https://github.com/flying-dice/neoc-module-dev-skill)). List the in-tree modules with `python3 crates/neoc/benchmarks/modules/run.py list --pending`. Archive one result directory per assignment so workers can merge independently.
 
 ## Prepare a measurable case
 
@@ -34,7 +34,7 @@ Profile the baseline target separately. Set iterations to roughly one second of 
 python3 "$r" profile "$work/base" "$module" "$work/cpu" --iterations 30000
 ```
 
-Record a specific observation, its suspected cause and one candidate change. Preserve public API, resource caps, errors and cancellation. Add the regression check first if the change introduces a new failure mode. Commit the candidate locally. For a vendor submodule, commit its implementation in the vendor repository and record the new gitlink in the parent checkout. Publish the vendor commit before sharing its parent pin. Then run:
+Record a specific observation, its suspected cause and one candidate change. Preserve public API, resource caps, errors and cancellation. Add the regression check first if the change introduces a new failure mode. Commit the candidate locally. Then run:
 
 ```sh
 python3 "$r" build "$work/candidate"

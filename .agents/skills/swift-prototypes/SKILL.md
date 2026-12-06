@@ -21,7 +21,7 @@ Build the design as a Swift prototype people can run, then prove it. Every image
 
 ## The prototype's hooks
 
-Give the prototype these launch arguments, so tests and images are repeatable and the same code serves both. `Calculator.swift` in the calculator vault is the worked example.
+Give the prototype these launch arguments, so tests and images are repeatable and the same code serves both. [`Calculator.swift`](https://github.com/flying-dice/neocloud-calculator/blob/main/requirements/prototype/Calculator.swift) in neocloud-calculator is the worked example.
 
 | Argument | Does |
 |---|---|
