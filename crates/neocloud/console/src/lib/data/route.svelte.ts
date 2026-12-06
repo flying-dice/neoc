@@ -1,7 +1,7 @@
 import { type Route, consolePages, isSection } from "$lib/links";
 
 /** `#/` projects (also what an unknown path or section falls back to), `#/cluster`, `#/adapters`, `#/p/<app>[/<section>]` a project. */
-export function parseRoute(hash: string): Route {
+function parseRoute(hash: string): Route {
   const consolePage = consolePages.find((p) => p.href === hash);
   if (consolePage) return { page: consolePage.page };
   const match = /^#\/p\/([a-z0-9-]+)(?:\/([a-z]+))?\/?$/.exec(hash);

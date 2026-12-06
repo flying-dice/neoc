@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export const EXAMPLE_SOURCE = `local adapter = require("neocloud:adapter")
+  const EXAMPLE_SOURCE = `local adapter = require("neocloud:adapter")
 local url = adapter.config():get("url")
 
 return {

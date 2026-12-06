@@ -12,6 +12,6 @@ export function nodeView(node: ClusterNode): NodeView {
     heartbeat_age_secs: node.heartbeat_age_secs,
     memory_bytes: apps.reduce((sum, app) => sum + app.memory_bytes, 0),
     apps,
-    native: node.native ?? [],
+    native: node.native,
   };
 }

@@ -21,7 +21,7 @@ export class ApiError extends Error {
 }
 
 /** The node answered, but not with what the control API promises (an HTML page from a proxy, `{}`, the wrong field types). */
-export class BadResponseError extends ApiError {}
+class BadResponseError extends ApiError {}
 
 type Kind = "array" | "object" | "string" | "number";
 /** The fields a caller reads from a response, by kind; a nested shape checks an object's own fields. */
@@ -47,7 +47,7 @@ function mismatch(value: unknown, shape: Shape, where = ""): string | null {
 }
 
 /** Check a decoded response against the shape the caller reads; a miss is a BadResponseError. */
-export function decode<T>(data: unknown, status: number, expect?: Shape): T {
+function decode<T>(data: unknown, status: number, expect?: Shape): T {
   const problem = expect ? mismatch(data, expect) : null;
   if (problem) throw new BadResponseError(status, `Unexpected answer from the control API: ${problem}. Is the console reaching a NeoCloud node?`);
   return data as T;

@@ -6,13 +6,13 @@ export type Project = {
   apis: string[]; granted: string[]; pending: string[];
   source: ProjectSource | null;
 };
-export type ProjectSource = {
+type ProjectSource = {
   kind: string; location: string; auto_deploy: boolean; title: string | null; description: string | null;
   sync_error: string | null; live: string | null; live_asset: string | null; latest: string | null;
   /** The tag of a release held until its extra modules are accepted, and those modules. */
   needs_approval: string | null; extra: string[];
 };
-export type LoadedApp = { revision: string; vms: number; memory_bytes: number; idle_secs: number; load_ms: number; loaded_from: string };
+type LoadedApp = { revision: string; vms: number; memory_bytes: number; idle_secs: number; load_ms: number; loaded_from: string };
 /** `native` lists the modules the node's operator installed on it (its `LUA_CPATH`). */
 export type ClusterNode = { name: string; heartbeat_age_secs: number; healthy: boolean; loaded: Record<string, LoadedApp>; native: string[] };
 export type Cluster = { served_by: string; nodes: ClusterNode[] };
@@ -23,14 +23,14 @@ export type Platform = {
   limits: { call_budget_ms: number; vm_memory_mb: number; pool_size: number; idle_evict_secs: number; bundle_bytes: number };
   security: { api_token: boolean; secrets_encrypted: boolean };
 };
-export type RevisionRelease = { tag: string; asset: string | null; web_url: string | null; version: string | null };
+type RevisionRelease = { tag: string; asset: string | null; web_url: string | null; version: string | null };
 /** `held`: a rollback to this revision waits for approval; the modules it needs that the app is not granted. */
 export type Revision = { id: string; label: string; created_at: number; active: boolean; release: RevisionRelease | null; held: string[] | null };
 /** One change to an app's modules and who or what made it (console, cli, dev, mcp or install). */
 export type GrantEvent = { module: string; action: "granted" | "revoked"; by: string; at: number };
 export type Share = "*" | string[];
 export type Grant = { share?: Share; access?: "read" | "write" };
-export type Binding = { kv?: string; queue?: string; sql?: string };
+type Binding = { kv?: string; queue?: string; sql?: string };
 export type Bundle = {
   entry: string; files: Record<string, string>; vars: Record<string, string>; crons: string[];
   queues: Record<string, { max_retries?: number | null; share?: Share }>;
@@ -90,7 +90,7 @@ export type NewSource = { name: string; kind: string; host: string; location: st
 export type NewAdapter = { name: string; source: string; config: string; grants: string };
 
 /** A node as the pages show it: what is loaded as a list, and its memory already summed. */
-export type NodeApp = { key: string; app: string; vms: number; memory_bytes: number; idle_secs: number; load_ms: number; loaded_from: string };
+type NodeApp = { key: string; app: string; vms: number; memory_bytes: number; idle_secs: number; load_ms: number; loaded_from: string };
 export type NodeView = { name: string; healthy: boolean; heartbeat_age_secs: number; memory_bytes: number; apps: NodeApp[]; native: string[] };
 /** A project card's data: the project, whether its source has a newer release than the live one, and what waits for approval. */
 export type ProjectView = Project & { updateAvailable: boolean; pendingModules: string[]; heldRelease: string | null };

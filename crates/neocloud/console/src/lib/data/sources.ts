@@ -14,7 +14,7 @@ export const sourceKindView = (kind: SourceKind): SourceKindView => ({ ...kind, 
 export const hostLabel = (kind: string, host: string) => (host ? host.replace(/^https?:\/\//, "") : sourceHints(kind).defaultHost);
 
 /** A newer release than the live one exists (the catalog's own `update_available` rule, for the project list that lacks it). */
-export const hasUpdate = (source: NonNullable<Project["source"]>) => Boolean(source.latest && source.latest !== source.live);
+const hasUpdate = (source: NonNullable<Project["source"]>) => Boolean(source.latest && source.latest !== source.live);
 
 /** A project as its card shows it: newer release, declared modules not granted, and a release held for approval. */
 export const projectView = (project: Project): ProjectView => ({
