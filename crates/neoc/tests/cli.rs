@@ -927,3 +927,99 @@ fn a_compiled_executable_carries_its_allowlist_and_never_asks() {
         "{stdout}"
     );
 }
+
+// --- the scheduler: what a run waits for, and what it lets go ---
+
+/// Runs neoc with `args` in `dir`, its standard input a pipe whose writer this test holds open until the run is over,
+/// and fails when the run has not ended within `secs` (it is killed first). What it printed.
+fn run_within(dir: &Path, args: &[&str], secs: u64) -> std::process::Output {
+    use std::io::Read as _;
+    let mut child = Command::new(BIN)
+        .args(args)
+        .current_dir(dir)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let held = child.stdin.take();
+    let mut stdout = child.stdout.take().unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    let out = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stdout.read_to_end(&mut bytes);
+        bytes
+    });
+    let err = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stderr.read_to_end(&mut bytes);
+        bytes
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("neoc {args:?} did not end within {secs} s");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    drop(held);
+    std::process::Output {
+        status,
+        stdout: out.join().unwrap(),
+        stderr: err.join().unwrap(),
+    }
+}
+
+/// Runs `script` (the file `main.luau` in a fresh folder) with `--allow allow`, within `secs`.
+fn run_script_within(script: &str, allow: &str, secs: u64) -> std::process::Output {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "main.luau", script);
+    run_within(dir.path(), &["run", "--allow", allow, "main.luau"], secs)
+}
+
+fn stdout_of(out: &std::process::Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// Story 024: an `@lute/io.read` given up (its coroutine closed) does not keep the program alive once the script is
+/// done, though the input stays open (it once lasted until the input closed).
+#[test]
+fn a_read_of_standard_input_given_up_does_not_keep_the_run_alive() {
+    let out = run_script_within(
+        r#"local io = require("@lute/io")
+local task = require("@lute/task")
+local reader = task.spawn(function() io.read() print("never") end)
+task.wait(0.05)
+coroutine.close(reader)
+print("done")
+"#,
+        "@lute/io,@lute/task",
+        20,
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(stdout_of(&out).trim(), "done");
+}
+
+/// Decision 025: writes of `@lute/io` from several threads reach the output in the order of the calls, as Lute's
+/// stream queue has them.
+#[test]
+fn lute_io_writes_reach_the_output_in_the_order_of_the_calls() {
+    let out = run_script_within(
+        r#"local io = require("@lute/io")
+local task = require("@lute/task")
+for i = 1, 200 do
+    task.spawn(function() io.write(tostring(i) .. "\n") end)
+end
+"#,
+        "@lute/io,@lute/task",
+        30,
+    );
+    assert!(out.status.success(), "{out:?}");
+    let expected: Vec<String> = (1..=200).map(|i| i.to_string()).collect();
+    assert_eq!(stdout_of(&out).lines().collect::<Vec<_>>(), expected);
+}

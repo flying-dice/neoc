@@ -8,8 +8,13 @@
 //! ([`neoc_vm_core::lute::function`]): a bad argument after the calling line, what the system refused as libuv's text
 //! alone.
 //!
-//! As in Lute, the calling thread yields while it reads or writes ([`async_function`]): the work runs on tokio's
-//! blocking pool and the scheduler's other threads run meanwhile.
+//! As in Lute, the calling thread yields while it reads or writes ([`async_function`]) and the scheduler's other threads
+//! run meanwhile. Each stream has a thread of its own, as each of Lute's has a libuv stream:
+//! - writes are queued, in the order of the calls, before the calling thread yields, and written in that order, as
+//!   Lute's `uv_write` queues them;
+//! - a read asks the input's thread for one chunk. A read given up (its coroutine closed) leaves nothing behind that
+//!   keeps the program alive: the input's thread is not one tokio waits for at the end of a run, and what it reads for
+//!   a read given up goes to the next read.
 //!
 //! Known difference: Lute refuses a standard stream that is neither a terminal, a pipe nor a file (a socket:
 //! `Unsupported stdout type`); neoc reads and writes whatever it is.
@@ -17,7 +22,11 @@
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
 use std::future::Future;
-use std::io::{self, Read, Write};
+use std::io;
+use std::sync::OnceLock;
+use std::sync::mpsc;
+
+use tokio::sync::oneshot;
 
 use neoc_vm_core::lute::{LuteError, LuteResult, async_function};
 use neoc_vm_core::mlua::{self, Lua, MultiValue, Table, Value};
@@ -66,26 +75,101 @@ fn write(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
             i + 1
         )));
     }
+    // queued now, in the call, so writes reach the output in the order of the calls
+    let written = if text.is_empty() { None } else { Some(queue_write(text)?) };
     Ok(async move {
-        if text.is_empty() {
-            return Ok(());
+        match written {
+            None => Ok(()),
+            Some(written) => answer(written).await,
         }
-        blocking(move || write_all(&mut io::stdout().lock(), &text)).await
     })
 }
 
+/// What a stream's thread answers a request with.
+type Answer<T> = oneshot::Receiver<io::Result<T>>;
+
+/// A write for the output's thread: the bytes, and where it says they are out.
+type Write = (Vec<u8>, oneshot::Sender<io::Result<()>>);
+
+/// A read for the input's thread: where it gives the chunk (`None` at the end of the input).
+type Read = oneshot::Sender<io::Result<Option<Vec<u8>>>>;
+
+/// The output's thread: it writes what it is given, in order, and answers each write once it is out.
+fn output() -> LuteResult<&'static mpsc::Sender<Write>> {
+    static OUTPUT: OnceLock<mpsc::Sender<Write>> = OnceLock::new();
+    stream_thread(&OUTPUT, "neoc-lute-stdout", |writes| {
+        for (text, done) in writes {
+            let _ = done.send(write_all(&mut io::stdout().lock(), &text));
+        }
+    })
+}
+
+/// Queues `text` on the output's thread.
+fn queue_write(text: Vec<u8>) -> LuteResult<Answer<()>> {
+    let (done, written) = oneshot::channel();
+    output()?
+        .send((text, done))
+        .map_err(|_| LuteError::Plain(strerror(&io::ErrorKind::BrokenPipe.into())))?;
+    Ok(written)
+}
+
+/// The input's thread: it reads one chunk for each request, only when asked. A chunk read for a request given up
+/// meanwhile goes to the next one.
+fn input() -> LuteResult<&'static mpsc::Sender<Read>> {
+    static INPUT: OnceLock<mpsc::Sender<Read>> = OnceLock::new();
+    stream_thread(&INPUT, "neoc-lute-stdin", |reads| {
+        let mut held = None;
+        for wanted in reads {
+            let chunk = held.take().unwrap_or_else(|| read_once(&mut io::stdin().lock()));
+            if let Err(chunk) = wanted.send(chunk) {
+                held = Some(chunk);
+            }
+        }
+    })
+}
+
+/// The sender of the stream thread kept in `slot`, started on first use with `work` over what it receives. The thread
+/// is not tokio's: a run does not wait for it to end, and the program's exit ends it.
+fn stream_thread<T: Send + 'static>(
+    slot: &'static OnceLock<mpsc::Sender<T>>,
+    name: &str,
+    work: fn(mpsc::Receiver<T>),
+) -> LuteResult<&'static mpsc::Sender<T>> {
+    if let Some(sender) = slot.get() {
+        return Ok(sender);
+    }
+    let (sender, receiver) = mpsc::channel();
+    // only the call that sets the slot starts the thread; a sender that lost the race is dropped with its receiver
+    if slot.set(sender).is_ok() {
+        std::thread::Builder::new()
+            .name(name.to_owned())
+            .spawn(move || work(receiver))
+            .map_err(|error| LuteError::Plain(strerror(&error)))?;
+    }
+    slot.get().ok_or_else(|| LuteError::Plain("unknown error".to_owned()))
+}
+
+/// What a stream's thread answered; what the system refused as libuv's text.
+async fn answer<T>(answer: Answer<T>) -> LuteResult<T> {
+    match answer.await {
+        Ok(done) => done.map_err(|error| LuteError::Plain(strerror(&error))),
+        Err(_) => Err(LuteError::Plain(strerror(&io::ErrorKind::BrokenPipe.into()))),
+    }
+}
+
 /// Writes `text` and flushes it, so it is out of the program when `write` returns, as Lute's `uv_write` has it.
-fn write_all(out: &mut impl Write, text: &[u8]) -> io::Result<()> {
+fn write_all(out: &mut impl io::Write, text: &[u8]) -> io::Result<()> {
     out.write_all(text)?;
     out.flush()
 }
 
 /// `read()`: what one read of standard input gives. At the end of the input, `end of file`.
-#[allow(clippy::unnecessary_wraps)] // the shape `async_function` takes
 fn read(lua: &Lua, _: MultiValue) -> LuteResult<impl Future<Output = LuteResult<mlua::LuaString>> + use<>> {
+    let (wanted, chunk) = oneshot::channel();
+    input()?.send(wanted).map_err(|_| LuteError::Plain(strerror(&io::ErrorKind::BrokenPipe.into())))?;
     let lua = lua.clone();
     Ok(async move {
-        match blocking(|| read_once(&mut io::stdin().lock())).await? {
+        match answer(chunk).await? {
             Some(data) => Ok(lua.create_string(data)?),
             None => Err(LuteError::Plain("end of file".to_owned())),
         }
@@ -93,7 +177,7 @@ fn read(lua: &Lua, _: MultiValue) -> LuteResult<impl Future<Output = LuteResult<
 }
 
 /// One read of `input`, of at most [`READ_CHUNK`] bytes; `None` at its end.
-fn read_once(input: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
+fn read_once(input: &mut impl io::Read) -> io::Result<Option<Vec<u8>>> {
     let mut buffer = vec![0; READ_CHUNK];
     loop {
         match input.read(&mut buffer) {
@@ -136,15 +220,6 @@ fn strerror(error: &io::Error) -> String {
         _ => "unknown error",
     }
     .to_owned()
-}
-
-/// Runs `work`, which blocks, on tokio's blocking pool while the calling thread waits in the scheduler; what the
-/// system refused is raised as libuv's text.
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> io::Result<T> + Send + 'static) -> LuteResult<T> {
-    match tokio::task::spawn_blocking(work).await {
-        Ok(done) => done.map_err(|error| LuteError::Plain(strerror(&error))),
-        Err(error) => Err(LuteError::Plain(error.to_string())),
-    }
 }
 
 #[cfg(test)]
