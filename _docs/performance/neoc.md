@@ -11,7 +11,24 @@ Pick a fixture whose input resembles yours. An application that opens a fresh ZI
 
 [Journal: where time went](log/2026-12-04-time-at-the-runtime-boundary.md) · [All workload definitions, controls and paired samples](../../crates/neoc/benchmarks/modules/results/module-tuning-20261204-sol.md)
 
+## How close is neoc to Lute?
+
+Since 6 December 2026, Lute v1.0.0 is neoc's performance reference: on a paired workload neoc fails above 1.5 times Lute's time and warns above 1.1 times. The same Luau script runs on both runtimes, in one Linux container, and must give the same output on both before it is timed. The first reading is local evidence from Docker Desktop on Apple silicon (aarch64), two CPUs, 11 rotated pairs; there is no GitHub reference yet.
+
+| Workload | Ratio (neoc/Lute) | Verdict |
+| --- | ---: | --- |
+| `@std/json` deserialize, 4 KB / 512 KB | 0.66 / 0.67 | pass |
+| `@std/json` serialize, 4 KB / 512 KB | 0.55 / 0.61 | pass |
+| require 50 modules by path | 0.27 | pass |
+| `@lute/fs` write and read back 1 KiB | 0.04 | pass |
+| `@lute/crypto` sha256 of 1 MiB | 1.09 | pass, close to the warning |
+| process startup, empty script | **1.78** | **fail** |
+
+A ratio below 1 means neoc took less time. Expect JSON, module loading, file and hashing work to run at least as fast on neoc. A job made of many very short scripts pays about 1.3 to 2.3 ms more per process: about half of that is loading neoc's larger binary and the rest is setting up the engine. `task` scheduling is not measured yet. Native code generation (mlua's `luau-jit`) made startup and module loading slower and nothing faster, so neoc stays interpreted, as Lute v1.0.0 does. [Journal: first paired reading](log/2026-12-06-neoc-against-lute.md) · [Harness and raw samples](../../crates/neoc/benchmarks/lute/README.md)
+
 ## How close is neoc to OpenResty?
+
+OpenResty was neoc's reference until Lute replaced it on 6 December 2026; it remains NeoCloud's. These readings predate that change.
 
 The 2026-12-04 audit, which still included the vendor modules since removed, covered 90 representative operations in 60 libraries. It found 58 feature matches, 26 partial matches and six operations without a verified equivalent. Seventeen partial matches still performed comparable end-to-end work. Twenty-five pairs call native or bundled APIs and 50 use published modules. Of these 75 pairs, **neoc was within 15% of OpenResty on nine, faster on 18 and slower on 48**. Each operation counts once, so these totals describe coverage. Your application’s mix determines its wall time. The matrix now holds 65 operations in 44 modules, 61 of them paired; its per-operation table shows those rows as pending calibration until the benchmark fixtures, trimmed after the vendor modules left, are measured again. [Per-operation feature and performance verdicts](../../crates/neocloud/benchmarks/features/references/libraries.csv) · [Measurement journal](log/2026-12-04-openresty-feature-and-cost-parity.md)
 

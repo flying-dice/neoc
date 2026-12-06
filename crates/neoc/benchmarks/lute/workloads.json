@@ -1,0 +1,15 @@
+{
+  "comment": "The paired neoc-vs-Lute workloads, defined once. kind: warm = one process per trial times `iters` calls after `warm` untimed ones (the script's own clock); first-call = the script times its single call, over `launches` processes per trial; process = the harness times whole processes from launch to exit, over `launches` per trial. `compare: json` compares outputs as JSON values (member order aside); `story` names the requirement whose performance criterion grades the workload.",
+  "allow": "@lute/fs,@lute/process,@lute/crypto",
+  "workloads": [
+    {"id": "json-deserialize-4k", "kind": "warm", "script": "json_deserialize.luau", "args": {"doc": "doc-4k.json"}, "compare": "json", "iters": 200, "warm": 20, "story": "031"},
+    {"id": "json-deserialize-512k", "kind": "warm", "script": "json_deserialize.luau", "args": {"doc": "doc-512k.json"}, "compare": "json", "iters": 3, "warm": 1, "story": "031"},
+    {"id": "json-serialize-4k", "kind": "warm", "script": "json_serialize.luau", "args": {"doc": "doc-4k.json"}, "compare": "json", "iters": 200, "warm": 20, "story": "031"},
+    {"id": "json-serialize-512k", "kind": "warm", "script": "json_serialize.luau", "args": {"doc": "doc-512k.json"}, "compare": "json", "iters": 3, "warm": 1, "story": "031"},
+    {"id": "require-tree-50", "kind": "first-call", "script": "require_tree.luau", "launches": 20, "story": "030"},
+    {"id": "startup-empty", "kind": "process", "script": "empty.luau", "launches": 20, "story": "030"},
+    {"id": "fs-small-files", "kind": "warm", "script": "fs_small_files.luau", "iters": 1000, "warm": 50, "story": "030"},
+    {"id": "crypto-sha256-1mib", "kind": "warm", "script": "crypto_sha256.luau", "iters": 200, "warm": 10, "story": "030"},
+    {"id": "task-scheduling", "kind": "placeholder", "story": "030", "reason": "waits for step 8 of story 030 (task ordering on tokio), in progress elsewhere"}
+  ]
+}

@@ -1,0 +1,1 @@
+-- Process startup: this script does nothing; the harness times the whole process from launch to exit.

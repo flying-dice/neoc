@@ -1,0 +1,930 @@
+{
+  "provenance": {
+    "evidence": "local",
+    "note": "local Docker evidence, not a GitHub reference",
+    "profile": "local-docker-cpuset-0,1",
+    "variant": "mlua features: luau,serialize",
+    "neoc_rev": "e0d650af6307e16dc3d0de39b5a95a8e824c1986",
+    "lute_image": "ghcr.io/luau-lang/lute:bin-1.0.0@sha256:ad4dcce9e1dd9e853cdbe702a06fe0fbf8c6c7d10909d732dab56a0893cf0acc",
+    "build_image": "rust:1.100.0-trixie@sha256:e84068000361bf3d4a5ba2b7647f62893528b1eb9f847d7a23b493f5ce8ea254",
+    "machine": "aarch64",
+    "kernel": "7.0.14-linuxkit",
+    "cpu": "0x000",
+    "cpus_available": 2,
+    "started": "2026-12-06T18:35:59Z"
+  },
+  "versions": {
+    "neoc": "neoc 0.2.0\ncommit: e0d650af6307e16dc3d0de39b5a95a8e824c1986\nmodule ABI: neoc-module/1 luau/740 mlua/0.12.2",
+    "lute": "1.0.0"
+  },
+  "pairs": 11,
+  "gate": {
+    "warn_above": 1.1,
+    "fail_above": 1.5
+  },
+  "fixtures": {
+    "doc-4k.json": "af2d8f2ffaa047bf45711f1100eaecc3b17e24bb6484e9b2c29c6f75d207729a",
+    "doc-512k.json": "e9bd4ce715bcea29fe6b5cc6e1dafccd28a8aa72a53cc8af49f30ff6218073f2",
+    "tree/g1.luau": "6c0a249137450a30e41e91a21bbecb59ba0a2732d2aa5b6751eadc9e4fbc7138",
+    "tree/g1_leaves/m1.luau": "e26b23f983037993af7f141ae55eac08275877c749f7f0923334eb9c1260f773",
+    "tree/g1_leaves/m2.luau": "158249d984f9961fe057d07336b6dc187f3741248c5cd083e553e302a2e3de78",
+    "tree/g1_leaves/m3.luau": "96c210ac74ac76d37700b82c16e6bbd96e4247649096370f8b02bb540e062bba",
+    "tree/g1_leaves/m4.luau": "9d0e89d24e6b5b9c27eefebc6ad129fcfe493c963df3e85d395b47fab907bf44",
+    "tree/g1_leaves/m5.luau": "7d5e3ba33a7afd8357be78c5669316f97ad8c076fc506f182d00d4d16aeb6e17",
+    "tree/g1_leaves/m6.luau": "117e91c966e3ef77ebfa3f80777c3ee62556657e8d8cdcf81a971ef1abbb0c65",
+    "tree/g1_leaves/m7.luau": "225189190449134912412679da511ff94e549085acff43654bf4dbfd42cda5da",
+    "tree/g1_leaves/m8.luau": "8054a0d0250b57412da56db1d4dacd8934f1722d544c9adfb77a1bd6cefb5723",
+    "tree/g1_leaves/m9.luau": "b2ae222587062336d33ed0007aa2752402e333d8dc2973fbaab1af75baec4775",
+    "tree/g2.luau": "aa9faff445969383248abe16520bbcb4e8a7bfdd304c0f0a69f2fb1639d9be84",
+    "tree/g2_leaves/m1.luau": "d5ea411e8e8ac99c45c0453cd27b88c55c4b0188aa2ce31319dd235c69202ebc",
+    "tree/g2_leaves/m2.luau": "c99d2d8963b01a03ae581d3f1c683e9186ede0700d848d93169da4c6944cf4e7",
+    "tree/g2_leaves/m3.luau": "f95fc863988647ab87ddc168f0c0abb15165e012036e6f113cba8a79cca7df1b",
+    "tree/g2_leaves/m4.luau": "4d01d1eaed6624c284e7570944516eb4690bb25cf19365c94b934d73823346d9",
+    "tree/g2_leaves/m5.luau": "2c425e372f050f37c3630ec2e343f7e8f7bc63277aa30d9b765688deb396882a",
+    "tree/g2_leaves/m6.luau": "562070ebdd6989d6fb0b6c352ccb58fc3bff5cb96756567083b0d2bb120ed3fa",
+    "tree/g2_leaves/m7.luau": "aa1bc3bcbd98010b2fbf6c286900f740ffb30e8e7ad1ae3e55ad5a3ef2c59f24",
+    "tree/g2_leaves/m8.luau": "20af8cbe709a1a0e344838ea8973ed6609b03b7038e9018f7c718874945dc7fc",
+    "tree/g2_leaves/m9.luau": "4a4aafebc64d31e17888d6424a90fa76898335a50aefc0e4f7f312044add22f8",
+    "tree/g3.luau": "2db11bac94265009f42d7e056e95fd1387edd9610d85b5cdacda61febec04ebd",
+    "tree/g3_leaves/m1.luau": "3ff6d9b2170cddd2a168838ccc1ce0e773e66fab07336bd2440c7c09e9d6ccc2",
+    "tree/g3_leaves/m2.luau": "4a1522b8613b9ab597d8a42d198e2c065ad53b9c0e1724908151fffa970fe920",
+    "tree/g3_leaves/m3.luau": "725d8e88bf754fdfc81ec9c159914bfbe319f3f7d0fd5b02b865e4bd8d1f87f9",
+    "tree/g3_leaves/m4.luau": "1e921c820fc9c9514783022c411d799e238a3c9521a548e2889b61b2ad785342",
+    "tree/g3_leaves/m5.luau": "ed55fb01642452e2be4a1dc9b85672270c4339cbde520d3618d50561104375d2",
+    "tree/g3_leaves/m6.luau": "4994cbcabf45eaf1d4735b0488cb50f574a6a6f5988dbbdf94b2d8fac9a5ba74",
+    "tree/g3_leaves/m7.luau": "933abddb097786810af2b6a34b020fde08295db8c91f341bbade44ac9f2190e1",
+    "tree/g3_leaves/m8.luau": "72791a3b849758097a6954e5c4169d425c8977bf0da9b7bdfb0ae1eacc757570",
+    "tree/g3_leaves/m9.luau": "ad46c2915dea67bd8f53e09efeeb6eae7901d816f930d6921f890ed3a7447938",
+    "tree/g4.luau": "dab0abed3d7b1c5d1923881f5ae50de193802809d9dfb8a641fdf848b6c548f6",
+    "tree/g4_leaves/m1.luau": "5f6d20c2a5ca88eb5e06cceaf896dae604bd22a537ce18539e9a18b44c35edde",
+    "tree/g4_leaves/m2.luau": "e1d8fb53ee1a44f7af8b41ec7a4bb194e76e4c9b1c9ee71092f4fdca087e5f66",
+    "tree/g4_leaves/m3.luau": "d70e8b45f806e5e58bef81efd0d3410001d710b8c61f26dd98b4e39814a18aae",
+    "tree/g4_leaves/m4.luau": "26cfcfc1b4548bc6ba515654c9d15e3461fdd467d1e14d835994e56282fe1300",
+    "tree/g4_leaves/m5.luau": "8a644fb3b2d6d766f88f712b20b995fdcec83dac0a0e32aa8221140c0ccb0840",
+    "tree/g4_leaves/m6.luau": "7cba29ff03444c78e97cdcb8172de613903e86aa54578af47a2a6aa8555911eb",
+    "tree/g4_leaves/m7.luau": "d85164163b49c978ad19164e2d3bae9dd251b503f651d77c1242c0341d4bf210",
+    "tree/g4_leaves/m8.luau": "0725c0a1a3c1f3e3bea03dc7bc610d94df2b909745b8e0ee925832c97fd76b5f",
+    "tree/g4_leaves/m9.luau": "30df394607164a39b3636d3fc4860ae4d1facf52140c9541776f52a9e0b84119",
+    "tree/g5.luau": "27670fd4b3358d51d0a1f8fe2152871c7eed8a84f3343c3802c0bf19e5788c08",
+    "tree/g5_leaves/m1.luau": "3b3c9434a7fff47c1f5097ffc451073dac2e0f1567e4516708f1c7712786c374",
+    "tree/g5_leaves/m2.luau": "10fccaae61c0b53d59bba99f1ad0439292d043163d986f8958b29ed70d12b317",
+    "tree/g5_leaves/m3.luau": "de56207600f665f18db2b78adbad1f1f000dea54a15b54cd34a394ca8eedccb1",
+    "tree/g5_leaves/m4.luau": "034210fe37561d5844883335d56e0bac50052246149edeb6a6b3a1e1e9178e0f",
+    "tree/g5_leaves/m5.luau": "d91ba8e3c7927b80f2523e117cc7be8d01502b3e8f1fbcc9bd42ef01b21efafb",
+    "tree/g5_leaves/m6.luau": "5f0ed175e7e4e48c20c3061e2b8c292e32d58b47751955b7e311d2886cf26b16",
+    "tree/g5_leaves/m7.luau": "75976d4893ee6f539629c2576ed126249789149bbf8368380a4b15bbce514b6b",
+    "tree/g5_leaves/m8.luau": "aa6dd20846f4ed75c3813516077af12c8e51614a35e6de624039af57541d50d3",
+    "tree/g5_leaves/m9.luau": "b65e8426c29d7379e9d4e987d6905f57ac81ec884200795b7e7995b108a39139",
+    "tree/root.luau": "e87c083c96b6d0f0208b3b00c8bf6677ddd9df1131fac7d9ddb57e266ca7adc5"
+  },
+  "workloads": {
+    "json-deserialize-4k": {
+      "kind": "warm",
+      "story": "031",
+      "iters": 200,
+      "warm": 20,
+      "args": {
+        "doc": "doc-4k.json"
+      },
+      "output": {
+        "sha256": "c694a9aa025ecb11abe3cc3a93b23e139dd13507bf0a1558a79454c017f0f662",
+        "bytes": 5374,
+        "compare": "json",
+        "byte_identical": true
+      },
+      "samples_ns": {
+        "neoc": [
+          2694981.245,
+          2441030.42,
+          3851079.585,
+          3054376.665,
+          2676061.04,
+          2489049.995,
+          1928348.335,
+          2454323.125,
+          1805412.915,
+          1687092.495,
+          1795101.245
+        ],
+        "lute": [
+          4570431.25,
+          3371473.33,
+          8148535.215,
+          4636324.17,
+          3929261.04,
+          3379035.21,
+          3004701.875,
+          3405404.375,
+          2876353.745,
+          2901872.085,
+          2596817.7
+        ]
+      },
+      "order": [
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ]
+      ],
+      "neoc_median_ns": 2454323.125,
+      "lute_median_ns": 3379035.21,
+      "pair_ratios": [
+        0.589655789046165,
+        0.7240248345669102,
+        0.4726100438163229,
+        0.6587927316997767,
+        0.6810596223456816,
+        0.7366155841270444,
+        0.6417769267042508,
+        0.7207141516049764,
+        0.6276741579989494,
+        0.5813807244367217,
+        0.6912696432252445
+      ],
+      "ratio": 0.6587927316997767,
+      "verdict": "pass",
+      "within_15_percent": false
+    },
+    "json-deserialize-512k": {
+      "kind": "warm",
+      "story": "031",
+      "iters": 3,
+      "warm": 1,
+      "args": {
+        "doc": "doc-512k.json"
+      },
+      "output": {
+        "sha256": "19ed57bfdb01880a7b13d038672106a0dbc0937f03e367efa88ec05d78dfbfa2",
+        "bytes": 639345,
+        "compare": "json",
+        "byte_identical": true
+      },
+      "samples_ns": {
+        "neoc": [
+          387096750.0,
+          680723916.6666666,
+          504578264.0,
+          299960291.6666667,
+          271538055.6666667,
+          270819125.0,
+          221654472.0,
+          239756110.66666666,
+          215024138.66666666,
+          213112930.33333334,
+          231961903.0
+        ],
+        "lute": [
+          877695097.6666666,
+          857208834.0,
+          813697666.6666666,
+          411458403.0,
+          418392431.0,
+          351302416.3333333,
+          342186514.0,
+          402018819.6666667,
+          302637236.0,
+          314238833.6666667,
+          343710083.3333333
+        ]
+      },
+      "order": [
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ]
+      ],
+      "neoc_median_ns": 270819125.0,
+      "lute_median_ns": 402018819.6666667,
+      "pair_ratios": [
+        0.4410378399390498,
+        0.7941167772270842,
+        0.620105334782411,
+        0.7290172942868947,
+        0.6490032695325377,
+        0.7709002625903753,
+        0.6477592275889633,
+        0.5963803158903359,
+        0.7105012638519691,
+        0.6781877588032162,
+        0.674876630765124
+      ],
+      "ratio": 0.674876630765124,
+      "verdict": "pass",
+      "within_15_percent": false
+    },
+    "json-serialize-4k": {
+      "kind": "warm",
+      "story": "031",
+      "iters": 200,
+      "warm": 20,
+      "args": {
+        "doc": "doc-4k.json"
+      },
+      "output": {
+        "sha256": "c694a9aa025ecb11abe3cc3a93b23e139dd13507bf0a1558a79454c017f0f662",
+        "bytes": 5374,
+        "compare": "json",
+        "byte_identical": true
+      },
+      "samples_ns": {
+        "neoc": [
+          2672054.37,
+          1684437.29,
+          1139988.955,
+          1464959.585,
+          1103749.58,
+          1012163.33,
+          1033021.46,
+          889687.705,
+          875535.205,
+          904257.085,
+          882914.785
+        ],
+        "lute": [
+          4245097.085,
+          3196805.42,
+          2291551.665,
+          3210272.915,
+          2524380.41,
+          1797905.62,
+          1790902.495,
+          1539113.12,
+          1587778.54,
+          1663649.37,
+          1408139.79
+        ]
+      },
+      "order": [
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ]
+      ],
+      "neoc_median_ns": 1033021.46,
+      "lute_median_ns": 1797905.62,
+      "pair_ratios": [
+        0.6294448198703564,
+        0.5269126733399996,
+        0.49747469036444353,
+        0.4563349047848787,
+        0.43723583641658825,
+        0.562967999399212,
+        0.5768161376088763,
+        0.5780521869633597,
+        0.5514214879110282,
+        0.5435382607093464,
+        0.6270079087815564
+      ],
+      "ratio": 0.5514214879110282,
+      "verdict": "pass",
+      "within_15_percent": false
+    },
+    "json-serialize-512k": {
+      "kind": "warm",
+      "story": "031",
+      "iters": 3,
+      "warm": 1,
+      "args": {
+        "doc": "doc-512k.json"
+      },
+      "output": {
+        "sha256": "19ed57bfdb01880a7b13d038672106a0dbc0937f03e367efa88ec05d78dfbfa2",
+        "bytes": 639345,
+        "compare": "json",
+        "byte_identical": false
+      },
+      "samples_ns": {
+        "neoc": [
+          316164514.0,
+          160923527.66666666,
+          330338458.3333333,
+          250065917.0,
+          149382680.33333334,
+          122490166.33333333,
+          108034041.33333333,
+          109509416.66666667,
+          121463999.66666667,
+          121180972.33333333,
+          106001277.33333333
+        ],
+        "lute": [
+          657335916.6666666,
+          385813611.3333333,
+          509684514.3333333,
+          315561153.0,
+          207894583.33333334,
+          201255027.66666666,
+          177429013.66666666,
+          193089263.33333334,
+          184600569.33333334,
+          167340736.33333334,
+          181586472.33333334
+        ]
+      },
+      "order": [
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ]
+      ],
+      "neoc_median_ns": 122490166.33333333,
+      "lute_median_ns": 201255027.66666666,
+      "pair_ratios": [
+        0.480978607715918,
+        0.4171017375735683,
+        0.6481233960294351,
+        0.7924483562778718,
+        0.7185501321783676,
+        0.608631584281266,
+        0.608885993901174,
+        0.567143997424749,
+        0.6579828009486746,
+        0.7241570402316603,
+        0.5837509588200472
+      ],
+      "ratio": 0.608885993901174,
+      "verdict": "pass",
+      "within_15_percent": false
+    },
+    "require-tree-50": {
+      "kind": "first-call",
+      "story": "030",
+      "launches": 20,
+      "output": {
+        "sha256": "9dc75828a676103769f8405d34ececd59b9de373f8c75e4f8847679bc824eefe",
+        "bytes": 24,
+        "compare": "bytes",
+        "byte_identical": true
+      },
+      "samples_ns": {
+        "neoc": [
+          2419907.95,
+          1627712.05,
+          2582116.2,
+          3351289.0,
+          2045333.15,
+          1452307.75,
+          1340789.2,
+          1308909.95,
+          1342753.6,
+          1700530.95,
+          1312724.4
+        ],
+        "lute": [
+          13082551.75,
+          5864022.65,
+          10462263.75,
+          13005756.0,
+          6617528.55,
+          5836468.25,
+          4941647.45,
+          4764707.7,
+          4845695.4,
+          7753080.9,
+          4733124.75
+        ]
+      },
+      "order": [
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ]
+      ],
+      "neoc_median_ns": 1627712.05,
+      "lute_median_ns": 5864022.65,
+      "pair_ratios": [
+        0.1849721672226521,
+        0.2775760168661695,
+        0.24680282027873748,
+        0.25767736992759205,
+        0.3090780998595012,
+        0.24883331627821328,
+        0.27132433334555256,
+        0.27470939088246693,
+        0.2771023535651869,
+        0.21933615448279403,
+        0.27734836272802654
+      ],
+      "ratio": 0.27132433334555256,
+      "verdict": "pass",
+      "within_15_percent": false
+    },
+    "startup-empty": {
+      "kind": "process",
+      "story": "030",
+      "launches": 20,
+      "output": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "compare": "bytes",
+        "byte_identical": true
+      },
+      "samples_ns": {
+        "neoc": [
+          8662287.65,
+          4667508.35,
+          8497229.3,
+          7826160.55,
+          4496729.25,
+          3458112.7,
+          2676620.85,
+          2667397.9,
+          2594220.9,
+          4934745.7,
+          2462972.8
+        ],
+        "lute": [
+          7229047.95,
+          2287310.4,
+          6328002.1,
+          4292752.05,
+          2223816.6,
+          1719398.05,
+          1535385.45,
+          1596887.45,
+          1461343.7,
+          2426604.25,
+          1516218.7
+        ]
+      },
+      "order": [
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ]
+      ],
+      "neoc_median_ns": 4496729.25,
+      "lute_median_ns": 2223816.6,
+      "pair_ratios": [
+        1.1982611970363262,
+        2.0406099452002664,
+        1.342798116328059,
+        1.8231103168420828,
+        2.022077382640277,
+        2.011234513148366,
+        1.743289185135889,
+        1.6703731374430928,
+        1.7752298107556765,
+        2.033601358771213,
+        1.6244179022458962
+      ],
+      "ratio": 1.7752298107556765,
+      "verdict": "fail",
+      "within_15_percent": false
+    },
+    "fs-small-files": {
+      "kind": "warm",
+      "story": "030",
+      "iters": 1000,
+      "warm": 50,
+      "output": {
+        "sha256": "bf5db27f963c834640d5062fdc98899280d5a979167917032531158572cfd935",
+        "bytes": 1041,
+        "compare": "bytes",
+        "byte_identical": true
+      },
+      "samples_ns": {
+        "neoc": [
+          19136.707,
+          12062.125,
+          14963.792,
+          12585.082,
+          10484.0,
+          9097.207,
+          8850.624,
+          8932.791,
+          7963.209,
+          12010.833,
+          7752.375
+        ],
+        "lute": [
+          3731075.96,
+          339051.499,
+          2225719.375,
+          524538.333,
+          310440.876,
+          249863.707,
+          214746.167,
+          257004.209,
+          207966.875,
+          306056.999,
+          211524.124
+        ]
+      },
+      "order": [
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ]
+      ],
+      "neoc_median_ns": 10484.0,
+      "lute_median_ns": 306056.999,
+      "pair_ratios": [
+        0.005129004931864212,
+        0.03557608515395474,
+        0.006723126090412903,
+        0.023992683104820865,
+        0.03377132591263529,
+        0.03640867699125268,
+        0.04121435145336028,
+        0.03475737239774154,
+        0.0382907566409314,
+        0.039243778247985764,
+        0.03665007495788045
+      ],
+      "ratio": 0.03557608515395474,
+      "verdict": "pass",
+      "within_15_percent": false
+    },
+    "crypto-sha256-1mib": {
+      "kind": "warm",
+      "story": "030",
+      "iters": 200,
+      "warm": 10,
+      "output": {
+        "sha256": "e8634f298ccf1939f4375394f4e785f30bc613a428d64ccc538b74421b7db692",
+        "bytes": 65,
+        "compare": "bytes",
+        "byte_identical": true
+      },
+      "samples_ns": {
+        "neoc": [
+          1440248.335,
+          665114.795,
+          827752.915,
+          698248.335,
+          638251.665,
+          584575.205,
+          579517.5,
+          477023.96,
+          516896.665,
+          732426.25,
+          502615.625
+        ],
+        "lute": [
+          893723.125,
+          612290.205,
+          759215.83,
+          691522.285,
+          625459.37,
+          545784.585,
+          558783.335,
+          476349.79,
+          468348.96,
+          612248.335,
+          447863.33
+        ]
+      },
+      "order": [
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ],
+        [
+          "lute",
+          "neoc"
+        ],
+        [
+          "neoc",
+          "lute"
+        ]
+      ],
+      "neoc_median_ns": 638251.665,
+      "lute_median_ns": 612248.335,
+      "pair_ratios": [
+        1.6115151266786343,
+        1.0862737792775896,
+        1.0902735194549356,
+        1.0097264399801662,
+        1.020452639473608,
+        1.0710731322688418,
+        1.0371059115426198,
+        1.0014152835041663,
+        1.1036571213908535,
+        1.1962894925635037,
+        1.1222522393159537
+      ],
+      "ratio": 1.0862737792775896,
+      "verdict": "pass",
+      "within_15_percent": true
+    },
+    "task-scheduling": {
+      "kind": "placeholder",
+      "story": "030",
+      "reason": "waits for step 8 of story 030 (task ordering on tokio), in progress elsewhere",
+      "verdict": "not measured"
+    }
+  }
+}
