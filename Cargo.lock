@@ -2658,6 +2658,7 @@ dependencies = [
  "neoc-vm-lute-system",
  "neoc-vm-lute-task",
  "neoc-vm-lute-time",
+ "neoc-vm-lute-vm",
  "neoc-vm-std",
  "serde_json",
  "tempfile",
@@ -3242,6 +3243,15 @@ version = "0.2.0"
 dependencies = [
  "neoc-vm-core",
  "rustix",
+]
+
+[[package]]
+name = "neoc-vm-lute-vm"
+version = "0.2.0"
+dependencies = [
+ "neoc-vm-core",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
