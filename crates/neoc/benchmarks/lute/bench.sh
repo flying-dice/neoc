@@ -21,7 +21,11 @@ target=neoc-lute-bench-target
 cargo_home=neoc-lute-bench-cargo
 cpus=${NEOC_LUTE_BENCH_CPUS:-0,1}
 rev=$(git -C "$repo" rev-parse HEAD)
-dirty=$(git -C "$repo" status --porcelain --untracked-files=no -- Cargo.toml Cargo.lock crates/neoc-vm-core crates/neoc-vm | head -c1)
+# dirty when any input of the neoc build differs from HEAD: the workspace's manifests and toolchain, and every crate
+# (neoc links the core, the std and lib modules, Lute's library and its native modules), untracked files included; the
+# benchmark folders, which this run writes its report to, are not build inputs
+dirty=$(git -C "$repo" status --porcelain -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo crates \
+    ':(exclude)crates/*/benchmarks/*' | head -c1)
 [[ -n $dirty ]] && rev="$rev-dirty"
 variant=$(grep -E '^mlua +=' "$repo/Cargo.toml" | sed -E 's/.*features *= *\[([^]]*)\].*/\1/' | tr -d ' "')
 

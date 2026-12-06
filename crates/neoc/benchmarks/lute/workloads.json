@@ -10,6 +10,6 @@
     {"id": "startup-empty", "kind": "process", "script": "empty.luau", "launches": 20, "story": "030"},
     {"id": "fs-small-files", "kind": "warm", "script": "fs_small_files.luau", "iters": 1000, "warm": 50, "story": "030"},
     {"id": "crypto-sha256-1mib", "kind": "warm", "script": "crypto_sha256.luau", "iters": 200, "warm": 10, "story": "030"},
-    {"id": "task-scheduling", "kind": "placeholder", "story": "030", "reason": "waits for step 8 of story 030 (task ordering on tokio), in progress elsewhere"}
+    {"id": "task-scheduling", "kind": "placeholder", "story": "030", "reason": "parked with story 030 step 14: no performance work until it is picked up again"}
   ]
 }

@@ -31,7 +31,7 @@ The reference is Lute v1.0.0 as its release workflow means to build it: `tools/l
 | `startup-empty` | a whole process running an empty script (`neoc run` / `lute run`) | the harness, launch to exit |
 | `fs-small-files` | `@lute/fs`: write a 1 KiB file (open, write, close) and read it back (open, read, close) | the script, warm calls |
 | `crypto-sha256-1mib` | `@lute/crypto` `digest(sha256)` of 1 MiB | the script, warm calls |
-| `task-scheduling` | placeholder: waits for step 8 of [story 030](../../requirements/stories/030-run-my-lute-project-unchanged.md) (task ordering on tokio) | |
+| `task-scheduling` | placeholder: parked with step 14 of [story 030](../../requirements/stories/030-run-my-lute-project-unchanged.md) (performance work is parked) | |
 
 The method follows the [performance-baseline skill](../../../../.agents/skills/performance-baseline/SKILL.md), with the rule that this work stays local:
 
