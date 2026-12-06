@@ -251,10 +251,6 @@
         "kind": "paired",
         "scope": "Ten-app neighbour profiles give a matched interference comparison. NeoCloud limits, admission and cooperative runtime contracts have separate acceptance checks."
       },
-      "034": {
-        "kind": "product-only",
-        "scope": "Desktop app registry across authorized NeoCloud resource bindings is a NeoCloud feature."
-      },
       "035": {
         "kind": "paired",
         "scope": "A warm path and two HTTP request shapes have matched service coverage. Host/revision routing, platform headers, static-file precedence and error semantics remain platform tests."
@@ -270,10 +266,6 @@
       "038": {
         "kind": "product-only",
         "scope": "Deleting a project and its platform-owned resources is a NeoCloud operation."
-      },
-      "039": {
-        "kind": "product-only",
-        "scope": "The public GitHub release catalog and migration are NeoCloud distribution and deployment operations."
       }
     }
   },
@@ -596,23 +588,6 @@
     }
   },
   "gaps": {
-    "neocloud/039/1": {
-      "kind": "external-release-workflow",
-      "reason": "Tag publication runs in the default apps’ own repositories. The external evidence records successful tag workflows and stable assets for all three, and published prereleases for Notes and Calculator.",
-      "external_evidence": "crates/neocloud/benchmarks/features/references/catalog-releases.json"
-    },
-    "neocloud/039/2": {
-      "kind": "external-release-assets",
-      "reason": "The checked public archives were downloaded anonymously and verified against their GitHub digests, root manifests and registry URI. A separate fixture times how the platform installs and polls them.",
-      "related_spec": "neocloud/test_039_default_catalog.py::test_existing_default_projects_follow_public_github_releases_without_losing_data",
-      "external_evidence": "crates/neocloud/benchmarks/features/references/catalog-releases.json"
-    },
-    "neocloud/039/5": {
-      "kind": "documentation",
-      "reason": "Installation settings and repository links are a documentation acceptance criterion without a timed execution interval.",
-      "document": "crates/neocloud/README.md",
-      "external_evidence": "crates/neocloud/benchmarks/features/references/catalog-releases.json"
-    },
     "neoc/028/1": {
       "kind": "external-release-assets",
       "reason": "The binaries, SHA256SUMS and neoc-module-abi.txt are assets of a tagged GitHub release, produced by .github/workflows/release.yml."
@@ -706,8 +681,6 @@
     "neoc/024/6": "The suite times interrupt handling when the script waits for signals. A script that never waits is a recorded expected failure.",
     "neoc/024/7": "The timed spec checks real opt-in traces from all four entry points, including the bridge switch, absence of fixture values, and ordinary exit/output. The operator command's archive, timeline and report have a separate diagnostic smoke test.",
     "neocloud/002/3": "The surviving-node spec checks request handling and delivery of a new queue message. A cron occurrence already claimed when its worker dies has no passing recovery test.",
-    "neocloud/039/3": "The timed spec replays the host switch with the three default names on a scratch node and checks data, grants and the old revision. The product story records the original migration of the live catalog.",
-    "neocloud/039/4": "The timed spec uses a shortened poll interval and local GitHub-shaped sources to observe each subsequent stable release. The manual documents the production anonymous request budget.",
     "neocloud/001/2": "The embedded Linux lane installs the released PostgreSQL distribution into an empty cache and checks that a second independent node reuses it with network proxies blocked. The offline lane checks cold startup, warm startup and clean shutdown of the bundled distribution with Docker networking disabled."
   }
 }

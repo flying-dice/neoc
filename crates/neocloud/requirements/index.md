@@ -55,12 +55,10 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Browse and add projects in the console](stories/031-browse-and-add-projects-in-the-console.md) (Must have)
 - [Manage one app in the console](stories/032-manage-one-app-in-the-console.md) (Should have)
 - [Keep an app within limits](stories/033-keep-an-app-within-limits.md) (Must have)
-- [Let apps register in the desktop](stories/034-let-apps-register-in-the-desktop.md) (Should have)
 - [Reach an app by path or by its own host name](stories/035-reach-an-app-by-path-or-by-its-own-host-name.md) (Must have)
 - [Install a telemetry adapter](stories/036-install-a-telemetry-adapter.md) (Should have)
 - [Check that a node is healthy](stories/037-check-that-a-node-is-healthy.md) (Must have)
 - [Delete an app](stories/038-delete-an-app.md) (Must have)
-- [Publish the default catalog from GitHub](stories/039-publish-the-default-catalog-from-github.md) (Must have)
 
 ## Designs
 
@@ -172,7 +170,7 @@ Each item quotes the statements that conflict or leave a gap. The user answered 
 15. **Binary assets.** "Files are text only today; `neocloud deploy` and `dev` skip anything that isn't UTF-8" against package forms that can hold an image under `public/`. The code drops non-text files (the API and MCP say nothing), and static types are only html, css, js, json and svg. Is a static image a supported part of an app? See [Deploy as a zip, a tarball or a single file](stories/004-deploy-as-a-zip-a-tarball-or-a-single-file.md). Decision in Jira: [NEOC-566](https://flying-dice.atlassian.net/browse/NEOC-566).
 16. **Per-app SQL logins vs connection limits.** Each app holds up to 4 connections per node (closed after 30 s idle) on its own login; Postgres has a fixed limit. How many apps and nodes are supported, and what does an app see at the limit? See [Use my own SQL database](stories/022-use-my-own-sql-database.md).
 17. **Revoking a share needs a deploy.** A share is removed only when the owner deploys a manifest without it. Is there a way to revoke without a deploy?
-18. **Registry sharing is all-or-nothing.** `access: read` is per resource, not per app, and keys are not owned by the writer: can any app overwrite another's registry entry? See [Let apps register in the desktop](stories/034-let-apps-register-in-the-desktop.md).
+18. **KV sharing is all-or-nothing.** `access: read` is per resource, not per app, and keys are not owned by the writer: can any app that a namespace is shared with overwrite another app's entry? See [Share resources and import them by URI](stories/020-share-a-resource-and-bind-to-another-app-s.md).
 19. **Source port vs hosts.** "S3 next" against tokens that are "read access to contents" (GitHub) and `read_api` (GitLab). What credentials does an S3 source use, and where are they entered?
 20. **Webhook secret rotation.** The secret is made once and kept when the source changes; there is no rotation and no delivery history. Removing the app from the catalog and adding it again makes a new URL (and deletes the release records). Gap in [Keep an app in step with its releases](stories/016-keep-an-app-in-step-with-its-releases.md).
 21. **Stale README and handover details.** Resolved: the README and the handover now describe the Environment page as a list with an Add module dialog and a confirmation, accepting a release as setting the grants to what it declares, "declared and granted" as the grant alone deciding (question 1), the 10 s default call budget (the compose files set 5 s), the 25 MCP tools, SQL passwords derived from a random platform secret, links and hidden files dropped rather than refused, and `neocloud deploy` printing `<url>/apps/<app>/`; the MCP `list_adapters` description no longer says WASM.
@@ -190,7 +188,6 @@ Each console screen below has only a first sketch, made from the screens as buil
 - [Console: Cluster](designs/006-console-cluster.md)
 - [Console: an app's pages](designs/007-console-app-pages.md) (Overview, Code, Deployments, Key-value, SQL, Queues, Logs)
 - [Console: Adapters](designs/008-console-adapters.md)
-- The desktop (`flying-dice/neocloud-apps`), with its windows and registry ([Let apps register in the desktop](stories/034-let-apps-register-in-the-desktop.md)), and settings (theme, accent colour, corner radius).
 
 ## Reference Links
 

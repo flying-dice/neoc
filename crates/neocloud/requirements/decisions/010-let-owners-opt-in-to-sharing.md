@@ -16,5 +16,4 @@ Both participants opt in. A consumer can grant permission to a pattern before ma
 ## Related
 
 - Story: [Share resources and import them by URI](../stories/020-share-a-resource-and-bind-to-another-app-s.md)
-- Story: [Let apps register in the desktop](../stories/034-let-apps-register-in-the-desktop.md)
 - Design: [The app manifest (neocloud.json)](../designs/001-manifest.md)

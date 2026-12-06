@@ -90,6 +90,5 @@ A catalog archive adds `name`, `version` and `description`. The other fields are
 - Story: [Run background work from a queue](../stories/023-run-background-work-from-a-queue.md)
 - Story: [Run work on a schedule](../stories/024-run-work-on-a-schedule.md)
 - Story: [Set variables and secrets](../stories/025-set-variables-and-secrets.md)
-- Story: [Let apps register in the desktop](../stories/034-let-apps-register-in-the-desktop.md)
 - Decision: [Let owners opt in to sharing](../decisions/010-let-owners-opt-in-to-sharing.md)
 - Decision: [Keep every revision, named by its content](../decisions/026-keep-every-revision-named-by-its-content.md)

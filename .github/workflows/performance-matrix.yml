@@ -61,14 +61,6 @@ jobs:
           references=crates/neocloud/benchmarks/features/references
           python3 -B crates/neoc/benchmarks/openresty/paired.py table "$references/modules.json" --out "$RUNNER_TEMP/inventory/libraries.csv"
           diff -u "$references/libraries.csv" "$RUNNER_TEMP/inventory/libraries.csv"
-      - name: Verify external catalog release and documentation evidence
-        if: inputs.suite == 'inventory' || (inputs.mode == 'calibrate' && inputs.suite == 'all')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          features=crates/neocloud/benchmarks/features
-          python3 "$features/catalog_evidence.py" --out "$RUNNER_TEMP/inventory/catalog-releases.json"
-          diff -u "$features/references/catalog-releases.json" "$RUNNER_TEMP/inventory/catalog-releases.json"
       - name: Select workloads
         id: plan
         env:

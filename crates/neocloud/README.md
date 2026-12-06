@@ -404,40 +404,22 @@ Apps can be installed from releases on GitHub or GitLab (public or self-hosted) 
 whatever it needs to and publishes the app's directory as a `.tar.gz` or `.zip` asset (or a bundle file, a `.luau`) on a
 release; NeoCloud is not part of the pipeline.
 
-### Default app catalog
-
-In **Projects → Add from releases**, select GitHub, keep the default host and use the app names and asset patterns
-below. The repositories are public. Accept the declared modules on first install, and enable auto-deploy to follow
-stable releases. Install Apps first to use the desktop registry.
-
-| App name | GitHub repository | Asset pattern |
-| --- | --- | --- |
-| `apps` | [NeoCloud desktop](https://github.com/flying-dice/neocloud-apps/releases) | `apps-*.tar.gz` |
-| `notes` | [Notes](https://github.com/flying-dice/neocloud-notes/releases) | `notes-*.tar.gz` |
-| `calculator` | [Calculator](https://github.com/flying-dice/neocloud-calculator/releases) | `calculator-*.tar.gz` |
-| `todos` | [Todos](https://github.com/flying-dice/neocloud-todos/releases) | `todos-*.tar.gz` |
-
-The current releases use resource URIs. If you already run these apps from GitLab, use **Change source** on each
-existing app and enter its GitHub repository. This keeps the app's name, data, grants and rollback history. A poll
-interval of 300 seconds uses about 48 release-list requests per hour for these four sources. Increase the interval as
-you add sources, or configure a scoped GitHub read token. [GitHub REST API rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
-
 ### Release archives and source settings
 
 **The archive** is the app's directory, with `neocloud.json` at its root, either directly or under one top directory:
 
 ```sh
-tar czf notes-1.2.0.tar.gz -C apps/notes .      # or: tar czf notes-1.2.0.tar.gz notes
+tar czf my-app-1.2.0.tar.gz -C my-app .        # or: tar czf my-app-1.2.0.tar.gz my-app
 ```
 
 ```json
-{ "name": "Notes", "version": "1.2.0", "description": "An iPad-style notes app",
+{ "name": "My app", "version": "1.2.0", "description": "What the app does",
   "entry": "main.luau", "vars": { "GREETING": "hello" }, "crons": [], "queues": {} }
 ```
 
 `name`, `version` and `description` are for the catalog; the rest is the app format above, including `apis`: a
 release that declares modules beyond the app's grants waits as `needs-approval` until accepted. One release can carry
-archives for several apps (`notes-1.2.0.tar.gz`, `hello-1.2.0.tar.gz`), so one repository can publish many apps.
+archives for several apps (`my-app-1.2.0.tar.gz`, `hello-1.2.0.tar.gz`), so one repository can publish many apps.
 
 **In the dashboard**, everything about where an app comes from belongs to the app; the platform keeps no shared
 accounts and the node needs no configuration:
@@ -447,7 +429,7 @@ accounts and the node needs no configuration:
      (GitHub Enterprise, self-managed GitLab);
    - the repository or project (a name or its URL);
    - a token for private ones (GitHub: read access to contents; GitLab: `read_api`, such as a project access token);
-   - an asset pattern when releases carry several archives (`notes-*.tar.gz`);
+   - an asset pattern when releases carry several archives (`my-app-*.tar.gz`);
    - whether to deploy new releases automatically.
 
    The token is checked with the host and the location read before anything is stored. The token is sealed under
