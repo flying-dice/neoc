@@ -1,5 +1,6 @@
 // Lute's `lute/luau/src/resolvemodule.cpp` (Lute v1.0.0, MIT, see LICENSE beside this file), built for neoc: the
-// type checker's virtual file systems (`resolveForTypeCheck`) are gone with `typeofModule`; `resolveModule` is Lute's.
+// type checker's virtual file systems (`resolveForTypeCheck`) are gone with `typeofModule`; `resolveModule` is Lute's,
+// except that a `.config.luau` it runs has a time budget (marked `neoc:`).
 
 #include "neoc_luau.h"
 
@@ -11,6 +12,7 @@
 #include "lua.h"
 #include "lualib.h"
 
+#include <chrono>
 #include <optional>
 #include <string>
 
@@ -55,6 +57,17 @@ static NC::ConfigStatus convert(ConfigStatus status)
     return result;
 }
 
+// neoc: how long a `.config.luau` may run while an alias is resolved: the 2 seconds Luau's own `require` gives one
+// (`RuntimeNavigationContext`'s default `get_luau_config_timeout`). Lute sets no budget, so a config that never ends
+// hangs `resolveModule` in a Luau state of its own, which the caller's interrupt does not reach.
+static constexpr std::chrono::milliseconds kConfigBudget{2000};
+
+// neoc: the deadline of the config being run, kept as the config state's thread data.
+struct ConfigDeadline
+{
+    std::chrono::steady_clock::time_point at;
+};
+
 // FileVfsContext
 class FileVfsContext : public Luau::Require::NavigationContext
 {
@@ -75,11 +88,30 @@ public:
 
     FileVfs vfs;
     std::string requirerChunkname;
+
+private:
+    ConfigDeadline configDeadline; // neoc: see the constructor
 };
 
 FileVfsContext::FileVfsContext(std::string requirerChunkname)
     : requirerChunkname(std::move(requirerChunkname))
 {
+    // neoc: Luau calls these around running a `.config.luau` (`extractLuauConfig`): the first starts the clock on the
+    // config's fresh state, the second (at loop back edges, calls and returns) raises an error once the budget is
+    // spent, which ends the config and reaches the caller as a resolution error. Never from the collector (gc >= 0).
+    luauConfigInit = [this](lua_State* L)
+    {
+        configDeadline.at = std::chrono::steady_clock::now() + kConfigBudget;
+        lua_setthreaddata(L, &configDeadline);
+    };
+    luauConfigInterrupt = [](lua_State* L, int gc)
+    {
+        if (gc >= 0)
+            return;
+        const auto* deadline = static_cast<const ConfigDeadline*>(lua_getthreaddata(L));
+        if (deadline && std::chrono::steady_clock::now() >= deadline->at)
+            luaL_errorL(L, "configuration execution timed out");
+    };
 }
 
 NC::NavigateResult FileVfsContext::resetToRequirer()
