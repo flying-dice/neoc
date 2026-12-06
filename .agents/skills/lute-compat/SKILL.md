@@ -29,8 +29,7 @@ A step is done when its gates pass. Run them from the repository root.
 | Scoreboard self-check | `bun scripts/lute-tests.check.ts` | the scoreboard tells passing from failing |
 | Executable spec | `cargo test -p neoc --test features` (Docker running for `@needs-docker`, bun on the PATH for `@needs-bun`; CI runs both in the Linux lane only) | each story criterion as Gherkin against the built neoc; feature 030 compares scripts with Lute's own image |
 | Coverage | `scripts/lute-coverage.sh` | both gates (white box, black box) over the Lute code; read missed lines as missing scenarios or dead code; exits 1 while any line is missed |
-| Performance against Lute | `crates/neoc/benchmarks/lute/bench.sh` | paired against a release build of the pinned Lute (the published arm64 binary is unoptimised) |
-| Performance against OpenResty and Go | `crates/neoc/benchmarks/openresty/` (see its README) | the user's bar: no module OpenResty beats; Go is informative |
+| Performance against Lute | `crates/neoc/benchmarks/lute/bench.sh` | Lute's library (`@std`, `@batteries`) and `@lute/*` on neoc, paired against a release build of the pinned Lute (the published arm64 binary is unoptimised); the only performance reference for the Lute work |
 | Rust | `cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`, `cargo test -p <crate>` for each crate touched; `cargo deny check` | house lints (no `unsafe_code` outside a documented FFI crate, no `unwrap`/`expect`/`panic`) and the dependency policy |
 
 Measurements are local evidence (Docker on the developer's machine); label them so.

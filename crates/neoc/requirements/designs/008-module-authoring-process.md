@@ -6,7 +6,7 @@ type: design
 
 State at 6 December 2026. This reads branch `lute` (decisions 025-032, story 030, the lute-compat skill),
 `lute-pr/6-net-vm-luau` (every native `@lute/*` crate), `lute-pr/5-standards` (feature 030, `scripts/lute-coverage.sh`,
-the Lute benchmark harness) and the uncommitted OpenResty/Go operation matrix in the `lute-pr/8` worktree. It measures
+the Lute benchmark harness) and the OpenResty/Go operation matrix in `lute-pr/8` (since set aside: benchmarks are Lute only, question 5). It measures
 `the sibling checkout neoc-module-dev-skill` (HEAD `827afa2`) and `the sibling checkout mlua-ir` (HEAD `c5ff8c7`, the rev neoc pins)
 against that process. Nothing was changed in any repository.
 
@@ -194,7 +194,7 @@ Alignment of existing modules:
   criterion against release Lute and the exact conversion (029).
 - **neoc-module-template**: slice 9.
 - **neoc-vnd-simd-json** (reference module, on the template): redo from the template; performance criterion against
-  `@std/json` on release Lute beside OpenResty cjson (E5); return `buffer` nowhere (JSON text stays a string).
+  `@std/json` on release Lute (E5); return `buffer` nowhere (JSON text stays a string).
 - **neoc-vnd-serde-json, neoc-vnd-toml**: pre-template layout (direct `mlua` and workspace `mlua-ir` deps, `native/`,
   no `types/`), so they would fail `kit doctor --strict` today. Regenerate each from the template, port the code,
   then apply slice 9's changes.
@@ -231,6 +231,8 @@ Each would become a NEOC Decision issue assigned to you.
    or `@std` does the task and against OpenResty where it does, both bounds 1.5x/1.1x, Go reported only; (b) Lute
    only, OpenResty reported. **Recommend (a)**, recorded as an amendment to 026, so the kit and the matrix gate the
    same way.
+   **Answered (the user, 2026-12-07): Lute only, for now.** neoc is benchmarked against Lute's library and `@lute/*` on a
+   release build of Lute; the OpenResty and Go comparisons are removed (story 030, "Decisions made along the way").
 6. **Format of generated type definitions.** (a) One Lute-style `<module>.luau` per module, reached by an alias;
    (b) keep the single `declare` file. **Recommend (a):** it works with require-by-string in luau-lsp and matches
    Lute's `definitions/`.
