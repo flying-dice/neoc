@@ -26,6 +26,7 @@
 //! them ([`crate::log_sink`]), else when [`Scheduler::wait_all`] reports.
 
 use std::collections::{HashMap, VecDeque};
+use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
@@ -845,19 +846,79 @@ pub fn delay_thread(lua: &Lua, after: Duration, thread: Thread, args: MultiValue
     ensure_driven(lua, &shared)
 }
 
-/// Put the calling thread at the back of the FIFO, for `task.deferSelf`; the caller then yields. `false` when the
-/// calling thread is not one the scheduler runs (the main chunk of an engine the embedder drives itself): nothing is
-/// queued, and the caller lets the others run some other way.
+/// A wait for the scheduler's next turn: pending once, its waker woken at once, so the waiting thread goes to the back
+/// of the FIFO behind every thread queued before it, as a libuv timer of no time puts a Lute thread there
+/// (`task.wait()`). Unlike tokio's `yield_now`, the wake is not put off until the runtime's task has been polled.
+pub fn next_turn() -> impl Future<Output = ()> + Send {
+    let mut waited = false;
+    std::future::poll_fn(move |cx| {
+        if waited {
+            return Poll::Ready(());
+        }
+        waited = true;
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+}
+
+/// Whether the calling thread is a coroutine the script resumed itself (`coroutine.resume`) inside a thread the
+/// scheduler is running: Lute yields such a coroutine to the code that resumed it when it waits, and resumes it from
+/// its loop when the wait is over ([`wait_yielding`]).
+#[must_use]
+pub fn nested(lua: &Lua) -> bool {
+    let Ok(shared) = shared(lua) else {
+        return false;
+    };
+    let stepped = shared.state.lock().stepping.last().map(|managed| managed.thread.to_pointer());
+    stepped.is_some_and(|stepped| stepped != lua.current_thread().to_pointer())
+}
+
+/// Wait for `work` in the calling thread as Lute waits in a coroutine the script resumed itself ([`nested`]): the
+/// coroutine yields (nothing) to whoever resumed it, and the scheduler resumes it when `work` can go on, as Lute's
+/// loop resumes the thread a finished request belongs to. Call it from the future of an async host function.
+///
+/// # Errors
+/// The engine has no scheduler, or the coroutine cannot yield.
+pub async fn wait_yielding<F: Future>(lua: &Lua, work: F) -> mlua::Result<F::Output> {
+    let shared = shared(lua)?;
+    ensure_driven(lua, &shared)?;
+    let mut work = std::pin::pin!(work);
+    let thread = lua.current_thread();
+    let id = shared.new_id();
+    loop {
+        let generation = {
+            let mut state = shared.state.lock();
+            state.next_generation += 1;
+            let generation = state.next_generation;
+            let managed = Managed { id, thread: thread.clone(), kind: Kind::Lute };
+            state.parked.insert(id, Parked::Native { managed, generation });
+            generation
+        };
+        let waker = Waker::from(Arc::new(ThreadWaker { shared: Arc::downgrade(&shared), id, generation }));
+        if let Poll::Ready(done) = work.as_mut().poll(&mut Context::from_waker(&waker)) {
+            let gone = shared.state.lock().parked.remove(&id);
+            drop(gone);
+            return Ok(done);
+        }
+        lua.yield_with::<()>(()).await?;
+    }
+}
+
+/// Put the calling thread at the back of the FIFO, for `task.deferSelf`; the caller then yields (`coroutine.yield`):
+/// to the scheduler, or, in a coroutine the script resumed itself inside a scheduler thread, to whoever resumed it, as
+/// in Lute. `false` when no scheduler thread is running (the main chunk of an engine the embedder drives itself):
+/// nothing is queued, and the caller lets the others run some other way ([`next_turn`]).
 ///
 /// # Errors
 /// The engine has no scheduler.
 pub fn defer_current(lua: &Lua) -> mlua::Result<bool> {
     let shared = shared(lua)?;
-    let current = lua.current_thread().to_pointer();
-    let managed =
-        shared.state.lock().stepping.last().filter(|managed| managed.thread.to_pointer() == current).cloned();
-    let Some(managed) = managed else {
-        return Ok(false);
+    let current = lua.current_thread();
+    let stepped = shared.state.lock().stepping.last().cloned();
+    let managed = match stepped {
+        None => return Ok(false),
+        Some(stepped) if stepped.thread.to_pointer() == current.to_pointer() => stepped,
+        Some(_) => Managed { id: shared.new_id(), thread: current, kind: Kind::Lute },
     };
     shared.queue(Ready { managed, args: MultiValue::new() });
     ensure_driven(lua, &shared)?;

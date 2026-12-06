@@ -15,8 +15,10 @@
 //!
 //! Errors are raised as Lute's are, as plain strings ([`neoc_vm_core::lute::function`]), after the calling line.
 //!
-//! Known difference: a thread that `wait`s inside a coroutine the script resumes itself (`coroutine.resume`) does not
-//! yield to that resumer as in Lute; neoc's waits run in the scheduler's threads and the threads Lua functions start.
+//! In a coroutine the script resumes itself (`coroutine.resume`), `wait`, `deferSelf` and the other modules' calls that
+//! wait yield it to whoever resumed it, and the scheduler resumes it in its turn, as in Lute. Known difference: in a
+//! coroutine resumed by the main chunk of an engine its embedder drives (not `neoc run`), they yield an mlua marker
+//! to the resumer and the coroutine is not resumed again.
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
@@ -40,7 +42,7 @@ pub fn open(lua: &Lua) -> mlua::Result<Table> {
     task.raw_set("spawn", function(lua, spawn)?)?;
     task.raw_set("defer", function(lua, defer)?)?;
     task.raw_set("resume", function(lua, resume)?)?;
-    task.raw_set("deferSelf", async_function(lua, defer_self)?)?;
+    task.raw_set("deferSelf", defer_self(lua)?)?;
     task.raw_set("wait", async_function(lua, wait)?)?;
     task.raw_set("delay", function(lua, delay)?)?;
     task.set_readonly(true);
@@ -112,22 +114,32 @@ fn resume(lua: &Lua, args: MultiValue) -> LuteResult<Thread> {
     resume_thread(lua, thread, args)
 }
 
-/// `deferSelf()`: queue the calling thread, then yield it; it goes on in its turn.
-fn defer_self(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<()>> + use<>> {
-    if !args.is_empty() {
-        return fail("task.deferSelf does not take any arguments");
-    }
-    let queued = scheduler::defer_current(lua)?;
-    let lua = lua.clone();
-    Ok(async move {
-        if queued {
-            lua.yield_with::<()>(()).await?;
-        } else {
-            // not a thread of the scheduler's (the main chunk of an engine its embedder drives): let the others run
-            tokio::task::yield_now().await;
-        }
-        Ok(())
-    })
+/// `deferSelf()` as Luau, so that it yields as Lute's `lua_yield` does (to the scheduler, or to whoever resumed the
+/// coroutine): queue the calling thread, then yield it; it goes on in its turn. Outside a scheduler thread (the main
+/// chunk of an engine its embedder drives) it waits for the next turn instead. An argument is refused as `luaL_error`
+/// refuses it, after the calling line.
+const DEFER_SELF: &str = r##"
+local select, error, yield, queue, turn = select, error, coroutine.yield, ...
+return function(...)
+    if select("#", ...) > 0 then
+        error("task.deferSelf does not take any arguments", 2)
+    end
+    if queue() then
+        yield()
+    else
+        turn()
+    end
+end
+"##;
+
+fn defer_self(lua: &Lua) -> mlua::Result<mlua::Function> {
+    let queue = lua.create_function(|lua, ()| scheduler::defer_current(lua))?;
+    let turn =
+        neoc_vm_core::lifecycle::async_function(lua, neoc_vm_core::lifecycle::Role::Timer, |_, ()| async {
+            scheduler::next_turn().await;
+            Ok(())
+        })?;
+    lua.load(DEFER_SELF).set_name("=task.deferSelf").call((queue, turn))
 }
 
 /// Whole milliseconds of `seconds`, as Lute's `static_cast<uint64_t>(seconds * 1000)` reads them (here what is not a
@@ -158,7 +170,7 @@ fn wait(_lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
         let start = tokio::time::Instant::now();
         if ms == 0 {
             // a timer of no time fires on the loop's next turn: every thread queued before this one runs first
-            tokio::task::yield_now().await;
+            scheduler::next_turn().await;
         } else {
             tokio::time::sleep(Duration::from_millis(ms)).await;
         }
@@ -295,6 +307,30 @@ mod tests {
         .await
         .expect("run");
         assert_eq!(log(&lua), ["before", "other", "after"]);
+    }
+
+    /// In a coroutine the script resumes itself, `wait` and `deferSelf` yield it (with no values) to whoever resumed
+    /// it, and the scheduler resumes it in its turn, as Lute's loop does.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_coroutine_the_script_resumes_yields_to_it_and_the_scheduler_finishes_it() {
+        let lua = lua();
+        run(
+            &lua,
+            r##"
+            log = {}
+            local function say(s) table.insert(log, s) end
+            local waiting = coroutine.create(function() say("w1") task.wait(0.01) say("w2") end)
+            local deferring = coroutine.create(function() say("d1") task.deferSelf() say("d2") end)
+            say(tostring(select("#", coroutine.resume(waiting))))
+            say(tostring(select("#", coroutine.resume(deferring))))
+            task.defer(function() say("other") end)
+            task.wait(0.05)
+            say(coroutine.status(waiting) .. " " .. coroutine.status(deferring))
+            "##,
+        )
+        .await
+        .expect("run");
+        assert_eq!(log(&lua), ["w1", "1", "d1", "1", "d2", "other", "w2", "dead dead"]);
     }
 
     /// Wrong arguments are refused as Lute refuses them, as plain strings after the calling line; a thread that is

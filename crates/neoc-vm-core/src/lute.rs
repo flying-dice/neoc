@@ -126,7 +126,10 @@ const ASYNC_CALLER: usize = 3;
 
 /// A function of a native Lute module that waits, as Lute's yield to its scheduler: `body` checks the call's arguments
 /// and starts the work (a [`LuteError::Located`] it returns has the caller's position, as from [`function`]); the
-/// calling thread waits for the future it returns, and other threads run meanwhile. What the future fails with is
+/// calling thread waits for the future it returns, and other threads run meanwhile. Called in a coroutine the script
+/// resumed itself (`coroutine.resume`), it yields that coroutine (with no values) to its resumer, and the scheduler
+/// resumes it when the work is done, as Lute's loop does ([`wait_yielding`](crate::scheduler::wait_yielding)). What
+/// the future fails with is
 /// raised as a plain string (a [`LuteError::Located`] one too: the position is no longer known), as Lute's
 /// `UVRequest::fail` raises it.
 ///
@@ -146,17 +149,23 @@ where
             }
             other => other,
         };
+        // a coroutine the script resumed itself inside a scheduler thread yields to its resumer while it waits, as
+        // in Lute, and the scheduler resumes it
+        let nested = crate::scheduler::nested(&lua);
         async move {
             let message = match started {
-                Ok(work) => match work.await {
-                    Ok(values) => {
-                        let mut values = values.into_lua_multi(&lua)?;
-                        values.push_front(Value::Boolean(true));
-                        return Ok(values);
+                Ok(work) => {
+                    match if nested { crate::scheduler::wait_yielding(&lua, work).await? } else { work.await }
+                    {
+                        Ok(values) => {
+                            let mut values = values.into_lua_multi(&lua)?;
+                            values.push_front(Value::Boolean(true));
+                            return Ok(values);
+                        }
+                        Err(LuteError::Engine(error)) => return Err(error),
+                        Err(LuteError::Plain(message) | LuteError::Located(message)) => message,
                     }
-                    Err(LuteError::Engine(error)) => return Err(error),
-                    Err(LuteError::Plain(message) | LuteError::Located(message)) => message,
-                },
+                }
                 Err(LuteError::Engine(error)) => return Err(error),
                 Err(LuteError::Plain(message) | LuteError::Located(message)) => message,
             };
