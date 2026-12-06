@@ -16,8 +16,11 @@ path = "src/lib.rs"
 neoc-vm-core = { workspace = true }
 # The engine is Luau.
 mlua = { workspace = true, features = ["async", "send", "macros"] }
+# Memory and uptime are read where libuv reads them (`hw.memsize`, `/proc/meminfo`, `kern.boottime`); `sysinfo` reaches
+# those sources without unsafe code here.
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 
-# `os` and `arch` are uname's system name and machine, as libuv's `uv_os_uname` gives them to Lute.
+# `os`, `arch` and `hostName` are uname's system name, machine and node name, as libuv's `uv_os_uname` gives them to Lute.
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["system"] }
 

@@ -2,7 +2,7 @@
 //! functions.
 //!
 //! Only what neoc implements is in the table, each as Lute's C++ behaves; the rest of Lute's (`run`, `system`,
-//! `homedir`, `cwd`, `execPath`, `env`, `args`) is absent until it is built, not imitated.
+//! `homedir`, `execPath`, `env`, `args`) is absent until it is built, not imitated.
 
 use mlua::{Function, Lua, Table, Value};
 
@@ -17,6 +17,7 @@ neoc_vm_core::inventory::submit! {
 pub fn open(lua: &Lua) -> mlua::Result<Table> {
     let process = lua.create_table()?;
     process.raw_set("exit", exit(lua)?)?;
+    process.raw_set("cwd", cwd(lua)?)?;
     process.set_readonly(true);
     Ok(process)
 }
@@ -45,6 +46,33 @@ fn exit(lua: &Lua) -> mlua::Result<Function> {
     })
 }
 
+/// `cwd()`: the program's working folder, as Lute's `cwd` gives it from libuv's `uv_cwd` (`getcwd`): absolute, with
+/// no trailing separator but at a root, and as the bytes the system holds.
+fn cwd(lua: &Lua) -> mlua::Result<Function> {
+    lua.create_function(|lua, ()| {
+        let dir = std::env::current_dir().map_err(|error| {
+            mlua::Error::runtime(format!("failed to get current working directory: {error}"))
+        })?;
+        lua.create_string(os_bytes(dir.as_os_str()).as_ref())
+    })
+}
+
+/// A path's bytes as the system holds them, on Unix.
+#[cfg(unix)]
+fn os_bytes(path: &std::ffi::OsStr) -> std::borrow::Cow<'_, [u8]> {
+    use std::os::unix::ffi::OsStrExt as _;
+    std::borrow::Cow::Borrowed(path.as_bytes())
+}
+
+/// A path's bytes on Windows: its UTF-8 form, as libuv converts it.
+#[cfg(not(unix))]
+fn os_bytes(path: &std::ffi::OsStr) -> std::borrow::Cow<'_, [u8]> {
+    match path.to_string_lossy() {
+        std::borrow::Cow::Borrowed(text) => std::borrow::Cow::Borrowed(text.as_bytes()),
+        std::borrow::Cow::Owned(text) => std::borrow::Cow::Owned(text.into_bytes()),
+    }
+}
+
 /// Writes out what Rust's standard streams hold, as C's `exit` flushes C's: `print` writes through C's `stdout`, which
 /// `exit` flushes, and a module's writes through Rust's are flushed here.
 fn flush() {
@@ -64,6 +92,14 @@ mod tests {
         assert!(process.is_readonly());
         assert!(process.get::<mlua::Function>("exit").is_ok());
         assert!(process.get::<mlua::Value>("run").unwrap().is_nil());
+    }
+
+    #[test]
+    fn cwd_is_the_working_folder() {
+        let lua = mlua::Lua::new();
+        let process = open(&lua).unwrap();
+        let cwd: String = process.get::<mlua::Function>("cwd").unwrap().call(()).unwrap();
+        assert_eq!(std::path::PathBuf::from(cwd), std::env::current_dir().unwrap());
     }
 
     #[test]
