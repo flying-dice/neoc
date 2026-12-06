@@ -16,6 +16,7 @@ use tokio_rustls::rustls::RootCertStore;
 use tokio_rustls::rustls::pki_types::{CertificateDer, pem::PemObject};
 
 use crate::error::NetError;
+use crate::proxy::Proxy;
 
 /// No data for this long ends a request (`idle_timeout`).
 pub const DEFAULT_IDLE: Duration = Duration::from_secs(60);
@@ -109,6 +110,8 @@ pub struct Prepared {
     /// The certificates of `ca_pem`, checked: the only ones trusted, on every hop.
     pub(crate) ca_pem: Option<RootCertStore>,
     pub(crate) limits: Limits,
+    /// The HTTP proxy every hop goes through; none by default ([`Prepared::through`]).
+    pub(crate) proxy: Option<Proxy>,
 }
 
 impl Prepared {
@@ -133,9 +136,17 @@ impl Prepared {
             total: opts.timeout.map(|secs| seconds("timeout", secs)).transpose()?,
             redirects: if opts.follow_redirects { opts.max_redirects } else { 0 },
         };
-        let prepared = Self { method, url, headers, body, ca_pem, limits };
+        let prepared = Self { method, url, headers, body, ca_pem, limits, proxy: None };
         prepared.check_content_length()?;
         Ok(prepared)
+    }
+
+    /// The request, sent through `proxy` (when there is one) on every hop: a plain `http://` request in absolute form,
+    /// an `https://` one through a `CONNECT` tunnel. Each hop opens a connection of its own.
+    #[must_use]
+    pub fn through(mut self, proxy: Option<Proxy>) -> Self {
+        self.proxy = proxy;
+        self
     }
 
     /// A `Content-Length` the caller set must be the length of the body: a shorter one would cut the body off

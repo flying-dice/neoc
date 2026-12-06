@@ -49,10 +49,13 @@ pub mod lute {
     pub use neoc_vm_lute_crypto as crypto;
     pub use neoc_vm_lute_fs as fs;
     pub use neoc_vm_lute_io as io;
+    pub use neoc_vm_lute_luau as luau;
+    pub use neoc_vm_lute_net as net;
     pub use neoc_vm_lute_process as process;
     pub use neoc_vm_lute_system as system;
     pub use neoc_vm_lute_task as task;
     pub use neoc_vm_lute_time as time;
+    pub use neoc_vm_lute_vm as vm;
 }
 /// `std:*`: the modules of `neoc-vm-std`, under the paths they had.
 pub mod std {

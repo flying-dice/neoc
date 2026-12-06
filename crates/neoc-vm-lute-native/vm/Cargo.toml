@@ -1,0 +1,29 @@
+[package]
+name = "neoc-vm-lute-vm"
+description = "@lute/vm, as Lute's lute/vm builds it"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_vm_lute_vm"
+path = "src/lib.rs"
+
+[dependencies]
+# The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on.
+neoc-vm-core = { workspace = true }
+# The channels between a child VM and its parent.
+tokio = { workspace = true }
+# What goes wrong in a child once the parent has its table is reported, not raised.
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# `@lute/task`, so the tests can make calls that wait, in the parent and in the child.
+neoc-vm-lute-task = { workspace = true }
+
+[lints]
+workspace = true

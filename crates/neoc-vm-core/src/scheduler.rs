@@ -749,7 +749,8 @@ fn shared(lua: &Lua) -> mlua::Result<Arc<Shared>> {
 
 /// Make `coroutine.close` tell the scheduler: a thread the script closes leaves it at once (a parked `std:task` task
 /// ends as cancelled, and whoever awaits it goes on; what it waited on is let go of). Called when the scheduler is
-/// installed, before the built-ins are made read-only.
+/// installed, before the built-ins are made read-only; the engine's frozen copy of them
+/// ([`built_ins`](crate::engine::built_ins)), which the host's own Luau runs on, gets the same `close`.
 ///
 /// # Errors
 /// The engine has no scheduler, or Luau cannot allocate the wrapper.
@@ -786,11 +787,19 @@ pub fn install_close(lua: &Lua) -> mlua::Result<()> {
         )
         .set_name("=coroutine.close")
         .call((close, closed))?;
-    let frozen = coroutine.is_readonly();
-    coroutine.set_readonly(false);
-    let set = coroutine.raw_set("close", wrapper);
-    coroutine.set_readonly(frozen);
-    set
+    // the globals' `coroutine`, and the engine's frozen copy of it (`engine::built_ins`), which the host's own Luau uses
+    let copy = match crate::engine::built_ins(lua)?.raw_get::<Value>("coroutine")? {
+        Value::Table(copy) if copy != coroutine => Some(copy),
+        _ => None,
+    };
+    for library in std::iter::once(coroutine).chain(copy) {
+        let frozen = library.is_readonly();
+        library.set_readonly(false);
+        let set = library.raw_set("close", wrapper.clone());
+        library.set_readonly(frozen);
+        set?;
+    }
+    Ok(())
 }
 
 /// A thread the script closed: it leaves the scheduler (a task ends as cancelled), what it waited on is let go of,

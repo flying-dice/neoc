@@ -21,6 +21,13 @@ neoc_vm_core::inventory::submit! {
     neoc_vm_core::lute::LuteModule { name: "process", open }
 }
 
+/// The variable `name` as a script sees it through `process.env`: the program's environment after the changes made
+/// there, as Lute's `setenv` would leave it for the other modules (`@lute/net` reads its proxy variables so).
+#[must_use]
+pub fn env_var(name: &str) -> Option<Vec<u8>> {
+    env::get(name.as_bytes())
+}
+
 /// The module's table, read-only as Lute leaves it.
 ///
 /// # Errors

@@ -1,0 +1,25 @@
+[package]
+name = "neoc-vm-lute-luau"
+description = "@lute/luau, as Lute's lute/luau builds it: Luau's parser, compiler and module resolver"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_vm_lute_luau"
+path = "src/lib.rs"
+
+[dependencies]
+# The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on. The C++ half
+# links against the Luau that mlua's `mlua-sys` builds (`luau0-src`): its parser, compiler, require navigator and VM.
+neoc-vm-core = { workspace = true }
+
+[build-dependencies]
+# Compiles the C++ half against the Luau headers in luau/, as `luau0-src` compiles Luau itself.
+cc = "1.2"
+
+[lints]
+workspace = true

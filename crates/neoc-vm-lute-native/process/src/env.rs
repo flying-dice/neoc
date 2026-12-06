@@ -3,8 +3,8 @@
 //!
 //! Lute writes with libuv's `uv_os_setenv` and `uv_os_unsetenv` (`setenv`, `unsetenv`). Rust offers those only as
 //! `unsafe` (another thread may be reading the environment), which the workspace forbids, so a write here goes to
-//! this program's own record of changes: reads, walks, `homedir`, `system`'s shell and the processes `run` and
-//! `system` start all see it, as they would see `setenv`'s. What does not: code outside `@lute/process` that reads
+//! this program's own record of changes: reads, walks, `homedir`, `system`'s shell, the processes `run` and
+//! `system` start and `@lute/net`'s proxy variables ([`crate::env_var`]) all see it, as they would see `setenv`'s. What does not: code outside `@lute/process` that reads
 //! the environment itself (`std:env`, the processes `std:process` starts).
 //!
 //! On Windows a variable's name is matched without regard to case, ordinally, as the system and libuv match it

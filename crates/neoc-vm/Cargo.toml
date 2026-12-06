@@ -52,10 +52,13 @@ neoc-vm-lib-vcr = { workspace = true }
 neoc-vm-lute-crypto = { workspace = true }
 neoc-vm-lute-fs = { workspace = true }
 neoc-vm-lute-io = { workspace = true }
+neoc-vm-lute-luau = { workspace = true }
+neoc-vm-lute-net = { workspace = true }
 neoc-vm-lute-process = { workspace = true }
 neoc-vm-lute-system = { workspace = true }
 neoc-vm-lute-task = { workspace = true }
 neoc-vm-lute-time = { workspace = true }
+neoc-vm-lute-vm = { workspace = true }
 mlua-ir = { workspace = true }
 mlua-ir-gen = { workspace = true }
 

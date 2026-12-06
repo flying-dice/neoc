@@ -402,6 +402,19 @@ mod tests {
         );
     }
 
+    /// The frozen copy of the built-ins the host's own Luau runs on has the `coroutine.close` that tells the
+    /// scheduler, the one the script gets, not Luau's own.
+    #[test]
+    fn the_frozen_built_ins_close_threads_through_the_scheduler() {
+        let lua = make_engine().expect("engine");
+        let close = |table: mlua::Table| -> mlua::Function {
+            table.get::<mlua::Table>("coroutine").and_then(|coroutine| coroutine.get("close")).expect("close")
+        };
+        let (script, frozen) = (close(lua.globals()), close(built_ins(&lua).expect("built-ins")));
+        assert_eq!(script, frozen);
+        assert_eq!(frozen.info().source.as_deref(), Some("=coroutine.close"), "the wrapper, not Luau's own");
+    }
+
     /// The globals and libraries Lute's runtime offers are there, and what Lute does not offer is not.
     #[test]
     fn the_built_ins_are_lutes() {
