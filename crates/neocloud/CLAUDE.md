@@ -132,7 +132,8 @@ Rules for these runs:
 
 - **zsh doesn't word-split `$VAR`.** `env $COMMON cmd` passes the whole string as one value, and `perl -pi … $files`
   sees one filename. Use `xargs` or write the variables out.
-- **`unsafe_code` is forbidden in the workspace.** So no `std::env::set_var`: CLI flags reach the node through
+- **`unsafe_code` is denied in the workspace;** only a crate that needs FFI allows it, with the reason beside it
+  (neoc-native, neoc-module's serde bridge). NeoCloud has none, so no `std::env::set_var`: CLI flags reach the node through
   `Config::from_args`, not the environment. Clippy also denies `unwrap`/`expect`/`panic`, in `build.rs` too.
 - **mlua-ir:**
   - variadics must be `mlua_ir::Variadic<T>`;

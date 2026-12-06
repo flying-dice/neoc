@@ -324,7 +324,6 @@ pub fn run(args: &Init) -> Result<(), String> {
         ("name", name.as_str()),
         ("module", module.as_str()),
         ("neoc_module_dependency", dependency.as_str()),
-        ("mlua_version", neoc_abi::MLUA),
         ("crate_dir", crate_dir.as_str()),
     ];
     let written = write(&args.dir, kind, &vars)?;
