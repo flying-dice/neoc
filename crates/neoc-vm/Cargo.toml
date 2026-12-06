@@ -52,6 +52,7 @@ neoc-vm-lib-vcr = { workspace = true }
 neoc-vm-lute-fs = { workspace = true }
 neoc-vm-lute-process = { workspace = true }
 neoc-vm-lute-system = { workspace = true }
+neoc-vm-lute-time = { workspace = true }
 mlua-ir = { workspace = true }
 mlua-ir-gen = { workspace = true }
 
