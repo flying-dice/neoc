@@ -72,7 +72,7 @@ pub mod process {
     use super::child::Process;
     use neoc_vm_core::byte_stream::{self, Output, Read};
     use neoc_vm_core::command_options::{self, Refused};
-    use neoc_vm_core::lifecycle::{Life, hold};
+    use neoc_vm_core::lifecycle::Life;
     use neoc_vm_core::osstr::OsPath;
 
     /// What one of a process's three standard streams is (`std::process::Stdio`).
@@ -263,10 +263,7 @@ pub mod process {
             .and_then(|max| output.map(|output| (output, max)).ok_or(ProcessError::NotPiped { stream }));
         let (output, max) = match wanted {
             Ok(wanted) => wanted,
-            Err(e) => {
-                hold().await;
-                return Ok(Err(e));
-            }
+            Err(e) => return Ok(Err(e)),
         };
         Ok(match byte_stream::read(&output, max).await? {
             Read::Bytes(bytes) => Ok(Some(Bytes(bytes))),

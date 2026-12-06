@@ -6,10 +6,8 @@
 //!
 //! Per-VM scheduling: each engine gets its own [`Scheduler`] as app data
 //! ([`install_runtime_state`](crate::install_runtime_state)). Spawned tasks run as separate tokio tasks on the
-//! same executor, registered with the engine's [`Life`] (so shutting the script down aborts them). When the embedder
-//! serialises calls into the VM (see [`crate::lifecycle`]), a task's slices are calls like any other: it takes its
-//! turn before it runs and hands the turn back while it waits; otherwise the Lua VM's internal mutex serialises the
-//! slices.
+//! same executor, registered with the engine's [`Life`] (so shutting the script down aborts them). The Lua VM's
+//! internal mutex serialises the slices.
 //!
 //! A host function that panics inside a task fails that task like an error does ([`Outcome::Failed`] with
 //! "a host function panicked: ..."): nobody else is above a task to hand the panic to (see [`crate::panics`]).
@@ -28,7 +26,7 @@ use mlua::{Function, Lua, MultiValue, Thread, Value};
 use parking_lot::Mutex;
 use tokio::sync::Notify;
 
-use crate::lifecycle::{Life, Pruned, entrance, first_slice, inherited};
+use crate::lifecycle::{Life, Pruned};
 use crate::log_sink::{LogFn, log_sink};
 use crate::panics;
 
@@ -324,29 +322,18 @@ async fn drive_thread(thread: Thread, args: MultiValue) -> Outcome {
 /// came while the script was running is not at one. It is blocked inside the first resume, on the VM's lock, and
 /// runs the body as soon as the script reaches a wait, although the script cancelled it before that
 /// (`local t = task.delay(0, f); task.cancel(t)` ran `f` now and then). So the cancellation is read here, once the
-/// script's running batch can no longer be about to cancel:
-/// - with a call entry, this runs inside the task's turn ([`Entrance::inbound`]): the call that queued it, and
-///   could cancel it, has handed the turn over;
-/// - without one, the VM's lock is probed first. `thread.status()` takes it, so it blocks until the running batch
-///   reaches a wait; a cancel in that batch ran before that, and `is_finished()` shows it once `status()` returns.
-///
-/// [`Entrance::inbound`]: crate::lifecycle::Entrance::inbound
-async fn started_unless_cancelled(
-    entrance: &crate::lifecycle::Entrance,
-    task: &TaskInner,
-    thread: Thread,
-    args: MultiValue,
-) -> Option<Outcome> {
-    if !entrance.is_set() {
-        // on a current-thread runtime nothing runs beside the script's batch: there is no lock to wait for, and
-        // `block_in_place` would panic
-        let multi_thread = tokio::runtime::Handle::try_current()
-            .is_ok_and(|handle| handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
-        if multi_thread {
-            tokio::task::block_in_place(|| {
-                let _ = thread.status();
-            });
-        }
+/// script's running batch can no longer be about to cancel: the VM's lock is probed first. `thread.status()` takes
+/// it, so it blocks until the running batch reaches a wait; a cancel in that batch ran before that, and
+/// `is_finished()` shows it once `status()` returns.
+async fn started_unless_cancelled(task: &TaskInner, thread: Thread, args: MultiValue) -> Option<Outcome> {
+    // on a current-thread runtime nothing runs beside the script's batch: there is no lock to wait for, and
+    // `block_in_place` would panic
+    let multi_thread = tokio::runtime::Handle::try_current()
+        .is_ok_and(|handle| handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
+    if multi_thread {
+        tokio::task::block_in_place(|| {
+            let _ = thread.status();
+        });
     }
     if task.is_finished() {
         return None;
@@ -365,38 +352,15 @@ pub fn spawn(lua: &Lua, body: Function, args: MultiValue) -> mlua::Result<TaskHa
         Err(cancelled) => return Ok(cancelled),
     };
 
-    // the first slice runs inside this call, but a wait it stops at is not this call's: see `lifecycle::resumed`.
-    // What the call may do is what its task may do: see `Inherited`.
-    let from = inherited();
-    // A slice that stopped at a wait (an async function, which yields the poll sentinel) has a continuation that
-    // takes its turn when the wait ends, and the leaf it stopped at stays alive for it (`Carried`). One that
-    // stopped at a plain `coroutine.yield()` has nothing to wait for.
-    let stopped_at_wait = |values: &MultiValue| {
-        let mut yielded = values.iter();
-        matches!(
-            (yielded.next(), yielded.next()),
-            (Some(Value::LightUserData(p)), None) if *p == Lua::poll_pending()
-        )
-    };
-    let (first, carried) = first_slice(
-        lua,
-        from.clone(),
-        // a panic in the first slice fails the task, as one in a later slice does (`drive_thread`)
-        || {
-            panics::caught_sync(|| thread.resume::<MultiValue>(args))
-                .unwrap_or_else(|message| Err(panics::error(&message)))
-        },
-        |slice| matches!(slice, Ok(values) if stopped_at_wait(values) && thread.status() == ThreadStatus::Resumable),
-    );
+    // the first slice runs inside this call; a panic in it fails the task, as one in a later slice does
+    // (`drive_thread`)
+    let first = panics::caught_sync(|| thread.resume::<MultiValue>(args))
+        .unwrap_or_else(|message| Err(panics::error(&message)));
     match first {
         Ok(_) if thread.status() == ThreadStatus::Resumable => {
             let task = inner.clone();
-            let entrance = entrance(lua);
             let abort = scheduler.spawn_task(async move {
-                // a slice that stopped at a plain yield carries no leaf: the continuation takes its turn before
-                // it resumes Lua (lifecycle rule 5)
-                let outcome = entrance.resumed(from, carried, drive_thread(thread, MultiValue::new())).await;
-                task.complete(outcome);
+                task.complete(drive_thread(thread, MultiValue::new()).await);
             });
             *inner.abort.lock() = Some(abort);
         }
@@ -418,16 +382,13 @@ pub fn defer(lua: &Lua, body: Function, args: MultiValue) -> mlua::Result<TaskHa
     };
 
     let previous = scheduler.prev_defer.lock().clone();
-    let from = inherited();
     let task = inner.clone();
-    let entrance = entrance(lua);
     let abort = scheduler.spawn_task(async move {
         if let Some(previous) = previous {
             previous.finished().await;
         }
 
-        let outcome = entrance.inbound(from, started_unless_cancelled(&entrance, &task, thread, args)).await;
-        if let Some(outcome) = outcome {
+        if let Some(outcome) = started_unless_cancelled(&task, thread, args).await {
             task.complete(outcome);
         }
     });
@@ -447,13 +408,10 @@ pub fn delay(lua: &Lua, after: Duration, body: Function, args: MultiValue) -> ml
         Err(cancelled) => return Ok(cancelled),
     };
 
-    let from = inherited();
     let task = inner.clone();
-    let entrance = entrance(lua);
     let abort = scheduler.spawn_task(async move {
         tokio::time::sleep(after).await;
-        let outcome = entrance.inbound(from, started_unless_cancelled(&entrance, &task, thread, args)).await;
-        if let Some(outcome) = outcome {
+        if let Some(outcome) = started_unless_cancelled(&task, thread, args).await {
             task.complete(outcome);
         }
     });

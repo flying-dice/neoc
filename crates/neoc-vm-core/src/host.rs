@@ -1,5 +1,5 @@
 //! How the modules written with mlua-ir take part in neoc's runtime: one span per call, and every async body
-//! under the lifecycle's rules ([`crate::lifecycle`]). An async call's span says how it ended (`outcome`, and the
+//! run as a leaf ([`crate::lifecycle`]). An async call's span says how it ended (`outcome`, and the
 //! `error` it raised), so a call that failed is a failed span in a trace, whether or not the script caught it.
 //!
 //! mlua-ir tells the host each call; a function or method says its role with `#[host("Mixed")]` (the

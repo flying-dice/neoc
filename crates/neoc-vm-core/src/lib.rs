@@ -1,14 +1,14 @@
 //! The core of neoc's Lua runtime on mlua-ir: the engine, the lifecycle of what a script starts, the scheduler, the
-//! host that makes every module call a traced, lifecycle-aware one, and the helpers the modules share. It declares no
+//! host that makes every module call a traced one, and the helpers the modules share. It declares no
 //! module: `neoc-vm-std` and `neoc-vm-lib-*` do, and `neoc-vm` links them all.
 //!
 //! - [`make_engine`] gives a ready VM; [`package`] is its `package` and `require`, and [`modules`] the registry of the
-//!   built-in modules they offer; [`lifecycle`] is what a script starts
-//!   and who may run its code; [`host`] makes every module call a traced, lifecycle-aware one.
-//! - [`scheduler`] runs a script's tasks (`std:task`); [`script_env`] is the environment an embedder runs an
-//!   untrusted script in; [`panics`] ends a host function's panic as an error of the call that reached it.
-//! - [`osstr`], [`byte_stream`], [`child_exit`], [`command_options`], [`json`], [`log_sink`] and [`random`] are what
-//!   more than one module needs.
+//!   built-in modules they offer; [`lifecycle`] is what a script starts and how its async host functions run;
+//!   [`host`] makes every module call a traced one.
+//! - [`scheduler`] runs a script's tasks (`std:task`); [`panics`] ends a host function's panic as an error of the
+//!   call that reached it.
+//! - [`osstr`], [`byte_stream`], [`child_exit`], [`command_options`], [`log_sink`] and [`random`] are what the
+//!   modules share.
 
 pub mod byte_stream;
 pub mod child_exit;
@@ -25,7 +25,6 @@ pub mod panics;
 pub mod random;
 pub mod resolve;
 pub mod scheduler;
-pub mod script_env;
 pub mod span;
 
 pub use engine::{
@@ -35,8 +34,7 @@ pub use engine::{
 pub use lifecycle::{Life, VM_THREAD_STACK};
 pub use package::PackageConfig;
 
-/// The `mlua` this crate is built on, re-exported so an embedder names the one binding the engine and the hooks in
-/// [`lifecycle`] speak.
+/// The `mlua` this crate is built on, re-exported so an embedder names the one binding the engine speaks.
 pub use mlua;
 /// mlua-ir, re-exported: the schema (`mlua_ir::schema`) is the API's description.
 pub use mlua_ir;

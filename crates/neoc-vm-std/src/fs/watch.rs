@@ -401,9 +401,8 @@ pub(super) fn register(watch: Arc<Watch>, lua: &Lua) -> Arc<Watch> {
     watch
 }
 
-/// Wait for the next event of `queue` and take it, `None` once `deadline` passes. The wait lends the call's turn
-/// (an [`idle`] wait); the event is taken only after the turn is back, in the poll that returns it, so a call dropped
-/// while it queues for its turn loses no event.
+/// Wait for the next event of `queue` and take it, `None` once `deadline` passes. The wait is an [`idle`] wait; the
+/// event is taken only after it, in the poll that returns it, so a call dropped while it waits loses no event.
 async fn next_before(queue: &Queue, deadline: Option<tokio::time::Instant>) -> mlua::Result<Option<Next>> {
     loop {
         let ready = match deadline {

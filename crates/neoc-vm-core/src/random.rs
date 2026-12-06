@@ -1,5 +1,4 @@
-//! The operating system's entropy, for what the runtime itself needs (`script_env`'s private `math.random` seed) and
-//! what `lib:random` draws on.
+//! The operating system's entropy, which `lib:random` draws on.
 
 use rand::TryRng;
 use rand::rngs::SysRng;

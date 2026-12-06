@@ -16,9 +16,7 @@ use crate::scheduler::Scheduler;
 /// [`package::install`](crate::package::install)). The `io`, `os`, `package`, `debug`, `utf8`, `vector` and `integer` libraries are not opened
 /// either and stay on the list so a library a future mlua opens by default is removed. Paths are dotted; the last
 /// segment is the key removed from its parent table. `coroutine.close` goes too: it kills a suspended thread
-/// whoever made it (a task's thread, whose `await` would then return nothing at all). The function is kept for a
-/// [script environment](crate::script_env), whose `close` holds it to the ownership rule of `resume` (see
-/// [`STASHED_CLOSE`]).
+/// whoever made it (a task's thread, whose `await` would then return nothing at all).
 const STRIPPED_GLOBALS: &[&str] = &[
     "load",
     "loadstring",
@@ -101,11 +99,9 @@ pub fn install_runtime_state(lua: &Lua, life: Life) {
 }
 
 /// An engine with the curated standard library and nothing else: no modules, no scheduler and no `require`. For an
-/// embedder that offers some of the modules itself ([`modules::build`](crate::modules::build), after [`install_runtime_state`]) and runs
-/// each script in its own [environment](crate::script_env). A script on it cannot start a `std:thread` worker
-/// until the embedder says how to build one ([`set_worker_engine`], which [`package::install`](crate::package::install) calls). A
-/// worker runs on its engine's globals, not in a script environment: an embedder that keeps a library from its
-/// scripts removes it there too, in every worker engine it builds.
+/// embedder that offers some of the modules itself ([`modules::build`](crate::modules::build), after [`install_runtime_state`]). A
+/// script on it cannot start a `std:thread` worker until the embedder says how to build one ([`set_worker_engine`],
+/// which [`package::install`](crate::package::install) calls).
 ///
 /// # Errors
 /// Fails when the engine or a library cannot be set up.
@@ -115,7 +111,6 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
         StdLib::COROUTINE | StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::BIT | StdLib::BUFFER,
         mlua::LuaOptions::new(),
     )?;
-    stash_coroutine_close(&lua)?;
     publish_array_metatable(&lua)?;
     strip_unsafe_globals(&lua)?;
     lock_string_metatable(&lua)?;
@@ -147,16 +142,6 @@ end
 fn install_assert(lua: &Lua) -> mlua::Result<()> {
     let assert: mlua::Function = lua.load(ASSERT).set_name("=assert").eval()?;
     lua.globals().raw_set("assert", assert)
-}
-
-/// Where the registry keeps Luau's own `coroutine.close`, taken out of `coroutine` before the strip: the script
-/// environment's `close` (`async_coroutines.lua`) calls it after its ownership check.
-pub const STASHED_CLOSE: &str = "neoc.coroutine_close";
-
-fn stash_coroutine_close(lua: &Lua) -> mlua::Result<()> {
-    let coroutine: mlua::Table = lua.globals().raw_get("coroutine")?;
-    let close: Value = coroutine.raw_get("close")?;
-    lua.set_named_registry_value(STASHED_CLOSE, close)
 }
 
 /// Publishes mlua's array metatable under [`neoc_abi::ARRAY_METATABLE`]. A native module links its own mlua, whose
@@ -336,5 +321,7 @@ mod tests {
     fn binary_chunks_are_refused() {
         let lua = make_engine().expect("engine");
         assert!(load_source(&lua, &b"\x03\x01garbage"[..]).exec().is_err());
+        let err = load_source(&lua, luau_bytecode()).exec().expect_err("bytecode").to_string();
+        assert!(err.contains("binary"), "{err}");
     }
 }

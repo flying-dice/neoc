@@ -4,8 +4,8 @@
 //! - [`Output`] holds what the process wrote and the script has not read yet, up to [`OUTPUT_BUFFER`] bytes. Its
 //!   reader waits for room, on a thread ([`Output::push_blocking`]) or in a task ([`Output::room`] then
 //!   [`Output::push`]), so a script that reads slowly slows the process down instead of filling memory.
-//! - [`read`] is the body of a method that reads from one: it waits without the VM and takes the bytes with the
-//!   turn held, so a call that is dropped loses none.
+//! - [`read`] is the body of a method that reads from one: it waits, then takes the bytes in the poll that returns
+//!   them, so a call that is dropped loses none.
 //! - [`Job`] is one piece of input on its way to a writer, and [`submit`] hands one over and waits for it.
 //!
 //! What fails here is said in words ([`Read::Failed`], [`WriteFailed`], a `String`): each module makes its own
@@ -220,12 +220,11 @@ pub enum Read {
 
 /// The body of a method that reads from an [`Output`]: at most `max` bytes, as soon as there are any.
 ///
-/// The method is a `Role::Mixed` one, not a `Role::Wait` (as `std:fs`'s `Watcher:receive`): a `Wait` body would
-/// take the bytes when its wait ends and only then queue for the turn, and a call dropped there would lose them.
-/// The wait for output is an `idle` wait, and the bytes are taken with the turn held, in the poll that returns them.
+/// The wait for output is an `idle` wait, and the bytes are taken only after it, in the poll that returns them, so a
+/// call dropped while it waits loses none.
 ///
 /// # Errors
-/// The call cannot wait where it was made.
+/// None today (see [`idle`]).
 pub async fn read(output: &Output, max: usize) -> mlua::Result<Read> {
     loop {
         idle(output.readable()).await?;

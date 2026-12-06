@@ -8,8 +8,8 @@
 //! connection or program that polled it.
 //!
 //! Unwinding stops the call where script code called into Rust. That is a point where the call can already be
-//! dropped (its caller gave up), so what it leaves behind is what a dropped call leaves: the guards of the call
-//! (its turn, the leaves it was waiting at) run as they do then. What the panicking function changed before it
+//! dropped (its caller gave up), so what it leaves behind is what a dropped call leaves: the guards of the call run
+//! as they do then. What the panicking function changed before it
 //! panicked is not undone.
 //!
 //! All of this needs `panic = "unwind"`, Rust's default: under `panic = "abort"` the first panic ends the process.

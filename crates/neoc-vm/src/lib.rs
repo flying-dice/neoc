@@ -14,11 +14,10 @@ pub mod modules;
 pub use neoc_vm_core::{
     Life, VM_THREAD_STACK, WorkerEngineFn, engine, host, install_runtime_state, lifecycle, load_source,
     make_bare_engine, make_engine, make_engine_in, make_engine_with, package, panics, prepare_script,
-    resolve, scheduler, script_env, set_worker_engine, worker_engine,
+    resolve, scheduler, set_worker_engine, worker_engine,
 };
 
-/// The `mlua` this crate is built on, re-exported so an embedder names the one binding the engine and the hooks in
-/// [`lifecycle`] speak.
+/// The `mlua` this crate is built on, re-exported so an embedder names the one binding the engine speaks.
 pub use neoc_vm_core::mlua;
 /// mlua-ir, re-exported: the schema (`mlua_ir::schema`) is the API's description.
 pub use neoc_vm_core::mlua_ir;
