@@ -13,14 +13,49 @@ use neoc_vm::resolve::{FsSource, ModuleSource};
 
 use neoc_package::bundle;
 
-use crate::errors::NeocError;
+use crate::errors::{self, NeocError};
 use crate::native;
 use crate::permissions::{Context, Permissions};
-use crate::report_script_error;
+
+/// The chunk name of a compiled script that is not a bundle: the executable carries no file name for it.
+const COMPILED_CHUNK: &str = "<compiled>";
 
 pub fn report_error(err: NeocError) -> ! {
     eprintln!("{:?}", miette::Report::new(err));
     neoc_vm::exit(1);
+}
+
+/// Reports a runtime fault from a script and exits. A refused or missing module gets its own diagnostic (the call
+/// site and the fixes); anything else is printed as Lua gave it. `files` reads the text of another file of the script
+/// (one the `require` that failed is in), by the name its chunk has.
+fn report_script_error(
+    e: &mlua::Error,
+    source: &str,
+    name: &str,
+    files: &dyn Fn(&str) -> Option<String>,
+) -> ! {
+    if let Some(neoc_err) = errors::extract_permission_error(e, source, name, files) {
+        report_error(neoc_err);
+    }
+    if let Some(neoc_err) = errors::extract_require_error(e, source, name, files) {
+        report_error(neoc_err);
+    }
+    eprintln!("{e}");
+    neoc_vm::exit(1);
+}
+
+/// Runs one chunk of a script, named `name`, and exits through [`report_script_error`] when it fails: the one way every
+/// entry (a file, `--eval`, a package, a compiled executable) runs script code, so each gets the same diagnostics.
+pub async fn run_script(
+    engine: &mlua::Lua,
+    source: &[u8],
+    name: &str,
+    files: &(dyn Fn(&str) -> Option<String> + Sync),
+) {
+    let chunk = neoc_vm::load_source(engine, source).set_name(name);
+    if let Err(e) = execute(chunk).await {
+        report_script_error(&e, &String::from_utf8_lossy(source), name, files);
+    }
 }
 
 pub fn install_shutdown_handler() {
@@ -89,7 +124,7 @@ pub fn engine_with_args(user_args: &[String], config: &PackageConfig) -> mlua::L
 }
 
 /// Run one named Luau chunk and time its active and suspended polls.
-pub async fn execute(chunk: mlua::chunk::Chunk<'_>) -> mlua::Result<()> {
+async fn execute(chunk: mlua::chunk::Chunk<'_>) -> mlua::Result<()> {
     chunk
         .exec_async()
         .instrument(tracing::info_span!(target: "neoc_perf", "vm.execute"))
@@ -182,16 +217,11 @@ async fn run_chunks(engine: &mlua::Lua, source: &[u8]) {
             .map(|chunk| chunk.text.to_owned())
     };
     if chunks.is_empty() {
-        if let Err(e) = execute(neoc_vm::load_source(engine, source)).await {
-            report_error(NeocError::Runtime(e.to_string()));
-        }
+        run_script(engine, source, COMPILED_CHUNK, &|_| None).await;
         return;
     }
     for chunk in &chunks {
-        if let Err(e) = execute(neoc_vm::load_source(engine, chunk.text).set_name(chunk.file)).await
-        {
-            report_script_error(&e, chunk.text, chunk.file, &other);
-        }
+        run_script(engine, chunk.text.as_bytes(), chunk.file, &other).await;
     }
 }
 

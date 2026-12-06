@@ -16,8 +16,8 @@ mod permissions;
 use config::Config;
 use errors::NeocError;
 use host::{
-    block_on_runtime, drain_scheduler, engine_with_args, execute, fs_package_config,
-    install_shutdown_handler, report_error,
+    block_on_runtime, drain_scheduler, engine_with_args, fs_package_config,
+    install_shutdown_handler, report_error, run_script,
 };
 
 use std::io::{BufReader, IsTerminal};
@@ -95,25 +95,6 @@ struct PermissionFlags {
     /// Never ask: refuse a module that is not allowed, even at a terminal.
     #[arg(long = "no-prompt")]
     no_prompt: bool,
-}
-
-/// Reports a runtime fault from a script. A `require` fault takes the dedicated
-/// module-not-found path first.
-/// `files` reads the text of another file of the script (one the `require` that failed is in), by the name its chunk has.
-fn report_script_error(
-    e: &mlua::Error,
-    source: &str,
-    path: &str,
-    files: &dyn Fn(&str) -> Option<String>,
-) -> ! {
-    if let Some(neoc_err) = errors::extract_permission_error(e, source, path, files) {
-        report_error(neoc_err);
-    }
-    if let Some(neoc_err) = errors::extract_require_error(e, source, path, files) {
-        report_error(neoc_err);
-    }
-    eprintln!("{e}");
-    neoc_vm::exit(1);
 }
 
 /// Expand one glob pattern to the matching file paths, walking from its leading
@@ -220,12 +201,10 @@ async fn run(paths: &[String], user_args: &[String], config: &PackageConfig) {
         });
 
         let engine = engine_with_args(user_args, config);
-
-        let chunk = neoc_vm::load_source(&engine, &source).set_name(path.as_str());
-        if let Err(e) = execute(chunk).await {
-            report_script_error(&e, &source, path, &|chunk| fs::read_to_string(chunk).ok());
-        }
-
+        run_script(&engine, source.as_bytes(), path, &|chunk| {
+            fs::read_to_string(chunk).ok()
+        })
+        .await;
         drain_scheduler(&engine).await;
 
         let is_test = path.ends_with(".test.lua") || path.ends_with(".spec.lua");
@@ -272,12 +251,7 @@ async fn run_eval(source: &str, user_args: &[String], config: &PackageConfig) {
     install_shutdown_handler();
 
     let engine = engine_with_args(user_args, config);
-
-    let chunk = neoc_vm::load_source(&engine, source).set_name("<eval>");
-    if let Err(e) = execute(chunk).await {
-        report_script_error(&e, source, "<eval>", &|_| None);
-    }
-
+    run_script(&engine, source.as_bytes(), "<eval>", &|_| None).await;
     drain_scheduler(&engine).await;
 }
 

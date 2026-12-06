@@ -23,13 +23,11 @@ use sha2::{Digest, Sha256};
 use crate::config::{self, Config, FILE_NAME};
 use crate::errors::NeocError;
 use crate::host::{
-    block_on_runtime, drain_scheduler, engine_with_args, execute, install_shutdown_handler,
-    package_config, report_error,
+    block_on_runtime, drain_scheduler, engine_with_args, install_shutdown_handler, package_config,
+    report_error, run_script,
 };
 use crate::permissions::Answer;
-use crate::{
-    PermissionFlags, check_known, dirs, native, policy_for, report_script_error, terminal_prompter,
-};
+use crate::{PermissionFlags, check_known, dirs, native, policy_for, terminal_prompter};
 
 /// What `neoc bundle` takes.
 #[derive(Debug, Args)]
@@ -280,16 +278,19 @@ impl Launch {
     async fn run(self, args: &[String]) {
         install_shutdown_handler();
         let engine = engine_with_args(args, &self.config);
+        let other = |chunk: &str| {
+            self.package
+                .read(chunk)
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+        };
         // named for the entry's path in the package, as the chunk of a file is
-        let chunk = neoc_vm::load_source(&engine, &self.source).set_name(normalize(&self.entry));
-        if let Err(e) = execute(chunk).await {
-            let other = |chunk: &str| {
-                self.package
-                    .read(chunk)
-                    .and_then(|bytes| String::from_utf8(bytes).ok())
-            };
-            report_script_error(&e, &self.source, &self.entry, &other);
-        }
+        run_script(
+            &engine,
+            self.source.as_bytes(),
+            &normalize(&self.entry),
+            &other,
+        )
+        .await;
         drain_scheduler(&engine).await;
     }
 }

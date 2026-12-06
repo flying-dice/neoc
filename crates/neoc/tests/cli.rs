@@ -760,6 +760,43 @@ fn an_unknown_module_in_a_flag_or_the_config_lists_the_close_ones() {
     );
 }
 
+/// A compiled script that is not a bundle (`lib:compile`'s) reports a refused module as `neoc run` does: the call
+/// site and the module, not a bare runtime error.
+#[test]
+fn a_compiled_script_reports_a_refused_module_with_its_call_site() {
+    let dir = tempdir().unwrap();
+    write(
+        dir.path(),
+        "main.lua",
+        "local x = 1\nrequire(\"lib:hex\")\n",
+    );
+    write(
+        dir.path(),
+        "build.lua",
+        "assert(require(\"lib:compile\").bundle({ entrypoint = \"main.lua\", output = \"app\" }))\n",
+    );
+    let build = neoc(
+        dir.path(),
+        &["run", "--allow", "lib:compile,lib:json", "build.lua"],
+    );
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let out = Command::new(dir.path().join("app"))
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("permission denied for module \"lib:hex\""),
+        "{stderr}"
+    );
+    assert!(stderr.contains("require(\"lib:hex\")"), "{stderr}");
+}
+
 #[test]
 fn a_compiled_executable_carries_its_allowlist_and_never_asks() {
     let dir = tempdir().unwrap();
