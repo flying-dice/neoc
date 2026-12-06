@@ -13,9 +13,8 @@ name = "neoc_vm_lute_fs"
 path = "src/lib.rs"
 
 [dependencies]
+# The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on.
 neoc-vm-core = { workspace = true }
-# The engine is Luau.
-mlua = { workspace = true, features = ["async", "send", "macros"] }
 
 # `open` takes Lute's flags as they are (`O_CREAT | O_EXCL` on a read-only handle, a creation mode), which std's
 # `OpenOptions` cannot say.

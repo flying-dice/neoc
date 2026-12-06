@@ -63,7 +63,9 @@ Reference for what a script can `require` without anything installed, and what i
 
 ### Globals a script does not have
 
-Removed from every engine, workers included: `load`, `loadstring`, `dofile`, `loadfile`, `getfenv`, `setfenv`, `newproxy`, `module`, `collectgarbage`, `gcinfo`, `string.dump`, `coroutine.close`, and the libraries `io`, `os`, `debug`, `utf8`, `vector`, `integer`. Present: the language libraries (`coroutine`, `table`, `string`, `math`, `bit32`, `buffer`), the base functions, `require`, `package`, and `_NEOC_ARGS` when arguments were given. The list is part of the contract (the earlier open question on it is answered here).
+Removed from every engine, workers included: `load`, `loadstring`, `dofile`, `loadfile`, `getfenv`, `setfenv`, `module`, `collectgarbage`, `string.dump`, `coroutine.close` (until `task` runs on real threads) and the library `io`. Present, as Lute has them: the base functions (`gcinfo`, `newproxy` and `typeof` among them) and the libraries `coroutine`, `table`, `string`, `utf8`, `math`, `bit32`, `buffer`, `os`, `debug`, `vector` and `integer`, plus `require`, `package` and `_NEOC_ARGS` when arguments were given. Luau's `os` is `clock`, `date`, `difftime` and `time`, and its `debug` is `info` and `traceback`; neither reaches the file system, the network or the process.
+
+The built-ins are read-only in `neoc run`, as in Lute: writing a library's field or a field of `_G` raises "attempt to modify a readonly table", and a script's own global (`x = 1`, `print = f`) is the script's and shadows the built-in. `package` stays writable: it is Lua's, and Lute has none. The list is part of the contract; the engine's `STRIPPED_GLOBALS` and `make_bare_engine` are its source ([story 001](../stories/001-run-with-only-allowed-modules.md), criterion 3).
 
 ### Rules
 
