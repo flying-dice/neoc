@@ -59,29 +59,104 @@ pub async fn run_script(
     }
 }
 
+/// The exit status of a run a signal ended, as a shell reports a process the signal killed: 128 and the signal's
+/// number (130 for SIGINT, Ctrl-C; 143 for SIGTERM).
+const INTERRUPTED: i32 = 130;
+#[cfg(unix)]
+const TERMINATED: i32 = 143;
+
+/// What a run does when it is asked to stop (Ctrl-C, SIGTERM), as Lute's ends on Ctrl-C: the first signal fires the
+/// shutdown signal of `std:workers`; a script waiting on it (`on_shutdown():wait()`) is left to clean up and end, and
+/// any other run ends there, with 130 (SIGINT) or 143 (SIGTERM). A second signal ends the run at once. The handlers are
+/// in place when this returns, before the script runs.
+///
+/// The signals are received on a thread of their own, with a runtime of its own, so they are handled whatever the
+/// script does meanwhile: a script that never yields (`while true do end`) holds the thread that resumes it, and a
+/// listener on the run's runtime might never get its turn.
 pub fn install_shutdown_handler() {
-    tokio::spawn(async {
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("error: could not listen for Ctrl-C and SIGTERM: {error}");
+            return;
+        }
+    };
+    // taken over now, in the listener's runtime, so a signal that arrives before its thread first runs is not lost
+    let mut signals = {
+        let _entered = runtime.enter();
+        Signals::new()
+    };
+    let started = std::thread::Builder::new()
+        .name("neoc-signals".to_owned())
+        .spawn(move || {
+            runtime.block_on(async move {
+                let first = signals.next().await;
+                let shutdown = ShutdownSignal::current();
+                let cleaning_up = shutdown.has_waiters();
+                shutdown.fire();
+                if !cleaning_up {
+                    neoc_vm::exit(first);
+                }
+                let second = signals.next().await;
+                neoc_vm::exit(second);
+            });
+        });
+    if let Err(error) = started {
+        eprintln!("error: could not listen for Ctrl-C and SIGTERM: {error}");
+    }
+}
+
+/// The signals that ask a run to stop, each with the exit status it ends a run with.
+struct Signals {
+    #[cfg(unix)]
+    interrupt: Option<tokio::signal::unix::Signal>,
+    #[cfg(unix)]
+    terminate: Option<tokio::signal::unix::Signal>,
+}
+
+impl Signals {
+    /// Takes the signals over now (a signal that arrives before the handler first runs is not lost).
+    fn new() -> Self {
         #[cfg(unix)]
         {
             use tokio::signal::unix::{SignalKind, signal};
-            match signal(SignalKind::terminate()) {
-                Ok(mut term) => {
-                    tokio::select! {
-                        _ = tokio::signal::ctrl_c() => {}
-                        _ = term.recv() => {}
+            Self {
+                interrupt: signal(SignalKind::interrupt()).ok(),
+                terminate: signal(SignalKind::terminate()).ok(),
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            Self {}
+        }
+    }
+
+    /// The exit status of the next signal.
+    async fn next(&mut self) -> i32 {
+        #[cfg(unix)]
+        {
+            async fn received(signal: Option<&mut tokio::signal::unix::Signal>) {
+                match signal {
+                    Some(signal) => {
+                        signal.recv().await;
                     }
+                    None => std::future::pending().await,
                 }
-                Err(_) => {
-                    let _ = tokio::signal::ctrl_c().await;
-                }
+            }
+            tokio::select! {
+                () = received(self.interrupt.as_mut()) => INTERRUPTED,
+                () = received(self.terminate.as_mut()) => TERMINATED,
             }
         }
         #[cfg(not(unix))]
         {
             let _ = tokio::signal::ctrl_c().await;
+            INTERRUPTED
         }
-        ShutdownSignal::current().fire();
-    });
+    }
 }
 
 /// What `package` and `require` are made of for a script run here: Luau files read from `source` (`./` is its root),
@@ -108,14 +183,15 @@ pub fn fs_package_config(policy: Option<Arc<Permissions>>) -> PackageConfig {
 /// Builds the Lua engine (unsafe globals stripped, `package` and `require` as `config` says),
 /// binding `user_args` as the `_NEOC_ARGS` global when any were supplied. `program` is what is being run, as it was
 /// given (a script's path, a package's, `<eval>`, a compiled executable's own name), which `@lute/process.args` puts
-/// before the arguments as Lute does. Exits the process on engine-init failure.
+/// before the arguments as Lute does, both recorded as they are now. Exits the process on engine-init failure.
 pub fn engine_with_args(program: &str, user_args: &[String], config: &PackageConfig) -> mlua::Lua {
     let made = tracing::info_span!(target: "neoc_perf", "vm.engine")
         .in_scope(|| neoc_vm::package::make_engine(neoc_vm::Life::new(), config));
     let engine = made.unwrap_or_else(|e| {
         report_error(NeocError::EngineInit(e.to_string()));
     });
-    neoc_vm::lute::set_program(&engine, program);
+    // the whole invocation, kept before the script runs: `process.args` is not what the script made of `_NEOC_ARGS`
+    neoc_vm::lute::set_invocation(&engine, program, user_args);
     if !user_args.is_empty() {
         let bound = engine.create_table().and_then(|tbl| {
             for (i, arg) in user_args.iter().enumerate() {
@@ -282,6 +358,9 @@ pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(
             }
         }
     });
+    // the run is over: a blocking job a script gave up on (a read of a pipe in a coroutine it closed) does not keep
+    // the program alive, as dropping the runtime would, waiting for it
+    runtime.shutdown_background();
     // an engine that outlives the run (a worker thread still has it) must not leave its processes behind
     neoc_vm::kill_processes();
     if let Some(run) = profile {

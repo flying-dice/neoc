@@ -22,8 +22,8 @@
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
-use argon2::password_hash::{PasswordHash, PasswordHasher as _, PasswordVerifier as _, SaltString};
-use argon2::{Algorithm, Argon2, Params, Version};
+use argon2::password_hash::{Output, ParamsString, PasswordHash, SaltString};
+use argon2::{Algorithm, Argon2, Block, Params, Version};
 use blake2::Blake2b;
 use blake2::digest::consts::U32;
 use crypto_secretbox::aead::{Aead as _, KeyInit as _};
@@ -131,12 +131,37 @@ fn secretbox_open(ciphertext: &[u8], nonce: &[u8; NONCE_BYTES], key: &[u8; KEY_B
     XSalsa20Poly1305::new(&Key::from(*key)).decrypt(&Nonce::from(*nonce), ciphertext).ok()
 }
 
+/// The memory Argon2 works in, `blocks` of 1 KiB, allocated fallibly: `None` when the system will not give it, so a
+/// cost too big for the machine is the error Lute raises (or a failed verification), not an abort.
+fn workspace(blocks: usize) -> Option<Vec<Block>> {
+    let mut memory = Vec::new();
+    memory.try_reserve_exact(blocks).ok()?;
+    memory.resize(blocks, Block::default());
+    Some(memory)
+}
+
+/// The raw Argon2 hash of `password` and `salt` at `argon2`'s cost, `length` bytes long, in a workspace allocated
+/// fallibly ([`workspace`]).
+fn raw_hash(argon2: &Argon2<'_>, password: &[u8], salt: &[u8], length: usize) -> Option<Vec<u8>> {
+    let mut memory = workspace(argon2.params().block_count())?;
+    let mut out = vec![0u8; length];
+    argon2.hash_password_into_with_memory(password, salt, &mut out, &mut memory).ok()?;
+    Some(out)
+}
+
 /// `crypto_pwhash_str` with the given cost: the NUL-padded 128-byte string.
 fn pwhash(password: &[u8], passes: u32, memory_kib: u32, salt: &[u8; PWHASH_SALT_BYTES]) -> Option<Vec<u8>> {
     let params = Params::new(memory_kib, passes, 1, Some(PWHASH_OUTPUT_BYTES)).ok()?;
-    let salt = SaltString::encode_b64(salt).ok()?;
-    let hash =
-        Argon2::new(Algorithm::Argon2id, Version::V0x13, params).hash_password(password, &salt).ok()?;
+    let encoded = SaltString::encode_b64(salt).ok()?;
+    let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params.clone());
+    let out = raw_hash(&argon2, password, salt, PWHASH_OUTPUT_BYTES)?;
+    let hash = PasswordHash {
+        algorithm: Algorithm::Argon2id.ident(),
+        version: Some(Version::V0x13.into()),
+        params: ParamsString::try_from(&params).ok()?,
+        salt: Some(encoded.as_salt()),
+        hash: Some(Output::new(&out).ok()?),
+    };
     let mut text = hash.to_string().into_bytes();
     if text.len() >= PWHASH_STRBYTES {
         return None;
@@ -145,12 +170,29 @@ fn pwhash(password: &[u8], passes: u32, memory_kib: u32, salt: &[u8; PWHASH_SALT
     Some(text)
 }
 
-/// `crypto_pwhash_str_verify`: the string up to its first NUL, checked at the cost it records.
+/// `crypto_pwhash_str_verify`: the string up to its first NUL, checked at the cost it records. A cost the machine
+/// cannot give the memory for fails to verify.
 fn pwhash_verify(stored: &[u8], password: &[u8]) -> bool {
     let end = stored.iter().position(|byte| *byte == 0).unwrap_or(stored.len());
     let Ok(text) = std::str::from_utf8(&stored[..end]) else { return false };
     let Ok(hash) = PasswordHash::new(text) else { return false };
-    Argon2::default().verify_password(password, &hash).is_ok()
+    let (Ok(algorithm), Some(expected), Some(salt)) =
+        (Algorithm::try_from(hash.algorithm), hash.hash, hash.salt)
+    else {
+        return false;
+    };
+    let version = match hash.version.map(Version::try_from) {
+        None => Version::default(),
+        Some(Ok(version)) => version,
+        Some(Err(_)) => return false,
+    };
+    let Ok(params) = Params::try_from(&hash) else { return false };
+    let mut salt_bytes = [0u8; 64];
+    let Ok(salt) = salt.decode_b64(&mut salt_bytes) else { return false };
+    let argon2 = Argon2::new(algorithm, version, params);
+    raw_hash(&argon2, password, salt, expected.len())
+        .and_then(|out| Output::new(&out).ok())
+        .is_some_and(|out| out == expected)
 }
 
 // ---- the functions ----
@@ -351,5 +393,13 @@ mod tests {
         let mine = pwhash(b"correct horse", 3, 8192, &salt).unwrap_or_default();
         assert_eq!(&mine[..stored.len()], stored);
         assert!(mine[stored.len()..].iter().all(|byte| *byte == 0));
+    }
+
+    /// A workspace the system will not give is `None`, so hashing raises Lute's memory-limit error and verifying
+    /// fails, rather than the process aborting.
+    #[test]
+    fn a_workspace_too_big_to_allocate_is_refused_not_an_abort() {
+        assert!(workspace(usize::MAX / 512).is_none());
+        assert_eq!(workspace(8).map(|memory| memory.len()), Some(8));
     }
 }

@@ -18,6 +18,7 @@ That is the one measure. Every step below turns more of those files green, and t
 - One command runs each of the 26 test files on neoc, from the Lute checkout, and prints which pass and which fail, with the count.
 - All 26 pass.
 - A script that requires only `@std`, `@batteries`, `@lute` and its own files gives the same output and exit status under `neoc run` as under `lute run`.
+- Performance, against Lute v1.0.0 on the same machine in paired trials (`crates/neoc/benchmarks/lute/`, [decision 026](../decisions/026-lute-is-neocs-reference.md)): requiring a tree of 50 small modules by path, running an empty script, a `@lute/fs` write-then-read loop on 1 KiB files, `@lute/crypto` sha256 of 1 MiB, and `task` spawn/defer/delay each take at most 1.5x Lute's time, and warn above 1.1x.
 
 **Status today:** 15 of 26. Run the scoreboard with `bun scripts/lute-tests.ts` (after `cargo build -p neoc`); `bun scripts/lute-tests.check.ts` checks the scoreboard itself against its fixtures (`scripts/lute-tests.fixtures`). Slice 1, [Lute's JSON library unchanged](031-use-lutes-json-library-unchanged.md), is done: `require` by path, the pinned library embedded, `newproxy` and `utf8` back.
 
@@ -39,6 +40,8 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 | 10 | **`@lute/net`.** The client, the server, WebSockets both ways, as callbacks. | `tests/lute/net`, `tests/std/net` (2) | [ ] |
 | 11 | **`@lute/vm`.** `vm.create`. | `tests/lute/vm` (1) | [ ] |
 | 12 | **`@lute/luau` and `@lute/syntax`.** `compile`, `load`, `resolveModule`, and Luau's parser as Lute's tree types describe it. | `tests/std/luau`, `tests/std/syntax/parser`, `printer`, `query`, `utils` (5) | [ ] |
+| 13 | **Running a script like `lute run` does**, found by comparing neoc with Lute's own image (feature 030): an uncaught error prints as Lute prints it (`<msg>`, `stacktrace:`, the frames) and not `runtime error:` / `stack traceback:`; a script run as `main.luau` is named `./main.luau` as Lute names it; `require("@batteries/...")` from a user script is "not a valid alias" as in Lute (Lute's own library keeps it). | none directly; feature 030's "same output as `lute run`" scenarios compare the whole stderr | [ ] |
+| 14 | **Performance within Lute's bound.** Startup of an empty script is 1.76x Lute's (fails the 1.5x bound): neoc's larger binary and engine setup. Try Lute's compiler settings (optimisation 2), trimming start-up work, and re-measure everything after step 8 (file calls now yield through tokio's blocking pool, and `task` gets its workload). Native code generation was measured and not kept: Lute v1.0.0 never compiles natively, and it slowed neoc's start-up and require. | none; the performance criterion | [ ] |
 
 7 (step 2) + 2 (4) + 2 (5) + 3 (6) + 1 (7) + 2 (8) + 1 (9) + 2 (10) + 1 (11) + 5 (12) = 26.
 
@@ -58,9 +61,25 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 - **`@lute/time` (step 7):** all 23 functions with Lute's arithmetic quirks (subtraction clamps each part at zero, `toDays`/`toWeeks` truncate, elapsed time is single precision). Durations take 64-bit integers where Lute's `luaL_checkinteger` overflows at 32 bits; `getmetatable(d)` is `false` where Lute gives "The metatable is locked", because mlua locks userdata metatables with `false`.
 - **Running like Lute (PR 3):** `neoc <file> a b` runs the file as `neoc run <file> -- a b`; chunks are named as Lute names them (`@<path>`, Lute's library `@@std/…`), so errors read `<path>:<line>:`; `@lute/process.args[1]` is the program (a script's path, `<eval>` for `-e`, a compiled executable's `argv[0]`). `NEOC_ALLOW` takes the names `--allow` takes; there is no variable for `-A`, so an allow-all never reaches child processes unseen.
 - **`@lute/vm` (step 11):** `vm.create(path)` starts a child engine through the `std:thread` worker factory (the parent's grants and read-only choice, never more), requires `path` in it as the calling script would, and returns one forwarding function per string-keyed function the module exported. Calls copy nil, booleans, numbers, strings and tables (by value, no metatables) both ways, run on a new thread of the child's scheduler and wait in the caller; anything else is refused (`Failed to copy arguments between VMs`). A module error reads `Failed to spawn, target module error: <error>` with a stacktrace. Differs from Lute where a child function raises: the call raises that message, where Lute leaves the caller waiting for ever. The child ends when the table is dropped.
+- **One grant per module, honestly described ([decision 031](../decisions/031-a-grant-trusts-everything-the-module-can-do.md)):** `@lute/process`, which Lute's `@std/path` loads, trusts a script to run any program and read and write the environment, so it is effectively full trust; the guides say so. `neoc bogus` still exits 2: the `neoc <file>` shorthand applies only to an existing file or a `.luau`/`.lua` name. (PR 3 review.)
+- **Backlog from PR 3:** recalibrate the OpenResty `cli` lane's `cli-error` reference with the performance-baseline procedure (neoc's error text is now `failure.lua:2:`; needs a GitHub calibration run).
 - **Known differences from Lute:** a path cannot climb above the folder neoc runs in, so an `init.luau` at that root stays module `init` and its `./` stays inside; `exit` also ends processes the script started, as every neoc exit does (steps 1 and 2); Windows `uptime` is whole seconds, where libuv keeps the fraction (step 4).
 - **`@lute/*` in NeoCloud:** an app is offered a `@lute/<m>` module only if it is granted, and none is offered to apps today (PR 1 review). Path requires do not work in NeoCloud apps yet: its yielding `require` makes mlua's navigator fail with "require is not supported in this context" (backlog).
 - **Not yet compiled on Linux:** the Linux-only code of `threadCount` (cgroup quotas, affinity) and `uptime`. The work stays local, so no CI runs it; check it once Docker or a Linux cross-toolchain is available.
+
+## Performance against Lute (local evidence, 2026-12-06)
+
+Paired, Docker on Apple silicon, aarch64, 11 rounds; ratio is neoc's time over Lute's (median of per-round ratios). Details: `crates/neoc/benchmarks/lute/results/2026-12-06-baseline.json` and `_docs/performance/log/2026-12-06-neoc-against-lute.md`.
+
+| Workload | Ratio | Verdict |
+| --- | ---: | --- |
+| `@std/json` deserialize 4 KB / 512 KB | 0.66 / 0.67 | pass |
+| `@std/json` serialize 4 KB / 512 KB | 0.55 / 0.61 | pass |
+| require a tree of 50 modules | 0.27 | pass |
+| empty script start-up | 1.78 | **fail** |
+| `@lute/fs` 1 KiB write and read | 0.04 | pass (measured before step 8 made file calls yield) |
+| `@lute/crypto` sha256 1 MiB | 1.09 | pass, near the 1.1 warning |
+| `task` scheduling | | waits for step 8 |
 
 ## Scoreboard
 

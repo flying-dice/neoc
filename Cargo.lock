@@ -3239,6 +3239,7 @@ version = "0.2.0"
 dependencies = [
  "neoc-vm-core",
  "neoc-vm-std",
+ "nix",
  "rustix",
  "tokio",
 ]

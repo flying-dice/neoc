@@ -21,6 +21,7 @@ use std::fs::File;
 use std::future::Future;
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
@@ -35,7 +36,26 @@ neoc_vm_core::inventory::submit! {
 
 /// An open file. Lute hands scripts a light userdata holding a descriptor; closing it leaves the handle refusing use.
 /// The file is shared with the blocking work that reads or writes it.
-struct Handle(Arc<Mutex<Option<File>>>);
+struct Handle(Arc<OpenFile>);
+
+/// A handle's file, and whether the script has closed it. The flag is read and set on the VM's thread without the
+/// file's lock, which the blocking work holds while it reads or writes: a `close` while another thread reads a pipe
+/// waits for that read off the VM's thread, and the other threads run meanwhile.
+struct OpenFile {
+    closed: AtomicBool,
+    file: Mutex<Option<File>>,
+}
+
+impl OpenFile {
+    fn new(file: File) -> Self {
+        Self { closed: AtomicBool::new(false), file: Mutex::new(Some(file)) }
+    }
+
+    /// The file, locked (by the blocking work, off the VM's thread).
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<File>> {
+        self.file.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
 
 impl UserData for Handle {}
 
@@ -307,15 +327,16 @@ fn open_file(
             })
         })
         .await?;
-        Ok(lua.create_userdata(Handle(Arc::new(Mutex::new(Some(file)))))?)
+        Ok(lua.create_userdata(Handle(Arc::new(OpenFile::new(file))))?)
     })
 }
 
-/// The file of the handle at argument 1, refused as Lute refuses a closed one (`message`) before the call yields.
-fn open_handle(args: &MultiValue, message: &str) -> LuteResult<Arc<Mutex<Option<File>>>> {
+/// The file of the handle at argument 1, refused as Lute refuses a closed one (`message`) before the call yields. The
+/// file's lock is not taken here, on the VM's thread: another thread's read may hold it.
+fn open_handle(args: &MultiValue, message: &str) -> LuteResult<Arc<OpenFile>> {
     let data = handle_of(args)?;
     let file = data.borrow::<Handle>()?.0.clone();
-    if file.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_none() {
+    if file.closed.load(Ordering::SeqCst) {
         return fail(message);
     }
     Ok(file)
@@ -330,7 +351,7 @@ fn read(
     let lua = lua.clone();
     Ok(async move {
         let bytes = blocking(move || {
-            let mut guard = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut guard = file.lock();
             let Some(file) = guard.as_mut() else {
                 return refused("File handle is closed");
             };
@@ -351,7 +372,7 @@ fn write(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
     drop(data);
     let file = open_handle(&args, "File handle is closed")?;
     Ok(blocking(move || {
-        let mut guard = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut guard = file.lock();
         let Some(file) = guard.as_mut() else {
             return refused("File handle is closed");
         };
@@ -360,18 +381,17 @@ fn write(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
     }))
 }
 
-/// `close(handle)`: closes the handle; closing it again is an error.
+/// `close(handle)`: closes the handle; closing it again is an error. The handle refuses use from the call on; the file
+/// itself is closed off the VM's thread, once a read or write another thread has under way lets it go.
 fn close(_lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<()>> + use<>> {
-    let file = open_handle(&args, "File handle is already closed")?;
+    let data = handle_of(&args)?;
+    let file = data.borrow::<Handle>()?.0.clone();
+    if file.closed.swap(true, Ordering::SeqCst) {
+        return fail("File handle is already closed");
+    }
     Ok(blocking(move || {
-        let taken = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-        match taken {
-            Some(file) => {
-                drop(file);
-                Ok(())
-            }
-            None => refused("File handle is already closed"),
-        }
+        drop(file.lock().take());
+        Ok(())
     }))
 }
 
@@ -1177,6 +1197,38 @@ mod tests {
         );
         let read: String = lua.load("return read").eval().unwrap();
         assert_eq!(read, "through the pipe");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Closing a handle another thread is reading does not hold the VM while that read holds the file: the other
+    /// threads go on (here the one that closes the writer, which ends the read; it once deadlocked).
+    #[cfg(unix)]
+    #[test]
+    fn closing_a_handle_another_thread_reads_lets_the_others_run() {
+        let (lua, dir) = scheduled("close-while-reading");
+        let made = std::process::Command::new("mkfifo").arg(dir.join("pipe")).status().unwrap();
+        assert!(made.success());
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            run_scheduled(
+                &lua,
+                r#"
+                log = {}
+                local pipe = dir .. "/pipe"
+                local w
+                defer(function() w = fs.open(pipe, "w") end)
+                local r = fs.open(pipe, "r")
+                defer(function() local ok = pcall(fs.read, r) table.insert(log, "read ended") end)
+                defer(function() fs.close(r) table.insert(log, "closed") end)
+                defer(function() table.insert(log, "unrelated") fs.close(w) end)
+                "#,
+            );
+            let log: Vec<String> = lua.load("return log").eval().unwrap();
+            let _ = done.send(log);
+        });
+        let log = finished.recv_timeout(std::time::Duration::from_secs(20)).expect("the run ended");
+        assert_eq!(log.first().map(String::as_str), Some("unrelated"), "{log:?}");
+        assert!(log.iter().any(|line| line == "closed"), "{log:?}");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

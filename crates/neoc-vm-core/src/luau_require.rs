@@ -303,11 +303,22 @@ impl Require for LuteRequirer {
         })?;
         let chunk = load_source(lua, bytes.as_slice()).set_name(self.chunk_name(file));
         // In an engine made read-only, each module runs on a global table of its own, as Lute runs it.
-        match module_environment(lua)? {
+        let chunk = match module_environment(lua)? {
             Some(globals) => chunk.set_environment(globals),
             None => chunk,
         }
-        .into_function()
+        .into_function()?;
+        // Two threads that require the module while its top level waits share that one run (the engine's `require`)
+        let once =
+            lua.try_app_data_ref::<crate::package::RequireOnce>().ok().flatten().map(|once| once.0.clone());
+        match once {
+            Some(wrap) => {
+                let key = self.cache_key();
+                let label = key.strip_prefix('@').unwrap_or(&key).to_owned();
+                wrap.call((format!("path:{key}"), label, chunk))
+            }
+            None => Ok(chunk),
+        }
     }
 }
 
