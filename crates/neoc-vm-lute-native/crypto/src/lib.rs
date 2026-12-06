@@ -176,7 +176,8 @@ fn pwhash_verify(stored: &[u8], password: &[u8]) -> bool {
     let end = stored.iter().position(|byte| *byte == 0).unwrap_or(stored.len());
     let Ok(text) = std::str::from_utf8(&stored[..end]) else { return false };
     let Ok(hash) = PasswordHash::new(text) else { return false };
-    let (Ok(algorithm), Some(expected), Some(salt)) = (Algorithm::try_from(hash.algorithm), hash.hash, hash.salt)
+    let (Ok(algorithm), Some(expected), Some(salt)) =
+        (Algorithm::try_from(hash.algorithm), hash.hash, hash.salt)
     else {
         return false;
     };

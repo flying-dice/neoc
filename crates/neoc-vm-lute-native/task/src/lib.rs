@@ -160,8 +160,10 @@ fn duration_milliseconds(value: &Value, index: usize, name: &str) -> LuteResult<
     }
 }
 
-/// `wait(dur?)`: yield the calling thread for `dur` (no time when it is absent); the seconds waited.
-fn wait(_lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<f64>> + use<>> {
+/// `wait(dur?)`: yield the calling thread for `dur` (no time when it is absent); the seconds waited. The wait is a
+/// timer of the scheduler's, set in the call, as Lute's is a libuv timer: one of no time fires on the loop's next
+/// turn (every thread queued before this one runs first), and timers fire in the order they were set, `delay`'s too.
+fn wait(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<f64>> + use<>> {
     let ms = match args.front() {
         Some(Value::Number(seconds)) => milliseconds(*seconds),
         #[allow(clippy::cast_precision_loss)]
@@ -169,14 +171,10 @@ fn wait(_lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
         Some(value @ Value::UserData(_)) => duration_milliseconds(value, 1, "wait")?,
         _ => 0,
     };
+    let start = tokio::time::Instant::now();
+    let timer = scheduler::sleep(lua, Duration::from_millis(ms));
     Ok(async move {
-        let start = tokio::time::Instant::now();
-        if ms == 0 {
-            // a timer of no time fires on the loop's next turn: every thread queued before this one runs first
-            scheduler::next_turn().await;
-        } else {
-            tokio::time::sleep(Duration::from_millis(ms)).await;
-        }
+        timer.await;
         #[allow(clippy::cast_precision_loss)]
         Ok(start.elapsed().as_millis() as f64 / 1000.0)
     })
@@ -262,6 +260,54 @@ mod tests {
         .await
         .expect("run");
         assert_eq!(log(&lua), ["main", "waited", "delayed arg"]);
+    }
+
+    /// Decision 025: a `delay` of no time made before a `wait()` runs before the wait returns, as Lute's timers fire in
+    /// the order they were set; and a `wait` made first returns first.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn timers_fire_in_the_order_they_were_set() {
+        let lua = lua();
+        run(
+            &lua,
+            r#"
+            log = {}
+            task.delay(0, function() table.insert(log, "delayed") end)
+            task.wait()
+            table.insert(log, "waited")
+            task.spawn(function() task.wait() table.insert(log, "spawned waited") end)
+            task.delay(0, function() table.insert(log, "delayed after") end)
+            "#,
+        )
+        .await
+        .expect("run");
+        assert_eq!(log(&lua), ["delayed", "waited", "spawned waited", "delayed after"]);
+    }
+
+    /// A thread that waits and that something else resumes meanwhile (`task.resume`) waits again on the same call:
+    /// its wake-up is not lost, and the run ends (it once waited for ever).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_waiting_thread_resumed_by_something_else_still_wakes() {
+        let lua = lua();
+        let ran = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            run(
+                &lua,
+                r#"
+                log = {}
+                local th = task.spawn(function()
+                    task.wait(0.05)
+                    table.insert(log, "woke")
+                    coroutine.yield()
+                    table.insert(log, "never")
+                end)
+                task.resume(th)
+                table.insert(log, "main end")
+                "#,
+            ),
+        )
+        .await;
+        ran.expect("the run ended").expect("run");
+        assert_eq!(log(&lua), ["main end", "woke"]);
     }
 
     /// The thread `spawn` returns waits suspended; `coroutine.close` lets it go and the run ends without waiting for

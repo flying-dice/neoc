@@ -534,6 +534,66 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The process of a `std:task` task that is cancelled, and of a coroutine the script closes, is killed at once,
+    /// while the script runs on (it once lived until the collector got to the thread, or to the end of the run).
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_process_is_killed_when_its_task_is_cancelled_or_its_thread_closed() {
+        let dir = std::env::temp_dir().join(format!("neoc-lute-process-let-go-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (cancelled, closed) = (dir.join("cancelled"), dir.join("closed"));
+        let lua = neoc_vm_core::make_engine().unwrap();
+        let main = lua
+            .load(format!(
+                r#"
+                local process = require("@lute/process")
+                local task = require("std:task")
+                local t = task.spawn(function()
+                    process.system("echo $$ > '{}'; exec sleep 300", {{ system = "/bin/sh" }})
+                end)
+                local co = coroutine.create(function()
+                    process.system("echo $$ > '{}'; exec sleep 300", {{ system = "/bin/sh" }})
+                end)
+                assert(coroutine.resume(co))
+                task.wait(0.3)
+                assert(t:cancel())
+                coroutine.close(co)
+                task.wait(3)
+                "#,
+                cancelled.display(),
+                closed.display()
+            ))
+            .set_name("@main.luau")
+            .into_function()
+            .unwrap();
+        let started = std::time::Instant::now();
+        let running = tokio::spawn(async move { neoc_vm_core::scheduler::Scheduler::run(&lua, main).await });
+        let pid = |file: std::path::PathBuf| {
+            (0..400)
+                .find_map(|_| {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    std::fs::read_to_string(&file).ok().and_then(|text| text.trim().parse::<i32>().ok())
+                })
+                .unwrap()
+        };
+        let pids = tokio::task::spawn_blocking(move || [pid(cancelled), pid(closed)]).await.unwrap();
+        let gone = tokio::task::spawn_blocking(move || {
+            (0..400).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                pids.iter().all(|pid| !runs(*pid))
+            })
+        })
+        .await
+        .unwrap();
+        assert!(gone, "a process outlived its cancelled task or closed thread");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(3),
+            "the processes lived until the run ended"
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(10), running).await.unwrap().unwrap().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A helper the process leaves running with its output keeps it open: the call returns at the drain's limit with
     /// what the process wrote, and the pipe is closed then, so a helper that keeps writing is ended by its next write
     /// (`SIGPIPE`) and no reader is left behind.

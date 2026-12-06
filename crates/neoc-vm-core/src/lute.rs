@@ -134,13 +134,13 @@ const ASYNC_CALLER: usize = 3;
 /// raised as a plain string (a [`LuteError::Located`] one too: the position is no longer known), as Lute's
 /// `UVRequest::fail` raises it.
 ///
-/// How the calling thread waits ([`Wait`]):
+/// How the calling thread waits:
 /// - a thread the host resumes (the main chunk, a scheduler thread, a `std:thread` worker:
 ///   [`host_resumes`](crate::lifecycle::host_resumes)) waits in the future, and the host resumes it when the work is
 ///   done;
 /// - a coroutine the script resumed itself (`coroutine.resume`, `coroutine.wrap`) yields (with no values) to its
-///   resumer, and the scheduler resumes it when the work is done, as Lute's loop does
-///   ([`wait_yielding`](crate::scheduler::wait_yielding));
+///   resumer, and the scheduler resumes it when the work is done, as Lute's loop does (every async host function
+///   waits so, [`lifecycle`](crate::lifecycle));
 /// - in an engine with no scheduler, nothing would resume such a coroutine: the call waits in it, holding the VM, and
 ///   gives the coroutine its result.
 ///
@@ -167,15 +167,13 @@ where
             }
             other => other,
         };
-        let wait = Wait::of(&lua);
+        // nothing would resume a coroutine the script resumed itself in an engine with no scheduler
+        let in_the_call =
+            crate::lifecycle::host_resumes(&lua) == Some(false) && !crate::scheduler::installed(&lua);
         async move {
             let message = match started {
                 Ok(work) => {
-                    let done = match wait {
-                        Wait::InTheFuture => work.await,
-                        Wait::Yielding => crate::scheduler::wait_yielding(&lua, work).await?,
-                        Wait::InTheCall => in_the_call(work)?,
-                    };
+                    let done = if in_the_call { block_in_call(work)? } else { work.await };
                     match done {
                         Ok(values) => {
                             let mut values = values.into_lua_multi(&lua)?;
@@ -195,38 +193,12 @@ where
     raise(lua)?.call(native)
 }
 
-/// How a call to an [`async_function`] waits for its work.
-#[derive(Clone, Copy)]
-enum Wait {
-    /// In the future: the host resumes the calling thread once the work can go on.
-    InTheFuture,
-    /// The calling coroutine yields to whoever resumed it, and the scheduler resumes it.
-    Yielding,
-    /// In the call, holding the VM: nothing would resume the calling coroutine.
-    InTheCall,
-}
-
-impl Wait {
-    /// How the calling thread of `lua` waits (see [`async_function`]).
-    fn of(lua: &Lua) -> Self {
-        if crate::scheduler::nested(lua) {
-            // a coroutine the script resumed itself inside a scheduler thread, even one the scheduler resumed before
-            return Self::Yielding;
-        }
-        match crate::lifecycle::host_resumes(lua) {
-            // nothing known: as for a thread the host resumes
-            Some(true) | None => Self::InTheFuture,
-            Some(false) if crate::scheduler::installed(lua) => Self::Yielding,
-            Some(false) => Self::InTheCall,
-        }
-    }
-}
-
-/// Runs `work` to its end in the call ([`Wait::InTheCall`]): on a multi-threaded runtime without starving its other
+/// Runs `work` to its end in the call, holding the VM (a coroutine the script resumed itself, in an engine with no
+/// scheduler): on a multi-threaded runtime without starving its other
 /// tasks (`block_in_place`); on a runtime of one thread, by parking the thread until the work wakes it (the work must
 /// not need that runtime's timers or sockets: a process's or a file's wait runs on the blocking pool); outside a
 /// runtime, on a runtime of its own.
-fn in_the_call<F: Future>(work: F) -> mlua::Result<F::Output> {
+fn block_in_call<F: Future>(work: F) -> mlua::Result<F::Output> {
     use tokio::runtime::{Builder, Handle, RuntimeFlavor};
     match Handle::try_current() {
         Ok(handle) if handle.runtime_flavor() == RuntimeFlavor::MultiThread => {
