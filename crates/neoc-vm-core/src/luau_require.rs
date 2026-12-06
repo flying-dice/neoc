@@ -598,7 +598,7 @@ mod tests {
             ("lib/x.luau".to_owned(), b"return 1".to_vec()),
         ]);
         let mut requirer = LuteRequirer::new(Arc::new(source));
-        let held = |requirer: &LuteRequirer| requirer.config.lock().map(|c| c.is_some()).unwrap_or(false);
+        let held = |requirer: &LuteRequirer| requirer.config.lock().is_ok_and(|c| c.is_some());
         let at_lib = |requirer: &mut LuteRequirer| {
             assert!(requirer.reset("@lib/x.luau").is_ok() && requirer.to_parent().is_ok());
         };
