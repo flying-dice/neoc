@@ -1,3 +1,0 @@
-# XcodeGen output and build products: regenerate with capture.sh
-*.xcodeproj
-build/

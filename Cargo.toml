@@ -3,13 +3,11 @@ resolver = "3"
 # The runtime's `lib:*` and `vnd:*` modules are one crate each, in `crates/neoc-vm-lib/<module>` and `crates/neoc-vm-vnd/<module>`:
 # those folders hold crates and are not crates, so `crates/*` would fail on them, and the patterns name what is directly
 # under `crates/`.
-members = ["crates/neocloud", "crates/neocloud/crates/*", "crates/neoc", "crates/neoc-abi", "crates/neoc-diagnostics", "crates/neoc-module", "crates/neoc-module-spec", "crates/neoc-native", "crates/neoc-package", "crates/neoc-net", "crates/neoc-vm", "crates/neoc-vm-core", "crates/neoc-vm-std", "crates/vos-*", "crates/neoc-vm-lib/*", "crates/neoc-vm-vnd/*"]
+members = ["crates/neocloud", "crates/neocloud/crates/*", "crates/neoc", "crates/neoc-abi", "crates/neoc-diagnostics", "crates/neoc-module", "crates/neoc-module-spec", "crates/neoc-native", "crates/neoc-package", "crates/neoc-net", "crates/neoc-vm", "crates/neoc-vm-core", "crates/neoc-vm-std", "crates/neoc-vm-lib/*", "crates/neoc-vm-vnd/*"]
 # built on its own (mlua module mode clashes with the workspace's `send` feature): see crates/neoc/tests/modules.rs; the examples/ crates are native modules too
 exclude = ["crates/neoc-module/tests/fixture", "examples/fast_hash", "examples/hash-tool/rust"]
 
 [workspace.package]
-# neoc's crates and vos's crates share the repository. The neoc crates are edition 2024; the vos crates
-# keep edition 2021 (set per crate) until they move deliberately.
 edition = "2024"
 version = "0.1.0"
 rust-version = "1.100"
@@ -77,20 +75,11 @@ neoc-vm-lib-tracing = { path = "crates/neoc-vm-lib/tracing" }
 neoc-vm-lib-unicode = { path = "crates/neoc-vm-lib/unicode" }
 neoc-vm-lib-url = { path = "crates/neoc-vm-lib/url" }
 neoc-vm-lib-vcr = { path = "crates/neoc-vm-lib/vcr" }
-# internal (path deps; the arrows in the dependency diagram)
-vos-domain      = { path = "crates/vos-domain" }
-vos-application = { path = "crates/vos-application" }
-vos-lua        = { path = "crates/vos-lua" }
-vos-sqlite      = { path = "crates/vos-sqlite" }
-vos-fetch       = { path = "crates/vos-fetch" }
-vos-mcp         = { path = "crates/vos-mcp" }
-vos-http        = { path = "crates/vos-http" }
 # Lua APIs written once in Rust (the macros in neoc-vm's modules, the schema the declarations are read from)
 mlua-ir     = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "c5ff8c72543c684b1063ad21d3d7aeb802102fd1", features = ["send"] }
 mlua-ir-gen = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "c5ff8c72543c684b1063ad21d3d7aeb802102fd1" }
 # external
 anyhow      = "1.0"
-async-trait = "0.1"
 notify      = "9.0"
 parking_lot = "0.12"
 rusqlite    = { version = "0.43.0", features = ["bundled", "hooks", "limits"] }
@@ -100,19 +89,11 @@ sha2        = "0.10"
 tempfile    = "3"
 thiserror   = "2"
 axum        = { version = "0.8.9", features = ["ws"] }
-rmcp        = { version = "3.11.0", features = ["server", "transport-streamable-http-server"] }
-tokio-util  = "0.7"
 tracing     = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
-axum-server = { version = "0.9", features = ["tls-rustls"] }
 getrandom   = "0.4"
-if-addrs    = "0.15"
-gethostname = "1"
 toml        = { version = "1", default-features = false, features = ["parse", "serde"] }
-ts-rs       = { version = "12.0.1", features = ["serde-json-impl"] }
-tower-http  = { version = "0.6.11", features = ["fs", "set-header"] }
 tokio-tungstenite = "0.30"
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
 reqwest     = { version = "0.13.5", default-features = false, features = ["rustls"] }
 tokio       = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
 
@@ -128,7 +109,7 @@ panic = "deny"
 module_name_repetitions = "allow"
 missing_errors_doc = "allow"
 must_use_candidate = "allow"
-# new in clippy 1.100's pedantic group: `assert!(x.is_empty())` is the idiom for the vos tests; the lint's
+# new in clippy 1.100's pedantic group: `assert!(x.is_empty())` is the idiom in the tests; the lint's
 # `assert_eq!(x, [] as [T; 0])` needs a type annotation on every site
 assert_is_empty = "allow"
 
@@ -147,10 +128,6 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 
-# The vos host: one small self-contained binary. `bun start` builds and runs it with
-# `cargo run --profile release-host -p vos-host`. It unwinds on panic (Rust's default, inherited from `release`),
-# so a panic in one app's module fails that call, not the host: `vos-host` refuses to build with `panic = "abort"`
-# (NEOC-125, Decision NEOC-258).
 # NeoCloud's POC image: a release build that compiles quickly (no LTO, parallel codegen), so the three-node
 # compose stack rebuilds in reasonable time.
 [profile.release-neocloud]
@@ -164,12 +141,6 @@ inherits = "release-neocloud"
 debug = "line-tables-only"
 strip = "none"
 
-[profile.release-host]
-inherits = "release"
-opt-level = "z"
-lto = true
-codegen-units = 1
-strip = true
 
 # mlua-sys builds Luau's C++ in its build script, with this package's opt level. At `opt-level = 0` a dev build runs
 # the VM about 3 times slower (a 5e7-iteration numeric loop: 0.83 s against 0.28 s), where the LuaJIT it replaced was

@@ -1,6 +1,6 @@
 //! Every `tests/scripts/<module>.luau` is written in Luau's strict mode and type-checks against the declarations
 //! this crate generates: what a script may write is what the declarations say, so a declaration that goes wrong (or
-//! a script that stops being careful) fails here. So does `types/fixtures/syntax.luau`, the typed script
+//! a script that stops being careful) fails here. So does `crates/neoc/tests/fixtures/syntax.luau`, the typed script
 //! `crates/neoc/tests/cli.rs` runs with `neoc run`.
 //!
 //! luau-lsp does the checking. It is looked for on `PATH`, then at `~/.local/bin/luau-lsp`, as
@@ -20,7 +20,7 @@ fn scripts_dir() -> PathBuf {
 
 /// The typed script the `neoc` CLI's tests run.
 fn syntax_fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../types/fixtures/syntax.luau")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../neoc/tests/fixtures/syntax.luau")
 }
 
 /// Every script: the module scripts, sorted, and the syntax fixture.

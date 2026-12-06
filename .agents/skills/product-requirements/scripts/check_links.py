@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check every relative Markdown link, image and #anchor in a requirements vault.
 
-Usage: check_links.py <vault-dir>   e.g. check_links.py apps/calculator/requirements
+Usage: check_links.py <vault-dir>   e.g. check_links.py crates/neoc/requirements
 
 Checks inline links and images, reference links, <img src>, and heading anchors (GitHub slugs, with -1/-2 for repeats).
 Fails on a broken link, a link whose letter case differs from the file on disk, or an Obsidian wikilink/embed.

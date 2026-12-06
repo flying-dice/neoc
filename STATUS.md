@@ -9,7 +9,6 @@ Keep this file current when a piece of work lands; it's the first thing to read 
 | --- | --- | --- |
 | **neoc** | `crates/neoc` (CLI), `crates/neoc-vm*`, `crates/neoc-vm-lib/*`, `crates/neoc-vm-vnd/*` | The Luau runtime: a rich module library backed by Rust crates, so scripts stay business logic. |
 | **NeoCloud** | `crates/neocloud` (binary) and `crates/neocloud/crates/*` (ten library crates) | One binary that hot-deploys Luau apps from a laptop to a multi-node cluster, between Lambda and Cloudflare Workers. |
-| **vos** | `apps/*`, `crates/vos-*`, `packages/*`, `client/` | The desktop and its apps (the original home of this repo). |
 
 Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / tar.gz / bundle reader), `neoc-native` and `neoc-abi` (native modules with a version check), `neoc-module` (the SDK line native modules add).
 
@@ -87,17 +86,4 @@ Each is a **Decision** issue in Jira (project NEOC), assigned to the product own
 1. Answer the eight Decision issues above (NEOC-560 to NEOC-567); the vaults and the spec turn each answer into criteria and tests. New decisions go into Jira the same way.
 2. Publish the first versioned images with a `v0.x` tag (a push to `develop` publishes `edge`).
 3. Linux end-to-end for native modules outside Docker; a multi-node native-module run.
-4. **Long term: move the vos apps onto NeoCloud**, as was done for Notes and Calculator (see below).
-
-## Long term: vos apps as NeoCloud apps
-
-The pattern is proven by Notes and Calculator: a Framework7 page over a Luau backend, released as an archive from its own repository, installed from the catalog, registered on the desktop, declaring exactly the modules it uses. The house style and the steps are in the `neocloud-apps` skill (`~/.claude/skills/neocloud-apps`), and every vos app already has a requirements vault in `apps/<app>/requirements/`.
-
-The apps split by what they need from the platform:
-
-| Kind | Apps | What moving them takes |
-| --- | --- | --- |
-| **Data apps** | notes ✓, calculator ✓, todos, notebooks, projects, pages, skills, agents | KV, SQL, HTTP and the platform modules NeoCloud already grants. Port one at a time like Notes. |
-| **Host apps** | containers, processes, terminal, dns, services, keychain, telemetry | They reach the machine (Docker, processes and ptys, DNS, systemd, the keychain, telemetry). NeoCloud's sandbox forbids that by design, so each needs an operator-installed native module granted per app (and a decision whether it belongs on a shared platform at all, or only on a single home-lab node). |
-
-Suggested order: todos → notebooks → projects → pages → skills → agents, then decide the host apps one by one, starting with the one whose native module is simplest to make safe.
+4. NeoCloud's apps live in their own repositories ([neocloud-apps](https://github.com/flying-dice/neocloud-apps), [neocloud-notes](https://github.com/flying-dice/neocloud-notes) and the rest), released as archives and installed from the catalog; nothing of them is built here.

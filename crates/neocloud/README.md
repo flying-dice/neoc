@@ -14,8 +14,8 @@ The `neocloud` binary carries everything: the node, the console (Svelte, shadcn-
 and an embedded Postgres for a single node. Nodes are identical and share nothing but Postgres, so a cluster is
 the same binary pointed at a shared database.
 
-The design study it grew from is [`docs/spike.md`](docs/spike.md), written as "DarkSpark on neoc"; its status note
-lists what changed since.
+It grew from a design study, "DarkSpark on neoc", which the requirements in [`requirements/`](requirements/index.md)
+have replaced (the study is in the repository's history).
 
 See the [neoc and NeoCloud concept guides](../../_docs/README.md) for advice on tuning, performance, the VM environment, permissions, extensions and imports.
 

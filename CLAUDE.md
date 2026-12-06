@@ -18,10 +18,6 @@ In the same change, revise each affected product guide to reflect the latest sup
 
 For cross-runtime benchmarks and GitHub regression evidence, follow the [performance-baseline skill](.agents/skills/performance-baseline/SKILL.md). Keep the capability matrix current when adding a library or product feature.
 
-## NeoCloud app migration approval
-
-For the [NeoCloud app migration](https://flying-dice.atlassian.net/browse/NEOC-580), prepare each app’s OS 27 SwiftUI prototype and independently reviewed iPhone and iPad baselines. Present one review packet for all 15 product apps, with the requirements, baseline screenshots and open design decisions. Record the product owner’s explicit approval and the approved packet link in NEOC-580 before starting any app implementation in the batch. Independent review establishes readiness for the product owner’s decision. Follow the [Product Requirements and UX Design process](https://flying-dice.atlassian.net/wiki/spaces/NEOC/pages/47874049).
-
 # Handover: NeoCloud (`crates/neocloud`), state at 3 December 2026
 
 `crates/neocloud` is **NeoCloud**: one binary that hot-deploys
@@ -207,8 +203,6 @@ Rules for these runs:
 5. **Not yet built:** streaming responses and WebSockets, multi-tenant auth, an egress policy for apps' own
    `lib:http`, binding-level API docs (DarkSpark's console had an API tab), and wiring the notes agent API to MCP.
 6. **Stale elsewhere:**
-   - `crates/neocloud/docs/spike.md` (the original design study, moved here from the DarkSpark repo) still
-     describes WASM adapters and the old name below its status note;
    - the old `darkspark-node` Docker image is still on disk;
    - the notes app cuts titles at 120 code points, not graphemes.
 

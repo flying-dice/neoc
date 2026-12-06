@@ -1,3 +1,0 @@
-[test]
-# Playwright specs (e2e/, ui/) run with Playwright, not bun test.
-pathIgnorePatterns = ["e2e/**", "**/e2e/**", "ui/**", "node_modules/**"]

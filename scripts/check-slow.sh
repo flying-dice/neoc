@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The slow suites: everything that is kept out of `bun run gate` because it costs minutes, not seconds. Run it
-# (`bun run slow`) before a PR that changes what these suites guard, and when you want the full sweep; it is not
+# The slow suites: everything that is kept out of `scripts/check-neoc.sh` because it costs minutes, not seconds. Run it
+# (`bash scripts/check-slow.sh`) before a PR that changes what these suites guard, and when you want the full sweep; it is not
 # part of the pre-PR gate, a review or a fix round (iteration speed is a requirement).
 #
 # One mechanism for every slow suite: a test that is too slow for the gate is `#[ignore = "slow: ..."]`, and this
@@ -8,18 +8,17 @@
 # `ignore = "slow:` under `crates/` (any spacing, plain or inside a `cfg_attr`, tracked by git or not), in the test
 # binary its file compiles into, and runs each by binary id and full test path. The `neoc` crate is left out: its
 # cucumber harness takes no libtest flags and has no ignored test. Add a new slow test with
-# `#[ignore = "slow: run with bun run slow"]` within three lines above its `fn`; nothing here changes.
+# `#[ignore = "slow: run with scripts/check-slow.sh"]` within three lines above its `fn`; nothing here changes.
 #
 # It fails closed. It checks its selection against `cargo nextest list --run-ignored only`: every ignored test must be
-# one of the `slow:` tests found above or on NOT_SLOW below (a test ignored for another reason: the `vos-lua`
-# baseline, a measurement run on demand, and the VM's tests that need Docker, a database server or the credential
+# one of the `slow:` tests found above or on NOT_SLOW below (a test ignored for another reason: a measurement run on demand, and the VM's tests that need Docker, a database server or the credential
 # store), and every `slow:` test must be one nextest ignores. Anything else (another spelling of the attribute, an
 # attribute too far from its `fn`, a new test ignored without a reason) stops the script with a message. `--list`
 # does only that check and prints the selection (a dry run: no slow suite runs).
 #
 # What runs today: lib:template's 60 000-macro ring (a wall-clock bound in a debug build).
 #
-# The first failure stops the run. Needs the pinned Rust toolchain and cargo-nextest; not bun, darklua or
+# The first failure stops the run. Needs the pinned Rust toolchain and cargo-nextest; not
 # luau-lsp (no step builds an app or type-checks a script).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -36,7 +35,6 @@ fail() { printf 'check-slow: %s\n' "$*" >&2; exit 1; }
 
 # Ignored for another reason than slow, as `cargo nextest list --message-format oneline` prints them.
 NOT_SLOW=(
-  "vos-lua::it baseline::calculator_vm_create_time_and_memory" # a measurement, run on demand (AGOS-53)
   # need a running Docker daemon
   "neoc-vm-vnd-bollard tests::a_real_daemon_answers"
   "neoc-vm-vnd-bollard tests::a_real_daemon_runs_a_container_from_pull_to_removal"

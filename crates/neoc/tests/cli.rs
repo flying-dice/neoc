@@ -29,13 +29,13 @@ fn run_lua_script_executes() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ran lua");
 }
 
-/// The authoring language, end to end: `types/fixtures/syntax.luau` is type-checked in strict mode against the
+/// The authoring language, end to end: `tests/fixtures/syntax.luau` is type-checked in strict mode against the
 /// generated declarations and is run here by `neoc run`, with type annotations, a
 /// type alias, a generic function, `continue`, compound assignment, string interpolation and an `if` expression, and
 /// typed values of the modules it requires (`std:time`, `lib:url`, `lib:semver`, `lib:json`).
 #[test]
 fn run_a_typed_luau_script_with_annotations_interpolation_and_continue() {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../types/fixtures/syntax.luau");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/syntax.luau");
     let out = Command::new(BIN)
         .args(["run", "--allow", "std:time,lib:url,lib:semver,lib:json"])
         .arg(&script)

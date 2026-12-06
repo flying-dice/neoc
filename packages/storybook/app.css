@@ -1,8 +1,0 @@
-/* What an app's stories draw on: what its frame adds to the tokens (frame.css: in dark, a window's content is on the
-   elevated backgrounds), and a canvas that is the window's background, as an app's page is. A story that is not in
-   an AppWindow (an organism, a molecule) then sits on what it sits on in the app. Loaded after the shared preview. */
-@import '../ui/src/styles/frame.css';
-
-body.sb-show-main {
-  background: var(--bg);
-}

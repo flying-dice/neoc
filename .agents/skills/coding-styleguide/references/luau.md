@@ -1,7 +1,7 @@
 # Luau
 
 - Every app and fixture file starts with `--!strict` and must check clean under
-  `bun run lint:luau` (no type error, no lint warning). Prefer locals and explicit
+  luau-lsp in strict mode (no type error, no lint warning). Prefer locals and explicit
   module tables; avoid accidental globals and coercion-dependent logic.
 - Type the module's surface: exported functions, state tables and unions of string
   literals for alternatives. Do not reach for `any` or a `::` cast to quiet the
@@ -17,13 +17,12 @@
   expression position can discard the second result.
 - Inside an app, a failure meant for a person or an agent is raised as an error
   object whose `tostring` is a plain sentence, and caught with `pcall` at one
-  deliberate boundary (see `apps/calculator/server/calc.luau`: `fail`, `calc.reason`).
-  Anything else caught there is a bug: show a generic sentence, never a source position.
+  deliberate boundary. Anything else caught there is a bug: show a generic sentence,
+  never a source position.
 - Reserve bare `error("...")` and failing `assert` for bugs and violated invariants.
   An `assert` that only narrows a type the code above has already established is fine.
 - Do not introduce Result wrapper tables.
-- Only require a relative path, `vos:app`, `vos:ui`, `vos:docker`, or a module the generated
-  declarations offer (`types/generated/vos.d.luau`). Format with StyLua
-  (`bun run lint:stylua`).
+- Only require a relative path, a runtime module (`std:*`, `lib:*`, `neocloud:*` in a
+  NeoCloud app) or a native module the app is granted. Format with StyLua.
 
 Reference: [Luau type checking](https://luau.org/typecheck).

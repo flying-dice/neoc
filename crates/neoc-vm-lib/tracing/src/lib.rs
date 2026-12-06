@@ -3,8 +3,8 @@
 //! A script writes events (`tracing.info("read the overview", { units = 212 })`) and opens spans
 //! (`tracing.span("parse units", { n = #raw }):in_scope(function() ... end)`), and they are the host's own `tracing`
 //! spans and events: an event is in the span it was written in, a span is a child of the one it was opened in, and a
-//! task the script starts (`task.spawn`) carries the span it was started in. In vos, that puts what an app's backend
-//! does in the trace of the page's call.
+//! task the script starts (`task.spawn`) carries the span it was started in. In an embedding host, that puts what a
+//! script does in the trace of the call that ran it.
 //!
 //! The API's rules:
 //! - The message comes first, then the fields (Rust's macros put the fields first; a script reads better this way, and

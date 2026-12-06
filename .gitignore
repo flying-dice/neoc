@@ -15,7 +15,7 @@
 # Test scratch
 .tmp/
 
-# JavaScript, apps and Storybook (vos: client, packages, e2e)
+# JavaScript and Storybook (the NeoCloud console, the examples' check)
 node_modules
 dist
 .eslintcache
@@ -32,12 +32,3 @@ __screenshots__
 # Per-developer Claude Code settings (project skills/workflows are committed)
 .claude/settings.local.json
 .claude/worktrees/
-
-# The app kit build output (packages/kit: bun run build:kit); Vite copies it into client/dist/kit
-/client/public/kit
-
-# Generated editor types for the kit's type fixtures (scripts/kit-types.test.ts)
-/packages/kit/fixtures/**/generated
-
-# stale generated app output from before apps built into dist/ and types/
-.app/

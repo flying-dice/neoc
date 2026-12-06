@@ -2,7 +2,7 @@
 
 - Prefer strict compiler checking; preserve the project's additional safety checks.
   Enable stricter configuration only within an authorized configuration change.
-- Generated and hand-written declarations (`types/generated/vos.d.ts`) give every member its
+- Generated and hand-written declarations give every member its
   real shape; `any` or an index signature of `any` is allowed only where the source is genuinely
   unknown (see "Fully typed APIs" in the styleguide).
 - Use `unknown` for untrusted values and narrow through validation. Type assertions

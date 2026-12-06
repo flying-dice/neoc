@@ -168,7 +168,7 @@ Each item quotes the statements that conflict or leave a gap. The user answered 
 11. **Identity shelved vs multi-tenant auth.** "Identity ... is shelved" against rc1's open item "multi-tenant auth". Today there is one bearer token with no scopes. Is multi-tenant control-plane auth in the first release?
 12. **Open API when no token is set.** "none needed when it isn't set" against "Zero trust by default". The node warns only when it listens beyond loopback and starts anyway. Should it refuse? See [Check that a node is healthy](stories/037-check-that-a-node-is-healthy.md).
 13. **Telemetry: Luau only vs other runtimes.** "telemetry takes Luau adapters only ... WASM adapters were dropped" against the spike's WASM component and gRPC sidecars, and the README's native adapters "next". See [Telemetry takes Luau adapters only](decisions/006-telemetry-takes-luau-adapters-only.md).
-14. **The spike vs current decisions.** `docs/spike.md` still lists a bucket, SQLite, vector, AI, email and an auth gate; retire or rewrite it so it is not read as a requirement.
+14. **The spike vs current decisions.** Resolved: the spike (`docs/spike.md`) was retired so it is not read as a requirement; it remains in the repository's history.
 15. **Binary assets.** "Files are text only today; `neocloud deploy` and `dev` skip anything that isn't UTF-8" against package forms that can hold an image under `public/`. The code drops non-text files (the API and MCP say nothing), and static types are only html, css, js, json and svg. Is a static image a supported part of an app? See [Deploy as a zip, a tarball or a single file](stories/004-deploy-as-a-zip-a-tarball-or-a-single-file.md). Decision in Jira: [NEOC-566](https://flying-dice.atlassian.net/browse/NEOC-566).
 16. **Per-app SQL logins vs connection limits.** Each app holds up to 4 connections per node (closed after 30 s idle) on its own login; Postgres has a fixed limit. How many apps and nodes are supported, and what does an app see at the limit? See [Use my own SQL database](stories/022-use-my-own-sql-database.md).
 17. **Revoking a share needs a deploy.** A share is removed only when the owner deploys a manifest without it. Is there a way to revoke without a deploy?
@@ -190,10 +190,10 @@ Each console screen below has only a first sketch, made from the screens as buil
 - [Console: Cluster](designs/006-console-cluster.md)
 - [Console: an app's pages](designs/007-console-app-pages.md) (Overview, Code, Deployments, Key-value, SQL, Queues, Logs)
 - [Console: Adapters](designs/008-console-adapters.md)
-- The desktop (`flying-dice/neocloud-apps`), with its vOS-style windows and registry ([Let apps register in the desktop](stories/034-let-apps-register-in-the-desktop.md)), and settings (theme, accent colour, corner radius).
+- The desktop (`flying-dice/neocloud-apps`), with its windows and registry ([Let apps register in the desktop](stories/034-let-apps-register-in-the-desktop.md)), and settings (theme, accent colour, corner radius).
 
 ## Reference Links
 
-- `crates/neocloud/README.md`, the NeoCloud section of the repository `CLAUDE.md`, and `crates/neocloud/docs/spike.md` (historical, older than the decisions).
+- `crates/neocloud/README.md`, and the NeoCloud section of the repository `CLAUDE.md`.
 - `examples/README.md` and `examples/neocloud-demo/README.md`.
 - [neoc requirements](../../neoc/requirements/index.md)

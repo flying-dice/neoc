@@ -25,7 +25,7 @@ and avoid unrelated API migrations, dependency additions, or configuration churn
 ## Fully typed APIs
 
 Every API surface MUST be fully typed: every parameter, option, body, return value, stream item
-and error kind gets its real shape in the declarations (`types/generated/vos.d.luau`, `vos.d.ts`)
+and error kind gets its real shape in the declarations (a module's `.d.luau`, a `.d.ts`)
 and in the code that produces them. This is not a preference; an untyped surface is a defect.
 
 - `any`, `unknown`, `{ [key: string]: any }`, `mlua_ir::Unknown`, an erased `serde_json::Value`
