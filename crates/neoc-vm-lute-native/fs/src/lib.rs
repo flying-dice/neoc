@@ -850,6 +850,153 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// The refusals of the path functions, worded as Lute words them.
+    #[test]
+    fn path_functions_refuse_what_the_system_refuses() {
+        let (lua, dir) = lua("refusals");
+        let path = dir.to_string_lossy();
+        assert_eq!(
+            caught(&lua, r#"fs.remove(dir .. "/none")"#),
+            format!("Error removing file {path}/none: no such file or directory")
+        );
+        assert_eq!(caught(&lua, "fs.remove()"), "main.luau:1: Error: no file supplied\n");
+        assert_eq!(caught(&lua, "fs.mkdir()"), "main.luau:1: Error: expected 1 argument\n");
+        assert_eq!(caught(&lua, "fs.mkdir('a', 'b')"), "main.luau:1: Error: expected 1 argument\n");
+        assert_eq!(caught(&lua, "fs.rmdir()"), "main.luau:1: rmdir: no path supplied\n");
+        assert_eq!(caught(&lua, "fs.rmdir('a', 'b')"), "main.luau:1: rmdir: too many arguments supplied\n");
+        assert_eq!(
+            caught(&lua, r#"fs.rmdir(dir .. "/none")"#),
+            format!("Error removing directory {path}/none: no such file or directory")
+        );
+        assert_eq!(
+            caught(&lua, "fs.stat(true)"),
+            "main.luau:1: invalid argument #1 to 'stat' (string expected, got boolean)"
+        );
+        // a number is a path as `luaL_checkstring` has it
+        let found: bool = lua.load("return fs.exists(12345678)").eval().unwrap();
+        assert!(!found);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Looking at what is not there, or under a file, and the calls that take too many arguments.
+    #[test]
+    fn looking_at_missing_things_and_counting_arguments() {
+        let (lua, dir) = lua("looking");
+        std::fs::write(dir.join("f"), "x").unwrap();
+        let path = dir.to_string_lossy();
+        assert_eq!(
+            caught(&lua, r#"fs.stat(dir .. "/none")"#),
+            format!("Error getting metadata of file {path}/none: no such file or directory")
+        );
+        assert_eq!(
+            caught(&lua, r#"fs.type(dir .. "/none")"#),
+            format!("Error getting type of file {path}/none: no such file or directory")
+        );
+        assert_eq!(caught(&lua, "fs.exists('a', 'b')"), "main.luau:1: exists: too many arguments supplied\n");
+        assert_eq!(
+            caught(&lua, r#"fs.exists(dir .. "/f/under")"#),
+            format!("exists: Error checking existence of {path}/f/under: not a directory")
+        );
+        for call in ["link", "symlink", "copy"] {
+            assert_eq!(
+                caught(&lua, &format!("fs.{call}('a', 'b', 'c')")),
+                format!("main.luau:1: {call}: too many arguments supplied\n")
+            );
+        }
+        assert_eq!(
+            caught(&lua, r#"fs.symlink("x", dir .. "/f")"#),
+            format!("symlink: Error creating symlink from x to {path}/f: file already exists")
+        );
+        assert_eq!(
+            caught(&lua, "fs.listdir('a', 'b')"),
+            "main.luau:1: listdir: too many arguments supplied\n"
+        );
+        let e = caught(&lua, r#"for _ in fs.listdir(dir .. "/none") do end"#);
+        assert!(e.starts_with("listdir: Error listing directory"), "{e}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A write to a handle that can only read, a closed one, and the odd mode `+w` (both access bits).
+    #[test]
+    fn a_closed_or_read_only_handle_refuses_a_write() {
+        let (lua, dir) = lua("handles");
+        std::fs::write(dir.join("f"), "x").unwrap();
+        let e = caught(&lua, r#"local h = fs.open(dir .. "/f") fs.write(h, "y")"#);
+        assert_eq!(e, "Error writing file: bad file descriptor");
+        let e = caught(&lua, r#"local h = fs.open(dir .. "/f", "w") fs.close(h) fs.write(h, "y")"#);
+        assert_eq!(e, "main.luau:1: File handle is closed");
+        let e = caught(&lua, r#"local h = fs.open(dir .. "/f", "w") fs.write(h, {})"#);
+        assert_eq!(e, "main.luau:1: invalid argument #2 to 'write' (string expected, got table)");
+        let e = caught(&lua, r#"local h = fs.open(dir .. "/f", "w") fs.write(h, 42) fs.close(h) fs.read(h)"#);
+        assert_eq!(e, "main.luau:1: File handle is closed");
+        assert_eq!(std::fs::read_to_string(dir.join("f")).unwrap(), "42");
+        // what a system does with both access modes differs; either way the call returns or raises a string
+        lua.load(r#"pcall(fs.open, dir .. "/g", "+w")"#).exec().unwrap();
+        // reading a directory's handle fails as the system says
+        #[cfg(unix)]
+        {
+            let e = caught(&lua, r"local h = fs.open(dir) fs.read(h)");
+            assert_eq!(e, "Error reading file: illegal operation on a directory");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Every kind of entry has Lute's name, and every error number its libuv wording.
+    #[cfg(unix)]
+    #[test]
+    fn entry_kinds_and_error_numbers_have_lutes_names() {
+        use rustix::io::Errno;
+        let (lua, dir) = lua("kinds");
+        let kinds: String = lua
+            .load(
+                r#"return table.concat({ fs.type("/dev/null"), fs.type("/dev"), fs.type("/etc/hosts") }, ",")"#,
+            )
+            .eval()
+            .unwrap();
+        assert_eq!(kinds, "char,dir,file");
+        let fifo = dir.join("fifo");
+        assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+        let socket = std::os::unix::net::UnixListener::bind(dir.join("sock")).unwrap();
+        let more: String =
+            lua.load(r#"return fs.type(dir .. "/fifo") .. "," .. fs.type(dir .. "/sock")"#).eval().unwrap();
+        assert_eq!(more, "fifo,socket");
+        drop(socket);
+        for (errno, text) in [
+            (Errno::ACCESS, "permission denied"),
+            (Errno::PERM, "operation not permitted"),
+            (Errno::NOENT, "no such file or directory"),
+            (Errno::EXIST, "file already exists"),
+            (Errno::NOTDIR, "not a directory"),
+            (Errno::ISDIR, "illegal operation on a directory"),
+            (Errno::NOTEMPTY, "directory not empty"),
+            (Errno::XDEV, "cross-device link not permitted"),
+            (Errno::INVAL, "invalid argument"),
+            (Errno::BADF, "bad file descriptor"),
+            (Errno::LOOP, "too many symbolic links encountered"),
+            (Errno::NAMETOOLONG, "name too long"),
+            (Errno::NOSPC, "no space left on device"),
+            (Errno::ROFS, "read-only file system"),
+            (Errno::MLINK, "too many links"),
+            (Errno::BUSY, "resource busy or locked"),
+            (Errno::MFILE, "too many open files"),
+            (Errno::NFILE, "file table overflow"),
+            (Errno::IO, "i/o error"),
+            (Errno::FBIG, "file too large"),
+            (Errno::NOMEM, "not enough memory"),
+            (Errno::TXTBSY, "text file is busy"),
+            (Errno::NXIO, "no such device or address"),
+            (Errno::NODEV, "no such device"),
+            (Errno::SPIPE, "invalid seek"),
+            (Errno::FAULT, "bad address in system call argument"),
+            (Errno::AGAIN, "resource temporarily unavailable"),
+            (Errno::DOM, "unknown error"),
+        ] {
+            let error = std::io::Error::from_raw_os_error(errno.raw_os_error());
+            assert_eq!(super::uv_strerror(&error), text);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn the_module_is_registered_at_lute_fs() {
         assert!(neoc_vm_core::lute::module("fs").is_some());

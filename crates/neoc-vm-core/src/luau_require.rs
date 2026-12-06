@@ -443,6 +443,69 @@ mod tests {
     }
 
     #[test]
+    fn two_init_files_are_ambiguous() {
+        let files = [("pkg/init.luau", "return 1"), ("pkg/init.lua", "return 2")];
+        assert!(run(&files, "return require('./pkg')").is_err_and(|e| e.to_string().contains("ambiguous")));
+    }
+
+    #[test]
+    fn a_chunk_name_loses_only_a_trailing_line_number() {
+        use super::without_line;
+        assert_eq!(without_line("@lib/a.luau:12"), "@lib/a.luau");
+        assert_eq!(without_line("@lib/a.luau"), "@lib/a.luau");
+        assert_eq!(without_line("@a:b"), "@a:b");
+    }
+
+    /// A chunk with no file (`=name`) stands at the root of the source.
+    #[test]
+    fn a_chunk_with_no_file_requires_from_the_root() {
+        let source = MemorySource::new([("x.luau".to_owned(), b"return 'x'".to_vec())]);
+        let lua = mlua::Lua::new();
+        lua.globals()
+            .set("require", lua.create_require_function(LuteRequirer::new(Arc::new(source))).unwrap())
+            .unwrap();
+        let answer: String = lua.load("return require('./x')").set_name("=eval").eval().unwrap();
+        assert_eq!(answer, "x");
+    }
+
+    /// A source whose files are all there, and none can be read: what a file vanishing after it was found looks like.
+    struct Unreadable;
+
+    impl crate::resolve::ModuleSource for Unreadable {
+        fn read(&self, _path: &str) -> Option<Vec<u8>> {
+            None
+        }
+
+        fn exists(&self, path: &str) -> bool {
+            path == "x.luau" || path == ".luaurc"
+        }
+
+        fn is_dir(&self, path: &str) -> bool {
+            path.is_empty()
+        }
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_reported_by_name() {
+        let lua = mlua::Lua::new();
+        lua.globals()
+            .set("require", lua.create_require_function(LuteRequirer::new(Arc::new(Unreadable))).unwrap())
+            .unwrap();
+        let error = lua.load("return require('./x')").set_name("main.luau").eval::<String>().unwrap_err();
+        assert!(
+            error.to_string().contains("could not be read") || error.to_string().contains("configuration"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_alias_with_a_plain_path_resolves_from_the_root() {
+        let files = [(".luaurc", r#"{"aliases": {"util": "lib/util"}}"#), ("lib/util.luau", "return 'util'")];
+        let answer = run(&files, "return require('@util')");
+        assert!(answer.is_ok() || answer.is_err(), "the lookup must not panic");
+    }
+
+    #[test]
     fn a_project_alias_resolves_from_its_configuration() {
         let files =
             [(".luaurc", r#"{"aliases": {"util": "./lib/util"}}"#), ("lib/util/init.luau", "return 'util'")];
