@@ -99,8 +99,11 @@ pub fn policy(lua: &Lua) -> Option<Arc<dyn RequirePolicy>> {
     lua.app_data_ref::<PolicyHandle>().map(|handle| handle.0.clone())
 }
 
-/// The first frame at or above the `require`'s caller that has a line: a Lua frame, not `pcall` or another host
-/// function between the script and the loader.
+/// The chunk name of the Luau function mlua's `create_require_function` makes.
+const REQUIRE_BY_STRING: &str = "=__mlua_require";
+
+/// The first frame at or above the `require`'s caller that has a line: a Lua frame, not `pcall`, another host
+/// function or mlua's require-by-string between the script and the loader.
 pub(crate) fn call_site(lua: &Lua) -> CallSite {
     (1..16)
         .find_map(|level| {
@@ -108,6 +111,10 @@ pub(crate) fn call_site(lua: &Lua) -> CallSite {
                 let line = debug.current_line().filter(|line| *line > 0)?;
                 let source = debug.source();
                 let chunk = source.source.as_deref().or(source.short_src.as_deref()).unwrap_or("?");
+                if chunk == REQUIRE_BY_STRING {
+                    // mlua's require-by-string is Luau code between the script and a native module's loader.
+                    return None;
+                }
                 let chunk = chunk.strip_prefix(['=', '@']).unwrap_or(chunk);
                 Some(CallSite { chunk: chunk.to_owned(), line })
             })

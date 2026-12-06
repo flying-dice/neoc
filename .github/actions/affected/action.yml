@@ -27,6 +27,7 @@ outputs:
   spec_neocloud: { description: The NeoCloud executable spec should run, value: "${{ steps.select.outputs.spec_neocloud }}" }
   bench: { description: A benchmark or what it measures is affected, value: "${{ steps.select.outputs.bench }}" }
   deps: { description: A manifest or lock file changed (cargo-deny), value: "${{ steps.select.outputs.deps }}" }
+  lute: { description: "The Lute scoreboard should run (`neoc` or the scoreboard's own files are affected)", value: "${{ steps.select.outputs.lute }}" }
 
 runs:
   using: composite

@@ -155,6 +155,18 @@ class Selector(unittest.TestCase):
         self.assertEqual(full["cargo_args"], "--workspace")
         self.assertEqual(full["cargo_args_no_neocloud"], "--workspace --exclude neocloud --exclude neocloud-domain")
 
+    def test_the_lute_scoreboard_runs_when_neoc_or_its_own_files_change(self):
+        for path in ("crates/neoc-vm-core/src/luau_require.rs", "crates/neoc-vm-lib/json/src/lib.rs", "crates/neoc/src/main.rs"):
+            self.assertTrue(run(path)["lute"], path)
+        for path in ("scripts/lute-tests.ts", "scripts/lute-tests.check.ts", "scripts/lute-tests.floor",
+                     "scripts/lute-tests.fixtures/tests/std/pass.test.luau"):
+            r = run(path)
+            self.assertTrue(r["lute"] and not r["full"], path)
+            self.assertEqual(r["packages"], ["neoc"], path)  # the job that runs it builds the binary
+        self.assertFalse(run("crates/neocloud/crates/domain/src/lib.rs")["lute"])
+        self.assertFalse(run("README.md")["lute"])
+        self.assertTrue(run(full="nightly")["lute"])
+
     def test_inert_script_runs_nothing(self):
         r = run("scripts/install.sh")
         self.assertFalse(r["rust"] or r["full"] or r["images"])

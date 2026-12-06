@@ -869,13 +869,34 @@ mod tests {
 
     #[test]
     fn an_app_cannot_reach_the_host_through_a_path_or_a_native_library_it_carries() {
-        let app = bundle(r#"{"files":{"x.so":"not a library","m.luau":"return 1"}}"#);
-        assert!(
-            run(&app, "return require('../etc/passwd')")
-                .unwrap_err()
-                .to_string()
-                .contains("is a path, not a module name")
+        let app = bundle(
+            r#"{"files":{"x.so":"not a library","m.luau":"return 1","sub/inner.luau":"return require('../../m')",
+            ".luaurc":"{\"aliases\": {\"here\": \"./\", \"up\": \"../..\", \"root\": \"/\", \"etc\": \"/etc\"}}"}}"#,
         );
+        // the app's aliases work within its bundle
+        assert_eq!(run(&app, "return tostring(require('@here/m'))").unwrap(), "1");
+        // A path is resolved by Luau's require-by-string over the app's own files only (the bundle, in memory), and
+        // over Lute's library compiled into the node: a path cannot climb above the bundle's root, an absolute path or
+        // an alias the app carries reaches no host file, and `@std`/`@batteries` hold Lute's files and nothing else.
+        for path in [
+            "../etc/passwd",
+            "../m",
+            "./sub/inner",
+            "@self/../../etc/passwd",
+            "@up/etc/passwd",
+            "@root/etc/passwd",
+            "@etc/passwd",
+            "@std/../../../etc/passwd",
+            "@batteries/../etc/passwd",
+        ] {
+            let error = run(&app, &format!("return require({path:?})")).unwrap_err().to_string();
+            assert!(error.contains("error requiring module"), "{path}: {error}");
+        }
+        // an absolute or climbing name with no `./`, `../` or `@` is a Lua 5.1 module name, refused as a file name
+        for name in ["/etc/passwd", "..etc"] {
+            let error = run(&app, &format!("return require({name:?})")).unwrap_err().to_string();
+            assert!(error.contains("not found"), "{name}: {error}");
+        }
         // no operator-installed native modules: there is no native loader at all, whatever the app does to `package.cpath`
         let error = run(&app, "package.cpath = './?.so' return require('x')").unwrap_err().to_string();
         assert!(error.contains("module 'x' not found") && error.contains("no file './x.so'"), "{error}");

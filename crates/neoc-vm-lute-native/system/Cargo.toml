@@ -1,0 +1,37 @@
+[package]
+name = "neoc-vm-lute-system"
+description = "@lute/system, as Lute's lute/system builds it"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_vm_lute_system"
+path = "src/lib.rs"
+
+[dependencies]
+# The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on.
+neoc-vm-core = { workspace = true }
+# Memory and uptime are read where libuv reads them (`hw.memsize`, `/proc/meminfo`); `sysinfo` reaches those sources
+# without unsafe code here.
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+
+# `os`, `arch` and `hostName` are uname's system name, machine and node name, as libuv's `uv_os_uname` gives them to Lute;
+# the page size is `sysconf(_SC_PAGESIZE)`'s.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["system", "param"] }
+
+# `threadCount` counts the processors of the thread's affinity mask, as libuv's `sched_getaffinity` does.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["system", "param", "thread"] }
+
+# Free memory and the boot time are read through sysctl (`vm.page_free_count`, `vm.page_speculative_count`,
+# `kern.boottime`), the counts libuv's `host_statistics` and `uv_uptime` read, without unsafe code here.
+[target.'cfg(target_os = "macos")'.dependencies]
+sysctl = "0.7"
+
+[lints]
+workspace = true
