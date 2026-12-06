@@ -202,6 +202,24 @@ fn run_glob_with_no_match_is_an_error() {
     );
 }
 
+/// A pattern whose regex is too big for the engine (a thousand nested braces) is an invalid pattern, not a crash.
+#[test]
+fn run_glob_too_large_to_compile_is_an_error_not_a_crash() {
+    let dir = tempdir().unwrap();
+    let pattern = format!("{}a{}*", "{".repeat(1000), "}".repeat(1000));
+
+    let out = Command::new(BIN)
+        .current_dir(dir.path())
+        .arg("run")
+        .arg(&pattern)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("invalid pattern"), "stderr: {stderr}");
+    assert!(!stderr.contains("panicked"), "stderr: {stderr}");
+}
+
 #[test]
 fn run_neoc_path_is_rejected_with_a_plain_message() {
     let dir = tempdir().unwrap();

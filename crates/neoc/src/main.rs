@@ -121,12 +121,18 @@ fn report_script_error(
 /// (bad pattern, walk failure, or no matches) rather than exiting — the caller
 /// owns the exit policy.
 fn glob_expand(pattern: &str) -> Result<Vec<String>, String> {
+    let invalid = |e: globset::Error| format!("invalid pattern {pattern}: {e}");
     // a `*` stays within one folder: only `**` goes through them
-    let matcher = globset::GlobBuilder::new(pattern)
+    let glob = globset::GlobBuilder::new(pattern)
         .literal_separator(true)
         .build()
-        .map_err(|e| format!("invalid pattern {pattern}: {e}"))?
-        .compile_matcher();
+        .map_err(invalid)?;
+    // a set, not `Glob::compile_matcher`: that panics on a pattern whose regex is too big (deeply nested braces),
+    // where the set's `build` returns the error
+    let matcher = globset::GlobSetBuilder::new()
+        .add(glob)
+        .build()
+        .map_err(invalid)?;
 
     let base = Path::new(pattern)
         .ancestors()
