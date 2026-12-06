@@ -51,7 +51,7 @@ Feature: Run my Lute project on neoc unchanged
 
   # AC 1: one command runs the test files and says which pass, with the count
 
-  @ac-1
+  @ac-1 @needs-bun
   Scenario: The scoreboard says which files pass and which fail, with the count
     When I check the Lute scoreboard on its own fixtures with `std/`
     Then it exits with status 1
@@ -59,26 +59,26 @@ Feature: Run my Lute project on neoc unchanged
     And stdout contains `FAIL  std/fail.test.luau  fixture.fails on purpose`
     And stdout contains `Passing: 1 / 2`
 
-  @ac-1
+  @ac-1 @needs-bun
   Scenario: The scoreboard exits 0 when every selected file passes
     When I check the Lute scoreboard on its own fixtures with `std/pass`
     Then it exits with status 0
     And stdout contains `Passing: 1 / 1`
 
-  @ac-1
+  @ac-1 @needs-bun
   Scenario: The scoreboard exits non-zero when fewer files pass than the floor
     When I check the Lute scoreboard on its own fixtures with `--at-least 2 std/`
     Then it exits with status 1
     And stdout contains `Passing: 1 / 2`
     And stdout contains `Regression: 1 pass, fewer than the floor of 2`
 
-  @ac-1
+  @ac-1 @needs-bun
   Scenario: The scoreboard exits 0 at its floor and says when to raise it
     When I check the Lute scoreboard on its own fixtures with `--at-least 0 std/`
     Then it exits with status 0
     And stdout contains `raise scripts/lute-tests.floor to 1`
 
-  @ac-1
+  @ac-1 @needs-bun
   Scenario: A file that fails only the cases its expected gap lists meets the goal
     When I check the Lute scoreboard on its own fixtures with `batteries/gap.test`
     Then it exits with status 0
@@ -86,13 +86,13 @@ Feature: Run my Lute project on neoc unchanged
     And stdout contains `Passing: 0 / 1`
     And stdout contains `Expected gaps: 1 (batteries/gap.test.luau); every other case passes`
 
-  @ac-1
+  @ac-1 @needs-bun
   Scenario: A file that fails a case outside its expected gap still fails, naming that case
     When I check the Lute scoreboard on its own fixtures with `batteries/gapmore`
     Then it exits with status 1
     And stdout contains `FAIL  batteries/gapmore.test.luau  fails outside its expected gap: gapmore.regressed`
 
-  @ac-1
+  @ac-1 @needs-bun
   Scenario: A case of an expected gap that now passes is reported, so the gap can be removed
     When I check the Lute scoreboard on its own fixtures with `batteries/gapstale`
     Then it exits with status 0
@@ -237,7 +237,7 @@ Feature: Run my Lute project on neoc unchanged
       false	./main.luau:16: invalid argument #3 to '__newindex' (string expected, got table)
       """
 
-  @ac-3
+  @ac-3 @unix
   Scenario: A process the script starts inherits its environment changes, and run's env overrides them
     Given the environment variable `NEOC_ALLOW` is `@lute/process`
     And the environment variable `PROBE_GIVEN` is `given`
@@ -259,7 +259,7 @@ Feature: Run my Lute project on neoc unchanged
       [overridden]
       """
 
-  @ac-3
+  @ac-3 @unix
   Scenario: process.run gives how a process ended and what it wrote to each stream
     Given the environment variable `NEOC_ALLOW` is `@lute/process`
     And a file `main.luau` containing:
@@ -281,7 +281,7 @@ Feature: Run my Lute project on neoc unchanged
       false	7
       """
 
-  @ac-3
+  @ac-3 @unix
   Scenario: process.run takes a working folder and a choice of standard streams
     Given the environment variable `NEOC_ALLOW` is `@lute/process`
     And a file `main.luau` containing:
@@ -303,7 +303,7 @@ Feature: Run my Lute project on neoc unchanged
       """
     And stderr says `straight to the terminal`
 
-  @ac-3
+  @ac-3 @unix
   Scenario: process.system runs the command in the shell it is given
     Given the environment variable `NEOC_ALLOW` is `@lute/process`
     And a file `main.luau` containing:
@@ -315,7 +315,7 @@ Feature: Run my Lute project on neoc unchanged
     Then it exits with status 0
     And stdout is `/bin/sh runs it`
 
-  @ac-3
+  @ac-3 @unix
   Scenario: process.run and process.system refuse what they cannot start, in Lute's words
     Given the environment variable `NEOC_ALLOW` is `@lute/process`
     And a file `main.luau` containing:

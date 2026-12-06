@@ -975,6 +975,8 @@ fn ambient_flags_do_not_suppress_the_run() {
             "^A module that failed with a syntax fault is not remembered",
         ])
         .env("NEOC_FEATURES_GUARDS_ONLY", "1")
+        // the check is about the flag alone: a caller's tag filter (CI's lanes set one) would clash with `--name`
+        .env_remove("CUCUMBER_FILTER_TAGS")
         .output()
         .unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -983,7 +985,8 @@ fn ambient_flags_do_not_suppress_the_run() {
             && stdout
                 .lines()
                 .any(|line| line.ends_with(" scenarios ran") && !line.starts_with("0 ")),
-        "an ambient guard-only flag made the run skip its scenarios: {stdout}"
+        "an ambient guard-only flag made the run skip its scenarios: {stdout}{}",
+        String::from_utf8_lossy(&output.stderr)
     );
 }
 
@@ -991,6 +994,8 @@ fn ambient_flags_do_not_suppress_the_run() {
 fn run_the_suite() -> usize {
     // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name).
     // `@needs-docker` scenarios run Lute's Linux image, so they run where Docker runs Linux containers: Unix hosts.
+    // They and the `@needs-bun` ones fail when their tool is missing; a lane without it leaves them out by tag
+    // (`CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-bun'`, as CI's macOS and Windows lanes do).
     let unix = cfg!(unix);
     let (ran, failed) = run_features(None, move |_, _, scenario| {
         unix || !scenario
