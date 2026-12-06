@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 
 use mlua::{Function, Lua, MultiValue, Table, Value};
 
-use crate::engine::{install_runtime_state, load_source, make_bare_engine};
+use crate::engine::{install_runtime_state, load_source, make_bare_engine, make_read_only};
 use crate::modules::{
     CallSite, PolicyHandle, RequirePolicy, call_site, entries, hint, permission_denied, policy,
 };
@@ -30,7 +30,8 @@ use crate::resolve::{
 };
 
 /// The names of the libraries the engine opens, which `package.loaded` holds from the start.
-const OPENED: &[&str] = &["coroutine", "table", "string", "utf8", "math", "bit32", "buffer"];
+const OPENED: &[&str] =
+    &["coroutine", "table", "string", "utf8", "math", "bit32", "buffer", "os", "debug", "vector", "integer"];
 
 /// What an engine's `package` is made of. The default offers every built-in module, reads no files and loads no
 /// native libraries; the embedder says where files come from and whether native code may load.
@@ -116,8 +117,9 @@ impl PackageConfig {
     }
 }
 
-/// The engine `config` describes: the curated standard library, the runtime's state, and `package` and `require`. A
-/// worker the script starts (`std:thread`) is built the same way.
+/// The engine `config` describes: the curated standard library, the runtime's state, and `package` and `require`,
+/// with the built-ins then made read-only as Lute has them ([`make_read_only`]). A worker the script starts
+/// (`std:thread`) is built the same way.
 ///
 /// # Errors
 /// Fails when the engine or a module cannot be set up.
@@ -125,6 +127,7 @@ pub fn make_engine(life: crate::Life, config: &PackageConfig) -> mlua::Result<Lu
     let lua = make_bare_engine()?;
     install_runtime_state(&lua, life);
     install(&lua, config)?;
+    make_read_only(&lua)?;
     Ok(lua)
 }
 
