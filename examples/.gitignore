@@ -1,3 +1,3 @@
-# the Rust examples are standalone cargo projects: their build output and lock files are not kept
+# the Rust examples are standalone cargo projects: their build output is not kept; their lock files are,
+# so the spec builds them reproducibly (and in the read-only source mount of the docker target)
 target/
-Cargo.lock
