@@ -37,6 +37,11 @@ const DEADLINE: Duration = Duration::from_secs(60);
 /// Scenarios that started in this process since the counter was last taken.
 static STARTED: AtomicUsize = AtomicUsize::new(0);
 
+/// The `neoc` under test: `NEOC` if set, else the binary cargo built for this test.
+fn neoc_binary() -> PathBuf {
+    std::env::var_os("NEOC").map_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_neoc")), PathBuf::from)
+}
+
 /// What a scenario has so far: a scratch world, and what the last run of a program printed.
 #[derive(Debug, World)]
 #[world(init = Cli::new)]
@@ -51,6 +56,10 @@ struct Cli {
     scenario: String,
     /// The environment variables a scenario sets for the programs it runs, after the clean environment is made.
     env: Vec<(String, String)>,
+    /// Where the programs run instead of the scratch folder, for the scenarios that run in another checkout.
+    cwd: Option<PathBuf>,
+    /// What the same script printed under Lute (in its Docker image), for the scenarios that compare the two.
+    lute: Option<Run>,
 }
 
 #[derive(Debug)]
@@ -71,6 +80,8 @@ impl Cli {
             run: None,
             scenario: String::new(),
             env: Vec::new(),
+            cwd: None,
+            lute: None,
         }
     }
 
@@ -87,16 +98,22 @@ impl Cli {
     /// Runs `program` (`neoc`, or a path under `work/`) with `args`, in `folder`, with no terminal.
     fn run(&mut self, program: &str, args: &[String]) {
         let program = if program == "neoc" {
-            std::env::var_os("NEOC")
-                .map_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_neoc")), PathBuf::from)
+            neoc_binary()
         } else {
             self.work().join(program)
         };
+        self.run_path(program, args);
+    }
+
+    /// Runs the program at `program`, in `cwd` if the scenario set one and in `folder` otherwise, with a clean environment.
+    fn run_path(&mut self, program: PathBuf, args: &[String]) {
         let home = self.root.path().join("home");
         let mut command = Command::new(program);
-        command
-            .args(args)
-            .current_dir(self.work().join(&self.folder));
+        command.args(args).current_dir(
+            self.cwd
+                .clone()
+                .unwrap_or_else(|| self.work().join(&self.folder)),
+        );
         // what changes how neoc finds files or modules is set by a scenario on purpose or not at all
         for (name, _) in std::env::vars() {
             if name.starts_with("NEOC_")
@@ -332,6 +349,213 @@ fn file_contains(cli: &mut Cli, path: String, text: String) {
     assert_eq!(fs::read_to_string(cli.work().join(path)).unwrap(), text);
 }
 
+// ---- Story 030: Lute's own test files, and scripts that must behave as under Lute ----
+
+/// The root of the repository, where `scripts/` and the Lute checkout are.
+const REPO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+/// Lute's source at the pinned release (a submodule): its test files, and what its native modules declare.
+fn lute_checkout() -> PathBuf {
+    let lute = PathBuf::from(REPO).join("crates/neoc-vm-lute/lute");
+    assert!(
+        lute.join("tests").is_dir(),
+        "the Lute checkout is missing; run: git submodule update --init crates/neoc-vm-lute/lute"
+    );
+    lute
+}
+
+/// The driver that runs one of Lute's test files: `scripts/lute-tests.driver.luau`, which the scoreboard
+/// (`scripts/lute-tests.ts`) reads too, so there is one driver. `@FILE@` is the test file under `tests/`, less `.luau`.
+const LUTE_DRIVER: &str = include_str!("../../../scripts/lute-tests.driver.luau");
+
+/// Every native module Lute offers, as `NEOC_ALLOW` names them: one per file of Lute's `definitions` folder
+/// (`net/client.luau` is `@lute/net/client`, `net/init.luau` is `@lute/net`), as the scoreboard grants them.
+fn lute_modules() -> String {
+    fn collect(dir: &std::path::Path, prefix: &str, names: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() {
+                collect(&path, &format!("{prefix}{stem}/"), names);
+            } else if path.extension().is_some_and(|ext| ext == "luau") {
+                names.push(if stem == "init" {
+                    format!("@lute/{}", prefix.trim_end_matches('/'))
+                } else {
+                    format!("@lute/{prefix}{stem}")
+                });
+            }
+        }
+    }
+    let mut names = Vec::new();
+    collect(&lute_checkout().join("definitions"), "", &mut names);
+    names.sort();
+    names.join(",")
+}
+
+#[when(regex = r"^I check Lute's test file `([^`]+)` on neoc$")]
+fn run_lute_test_file(cli: &mut Cli, file: String) {
+    // Lute has no permission model, so the run grants every `@lute/*` module, to neoc and to every neoc a test starts.
+    cli.env.push(("NEOC_ALLOW".into(), lute_modules()));
+    cli.cwd = Some(lute_checkout());
+    let driver = LUTE_DRIVER.replace("@FILE@", &file);
+    cli.run("neoc", &["run".into(), "--no-prompt".into(), "-e".into(), driver]);
+}
+
+#[then(regex = r"^Lute's reporter shows every case passed$")]
+fn reporter_shows_all_passed(cli: &mut Cli) {
+    let report = flat(&cli.last().stdout);
+    let count = |label: &str| -> Option<u32> {
+        let rest = report.split(label).nth(1)?;
+        rest.split_whitespace().next()?.parse().ok()
+    };
+    assert!(
+        count("Passed:").is_some_and(|passed| passed > 0) && count("Failed:") == Some(0),
+        "{:?}",
+        cli.last()
+    );
+}
+
+#[when(regex = r"^I check the Lute scoreboard on its own fixtures(?: with `(.*)`)?$")]
+fn run_scoreboard(cli: &mut Cli, args: String) {
+    let scripts = PathBuf::from(REPO).join("scripts");
+    let mut all = vec![
+        scripts.join("lute-tests.ts").to_string_lossy().into_owned(),
+        "--neoc".into(),
+        neoc_binary().to_string_lossy().into_owned(),
+        "--root".into(),
+        scripts
+            .join("lute-tests.fixtures")
+            .to_string_lossy()
+            .into_owned(),
+    ];
+    all.extend(words(&args));
+    cli.run_path(which("bun"), &all);
+}
+
+/// Finds `name` on the PATH, or fails the scenario saying what is missing.
+fn which(name: &str) -> PathBuf {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .flat_map(|dir| [dir.join(name), dir.join(format!("{name}.exe"))])
+        .find(|candidate| candidate.is_file())
+        .unwrap_or_else(|| panic!("`{name}` is not on the PATH, and this scenario needs it"))
+}
+
+/// Lute's own image, by tag and digest (the tag is Lute's release; the digest is the image `1.0.0` pointed at when
+/// this was pinned, so a moved tag cannot change what the oracle is).
+const LUTE_IMAGE: &str =
+    "ghcr.io/luau-lang/lute:1.0.0@sha256:fd2491ac0de9b32d4a3226a1eaf60772674d8594f46f2817177f6b932933af61";
+
+/// Docker is required by `@needs-docker` scenarios: a missing or stopped Docker fails them, never skips them.
+/// The image is pulled once if it is not there yet.
+fn ensure_lute_image() {
+    static READY: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    READY.get_or_init(|| {
+        let docker = |args: &[&str]| {
+            Command::new("docker")
+                .args(args)
+                .stdin(Stdio::null())
+                .output()
+                .unwrap_or_else(|why| {
+                    panic!("this scenario is tagged @needs-docker and Docker could not be started: {why}")
+                })
+        };
+        assert!(
+            docker(&["version", "--format", "{{.Server.Version}}"]).status.success(),
+            "this scenario is tagged @needs-docker and the Docker daemon is not running"
+        );
+        if !docker(&["image", "inspect", LUTE_IMAGE]).status.success() {
+            let pulled = docker(&["pull", LUTE_IMAGE]);
+            assert!(
+                pulled.status.success(),
+                "could not pull {LUTE_IMAGE}: {}",
+                String::from_utf8_lossy(&pulled.stderr)
+            );
+        }
+    });
+}
+
+#[given(regex = r"^the example script `([^`]+)` from the Lute compatibility examples$")]
+fn example_script(cli: &mut Cli, name: String) {
+    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("features/lute")
+        .join(&name);
+    cli.write(&name, &fs::read_to_string(source).unwrap());
+}
+
+#[when(regex = r"^I compare the script `([^`]+)` under neoc and under Lute with arguments `(.*)`$")]
+fn run_under_both(cli: &mut Cli, script: String, arguments: String) {
+    ensure_lute_image();
+    let arguments = words(&arguments);
+    let mut neoc = vec!["run".to_string(), "--no-prompt".into(), script.clone()];
+    if !arguments.is_empty() {
+        neoc.push("--".into());
+        neoc.extend(arguments.iter().cloned());
+    }
+    cli.run("neoc", &neoc);
+    let neoc_run = cli.run.take();
+    // The container runs as the caller, so what it writes to the scratch folder can be removed with it.
+    let id = |flag: &str| {
+        let out = Command::new("id").arg(flag).output().unwrap().stdout;
+        String::from_utf8_lossy(&out).trim().to_string()
+    };
+    let mut lute = vec![
+        "run".to_string(),
+        "--rm".into(),
+        "--user".into(),
+        format!("{}:{}", id("-u"), id("-g")),
+        "-v".into(),
+        format!("{}:/work", cli.work().join(&cli.folder).display()),
+        "-w".into(),
+        "/work".into(),
+        LUTE_IMAGE.into(),
+        "run".into(),
+        script,
+    ];
+    lute.extend(arguments);
+    cli.run_path(PathBuf::from("docker"), &lute);
+    cli.lute = cli.run.take();
+    cli.run = neoc_run;
+}
+
+fn lute_run(cli: &Cli) -> &Run {
+    cli.lute
+        .as_ref()
+        .expect("a scenario runs a script under Lute before it compares")
+}
+
+#[then(regex = r"^both exit with status (\d+)$")]
+fn both_exit_with(cli: &mut Cli, status: i32) {
+    assert_eq!(lute_run(cli).status, status, "Lute: {:?}", lute_run(cli));
+    assert_eq!(cli.last().status, status, "neoc: {:?}", cli.last());
+}
+
+#[then(regex = r"^both print the same, non-empty stdout$")]
+fn both_print_same_stdout(cli: &mut Cli) {
+    let (neoc, lute) = (cli.last(), lute_run(cli));
+    assert!(!lute.stdout.trim().is_empty(), "Lute printed nothing: {lute:?}");
+    assert_eq!(
+        neoc.stdout, lute.stdout,
+        "stdout differs: neoc {neoc:?} / Lute {lute:?}"
+    );
+}
+
+#[then(regex = r"^both print the same stderr$")]
+fn both_print_same_stderr(cli: &mut Cli) {
+    let (neoc, lute) = (cli.last(), lute_run(cli));
+    assert_eq!(
+        neoc.stderr, lute.stderr,
+        "stderr differs: neoc {neoc:?} / Lute {lute:?}"
+    );
+}
+
+#[then(regex = r"^both report `(.+)` on stderr$")]
+fn both_report_on_stderr(cli: &mut Cli, text: String) {
+    for (who, run) in [("neoc", cli.last()), ("Lute", lute_run(cli))] {
+        assert!(run.stderr.contains(&text), "{who} did not report `{text}`: {run:?}");
+    }
+}
+
 /// The options cucumber reads from a command line, for the runner and writer this suite uses.
 type Options = cucumber::cli::Opts<
     cucumber::parser::basic::Cli,
@@ -439,8 +663,7 @@ fn check_the_guards() {
     );
     let work = TempDir::new().unwrap();
     fs::write(work.path().join("hang.luau"), "while true do end\n").unwrap();
-    let neoc = std::env::var_os("NEOC")
-        .map_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_neoc")), PathBuf::from);
+    let neoc = neoc_binary();
     let started = Instant::now();
     let timed_out = output_within(
         Command::new(neoc)
@@ -506,10 +729,14 @@ fn ambient_flags_do_not_suppress_the_run() {
 
 /// Runs the features this process was asked for, on top of the platform filter: how many scenarios ran.
 fn run_the_suite() -> usize {
-    // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name)
+    // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name).
+    // `@needs-docker` scenarios run Lute's Linux image, so they run where Docker runs Linux containers: Unix hosts.
     let unix = cfg!(unix);
     let (ran, failed) = run_features(None, move |_, _, scenario| {
-        unix || !scenario.tags.iter().any(|tag| tag == "unix")
+        unix || !scenario
+            .tags
+            .iter()
+            .any(|tag| tag == "unix" || tag == "needs-docker")
     });
     assert!(!failed, "the features failed");
     assert!(
