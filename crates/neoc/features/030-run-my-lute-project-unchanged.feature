@@ -74,9 +74,22 @@ Feature: Run my Lute project on neoc unchanged
 
   @ac-1 @needs-bun
   Scenario: The scoreboard exits 0 at its floor and says when to raise it
-    When I check the Lute scoreboard on its own fixtures with `--at-least 0 std/`
+    When I check the Lute scoreboard on its own fixtures with `--at-least 0 std/pass`
     Then it exits with status 0
     And stdout contains `raise scripts/lute-tests.floor to 1`
+
+  @ac-1 @needs-bun
+  Scenario: The scoreboard exits non-zero at its floor when a file fails
+    When I check the Lute scoreboard on its own fixtures with `--at-least 1 std/`
+    Then it exits with status 1
+    And stdout contains `Passing: 1 / 2`
+    And stdout contains `Regression: 1 file fails: std/fail.test.luau`
+
+  @ac-1 @needs-bun
+  Scenario: The scoreboard exits non-zero at its floor when a file with an expected gap fails outside it
+    When I check the Lute scoreboard on its own fixtures with `--at-least 0 batteries/gapmore`
+    Then it exits with status 1
+    And stdout contains `Regression: 1 file fails: batteries/gapmore.test.luau`
 
   @ac-1 @needs-bun
   Scenario: A file that fails only the cases its expected gap lists meets the goal

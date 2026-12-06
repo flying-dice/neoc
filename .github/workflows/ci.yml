@@ -213,8 +213,8 @@ jobs:
           # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words
           cargo test --no-fail-fast $ARGS
       # Story 030's scoreboard: Lute v1.0.0's own test files run on the `neoc` built above (the selector puts `neoc` in
-      # ARGS whenever `lute` is true). It fails when fewer pass than scripts/lute-tests.floor records; raise the floor
-      # with the count when more pass. Its self-check runs first, over its fixtures. On Linux only: the scripts are bun.
+      # ARGS whenever `lute` is true). It fails when fewer pass than scripts/lute-tests.floor records, or when any file
+      # fails (an expected gap that fails outside its list included); raise the floor with the count when more pass. Its self-check runs first, over its fixtures. On Linux only: the scripts are bun.
       - name: Lute scoreboard (story 030)
         if: env.ARGS != '' && matrix.os == 'ubuntu-latest' && needs.changes.outputs.lute == 'true'
         run: |

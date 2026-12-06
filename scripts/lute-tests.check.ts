@@ -36,11 +36,17 @@ const pass = await scoreboard("--root", fixtures, "std/pass");
 check("all passing exits 0", pass.code === 0 && pass.out.includes("Passing: 1 / 1"), pass);
 
 const floorMet = await scoreboard("--root", fixtures, "--at-least", "1", "std/");
-check("--at-least passes when the floor is met though a file fails", floorMet.code === 0 && floorMet.out.includes("Passing: 1 / 2"), floorMet);
+check("--at-least fails when a file fails though the floor is met, naming it",
+  floorMet.code === 1 && floorMet.out.includes("Passing: 1 / 2") && floorMet.out.includes("Regression: 1 file fails: std/fail.test.luau"), floorMet);
 const floorMissed = await scoreboard("--root", fixtures, "--at-least", "2", "std/");
 check("--at-least fails when fewer pass, and says so", floorMissed.code === 1 && floorMissed.out.includes("fewer than the floor of 2"), floorMissed);
-const floorBelow = await scoreboard("--root", fixtures, "--at-least", "0", "std/");
+const floorBelow = await scoreboard("--root", fixtures, "--at-least", "0", "std/pass");
 check("--at-least names a floor to raise", floorBelow.code === 0 && floorBelow.out.includes("raise scripts/lute-tests.floor to 1"), floorBelow);
+const floorGap = await scoreboard("--root", fixtures, "--at-least", "0", "batteries/gap.test");
+check("--at-least passes a file that fails only its expected gap", floorGap.code === 0 && floorGap.out.includes("GAP   batteries/gap.test.luau"), floorGap);
+const floorGapToFail = await scoreboard("--root", fixtures, "--at-least", "0", "batteries/gapmore");
+check("--at-least fails when a file with an expected gap fails outside it (GAP turned FAIL)",
+  floorGapToFail.code === 1 && floorGapToFail.out.includes("Regression: 1 file fails: batteries/gapmore.test.luau"), floorGapToFail);
 
 // expected gaps (the root's gaps.json): a file that fails only listed cases meets the goal, any other failure does not
 const gap = await scoreboard("--root", fixtures, "batteries/gap.test");
@@ -54,6 +60,10 @@ const gapStale = await scoreboard("--root", fixtures, "batteries/gapstale");
 check("a listed case that passes is reported as a stale gap",
   gapStale.code === 0 && gapStale.out.includes("GAP   batteries/gapstale.test.luau")
     && gapStale.out.includes("stale gap: remove from scripts/lute-tests.fixtures/gaps.json, these now pass: gapstale.was built since"), gapStale);
+const unreported = await scoreboard("--root", fixtures, "--neoc", resolve(fixtures, "unreported-neoc.sh"), "batteries/gap.test");
+check("a file whose reporter counts more failures than it names is FAIL, not GAP, and exits 1",
+  unreported.code === 1 && unreported.out.includes("FAIL  batteries/gap.test.luau  the reporter counts 2 failed but names 1")
+    && !unreported.out.includes("GAP "), unreported);
 const noGap = await scoreboard("--root", fixtures, "std/fail");
 check("a failing file with no gap listed stays FAIL", noGap.code === 1 && noGap.out.includes("FAIL  std/fail.test.luau") && !noGap.out.includes("GAP"), noGap);
 

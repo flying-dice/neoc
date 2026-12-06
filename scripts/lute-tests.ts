@@ -19,11 +19,12 @@
 // Expected gaps: a file may fail only the cases a decision leaves unbuilt (decision 032: `std/luau`'s
 // `LuauTypeofModuleSuite` typeofModule cases). They are listed by file and full case name in
 // scripts/lute-tests.gaps.json (for another --root, its own gaps.json, if any). A file whose failed cases are all
-// listed for it is GAP, not FAIL; one that fails any other case, or fails without the reporter naming its cases, is
-// FAIL; a listed case that passes is reported as a stale gap to remove from the list.
+// listed for it is GAP, not FAIL; one that fails any other case, or fails without the reporter naming every failure
+// its `Failed: n` total counts, is FAIL; a listed case that passes is reported as a stale gap to remove from the list.
 // Exit status: 0 when every selected file passes or is GAP, 1 when one fails, 2 when the command is used wrongly. With
-// `--at-least n` (CI passes the floor in scripts/lute-tests.floor), 0 when at least n pass and 1 when fewer do: a
-// regression from the recorded count fails, and more passing is welcome (raise the floor with it).
+// `--at-least n` (CI passes the floor in scripts/lute-tests.floor), 0 when at least n pass and none fails, 1 when fewer
+// pass or any file fails (a GAP that turns FAIL included): a regression from the recorded count fails, and more
+// passing is welcome (raise the floor with it).
 // Its own acceptance check is scripts/lute-tests.check.ts, over the fixtures in scripts/lute-tests.fixtures.
 import { Glob } from "bun";
 import { existsSync } from "node:fs";
@@ -153,16 +154,38 @@ function firstFailure(out: string): string {
 }
 
 /**
- * The full names of the cases `reporter.simple` lists under `Failed Tests (n):`, or `undefined` when it lists fewer
- * than it counts or no list at all (a file that did not load, a run that was killed).
+ * What `reporter.simple` reported: the full names it lists under `Failed Tests (n):`, the `n` it gives there, and the
+ * total of its `Failed: n` line (the last one, after the list), each `undefined` when it is not there.
  */
-function failedCases(out: string): string[] | undefined {
+function reported(out: string): { names?: string[]; listed?: number; total?: number } {
   const lines = out.replace(ansi, "").split("\n").map((l) => l.trim());
   const heading = lines.findIndex((l) => /^Failed Tests \(\d+\):$/.test(l));
-  if (heading < 0) return undefined;
-  const count = Number(lines[heading].replace(/^Failed Tests \((\d+)\):$/, "$1"));
-  const names = lines.slice(heading + 1).filter((l) => l.startsWith("❌")).map((l) => l.replace(/^❌\s*/, ""));
-  return names.length === count ? names : undefined;
+  const after = lines.slice(heading + 1);
+  const totalLine = after.findLast((l) => /^Failed: \d+/.test(l));
+  const total = totalLine === undefined ? undefined : Number(totalLine.replace(/^Failed: (\d+).*/, "$1"));
+  if (heading < 0) return { total };
+  const listed = Number(lines[heading].replace(/^Failed Tests \((\d+)\):$/, "$1"));
+  const names = after.filter((l) => l.startsWith("❌")).map((l) => l.replace(/^❌\s*/, ""));
+  return { names, listed, total };
+}
+
+/**
+ * The full names of the cases `reporter.simple` lists under `Failed Tests (n):`, or `undefined` when it lists fewer
+ * than it counts, no list at all (a file that did not load, a run that was killed), or names fewer failures than its
+ * `Failed: n` total counts (a case and its `afterEach` hook failing name one case twice and count it once).
+ */
+function failedCases(out: string): string[] | undefined {
+  const { names, listed, total } = reported(out);
+  if (names === undefined || names.length !== listed || total !== new Set(names).size) return undefined;
+  return names;
+}
+
+/** Why the reporter's failures cannot be trusted to be all of them, when its total and its list disagree. */
+function unreported(out: string): string | undefined {
+  const { names, total } = reported(out);
+  if (names === undefined || total === undefined) return undefined;
+  const named = new Set(names).size;
+  return named === total ? undefined : `the reporter counts ${total} failed but names ${named}: ${clip(names.join(", "))}`;
 }
 
 function clip(line: string): string {
@@ -230,7 +253,7 @@ async function run(file: string): Promise<Result> {
   let reason = "";
   if (gap) reason = `fails only its expected gap (${gaps[file].why}): ${failed.join(", ")}`;
   else if (timedOut) reason = `timed out after ${timeoutS}s`;
-  else if (!pass) reason = expected.length && unexpected.length ? clip(`fails outside its expected gap: ${unexpected.join(", ")}`) : firstFailure(text);
+  else if (!pass) reason = expected.length && unexpected.length ? clip(`fails outside its expected gap: ${unexpected.join(", ")}`) : unreported(text) ?? firstFailure(text);
   return { file, pass, gap, reason, exit: timedOut ? null : code, timedOut, failedCases: failed ?? [] };
 }
 
@@ -258,8 +281,10 @@ if (jsonPath) {
   await Bun.write(jsonPath, JSON.stringify(report, null, 2) + "\n");
 }
 if (atLeast !== undefined) {
+  const failing = results.filter((r) => !r.pass && !r.gap).map((r) => r.file);
   if (n < atLeast) console.log(`Regression: ${n} pass, fewer than the floor of ${atLeast}`);
   else if (n > atLeast) console.log(`Above the floor of ${atLeast}: raise scripts/lute-tests.floor to ${n}`);
-  process.exit(n >= atLeast ? 0 : 1);
+  if (failing.length) console.log(`Regression: ${failing.length} file${failing.length === 1 ? "" : "s"} fail${failing.length === 1 ? "s" : ""}: ${failing.join(", ")}`);
+  process.exit(n >= atLeast && failing.length === 0 ? 0 : 1);
 }
 process.exit(n + withGap.length === selected.length ? 0 : 1);
