@@ -29,7 +29,7 @@ It builds the bench image ([Dockerfile](Dockerfile): Lute's published `ghcr.io/l
 
 The method follows the [performance-baseline skill](../../../../.agents/skills/performance-baseline/SKILL.md), with the rule that this work stays local:
 
-- **Correctness first.** Before any timing, each workload runs once in `mode=check` on both runtimes and must print byte-identical output with a clean exit. A difference is a correctness failure: that workload is reported `fail` and not timed.
+- **Correctness first.** Before any timing, each workload runs once in `mode=check` on both runtimes and must print the same output with a clean exit: byte-identical, or for the JSON workloads (`"compare": "json"`) the same JSON value with the same number literals, because Lute's serializer writes an object's members in `pairs` order and that order differs between two runs of Lute itself. The report records whether the text was also byte-identical. A difference is a correctness failure: that workload is reported `fail` and not timed.
 - **Matched work.** One script, one input, one working directory; the script's own `os.clock` (Luau's monotonic clock, the same library on both) times warm calls after untimed warm-up calls, so process startup and setup stay outside the timer. Startup is the only workload timed from outside.
 - **Paired, rotated trials.** Each round runs every workload once on each runtime; the runtime that goes first alternates by round and the workload order rotates. The ratio is neoc/Lute within a round, and the reported ratio is the **median of the paired ratios** (default 11 rounds), graded by [ratio_gate.py](../openresty/ratio_gate.py): pass up to 1.1, warn above 1.1, fail above 1.5. A ratio from 0.85 to 1.15 is also "within 15%", the reporting band.
 - **Provenance.** The report keeps every sample, the order of each round, the fixture digests, both runtimes' versions, neoc's commit, the mlua features it was built with, the image references and the CPU. It is **local evidence** from one machine (Docker Desktop's Linux VM), not a GitHub reference: read a ratio against the machine it came from.
@@ -38,4 +38,4 @@ The method follows the [performance-baseline skill](../../../../.agents/skills/p
 
 ## Results
 
-Reports are in [results/](results); the latest reading and how it changed are in the [public performance guide](../../../../_docs/performance/neoc.md#how-close-is-neoc-to-lute).
+Reports are in [results/](results): the first reading ([baseline](results/2026-12-06-baseline.json), [repeat](results/2026-12-06-baseline-repeat.json)) and the trial of Luau native code generation ([with `luau-jit`](results/2026-12-06-luau-jit.json), [summary, not kept](results/2026-12-06-luau-jit.md)). The latest reading and how it changed are in the [public performance guide](../../../../_docs/performance/neoc.md#how-close-is-neoc-to-lute).
