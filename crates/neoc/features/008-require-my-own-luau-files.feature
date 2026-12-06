@@ -266,6 +266,30 @@ Feature: Require my own Luau files
     And stdout contains `./broken_syntax.luau`
 
   @ac-10
+  Scenario: A module that failed with a syntax fault is not remembered as loaded, and loads once it is fixed
+    Given a file `broken_syntax.luau` containing:
+      """
+      local x = = 1
+      """
+    And a file `main.luau` containing:
+      """
+      local fs = require("std:fs")
+      print("first:" .. tostring(pcall(require, "broken_syntax")))
+      print("loaded:" .. tostring(package.loaded.broken_syntax))
+      print("again:" .. tostring(pcall(require, "broken_syntax")))
+      fs.write("broken_syntax.luau", "return 'fixed'")
+      print("fixed:" .. require("broken_syntax"))
+      """
+    When I run neoc run main.luau --allow std:fs
+    Then stdout is:
+      """
+      first:false
+      loaded:nil
+      again:false
+      fixed:fixed
+      """
+
+  @ac-10
   Scenario: A module with a run-time fault names the module and the fault
     Given a file `broken_run.luau` containing:
       """

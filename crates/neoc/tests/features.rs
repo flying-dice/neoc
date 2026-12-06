@@ -3,7 +3,9 @@
 //! Each scenario drives the built `neoc` binary as a user would: it runs it in a scratch folder with a home of its own
 //! and a clean environment, and reads what it printed and how it ended. The scenarios never reach into the source.
 //! `NEOC=/path/to/neoc cargo test -p neoc --test features` runs them against another binary. The run is strict: a
-//! step with no definition, or a skipped one, fails it.
+//! step with no definition, or a skipped one, fails it; so does a run that selects no scenario at all (an unmatched
+//! `--name` or `--tags` filter), which cucumber itself reports as a pass; and a program that has not ended after
+//! `DEADLINE` is killed and reaped and fails the scenario that started it.
 
 // A step that does not hold, or a fixture that cannot be made, panics: that is how cucumber fails a scenario.
 // cucumber hands captured arguments to a step by value.
@@ -17,11 +19,21 @@
 use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
-use cucumber::gherkin::Step;
+use cucumber::gherkin::{Scenario, Step};
+use cucumber::writer::Stats as _;
 use cucumber::{World, given, then, when};
+use futures::FutureExt as _;
 use tempfile::TempDir;
+
+/// How long one program may run before it is killed (the previous black-box runner gave each child 60 seconds).
+const DEADLINE: Duration = Duration::from_secs(60);
+
+/// Scenarios that started in this process since the counter was last taken.
+static STARTED: AtomicUsize = AtomicUsize::new(0);
 
 /// What a scenario has so far: a scratch world, and what the last run of a program printed.
 #[derive(Debug, World)]
@@ -33,6 +45,8 @@ struct Cli {
     folder: PathBuf,
     /// The last run, if any.
     run: Option<Run>,
+    /// The scenario this world belongs to, to name it when a program overruns its deadline.
+    scenario: String,
 }
 
 #[derive(Debug)]
@@ -51,6 +65,7 @@ impl Cli {
             root,
             folder: PathBuf::new(),
             run: None,
+            scenario: String::new(),
         }
     }
 
@@ -93,7 +108,13 @@ impl Cli {
             .env_remove("XDG_CONFIG_HOME")
             .env_remove("XDG_CACHE_HOME");
         command.env("TERM", "dumb").env("RUST_BACKTRACE", "0");
-        let out = command.stdin(Stdio::null()).output().unwrap();
+        let out = output_within(&mut command, DEADLINE).unwrap_or_else(|why| {
+            panic!(
+                "scenario \"{}\": {why}: {} {args:?}",
+                self.scenario,
+                command.get_program().display()
+            )
+        });
         self.run = Some(Run {
             status: out.status.code().unwrap_or(-1),
             stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -106,6 +127,48 @@ impl Cli {
             .as_ref()
             .expect("a scenario runs a program before it looks at what it printed")
     }
+}
+
+fn drain(mut pipe: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = pipe.read_to_end(&mut bytes);
+        bytes
+    })
+}
+
+/// Runs `command` with no terminal and collects what it printed, or kills it, waits for it and says so when it has not
+/// ended within `deadline`.
+fn output_within(command: &mut Command, deadline: Duration) -> Result<Output, String> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("could not start: {error}"))?;
+    let stdout = drain(child.stdout.take().unwrap());
+    let stderr = drain(child.stderr.take().unwrap());
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
+            break status;
+        }
+        if started.elapsed() >= deadline {
+            // the readers are left to finish on their own: a grandchild may still hold the pipes
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!(
+                "did not end within its {} s deadline, killed",
+                deadline.as_secs_f32()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    Ok(Output {
+        status,
+        stdout: stdout.join().unwrap_or_default(),
+        stderr: stderr.join().unwrap_or_default(),
+    })
 }
 
 /// The words of `line` as a shell would split them, `'single'` and `"double"` quotes keeping spaces together.
@@ -253,11 +316,81 @@ fn file_contains(cli: &mut Cli, path: String, text: String) {
     assert_eq!(fs::read_to_string(cli.work().join(path)).unwrap(), text);
 }
 
+/// Runs the features that `filter` selects: how many scenarios started, and whether the run failed.
+fn run_features<F>(filter: F) -> (usize, bool)
+where
+    F: Fn(&cucumber::gherkin::Feature, Option<&cucumber::gherkin::Rule>, &Scenario) -> bool
+        + 'static,
+{
+    STARTED.store(0, Ordering::SeqCst);
+    let writer = futures::executor::block_on(
+        Cli::cucumber()
+            .fail_on_skipped()
+            .before(|_, _, scenario, cli| {
+                STARTED.fetch_add(1, Ordering::SeqCst);
+                cli.scenario.clone_from(&scenario.name);
+                async {}.boxed_local()
+            })
+            .filter_run(concat!(env!("CARGO_MANIFEST_DIR"), "/features"), filter),
+    );
+    (
+        STARTED.load(Ordering::SeqCst),
+        writer.execution_has_failed(),
+    )
+}
+
+/// A selection that matches no scenario must not count as a pass, and a program that hangs must fail, not stall.
+fn check_the_guards() {
+    for (what, filter) in [
+        (
+            "an unmatched tag",
+            (|_: &_, _: Option<&_>, s: &Scenario| s.tags.iter().any(|t| t == "no-such-tag"))
+                as fn(&_, Option<&_>, &Scenario) -> bool,
+        ),
+        ("an unmatched name", |_, _, s| s.name == "no such scenario"),
+    ] {
+        let (ran, failed) = run_features(filter);
+        assert!(
+            ran == 0 && !failed,
+            "{what} should select nothing and not fail by itself"
+        );
+        assert!(
+            !selection_is_valid(ran),
+            "a run that selected nothing (via {what}) must be rejected"
+        );
+    }
+    let work = TempDir::new().unwrap();
+    fs::write(work.path().join("hang.luau"), "while true do end\n").unwrap();
+    let neoc = std::env::var_os("NEOC")
+        .map_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_neoc")), PathBuf::from);
+    let started = Instant::now();
+    let timed_out = output_within(
+        Command::new(neoc)
+            .args(["run", "hang.luau"])
+            .current_dir(work.path()),
+        Duration::from_secs(1),
+    );
+    assert!(
+        timed_out.is_err_and(|why| why.contains("deadline")) && started.elapsed() < DEADLINE,
+        "a program that does not end must be killed at its deadline"
+    );
+}
+
+/// At least one scenario ran.
+fn selection_is_valid(ran: usize) -> bool {
+    ran > 0
+}
+
 fn main() {
+    check_the_guards();
     // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name)
     let unix = cfg!(unix);
-    futures::executor::block_on(Cli::cucumber().fail_on_skipped().filter_run_and_exit(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/features"),
-        move |_, _, scenario| unix || !scenario.tags.iter().any(|tag| tag == "unix"),
-    ));
+    let (ran, failed) =
+        run_features(move |_, _, scenario| unix || !scenario.tags.iter().any(|tag| tag == "unix"));
+    assert!(!failed, "the features failed");
+    assert!(
+        selection_is_valid(ran),
+        "no scenario ran: nothing matched the features, name or tags given"
+    );
+    println!("{ran} scenarios ran");
 }
