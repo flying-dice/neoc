@@ -2,7 +2,7 @@
   import { cn } from "$lib/utils";
 
   /**
-   * NeoCloud's mark (from DarkSpark): a cloud cut like armour plate with a four-point spark at its core and two
+   * NeoCloud's mark: a cloud cut like armour plate with a four-point spark at its core and two
    * speed stripes. Keep in sync with public/favicon.svg.
    */
   let { class: className = "", testid = "logo-mark" }: { class?: string; testid?: string } = $props();

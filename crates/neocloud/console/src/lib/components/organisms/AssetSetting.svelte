@@ -22,5 +22,5 @@
     <Button data-testid="asset-setting-save" size="sm" variant="outline" disabled={disabled || pattern === undefined || pattern === asset}
       onclick={() => pattern !== undefined && onsave(pattern).then(() => (pattern = undefined))}>Save</Button>
   </div>
-  <p class="text-xs text-muted-foreground">Which archive this app takes when a release has several: <code>*</code> matches anything, like <code>notes-*.tar.gz</code>.</p>
+  <p class="text-xs text-muted-foreground">Which archive this app takes when a release has several: <code>*</code> matches anything, like <code>my-app-*.tar.gz</code>.</p>
 </div>

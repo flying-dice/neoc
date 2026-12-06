@@ -10,7 +10,7 @@
   });
 </script>
 
-<Story name="Templates" args={{ choices: [{ value: "hello", label: "hello" }, { value: "notes", label: "notes" }, { value: "platform", label: "platform" }], value: "notes" }} />
+<Story name="Plain" args={{ choices: [{ value: "daily", label: "daily" }, { value: "weekly", label: "weekly" }, { value: "monthly", label: "monthly" }], value: "weekly" }} />
 <Story name="Release hosts (with icons)" args={{
   choices: [{ value: "github", label: "GitHub Releases", icon: "github" }, { value: "gitlab", label: "GitLab Releases", icon: "gitlab" }],
   value: "gitlab", chipClass: "flex items-center gap-1",

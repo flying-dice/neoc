@@ -60,7 +60,7 @@ export const adapters: Adapter[] = [
   { name: "audit", port: "telemetry", sha256: "c0ffee00deadbeef1122334455667788", config: {}, grants: [], active: false, installed_at: now() - 3600, bytes: 812 },
 ];
 
-export const templates = ["hello", "notes", "platform", "collector"];
+export const templates = ["hello"];
 export const kinds = [{ kind: "github", title: "GitHub Releases" }, { kind: "gitlab", title: "GitLab Releases" }];
 
 export const revisions: Revision[] = [
