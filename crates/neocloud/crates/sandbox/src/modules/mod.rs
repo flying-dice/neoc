@@ -128,6 +128,7 @@ pub(crate) fn resource_handle(
         Kind::Queue => {
             queue::QueueProducer { inner: handle }.into_lua_ret(lua, "neocloud:queue.QueueProducer")
         }
-        Kind::Ipc => unreachable!("IPC resources are functions"),
+        // the caller imports an `ipc://` URI as a function and never asks for a handle
+        Kind::Ipc => Err(mlua::Error::runtime("an ipc:// URI imports a function, not a resource handle")),
     }
 }

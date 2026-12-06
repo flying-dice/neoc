@@ -268,6 +268,6 @@ pub mod api {
         if count == 1 {
             run(&lua, Command::PExpire(key, millis(window))).await?;
         }
-        Ok((count <= limit, (limit - count).max(0)))
+        Ok((count <= limit, limit.saturating_sub(count).max(0)))
     }
 }
