@@ -470,4 +470,265 @@ mod tests {
             ]
         );
     }
+
+    /// A WebSocket server outside the engine, on a thread and runtime of its own, for one connection: it sends
+    /// `greeting` (when there is one) as soon as the upgrade is done and closes, or else waits half a second (so that
+    /// a large message backs up in the client) and reads until the client's close frame. Gives its port and what it
+    /// saw: `<bytes of messages> then close frame`, or `dropped`.
+    fn outside_server(greeting: Option<&'static str>) -> (u16, std::thread::JoinHandle<String>) {
+        use futures_util::{SinkExt as _, StreamExt as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let thread = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+            runtime.block_on(async move {
+                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+                let (socket, _) = listener.accept().await.unwrap();
+                let mut ws = tokio_tungstenite::accept_async(socket).await.unwrap();
+                if let Some(greeting) = greeting {
+                    ws.send(Message::text(greeting)).await.unwrap();
+                    let _ = ws.close(None).await;
+                    return "greeted".to_owned();
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                let read = async {
+                    let mut received = 0;
+                    while let Some(frame) = ws.next().await {
+                        match frame {
+                            Ok(Message::Close(_)) => return format!("{received} then close frame"),
+                            Ok(message) => received += message.len(),
+                            Err(_) => return "dropped".to_owned(),
+                        }
+                    }
+                    "dropped".to_owned()
+                };
+                tokio::time::timeout(std::time::Duration::from_secs(10), read)
+                    .await
+                    .unwrap_or_else(|_| "timed out".to_owned())
+            })
+        });
+        (port, thread)
+    }
+
+    use tokio_tungstenite::tungstenite::Message;
+
+    /// A script whose last act is `ws:close()` ends only once what it sent and its close frame are out, even when a
+    /// large message is still backed up behind a peer that is slow to read: the peer gets all of it, then a close,
+    /// not a dropped connection.
+    #[test]
+    fn a_close_frame_is_sent_before_the_run_ends() {
+        let (port, server) = outside_server(None);
+        let lua = lua();
+        run(
+            &lua,
+            &format!(
+                r#"local ws = client.websocket("ws://127.0.0.1:{port}", {{ onclose = function(code) closed = code end }})
+                ws:send(string.rep("x", 8 * 1024 * 1024))
+                ws:close()"#
+            ),
+        );
+        assert_eq!(server.join().unwrap(), format!("{} then close frame", 8 * 1024 * 1024));
+        let closed: i64 = lua.load("return closed").eval().unwrap();
+        assert_eq!(closed, 1000);
+    }
+
+    /// `onopen` comes before a message the server sends at once, and before its close.
+    #[test]
+    fn onopen_comes_before_the_first_message() {
+        for _ in 0..5 {
+            let (port, server) = outside_server(Some("hello"));
+            let lua = lua();
+            run(
+                &lua,
+                &format!(
+                    r#"events = {{}}
+                    client.websocket("ws://127.0.0.1:{port}", {{
+                        onopen = function() table.insert(events, "open") end,
+                        onmessage = function(message) table.insert(events, "message " .. message) end,
+                        onclose = function(code) table.insert(events, "close " .. code) end,
+                    }})"#
+                ),
+            );
+            assert_eq!(server.join().unwrap(), "greeted");
+            assert_eq!(strings(&lua, "events"), ["open", "message hello", "close 1000"]);
+        }
+    }
+
+    /// A subprotocol the script offers through `headers` reaches the upgrade, as curl sends it.
+    #[test]
+    fn a_subprotocol_in_the_headers_is_offered() {
+        let lua = lua();
+        run(
+            &lua,
+            r#"
+            local instance = server.serve({
+                port = 0,
+                handler = function(req, current)
+                    offered = req.headers["sec-websocket-protocol"]
+                    current:upgrade(req)
+                end,
+                websocket = { open = function(ws) ws:close(1000, "") end },
+            })
+            local done = false
+            client.websocket(`ws://127.0.0.1:{instance.port}`, {
+                headers = { ["Sec-WebSocket-Protocol"] = "chat", ["X-Other"] = "1" },
+                onclose = function() done = true end,
+            })
+            while not done do pass() end
+            instance.close()
+            "#,
+        );
+        let offered: String = lua.load("return offered").eval().unwrap();
+        assert_eq!(offered, "chat");
+    }
+
+    /// Across a redirect, an explicit method stays on the wire as curl's `CURLOPT_CUSTOMREQUEST` keeps it: a `303`,
+    /// `301` or `302` drops the body, a `307` or `308` keeps it; without an explicit method, a body's `POST` becomes a
+    /// `GET` after a `303`.
+    #[test]
+    fn an_explicit_method_survives_a_redirect_as_curl_keeps_it() {
+        let lua = lua();
+        run(
+            &lua,
+            r#"
+            local instance = server.serve({
+                port = 0,
+                handler = function(req)
+                    local code = tonumber(req.path:match("^/move/(%d+)$"))
+                    if code then return { status = code, headers = { location = "/dest" }, body = "" } end
+                    return { body = req.method .. " [" .. req.body .. "] " .. tostring(req.headers["content-type"]) }
+                end,
+            })
+            local base = `127.0.0.1:{instance.port}`
+            local function go(code, metadata) return client.request(`{base}/move/{code}`, metadata).body end
+            results = {
+                go(303, { method = "PUT", body = "x" }),
+                go(301, { method = "PUT", body = "x" }),
+                go(307, { method = "PUT", body = "x" }),
+                go(308, { method = "DELETE" }),
+                go(303, { body = "x" }),
+                go(307, { body = "x" }),
+                go(302, {}),
+            }
+            instance.close()
+            "#,
+        );
+        assert_eq!(
+            strings(&lua, "results"),
+            [
+                "PUT [] nil",
+                "PUT [] nil",
+                "PUT [x] application/x-www-form-urlencoded",
+                "DELETE [] nil",
+                "GET [] nil",
+                "POST [x] application/x-www-form-urlencoded",
+                "GET [] nil",
+            ]
+        );
+    }
+
+    /// A loopback proxy, on a thread and runtime of its own: `CONNECT host:port` opens a tunnel; any other request is
+    /// answered `200` with its request line. Gives its port.
+    fn outside_proxy() -> u16 {
+        use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+            runtime.block_on(async move {
+                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+                while let Ok((socket, _)) = listener.accept().await {
+                    tokio::spawn(async move {
+                        let mut reader = BufReader::new(socket);
+                        let mut first = String::new();
+                        reader.read_line(&mut first).await.unwrap();
+                        loop {
+                            let mut line = String::new();
+                            if reader.read_line(&mut line).await.unwrap() == 0 || line == "\r\n" {
+                                break;
+                            }
+                        }
+                        let first = first.trim().to_owned();
+                        let mut socket = reader.into_inner();
+                        if let Some(target) =
+                            first.strip_prefix("CONNECT ").and_then(|rest| rest.split(' ').next())
+                        {
+                            let mut upstream = tokio::net::TcpStream::connect(target).await.unwrap();
+                            socket.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n").await.unwrap();
+                            let _ = tokio::io::copy_bidirectional(&mut socket, &mut upstream).await;
+                        } else {
+                            let body = format!("proxied {first}");
+                            let answer =
+                                format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+                            socket.write_all(answer.as_bytes()).await.unwrap();
+                        }
+                    });
+                }
+            });
+        });
+        port
+    }
+
+    /// The proxy variables are honoured as curl honours them: `http_proxy` takes a plain request to the proxy in
+    /// absolute form, `no_proxy` sends a host direct, and a WebSocket goes through a `CONNECT` tunnel.
+    #[test]
+    fn requests_go_through_the_proxy_the_environment_names() {
+        let proxy = outside_proxy();
+        let lua = lua();
+        let variables = [
+            ("http_proxy", format!("127.0.0.1:{proxy}")),
+            ("ws_proxy", format!("http://127.0.0.1:{proxy}")),
+            ("no_proxy", "direct.invalid, .skip.invalid".to_owned()),
+        ];
+        super::client::set_proxy_variables(
+            &lua,
+            variables.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+        );
+        run(
+            &lua,
+            r#"
+            local instance = server.serve({
+                port = 0,
+                handler = function(req, current)
+                    if current:upgrade(req) then return nil end
+                    return "direct"
+                end,
+                websocket = { open = function(ws) ws:send("through") end },
+            })
+            local proxied = client.request(`127.0.0.1:{instance.port}/path?q=1`).body
+            -- the proxy would answer this one; direct, the name does not resolve
+            local reached = pcall(client.request, "http://direct.invalid/")
+            local message
+            client.websocket(`ws://127.0.0.1:{instance.port}`, {
+                onmessage = function(m) message = m end,
+            })
+            while not message do pass() end
+            results = { proxied, not reached, message }
+            instance.close()
+            "#,
+        );
+        let results = strings(&lua, "results");
+        assert!(results[0].starts_with("proxied GET http://127.0.0.1:"), "{results:?}");
+        assert!(results[0].ends_with("/path?q=1 HTTP/1.1"), "{results:?}");
+        assert_eq!(results[1], "true", "a no_proxy host is not sent to the proxy: {results:?}");
+        assert_eq!(results[2], "through");
+    }
+
+    /// A request body longer than the server reads is answered 413, and the handler does not run.
+    #[test]
+    fn a_body_past_the_limit_is_answered_413() {
+        let lua = lua();
+        run(
+            &lua,
+            r#"
+            local instance = server.serve({ port = 0, handler = function() ran = true return "ran" end })
+            local r = client.request(`127.0.0.1:{instance.port}/`, { body = string.rep("x", 64 * 1024 * 1024 + 1) })
+            big = { r.status, r.body, tostring(ran) }
+            instance.close()
+            "#,
+        );
+        assert_eq!(strings(&lua, "big"), ["413", "Payload Too Large", "nil"]);
+    }
 }

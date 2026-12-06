@@ -23,7 +23,8 @@
 //!
 //! Known differences from Lute: `drain` is never called, because a send is queued without limit and never reports backpressure; a close frame
 //! with no code reaches `close` as 1005, and a connection that drops as 1006. The `tls` option is not built: a
-//! config with one is refused.
+//! config with one is refused. A request body is read up to 64 MiB, and a longer one is answered `413 Payload Too
+//! Large` without running the handler; uWebSockets reads any length into memory, and Lute has no option for it.
 
 use std::convert::Infallible;
 use std::net::{SocketAddr, ToSocketAddrs as _};
@@ -73,6 +74,9 @@ pub fn open(lua: &Lua) -> mlua::Result<Table> {
 
 /// Lute's `kWebSocketMaxPayloadLength`: the largest message a server's WebSocket takes.
 const MAX_MESSAGE: usize = 16 * 1024 * 1024;
+/// The largest request body a server reads (it is held whole in memory, outside the VM's accounting): 64 MiB, the
+/// cap of `neoc-net`'s client. uWebSockets sets none and Lute offers no option; a longer body is answered `413`.
+const MAX_BODY: usize = 64 * 1024 * 1024;
 /// uSockets' listen backlog.
 const BACKLOG: u32 = 512;
 /// How long a WebSocket the script closed waits for the peer's close frame before it is dropped.
@@ -581,8 +585,11 @@ async fn answer(server: Arc<Server>, mut request: hyper::Request<Incoming>) -> h
     let body = if upgrading {
         Bytes::new()
     } else {
-        match request.body_mut().collect().await {
+        match http_body_util::Limited::new(request.body_mut(), MAX_BODY).collect().await {
             Ok(collected) => collected.to_bytes(),
+            Err(error) if error.is::<http_body_util::LengthLimitError>() => {
+                return plain(StatusCode::PAYLOAD_TOO_LARGE, "Payload Too Large");
+            }
             Err(_) => return plain(StatusCode::BAD_REQUEST, Bytes::new()),
         }
     };
