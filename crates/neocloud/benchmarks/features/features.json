@@ -530,7 +530,8 @@
     "platform-kv": {
       "harness": "platform",
       "criteria": [
-        "neocloud/021/1"
+        "neocloud/021/1",
+        "neocloud/021/5"
       ],
       "workload_scope": "Put and read the same durable scalar value using the same PostgreSQL service.",
       "scope_limits": "Separate namespaces on one database. Measures a scalar write and read; cross-node visibility, TTL, handles and URI bindings are acceptance checks.",
@@ -673,6 +674,10 @@
       "kind": "external-release-workflow",
       "reason": "The workflows' ref and doctor checks run in a module repository.",
       "document": "tooling/module-kit/README.md"
+    },
+    "neocloud/021/5": {
+      "kind": "paired-reference-lane",
+      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane platform-kv (fail above 1.5x, warn above 1.1x), not by a scenario; it moves into the features with the module kit's builtin mode."
     }
   },
   "partial_specs": {

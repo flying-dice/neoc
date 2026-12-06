@@ -207,7 +207,7 @@ def build_inventory(manifest, selection):
     verify_keys("Criteria without a collected spec",
                 {ref for ref, ac in all_criteria.items() if not ac["tests"]}, manifest["gaps"])
     for ref, gap in manifest["gaps"].items():
-        if gap["kind"] not in {"external-release-workflow", "external-release-assets", "documentation"} or not gap["reason"]:
+        if gap["kind"] not in {"external-release-workflow", "external-release-assets", "documentation", "paired-reference-lane"} or not gap["reason"]:
             raise ValueError(f"{ref}: missing coverage classification or reason")
         if gap.get("related_spec") and gap["related_spec"] not in by_test:
             raise ValueError(f"{ref}: related test was not collected")
