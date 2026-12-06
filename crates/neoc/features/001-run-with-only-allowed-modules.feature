@@ -178,11 +178,16 @@ Feature: Run a script with only the modules it was allowed
 
   @ac-7
   Scenario: A script that shadows coroutine still uses the modules that wait
-    Given a file `main.luau` containing:
+    Given a file `child.luau` containing:
+      """
+      return { double = function(n) return n * 2 end }
+      """
+    And a file `main.luau` containing:
       """
       coroutine = {}
       local task = require("std:task")
       local lute = require("@lute/task")
+      local vm = require("@lute/vm")
       print("waited " .. tostring(task.wait(0) >= 0))
       local handle = task.spawn(function(n)
         task.wait(0)
@@ -192,12 +197,14 @@ Feature: Run a script with only the modules it was allowed
       print("awaited " .. tostring(value) .. " " .. tostring(err))
       lute.wait(0)
       print("lute waited")
+      print("child doubled " .. tostring(vm.create("./child").double(21)))
       """
-    When I run neoc run main.luau --allow std:task,@lute/task --no-prompt
+    When I run neoc run main.luau --allow std:task,@lute/task,@lute/vm --no-prompt
     Then it exits with status 0
     And stdout is:
       """
       waited true
       awaited 42 nil
       lute waited
+      child doubled 42
       """

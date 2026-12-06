@@ -109,8 +109,8 @@ Bringing module authoring into line with the pivot (decisions 033-036), so exist
 | Slice | What | Where | Done |
 | --- | --- | --- | --- |
 | M1 | The module authoring process written for authors: names, aliases, grants, errors, `buffer`, definitions, gates, change process | `neoc-module-dev-skill` `lute` (01e4889) | [x] |
-| M2 | mlua-ir: `@neoc/<m>` names give valid type names; `buffer` both ways; async functions and methods built by the host (a script shadowing `coroutine` cannot break them) | `mlua-ir` `lute` | [ ] |
-| M3 | neoc takes mlua-ir's `lute` (how it is consumed is decided then: a pushed rev or a local patch) and adds a feature for a script that shadows `coroutine` | neoc | [ ] |
+| M2 | mlua-ir: `@neoc/<m>` names give valid type names; `buffer` both ways; async functions and methods built by the host (a script shadowing `coroutine` cannot break them) | `mlua-ir` `lute` (68e9248) | [x] |
+| M3 | neoc takes mlua-ir's `lute` and adds a feature for a script that shadows `coroutine` (story 001 criterion 7: `std:task`, `@lute/task` and `@lute/vm` keep working). mlua-ir is consumed as a pushed git rev of its `lute` branch (68e9248), pinned in the root `Cargo.toml` and `crates/neoc-module/Cargo.toml`; `Host::async_function` makes every mlua-ir async function and method through `lifecycle::async_function`, as neoc's own and the `@lute/*` modules' are | neoc | [x] |
 | M4 | mlua-ir: Luau-worded argument errors as strings, raised error tables, the one-`.luau`-per-module definitions generator (decision 035) | `mlua-ir` `lute` | [ ] |
 | M5 | Rename the 45 `std:`/`lib:` modules to `@neoc/*` (decision 029) | neoc | [ ] |
 | M6 | Native modules load through Luau aliases (decision 033): how a library file is named and found where a `.luau` would resolve, how its entry point and ABI check work then, granted by library name; `neoc-module-spec`'s standard `require.feature` updated | neoc, `crates/neoc-module*` | [ ] |
