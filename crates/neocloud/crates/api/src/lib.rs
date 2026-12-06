@@ -42,8 +42,9 @@ pub trait Assets: Send + Sync + 'static {
     fn console_file(&self, path: &str) -> Option<Vec<u8>>;
     /// The template names `neocloud init --template` accepts.
     fn template_names(&self) -> Vec<String>;
-    /// A template as a deployment body; `None` for an unknown template.
-    fn template_bundle(&self, name: &str) -> Option<Value>;
+    /// A template as a deployment body's settings (`AppFiles::body`, read as any deploy is); `None` for an unknown
+    /// template, an error for one that isn't a valid app.
+    fn template_bundle(&self, name: &str) -> Option<Result<serde_json::Map<String, Value>, String>>;
 }
 
 /// What the API itself is configured with (the runtime knows none of it).

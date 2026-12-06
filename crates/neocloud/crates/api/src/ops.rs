@@ -161,11 +161,13 @@ pub async fn init_from_template(runtime: &Runtime, assets: &dyn Assets, app: &st
     if matches!(runtime.store().active_revision(app).await, Ok(Some(_))) {
         return Err(ApiError::new(StatusCode::CONFLICT, format!("there is already an app called {app}")));
     }
-    let Some(mut bundle) = assets.template_bundle(template) else {
+    let Some(settings) = assets.template_bundle(template) else {
         return Err(ApiError::not_found(format!("no template {template}")));
     };
-    bundle["label"] = json!(format!("from the {template} template"));
-    let body: DeployBody = serde_json::from_value(bundle).map_err(|e| ApiError::internal(&e.into()))?;
+    let settings =
+        settings.map_err(|e| ApiError::internal(&anyhow::anyhow!("the {template} template: {e}")))?;
+    let body = DeployBody::from_settings(settings, &format!("from the {template} template"))
+        .map_err(|e| ApiError::internal(&e.into()))?;
     // a template ships with the binary: the person chose it, so it gets the modules its code requires and declares
     let mut modules = apis::required_by(&body.bundle.files);
     modules.extend(body.bundle.apis.iter().cloned());

@@ -3,7 +3,9 @@
 //! directory in it is offered; test fixtures live in `spec/neocloud/fixtures/`). The control API reaches them through
 //! its `Assets` trait.
 
+use neoc_package::Package;
 use neocloud_api::Assets;
+use neocloud_domain::bundle::AppFiles;
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
@@ -35,28 +37,14 @@ pub fn template(name: &str) -> Vec<(String, Vec<u8>)> {
         .collect()
 }
 
-/// A template as a deployment body: its `.luau` modules and `public/` files, plus its `neocloud.json` settings (less
-/// the name, which the caller picks). `None` for an unknown template.
-pub fn template_bundle(name: &str) -> Option<serde_json::Value> {
+/// A template as a deployment body's settings, read as every deploy is (`AppFiles::from_package`: `allow` as `apis`,
+/// `main` as `entry`, native libraries refused, the name left to the caller). `None` for an unknown template.
+pub fn template_bundle(name: &str) -> Option<Result<serde_json::Map<String, serde_json::Value>, String>> {
     let files = template(name);
     if files.is_empty() {
         return None;
     }
-    let mut body = serde_json::Map::new();
-    let mut sources = serde_json::Map::new();
-    for (path, bytes) in files {
-        if path == "neocloud.json" {
-            if let Ok(serde_json::Value::Object(settings)) = serde_json::from_slice(&bytes) {
-                body.extend(settings.into_iter().filter(|(key, _)| key != "app"));
-            }
-        } else if neocloud_domain::bundle::wanted(&path)
-            && let Ok(text) = String::from_utf8(bytes)
-        {
-            sources.insert(path, serde_json::Value::String(text));
-        }
-    }
-    body.insert("files".to_owned(), serde_json::Value::Object(sources));
-    Some(serde_json::Value::Object(body))
+    Some(AppFiles::from_package(Package::from_files(files)).map(|app| app.body))
 }
 
 /// The assets embedded in this binary, offered to the control API.
@@ -71,7 +59,10 @@ impl Assets for Embedded {
         template_names()
     }
 
-    fn template_bundle(&self, name: &str) -> Option<serde_json::Value> {
+    fn template_bundle(
+        &self,
+        name: &str,
+    ) -> Option<Result<serde_json::Map<String, serde_json::Value>, String>> {
         template_bundle(name)
     }
 }
