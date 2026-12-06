@@ -78,18 +78,9 @@ impl PostgresSql {
         Ok(self.pools.lock().entry(role).or_insert(pool).clone())
     }
 
-    /// Drop the app's database and its named ones: each role, with its schema and everything in it. Idempotent. Skipped
-    /// when another app's name maps to the same role (`a-b` and `a_b` both become `nc_app_a_b`), which owns it too.
+    /// Drop the app's database and its named ones: each role, with its schema and everything in it. Idempotent. No
+    /// other app shares the role: app names cannot hold `_`, so the `-` to `_` mapping in [`Self::role`] is one-to-one.
     pub(crate) async fn drop_databases(admin: &PgPool, app: &str) -> PortResult<()> {
-        let shared = sqlx::query(
-            "SELECT 1 FROM apps WHERE name <> $1 AND replace(name, '-', '_') = replace($1, '-', '_')",
-        )
-        .bind(app)
-        .fetch_optional(admin)
-        .await?;
-        if shared.is_some() {
-            return Ok(());
-        }
         let prefix = format!("{}.", Self::role(app));
         let roles =
             sqlx::query("SELECT rolname FROM pg_roles WHERE rolname = $1 OR starts_with(rolname, $2)")
