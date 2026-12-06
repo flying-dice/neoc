@@ -44,6 +44,16 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 
 ### Apps already on NeoCloud
 
+## Release
+
+**[v0.2.0](https://github.com/flying-dice/neoc/releases/tag/v0.2.0)**, released 6 December 2026 from commit `9d631038`.
+
+- **Assets:** `neoc` for Linux x86-64 and arm64, macOS arm64 and x86-64, and Windows x86-64; `neocloud` for Linux and macOS; `SHA256SUMS` and `neoc-module-abi.txt`.
+- **Install:** `curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neoc neocloud` (both; the default is `neoc` alone).
+- **Images:** `ghcr.io/flying-dice/{neoc,neocloud,neoc-module-kit}:0.2.0`, mirrored at `flyingdice/…` on Docker Hub.
+- **ABI:** `neoc-module/1 luau/740 mlua/0.12.2`.
+- **Verified:** the macOS arm64 binaries match `SHA256SUMS` and report 0.2.0; the ABI matches `neoc-module-abi.txt`; `scripts/install.sh` installs both binaries; all three images resolve anonymously for amd64 and arm64 on GHCR and Docker Hub.
+
 ## Checks (last run)
 
 | Check | Result |
