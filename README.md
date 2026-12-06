@@ -5,21 +5,25 @@ project defines.
 
 ## Install
 
-Download `neoc` (and `neocloud`) for your platform from the
-[latest release](https://github.com/flying-dice/neoc/releases/latest), or run the images:
+Both run from their images, for linux/amd64 and linux/arm64. `edge` follows `develop`; a release adds its version
+tags.
 
 ```sh
-docker run --rm ghcr.io/flying-dice/neoc --version
-docker run --rm ghcr.io/flying-dice/neocloud --help
+docker run --rm ghcr.io/flying-dice/neoc:edge --version
+docker run --rm ghcr.io/flying-dice/neocloud:edge --help
 ```
 
-The images are also on Docker Hub as `flyingdice/neoc` and `flyingdice/neocloud`.
+The images are also on Docker Hub as `flyingdice/neoc` and `flyingdice/neocloud`. `neoc` binaries are attached to
+each [GitHub release](https://github.com/flying-dice/neoc/releases); until a release includes `neocloud`, use its
+image.
 
 ## Quick start
 
+In an empty folder:
+
 ```sh
-neoc init                       # start a project
-neoc run main.luau              # run a script
+neoc init --kind app            # writes main.luau, neoc.json and a test
+neoc run main.luau              # prints "hello from app"
 ```
 
 See [examples/](examples) for projects to start from.
@@ -27,11 +31,10 @@ See [examples/](examples) for projects to start from.
 ## Native modules
 
 Extensions are native modules: shared libraries, distributed separately from `neoc` and `neocloud`, that a script
-loads with `require("<name>")` once granted. Build one from the
-[module template](https://github.com/flying-dice/neoc-module-template) with
-[`neoc-module`](crates/neoc-module) and test, bench and profile it in the
-[module kit](tooling/module-kit). [neoc-vnd-simd-json](https://github.com/flying-dice/neoc-vnd-simd-json) is a
-complete example.
+loads with `require("<name>")` once granted. A module builds on [`neoc-module`](crates/neoc-module), specifies itself
+with [`neoc-module-spec`](crates/neoc-module-spec), and is tested, benched and profiled in the
+[module kit](tooling/module-kit). Start from [neoc-vnd-simd-json](https://github.com/flying-dice/neoc-vnd-simd-json),
+a complete module.
 
 ## Repository layout
 
