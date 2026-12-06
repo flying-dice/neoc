@@ -508,9 +508,22 @@ def strip_separator(args):
     return args[1:] if args[:1] == ["--"] else args
 
 
-def graded(out, lane, ratios):
+def graded_platform(out, case, manifest=None):
+    """Grade a finished platform run. Its report must exist when a story's criterion names the comparison: a run that
+    exits cleanly without one has not shown the criterion to hold. An ungated comparison (cron's only metric has no
+    reference) is reported and never fails for being not comparable."""
+    report = out / "samples/baseline.json"
+    if not report.exists():
+        if case in ratio_lanes.gated_comparisons(manifest):
+            print(f"missing report for gated criterion: {case} produced no {report}", file=sys.stderr)
+            return 1
+        return 0
+    return graded(out, "platform", ratio_lanes.platform_ratios(read(report)), manifest)
+
+
+def graded(out, lane, ratios, manifest=None):
     """Grade a finished paired run against the criterion (ratio_gate) and keep the verdict beside its results."""
-    result = ratio_lanes.grade(lane, ratios)
+    result = ratio_lanes.grade(lane, ratios, manifest)
     write(out / "ratio.json", result)
     problems = ratio_lanes.ratio_gate.problems(result)
     for problem in problems:
@@ -539,8 +552,7 @@ def compare(args, manifest):
         rounds = args.rounds or (3 if operation == "cron" else 10)
         command = ["bash", str(HERE / "platform/run.sh"), "--case", operation, "--rounds", str(rounds)]
         code = process(command, REPO, env, out / "benchmark.log")
-        report = out / "samples/baseline.json"
-        return code or (graded(out, "platform", ratio_lanes.platform_ratios(read(report))) if report.exists() else 0)
+        return code or graded_platform(out, args.case)
     env = {**os.environ, "BENCH_RESULTS": str(out / "samples")}
     if case["harness"] == "neighbors":
         if args.pytest_args:

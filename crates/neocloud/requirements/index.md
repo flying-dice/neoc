@@ -114,6 +114,7 @@ Let a person put a Luau app live in moments, on one laptop or a cluster, with st
 - [Hold only the newest release, and hold a rollback that needs a revoked module](decisions/036-hold-only-the-newest-release-and-hold-risky-rollbacks.md)
 - [Let MCP change grants, and log who did](decisions/037-let-mcp-change-grants-and-log-who-did.md)
 - [Delete an app and everything it owns](decisions/038-delete-an-app-and-everything-it-owns.md)
+- [Grade performance against the pinned OpenResty reference, where a criterion asks](decisions/039-grade-performance-against-the-openresty-reference.md)
 
 ## Non-functional requirements
 
