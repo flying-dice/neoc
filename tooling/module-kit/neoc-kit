@@ -9,6 +9,7 @@ KIT_CONFIG picks another, before the command):
   neoc-kit bench   [--trials N] [--cpu N] [--memory SIZE] [--unconstrained]
   neoc-kit units   [-- gungraun args, e.g. --save-baseline=NAME | --baseline=NAME]
   neoc-kit coverage-units [-- cargo llvm-cov args]   the module's Rust unit tests, Luau embedded: 100% of src/ lines
+  neoc-kit lint                    rustfmt's default style and clippy -D warnings, on every target
   neoc-kit profile OPERATION [--side neoc|REFERENCE|all] [--iterations N] [--perf]
                    [--save-baseline NAME | --baseline NAME]
   neoc-kit build
@@ -509,6 +510,10 @@ def check_layout(cfg, root, project, manifest, findings):
     if not (cfg.dir / cfg.script).is_file():
         findings.append(("layout", f"{cfg.dir / cfg.script} is missing: the operations the kit benches against the "
                                    f"references"))
+    for own in ("rustfmt.toml", ".rustfmt.toml", "clippy.toml", ".clippy.toml", "rust-toolchain", "rust-toolchain.toml"):
+        if (project / own).exists():
+            findings.append(("shared-code", f"{own}: every module builds with the kit's toolchain and is linted in "
+                                            f"rustfmt's and clippy's default style (`kit lint`): delete it"))
     if (cfg.dir / "harness.lua").exists():
         findings.append(("shared-code", f"{cfg.dir / 'harness.lua'} is a copy of the kit's harness, which the kit "
                                         f"puts beside the bench script: delete it"))
@@ -1005,6 +1010,23 @@ def coverage_units(cfg, rest):
     return coverage_report(cfg, summary, shown, "unit coverage", "coverage-units")
 
 
+def lint(cfg):
+    """The module's style, the same for every module: rustfmt's default style (`cargo fmt --check`) and clippy with
+    warnings as errors, on every target with Luau embedded and on the shipped library."""
+    check_pins(cfg)
+    manifest = ["--manifest-path", str(cfg.project / "Cargo.toml")]
+    env = dict(os.environ, CARGO_TARGET_DIR=str(CACHE / "target" / "lint"))
+    env.pop("RUSTFLAGS", None)   # it would replace .cargo/config.toml's rustflags
+    failed = [command for command in (
+        ["cargo", "fmt", "--check", *manifest],
+        ["cargo", "clippy", "--locked", "--all-targets", "--no-default-features", *manifest, "--", "-D", "warnings"],
+        ["cargo", "clippy", "--locked", "--lib", *manifest, "--", "-D", "warnings"],
+    ) if subprocess.run(command, env=env).returncode]
+    for command in failed:
+        log(f"lint: failed: {' '.join(command)}")
+    return 1 if failed else 0
+
+
 def function_costs(n_file, zero_file, calls):
     """Instructions per call spent in each function itself: its count over `calls` calls minus its count
     with none, so start-up and warm-up cancel out."""
@@ -1177,6 +1199,8 @@ def main():
 def command(config, argv):
     if argv and argv[0] == "units":
         return units(Config(config), [a for a in argv[1:] if a != "--"])
+    if argv and argv[0] == "lint":
+        return lint(Config(config))
     if argv and argv[0] == "coverage-units":
         return coverage_units(Config(config), [a for a in argv[1:] if a != "--"])
     if argv and argv[0] in ("neoc", "luajit", "resty", "sh"):
@@ -1209,6 +1233,7 @@ def command(config, argv):
     d = subcommands.add_parser("doctor", help="this kit's NeoC, the module's pins and the DRY rules; builds nothing")
     d.add_argument("--strict", action="store_true", help="fail on a broken DRY rule, as CI does, instead of warning")
     subcommands.add_parser("units", help="the module's gungraun unit benches (arguments after -- go to gungraun)")
+    subcommands.add_parser("lint", help="rustfmt's default style and clippy -D warnings, on every target")
     subcommands.add_parser("coverage-units",
                            help="the module's unit tests under cargo llvm-cov; fail under 100%% of src/ lines")
     args = parser.parse_args(argv)

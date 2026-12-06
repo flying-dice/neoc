@@ -31,8 +31,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM rust:1.100.0-bookworm AS tools
 # llvm-profdata and llvm-cov, for both coverage gates (`coverage-units` through cargo-llvm-cov, `spec --coverage`
-# directly); they match the toolchain's LLVM.
-RUN rustup component add llvm-tools
+# directly); they match the toolchain's LLVM. rustfmt and clippy, for `lint`.
+RUN rustup component add llvm-tools rustfmt clippy
 ARG CARGO_LLVM_COV_VERSION=0.9.3
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo install --locked --root /out "cargo-llvm-cov@$CARGO_LLVM_COV_VERSION"

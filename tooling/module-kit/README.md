@@ -1,9 +1,9 @@
 # neoc module kit
 
 One Docker image per NeoC version with everything a native module repository needs to test, bench and profile its
-module: OpenResty (the performance baseline), the `neoc` of that NeoC version, NeoC's Rust toolchain, the bench
-harness, valgrind (callgrind), perf, inferno, gungraun-runner, cargo-llvm-cov and the toolchain's llvm-tools. The repository brings its module, a spec and a
-`bench/kit.toml`, and mounts itself at `/work`:
+module: OpenResty (the performance baseline), the `neoc` of that NeoC version, NeoC's Rust toolchain (with rustfmt and
+clippy), the bench harness, valgrind (callgrind), perf, inferno, gungraun-runner, cargo-llvm-cov and the toolchain's
+llvm-tools. The repository brings its module, a spec and a `bench/kit.toml`, and mounts itself at `/work`:
 
 ```sh
 docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.2.0 spec
@@ -42,6 +42,7 @@ Reports go to `out/` beside kit.toml.
 | `bench [--trials N] [--cpu N] [--memory SIZE] [--unconstrained]` | Times every operation in `bench.lua` under neoc and under OpenResty's LuaJIT for each reference: rotated paired trials, each run pinned to one CPU (`taskset`) with its data memory capped (`prlimit`, default 1g). Writes `bench.md` and `bench.json` (and appends bench.md to `GITHUB_STEP_SUMMARY` when set). Fails when a gated operation is slower than `max_ratio` times the reference, gives a different result, or raises; warns (a `WARN` result, and a GitHub annotation in Actions) when it is slower than the optional `warn_ratio` but within `max_ratio`. |
 | `spec --coverage [--no-bench]` | The feature coverage gate: as `spec`, but the spec runs against a coverage-instrumented build of the library. Fails under 100% of the lines of the module's `src/`, listing the lines that did not run. See [Coverage gates](#coverage-gates). |
 | `coverage-units [-- cargo llvm-cov args]` | The unit coverage gate: the module's Rust unit tests, `cargo llvm-cov --no-default-features --lib`, in-process with Luau embedded. Fails under 100% of the lines of `src/`, listing the lines that did not run. |
+| `lint` | The module's style, the same in every module: `cargo fmt --check` in rustfmt's default style, and `cargo clippy -- -D warnings` on every target with Luau embedded (`--all-targets --no-default-features`) and on the shipped library (`--lib`). A module has no rustfmt, clippy or toolchain configuration of its own (the `shared-code` DRY rule). |
 | `units [-- gungraun args]` | The module's gungraun unit benches, `cargo bench --no-default-features --bench units`: instructions per call with Luau embedded. `-- --save-baseline=NAME` and `-- --baseline=NAME` compare runs (baselines live in the cache volume). ASLR stays on (`GUNGRAUN_ALLOW_ASLR=yes`), since Docker's seccomp profile refuses `setarch`. |
 | `profile OPERATION [--side neoc\|REFERENCE\|all] [--iterations N] [--perf] [--save-baseline NAME \| --baseline NAME]` | Callgrind instructions per call (N calls minus none, so start-up cancels out), the functions that cost most per call, an annotated listing, and with `--perf` a perf sample and an inferno flamegraph. Baselines go to `out/baselines/`. |
 | `build` | Builds and checks the library, prints each side's environment. |
@@ -138,7 +139,7 @@ pass CI. Each finding names its rule and the fix:
 | `neoc-crates` | `neoc-module` is in `[dependencies]` and `neoc-module-spec` in `[dev-dependencies]`, both from `https://github.com/flying-dice/neoc` by `tag` or `rev` (no path, branch or version), the same one; `[features]` is `default = ["module"]`, `module = ["neoc-module/module"]`. |
 | `targets` | `[lib]` is named for the module with `crate-type = ["cdylib", "rlib"]`; `[[test]]` spec and `[[bench]]` units (or kit.toml's names) have `harness = false`. |
 | `entry` | `src/` calls `neoc_module::module!(<name>, <api>)` once and writes none of what it writes: no `#[mlua::lua_module]`, `luaopen_`, `abi!()`, `neoc_module_abi`, `schema()`, `__mlua_ir_install`, nor the declarations or doc-example tests (`module!` adds both to `cargo test --lib`). |
-| `shared-code` | Nothing NeoC provides is copied: no `"neoc.array_metatable"` literal or `MAX_DEPTH` constant of its own (`neoc_module::ARRAY_METATABLE`, `push_array_metatable`, `MAX_DEPTH`); in `tests/`, no cucumber World of its own and no direct read of `SPEC_LIBRARY`, `SPEC_BENCH_REPORT`, `SPEC_CONFIG` or `SPEC_MODULE` (`neoc_module_spec`); no `harness.lua` beside the bench script (the kit puts it there). |
+| `shared-code` | No `rustfmt.toml`, `clippy.toml` or `rust-toolchain` of its own (the kit's toolchain and default style are every module's). Nothing NeoC provides is copied: no `"neoc.array_metatable"` literal or `MAX_DEPTH` constant of its own (`neoc_module::ARRAY_METATABLE`, `push_array_metatable`, `MAX_DEPTH`); in `tests/`, no cucumber World of its own and no direct read of `SPEC_LIBRARY`, `SPEC_BENCH_REPORT`, `SPEC_CONFIG` or `SPEC_MODULE` (`neoc_module_spec`); no `harness.lua` beside the bench script (the kit puts it there). |
 | `standard-features` | `features/` has no `require.feature`, `types.feature` or `performance.feature`, and no feature uses their steps: neoc-module-spec runs them for every module. |
 | `layout` | The crate is the repository root, with `Cargo.lock`, `.cargo/config.toml` (the macOS link setting), `README.md`, at least one `features/*.feature`, `tests/spec.rs` ending in `neoc_module_spec::run(...)`, `benches/units.rs`, the bench script, `types/<name>.d.luau` as mlua-ir-gen writes it (`-- GENERATED by mlua-ir-gen`), and a `.gitignore` that ignores `target/` and kit.toml's `out/`. |
 | `licence` | Cargo.toml has a `license`, and each licence it names has its `LICENSE-<ID>` file (`MIT OR Apache-2.0`, as NeoC: `LICENSE-MIT`, `LICENSE-APACHE`). |
