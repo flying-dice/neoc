@@ -164,12 +164,14 @@ jobs:
   hosted:
     name: Compare runtimes on standard GitHub-hosted Linux
     needs: validate
+    # Timing evidence runs on demand only (workflow_dispatch), not on every push: graded against accepted references on
+    # shared GitHub-hosted runners it failed most push runs on runner noise rather than on code (a same-runner replay
+    # disagreeing with itself), so it was a red signal nobody could act on. The validation job above still runs on
+    # every push; dispatch this workflow with mode=check (or calibrate, after the module set changes) for the evidence.
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'push' && needs.validate.outputs.hosted-calibrated == 'true' &&
-      needs.validate.outputs.calibrated != 'true') ||
-      (github.event_name == 'workflow_dispatch' &&
-      (inputs.mode == 'hosted-calibrate' || inputs.mode == 'hosted-check')))
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.mode == 'hosted-calibrate' || inputs.mode == 'hosted-check')
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     concurrency:

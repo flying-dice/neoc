@@ -102,7 +102,11 @@ jobs:
           path: ${{ runner.temp }}/inventory
   measure:
     needs: inventory
-    if: needs.inventory.outputs.lanes != '[]'
+    # Timing evidence runs on demand only (workflow_dispatch), not on every push: graded against accepted references on
+    # shared GitHub-hosted runners it failed most push runs on runner noise rather than on code (a same-runner replay
+    # disagreeing with itself), so it was a red signal nobody could act on. The inventory job above (its gates, the coverage matrix and the library table) still runs on
+    # every push; dispatch this workflow with mode=check (or calibrate, after the module set changes) for the evidence.
+    if: github.event_name == 'workflow_dispatch' && needs.inventory.outputs.lanes != '[]'
     strategy:
       fail-fast: false
       matrix:
