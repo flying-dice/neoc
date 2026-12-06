@@ -17,6 +17,12 @@ path = "src/lib.rs"
 neoc-vm-core = { workspace = true }
 # `exit` ends the program as every neoc exit does: the processes scripts started are killed first.
 neoc-vm-std = { workspace = true }
+# `run` and `system` wait for their process without starving the runtime's other tasks (`block_in_place`).
+tokio = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+# libuv's wording of the system's error codes.
+rustix = "1"
 
 [lints]
 workspace = true
