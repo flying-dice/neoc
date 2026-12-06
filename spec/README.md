@@ -62,8 +62,7 @@ What runs where:
   Ctrl-C and on SIGTERM; stacks of a killed run are swept at the next start. The `neocloud` CLI runs from the image on the stack's
   network (`node.cli(...)`, `node.binary`). Fake release hosts and the adapter sink run on the host and are reached as
   `host.docker.internal` (`extra_hosts: host-gateway`).
-- Skipped in docker, each with its reason in the report: the embedded-Postgres node (signals, `postmaster.pid`; the single compose
-  file is covered by the Images workflow's smoke test), `neocloud dev` (laptop mode, watches host folders), scaffold-then-host-`cargo`,
+- Skipped in docker, each with its reason in the report: the embedded-Postgres node (signals, `postmaster.pid`), `neocloud dev` (laptop mode, watches host folders), scaffold-then-host-`cargo`,
   the checkout-relative `neoc init`, and the loopback-node-does-not-warn check (a container listens on 0.0.0.0).
 - The GUI part has a node of its own (`ui/conftest.py` overrides `node`), so what the API part deployed never shows in the screens' lists
   and counts. Playwright runs on the host against the published port.
@@ -75,7 +74,11 @@ What runs where:
 - `conftest.py`: fixtures (`neoc_bin`, `sandbox`, `native_libs`, `multi_library`, `ctor_library`, `panic_library`, `neoc_abi`, `checkout_dir`).
 - `harness/runner.py`: `Sandbox` (write files, build zip/tar.gz, `neoc(...)`, `run(...)`, `eval(...)`, `script(...)`, `spawn(...)` under a pty with pexpect), `Result`, `flat()` (whitespace and frame bars collapsed, since neoc wraps its messages).
 - `harness/traceability.py`: the plugin below. `harness/native.py`: native fixtures.
-- `neoc/test_<story>_<slug>.py`: one file per story. `neocloud/`: the NeoCloud part, below.
+- `harness/target.py`: `--target local|docker` and the image references; `harness/dockerrun.py`: the `docker run` argv for neoc and the neocloud CLI;
+  `harness/stack.py`: a node's Compose stack; `harness/embedding.py`: the embedding fixture (story 019, skips unless
+  `NEOC_EMBEDDING_BIN` is set).
+- `neoc/test_<story>_<slug>.py`: one file per story (a few stories have two, and some files cover two stories).
+  `neocloud/`: the NeoCloud part, below.
 
 ## NeoCloud (`spec/neocloud/`)
 
@@ -86,8 +89,9 @@ database), `auth_node` (API token), `limits_node` (1 s call, 16 MiB heap, 1 VM, 
 (`LUA_CPATH` naming the fixture module), `source_node` + `hosts` (fake GitHub- and GitLab-shaped release hosts built in the test),
 `fresh_node` (one node per test). Tests use unique app names, so they share nodes. `helpers.py` holds `Node`, the package builders
 and `FakeHosts`. Ports are free ports, never 8080. Valkey and Kafka tests run only when `NEOCLOUD_SPEC_VALKEY_URL` /
-`NEOCLOUD_SPEC_KAFKA_BROKERS` name a service (the compose overrides start them), otherwise they skip. Console stories test the
-API behind each screen; the screens themselves are covered by Storybook (the GUI tests under `ui/` are a separate suite).
+`NEOCLOUD_SPEC_KAFKA_BROKERS` name a service, otherwise they skip; `crates/neocloud/benchmarks/features/with-api-adapters.sh`
+starts both and exports them (the Spec workflow does not). Console stories test the API behind each screen; the screens
+themselves are covered by the GUI tests under `ui/`, a separate suite.
 
 ## Traceability
 

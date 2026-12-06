@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from neocloud.helpers import HTTP, McpError, app_archive, echo_app, same, until
+from neocloud.helpers import HTTP, McpError, app_archive, echo_app, until
 
 STORY = "030"
 ALL_TOOLS = ["platform_info", "cluster_status", "list_apps", "list_revisions", "deploy_app", "catalog_app", "sync_releases",
@@ -184,7 +184,7 @@ def test_a_grant_revoke_or_acceptance_through_mcp_is_recorded_as_mcp(world):
 @pytest.mark.story("neocloud", STORY, ac=4)
 def test_accepting_a_release_through_mcp_is_recorded_as_mcp(source_node):
     """...acceptance (of a release, with `accept_release`)."""
-    from neocloud.helpers import FakeHosts, release_of, view
+    from neocloud.helpers import FakeHosts
     hosts = FakeHosts()
     try:
         n = source_node

@@ -2,7 +2,6 @@
 import hashlib
 import io
 import json
-import stat
 import tarfile
 import zipfile
 

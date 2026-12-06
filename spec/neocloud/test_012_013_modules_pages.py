@@ -1,11 +1,9 @@
-"""Stories 012 and 013: the Environment page's data (the screen itself is covered by Storybook), and deciding on
+"""Stories 012 and 013: the Environment page's data (the screen itself is covered by spec/neocloud/ui), and deciding on
 modules when deploying directly."""
 import pexpect
 import pytest
 
 from neocloud.helpers import HTTP, clean_env, echo_app, manifest, same, write_tree
-
-UI_ONLY = "console behaviour is covered by Storybook (RemoveModuleDialog, ModulesCard, Environment); the API behind it is tested elsewhere in this file"
 
 
 @pytest.mark.story("neocloud", "012", ac=1)
@@ -40,25 +38,6 @@ def test_native_modules_are_a_fifth_group(native_node):
     assert mod and mod[0]["kind"] == "native" and mod[0]["summary"] == "Greets people, natively"
 
 
-@pytest.mark.story("neocloud", "012", ac=3)
-@pytest.mark.skip(reason="search and the not-yet-granted filter are console behaviour: " + UI_ONLY)
-def test_search_narrows_the_list():
-    """Typing in the search box narrows the list by words in a module's name or summary; the dialog lists only modules
-    the app does not have yet."""
-
-
-@pytest.mark.story("neocloud", "012", ac=4)
-@pytest.mark.skip(reason="the confirmation is a console dialog: " + UI_ONLY)
-def test_removing_a_module_asks_for_confirmation():
-    """Removing a module asks for confirmation naming the app and the module."""
-
-
-@pytest.mark.story("neocloud", "012", ac=5)
-@pytest.mark.skip(reason="a filtered list is console layout: " + UI_ONLY)
-def test_the_page_never_shows_one_long_unfiltered_list():
-    """The page never shows one long unfiltered list of every module."""
-
-
 @pytest.mark.story("neocloud", "012", ac=6)
 def test_the_history_of_module_changes_names_who_made_each(node):
     """The Environment page shows, per app, the history of changes to its modules with who or what made each."""
@@ -74,12 +53,6 @@ def test_the_history_of_module_changes_names_who_made_each(node):
     assert by[("lib:json", "granted")] == "cli" and by[("lib:csv", "granted")] == "dev" and by[("std:time", "granted")] == "mcp"
     assert node.mcp("grant_history", app=app)["history"][0]["by"] == "console"
     assert node.get("/api/apps/ghost-%s/grants-history" % app).status == 404
-
-
-@pytest.mark.story("neocloud", "012", ac=7)
-@pytest.mark.skip(reason="keyboard navigation of the dialog is console behaviour: " + UI_ONLY)
-def test_arrow_keys_enter_and_escape_drive_the_dialog():
-    """Arrow keys move through the dialog's results, Enter adds the highlighted module and closes it, Escape closes it."""
 
 
 # -- story 013 ---------------------------------------------------------------------------------------------------------

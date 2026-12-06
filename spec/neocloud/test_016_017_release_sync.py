@@ -113,7 +113,7 @@ def test_polling_finds_a_release_with_no_webhook_and_an_unchanged_repository_cos
 @pytest.mark.story("neocloud", "016", ac=5)
 def test_a_release_is_built_once_even_with_several_nodes(neocloud_bin, source_node, hosts, lane, fresh_node):
     """A release is built once even with several nodes."""
-    other = fresh_node("spec-source-b", database_url=source_node.database(), args=["--source-poll-secs", "10"])
+    fresh_node("spec-source-b", database_url=source_node.database(), args=["--source-poll-secs", "10"])
     app = source_node.unique("once")
     add(source_node, hosts, app, lane + "-*.tar.gz", auto=True)
     before = hosts.downloads

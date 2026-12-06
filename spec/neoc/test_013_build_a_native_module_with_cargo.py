@@ -3,9 +3,7 @@ import json
 import os
 import re
 import shutil
-import stat
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -102,7 +100,7 @@ def test_a_scaffolded_crate_builds_with_cargo_build_release_and_neoc_runs_it(san
     # example.luau points package.cpath at ./target/release: put cargo's output there, as a default target dir would
     out = root / "target" / "release"
     out.mkdir(parents=True)
-    built = sandbox.root / "cargo-target" / "release" / ("libfast_hash." + nat.EXT)
+    built = sandbox.root / "cargo-target" / "release" / ("libfast_hash." + nat.ext())
     shutil.copy(str(built), str(out / built.name))
     res = sandbox.run("example.luau", cwd=root)
     assert res.returncode == 0 and "hello, world" in res.stdout, res

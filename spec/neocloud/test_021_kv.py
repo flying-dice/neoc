@@ -1,5 +1,4 @@
 """Story 021: Store values by key."""
-import time
 
 import pytest
 

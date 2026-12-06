@@ -13,10 +13,9 @@
 * `fresh_node`    - a function-scoped node of its own (restarts, flags, signals).
 
 Tests are marked `@pytest.mark.story("neocloud", "<id>", ac=<n>)`. Console stories test the API behind each screen;
-UI behaviour itself is covered by Storybook in crates/neocloud/console, not here.
+The screens themselves are covered by spec/neocloud/ui.
 """
 import shutil
-import subprocess
 import sys
 
 import pytest

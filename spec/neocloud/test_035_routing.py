@@ -1,7 +1,7 @@
 """Story 035: Reach an app by path or by its own host name."""
 import pytest
 
-from neocloud.helpers import HTTP, echo_app, json_app, routed, until
+from neocloud.helpers import HTTP, echo_app, routed
 
 STORY = "035"
 KINDS = routed('''
@@ -37,7 +37,7 @@ def test_path_and_host_routes_reach_the_live_revision_and_a_stored_one(limits_no
     `<revision>.<app>.<domain>/…` reach one stored revision (the app domain is `spec.test` on this node)."""
     n = limits_node
     old = n.get("/api/apps").data["apps"][app]
-    new = n.deploy(app, {"main.luau": echo_app("newer")}, apis=HTTP).data["revision"]
+    n.deploy(app, {"main.luau": echo_app("newer")}, apis=HTTP)
     try:
         assert n.wait_app(app, lambda r: r.text == "newer")
         assert n.request("GET", "/", token=None, headers={"host": "%s.spec.test" % app}).text == "newer"

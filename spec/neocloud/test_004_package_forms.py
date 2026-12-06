@@ -1,11 +1,8 @@
 """Story 004: Deploy as a zip, a tarball or a single file."""
-import json
-import os
-import subprocess
 
 import pytest
 
-from neocloud.helpers import HTTP, clean_env, echo_app, make_bundle, make_targz, make_zip, manifest, routed, write_tree
+from neocloud.helpers import HTTP, echo_app, make_bundle, make_targz, make_zip, manifest, routed, write_tree
 
 STORY = "004"
 
@@ -220,7 +217,6 @@ def test_a_native_library_in_a_package_is_refused(node, tmp_path, ext):
 def test_mcp_sends_files_as_json_under_the_8_mib_limit(node):
     """The CLI, the API and a catalog release accept all four forms under the same limits; MCP and the console editor
     send the app's files as JSON under the 8 MiB limit."""
-    from neocloud.helpers import McpError
     app = node.unique("mcpjson")
     out = node.mcp("deploy_app", app=app, files={"main.luau": echo_app("via mcp")}, apis=HTTP, grant_declared=True)
     assert out["revision"]

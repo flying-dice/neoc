@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from neocloud.helpers import CRATE, HTTP, McpError, bind_host, echo_app, node_host, routed, until
+from neocloud.helpers import CRATE, HTTP, bind_host, node_host, routed, until
 
 WEBHOOK = (CRATE / "adapters" / "webhook.luau").read_text()
 PRINTER = routed('print("tick " .. req.path) return "ok"', 'local _ = 0')

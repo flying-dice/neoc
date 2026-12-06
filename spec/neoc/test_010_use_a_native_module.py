@@ -1,5 +1,4 @@
 """Story 010: Use a native module."""
-import os
 
 import pytest
 
@@ -7,7 +6,7 @@ from harness import native as nat
 from harness.runner import answer_prompt, finish, flat
 
 STORY = ("neoc", "010")
-EXT = nat.EXT
+EXT = nat.ext()
 
 
 def install_cargo_output(sandbox, libs):

@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from neocloud.helpers import CRATE, HTTP, clean_env, echo_app, routed, until
+from neocloud.helpers import CRATE, HTTP, clean_env, routed, until
 
 VALKEY = os.environ.get("NEOCLOUD_SPEC_VALKEY_URL")
 KAFKA = os.environ.get("NEOCLOUD_SPEC_KAFKA_BROKERS")

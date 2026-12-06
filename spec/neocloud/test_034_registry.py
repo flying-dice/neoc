@@ -1,7 +1,7 @@
 """Story 034: Let apps register in the desktop."""
 import pytest
 
-from neocloud.helpers import HTTP, routed, until
+from neocloud.helpers import routed, until
 
 STORY = "034"
 DESKTOP = routed('return registry:list()', 'local registry = require("kv://DESKTOP/registry")')

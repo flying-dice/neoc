@@ -1,9 +1,7 @@
 """Story 017: Understand a failure from its message."""
-import shutil
 
 import pytest
 
-from harness import native as nat
 from harness.runner import flat
 
 STORY = ("neoc", "017")

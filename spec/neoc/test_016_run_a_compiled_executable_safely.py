@@ -1,6 +1,5 @@
 """Story 016: Run a compiled executable under zero trust."""
 import json
-import shutil
 
 import pytest
 

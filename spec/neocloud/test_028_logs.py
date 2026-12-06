@@ -6,7 +6,7 @@ import time
 import pytest
 
 from harness import target
-from neocloud.helpers import HTTP, app_archive, clean_env, echo_app, release_of, routed, until
+from neocloud.helpers import HTTP, app_archive, clean_env, routed, until
 
 STORY = "028"
 PRINTER = routed('''

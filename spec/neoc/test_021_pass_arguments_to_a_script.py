@@ -1,6 +1,4 @@
 """Story 021: Pass arguments to a script."""
-import os
-import shutil
 
 import pytest
 

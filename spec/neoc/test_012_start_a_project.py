@@ -1,7 +1,7 @@
 """Story 012: Start a project of the right kind."""
 import pytest
 
-from harness.runner import answer_prompt, finish, flat
+from harness.runner import finish
 
 STORY = ("neoc", "012")
 

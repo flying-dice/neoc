@@ -6,7 +6,7 @@ import time
 import pytest
 
 from harness import target
-from neocloud.helpers import HTTP, clean_env, echo_app, free_port, manifest, requests, routed, until, write_tree
+from neocloud.helpers import HTTP, clean_env, free_port, manifest, requests, routed, until, write_tree
 
 STORY = "008"
 

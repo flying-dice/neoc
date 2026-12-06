@@ -7,14 +7,13 @@ from __future__ import annotations
 
 import os
 import shutil
-import stat
 import subprocess
 import sys
 import tarfile
 import time
 import zipfile
 from pathlib import Path
-from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Union
+from typing import Dict, List, Mapping, Optional, Sequence, Union
 
 from . import dockerrun, target
 
@@ -263,18 +262,12 @@ class Sandbox:
         shutil.copy(str(lib), str(target))
         return target
 
-    def executable(self, rel: Union[str, Path]) -> Path:
-        target = self.path(rel)
-        target.chmod(target.stat().st_mode | stat.S_IXUSR)
-        return target
-
 
 PROMPT_END = "›"
 
 
 def answer_prompt(child, answer: Optional[str]) -> str:
     """Wait for the permission prompt, send `answer` (None: close stdin with ^D), return the prompt text, then wait for exit."""
-    import pexpect
     child.expect(PROMPT_END)
     prompt = child.before
     if answer is None:

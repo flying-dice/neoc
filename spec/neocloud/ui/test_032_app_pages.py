@@ -1,12 +1,11 @@
 """Story 032: Manage one app in the console (also 020 AC6, 021, 022 AC4, 023 AC4, 028 AC1 and AC5 as seen on these pages)."""
-import time
 
 import pytest
 from playwright.sync_api import expect
 
 from neocloud.helpers import HTTP, echo_app, until
 from neocloud.ui.conftest import slug
-from neocloud.ui.helpers import STATE_APIS, deploy, state_app
+from neocloud.ui.helpers import deploy, state_app
 
 STORY = "032"
 ENV_APP = ('local http = require("neocloud:http")\nlocal env = require("neocloud:env")\n'

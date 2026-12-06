@@ -1,5 +1,4 @@
 """Story 025: Set variables and secrets."""
-import time
 
 import pytest
 

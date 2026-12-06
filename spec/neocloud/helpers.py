@@ -6,7 +6,6 @@ import io
 import json
 import os
 import re
-import shutil
 import socket
 import subprocess
 import tarfile
@@ -23,7 +22,6 @@ from harness import native, target
 
 REPO = Path(__file__).resolve().parents[2]
 CRATE = REPO / "crates" / "neocloud"
-DEV_TOKEN = "dev-token"
 
 
 def node_host() -> str:
@@ -181,11 +179,6 @@ class Node:
                                      universal_newlines=True, bufsize=1)
         self._reader = threading.Thread(target=self._pump, daemon=True)
         self._reader.start()
-        def up() -> bool:
-            if self.proc is not None and self.proc.poll() is not None:
-                raise RuntimeError("node %s exited with %s:\n%s" % (self.name, self.proc.returncode, self.log[-3000:]))
-            return self.healthz().status == 200
-
         end = time.time() + timeout
         ok = False
         while time.time() < end:
@@ -441,8 +434,6 @@ class FakeHosts:
         self.gitlab = self._serve(self._gitlab)
 
     def _serve(self, handler: Callable) -> ThreadingHTTPServer:
-        outer = self
-
         class H(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 

@@ -1,7 +1,7 @@
 """Story 022: Run many scripts and globs in one command."""
 import pytest
 
-from harness.runner import PROMPT_END, answer_prompt, finish, flat
+from harness.runner import PROMPT_END, answer_prompt, finish
 
 STORY = ("neoc", "022")
 

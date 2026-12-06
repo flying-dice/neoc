@@ -11,11 +11,6 @@ def spawn_script(worker, after=""):
     return ('local thread = require("std:thread")\nlocal h = thread.spawn([[\n%s\n]])\nlocal r, e = pcall(function() return h:await() end)\n%s' % (worker, after))
 
 
-def run_worker(sandbox, worker, *flags, after=""):
-    sandbox.write("main.luau", spawn_script(worker, after))
-    return sandbox.run("main.luau", "--allow", ",".join(("std:thread",) + flags[:1]) if flags else "std:thread", *flags[1:])
-
-
 @pytest.mark.story(*STORY, ac=1)
 def test_a_worker_can_load_exactly_the_modules_the_run_allowed(sandbox):
     """A worker can load exactly the modules the run allowed (flags, `neoc.json`, the trust store, answers so far) and no others."""

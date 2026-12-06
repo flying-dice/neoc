@@ -15,12 +15,11 @@ from __future__ import annotations
 import atexit
 import os
 import re
-import shutil
 import signal
 import subprocess
 import threading
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List
 
 REPO = Path(__file__).resolve().parents[2]
 LOCAL_TAG = "spec-local"

@@ -1,7 +1,7 @@
 """Story 024: Run work on a schedule."""
 import pytest
 
-from neocloud.helpers import HTTP, echo_app, until
+from neocloud.helpers import HTTP, echo_app
 
 STORY = "024"
 

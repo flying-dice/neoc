@@ -4,7 +4,6 @@ import re
 
 import pytest
 
-from harness import native as nat
 
 STORY = ("neoc", "014")
 

@@ -45,6 +45,9 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check toolchain pin sites agree
         run: scripts/check-toolchain-pin.sh
+      # pyflakes rules over the executable spec: unused imports, dead locals, undefined names
+      - name: Lint spec (ruff)
+        run: pipx run ruff==0.17.6 check --select F spec
       - name: Install pinned toolchain
         run: rustup show
       - uses: Swatinem/rust-cache@v2

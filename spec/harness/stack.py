@@ -12,7 +12,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from . import target
 
@@ -106,9 +106,6 @@ class Stack:
 
     def stop_database(self) -> None:
         self.compose("stop", "-t", "2", "postgres")
-
-    def start_database(self) -> None:
-        self.compose("start", "postgres")
 
     # -- teardown -----------------------------------------------------------------------------------------------
     def down(self) -> None:

@@ -2,7 +2,7 @@
 import pytest
 
 from harness import target
-from neocloud.helpers import HTTP_ONLY, app_archive, release_of, same, view
+from neocloud.helpers import HTTP_ONLY, app_archive, release_of, view
 
 STORY = "015"
 GH = lambda hosts, **kw: dict({"kind": "github", "url": hosts.gh_origin, "token": hosts.GH_TOKEN}, **kw)

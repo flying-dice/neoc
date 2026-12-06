@@ -3,14 +3,9 @@ import time
 
 import pytest
 
-from neocloud.helpers import HTTP, McpError, echo_app, routed, same, until
+from neocloud.helpers import HTTP, McpError, routed, same, until
 
 STORY = "011"
-
-PROBE_ALL = routed('''
-  local out = {}
-  for _, name in ipairs(json.decode(req:text()) or {}) do end
-  return "?"''', 'local json = require("lib:json")')
 
 TRY = '''
 local http = require("neocloud:http")

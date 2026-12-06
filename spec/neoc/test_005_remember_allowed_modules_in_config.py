@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from harness.runner import PROMPT_END, answer_prompt, finish, flat
+from harness.runner import PROMPT_END, answer_prompt, finish
 
 STORY = ("neoc", "005")
 

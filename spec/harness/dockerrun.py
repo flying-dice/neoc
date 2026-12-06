@@ -12,7 +12,6 @@ both sides. The container runs as the invoking user, so files it writes in the m
 """
 from __future__ import annotations
 
-import json
 import os
 import stat
 import sys

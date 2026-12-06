@@ -2,7 +2,7 @@
 import pytest
 
 from harness import native as native_mod
-from neocloud.helpers import HTTP, Node, echo_app, json_app, make_zip, routed, same, until
+from neocloud.helpers import HTTP, Node, echo_app, json_app, make_zip, routed, until
 
 STORY = "014"
 NATTY = routed('if req.path == "/" then local h = require("hello_native") return h.greet("world") .. " " .. tostring(h.add(40, 2)) end',
@@ -20,7 +20,7 @@ def test_a_library_matching_lua_cpath_is_offered_and_a_broken_one_is_logged_and_
 @pytest.mark.story("neocloud", STORY, ac=1)
 def test_a_library_with_a_stale_abi_is_logged_and_left_out(neocloud_bin, scratch, tmp_path_factory):
     """...one that has the wrong ABI is logged and left out."""
-    if not native_mod.SUPPORTED:
+    if not native_mod.supported():
         pytest.skip("native modules are Linux and macOS only")
     root = tmp_path_factory.mktemp("stale")
     libs = native_mod.NativeLibs(root)
@@ -28,7 +28,7 @@ def test_a_library_with_a_stale_abi_is_logged_and_left_out(neocloud_bin, scratch
     d = root / "modules"
     d.mkdir()
     import shutil
-    shutil.copy(str(libs.stale), str(d / ("hello_native." + native_mod.EXT)))
+    shutil.copy(str(libs.stale), str(d / ("hello_native." + native_mod.ext())))
     n = Node(neocloud_bin, scratch, "spec-stale", native_modules=d)
     try:
         n.start()
@@ -65,7 +65,7 @@ def test_a_native_module_is_declared_and_granted_like_any_other(native_node):
 @pytest.mark.story("neocloud", STORY, ac=3)
 def test_an_app_cannot_reach_a_native_module_by_reassigning_cpath_or_loadlib(native_node):
     """...an app without the grant cannot load it by any path (`package.cpath`, `package.loadlib`)."""
-    ext = native_mod.EXT
+    ext = native_mod.ext()
     modules = native_node.native_module_path
     code = json_app('tostring(by_cpath) .. ": " .. tostring(why_cpath) .. " | " .. tostring(loaded) .. ": " .. tostring(why_loadlib)',
                   'package.cpath = %r\nlocal by_cpath, why_cpath = pcall(require, "hello_native")\n'
@@ -81,8 +81,8 @@ def test_an_app_cannot_reach_a_native_module_by_reassigning_cpath_or_loadlib(nat
 @pytest.mark.story("neocloud", "014", ac=4)
 def test_a_native_library_inside_an_app_package_is_refused(native_node, native_lib):
     """A native library inside an app package is refused."""
-    blob = (native_lib / ("hello_native." + native_mod.EXT)).read_bytes()
-    r = native_node.deploy_package(native_node.unique("carry"), make_zip({"main.luau": echo_app(), "native/hello_native." + native_mod.EXT: blob}),
+    blob = (native_lib / ("hello_native." + native_mod.ext())).read_bytes()
+    r = native_node.deploy_package(native_node.unique("carry"), make_zip({"main.luau": echo_app(), "native/hello_native." + native_mod.ext(): blob}),
                                    "application/zip", query="")
     assert r.status == 400 and "installed by the node operator" in r.error, r
 
@@ -92,7 +92,7 @@ def test_a_native_library_inside_an_app_package_is_refused(native_node, native_l
 def test_the_cluster_lists_each_nodes_native_modules_so_a_missing_one_can_be_flagged(fresh_node, native_node):
     """The Cluster screen lists each node's native modules and flags a node missing one that others have (the view says
     which node has which, and a node without it shows an empty list)."""
-    plain = fresh_node("spec-plain", database_url=native_node.database())
+    fresh_node("spec-plain", database_url=native_node.database())
     def listing():
         return {n["name"]: n["native"] for n in native_node.get("/api/cluster").data["nodes"]}
     assert until(lambda: listing().get("spec-plain") == [] and listing().get("spec-native") == ["hello_native"], 20, 0.5), listing()

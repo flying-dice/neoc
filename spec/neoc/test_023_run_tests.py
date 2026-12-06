@@ -3,7 +3,6 @@ import re
 
 import pytest
 
-from harness.runner import flat
 
 STORY = ("neoc", "023")
 

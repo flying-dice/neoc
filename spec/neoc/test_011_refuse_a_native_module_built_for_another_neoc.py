@@ -68,7 +68,7 @@ def test_a_library_without_the_abi_export_is_not_a_neoc_module(sandbox, native_l
 @pytest.mark.native
 def test_a_refused_librarys_entry_never_runs(sandbox, ctor_library):
     """A refused library is never initialised: none of its code runs (its `luaopen_` entry)."""
-    shutil.copy(str(ctor_library), str(sandbox.work / ("ctor_lib.%s" % nat.EXT)))
+    shutil.copy(str(ctor_library), str(sandbox.work / ("ctor_lib.%s" % nat.ext())))
     opened = sandbox.root / "opened"
     res = sandbox.script('print(pcall(require, "ctor_lib"))', "--allow", "ctor_lib", env={"NEOC_SPEC_MARK_OPEN": str(opened)})
     assert "is not a neoc module" in res.flat, res
@@ -79,7 +79,7 @@ def test_a_refused_librarys_entry_never_runs(sandbox, ctor_library):
 @pytest.mark.native
 def test_a_refused_librarys_load_time_initialisers_never_run_either(sandbox, ctor_library):
     """...none of its code runs (not even a load-time initialiser)."""
-    shutil.copy(str(ctor_library), str(sandbox.work / ("ctor_lib.%s" % nat.EXT)))
+    shutil.copy(str(ctor_library), str(sandbox.work / ("ctor_lib.%s" % nat.ext())))
     mark = sandbox.root / "mark"
     sandbox.script('print(pcall(require, "ctor_lib"))', "--allow", "ctor_lib", env={"NEOC_SPEC_MARK": str(mark)})
     assert not mark.exists()
@@ -89,10 +89,10 @@ def test_a_refused_librarys_load_time_initialisers_never_run_either(sandbox, cto
 @pytest.mark.native
 def test_a_library_that_cannot_be_opened_names_the_file_and_the_systems_reason(sandbox):
     """A library that cannot be opened at all is refused with an error that names the file and the system's reason."""
-    sandbox.write("broken_lib.%s" % nat.EXT, "this is not a shared library")
+    sandbox.write("broken_lib.%s" % nat.ext(), "this is not a shared library")
     res = sandbox.script('print(pcall(require, "broken_lib"))', "--allow", "broken_lib")
     out = flat(res.stdout)
     assert out.startswith("false"), res
-    assert "native module broken_lib (broken_lib.%s) cannot be opened:" % nat.EXT in out
+    assert "native module broken_lib (broken_lib.%s) cannot be opened:" % nat.ext() in out
     reason = out.split("cannot be opened:", 1)[1].strip()
     assert len(reason) > 5  # dlopen's own words

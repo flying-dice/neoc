@@ -1,18 +1,17 @@
 """Story 027: Know where neoc keeps what is mine."""
 import hashlib
-import os
 
 import pytest
 
 from harness import native as nat
 from harness import target
-from harness.runner import answer_prompt, finish, flat, squash
+from harness.runner import answer_prompt, finish
 
 STORY = ("neoc", "027")
 
 
 def native_package(sandbox, libs, name="pkg.zip"):
-    ext = nat.EXT
+    ext = nat.ext()
     return sandbox.make_zip(name, {"main.luau": 'print(require("hello_native").add(1, 2))', "hello_native." + ext: libs.good.read_bytes()})
 
 
@@ -34,7 +33,7 @@ def test_native_libraries_are_kept_under_the_cache_folder_by_hash(sandbox, nativ
     res = sandbox.run(archive, "--allow", "hello_native", env=env)
     assert res.returncode == 0 and res.stdout.strip() == "3", res
     digest = hashlib.sha256(native_libs.good.read_bytes()).hexdigest()
-    assert (base / "neoc" / "native" / digest / ("hello_native." + nat.EXT)).is_file()
+    assert (base / "neoc" / "native" / digest / ("hello_native." + nat.ext())).is_file()
     # an executable keeps its library in the same place
     sandbox.write("app/main.luau", 'print(require("hello_native").add(1, 1))')
     sandbox.write("app/neoc.json", '{ "allow": ["hello_native"] }')
@@ -103,7 +102,7 @@ def test_a_library_is_written_once_per_hash_and_never_overwritten(sandbox, nativ
     archive = native_package(sandbox, native_libs)
     assert sandbox.run(archive, "--allow", "hello_native").returncode == 0
     folder = next((sandbox.cache_dir / "native").iterdir())
-    target = folder / ("hello_native." + nat.EXT)
+    target = folder / ("hello_native." + nat.ext())
     before = target.stat().st_mtime_ns
     original = target.read_bytes()
     assert sandbox.run(archive, "--allow", "hello_native").returncode == 0

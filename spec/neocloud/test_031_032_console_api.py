@@ -1,12 +1,10 @@
 """Stories 031 and 032: the API behind the console's Projects screen and app pages.
 
-The screens themselves (search box, cards, dialogs, editors) are covered by Storybook in crates/neocloud/console; here
+The screens themselves (search box, cards, dialogs, editors) are covered by spec/neocloud/ui; here
 each screen's data is checked: what it reads and what its buttons call."""
 import pytest
 
 from neocloud.helpers import HTTP, app_archive, echo_app, routed, same, view
-
-CONSOLE_UI = "UI behaviour is covered by Storybook in crates/neocloud/console"
 
 
 @pytest.mark.story("neocloud", "031", ac=1)
@@ -57,12 +55,6 @@ def test_opening_a_card_shows_that_apps_pages(node):
         assert node.get("/api/apps/%s/%s" % (app, path)).status == 200, path
     assert node.post("/api/apps/%s/sql" % app, {"sql": "select 1 as one"}).status == 200
     assert node.app(app).status == 200
-
-
-@pytest.mark.story("neocloud", "031", ac=4)
-@pytest.mark.skip(reason="the search box filters the loaded list in the browser; " + CONSOLE_UI)
-def test_projects_can_be_searched_by_name():
-    """Projects can be searched by name."""
 
 
 @pytest.mark.story("neocloud", "032", ac=1)

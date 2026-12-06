@@ -7,7 +7,6 @@ import time
 import pytest
 
 from harness import target
-from harness.runner import flat
 
 STORY = ("neoc", "024")
 

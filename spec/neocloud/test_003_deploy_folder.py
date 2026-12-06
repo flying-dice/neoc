@@ -1,5 +1,4 @@
 """Story 003: Deploy an app from a folder."""
-import os
 import subprocess
 
 import pytest

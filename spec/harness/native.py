@@ -24,15 +24,7 @@ def ext() -> str:
     return "so" if target.is_docker() or sys.platform != "darwin" else "dylib"
 
 
-def __getattr__(name: str):  # `native.SUPPORTED` / `native.EXT`, resolved when asked (the target is known by then)
-    if name == "SUPPORTED":
-        return supported()
-    if name == "EXT":
-        return ext()
-    raise AttributeError(name)
-
-
-def in_builder(script: str, root: Path, cwd: Optional[Path] = None, mounts: Optional[Dict[str, str]] = None) -> None:
+def in_builder(script: str, root: Path, cwd: Optional[Path] = None) -> None:
     """Docker target: run a shell script in the builder image (the neoc Dockerfile's native-test stage: toolchain and
     sources), as the invoking user, with the temp root mounted at its own path. Cargo's home and target live under `root`."""
     env = {"HOME": "/tmp", "CARGO_HOME": str(root / "cargo-home"), "CARGO_TARGET_DIR": str(root / "target")}

@@ -3,11 +3,6 @@ a held release and its approval, changing the source (also 006 AC4: a held relea
 import pytest
 from playwright.sync_api import expect
 
-from neocloud.ui.conftest import slug
-
-
-def tag_id(tag):
-    return slug(tag)
 
 
 @pytest.mark.story("neocloud", "015", ac=1)

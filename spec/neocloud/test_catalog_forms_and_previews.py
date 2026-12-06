@@ -2,7 +2,7 @@
 prerelease releases are stored as previewable revisions."""
 import pytest
 
-from neocloud.helpers import HTTP_ONLY, app_archive, echo_text, release_of, until, view
+from neocloud.helpers import HTTP_ONLY, app_archive, echo_text, release_of, view
 
 GH = lambda hosts, **kw: dict({"kind": "github", "url": hosts.gh_origin, "token": hosts.GH_TOKEN, "location": "acme/apps"}, **kw)
 

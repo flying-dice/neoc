@@ -2,13 +2,10 @@
 import hashlib
 import os
 import shutil
-import stat
-import sys
 
 import pytest
 
 from harness import native as nat
-from harness.runner import flat
 
 STORY = ("neoc", "015")
 
@@ -149,7 +146,7 @@ def test_at_start_the_executable_extracts_its_libraries_and_puts_the_folder_firs
     assert res.returncode == 0, res
     digest = hashlib.sha256(native_libs.good.read_bytes()).hexdigest()
     extracted = sandbox.cache_dir / "native" / digest
-    assert [p.name for p in extracted.iterdir()] == ["hello_native." + nat.EXT]
+    assert [p.name for p in extracted.iterdir()] == ["hello_native." + nat.ext()]
     cpath = res.stdout.splitlines()[1]
     assert cpath.startswith(str(extracted)), cpath
 
