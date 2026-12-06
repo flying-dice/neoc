@@ -17,7 +17,14 @@ crates/neocloud/features/run.sh -n "right token"     # Karate options pass throu
 Needs Java 21 and, for the console, Chrome or Chromium (`KARATE_CHROME_EXECUTABLE`, `KARATE_CHROME_ARGS`,
 `KARATE_HEADED=1` to watch). `run.sh` downloads the pinned `karate-2.1.4.jar` once into `~/.cache/neocloud-features`
 (checked against its SHA-256), starts an open node and a token node with their embedded Postgres in a temp dir, runs
-Karate with `karate-config.js` and stops the nodes. Reports go to `target/karate-reports/`.
+Karate with `karate-config.js` and, however the run ends, stops the nodes, waits for them and then removes their data.
+Reports go to `target/karate-reports/`.
+
+The nodes start with a scrubbed environment (nothing inherited but `PATH`; their `HOME`, temp dir and data are in the
+run's temp dir), and `run.sh` refuses to start if the caller has a backing service configured (`DATABASE_URL`,
+`NEOCLOUD_DATABASE_URL`, `NEOCLOUD_VALKEY_URL`, `NEOCLOUD_KAFKA_BROKERS`, `PG*`, `NEOCLOUD_SPEC_*` ...), because the
+scenarios write. A run fails when no scenario ran (a name or tag filter, or a folder, that selects nothing) and when a
+path it is given matches no feature file; a green run prints how many scenarios ran.
 
 `karate-config.js` is the only place that knows where the nodes are (`nodeUrl`, `authUrl`, `authToken`, `nodeName`), that the
 browser is headless, and how a feature names an element (`t("token-input")` is `[data-testid="token-input"]`).
