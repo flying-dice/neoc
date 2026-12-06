@@ -23,20 +23,24 @@ pub struct LuteModule {
 
 inventory::collect!(LuteModule);
 
-/// What an engine is running, as it was given on the command line: Lute's `process.args[1]`.
-struct Program(String);
+/// What an engine is running and its arguments, as they were given on the command line: Lute's `process.args`.
+struct Invocation(Vec<String>);
 
-/// Records what `lua` is running, as the person gave it (`s.luau` of `neoc run s.luau`), for `@lute/process.args`,
-/// which starts with it as Lute's does (`lute run s.luau a b` gives `{"s.luau", "a", "b"}`). A host sets it before the
-/// script runs; an engine without one gives the arguments alone.
-pub fn set_program(lua: &Lua, program: &str) {
-    lua.set_app_data(Program(program.to_owned()));
+/// Records what `lua` is running, as the person gave it (`s.luau` of `neoc run s.luau`), and the script's arguments,
+/// for `@lute/process.args`, which holds both as Lute's does (`lute run s.luau a b` gives `{"s.luau", "a", "b"}`). A
+/// host sets it before the script runs, so what the script does to its own `_NEOC_ARGS` changes nothing here; an
+/// engine without one has no arguments.
+pub fn set_invocation(lua: &Lua, program: &str, args: &[String]) {
+    let mut invocation = Vec::with_capacity(args.len() + 1);
+    invocation.push(program.to_owned());
+    invocation.extend_from_slice(args);
+    lua.set_app_data(Invocation(invocation));
 }
 
-/// What [`set_program`] recorded for `lua`, if anything.
+/// What [`set_invocation`] recorded for `lua`, the program first, if anything.
 #[must_use]
-pub fn program(lua: &Lua) -> Option<String> {
-    lua.app_data_ref::<Program>().map(|program| program.0.clone())
+pub fn invocation(lua: &Lua) -> Option<Vec<String>> {
+    lua.app_data_ref::<Invocation>().map(|invocation| invocation.0.clone())
 }
 
 /// What a native Lute function raises, as Lute's C++ raises it.
@@ -130,7 +134,9 @@ fn raise(lua: &Lua) -> mlua::Result<Function> {
         return Ok(raise.0.clone());
     }
     let raise: Function = lua.load(RAISE).set_name("=lute").eval()?;
-    lua.set_app_data(Raise(raise.clone()));
+    // kept for the next module, unless the engine's app data is borrowed now (a module required inside a `std:task`
+    // task, while the scheduler holds its own): then it is compiled again next time
+    let _ = lua.try_set_app_data(Raise(raise.clone()));
     Ok(raise)
 }
 

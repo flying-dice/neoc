@@ -44,6 +44,24 @@ Feature: Run scripts from the command line
     And stdout is `ran show: a`
 
   @ac-8
+  Scenario: A first word that is no subcommand and names no script stays an unknown subcommand
+    When I run neoc bogus
+    Then it exits with status 2
+    And stderr says `bogus`
+    When I run neoc build show.luau
+    Then it exits with status 2
+
+  @ac-8
+  Scenario: An existing file named first runs whatever its name
+    Given a file `script` containing:
+      """
+      print("ran script")
+      """
+    When I run neoc script
+    Then it exits with status 0
+    And stdout is `ran script`
+
+  @ac-8
   Scenario: A file named first that does not exist fails as neoc run does
     When I run neoc missing.luau
     Then it exits with status 1

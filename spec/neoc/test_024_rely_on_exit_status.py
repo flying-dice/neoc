@@ -15,7 +15,7 @@ local child = assert(process.spawn({ program = "sh", args = { "-c", "sleep 300 &
 local ids = ""
 while not string.find(ids, "\\n", 1, true) do ids = ids .. assert(child:read()) end
 print("ids " .. ids)
-_G.kept = child
+kept = child  -- a global of the script (`_G` is the built-ins, read-only as in Lute)
 '''
 
 

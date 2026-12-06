@@ -6,6 +6,10 @@
 //! this program's own record of changes: reads, walks, `homedir`, `system`'s shell and the processes `run` and
 //! `system` start all see it, as they would see `setenv`'s. What does not: code outside `@lute/process` that reads
 //! the environment itself (`std:env`, the processes `std:process` starts).
+//!
+//! On Windows a variable's name is matched without regard to case, as the system and libuv match it (`Path` and
+//! `PATH` are one variable), in reads, writes, walks and what the processes started are given; elsewhere it is
+//! matched exactly.
 
 use std::ffi::OsString;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -25,9 +29,25 @@ fn changes() -> MutexGuard<'static, Vec<Change>> {
     CHANGES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Whether `a` and `b` name the same variable: without regard to case on Windows (as `CompareStringOrdinal` with
+/// `bIgnoreCase` compares, by each character's upper case), exactly elsewhere.
+fn same_name(a: &[u8], b: &[u8]) -> bool {
+    #[cfg(windows)]
+    {
+        let upper = |name: &[u8]| {
+            String::from_utf8_lossy(name).chars().flat_map(char::to_uppercase).collect::<String>()
+        };
+        a == b || upper(a) == upper(b)
+    }
+    #[cfg(not(windows))]
+    {
+        a == b
+    }
+}
+
 /// The value of the variable `name` (bytes as C reads them), as `getenv` would give it after the script's changes.
 pub fn get(name: &[u8]) -> Option<Vec<u8>> {
-    if let Some((_, value)) = changes().iter().find(|(key, _)| key == name) {
+    if let Some((_, value)) = changes().iter().find(|(key, _)| same_name(key, name)) {
         return value.clone();
     }
     // `getenv` finds nothing under a name that no variable can have
@@ -43,14 +63,14 @@ pub fn all() -> Vec<(Vec<u8>, Vec<u8>)> {
     let made = changes();
     let mut vars: Vec<(Vec<u8>, Vec<u8>)> = std::env::vars_os()
         .map(|(key, value)| (os_bytes(&key), os_bytes(&value)))
-        .filter_map(|(key, value)| match made.iter().find(|(name, _)| *name == key) {
+        .filter_map(|(key, value)| match made.iter().find(|(name, _)| same_name(name, &key)) {
             Some((_, now)) => now.clone().map(|now| (key, now)),
             None => Some((key, value)),
         })
         .collect();
     for (name, value) in made.iter() {
         if let Some(value) = value
-            && !vars.iter().any(|(key, _)| key == name)
+            && !vars.iter().any(|(key, _)| same_name(key, name))
         {
             vars.push((name.clone(), value.clone()));
         }
@@ -58,7 +78,8 @@ pub fn all() -> Vec<(Vec<u8>, Vec<u8>)> {
     vars
 }
 
-/// The script's changes, for a process about to start: what to set and what to remove.
+/// The script's changes, for a process about to start: what to set and what to remove. (On Windows the standard
+/// library's `Command` matches the names it is given without regard to case, as [`same_name`] does.)
 pub fn apply(command: &mut std::process::Command) {
     for (name, value) in changes().iter() {
         let name: OsString = os_string(name.clone());
@@ -76,7 +97,9 @@ fn set(name: Vec<u8>, value: Option<Vec<u8>>) -> Result<(), ()> {
         return Err(());
     }
     let mut changes = changes();
-    match changes.iter_mut().find(|(key, _)| *key == name) {
+    // a change to a variable already changed keeps the name it was first written with, as the system keeps a
+    // variable's name when it is set again under another case
+    match changes.iter_mut().find(|(key, _)| same_name(key, &name)) {
         Some(entry) => entry.1 = value,
         None => changes.push((name, value)),
     }
@@ -157,5 +180,28 @@ mod tests {
         assert!(set(Vec::new(), Some(b"x".to_vec())).is_err());
         assert!(set(b"A=B".to_vec(), None).is_err());
         assert_eq!(get(b"A=B"), None);
+    }
+
+    #[test]
+    fn a_name_is_matched_as_the_system_matches_it() {
+        let (upper, mixed) =
+            (b"NEOC_LUTE_PROCESS_CASE_TEST".to_vec(), b"Neoc_Lute_Process_Case_Test".to_vec());
+        set(mixed.clone(), Some(b"v".to_vec())).unwrap();
+        let walked = all().iter().filter(|(key, _)| key.eq_ignore_ascii_case(&upper)).count();
+        if cfg!(windows) {
+            // one variable, whichever case names it
+            assert_eq!(get(&upper).as_deref(), Some(&b"v"[..]));
+            set(upper.clone(), Some(b"w".to_vec())).unwrap();
+            assert_eq!(get(&mixed).as_deref(), Some(&b"w"[..]));
+            assert_eq!(walked, 1);
+            set(upper.clone(), None).unwrap();
+            assert_eq!(get(&mixed), None);
+        } else {
+            assert_eq!(get(&upper), None);
+            assert_eq!(walked, 1);
+            set(mixed.clone(), None).unwrap();
+        }
+        assert!(super::same_name(b"X", b"X"));
+        assert_eq!(super::same_name(b"Path", b"PATH"), cfg!(windows));
     }
 }
