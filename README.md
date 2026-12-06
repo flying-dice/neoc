@@ -5,7 +5,15 @@ project defines.
 
 ## Install
 
-Both run from their images, for linux/amd64 and linux/arm64. `edge` follows `develop`; a release adds its version
+From a [GitHub release](https://github.com/flying-dice/neoc/releases), for Linux (x86_64, arm64) and macOS (arm64,
+x86_64), checked against the release's `SHA256SUMS` ([scripts/install.sh](scripts/install.sh); on Windows,
+[scripts/install.ps1](scripts/install.ps1) installs `neoc`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neoc neocloud
+```
+
+Or run them from their images, for linux/amd64 and linux/arm64. `edge` follows `develop`; a release adds its version
 tags.
 
 ```sh
@@ -13,9 +21,8 @@ docker run --rm ghcr.io/flying-dice/neoc:edge --version
 docker run --rm ghcr.io/flying-dice/neocloud:edge --help
 ```
 
-The images are also on Docker Hub as `flyingdice/neoc` and `flyingdice/neocloud`. `neoc` binaries are attached to
-each [GitHub release](https://github.com/flying-dice/neoc/releases); until a release includes `neocloud`, use its
-image.
+The images are also on Docker Hub as `flyingdice/neoc` and `flyingdice/neocloud`. The only release so far, v0.1.0,
+predates the script (`neoc` for Linux x86_64 and Windows, no `SHA256SUMS`): until the next one, use the images.
 
 ## Quick start
 

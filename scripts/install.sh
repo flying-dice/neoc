@@ -1,116 +1,107 @@
-#!/bin/bash
-# Install script for neoc.
-# Usage: curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash
+#!/usr/bin/env bash
+# Installs neoc, neocloud or both from a GitHub release, after checking each download against the release's SHA256SUMS.
+#
+#   curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/flying-dice/neoc/main/scripts/install.sh | bash -s -- neoc neocloud
+#
+# Arguments: the binaries to install, `neoc` and/or `neocloud` (default: neoc).
+# Platforms: the release targets, Linux x86_64 and arm64 (glibc 2.35 or later) and macOS arm64 and x86_64. On Windows,
+# use install.ps1 (neoc only).
 #
 # Environment variables:
-#   NEOC_INSTALL_DIR  — where to install (default: ~/.neoc/bin)
-#   NEOC_VERSION      — version tag to install (default: latest)
+#   NEOC_INSTALL_DIR  where to install (default: ~/.neoc/bin)
+#   NEOC_VERSION      the release to install, such as v0.2.0 or 0.2.0 (default: the latest release)
 
 set -euo pipefail
 
 REPO="flying-dice/neoc"
-BINARY="neoc"
 INSTALL_DIR="${NEOC_INSTALL_DIR:-$HOME/.neoc/bin}"
 VERSION="${NEOC_VERSION:-latest}"
 
-detect_platform() {
-    local os arch
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
 
+# The release target this machine runs: the suffix of the release's asset names.
+detect_target() {
+    local os arch
     os="$(uname -s)"
     arch="$(uname -m)"
-
-    case "$os" in
-        Linux) ;;
-        *)
-            echo "error: unsupported OS: $os" >&2
-            echo "       releases ship Linux x86_64 and Windows x86_64 binaries" >&2
-            echo "       (use install.ps1 on Windows)" >&2
-            exit 1
-            ;;
-    esac
-
     case "$arch" in
-        x86_64|amd64) ;;
-        *)
-            echo "error: unsupported architecture: $arch" >&2
-            exit 1
-            ;;
+        x86_64 | amd64) arch="x86_64" ;;
+        aarch64 | arm64) arch="aarch64" ;;
+        *) fail "unsupported architecture: $arch (releases ship x86_64 and arm64)" ;;
     esac
-
-    echo "x86_64-unknown-linux-gnu"
+    case "$os" in
+        Linux) echo "$arch-unknown-linux-gnu" ;;
+        Darwin) echo "$arch-apple-darwin" ;;
+        *) fail "unsupported OS: $os (releases ship Linux and macOS binaries; on Windows use install.ps1)" ;;
+    esac
 }
 
 resolve_version() {
-    if [ "$VERSION" = "latest" ]; then
-        VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
-            | grep '"tag_name"' \
-            | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/')"
-        if [ -z "$VERSION" ]; then
-            echo "error: could not resolve latest version" >&2
-            exit 1
-        fi
+    local tag
+    if [ "$VERSION" != "latest" ]; then
+        echo "v${VERSION#v}"
+        return
     fi
-    echo "$VERSION"
+    tag="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" |
+        sed -nE 's/.*"tag_name": *"([^"]+)".*/\1/p' | head -n 1)"
+    [ -n "$tag" ] || fail "could not resolve the latest release of $REPO"
+    echo "$tag"
+}
+
+sha256() {
+    if command -v sha256sum > /dev/null; then
+        sha256sum "$1" | awk '{print $1}'
+    elif command -v shasum > /dev/null; then
+        shasum -a 256 "$1" | awk '{print $1}'
+    else
+        fail "neither sha256sum nor shasum is installed, so the download cannot be checked"
+    fi
 }
 
 main() {
-    local target version artifact_name base_url tmp_dir expected actual
+    local binaries=("$@") target version base binary asset expected actual
+    [ ${#binaries[@]} -gt 0 ] || binaries=(neoc)
+    for binary in "${binaries[@]}"; do
+        case "$binary" in
+            neoc | neocloud) ;;
+            *) fail "unknown binary: $binary (choose neoc and/or neocloud)" ;;
+        esac
+    done
 
-    echo "Installing neoc..."
-
-    target="$(detect_platform)"
+    target="$(detect_target)"
     version="$(resolve_version)"
-    artifact_name="neoc-${target}"
+    base="https://github.com/$REPO/releases/download/$version"
+    echo "Installing ${binaries[*]} $version for $target into $INSTALL_DIR"
 
-    echo "  Platform: $target"
-    echo "  Version:  $version"
-    echo "  Install:  $INSTALL_DIR"
-
-    base_url="https://github.com/$REPO/releases/download/${version}"
-
-    tmp_dir="$(mktemp -d)"
-    trap "rm -rf '$tmp_dir'" EXIT
-
-    echo "  Downloading $base_url/$artifact_name ..."
-    if ! curl -fsSL "$base_url/$artifact_name" -o "$tmp_dir/$BINARY" \
-        || ! curl -fsSL "$base_url/SHA256SUMS" -o "$tmp_dir/SHA256SUMS"; then
-        echo "error: download failed — check that version '$version' exists" >&2
-        echo "       and has a release asset for '$target'" >&2
-        exit 1
-    fi
-
-    expected="$(awk -v f="$artifact_name" '$2 == f {print $1}' "$tmp_dir/SHA256SUMS")"
-    actual="$(sha256sum "$tmp_dir/$BINARY" | awk '{print $1}')"
-    if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
-        echo "error: checksum mismatch for $artifact_name" >&2
-        exit 1
-    fi
+    tmp="$(mktemp -d)"   # global: the EXIT trap runs after main returns
+    trap 'rm -rf "$tmp"' EXIT
+    curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS" || fail "release $version not found (no $base/SHA256SUMS)"
 
     mkdir -p "$INSTALL_DIR"
-    mv "$tmp_dir/$BINARY" "$INSTALL_DIR/$BINARY"
-    chmod +x "$INSTALL_DIR/$BINARY"
+    for binary in "${binaries[@]}"; do
+        asset="$binary-$target"
+        expected="$(awk -v f="$asset" '$2 == f || $2 == "*" f {print $1}' "$tmp/SHA256SUMS")"
+        [ -n "$expected" ] || fail "release $version has no $asset"
+        curl -fsSL "$base/$asset" -o "$tmp/$asset" || fail "download of $base/$asset failed"
+        actual="$(sha256 "$tmp/$asset")"
+        [ "$expected" = "$actual" ] || fail "checksum mismatch for $asset: expected $expected, got $actual"
+        chmod +x "$tmp/$asset"
+        mv "$tmp/$asset" "$INSTALL_DIR/$binary"
+        echo "  $INSTALL_DIR/$binary: $("$INSTALL_DIR/$binary" --version | head -n 1)"
+    done
 
-    echo ""
-    echo "neoc $version installed to $INSTALL_DIR/$BINARY"
-
-    # Check if install dir is on PATH
     case ":$PATH:" in
         *":$INSTALL_DIR:"*) ;;
         *)
             echo ""
-            echo "Add to your PATH:"
+            echo "$INSTALL_DIR is not on your PATH. Add it, for example in your shell profile:"
             echo "  export PATH=\"$INSTALL_DIR:\$PATH\""
-            echo ""
-            echo "Or add to your shell profile:"
-            shell_name="$(basename "$SHELL")"
-            case "$shell_name" in
-                zsh)  echo "  echo 'export PATH=\"$INSTALL_DIR:\$PATH\"' >> ~/.zshrc" ;;
-                bash) echo "  echo 'export PATH=\"$INSTALL_DIR:\$PATH\"' >> ~/.bashrc" ;;
-                fish) echo "  fish_add_path $INSTALL_DIR" ;;
-                *)    echo "  echo 'export PATH=\"$INSTALL_DIR:\$PATH\"' >> ~/.\${SHELL}rc" ;;
-            esac
             ;;
     esac
 }
 
-main
+main "$@"
