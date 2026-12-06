@@ -599,10 +599,17 @@ fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
 
 /// Make sure something drives the threads of `lua`'s scheduler: an engine nothing [`Scheduler::run`]s gets a loop of
 /// its own, a task registered with its [`Life`], started once.
+///
+/// Nothing is started while there is nothing to drive (a task that ended in its first slice), nor outside a tokio
+/// runtime (a script run with `exec`): a later call starts the loop once there is work and a runtime.
 fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<()> {
     {
         let mut state = shared.state.lock();
-        if state.driven {
+        let work = !state.ready.is_empty()
+            || !state.parked.is_empty()
+            || !state.continuations.is_empty()
+            || state.holds > 0;
+        if state.driven || !work || tokio::runtime::Handle::try_current().is_err() {
             return Ok(());
         }
         state.driven = true;
@@ -781,7 +788,18 @@ fn resume(lua: &Lua, shared: &Arc<Shared>, managed: Managed, args: MultiValue) {
             let id = managed.id;
             shared.state.lock().parked.insert(id, Parked::Native { managed, generation });
         }
-        Resumed::Yielded => {}
+        Resumed::Yielded => {
+            // a `std:task` task that yields by itself (`coroutine.yield`) goes on in its next turn, as it always has;
+            // a thread of Lute's waits for whoever made it yield (`deferSelf` queued it already)
+            if matches!(managed.kind, Kind::Task(_)) {
+                let mut state = shared.state.lock();
+                if !state.ready.iter().any(|ready| ready.managed.id == managed.id) {
+                    state.ready.push_back(Ready { managed, args: MultiValue::new() });
+                    drop(state);
+                    shared.wake.notify_one();
+                }
+            }
+        }
         Resumed::Returned(values) => match &managed.kind {
             Kind::Task(task) => task.complete(Outcome::Returned(values)),
             Kind::Main => shared.state.lock().main = Some(Main::Returned),
@@ -881,7 +899,6 @@ pub fn nested(lua: &Lua) -> bool {
 /// The engine has no scheduler, or the coroutine cannot yield.
 pub async fn wait_yielding<F: Future>(lua: &Lua, work: F) -> mlua::Result<F::Output> {
     let shared = shared(lua)?;
-    ensure_driven(lua, &shared)?;
     let mut work = std::pin::pin!(work);
     let thread = lua.current_thread();
     let id = shared.new_id();
@@ -894,6 +911,7 @@ pub async fn wait_yielding<F: Future>(lua: &Lua, work: F) -> mlua::Result<F::Out
             state.parked.insert(id, Parked::Native { managed, generation });
             generation
         };
+        ensure_driven(lua, &shared)?;
         let waker = Waker::from(Arc::new(ThreadWaker { shared: Arc::downgrade(&shared), id, generation }));
         if let Poll::Ready(done) = work.as_mut().poll(&mut Context::from_waker(&waker)) {
             let gone = shared.state.lock().parked.remove(&id);

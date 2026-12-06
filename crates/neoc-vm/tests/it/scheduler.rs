@@ -488,13 +488,13 @@ fn a_task_whose_thread_is_closed_ends_as_cancelled() {
         let e = engine();
         let run = e
             .load(
-                r#"
+                r"
                 local thread
                 local t = spawn(function() thread = coroutine.running() wait(60) end)
                 assert(coroutine.close(thread))
                 local value, err = await(t)
                 return value == nil and err.kind, t:is_finished()
-            "#,
+            ",
             )
             .eval_async::<(String, bool)>();
         let (kind, finished) = tokio::time::timeout(std::time::Duration::from_secs(10), run)
@@ -525,5 +525,32 @@ fn a_run_waits_for_the_tasks_the_script_left() {
         Scheduler::run(&e, main).await.expect("run");
         let done: Vec<String> = e.load("return done").eval().expect("done");
         assert_eq!(done, ["main", "waited", "delayed"]);
+    });
+}
+
+/// A task that yields by itself (`coroutine.yield`) goes on in its next turn, as it always has.
+#[test]
+fn a_task_that_yields_by_itself_goes_on() {
+    rt().block_on(async {
+        let e = engine();
+        let order: Vec<String> = e
+            .load(
+                r#"
+                local order = {}
+                local t = spawn(function()
+                    table.insert(order, "t1")
+                    coroutine.yield()
+                    table.insert(order, "t2")
+                    return "done"
+                end)
+                table.insert(order, "main")
+                table.insert(order, (await(t)))
+                return order
+            "#,
+            )
+            .eval_async()
+            .await
+            .expect("yield");
+        assert_eq!(order, ["t1", "main", "t2", "done"]);
     });
 }
