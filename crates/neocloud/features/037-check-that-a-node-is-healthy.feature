@@ -8,6 +8,11 @@ Feature: Check that a node is healthy
   # Criterion 1's 503 when Postgres stops and criterion 3's start-up warnings need to kill a database and read a node's
   # log, so they stay in spec/neocloud/test_037_health_and_auth.py.
 
+  # Every request answers within 100 ms, the floor of the budget rule (ceil(5 x the accepted median of the workload), at
+  # least 100 ms; README.md, "Timing"): the removed pytest tests' medians in benchmarks/features/references/neocloud-api.json
+  # are 1.1 to 10 ms for healthz, the console, each refusal and the token round trip. test_platform_reports_adapters_modules_limits_and_security
+  # measured 3,888 ms because it also started a node (a feature's nodes are started by run.sh), so its GETs take the floor too.
+
   @ac-1
   Scenario: A load balancer checks a node that needs a token, without one
     Given url authUrl
@@ -15,6 +20,8 @@ Feature: Check that a node is healthy
     When method get
     Then status 200
     And match response == { ok: true, node: 'feature-auth' }
+    # As a load balancer I expect the health check to answer within 100 ms (test_healthz_answers_200_with_the_node_name_and_needs_no_token: 1.3 ms)
+    And assert responseTime < 100
 
   @ac-2
   Scenario: A platform engineer sees how a single node is set up
@@ -22,6 +29,7 @@ Feature: Check that a node is healthy
     And path 'api', 'platform'
     When method get
     Then status 200
+    And assert responseTime < 100
     And match response.node == 'feature-open'
     And match response.adapters contains { store: '#notnull', kv: '#notnull', sql: '#notnull', cache: '#notnull', queue: '#notnull', secrets: '#notnull', bundles: '#notnull', source: '#notnull', telemetry: '#notnull' }
     And match response.modules == { platform: '#[]', library: '#[]', native: '#[]' }
@@ -37,6 +45,7 @@ Feature: Check that a node is healthy
     And header Authorization = 'Bearer ' + authToken
     When method get
     Then status 200
+    And assert responseTime < 100
     And match response.security == { api_token: true, secrets_encrypted: true }
 
   @ac-2
@@ -46,6 +55,7 @@ Feature: Check that a node is healthy
     And request { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'platform_info', arguments: {} } }
     When method post
     Then status 200
+    And assert responseTime < 100
     And def info = karate.fromString(response.result.content[0].text)
     And match info.adapters.cache == 'postgres'
 
@@ -55,6 +65,7 @@ Feature: Check that a node is healthy
     And path 'console/'
     When method get
     Then status 200
+    And assert responseTime < 100
     And match response contains '<title>NeoCloud</title>'
 
   @ac-4
@@ -64,6 +75,7 @@ Feature: Check that a node is healthy
     And configure followRedirects = false
     When method get
     Then match [301, 308] contains responseStatus
+    And assert responseTime < 100
 
   @ac-4
   Scenario: Apps are outside the token's guard
@@ -71,16 +83,21 @@ Feature: Check that a node is healthy
     And path 'apps', 'nothing', ''
     When method get
     Then status 404
+    And assert responseTime < 100
 
   @ac-4
   Scenario Outline: A client without the token is refused on <method> <path>
     Given url authUrl + '<path>'
     When method <method>
     Then status 401
+    # As a client without the token I expect to be refused within 100 ms (test_every_control_route_and_mcp_require_the_token_when_one_is_set: 1.1 to 1.6 ms)
+    And assert responseTime < 100
     Given url authUrl + '<path>'
     And header Authorization = 'Bearer wrong-token'
     When method <method>
     Then status 401
+    # As a client without the token I expect to be refused within 100 ms (test_every_control_route_and_mcp_require_the_token_when_one_is_set: 1.1 to 1.6 ms)
+    And assert responseTime < 100
 
     Examples:
       | method | path |
@@ -111,11 +128,15 @@ Feature: Check that a node is healthy
     And request {}
     When method <method>
     Then status 401
+    # As a client without the token I expect to be refused within 100 ms (test_every_control_route_and_mcp_require_the_token_when_one_is_set: 1.1 to 1.6 ms)
+    And assert responseTime < 100
     Given url authUrl + '<path>'
     And header Authorization = 'Bearer wrong-token'
     And request {}
     When method <method>
     Then status 401
+    # As a client without the token I expect to be refused within 100 ms (test_every_control_route_and_mcp_require_the_token_when_one_is_set: 1.1 to 1.6 ms)
+    And assert responseTime < 100
 
     Examples:
       | method | path |
@@ -144,11 +165,13 @@ Feature: Check that a node is healthy
     And header Authorization = 'Bearer ' + authToken
     When method get
     Then status 200
+    And assert responseTime < 100
     * call read('support/deploy.feature') { url: '#(authUrl)', app: 'auth-app', headers: { Authorization: '#("Bearer " + authToken)' } }
     Given url authUrl
     And path 'apps', 'auth-app', ''
     When method get
     Then status 200
+    And assert responseTime < 100
     Given url authUrl
     And path 'api', 'webhooks', 'auth-app', '0000000000000000000000000000000000000000000000000000000000000000'
     And request {}
@@ -161,8 +184,10 @@ Feature: Check that a node is healthy
     And path 'api', 'apps'
     When method get
     Then status 200
+    And assert responseTime < 100
     Given url nodeUrl
     And path 'mcp'
     And request { jsonrpc: '2.0', id: 1, method: 'tools/list' }
     When method post
     Then status 200
+    And assert responseTime < 100

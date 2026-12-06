@@ -15,6 +15,14 @@ function fn() {
     authUrl: env('NEOCLOUD_FEATURE_AUTH_URL'),  // a node that requires an API token and has a cluster key
     authToken: env('NEOCLOUD_FEATURE_AUTH_TOKEN'),
     // The only way a feature finds an element: its data-testid (the console's README, "Test ids"). Text is asserted, never searched for.
-    t: function (id) { return '[data-testid="' + id + '"]'; }
+    t: function (id) { return '[data-testid="' + id + '"]'; },
+    // Timing is a feature: a scenario that states how fast the user expects something takes `started = now()` before
+    // the action and ends with `eval within(started, <budget ms>)`; a single request asserts `responseTime < <budget>`.
+    // Budgets come from the accepted measurement of the workload (see README, "Timing").
+    now: function () { return java.lang.System.currentTimeMillis(); },
+    within: function (startedAt, budgetMs) {
+      var took = java.lang.System.currentTimeMillis() - startedAt;
+      if (took >= budgetMs) karate.fail('took ' + took + ' ms, over the budget of ' + budgetMs + ' ms');
+    }
   };
 }
