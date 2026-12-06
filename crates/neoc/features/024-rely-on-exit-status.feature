@@ -75,3 +75,86 @@ Feature: Rely on the exit status and a clean shutdown
     Then it exits with status 1
     And stderr says `stopped`
     And stdout does not contain `never`
+
+  @ac-2
+  Scenario: A std:task task that fails while nothing awaits it is said when it fails, once
+    Given a file `main.luau` containing:
+      """
+      local task = require("std:task")
+      task.spawn(function() error("the feed went away") end)
+      task.delay(0.5, function() print("later") end)
+      """
+    When I start neoc run main.luau --allow std:task
+    And it says on stderr `the feed went away`
+    And it prints `later`
+    Then it ends within 10 seconds
+    And it exits with status 1
+    And stderr says `error in un-awaited task`
+
+  @ac-7 @unix
+  Scenario: Ctrl-C ends a run whose script does not wait for the shutdown signal, with status 130
+    Given a file `main.luau` containing:
+      """
+      local task = require("@lute/task")
+      task.delay(30, function() print("late") end)
+      require("@lute/io").write("ready\n")
+      """
+    When I start neoc run main.luau --allow @lute/task,@lute/io
+    And it prints `ready`
+    And I send it SIGINT
+    Then it ends within 10 seconds
+    And it exits with status 130
+    And stdout does not contain `late`
+
+  @ac-7 @unix
+  Scenario: SIGTERM ends a run whose background work never ends, with status 143
+    Given a file `main.luau` containing:
+      """
+      local task = require("std:task")
+      task.spawn(function()
+        while true do task.wait(0.05) end
+      end)
+      require("@lute/io").write("ready\n")
+      """
+    When I start neoc run main.luau --allow std:task,@lute/io
+    And it prints `ready`
+    And I send it SIGTERM
+    Then it ends within 10 seconds
+    And it exits with status 143
+
+  @ac-7 @unix
+  Scenario: A script that waits for the shutdown signal cleans up before the run ends
+    Given a file `main.luau` containing:
+      """
+      local workers = require("std:workers")
+      require("@lute/io").write("ready\n")
+      workers.on_shutdown():wait()
+      print("cleaned up")
+      """
+    When I start neoc run main.luau --allow std:workers,@lute/io
+    And it prints `ready`
+    And I send it SIGINT
+    Then it ends within 10 seconds
+    And it exits with status 0
+    And stdout contains `cleaned up`
+
+  @ac-7 @unix
+  Scenario: A second Ctrl-C ends a run at once, whatever its cleanup still waits for
+    Given a file `main.luau` containing:
+      """
+      local workers = require("std:workers")
+      local task = require("std:task")
+      require("@lute/io").write("ready\n")
+      workers.on_shutdown():wait()
+      require("@lute/io").write("cleaning up\n")
+      task.wait(30)
+      print("cleaned up")
+      """
+    When I start neoc run main.luau --allow std:workers,std:task,@lute/io
+    And it prints `ready`
+    And I send it SIGINT
+    And it prints `cleaning up`
+    And I send it SIGINT
+    Then it ends within 10 seconds
+    And it exits with status 130
+    And stdout does not contain `cleaned up`

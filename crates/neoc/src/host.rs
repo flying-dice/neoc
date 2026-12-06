@@ -59,29 +59,79 @@ pub async fn run_script(
     }
 }
 
+/// The exit status of a run a signal ended, as a shell reports a process the signal killed: 128 and the signal's
+/// number (130 for SIGINT, Ctrl-C; 143 for SIGTERM).
+const INTERRUPTED: i32 = 130;
+#[cfg(unix)]
+const TERMINATED: i32 = 143;
+
+/// What a run does when it is asked to stop (Ctrl-C, SIGTERM), as Lute's ends on Ctrl-C: the first signal fires the
+/// shutdown signal of `std:workers`; a script waiting on it (`on_shutdown():wait()`) is left to clean up and end, and
+/// any other run ends there, with 130 (SIGINT) or 143 (SIGTERM). A second signal ends the run at once. The handlers are
+/// in place when this returns, before the script runs.
 pub fn install_shutdown_handler() {
-    tokio::spawn(async {
+    let mut signals = Signals::new();
+    tokio::spawn(async move {
+        let first = signals.next().await;
+        let shutdown = ShutdownSignal::current();
+        let cleaning_up = shutdown.has_waiters();
+        shutdown.fire();
+        if !cleaning_up {
+            neoc_vm::exit(first);
+        }
+        let second = signals.next().await;
+        neoc_vm::exit(second);
+    });
+}
+
+/// The signals that ask a run to stop, each with the exit status it ends a run with.
+struct Signals {
+    #[cfg(unix)]
+    interrupt: Option<tokio::signal::unix::Signal>,
+    #[cfg(unix)]
+    terminate: Option<tokio::signal::unix::Signal>,
+}
+
+impl Signals {
+    /// Takes the signals over now (a signal that arrives before the handler first runs is not lost).
+    fn new() -> Self {
         #[cfg(unix)]
         {
             use tokio::signal::unix::{SignalKind, signal};
-            match signal(SignalKind::terminate()) {
-                Ok(mut term) => {
-                    tokio::select! {
-                        _ = tokio::signal::ctrl_c() => {}
-                        _ = term.recv() => {}
+            Self {
+                interrupt: signal(SignalKind::interrupt()).ok(),
+                terminate: signal(SignalKind::terminate()).ok(),
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            Self {}
+        }
+    }
+
+    /// The exit status of the next signal.
+    async fn next(&mut self) -> i32 {
+        #[cfg(unix)]
+        {
+            async fn received(signal: Option<&mut tokio::signal::unix::Signal>) {
+                match signal {
+                    Some(signal) => {
+                        signal.recv().await;
                     }
+                    None => std::future::pending().await,
                 }
-                Err(_) => {
-                    let _ = tokio::signal::ctrl_c().await;
-                }
+            }
+            tokio::select! {
+                () = received(self.interrupt.as_mut()) => INTERRUPTED,
+                () = received(self.terminate.as_mut()) => TERMINATED,
             }
         }
         #[cfg(not(unix))]
         {
             let _ = tokio::signal::ctrl_c().await;
+            INTERRUPTED
         }
-        ShutdownSignal::current().fire();
-    });
+    }
 }
 
 /// What `package` and `require` are made of for a script run here: Luau files read from `source` (`./` is its root),
@@ -283,6 +333,9 @@ pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(
             }
         }
     });
+    // the run is over: a blocking job a script gave up on (a read of a pipe in a coroutine it closed) does not keep
+    // the program alive, as dropping the runtime would, waiting for it
+    runtime.shutdown_background();
     // an engine that outlives the run (a worker thread still has it) must not leave its processes behind
     neoc_vm::kill_processes();
     if let Some(run) = profile {

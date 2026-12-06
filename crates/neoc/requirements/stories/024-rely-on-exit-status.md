@@ -10,15 +10,15 @@ As a CI author or someone wrapping neoc in a script, I want a run's exit status 
 ## Acceptance criteria
 
 - A run that succeeds exits 0.
-- Every failure of a run exits 1: a script error, a refused module, an invalid `neoc.json`, an unknown module name, an unreadable package, a failed test, a failed background task started with `std:task` or a failed thread of `@lute/task` (each said on stderr when it fails, as Lute says it, and the run goes on).
+- Every failure of a run exits 1: a script error, a refused module, an invalid `neoc.json`, an unknown module name, an unreadable package, a failed test, a failed background task started with `std:task` that nothing awaits or a failed thread of `@lute/task` (each said on stderr once, when it fails, as Lute says it, and the run goes on).
 - A run lasts until no work is left, as Lute's does: the threads the script started (`std:task` tasks, `@lute/task` threads) and what they wait for (timers, file and process calls) run to their end after the main script returns, and a live handle (an open `@lute/fs` watcher) keeps the run going until it is closed. A script error ends the run at once, with status 1.
 - A mistake in the command line (an unknown subcommand or flag, `-e` with paths, a removed flag) exits 2.
 - A test that hangs past its limit exits 124.
 - A process the script started with `std:process` or `@lute/process` does not outlive the run, however the run ends (success, error, failed test, timeout).
-- Ctrl-C and SIGTERM do not kill the run outright: they tell the script to shut down (what `std:workers` offers as `on_shutdown`), and the run ends when the script and its background work have.
+- Ctrl-C and SIGTERM end a run, as Lute's ends on Ctrl-C. The first signal fires the shutdown signal (`std:workers`' `on_shutdown`): a script waiting on it is left to clean up, and the run ends when the script and its background work have; any other run ends there, with status 130 (SIGINT) or 143 (SIGTERM). A second signal ends the run at once, with the status of that signal.
 - An operator can opt into a standalone script execution trace for file, inline, package and compiled runs. The capture records runtime phase names, durations and exit code. Detailed Rust–Luau binding names require a separate switch. Source, paths, arguments, logs, errors and payloads stay out of the capture. Script output and exit status retain their usual meaning. One capture command saves the trace archive, timeline and report, including for short successful scripts.
 
-**Status today:** met 1, 2, 3, 4, 5, 6 and 8 (8 verified against local Jaeger across all four execution modes; 3 by [the feature](../../features/024-rely-on-exit-status.feature) since tasks are drained, story 030 step 8); partly met 7 (a script that never waits for the shutdown signal may not be interruptible: open question 21).
+**Status today:** met 1 to 8 (8 verified against local Jaeger across all four execution modes; 2, 3 and 7 by [the feature](../../features/024-rely-on-exit-status.feature): tasks are drained since story 030 step 8, and 7 follows the rule that settled open question 21).
 
 *Inferred from the code and its tests.*
 
