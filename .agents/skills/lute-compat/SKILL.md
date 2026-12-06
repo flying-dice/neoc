@@ -27,8 +27,8 @@ A step is done when its gates pass. Run them from the repository root.
 | --- | --- | --- |
 | Scoreboard | `cargo build -p neoc && bun scripts/lute-tests.ts --at-least "$(cat scripts/lute-tests.floor)"` | Lute's own test files pass on neoc, run as `lute test` runs them; the floor only rises |
 | Scoreboard self-check | `bun scripts/lute-tests.check.ts` | the scoreboard tells passing from failing |
-| Executable spec | `cargo test -p neoc --test features` (Docker running for `@needs-docker`) | each story criterion as Gherkin against the built neoc; feature 030 compares scripts with Lute's own image |
-| Coverage | `scripts/lute-coverage.sh` | both gates (white box, black box) over the Lute code; read missed lines as missing scenarios or dead code |
+| Executable spec | `cargo test -p neoc --test features` (Docker running for `@needs-docker`, bun on the PATH for `@needs-bun`; CI runs both in the Linux lane only) | each story criterion as Gherkin against the built neoc; feature 030 compares scripts with Lute's own image |
+| Coverage | `scripts/lute-coverage.sh` | both gates (white box, black box) over the Lute code; read missed lines as missing scenarios or dead code; exits 1 while any line is missed |
 | Performance against Lute | `crates/neoc/benchmarks/lute/bench.sh` | paired against a release build of the pinned Lute (the published arm64 binary is unoptimised) |
 | Performance against OpenResty and Go | `crates/neoc/benchmarks/openresty/` (see its README) | the user's bar: no module OpenResty beats; Go is informative |
 | Rust | `cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`, `cargo test -p <crate>` for each crate touched; `cargo deny check` | house lints (no `unsafe_code` outside a documented FFI crate, no `unwrap`/`expect`/`panic`) and the dependency policy |
