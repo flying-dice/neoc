@@ -25,8 +25,5 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 tokio-tungstenite = { workspace = true }
 
-[dev-dependencies]
-neoc-vm-std = { workspace = true, features = ["testing"] }
-
 [lints.cargo]
 missing_lints_inheritance = "allow"

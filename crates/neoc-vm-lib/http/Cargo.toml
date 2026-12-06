@@ -15,7 +15,6 @@ path = "src/lib.rs"
 [dependencies]
 neoc-vm-core = { workspace = true }
 neoc-vm-lib-glob = { workspace = true }
-neoc-vm-std = { workspace = true }
 neoc-vm-lib-json = { workspace = true }
 neoc-net = { workspace = true }
 mlua-ir = { workspace = true }

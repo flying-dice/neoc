@@ -3011,7 +3011,6 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -3068,7 +3067,6 @@ dependencies = [
  "mlua-ir",
  "neoc-net",
  "neoc-vm-core",
- "neoc-vm-std",
  "parking_lot 0.12.5",
  "serde",
  "thiserror 2.0.21",

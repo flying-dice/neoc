@@ -13,7 +13,6 @@ name = "neoc_vm_lib_json"
 path = "src/lib.rs"
 
 [dependencies]
-neoc-vm-core = { workspace = true }
 mlua-ir = { workspace = true }
 # The engine is Luau.
 mlua = { version = "0.12", features = ["luau", "async", "send", "serialize", "macros"] }
@@ -26,6 +25,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [dev-dependencies]
 neoc-abi = { workspace = true }
+neoc-vm-core = { workspace = true }
 
 [lints.cargo]
 missing_lints_inheritance = "allow"

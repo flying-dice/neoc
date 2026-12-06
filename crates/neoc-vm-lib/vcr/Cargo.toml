@@ -13,7 +13,6 @@ name = "neoc_vm_lib_vcr"
 path = "src/lib.rs"
 
 [dependencies]
-neoc-vm-core = { workspace = true }
 mlua-ir = { workspace = true }
 # The engine is Luau.
 mlua = { version = "0.12", features = ["luau", "async", "send", "serialize", "macros"] }
@@ -22,11 +21,12 @@ thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 parking_lot = "0.13"
 serde_json = "1"
-tempfile = "3"
 
 [dev-dependencies]
 neoc-vm-lib-base64 = { workspace = true }
 neoc-vm-std = { workspace = true }
+neoc-vm-core = { workspace = true }
+tempfile = "3"
 
 [lints.cargo]
 missing_lints_inheritance = "allow"

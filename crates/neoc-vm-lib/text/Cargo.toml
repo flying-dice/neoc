@@ -13,7 +13,6 @@ name = "neoc_vm_lib_text"
 path = "src/lib.rs"
 
 [dependencies]
-neoc-vm-core = { workspace = true }
 mlua-ir = { workspace = true }
 # The engine is Luau.
 mlua = { version = "0.12", features = ["luau", "async", "send", "serialize", "macros"] }
@@ -25,6 +24,9 @@ unicode-width = "0.2"
 deunicode = "1"
 vte = "0.14"
 unicode-segmentation = "1"
+
+[dev-dependencies]
+neoc-vm-core = { workspace = true }
 
 [lints.cargo]
 missing_lints_inheritance = "allow"

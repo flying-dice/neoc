@@ -50,15 +50,15 @@ neoc-vm-lib-url = { workspace = true }
 neoc-vm-lib-vcr = { workspace = true }
 mlua-ir = { workspace = true }
 mlua-ir-gen = { workspace = true }
-# The engine is Luau.
+
+# The tests and the declarations example drive the engine themselves.
+[dev-dependencies]
+tracing-core = "0.1"
 mlua = { version = "0.12", features = ["luau", "async", "send", "serialize", "macros"] }
 tracing = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util", "process", "signal", "fs"] }
 serde_json = "1"
 tempfile = "3"
-
-[dev-dependencies]
-tracing-core = "0.1"
 
 [lints.cargo]
 missing_lints_inheritance = "allow"
