@@ -237,6 +237,12 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
 
 ## Verify
 
+- `features/`: the specification of the command line, one Gherkin feature per story of the [requirements](requirements/index.md)
+  (tagged `@story-<id>`, with a `Story:` link in its description; each scenario is tagged `@ac-<n>` for the acceptance
+  criteria it encodes). They run against the built `neoc` binary as a black box with cucumber-rs, as part of
+  `cargo test -p neoc` on Linux, macOS and Windows, or on their own: `cargo test -p neoc --test features` (`NEOC=/path/to/neoc`
+  tries another binary; scenarios tagged `@unix` are skipped on Windows). An undefined or skipped step fails the run. Stories
+  move here from `spec/` one at a time; `bench.py validate` (the inventory job) reads the tags into `coverage.csv`.
 - `spec`: the vault as an executable acceptance suite, driving the built binary as a black box: `python3 -m venv spec/.venv && spec/.venv/bin/pip install -r spec/requirements.txt`, then `spec/.venv/bin/pytest spec/neoc -q` (add `--spec-report` for the criterion-by-criterion table). See `spec/README.md`.
 
 ## Profile a standalone run

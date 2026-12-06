@@ -40,6 +40,13 @@ tempfile = { workspace = true }
 flate2 = "1"
 tar = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+# the Gherkin features in features/, run by tests/features.rs (one cucumber version across the workspace)
+cucumber = "0.23"
+futures = "0.3"
+
+[[test]]
+name = "features"
+harness = false
 
 [lints]
 workspace = true

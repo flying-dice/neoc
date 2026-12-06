@@ -2410,7 +2410,9 @@ name = "neoc"
 version = "0.2.0"
 dependencies = [
  "clap",
+ "cucumber",
  "flate2",
+ "futures",
  "globset",
  "miette",
  "mlua",
