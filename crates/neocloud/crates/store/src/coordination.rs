@@ -16,7 +16,7 @@ impl Coordination for Store {
                 sqlx::query("SELECT count(*) FROM nodes WHERE heartbeat_at > now() - interval '15 seconds'")
                     .fetch_one(&self.pool)
                     .await?;
-            Ok(row.get(0))
+            Ok(row.try_get(0)?)
         })
     }
 
@@ -66,7 +66,8 @@ impl Coordination for Store {
                 .bind(partition)
                 .fetch_optional(&self.pool)
                 .await?
-                .map(|row| row.get(0)))
+                .map(|row| row.try_get(0))
+                .transpose()?)
         })
     }
 
@@ -119,7 +120,10 @@ impl Coordination for Store {
                 .bind(app)
                 .fetch_all(&self.pool)
                 .await?;
-            Ok(rows.into_iter().map(|row| (row.get(0), row.get(1))).collect())
+            Ok(rows
+                .into_iter()
+                .map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+                .collect::<Result<_, sqlx::Error>>()?)
         })
     }
 }

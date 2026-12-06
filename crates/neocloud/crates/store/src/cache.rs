@@ -54,7 +54,7 @@ impl CachePort for PostgresCache {
                         .bind(&key)
                         .fetch_optional(db)
                         .await?;
-                    row.map_or(Reply::Nil, |row| Reply::Str(row.get(0)))
+                    row.map(|row| row.try_get(0)).transpose()?.map_or(Reply::Nil, Reply::Str)
                 }
                 Command::Set { key, value, px, nx, xx, get } => {
                     let mut tx = db.begin().await?;
@@ -65,7 +65,7 @@ impl CachePort for PostgresCache {
                     .bind(&key)
                     .fetch_optional(&mut *tx)
                     .await?
-                    .map(|row| row.get(0));
+                    .map(|row| row.try_get(0)).transpose()?;
                     let allowed = !(nx && old.is_some() || xx && old.is_none());
                     if allowed {
                         sqlx::query(
@@ -96,7 +96,7 @@ impl CachePort for PostgresCache {
                             format!("DELETE FROM {table} WHERE app = $1 AND key = ANY($2) RETURNING key")
                         };
                         let rows = sqlx::query(sqlx::AssertSqlSafe(sql.clone())).bind(app).bind(&keys).fetch_all(db).await?;
-                        let mut distinct: Vec<String> = rows.into_iter().map(|r| r.get(0)).collect();
+                        let mut distinct: Vec<String> = rows.into_iter().map(|r| r.try_get(0)).collect::<Result<_, _>>()?;
                         distinct.sort();
                         distinct.dedup();
                         removed += distinct.len();
@@ -131,7 +131,7 @@ impl CachePort for PostgresCache {
                     .bind(&key)
                     .fetch_optional(&mut *tx)
                     .await?
-                    .map(|row| row.get(0));
+                    .map(|row| row.try_get(0)).transpose()?;
                     let current = match old.as_deref() {
                         None => 0,
                         Some(text) => text.parse::<i64>().map_err(|_| anyhow::anyhow!("ERR value is not an integer or out of range"))?,
@@ -176,7 +176,7 @@ impl CachePort for PostgresCache {
                     .await?;
                     match row {
                         None => Reply::Int(-2),
-                        Some(row) => Reply::Int(row.get::<Option<i64>, _>(0).map_or(-1, |ms| ms.max(0))),
+                        Some(row) => Reply::Int(row.try_get::<Option<i64>, _>(0)?.map_or(-1, |ms| ms.max(0))),
                     }
                 }
                 Command::HSet(key, pairs) => {
@@ -192,7 +192,7 @@ impl CachePort for PostgresCache {
                         .bind(&value)
                         .fetch_one(db)
                         .await?
-                        .get(0);
+                        .try_get(0)?;
                         added += i64::from(inserted);
                     }
                     Reply::Int(added)
@@ -203,7 +203,7 @@ impl CachePort for PostgresCache {
                     .bind(&field)
                     .fetch_optional(db)
                     .await?
-                    .map_or(Reply::Nil, |row| Reply::Str(row.get(0))),
+                    .map(|row| row.try_get(0)).transpose()?.map_or(Reply::Nil, Reply::Str),
                 Command::HDel(key, fields) => Reply::Int(
                     i64::try_from(
                         sqlx::query("DELETE FROM cache_hashes WHERE app = $1 AND key = $2 AND field = ANY($3)")
@@ -223,8 +223,8 @@ impl CachePort for PostgresCache {
                         .fetch_all(db)
                         .await?
                         .into_iter()
-                        .map(|row| (row.get(0), row.get(1)))
-                        .collect(),
+                        .map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+                        .collect::<Result<_, sqlx::Error>>()?,
                 ),
                 Command::HIncrBy(key, field, by) => {
                     let row = sqlx::query(
@@ -239,7 +239,7 @@ impl CachePort for PostgresCache {
                     .fetch_one(db)
                     .await
                     .map_err(|_| anyhow::anyhow!("ERR hash value is not an integer"))?;
-                    Reply::Int(row.get(0))
+                    Reply::Int(row.try_get(0)?)
                 }
                 Command::ZAdd(key, members) => {
                     let mut added = 0;
@@ -254,7 +254,7 @@ impl CachePort for PostgresCache {
                         .bind(score)
                         .fetch_one(db)
                         .await?
-                        .get(0);
+                        .try_get(0)?;
                         added += i64::from(inserted);
                     }
                     Reply::Int(added)
@@ -265,7 +265,7 @@ impl CachePort for PostgresCache {
                     .bind(&member)
                     .fetch_optional(db)
                     .await?
-                    .map_or(Reply::Nil, |row| Reply::Float(row.get(0))),
+                    .map(|row| row.try_get(0)).transpose()?.map_or(Reply::Nil, Reply::Float),
                 Command::ZRem(key, members) => Reply::Int(
                     i64::try_from(
                         sqlx::query("DELETE FROM cache_zsets WHERE app = $1 AND key = $2 AND member = ANY($3)")
@@ -279,7 +279,7 @@ impl CachePort for PostgresCache {
                     .unwrap_or(i64::MAX),
                 ),
                 Command::ZCard(key) => Reply::Int(
-                    sqlx::query("SELECT count(*) FROM cache_zsets WHERE app = $1 AND key = $2").bind(app).bind(&key).fetch_one(db).await?.get(0),
+                    sqlx::query("SELECT count(*) FROM cache_zsets WHERE app = $1 AND key = $2").bind(app).bind(&key).fetch_one(db).await?.try_get(0)?,
                 ),
                 Command::ZRange { key, start, stop, rev, with_scores } => {
                     let rows = sqlx::query(safe!(
@@ -290,7 +290,7 @@ impl CachePort for PostgresCache {
                     .bind(&key)
                     .fetch_all(db)
                     .await?;
-                    let all: Vec<(String, f64)> = rows.into_iter().map(|row| (row.get(0), row.get(1))).collect();
+                    let all: Vec<(String, f64)> = rows.into_iter().map(|row| Ok((row.try_get(0)?, row.try_get(1)?))).collect::<Result<_, sqlx::Error>>()?;
                     let len = i64::try_from(all.len()).unwrap_or(i64::MAX);
                     let norm = |i: i64| if i < 0 { (len + i).max(0) } else { i };
                     let (from, to) = (norm(start), norm(stop).min(len - 1));
@@ -318,8 +318,8 @@ impl CachePort for PostgresCache {
                     .fetch_all(db)
                     .await?
                     .into_iter()
-                    .map(|row| Reply::Str(row.get(0)))
-                    .collect(),
+                    .map(|row| Ok(Reply::Str(row.try_get(0)?)))
+                    .collect::<Result<_, sqlx::Error>>()?,
                 ),
             })
         })

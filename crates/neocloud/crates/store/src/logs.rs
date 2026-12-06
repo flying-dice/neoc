@@ -67,15 +67,17 @@ pub async fn query(
     .await?;
     let mut lines: Vec<Line> = rows
         .into_iter()
-        .map(|row| Line {
-            id: row.get(0),
-            revision: row.get(1),
-            node: row.get(2),
-            level: row.get(3),
-            message: row.get(4),
-            at: row.get(5),
+        .map(|row| {
+            Ok(Line {
+                id: row.try_get(0)?,
+                revision: row.try_get(1)?,
+                node: row.try_get(2)?,
+                level: row.try_get(3)?,
+                message: row.try_get(4)?,
+                at: row.try_get(5)?,
+            })
         })
-        .collect();
+        .collect::<Result<_, sqlx::Error>>()?;
     lines.reverse();
     Ok(lines)
 }

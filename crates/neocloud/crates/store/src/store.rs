@@ -343,7 +343,9 @@ impl Store {
             .bind(app)
             .fetch_optional(&self.pool)
             .await?
-            .and_then(|row| row.get::<Option<String>, _>(0)))
+            .map(|row| row.try_get::<Option<String>, _>(0))
+            .transpose()?
+            .flatten())
     }
 
     /// Each app's active revision and what it holds, summarised in SQL from the stored bundle.
@@ -387,7 +389,10 @@ impl Store {
         let rows = sqlx::query("SELECT name, active_revision FROM apps WHERE active_revision IS NOT NULL")
             .fetch_all(&self.pool)
             .await?;
-        Ok(rows.into_iter().map(|row| (row.get(0), row.get(1))).collect())
+        Ok(rows
+            .into_iter()
+            .map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+            .collect::<Result<_, sqlx::Error>>()?)
     }
 
     pub async fn bundle(&self, app: &str, revision: &str) -> anyhow::Result<Option<Bundle>> {
@@ -397,7 +402,7 @@ impl Store {
             .fetch_optional(&self.pool)
             .await?;
         Ok(match row {
-            Some(row) => Some(serde_json::from_value(row.get::<serde_json::Value, _>(0))?),
+            Some(row) => Some(serde_json::from_value(row.try_get::<serde_json::Value, _>(0)?)?),
             None => None,
         })
     }
@@ -418,19 +423,19 @@ impl Store {
         Ok(rows
             .into_iter()
             .map(|row| {
-                let id: String = row.get(0);
-                RevisionSummary {
+                let id: String = row.try_get(0)?;
+                Ok(RevisionSummary {
                     active: active.as_deref() == Some(id.as_str()),
                     id,
-                    label: row.get(1),
-                    created_at: row.get(2),
-                    release: row.get(3),
+                    label: row.try_get(1)?,
+                    created_at: row.try_get(2)?,
+                    release: row.try_get(3)?,
                     held: row
-                        .get::<Option<serde_json::Value>, _>(4)
+                        .try_get::<Option<serde_json::Value>, _>(4)?
                         .and_then(|extra| serde_json::from_value(extra).ok()),
-                }
+                })
             })
-            .collect())
+            .collect::<Result<_, sqlx::Error>>()?)
     }
 
     /// Apps whose active revision declares crons, with those crons.
@@ -444,10 +449,10 @@ impl Store {
         Ok(rows
             .into_iter()
             .map(|row| {
-                let crons: Vec<String> = serde_json::from_value(row.get(1)).unwrap_or_default();
-                (row.get(0), crons)
+                let crons: Vec<String> = serde_json::from_value(row.try_get(1)?).unwrap_or_default();
+                Ok((row.try_get(0)?, crons))
             })
-            .collect())
+            .collect::<Result<_, sqlx::Error>>()?)
     }
 
     /// Claim one occurrence of a cron: exactly one node wins, with no leader.
@@ -471,18 +476,17 @@ impl Store {
             .await?;
         rows.into_iter()
             .map(|row| {
-                let (name, stored): (String, String) = (row.get(0), row.get(1));
+                let (name, stored): (String, String) = (row.try_get(0)?, row.try_get(1)?);
                 Ok((name, self.sealer.open(&stored)?))
             })
             .collect()
     }
 
     pub async fn secret_names(&self, app: &str) -> anyhow::Result<Vec<String>> {
-        let rows = sqlx::query("SELECT name FROM secrets WHERE app = $1 ORDER BY name")
+        Ok(sqlx::query_scalar("SELECT name FROM secrets WHERE app = $1 ORDER BY name")
             .bind(app)
             .fetch_all(&self.pool)
-            .await?;
-        Ok(rows.into_iter().map(|row| row.get(0)).collect())
+            .await?)
     }
 
     pub async fn set_secret(&self, app: &str, name: &str, value: &str) -> anyhow::Result<()> {
@@ -539,16 +543,16 @@ impl Store {
         Ok(rows
             .into_iter()
             .map(|row| {
-                let age: f64 = row.get(1);
-                NodeStatus {
-                    name: row.get(0),
+                let age: f64 = row.try_get(1)?;
+                Ok(NodeStatus {
+                    name: row.try_get(0)?,
                     heartbeat_age_secs: age,
                     healthy: age < 15.0,
-                    loaded: row.get(2),
-                    native: serde_json::from_value(row.get(3)).unwrap_or_default(),
-                }
+                    loaded: row.try_get(2)?,
+                    native: serde_json::from_value(row.try_get(3)?).unwrap_or_default(),
+                })
             })
-            .collect())
+            .collect::<Result<_, sqlx::Error>>()?)
     }
 }
 

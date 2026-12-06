@@ -34,7 +34,7 @@ impl QueuePort for PostgresQueue {
             .bind(delay_secs)
             .fetch_one(&self.0)
             .await?;
-            Ok(row.get(0))
+            Ok(row.try_get(0)?)
         })
     }
 
@@ -51,14 +51,16 @@ impl QueuePort for PostgresQueue {
             .await?;
             Ok(rows
                 .into_iter()
-                .map(|row| Message {
-                    id: row.get(0),
-                    app: row.get(1),
-                    queue: row.get(2),
-                    body: row.get(3),
-                    attempts: row.get(4),
+                .map(|row| {
+                    Ok(Message {
+                        id: row.try_get(0)?,
+                        app: row.try_get(1)?,
+                        queue: row.try_get(2)?,
+                        body: row.try_get(3)?,
+                        attempts: row.try_get(4)?,
+                    })
                 })
-                .collect())
+                .collect::<Result<_, sqlx::Error>>()?)
         })
     }
 
@@ -121,7 +123,10 @@ impl QueuePort for PostgresQueue {
             .bind(app)
             .fetch_all(&self.0)
             .await?;
-            Ok(rows.into_iter().map(|row| (row.get(0), row.get(1))).collect())
+            Ok(rows
+                .into_iter()
+                .map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+                .collect::<Result<_, sqlx::Error>>()?)
         })
     }
 }
@@ -151,13 +156,15 @@ pub(crate) async fn list_dead_letters(pool: &PgPool, app: &str) -> PortResult<Ve
     .await?;
     Ok(rows
         .into_iter()
-        .map(|row| DeadLetter {
-            id: row.get(0),
-            queue: row.get(1),
-            body: row.get(2),
-            attempts: row.get(3),
-            reason: row.get(4),
-            at: row.get(5),
+        .map(|row| {
+            Ok(DeadLetter {
+                id: row.try_get(0)?,
+                queue: row.try_get(1)?,
+                body: row.try_get(2)?,
+                attempts: row.try_get(3)?,
+                reason: row.try_get(4)?,
+                at: row.try_get(5)?,
+            })
         })
-        .collect())
+        .collect::<Result<_, sqlx::Error>>()?)
 }

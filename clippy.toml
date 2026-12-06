@@ -16,4 +16,5 @@ disallowed-methods = [
     { path = "mlua::UserDataMethods::add_async_meta_function", reason = "an async metamethod is a leaf: make it with lifecycle::async_function", allow-invalid = true },
     { path = "mlua::Function::wrap_async", reason = "an async function is a leaf: make it with lifecycle::async_function" },
     { path = "mlua::Function::wrap_raw_async", reason = "an async function is a leaf: make it with lifecycle::async_function" },
+    { path = "sqlx::Row::get", reason = "it panics on a NULL or mistyped column: use try_get and return the error" },
 ]

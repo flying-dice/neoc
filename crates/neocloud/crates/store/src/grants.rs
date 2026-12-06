@@ -101,7 +101,7 @@ impl Store {
     pub async fn all_granted(&self) -> anyhow::Result<BTreeMap<String, BTreeSet<String>>> {
         let mut all: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for row in sqlx::query("SELECT app, module FROM app_grants").fetch_all(&self.pool).await? {
-            all.entry(row.get(0)).or_default().insert(row.get(1));
+            all.entry(row.try_get(0)?).or_default().insert(row.try_get(1)?);
         }
         Ok(all)
     }
@@ -115,8 +115,15 @@ impl Store {
             .await?;
         Ok(rows
             .into_iter()
-            .map(|row| GrantEvent { module: row.get(0), action: row.get(1), by: row.get(2), at: row.get(3) })
-            .collect())
+            .map(|row| {
+                Ok(GrantEvent {
+                    module: row.try_get(0)?,
+                    action: row.try_get(1)?,
+                    by: row.try_get(2)?,
+                    at: row.try_get(3)?,
+                })
+            })
+            .collect::<Result<_, sqlx::Error>>()?)
     }
 
     /// Whether the app has been deployed or added to the catalog.
@@ -174,8 +181,8 @@ impl Store {
         .fetch_all(&mut **tx)
         .await?;
         for row in rows {
-            let app: String = row.get(0);
-            let files: BTreeMap<String, String> = serde_json::from_value(row.get(1))?;
+            let app: String = row.try_get(0)?;
+            let files: BTreeMap<String, String> = serde_json::from_value(row.try_get(1)?)?;
             let modules: Vec<String> = apis::required_by(&files).into_iter().collect();
             GrantChange::Add { modules: &modules, by: "migration" }.apply(tx, &app).await?;
             if !modules.is_empty() {

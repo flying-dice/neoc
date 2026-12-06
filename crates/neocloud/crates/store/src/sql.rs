@@ -98,7 +98,7 @@ impl PostgresSql {
                 .fetch_all(admin)
                 .await?;
         for row in roles {
-            let role: String = row.get(0);
+            let role: String = row.try_get(0)?;
             let mut tx = admin.begin().await?;
             sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))").bind(&role).execute(&mut *tx).await?;
             // the name came from pg_roles and was made from validated names
@@ -168,7 +168,7 @@ async fn run_query(
     let wrapped =
         format!("WITH ds_rows AS ({sql}) SELECT coalesce(json_agg(ds_rows), '[]'::json) FROM ds_rows");
     let row = bind(sqlx::query(sqlx::AssertSqlSafe(wrapped)), params).fetch_one(&mut **tx).await?;
-    Ok(row.get::<Value, _>(0))
+    Ok(row.try_get::<Value, _>(0)?)
 }
 
 async fn run_exec(

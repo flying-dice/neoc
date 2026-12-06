@@ -106,18 +106,18 @@ impl Store {
             .fetch_optional(&self.pool)
             .await?;
         row.map(|row| {
-            let token: Option<String> = row.get(7);
+            let token: Option<String> = row.try_get(7)?;
             Ok(SourceRecord {
-                app: row.get(0),
-                kind: row.get(1),
-                api: row.get(2),
-                location: row.get(3),
-                asset: row.get(4),
-                auto_deploy: row.get(5),
-                previews: row.get(6),
+                app: row.try_get(0)?,
+                kind: row.try_get(1)?,
+                api: row.try_get(2)?,
+                location: row.try_get(3)?,
+                asset: row.try_get(4)?,
+                auto_deploy: row.try_get(5)?,
+                previews: row.try_get(6)?,
                 token: token.map(|t| self.sealer.open(&t)).transpose()?,
-                hook_token: self.sealer.open(&row.get::<String, _>(8))?,
-                etag: row.get(9),
+                hook_token: self.sealer.open(&row.try_get::<String, _>(8)?)?,
+                etag: row.try_get(9)?,
             })
         })
         .transpose()
@@ -189,14 +189,18 @@ impl Store {
         .bind(app)
         .fetch_optional(&self.pool)
         .await?;
-        Ok(row.map(|row| SourceStatus {
-            title: row.get(0),
-            description: row.get(1),
-            sync_error: row.get(2),
-            synced_at: row.get(3),
-            who: row.get(4),
-            releases: row.get(5),
-        }))
+        Ok(row
+            .map(|row| {
+                Ok::<_, sqlx::Error>(SourceStatus {
+                    title: row.try_get(0)?,
+                    description: row.try_get(1)?,
+                    sync_error: row.try_get(2)?,
+                    synced_at: row.try_get(3)?,
+                    who: row.try_get(4)?,
+                    releases: row.try_get(5)?,
+                })
+            })
+            .transpose()?)
     }
 
     /// Record the outcome of a sync (`failure`: why it failed) and return what was recorded before it (`None`: the
@@ -251,7 +255,7 @@ impl Store {
             .bind(&release.web_url)
             .fetch_one(&mut *tx)
             .await?
-            .get::<bool, _>(0);
+            .try_get::<bool, _>(0)?;
             if inserted {
                 found.push(NewRelease {
                     tag: release.tag.clone(),
@@ -277,7 +281,15 @@ impl Store {
         .bind(app)
         .fetch_optional(&self.pool)
         .await?;
-        Ok(row.map(|row| NewestStable { tag: row.get(0), status: row.get(1), published_at: row.get(2) }))
+        Ok(row
+            .map(|row| {
+                Ok::<_, sqlx::Error>(NewestStable {
+                    tag: row.try_get(0)?,
+                    status: row.try_get(1)?,
+                    published_at: row.try_get(2)?,
+                })
+            })
+            .transpose()?)
     }
 
     /// Prereleases not built yet, published after `since` (unix seconds; `None`: all), oldest first.
@@ -298,13 +310,17 @@ impl Store {
             .bind(tag)
             .fetch_optional(&self.pool)
             .await?;
-        Ok(row.map(|row| ReleaseToBuild {
-            name: row.get(0),
-            asset_url: row.get(1),
-            revision: row.get(2),
-            error: row.get(3),
-            manifest: row.get(4),
-        }))
+        Ok(row
+            .map(|row| {
+                Ok::<_, sqlx::Error>(ReleaseToBuild {
+                    name: row.try_get(0)?,
+                    asset_url: row.try_get(1)?,
+                    revision: row.try_get(2)?,
+                    error: row.try_get(3)?,
+                    manifest: row.try_get(4)?,
+                })
+            })
+            .transpose()?)
     }
 
     /// Mark a release as being built, unless another node is (a build older than ten minutes is taken to be dead).

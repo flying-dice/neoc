@@ -21,7 +21,7 @@ impl KvPort for PostgresKv {
                 .bind(key)
                 .fetch_optional(&self.0)
                 .await?;
-            Ok(row.map(|row| row.get(0)))
+            Ok(row.map(|row| row.try_get(0)).transpose()?)
         })
     }
 
@@ -78,8 +78,14 @@ impl KvPort for PostgresKv {
             .await?;
             Ok(rows
                 .into_iter()
-                .map(|row| KvEntry { key: row.get(0), value: row.get(1), expires_in_secs: row.get(2) })
-                .collect())
+                .map(|row| {
+                    Ok(KvEntry {
+                        key: row.try_get(0)?,
+                        value: row.try_get(1)?,
+                        expires_in_secs: row.try_get(2)?,
+                    })
+                })
+                .collect::<Result<_, sqlx::Error>>()?)
         })
     }
 

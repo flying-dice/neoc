@@ -22,17 +22,17 @@ impl Store {
     }
 }
 
-fn info(row: &sqlx::postgres::PgRow) -> AdapterInfo {
-    AdapterInfo {
-        name: row.get(0),
-        port: row.get(1),
-        sha256: row.get(2),
-        config: row.get(3),
-        grants: serde_json::from_value(row.get(4)).unwrap_or_default(),
-        active: row.get(5),
-        installed_at: row.get(6),
-        bytes: i64::from(row.get::<i32, _>(7)),
-    }
+fn info(row: &sqlx::postgres::PgRow) -> Result<AdapterInfo, sqlx::Error> {
+    Ok(AdapterInfo {
+        name: row.try_get(0)?,
+        port: row.try_get(1)?,
+        sha256: row.try_get(2)?,
+        config: row.try_get(3)?,
+        grants: serde_json::from_value(row.try_get(4)?).unwrap_or_default(),
+        active: row.try_get(5)?,
+        installed_at: row.try_get(6)?,
+        bytes: i64::from(row.try_get::<i32, _>(7)?),
+    })
 }
 
 const COLUMNS: &str =
@@ -57,7 +57,7 @@ impl AdapterRegistry for Store {
             .fetch_one(&self.pool)
             .await?;
             self.announce_adapter(&adapter.name).await;
-            Ok(info(&row))
+            Ok(info(&row)?)
         })
     }
 
@@ -67,7 +67,7 @@ impl AdapterRegistry for Store {
                 sqlx::query(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM adapters ORDER BY name")))
                     .fetch_all(&self.pool)
                     .await?;
-            Ok(rows.iter().map(info).collect())
+            Ok(rows.iter().map(info).collect::<Result<_, _>>()?)
         })
     }
 
@@ -112,13 +112,15 @@ impl AdapterRegistry for Store {
             .await?;
             Ok(rows
                 .into_iter()
-                .map(|row| AdapterScript {
-                    name: row.get(0),
-                    source: row.get(1),
-                    config: row.get(2),
-                    grants: serde_json::from_value(row.get(3)).unwrap_or_default(),
+                .map(|row| {
+                    Ok(AdapterScript {
+                        name: row.try_get(0)?,
+                        source: row.try_get(1)?,
+                        config: row.try_get(2)?,
+                        grants: serde_json::from_value(row.try_get(3)?).unwrap_or_default(),
+                    })
                 })
-                .collect())
+                .collect::<Result<_, sqlx::Error>>()?)
         })
     }
 
@@ -146,7 +148,8 @@ impl AdapterRegistry for Store {
                 .bind(node)
                 .fetch_optional(&self.pool)
                 .await?
-                .map(|row| row.get(0)))
+                .map(|row| row.try_get(0))
+                .transpose()?)
         })
     }
 }
