@@ -8,6 +8,8 @@
 //! - `path` is resolved as the requiring script's own `require` would resolve it, from the script that called
 //!   `create`. A module that raises fails the call: `Failed to spawn, target module error: <error>` and a stacktrace;
 //!   one that returns anything but a table: `Module <path> did not return a table`.
+//! - Each returned function calls the module's function as it was when `create` returned, as Lute's do: replacing
+//!   or removing an entry of the module's table afterwards does not change what is called.
 //! - Calling one of the returned functions copies the arguments into the child (`nil`, booleans, numbers, strings and
 //!   tables of those; anything else, a function, a userdata, a thread, is refused: `Failed to copy arguments between
 //!   VMs`, after the calling line), runs the function on a new thread of the child's scheduler, and resumes the caller
@@ -315,14 +317,18 @@ fn load_module(lua: &Lua, ready: &Handshake, caller: Option<&str>, path: &str) -
         settle(ready, Err(format!("Module {path} did not return a table")));
         return Ok(Value::Nil);
     };
+    // the functions as the module returned them: Lute keeps a reference to each when the VM is created, so a module
+    // that later replaces or removes an entry of its table does not change what the parent's functions call
     let mut names = Vec::new();
+    let functions = lua.create_table()?;
     for pair in exports.pairs::<Value, Value>() {
-        if let (Value::String(name), Value::Function(_)) = pair? {
+        if let (Value::String(name), Value::Function(function)) = pair? {
             names.push(name.to_string_lossy());
+            functions.raw_set(name, function)?;
         }
     }
     settle(ready, Ok(names));
-    Ok(Value::Table(exports))
+    Ok(Value::Table(functions))
 }
 
 async fn serve(

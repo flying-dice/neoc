@@ -1,5 +1,6 @@
 // Lute's `lute/require/src/filevfs.cpp` (Lute v1.0.0, MIT, see LICENSE beside this file), built for neoc: the file
-// helpers come from `fileutils.h`, the home folder from `homeDirectory` where Lute asks libuv.
+// helpers come from `fileutils.h`, the home folder from `homeDirectory` where Lute asks libuv, and a config that
+// vanishes while it is read is no contents rather than unreachable code (marked `neoc:`).
 
 #include "filevfs.h"
 
@@ -172,5 +173,7 @@ std::optional<std::string> FileVfs::getConfig() const
     else if (status == ConfigStatus::PresentLuau)
         return readFile(modulePath->getPotentialConfigPath(Luau::kLuauConfigName));
 
-    LUTE_UNREACHABLE();
+    // neoc: Lute marks this unreachable (`__builtin_unreachable`, undefined behaviour if reached), but the config can
+    // be removed between the navigator's status check and this read; no contents is the navigator's own error path.
+    return std::nullopt;
 }

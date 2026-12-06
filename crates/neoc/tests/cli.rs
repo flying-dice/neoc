@@ -521,6 +521,104 @@ fn a_process_a_script_started_does_not_outlive_the_run() {
     );
 }
 
+/// Waits in Luau for the shell that `@lute/process` started to write its id to the file `_NEOC_ARGS[1]`, and gives it.
+const WAITS_FOR_THE_PID: &str = r#"local fs = require("std:fs")
+local task = require("std:task")
+local file = _NEOC_ARGS[1]
+local function started()
+    for _ = 1, 1000 do
+        local text = fs.read(file)
+        if text and string.find(tostring(text), "\n", 1, true) then
+            return string.match(tostring(text), "%d+")
+        end
+        task.wait(0.01)
+    end
+    error("the process never started")
+end
+"#;
+
+/// Story 030 (and 024's sixth criterion): a process `@lute/process` started does not outlive the worker that waits
+/// for it, when the worker is terminated, nor a run that fails while it runs.
+#[cfg(unix)]
+#[test]
+fn a_process_lutes_run_started_does_not_outlive_its_worker_or_the_run() {
+    let dir = tempdir().unwrap();
+    let pid_file = dir.path().join("pid");
+    let worker = write(
+        dir.path(),
+        "worker.luau",
+        &format!(
+            "{WAITS_FOR_THE_PID}{}",
+            r#"local process = require("@lute/process")
+local thread = require("std:thread")
+local worker = assert(thread.spawn(`require("@lute/process").system("echo $$ > '{file}'; exec sleep 300", \{ system = "/bin/sh" })`))
+local pid = started()
+worker:terminate()
+for _ = 1, 500 do
+    if not process.run({ "kill", "-0", pid }).ok then
+        print("gone")
+        return
+    end
+    task.wait(0.01)
+end
+error("the process outlived its worker: " .. pid)
+"#
+        ),
+    );
+    let out = Command::new(BIN)
+        .args(["run", "-A"])
+        .arg(&worker)
+        .arg("--")
+        .arg(&pid_file)
+        .output()
+        .unwrap();
+    assert_eq!(
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).trim()
+        ),
+        (Some(0), "gone"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let _ = fs::remove_file(&pid_file);
+    let fails = write(
+        dir.path(),
+        "fails.luau",
+        &format!(
+            "{WAITS_FOR_THE_PID}{}",
+            r#"task.spawn(function()
+    require("@lute/process").system(`echo $$ > '{file}'; exec sleep 300`, { system = "/bin/sh" })
+end)
+print("pid " .. started())
+error("boom")
+"#
+        ),
+    );
+    let out = Command::new(BIN)
+        .args(["run", "-A"])
+        .arg(&fails)
+        .arg("--")
+        .arg(&pid_file)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+    let pid = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("pid "))
+        .unwrap_or_else(|| panic!("the script did not print the id: {stdout}"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while runs(pid) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the process outlived the run ({pid})"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// Every module the runtime declares (`#[mlua_ir::module("<name>")]` in the source of `neoc-vm-std` and `neoc-vm-lib-*`)
 /// is in the built binary. A module registers itself when its object code is linked, so a module the
 /// linker dropped would be missing from `require` with nothing else to say so. The names are read from the source,
@@ -828,4 +926,137 @@ fn a_compiled_executable_carries_its_allowlist_and_never_asks() {
         denied.starts_with("false") && denied.contains("built without it"),
         "{stdout}"
     );
+}
+
+// --- the scheduler: what a run waits for, and what it lets go ---
+
+/// Runs neoc with `args` in `dir`, its standard input a pipe whose writer this test holds open until the run is over,
+/// and fails when the run has not ended within `secs` (it is killed first). What it printed.
+fn run_within(dir: &Path, args: &[&str], secs: u64) -> std::process::Output {
+    run_within_input(dir, args, secs, b"")
+}
+
+/// [`run_within`], with `input` written to the standard input as the run starts (the pipe stays open).
+fn run_within_input(dir: &Path, args: &[&str], secs: u64, input: &[u8]) -> std::process::Output {
+    use std::io::{Read as _, Write as _};
+    let mut child = Command::new(BIN)
+        .args(args)
+        .current_dir(dir)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut held = child.stdin.take();
+    if let Some(stdin) = held.as_mut().filter(|_| !input.is_empty()) {
+        stdin.write_all(input).unwrap();
+        stdin.flush().unwrap();
+    }
+    let mut stdout = child.stdout.take().unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    let out = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stdout.read_to_end(&mut bytes);
+        bytes
+    });
+    let err = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stderr.read_to_end(&mut bytes);
+        bytes
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("neoc {args:?} did not end within {secs} s");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    drop(held);
+    std::process::Output {
+        status,
+        stdout: out.join().unwrap(),
+        stderr: err.join().unwrap(),
+    }
+}
+
+/// Runs `script` (the file `main.luau` in a fresh folder) with `--allow allow`, within `secs`.
+fn run_script_within(script: &str, allow: &str, secs: u64) -> std::process::Output {
+    let dir = tempdir().unwrap();
+    write(dir.path(), "main.luau", script);
+    run_within(dir.path(), &["run", "--allow", allow, "main.luau"], secs)
+}
+
+fn stdout_of(out: &std::process::Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// Story 024: an `@lute/io.read` given up (its coroutine closed) does not keep the program alive once the script is
+/// done, though the input stays open (it once lasted until the input closed).
+#[test]
+fn a_read_of_standard_input_given_up_does_not_keep_the_run_alive() {
+    let out = run_script_within(
+        r#"local io = require("@lute/io")
+local task = require("@lute/task")
+local reader = task.spawn(function() io.read() print("never") end)
+task.wait(0.05)
+coroutine.close(reader)
+print("done")
+"#,
+        "@lute/io,@lute/task",
+        20,
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(stdout_of(&out).trim(), "done");
+}
+
+/// Story 024: a chunk of standard input read for an `@lute/io.read` whose coroutine is closed before it takes the
+/// chunk goes to the next read (it was lost, and the next read waited for more input).
+#[test]
+fn a_chunk_read_for_a_read_given_up_goes_to_the_next_read() {
+    let dir = tempdir().unwrap();
+    write(
+        dir.path(),
+        "main.luau",
+        r#"local io = require("@lute/io")
+local task = require("@lute/task")
+local reader = task.spawn(function() io.read() print("never") end)
+-- the chunk arrives for `reader` while the main chunk holds the VM, before `reader` can take it
+local started = os.clock()
+while os.clock() - started < 0.5 do end
+coroutine.close(reader)
+io.write("next read: " .. io.read())
+"#,
+    );
+    let out = run_within_input(
+        dir.path(),
+        &["run", "--allow", "@lute/io,@lute/task", "main.luau"],
+        20,
+        b"hello\n",
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(stdout_of(&out), "next read: hello\n");
+}
+
+/// Decision 025: writes of `@lute/io` from several threads reach the output in the order of the calls, as Lute's
+/// stream queue has them.
+#[test]
+fn lute_io_writes_reach_the_output_in_the_order_of_the_calls() {
+    let out = run_script_within(
+        r#"local io = require("@lute/io")
+local task = require("@lute/task")
+for i = 1, 200 do
+    task.spawn(function() io.write(tostring(i) .. "\n") end)
+end
+"#,
+        "@lute/io,@lute/task",
+        30,
+    );
+    assert!(out.status.success(), "{out:?}");
+    let expected: Vec<String> = (1..=200).map(|i| i.to_string()).collect();
+    assert_eq!(stdout_of(&out).lines().collect::<Vec<_>>(), expected);
 }

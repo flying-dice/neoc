@@ -43,6 +43,7 @@ use crate::Spawner;
 use crate::error::{NetError, TimeLimit, chain};
 use crate::idle::{Fired, IdleIo};
 use crate::options::{Limits, Prepared, RequestBody};
+use crate::proxy::Proxy;
 use crate::redirect;
 use crate::tls::Tls;
 
@@ -55,6 +56,9 @@ pub struct Response {
     pub status: u16,
     /// The headers, one entry per name (see [`crate::collect_headers`]).
     pub headers: Vec<(String, String)>,
+    /// The first `Location` field, as the server sent it: for a caller that follows redirects itself (`headers`
+    /// joins several fields of one name into one value).
+    pub location: Option<Vec<u8>>,
     /// The URL the response came from: the last one of the chain.
     pub url: String,
     /// At least one redirect was followed.
@@ -141,9 +145,11 @@ async fn send_inner(
     let closer = BodyCloser(Arc::new(Mutex::new(Some(conn.driver.clone()))));
     let status = resp.status().as_u16();
     let headers = crate::collect_headers(resp.headers());
+    let location = resp.headers().get(LOCATION).map(|value| value.as_bytes().to_vec());
     Ok(Response {
         status,
         headers,
+        location,
         url: url.to_string(),
         redirected,
         body: Body { incoming: resp.into_body(), conn: Some(conn), closer, reuse, deadline, done: false },
@@ -288,9 +294,10 @@ fn never(e: Infallible) -> std::io::Error {
 }
 
 async fn head(prepared: Prepared, spawn: &Spawner, pool: Option<&HttpPool>) -> Result<Head, NetError> {
-    let Prepared { mut method, url, mut headers, body, ca_pem, limits } = prepared;
+    let Prepared { mut method, url, mut headers, body, ca_pem, limits, proxy } = prepared;
     let mut url = Url::parse(&url).map_err(|e| NetError::invalid_url(e.to_string()))?;
-    let pool = pool.filter(|_| ca_pem.is_none());
+    // a request through a proxy opens a connection of its own each time
+    let pool = pool.filter(|_| ca_pem.is_none() && proxy.is_none());
     let mut tls = Tls::new(ca_pem);
     let mut body = match body {
         RequestBody::Empty => Sending::Empty,
@@ -313,9 +320,21 @@ async fn head(prepared: Prepared, spawn: &Spawner, pool: Option<&HttpPool>) -> R
                 },
             )
         });
-        let request = build_request(&method, &target, &headers, sent, carries_content && empty)?;
+        let mut request = build_request(&method, &target, &headers, sent, carries_content && empty)?;
+        // plain HTTP through a proxy: the absolute URL as the target, and the proxy's credentials
+        if let Some(proxy) = proxy.as_ref().filter(|_| !target.tls) {
+            *request.uri_mut() = target
+                .absolute_target()
+                .parse::<hyper::Uri>()
+                .map_err(|e: hyper::http::uri::InvalidUri| NetError::invalid_url(e.to_string()))?;
+            if let Some(value) = proxy.authorization()
+                && !request.headers().contains_key(hyper::header::PROXY_AUTHORIZATION)
+            {
+                request.headers_mut().insert(hyper::header::PROXY_AUTHORIZATION, value.clone());
+            }
+        }
         let idle = reuse.as_ref().and_then(|(pool, key)| pool.take(key));
-        let (conn, resp) = exchange(idle, request, &target, &mut tls, &limits, spawn).await?;
+        let (conn, resp) = exchange(idle, request, &target, &mut tls, &limits, spawn, proxy.as_ref()).await?;
         let status = resp.status().as_u16();
         if limits.redirects > 0
             && redirect::is_redirect(status)
@@ -347,6 +366,7 @@ async fn exchange(
     tls: &mut Tls,
     limits: &Limits,
     spawn: &Spawner,
+    proxy: Option<&Proxy>,
 ) -> Result<(Connection, HyperResponse<Incoming>), NetError> {
     if let Some(mut conn) = idle
         && conn
@@ -367,7 +387,7 @@ async fn exchange(
             }
         }
     }
-    let mut conn = Connection::open(target, tls, limits, spawn).await?;
+    let mut conn = Connection::open(target, tls, limits, spawn, proxy).await?;
     let resp =
         conn.send(request).instrument(tracing::trace_span!(target: "neoc_perf", "http.headers.new")).await?;
     Ok((conn, resp))
@@ -452,6 +472,21 @@ impl<'u> Target<'u> {
         &self.url[Position::BeforePath..Position::AfterQuery]
     }
 
+    /// The request target in absolute form, as a proxy takes it: the scheme, host, port, path and query. Never the
+    /// URL's user and password (the origin form never sent them; a proxy would write them to its log) nor its
+    /// fragment.
+    fn absolute_target(&self) -> String {
+        format!("{}://{}{}", self.url.scheme(), self.host_header(), self.request_target())
+    }
+
+    /// `host:port`, an IPv6 address in brackets: what a TCP connect, or a proxy's `CONNECT`, takes.
+    pub(crate) fn authority(&self) -> String {
+        match self.url.host() {
+            Some(url::Host::Ipv6(ip)) => format!("[{ip}]:{}", self.port),
+            _ => format!("{}:{}", self.host, self.port),
+        }
+    }
+
     /// The `Host` header: the host, and the port when it is not the scheme's own.
     fn host_header(&self) -> String {
         let host = self.url.host_str().unwrap_or(self.host);
@@ -485,13 +520,26 @@ impl Connection {
         tls: &mut Tls,
         limits: &Limits,
         spawn: &Spawner,
+        proxy: Option<&Proxy>,
     ) -> Result<Self, NetError> {
         let connector = if target.tls { Some(tls.connector()?) } else { None };
         let fired = Fired::new(limits.idle);
         let attempt = async {
-            let stream = tcp_connect(target)
-                .instrument(tracing::trace_span!(target: "neoc_perf", "http.dns_tcp"))
-                .await?;
+            let stream = match proxy {
+                None => {
+                    tcp_connect(target)
+                        .instrument(tracing::trace_span!(target: "neoc_perf", "http.dns_tcp"))
+                        .await?
+                }
+                // to the proxy; through a tunnel it opens for TLS, straight to it for plain HTTP
+                Some(proxy) => {
+                    let mut stream = tcp_connect_to(proxy.authority().to_owned()).await?;
+                    if target.tls {
+                        crate::proxy::tunnel(&mut stream, proxy, &target.authority()).await?;
+                    }
+                    stream
+                }
+            };
             let io = IdleIo::new(stream, fired.clone());
             match connector {
                 None => handshake(TokioIo::new(io), spawn, &fired).await,
@@ -535,16 +583,17 @@ impl Connection {
 /// The TCP connection to `target`, through hyper-util's `HttpConnector`: the name lookup, then the addresses raced
 /// (the other address family 300 ms after the first). No timeout of its own: `connect_timeout` bounds the whole attempt.
 pub(crate) async fn tcp_connect(target: &Target<'_>) -> Result<tokio::net::TcpStream, NetError> {
+    tcp_connect_to(target.authority()).await
+}
+
+/// The TCP connection to `authority` (`host:port`, an IPv6 address in brackets), as [`tcp_connect`] makes it.
+pub(crate) async fn tcp_connect_to(authority: String) -> Result<tokio::net::TcpStream, NetError> {
     use tower_service::Service as _;
     let mut connector = HttpConnector::new();
     // the scheme is ours to check (`Target::new`); the connector only connects
     connector.enforce_http(false);
     // requests are small and one-shot: no waiting to coalesce them
     connector.set_nodelay(true);
-    let authority = match target.url.host() {
-        Some(url::Host::Ipv6(ip)) => format!("[{ip}]:{}", target.port),
-        _ => format!("{}:{}", target.host, target.port),
-    };
     let uri: hyper::Uri = format!("http://{authority}/")
         .parse()
         .map_err(|e: hyper::http::uri::InvalidUri| NetError::invalid_url(e.to_string()))?;

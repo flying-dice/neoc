@@ -94,10 +94,11 @@ impl Host for Neoc {
             let span = span(call);
             Box::pin(leaf(
                 role(call.hint),
+                None,
                 recorded(span.clone(), body).instrument(bridge_span(call)).instrument(span),
             ))
         } else {
-            Box::pin(leaf(role(call.hint), body))
+            Box::pin(leaf(role(call.hint), None, body))
         }
     }
 }

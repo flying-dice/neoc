@@ -2,7 +2,14 @@
 // that mlua bundles. What changed from Lute's file: `typeofModule` is gone (it needs Luau's type checker, which neoc
 // does not build), the library is opened by `neoc_luteopen_luau` instead of Lute's `LuteLibrary`, `Luau::toString` of
 // a location is the local `locationToString` (Lute takes it from Luau's Analysis library), and the walk follows the
-// AST of Luau 0.740 where it differs from Lute's 0.716 (marked `neoc:`).
+// AST of Luau 0.740 where it differs from Lute's 0.716. Every change is marked `neoc:` where it is made:
+// - 0.740's API: scoped enums, `Position::missing()` and `Separator::Missing` where 0.716 had `std::optional`, a
+//   userdata destructor that takes the state;
+// - 0.740's grammar: `const` declarations keep their keyword (`localKeyword.text` is "const");
+// - safety, where Lute's file would read memory it does not own or end the process: `load`'s environment must be a
+//   table, a missing concrete-syntax node or a position outside the source is a catchable error, a `[[...]]` string
+//   singleton type is serialised (Lute left the Lua stack one value short), span numbers are clamped before they are
+//   converted to `int`.
 
 #include "neoc_luau.h"
 
@@ -16,6 +23,8 @@
 #include "lua.h"
 #include "lualib.h"
 
+#include <algorithm>
+#include <climits>
 #include <cstddef>
 #include <cstring>
 #include <iterator>
@@ -166,6 +175,20 @@ struct Span
     uint32_t endColumn;
 };
 
+// neoc: Lute converts a span field's number to `int` directly, which C++ leaves undefined for NaN or a number out of
+// range; here it is clamped to the range first (so in-range numbers read the same as in Lute).
+static int spanNumber(lua_State* L)
+{
+    double value = lua_tonumber(L, -1);
+    if (value != value)
+        return 0;
+    if (value <= double(INT_MIN))
+        return INT_MIN;
+    if (value >= double(INT_MAX))
+        return INT_MAX;
+    return int(value);
+}
+
 static Span checkSpan(lua_State* L, int index)
 {
     lua_checkstack(L, 1);
@@ -175,22 +198,22 @@ static Span checkSpan(lua_State* L, int index)
 
     if (lua_getfield(L, index, "beginLine") == LUA_TNIL)
         luaL_typeerror(L, index, "span");
-    int beginLine = lua_tonumber(L, -1);
+    int beginLine = spanNumber(L);
     lua_pop(L, 1);
 
     if (lua_getfield(L, index, "beginColumn") == LUA_TNIL)
         luaL_typeerror(L, index, "span");
-    int beginColumn = lua_tonumber(L, -1);
+    int beginColumn = spanNumber(L);
     lua_pop(L, 1);
 
     if (lua_getfield(L, index, "endLine") == LUA_TNIL)
         luaL_typeerror(L, index, "span");
-    int endLine = lua_tonumber(L, -1);
+    int endLine = spanNumber(L);
     lua_pop(L, 1);
 
     if (lua_getfield(L, index, "endColumn") == LUA_TNIL)
         luaL_typeerror(L, index, "span");
-    int endColumn = lua_tonumber(L, -1);
+    int endColumn = spanNumber(L);
     lua_pop(L, 1);
 
     return {static_cast<uint32_t>(beginLine), static_cast<uint32_t>(beginColumn), static_cast<uint32_t>(endLine), static_cast<uint32_t>(endColumn)};
@@ -304,6 +327,17 @@ struct AstSerialize : public Luau::AstVisitor
         return node;
     }
 
+    // neoc: where `contents` ends when it starts at `from`, across its line feeds as advancePosition counts them. Lute
+    // added the length to the column, which put the end of a multi-line token (a block string) on its first line.
+    static Luau::Position endAfter(Luau::Position from, std::string_view contents)
+    {
+        const size_t lastNewline = contents.rfind('\n');
+        if (lastNewline == std::string_view::npos)
+            return Luau::Position{from.line, from.column + static_cast<uint32_t>(contents.size())};
+        const auto lines = static_cast<uint32_t>(std::count(contents.begin(), contents.end(), '\n'));
+        return Luau::Position{from.line + lines, static_cast<uint32_t>(contents.size() - lastNewline - 1)};
+    }
+
     void advancePosition(std::string_view contents)
     {
         if (contents.empty())
@@ -327,6 +361,19 @@ struct AstSerialize : public Luau::AstVisitor
             currentPosition.column += unsigned(contents.size());
     }
 
+    // neoc: the offset of a position in the source. Lute indexes `lineOffsets` under an assertion only (off in a
+    // release build); a position past the source (`Position::missing()`, or a walk that lost its place) is an error
+    // here, not a read outside the vector.
+    size_t sourceOffset(const Luau::Position& position) const
+    {
+        if (position.line >= lineOffsets.size())
+            throw std::runtime_error("@lute/luau: a syntax position lies outside the source");
+        size_t offset = lineOffsets[position.line] + position.column;
+        if (offset > source.size())
+            throw std::runtime_error("@lute/luau: a syntax position lies outside the source");
+        return offset;
+    }
+
     std::vector<Trivia> extractWhitespace(const Luau::Position& newPos)
     {
         auto beginPosition = currentPosition;
@@ -334,8 +381,10 @@ struct AstSerialize : public Luau::AstVisitor
         LUTE_ASSERT(currentPosition < newPos);
         LUTE_ASSERT(currentPosition.line < lineOffsets.size());
         LUTE_ASSERT(newPos.line < lineOffsets.size());
-        size_t startOffset = lineOffsets[currentPosition.line] + currentPosition.column;
-        size_t endOffset = lineOffsets[newPos.line] + newPos.column;
+        size_t startOffset = sourceOffset(currentPosition); // neoc: checked, see sourceOffset
+        size_t endOffset = sourceOffset(newPos);
+        if (endOffset < startOffset) // neoc: a walk that went past the next token is an error, not a wrapped length
+            throw std::runtime_error("@lute/luau: the syntax walk lost its place in the source");
 
         std::string_view trivia = source.substr(startOffset, endOffset - startOffset);
 
@@ -386,8 +435,8 @@ struct AstSerialize : public Luau::AstVisitor
             LUTE_ASSERT(comment.location.begin.line < lineOffsets.size());
             LUTE_ASSERT(comment.location.end.line < lineOffsets.size());
 
-            size_t startOffset = lineOffsets[comment.location.begin.line] + comment.location.begin.column;
-            size_t endOffset = lineOffsets[comment.location.end.line] + comment.location.end.column;
+            size_t startOffset = sourceOffset(comment.location.begin); // neoc: checked, see sourceOffset
+            size_t endOffset = sourceOffset(comment.location.end);
 
             std::string_view commentText = source.substr(startOffset, endOffset - startOffset);
 
@@ -521,7 +570,7 @@ struct AstSerialize : public Luau::AstVisitor
         lua_rawcheckstack(L, 2);
 
 
-        if (item.kind == Luau::AstExprTable::Item::Kind::List)
+        if (item.kind == Luau::AstExprTable::Item::Kind::List) // neoc: 0.740 scopes the enum (Item::Kind::)
         {
             lua_createtable(L, 0, 5);
             lua_pushstring(L, "list");
@@ -535,7 +584,7 @@ struct AstSerialize : public Luau::AstVisitor
             visit(item.value);
             lua_setfield(L, -2, "value");
         }
-        else if (item.kind == Luau::AstExprTable::Item::Kind::Record)
+        else if (item.kind == Luau::AstExprTable::Item::Kind::Record) // neoc: 0.740 scopes the enum
         {
             lua_createtable(L, 0, 7);
             lua_pushstring(L, "record");
@@ -550,14 +599,14 @@ struct AstSerialize : public Luau::AstVisitor
             serializeToken(item.key->location.begin, std::string(value.data, value.size).data());
             lua_setfield(L, -2, "key");
 
-            LUTE_ASSERT(cstNode->equalsPosition != Luau::Position::missing());
+            LUTE_ASSERT(cstNode->equalsPosition != Luau::Position::missing()); // neoc: 0.740 marks an absent position Position::missing(), not an empty std::optional
             serializeToken(cstNode->equalsPosition, "=");
             lua_setfield(L, -2, "equals");
 
             visit(item.value);
             lua_setfield(L, -2, "value");
         }
-        else if (item.kind == Luau::AstExprTable::Item::Kind::General)
+        else if (item.kind == Luau::AstExprTable::Item::Kind::General) // neoc: 0.740 scopes the enum
         {
             lua_createtable(L, 0, 9);
             lua_pushstring(L, "general");
@@ -566,20 +615,20 @@ struct AstSerialize : public Luau::AstVisitor
             lua_pushboolean(L, 1);
             lua_setfield(L, -2, "isTableItem");
 
-            LUTE_ASSERT(cstNode->indexerOpenPosition != Luau::Position::missing());
+            LUTE_ASSERT(cstNode->indexerOpenPosition != Luau::Position::missing()); // neoc: 0.740 Position::missing(), not std::optional
             withLocation(Luau::Location{cstNode->indexerOpenPosition, item.value->location.end});
 
-            serializeToken(cstNode->indexerOpenPosition, "[");
+            serializeToken(cstNode->indexerOpenPosition, "["); // neoc: 0.740 Position, not std::optional
             lua_setfield(L, -2, "indexerOpen");
 
             visit(item.key);
             lua_setfield(L, -2, "key");
 
-            LUTE_ASSERT(cstNode->indexerClosePosition != Luau::Position::missing());
+            LUTE_ASSERT(cstNode->indexerClosePosition != Luau::Position::missing()); // neoc: 0.740 Position::missing(), not std::optional
             serializeToken(cstNode->indexerClosePosition, "]");
             lua_setfield(L, -2, "indexerClose");
 
-            LUTE_ASSERT(cstNode->equalsPosition != Luau::Position::missing());
+            LUTE_ASSERT(cstNode->equalsPosition != Luau::Position::missing()); // neoc: 0.740 Position::missing(), not std::optional
             serializeToken(cstNode->equalsPosition, "=");
             lua_setfield(L, -2, "equals");
 
@@ -587,7 +636,7 @@ struct AstSerialize : public Luau::AstVisitor
             lua_setfield(L, -2, "value");
         }
 
-        if (cstNode->separator != Luau::CstExprTable::Separator::Missing)
+        if (cstNode->separator != Luau::CstExprTable::Separator::Missing) // neoc: 0.740 Separator::Missing, not an empty std::optional
             serializeToken(cstNode->separatorPosition, cstNode->separator == Luau::CstExprTable::Separator::Comma ? "," : ";");
         else
             lua_pushnil(L);
@@ -687,7 +736,7 @@ struct AstSerialize : public Luau::AstVisitor
 
         size_t textLength = strlen(text);
 
-        Luau::Position endPosition{position.line, position.column + static_cast<uint32_t>(textLength)};
+        Luau::Position endPosition = endAfter(position, std::string_view{text, textLength}); // neoc: across lines
         serialize(Luau::Location{position, endPosition});
         lua_setfield(L, -2, "location");
 
@@ -905,7 +954,7 @@ struct AstSerialize : public Luau::AstVisitor
 
         switch (cstNode->quoteStyle)
         {
-        case Luau::CstExprConstantString::QuoteStyle::QuotedSingle:
+        case Luau::CstExprConstantString::QuoteStyle::QuotedSingle: // neoc: 0.740 scopes the enum (QuoteStyle::)
             lua_pushstring(L, "single");
             break;
         case Luau::CstExprConstantString::QuoteStyle::QuotedDouble:
@@ -983,7 +1032,7 @@ struct AstSerialize : public Luau::AstVisitor
         node->func->visit(this);
         lua_setfield(L, -2, "func");
 
-        if (cstNode->openParens != Luau::Position::missing())
+        if (cstNode->openParens != Luau::Position::missing()) // neoc: 0.740 Position::missing(), not std::optional
             serializeToken(cstNode->openParens, "(");
         else
             lua_pushnil(L);
@@ -998,7 +1047,7 @@ struct AstSerialize : public Luau::AstVisitor
         serialize(node->argLocation);
         lua_setfield(L, -2, "argLocation");
 
-        if (cstNode->closeParens != Luau::Position::missing())
+        if (cstNode->closeParens != Luau::Position::missing()) // neoc: 0.740 Position::missing(), not std::optional
             serializeToken(cstNode->closeParens, ")");
         else
             lua_pushnil(L);
@@ -1620,7 +1669,9 @@ struct AstSerialize : public Luau::AstVisitor
 
         serializeNodePreamble(node, "local", "stat");
 
-        serializeToken(node->location.begin, "local");
+        // neoc: Luau 0.740 parses `const x = 1` as a local marked `isConst` (Lute's 0.716 refuses it); the keyword
+        // token keeps its text, so `@std/syntax` prints `const` back instead of turning a constant into a variable.
+        serializeToken(node->location.begin, node->isConst ? "const" : "local");
         lua_setfield(L, -2, "localKeyword");
 
         const auto cstNode = lookupCstNode<Luau::CstStatLocal>(node);
@@ -1664,7 +1715,7 @@ struct AstSerialize : public Luau::AstVisitor
         node->to->visit(this);
         lua_setfield(L, -2, "to");
 
-        if (cstNode->stepCommaPosition != Luau::Position::missing())
+        if (cstNode->stepCommaPosition != Luau::Position::missing()) // neoc: 0.740 Position::missing(), not std::optional
         {
             serializeToken(cstNode->stepCommaPosition, ",");
             lua_setfield(L, -2, "stepComma");
@@ -1796,7 +1847,8 @@ struct AstSerialize : public Luau::AstVisitor
 
         const auto cstNode = lookupCstNode<Luau::CstStatLocalFunction>(node);
 
-        serializeToken(cstNode->localKeywordPosition, "local");
+        // neoc: `const function f() end` (Luau 0.740): the keyword position is the `const`'s, and its text is kept.
+        serializeToken(cstNode->localKeywordPosition, node->isConst ? "const" : "local");
         lua_setfield(L, -3, "localKeyword");
 
         serializeToken(cstNode->functionKeywordPosition, "function");
@@ -1924,7 +1976,7 @@ struct AstSerialize : public Luau::AstVisitor
 
         serializeNodePreamble(node, "reference", "type");
 
-        const auto cstNode = node->prefix || node->hasParameterList ? lookupCstNode<Luau::CstTypeReference>(node) : nullptr;
+        const auto cstNode = node->prefix || node->hasParameterList ? lookupCstNode<Luau::CstTypeReference>(node) : nullptr; // neoc: lookupCstNode returns T*, not Luau::NotNull
 
         if (node->prefix)
         {
@@ -1933,7 +1985,7 @@ struct AstSerialize : public Luau::AstVisitor
             lua_setfield(L, -2, "prefix");
 
             LUTE_ASSERT(cstNode);
-            LUTE_ASSERT(cstNode->prefixPointPosition != Luau::Position::missing());
+            LUTE_ASSERT(cstNode->prefixPointPosition != Luau::Position::missing()); // neoc: 0.740 Position::missing(), not std::optional
             serializeToken(cstNode->prefixPointPosition, ".");
             lua_setfield(L, -2, "prefixPoint");
         }
@@ -2035,7 +2087,7 @@ struct AstSerialize : public Luau::AstVisitor
                 node->indexer->resultType->visit(this);
                 lua_setfield(L, -2, "value");
 
-                if (item.separator != Luau::CstExprTable::Separator::Missing)
+                if (item.separator != Luau::CstExprTable::Separator::Missing) // neoc: 0.740 Separator::Missing, not std::optional
                     serializeToken(item.separatorPosition, item.separator == Luau::CstExprTable::Separator::Comma ? "," : ";");
                 else
                     lua_pushnil(L);
@@ -2073,9 +2125,8 @@ struct AstSerialize : public Luau::AstVisitor
                         lua_createtable(L, 0, preambleSize + 2);
 
                         Luau::Position initialPosition = item.stringPosition;
-                        Luau::Position endPosition = {
-                            initialPosition.line, initialPosition.column + static_cast<uint32_t>(strlen(item.stringInfo->sourceString.data))
-                        };
+                        // neoc: across the lines of a multi-line `[[...]]` key, as the token's own end is
+                        Luau::Position endPosition = endAfter(initialPosition, item.stringInfo->sourceString.data);
                         withLocation(Luau::Location{initialPosition, endPosition});
 
                         lua_pushstring(L, "type");
@@ -2086,14 +2137,20 @@ struct AstSerialize : public Luau::AstVisitor
 
                         switch (item.stringInfo->quoteStyle)
                         {
-                        case Luau::CstExprConstantString::QuoteStyle::QuotedSingle:
+                        case Luau::CstExprConstantString::QuoteStyle::QuotedSingle: // neoc: 0.740 scopes the enum
                             lua_pushstring(L, "single");
                             break;
                         case Luau::CstExprConstantString::QuoteStyle::QuotedDouble:
                             lua_pushstring(L, "double");
                             break;
+                        // neoc: Lute pushed nothing for a `[[...]]` key (`{ [ [[x]] ]: T }`, which its parser also
+                        // accepts), so the next `lua_setfield` took the wrong table and the stack drifted until the
+                        // process died; it is a "block" string here, with its depth, as an expression string is.
                         default:
-                            LUTE_ASSERT(false);
+                            lua_pushnumber(L, item.stringInfo->blockDepth);
+                            lua_setfield(L, -2, "blockDepth");
+                            lua_pushstring(L, "block");
+                            break;
                         }
                         lua_setfield(L, -2, "quoteStyle");
 
@@ -2104,10 +2161,13 @@ struct AstSerialize : public Luau::AstVisitor
                         // For simplicity, lets set the current position manually
                         // If string part was single line, end position = current position + 2 (start and end character)
                         // If string parts was multi line, end position = current position + 1 (just end character)
+                        // neoc: a `[[...]]` key's brackets are `depth + 2` characters on each side, not 1.
+                        const uint32_t delimiter =
+                            item.stringInfo->quoteStyle == Luau::CstExprConstantString::QuoteStyle::QuotedRaw ? item.stringInfo->blockDepth + 2 : 1;
                         if (initialPosition.line == currentPosition.line)
-                            currentPosition.column += 2;
+                            currentPosition.column += 2 * delimiter;
                         else
-                            currentPosition.column += 1;
+                            currentPosition.column += delimiter;
                     }
                     lua_setfield(L, -2, "key");
 
@@ -2126,7 +2186,7 @@ struct AstSerialize : public Luau::AstVisitor
                 prop->type->visit(this);
                 lua_setfield(L, -2, "value");
 
-                if (item.separator != Luau::CstExprTable::Separator::Missing)
+                if (item.separator != Luau::CstExprTable::Separator::Missing) // neoc: 0.740 Separator::Missing, not std::optional
                     serializeToken(item.separatorPosition, item.separator == Luau::CstExprTable::Separator::Comma ? "," : ";");
                 else
                     lua_pushnil(L);
@@ -2185,7 +2245,7 @@ struct AstSerialize : public Luau::AstVisitor
                     lua_pushnil(L);
                 lua_setfield(L, -2, "name");
 
-                if (i < cstNode->argumentNameColonPositions.size && cstNode->argumentNameColonPositions.data[i] != Luau::Position::missing())
+                if (i < cstNode->argumentNameColonPositions.size && cstNode->argumentNameColonPositions.data[i] != Luau::Position::missing()) // neoc: 0.740 Position::missing(), not std::optional
                     serializeToken(cstNode->argumentNameColonPositions.data[i], ":");
                 else
                     lua_pushnil(L);
@@ -2252,7 +2312,7 @@ struct AstSerialize : public Luau::AstVisitor
 
         serializeNodePreamble(node, "union", "type");
 
-        if (cstNode->leadingPosition != Luau::Position::missing())
+        if (cstNode->leadingPosition != Luau::Position::missing()) // neoc: 0.740 Position::missing(), not std::optional
             serializeToken(cstNode->leadingPosition, "|");
         else
             lua_pushnil(L);
@@ -2317,7 +2377,7 @@ struct AstSerialize : public Luau::AstVisitor
 
         serializeNodePreamble(node, "intersection", "type");
 
-        if (cstNode->leadingPosition != Luau::Position::missing())
+        if (cstNode->leadingPosition != Luau::Position::missing()) // neoc: 0.740 Position::missing(), not std::optional
             serializeToken(cstNode->leadingPosition, "&");
         else
             lua_pushnil(L);
@@ -2351,14 +2411,19 @@ struct AstSerialize : public Luau::AstVisitor
 
         switch (cstNode->quoteStyle)
         {
-        case Luau::CstExprConstantString::QuoteStyle::QuotedSingle:
+        case Luau::CstExprConstantString::QuoteStyle::QuotedSingle: // neoc: 0.740 scopes the enum
             lua_pushstring(L, "single");
             break;
         case Luau::CstExprConstantString::QuoteStyle::QuotedDouble:
             lua_pushstring(L, "double");
             break;
+        // neoc: Lute pushed nothing for `type T = [[x]]` (its parser accepts it too), so the next `lua_setfield` took
+        // the wrong table and the stack drifted until the process died; it is a "block" string here, with its depth.
         default:
-            LUTE_ASSERT(false);
+            lua_pushnumber(L, cstNode->blockDepth);
+            lua_setfield(L, -2, "blockDepth");
+            lua_pushstring(L, "block");
+            break;
         }
         lua_setfield(L, -2, "quoteStyle");
 
@@ -2401,7 +2466,7 @@ struct AstSerialize : public Luau::AstVisitor
         lua_setfield(L, -2, "name");
 
         if (node->defaultValue)
-            serializeToken(cstNode->defaultEqualsPosition, "=");
+            serializeToken(cstNode->defaultEqualsPosition, "="); // neoc: 0.740 Position, not std::optional
         else
             lua_pushnil(L);
         lua_setfield(L, -2, "equals");
@@ -2429,7 +2494,7 @@ struct AstSerialize : public Luau::AstVisitor
         lua_setfield(L, -2, "ellipsis");
 
         if (node->defaultValue)
-            serializeToken(cstNode->defaultEqualsPosition, "=");
+            serializeToken(cstNode->defaultEqualsPosition, "="); // neoc: 0.740 Position, not std::optional
         else
             lua_pushnil(L);
         lua_setfield(L, -2, "equals");
@@ -2455,7 +2520,7 @@ struct AstSerialize : public Luau::AstVisitor
 
         const auto cstNode = lookupCstNode<Luau::CstTypePackExplicit>(node);
 
-        if (cstNode->openParenthesesPosition != Luau::Position::missing())
+        if (cstNode->openParenthesesPosition != Luau::Position::missing()) // neoc: 0.740 has no hasParentheses: an open parenthesis position says so
             serializeToken(cstNode->openParenthesesPosition, "(");
         else
             lua_pushnil(L);
@@ -2470,7 +2535,7 @@ struct AstSerialize : public Luau::AstVisitor
             lua_pushnil(L);
         lua_setfield(L, -2, "tailType");
 
-        if (cstNode->openParenthesesPosition != Luau::Position::missing())
+        if (cstNode->openParenthesesPosition != Luau::Position::missing()) // neoc: 0.740 has no hasParentheses
             serializeToken(cstNode->closeParenthesesPosition, ")");
         else
             lua_pushnil(L);
@@ -2883,7 +2948,7 @@ int luau_parse(lua_State* L)
         size_t size = 0;
         for (auto error : errors)
         {
-            locationStrings.emplace_back(locationToString(error.getLocation()));
+            locationStrings.emplace_back(locationToString(error.getLocation())); // neoc: Luau::toString(Location) is in Analysis, not built
             size += locationStrings.back().size() + 2 + error.getMessage().size() + 1;
         }
 
@@ -2945,7 +3010,7 @@ int luau_parseexpr(lua_State* L)
         size_t size = 0;
         for (auto error : errors)
         {
-            locationStrings.emplace_back(locationToString(error.getLocation()));
+            locationStrings.emplace_back(locationToString(error.getLocation())); // neoc: Luau::toString(Location) is in Analysis, not built
             size += locationStrings.back().size() + 2 + error.getMessage().size() + 1;
         }
 
@@ -3004,7 +3069,7 @@ int compile_luau(lua_State* L)
     std::string* userdata = static_cast<std::string*>(lua_newuserdatadtor(
         L,
         sizeof(std::string),
-        [](lua_State*, void* ptr)
+        [](lua_State*, void* ptr) // neoc: 0.740 userdata destructors take the state
         {
             std::destroy_at(static_cast<std::string*>(ptr));
         }
@@ -3037,6 +3102,11 @@ int load_luau(lua_State* L)
     const std::string* bytecodeString = static_cast<std::string*>(luaL_checkudata(L, 1, kCompileResultType));
     const char* chunkname = luaL_checkstring(L, 2);
     int envIndex = lua_isnoneornil(L, 3) ? 0 : 3;
+
+    // neoc: `luau_load` reads its environment as a table without checking (`hvalue` in lvmload.cpp): a number, string
+    // or boolean there is read as a table pointer, so anything but a table (or nothing) is refused first, catchably.
+    if (envIndex != 0)
+        luaL_checktype(L, envIndex, LUA_TTABLE);
 
     if (luau_load(L, chunkname, bytecodeString->c_str(), bytecodeString->length(), envIndex) != 0)
         lua_error(L);

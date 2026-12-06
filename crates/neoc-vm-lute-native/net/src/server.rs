@@ -13,16 +13,18 @@
 //!   (`Server error: <message>`). A status Lute does not name is sent with the reason `Status`, as uWebSockets does.
 //! - **A WebSocket** (with a `websocket` table in the config): a `GET` with `Sec-WebSocket-Key` goes to the handler,
 //!   which accepts it with `server:upgrade(request)` (true) and returns nothing; without a handler it is accepted.
-//!   `open(ws)`, `message(ws, data)` (a string for text, a buffer for binary) and `close(ws, code, reason)` each run
+//!   That handler runs once, without waiting, as Lute resumes it once inside uWebSockets' upgrade callback: one that
+//!   waits or yields is let go of there (and what it waited on with it), and the request is answered `500` with
+//!   `upgrade handler cannot yield`, unless it had accepted the upgrade first. `open(ws)`, `message(ws, data)` (a string for text, a buffer for binary) and `close(ws, code, reason)` each run
 //!   on a thread of their own, with the same handle every time. `ws:send(data)` sends a string as text, a buffer as
 //!   binary, and returns the bytes queued (1 for an empty message, 0 once closed); `ws:close(code?, reason?)` sends
 //!   the close frame and calls `close` with that code and reason at once, as uWebSockets does. A message may be up
 //!   to 16 MiB.
 //!
-//! Known differences from Lute: the handler of an upgrade may wait (Lute answers `500 upgrade handler cannot yield`);
-//! `drain` is never called, because a send is queued without limit and never reports backpressure; a close frame
+//! Known differences from Lute: `drain` is never called, because a send is queued without limit and never reports backpressure; a close frame
 //! with no code reaches `close` as 1005, and a connection that drops as 1006. The `tls` option is not built: a
-//! config with one is refused.
+//! config with one is refused. A request body is read up to 64 MiB, and a longer one is answered `413 Payload Too
+//! Large` without running the handler; uWebSockets reads any length into memory, and Lute has no option for it.
 
 use std::convert::Infallible;
 use std::net::{SocketAddr, ToSocketAddrs as _};
@@ -72,6 +74,9 @@ pub fn open(lua: &Lua) -> mlua::Result<Table> {
 
 /// Lute's `kWebSocketMaxPayloadLength`: the largest message a server's WebSocket takes.
 const MAX_MESSAGE: usize = 16 * 1024 * 1024;
+/// The largest request body a server reads (it is held whole in memory, outside the VM's accounting): 64 MiB, the
+/// cap of `neoc-net`'s client. uWebSockets sets none and Lute offers no option; a longer body is answered `413`.
+const MAX_BODY: usize = 64 * 1024 * 1024;
 /// uSockets' listen backlog.
 const BACKLOG: u32 = 512;
 /// How long a WebSocket the script closed waits for the peer's close frame before it is dropped.
@@ -89,10 +94,14 @@ fn upgrade_key() -> LightUserData {
 
 /// Runs a server's callbacks, each event on a thread of its own: `(event, ...)`. A request's handler runs inside
 /// `pcall`, so an error becomes a `500` as in Lute, and may wait (Luau's `pcall` lets a thread yield through it). The
-/// WebSocket handles live here, by connection, so every callback of a connection gets the same one.
+/// handler of an upgrade request (one given its upgrade function, `b`) runs once in a coroutine instead, as Lute
+/// resumes it once: if it stops before it ends, the coroutine is closed (which lets go of what it waited on) and
+/// `yielded` answers. The WebSocket handles live here, by connection, so every callback of a connection gets the same
+/// one.
 const DISPATCH: &str = r#"
-local handler, open, message, close, server, respond, key = ...
+local handler, open, message, close, server, respond, yielded, key = ...
 local setmetatable, pcall = setmetatable, pcall
+local create, resume, status, closing = coroutine.create, coroutine.resume, coroutine.status, coroutine.close
 local sockets = {}
 local function noop()
     return false
@@ -105,7 +114,18 @@ return function(event, a, b, c)
         local upgrade = b or noop
         setmetatable(a, { [key] = upgrade })
         local current = setmetatable({ upgrade = upgrade }, { __index = server })
-        finish(c, pcall(handler, a, current))
+        if b == nil then
+            finish(c, pcall(handler, a, current))
+            return
+        end
+        local co = create(handler)
+        local ok, value = resume(co, a, current)
+        if status(co) == "suspended" then
+            closing(co)
+            yielded(c)
+        else
+            respond(c, ok, value)
+        end
     elseif event == "message" then
         message(sockets[a], b)
     elseif event == "open" then
@@ -267,16 +287,13 @@ fn serve(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
     let field = |name| websocket.map(|table| function_field(table, name)).transpose().map(Option::flatten);
     let (open, message, close) = (field("open")?, field("message")?, field("close")?);
     let respond = lua.create_function(respond)?;
+    let yielded = lua.create_function(yielded)?;
     let has_message = message.is_some();
-    let dispatch: Function = lua.load(DISPATCH).set_name("=serve").call((
-        config.handler.clone(),
-        open,
-        message,
-        close,
-        instance.clone(),
-        respond,
-        upgrade_key(),
-    ))?;
+    // on the engine's own built-ins: what the script did to its globals (`coroutine = {}`) changes nothing here
+    let dispatch: Function =
+        lua.load(DISPATCH).set_name("=serve").set_environment(neoc_vm_core::engine::built_ins(lua)?).call(
+            (config.handler.clone(), open, message, close, instance.clone(), respond, yielded, upgrade_key()),
+        )?;
     let (hold, callbacks) = scheduler::hold(lua, dispatch)?;
     *entry.hold.lock().unwrap_or_else(PoisonError::into_inner) = Some(hold);
 
@@ -370,11 +387,30 @@ fn respond(lua: &Lua, (responder, ok, value): (AnyUserData, bool, Value)) -> mlu
     let responder = responder.borrow::<Responder>()?;
     let upgraded = responder.upgrade.as_ref().is_some_and(|upgrade| upgrade.answer());
     let answer = if upgraded { Answer::Upgrade } else { Answer::Response(response_of(lua, ok, &value)?) };
+    send_answer(&responder, answer);
+    Ok(())
+}
+
+/// `yielded(responder)`: an upgrade request's handler stopped before it ended. Lute answers `500 upgrade handler
+/// cannot yield`, unless the handler had accepted the upgrade before it stopped.
+fn yielded(_: &Lua, responder: AnyUserData) -> mlua::Result<()> {
+    let responder = responder.borrow::<Responder>()?;
+    let upgraded = responder.upgrade.as_ref().is_some_and(|upgrade| upgrade.answer());
+    let answer = if upgraded {
+        Answer::Upgrade
+    } else {
+        Answer::Response(plain(StatusCode::INTERNAL_SERVER_ERROR, "upgrade handler cannot yield"))
+    };
+    send_answer(&responder, answer);
+    Ok(())
+}
+
+/// Hand the handler's answer to the request's task, once.
+fn send_answer(responder: &Responder, answer: Answer) {
     let sender = responder.sender.lock().unwrap_or_else(PoisonError::into_inner).take();
     if let Some(sender) = sender {
         let _ = sender.send(answer);
     }
-    Ok(())
 }
 
 /// A response with a plain body.
@@ -549,8 +585,11 @@ async fn answer(server: Arc<Server>, mut request: hyper::Request<Incoming>) -> h
     let body = if upgrading {
         Bytes::new()
     } else {
-        match request.body_mut().collect().await {
+        match http_body_util::Limited::new(request.body_mut(), MAX_BODY).collect().await {
             Ok(collected) => collected.to_bytes(),
+            Err(error) if error.is::<http_body_util::LengthLimitError>() => {
+                return plain(StatusCode::PAYLOAD_TOO_LARGE, "Payload Too Large");
+            }
             Err(_) => return plain(StatusCode::BAD_REQUEST, Bytes::new()),
         }
     };

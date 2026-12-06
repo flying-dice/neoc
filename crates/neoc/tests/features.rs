@@ -19,8 +19,9 @@
 use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use clap::{CommandFactory as _, FromArgMatches as _};
@@ -69,6 +70,17 @@ struct Cli {
     stdin: Option<String>,
     /// How long each program may run: `DEADLINE`, or `SLOW_DEADLINE` in a `@slow` scenario.
     deadline: Duration,
+    /// A program started and still running, which the scenario signals and waits for.
+    started: Option<Started>,
+}
+
+/// A program running in the background, and what it has printed so far.
+#[derive(Debug)]
+struct Started {
+    child: Child,
+    stdout: Arc<Mutex<Vec<u8>>>,
+    readers: Vec<std::thread::JoinHandle<()>>,
+    stderr: Arc<Mutex<Vec<u8>>>,
 }
 
 #[derive(Debug)]
@@ -93,6 +105,7 @@ impl Cli {
             lute: None,
             stdin: None,
             deadline: DEADLINE,
+            started: None,
         }
     }
 
@@ -108,16 +121,77 @@ impl Cli {
 
     /// Runs `program` (`neoc`, or a path under `work/`) with `args`, in `folder`, with no terminal.
     fn run(&mut self, program: &str, args: &[String]) {
-        let program = if program == "neoc" {
-            neoc_binary()
-        } else {
-            self.work().join(program)
-        };
+        let program = self.program(program);
         self.run_path(program, args);
     }
 
-    /// Runs the program at `program`, in `cwd` if the scenario set one and in `folder` otherwise, with a clean environment.
+    /// Starts `program` as [`Cli::run`] runs it, in the background.
+    fn start(&mut self, program: &str, args: &[String]) {
+        let mut child = self
+            .command(program, args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (stdout, stderr) = (
+            Arc::new(Mutex::new(Vec::new())),
+            Arc::new(Mutex::new(Vec::new())),
+        );
+        let readers = vec![
+            collect(child.stdout.take().unwrap(), stdout.clone()),
+            collect(child.stderr.take().unwrap(), stderr.clone()),
+        ];
+        self.started = Some(Started {
+            child,
+            stdout,
+            readers,
+            stderr,
+        });
+    }
+
+    fn started(&mut self) -> &mut Started {
+        self.started
+            .as_mut()
+            .expect("a scenario starts a program before it signals or waits for it")
+    }
+
+    /// The path of `program`: `neoc` is the binary under test, anything else a path under `work/`.
+    fn program(&self, program: &str) -> PathBuf {
+        if program == "neoc" {
+            neoc_binary()
+        } else {
+            self.work().join(program)
+        }
+    }
+
+    /// The command that runs `program` (as [`Cli::program`] finds it) with `args`.
+    fn command(&self, program: &str, args: &[String]) -> Command {
+        self.command_at(self.program(program), args)
+    }
+
+    /// Runs the program at `program` as [`Cli::command_at`] sets it up, with the scenario's input and deadline.
     fn run_path(&mut self, program: PathBuf, args: &[String]) {
+        let mut command = self.command_at(program, args);
+        let out = output_within(&mut command, self.stdin.as_deref(), self.deadline).unwrap_or_else(
+            |why| {
+                panic!(
+                    "scenario \"{}\": {why}: {} {args:?}",
+                    self.scenario,
+                    command.get_program().display()
+                )
+            },
+        );
+        self.run = Some(Run {
+            status: out.status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        });
+    }
+
+    /// The command that runs the program at `program` with `args`, in `cwd` if the scenario set one and in `folder`
+    /// otherwise, with a clean environment.
+    fn command_at(&self, program: PathBuf, args: &[String]) -> Command {
         let home = self.root.path().join("home");
         let mut command = Command::new(program);
         command.args(args).current_dir(
@@ -142,20 +216,7 @@ impl Cli {
             .env_remove("XDG_CACHE_HOME");
         command.env("TERM", "dumb").env("RUST_BACKTRACE", "0");
         command.envs(self.env.iter().map(|(name, value)| (name, value)));
-        let out = output_within(&mut command, self.stdin.as_deref(), self.deadline).unwrap_or_else(
-            |why| {
-                panic!(
-                    "scenario \"{}\": {why}: {} {args:?}",
-                    self.scenario,
-                    command.get_program().display()
-                )
-            },
-        );
-        self.run = Some(Run {
-            status: out.status.code().unwrap_or(-1),
-            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-        });
+        command
     }
 
     fn last(&self) -> &Run {
@@ -163,6 +224,22 @@ impl Cli {
             .as_ref()
             .expect("a scenario runs a program before it looks at what it printed")
     }
+}
+
+/// Reads `pipe` into `into` as it comes, until it closes.
+fn collect(
+    mut pipe: impl std::io::Read + Send + 'static,
+    into: Arc<Mutex<Vec<u8>>>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let mut buffer = [0u8; 4096];
+        while let Ok(n) = pipe.read(&mut buffer) {
+            if n == 0 {
+                break;
+            }
+            into.lock().unwrap().extend_from_slice(&buffer[..n]);
+        }
+    })
 }
 
 fn drain(mut pipe: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
@@ -308,6 +385,84 @@ fn have_run(cli: &mut Cli, args: String) {
 #[when(regex = r"^I run (\S+)(?: (.*))?$")]
 fn run(cli: &mut Cli, program: String, args: String) {
     cli.run(&program, &words(&args));
+}
+
+#[when(regex = r"^I start (\S+)(?: (.*))?$")]
+fn start(cli: &mut Cli, program: String, args: String) {
+    cli.start(&program, &words(&args));
+}
+
+#[when(regex = r"^it (prints|says on stderr) `(.+)`$")]
+fn it_prints(cli: &mut Cli, stream: String, text: String) {
+    let started = Instant::now();
+    let printed = if stream == "prints" {
+        cli.started().stdout.clone()
+    } else {
+        cli.started().stderr.clone()
+    };
+    while !String::from_utf8_lossy(&printed.lock().unwrap()).contains(&text) {
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "`{text}` was never printed: {:?}",
+            String::from_utf8_lossy(&printed.lock().unwrap())
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[when(regex = r"^I send it (SIGINT|SIGTERM)$")]
+fn send_signal(cli: &mut Cli, signal: String) {
+    let pid = cli.started().child.id().to_string();
+    let sent = Command::new("kill")
+        .args([format!("-{}", signal.trim_start_matches("SIG")), pid])
+        .status()
+        .unwrap();
+    assert!(sent.success(), "kill -{signal} failed");
+}
+
+#[when(regex = r"^it is still running after (\d+) seconds?$")]
+fn still_running(cli: &mut Cli, seconds: u64) {
+    std::thread::sleep(Duration::from_secs(seconds));
+    let status = cli.started().child.try_wait().unwrap();
+    assert!(status.is_none(), "it ended: {status:?}");
+}
+
+#[then(regex = r"^it ends within (\d+) seconds?$")]
+fn ends_within(cli: &mut Cli, seconds: u64) {
+    let Started {
+        mut child,
+        stdout,
+        readers,
+        stderr,
+    } = cli
+        .started
+        .take()
+        .expect("a scenario starts a program before it waits for it");
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if started.elapsed() >= Duration::from_secs(seconds) {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!(
+                "it did not end within {seconds} s: {:?}",
+                String::from_utf8_lossy(&stdout.lock().unwrap())
+            );
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    for reader in readers {
+        let _ = reader.join();
+    }
+    let text =
+        |bytes: &Arc<Mutex<Vec<u8>>>| String::from_utf8_lossy(&bytes.lock().unwrap()).into_owned();
+    cli.run = Some(Run {
+        status: status.code().unwrap_or(-1),
+        stdout: text(&stdout),
+        stderr: text(&stderr),
+    });
 }
 
 #[then(regex = r"^it exits with status (\d+)$")]

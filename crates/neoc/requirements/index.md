@@ -54,7 +54,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 
 ### Lute compatibility
 
-- [Run my Lute project on neoc unchanged](stories/030-run-my-lute-project-unchanged.md) (the goal: all 26 of Lute's test files pass; the plan and scoreboard)
+- [Run my Lute project on neoc unchanged](stories/030-run-my-lute-project-unchanged.md) (the goal: 25 of Lute's 26 test files pass, `std/luau` all but `typeofModule`; the plan and scoreboard)
 - [Use Lute's JSON library unchanged](stories/031-use-lutes-json-library-unchanged.md) (slice 1)
 
 ## Designs
@@ -66,6 +66,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Packages, bundles and compiled executables](designs/005-package-bundle-and-compile.md)
 - [Built-in module catalogue and the script environment](designs/006-built-in-module-catalogue.md)
 - [Native modules live in their own repositories](designs/007-vendored-native-plugins.md)
+- [Module authoring process after the Lute pivot](designs/008-module-authoring-process.md) (analysis of 2026-12-06: the process, gaps in neoc-module-dev-skill and mlua-ir, order of work)
 
 ## Decisions
 
@@ -100,6 +101,12 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Run Lute's own Luau library unchanged](decisions/028-run-lutes-own-luau-library-unchanged.md) (decided by the product owner, 2026-12-06)
 - [neoc's own library lives under `@neoc/` and stays reference-first](decisions/029-neocs-own-library-lives-under-neoc-and-stays-reference-first.md) (decided by the product owner, 2026-12-06)
 - [Environment variables configure the allow list, alongside the flags](decisions/030-environment-variables-configure-the-allow-list.md) (decided by the product owner, 2026-12-06)
+- [A grant trusts everything the module can do, `@lute/process` included](decisions/031-a-grant-trusts-everything-the-module-can-do.md) (decided by the product owner, 2026-12-06)
+- [No Luau type checker for now: `luau.typeofModule` stays absent](decisions/032-no-luau-type-checker-for-now.md) (decided by the product owner, 2026-12-06)
+- [Native modules are required through Luau aliases](decisions/033-native-modules-are-required-through-luau-aliases.md) (decided by the product owner, 2026-12-06)
+- [neoc's own and third-party modules keep fd-build's error model](decisions/034-neoc-modules-keep-fd-builds-error-model.md) (decided by the product owner, 2026-12-06)
+- [Type definitions are one `.luau` file per module](decisions/035-type-definitions-are-one-luau-file-per-module.md) (decided by the product owner, 2026-12-06)
+- [External modules move to the new process after `lute` lands, as v0.3.0](decisions/036-external-modules-move-after-lute-lands-as-v0-3-0.md) (decided by the product owner, 2026-12-06)
 
 ## Scope
 
@@ -182,7 +189,7 @@ Superseded by [decision 027](decisions/027-resolve-modules-by-luau-require-by-st
 18. **Settled: a home folder is needed only where something is kept.** The cache folder is looked up only when a library is to be extracted, so a compiled executable or a folder package with none runs without `HOME`; an archive run still needs the trust store ([Know where neoc keeps what is mine](stories/027-know-where-neoc-keeps-its-files.md)).
 19. **Limits count a folder's every entry.** Settled: every file of a folder counts toward the 32 MiB, whether or not neoc reads it. Open: `neoc run <dir>` counts every non-hidden file and folder against the 2,000-entry limit too, including a Rust `target/` folder, so an `app-rust` project folder is probably refused. Should a folder be read differently from an archive (skip `target/`)? See [Run an app from a folder, a zip or a tar.gz](stories/007-run-an-app-from-a-folder-or-archive.md). Decision in Jira: [NEOC-562](https://flying-dice.atlassian.net/browse/NEOC-562).
 20. **`*.test.luau` is not a test file.** README says nothing; the code summarises only `*.test.lua` and `*.spec.lua`, so a `greet.test.luau` runs, prints no summary and a failing test does not fail the run. Intended, given that the apps use `.luau`? See [Run test files and read the verdict](stories/023-run-tests.md). Decision in Jira: [NEOC-561](https://flying-dice.atlassian.net/browse/NEOC-561).
-21. **Ctrl-C on a script that ignores shutdown.** Code: neoc takes over Ctrl-C and SIGTERM to fire a shutdown signal for `std:workers`; a script that never waits for it may not be interruptible (inferred; not run). What should Ctrl-C do? See [Rely on the exit status and a clean shutdown](stories/024-rely-on-exit-status.md). Decision in Jira: [NEOC-560](https://flying-dice.atlassian.net/browse/NEOC-560).
+21. **Ctrl-C on a script that ignores shutdown.** Settled on 2026-12-06, with Lute as the reference (Lute exits on Ctrl-C): the first Ctrl-C or SIGTERM fires the shutdown signal of `std:workers`; a script waiting on it (`on_shutdown():wait()`) gets to finish its cleanup, and any other run ends with status 130 (SIGINT) or 143 (SIGTERM); a second signal ends the run at once. Runs now drain their timers and tasks (story 030), which had widened the question to every script that leaves one behind. See [Rely on the exit status and a clean shutdown](stories/024-rely-on-exit-status.md) and the [journal entry](../../../_docs/lua-vm-default-env/log/2026-12-06-threads-run-in-lutes-order.md). Decision in Jira: [NEOC-560](https://flying-dice.atlassian.net/browse/NEOC-560).
 
 ### Lute compatibility
 

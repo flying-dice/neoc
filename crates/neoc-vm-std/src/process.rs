@@ -55,7 +55,36 @@
 //! - `program` and `cwd` are paths: on Unix they need not be UTF-8.
 
 mod child;
-pub use child::kill_all;
+
+use std::sync::{Arc, Weak};
+
+/// A process started outside this module (`@lute/process`'s `run` and `system`) that [`kill_all`] must reach too.
+pub trait Kill: Send + Sync {
+    /// Kill the process, at once and without waiting, if it still runs.
+    fn kill(&self);
+}
+
+/// The processes [`track`] was given. Weakly: a process is let go of with its owner.
+static TRACKED: parking_lot::Mutex<Vec<Weak<dyn Kill>>> = parking_lot::Mutex::new(Vec::new());
+
+/// Have [`kill_all`] (and so [`crate::exit`]) kill `process` while it is alive.
+pub fn track<K: Kill + 'static>(process: &Arc<K>) {
+    let weak: Weak<dyn Kill> = Arc::downgrade(process) as Weak<dyn Kill>;
+    let mut tracked = TRACKED.lock();
+    tracked.retain(|other| other.strong_count() > 0);
+    tracked.push(weak);
+}
+
+/// Kill every process any script of this program started and that still runs, at once and without waiting: those
+/// of `std:process` and those given to [`track`]. For a program that is about to end by `std::process::exit`, which
+/// runs no destructor and no task. See [`crate::exit`].
+pub fn kill_all() {
+    child::kill_all();
+    let live: Vec<Arc<dyn Kill>> = TRACKED.lock().iter().filter_map(Weak::upgrade).collect();
+    for process in live {
+        process.kill();
+    }
+}
 
 #[cfg(test)]
 mod tests;

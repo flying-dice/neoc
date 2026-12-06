@@ -16,9 +16,8 @@
 //! Errors are raised as Lute's are, as plain strings ([`neoc_vm_core::lute::function`]), after the calling line.
 //!
 //! In a coroutine the script resumes itself (`coroutine.resume`), `wait`, `deferSelf` and the other modules' calls that
-//! wait yield it to whoever resumed it, and the scheduler resumes it in its turn, as in Lute. Known difference: in a
-//! coroutine resumed by the main chunk of an engine its embedder drives (not `neoc run`), they yield an mlua marker
-//! to the resumer and the coroutine is not resumed again.
+//! wait yield it to whoever resumed it, and the scheduler resumes it in its turn, as in Lute: in `neoc run`, and in an
+//! engine its embedder drives ([`neoc_vm_core::lute::async_function`]).
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
@@ -139,7 +138,11 @@ fn defer_self(lua: &Lua) -> mlua::Result<mlua::Function> {
             scheduler::next_turn().await;
             Ok(())
         })?;
-    lua.load(DEFER_SELF).set_name("=task.deferSelf").call((queue, turn))
+    // on the engine's own built-ins: a script that shadowed `coroutine` before it required the module changes nothing
+    lua.load(DEFER_SELF)
+        .set_name("=task.deferSelf")
+        .set_environment(neoc_vm_core::engine::built_ins(lua)?)
+        .call((queue, turn))
 }
 
 /// Whole milliseconds of `seconds`, as Lute's `static_cast<uint64_t>(seconds * 1000)` reads them (here what is not a
@@ -157,8 +160,10 @@ fn duration_milliseconds(value: &Value, index: usize, name: &str) -> LuteResult<
     }
 }
 
-/// `wait(dur?)`: yield the calling thread for `dur` (no time when it is absent); the seconds waited.
-fn wait(_lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<f64>> + use<>> {
+/// `wait(dur?)`: yield the calling thread for `dur` (no time when it is absent); the seconds waited. The wait is a
+/// timer of the scheduler's, set in the call, as Lute's is a libuv timer: one of no time fires on the loop's next
+/// turn (every thread queued before this one runs first), and timers fire in the order they were set, `delay`'s too.
+fn wait(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<f64>> + use<>> {
     let ms = match args.front() {
         Some(Value::Number(seconds)) => milliseconds(*seconds),
         #[allow(clippy::cast_precision_loss)]
@@ -166,14 +171,10 @@ fn wait(_lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
         Some(value @ Value::UserData(_)) => duration_milliseconds(value, 1, "wait")?,
         _ => 0,
     };
+    let start = tokio::time::Instant::now();
+    let timer = scheduler::sleep(lua, Duration::from_millis(ms));
     Ok(async move {
-        let start = tokio::time::Instant::now();
-        if ms == 0 {
-            // a timer of no time fires on the loop's next turn: every thread queued before this one runs first
-            scheduler::next_turn().await;
-        } else {
-            tokio::time::sleep(Duration::from_millis(ms)).await;
-        }
+        timer.await;
         #[allow(clippy::cast_precision_loss)]
         Ok(start.elapsed().as_millis() as f64 / 1000.0)
     })
@@ -261,6 +262,87 @@ mod tests {
         assert_eq!(log(&lua), ["main", "waited", "delayed arg"]);
     }
 
+    /// Decision 025: a `delay` of no time made before a `wait()` runs before the wait returns, as Lute's timers fire in
+    /// the order they were set; and a `wait` made first returns first.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn timers_fire_in_the_order_they_were_set() {
+        let lua = lua();
+        run(
+            &lua,
+            r#"
+            log = {}
+            task.delay(0, function() table.insert(log, "delayed") end)
+            task.wait()
+            table.insert(log, "waited")
+            task.spawn(function() task.wait() table.insert(log, "spawned waited") end)
+            task.delay(0, function() table.insert(log, "delayed after") end)
+            "#,
+        )
+        .await
+        .expect("run");
+        assert_eq!(log(&lua), ["delayed", "waited", "spawned waited", "delayed after"]);
+    }
+
+    /// A thread that waits and that something else resumes meanwhile (`task.resume`) waits again on the same call:
+    /// its wake-up is not lost, and the run ends (it once waited for ever).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_waiting_thread_resumed_by_something_else_still_wakes() {
+        let lua = lua();
+        let ran = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            run(
+                &lua,
+                r#"
+                log = {}
+                local th = task.spawn(function()
+                    task.wait(0.05)
+                    table.insert(log, "woke")
+                    coroutine.yield()
+                    table.insert(log, "never")
+                end)
+                task.resume(th)
+                table.insert(log, "main end")
+                "#,
+            ),
+        )
+        .await;
+        ran.expect("the run ended").expect("run");
+        assert_eq!(log(&lua), ["main end", "woke"]);
+    }
+
+    /// Decision 025: each `delay` of one thread is a resume of its own, as each of Lute's is a timer of its own: two
+    /// delays of a coroutine resume it twice, in the order of their deadlines; closing a thread drops its delays.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn two_delays_of_one_thread_resume_it_twice() {
+        let lua = lua();
+        let started = std::time::Instant::now();
+        run(
+            &lua,
+            r#"
+            log = {}
+            local co = coroutine.create(function(...)
+                table.insert(log, "first " .. table.concat({ ... }, ","))
+                while true do
+                    table.insert(log, "again " .. table.concat({ coroutine.yield() }, ","))
+                end
+            end)
+            task.delay(0.04, co, "b")
+            task.delay(0.02, co, "a")
+            local closed = coroutine.create(function() table.insert(log, "never") end)
+            task.delay(5, closed)
+            task.delay(6, closed)
+            coroutine.close(closed)
+            "#,
+        )
+        .await
+        .expect("run");
+        assert_eq!(log(&lua), ["first a", "again b"]);
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(4),
+            "the run waited for a closed thread's delays"
+        );
+    }
+
     /// The thread `spawn` returns waits suspended; `coroutine.close` lets it go and the run ends without waiting for
     /// its timer.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -328,6 +410,31 @@ mod tests {
             say(coroutine.status(waiting) .. " " .. coroutine.status(deferring))
             "##,
         )
+        .await
+        .expect("run");
+        assert_eq!(log(&lua), ["w1", "1", "d1", "1", "d2", "other", "w2", "dead dead"]);
+    }
+
+    /// The same in the main chunk of an engine its embedder drives itself (`exec_async`, as `NeoCloud` does): the
+    /// coroutine yields to the main chunk, and the scheduler's own loop finishes it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_coroutine_the_script_resumes_in_an_embedded_engine_yields_to_it_too() {
+        let lua = lua();
+        lua.load(
+            r##"
+            log = {}
+            local function say(s) table.insert(log, s) end
+            local waiting = coroutine.create(function() say("w1") task.wait(0.01) say("w2") end)
+            local deferring = coroutine.create(function() say("d1") task.deferSelf() say("d2") end)
+            say(tostring(select("#", coroutine.resume(waiting))))
+            say(tostring(select("#", coroutine.resume(deferring))))
+            task.defer(function() say("other") end)
+            task.wait(0.05)
+            say(coroutine.status(waiting) .. " " .. coroutine.status(deferring))
+            "##,
+        )
+        .set_name("@main.luau")
+        .exec_async()
         .await
         .expect("run");
         assert_eq!(log(&lua), ["w1", "1", "d1", "1", "d2", "other", "w2", "dead dead"]);

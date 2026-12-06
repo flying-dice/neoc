@@ -11,6 +11,8 @@
 //!   async-http-client (`options`): 10 s to connect, 60 s without data, 16 redirects, 64 MiB of body read whole. Its
 //!   body can be streamed both ways ([`RequestBody::Stream`], [`Body::chunk`]).
 //! - **A WebSocket** ([`websocket::connect`]) is tungstenite over the same connection, after RFC 6455.
+//! - **A proxy** ([`Proxy`]) is used only when the caller passes one: an `http://` proxy, in absolute form for plain
+//!   HTTP and through a `CONNECT` tunnel for the rest. Nothing here reads the proxy environment variables.
 //! - **A failure** is a [`NetError`] of a stable kind.
 //!
 //! The tasks a client starts (a connection's driver) are started with the caller's [`Spawner`], so an engine that
@@ -20,6 +22,7 @@ mod error;
 mod exchange;
 mod idle;
 mod options;
+mod proxy;
 mod redirect;
 mod tls;
 pub mod websocket;
@@ -37,6 +40,7 @@ pub use exchange::{Body, BodyCloser, HttpPool, Response, send};
 pub use options::{
     ClientOptions, DEFAULT_CONNECT, DEFAULT_IDLE, DEFAULT_MAX_BODY, DEFAULT_REDIRECTS, Prepared, RequestBody,
 };
+pub use proxy::Proxy;
 
 /// Starts a task the client needs (a connection's driver) and gives the handle that stops it. An engine registers
 /// the task, so that shutting the engine down stops it.

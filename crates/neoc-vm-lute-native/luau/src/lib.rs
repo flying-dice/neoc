@@ -10,6 +10,13 @@
 //!   Lute, so bytecode read from a file or a string cannot be run (neoc's decision 015, never run Luau bytecode a person
 //!   hands over, since Luau does not verify it).
 //! - `resolveModule` resolves on the file system as Lute does, with Luau's require navigator and `.luaurc` aliases.
+//!   It can test whether a file exists anywhere on disk, not only in the folder `require` is confined to. A
+//!   `.config.luau` it runs gets 2 seconds, as in Luau's own `require` (Lute sets no limit): one that runs longer is
+//!   stopped, and `resolveModule` raises "configuration execution timed out".
+//! - `parse` reads Luau 0.740's grammar, which Lute's 0.716 does not: `const x = 1` and `const function f() end`
+//!   keep their keyword (`localKeyword.text` is `"const"`), so `@std/syntax` prints them back unchanged.
+//! - Two crashes of Lute's own file are fixed: `load` refuses an environment that is not a table, and a `[[...]]`
+//!   string singleton type parses (as `quoteStyle = "block"`) instead of ending the process.
 //!
 //! The build (`build.rs`) refuses a `Cargo.lock` whose `luau0-src` is not the one the headers in `luau/` came from.
 
@@ -39,7 +46,11 @@ pub fn open(lua: &Lua) -> mlua::Result<Table> {
     // build checks the version), so the engine may call it like any C function: it uses only the Lua C API on the
     // state it is given and returns the count of values it pushed (1, the table). Its functions and the errors they
     // raise (C++ exceptions, as mlua's Luau is built) stay inside the engine's protected calls: the engine calls them,
-    // never Rust code directly, so no exception crosses a Rust frame.
+    // never Rust code directly, so no exception crosses a Rust frame. What a script passes them is checked before it
+    // reaches a Luau call that trusts its type: `load` takes only a compile result's userdata and a table (or nothing)
+    // as its environment, the rest take strings or span tables read through the checked C API; the syntax walk keeps
+    // the Lua stack balanced for every node Luau 0.740 builds (its feature-flagged syntax is off) and raises an error,
+    // never reads outside the source, when a position is missing. Each is marked `neoc:` in `cpp/` and tested below.
     let opener = unsafe { lua.create_c_function(neoc_luteopen_luau) }?;
     opener.call(())
 }
@@ -114,6 +125,106 @@ mod tests {
         assert!(text.starts_with("false|"), "{text}");
         assert!(text.contains("CompileResult expected"), "{text}");
         assert!(text.contains("|false|"), "{text}");
+        Ok(())
+    }
+
+    #[test]
+    fn load_refuses_an_environment_that_is_not_a_table() -> mlua::Result<()> {
+        // each once killed the process: `luau_load` read the value as a table pointer
+        let text = run(r"local compiled = luau.compile('return 1')
+            local out = {}
+            for _, env in { 42, 'some string', true, false, function() end, compiled } do
+                local ok, e = pcall(luau.load, compiled, '=c', env)
+                table.insert(out, tostring(ok) .. ':' .. tostring(string.find(e, 'table expected', 1, true) ~= nil))
+            end
+            local f = luau.load(compiled, '=c', nil)
+            table.insert(out, tostring(f()))
+            return table.concat(out, ',')")?;
+        assert_eq!(text, "false:true,false:true,false:true,false:true,false:true,false:true,1");
+        Ok(())
+    }
+
+    #[test]
+    fn parse_keeps_the_const_keyword() -> mlua::Result<()> {
+        let text = run(r"local stat = luau.parse('const x = 1').root.statements[1]
+            local func = luau.parse('const function f() end').root.statements[1]
+            local plain = luau.parse('local y = 2').root.statements[1]
+            return table.concat({
+                stat.tag, stat.localKeyword.text, stat.variables[1].node.name.text,
+                func.tag, func.localKeyword.text, plain.localKeyword.text,
+            }, '|')")?;
+        assert_eq!(text, "local|const|x|localfunction|const|local");
+        Ok(())
+    }
+
+    #[test]
+    fn a_block_string_singleton_type_parses() -> mlua::Result<()> {
+        // Lute pushed nothing for these: the walk's stack drifted and, repeated, ended the process
+        let text = run(r"local alias = luau.parse('type T = [==[x]==]').root.statements[1]
+            local key = luau.parse('type U = { [ [[k]] ]: number, z: string }').root.statements[1].type.entries[1].key
+            local many = {}
+            for i = 1, 300 do table.insert(many, 'type T' .. i .. ' = [[x]] | { [ [[y]] ]: number }') end
+            local ok = pcall(luau.parse, table.concat(many, '\n'))
+            return table.concat({
+                alias.tag, alias.type.tag, alias.type.quoteStyle, tostring(alias.type.blockDepth), alias.type.token.text,
+                key.quoteStyle, tostring(key.blockDepth), key.token.text, tostring(ok),
+            }, '|')")?;
+        assert_eq!(text, "typealias|string|block|2|x|block|0|k|true");
+        Ok(())
+    }
+
+    /// A block string over several lines, as a table type's key or as an expression: its span and its token's end
+    /// on the line where it ends, not on its first line.
+    #[test]
+    fn a_multi_line_block_string_ends_on_its_last_line() -> mlua::Result<()> {
+        let text = run(
+            r"local entry = luau.parse('type U = { [ [[a\nbc]] ]: number }').root.statements[1].type.entries[1]
+            local expr = luau.parse('local s = [[x\nyz]]').root.statements[1].values[1].node
+            local function span(s) return `{s.beginLine}:{s.beginColumn}-{s.endLine}:{s.endColumn}` end
+            return table.concat({
+                span(entry.key.location), span(entry.key.token.location), span(entry.colon.location),
+                span(expr.token.location),
+            }, '|')",
+        )?;
+        assert_eq!(text, "1:14-2:3|1:14-2:3|2:7-2:8|1:11-2:3");
+        Ok(())
+    }
+
+    #[test]
+    fn span_numbers_out_of_range_are_clamped() -> mlua::Result<()> {
+        let text = run(
+            r"local s = luau.span.create({ beginLine = 0/0, beginColumn = 1e300, endLine = -1e300, endColumn = 3 })
+            return tostring(s.beginLine) .. '|' .. tostring(s.endColumn)",
+        )?;
+        assert_eq!(text, "0|3");
+        Ok(())
+    }
+
+    #[test]
+    fn resolve_module_stops_a_config_that_never_ends() -> mlua::Result<()> {
+        // on the config's main thread, and in a coroutine it starts (whose errors `wrap` passes on)
+        for (case, config) in [
+            ("main", "while true do end\nreturn {}"),
+            ("coroutine", "coroutine.wrap(function() while true do end end)()\nreturn {}"),
+        ] {
+            let dir =
+                std::env::temp_dir().join(format!("neoc-lute-luau-config-{case}-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).map_err(mlua::Error::external)?;
+            std::fs::write(dir.join(".config.luau"), config).map_err(mlua::Error::external)?;
+            std::fs::write(dir.join("main.luau"), "return 1").map_err(mlua::Error::external)?;
+            let main = dir.join("main.luau").to_string_lossy().replace('\\', "/");
+            let started = std::time::Instant::now();
+            let text = run(&format!(
+                r"local ok, e = pcall(luau.resolveModule, '@alias/thing', '@{main}')
+                return tostring(ok) .. '|' .. e"
+            ));
+            let took = started.elapsed();
+            std::fs::remove_dir_all(&dir).map_err(mlua::Error::external)?;
+            let text = text?;
+            assert!(text.starts_with("false|"), "{case}: {text}");
+            assert!(text.contains("configuration execution timed out"), "{case}: {text}");
+            assert!(took < std::time::Duration::from_secs(10), "{case}: took {took:?}");
+        }
         Ok(())
     }
 

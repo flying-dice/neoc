@@ -371,9 +371,24 @@ fn terminal_prompter(
     })
 }
 
-/// The command line as clap reads it. A first argument that is neither a subcommand nor a flag is a script to run, as
-/// Lute's CLI takes it (`climain.cpp`, "Default to 'run' command"): `neoc s.luau a b` is `neoc run s.luau -- a b`, every
-/// argument after the script being the script's own.
+/// Whether a first argument that is not a subcommand names a script: an existing file, or a name ending in `.luau` or
+/// `.lua`, in any case (so a missing script is reported as missing). Any other word stays clap's unknown subcommand,
+/// exit 2 (story 024). The name's end is matched as it is written, so `.luau` alone is a script's name too (where
+/// `Path::extension` sees a file named `.luau` with no extension).
+fn names_a_script(first: &str) -> bool {
+    let ends_with = |suffix: &str| {
+        first
+            .len()
+            .checked_sub(suffix.len())
+            .and_then(|at| first.as_bytes().get(at..))
+            .is_some_and(|end| end.eq_ignore_ascii_case(suffix.as_bytes()))
+    };
+    ends_with(".luau") || ends_with(".lua") || std::path::Path::new(first).is_file()
+}
+
+/// The command line as clap reads it. A first argument that is no subcommand or flag and names a script
+/// ([`names_a_script`]) is run, as Lute's CLI takes it (`climain.cpp`, "Default to 'run' command"): `neoc s.luau a b` is
+/// `neoc run s.luau -- a b`, every argument after the script being the script's own.
 fn command_line(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
     let mut args: Vec<OsString> = args.into_iter().collect();
     let command = Cli::command();
@@ -385,7 +400,7 @@ fn command_line(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
     };
     let script = args.get(1).is_some_and(|first| {
         let first = first.to_string_lossy();
-        !first.starts_with('-') && !known(&first)
+        !first.starts_with('-') && !known(&first) && names_a_script(&first)
     });
     if script {
         let rest = args.split_off(2);
@@ -465,6 +480,12 @@ mod tests {
             ["neoc", "run", "s.luau", "--", "a", "-A"]
         );
         assert_eq!(line(&["neoc", "s.luau"]), ["neoc", "run", "s.luau", "--"]);
+        assert_eq!(line(&["neoc", "s.lua"]), ["neoc", "run", "s.lua", "--"]);
+        // an existing file runs whatever its name (the tests run in the crate's folder)
+        assert_eq!(
+            line(&["neoc", "Cargo.toml", "a"]),
+            ["neoc", "run", "Cargo.toml", "--", "a"]
+        );
         for kept in [
             &["neoc", "run", "s.luau"][..],
             &["neoc", "help"],
@@ -472,6 +493,8 @@ mod tests {
             &["neoc", "-A", "s.luau"],
             &["neoc", "--version"],
             &["neoc"],
+            &["neoc", "bogus"],
+            &["neoc", "build", "x"],
         ] {
             assert_eq!(line(kept), kept, "{kept:?}");
         }

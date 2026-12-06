@@ -14,7 +14,7 @@ def test_a_shebang_or_bom_script_runs_and_keeps_its_line_numbers(sandbox, prefix
     sandbox.write("main.luau", prefix + body)
     res = sandbox.run("main.luau")
     assert res.stdout.strip() == "ran" and res.returncode == 1, res
-    assert "main.luau\"]:3:" in res.stderr and "on line three" in res.stderr, res
+    assert "main.luau:3: on line three" in res.stderr and "[string" not in res.stderr, res
 
 
 @pytest.mark.story(*STORY, ac=2)
