@@ -1,0 +1,10 @@
+{
+  "std/luau.test.luau": {
+    "why": "decision 032, typeofModule is not built",
+    "cases": [
+      "LuauTypeofModuleSuite.typeofModuleReturnsTable",
+      "LuauTypeofModuleSuite.typeofModuleReturnsTypepackWithMultipleValues",
+      "LuauTypeofModuleSuite.typeofModuleReturnsTypepackWithVariadicTail"
+    ]
+  }
+}

@@ -62,13 +62,13 @@ fn write(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
                 text.extend_from_slice(&part.as_bytes());
                 continue;
             }
-            number @ (Value::Integer(_) | Value::Number(_)) => match lua.coerce_string(number)? {
-                Some(part) => {
-                    text.extend_from_slice(&part.as_bytes());
-                    continue;
-                }
-                None => "number",
-            },
+            // a number always makes a string
+            number @ (Value::Integer(_) | Value::Number(_)) => {
+                text.extend(
+                    lua.coerce_string(number)?.map_or_else(Vec::new, |part| part.as_bytes().to_vec()),
+                );
+                continue;
+            }
             other => other.type_name(),
         };
         return Err(LuteError::Located(format!(
@@ -353,6 +353,64 @@ mod tests {
         assert_eq!(read_once(&mut input).unwrap().as_deref(), Some(&b"line one\nline two\n"[..]));
         assert_eq!(read_once(&mut input).unwrap(), None);
         assert_eq!(strerror(&std::io::Error::from(std::io::ErrorKind::BrokenPipe)), "broken pipe");
+    }
+
+    #[test]
+    fn numbers_are_written_as_the_strings_they_make() {
+        let lua = mlua::Lua::new();
+        lua.globals().set("io", open(&lua).unwrap()).unwrap();
+        // one write of a newline reaches standard output: the number is made a string, the newline is the only byte
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(lua.load("io.write(1, 2.5, '\\n')").exec_async()).unwrap();
+    }
+
+    /// A reader that fails with `kind` once, then ends.
+    struct Failing(Option<std::io::ErrorKind>);
+
+    impl std::io::Read for Failing {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            match self.0.take() {
+                Some(kind) => Err(std::io::Error::from(kind)),
+                None => Ok(0),
+            }
+        }
+    }
+
+    #[test]
+    fn an_interrupted_read_is_retried_and_another_failure_is_reported() {
+        assert_eq!(read_once(&mut Failing(Some(std::io::ErrorKind::Interrupted))).unwrap(), None);
+        let error = read_once(&mut Failing(Some(std::io::ErrorKind::PermissionDenied))).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn errors_are_worded_as_libuv_words_them() {
+        use std::io::{Error, ErrorKind};
+        for (kind, text) in [
+            (ErrorKind::BrokenPipe, "broken pipe"),
+            (ErrorKind::InvalidInput, "invalid argument"),
+            (ErrorKind::ConnectionReset, "connection reset by peer"),
+            (ErrorKind::OutOfMemory, "not enough memory"),
+            (ErrorKind::Other, "unknown error"),
+        ] {
+            assert_eq!(strerror(&Error::from(kind)), text);
+        }
+        #[cfg(unix)]
+        for (errno, text) in [
+            (rustix::io::Errno::PIPE, "broken pipe"),
+            (rustix::io::Errno::BADF, "bad file descriptor"),
+            (rustix::io::Errno::IO, "i/o error"),
+            (rustix::io::Errno::AGAIN, "resource temporarily unavailable"),
+            (rustix::io::Errno::NOSPC, "no space left on device"),
+            (rustix::io::Errno::FBIG, "file too large"),
+            (rustix::io::Errno::INVAL, "invalid argument"),
+            (rustix::io::Errno::ISDIR, "illegal operation on a directory"),
+            (rustix::io::Errno::CONNRESET, "connection reset by peer"),
+            (rustix::io::Errno::NOMEM, "not enough memory"),
+            (rustix::io::Errno::PERM, "unknown error"),
+        ] {
+            assert_eq!(strerror(&Error::from_raw_os_error(errno.raw_os_error())), text);
+        }
     }
 
     #[test]

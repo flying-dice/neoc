@@ -192,6 +192,24 @@ mod tests {
         assert!(!all().iter().any(|(key, _)| *key == name));
     }
 
+    /// A variable the program started with is replaced in its place and can be removed from the walk; both are put
+    /// back at the end so the tests that start processes see what they did.
+    #[test]
+    fn a_change_to_an_inherited_variable_replaces_it_in_the_walk() {
+        // cargo sets this for a test it runs; without it there is nothing inherited to change
+        let name = b"CARGO_PKG_NAME".to_vec();
+        let Some(original) = get(&name) else { return };
+        set(name.clone(), Some(b"changed".to_vec())).unwrap();
+        let walked = all();
+        let hits: Vec<_> = walked.iter().filter(|(key, _)| *key == name).collect();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].1, b"changed");
+        set(name.clone(), None).unwrap();
+        assert!(!all().iter().any(|(key, _)| *key == name));
+        set(name.clone(), Some(original.clone())).unwrap();
+        assert_eq!(get(&name), Some(original));
+    }
+
     #[test]
     fn a_name_setenv_refuses_is_refused() {
         assert!(set(Vec::new(), Some(b"x".to_vec())).is_err());

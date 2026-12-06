@@ -173,6 +173,42 @@ async fn failures_read_as_lutes() {
     assert_eq!(parts[3], "bad");
 }
 
+/// A path that is not a string is refused as `luaL_checkstring` refuses it; a number is the path it spells.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_path_is_read_as_luau_reads_a_string() {
+    let out = run(
+        &[("12.luau", "return { name = function() return 'twelve' end }")],
+        r#"local vm = require("@lute/vm")
+        local _, boolean = pcall(vm.create, true)
+        local _, none = pcall(vm.create)
+        local _, light = pcall(vm.create, newproxy())
+        return table.concat({ boolean, none, light, vm.create(12).name() }, "|")"#,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        out,
+        "invalid argument #1 to 'create' (string expected, got boolean)|\
+         invalid argument #1 to 'create' (string expected, got no value)|\
+         invalid argument #1 to 'create' (string expected, got userdata)|twelve"
+    );
+}
+
+/// nil, booleans, integers and nested tables cross both ways by value.
+#[tokio::test(flavor = "multi_thread")]
+async fn plain_values_cross_both_ways() {
+    let out = run(
+        &[("echo.luau", "return { echo = function(...) return ... end }")],
+        r#"local vm = require("@lute/vm")
+        local c = vm.create("./echo")
+        local a, b, n, t = c.echo(nil, true, 7, { inner = { false, 2.5 } })
+        return table.concat({ tostring(a), tostring(b), tostring(n), tostring(t.inner[1]), tostring(t.inner[2]) }, ",")"#,
+    )
+    .await
+    .unwrap();
+    assert_eq!(out, "nil,true,7,false,2.5");
+}
+
 /// Calls into one child overlap: each runs on a thread of the child's own while the callers wait, so a short call made
 /// second answers before a long one made first.
 #[tokio::test(flavor = "multi_thread")]

@@ -387,6 +387,30 @@ mod tests {
         assert_eq!((value, negative.as_str(), zero.as_str()), (42, "main.luau:2: negative", "zero"));
     }
 
+    /// The registry's lookups, over the module the `luau_require` tests link at `@lute/neoc-test/answer`.
+    #[test]
+    fn the_registry_finds_folders_files_and_names() {
+        use super::{file, grant_name, is_dir, is_dir_of, module, names};
+        assert!(module("neoc-test/answer").is_some() && module("neoc-test").is_none());
+        assert!(is_dir("") && is_dir("neoc-test") && !is_dir("neoc-test/answer") && !is_dir("nope"));
+        assert!(is_dir_of("neoc-test", |name| name.ends_with("answer")));
+        assert!(!is_dir_of("neoc-test", |_| false));
+        assert!(file("neoc-test/answer.luau").is_some());
+        assert!(file("neoc-test/answer/init.luau").is_none(), "an init file stands for a folder only");
+        assert!(file("neoc-test/answer.lua").is_none() && file("nope.luau").is_none());
+        assert!(names().contains(&"neoc-test/answer"));
+        assert!(names().windows(2).all(|pair| pair[0] <= pair[1]), "sorted");
+        assert_eq!(grant_name("process"), "@lute/process");
+    }
+
+    #[test]
+    fn the_invocation_is_what_the_host_recorded() {
+        let lua = mlua::Lua::new();
+        assert_eq!(super::invocation(&lua), None);
+        super::set_invocation(&lua, "s.luau", &["a".to_owned()]);
+        assert_eq!(super::invocation(&lua), Some(vec!["s.luau".to_owned(), "a".to_owned()]));
+    }
+
     #[test]
     fn values_pass_through_and_engine_errors_stay_the_engines() {
         let lua = lua();

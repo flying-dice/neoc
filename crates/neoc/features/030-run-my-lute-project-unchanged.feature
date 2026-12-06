@@ -1,0 +1,814 @@
+@story-030
+Feature: Run my Lute project on neoc unchanged
+  As a Lute user
+  I want to run my project's scripts with neoc without changing their source
+  So that I can switch runtimes and keep my code
+
+  Story: [030 Run my Lute project on neoc unchanged](../requirements/stories/030-run-my-lute-project-unchanged.md)
+
+  The goal, since decision 032, is that 25 of Lute's 26 test files at the pinned release (v1.0.0) pass on neoc, and
+  that `std/luau` passes every case but its three `typeofModule` cases, which decision 032 leaves unbuilt. This
+  feature holds the criteria as checks. Lute itself is the independent oracle: its test files come from its own
+  checkout, and where a script is compared with `lute run`, Lute runs it from its own Docker image, pinned by tag and
+  digest (`ghcr.io/luau-lang/lute:1.0.0`), so the expected output is never produced by neoc.
+
+  Criterion 1 (one command runs the 26 files) is the scoreboard, `bun scripts/lute-tests.ts`; the scenarios below
+  check what it promises, over its own fixtures, including the expected gap it allows (`scripts/lute-tests.gaps.json`
+  lists exactly the three `typeofModule` cases). Criterion 2 (the files pass) is the outline over Lute's test files: a
+  file is added as a row when it turns green, so the rows are the files that pass today (25 of 26), and the scenario
+  for `std/luau` pins its gap: a case that starts failing, or a `typeofModule` case that starts passing, fails it.
+  Criterion 3 (the same output and exit status as `lute run`) is the outlines over example scripts, each run under
+  neoc and under Lute, and the scenarios per `@lute` module after them: each runs a script whose expected output is
+  what Lute v1.0.0 printed for the same script, run as `./main.luau`, when the scenario was written (checked again
+  whenever its script changes), so they run without Docker.
+
+  Where the two runtimes differ, the example is not rewritten to hide it. The differences found so far are
+  compatibility bugs, kept out of the rows and scripts until they are fixed:
+  - a script run by a bare name (`neoc run main.luau`) is named `main.luau` in an error message, where `lute run
+    main.luau` names it `./main.luau`; run as `./main.luau` the two agree;
+  - `@batteries` is an alias only inside Lute's own source: `lute run` on a script that requires
+    `@batteries/base64` fails with "@batteries is not a valid alias" (Lute's `@std` libraries use it internally),
+    where neoc resolves it, so the example scripts use no `@batteries` (Lute's own test files cover it);
+  - an uncaught error is framed differently on stderr (neoc: `runtime error: ...` and `stack traceback:`, which also
+    lists neoc's own frames such as `lute:7: in function 'finish'`; Lute: the message, then `stacktrace:`), so the
+    error scenario compares the message line, not the whole of stderr;
+  - `@lute/net`: a request to a port nothing listens on fails with `network request failed: tcp connect error:
+    Connection refused (os error 61)` on neoc, `network request failed: Failed to connect to 127.0.0.1 port <port>
+    after 0 ms: Could not connect to server` on Lute;
+  - `@lute/vm`: Lute's forwarded call returns the call's arguments before its results (`child.add(2, 3)` gives `2 3
+    5`), neoc's the results alone (`5`); a missing module in `pcall(vm.create, ...)` fails with `require is not
+    supported in this context` on Lute, with `could not resolve child component` and a stacktrace of neoc's own
+    frames (`__mlua_require`, `__neoc_require`) on neoc;
+  - `@lute/crypto`: `digest` and `secretbox.seal` take a number as the string it makes (`digest(md5, 1)` is the
+    digest of `"1"`) on Lute, where neoc refuses it (`string or buffer expected, got number`); a ciphertext shorter
+    than its tag fails with `memory allocation error: block too big` on Lute, `open: failed to verify the message` on
+    neoc;
+  - `@lute/time`: an argument left out is `missing argument #1 to 'minutes' (number expected)` on Lute, `invalid
+    argument #1 to 'minutes' (number expected, got no value)` on neoc; a duration times a duration says `got
+    duration` on Lute, `got userdata` on neoc;
+  - `require` of a file that cannot be read fails with `could not resolve child component` on Lute, with `runtime
+    error: module file '@<file>' could not be read` and a stack traceback inside the message on neoc.
+
+  # AC 1: one command runs the test files and says which pass, with the count
+
+  @ac-1 @needs-bun
+  Scenario: The scoreboard says which files pass and which fail, with the count
+    When I check the Lute scoreboard on its own fixtures with `std/`
+    Then it exits with status 1
+    And stdout contains `PASS  std/pass.test.luau`
+    And stdout contains `FAIL  std/fail.test.luau  fixture.fails on purpose`
+    And stdout contains `Passing: 1 / 2`
+
+  @ac-1 @needs-bun
+  Scenario: The scoreboard exits 0 when every selected file passes
+    When I check the Lute scoreboard on its own fixtures with `std/pass`
+    Then it exits with status 0
+    And stdout contains `Passing: 1 / 1`
+
+  @ac-1 @needs-bun
+  Scenario: The scoreboard exits non-zero when fewer files pass than the floor
+    When I check the Lute scoreboard on its own fixtures with `--at-least 2 std/`
+    Then it exits with status 1
+    And stdout contains `Passing: 1 / 2`
+    And stdout contains `Regression: 1 pass, fewer than the floor of 2`
+
+  @ac-1 @needs-bun
+  Scenario: The scoreboard exits 0 at its floor and says when to raise it
+    When I check the Lute scoreboard on its own fixtures with `--at-least 0 std/pass`
+    Then it exits with status 0
+    And stdout contains `raise scripts/lute-tests.floor to 1`
+
+  @ac-1 @needs-bun
+  Scenario: The scoreboard exits non-zero at its floor when a file fails
+    When I check the Lute scoreboard on its own fixtures with `--at-least 1 std/`
+    Then it exits with status 1
+    And stdout contains `Passing: 1 / 2`
+    And stdout contains `Regression: 1 file fails: std/fail.test.luau`
+
+  @ac-1 @needs-bun
+  Scenario: The scoreboard exits non-zero at its floor when a file with an expected gap fails outside it
+    When I check the Lute scoreboard on its own fixtures with `--at-least 0 batteries/gapmore`
+    Then it exits with status 1
+    And stdout contains `Regression: 1 file fails: batteries/gapmore.test.luau`
+
+  @ac-1 @needs-bun
+  Scenario: A file that fails only the cases its expected gap lists meets the goal
+    When I check the Lute scoreboard on its own fixtures with `batteries/gap.test`
+    Then it exits with status 0
+    And stdout contains `GAP   batteries/gap.test.luau  fails only its expected gap (fixture gap): gap.is not built`
+    And stdout contains `Passing: 0 / 1`
+    And stdout contains `Expected gaps: 1 (batteries/gap.test.luau); every other case passes`
+
+  @ac-1 @needs-bun
+  Scenario: A file that fails a case outside its expected gap still fails, naming that case
+    When I check the Lute scoreboard on its own fixtures with `batteries/gapmore`
+    Then it exits with status 1
+    And stdout contains `FAIL  batteries/gapmore.test.luau  fails outside its expected gap: gapmore.regressed`
+
+  @ac-1 @needs-bun
+  Scenario: A case of an expected gap that now passes is reported, so the gap can be removed
+    When I check the Lute scoreboard on its own fixtures with `batteries/gapstale`
+    Then it exits with status 0
+    And stdout contains `stale gap: remove from scripts/lute-tests.fixtures/gaps.json, these now pass: gapstale.was built since`
+
+  # AC 2: Lute's own test files pass
+
+  @ac-2
+  Scenario Outline: Lute's own test file passes on neoc
+    When I check Lute's test file `<file>` on neoc
+    Then it exits with status 0
+    And Lute's reporter shows every case passed
+
+    Examples: the files that pass today; add a row when a file turns green
+      | file                             |
+      | batteries/base64.test            |
+      | batteries/cli.test               |
+      | batteries/collections/deque.test |
+      | batteries/difftext.test          |
+      | batteries/glob.test              |
+      | batteries/toml.test              |
+      | lute/crypto.test                 |
+      | lute/net.test                    |
+      | lute/task.test                   |
+      | lute/vm.test                     |
+      | std/fs.test                      |
+      | std/io.test                      |
+      | std/json.test                    |
+      | std/net.test                     |
+      | std/path/path.posix.test         |
+      | std/path/path.win32.test         |
+      | std/process.test                 |
+      | std/stringext.test               |
+      | std/syntax/parser.test           |
+      | std/syntax/printer.test          |
+      | std/syntax/query.test            |
+      | std/syntax/utils.test            |
+      | std/tableext.test                |
+      | std/test.test                    |
+      | std/time.test                    |
+
+  @ac-2
+  Scenario: Lute's std/luau test file passes every case but the typeofModule cases decision 032 leaves unbuilt
+    When I check Lute's test file `std/luau.test` on neoc
+    Then it exits with status 1
+    And Lute's reporter shows these cases failed, and no others:
+      """
+      LuauTypeofModuleSuite.typeofModuleReturnsTable
+      LuauTypeofModuleSuite.typeofModuleReturnsTypepackWithMultipleValues
+      LuauTypeofModuleSuite.typeofModuleReturnsTypepackWithVariadicTail
+      """
+    And Lute's reporter shows 6 cases passed
+
+  # AC 3: the same output and exit status as `lute run`
+
+  @ac-3 @needs-docker
+  Scenario Outline: A script of only @std modules prints the same and exits the same under neoc as under Lute
+    Given the example script `<script>` from the Lute compatibility examples
+    When I compare the script `<script>` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+    Examples:
+      | script         |
+      | json.luau      |
+      | stringext.luau |
+      | tableext.luau  |
+
+  @ac-3 @needs-docker
+  Scenario Outline: A script that uses an @lute module prints the same and exits the same under neoc as under Lute
+    Given the environment variable `NEOC_ALLOW` is `<modules>`
+    And the example script `<script>` from the Lute compatibility examples
+    When I compare the script `<script>` under neoc and under Lute with arguments `<arguments>`
+    Then both exit with status <status>
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+    Examples:
+      | script       | modules                       | arguments    | status |
+      | fs.luau      | @lute/fs                      |              | 0      |
+      | time.luau    | @lute/time                    |              | 0      |
+      | crypto.luau  | @lute/crypto                  |              | 0      |
+      | args.luau    | @lute/process                 | one "two 2"  | 0      |
+      | process.luau | @lute/process                 |              | 3      |
+      | path.luau    | @lute/process,@lute/system    |              | 0      |
+      | task.luau    | @lute/task                    |              | 0      |
+      | net.luau     | @lute/net                     |              | 0      |
+      | luau.luau    | @lute/luau,@lute/process      |              | 0      |
+
+  @ac-3 @needs-docker
+  Scenario: A child VM made with @lute/vm answers the same under neoc as under Lute
+    Given the environment variable `NEOC_ALLOW` is `@lute/vm`
+    And the example script `vm.luau` from the Lute compatibility examples
+    And the example script `vm-child.luau` from the Lute compatibility examples
+    When I compare the script `vm.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: An uncaught error gives the same stdout, the same message and the same exit status under neoc as under Lute
+    Given the example script `uncaught-error.luau` from the Lute compatibility examples
+    When I compare the script `./uncaught-error.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both report `./uncaught-error.luau:2: boom` on stderr
+
+  # AC 3, module by module: the output Lute v1.0.0 gives for the same script, recorded when the scenario was written
+
+  @ac-3
+  Scenario: process.env reads, sets, unsets and lists the environment
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And the environment variable `PROBE_GIVEN` is `given`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(process.env.PROBE_GIVEN, process.env.PROBE_MISSING)
+      process.env.PROBE_SET = "set here"
+      process.env.PROBE_NUMBER = 42
+      process.env.PROBE_GIVEN = nil
+      print(process.env.PROBE_SET, process.env.PROBE_NUMBER, typeof(process.env.PROBE_NUMBER), process.env.PROBE_GIVEN)
+      local seen = {}
+      for name, value in process.env do
+      	if string.sub(name, 1, 6) == "PROBE_" then
+      		table.insert(seen, name .. "=" .. value)
+      	end
+      end
+      table.sort(seen)
+      print(table.concat(seen, ","))
+      print(pcall(function()
+      	process.env.PROBE_TABLE = {}
+      end))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      given	nil
+      set here	42	string	nil
+      PROBE_NUMBER=42,PROBE_SET=set here
+      false	./main.luau:16: invalid argument #3 to '__newindex' (string expected, got table)
+      """
+
+  @ac-3 @unix
+  Scenario: A process the script starts inherits its environment changes, and run's env overrides them
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And the environment variable `PROBE_GIVEN` is `given`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      process.env.PROBE_SET = "set here"
+      process.env.PROBE_GIVEN = nil
+      print(process.run({ "sh", "-c", "printf 'run sees [%s] [%s]' \"$PROBE_SET\" \"$PROBE_GIVEN\"" }).stdout)
+      print(process.system("printf 'system sees [%s]' \"$PROBE_SET\"").stdout)
+      print(process.run({ "sh", "-c", "printf '[%s]' \"$PROBE_SET\"" }, { env = { PROBE_SET = "overridden" } }).stdout)
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      run sees [set here] []
+      system sees [set here]
+      [overridden]
+      """
+
+  @ac-3 @unix
+  Scenario: process.run gives how a process ended and what it wrote to each stream
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      local r = process.run({ "sh", "-c", "echo out; echo err 1>&2; exit 4" })
+      print(r.ok, r.exitcode, r.signal, r.stdout == "out\n", r.stderr == "err\n")
+      r = process.run({ "sh", "-c", "kill -9 $$" })
+      print(r.ok, r.exitcode, r.signal)
+      r = process.system("exit 7")
+      print(r.ok, r.exitcode)
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	4	nil	true	true
+      false	0	9
+      false	7
+      """
+
+  @ac-3 @unix
+  Scenario: process.run takes a working folder and a choice of standard streams
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(process.run({ "pwd" }, { cwd = "/" }).stdout == "/\n")
+      local quiet = process.run({ "sh", "-c", "echo hidden" }, { stdio = "none" })
+      print(quiet.ok, "[" .. quiet.stdout .. "]")
+      local shared = process.run({ "sh", "-c", "echo straight to the terminal 1>&2" }, { stdio = "inherit" })
+      print(shared.ok, "[" .. shared.stdout .. "]")
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      true
+      true	[]
+      true	[]
+      """
+    And stderr says `straight to the terminal`
+
+  @ac-3 @unix
+  Scenario: process.system runs the command in the shell it is given
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(process.system("printf '%s runs it' \"$0\"", { system = "/bin/sh" }).stdout)
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is `/bin/sh runs it`
+
+  @ac-3 @unix
+  Scenario: process.run and process.system refuse what they cannot start, in Lute's words
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(pcall(process.run, { "neoc-no-such-program" }))
+      print(pcall(process.run, {}))
+      print(pcall(process.run, { "true" }, { stdio = "loud" }))
+      print(pcall(process.run, { "true" }, { env = 1 }))
+      print(pcall(process.system))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	Failed to spawn process: no such file or directory
+      false	process.run requires a non-empty table of arguments
+      false	Invalid stdio kind: loud
+      false	process option 'env' must be a table
+      false	missing argument #1 to 'system' (string expected)
+      """
+
+  @ac-3
+  Scenario: process.exit with no status ends the script at once with status 0
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print("leaving")
+      process.exit()
+      print("never printed")
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is `leaving`
+
+  @ac-3
+  Scenario: process.exit refuses a status that is not a number
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(pcall(process.exit, "x"))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	invalid argument #1 to 'exit' (number expected, got string)
+      """
+
+  @ac-3
+  Scenario: @lute/system describes the machine with values of Lute's shapes
+    Given the environment variable `NEOC_ALLOW` is `@lute/system`
+    And a file `main.luau` containing:
+      """
+      local system = require("@lute/system")
+      local function shape(name, value)
+      	if typeof(value) == "number" then
+      		print(name, typeof(value), value > 0)
+      	else
+      		print(name, typeof(value), #value > 0)
+      	end
+      end
+      shape("os", system.os)
+      shape("arch", system.arch)
+      shape("hostName", system.hostName())
+      shape("tmpdir", system.tmpdir())
+      shape("threadCount", system.threadCount())
+      shape("totalMemory", system.totalMemory())
+      shape("freeMemory", system.freeMemory())
+      shape("uptime", system.uptime())
+      print(system.freeMemory() <= system.totalMemory(), string.sub(system.tmpdir(), -1) ~= "/")
+      print(math.floor(system.threadCount()) == system.threadCount())
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      os	string	true
+      arch	string	true
+      hostName	string	true
+      tmpdir	string	true
+      threadCount	number	true
+      totalMemory	number	true
+      freeMemory	number	true
+      uptime	number	true
+      true	true
+      true
+      """
+
+  @ac-3
+  Scenario: A file is written, appended to and read back
+    Given the environment variable `NEOC_ALLOW` is `@lute/fs`
+    And a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      local h = fs.open("notes.txt", "w")
+      fs.write(h, "first")
+      fs.close(h)
+      h = fs.open("notes.txt", "a")
+      fs.write(h, " then more")
+      fs.close(h)
+      h = fs.open("notes.txt")
+      print(fs.read(h))
+      fs.close(h)
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is `first then more`
+    And the file `notes.txt` contains `first then more`
+
+  @ac-3
+  Scenario: Each open mode opens a file as Lute opens it
+    Given the environment variable `NEOC_ALLOW` is `@lute/fs`
+    And a file `old.txt` containing:
+      """
+      old contents
+      """
+    And a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      local function put(path, mode, text)
+      	local h = fs.open(path, mode)
+      	fs.write(h, text)
+      	fs.close(h)
+      end
+      put("old.txt", "r+", "OLD")
+      print(pcall(fs.open, "old.txt", "x"))
+      put("new.txt", "x+", "made new")
+      put("new.txt", "w+", "replaced")
+      put("new.txt", "a+", "!")
+      print(pcall(fs.open, "new.txt", "q"))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	Error opening file old.txt: file already exists
+      false	Error decoding mode: q
+      """
+    And the file `old.txt` holds the line `OLD contents`
+    And the file `new.txt` contains `replaced!`
+
+  @ac-3
+  Scenario: A handle closed twice, or a file that is not there, is refused in Lute's words
+    Given the environment variable `NEOC_ALLOW` is `@lute/fs`
+    And a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      print(pcall(fs.open, "missing.txt", "r"))
+      local h = fs.open("here.txt", "w")
+      fs.close(h)
+      print(pcall(fs.close, h))
+      print(pcall(fs.write, h, "late"))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	Error opening file missing.txt: no such file or directory
+      false	File handle is already closed
+      false	File handle is closed
+      """
+
+  @ac-3
+  Scenario: stat, exists and type describe what is on disk
+    Given the environment variable `NEOC_ALLOW` is `@lute/fs`
+    And a file `box/notes.txt` containing:
+      """
+      nineteen bytes long
+      """
+    And a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      local meta = fs.stat("box/notes.txt")
+      print(meta.type, meta.size, meta.permissions.readonly, typeof(meta.modified))
+      print(fs.exists("box/notes.txt"), fs.exists("box/nothing"), fs.type("box"), fs.type("box/notes.txt"))
+      print(pcall(fs.stat, "box/missing.txt"))
+      print(pcall(fs.type, "box/missing.txt"))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      file	20	false	duration
+      true	false	dir	file
+      false	Error getting metadata of file box/missing.txt: no such file or directory
+      false	Error getting type of file box/missing.txt: no such file or directory
+      """
+
+  @ac-3
+  Scenario: Links, symbolic links and copies are made as Lute makes them
+    Given the environment variable `NEOC_ALLOW` is `@lute/fs`
+    And a file `notes.txt` containing:
+      """
+      shared text
+      """
+    And a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      fs.link("notes.txt", "hard.txt")
+      fs.symlink("notes.txt", "soft.txt")
+      fs.copy("notes.txt", "copy.txt")
+      print(fs.type("soft.txt"), fs.type("hard.txt"), fs.type("copy.txt"))
+      print(pcall(fs.link, "notes.txt", "copy.txt"))
+      print(pcall(fs.copy, "missing.txt", "x.txt"))
+      fs.remove("notes.txt")
+      print(fs.exists("notes.txt"), fs.exists("hard.txt"), fs.exists("soft.txt"))
+      print(pcall(fs.remove, "notes.txt"))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      file	file	file
+      false	link: Error creating link from notes.txt to copy.txt: file already exists
+      false	copy: Error copying file from missing.txt to x.txt: no such file or directory
+      false	true	false
+      false	Error removing file notes.txt: no such file or directory
+      """
+    And the file `hard.txt` holds the line `shared text`
+    And the file `copy.txt` holds the line `shared text`
+    And the file `notes.txt` does not exist
+
+  @ac-3
+  Scenario: Folders are made, listed and removed, and refused in Lute's words
+    Given the environment variable `NEOC_ALLOW` is `@lute/fs`
+    And a file `box/a.txt` containing:
+      """
+      a
+      """
+    And a file `box/inner/b.txt` containing:
+      """
+      b
+      """
+    And a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      fs.mkdir("box/sub")
+      local entries = {}
+      for _, entry in fs.listdir("box") do
+      	table.insert(entries, entry.name .. ":" .. entry.type)
+      end
+      table.sort(entries)
+      print(table.concat(entries, " "))
+      print(pcall(fs.mkdir, "box/sub"))
+      print(pcall(fs.rmdir, "box"))
+      print(pcall(fs.listdir, "nowhere"))
+      fs.rmdir("box/sub")
+      print(fs.exists("box/sub"))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      a.txt:file inner:dir sub:dir
+      false	Error creating directory box/sub: file already exists
+      false	Error removing directory box: directory not empty
+      false	listdir: Error listing directory nowhere (no such file or directory)
+      false
+      """
+    And the file `box/sub` does not exist
+
+  @ac-3
+  Scenario: io.write writes strings and numbers as they are, and refuses a table
+    Given the environment variable `NEOC_ALLOW` is `@lute/io`
+    And a file `main.luau` containing:
+      """
+      local io = require("@lute/io")
+      io.write("text ", 42, " ", 1.5, "\n")
+      io.write()
+      print(pcall(io.write, "a", {}))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      text 42 1.5
+      false	invalid argument #2 to 'write' (string expected, got table)
+      """
+
+  @ac-3
+  Scenario: io.read gives what is piped in, then says the input has ended
+    Given the environment variable `NEOC_ALLOW` is `@lute/io`
+    And standard input holds:
+      """
+      piped line one
+      line two
+      """
+    And a file `main.luau` containing:
+      """
+      local io = require("@lute/io")
+      local chunks = {}
+      while true do
+      	local ok, data = pcall(io.read)
+      	if not ok then
+      		print("then:", data)
+      		break
+      	end
+      	table.insert(chunks, data)
+      end
+      print(#table.concat(chunks), table.concat(chunks))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      then:	end of file
+      24	piped line one
+      line two
+      """
+
+  @ac-3
+  Scenario: A digest is taken of a buffer as of a string
+    Given the environment variable `NEOC_ALLOW` is `@lute/crypto`
+    And a file `main.luau` containing:
+      """
+      local crypto = require("@lute/crypto")
+      local function hex(b)
+      	local out = {}
+      	for i = 0, buffer.len(b) - 1 do
+      		table.insert(out, string.format("%02x", buffer.readu8(b, i)))
+      	end
+      	return table.concat(out)
+      end
+      print(hex(crypto.digest(crypto.hash.sha256, buffer.fromstring("abc"))))
+      print(hex(crypto.digest(crypto.hash.sha256, buffer.create(0))))
+      print(pcall(crypto.digest, {}, "abc"))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+      e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+      false	invalid argument #1 to 'digest' (hash function expected, got table)
+      """
+
+  @ac-3
+  Scenario: A sealed box opens with its key, from a string or a buffer
+    Given the environment variable `NEOC_ALLOW` is `@lute/crypto`
+    And a file `main.luau` containing:
+      """
+      local crypto = require("@lute/crypto")
+      local key = crypto.secretbox.keygen()
+      local box = crypto.secretbox.seal("secret message", key)
+      print(buffer.len(key), buffer.len(box.nonce), buffer.len(box.ciphertext), buffer.len(box.key))
+      print(buffer.tostring(crypto.secretbox.open(box)))
+      print(buffer.tostring(crypto.secretbox.open(crypto.secretbox.seal(buffer.fromstring("bytes")))))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      32	24	30	32
+      secret message
+      bytes
+      """
+
+  @ac-3
+  Scenario: A tampered box, a short key or nonce, and a box that is not a table are refused in Lute's words
+    Given the environment variable `NEOC_ALLOW` is `@lute/crypto`
+    And a file `main.luau` containing:
+      """
+      local crypto = require("@lute/crypto")
+      local key = crypto.secretbox.keygen()
+      local box = crypto.secretbox.seal("secret message", key)
+      buffer.writeu8(box.ciphertext, 0, bit32.bxor(buffer.readu8(box.ciphertext, 0), 1))
+      print(pcall(crypto.secretbox.open, box))
+      print(pcall(crypto.secretbox.seal, "m", buffer.create(31)))
+      print(pcall(crypto.secretbox.open, { nonce = buffer.create(23), ciphertext = box.ciphertext, key = key }))
+      print(pcall(crypto.secretbox.open, 1))
+      print(pcall(crypto.secretbox.open, true))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	open: failed to verify the message
+      false	open: key buffer should be 32 bytes
+      false	open: nonce buffer should be 24 bytes
+      false	attempt to index number with 'ciphertext'
+      false	attempt to index boolean with 'ciphertext'
+      """
+
+  @ac-3 @slow
+  Scenario: A password hash verifies the password it was made from and no other
+    Given the environment variable `NEOC_ALLOW` is `@lute/crypto`
+    And a file `main.luau` containing:
+      """
+      local crypto = require("@lute/crypto")
+      local hash = crypto.password.hash("correct horse")
+      print(buffer.len(hash), string.sub(buffer.tostring(hash), 1, 10))
+      print(crypto.password.verify(hash, "correct horse"), crypto.password.verify(hash, "wrong"))
+      print(pcall(crypto.password.verify, hash))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      128	$argon2id$
+      true	false
+      false	hash: expected 2 arguments, but got 1
+      """
+
+  @ac-3
+  Scenario: Durations are made from each unit and read back in each unit
+    Given the environment variable `NEOC_ALLOW` is `@lute/time`
+    And a file `main.luau` containing:
+      """
+      local duration = require("@lute/time").duration
+      local d = duration.create(90061, 123456789)
+      print(d:toSeconds(), d:toMinutes(), d:toHours(), d:toDays(), d:toWeeks())
+      print(d:toMilliseconds(), d:toMicroseconds(), d:toNanoseconds())
+      print(d:subsecnanos(), d:subsecmicros(), d:subsecmillis())
+      print(duration.nanoseconds(1500):toNanoseconds(), duration.microseconds(1500):toMicroseconds())
+      print(duration.milliseconds(1500):toSeconds(), duration.minutes(3):toSeconds(), duration.hours(2):toMinutes())
+      print(duration.days(14):toWeeks(), duration.weeks(1):toDays(), duration.days(10):toWeeks())
+      print(tostring(duration.seconds(5)), tostring(duration.milliseconds(1500)))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      90061.123456789	1501.0187242798168	25.016978737996947	1	0
+      90061123	90061123456	90061123456789
+      123456789	123456	123
+      1500	1500
+      1.5	180	120
+      2	7	1
+      5.000000000	1.500000000
+      """
+
+  @ac-3
+  Scenario: Duration arithmetic clamps at zero, and instants measure elapsed time
+    Given the environment variable `NEOC_ALLOW` is `@lute/time`
+    And a file `main.luau` containing:
+      """
+      local time = require("@lute/time")
+      local duration = time.duration
+      print((duration.seconds(5) + duration.milliseconds(250)):toSeconds())
+      print((duration.seconds(5) - duration.seconds(8)):toSeconds(), (duration.seconds(5) - duration.milliseconds(250)):toSeconds())
+      print((duration.seconds(5) * 3):toSeconds(), (duration.seconds(6) / 4):toSeconds())
+      print(duration.seconds(1) == duration.milliseconds(1000), duration.seconds(1) < duration.seconds(2), duration.seconds(3) <= duration.seconds(2))
+      local start = time.now()
+      print(typeof(start), typeof(start:elapsed()), start:elapsed() >= 0, time.since(start) >= 0, time.now() - start >= duration.seconds(0))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      5.25
+      0	4.75
+      15	1.5
+      true	true	false
+      instant	number	true	true	true
+      """
+
+  @ac-3
+  Scenario: A bad duration is refused in Lute's words
+    Given the environment variable `NEOC_ALLOW` is `@lute/time`
+    And a file `main.luau` containing:
+      """
+      local time = require("@lute/time")
+      print(pcall(time.duration.seconds, -1))
+      print(pcall(time.duration.seconds, "five"))
+      print(pcall(time.duration.weeks, 1e300))
+      print(pcall(function()
+      	return time.duration.seconds(1) + 1
+      end))
+      print(pcall(time.since, 5))
+      """
+    When I run neoc run --no-prompt ./main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	duration cannot be negative
+      false	invalid argument #1 to 'seconds' (number expected, got string)
+      false	duration is too large
+      false	./main.luau:6: invalid argument #2 to 'Duration__add' (duration expected, got number)
+      false	invalid argument #1 to 'since' (instant expected, got number)
+      """

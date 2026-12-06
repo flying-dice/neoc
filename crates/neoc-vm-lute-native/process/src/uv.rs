@@ -13,11 +13,9 @@ use neoc_vm_core::mlua::{Lua, Value};
 pub fn check_string(lua: &Lua, value: Value, index: i32, function: &str) -> LuteResult<Vec<u8>> {
     let got = match value {
         Value::String(text) => return Ok(text.as_bytes().to_vec()),
+        // a number always makes a string
         number @ (Value::Integer(_) | Value::Number(_)) => {
-            if let Some(text) = lua.coerce_string(number)? {
-                return Ok(text.as_bytes().to_vec());
-            }
-            "number"
+            return Ok(lua.coerce_string(number)?.map_or_else(Vec::new, |text| text.as_bytes().to_vec()));
         }
         other => other.type_name(),
     };
@@ -114,12 +112,74 @@ pub fn strerror(error: &io::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{c_str, strerror};
+    use super::{c_str, check_arg, check_string, os_bytes, os_string, strerror};
 
     #[test]
     fn a_string_ends_at_its_first_nul_as_c_reads_it() {
         assert_eq!(c_str(b"a\0b".to_vec()), b"a");
         assert_eq!(c_str(b"ab".to_vec()), b"ab");
+    }
+
+    #[test]
+    fn arguments_are_read_as_luau_check_string_reads_them() {
+        use neoc_vm_core::mlua::{Lua, Value};
+        let lua = Lua::new();
+        let text = |value: Value| check_string(&lua, value, 2, "f");
+        assert_eq!(text(Value::String(lua.create_string("a\0b").unwrap())).unwrap(), b"a\0b");
+        assert_eq!(text(Value::Integer(12)).unwrap(), b"12");
+        assert_eq!(text(Value::Number(1.5)).unwrap(), b"1.5");
+        let refused = |value: Value| match text(value) {
+            Err(neoc_vm_core::lute::LuteError::Located(message)) => message,
+            _ => String::from("not refused"),
+        };
+        assert_eq!(refused(Value::Nil), "invalid argument #2 to 'f' (string expected, got nil)");
+        assert_eq!(
+            refused(Value::Boolean(true)),
+            "invalid argument #2 to 'f' (string expected, got boolean)"
+        );
+        let args = [Value::Integer(7)];
+        assert_eq!(check_arg(&lua, &args, 1, "g").unwrap(), b"7");
+        let missing = match check_arg(&lua, &args, 2, "g") {
+            Err(neoc_vm_core::lute::LuteError::Located(message)) => message,
+            _ => String::from("not refused"),
+        };
+        assert_eq!(missing, "missing argument #2 to 'g' (string expected)");
+    }
+
+    #[test]
+    fn system_strings_round_trip_as_bytes() {
+        let bytes = b"caf\xc3\xa9".to_vec();
+        assert_eq!(os_bytes(&os_string(bytes.clone())), bytes);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn every_error_number_has_libuvs_wording() {
+        use rustix::io::Errno;
+        for (errno, text) in [
+            (Errno::ACCESS, "permission denied"),
+            (Errno::PERM, "operation not permitted"),
+            (Errno::NOENT, "no such file or directory"),
+            (Errno::NOTDIR, "not a directory"),
+            (Errno::ISDIR, "illegal operation on a directory"),
+            (Errno::INVAL, "invalid argument"),
+            (Errno::BADF, "bad file descriptor"),
+            (Errno::LOOP, "too many symbolic links encountered"),
+            (Errno::NAMETOOLONG, "name too long"),
+            (Errno::NOMEM, "not enough memory"),
+            (Errno::TXTBSY, "text file is busy"),
+            (Errno::NOEXEC, "exec format error"),
+            (Errno::TOOBIG, "argument list too long"),
+            (Errno::MFILE, "too many open files"),
+            (Errno::NFILE, "file table overflow"),
+            (Errno::AGAIN, "resource temporarily unavailable"),
+            (Errno::PIPE, "broken pipe"),
+            (Errno::IO, "i/o error"),
+            (Errno::FAULT, "bad address in system call argument"),
+            (Errno::DOM, "unknown error"),
+        ] {
+            assert_eq!(strerror(&std::io::Error::from_raw_os_error(errno.raw_os_error())), text);
+        }
     }
 
     #[test]

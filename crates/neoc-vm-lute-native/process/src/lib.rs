@@ -226,6 +226,51 @@ mod tests {
         }
     }
 
+    /// The shell the options name runs the command, and with none named `$SHELL`, then `/bin/sh`.
+    #[cfg(unix)]
+    #[test]
+    fn a_command_runs_in_the_named_shell_the_environments_or_the_fallback() {
+        let lua = lua();
+        let stdout = |code: &str| lua.load(code).eval::<String>().unwrap();
+        assert_eq!(
+            stdout(r#"return process.system("echo named", { system = "/bin/sh" }).stdout"#),
+            "named\n"
+        );
+        // an empty name is no name
+        assert_eq!(stdout(r#"return process.system("echo empty", { system = "" }).stdout"#), "empty\n");
+        // with no $SHELL at all the fallback runs it; the variable is put back afterwards
+        let original: Option<String> = lua.load("return process.env.SHELL").eval().unwrap();
+        lua.load("process.env.SHELL = nil").exec().unwrap();
+        assert_eq!(stdout(r#"return process.system("echo fallback").stdout"#), "fallback\n");
+        lua.globals().set("original", original).unwrap();
+        lua.load("process.env.SHELL = original").exec().unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_cannot_start_and_a_bad_stdio_are_refused() {
+        let lua = lua();
+        let e = caught(&lua, r#"process.run({ "/neoc/no/such/program" })"#);
+        assert_eq!(e, "main.luau:1: Failed to spawn process: no such file or directory");
+        let e = caught(&lua, r#"process.run({ "true" }, { stdio = "nope" })"#);
+        assert_eq!(e, "main.luau:1: Invalid stdio kind: nope");
+        assert_eq!(
+            caught(&lua, "process.run({})"),
+            "main.luau:1: process.run requires a non-empty table of arguments"
+        );
+        assert_eq!(
+            caught(&lua, r#"process.run({ "" })"#),
+            "main.luau:1: process.run requires a non-empty command as the first argument"
+        );
+        assert_eq!(
+            caught(&lua, r#"process.run({ "true" }, { env = 1 })"#),
+            "main.luau:1: process option 'env' must be a table"
+        );
+        let none: String =
+            lua.load(r#"return process.run({ "true" }, { stdio = "none" }).stdout"#).eval().unwrap();
+        assert_eq!(none, "");
+    }
+
     #[test]
     fn cwd_is_the_working_folder() {
         let lua = mlua::Lua::new();

@@ -70,13 +70,17 @@ fn algorithm(value: &Value) -> Option<usize> {
     (0..HASHES.len()).find(|index| address(*index) == *pointer)
 }
 
-/// `luaL_typeerrorL`: `invalid argument #<n> to '<function>' (<expected> expected, got <type>)`.
-fn type_error(index: usize, function: &str, expected: &str, got: &Value) -> LuteError {
-    let got = match got {
-        Value::Nil => "no value",
+/// The type Luau names a value by: mlua tells integers from other numbers, Luau calls both `number`.
+fn luau_type(value: &Value) -> &'static str {
+    match value {
         Value::Integer(_) | Value::Number(_) => "number",
         other => other.type_name(),
-    };
+    }
+}
+
+/// `luaL_typeerrorL`: `invalid argument #<n> to '<function>' (<expected> expected, got <type>)`.
+fn type_error(index: usize, function: &str, expected: &str, got: &Value) -> LuteError {
+    let got = if got.is_nil() { "no value" } else { luau_type(got) };
     LuteError::Located(format!("invalid argument #{index} to '{function}' ({expected} expected, got {got})"))
 }
 
@@ -255,7 +259,7 @@ fn open_box(lua: &Lua, args: &MultiValue) -> LuteResult<Buffer> {
         return match &args[0] {
             Value::String(_) => Err(type_error(2, "open", "buffer", &Value::Nil)),
             other => {
-                Err(LuteError::Located(format!("attempt to index {} with 'ciphertext'", other.type_name())))
+                Err(LuteError::Located(format!("attempt to index {} with 'ciphertext'", luau_type(other))))
             }
         };
     };
@@ -393,6 +397,105 @@ mod tests {
         let mine = pwhash(b"correct horse", 3, 8192, &salt).unwrap_or_default();
         assert_eq!(&mine[..stored.len()], stored);
         assert!(mine[stored.len()..].iter().all(|byte| *byte == 0));
+    }
+
+    /// Runs `code` with `crypto` set to the module's table and returns its string result.
+    fn run(code: &str) -> mlua::Result<String> {
+        let lua = Lua::new();
+        lua.globals().set("crypto", open(&lua)?)?;
+        lua.load(code).eval::<String>()
+    }
+
+    /// What `pcall` catches from `call`, with its type.
+    fn raised(call: &str) -> mlua::Result<String> {
+        run(&format!("local ok, e = pcall(function() {call} end) return type(e) .. ':' .. tostring(e)"))
+    }
+
+    #[test]
+    fn the_functions_work_through_the_engine() -> mlua::Result<()> {
+        let text = run(r#"
+            local sha = crypto.digest(crypto.hash.sha256, "abc")
+            local blake = crypto.digest(crypto.hash.blake2b256, buffer.fromstring("abc"))
+            local key = crypto.secretbox.keygen()
+            local boxed = crypto.secretbox.seal("hello", key)
+            local fresh = crypto.secretbox.seal("hello")
+            local opened = crypto.secretbox.open(boxed)
+            local reopened = crypto.secretbox.open(fresh)
+            return table.concat({
+                buffer.len(sha), buffer.len(blake), buffer.len(key),
+                buffer.tostring(opened), buffer.tostring(reopened),
+                tostring(rawequal(boxed.key, key)), buffer.len(boxed.nonce),
+                tostring(crypto.password.verify(buffer.create(128), "x")),
+            }, "|")"#)?;
+        assert_eq!(text, "32|32|32|hello|hello|true|24|false");
+        Ok(())
+    }
+
+    #[test]
+    fn a_wrong_call_is_worded_as_lute_words_it() -> mlua::Result<()> {
+        let sealed = "{ ciphertext = buffer.create(20), nonce = buffer.create(24)";
+        let cases = [
+            ("crypto.digest(crypto.hash.md5)".to_owned(), "digest: expected 2 arguments, but got 1"),
+            (
+                "crypto.digest(1, 'x')".to_owned(),
+                "invalid argument #1 to 'digest' (hash function expected, got number)",
+            ),
+            (
+                "crypto.digest(crypto.hash.md5, 5)".to_owned(),
+                "invalid argument #2 to 'digest' (string or buffer expected, got number)",
+            ),
+            ("crypto.secretbox.keygen(1)".to_owned(), "keygen: expected no arguments, but got 1"),
+            ("crypto.secretbox.seal()".to_owned(), "seal: expected 1 or 2 arguments, but got 0"),
+            (
+                "crypto.secretbox.seal('m', buffer.create(3))".to_owned(),
+                "open: key buffer should be 32 bytes",
+            ),
+            (
+                "crypto.secretbox.seal('m', 'k')".to_owned(),
+                "invalid argument #2 to 'seal' (buffer expected, got string)",
+            ),
+            ("crypto.secretbox.open()".to_owned(), "open: expected 1 argument, but got 0"),
+            (
+                "crypto.secretbox.open('x')".to_owned(),
+                "invalid argument #2 to 'open' (buffer expected, got no value)",
+            ),
+            ("crypto.secretbox.open(true)".to_owned(), "attempt to index boolean with 'ciphertext'"),
+            // Luau calls integers and other numbers alike `number`, as Lute's message does
+            ("crypto.secretbox.open(1)".to_owned(), "attempt to index number with 'ciphertext'"),
+            ("crypto.secretbox.open(1.5)".to_owned(), "attempt to index number with 'ciphertext'"),
+            (
+                format!("crypto.secretbox.open({sealed}, key = buffer.create(3) }})"),
+                "open: key buffer should be 32 bytes",
+            ),
+            (
+                "crypto.secretbox.open({ ciphertext = buffer.create(20), nonce = buffer.create(3) })"
+                    .to_owned(),
+                "open: nonce buffer should be 24 bytes",
+            ),
+            (
+                format!("crypto.secretbox.open({sealed}, key = buffer.create(32) }})"),
+                "open: failed to verify the message",
+            ),
+            ("crypto.password.hash()".to_owned(), "hash: expected 1 arguments, but got 0"),
+            (
+                "crypto.password.hash(1)".to_owned(),
+                "invalid argument #1 to 'hash' (string expected, got number)",
+            ),
+            ("crypto.password.verify('x')".to_owned(), "hash: expected 2 arguments, but got 1"),
+            (
+                "crypto.password.verify('x', 'y')".to_owned(),
+                "invalid argument #1 to 'verify' (buffer expected, got string)",
+            ),
+            (
+                "crypto.password.verify(buffer.create(1), 1)".to_owned(),
+                "invalid argument #2 to 'verify' (string expected, got number)",
+            ),
+        ];
+        for (call, message) in cases {
+            let text = raised(&call)?;
+            assert!(text.starts_with("string:") && text.ends_with(message), "{call}: {text}");
+        }
+        Ok(())
     }
 
     /// A workspace the system will not give is `None`, so hashing raises Lute's memory-limit error and verifying
