@@ -31,6 +31,11 @@ jobs:
     # 24.04, not ubuntu-latest: Playwright's Chromium does not support ubuntu 26.04 yet (the console suite installs it)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    # an explicit `bash` runs steps with `-eo pipefail`: without it `pytest … | tee` takes tee's status and a failing
+    # spec leaves the step green
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
