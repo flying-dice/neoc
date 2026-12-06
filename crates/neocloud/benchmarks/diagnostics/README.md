@@ -29,7 +29,7 @@ BENCH_HTTP_CONCURRENCY=8 "$diag/capture.sh" mixed
 "$diag/capture.sh" io
 ```
 
-The latter runs exercise healthy traffic across ten apps and then introduce a noisy neighbour. The harness keeps the runtime containers at two vCPUs and 2 GiB. Each invocation creates a new service name and prints its capture directory. Set `BENCH_RESULTS` to an empty directory to choose the destination. In GitHub Actions, dispatch **NeoCloud performance** on `main` with mode `diagnose` to capture the mixed workload on the dedicated runner. Download the artifact for the raw data and report. Jaeger links in a downloaded report refer to the machine that ran the capture and require its in-memory store to be available.
+The latter runs exercise healthy traffic across ten apps and then introduce a noisy neighbour. The harness keeps the runtime containers at two vCPUs and 2 GiB. Each invocation creates a new service name and prints its capture directory. Set `BENCH_RESULTS` to an empty directory to choose the destination. Jaeger links in a downloaded report refer to the machine that ran the capture and require its in-memory store to be available.
 
 | Evidence | How to read it |
 | --- | --- |

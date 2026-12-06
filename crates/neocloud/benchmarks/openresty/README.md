@@ -93,35 +93,15 @@ runner. Both measurements use the same OpenResty image, backing-service images,
 and workload settings. The workflow retains the historical verdict, raw trials,
 and same-runner verdict. Persistent control drift fails the check as unresolved.
 A replay with a stable control grades the candidate against the measured accepted
-revision. Once a dedicated reference is committed, relevant pushes use the
-dedicated job and the hosted job can still be dispatched manually.
+revision.
 
 The first hosted calibration used an Intel Xeon 6975P-C and recorded all twelve
 trials with valid responses and zero dropped arrivals. Its results include both
 400 offered requests/s and 32 concurrent clients. [Results and source receipt](../../../../_docs/performance/log/2026-12-04-calibrate-the-two-cpu-service-benchmark.md) · [Raw calibration](https://github.com/flying-dice/neoc/blob/c24bd7504bf655a9b6cc06b10da642cb4447a0bd/crates/neocloud/benchmarks/openresty/reference-github-hosted.json)
 
-## Dedicated GitHub Actions runner
+## HTTP concurrency
 
-The workflow also collects and grades measurements on a dedicated Linux runner with Docker
-Compose, eight available CPU IDs, `lscpu`, Python 3, `curl`, and `shasum`. Add the
-runner with the `neoc-performance` label to the `neoc-performance` organization
-runner group. Give NeoC access and restrict the group to
-`flying-dice/neoc/.github/workflows/performance.yml@refs/heads/main`. The workflow
-runs measurements from `main` only and serializes benchmark jobs.
-
-1. Dispatch **calibrate** from `main`. Repeat calibration on that machine until
-   both stacks serve the offered load without drops and percentiles are stable.
-2. Commit a calibration artifact's `baseline.json` as `reference-dedicated.json`
-   next to this README. This enables grading on relevant pushes to `main`. The
-   report checks the runner identity when grading. Use **check** for a manual run.
-
-The dedicated job uses two VMs per app and `BENCH_HTTP_CONCURRENCY=8`. For a local run set this from 1 to 32. The local default of one reproduces serial HTTP handlers. Calibration records this setting and the regression check requires it to match.
-
-The initial defaults are 15% for the NeoCloud p95 and fixed-concurrency throughput
-checks and 30% for its fixed-rate DynamoDB p99. Calibrate those with
-`NEOC_PERF_TOLERANCE` and `NEOC_PERF_DYNAMO_P99_TOLERANCE`. The job summary reports
-OpenResty's deltas as the control. Results, provenance and the snapshot are
-uploaded even when grading fails.
+Set `BENCH_HTTP_CONCURRENCY` from 1 to 32 for a local run; the hosted job uses 8. The local default of one reproduces serial HTTP handlers. Calibration records this setting and the regression check requires it to match.
 
 ## Bridge and host behavior
 
@@ -203,7 +183,7 @@ was 2.69 ms on NeoCloud and 4.24 ms on OpenResty. Both served the full offered
 load with zero invalid responses or dropped arrivals. The
 [two-CPU local sample set](reference-arm64-m5-2cpu.json) pairs this repeat
 with the updated two-VM fixed-concurrency trials. Use `BENCH_DURATION=8` to
-repeat it on the same runner. The dedicated runner still needs its own calibration.
+repeat it on the same runner.
 
 ## Historical one-CPU reference
 
@@ -264,8 +244,7 @@ closing their sockets. [NeoC transport](../../../neoc-net/src/exchange.rs) · [K
 
 At 100 DynamoDB-only requests/s, the default p95 was 6.61 ms on NeoCloud and
 5.84 ms on OpenResty. OpenResty's individual p99s varied from 7.9 to 55.5 ms,
-which reverses the mixed test's median p99 ordering. Calibrate tails on the
-dedicated runner. Measuring VM wait, connect time and request service time
+which reverses the mixed test's median p99 ordering. Measuring VM wait, connect time and request service time
 separately would show how much of the remaining p95 gap belongs to each stage.
 
 Repeat the first two rows with `BENCH_WORKLOAD=dynamo BENCH_RATE=100 BENCH_DURATION=8`

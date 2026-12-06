@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - .github/workflows/performance.yml
-      - .github/actionlint.yaml
       - .dockerignore
       - Cargo.lock
       - Cargo.toml
@@ -21,9 +20,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Validate, calibrate or check dedicated or hosted measurements, or capture traces
+        description: Validate, or calibrate or check the hosted measurements
         type: choice
-        options: [validate, calibrate, check, diagnose, hosted-calibrate, hosted-check]
+        options: [validate, hosted-calibrate, hosted-check]
         default: validate
 
 permissions:
@@ -34,9 +33,6 @@ jobs:
     name: Validate benchmark and regression check
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      calibrated: ${{ steps.baseline.outputs.calibrated }}
-      hosted-calibrated: ${{ steps.baseline.outputs.hosted-calibrated }}
     defaults:
       run:
         working-directory: crates/neocloud/benchmarks/openresty
@@ -60,104 +56,13 @@ jobs:
           for script in *.sh; do bash -n "$script"; done
           docker compose config --quiet
           python3 -B -m unittest test_report.py
-      - name: Look for runner baselines
-        id: baseline
-        env:
-          REQUIRE_BASELINE: ${{ github.event_name == 'push' }}
+      - name: Look for the runner baseline
+        if: github.event_name == 'push'
         run: |
-          if [[ "$REQUIRE_BASELINE" == "true" && ! -f reference-dedicated.json && ! -f reference-github-hosted.json ]]; then
+          if [ ! -f reference-github-hosted.json ]; then
             echo "::error::Missing the accepted service baseline"
             exit 1
           fi
-          if [ -f reference-dedicated.json ]; then
-            echo "calibrated=true" >> "$GITHUB_OUTPUT"
-          fi
-          if [ -f reference-github-hosted.json ]; then
-            echo "hosted-calibrated=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  regression:
-    name: Measure the dedicated runner
-    needs: validate
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'push' && needs.validate.outputs.calibrated == 'true') ||
-      (github.event_name == 'workflow_dispatch' &&
-      contains(fromJSON('["calibrate","check","diagnose"]'), inputs.mode)))
-    runs-on:
-      group: neoc-performance
-      labels: [self-hosted, linux, neoc-performance]
-    timeout-minutes: 40
-    concurrency:
-      group: neoc-performance-dedicated
-      cancel-in-progress: false
-    defaults:
-      run:
-        working-directory: crates/neocloud/benchmarks/openresty
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set output directory
-        run: printf 'BENCH_RESULTS=%s\n' "$RUNNER_TEMP/neoc-performance-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
-      - name: Capture mixed-workload diagnostics
-        if: inputs.mode == 'diagnose'
-        env:
-          BENCH_HTTP_CONCURRENCY: "8"
-          BENCH_SKIP_BUILD: "0"
-        run: ../diagnostics/capture.sh mixed
-      - name: Stop the diagnostic collector
-        if: always() && inputs.mode == 'diagnose'
-        run: docker compose -f ../diagnostics/compose.yaml down
-      - name: Run the four-app benchmark
-        if: inputs.mode != 'diagnose'
-        env:
-          MODE: ${{ inputs.mode || 'check' }}
-          TOLERANCE: ${{ vars.NEOC_PERF_TOLERANCE || '0.15' }}
-          DYNAMO_TAIL_TOLERANCE: ${{ vars.NEOC_PERF_DYNAMO_P99_TOLERANCE || '0.30' }}
-          BENCH_SKIP_BUILD: "0"
-          BENCH_WORKLOAD: mixed
-          BENCH_MODE: both
-          BENCH_RATE_VUS: "64"
-          BENCH_VM_POOL_SIZE: "2"
-          BENCH_HTTP_CONCURRENCY: "8"
-          BENCH_NEO_JSON_MODE: select
-          BENCH_OPENRESTY_DYNAMO_KEEPALIVE_MS: "60000"
-          BENCH_LOCALSTACK_CPUS: "1"
-        run: |
-          if (( $(docker info --format '{{.NCPU}}') < 8 )); then
-            echo "::error::The dedicated benchmark needs eight Docker CPUs"
-            exit 1
-          fi
-          mkdir -p "$BENCH_RESULTS"
-          runner_id="$RUNNER_NAME | $(uname -m) | $(lscpu | sed -n 's/^Model name: *//p' | head -n 1) | $(docker info --format '{{.NCPU}} CPUs')"
-          arguments=(--runner "$runner_id" --snapshot "$BENCH_RESULTS/baseline.json")
-          if [ "$MODE" = check ]; then
-            if [ ! -f reference-dedicated.json ]; then
-              echo "::error::Run calibration and commit its baseline.json as reference-dedicated.json"
-              exit 1
-            fi
-            arguments+=(--baseline reference-dedicated.json --tolerance "$TOLERANCE")
-            arguments+=(--dynamo-p99-tolerance "$DYNAMO_TAIL_TOLERANCE")
-          fi
-          ./run.sh "${arguments[@]}"
-      - name: Publish per-app results
-        if: always()
-        run: |
-          if [ -f "$BENCH_RESULTS/report.txt" ]; then
-            {
-              printf '## NeoCloud and OpenResty benchmark\n\n```text\n'
-              cat "$BENCH_RESULTS/report.txt"
-              printf '```\n'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: neoc-performance-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/neoc-performance-${{ github.run_id }}-${{ github.run_attempt }}
-          if-no-files-found: ignore
-          retention-days: 30
 
   hosted:
     name: Compare runtimes on standard GitHub-hosted Linux
@@ -165,7 +70,7 @@ jobs:
     # Timing evidence runs on demand only (workflow_dispatch), not on every push: graded against accepted references on
     # shared GitHub-hosted runners it failed most push runs on runner noise rather than on code (a same-runner replay
     # disagreeing with itself), so it was a red signal nobody could act on. The validation job above still runs on
-    # every push; dispatch this workflow with mode=check (or calibrate, after the module set changes) for the evidence.
+    # every push; dispatch this workflow with mode=hosted-check (or hosted-calibrate, after the module set changes) for the evidence.
     if: >-
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' &&
