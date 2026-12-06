@@ -77,3 +77,58 @@ Feature: Pass arguments to a script
       --allow|std:fs|-A|--no-prompt
       false
       """
+
+  @ac-7
+  Scenario Outline: @lute/process.args starts with what is run, as given, then the arguments, as Lute's does
+    Given a file `lute.luau` containing:
+      """
+      print(table.concat(require("@lute/process").args, "|"))
+      """
+    When I run neoc <command>
+    Then it exits with status 0
+    And stdout is `<printed>`
+
+    Examples:
+      | command                                    | printed         |
+      | run --allow @lute/process lute.luau -- a b | lute.luau\|a\|b |
+      | run --allow @lute/process ./lute.luau      | ./lute.luau     |
+
+  @ac-7
+  Scenario: @lute/process.args holds the invocation whatever the script did to _NEOC_ARGS before requiring it
+    Given a file `lute.luau` containing:
+      """
+      table.remove(_NEOC_ARGS, 1)
+      _NEOC_ARGS[1] = "changed"
+      _NEOC_ARGS = { "replaced" }
+      print(table.concat(require("@lute/process").args, "|"))
+      """
+    When I run neoc run --allow @lute/process lute.luau -- a b
+    Then it exits with status 0
+    And stdout is `lute.luau|a|b`
+
+  @ac-7
+  Scenario: An inline snippet is <eval> in @lute/process.args, as it is in its errors
+    When I run neoc run --allow @lute/process -e 'print(table.concat(require("@lute/process").args, "|"))' -- a
+    Then it exits with status 0
+    And stdout is `<eval>|a`
+
+  @ac-7
+  Scenario: A file run by naming it gives @lute/process.args as lute run does
+    Given a file `lute.luau` containing:
+      """
+      print(table.concat(require("@lute/process").args, "|"))
+      """
+    And the environment variable `NEOC_ALLOW` is `@lute/process`
+    When I run neoc lute.luau a b
+    Then it exits with status 0
+    And stdout is `lute.luau|a|b`
+
+  @ac-7
+  Scenario: A package gives its path first in @lute/process.args
+    Given a zip archive `app.zip` holding the file `main.luau` containing:
+      """
+      print(table.concat(require("@lute/process").args, "|"))
+      """
+    When I run neoc run --allow @lute/process app.zip -- a
+    Then it exits with status 0
+    And stdout is `app.zip|a`

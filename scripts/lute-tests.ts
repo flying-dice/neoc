@@ -13,7 +13,8 @@
 //     (isolation and a per-file timeout) so one file cannot hide or hang another.
 //   - The report is the plain `@std/test/reporter` (`simple`), not the CLI's coloured one.
 //   - Lute's CLI args (--suite, --case, --list) and `snapshots` are not mirrored.
-//   - neoc grants modules and Lute does not: the run allows every module (`-A`), as Lute offers them all.
+//   - neoc grants modules and Lute does not: the run allows every native module Lute offers (each `@lute/*` its
+//     `definitions` folder declares) through `NEOC_ALLOW`, which the `neoc` processes a test starts inherit (decision 030).
 // The scope is the files under <root>/tests/{std,lute,batteries}; Lute's tests/cli exercises the `lute` binary itself.
 // Exit status: 0 when every selected file passes, 1 when one fails, 2 when the command is used wrongly. With
 // `--at-least n` (CI passes the floor in scripts/lute-tests.floor), 0 when at least n pass and 1 when fewer do: a
@@ -25,6 +26,15 @@ import { relative, resolve } from "node:path";
 
 const repo = resolve(import.meta.dir, "..");
 const lute = resolve(repo, "crates/neoc-vm-lute/lute");
+
+/**
+ * Every native module Lute offers, by the name neoc grants it under: one per file of Lute's `definitions` folder
+ * (`net/client.luau` is `@lute/net/client`, `net/init.luau` is `@lute/net`), comma-separated as `NEOC_ALLOW` takes them.
+ */
+const LUTE_MODULES = [...new Glob("**/*.luau").scanSync({ cwd: `${lute}/definitions` })]
+  .map((file) => `@lute/${file.replace(/\.luau$/, "").replace(/\/init$/, "")}`)
+  .sort()
+  .join(",");
 
 /** How long a file gets after SIGTERM before SIGKILL, and after SIGKILL before it is given up on. */
 const GRACE_MS = 2000;
@@ -160,11 +170,14 @@ async function pump(reader: ReadableStreamDefaultReader<Uint8Array>, chunks: Uin
  * timeout + 2 × GRACE_MS + PIPE_GRACE_MS.
  */
 async function run(file: string): Promise<Result> {
-  // `-A`: Lute has no permission model, so every `@lute/*` module is there for a script as it is under `lute test`;
-  // neoc asks its policy about each one by its `@lute/<module>` name, and granting them all mirrors Lute. `--no-prompt`
-  // keeps a run from waiting on a terminal.
-  const proc = Bun.spawn([neoc, "run", "-A", "--no-prompt", "-e", driver(file)], {
+  // Lute has no permission model, so every `@lute/*` module is there for a script as it is under `lute test`; neoc
+  // asks its policy about each one by its `@lute/<module>` name, and `NEOC_ALLOW` grants them all, to this run and to
+  // every `neoc` a test starts (Lute's own tests run `process.execPath()` on files they write). No built-in `std:*` or
+  // `lib:*` module is named, but this is effectively full trust: `@lute/process` runs any program and reads and writes
+  // the environment, as `std:process` does (decision 031). `--no-prompt` keeps a run from waiting on a terminal.
+  const proc = Bun.spawn([neoc, "run", "--no-prompt", "-e", driver(file)], {
     cwd: root, stdout: "pipe", stderr: "pipe", stdin: "ignore",
+    env: { ...process.env, NEOC_ALLOW: LUTE_MODULES },
   });
   const out: Uint8Array[] = [];
   const err: Uint8Array[] = [];

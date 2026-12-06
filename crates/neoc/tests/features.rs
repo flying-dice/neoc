@@ -49,6 +49,8 @@ struct Cli {
     run: Option<Run>,
     /// The scenario this world belongs to, to name it when a program overruns its deadline.
     scenario: String,
+    /// The environment variables a scenario sets for the programs it runs, after the clean environment is made.
+    env: Vec<(String, String)>,
 }
 
 #[derive(Debug)]
@@ -68,6 +70,7 @@ impl Cli {
             folder: PathBuf::new(),
             run: None,
             scenario: String::new(),
+            env: Vec::new(),
         }
     }
 
@@ -110,6 +113,7 @@ impl Cli {
             .env_remove("XDG_CONFIG_HOME")
             .env_remove("XDG_CACHE_HOME");
         command.env("TERM", "dumb").env("RUST_BACKTRACE", "0");
+        command.envs(self.env.iter().map(|(name, value)| (name, value)));
         let out = output_within(&mut command, DEADLINE).unwrap_or_else(|why| {
             panic!(
                 "scenario \"{}\": {why}: {} {args:?}",
@@ -237,6 +241,11 @@ fn a_zip(cli: &mut Cli, archive: String, path: String, step: &Step) {
     zip.finish().unwrap();
 }
 
+#[given(regex = r"^the environment variable `([^`]+)` is `([^`]*)`$")]
+fn environment_variable(cli: &mut Cli, name: String, value: String) {
+    cli.env.push((name, value));
+}
+
 #[given(regex = r"^I am in the folder `([^`]+)`$")]
 fn in_folder(cli: &mut Cli, folder: String) {
     cli.folder = PathBuf::from(folder);
@@ -306,6 +315,11 @@ fn stderr_says(cli: &mut Cli, text: String) {
         "{:?}",
         cli.last()
     );
+}
+
+#[then(regex = r"^stderr does not contain `(.+)`$")]
+fn stderr_lacks(cli: &mut Cli, text: String) {
+    assert!(!cli.last().stderr.contains(&text), "{:?}", cli.last());
 }
 
 #[then(regex = r"^the file `([^`]+)` does not exist$")]

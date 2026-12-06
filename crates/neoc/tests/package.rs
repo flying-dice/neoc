@@ -522,7 +522,7 @@ fn a_compiled_executable_names_the_script_and_line_of_a_refusal_and_an_error() {
         ],
     );
     assert!(
-        failure.contains("boom.luau\"]:2") && failure.contains("main.luau\"]:2"),
+        failure.contains("boom.luau:2: boom") && failure.contains("main.luau:2:"),
         "{failure}"
     );
 }

@@ -1,0 +1,26 @@
+[package]
+name = "neoc-vm-lute-io"
+description = "@lute/io, as Lute's lute/io builds it"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_vm_lute_io"
+path = "src/lib.rs"
+
+[dependencies]
+# The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on.
+neoc-vm-core = { workspace = true }
+# `read` and `write` wait for the standard streams without starving the runtime's other tasks (`block_in_place`).
+tokio = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+# libuv's wording of the system's error codes.
+rustix = "1"
+
+[lints]
+workspace = true

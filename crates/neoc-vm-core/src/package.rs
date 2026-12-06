@@ -248,7 +248,9 @@ fn lua_loader(lua: &Lua, package: &Table, source: Arc<dyn ModuleSource>) -> mlua
                 let _ = write!(tried, "\n\tno file '{file}'");
                 continue;
             };
-            let chunk = load_source(lua, bytes.as_slice()).set_name(normalize(&file)).into_function();
+            // named `@` and its path, as Lua names a file it loads, so an error reads `a/b.luau:3:`
+            let chunk =
+                load_source(lua, bytes.as_slice()).set_name(format!("@{}", normalize(&file))).into_function();
             return chunk.map(Value::Function).map_err(|e| {
                 mlua::Error::external(format!("error loading module '{name}' from file '{file}':\n\t{e}"))
             });
@@ -664,7 +666,9 @@ mod tests {
             ("a.luau", "return require('b')"),
             ("b.luau", "return require('a')"),
         ]);
-        assert!(run(&config, "return require('boom')").unwrap_err().to_string().contains("boom.luau\"]:2"));
+        assert!(
+            run(&config, "return require('boom')").unwrap_err().to_string().contains("boom.luau:2: boom")
+        );
         let cycle = run(&config, "return require('a')").unwrap_err().to_string();
         assert!(cycle.contains("loop or previous error loading module 'a'"), "{cycle}");
         // the failure is not remembered

@@ -6,7 +6,15 @@ Allow the module by its exact name. For a repeatable run in CI, specify the capa
 neoc run --no-prompt --allow lib:base64 -e 'print(require("lib:base64").encode("hello"))'
 ```
 
-This prints `aGVsbG8=`. For multiple modules, repeat `--allow` or use a comma-separated list. To keep a project’s choice, put names in the `allow` array of its `neoc.json`. Review those entries when running someone else’s project. A grant gives the script the full capability of that module. Granting `std:fs`, for example, allows filesystem operations with the process’s rights.
+This prints `aGVsbG8=`. For multiple modules, repeat `--allow` or use a comma-separated list. To keep a project’s choice, put names in the `allow` array of its `neoc.json`.
+
+To configure a whole process tree, such as a CI job or a Lute project whose tests start `neoc` again, set `NEOC_ALLOW` with the same comma-separated names. It adds to `--allow` and `neoc.json` and replaces neither. Every `neoc` started below it inherits the grant, where a flag stays with its own command:
+
+```sh
+NEOC_ALLOW=lib:base64 neoc run --no-prompt -e 'print(require("lib:base64").encode("hello"))'
+```
+
+A compiled executable ignores `NEOC_ALLOW`, as it ignores `--allow`. No environment variable is spelt `-A`, but naming a module that starts programs, such as `NEOC_ALLOW=@lute/process`, is effectively full trust for the whole process tree. Review those entries when running someone else’s project. A grant gives the script the full capability of that module. Granting `std:fs`, for example, allows filesystem operations with the process’s rights.
 
 Loading your own Luau helper requires no prompt. If that helper imports a protected module, the permission check still applies. At a terminal neoc can ask at first use. With `--no-prompt`, a missing permission yields an error naming the module and call site.
 
@@ -17,6 +25,6 @@ neoc run --no-prompt --allow @lute/system,@lute/process \
   -e 'local path = require("@std/path"); print(path.format(path.join("a", "b")))'
 ```
 
-This prints `a/b`. The `@lute/process` grant also lets the script end the program with `process.exit`. `@lute/system` reveals the host name and memory figures. Grant only the `@lute/*` modules the run needs, not `-A`.
+This prints `a/b`, but it is not least privilege. `@lute/process`, which `@std/path` loads, trusts the script to run any program (`process.run`, `process.system`) and to read and write the environment (`process.env`), the same trust as `std:process`. A program it starts can be `neoc -A`, so the grant is effectively full trust. neoc keeps one grant per module, and a grant trusts everything the module can do ([decision 031](../../crates/neoc/requirements/decisions/031-a-grant-trusts-everything-the-module-can-do.md)). Grant `@lute/process`, and so `@std/path`, only to code you would run with `-A`. If you granted it for path handling before, review the `allow` lists in your `neoc.json` files and trust store. `@lute/system` reveals the host name and memory figures.
 
-[Journal: Lute's library needs native grants](log/2026-12-06-lutes-library-needs-native-grants.md) · [Journal: where grants live](log/2026-12-04-who-approves-a-new-dependency.md) · [CLI permission choices](../../crates/neoc/requirements/designs/001-permission-prompt-and-refusal.md)
+[Journal: the @lute/process grant is full trust](log/2026-12-06-lute-process-grant-is-full-trust.md) · [Journal: NEOC_ALLOW reaches child processes](log/2026-12-06-neoc-allow-reaches-child-processes.md) · [Journal: Lute's library needs native grants](log/2026-12-06-lutes-library-needs-native-grants.md) · [Journal: where grants live](log/2026-12-04-who-approves-a-new-dependency.md) · [CLI permission choices](../../crates/neoc/requirements/designs/001-permission-prompt-and-refusal.md)

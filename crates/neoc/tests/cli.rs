@@ -521,6 +521,104 @@ fn a_process_a_script_started_does_not_outlive_the_run() {
     );
 }
 
+/// Waits in Luau for the shell that `@lute/process` started to write its id to the file `_NEOC_ARGS[1]`, and gives it.
+const WAITS_FOR_THE_PID: &str = r#"local fs = require("std:fs")
+local task = require("std:task")
+local file = _NEOC_ARGS[1]
+local function started()
+    for _ = 1, 1000 do
+        local text = fs.read(file)
+        if text and string.find(tostring(text), "\n", 1, true) then
+            return string.match(tostring(text), "%d+")
+        end
+        task.wait(0.01)
+    end
+    error("the process never started")
+end
+"#;
+
+/// Story 030 (and 024's fifth criterion): a process `@lute/process` started does not outlive the worker that waits
+/// for it, when the worker is terminated, nor a run that fails while it runs.
+#[cfg(unix)]
+#[test]
+fn a_process_lutes_run_started_does_not_outlive_its_worker_or_the_run() {
+    let dir = tempdir().unwrap();
+    let pid_file = dir.path().join("pid");
+    let worker = write(
+        dir.path(),
+        "worker.luau",
+        &format!(
+            "{WAITS_FOR_THE_PID}{}",
+            r#"local process = require("@lute/process")
+local thread = require("std:thread")
+local worker = assert(thread.spawn(`require("@lute/process").system("echo $$ > '{file}'; exec sleep 300", \{ system = "/bin/sh" })`))
+local pid = started()
+worker:terminate()
+for _ = 1, 500 do
+    if not process.run({ "kill", "-0", pid }).ok then
+        print("gone")
+        return
+    end
+    task.wait(0.01)
+end
+error("the process outlived its worker: " .. pid)
+"#
+        ),
+    );
+    let out = Command::new(BIN)
+        .args(["run", "-A"])
+        .arg(&worker)
+        .arg("--")
+        .arg(&pid_file)
+        .output()
+        .unwrap();
+    assert_eq!(
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).trim()
+        ),
+        (Some(0), "gone"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let _ = fs::remove_file(&pid_file);
+    let fails = write(
+        dir.path(),
+        "fails.luau",
+        &format!(
+            "{WAITS_FOR_THE_PID}{}",
+            r#"task.spawn(function()
+    require("@lute/process").system(`echo $$ > '{file}'; exec sleep 300`, { system = "/bin/sh" })
+end)
+print("pid " .. started())
+error("boom")
+"#
+        ),
+    );
+    let out = Command::new(BIN)
+        .args(["run", "-A"])
+        .arg(&fails)
+        .arg("--")
+        .arg(&pid_file)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+    let pid = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("pid "))
+        .unwrap_or_else(|| panic!("the script did not print the id: {stdout}"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while runs(pid) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the process outlived the run ({pid})"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// Every module the runtime declares (`#[mlua_ir::module("<name>")]` in the source of `neoc-vm-std` and `neoc-vm-lib-*`)
 /// is in the built binary. A module registers itself when its object code is linked, so a module the
 /// linker dropped would be missing from `require` with nothing else to say so. The names are read from the source,

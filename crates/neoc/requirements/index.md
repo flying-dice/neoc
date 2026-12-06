@@ -99,6 +99,8 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Resolve modules by Luau's require-by-string rules, as Lute does](decisions/027-resolve-modules-by-luau-require-by-string.md) (decided by the product owner, 2026-12-06)
 - [Run Lute's own Luau library unchanged](decisions/028-run-lutes-own-luau-library-unchanged.md) (decided by the product owner, 2026-12-06)
 - [neoc's own library lives under `@neoc/` and stays reference-first](decisions/029-neocs-own-library-lives-under-neoc-and-stays-reference-first.md) (decided by the product owner, 2026-12-06)
+- [Environment variables configure the allow list, alongside the flags](decisions/030-environment-variables-configure-the-allow-list.md) (decided by the product owner, 2026-12-06)
+- [A grant trusts everything the module can do, `@lute/process` included](decisions/031-a-grant-trusts-everything-the-module-can-do.md) (decided by the product owner, 2026-12-06)
 
 ## Scope
 

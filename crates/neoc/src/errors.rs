@@ -137,11 +137,12 @@ pub fn extract_require_error(
     }
     let help = (!help_parts.is_empty()).then(|| help_parts.join("\n"));
 
-    let (path, source) = framed(chunk_name(&msg), path, source, files);
+    let place = position(&msg);
+    let (path, source) = framed(place.map(|(chunk, _)| chunk), path, source, files);
     Some(NeocError::ModuleNotFound {
         message,
         suggestion: help,
-        span: find_require_span(&source, &msg),
+        span: place.map_or((0, 0).into(), |(_, line)| require_span_at(&source, line)),
         src: miette::NamedSource::new(path, source),
     })
 }
@@ -159,13 +160,6 @@ fn parse_require_message(msg: &str) -> (Option<String>, Option<String>) {
         .map(|i| msg[i..].lines().next().unwrap_or("").to_string());
 
     (suggestion, available)
-}
-
-fn find_require_span(source: &str, traceback: &str) -> miette::SourceSpan {
-    match extract_line_number(traceback) {
-        Some(line_num) => require_span_at(source, line_num),
-        None => (0, 0).into(),
-    }
 }
 
 /// The `require(...)` call on the 1-based `line_num`, or the whole line when it has none.
@@ -187,21 +181,17 @@ fn require_span_at(source: &str, line_num: usize) -> miette::SourceSpan {
     (0, 0).into()
 }
 
-/// The name of the chunk an error says it happened in: `other.luau` of `[string "other.luau"]:1: ...`.
-fn chunk_name(message: &str) -> Option<&str> {
-    let after = &message[message.find("[string \"")? + "[string \"".len()..];
-    after
-        .split("\"]:")
-        .next()
-        .filter(|name| name.len() < after.len())
-}
-
-fn extract_line_number(traceback: &str) -> Option<usize> {
-    // Anchor on the mlua/Lua chunk marker `]:LINE:`. The chunk name is
-    // wrapped in `[string "..."]`, so `]:` reliably terminates it.
-    let after = traceback.split("]:").nth(1)?;
-    let line_str = after.split(':').next()?;
-    line_str.trim().parse::<usize>().ok().filter(|&n| n > 0)
+/// The Luau code an error came from: the chunk and line of the innermost frame of its traceback that is a script's
+/// (`other.luau:2: in function <other.luau:1>` is `("other.luau", 2)`), skipping native functions (`[C]`) and mlua's
+/// own require-by-string. Chunks are named for their files (`@other.luau`), so the frame names the file as it is.
+fn position(message: &str) -> Option<(&str, usize)> {
+    let traceback = &message[message.find("stack traceback:")?..];
+    traceback.lines().skip(1).map(str::trim).find_map(|frame| {
+        let (place, _) = frame.split_once(": in ")?;
+        let (chunk, line) = place.rsplit_once(':')?;
+        let line = line.parse::<usize>().ok().filter(|&line| line > 0)?;
+        (chunk != "[C]" && chunk != "__mlua_require").then_some((chunk, line))
+    })
 }
 
 #[cfg(test)]
@@ -210,7 +200,7 @@ mod tests {
 
     #[test]
     fn a_permission_error_becomes_a_diagnostic_with_the_fixes_as_help() {
-        let raw = r#"[string "t.lua"]:2: require: permission denied for module "lib:http" at t.lua:2 — not allowed. Add it to neoc.json"#;
+        let raw = r#"t.lua:2: require: permission denied for module "lib:http" at t.lua:2 — not allowed. Add it to neoc.json"#;
         let err = mlua::Error::external(raw);
         let src = "local x = 1\nlocal h = require(\"lib:http\")\n";
         let Some(NeocError::PermissionDenied {
@@ -246,7 +236,7 @@ mod tests {
 
     #[test]
     fn a_refusal_in_another_file_is_framed_with_that_files_text() {
-        let raw = r#"[string "main.luau"]:2: require: permission denied for module "std:fs" at other.luau:1 — not allowed. Add it"#;
+        let raw = r#"main.luau:2: require: permission denied for module "std:fs" at other.luau:1 — not allowed. Add it"#;
         let err = mlua::Error::external(raw);
         let other = |chunk: &str| {
             (chunk == "other.luau").then(|| "local fs = require(\"std:fs\")".to_owned())
@@ -261,35 +251,24 @@ mod tests {
     }
 
     #[test]
-    fn a_chunks_name_is_read_from_the_error() {
+    fn the_place_is_the_innermost_frame_of_a_script() {
+        let raw = "runtime error: module 'x' not found:\n\tno file './x.luau'\nstack traceback:\n\t[C]: in ?\n\ta/b.luau:3: in function <a/b.luau:1>\n\t__mlua_require:31: in function <__mlua_require:11>\n\tmain.luau:2: in function <main.luau:1>";
+        assert_eq!(position(raw), Some(("a/b.luau", 3)));
+    }
+
+    #[test]
+    fn a_chunk_named_with_numbers_or_colons_keeps_them() {
+        let raw = "boom\nstack traceback:\n\t[C]: in ?\n\tC:/x/8080.luau:42: in function <C:/x/8080.luau:1>";
+        assert_eq!(position(raw), Some(("C:/x/8080.luau", 42)));
+    }
+
+    #[test]
+    fn there_is_no_place_without_a_traceback_or_a_script_frame() {
+        assert_eq!(position("port 8080: connection refused"), None);
         assert_eq!(
-            chunk_name(r#"runtime error: [string "a/b.luau"]:3: boom"#),
-            Some("a/b.luau")
+            position("boom\nstack traceback:\n\t[C]: in ?\n\t[C]: in function 'pcall'"),
+            None
         );
-        assert_eq!(chunk_name("no chunk here"), None);
-    }
-
-    #[test]
-    fn extract_line_number_parses_mlua_traceback() {
-        let tb = r#"runtime error: [string "test.lua"]:3: require: unknown module"#;
-        assert_eq!(extract_line_number(tb), Some(3));
-    }
-
-    #[test]
-    fn extract_line_number_returns_none_when_no_chunk_marker() {
-        assert_eq!(extract_line_number("no traceback here"), None);
-    }
-
-    #[test]
-    fn extract_line_number_ignores_leading_numbers_in_message() {
-        // Bare number anywhere — without `]:` anchor — must not match.
-        assert_eq!(extract_line_number("port 8080: connection refused"), None);
-    }
-
-    #[test]
-    fn extract_line_number_handles_chunk_with_numeric_name() {
-        let tb = r#"[string "8080.lua"]:42: boom"#;
-        assert_eq!(extract_line_number(tb), Some(42));
     }
 
     #[test]
@@ -308,32 +287,19 @@ mod tests {
     }
 
     #[test]
-    fn find_require_span_lf_source_points_at_require_call() {
-        let src = "local x = 1\nrequire(\"lib:jsn\")\nprint(x)\n";
-        let tb = r#"[string "t.lua"]:2: require: unknown"#;
-        let span: miette::SourceSpan = find_require_span(src, tb);
-        let start = span.offset();
-        let len = span.len();
-        let slice = &src[start..start + len];
-        assert_eq!(slice, r#"require("lib:jsn")"#);
-    }
-
-    #[test]
-    fn find_require_span_crlf_source_accounts_for_carriage_return() {
-        let src = "local x = 1\r\nrequire(\"lib:jsn\")\r\nprint(x)\r\n";
-        let tb = r#"[string "t.lua"]:2: require: unknown"#;
-        let span: miette::SourceSpan = find_require_span(src, tb);
-        let start = span.offset();
-        let len = span.len();
-        let slice = &src[start..start + len];
-        assert_eq!(slice, r#"require("lib:jsn")"#);
-    }
-
-    #[test]
-    fn find_require_span_returns_zero_when_no_line_number() {
-        let span: miette::SourceSpan = find_require_span("anything", "no chunk here");
-        assert_eq!(span.offset(), 0);
-        assert_eq!(span.len(), 0);
+    fn the_require_span_points_at_the_require_call() {
+        for src in [
+            "local x = 1\nrequire(\"lib:jsn\")\nprint(x)\n",
+            "local x = 1\r\nrequire(\"lib:jsn\")\r\nprint(x)\r\n",
+        ] {
+            let span = require_span_at(src, 2);
+            assert_eq!(
+                &src[span.offset()..span.offset() + span.len()],
+                r#"require("lib:jsn")"#
+            );
+        }
+        let span = require_span_at("anything", 0);
+        assert_eq!((span.offset(), span.len()), (0, 0));
     }
 
     #[test]
@@ -344,13 +310,14 @@ mod tests {
 
     #[test]
     fn extract_require_error_builds_module_not_found_with_help() {
-        let raw = "module 'lib:jsn' not found:\n\tno field package.preload['lib:jsn'] — did you mean \"lib:json\"? available: lib:json\n\tno file './lib:jsn.luau'";
+        let raw = "module 'lib:jsn' not found:\n\tno field package.preload['lib:jsn'] — did you mean \"lib:json\"? available: lib:json\n\tno file './lib:jsn.luau'\nstack traceback:\n\t[C]: in ?\n\tt.lua:2: in function <t.lua:1>";
         let err = mlua::Error::external(raw);
-        let src = "require(\"lib:jsn\")\n";
+        let src = "local x = 1\nrequire(\"lib:jsn\")\n";
         let neoc = extract_require_error(&err, src, "t.lua", &|_| None).expect("should classify");
         let NeocError::ModuleNotFound {
             message,
             suggestion,
+            span,
             ..
         } = neoc
         else {
@@ -361,5 +328,9 @@ mod tests {
         assert!(help.contains(r#"did you mean "lib:json"?"#));
         assert!(help.contains("available: lib:json\n"));
         assert!(help.contains("tried:\n  no file './lib:jsn.luau'"));
+        assert_eq!(
+            &src[span.offset()..span.offset() + span.len()],
+            r#"require("lib:jsn")"#
+        );
     }
 }
