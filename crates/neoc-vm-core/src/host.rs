@@ -3,8 +3,8 @@
 //! call's span says how it ended (`outcome`, and the `error` it raised), so a call that failed is a failed span in a
 //! trace, whether or not the script caught it.
 //!
-//! mlua-ir asks the host to make the Lua function of every async function, static and method
-//! ([`Host::async_function`]), so each is a leaf the scheduler can let go of, waits or yields as neoc's own do, and
+//! mlua-ir asks the host to make the Lua function of every async function, static and method, a stream's `next` and
+//! `items` included ([`Host::async_function`]; mlua-ir makes none any other way), so each is a leaf the scheduler can let go of, waits or yields as neoc's own do, and
 //! is made over the engine's own built-ins: a script that set `coroutine = {}` before a module was installed, or
 //! before a userdata type's first value reached it, cannot break it.
 //!

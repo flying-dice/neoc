@@ -7,8 +7,9 @@
 //! listeners, pools and Lua threads it held), and nothing registers after that.
 //!
 //! **Every async host function is a leaf.** It is made by [`async_function`], the only constructor: the
-//! [host](crate::host) makes an mlua-ir module's async functions and methods with it too, and clippy's
-//! `disallowed-methods` refuses `create_async_function` and `add_async_method` anywhere else. A leaf that has finished stays finished: a script
+//! [host](crate::host) makes an mlua-ir module's async functions and methods, and its streams' `next` and `items`,
+//! with it too (mlua-ir makes none any other way), and clippy's `disallowed-methods` refuses `create_async_function`
+//! and `add_async_method` anywhere else in neoc. A leaf that has finished stays finished: a script
 //! that resumes a coroutine parked at a host call that already returned gets an error, not a panic from polling a
 //! completed future.
 
