@@ -305,11 +305,7 @@ impl Require for LuteRequirer {
     fn config(&self) -> io::Result<Vec<u8>> {
         // mlua asks only after `has_config` found and read the file, and asks again when Luau's buffer was too small
         // for it: every ask gets the same bytes.
-        self.config
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no configuration file"))
+        Ok(self.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().unwrap_or_default())
     }
 
     fn loader(&self, lua: &Lua) -> mlua::Result<Function> {
