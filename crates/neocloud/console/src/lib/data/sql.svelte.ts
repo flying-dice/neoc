@@ -40,7 +40,7 @@ export function sqlData(app: () => string) {
     get busy() { return task.busy; },
     get failure() { return task.failure; },
     open(name: string) {
-      state.statement = `select * from ${name} limit 100`;
+      state.statement = `select * from "${name.replaceAll('"', '""')}" limit 100`;
       void run();
     },
   };
