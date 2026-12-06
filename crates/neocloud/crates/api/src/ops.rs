@@ -17,7 +17,7 @@ use neocloud_domain::{
 };
 use neocloud_ports::{AdapterRegistry, NewAdapter};
 use neocloud_runtime::{
-    DeployBody, GRANTORS, Rollback, Runtime, deploy_bundle, deploy_with, missing_native, rollback_revision,
+    DeployBody, Rollback, Runtime, deploy_bundle, deploy_with, missing_native, rollback_revision,
 };
 use neocloud_sandbox::modules::PLATFORM;
 use neocloud_source::{Catalog, catalog};
@@ -198,12 +198,7 @@ pub async fn rollback(runtime: &Runtime, app: &str, revision: &str, accept: bool
 
 /// Who is recorded as granting: `console` unless the caller says `cli`, `dev` or `mcp`.
 fn grantor(by: Option<&str>) -> Result<&str, ApiError> {
-    let by = by.unwrap_or("console");
-    if GRANTORS.contains(&by) {
-        Ok(by)
-    } else {
-        Err(ApiError::bad_request("use console, cli, dev or mcp for who is granting"))
-    }
+    neocloud_runtime::grantor(by).map_err(ApiError::bad_request)
 }
 
 /// The app's grants as the console shows them: what is granted, what its live revision declares, what it declares

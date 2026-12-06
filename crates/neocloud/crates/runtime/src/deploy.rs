@@ -14,6 +14,16 @@ use std::fmt;
 /// Who may be recorded as granting a module through the control API (`install`, accepting a release, is the platform's).
 pub const GRANTORS: &[&str] = &["console", "cli", "dev", "mcp"];
 
+/// Who is recorded as granting: `console` unless the caller names another of [`GRANTORS`].
+pub fn grantor(by: Option<&str>) -> Result<&str, String> {
+    let by = by.unwrap_or("console");
+    if GRANTORS.contains(&by) {
+        Ok(by)
+    } else {
+        Err("use console, cli, dev or mcp for who is granting".to_owned())
+    }
+}
+
 #[derive(Deserialize)]
 pub struct DeployBody {
     #[serde(default)]
@@ -45,10 +55,8 @@ impl DeployBody {
     /// The modules this deploy grants: `grant`, and the declared ones with `grant_declared`.
     fn granting(&self) -> Result<(Vec<String>, &str), DeployError> {
         apis::check_offered(&self.grant).map_err(|e| DeployError::Invalid(format!("grant: {e}")))?;
-        let by = self.granted_by.as_deref().unwrap_or("console");
-        if !GRANTORS.contains(&by) {
-            return Err(DeployError::Invalid("granted_by: use console, cli, dev or mcp".to_owned()));
-        }
+        let by = grantor(self.granted_by.as_deref())
+            .map_err(|message| DeployError::Invalid(format!("granted_by: {message}")))?;
         let mut modules = self.grant.clone();
         if self.grant_declared {
             modules.extend(self.bundle.apis.iter().cloned());
