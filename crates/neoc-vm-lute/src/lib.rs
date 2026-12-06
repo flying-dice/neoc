@@ -68,5 +68,8 @@ mod tests {
         assert!(is_dir("batteries", "collections"));
         assert!(file("std", "missing.luau").is_none());
         assert!(file("elsewhere", "json.luau").is_none());
+        assert!(!is_dir("elsewhere", ""), "a mount that does not exist has no folders");
+        assert!(file("batteries", "base64.luau").is_some_and(|text| !text.is_empty()));
+        assert!(file("batteries", "missing.luau").is_none());
     }
 }

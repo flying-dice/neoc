@@ -421,6 +421,17 @@ mod tests {
         assert_eq!(scan_integer("-1"), Some(-1));
         assert_eq!(scan_integer("12abc"), Some(12));
         assert_eq!(scan_integer("max"), None);
+        assert_eq!(scan_integer("+7x"), Some(7));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_boot_time_is_the_first_eight_bytes_of_the_timeval() {
+        use super::boot_seconds;
+        let mut timeval = 1_700_000_000_i64.to_ne_bytes().to_vec();
+        timeval.extend_from_slice(&[0; 8]);
+        assert_eq!(boot_seconds(&timeval), Some(1_700_000_000));
+        assert_eq!(boot_seconds(&timeval[..4]), None);
     }
 
     #[test]
