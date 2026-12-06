@@ -40,8 +40,7 @@ fn thread_count() -> u32 {
     #[cfg(target_os = "linux")]
     {
         let affinity = rustix::thread::sched_getaffinity(None)
-            .map(|set| i64::from(set.count()))
-            .unwrap_or_else(|_| processors());
+            .map_or_else(|_| processors(), |set| i64::from(set.count()));
         let cgroup = read_limited("/proc/self/cgroup");
         let constraint = cgroup.as_deref().and_then(|cgroup| cpu_constraint(cgroup, read_limited));
         constrained(affinity, constraint)
