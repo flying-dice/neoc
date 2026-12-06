@@ -1,5 +1,0 @@
-{
-  "observation": "The MySQL round trip was predominantly worker and socket waits, with isolated active samples in SQLx binary-row decode, read_row and Lua table creation.",
-  "candidate": "Retain the checked prepared execution and typed row conversion. The profile does not show a larger module-local bottleneck.",
-  "fixture": "Read 128 generated rows through a bound recursive CTE on disposable MySQL 8.4, guarding one two-parameter row. Extra std:env grant. Only read-only queries and a loopback endpoint, so no database state or writes are measured."
-}

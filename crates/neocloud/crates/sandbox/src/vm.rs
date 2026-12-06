@@ -85,11 +85,6 @@ pub const OFFERED: &[&str] = &[
     "lib:unicode",
     "lib:url",
     "lib:websocket",
-    "vnd:jsonschema",
-    "vnd:quick_xml",
-    "vnd:serde_json",
-    "vnd:serde_yaml",
-    "vnd:toml",
 ];
 
 /// What the platform modules reach: the ports, the log sink, the limits, and who is serving.
@@ -736,7 +731,7 @@ mod tests {
             !busy.is_finished(),
             "Tokio accepted a second connection only after the HTTP handler stopped"
         );
-        assert!(busy.await.unwrap().unwrap_err().to_string().contains(BUDGET_EXCEEDED));
+        assert!(busy.await.unwrap().unwrap_err().contains(BUDGET_EXCEEDED));
     }
 
     #[test]

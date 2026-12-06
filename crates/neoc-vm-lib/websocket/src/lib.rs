@@ -119,7 +119,7 @@ pub mod websocket {
             reason: String,
         },
         /// The socket is closed (by `close`, by the peer, or by the engine shutting down), or a transport took it
-        /// over (`vnd:agent_client_protocol`).
+        /// over (`WebSocket::take_lines`).
         #[error("{reason}")]
         Closed {
             /// Why.
@@ -294,8 +294,8 @@ pub mod websocket {
     }
 
     impl WebSocket {
-        /// Take the socket over as a transport of text lines, one per text message (`vnd:agent_client_protocol`
-        /// hands it to the ACP SDK this way). From then on the script's `receive` gives `closed`; `send` and
+        /// Take the socket over as a transport of text lines, one per text message (a Rust module in the same
+        /// program hands it to a protocol SDK this way). From then on the script's `receive` gives `closed`; `send` and
         /// `close` still work, and the socket closes when the transport lets go of the lines. `None` when a
         /// transport has it already, or the script's `receive` is waiting.
         pub fn take_lines(&self) -> Option<Lines> {

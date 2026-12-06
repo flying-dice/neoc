@@ -1,8 +1,9 @@
 # neoc
 
-`neoc run` runs Lua (Luau) scripts on the neoc runtime: a curated standard library behind `require("std:fs")`,
-`require("lib:http")`, `require("vnd:sqlx_postgres")`. Unsafe Lua globals are stripped, and, as under Deno, a script
-loads **only the modules it was allowed**. Pure Luau needs nothing.
+`neoc run` runs Lua (Luau) scripts on the neoc runtime: a curated standard library behind `require("std:fs")` and
+`require("lib:http")`, and native modules (Rust crates built and distributed separately, on `package.cpath`). Unsafe
+Lua globals are stripped, and, as under Deno, a script loads **only the modules it was allowed**. Pure Luau needs
+nothing.
 
 ```sh
 neoc run script.lua [more.lua | globs] [-- script args]
@@ -175,7 +176,7 @@ module 'x' not found:
 	no file './x.so'
 ```
 
-- **Built-in modules** (`std:`, `lib:`, `vnd:`) are entries of `package.preload`. The permission policy is asked when an
+- **Built-in modules** (`std:`, `lib:`) are entries of `package.preload`. The permission policy is asked when an
   entry loads (the first `require`), never when a name is only looked up.
 - **Luau files** are found by `package.path`, templates tried in order, where `?` is the name with `.` as `/`
   (`require("a.b")` is `a/b.luau`). It starts as `LUA_PATH` (a `;;` in it stands for the default), else `./?.luau;./?.lua;./?/init.luau;./?/init.lua`;
@@ -211,7 +212,7 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
   and 2,000 entries (a directory too); links and hidden files are skipped, and a path that is absolute or has `..` refuses the package.
 - `neoc bundle main.luau -o app.luau` writes one `.luau` file holding the script and every Luau file it requires (found by
   `package.path`, from literal `require("name")`s). `neoc run app.luau` runs it as any script: each of those files is an
-  entry of `package.preload`, so `require` inside a bundle is the engine's own, and `std:`, `lib:`, `vnd:` and native
+  entry of `package.preload`, so `require` inside a bundle is the engine's own, and `std:`, `lib:` and native
   requires go to the loaders as always. The header comment carries the
   project's manifest (`neoc.json`'s `allow`, and a `neocloud.json` beside the script), which NeoCloud reads when the file is
   deployed. Native libraries are never inside a bundle. A `require` whose name is computed (`require(name)`,

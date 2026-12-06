@@ -34,23 +34,6 @@
     "",
     true
   ],
-  "json_file": true,
-  "json_from_reader": {
-    "debug": true,
-    "name": "neoc",
-    "port": 8080,
-    "server": {
-      "host": "localhost"
-    },
-    "tags": [
-      "a",
-      "b"
-    ]
-  },
-  "json_to_writer": [
-    true,
-    true
-  ],
   "order": [
     [
       "12",
@@ -106,23 +89,6 @@
       true
     ]
   ],
-  "toml_decode": {
-    "debug": true,
-    "name": "neoc",
-    "port": 8080,
-    "server": {
-      "host": "localhost"
-    },
-    "tags": [
-      "a",
-      "b"
-    ]
-  },
-  "toml_encode_to": [
-    true,
-    true
-  ],
-  "toml_file": true,
   "truncate_and_append": [
     [
       "xyz",
@@ -158,36 +124,5 @@
   "written": [
     "hello world\n",
     true
-  ],
-  "xml_decode": {
-    "config": {
-      "name": "neoc",
-      "server": {
-        "@port": "8080",
-        "host": "localhost"
-      }
-    }
-  },
-  "xml_encode_to": [
-    true,
-    true
-  ],
-  "xml_file": true,
-  "yaml_decode": {
-    "debug": true,
-    "name": "neoc",
-    "port": 8080,
-    "server": {
-      "host": "localhost"
-    },
-    "tags": [
-      "a",
-      "b"
-    ]
-  },
-  "yaml_encode_to": [
-    true,
-    true
-  ],
-  "yaml_file": true
+  ]
 }

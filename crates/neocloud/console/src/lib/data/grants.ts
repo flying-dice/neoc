@@ -5,7 +5,6 @@ const kinds: { kind: ModuleKind; title: string }[] = [
   { kind: "platform", title: "Platform" },
   { kind: "std", title: "Standard" },
   { kind: "lib", title: "Library" },
-  { kind: "vnd", title: "Vendor" },
   { kind: "native", title: "Native" },
 ];
 

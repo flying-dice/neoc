@@ -1,5 +1,0 @@
-{
-  "observation": "The mock search profile was dominated by blocking-worker waits and signals. Active movement was spread across bridge conversion and the mock dispatch.",
-  "candidate": "Retain the blocking-store boundary. The mock path does not establish the cost of platform credential stores or justify changing their scheduling.",
-  "fixture": "Search 129 mock-store credentials for 64 matches; guard a binary credential read. Setup checks absent and invalid UTF-8 secret behavior. The platform keychain is never opened."
-}

@@ -1,6 +1,6 @@
 # neoc module tuning
 
-This run covers 55 modules. 54 had a stable identical-binary control, 55 have recorded CPU weights, 27 have a first-candidate comparison and 54 have a final-build comparison. The final source includes 16 module changes.
+The sixteen vendor modules this run also measured have since left neoc (2026-12-06, [design 007](../../../requirements/designs/007-vendored-native-plugins.md)); their rows and reports are in the repository history at [`fe43a9cb`](https://github.com/flying-dice/neoc/tree/fe43a9cb/crates/neoc/benchmarks/modules/results). This run covers 55 modules. 54 had a stable identical-binary control, 55 have recorded CPU weights, 27 have a first-candidate comparison and 54 have a final-build comparison. The final source includes 16 module changes.
 
 ## Builds and measurement
 
@@ -72,22 +72,6 @@ The public API assessment covers Luau bindings. The unpublished Rust return type
 | [std:thread](std-thread-20261204-sol/report.md) | Original source | — | review, +0.05% (4/7), guard +4.18% |
 | [std:time](std-time-20261204-sol/report.md) | Original source | — | review, -1.42% (2/7), guard +0.31% |
 | [std:workers](std-workers-20261204-sol/report.md) | Original source | — | review, -1.31% (1/7), guard +0.18% |
-| [vnd:agent_client_protocol](vnd-agent_client_protocol-20261204-sol/report.md) | Original source | — | review, +9.98% (5/7), guard -14.65% |
-| [vnd:bollard](vnd-bollard-20261204-sol/report.md) | Original source | — | review, -2.48% (3/7), guard +2.78% |
-| [vnd:hyper](vnd-hyper-20261204-sol/report.md) | Shipped change | keep, +54.13% (7/7), guard +27.35% | keep, +57.46% (7/7), guard +26.63% |
-| [vnd:jsonschema](vnd-jsonschema-20261204-sol/report.md) | Original source | — | review, +0.91% (4/7), guard -0.10% |
-| [vnd:keyring](vnd-keyring-20261204-sol/report.md) | Original source | — | review, +3.01% (4/7), guard -7.57% |
-| [vnd:portable_pty](vnd-portable_pty-20261204-sol/report.md) | Original source | — | review, -4.48% (2/7), guard +1.36% |
-| [vnd:quick_xml](vnd-quick_xml-20261204-sol/report.md) | Original source | review, +2.40% (6/7), guard +1.08% | review, +0.71% (5/7), guard +0.48% |
-| [vnd:rusqlite](vnd-rusqlite-20261204-sol/report.md) | Shipped change | keep, +28.33% (7/7), guard +3.25% | keep, +26.20% (7/7), guard +4.04% |
-| [vnd:serde_json](vnd-serde_json-20261204-sol/report.md) | Original source | — | review, -1.18% (2/7), guard +1.41% |
-| [vnd:serde_yaml](vnd-serde_yaml-20261204-sol/report.md) | Original source | — | review, -1.52% (3/7), guard -2.64% |
-| [vnd:service_manager](vnd-service_manager-20261204-sol/report.md) | Original source | — | review, +0.56% (5/7), guard +1.53% |
-| [vnd:sqlx_mysql](vnd-sqlx_mysql-20261204-sol/report.md) | Original source | — | review, -4.97% (1/7), guard -0.99% |
-| [vnd:sqlx_postgres](vnd-sqlx_postgres-20261204-sol/report.md) | Original source | — | review, +10.52% (5/7), guard -1.12% |
-| [vnd:sysinfo](vnd-sysinfo-20261204-sol/report.md) | Shipped change | keep, +9.86% (6/7), guard -3.77% | keep, +11.51% (7/7), guard -1.65% |
-| [vnd:testcontainers_modules](vnd-testcontainers_modules-20261204-sol/report.md) | Original source, final score unavailable | — | — |
-| [vnd:toml](vnd-toml-20261204-sol/report.md) | Shipped change | keep, +12.38% (7/7), guard +13.83% | keep, +11.02% (6/7), guard +13.34% |
 
 The source decision follows the recorded shipped module list. The first and final comparison columns show the benchmark gates for those binaries. A gate on a module with original source may reflect shared implementation changes or measurement variation.
 
@@ -99,8 +83,6 @@ The source decision follows the recorded shipped module list. The first and fina
 | --- | --- | ---: | ---: | --- |
 | [lib:http](lib-http-20261204-sol/final-recheck.json) | fetch-loopback-response-headers | -7.43% | -4.43% | No |
 | [std:process](std-process-20261204-sol/final-recheck.json) | spawn-read-pipe-and-wait | -6.26% | +1.30% | No |
-| [vnd:agent_client_protocol](vnd-agent_client_protocol-20261204-sol/final-recheck.json) | prompt-with-16-updates | -5.70% | -1.30% | No |
-| [vnd:keyring](vnd-keyring-20261204-sol/final-recheck.json) | mock-binary-secret-read | -7.57% | +6.24% | No |
 
 All 4 rechecks cleared the 5% slowdown threshold.
 
@@ -147,22 +129,6 @@ The CPU shares use Samply's recorded thread CPU-time deltas across the sampled p
 - **std:thread**. Stalls are visible across worker threads; active samples include Luau function loading, Lua string creation, allocations and GC on worker VM creation. [Workload and evidence](std-thread-20261204-sol/report.md)
 - **std:time**. The duration parser accounted for seven named CPU leaves; host timing, Luau execution, conversion and generic bridge costs dominate the rest of the sample. [Workload and evidence](std-time-20261204-sol/report.md)
 - **std:workers**. Generic timing and bridge calls dominate the acquire-only target, with no costly signal implementation frame. [Workload and evidence](std-workers-20261204-sol/report.md)
-- **vnd:agent_client_protocol**. The target profile was dominated by waiting for the child protocol stream and events. Sampled active work included copies and deserialization without a dominant ACP-specific function. [Workload and evidence](vnd-agent_client_protocol-20261204-sol/report.md)
-- **vnd:bollard**. The capped local profile included connection syscalls and JSON decode and Lua serialization, with only two leaves each for connect and serde JSON strings. Uncapped controls exhausted the macOS ephemeral port range. [Workload and evidence](vnd-bollard-20261204-sol/report.md)
-- **vnd:hyper**. The baseline used a fresh connection for each request. Capped profile showed connect/receive and waits; uncapped control reached the macOS ephemeral-port limit, corroborating socket churn. [Workload and evidence](vnd-hyper-20261204-sol/report.md)
-- **vnd:jsonschema**. The baseline target spends substantial time reading nested Luau tables into the plain JSON value required by the upstream compiled validator: Lua push/get/ref operations and serde map/sequence conversion dominate the hot leaves. [Workload and evidence](vnd-jsonschema-20261204-sol/report.md)
-- **vnd:keyring**. The mock search profile was dominated by blocking-worker waits and signals. Active movement was spread across bridge conversion and the mock dispatch. [Workload and evidence](vnd-keyring-20261204-sol/report.md)
-- **vnd:portable_pty**. One target operation took 9.54 ms and one guard operation 7.67 ms in discovery verification. Initial identical-binary control for process startup exceeded the noise threshold. [Workload and evidence](vnd-portable_pty-20261204-sol/report.md)
-- **vnd:quick_xml**. ContentVisitor::visit_map accounted for seven CPU leaves in the 128-element decoding workload. Its first insertion for each child/attribute did a get_mut and then a separate insert. [Workload and evidence](vnd-quick_xml-20261204-sol/report.md)
-- **vnd:rusqlite**. In addition to 12 SQLite execution samples, Lua row table growth shows up directly with seven rehash and five resize CPU leaves. [Workload and evidence](vnd-rusqlite-20261204-sol/report.md)
-- **vnd:serde_json**. Parsing the JSON tree dominates: leaf samples include 20 serde_json Value deserializations, 14 UTF-8 checks and nine IndexMap insertions. [Workload and evidence](vnd-serde_json-20261204-sol/report.md)
-- **vnd:serde_yaml**. Most actionable frames are inside the upstream lexer, reader, and YAML document loader, with 11 token-fetch, nine buffer-update and eight scalar-token leaf samples. [Workload and evidence](vnd-serde_yaml-20261204-sol/report.md)
-- **vnd:service_manager**. The mock-list profile included worker waits and Lua string/table construction. The returned service rows must still be materialized into Lua. [Workload and evidence](vnd-service_manager-20261204-sol/report.md)
-- **vnd:sqlx_mysql**. The MySQL round trip was predominantly worker and socket waits, with isolated active samples in SQLx binary-row decode, read_row and Lua table creation. [Workload and evidence](vnd-sqlx_mysql-20261204-sol/report.md)
-- **vnd:sqlx_postgres**. The PostgreSQL round trip was predominantly worker and socket waits. Active leaves were spread across SQLx stream decode and Lua map conversion. [Workload and evidence](vnd-sqlx_postgres-20261204-sol/report.md)
-- **vnd:sysinfo**. Full-handle stable sorting contributed 17 named sort leaves alongside eight memmove leaves. PIDs are already unique within each snapshot. [Workload and evidence](vnd-sysinfo-20261204-sol/report.md)
-- **vnd:testcontainers_modules**. One measured start/wait/stop took 410 ms and its port-mapping guard 350 ms on the local Docker daemon. The initial identical-binary control exceeded the noise threshold. [Workload and evidence](vnd-testcontainers_modules-20261204-sol/report.md)
-- **vnd:toml**. The parser lexer accounted for 12 CPU leaves and the module's full parsed-TOML-to-JSON copy another seven, with associated map traversal and Lua allocation. [Workload and evidence](vnd-toml-20261204-sol/report.md)
 
 ## Verification
 

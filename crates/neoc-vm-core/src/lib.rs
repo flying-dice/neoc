@@ -1,6 +1,6 @@
 //! The core of neoc's Lua runtime on mlua-ir: the engine, the lifecycle of what a script starts, the scheduler, the
 //! host that makes every module call a traced, lifecycle-aware one, and the helpers the modules share. It declares no
-//! module: `neoc-vm-std`, `neoc-vm-lib-*` and `neoc-vm-vnd-*` do, and `neoc-vm` links them all.
+//! module: `neoc-vm-std` and `neoc-vm-lib-*` do, and `neoc-vm` links them all.
 //!
 //! - [`make_engine`] gives a ready VM; [`package`] is its `package` and `require`, and [`modules`] the registry of the
 //!   built-in modules they offer; [`lifecycle`] is what a script starts
@@ -15,7 +15,6 @@ pub mod child_exit;
 pub mod command_options;
 pub mod engine;
 pub mod host;
-pub mod json;
 pub mod lifecycle;
 pub mod limits;
 pub mod log_sink;

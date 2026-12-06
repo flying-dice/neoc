@@ -260,9 +260,9 @@ end }'''
 def test_an_adapter_can_require_only_a_short_fixed_list_of_modules(node, sink, app, names):
     """An adapter runs on its own sandboxed VM ... and can require only a short fixed list of modules (`std:time`,
     `lib:json`, `lib:base64`, `lib:chrono`, `lib:compress`, `lib:crypto`, `lib:hash`, `lib:hex`, `lib:hmac`, `lib:random`,
-    `lib:text`, `lib:url`, `vnd:serde_json`, `neocloud:adapter`)."""
+    `lib:text`, `lib:url`, `neocloud:adapter`)."""
     allowed = ["std:time", "lib:json", "lib:base64", "lib:chrono", "lib:compress", "lib:crypto", "lib:hash", "lib:hex", "lib:hmac",
-               "lib:random", "lib:text", "lib:url", "vnd:serde_json", "neocloud:adapter"]
+               "lib:random", "lib:text", "lib:url", "neocloud:adapter"]
     denied = ["neocloud:kv", "neocloud:sql", "neocloud:http", "lib:http", "lib:regex", "lib:csv", "std:io", "std:fs", "lib:websocket"]
     script = REPORT + 'return { export_batch = function()\n  for _, m in ipairs(%s) do local ok = pcall(require, m) report((ok and "yes:" or "no:") .. m) end\nend }' % (
         "{" + ", ".join(json.dumps(m) for m in allowed + denied) + "}")

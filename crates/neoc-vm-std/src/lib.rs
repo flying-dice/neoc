@@ -1,7 +1,7 @@
 //! `std:*` modules: they mirror the Rust standard library. A module is a `#[mlua_ir::module("std:<name>")]` inside
 //! its file; its `pub mod` line here is what compiles and links it. All of them are one crate: they share the
 //! helpers of one another (`std:io`'s readers and writers, `std:net`'s listeners, `std:time`'s durations) and the
-//! tests that need none of the `lib:` and `vnd:` modules.
+//! tests that need none of the `lib:` modules.
 
 // What mlua-ir's macros imply, for every module below: a script's value is read before the call, so a function
 // takes it owned (`needless_pass_by_value`); a module is named after what it exposes (`module_inception`); and the

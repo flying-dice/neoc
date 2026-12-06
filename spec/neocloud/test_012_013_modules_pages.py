@@ -23,12 +23,12 @@ def test_the_grants_view_lists_declared_granted_and_pending(node):
 @pytest.mark.story("neocloud", "012", ac=2)
 def test_the_offered_modules_are_grouped_by_kind_with_a_summary(node):
     """Adding a module opens a dialog with a search box and the offered modules grouped (Platform, Standard, Library,
-    Vendor, Native): the view carries each offered module's kind and summary."""
+    Native): the view carries each offered module's kind and summary."""
     app = node.unique("env")
     node.deploy(app)
     offered = node.grants(app)["offered"]
-    assert {o["kind"] for o in offered} == {"platform", "std", "lib", "vnd"}
-    assert all(o["summary"] and o["module"].split(":")[0] in ("neocloud", "std", "lib", "vnd") for o in offered)
+    assert {o["kind"] for o in offered} == {"platform", "std", "lib"}
+    assert all(o["summary"] and o["module"].split(":")[0] in ("neocloud", "std", "lib") for o in offered)
 
 
 @pytest.mark.story("neocloud", "012", ac=2)

@@ -1,10 +1,10 @@
 //! The modules of the runtime, by namespace: `std:*` mirrors the Rust standard library, `lib:*` is gap-fillers and
-//! neoc's own modules, `vnd:*` is vendored crates named after the crate. A script reaches a module only through
-//! `require("namespace:name")`; there is no ambient global.
+//! neoc's own modules. A script reaches a module only through `require("namespace:name")`; there is no ambient global.
+//! A crate the runtime does not carry is a native module, loaded from `package.cpath` (design 007).
 //!
 //! The registry (`names`, `build`, `install`, `install_allowed`) is `neoc-vm-core`'s. A module appears in it by
 //! existing: writing `#[mlua_ir::module("lib:base64")] pub mod base64 { ... }` registers it. What a new module needs
-//! in this crate is its own crate (`neoc-vm-std`, `neoc-vm-lib-<module>` or `neoc-vm-vnd-<module>`) among the dependencies,
+//! in this crate is its own crate (`neoc-vm-std` or `neoc-vm-lib-<module>`) among the dependencies,
 //! and a `pub use` of it below, which is what links it.
 
 /// `lib:*`: the modules of the `neoc-vm-lib-*` crates, under the paths they had.
@@ -46,25 +46,6 @@ pub mod lib {
 /// `std:*`: the modules of `neoc-vm-std`, under the paths they had.
 pub mod std {
     pub use neoc_vm_std::*;
-}
-/// `vnd:*`: the modules of the `neoc-vm-vnd-*` crates, under the paths they had.
-pub mod vnd {
-    pub use neoc_vm_vnd_agent_client_protocol as agent_client_protocol;
-    pub use neoc_vm_vnd_bollard as bollard;
-    pub use neoc_vm_vnd_hyper as hyper;
-    pub use neoc_vm_vnd_jsonschema as jsonschema;
-    pub use neoc_vm_vnd_keyring as keyring;
-    pub use neoc_vm_vnd_portable_pty as portable_pty;
-    pub use neoc_vm_vnd_quick_xml as quick_xml;
-    pub use neoc_vm_vnd_rusqlite as rusqlite;
-    pub use neoc_vm_vnd_serde_json as serde_json;
-    pub use neoc_vm_vnd_serde_yaml as serde_yaml;
-    pub use neoc_vm_vnd_service_manager as service_manager;
-    pub use neoc_vm_vnd_sqlx_mysql as sqlx_mysql;
-    pub use neoc_vm_vnd_sqlx_postgres as sqlx_postgres;
-    pub use neoc_vm_vnd_sysinfo as sysinfo;
-    pub use neoc_vm_vnd_testcontainers_modules as testcontainers_modules;
-    pub use neoc_vm_vnd_toml as toml;
 }
 
 pub use neoc_vm_core::modules::{

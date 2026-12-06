@@ -44,8 +44,8 @@ LUA_PATH="../text_utils/?.luau;;" neoc bundle main.luau -o app.luau
 ```
 
 writes one `.luau` holding the script **and every Luau file it requires** (this library included), found by
-`package.path`. Each becomes a `package.preload` entry, so `neoc run app.luau` needs no `LUA_PATH`; `std:`, `lib:` and
-`vnd:` requires still go to the host, so `lib:unicode` still has to be allowed. Native libraries are never inside a
+`package.path`. Each becomes a `package.preload` entry, so `neoc run app.luau` needs no `LUA_PATH`; `std:` and `lib:`
+requires still go to the host, so `lib:unicode` still has to be allowed. Native libraries are never inside a
 bundle. To hand the library on by itself, send `text_utils.luau` (or zip the folder): the receiver puts it on a path as
 above.
 

@@ -1,5 +1,0 @@
-{
-  "observation": "One measured start/wait/stop took 410 ms and its port-mapping guard 350 ms on the local Docker daemon. The initial identical-binary control exceeded the noise threshold.",
-  "candidate": "Retain container lifecycle. The workload includes daemon startup and shutdown, and setup or option validation does not substitute for a stable lifecycle benchmark.",
-  "fixture": "Start a private cached alpine:3.20 container, wait for its stdout readiness message, check its host, and stop it. Guard checks one published port on a second private container. The test touches only its own Docker containers and reports the local daemon environment."
-}

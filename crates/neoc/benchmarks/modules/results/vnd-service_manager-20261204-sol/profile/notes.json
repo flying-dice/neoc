@@ -1,5 +1,0 @@
-{
-  "observation": "The mock-list profile included worker waits and Lua string/table construction. The returned service rows must still be materialized into Lua.",
-  "candidate": "Retain the mock and native blocking-manager boundary. The profile does not isolate removable module work without changing how service state is observed.",
-  "fixture": "List 128 mock services with command descriptors, verifying order and state. Guard reads one known label. Setup checks absent and invalid inputs against the same mock. No operating system service calls."
-}

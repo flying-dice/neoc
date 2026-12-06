@@ -100,7 +100,7 @@ async function run() {
   check("the grants view lists granted, declared and pending", same(view.granted, []) && same(view.declared, ["neocloud:http", "neocloud:kv"]) && same(view.pending, ["neocloud:http", "neocloud:kv"]), { granted: view.granted, declared: view.declared, pending: view.pending });
   const http = view.offered?.find((o: any) => o.module === "neocloud:http");
   const json = view.offered?.find((o: any) => o.module === "lib:json");
-  check("…and every offered module with its kind and a summary", view.offered?.length === 44 && http?.kind === "platform" && json?.kind === "lib" && typeof json?.summary === "string" && view.offered?.some((o: any) => o.kind === "std") && view.offered?.some((o: any) => o.kind === "vnd") && !view.offered?.some((o: any) => o.module === "lib:compile"), { count: view.offered?.length, http, json });
+  check("…and every offered module with its kind and a summary", view.offered?.length === 39 && http?.kind === "platform" && json?.kind === "lib" && typeof json?.summary === "string" && view.offered?.some((o: any) => o.kind === "std") && !view.offered?.some((o: any) => o.module.startsWith("vnd:")) && !view.offered?.some((o: any) => o.module === "lib:compile"), { count: view.offered?.length, http, json });
 
   // ---- granting ----
   const granted = await call("/api/apps/needy/grants/neocloud:http", { method: "POST" });

@@ -29,7 +29,7 @@ def try_require(n, app, module):
 
 @pytest.mark.story("neocloud", STORY, ac=1)
 def test_an_app_with_no_grants_runs_pure_luau_and_nothing_else(node):
-    """An app with no grants can run pure Luau and nothing else: `require` of any `neocloud:`, `lib:`, `std:` or `vnd:`
+    """An app with no grants can run pure Luau and nothing else: `require` of any `neocloud:`, `lib:` or `std:`
     module fails with a message saying to declare it in `apis` and grant it."""
     app = node.unique("bare")
     r = node.post("/api/apps/%s/deployments" % app, {"files": {"main.luau": TRY}, "grant": HTTP})
@@ -141,12 +141,11 @@ def test_apps_are_never_offered_the_host(node):
     app = node.unique("host")
     node.deploy(app, {"main.luau": TRY}, apis=HTTP)
     offered = {o["module"] for o in node.grants(app)["offered"]}
-    for banned in ("std:fs", "std:process", "std:net", "std:env", "std:os", "std:socket", "vnd:bollard", "vnd:keyring",
-                   "vnd:postgres", "vnd:tokio_postgres", "vnd:sqlx", "vnd:rusqlite", "vnd:redis", "lib:compile"):
+    for banned in ("std:fs", "std:process", "std:net", "std:env", "std:os", "std:socket", "lib:compile"):
         assert banned not in offered, banned
         r = node.post("/api/apps/%s/grants/%s" % (app, banned))
         assert r.status == 400, (banned, r)
-    assert "neocloud:http" in offered and len(offered) >= 40
+    assert "neocloud:http" in offered and len(offered) >= 39
 
 
 @pytest.mark.story("neocloud", STORY, ac=9)

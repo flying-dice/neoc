@@ -19,4 +19,4 @@ When distributing a native extension, choose the artifact for the user’s OS, a
 
 If you are embedding neoc in a Rust application, you can extend the host at the loader boundary. Choose the built-ins to offer, provide a source for Luau files and supply the permission policy. Native loading requires a native loader supplied by the host. Workers inherit these choices. [Embedding contract](../../crates/neoc/requirements/stories/019-embed-the-runtime.md)
 
-[Journal: source repositories and runtime loading](log/2026-12-04-native-code-has-two-installation-steps.md) · [Native module contract](../../crates/neoc/requirements/designs/004-native-module-contract.md)
+[Journal: the vendor modules left neoc](log/2026-12-06-vendor-modules-left-neoc.md) · [Journal: source repositories and runtime loading](log/2026-12-04-native-code-has-two-installation-steps.md) · [Native module contract](../../crates/neoc/requirements/designs/004-native-module-contract.md)

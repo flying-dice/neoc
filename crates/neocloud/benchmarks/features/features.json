@@ -108,6 +108,14 @@
       "027": {
         "kind": "product-only",
         "scope": "The neoc data, config and trust paths are neoc contracts."
+      },
+      "028": {
+        "kind": "product-only",
+        "scope": "Testing a native module against a released neoc binary is a neoc release and module-repository contract with no OpenResty counterpart."
+      },
+      "029": {
+        "kind": "product-only",
+        "scope": "The module kit image and the reusable module workflows are NeoC distribution contracts with no OpenResty counterpart."
       }
     },
     "neocloud": {
@@ -433,8 +441,8 @@
       "fixtures": [
         "crates/neocloud/benchmarks/openresty/load.js",
         "crates/neocloud/benchmarks/openresty/nginx.conf",
-      "crates/neocloud/benchmarks/openresty/Dockerfile.openresty",
-      "crates/neocloud/benchmarks/openresty/projection.lua",
+        "crates/neocloud/benchmarks/openresty/Dockerfile.openresty",
+        "crates/neocloud/benchmarks/openresty/projection.lua",
         "crates/neocloud/benchmarks/openresty/openresty.lua",
         "crates/neocloud/benchmarks/openresty/neocloud/http.luau"
       ]
@@ -604,6 +612,92 @@
       "reason": "Installation settings and repository links are a documentation acceptance criterion without a timed execution interval.",
       "document": "crates/neocloud/README.md",
       "external_evidence": "crates/neocloud/benchmarks/features/references/catalog-releases.json"
+    },
+    "neoc/028/1": {
+      "kind": "external-release-assets",
+      "reason": "The binaries, SHA256SUMS and neoc-module-abi.txt are assets of a tagged GitHub release, produced by .github/workflows/release.yml."
+    },
+    "neoc/028/2": {
+      "kind": "external-release-workflow",
+      "reason": "The release workflow loads, refuses and checks a native module with each stripped binary before it publishes; it runs only on a tag."
+    },
+    "neoc/028/3": {
+      "kind": "external-release-workflow",
+      "reason": "The release workflow runs --version and module abi on every shipped binary; crates/neoc/tests/modules.rs covers both in cargo test."
+    },
+    "neoc/028/4": {
+      "kind": "external-release-workflow",
+      "reason": "The release workflow runs module check against the fixture library; crates/neoc/tests/modules.rs covers the refusals in cargo test."
+    },
+    "neoc/028/5": {
+      "kind": "documentation",
+      "reason": "The pin is a module repository's manifest, documented for module authors.",
+      "document": "crates/neoc-module/README.md"
+    },
+    "neoc/028/6": {
+      "kind": "external-release-workflow",
+      "reason": "Running a module's test scripts with a released neoc happens in a module repository through native-module-ci.yml.",
+      "document": "crates/neoc-module/README.md"
+    },
+    "neoc/028/7": {
+      "kind": "documentation",
+      "reason": "Passing std:io readers and writers to a native module is documented for module authors and exercised in module repositories.",
+      "document": "crates/neoc-module/README.md"
+    },
+    "neoc/028/8": {
+      "kind": "documentation",
+      "reason": "std:time.monotonic_ns is documented for module authors timing loops; its behaviour is a std:time unit test.",
+      "document": "crates/neoc-module/README.md"
+    },
+    "neoc/028/9": {
+      "kind": "documentation",
+      "reason": "The array metatable contract is documented for module authors; crates/neoc/tests/modules.rs covers it in cargo test.",
+      "document": "crates/neoc-module/README.md"
+    },
+    "neoc/028/10": {
+      "kind": "external-release-workflow",
+      "reason": "native-module-ci.yml runs in a module repository against a release binary.",
+      "document": "crates/neoc-module/README.md"
+    },
+    "neoc/029/1": {
+      "kind": "external-release-assets",
+      "reason": "The module kit image is published by .github/workflows/images.yml to the GitHub Container Registry.",
+      "document": "tooling/module-kit/README.md"
+    },
+    "neoc/029/2": {
+      "kind": "external-release-workflow",
+      "reason": "The kit's commands run in the kit image, in a module repository's CI.",
+      "document": "tooling/module-kit/README.md"
+    },
+    "neoc/029/3": {
+      "kind": "external-release-workflow",
+      "reason": "The kit's banner and bench records are produced in the kit image, in a module repository's CI.",
+      "document": "tooling/module-kit/README.md"
+    },
+    "neoc/029/4": {
+      "kind": "external-release-workflow",
+      "reason": "The kit's pin refusals run in the kit image, in a module repository's CI.",
+      "document": "tooling/module-kit/README.md"
+    },
+    "neoc/029/5": {
+      "kind": "external-release-workflow",
+      "reason": "The coverage gates run in the kit image, in a module repository's CI.",
+      "document": "tooling/module-kit/README.md"
+    },
+    "neoc/029/6": {
+      "kind": "external-release-workflow",
+      "reason": "native-module-ci.yml is a reusable workflow that runs in a module repository.",
+      "document": "tooling/module-kit/README.md"
+    },
+    "neoc/029/7": {
+      "kind": "external-release-workflow",
+      "reason": "native-module-release.yml is a reusable workflow that runs on a module repository's tag.",
+      "document": "tooling/module-kit/README.md"
+    },
+    "neoc/029/8": {
+      "kind": "external-release-workflow",
+      "reason": "The workflows' ref and doctor checks run in a module repository.",
+      "document": "tooling/module-kit/README.md"
     }
   },
   "partial_specs": {

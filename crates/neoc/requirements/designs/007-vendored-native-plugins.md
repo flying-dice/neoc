@@ -1,39 +1,65 @@
 ---
 type: design
-status: IN PROGRESS
+status: DONE
 ---
 
-# Distribute vendored modules as native plugins
+# Native modules live in their own repositories
 
-Ship selected first-party `vnd:` modules as platform-specific native libraries. Operators install the libraries in a directory on `LUA_CPATH`. A runtime release identifies matching plugin binaries as separate downloads.
+neoc carries two namespaces of built-in modules, `std:` and `lib:` ([catalogue](006-built-in-module-catalogue.md)).
+Every other Rust crate a script uses is a **native module**: a library in its own repository, built and released
+there, distributed separately from neoc and NeoCloud, and loaded by bare name from `package.cpath`
+([native module contract](004-native-module-contract.md)).
 
-## GitHub source split
+## The vendor modules left neoc
 
-Each of the 16 vendor crates has its own public `flying-dice/neoc-vnd-<name>` repository. Repository names use hyphens. Export each crate's history from NeoC and preserve its Rust package name, tests and Luau API. NeoC pins a commit from each repository in its Cargo workspace using a Git submodule. Builds, tests and image jobs populate those submodules as part of checkout.
+neoc used to link sixteen vendor modules under a third namespace, `vnd:` (agent_client_protocol, bollard, hyper,
+jsonschema, keyring, portable_pty, quick_xml, rusqlite, serde_json, serde_yaml, service_manager, sqlx_mysql,
+sqlx_postgres, sysinfo, testcontainers_modules, toml). They were split into `flying-dice/neoc-vnd-<name>`
+repositories, pinned for a while as Git submodules, and then removed from neoc and NeoCloud entirely (decided by the
+user, 2026-12-06):
 
-Each module repository runs the shared NeoC vendor CI against a pinned NeoC workspace. The source split keeps the existing `vnd:*` runtime registrations in service until each module passes the native cutover checks below. Native plugin work starts from `neoc init --kind rust-lib`.
+- neoc's workspace has no vendor crate, no submodule for one and no `vnd:` registration. `vnd:` is not a namespace:
+  `require("vnd:toml")` is an unknown module like any other name neoc does not carry.
+- NeoCloud offers no `vnd:` module and grants none. A node that needs one installs the native module on its
+  `LUA_CPATH` and grants it per app ([operator native module contract](../../../neocloud/requirements/stories/014-install-native-modules-on-a-node.md)).
+- Each `neoc-vnd-<name>` repository becomes a native module on the module kit when its owner converts it, and is
+  released on its own. Until then it is not part of any neoc or NeoCloud release.
+- Rust crates that neoc or NeoCloud use internally (for example a database driver in NeoCloud's store) are ordinary
+  dependencies and are unaffected: what left is the Luau modules.
 
-### Source split acceptance
+### Acceptance
 
-- All 16 GitHub repos have the corresponding crate history and current source. Each has a default branch that triggers the shared module CI on pushes and pull requests.
-- An independent recursive checkout of NeoC can see every pinned module and pass Cargo workspace discovery with the existing lockfile.
-- The full VM test suite continues to exercise the existing module registrations and Luau contracts.
+- The workspace has no `crates/neoc-vm-vnd` folder and `.gitmodules` names no vendor repository.
+- No crate, test, script, benchmark case, catalogue entry or NeoCloud manifest names a `vnd:` module.
+- The [built-in module story](../stories/018-use-built-in-modules.md) and the catalogue list the `std:` and `lib:`
+  modules only, and the spec checks the released binary against that list.
 
-**Verification:** All 16 module repositories contain their original crate history. A clean recursive checkout resolves all 16 packages with the existing lockfile. The NeoC VM suite passes all 37 tests, including the module scripts and strict Luau checks.
+## How a native module is made
+
+A native module repository is built on three pieces NeoC publishes at every release:
+
+- `crates/neoc-module`: the SDK a module depends on (`neoc_module::abi!()`, mlua and mlua-ir at NeoC's pins, the
+  module entry, the Lua-serde bridge). [How-to](../../../neoc-module/README.md)
+- `crates/neoc-module-spec`: the Gherkin spec harness a module's tests run under.
+- The module kit (`tooling/module-kit`), published as the `ghcr.io/flying-dice/neoc-module-kit:X.Y.Z` image: spec,
+  benchmarks against OpenResty, unit benches, profiles and the coverage gates. [Kit](../../../../tooling/module-kit/README.md)
+
+[flying-dice/neoc-vnd-simd-json](https://github.com/flying-dice/neoc-vnd-simd-json) is the reference module, and
+[flying-dice/neoc-module-template](https://github.com/flying-dice/neoc-module-template) is the template a new module
+starts from.
 
 ## Repository and release layout
 
-- Scaffold a standalone native crate in each module repository with `neoc init --kind rust-lib` during its runtime cutover. Give the plugin its own version and checked-in `Cargo.lock`, and pin the `neoc-module` SDK revision and mlua version generated by `init`.
-- Share one release workflow across the repositories. Build each supported OS and architecture in an isolated Cargo workspace. Publish an archive with the library, its target and ABI metadata, and a checksum. A NeoC release can point to those exact assets through a versioned plugin manifest.
-- Use a `.so` on Linux and a `.dylib` on macOS. Add Windows `.dll` artifacts when the loader and Luau module ABI support Windows and the release CI verifies the combination.
-- On NeoCloud, install each library on every node that may run the app. Follow the [operator native module contract](../../../neocloud/requirements/stories/014-install-native-modules-on-a-node.md). Native code runs with the node process's permissions. Only an operator installs it, and each app needs its own grant.
-
-## Migration checks
-
-- The loader uses bare names. A plugin keeps its crate's name without the `vnd:` prefix. The TOML plugin is `toml`, not `vnd_toml` (decided by the user, 2026-12-05): `require("toml")`, `--allow toml`, `luaopen_toml`, `toml.so` / `toml.dylib`. Record the caller migration or compatibility mechanism for each existing `vnd:toml`-style API. Check the Lua require name, permission name and generated declarations together.
-- Preserve the existing calls and error shapes that consumers rely on. Test cross-module arguments such as `std:io` readers and writers before moving modules that accept host-owned objects. The current native module ABI uses synchronous mlua callbacks. Modules with async or lifecycle integration need a separate interoperability check.
-- Before removing a linked module, the standalone package passes the module's contract tests and the consumer tests. The release check loads it from an install directory through `LUA_CPATH`, refuses it without the grant and refuses it without the installed library. The core runtime dependency graph has no dependency on the migrated vendor crate.
-- During each cutover, update the [built-in module story](../stories/018-use-built-in-modules.md), the [catalogue](006-built-in-module-catalogue.md) and any NeoCloud manifests that grant the linked `vnd:` name.
+- Each module has its own version and checked-in `Cargo.lock`, and pins the `neoc-module` SDK revision and mlua version
+  of the NeoC release it is built against.
+- The shared release workflow (`native-module-release.yml`) builds each supported OS and architecture in an isolated
+  Cargo workspace and publishes an archive with the library, its target and ABI metadata, and a checksum.
+- A library is a `.so` on Linux and a `.dylib` on macOS. Windows `.dll` artifacts wait until the loader and Luau module
+  ABI support Windows and the release CI verifies the combination.
+- The loader uses bare names: a module keeps its crate's name without a prefix. The TOML module is `toml`
+  (`require("toml")`, `--allow toml`, `luaopen_toml`, `toml.so` / `toml.dylib`), decided by the user on 2026-12-05.
+- On NeoCloud, the operator installs each library on every node that may run the app. Native code runs with the node
+  process's permissions; only an operator installs it, and each app needs its own grant.
 
 ## Module repository workflow
 
@@ -50,7 +76,7 @@ One NeoC version is pinned in three places (the kit tag, `neoc-module`, the work
 
 The host and the module each link their own mlua, and therefore each has its own array metatable. neoc publishes its metatable in the Lua registry under `neoc.array_metatable` (`neoc_module::ARRAY_METATABLE`). `lib:json`'s `to_table` marks arrays with it. A module that must distinguish an empty array from an empty table compares a table's metatable by identity with its own `array_metatable()` and with the published one. Arrays that a module builds carry the module's metatable, so neoc's encoders do not recognise them as arrays. An empty array decoded by a module and then encoded as JSON by neoc becomes `{}`.
 
-## Pilot evidence
+## Pilot evidence (2026-12-05)
 
 A standalone `vnd_toml` project generated by `neoc init --kind rust-lib` built into an arm64 macOS `.dylib` with the pinned Git SDK dependency. Its `decode_string` parsed TOML and returned a structured syntax error. The library loaded from a separate `LUA_CPATH` directory in the CLI with the bare-name permission. The CLI refused calls when the library was missing or the permission was absent. A scratch NeoCloud node discovered the operator-installed library and ran it only for the app with the grant. This exercised one function of the existing TOML API. Its full I/O, encoding and declaration contracts remain part of the first extraction.
 
@@ -61,3 +87,4 @@ On 2026-12-05 a `toml` module built from the `neoc-vnd-toml` repository's `nativ
 - [Build my native module with cargo and no surprises](../stories/013-build-a-native-module-with-cargo.md)
 - [Native module contract](004-native-module-contract.md)
 - [Support dynamic native modules on Linux and macOS only](../decisions/009-support-native-modules-on-linux-and-macos-only.md)
+- [Built-in module catalogue](006-built-in-module-catalogue.md)

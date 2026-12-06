@@ -9,22 +9,23 @@ As a product engineer or home-lab user, I want a curated library of modules read
 
 ## Acceptance criteria
 
-- Built-in modules are required by name in three namespaces: `std:` (for example `std:fs`), `lib:` (for example `lib:http`, `lib:json`, `lib:unicode`, `lib:test`) and `vnd:` (for example `vnd:sqlx_postgres`); the [catalogue](../designs/006-built-in-module-catalogue.md) lists all 60.
+- Built-in modules are required by name in two namespaces: `std:` (for example `std:fs`) and `lib:` (for example `lib:http`, `lib:json`, `lib:unicode`, `lib:test`); the [catalogue](../designs/006-built-in-module-catalogue.md) lists all 44.
 - A built-in module is an entry of `package.preload`, so it follows the same loading and permission rules as any other module.
 - Every module of the catalogue is present in the released binary.
-- A built-in module needs nothing installed on the machine beyond neoc (a module that talks to a service, such as `vnd:bollard` to Docker, needs that service).
+- A built-in module needs nothing installed on the machine beyond neoc (a module that talks to a service, such as `lib:http` to a server, needs that service).
 - A built-in module that does not exist is an error that lists the closest names.
 
-**Status today:** met 1, 2, 3, 4, 5. The namespaces mean: `std:` mirrors the Rust standard library, `lib:` fills gaps and holds neoc's own modules, `vnd:` vendors a crate and is named after it.
+**Status today:** met 1, 2, 3, 4, 5. The namespaces mean: `std:` mirrors the Rust standard library, `lib:` fills gaps and holds neoc's own modules. A crate neoc does not carry is a native module in its own repository, distributed separately ([design 007](../designs/007-vendored-native-plugins.md)); the sixteen former `vnd:` modules left neoc this way on 2026-12-06.
 
 ## Notes
 
-A module joins the catalogue by being added to neoc's own source and shipped in a release; there is no plug-in mechanism other than [native modules](010-use-a-native-module.md).
+A module joins the catalogue by being added to neoc's own source and shipped in a release; anything else is a [native module](010-use-a-native-module.md), built on `neoc-module` and the module kit in a repository of its own (start from [neoc-module-template](https://github.com/flying-dice/neoc-module-template); [neoc-vnd-simd-json](https://github.com/flying-dice/neoc-vnd-simd-json) is the reference).
 
 ## Related
 
 - Design: [Built-in module catalogue and the script environment](../designs/006-built-in-module-catalogue.md)
 - Design: [Native module contract](../designs/004-native-module-contract.md)
+- Design: [Native modules live in their own repositories](../designs/007-vendored-native-plugins.md)
 
 ## Module performance verification
 

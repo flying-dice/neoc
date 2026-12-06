@@ -1,5 +1,0 @@
-{
-  "observation": "The target profile was dominated by waiting for the child protocol stream and events. Sampled active work included copies and deserialization without a dominant ACP-specific function.",
-  "candidate": "Retain the ACP session and callback transport. The available profile does not support changing the ordering or buffering of updates.",
-  "fixture": "Send one 16-line prompt over a persistent session to a deterministic Python 3 JSON-RPC agent and verify 16 answer chunks and end_turn. Guard checks one Unicode update. Extra grant std:process. The local peer exercises the callback transport and excludes model inference."
-}

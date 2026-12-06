@@ -11,7 +11,7 @@ A consumer-facing description of what a person sees and types. The prompt and th
 
 | Type | Visibility | What it is |
 |---|---|---|
-| Module name | Public | `std:fs`, `lib:http`, `vnd:sqlx_postgres`, or a bare native name such as `my_lib`. For a library found by the all-in-one loader, the whole required name (`a.b`). |
+| Module name | Public | `std:fs`, `lib:http`, or a bare native name such as `my_lib`. For a library found by the all-in-one loader, the whole required name (`a.b`). |
 | Call site | Public | File, line and source line of the `require` (or `<eval>:1`). |
 | Answer | Public | `n`, `no` or Enter (no); `o`, `once` (allow once); `a`, `always` (allow always). Case-insensitive; anything else asks again; end of input is no. |
 | Grant source | Private | Which of flag, `neoc.json`, trust file or answer allowed a module. Not shown to scripts. |

@@ -1,5 +1,0 @@
-{
-  "observation": "Full-handle stable sorting contributed 17 named sort leaves alongside eight memmove leaves. PIDs are already unique within each snapshot.",
-  "candidate": "Sort lightweight references by PID before creating Process handles. Keep the same lock, sorted order, copied names, identity/generation and per-handle state. Assert increasing PIDs in the existing Lua contract check.",
-  "fixture": "Read the full current process snapshot and check its captured size and endpoint PIDs. Guard one lookup by its captured PID. This reads an existing snapshot; process count varies by host, and the workload never refreshes, binds or signals an external process."
-}

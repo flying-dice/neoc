@@ -25,7 +25,6 @@ Modules                                               [ Add module ]
 | Platform   neocloud:cache  neocloud:cron  ...          |
 | Library    lib:hash                                    |
 | Standard   std:time                                    |
-| Vendor     vnd:toml                                    |
 | Native     fast_hash   (installed on this node)        |
 |                              [ Cancel ]                |
 +--------------------------------------------------------+
@@ -34,7 +33,7 @@ Modules                                               [ Add module ]
 - The list shows only what the app declares or has been granted, never every module on the platform.
 - Remove is a trash button that opens a confirmation naming the app and the module and what stops working; Cancel leaves everything as it was.
 - Under the list, a compact history shows each grant and revoke with who or what made it (`mcp`, `console`, `cli`, `dev`, `install`) and when, newest first.
-- Add module is a dialog with a search box and groups (Platform, Standard, Library, Vendor, Native); typing narrows the groups by name or summary, and modules the app already has are left out.
+- Add module is a dialog with a search box and groups (Platform, Standard, Library, Native); typing narrows the groups by name or summary, and modules the app already has are left out.
 - A native module is listed under Native only when installed on a node; granting one a node lacks is refused (see Open Questions).
 
 ## Notes

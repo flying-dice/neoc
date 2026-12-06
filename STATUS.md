@@ -1,14 +1,16 @@
 # Status
 
-State of the repository as of **3 December 2026**: what exists, how to check it, what's waiting on a decision, and what comes next.
+State of the repository as of **6 December 2026**: what exists, how to check it, what's waiting on a decision, and what comes next.
 Keep this file current when a piece of work lands; it's the first thing to read when picking the repo up again.
 
 ## What's here
 
 | Product | Where | What it is |
 | --- | --- | --- |
-| **neoc** | `crates/neoc` (CLI), `crates/neoc-vm*`, `crates/neoc-vm-lib/*`, `crates/neoc-vm-vnd/*` | The Luau runtime: a rich module library backed by Rust crates, so scripts stay business logic. |
+| **neoc** | `crates/neoc` (CLI), `crates/neoc-vm*`, `crates/neoc-vm-lib/*` | The Luau runtime: a rich module library backed by Rust crates, so scripts stay business logic. |
 | **NeoCloud** | `crates/neocloud` (binary) and `crates/neocloud/crates/*` (ten library crates) | One binary that hot-deploys Luau apps from a laptop to a multi-node cluster, between Lambda and Cloudflare Workers. |
+
+Native modules (Rust crates a script loads by bare name from `package.cpath`) are not built here: each lives in its own repository on `crates/neoc-module`, `crates/neoc-module-spec` and the module kit (`tooling/module-kit`, image `ghcr.io/flying-dice/neoc-module-kit`), and is distributed separately. The sixteen `vnd:` modules neoc used to link left this way on 6 December 2026 ([design 007](crates/neoc/requirements/designs/007-vendored-native-plugins.md)). The desktop host and its apps left the repository the same day; the apps live in their own repositories.
 
 Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / tar.gz / bundle reader), `neoc-native` and `neoc-abi` (native modules with a version check), `neoc-module` (the SDK line native modules add).
 
@@ -84,6 +86,6 @@ Each is a **Decision** issue in Jira (project NEOC), assigned to the product own
 ## Next
 
 1. Answer the eight Decision issues above (NEOC-560 to NEOC-567); the vaults and the spec turn each answer into criteria and tests. New decisions go into Jira the same way.
-2. Publish the first versioned images with a `v0.x` tag (a push to `develop` publishes `edge`).
+2. Convert each `flying-dice/neoc-vnd-<name>` repository into a native module on the module kit and release it on its own.
 3. Linux end-to-end for native modules outside Docker; a multi-node native-module run.
 4. NeoCloud's apps live in their own repositories ([neocloud-apps](https://github.com/flying-dice/neocloud-apps), [neocloud-notes](https://github.com/flying-dice/neocloud-notes) and the rest), released as archives and installed from the catalog; nothing of them is built here.

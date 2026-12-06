@@ -1,5 +1,0 @@
-{
-  "observation": "The baseline target spends substantial time reading nested Luau tables into the plain JSON value required by the upstream compiled validator: Lua push/get/ref operations and serde map/sequence conversion dominate the hot leaves.",
-  "candidate": "Retain required conversion and validation. Caching validation by Lua table identity would be stale after mutation; bypassing the converter would require replicating accepted value types and recursion/error rules.",
-  "fixture": "Validate a 64-job object against a precompiled schema with integer, regex, array uniqueness and extra-property constraints. Guard checks the three errors from one invalid record."
-}

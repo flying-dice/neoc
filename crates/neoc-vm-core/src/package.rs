@@ -10,7 +10,7 @@
 //!   default, see [`resolve`](crate::resolve)); a script may assign them, and the loaders use what they hold then.
 //! - `package.loadlib` and `package.seeall`.
 //!
-//! The runtime's own modules (`std:*`, `lib:*`, `vnd:*`) are entries of `package.preload`. Where `require` finds files
+//! The runtime's own modules (`std:*`, `lib:*`) are entries of `package.preload`. Where `require` finds files
 //! is the [`ModuleSource`] of the [`PackageConfig`]; whether a built-in module or a native library may be loaded is the
 //! [`RequirePolicy`]'s, asked as the entry is about to load and never when a name is only looked up. Luau files run
 //! on the engine's globals. By default their top level runs synchronously. Embedders can install a yielding require.
@@ -237,7 +237,7 @@ fn lua_loader(lua: &Lua, package: &Table, source: Arc<dyn ModuleSource>) -> mlua
     })
 }
 
-/// What a loader says of a name that cannot be a file: nothing for the runtime's `std:`/`lib:`/`vnd:` names, and for a
+/// What a loader says of a name that cannot be a file: nothing for the runtime's `std:`/`lib:` names, and for a
 /// path, that a module name is not one.
 fn not_a_file(lua: &Lua, name: &str) -> mlua::Result<Value> {
     if name.contains(['/', '\\']) {

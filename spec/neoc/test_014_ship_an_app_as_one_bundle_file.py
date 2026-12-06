@@ -54,7 +54,7 @@ def test_the_bundle_runs_alone_and_each_file_runs_once(sandbox):
 
 @pytest.mark.story(*STORY, ac=3)
 def test_requires_of_builtin_modules_inside_a_bundle_are_checked(sandbox):
-    """`std:`, `lib:`, `vnd:` and native requires inside a bundle go to the loaders as always, and are checked against the allowed modules."""
+    """`std:`, `lib:` and native requires inside a bundle go to the loaders as always, and are checked against the allowed modules."""
     sandbox.write("main.luau", 'print((pcall(require, "lib:json")))\nprint((pcall(require, "std:fs")))')
     assert sandbox.neoc("bundle", "main.luau", "-o", "app.luau").returncode == 0
     alone = elsewhere(sandbox)

@@ -9,7 +9,7 @@ As an operator, I want an app to have no module until I grant it, so that a mist
 
 ## Acceptance criteria
 
-- An app with no grants can run pure Luau and nothing else: `require` of any `neocloud:`, `lib:`, `std:` or `vnd:` module fails with a message saying to declare it in `apis` and grant it.
+- An app with no grants can run pure Luau and nothing else: `require` of any `neocloud:`, `lib:` or `std:` module fails with a message saying to declare it in `apis` and grant it.
 - An app can use a module when it is granted. A module it declares but is not granted stays pending and its `require` fails.
 - A grant belongs to the app and stays across revisions.
 - A grant is for one module; there is no grant for a group of modules or for everything.
@@ -21,11 +21,11 @@ As an operator, I want an app to have no module until I grant it, so that a mist
 
 **Status today:** criteria 1, 2, 3, 4, 5, 6, 7, 8, 9 met (criterion 6, decided by the user on 2026-12-02: `test_011_zero_trust.py` reads handles with only `neocloud:*` granted, and `lib:json` is refused until granted; criterion 7, decided by the user on 2026-12-02: every change is logged as `<who> added to the grants: …` or `<who> revoked …` with `console`, `cli`, `dev`, `mcp` or `install`, and kept in the grant history).
 
-Evidence from the code: (2) corrects the earlier "declared and granted; either alone is not enough": a granted module is usable even when `apis` does not list it (see Open Questions). (5) an app that cannot load without the module stops serving rather than keeping the old VMs. (8) 44 modules are on offer, plus the operator's native modules.
+Evidence from the code: (2) corrects the earlier "declared and granted; either alone is not enough": a granted module is usable even when `apis` does not list it (see Open Questions). (5) an app that cannot load without the module stops serving rather than keeping the old VMs. (8) 39 modules are on offer, plus the operator's native modules.
 
 ## Notes
 
-From the code: every grant records who made it: `console`, `cli`, `dev`, `mcp`, `install` (accepting a release) or `migration` ([Record who granted each module](../decisions/033-record-who-granted-each-module.md)). The 44 offered modules are 8 platform, 5 standard, 26 library and 5 vendor ones.
+From the code: every grant records who made it: `console`, `cli`, `dev`, `mcp`, `install` (accepting a release) or `migration` ([Record who granted each module](../decisions/033-record-who-granted-each-module.md)). The 39 offered modules are 8 platform, 5 standard and 26 library ones; the vendor (`vnd:`) modules left neoc and are native modules now.
 
 ## Related
 

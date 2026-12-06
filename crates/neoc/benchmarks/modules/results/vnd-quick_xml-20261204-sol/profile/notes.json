@@ -1,6 +1,0 @@
-{
-  "observation": "ContentVisitor::visit_map accounted for seven CPU leaves in the 128-element decoding workload. Its first insertion for each child/attribute did a get_mut and then a separate insert.",
-  "candidate": "Use serde_json map entries to combine lookup and insertion. Keep XML parsing, repeated-value promotion, document order, text aggregation and diagnostics.",
-  "fixture": "Decode 128 repeated XML elements with attributes and two child elements. Guard checks exact decoded UTF-8 entity text. Setup checks malformed XML and the invalid UTF-8 byte offset.",
-  "comparison": "Decision review. Target median paired reduction 2.40%, faster in 6/7 pairs. Guard median reduction 1.08%. Retain the original implementation: the change missed the 5% target threshold."
-}

@@ -162,7 +162,6 @@ export const offered: OfferedModule[] = [
     json: "JSON handles onto Rust-held documents", log: "Write leveled log lines", regex: "Regular expressions", unicode: "Unicode text: graphemes, normalisation, width",
     url: "Parse and build URLs", websocket: "Outgoing WebSocket connections to any host",
   }),
-  ...offer("vnd", { jsonschema: "Validate JSON against a JSON Schema", quick_xml: "Read and write XML", toml: "Read and write TOML" }),
   // installed by the node's operator: bare names, with the summary from the library's `<name>.json`
   { module: "hello_native", kind: "native", summary: "Greets people, natively" },
   { module: "sqlite_ext", kind: "native", summary: "Native module installed on this node" },

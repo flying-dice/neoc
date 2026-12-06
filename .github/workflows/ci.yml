@@ -121,26 +121,13 @@ jobs:
       - run: cargo build
       # neoc's own suite: runtime lib tests plus the `neoc` binary's CLI
       # integration tests and Gherkin spec.
-      # (`neoc-*`: the runtime's crates, `neoc-vm-core`, `neoc-vm-std`, `neoc-vm-lib-*` and `neoc-vm-vnd-*`, with their tests)
+      # (`neoc-*`: the runtime's crates, `neoc-vm-core`, `neoc-vm-std` and `neoc-vm-lib-*`, with their tests)
       - run: cargo test -p neoc -p 'neoc-*'
-      # The native service manager tests (NEOC-378) register, start, change and remove a real service, which is fine on
-      # a throwaway runner and is why they run only where NEOC_NATIVE_SERVICE_TESTS=1: systemd on Linux, launchd on
-      # macOS (both as root, the way a system service is managed) and the Service Control Manager on Windows (the
-      # runner is the administrator). The refusal without rights runs first, as the runner user.
-      - name: Native service manager (systemd, launchd, Service Control Manager)
-        env:
-          NEOC_NATIVE_SERVICE_TESTS: "1"
-        run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            cargo test -p neoc-vm-vnd-service_manager --lib -- --test-threads=1 --nocapture native_round_trip native_discovery
-          else
-            cargo test -p neoc-vm-vnd-service_manager --lib -- --test-threads=1 --nocapture native_system_level native_discovery
-            bin=$(cargo test -p neoc-vm-vnd-service_manager --lib --no-run --message-format=json \
-              | jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and (.target.name | test("service_manager"))) | .executable' \
-              | head -n 1)
-            test -n "$bin"
-            sudo -E "$bin" --test-threads=1 --nocapture native_round_trip
-          fi
+      # NeoCloud's crates (its store tests that need NEOCLOUD_TEST_DATABASE_URL are ignored without one). NeoCloud is
+      # built for Linux and macOS only.
+      - name: cargo test -p 'neocloud*'
+        if: runner.os != 'Windows'
+        run: cargo test -p 'neocloud*'
 
   # Build jobs are independent of lint/test so binaries are produced for every
   # push to main even when lint or test fails. Check lint/test for the quality
@@ -247,7 +234,7 @@ jobs:
           # Capture first: `grep -q` closing the pipe early trips pipefail.
           files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
           if grep -Eq \
-            '^(Dockerfile|\.dockerignore|\.gitmodules|Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|crates/.*/Cargo\.toml|crates/neoc-vm-vnd/[^/]+)$' <<<"$files"; then
+            '^(Dockerfile|\.dockerignore|\.gitmodules|Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|crates/.*/Cargo\.toml)$' <<<"$files"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"

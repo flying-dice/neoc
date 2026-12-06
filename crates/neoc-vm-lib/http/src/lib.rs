@@ -26,7 +26,7 @@
 //! ```
 //!
 //! A call that waits yields the calling coroutine; other coroutines run meanwhile. A request keeps to the limits
-//! NEOC-259 decided (`vnd:hyper` documents them): 10 s to connect, 60 s without data, 16 redirects, and 64 MiB for a
+//! NEOC-259 decided: 10 s to connect, 60 s without data, 16 redirects, and 64 MiB for a
 //! body read whole (`text`, `json`). A body read chunk by chunk (`read`, `lines`) has no cap: the script decides what
 //! it keeps. Nothing is decompressed. A response with a 4xx or 5xx status is a response (`ok` is `false`); a failure
 //! is `(nil, err)` with a typed `FetchError` whose `kind` is stable.
@@ -569,7 +569,7 @@ pub mod http {
         /// Seconds the whole request may take, redirects and every read of the body included. No limit when not
         /// given.
         pub timeout: Option<f64>,
-        /// Follow 301, 302, 303, 307 and 308 (the rules of `vnd:hyper`); `false` returns the 3xx.
+        /// Follow 301, 302, 303, 307 and 308; `false` returns the 3xx.
         pub follow_redirects: bool,
         /// The most redirects to follow; one more is a `too_many_redirects` error.
         pub max_redirects: u32,

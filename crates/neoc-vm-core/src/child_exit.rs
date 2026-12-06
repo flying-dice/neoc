@@ -1,4 +1,5 @@
-//! How a script learns that a process it started has ended: what `std:process` and `vnd:portable_pty` share.
+//! How a script learns that a process it started has ended: what `std:process` uses, and what any
+//! other process module would share with it.
 //!
 //! One watcher (a task, or a thread) owns the process and publishes how it ended, once, on a watch channel; every
 //! `wait()` of the script reads that channel, so it may be called again and the answer is the same.

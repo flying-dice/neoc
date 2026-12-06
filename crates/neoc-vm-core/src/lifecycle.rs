@@ -4,16 +4,16 @@
 //! a no-op and a call is a plain `.await`. A program that embeds the VM and runs several scripts (one engine
 //! each) supplies the two things this module defines, and the VM keeps the rules.
 //!
-//! A script can start work that outlives the call that started it: `std:task` coroutines, a `vnd:hyper`
-//! server's accept loop and connections, `std:thread` workers, a `std:fs` watcher's operating-system watch, a
-//! `std:process` child, a `vnd:portable_pty` terminal. Two things follow, and this module is both of them:
+//! A script can start work that outlives the call that started it: `std:task` coroutines, a `lib:http`
+//! static server's accept loop and connections, `std:thread` workers, a `std:fs` watcher's operating-system watch, a
+//! `std:process` child. Two things follow, and this module is both of them:
 //!
 //! - **[`Life`]**, a per-VM registry of everything the script spawned. The embedder calls
 //!   [`Life::shutdown`] when the script is unloaded or replaced: every registered task is aborted (which drops
 //!   the listeners, pools and Lua threads it held), and nothing registers after that.
 //! - **[`CallEntry`]**, the way a Lua callback that nobody called takes its turn. The embedder serialises the
 //!   calls into one VM, and every callback joins the queue like any other call: [`request`] for an HTTP request
-//!   arriving at a `vnd:hyper` server, [`inbound`] for a deferred or delayed `std:task` function, [`resumed`] for
+//!   arriving at a server a module runs, [`inbound`] for a deferred or delayed `std:task` function, [`resumed`] for
 //!   the continuation of a `std:task` coroutine (after [`first_slice`], its first slice). A call is a *baton*:
 //!   while it holds it, no other call runs in the VM. [`scoped`] runs a call that holds a baton; the baton is handed
 //!   back in one place, the gate every call goes through (`run_call`, which [`scoped`] and [`resumed`] share): when
@@ -121,14 +121,13 @@
 /// | `Mutex:with_lock` nested | 4608 | 640 |
 /// | `lib:test` `describe` nested | 4096 | 640 |
 /// | `lib:cache` `on_evict` re-entering the cache | 3072 | 768 |
-/// | a `vnd:hyper` request whose options table recurses | 1536 | 512 |
 /// | a `std:thread` spawn, or a `lib:http` `serve_static`, whose options table recurses | 1024 | 640 |
 /// | a `__tostring` that resumes a failing coroutine through mlua | 768 | under 256 |
 /// | a `string.gsub` callback | 384 | 384 |
 ///
 /// tokio's default, 2 MiB, holds every release figure (the suite holds a release build to it) and none of the three
 /// largest debug ones. 8 MiB holds the worst debug figure with a margin of 1.7. (An async host function that reads
-/// a script table inside its future, as `vnd:hyper` did until its options were read first, is a path of this kind:
+/// a script table inside its future, rather than reading its options first, is a path of this kind:
 /// each level stacks a polled future, about 20 KiB in release and 150 KiB in debug.) The stack is reserved address
 /// space and committed only as it is touched, so a bigger constant costs a thread nothing it does not use. `neoc run`
 /// builds its runtime with it.
@@ -294,7 +293,7 @@ impl Life {
 
     /// Abort everything registered and run the releases, but stay open: the script keeps running and may start
     /// new work. A replacement version that wants the old one's port is loaded after this. That covers what the
-    /// script started (tasks, workers, `vnd:hyper` servers, `std:net` listeners, `std:fs` watchers) and a
+    /// script started (tasks, workers, `std:net` listeners, `std:fs` watchers) and a
     /// `lib:http` static server it is blocked in (see [`Life::stopped`]).
     pub fn stop_background(&self) {
         let (tasks, releases) = {

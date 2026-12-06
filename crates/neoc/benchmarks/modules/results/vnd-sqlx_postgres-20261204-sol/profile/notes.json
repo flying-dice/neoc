@@ -1,5 +1,0 @@
-{
-  "observation": "The PostgreSQL round trip was predominantly worker and socket waits. Active leaves were spread across SQLx stream decode and Lua map conversion.",
-  "candidate": "Retain parameter binding and width-aware row conversion. An alternative decoder is unsupported by the measured bottleneck and could change typed error behavior.",
-  "fixture": "Read 128 generated rows through a bound generate_series statement on disposable PostgreSQL 17, guarding one two-parameter row. Extra std:env grant. Read-only queries and loopback endpoint."
-}

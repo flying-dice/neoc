@@ -1,4 +1,4 @@
-# NeoCloud 1.0.0-rc.1
+# NeoCloud
 
 One binary that hot-deploys Luau apps onto the neoc VM, from a laptop to a multi-node cluster. It sits somewhere
 between Lambda and Cloudflare Workers:
@@ -34,7 +34,7 @@ neocloud dev my-app
 URLs, redeploys on every save and streams the apps' logs into the terminal:
 
 ```
-NeoCloud  v1.0.0-rc.1 · dev
+NeoCloud  v0.2.0 · dev
   console  http://127.0.0.1:8080/console/
   mcp      http://127.0.0.1:8080/mcp
   my-app   http://127.0.0.1:8080/apps/my-app/  af6e32848b218a57
@@ -247,8 +247,10 @@ Each is available only when listed in the app's `apis` and granted.
 Apps can also be offered these neoc modules:
 
 - `std:collections`, `std:io`, `std:path`, `std:task`, `std:time`;
-- `lib:*`, except `test`, `compile`, `tempfile`, `vcr`, `archive` and `glob`;
-- `vnd:jsonschema`, `vnd:quick_xml`, `vnd:serde_json`, `vnd:serde_yaml`, `vnd:toml`.
+- `lib:*`, except `test`, `compile`, `tempfile`, `vcr`, `archive` and `glob`.
+
+A format or protocol neoc does not carry (TOML, YAML, XML, JSON Schema and the like) is a native module the operator
+installs on the node's `LUA_CPATH`, granted per app like any other.
 
 Every module, platform or neoc, must be declared in `apis` and granted before an app can `require` it. Apps are never
 offered the filesystem, processes, raw sockets, the host environment, Docker, the keyring or raw database drivers.

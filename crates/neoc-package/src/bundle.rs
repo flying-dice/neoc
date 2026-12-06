@@ -19,7 +19,7 @@
 //! the Lua manual's §5.3 has it: which files those are is decided when the bundle is written, by searching the `path`
 //! it is given (a `package.path`) over the [`ModuleSource`] for every literal `require` in a file. So inside a bundle
 //! `require` is the engine's own: a module runs once, whoever requires it, and one that requires itself is an error.
-//! A name that is not a Luau file there (a built-in `std:`/`lib:`/`vnd:` module, a native library, a name built at
+//! A name that is not a Luau file there (a built-in `std:`/`lib:` module, a native library, a name built at
 //! run time) is left to the loaders the program has. Native libraries are never inside a bundle.
 
 use crate::{

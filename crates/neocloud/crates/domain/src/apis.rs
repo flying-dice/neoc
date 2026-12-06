@@ -56,11 +56,6 @@ pub const OFFERED: &[Offered] = &[
     module("lib:unicode", "Unicode text: graphemes, normalisation, width"),
     module("lib:url", "Parse and build URLs"),
     module("lib:websocket", "Outgoing WebSocket connections to any host"),
-    module("vnd:jsonschema", "Validate JSON against a JSON Schema"),
-    module("vnd:quick_xml", "Read and write XML"),
-    module("vnd:serde_json", "Parse and print JSON text"),
-    module("vnd:serde_yaml", "Read and write YAML"),
-    module("vnd:toml", "Read and write TOML"),
 ];
 
 /// Whether `NeoCloud` offers `name` among its built-in modules (the catalog above).
@@ -74,7 +69,7 @@ pub fn is_native_name(name: &str) -> bool {
     crate::bundle::valid_name(name)
 }
 
-/// `platform` for `neocloud:*`, `native` for a bare name, otherwise the namespace (`std`, `lib`, `vnd`).
+/// `platform` for `neocloud:*`, `native` for a bare name, otherwise the namespace (`std`, `lib`).
 pub fn kind(name: &str) -> &str {
     match name.split_once(':') {
         Some(("neocloud", _)) => "platform",
@@ -141,7 +136,7 @@ mod tests {
         assert!(
             OFFERED
                 .iter()
-                .all(|o| matches!(kind(o.name), "platform" | "std" | "lib" | "vnd") && !o.summary.is_empty())
+                .all(|o| matches!(kind(o.name), "platform" | "std" | "lib") && !o.summary.is_empty())
         );
     }
 

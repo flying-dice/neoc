@@ -1,6 +1,0 @@
-{
-  "observation": "The parser lexer accounted for 12 CPU leaves and the module's full parsed-TOML-to-JSON copy another seven, with associated map traversal and Lua allocation.",
-  "candidate": "Serialize parsed TOML values directly through the existing Lua serde options instead of constructing a full JSON tree first. Preserve per-key serialization depth, temporal text, and nil for nonfinite values.",
-  "fixture": "Decode an array of 96 TOML tables with scalars and nested arrays. Guard checks local date/time text and a Unicode key. A new crate regression checks nonfinite values at the root, in a nested table, and as an array hole.",
-  "comparison": "Decision keep. Target median paired reduction 12.38%, faster in 7/7 pairs. Guard median reduction 13.83%."
-}

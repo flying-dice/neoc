@@ -1,5 +1,0 @@
-{
-  "observation": "Parsing the JSON tree dominates: leaf samples include 20 serde_json Value deserializations, 14 UTF-8 checks and nine IndexMap insertions.",
-  "candidate": "Retain serde_json's parser and required mutable lib:json document representation. The compact encoder is a guard, so this profile does not justify selecting encoder-only changes.",
-  "fixture": "Decode a 128-record JSON array and check representative IDs and nested tags. Guard encodes the same 128 records and checks exact compact bytes. Setup checks syntax location and null."
-}

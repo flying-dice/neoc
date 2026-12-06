@@ -10,7 +10,7 @@ As an operator, I want to see what an app declares and has been granted, and to 
 ## Acceptance criteria
 
 - The Environment page lists the app's modules as declared and granted, with any that are declared but pending marked.
-- Adding a module opens a dialog with a search box and the offered modules grouped (Platform, Standard, Library, Vendor, Native).
+- Adding a module opens a dialog with a search box and the offered modules grouped (Platform, Standard, Library, Native).
 - Typing in the search box narrows the list by words in a module's name or summary; the dialog lists only modules the app does not have yet.
 - Removing a module asks for confirmation naming the app and the module.
 - The page never shows one long unfiltered list of every module.

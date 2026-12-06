@@ -1,5 +1,0 @@
-{
-  "observation": "Most actionable frames are inside the upstream lexer, reader, and YAML document loader, with 11 token-fetch, nine buffer-update and eight scalar-token leaf samples.",
-  "candidate": "Retain the upstream YAML parse. The same loader supplies flow structure, aliases, syntax diagnostics and the module's input limits; there was no profiled duplicate parsing to remove.",
-  "fixture": "Decode a 96-record YAML block document with booleans and nested flow lists. Guard decodes 32 aliases in a flow list and verifies alias expansion. Setup checks syntax error and null."
-}

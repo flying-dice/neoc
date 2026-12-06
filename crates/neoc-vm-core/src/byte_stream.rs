@@ -1,4 +1,5 @@
-//! The byte streams between a script and a process it started: what `std:process` and `vnd:portable_pty` share.
+//! The byte streams between a script and a process it started: what `std:process` uses, and what any other
+//! process module would share with it.
 //!
 //! - [`Output`] holds what the process wrote and the script has not read yet, up to [`OUTPUT_BUFFER`] bytes. Its
 //!   reader waits for room, on a thread ([`Output::push_blocking`]) or in a task ([`Output::room`] then

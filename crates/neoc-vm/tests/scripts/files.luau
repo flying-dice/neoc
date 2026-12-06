@@ -1,16 +1,11 @@
 --!strict
 -- Files as std:io readers and writers: what a script is answered (files.json). `Writer:write` / `flush`, `Reader` over
--- a file, `io.copy`, and the format modules' reader and writer functions (`to_writer`, `encode_to`, `from_reader`,
--- `decode`). It works in a directory of its own under the system's temporary directory and removes it at the end.
+-- a file, and `io.copy`. It works in a directory of its own under the system's temporary directory and removes it at the end.
 local fs = require("std:fs")
 local io = require("std:io")
 local path = require("std:path")
 local env = require("std:env")
 local random = require("lib:random")
-local serde_json = require("vnd:serde_json")
-local serde_yaml = require("vnd:serde_yaml")
-local toml = require("vnd:toml")
-local quick_xml = require("vnd:quick_xml")
 
 local function reader(file: string): std_io_Reader
   return (assert(fs.open(file)))
@@ -98,34 +93,6 @@ local function body(): { [string]: any }
   out.copy_rest = { answer(io.copy(partly, to3)), answer(io.copy(partly, to3)) }
   to3:flush()
   out.copied = { answer(fs.read(p("copy1"))), #assert(fs.read(p("copy2"))), answer(fs.read(p("copy3"))) } :: { any }
-
-  -- the format modules write to a file and read it back
-  local config = { name = "neoc", port = 8080, debug = true, tags = { "a", "b" }, server = { host = "localhost" } }
-
-  local json = writer(p("config.json"))
-  out.json_to_writer = answer(serde_json.to_writer(config, json))
-  json:flush()
-  out.json_file = fs.read(p("config.json")) == serde_json.to_string(config)
-  out.json_from_reader = (serde_json.from_reader(reader(p("config.json"))) :: lib_json_Object):to_table()
-
-  local yaml = writer(p("config.yaml"))
-  out.yaml_encode_to = answer(serde_yaml.encode_to(config, yaml))
-  yaml:flush()
-  out.yaml_file = fs.read(p("config.yaml")) == serde_yaml.encode(config)
-  out.yaml_decode = serde_yaml.decode(reader(p("config.yaml")))
-
-  local tomlw = writer(p("config.toml"))
-  out.toml_encode_to = answer(toml.encode_to(config, tomlw))
-  tomlw:flush()
-  out.toml_file = fs.read(p("config.toml")) == toml.encode(config)
-  out.toml_decode = toml.decode(reader(p("config.toml")))
-
-  local document = { config = { name = "neoc", server = { ["@port"] = "8080", host = "localhost" } } }
-  local xml = writer(p("config.xml"))
-  out.xml_encode_to = answer(quick_xml.encode_to(document, xml))
-  xml:flush()
-  out.xml_file = fs.read(p("config.xml")) == quick_xml.encode(document)
-  out.xml_decode = quick_xml.decode(reader(p("config.xml")))
 
   -- several writes without a flush reach the file once the writers are flushed, in order
   local first, second = writer(p("order")), appender(p("order2"))

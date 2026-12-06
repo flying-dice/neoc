@@ -1,5 +1,0 @@
-{
-  "observation": "One target operation took 9.54 ms and one guard operation 7.67 ms in discovery verification. Initial identical-binary control for process startup exceeded the noise threshold.",
-  "candidate": "Retain terminal lifecycle. Scoring requires a stable control. Both workloads need process creation and reaping and the target also needs live PTY reads.",
-  "fixture": "Spawn a Unix shell on a private terminal, drain a 1 KiB line and verify successful reap. Guard spawns a shell that exits 7 and verifies the exit code. No shared terminal or lingering child process."
-}

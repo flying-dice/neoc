@@ -1,8 +1,8 @@
 //! The registry of the runtime's modules: every module an mlua-ir `#[module]` declares in a crate the program links, by
 //! name. `package.preload` (see [`package`](crate::package)) is made from it.
 //!
-//! Three namespaces: `std:*` mirrors the Rust standard library, `lib:*` is gap-fillers and neoc's
-//! own modules, `vnd:*` is vendored crates named after the crate. A script reaches a module only through
+//! Two namespaces: `std:*` mirrors the Rust standard library, `lib:*` is gap-fillers and neoc's
+//! own modules. A crate the runtime does not carry is a native module on `package.cpath`. A script reaches a module only through
 //! `require("namespace:name")`; there is no ambient global.
 //!
 //! A module appears here by existing: writing `#[mlua_ir::module("lib:base64")] pub mod base64 { ... }` registers it
@@ -198,7 +198,7 @@ pub fn hint(name: &str, known: &[&str]) -> String {
             members.sort_unstable();
             (!members.is_empty()).then(|| truncate_list(&members, MAX_AVAILABLE_LIST))
         }
-        None if suggestion.is_none() => Some("std:<name>, lib:<name>, vnd:<name>".to_owned()),
+        None if suggestion.is_none() => Some("std:<name>, lib:<name>".to_owned()),
         None => None,
     };
     if let Some(list) = available {

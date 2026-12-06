@@ -11,9 +11,9 @@
 # `#[ignore = "slow: run with scripts/check-slow.sh"]` within three lines above its `fn`; nothing here changes.
 #
 # It fails closed. It checks its selection against `cargo nextest list --run-ignored only`: every ignored test must be
-# one of the `slow:` tests found above or on NOT_SLOW below (a test ignored for another reason: a measurement run on demand, and the VM's tests that need Docker, a database server or the credential
-# store), and every `slow:` test must be one nextest ignores. Anything else (another spelling of the attribute, an
-# attribute too far from its `fn`, a new test ignored without a reason) stops the script with a message. `--list`
+# one of the `slow:` tests found above or on NOT_SLOW below (a test ignored for another reason, with its reason), and
+# every `slow:` test must be one nextest ignores. Anything else (another spelling of the attribute, an attribute too
+# far from its `fn`, a new test ignored without a reason) stops the script with a message. `--list`
 # does only that check and prints the selection (a dry run: no slow suite runs).
 #
 # What runs today: lib:template's 60 000-macro ring (a wall-clock bound in a debug build).
@@ -35,30 +35,18 @@ fail() { printf 'check-slow: %s\n' "$*" >&2; exit 1; }
 
 # Ignored for another reason than slow, as `cargo nextest list --message-format oneline` prints them.
 NOT_SLOW=(
-  # need a running Docker daemon
-  "neoc-vm-vnd-bollard tests::a_real_daemon_answers"
-  "neoc-vm-vnd-bollard tests::a_real_daemon_runs_a_container_from_pull_to_removal"
-  "neoc-vm-vnd-sqlx_mysql tests::against_a_container"
-  "neoc-vm-vnd-sqlx_postgres tests::against_a_container"
-  "neoc-vm-vnd-testcontainers_modules tests::generic_containers_start_publish_their_ports_and_stop"
-  "neoc-vm-vnd-testcontainers_modules tests::mysql_and_postgres_containers_answer_their_drivers"
-  # need a server: NEOC_TEST_MYSQL_URL, NEOC_TEST_POSTGRES_URL
-  "neoc-vm-vnd-sqlx_mysql tests::against_a_server"
-  "neoc-vm-vnd-sqlx_postgres tests::against_a_server"
-  # writes to the credential store of whoever runs it
-  "neoc-vm-vnd-keyring tests::the_platform_store_keeps_a_credential"
 )
 
 # The nextest binary id of the test target a source file compiles into: `crates/<dir>/tests/<name>.rs` (a module crate's
-# `<dir>` is `neoc-vm-lib/<module>` or `neoc-vm-vnd/<module>`; or
+# `<dir>` is `neoc-vm-lib/<module>`; or
 # `tests/<name>/main.rs`) is `<package>::<name>`, a file under `src/bin/<name>` is `<package>::bin/<name>`, and any other
 # file under `src/` is the library, `<package>`. Prints nothing for any other place (a module shared by test targets).
 binary_id() {
   local file=$1 dir rel package
   rel=${file#crates/}
   case $rel in
-    # the module crates sit one level down: crates/neoc-vm-lib/<module>, crates/neoc-vm-vnd/<module>
-    neoc-vm-lib/*/* | neoc-vm-vnd/*/*) dir=${rel%%/*} && rel=${rel#*/} && dir=$dir/${rel%%/*} && rel=${rel#*/} ;;
+    # the module crates sit one level down: crates/neoc-vm-lib/<module>
+    neoc-vm-lib/*/*) dir=${rel%%/*} && rel=${rel#*/} && dir=$dir/${rel%%/*} && rel=${rel#*/} ;;
     *) dir=${rel%%/*} && rel=${rel#*/} ;;
   esac
   package=$(sed -n -E 's/^name[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "crates/$dir/Cargo.toml" | head -n 1)
@@ -108,7 +96,7 @@ while IFS= read -r line; do
     seen+=("$key") selected+=("$line")
   else
     known=no
-    for entry in "${NOT_SLOW[@]}"; do [ "$line" = "$entry" ] && known=yes; done
+    for entry in ${NOT_SLOW[@]+"${NOT_SLOW[@]}"}; do [ "$line" = "$entry" ] && known=yes; done
     [ "$known" = yes ] || unexpected+=("$line")
   fi
 done <<<"$ignored"
