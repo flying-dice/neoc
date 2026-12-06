@@ -11,7 +11,7 @@ pub mod workers;
 
 pub use bundle_cache::BundleOrigin;
 pub use deploy::{
-    DeployBody, DeployError, GRANTORS, Rollback, deploy_bundle, deploy_with, missing_native,
+    DeployBody, DeployError, Deployed, GRANTORS, Rollback, deploy_bundle, deploy_with, missing_native,
     rollback_revision,
 };
 pub use runtime::{Loaded, Runtime, short};

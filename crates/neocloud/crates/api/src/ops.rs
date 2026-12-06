@@ -112,7 +112,7 @@ pub async fn bundle(runtime: &Runtime, app: &str, revision: &str) -> Op {
 }
 
 pub async fn deploy(runtime: &Runtime, app: &str, body: DeployBody) -> Op {
-    Ok(deploy_bundle(runtime, app, body).await?)
+    Ok(json!(deploy_bundle(runtime, app, body).await?))
 }
 
 /// The deployment a package (a `.zip`, a `.tar.gz` or a bundle file) is: read by `neoc-package` like every deploy, with the
@@ -177,7 +177,7 @@ pub async fn init_from_template(runtime: &Runtime, assets: &dyn Assets, app: &st
     let mut modules = apis::required_by(&body.bundle.files);
     modules.extend(body.bundle.apis.iter().cloned());
     let modules: Vec<String> = modules.into_iter().collect();
-    Ok(deploy_with(runtime, app, body, &GrantChange::Add { modules: &modules, by: "console" }).await?)
+    Ok(json!(deploy_with(runtime, app, body, &GrantChange::Add { modules: &modules, by: "console" }).await?))
 }
 
 /// Make `revision` live again. One that needs modules the app has lost is held (`held: true`, with `extra`) unless

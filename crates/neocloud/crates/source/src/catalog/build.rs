@@ -23,18 +23,57 @@ struct Claimed<'a> {
     by: &'a str,
 }
 
+/// What building a release came to.
+pub(super) enum Built {
+    /// Built before and made live again, with no download.
+    Reused { revision: String },
+    /// Downloaded and deployed (`live`) or stored as a preview.
+    Stored { revision: String, live: bool, version: Option<String>, label: String, skipped: Vec<String> },
+    /// It declares modules beyond the app's grants (`extra`): stored, waiting for a person to accept it.
+    Held { revision: String, extra: Vec<String>, manifest: Option<Value>, version: Option<String> },
+}
+
+impl Built {
+    fn revision(&self) -> &str {
+        match self {
+            Self::Reused { revision } | Self::Stored { revision, .. } | Self::Held { revision, .. } => {
+                revision
+            }
+        }
+    }
+
+    /// The answer the dashboard and MCP get.
+    fn answer(&self, app: &str, tag: &str) -> Value {
+        match self {
+            Self::Reused { revision } => {
+                json!({ "app": app, "tag": tag, "revision": revision, "live": true, "reused": true })
+            }
+            Self::Stored { revision, live, version, label, skipped } => json!({
+                "app": app, "tag": tag, "revision": revision, "live": live, "version": version,
+                "label": label, "preview": format!("/apps/{app}@{revision}/"), "skipped": skipped,
+            }),
+            Self::Held { revision, extra, manifest, version } => json!({
+                "app": app, "tag": tag, "revision": revision, "live": false, "needs_approval": true,
+                "extra": extra, "manifest": manifest, "version": version,
+            }),
+        }
+    }
+}
+
 impl Catalog {
     /// Deploy a release (`live`) or store it as a preview: the dashboard's "Deploy" and "Preview" on a release. A
     /// release that declares modules the app isn't granted is held (`needs_approval` in the answer), not deployed.
     pub async fn deploy(&self, app: &str, tag: &str, live: bool) -> Result<Value, CatalogError> {
         let source = self.require(app).await?;
-        self.build(&source, tag, live, None).await.map_err(|e| CatalogError::invalid(format!("{e:#}")))
+        let built = self.build(&source, tag, live, None).await;
+        built.map(|b| b.answer(app, tag)).map_err(|e| CatalogError::invalid(format!("{e:#}")))
     }
 
     /// Accept a release: grant the app exactly the modules it declares, and make it live.
     pub async fn accept(&self, app: &str, tag: &str, by: &str) -> Result<Value, CatalogError> {
         let source = self.require(app).await?;
-        self.build(&source, tag, true, Some(by)).await.map_err(|e| CatalogError::invalid(format!("{e:#}")))
+        let built = self.build(&source, tag, true, Some(by)).await;
+        built.map(|b| b.answer(app, tag)).map_err(|e| CatalogError::invalid(format!("{e:#}")))
     }
 
     /// `accepted_by`: the person or agent accepting the modules the release declares, if one is.
@@ -44,7 +83,7 @@ impl Catalog {
         tag: &str,
         live: bool,
         accepted_by: Option<&str>,
-    ) -> anyhow::Result<Value> {
+    ) -> anyhow::Result<Built> {
         let app = &source.app;
         let store = self.runtime().store();
         let release = store
@@ -71,30 +110,24 @@ impl Catalog {
             by: accepted_by.unwrap_or("install"),
         };
         let result = self.build_claimed(source, &claimed).await;
-        let held = result.as_ref().is_ok_and(|done| done["needs_approval"] == true);
-        let (status, revision, version, failure) = match &result {
-            Ok(_) if held => ("needs-approval", None, None, None),
-            Ok(_) if live => ("deployed", None, None, None),
-            Ok(_) => ("preview", None, None, None),
-            Err(e) => ("failed", None, None, Some(format!("{e:#}"))),
+        let failure = result.as_ref().err().map(|e| format!("{e:#}"));
+        let (status, version, extra, manifest) = match &result {
+            Ok(Built::Held { version, extra, manifest, .. }) => {
+                ("needs-approval", version.as_deref(), extra.as_slice(), manifest.as_ref())
+            }
+            Ok(Built::Stored { version, .. }) => {
+                (if live { "deployed" } else { "preview" }, version.as_deref(), &[][..], None)
+            }
+            Ok(Built::Reused { .. }) => ("deployed", None, &[][..], None),
+            Err(_) => ("failed", None, &[][..], None),
         };
-        let (revision, version) = result.as_ref().map_or((revision, version), |done| {
-            (done["revision"].as_str().map(str::to_owned), done["version"].as_str().map(str::to_owned))
-        });
-        let extra: Vec<String> = result
-            .as_ref()
-            .ok()
-            .and_then(|done| serde_json::from_value(done["extra"].clone()).ok())
-            .unwrap_or_default();
-        let manifest =
-            result.as_ref().ok().map(|done| done["manifest"].clone()).filter(|m| held && !m.is_null());
         let outcome = BuildOutcome {
             status,
-            revision: revision.as_deref(),
-            version: version.as_deref(),
+            revision: result.as_ref().ok().map(Built::revision),
+            version,
             failure: failure.as_deref(),
-            extra: &extra,
-            manifest: manifest.as_ref(),
+            extra,
+            manifest,
         };
         store.finish_release(app, tag, &outcome).await?;
         match &failure {
@@ -112,7 +145,7 @@ impl Catalog {
         result
     }
 
-    async fn build_claimed(&self, source: &Source, release: &Claimed<'_>) -> anyhow::Result<Value> {
+    async fn build_claimed(&self, source: &Source, release: &Claimed<'_>) -> anyhow::Result<Built> {
         let app = &source.app;
         let Claimed { tag, live, accept, by, .. } = *release;
         let (runtime, store) = (self.runtime(), self.runtime().store());
@@ -124,7 +157,7 @@ impl Catalog {
                 store.bundle(app, revision).await?.ok_or_else(|| anyhow!("revision {revision} is gone"))?;
             let extra = apis::exceeding(&bundle.apis, &store.granted_modules(app).await?);
             if !extra.is_empty() && !accept {
-                return Ok(self.hold(app, tag, revision, &extra, release.manifest));
+                return Ok(self.hold(app, tag, revision, extra, release.manifest.cloned(), None));
             }
             let change = grant_change(accept, by, &bundle.apis);
             store.activate(app, revision, &change).await?;
@@ -149,7 +182,7 @@ impl Catalog {
                     format!("release {tag} is live again as {}", short(revision)),
                 );
             }
-            return Ok(json!({ "app": app, "tag": tag, "revision": revision, "live": true, "reused": true }));
+            return Ok(Built::Reused { revision: revision.to_owned() });
         }
         let archive = self.port(source)?.download(account(source), release.url).await?;
         let archive_bytes = i64::try_from(archive.len()).unwrap_or(i64::MAX);
@@ -183,9 +216,7 @@ impl Catalog {
         } else if !extra.is_empty() && !accept {
             let revision = store.store_revision(app, &label, &deploy.bundle).await?;
             let manifest = json!({ "name": files.name, "description": files.description });
-            let mut held = self.hold(app, tag, &revision, &extra, Some(&manifest));
-            held["version"] = json!(files.version);
-            return Ok(held);
+            return Ok(self.hold(app, tag, &revision, extra, Some(manifest), files.version));
         } else {
             let apis = deploy.bundle.apis.clone();
             let deployed = deploy_with(runtime, app, deploy, &grant_change(accept, by, &apis))
@@ -199,15 +230,12 @@ impl Catalog {
                     format!("accepted release {tag}: granted {}, accepted by {by}", granted_text(&apis)),
                 );
             }
-            deployed["revision"].as_str().unwrap_or_default().to_owned()
+            deployed.revision
         };
         if live {
             store.set_source_title(app, files.name.as_deref(), files.description.as_deref()).await?;
         }
-        Ok(json!({
-            "app": app, "tag": tag, "revision": revision, "live": live, "version": files.version,
-            "label": label, "preview": format!("/apps/{app}@{revision}/"), "skipped": files.skipped,
-        }))
+        Ok(Built::Stored { revision, live, version: files.version, label, skipped: files.skipped })
     }
 }
 
@@ -235,9 +263,10 @@ impl Catalog {
         app: &str,
         tag: &str,
         revision: &str,
-        extra: &[String],
-        manifest: Option<&Value>,
-    ) -> Value {
+        extra: Vec<String>,
+        manifest: Option<Value>,
+        version: Option<String>,
+    ) -> Built {
         self.runtime().event(
             app,
             revision,
@@ -247,7 +276,7 @@ impl Catalog {
                 extra.join(", ")
             ),
         );
-        json!({ "app": app, "tag": tag, "revision": revision, "live": false, "needs_approval": true, "extra": extra, "manifest": manifest })
+        Built::Held { revision: revision.to_owned(), extra, manifest, version }
     }
 }
 

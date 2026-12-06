@@ -7,7 +7,7 @@ use neocloud_domain::{
     bundle::{Bundle, check_app},
 };
 use neocloud_store::GrantChange;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt;
 
@@ -85,10 +85,22 @@ impl fmt::Display for DeployError {
     }
 }
 
+/// What a deploy made live: the revision, its label and preview URL, the modules the app is granted and those its bundle
+/// declares beyond them. Serialized as the control API's and MCP's answer.
+#[derive(Debug, Serialize)]
+pub struct Deployed {
+    pub app: String,
+    pub revision: String,
+    pub label: String,
+    pub preview: String,
+    pub granted: std::collections::BTreeSet<String>,
+    pub pending: Vec<String>,
+}
+
 /// A direct deploy (the control API, MCP, the command line): validate and store a bundle, make it active and announce
 /// it. The bundle's `apis` are a request: the deploy goes live with the app's grants, plus what `grant` and
 /// `grant_declared` add. What it declares and isn't granted comes back as `pending`. Shared with MCP.
-pub async fn deploy_bundle(runtime: &Runtime, app: &str, body: DeployBody) -> Result<Value, DeployError> {
+pub async fn deploy_bundle(runtime: &Runtime, app: &str, body: DeployBody) -> Result<Deployed, DeployError> {
     let (modules, by) = body.granting()?;
     if let Some(reason) = missing_native(runtime, &modules) {
         return Err(DeployError::Invalid(format!("grant: {reason}")));
@@ -104,7 +116,7 @@ pub async fn deploy_with(
     app: &str,
     body: DeployBody,
     grants: &GrantChange<'_>,
-) -> Result<Value, DeployError> {
+) -> Result<Deployed, DeployError> {
     check_app(app).map_err(|message| DeployError::Invalid(message.to_owned()))?;
     body.bundle.validate().map_err(DeployError::Invalid)?;
     let label = body.label.unwrap_or_else(|| "deploy".to_owned());
@@ -122,9 +134,7 @@ pub async fn deploy_with(
         );
     }
     let preview = format!("http://{revision}.{app}.{}/", runtime.settings().app_domain);
-    Ok(
-        json!({ "app": app, "revision": revision, "label": label, "preview": preview, "granted": granted, "pending": pending }),
-    )
+    Ok(Deployed { app: app.to_owned(), revision, label, preview, granted, pending })
 }
 
 /// What asking for a rollback came to.
