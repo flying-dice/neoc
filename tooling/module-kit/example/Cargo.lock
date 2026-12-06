@@ -818,7 +818,7 @@ dependencies = [
 [[package]]
 name = "mlua-ir"
 version = "0.1.0"
-source = "git+https://github.com/flying-dice/mlua-ir.git?rev=c5ff8c72543c684b1063ad21d3d7aeb802102fd1#c5ff8c72543c684b1063ad21d3d7aeb802102fd1"
+source = "git+https://github.com/flying-dice/mlua-ir.git?rev=68e9248e15a3038b860a6cccbf370dd2fd55cff2#68e9248e15a3038b860a6cccbf370dd2fd55cff2"
 dependencies = [
  "futures",
  "inventory",
@@ -832,7 +832,7 @@ dependencies = [
 [[package]]
 name = "mlua-ir-gen"
 version = "0.1.0"
-source = "git+https://github.com/flying-dice/mlua-ir.git?rev=c5ff8c72543c684b1063ad21d3d7aeb802102fd1#c5ff8c72543c684b1063ad21d3d7aeb802102fd1"
+source = "git+https://github.com/flying-dice/mlua-ir.git?rev=68e9248e15a3038b860a6cccbf370dd2fd55cff2#68e9248e15a3038b860a6cccbf370dd2fd55cff2"
 dependencies = [
  "mlua-ir",
  "serde_json",
@@ -841,7 +841,7 @@ dependencies = [
 [[package]]
 name = "mlua-ir-macros"
 version = "0.1.0"
-source = "git+https://github.com/flying-dice/mlua-ir.git?rev=c5ff8c72543c684b1063ad21d3d7aeb802102fd1#c5ff8c72543c684b1063ad21d3d7aeb802102fd1"
+source = "git+https://github.com/flying-dice/mlua-ir.git?rev=68e9248e15a3038b860a6cccbf370dd2fd55cff2#68e9248e15a3038b860a6cccbf370dd2fd55cff2"
 dependencies = [
  "heck",
  "proc-macro-crate",

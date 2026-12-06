@@ -287,7 +287,10 @@ mod tests {
     fn a_non_string_argument_is_refused_with_its_place() {
         let lua = engine();
         let err = lua.load("return b64.encode(1)").eval::<mlua::Value>().unwrap_err().to_string();
-        assert!(err.contains("lib:base64.encode: argument #1 'input': expected a string, got 1"), "{err}");
+        assert!(
+            err.contains("lib:base64.encode: argument #1 'input': expected a string or a buffer, got 1"),
+            "{err}"
+        );
     }
 
     #[test]

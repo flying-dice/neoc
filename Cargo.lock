@@ -2438,7 +2438,7 @@ dependencies = [
 [[package]]
 name = "mlua-ir"
 version = "0.1.0"
-source = "git+https://github.com/flying-dice/mlua-ir.git?rev=c5ff8c72543c684b1063ad21d3d7aeb802102fd1#c5ff8c72543c684b1063ad21d3d7aeb802102fd1"
+source = "git+https://github.com/flying-dice/mlua-ir.git?rev=68e9248e15a3038b860a6cccbf370dd2fd55cff2#68e9248e15a3038b860a6cccbf370dd2fd55cff2"
 dependencies = [
  "futures",
  "inventory",
@@ -2452,7 +2452,7 @@ dependencies = [
 [[package]]
 name = "mlua-ir-gen"
 version = "0.1.0"
-source = "git+https://github.com/flying-dice/mlua-ir.git?rev=c5ff8c72543c684b1063ad21d3d7aeb802102fd1#c5ff8c72543c684b1063ad21d3d7aeb802102fd1"
+source = "git+https://github.com/flying-dice/mlua-ir.git?rev=68e9248e15a3038b860a6cccbf370dd2fd55cff2#68e9248e15a3038b860a6cccbf370dd2fd55cff2"
 dependencies = [
  "mlua-ir",
  "serde_json",
@@ -2461,7 +2461,7 @@ dependencies = [
 [[package]]
 name = "mlua-ir-macros"
 version = "0.1.0"
-source = "git+https://github.com/flying-dice/mlua-ir.git?rev=c5ff8c72543c684b1063ad21d3d7aeb802102fd1#c5ff8c72543c684b1063ad21d3d7aeb802102fd1"
+source = "git+https://github.com/flying-dice/mlua-ir.git?rev=68e9248e15a3038b860a6cccbf370dd2fd55cff2#68e9248e15a3038b860a6cccbf370dd2fd55cff2"
 dependencies = [
  "heck",
  "proc-macro-crate",
@@ -5497,7 +5497,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

@@ -24,10 +24,10 @@ neoc-abi = { workspace = true }
 # version (tests/pins.rs); mlua-ir is the workspace's revision without its `send` feature, which module mode refuses
 # (tests/pins.rs keeps the two revisions one). mlua's pin is the workspace's single line.
 mlua = { workspace = true }
-mlua-ir = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "c5ff8c72543c684b1063ad21d3d7aeb802102fd1" }
+mlua-ir = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "68e9248e15a3038b860a6cccbf370dd2fd55cff2" }
 serde = { version = "1", optional = true }
 itoa = { version = "1", optional = true }
-mlua-ir-gen = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "c5ff8c72543c684b1063ad21d3d7aeb802102fd1", optional = true }
+mlua-ir-gen = { git = "https://github.com/flying-dice/mlua-ir.git", rev = "68e9248e15a3038b860a6cccbf370dd2fd55cff2", optional = true }
 
 [dev-dependencies]
 # Its own tests use every feature but `module`.

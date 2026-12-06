@@ -25,8 +25,12 @@ do
   local _, bad = hex.decode("ab  zz")
   assert(bad ~= nil and bad.kind == "invalid_character" and bad.character == "z" and bad.offset == 4)
 
+  assert(hex.encode(buffer.fromstring("\1\255")) == "01ff") -- a buffer is bytes as well
+
   local ok, refused = pcall(hex.encode, 1 :: any) -- deliberate refusal test: a number is not bytes
-  assert(not ok and tostring(refused):find("lib:hex.encode: argument #1 'input': expected a string, got 1", 1, true))
+  assert(
+    not ok and tostring(refused):find("lib:hex.encode: argument #1 'input': expected a string or a buffer, got 1", 1, true)
+  )
 end
 
 return out

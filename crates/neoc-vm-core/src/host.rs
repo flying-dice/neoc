@@ -1,16 +1,23 @@
-//! How the modules written with mlua-ir take part in neoc's runtime: one span per call, and every async body
-//! run as a leaf ([`crate::lifecycle`]). An async call's span says how it ended (`outcome`, and the
-//! `error` it raised), so a call that failed is a failed span in a trace, whether or not the script caught it.
+//! How the modules written with mlua-ir take part in neoc's runtime: one span per call, and every async function
+//! and method made by [`lifecycle::async_function`](crate::lifecycle::async_function), as neoc's own are. An async
+//! call's span says how it ended (`outcome`, and the `error` it raised), so a call that failed is a failed span in a
+//! trace, whether or not the script caught it.
+//!
+//! mlua-ir asks the host to make the Lua function of every async function, static and method
+//! ([`Host::async_function`]), so each is a leaf the scheduler can let go of, waits or yields as neoc's own do, and
+//! is made over the engine's own built-ins: a script that set `coroutine = {}` before a module was installed, or
+//! before a userdata type's first value reached it, cannot break it.
 //!
 //! mlua-ir tells the host each call; a function or method says its role with `#[host("Mixed")]` (the
 //! [`Role`] names: `Vm`, `Wait`, `Timer`, `Mixed`) and defaults to `Wait`.
 
 use std::any::Any;
 
-use mlua_ir::{Body, Call, Host};
+use mlua::{Function, Lua, MultiValue};
+use mlua_ir::{AsyncFn, Body, Call, Host};
 use tracing::Instrument as _;
 
-use crate::lifecycle::{Role, leaf};
+use crate::lifecycle::Role;
 use crate::span::dyn_span;
 
 struct Neoc;
@@ -89,17 +96,20 @@ impl Host for Neoc {
         })
     }
 
+    /// The body of an async call, in its span. The call is already a leaf: [`Host::async_function`] made it.
     fn wrap(&self, call: &Call, body: Body) -> Body {
         if spanned(call) {
             let span = span(call);
-            Box::pin(leaf(
-                role(call.hint),
-                None,
-                recorded(span.clone(), body).instrument(bridge_span(call)).instrument(span),
-            ))
+            Box::pin(recorded(span.clone(), body).instrument(bridge_span(call)).instrument(span))
         } else {
-            Box::pin(leaf(role(call.hint), None, body))
+            body
         }
+    }
+
+    /// Made as neoc's own async functions are ([`lifecycle::async_function`](crate::lifecycle::async_function)): over
+    /// the engine's own built-ins, each call a leaf with the call's role and the engine at hand.
+    fn async_function(&self, lua: &Lua, call: &Call, f: AsyncFn) -> mlua::Result<Function> {
+        crate::lifecycle::async_function(lua, role(call.hint), move |lua, args: MultiValue| f(lua, args))
     }
 }
 

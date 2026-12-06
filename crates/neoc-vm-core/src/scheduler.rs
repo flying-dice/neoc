@@ -36,7 +36,7 @@
 //! embedder took them ([`crate::log_sink`]), else on stderr at the end of the step it failed in, unless something has
 //! awaited it by then.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
@@ -47,7 +47,7 @@ use std::time::Duration;
 
 use futures::Stream as _;
 use mlua::thread::ThreadStatus;
-use mlua::{Function, Lua, MultiValue, Thread, Value, WeakLua};
+use mlua::{Function, Lua, MultiValue, Thread, Value};
 use parking_lot::Mutex;
 use tokio::sync::Notify;
 use tokio::time::Instant;
@@ -557,22 +557,17 @@ impl Wake for ThreadWaker {
 }
 
 thread_local! {
-    /// The engines whose scheduler is resuming a thread on this OS thread now, innermost last: what an async host
-    /// function made without the engine at hand (an mlua-ir module's) asks how its thread waits.
-    static STEPPING: RefCell<Vec<WeakLua>> = const { RefCell::new(Vec::new()) };
+    /// How many schedulers are resuming a thread on this OS thread now (one inside another when a thread a scheduler
+    /// resumes drives another engine).
+    static STEPPING: Cell<usize> = const { Cell::new(0) };
     /// The last host call that went pending on this OS thread: the call a thread the scheduler resumed waits in when
     /// it stops waiting (the call is the last thing a thread does before it stops).
     static PENDING: RefCell<Option<Arc<dyn Release>>> = const { RefCell::new(None) };
 }
 
-/// The engine whose scheduler is resuming a thread on this OS thread now, if any.
-pub(crate) fn stepping_lua() -> Option<Lua> {
-    STEPPING.with(|stepping| stepping.borrow().last().and_then(WeakLua::try_upgrade))
-}
-
 /// A host call went pending: if its thread stops now, this is the call it waits in.
 pub(crate) fn note_pending(call: Arc<dyn Release>) {
-    if STEPPING.with(|stepping| !stepping.borrow().is_empty()) {
+    if STEPPING.with(|stepping| stepping.get() > 0) {
         PENDING.with(|pending| *pending.borrow_mut() = Some(call));
     }
 }
@@ -1055,10 +1050,10 @@ fn resume(lua: &Lua, shared: &Arc<Shared>, managed: Managed, args: MultiValue) {
     let waker = Waker::from(Arc::new(ThreadWaker { shared: Arc::downgrade(shared), key, generation }));
     let resumed = {
         let _span = managed.span.enter();
-        STEPPING.with(|stepping| stepping.borrow_mut().push(lua.weak()));
+        STEPPING.with(|stepping| stepping.set(stepping.get() + 1));
         PENDING.with(|pending| pending.borrow_mut().take());
         let resumed = poll_once(&managed.thread, args, &waker);
-        STEPPING.with(|stepping| stepping.borrow_mut().pop());
+        STEPPING.with(|stepping| stepping.set(stepping.get().saturating_sub(1)));
         resumed
     };
     let call = PENDING.with(|pending| pending.borrow_mut().take());

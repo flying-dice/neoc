@@ -6,9 +6,9 @@
 //! [`Life::shutdown`] when the script ends or is unloaded: every registered task is aborted (which drops the
 //! listeners, pools and Lua threads it held), and nothing registers after that.
 //!
-//! **Every async host function is a leaf.** It is made by [`async_function`], or by the [host](crate::host) for a
-//! function an mlua-ir module declares (the only constructors; clippy's `disallowed-methods` refuses
-//! `create_async_function` and `add_async_method` anywhere else). A leaf that has finished stays finished: a script
+//! **Every async host function is a leaf.** It is made by [`async_function`], the only constructor: the
+//! [host](crate::host) makes an mlua-ir module's async functions and methods with it too, and clippy's
+//! `disallowed-methods` refuses `create_async_function` and `add_async_method` anywhere else. A leaf that has finished stays finished: a script
 //! that resumes a coroutine parked at a host call that already returned gets an error, not a panic from polling a
 //! completed future.
 
@@ -325,12 +325,11 @@ fn waits_yielding(lua: &Lua, check_host: bool) -> bool {
 ///   already returned), not a resumed completed future, which would panic;
 /// - in a coroutine the script resumed itself, the call yields that coroutine to its resumer and the scheduler resumes
 ///   it when the body can go on, as Lute's loop does; checked at each poll, so a scheduler thread the script resumes
-///   itself (`coroutine.resume` of a task) waits that way from then on. `lua` is the engine when the function was made
-///   with it; without it (an mlua-ir module's), the engine whose scheduler is resuming a thread now;
+///   itself (`coroutine.resume` of a task) waits that way from then on. `lua` is the engine the function was made in;
 /// - the scheduler can let go of the body ([`InFlight`]) when the call's thread leaves it.
 pub(crate) fn leaf<R: Send + 'static>(
     _role: Role,
-    lua: Option<mlua::WeakLua>,
+    lua: mlua::WeakLua,
     body: impl Future<Output = mlua::Result<R>> + Send + 'static,
 ) -> impl Future<Output = mlua::Result<R>> + Send + 'static {
     let call: Arc<InFlight<R>> = Arc::new(InFlight(Mutex::new(Some(Box::pin(body)))));
@@ -351,12 +350,8 @@ pub(crate) fn leaf<R: Send + 'static>(
                 Stage::First | Stage::Direct => {
                     let first = matches!(stage, Stage::First);
                     stage = Stage::Direct;
-                    let engine = lua
-                        .as_ref()
-                        .and_then(mlua::WeakLua::try_upgrade)
-                        .or_else(crate::scheduler::stepping_lua);
-                    if let Some(engine) = engine
-                        && waits_yielding(&engine, first && lua.is_some())
+                    if let Some(engine) = lua.try_upgrade()
+                        && waits_yielding(&engine, first)
                     {
                         let polled = call.clone();
                         let work = std::future::poll_fn(move |cx| polled.poll(cx));
@@ -403,7 +398,7 @@ where
         #[allow(clippy::disallowed_methods)] // the one place
         lua.create_async_function(move |lua, args| {
             let weak = lua.weak();
-            leaf(role, Some(weak), f(lua, args))
+            leaf(role, weak, f(lua, args))
         })
     })
 }
@@ -565,7 +560,8 @@ mod tests {
     /// already returned) is an error, not a resumed completed future.
     #[tokio::test]
     async fn a_finished_leaf_polled_again_is_an_error_not_a_panic() {
-        let mut once = Box::pin(leaf(Role::Mixed, None, async { Ok(7) }));
+        let lua = Lua::new();
+        let mut once = Box::pin(leaf(Role::Mixed, lua.weak(), async { Ok(7) }));
         assert!(matches!(poll_once(&mut once), Poll::Ready(Ok(7))));
         let Poll::Ready(again) = poll_once(&mut once) else { panic!("over") };
         assert!(again.unwrap_err().to_string().contains("already returned"));
