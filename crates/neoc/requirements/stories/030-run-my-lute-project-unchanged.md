@@ -41,7 +41,7 @@ Each step is one slice, done when its test files pass and the scoreboard is upda
 | 11 | **`@lute/vm`.** `vm.create`. | `tests/lute/vm` (1) | [x] |
 | 12 | **`@lute/luau` and `@lute/syntax`.** `compile`, `load`, `resolveModule`, and Luau's parser as Lute's tree types describe it. | `tests/std/luau`, `tests/std/syntax/parser`, `printer`, `query`, `utils` (5) | [x] |
 | 13 | **Running a script like `lute run` does**, found by comparing neoc with Lute's own image (feature 030): an uncaught error prints as Lute prints it (`<msg>`, `stacktrace:`, the frames) and not `runtime error:` / `stack traceback:`; a script run as `main.luau` is named `./main.luau` as Lute names it; `require("@batteries/...")` from a user script is "not a valid alias" as in Lute (Lute's own library keeps it). Also found against Lute's image (standards round 2): `@lute/net`'s connection-refused wording; `vm`'s forwarded call returns the arguments before the results (`2 3 5`) and its missing-module error text; `@lute/crypto` accepts a number where Lute uses its string form; `@lute/time`'s missing-argument and `got duration` wording; the unreadable-module error; neoc's own frames in tracebacks. | none directly; feature 030's "same output as `lute run`" scenarios compare the whole stderr | [ ] |
-| 14 | **Performance within Lute's bound.** Startup of an empty script is 1.76x Lute's (fails the 1.5x bound): neoc's larger binary and engine setup. Try Lute's compiler settings (optimisation 2), trimming start-up work, and re-measure everything after step 8 (file calls now yield through tokio's blocking pool, and `task` gets its workload). Native code generation was measured and not kept: Lute v1.0.0 never compiles natively, and it slowed neoc's start-up and require. | none; the performance criterion | [ ] |
+| 14 | **Performance within Lute's bound.** Parked: no performance work until it is picked up again. Against a release build of Lute v1.0.0, startup of an empty script is 2.1x Lute's and `@std/json` 2.0-2.4x (both fail the 1.5x bound; [reference](../../benchmarks/lute/results/2026-12-06-lute-reference.md)): neoc's larger binary and engine setup, and Luau compiled with its assertions on. Try Lute's compiler settings (optimisation 2), trimming start-up work, and re-measure everything after step 8 (file calls now yield through tokio's blocking pool, and `task` gets its workload). Native code generation was measured and not kept: Lute v1.0.0 never compiles natively, and it slowed neoc's start-up and require. | none; the performance criterion | [ ] |
 
 7 (step 2) + 2 (4) + 2 (5) + 3 (6) + 1 (7) + 2 (8) + 1 (9) + 2 (10) + 1 (11) + 5 (12) = 26.
 
@@ -88,7 +88,7 @@ Paired, Docker on Apple silicon, aarch64; ratio is neoc's time over release Lute
 | `@lute/crypto` sha256 1 MiB | 1.04-1.08 | pass |
 | `task` scheduling | | not yet measured |
 
-Plain Luau runs 1.2-1.9x slower on neoc. Lead: neoc's Luau is compiled with its assertions on (no `NDEBUG`); turning them off gained 15-30%. Step 14 is acting on it. The user's bar is also OpenResty (decision 024: no module OpenResty beats), with Go as a further informative reference; that comparison is being measured.
+Plain Luau runs 1.2-1.9x slower on neoc. Lead: neoc's Luau is compiled with its assertions on (no `NDEBUG`); turning them off gained 15-30%. Step 14, parked, is where it will be acted on. The user's bar is also OpenResty (decision 024: no module OpenResty beats), with Go as a further informative reference; that comparison is being measured.
 
 ## Scoreboard
 
