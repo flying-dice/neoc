@@ -166,14 +166,12 @@ secrets are needed.
 ### Checks
 
 ```sh
-bun run test         # against the cluster (`bun run up` starts three nodes): poc.ts --failover --cron, mvp.ts, conformance.ts
-bun run test:single  # mvp.ts against compose.single.yaml
-bun run test:source  # the catalog against fake GitHub Enterprise and GitLab release hosts (starts its own node)
-bun run test:grants  # zero-trust module grants: declare, grant, refuse, approve releases (starts its own node)
-bun run test:bindings  # resource URI sharing, read-only access, refusals and revocation (starts its own node)
-bun run test:native  # multi-file apps, zip/tar.gz/bundle deploys, operator native modules (starts its own node)
-bun run check        # console typecheck, clippy, unit tests
-bun run --cwd console build-storybook   # the console's Storybook (332 stories)
+# from the repository root (set-up in spec/README.md)
+spec/.venv/bin/pytest spec/neocloud -q     # the executable spec: every story's criteria against real nodes
+spec/.venv/bin/pytest spec/neocloud/ui -q  # the console's GUI tests (Playwright)
+# from crates/neocloud
+bun run check                              # console typecheck, clippy, unit tests
+bun run build-storybook                    # the console's Storybook
 ```
 
 ### Building

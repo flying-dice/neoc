@@ -14,7 +14,7 @@ As an app developer, I want a deploy to take effect everywhere in moments, so th
 - A deploy that fails to load leaves the live revision serving.
 - A node that has never served the app loads it on its first request and unloads it after 120 seconds idle (configurable).
 
-**Status today:** all four criteria met; criterion 1 is typically milliseconds (`poc.ts` measures it), up to the 5 s refresh if an announcement is missed. Criterion 3: a node that fails to build the new revision keeps serving the old pool, answers requests with it, and writes `<revision> failed to load: still serving <old revision>` to the app's log; the build is not retried until the next announcement (`scripts/grants.ts`: deploy a good revision, then one that raises at load).
+**Status today:** all four criteria met; criterion 1 is typically milliseconds (`spec/neocloud/test_005_hot_deploy.py` measures it), up to the 5 s refresh if an announcement is missed. Criterion 3: a node that fails to build the new revision keeps serving the old pool, answers requests with it, and writes `<revision> failed to load: still serving <old revision>` to the app's log; the build is not retried until the next announcement (`spec/neocloud/test_005_hot_deploy.py`: deploy a good revision, then one that raises at load).
 
 ## Notes
 

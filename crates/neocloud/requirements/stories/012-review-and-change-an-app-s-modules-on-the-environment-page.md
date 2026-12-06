@@ -17,7 +17,7 @@ As an operator, I want to see what an app declares and has been granted, and to 
 - The Environment page shows, per app, the history of changes to its modules with who or what made each (`mcp`, `console`, `cli`, `dev`, `install`).
 - Arrow keys move through the dialog's results, Enter adds the highlighted module and closes it, Escape closes it.
 
-**Status today:** all seven criteria met. Removing asks first (a dialog naming the app and the module and what stops working); under the modules a compact history lists every grant and revoke with who or what made it (`console`, `cli`, `dev`, `mcp`, `install`), served by `GET /api/apps/<app>/grants-history` and MCP `grant_history` (`scripts/grants.ts`; Storybook: RemoveModuleDialog, GrantEventRow, ModulesCard, Environment).
+**Status today:** all seven criteria met. Removing asks first (a dialog naming the app and the module and what stops working); under the modules a compact history lists every grant and revoke with who or what made it (`console`, `cli`, `dev`, `mcp`, `install`), served by `GET /api/apps/<app>/grants-history` and MCP `grant_history` (`spec/neocloud/test_012_013_modules_pages.py`; Storybook: RemoveModuleDialog, GrantEventRow, ModulesCard, Environment).
 
 Evidence from the code: (1) pending ones sit under a notice with Grant requested modules. (2) the earlier wording named the first group NeoCloud. (3) corrects the earlier "a module already granted is shown as such".
 

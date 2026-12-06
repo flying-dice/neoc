@@ -15,7 +15,7 @@ As a platform engineer, I want to point queues at Kafka or Redpanda, so that I c
 
 **Status today:** criteria 1, 2, 3 met.
 
-Evidence from the code: (1) checked with Redpanda by `poc.ts` and `mvp.ts`. (3) they are delivered again if the node goes back to Postgres.
+Evidence from the code: (1) checked with Redpanda by `spec/neocloud/test_026_027_ports.py`. (3) they are delivered again if the node goes back to Postgres.
 
 ## Notes
 

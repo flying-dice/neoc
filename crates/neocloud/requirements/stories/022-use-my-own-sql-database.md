@@ -17,7 +17,7 @@ As an app developer, I want a schema and a login of my own, so that I can use re
 
 **Status today:** criteria 1, 2, 3, 4, 5 met.
 
-Evidence from the code: (2) checked by `bindings.ts` and `mvp.ts`, including `RESET ROLE` inside a batch.
+Evidence from the code: (2) checked by `spec/neocloud/test_022_sql.py`, including `RESET ROLE` inside a batch.
 
 ## Notes
 

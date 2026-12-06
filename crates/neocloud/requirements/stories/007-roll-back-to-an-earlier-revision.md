@@ -14,7 +14,7 @@ As an operator, I want to make an earlier revision live again, so that I can und
 - A rollback to a revision that needs a module the app is no longer granted is held for approval like a release: the live version keeps running until a person accepts it.
 - The log records who or what rolled back and to which revision.
 
-**Status today:** all four criteria met. A rollback to a revision whose declared or required modules the app is no longer granted is held (`held: true`, with the modules in `extra`), logged as waiting for approval, and listed as held on the Deployments page with an *Accept and roll back* action; accepting (API `accept: true`, `neocloud rollback --accept`, MCP `rollback_app` with `accept`) grants those modules and rolls back, and any later deploy or rollback drops the held one. The log records who rolled back (`console`, `cli` or `mcp`) and to which revision (`scripts/grants.ts`).
+**Status today:** all four criteria met. A rollback to a revision whose declared or required modules the app is no longer granted is held (`held: true`, with the modules in `extra`), logged as waiting for approval, and listed as held on the Deployments page with an *Accept and roll back* action; accepting (API `accept: true`, `neocloud rollback --accept`, MCP `rollback_app` with `accept`) grants those modules and rolls back, and any later deploy or rollback drops the held one. The log records who rolled back (`console`, `cli` or `mcp`) and to which revision (`spec/neocloud/test_007_rollback.py`).
 
 Evidence from the code: (1) the full revision id is needed; an unknown one answers `no such revision`. (2) no new revision is made and nothing is fetched from a release host; each node that has the app loaded rebuilds its VMs from the stored bundle.
 

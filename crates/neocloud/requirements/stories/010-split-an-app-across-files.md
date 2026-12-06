@@ -17,7 +17,7 @@ As an app developer, I want to `require` my neighbouring files by name, so that 
 
 **Status today:** criteria 1, 2, 3, 4, 5 met (`test_010_split_files.py` checks once per VM, the cycle error naming the files, `package.path` changes and the operator's `LUA_PATH`; criterion 1 as written: modules are found from the app root, the way Lua 5.1 finds them).
 
-Evidence from the code: (1) `require("lib.slug")` is `lib/slug.luau` and a file in a folder reaches its neighbour as `require("sub.b")`; `native.ts` checks root files, dotted names and `init.luau`; the executable spec covers the nested case.
+Evidence from the code: (1) `require("lib.slug")` is `lib/slug.luau` and a file in a folder reaches its neighbour as `require("sub.b")`; `spec/neocloud/test_010_split_files.py` checks root files, dotted names, folder modules and the nested case.
 
 ## Notes
 

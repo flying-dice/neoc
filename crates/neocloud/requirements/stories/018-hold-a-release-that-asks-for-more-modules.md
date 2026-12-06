@@ -17,7 +17,7 @@ As an operator, I want a release that declares modules beyond the grants to wait
 - Only the newest held release waits: an older held release is superseded, though a person can still deploy it by hand.
 - After a revoke, deploying the live release again from the catalog holds it again; a direct deploy is not held and leaves the module pending.
 
-**Status today:** all seven criteria met. When a newer release is held, an older held one becomes `superseded` (a status the Releases page shows with a note); deploying it by hand holds it again, and accepting it makes it live (`scripts/source.ts`).
+**Status today:** all seven criteria met. When a newer release is held, an older held one becomes `superseded` (a status the Releases page shows with a note); deploying it by hand holds it again, and accepting it makes it live (`spec/neocloud/test_018_019_held_and_source.py`).
 
 Evidence from the code: (1) the grants stay as they were when it declares fewer. (2) deploying it by hand, from MCP or after a revoke does not get around the hold. (4) the README now says accepting sets the grants to exactly the modules the release declares: a module the app was granted and the release no longer declares is revoked (see Open Questions).
 
