@@ -1,5 +1,9 @@
 # NeoCloud console: GUI acceptance tests
 
+Being moved, story by story, to Gherkin features next to the console's README (`crates/neocloud/console/features/`, Karate UI,
+`crates/neocloud/features/run.sh`). Story 037 AC4 (sign-in), 032 AC1 (the request runner) and the SQL page (032 AC4, 022 AC4)
+are there already; what is left below is the Python suite until its stories move.
+
 Playwright (Python, Chromium) drives the real console of a real `neocloud` node and checks the console-facing acceptance
 criteria of `crates/neocloud/requirements/stories/`. Same rules as the rest of `spec/`: every test carries
 `@pytest.mark.story("neocloud", "<id>", ac=<n>)` and its docstring quotes the criterion; a criterion the vault says is not

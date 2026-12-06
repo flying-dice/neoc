@@ -51,6 +51,8 @@ SUITES = {
 }
 FEATURES = HERE / "features.json"
 SCHEMA = 1
+# Gherkin features written next to a README; Karate (crates/neocloud/features/run.sh) runs them all, API and console
+GHERKIN = {"neocloud": [REPO / "crates/neocloud/console/features"]}
 
 
 def read(path):
@@ -98,9 +100,64 @@ def pytest_run(out, suite, extra, collect=False):
     return code, read(path) if path.exists() else None
 
 
+def gherkin_items(project, folders):
+    """The scenarios of Gherkin feature files as collected items, the way pytest's story markers give them.
+
+    A feature is one story: its `@story-<id>` tag, and a link to the story file in its description. Each scenario
+    carries the criteria it checks as `@ac-<n>` (the feature's story) or `@ac-<id>-<n>` (another story it also
+    covers); a Rule's tags apply to its scenarios. Karate fails a scenario on a step it cannot run, so a scenario here is a spec.
+    """
+    items = []
+    for folder in folders:
+        for path in sorted(folder.glob("*.feature")):
+            name = path.relative_to(REPO).as_posix()
+            story = None
+            link = False
+            feature_tags, rule_tags, pending = [], [], []
+            seen = set()
+            for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                line = raw.strip()
+                if line.startswith("@"):
+                    pending += line.split()
+                elif line.startswith("Feature:"):
+                    feature_tags, pending = pending, []
+                    found = [tag[len("@story-"):] for tag in feature_tags if tag.startswith("@story-")]
+                    if len(found) != 1 or not re.fullmatch(r"\d{3}", found[0]):
+                        raise ValueError(f"{name}: a feature is one story: give it exactly one @story-<id> tag")
+                    story = found[0]
+                elif line.startswith("Rule:"):
+                    rule_tags, pending = pending, []
+                elif line.startswith(("Scenario:", "Scenario Outline:", "Example:")):
+                    title = line.split(":", 1)[1].strip()
+                    tags, pending = feature_tags + rule_tags + pending, []
+                    refs = set()
+                    for tag in tags:
+                        match = re.fullmatch(r"@ac-(?:(\d{3})-)?(\d+)", tag)
+                        if match:
+                            refs.add(f"{project}/{match.group(1) or story}/{int(match.group(2))}")
+                    if not refs:
+                        raise ValueError(f"{name}:{number}: scenario {title!r} names no criterion (@ac-<n>)")
+                    if title in seen:
+                        raise ValueError(f"{name}:{number}: duplicate scenario {title!r}")
+                    seen.add(title)
+                    items.append({"nodeid": f"{name}::{title}", "criteria": sorted(refs)})
+                elif story and not link and f"stories/{story}-" in line and line.endswith(".md)"):
+                    link = (REPO / "crates" / project / "requirements" / "stories" / line.rsplit("/", 1)[1][:-1]).is_file() or None
+                    if not link:
+                        raise ValueError(f"{name}:{number}: the story link points to no story file")
+            if story is None or not link:
+                raise ValueError(f"{name}: needs a Feature and a link to its story in the description")
+    return items
+
+
 def criterion_id(ref):
     project, story, criterion = ref
     return f"{project}/{story}/{criterion}"
+
+
+def criterion_ref(text):
+    project, story, criterion = text.split("/")
+    return [project, story, int(criterion)]
 
 
 def verify_keys(description, expected, actual):
@@ -207,6 +264,9 @@ def validate(out, manifest):
     code, selection = pytest_run(out / "collection", None, [], collect=True)
     if code or selection is None:
         raise ValueError(f"Spec collection failed ({code}); see {out / 'collection/pytest.log'}")
+    for project, folders in GHERKIN.items():
+        for item in gherkin_items(project, folders):
+            selection["items"].append({"nodeid": item["nodeid"], "criteria": [criterion_ref(c) for c in item["criteria"]]})
     inventory = build_inventory(manifest, selection)
     write(out / "inventory.json", inventory)
     pairs = defaultdict(list)

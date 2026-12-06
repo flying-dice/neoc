@@ -164,7 +164,8 @@ secrets are needed.
 ```sh
 # from the repository root (set-up in spec/README.md)
 spec/.venv/bin/pytest spec/neocloud -q     # the executable spec: every story's criteria against real nodes
-spec/.venv/bin/pytest spec/neocloud/ui -q  # the console's GUI tests (Playwright)
+spec/.venv/bin/pytest spec/neocloud/ui -q  # the console's GUI tests (Playwright) not yet moved to features
+crates/neocloud/features/run.sh            # the Gherkin features, API and console (Karate v2, Java 21, Chrome)
 # from crates/neocloud
 bun run check                              # console typecheck, clippy, unit tests
 bun run build-storybook                    # the console's Storybook

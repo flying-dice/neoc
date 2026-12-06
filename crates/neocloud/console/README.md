@@ -14,10 +14,30 @@ bun run build-storybook   storybook-static/
 bun run check:testids     renders every story and fails on an interactive element without a data-testid
 ```
 
+## Features
+
+`features/*.feature` describe what the console does for people, one file per requirements story
+(`../requirements/stories/`), each with a link to its story. A scenario is titled in the user's words and tagged with
+the acceptance criterion it checks (`@ac-4`; `@ac-022-4` for a criterion of another story it also covers); the story is
+the feature's `@story-032` tag. `crates/neocloud/benchmarks/features/bench.py validate` reads those tags into the
+coverage matrix. Criteria not written as features yet are still checked by `spec/neocloud/ui` (Python).
+
+They run on [Karate v2](https://github.com/karatelabs/karate)'s UI support, the same runner, jar and launcher as
+NeoCloud's API features (`../features/`, see its README): Karate drives headless Chrome over the DevTools protocol, so
+there are no step definitions and no browser package in this project. Elements are found by `data-testid` only, through
+`t('<id>')` from `../features/karate-config.js`. Apps are deployed through the control API
+(`../features/support/deploy.feature`); `apps/*.luau` are the apps those scenarios deploy.
+
+```
+cargo build -p neocloud                                        # builds the console too (build.rs); a debug binary serves dist/ from disk
+crates/neocloud/features/run.sh                                # every feature, API and console (NEOCLOUD_BIN=<path> to skip the build)
+crates/neocloud/features/run.sh crates/neocloud/console/features -n "right token"   # one scenario
+```
+
 ## Test ids
 
 Every interactive element, and every element a test or story has to find or read (pages, cards, rows, dialogs, badges,
-empty and error states), carries a `data-testid`. The GUI acceptance tests in `spec/neocloud/ui/` (pytest-playwright) and
+empty and error states), carries a `data-testid`. The GUI acceptance tests (`features/` here, Karate, and `spec/neocloud/ui/` for the criteria not moved yet) and
 the Storybook play functions find things by id only (`getByTestId`); text is asserted, never searched for.
 
 **Convention:** kebab-case, `<area>-<element>[-<qualifier>]`.

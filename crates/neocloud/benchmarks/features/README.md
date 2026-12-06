@@ -1,6 +1,6 @@
 # neoc and NeoCloud feature benchmarks
 
-The feature inventory follows the standalone [neoc requirements](../../../neoc/requirements/index.md) and the hosting [NeoCloud requirements](../../requirements/index.md). The coverage check collects their [black-box acceptance suite](../../../../spec/README.md) and resolves each pytest story marker to the acceptance criterion it exercises. It checks the inventory against the NeoCloud platform module catalog and verifies each module's named spec. The inventory includes the scope of every OpenResty pair and the reason for each criterion that lacks a collected test. [Feature inventory](features.json)
+The feature inventory follows the standalone [neoc requirements](../../../neoc/requirements/index.md) and the hosting [NeoCloud requirements](../../requirements/index.md). The coverage check collects their [black-box acceptance suite](../../../../spec/README.md) and resolves each pytest story marker, and each scenario tag of the [Gherkin features](../../features/README.md) (the console's in [console/features](../../console/features)) (`@ac-<n>` under the feature's `@story-<id>`), to the acceptance criterion it exercises. It checks the inventory against the NeoCloud platform module catalog and verifies each module's named spec. The inventory includes the scope of every OpenResty pair and the reason for each criterion that lacks a collected test. [Feature inventory](features.json)
 
 ## Validate coverage
 

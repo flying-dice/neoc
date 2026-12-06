@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from bench import aggregate, grade, process, summarize, verify_evidence
+from bench import GHERKIN, aggregate, gherkin_items, grade, process, summarize, verify_evidence
 
 
 class BaselineTests(unittest.TestCase):
@@ -72,6 +72,16 @@ class BaselineTests(unittest.TestCase):
             command = [sys.executable, "-c", "import os; print('Bearer ' + os.environ['GITHUB_TOKEN'])"]
             self.assertEqual(process(command, folder, env, log, stream=False), 0)
             self.assertEqual(log.read_text(encoding="utf-8"), "Bearer [redacted]\n")
+
+
+class GherkinTests(unittest.TestCase):
+    def test_console_scenarios_name_the_criteria_they_check(self):
+        items = gherkin_items("neocloud", GHERKIN["neocloud"])
+        self.assertTrue(items)
+        criteria = {ref for item in items for ref in item["criteria"]}
+        self.assertIn("neocloud/037/4", criteria)
+        self.assertIn("neocloud/022/4", criteria)  # a scenario may also cover another story's criterion
+        self.assertEqual(len({item["nodeid"] for item in items}), len(items))
 
 
 if __name__ == "__main__":
