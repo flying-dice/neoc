@@ -329,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-abi"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "neoc-kit-example"
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-module"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "mlua",
  "mlua-ir",
