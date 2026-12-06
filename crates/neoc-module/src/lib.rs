@@ -93,6 +93,10 @@ macro_rules! abi {
 /// - `pub fn schema() -> mlua_ir::ir::Ir`, without the crate's `module` feature (tests and declaration builds only,
 ///   never the shipped library): what `types/<name>.d.luau` is generated from.
 /// - With the crate's `module` feature: `luaopen_<name>`, the entry neoc's `require` calls, and [`abi!`].
+/// - In the crate's unit tests (`cargo test --lib` without the `module` feature, with neoc-module-spec as a
+///   dev-dependency): two tests, that `types/<name>.d.luau` is what the schema generates
+///   ([`testing::assert_declarations_current`], `NEOC_REGENERATE=1` writes it) and that every function has a
+///   ```` ```luau ```` example that runs ([`testing::run_doc_examples`]).
 ///
 /// The crate's own features decide: its `module` feature must turn on `neoc-module/module`.
 #[macro_export]
@@ -121,7 +125,43 @@ macro_rules! module {
 
         #[cfg(feature = "module")]
         $crate::abi!();
+
+        $crate::__standard_tests!($name);
     };
+}
+
+/// The tests every module runs, which [`module!`] adds to the crate's unit tests (`cargo test --lib`, with the crate's
+/// `module` feature off) when this crate's `testing` feature is on, as neoc-module-spec, a module's dev-dependency,
+/// turns it on: `types/<name>.d.luau` is what the schema generates, and every function has a doc example that runs.
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __standard_tests {
+    ($name:ident) => {
+        #[cfg(all(test, not(feature = "module")))]
+        mod __neoc_module_tests {
+            #[test]
+            fn the_declarations_are_the_ones_the_schema_generates() {
+                $crate::testing::assert_declarations_current(
+                    &super::schema(),
+                    concat!("types/", stringify!($name), ".d.luau"),
+                );
+            }
+
+            #[test]
+            fn every_function_has_a_doc_example_and_every_example_runs() {
+                $crate::testing::run_doc_examples(&super::schema(), super::$name);
+            }
+        }
+    };
+}
+
+/// Without the `testing` feature there are no standard tests to add.
+#[cfg(not(feature = "testing"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __standard_tests {
+    ($name:ident) => {};
 }
 
 /// [`ABI`] with its NUL, for `neoc_module_abi` to return.

@@ -5,8 +5,9 @@
 #
 # The image runs; its neoc is this checkout's (the commit, when REVISION was given, and the module ABI this checkout's
 # Cargo.lock declares); `spec` builds, checks, benches and specs the example module against OpenResty's cjson; both
-# coverage gates pass on it, and fail on a copy with a line nothing runs, naming that line; and the kit refuses a
-# library built for another ABI, naming the fix.
+# coverage gates pass on it, and fail on a copy with a line nothing runs, naming that line; the kit refuses a
+# library built for another ABI, naming the fix; and doctor --strict refuses the example, which is not a module
+# repository, naming the DRY rules it breaks.
 set -euo pipefail
 image="${1:?usage: tooling/module-kit/smoke.sh IMAGE}"
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
@@ -28,6 +29,15 @@ fi
 
 example=tooling/module-kit/example/bench/kit.toml
 docker run --rm -v "$PWD:/work" "$image" --config "$example" doctor
+# The example is a plain mlua module, not a module repository: doctor --strict refuses it, naming the DRY rules.
+strict="$(mktemp)"
+if docker run --rm -v "$PWD:/work" "$image" --config "$example" doctor --strict > "$strict" 2>&1; then
+  echo "doctor --strict accepted the example, which depends on mlua itself and writes its own entry" >&2; exit 1
+fi
+grep -q '\[one-pin\] Cargo.toml \[dependencies\] depends on mlua itself' "$strict" \
+  && grep -q '\[entry\] src/lib.rs has `#\[mlua::lua_module\]`' "$strict" \
+  || { cat "$strict" >&2; exit 1; }
+echo "doctor --strict refuses what is not a module repository:"; grep -E '^\s+- \[(one-pin|entry)\]' "$strict"
 docker run --rm -v "$PWD:/work" "$image" --config "$example" spec
 grep -q '"encode_ints"' tooling/module-kit/example/bench/out/bench.json
 grep -q "^neoc-module-kit .*module ABI $abi" tooling/module-kit/example/bench/out/bench.md

@@ -57,7 +57,7 @@ LABEL org.opencontainers.image.title="neoc-module-kit" \
       org.opencontainers.image.revision="${REVISION}"
 RUN apt-get update -q \
  && apt-get install -yq --no-install-recommends \
-      build-essential ca-certificates git python3 util-linux valgrind linux-perf \
+      build-essential ca-certificates git python3 python3-yaml util-linux valgrind linux-perf \
  && rm -rf /var/lib/apt/lists/*
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/cache/cargo \

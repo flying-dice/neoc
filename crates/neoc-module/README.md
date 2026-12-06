@@ -141,9 +141,12 @@ A module repository's CI and release run NeoC's reusable workflows; see [A modul
 
 A native module lives in its own repository, `flying-dice/neoc-vnd-<name>`, and develops, tests, benches and releases
 with only what NeoC publishes: the module kit image, the `neoc-module` and `neoc-module-spec` crates, the release
-binaries and two reusable workflows. [`neoc-vnd-simd-json`](https://github.com/flying-dice/neoc-vnd-simd-json) is the
-reference. Everything modules share comes from NeoC at the module's NeoC version, so a repository keeps only what is
-its own and nothing drifts.
+binaries and two reusable workflows. Start one from the template,
+[`flying-dice/neoc-module-template`](https://github.com/flying-dice/neoc-module-template) (made from
+[`neoc-vnd-simd-json`](https://github.com/flying-dice/neoc-vnd-simd-json), the reference module); its README says
+what to rename. Everything modules share comes from NeoC at the module's NeoC version, so a repository keeps only what
+is its own and nothing drifts: the kit's `doctor --strict`, which CI runs first, refuses a repository that copies what
+NeoC provides or leaves out a template file ([DRY rules](../../tooling/module-kit/README.md#dry-rules)).
 
 ```
 Cargo.toml             cdylib + rlib; features: default = ["module"], module = ["neoc-module/module"];
@@ -155,14 +158,17 @@ Cargo.lock             committed: everything builds --locked
 src/lib.rs             use neoc_module::{mlua, mlua_ir}; #[mlua_ir::module("<name>")] mod api { ... }
                        neoc_module::module!(<name>, api);
 src/<file>_tests.rs    unit tests, Luau embedded: #[cfg(all(test, not(feature = "module")))] #[path = ...] mod tests;
-                       src/lib_tests.rs: neoc_module::testing's declarations and doc-example checks
+                       (module! adds the declarations and doc-example tests itself)
 types/<name>.d.luau    luau-lsp declarations, generated from the schema, shipped in the release archive
 features/*.feature     the module's own spec, in Gherkin (require, types and performance come with neoc-module-spec)
 tests/spec.rs          the module's own steps and fixtures, then neoc_module_spec::run(env!("CARGO_MANIFEST_DIR"))
 benches/units.rs       gungraun unit benches
-bench/kit.toml         the module, its OpenResty references and the bench gate
+bench/kit.toml         the module, its OpenResty references and the bench gate (max_ratio 1.5, warn_ratio 1.1)
 bench/bench.lua        the operations, the same code under neoc and LuaJIT
-.github/workflows/     ci.yml and release.yml, below
+bench/workloads.lua    (the pattern) the inputs, defined once for bench.lua, benches/units.rs and the size stories
+.github/workflows/     ci.yml and release.yml, below, and nothing else
+.agents/skills/neoc-module-dev   the neoc-module-dev skill, a submodule; .claude/skills/neoc-module-dev links to it
+README.md, LICENSE-*, .gitignore (target/, bench/out/)
 ```
 
 The kit, its commands and kit.toml: [tooling/module-kit/README.md](../../tooling/module-kit/README.md).
@@ -189,7 +195,9 @@ gungraun = "=0.20.1"
 - **`neoc_module::module!(<name>, <api>)`**, after `#[mlua_ir::module("<name>")] mod <api> { ... }`: `pub fn
   <name>(lua) -> Table` (the module table, for unit tests and benches), `pub fn schema()` without the `module`
   feature (what the declarations are generated from; never in the shipped library), and with it `luaopen_<name>`
-  and `neoc_module_abi`.
+  and `neoc_module_abi`. In the unit tests (`cargo test --lib`, `module` off, neoc-module-spec a dev-dependency) it
+  adds two tests: `types/<name>.d.luau` is what the schema generates (`NEOC_REGENERATE=1` writes it), and every
+  function has a ```` ```luau ```` example that runs. A module writes neither.
 - **Facts neoc and modules share**: `ARRAY_METATABLE` (the registry key of the array marker neoc publishes),
   `push_array_metatable(state)` (push it, inside `Lua::exec_raw`) and `MAX_DEPTH` (127: how deep a value may nest,
   `lib:json`'s limit and what serde_json reads back).
@@ -204,11 +212,11 @@ gungraun = "=0.20.1"
   refused or handed to the format, null as the null light userdata or refused, and the nesting limit
   (`MAX_DEPTH`); start from `Options::JSON`. No intermediate tree and no mlua reference per value: what made mlua's
   own bridge 2–4x slower than OpenResty's cjson.
-- **Feature `testing`: `neoc_module::testing`**, for `src/*_tests.rs` (neoc-module-spec turns it on for the tests):
-  `lua()`, a Lua state with the array marker published as neoc publishes it; `assert_declarations_current(&schema(),
-  "types/<name>.d.luau")`, which fails naming the fix and, with `NEOC_REGENERATE=1`, writes them; and
-  `run_doc_examples(&schema(), <name>)`, which requires a ```` ```luau ```` example on every function and runs each with
-  `require` returning the module table.
+- **Feature `testing`: `neoc_module::testing`**, for `src/*_tests.rs` and `benches/units.rs` (neoc-module-spec turns
+  it on for them): `lua()`, a Lua state with the array marker published as neoc publishes it, and what `module!`'s
+  tests call: `assert_declarations_current(&schema(), "types/<name>.d.luau")`, which fails naming the fix and, with
+  `NEOC_REGENERATE=1`, writes them, and `run_doc_examples(&schema(), <name>)`, which requires a ```` ```luau ````
+  example on every function and runs each with `require` returning the module table.
 
 ### What neoc-module-spec gives a module
 
@@ -249,7 +257,7 @@ Each repository pins one NeoC version in three places, and the tools refuse a mi
 | kit image | `ghcr.io/flying-dice/neoc-module-kit:0.2.0` | `ghcr.io/flying-dice/neoc-module-kit:edge` |
 | workflows | `uses: …@v0.2.0` with `neoc: 0.2.0` | `uses: …@develop` with `neoc: edge` |
 
-- The kit (every command, and the workflows' first job, `neoc-kit doctor`) reads Cargo.lock. Under a release kit,
+- The kit (every command, and the workflows' first job, `neoc-kit doctor --strict`) reads Cargo.lock. Under a release kit,
   `neoc-module` and `neoc-module-spec` must be at that release's tag or its commit. Under edge, a `tag` pin is
   refused, and a `rev` other than the kit's commit is noted; the library's ABI check decides. `mlua` must be the ABI's
   version, one mlua-ir only (neoc-module's) and one cucumber only (neoc-module-spec's) may be locked, and `gungraun`
@@ -270,7 +278,7 @@ $kit coverage-units          # the unit tests under cargo llvm-cov: 100% of src/
 $kit bench                   # rotated paired timing against the OpenResty references -> bench/out/bench.md, .json
 $kit units -- --save-baseline=before    # gungraun instruction counts; then -- --baseline=before
 $kit profile decode --side neoc         # callgrind instructions per call, hottest functions; --perf: flamegraph
-$kit doctor                  # the kit's NeoC and the module's pins, checked; builds nothing
+$kit doctor --strict         # the kit's NeoC, the module's pins and the DRY rules, as CI checks them; builds nothing
 ```
 
 ### CI
