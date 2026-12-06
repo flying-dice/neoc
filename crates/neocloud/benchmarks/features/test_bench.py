@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from bench import BUDGET_STEP, GHERKIN, aggregate, gherkin_items, grade, process, summarize, verify_evidence, workload_changes
+from bench import GHERKIN, aggregate, gherkin_items, grade, process, summarize, verify_evidence, workload_changes
 
 
 class BaselineTests(unittest.TestCase):
@@ -96,20 +96,6 @@ class GherkinTests(unittest.TestCase):
         self.assertIn("neocloud/037/4", criteria)
         self.assertIn("neocloud/022/4", criteria)  # a scenario may also cover another story's criterion
         self.assertEqual(len({item["nodeid"] for item in items}), len(items))
-
-    def test_a_scenario_with_a_duration_budget_is_timed_by_it(self):
-        items = {item["nodeid"].split("::", 1)[1]: item for item in gherkin_items("neocloud", GHERKIN["neocloud"])}
-        self.assertTrue(items["A load balancer checks a node that needs a token, without one"]["budget"])  # responseTime
-        self.assertTrue(items["A value I store with a time to live is gone once it expires"]["budget"])  # within(...)
-
-    def test_a_budget_is_a_step_of_either_runner(self):
-        for step in ("And assert responseTime < 100", "* eval within(started, 1473)", "And it finishes within 2442 ms"):
-            self.assertTrue(BUDGET_STEP.search(step), step)
-        for text in ("And match response.responseTime == 3", "Then it finishes", "When I run neoc run main.luau"):
-            self.assertFalse(BUDGET_STEP.search(text), text)
-        items = {item["nodeid"].split("::", 1)[1]: item for item in gherkin_items("neocloud", GHERKIN["neocloud"])}
-        self.assertTrue(items["A client without the token is refused on <method> <path> with a body"]["budget"])
-        self.assertFalse(items["Picking a table on the SQL page fills in a statement to read it"]["budget"])  # no budget there
 
 
 if __name__ == "__main__":

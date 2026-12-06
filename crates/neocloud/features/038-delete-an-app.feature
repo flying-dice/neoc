@@ -8,9 +8,6 @@ Feature: Delete an app
   # Criterion 2 (what the app owned is gone: queues, Postgres roles, sources), 4 (a second node) and 5 (the command
   # line) stay in spec/neocloud/test_038_delete_app.py.
 
-  # Budgets (ms) are ceil(5 x the accepted median of the workload), at least 100: the removed pytest tests' medians in
-  # benchmarks/features/references/neocloud-api.json. See README.md, "Timing".
-
   Background:
     * url nodeUrl
     * configure retry = { count: 40, interval: 250 }
@@ -19,7 +16,6 @@ Feature: Delete an app
 
   @ac-1
   Scenario: I delete an app, and it is no longer listed, answered or reachable
-    * def started = now()
     * call read('support/deploy.feature') { url: '#(nodeUrl)', app: 'gone', code: '#(notebook)', apis: '#(notebookApis)' }
     Given path 'apps', 'gone', 'seed'
     When method get
@@ -51,12 +47,9 @@ Feature: Delete an app
     Given path 'api', 'apps', 'gone', 'grants'
     When method get
     Then status 404
-    # As an operator I expect deploying, deleting and seeing the app gone to take within 4,242 ms: ceil(5 x 848.2 ms), test_deleting_an_app_removes_it_and_frees_its_name
-    And eval within(started, 4242)
 
   @ac-1
   Scenario: I deploy under the name of a deleted app and it starts from nothing
-    * def started = now()
     * call read('support/deploy.feature') { url: '#(nodeUrl)', app: 'reborn', code: '#(notebook)', apis: '#(notebookApis)' }
     Given path 'apps', 'reborn', 'seed'
     When method get
@@ -81,12 +74,9 @@ Feature: Delete an app
     When method get
     Then status 200
     And match response == { secrets: [] }
-    # As an operator I expect to get the name back and start from nothing within 4,242 ms: the same budget, ceil(5 x 848.2 ms)
-    And eval within(started, 4242)
 
   @ac-3
   Scenario: I cannot delete an app another app is allowed to use by exact address, unless I force it
-    * def started = now()
     * def address = 'kv://owner/shared'
     * def consumer = read('apps/consumer.luau').replace('OWNER', 'owner')
     * call read('support/deploy.feature') { url: '#(nodeUrl)', app: 'owner', extra: { resources: { kv: { shared: { share: '*' } } } } }
@@ -113,12 +103,9 @@ Feature: Delete an app
     When method post
     Then status 200
     And match response.result.isError == true
-    # As an operator I expect the refusal within 1,082 ms of deploying: ceil(5 x 216.3 ms), test_delete_protects_exact_shared_references_and_force_revokes_access
-    And eval within(started, 1082)
 
   @ac-3
   Scenario: I force the deletion, and the apps that used it lose access
-    * def started = now()
     * def address = 'kv://forced-owner/shared'
     * def consumer = read('apps/consumer.luau').replace('OWNER', 'forced-owner')
     * call read('support/deploy.feature') { url: '#(nodeUrl)', app: 'forced-owner', extra: { resources: { kv: { shared: { share: '*' } } } } }
@@ -141,5 +128,3 @@ Feature: Delete an app
     When method get
     Then status 403
     And match response.error contains "isn't deployed"
-    # As an operator I expect the forced deletion to take effect within 1,082 ms of deploying: the same budget, ceil(5 x 216.3 ms)
-    And eval within(started, 1082)

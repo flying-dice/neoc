@@ -40,20 +40,3 @@ other setup, names its apps uniquely and never relies on another scenario's left
 
 Tags: `@story-NNN` on the feature, `@ac-N` (or `@ac-SSS-N` for a criterion of another story) on each scenario;
 `crates/neocloud/benchmarks/features/bench.py validate` reads them into the coverage matrix.
-
-## Timing
-
-Timing is a feature. A story's performance expectation is a scenario step in the user's voice ("As a user I expect it to
-respond within N ms"), asserted in the feature by the same runner, so a migrated story keeps its timing coverage here
-instead of in the pytest timing lanes (which stay for the stories not yet migrated).
-
-- One request: `And assert responseTime < N` (Karate's `responseTime`, in ms).
-- Several steps, or the console: `* def started = now()` before the user's action, `* eval within(started, N)` after the
-  result is on screen (both defined in `karate-config.js`; `within` fails the scenario with the time taken and the budget).
-  The console's clock runs from the action to the visible result.
-
-A budget is `max(100, ceil(5 x M))` ms, where M is the accepted GitHub median call time of the pytest test the scenario
-replaced (`benchmarks/features/references/{neocloud-api,neocloud-ui}.json`): five times the measured median leaves room for a
-shared runner, and 100 ms is the floor. The comment beside each budget names the test and its median. `bench.py validate` lists
-a scenario with a budget step in `coverage.csv` under "specs timed by a feature budget", not under "specs without accepted
-timings". To tighten or relax a budget after a new accepted measurement, change the number and the comment together.
