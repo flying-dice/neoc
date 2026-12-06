@@ -3,8 +3,8 @@
 //!
 //! Each function behaves as Lute's C++ does where that differs from its `.luau` definitions, and raises its errors as
 //! Lute does, as plain strings ([`neoc_vm_core::lute::function`]). The pinned Lute has no `pid` and no `onSignal`, so
-//! neither is here. `run` and `system` ([`spawn`]) wait in the call where Lute yields to its scheduler, until neoc's
-//! Lute scheduler (step 8).
+//! neither is here. `run` and `system` ([`spawn`]) wait without holding the VM where the script may yield, as Lute
+//! yields to its scheduler, and in the call where it may not.
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
@@ -27,8 +27,8 @@ neoc_vm_core::inventory::submit! {
 /// Fails when the engine cannot allocate the table or a function.
 pub fn open(lua: &Lua) -> mlua::Result<Table> {
     let process = lua.create_table()?;
-    process.raw_set("run", function(lua, spawn::run)?)?;
-    process.raw_set("system", function(lua, spawn::system)?)?;
+    process.raw_set("run", spawn::run(lua)?)?;
+    process.raw_set("system", spawn::system(lua)?)?;
     process.raw_set("homedir", homedir(lua)?)?;
     process.raw_set("cwd", cwd(lua)?)?;
     process.raw_set("exit", exit(lua)?)?;
@@ -81,7 +81,8 @@ fn cwd(lua: &Lua) -> mlua::Result<Function> {
 
 /// `homedir()`: the user's home folder, as libuv's `uv_os_homedir` finds it: `HOME` when it is set (even empty), else
 /// the user's entry in the password database (`USERPROFILE`, else the profile folder, on Windows). A `HOME` the script
-/// set through `env` counts; one it unset falls back to what the program's own environment says.
+/// set through `env` counts, and one it unset is not there: the password database's entry answers, as it does in Lute
+/// after `unsetenv`.
 fn homedir(lua: &Lua) -> mlua::Result<Function> {
     function(lua, |lua, ()| {
         #[cfg(windows)]
@@ -90,12 +91,26 @@ fn homedir(lua: &Lua) -> mlua::Result<Function> {
         const HOME: &[u8] = b"HOME";
         let home = match env::get(HOME) {
             Some(home) => home,
-            None => std::env::home_dir().map(|home| uv::os_bytes(home.as_os_str())).ok_or_else(|| {
+            None => account_home().ok_or_else(|| {
                 LuteError::Located("failed to get home directory: no such file or directory".to_owned())
             })?,
         };
         Ok(lua.create_string(home)?)
     })
+}
+
+/// The home folder of the account neoc runs as, as libuv's `uv__getpwuid_r(geteuid())` finds it: never `HOME`.
+#[cfg(unix)]
+fn account_home() -> Option<Vec<u8>> {
+    let user = nix::unistd::User::from_uid(nix::unistd::Uid::effective()).ok()??;
+    Some(uv::os_bytes(user.dir.as_os_str()))
+}
+
+/// The user's profile folder. The standard library reads the program's own `USERPROFILE` first, so a script that
+/// unset it through `env` gets the program's value, where libuv asks the system (`GetUserProfileDirectoryW`).
+#[cfg(not(unix))]
+fn account_home() -> Option<Vec<u8>> {
+    std::env::home_dir().map(|home| uv::os_bytes(home.as_os_str()))
 }
 
 /// `execPath()`: the path of the running program (neoc), as libuv's `uv_exepath` gives it: resolved through links
@@ -117,21 +132,10 @@ fn exec_path(lua: &Lua) -> mlua::Result<Function> {
 }
 
 /// `args`: what is being run and its arguments, read-only, as Lute gives them from the script's path on (`lute run
-/// script.luau a b` is `{"script.luau", "a", "b"}`): the program the host recorded
-/// ([`set_program`](neoc_vm_core::lute::set_program)), then the script's arguments (`_NEOC_ARGS`, read when the module
-/// is first required).
+/// script.luau a b` is `{"script.luau", "a", "b"}`): the invocation the host recorded before the script ran
+/// ([`set_invocation`](neoc_vm_core::lute::set_invocation)), whatever the script has done to `_NEOC_ARGS` since.
 fn args(lua: &Lua) -> mlua::Result<Table> {
-    let args = lua.create_table()?;
-    if let Some(program) = neoc_vm_core::lute::program(lua) {
-        args.raw_push(program)?;
-    }
-    if let Value::Table(given) = lua.globals().raw_get::<Value>("_NEOC_ARGS")? {
-        for arg in given.sequence_values::<Value>() {
-            if let Value::String(arg) = arg? {
-                args.raw_push(arg)?;
-            }
-        }
-    }
+    let args = lua.create_sequence_from(neoc_vm_core::lute::invocation(lua).unwrap_or_default())?;
     args.set_readonly(true);
     Ok(args)
 }
@@ -219,36 +223,45 @@ mod tests {
         let (home, exe): (String, String) =
             lua.load("return process.homedir(), process.execPath()").eval().unwrap();
         assert_eq!(Some(std::path::PathBuf::from(home)), std::env::home_dir());
-        assert_eq!(std::path::PathBuf::from(exe), std::env::current_exe().unwrap().canonicalize().unwrap());
+        // both resolved, so that Windows' `\\?\` form of a path is on each side
+        let resolved = |path: std::path::PathBuf| path.canonicalize().unwrap();
+        assert_eq!(resolved(exe.into()), resolved(std::env::current_exe().unwrap()));
+
+        // with `HOME` unset the account's own home answers, as libuv's `getpwuid_r` does, not the program's `HOME`
+        #[cfg(unix)]
+        {
+            let account = nix::unistd::User::from_uid(nix::unistd::Uid::effective()).unwrap().unwrap().dir;
+            let unset: String = lua
+                .load("local home = process.env.HOME process.env.HOME = nil local after = process.homedir() process.env.HOME = home return after")
+                .eval()
+                .unwrap();
+            assert_eq!(std::path::PathBuf::from(unset), account);
+        }
     }
 
     #[test]
-    fn args_are_the_scripts_arguments() {
+    fn args_are_the_invocation_recorded_before_the_script_ran() {
         let lua = mlua::Lua::new();
-        lua.load("_NEOC_ARGS = { 'a', 'b' }").exec().unwrap();
-        lua.globals().set("process", open(&lua).unwrap()).unwrap();
-        let (count, first, second): (i64, String, String) =
-            lua.load("return #process.args, process.args[1], process.args[2]").eval().unwrap();
-        assert_eq!((count, first.as_str(), second.as_str()), (2, "a", "b"));
-        assert_eq!(caught(&lua, "process.args[3] = 'c'"), "main.luau:1: attempt to modify a readonly table");
-        let none: i64 = super::tests::lua().load("return #process.args").eval().unwrap();
-        assert_eq!(none, 0);
-    }
-
-    #[test]
-    fn args_start_with_the_program_as_lutes_do() {
-        let lua = mlua::Lua::new();
-        neoc_vm_core::lute::set_program(&lua, "s.luau");
-        lua.load("_NEOC_ARGS = { 'a', 'b' }").exec().unwrap();
+        neoc_vm_core::lute::set_invocation(&lua, "s.luau", &["a".to_owned(), "b".to_owned()]);
+        // what the script does to `_NEOC_ARGS` before it requires the module changes nothing
+        lua.load("_NEOC_ARGS = { 'a', 'b' } table.remove(_NEOC_ARGS, 1)").exec().unwrap();
         lua.globals().set("process", open(&lua).unwrap()).unwrap();
         let joined: String = lua.load("return table.concat(process.args, '|')").eval().unwrap();
         assert_eq!(joined, "s.luau|a|b");
+        assert_eq!(caught(&lua, "process.args[4] = 'c'"), "main.luau:1: attempt to modify a readonly table");
 
         let alone = mlua::Lua::new();
-        neoc_vm_core::lute::set_program(&alone, "s.luau");
+        neoc_vm_core::lute::set_invocation(&alone, "s.luau", &[]);
         alone.globals().set("process", open(&alone).unwrap()).unwrap();
         let joined: String = alone.load("return table.concat(process.args, '|')").eval().unwrap();
         assert_eq!(joined, "s.luau");
+
+        // an engine no host recorded an invocation for has no arguments, whatever `_NEOC_ARGS` holds
+        let bare = mlua::Lua::new();
+        bare.load("_NEOC_ARGS = { 'a' }").exec().unwrap();
+        bare.globals().set("process", open(&bare).unwrap()).unwrap();
+        let none: i64 = bare.load("return #process.args").eval().unwrap();
+        assert_eq!(none, 0);
     }
 
     /// Refused as Lute's `luaL_optinteger` refuses it: a string after the calling line, which `pcall` catches.
@@ -324,6 +337,116 @@ mod tests {
             caught(&lua, "process.env['A=B'] = 'x'"),
             "main.luau:1: Failed to set environment variable: invalid argument"
         );
+    }
+
+    /// Where the script may yield, as a script neoc runs may, the call waits without holding the thread: on a runtime
+    /// of one thread a timer fires while the process runs. Its errors are Lute's, after the caller's position.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn where_the_script_may_yield_run_waits_without_holding_the_thread() {
+        let lua = lua();
+        let call = lua
+            .load(
+                r#"
+                local r = process.run({ "sh", "-c", "sleep 0.4; printf hi" })
+                local ok, e = pcall(function() process.run({}) end)
+                return coroutine.isyieldable(), r.stdout, e
+                "#,
+            )
+            .set_name("@main.luau")
+            .eval_async::<(bool, String, String)>();
+        let start = std::time::Instant::now();
+        let timer = async {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            start.elapsed()
+        };
+        let (ran, fired) = tokio::join!(call, timer);
+        let (yieldable, out, message) = ran.unwrap();
+        assert!(yieldable);
+        assert_eq!(out, "hi");
+        assert_eq!(message, "main.luau:3: process.run requires a non-empty table of arguments");
+        assert!(fired < std::time::Duration::from_millis(300), "the timer waited for the process: {fired:?}");
+    }
+
+    /// The process of a call that is abandoned (a worker terminated) is killed, and of one whose engine shuts down.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_process_does_not_outlive_its_call_or_its_engine() {
+        let gone = |pid: i32| {
+            // the kill reaches it at once; it is gone once the wait has reaped it
+            let pid = rustix::process::Pid::from_raw(pid).unwrap();
+            (0..400).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                rustix::process::test_kill_process(pid).is_err()
+            })
+        };
+        let started = |file: &std::path::Path| {
+            (0..400)
+                .find_map(|_| {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    std::fs::read_to_string(file).ok().and_then(|text| text.trim().parse::<i32>().ok())
+                })
+                .unwrap()
+        };
+        let dir = std::env::temp_dir().join(format!("neoc-lute-process-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // abandoned
+        let file = dir.join("abandoned");
+        let lua = lua();
+        let call = lua
+            .load(format!("process.system(\"echo $$ > '{}'; exec sleep 300\")", file.display()))
+            .exec_async();
+        assert!(tokio::time::timeout(std::time::Duration::from_millis(300), call).await.is_err());
+        assert!(gone(started(&file)), "the process of an abandoned call lived on");
+
+        // the engine shut down
+        let file = dir.join("shutdown");
+        let lua = super::tests::lua();
+        let script =
+            format!("return process.system(\"echo $$ > '{}'; exec sleep 300\").signal", file.display());
+        let running = tokio::spawn({
+            let lua = lua.clone();
+            async move { lua.load(script).eval_async::<String>().await }
+        });
+        let pid = tokio::task::spawn_blocking(move || started(&file)).await.unwrap();
+        neoc_vm_core::Life::of(&lua).shutdown();
+        let signal = tokio::time::timeout(std::time::Duration::from_secs(5), running).await;
+        assert_eq!(signal.unwrap().unwrap().unwrap(), "9");
+        assert!(gone(pid));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A helper the process leaves running with its output keeps it open: the call returns at the drain's limit with
+    /// what the process wrote, and the pipe is closed then, so a helper that keeps writing is ended by its next write
+    /// (`SIGPIPE`) and no reader is left behind.
+    #[cfg(unix)]
+    #[test]
+    fn a_helper_that_holds_the_output_is_cut_off_at_the_drain_limit() {
+        let file = std::env::temp_dir().join(format!("neoc-lute-helper-{}", std::process::id()));
+        let lua = lua();
+        let start = std::time::Instant::now();
+        let out: String = lua
+            .load(format!(
+                "return process.system(\"sh -c 'echo $$ > {}; while true; do echo x; sleep 0.05; done' & printf done\").stdout",
+                file.display()
+            ))
+            .eval()
+            .unwrap();
+        let took = start.elapsed();
+        assert!(out.starts_with("done"), "{out}");
+        assert!(took < std::time::Duration::from_secs(3), "{took:?}");
+        let pid: i32 = std::fs::read_to_string(&file).unwrap().trim().parse().unwrap();
+        let _ = std::fs::remove_file(&file);
+        let pid = rustix::process::Pid::from_raw(pid).unwrap();
+        let ended = (0..200).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            rustix::process::test_kill_process(pid).is_err()
+        });
+        if !ended {
+            let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+        }
+        assert!(ended, "the helper kept writing into a pipe that should be closed");
     }
 
     /// The messages of Lute's `processRunOptionsErrorCases` and `processSystemOptionsErrorCases`.

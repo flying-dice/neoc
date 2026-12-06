@@ -7,8 +7,12 @@ nothing.
 
 ```sh
 neoc run script.lua [more.lua | globs] [-- script args]
+neoc script.luau [script args]       # as Lute's `lute script.luau`: every later argument is the script's
 neoc run -e 'print(1 + 2)'
 ```
+
+`neoc script.luau a b` is `neoc run script.luau -- a b`. It applies when the first argument names an existing file or
+ends in `.luau` or `.lua`; any other first word that is not a command (`neoc bogus`) is an unknown command, status 2.
 
 See the [neoc and NeoCloud concept guides](../../_docs/README.md) for advice on tuning, performance, the VM environment, permissions, extensions and imports.
 
@@ -139,6 +143,7 @@ its entry with `"main"` (or `"entry"`), and any other key is kept as written whe
 | `--allow <module>` | Allow a module for this run. Repeat it or separate names with commas: `--allow lib:http,std:fs`. |
 | `-A`, `--allow-all` | Allow every module, without asking. |
 | `--no-prompt` | Never ask, even at a terminal: a module that is not allowed is refused. |
+| `NEOC_ALLOW=<modules>` | An environment variable, written as `--allow` takes its names (`NEOC_ALLOW=lib:http,std:fs`), that allows them alongside the flags and `neoc.json` ([decision 030](requirements/decisions/030-environment-variables-configure-the-allow-list.md)). A process the script starts inherits it: a `neoc` that a script runs (through `std:process` or `@lute/process`) is allowed the same modules, unasked. |
 
 ### Scripts, CI and pipes
 

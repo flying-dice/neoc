@@ -5,20 +5,31 @@
 //! until it ends; its output and errors are pipes read as they fill, and the result holds what was read, with each
 //! `\r\n` made `\n`. Lute stops reading when the process ends; here the readers are given until the pipes close, or
 //! [`DRAIN`] after the end when something the process started keeps them open, so nothing the process wrote before
-//! it ended is lost to the race between its end and the last read.
+//! it ended is lost to the race between its end and the last read. At [`DRAIN`] the readers stop and close their
+//! pipes, so a helper the process left running keeps no thread or buffer of this program alive: on Unix within
+//! `POLL` (50 ms); elsewhere at the helper's next write, or when it closes the pipe.
 //!
-//! Lute yields to its scheduler while the process runs; here the script waits in the call (see [`blocking`]), until
-//! neoc's Lute scheduler (step 8).
+//! **Waiting.** Lute yields to its scheduler while the process runs. Here, where the script may yield (a
+//! `coroutine.isyieldable()` call, which the main chunk, `std:task`'s tasks and `std:thread`'s workers are), the call
+//! waits without holding the VM, and a call that is abandoned (a worker terminated, an engine shut down) kills its
+//! process. Where it may not (the top level of a module `require` loads), it waits in the call.
+//!
+//! **Lifetime.** A process belongs to the script that started it, as `std:process`'s do: it is killed when the call
+//! waiting for it is abandoned, when the engine shuts down, and when neoc exits ([`neoc_vm_std::exit`] kills what
+//! [`neoc_vm_std::process::track`] was given). Only the process itself: Lute starts it in neoc's own process group,
+//! so a Ctrl-C at the terminal reaches it as it reaches neoc.
 
 use std::collections::BTreeMap;
 use std::io;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use neoc_vm_core::lifecycle::{self, Life, Role};
 use neoc_vm_core::lute::{LuteError, LuteResult};
-use neoc_vm_core::mlua::{Lua, MultiValue, Table, Value};
+use neoc_vm_core::mlua::{self, Function, Lua, MultiValue, Table, Value};
 
 use crate::env;
 use crate::uv::{blocking, c_str, check_arg, check_string, os_string, strerror};
@@ -26,6 +37,10 @@ use crate::uv::{blocking, c_str, check_arg, check_string, os_string, strerror};
 /// How long the readers of a process's output are given after it ended, when something it started still holds its
 /// pipes open.
 const DRAIN: Duration = Duration::from_millis(500);
+
+/// How often a reader that is waiting for output looks whether it has been told to stop (Unix).
+#[cfg(unix)]
+const POLL: Duration = Duration::from_millis(50);
 
 /// How much one read of an output pipe takes at most (libuv's suggested size).
 const READ_CHUNK: usize = 64 * 1024;
@@ -77,8 +92,87 @@ fn options(lua: &Lua, value: Option<Value>, function: &str) -> LuteResult<Option
     Ok(Options { cwd, stdio, env, shell })
 }
 
+/// The Luau that picks how a call waits and raises what it reports as Lute does: given the native that waits without
+/// holding the VM and the one that waits in the call, a function that calls the first where the script may yield and
+/// the second elsewhere. Each native returns `true` and its values, or `false`, the message and whether it is raised
+/// after the caller's position (`luaL_error`'s, which `error` at level 3 gives: above `finish` and the function made
+/// here). Luau makes no tail calls, so both frames are always there.
+const DISPATCH: &str = r"
+local error, isyieldable = error, coroutine.isyieldable
+local function finish(ok, ...)
+    if ok then
+        return ...
+    end
+    local message, located = ...
+    error(message, if located then 3 else 0)
+end
+return function(waits, blocks)
+    return function(...)
+        if isyieldable() then
+            return finish(waits(...))
+        end
+        return finish(blocks(...))
+    end
+end
+";
+
+/// What a native gives [`DISPATCH`]: `true` and the result table, or `false`, the message and whether it is located.
+/// An error of the engine itself is raised as it is.
+fn outcome(lua: &Lua, result: LuteResult<Table>) -> mlua::Result<MultiValue> {
+    let (message, at_caller) = match result {
+        Ok(table) => return Ok(MultiValue::from_iter([Value::Boolean(true), Value::Table(table)])),
+        Err(LuteError::Engine(error)) => return Err(error),
+        Err(LuteError::Plain(message)) => (message, false),
+        Err(LuteError::Located(message)) => (message, true),
+    };
+    Ok(MultiValue::from_iter([
+        Value::Boolean(false),
+        Value::String(lua.create_string(message)?),
+        Value::Boolean(at_caller),
+    ]))
+}
+
+/// A function of the module that starts a process as `start` reads its arguments and waits for it (see the module
+/// docs): without holding the VM where the script may yield, in the call elsewhere.
+fn waiting(lua: &Lua, start: fn(&Lua, MultiValue) -> LuteResult<Started>) -> mlua::Result<Function> {
+    let waits = lifecycle::async_function(lua, Role::Wait, move |lua: Lua, args: MultiValue| {
+        // the arguments are read and the process started in the call, as Lute does before it yields
+        let started = start(&lua, args);
+        async move {
+            let ended = match started {
+                Ok(started) => started.ended().await,
+                Err(error) => Err(error),
+            };
+            outcome(&lua, ended.and_then(|ended| result(&lua, &ended)))
+        }
+    })?;
+    let blocks = lua.create_function(move |lua, args: MultiValue| {
+        let ended = start(lua, args).and_then(|started| blocking(|| started.finish()));
+        outcome(lua, ended.and_then(|ended| result(lua, &ended)))
+    })?;
+    let dispatch: Function = lua.load(DISPATCH).set_name("=lute/process").eval()?;
+    dispatch.call((waits, blocks))
+}
+
 /// `run(args, options?)`: runs `args[1]` with the rest of `args` as its arguments.
-pub fn run(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
+///
+/// # Errors
+/// Fails when the engine cannot allocate the function.
+pub fn run(lua: &Lua) -> mlua::Result<Function> {
+    waiting(lua, start_run)
+}
+
+/// `system(command, options?)`: runs `command` through the shell: `options.system`, else `$SHELL` (`%COMSPEC%` on
+/// Windows), else `/bin/sh` (`cmd.exe`), with `-c` (`/c`).
+///
+/// # Errors
+/// Fails when the engine cannot allocate the function.
+pub fn system(lua: &Lua) -> mlua::Result<Function> {
+    waiting(lua, start_system)
+}
+
+/// What `run` reads from its arguments, and the process it starts.
+fn start_run(lua: &Lua, args: MultiValue) -> LuteResult<Started> {
     let mut args = args.into_iter();
     let Some(Value::Table(list)) = args.next() else {
         return located("process.run expects a table of arguments as the first parameter");
@@ -95,12 +189,11 @@ pub fn run(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
         Some(_) => {}
     }
     let options = options(lua, args.next(), "run")?;
-    execute(lua, command, &options)
+    start(lua, command, &options)
 }
 
-/// `system(command, options?)`: runs `command` through the shell: `options.system`, else `$SHELL` (`%COMSPEC%` on
-/// Windows), else `/bin/sh` (`cmd.exe`), with `-c` (`/c`).
-pub fn system(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
+/// What `system` reads from its arguments, and the process it starts.
+fn start_system(lua: &Lua, args: MultiValue) -> LuteResult<Started> {
     let args: Vec<Value> = args.into_iter().collect();
     let command = c_str(check_arg(lua, &args, 1, "system")?);
     if command.is_empty() {
@@ -118,11 +211,12 @@ pub fn system(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
             .filter(|shell| shell.len() < 1024)
             .unwrap_or_else(|| fallback.into()),
     };
-    execute(lua, vec![shell, flag.into(), command], &options)
+    start(lua, vec![shell, flag.into(), command], &options)
 }
 
-/// `executionHelper`: starts the process as `options` say, waits for it and makes the result table.
-fn execute(lua: &Lua, argv: Vec<Vec<u8>>, options: &Options) -> LuteResult<Table> {
+/// `executionHelper`, up to the wait: starts the process as `options` say and registers it with the engine and with
+/// neoc's exit (see the module docs).
+fn start(lua: &Lua, argv: Vec<Vec<u8>>, options: &Options) -> LuteResult<Started> {
     let mut argv = argv.into_iter().map(os_string);
     let Some(program) = argv.next() else {
         return located("process.run requires a non-empty table of arguments");
@@ -156,9 +250,10 @@ fn execute(lua: &Lua, argv: Vec<Vec<u8>>, options: &Options) -> LuteResult<Table
     flush();
     let child =
         command.spawn().or_else(|error| located(format!("Failed to spawn process: {}", strerror(&error))))?;
-    let ended = blocking(|| wait(child, captured))
-        .map_err(|error| LuteError::Plain(format!("Process error: {error}")))?;
-    result(lua, &ended)
+    let started = Started::new(child, captured);
+    neoc_vm_std::process::track(&started.live);
+    Life::of(lua).on_shutdown_with(&started.live, |live| live.kill());
+    Ok(started)
 }
 
 /// How a process ended and what it wrote.
@@ -168,73 +263,217 @@ struct Ended {
     stderr: Vec<u8>,
 }
 
-/// One output pipe, read into a buffer on a thread of its own until it closes.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The operating system's process, shared by the wait and whoever kills it.
+///
+/// A kill must never reach a process that was reaped: its id is then the system's to give to another. So the reap
+/// and every kill take the same lock, and the standard library's `Child` remembers that it reaped the process: a kill
+/// after that does nothing. On Unix the wait blocks without reaping (`waitid` with `WNOWAIT`) and reaps under the
+/// lock once the process has ended; elsewhere the process's handle keeps its id from being given away, and the wait
+/// looks under the lock, more and more seldom, whether it has ended.
+struct Live {
+    child: Mutex<Child>,
+}
+
+impl Live {
+    /// Kill the process if it still runs. One that has just ended is no error: the wait says how it ended.
+    fn kill(&self) {
+        let mut child = lock(&self.child);
+        if matches!(child.try_wait(), Ok(None)) {
+            let _ = child.kill();
+        }
+    }
+
+    /// Wait for the process to end, and reap it.
+    fn wait(&self) -> io::Result<ExitStatus> {
+        #[cfg(unix)]
+        {
+            use rustix::io::Errno;
+            use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+            let pid = Pid::from_child(&lock(&self.child));
+            loop {
+                match waitid(WaitId::Pid(pid), WaitIdOptions::EXITED | WaitIdOptions::NOWAIT) {
+                    Err(Errno::INTR) => {}
+                    // ended (or reaped already, by a kill that found it ended): the reap below says how
+                    Ok(_) | Err(Errno::CHILD) => break,
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            lock(&self.child).wait()
+        }
+        #[cfg(not(unix))]
+        {
+            let mut pause = Duration::from_millis(1);
+            loop {
+                if let Some(status) = lock(&self.child).try_wait()? {
+                    return Ok(status);
+                }
+                std::thread::sleep(pause);
+                pause = (pause * 2).min(Duration::from_millis(20));
+            }
+        }
+    }
+}
+
+impl neoc_vm_std::process::Kill for Live {
+    fn kill(&self) {
+        Live::kill(self);
+    }
+}
+
+/// Kills the process when the call waiting for it is abandoned before it ended.
+struct KillOnDrop(Arc<Live>);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        self.0.kill();
+    }
+}
+
+/// A process that was started, with its input held open and its output being read.
+struct Started {
+    live: Arc<Live>,
+    stdin: Option<ChildStdin>,
+    readers: Option<(Option<Reader>, Option<Reader>)>,
+    finished: mpsc::Receiver<()>,
+}
+
+impl Started {
+    fn new(mut child: Child, captured: bool) -> Self {
+        let stdin = child.stdin.take();
+        let (done, finished) = mpsc::channel();
+        let readers = captured.then(|| {
+            let stdout = child.stdout.take().map(|pipe| Reader::start(pipe, done.clone()));
+            let stderr = child.stderr.take().map(|pipe| Reader::start(pipe, done.clone()));
+            (stdout, stderr)
+        });
+        Self { live: Arc::new(Live { child: Mutex::new(child) }), stdin, readers, finished }
+    }
+
+    /// Wait without holding the thread, on a thread of the runtime's for blocking work: should this future be
+    /// dropped (the worker that waits is terminated), the process is killed, which ends that thread's wait.
+    async fn ended(self) -> LuteResult<Ended> {
+        let _kill = KillOnDrop(Arc::clone(&self.live));
+        tokio::task::spawn_blocking(move || self.finish())
+            .await
+            .unwrap_or_else(|error| Err(LuteError::Plain(format!("Process error: {error}"))))
+    }
+
+    /// Wait for the process to end, then for its output (see [`DRAIN`]).
+    fn finish(mut self) -> LuteResult<Ended> {
+        let status = self
+            .live
+            .wait()
+            .map_err(|error| LuteError::Plain(format!("Process error: {}", strerror(&error))))?;
+        drop(self.stdin.take());
+        let Some((stdout, stderr)) = self.readers.take() else {
+            return Ok(Ended { status, stdout: Vec::new(), stderr: Vec::new() });
+        };
+        let deadline = Instant::now() + DRAIN;
+        let pending = usize::from(stdout.is_some()) + usize::from(stderr.is_some());
+        for _ in 0..pending {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if self.finished.recv_timeout(left).is_err() {
+                break;
+            }
+        }
+        // the readers are dropped after they are read, which stops them and closes the pipes
+        let take = |reader: Option<Reader>, stream: &str| {
+            reader.map_or(Ok(Vec::new()), |reader| reader.take(stream))
+        };
+        let stdout = take(stdout, "stdout");
+        let stderr = take(stderr, "stderr");
+        let plain = |error: String| LuteError::Plain(format!("Process error: {error}"));
+        Ok(Ended { status, stdout: stdout.map_err(plain)?, stderr: stderr.map_err(plain)? })
+    }
+}
+
+impl Drop for Started {
+    /// A process whose wait never ran or never ended (the call failed, or was abandoned) is killed.
+    fn drop(&mut self) {
+        self.live.kill();
+    }
+}
+
+/// What a reader reads: an output pipe.
+#[cfg(unix)]
+trait Pipe: io::Read + std::os::fd::AsFd + Send + 'static {}
+#[cfg(unix)]
+impl<T: io::Read + std::os::fd::AsFd + Send + 'static> Pipe for T {}
+/// What a reader reads: an output pipe.
+#[cfg(not(unix))]
+trait Pipe: io::Read + Send + 'static {}
+#[cfg(not(unix))]
+impl<T: io::Read + Send + 'static> Pipe for T {}
+
+/// One output pipe, read into a buffer on a thread of its own until it closes or the reader is dropped.
 struct Reader {
     buffer: Arc<Mutex<Vec<u8>>>,
     failed: Arc<Mutex<Option<io::Error>>>,
+    stop: Arc<AtomicBool>,
 }
 
 impl Reader {
-    fn start(mut pipe: impl io::Read + Send + 'static, done: mpsc::Sender<()>) -> Self {
+    fn start(mut pipe: impl Pipe, done: mpsc::Sender<()>) -> Self {
         let buffer = Arc::new(Mutex::new(Vec::new()));
         let failed = Arc::new(Mutex::new(None));
-        let (into, failure) = (Arc::clone(&buffer), Arc::clone(&failed));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (into, failure, stopped) = (Arc::clone(&buffer), Arc::clone(&failed), Arc::clone(&stop));
         std::thread::spawn(move || {
             let mut chunk = vec![0; READ_CHUNK];
-            loop {
+            while !stopped.load(Ordering::Acquire) {
+                #[cfg(unix)]
+                match readable(&pipe) {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(error) => {
+                        *lock(&failure) = Some(error);
+                        break;
+                    }
+                }
                 match pipe.read(&mut chunk) {
                     Ok(0) => break,
-                    Ok(n) => {
-                        into.lock().unwrap_or_else(PoisonError::into_inner).extend_from_slice(&chunk[..n]);
-                    }
+                    Ok(n) => lock(&into).extend_from_slice(&chunk[..n]),
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                     Err(error) => {
-                        *failure.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
+                        *lock(&failure) = Some(error);
                         break;
                     }
                 }
             }
+            // the pipe is closed here, as the thread ends
+            drop(pipe);
             let _ = done.send(());
         });
-        Self { buffer, failed }
+        Self { buffer, failed, stop }
     }
 
     /// What was read so far, or the read's failure as Lute words it (`stdout read error: <libuv's text>`).
     fn take(&self, stream: &str) -> Result<Vec<u8>, String> {
-        if let Some(error) = self.failed.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        if let Some(error) = lock(&self.failed).as_ref() {
             return Err(format!("{stream} read error: {}", strerror(error)));
         }
-        Ok(std::mem::take(&mut *self.buffer.lock().unwrap_or_else(PoisonError::into_inner)))
+        Ok(std::mem::take(&mut *lock(&self.buffer)))
     }
 }
 
-/// Waits for `child` to end, reading its output and errors when they are `captured`; its input, a pipe, is held open
-/// until then.
-fn wait(mut child: Child, captured: bool) -> Result<Ended, String> {
-    let stdin: Option<ChildStdin> = child.stdin.take();
-    let (done, finished) = mpsc::channel();
-    let readers = captured.then(|| {
-        let stdout = child.stdout.take().map(|pipe| Reader::start(pipe, done.clone()));
-        let stderr = child.stderr.take().map(|pipe| Reader::start(pipe, done.clone()));
-        (stdout, stderr)
-    });
-    drop(done);
-    let status = child.wait().map_err(|error| strerror(&error))?;
-    drop(stdin);
-    let Some((stdout, stderr)) = readers else {
-        return Ok(Ended { status, stdout: Vec::new(), stderr: Vec::new() });
-    };
-    let deadline = Instant::now() + DRAIN;
-    let pending = usize::from(stdout.is_some()) + usize::from(stderr.is_some());
-    for _ in 0..pending {
-        let left = deadline.saturating_duration_since(Instant::now());
-        if finished.recv_timeout(left).is_err() {
-            break;
-        }
+impl Drop for Reader {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
     }
-    let take =
-        |reader: Option<Reader>, stream: &str| reader.map_or(Ok(Vec::new()), |reader| reader.take(stream));
-    Ok(Ended { status, stdout: take(stdout, "stdout")?, stderr: take(stderr, "stderr")? })
+}
+
+/// Whether a read of `pipe` would not block (it holds data, or is closed), looked at for at most [`POLL`].
+#[cfg(unix)]
+fn readable(pipe: &impl std::os::fd::AsFd) -> io::Result<bool> {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+    let mut fds = [PollFd::new(pipe, PollFlags::IN)];
+    let timeout = Timespec { tv_sec: 0, tv_nsec: i64::try_from(POLL.as_nanos()).unwrap_or(0) };
+    Ok(poll(&mut fds, Some(&timeout))? > 0)
 }
 
 /// Lute's result table: `ok` (exit code 0 and no signal), `exitcode`, `stdout`, `stderr` (each `\r\n` made `\n`) and

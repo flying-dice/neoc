@@ -193,12 +193,12 @@
       "median_ratio": 0.2456987764240146
     },
     "cli-error": {
-      "fixture": "bd77014508e25492cc35a5420f3623b08e9309a2584294c396f7f9777c1f89c0",
+      "fixture": "e97061ddb6f06c21aad3b89a281ef12c2a958c0a0fd6f0a816a427c3b7cf47fe",
       "valid": true,
       "expected_stdout": "",
       "expected_exit": 1,
       "required_stderr": {
-        "neoc": "[string \"failure.lua\"]:2: parity-sentinel",
+        "neoc": "failure.lua:2: parity-sentinel",
         "openresty": "failure.lua:2: parity-sentinel"
       },
       "pairs_ns": [

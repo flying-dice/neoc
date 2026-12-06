@@ -113,8 +113,8 @@ pub fn strerror(error: &io::Error) -> String {
 }
 
 /// Runs `work`, which blocks the thread, without starving the runtime's other tasks when it runs on a worker of a
-/// multi-threaded runtime (`block_in_place`); elsewhere it simply runs. Lute yields to its scheduler instead; until
-/// neoc's Lute scheduler (step 8) the script waits in the call.
+/// multi-threaded runtime (`block_in_place`); elsewhere it simply runs. For a call where the script may not
+/// yield (see [`spawn`](crate::spawn)), which waits in the call.
 pub fn blocking<T>(work: impl FnOnce() -> T) -> T {
     let multi_threaded = tokio::runtime::Handle::try_current()
         .is_ok_and(|handle| handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);

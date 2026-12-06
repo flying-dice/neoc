@@ -87,7 +87,7 @@ def record(case, out, rounds, neoc, resty):
         expected_exit = 1 if case == "cli-error" else 0
         diagnostic = {"neoc": "", "openresty": ""}
         if case == "cli-error":
-            diagnostic = {"neoc": '[string "failure.lua"]:2: parity-sentinel',
+            diagnostic = {"neoc": "failure.lua:2: parity-sentinel",
                           "openresty": "failure.lua:2: parity-sentinel"}
         checks = [inputs, neo_args, resty_args, expected, expected_exit, diagnostic]
         fixture = sha256(json.dumps(checks, sort_keys=True).encode()).hexdigest()
