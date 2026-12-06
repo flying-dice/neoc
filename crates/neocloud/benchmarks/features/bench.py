@@ -51,6 +51,8 @@ SUITES = {
 }
 FEATURES = HERE / "features.json"
 SCHEMA = 1
+# Gherkin features written next to a README; Karate (crates/neocloud/features/run.sh) runs them all, API and console
+GHERKIN = {"neocloud": [REPO / "crates/neocloud/console/features"]}
 
 
 def read(path):
@@ -98,9 +100,64 @@ def pytest_run(out, suite, extra, collect=False):
     return code, read(path) if path.exists() else None
 
 
+def gherkin_items(project, folders):
+    """The scenarios of Gherkin feature files as collected items, the way pytest's story markers give them.
+
+    A feature is one story: its `@story-<id>` tag, and a link to the story file in its description. Each scenario
+    carries the criteria it checks as `@ac-<n>` (the feature's story) or `@ac-<id>-<n>` (another story it also
+    covers); a Rule's tags apply to its scenarios. Karate fails a scenario on a step it cannot run, so a scenario here is a spec.
+    """
+    items = []
+    for folder in folders:
+        for path in sorted(folder.glob("*.feature")):
+            name = path.relative_to(REPO).as_posix()
+            story = None
+            link = False
+            feature_tags, rule_tags, pending = [], [], []
+            seen = set()
+            for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                line = raw.strip()
+                if line.startswith("@"):
+                    pending += line.split()
+                elif line.startswith("Feature:"):
+                    feature_tags, pending = pending, []
+                    found = [tag[len("@story-"):] for tag in feature_tags if tag.startswith("@story-")]
+                    if len(found) != 1 or not re.fullmatch(r"\d{3}", found[0]):
+                        raise ValueError(f"{name}: a feature is one story: give it exactly one @story-<id> tag")
+                    story = found[0]
+                elif line.startswith("Rule:"):
+                    rule_tags, pending = pending, []
+                elif line.startswith(("Scenario:", "Scenario Outline:", "Example:")):
+                    title = line.split(":", 1)[1].strip()
+                    tags, pending = feature_tags + rule_tags + pending, []
+                    refs = set()
+                    for tag in tags:
+                        match = re.fullmatch(r"@ac-(?:(\d{3})-)?(\d+)", tag)
+                        if match:
+                            refs.add(f"{project}/{match.group(1) or story}/{int(match.group(2))}")
+                    if not refs:
+                        raise ValueError(f"{name}:{number}: scenario {title!r} names no criterion (@ac-<n>)")
+                    if title in seen:
+                        raise ValueError(f"{name}:{number}: duplicate scenario {title!r}")
+                    seen.add(title)
+                    items.append({"nodeid": f"{name}::{title}", "criteria": sorted(refs)})
+                elif story and not link and f"stories/{story}-" in line and line.endswith(".md)"):
+                    link = (REPO / "crates" / project / "requirements" / "stories" / line.rsplit("/", 1)[1][:-1]).is_file() or None
+                    if not link:
+                        raise ValueError(f"{name}:{number}: the story link points to no story file")
+            if story is None or not link:
+                raise ValueError(f"{name}: needs a Feature and a link to its story in the description")
+    return items
+
+
 def criterion_id(ref):
     project, story, criterion = ref
     return f"{project}/{story}/{criterion}"
+
+
+def criterion_ref(text):
+    project, story, criterion = text.split("/")
+    return [project, story, int(criterion)]
 
 
 def verify_keys(description, expected, actual):
@@ -207,6 +264,9 @@ def validate(out, manifest):
     code, selection = pytest_run(out / "collection", None, [], collect=True)
     if code or selection is None:
         raise ValueError(f"Spec collection failed ({code}); see {out / 'collection/pytest.log'}")
+    for project, folders in GHERKIN.items():
+        for item in gherkin_items(project, folders):
+            selection["items"].append({"nodeid": item["nodeid"], "criteria": [criterion_ref(c) for c in item["criteria"]]})
     inventory = build_inventory(manifest, selection)
     write(out / "inventory.json", inventory)
     pairs = defaultdict(list)
@@ -324,10 +384,15 @@ def grade(control, candidate, tolerance, floor_ns):
         raise ValueError("The baseline needs the same runner, suite, target, Python and dependency settings")
     if min(control["rounds"], candidate["rounds"]) < 3 or control["rounds"] != candidate["rounds"]:
         raise ValueError("Use the same number of rounds for both runs, with at least three")
-    verify_keys("Baseline feature selection", control["tests"], candidate["tests"])
-    verify_keys("Baseline criterion selection", control["criteria"], candidate["criteria"])
+    # Performance gates are report-only for now: compare the workloads both runs have, and name the rest
+    # (see workload_changes) instead of rejecting the lane when tests are added, removed or renamed.
+    shared = [nodeid for nodeid in control["tests"] if nodeid in candidate["tests"]]
+    if not shared:
+        # nothing was compared: that is not a pass (workload_changes names what differs)
+        return ["not comparable: the baseline and this run have no workload in common"]
     failures = []
-    for nodeid, before in control["tests"].items():
+    for nodeid in shared:
+        before = control["tests"][nodeid]
         after = candidate["tests"][nodeid]
         if before["criteria"] != after["criteria"]:
             failures.append(f"{nodeid}: requirement mapping changed")
@@ -340,6 +405,13 @@ def grade(control, candidate, tolerance, floor_ns):
         if after["median_call_ns"] > before["median_call_ns"] * (1 + tolerance) + floor_ns:
             failures.append(f"{nodeid}: median call time increased from {previous_ms:.3f} ms to {current_ms:.3f} ms")
     return failures
+
+
+def workload_changes(control, candidate):
+    """Workloads only the candidate has ("new, untimed": no reference yet) and only the reference has ("retired")."""
+    added = sorted(set(candidate["tests"]) - set(control["tests"]))
+    removed = sorted(set(control["tests"]) - set(candidate["tests"]))
+    return added, removed
 
 
 def provenance():
@@ -377,6 +449,7 @@ def run(args, manifest):
     runs = []
     expected_selection = None
     failures = []
+    changes = {"new_untimed": [], "retired": []}
     criteria = {ac["id"] for story in inventory["stories"].values() for ac in story["criteria"]}
     for number in range(1, args.rounds + 1):
         directory = out / f"round-{number:02d}"
@@ -409,13 +482,20 @@ def run(args, manifest):
             report = aggregate(runs, configuration)
             write(out / "baseline.json", report)
             if args.baseline:
-                failures.extend(grade(read(args.baseline), report, args.tolerance, args.noise_floor_ms * 1_000_000))
+                control = read(args.baseline)
+                failures.extend(grade(control, report, args.tolerance, args.noise_floor_ms * 1_000_000))
+                added, removed = workload_changes(control, report)
+                changes = {"new_untimed": added, "retired": removed}
+                for nodeid in added:
+                    print(f"new, untimed: {nodeid}")
+                for nodeid in removed:
+                    print(f"retired: {nodeid}")
             round_label = "round" if args.rounds == 1 else "rounds"
             outcomes = ", ".join(f"{count} {state}" for state, count in sorted(report["outcomes"].items()))
             print(f"Selected {len(report['criteria'])} criteria over {args.rounds} {round_label} ({outcomes})")
         except ValueError as err:
             failures.append(str(err))
-    write(out / "gate.json", {"passed": not failures, "problems": failures})
+    write(out / "gate.json", {"passed": not failures, "problems": failures, **changes})
     print(f"Feature benchmark records: {out}")
     for failure in failures:
         print(failure, file=sys.stderr)

@@ -1,6 +1,6 @@
 # neoc and NeoCloud feature benchmarks
 
-The feature inventory follows the standalone [neoc requirements](../../../neoc/requirements/index.md) and the hosting [NeoCloud requirements](../../requirements/index.md). The coverage check collects their [black-box acceptance suite](../../../../spec/README.md) and resolves each pytest story marker to the acceptance criterion it exercises. It checks the inventory against the NeoCloud platform module catalog and verifies each module's named spec. The inventory includes the scope of every OpenResty pair and the reason for each criterion that lacks a collected test. [Feature inventory](features.json)
+The feature inventory follows the standalone [neoc requirements](../../../neoc/requirements/index.md) and the hosting [NeoCloud requirements](../../requirements/index.md). The coverage check collects their [black-box acceptance suite](../../../../spec/README.md) and resolves each pytest story marker, and each scenario tag of the [Gherkin features](../../features/README.md) (the console's in [console/features](../../console/features)) (`@ac-<n>` under the feature's `@story-<id>`), to the acceptance criterion it exercises. It checks the inventory against the NeoCloud platform module catalog and verifies each module's named spec. The inventory includes the scope of every OpenResty pair and the reason for each criterion that lacks a collected test. [Feature inventory](features.json)
 
 ## Validate coverage
 
@@ -56,7 +56,7 @@ spec/.venv/bin/python "$feature_runner" run --suite neoc --out .tmp/neoc-candida
   --tolerance 0.15 --noise-floor-ms 5 -- --target docker
 ```
 
-Calibration and grading require the same runner, suite, target, Python version, optional dependency availability, test selection and at least three rounds. A missing receipt, changed requirement mapping, changed outcome, test failure or strict XPASS fails the run. A regression is a passing test's median call duration above the baseline plus its relative tolerance and the additive noise floor. Review skipped and expected-failure outcomes in the calibration artifact before adopting it. The criteria marked as coverage gaps remain visible in the inventory.
+Calibration and grading require the same runner, suite, target, Python version, optional dependency availability and at least three rounds. Grading compares the tests both runs have: a test only the candidate has is reported as `new, untimed` (no reference yet) and one only the reference has as `retired`, both listed in `gate.json` and the log, and neither fails the run, so adding, removing or migrating tests does not stop the comparison of the unchanged ones. A run that shares no test with the baseline compared nothing: it fails as `not comparable` instead of passing. A missing receipt, changed requirement mapping, changed outcome, test failure or strict XPASS fails the run. A regression is a passing test's median call duration above the baseline plus its relative tolerance and the additive noise floor. Review skipped and expected-failure outcomes in the calibration artifact before adopting it. The criteria marked as coverage gaps remain visible in the inventory.
 
 ## Compare matched operations
 

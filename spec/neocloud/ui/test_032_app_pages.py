@@ -1,4 +1,7 @@
-"""Story 032: Manage one app in the console (also 020 AC6, 021, 022 AC4, 023 AC4, 028 AC1 and AC5 as seen on these pages)."""
+"""Story 032: Manage one app in the console (also 020 AC6, 021, 023 AC4, 028 AC1 and AC5 as seen on these pages).
+
+The Overview request runner (AC1) and the SQL page (AC4, 022 AC4) are Gherkin features now:
+crates/neocloud/console/features/032-manage-one-app-in-the-console.feature."""
 
 import pytest
 from playwright.sync_api import expect
@@ -10,23 +13,6 @@ from neocloud.ui.helpers import deploy, state_app
 STORY = "032"
 ENV_APP = ('local http = require("neocloud:http")\nlocal env = require("neocloud:env")\n'
            'http.on_request(function() return env.get("COLOR") or "no color" end)\n')
-
-
-@pytest.mark.story("neocloud", STORY, ac=1)
-def test_overview_runs_a_request_against_the_app_and_shows_the_response(ui, node):
-    """Overview has a request runner that calls the app and shows the response."""
-    app = node.unique("try")
-    deploy(node, app, {"main.luau": echo_app("pong from the app")})
-    ui.open_app(app)
-    expect(ui.t("overview-page")).to_be_visible()
-    expect(ui.t("overview-live-revision")).to_be_visible()
-    ui.t("try-it-path").fill("/")
-    ui.t("try-it-send").click()
-    expect(ui.t("try-it-status")).to_have_text("200")
-    expect(ui.t("try-it-response")).to_contain_text("pong from the app")
-    expect(ui.t("try-it-result")).to_contain_text(node.name)
-    ui.t("try-it-method").select_option("POST")
-    expect(ui.t("try-it-body")).to_be_visible()
 
 
 @pytest.mark.story("neocloud", STORY, ac=2)
@@ -109,30 +95,6 @@ def test_key_value_browses_keys_shows_a_whole_value_and_filters_by_prefix(ui, no
     expect(ui.t("kv-row-other:one-key")).to_have_text("other:one")
     ui.t("kv-prefix").fill("nothing-starts-like-this")
     expect(ui.t("kv-empty")).to_be_visible()
-
-
-@pytest.mark.story("neocloud", STORY, ac=4)
-@pytest.mark.story("neocloud", "022", ac=4)
-def test_sql_runs_a_statement_as_the_app(ui, node):
-    """SQL runs a statement.  (022: the SQL runner in the console runs as that app.)"""
-    app = state_app(node, "sqlp")
-    assert node.app(app, "/sql").data == "created"
-    ui.open_app(app, "sql")
-    expect(ui.t("table-notes")).to_be_visible()
-    ui.t("sql-statement").fill("SELECT id, body FROM notes")
-    ui.t("sql-run").click()
-    expect(ui.t("sql-cell-0-body")).to_have_text("first note")
-    expect(ui.t("sql-row-count")).to_have_text("1 row")
-    ui.t("sql-statement").fill("SELECT current_user AS who")
-    ui.t("sql-run").click()
-    who = ui.t("sql-cell-0-who")
-    expect(who).not_to_have_text("postgres")
-    expect(who).to_contain_text(app.replace("-", "_"))  # its own login (decision 017), not the platform's
-    ui.t("sql-statement").fill("SELECT * FROM no_such_table")
-    ui.t("sql-run").click()
-    expect(ui.t("sql-error")).to_be_visible()
-    ui.t("table-notes").click()
-    expect(ui.t("sql-statement")).to_have_value('select * from "notes" limit 100')
 
 
 @pytest.mark.story("neocloud", STORY, ac=4)

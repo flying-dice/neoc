@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from bench import aggregate, grade, process, summarize, verify_evidence
+from bench import GHERKIN, aggregate, gherkin_items, grade, process, summarize, verify_evidence, workload_changes
 
 
 class BaselineTests(unittest.TestCase):
@@ -30,14 +30,28 @@ class BaselineTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "neoc.raw.json.gz"):
                 verify_evidence(root)
 
-    def test_gate_detects_changed_selection_and_criterion(self):
+    def test_gate_compares_the_workloads_both_runs_have_and_names_the_rest(self):
+        second = "neoc/test_example.py::test_second"
+        before = aggregate([{self.node: self.call, second: self.call}] * 3, self.configuration)
+        slow = {**self.call, "call_ns": 10_000_000}
+        # unchanged workload regressed, `second` was deleted, `fresh` is new
+        after = aggregate([{self.node: slow, "neoc/test_example.py::fresh": self.call}] * 3, self.configuration)
+        self.assertEqual(len(grade(before, after, 0.15, 5)), 1)
+        self.assertEqual(workload_changes(before, after), (["neoc/test_example.py::fresh"], [second]))
+        unchanged = aggregate([{self.node: self.call, "neoc/test_example.py::fresh": self.call}] * 3, self.configuration)
+        self.assertEqual(grade(before, unchanged, 0.15, 5), [])
+
+    def test_gate_with_no_workload_in_common_reports_every_change(self):
         before = self.report()
-        new_call = {**self.call, "criteria": [["neoc", "001", 2]]}
-        with self.assertRaisesRegex(ValueError, "Baseline criterion selection"):
-            grade(before, self.report(new_call), 0.15, 5)
         after = aggregate([{"different::test": self.call}] * 3, self.configuration)
-        with self.assertRaisesRegex(ValueError, "Baseline feature selection"):
-            grade(before, after, 0.15, 5)
+        problems = grade(before, after, 0.15, 5)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("not comparable", problems[0])  # no comparison happened, so the gate must not pass
+        self.assertEqual(workload_changes(before, after), (["different::test"], [self.node]))
+
+    def test_gate_still_rejects_a_changed_mapping_of_a_shared_workload(self):
+        new_call = {**self.call, "criteria": [["neoc", "001", 2]]}
+        self.assertEqual(grade(self.report(), self.report(new_call), 0.15, 5), [f"{self.node}: requirement mapping changed"])
 
     def test_gate_detects_a_skipped_test_even_if_the_criterion_still_passes(self):
         second = "neoc/test_example.py::test_second"
@@ -72,6 +86,16 @@ class BaselineTests(unittest.TestCase):
             command = [sys.executable, "-c", "import os; print('Bearer ' + os.environ['GITHUB_TOKEN'])"]
             self.assertEqual(process(command, folder, env, log, stream=False), 0)
             self.assertEqual(log.read_text(encoding="utf-8"), "Bearer [redacted]\n")
+
+
+class GherkinTests(unittest.TestCase):
+    def test_console_scenarios_name_the_criteria_they_check(self):
+        items = gherkin_items("neocloud", GHERKIN["neocloud"])
+        self.assertTrue(items)
+        criteria = {ref for item in items for ref in item["criteria"]}
+        self.assertIn("neocloud/037/4", criteria)
+        self.assertIn("neocloud/022/4", criteria)  # a scenario may also cover another story's criterion
+        self.assertEqual(len({item["nodeid"] for item in items}), len(items))
 
 
 if __name__ == "__main__":
