@@ -683,11 +683,11 @@
     },
     "neoc/008/11": {
       "kind": "paired-reference-lane",
-      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-require (fail above 1.5x, warn above 1.1x), not by a scenario; it moves into the features with the module kit's builtin mode."
+      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-require, which grades the neoc/OpenResty ratio of the workload (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py, decision neoc/024), not by a scenario; it moves into the features with the module kit's builtin mode."
     },
     "neoc/021/6": {
       "kind": "paired-reference-lane",
-      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-args (fail above 1.5x, warn above 1.1x), not by a scenario; it moves into the features with the module kit's builtin mode."
+      "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-args, which grades the neoc/OpenResty ratio of the workload (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py, decision neoc/024), not by a scenario; it moves into the features with the module kit's builtin mode."
     }
   },
   "partial_specs": {

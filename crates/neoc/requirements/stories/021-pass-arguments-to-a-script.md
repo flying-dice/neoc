@@ -14,9 +14,9 @@ As a product engineer or home-lab user, I want to hand a script command-line arg
 - A package (`neoc run app.zip -- a b`) and `neoc run -e` receive arguments the same way.
 - A compiled executable takes every argument after its own name as the script's arguments, with no `--`, and does not interpret them as neoc flags (`./app --allow x` passes `--allow` and `x` to the script).
 - Arguments after `--` are not read as neoc flags.
-- Passing arguments to a script responds within 1.5x of the pinned OpenResty reference for the same program; above 1.1x it warns.
+- Passing arguments to a script responds within 1.5x of the pinned OpenResty reference for the same program; above 1.1x it warns. ([decision](../decisions/024-grade-performance-against-the-openresty-reference.md))
 
-**Status today:** met 1, 2, 3, 4, 5; 6 is measured by the paired `cli-args` reference lane (fail above 1.5x, warn above 1.1x), which moves into the features with the module kit's builtin mode.
+**Status today:** met 1, 2, 3, 4, 5; 6 is measured by the paired `cli-args` reference lane as the neoc/OpenResty ratio through `ratio_gate` (fail above 1.5x, warn above 1.1x; see the [decision](../decisions/024-grade-performance-against-the-openresty-reference.md)), which moves into the features with the module kit's builtin mode.
 
 *Inferred from the code and its tests (`_NEOC_ARGS`, the compiled-executable test); the README mentions `[-- script args]` only.*
 
