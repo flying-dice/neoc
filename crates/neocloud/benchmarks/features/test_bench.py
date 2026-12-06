@@ -97,6 +97,12 @@ class GherkinTests(unittest.TestCase):
         self.assertIn("neocloud/022/4", criteria)  # a scenario may also cover another story's criterion
         self.assertEqual(len({item["nodeid"] for item in items}), len(items))
 
+    def test_neoc_scenarios_name_the_criteria_they_check(self):
+        items = gherkin_items("neoc", GHERKIN["neoc"])
+        criteria = {ref for item in items for ref in item["criteria"]}
+        self.assertTrue({"neoc/001/1", "neoc/008/10", "neoc/021/5"} <= criteria)
+        self.assertEqual(len({item["nodeid"] for item in items}), len(items))
+
 
 class PlatformRatioTests(unittest.TestCase):
     def run_case(self, case, report=None):

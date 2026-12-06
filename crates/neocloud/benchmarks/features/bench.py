@@ -53,8 +53,10 @@ SUITES = {
 }
 FEATURES = HERE / "features.json"
 SCHEMA = 1
-# Gherkin features written next to a README; Karate (crates/neocloud/features/run.sh) runs them all, API and console
-GHERKIN = {"neocloud": [REPO / "crates/neocloud/console/features", REPO / "crates/neocloud/features"]}
+# Gherkin features written next to a README, one runner per surface: neoc's on cucumber-rs, NeoCloud's (API and console) on
+# Karate (crates/neocloud/features/run.sh)
+GHERKIN = {"neoc": [REPO / "crates/neoc/features"],
+           "neocloud": [REPO / "crates/neocloud/console/features", REPO / "crates/neocloud/features"]}
 
 
 def read(path):
