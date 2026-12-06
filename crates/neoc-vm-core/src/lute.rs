@@ -9,9 +9,15 @@
 //!
 //! A native module's functions raise their errors as Lute's do, as plain Lua strings: build each with [`function`],
 //! which raises a [`LuteError`] as a string (after the caller's position for a [`LuteError::Located`] one, as
-//! `luaL_error` adds it) where an `mlua::Error` would reach the script as an error object.
+//! `luaL_error` adds it) where an `mlua::Error` would reach the script as an error object. A function that waits (a
+//! file, a child process, a stream: where Lute yields to its scheduler) is built with [`async_function`]: its thread
+//! waits in the [scheduler](crate::scheduler) and the others run meanwhile.
+
+use std::future::Future;
 
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, MaybeSend, MultiValue, Table, Value};
+
+use crate::lifecycle::{Role, async_function as host_async_function};
 
 /// One of Lute's native modules: its name below `@lute` (`process`, `net/client`) and what builds its table.
 pub struct LuteModule {
@@ -109,6 +115,53 @@ where
             Err(LuteError::Located(message)) => position(lua, CALLER) + &message,
         };
         Ok(MultiValue::from_iter([Value::Boolean(false), Value::String(lua.create_string(message)?)]))
+    })?;
+    raise(lua)?.call(native)
+}
+
+/// How far up the stack the code that called an [`async_function`] is, seen from the Rust function while it starts
+/// its work: the Rust function (0), mlua's Luau wrapper that polls the future (1), the [`RAISE`] wrapper (2), the
+/// caller (3).
+const ASYNC_CALLER: usize = 3;
+
+/// A function of a native Lute module that waits, as Lute's yield to its scheduler: `body` checks the call's arguments
+/// and starts the work (a [`LuteError::Located`] it returns has the caller's position, as from [`function`]); the
+/// calling thread waits for the future it returns, and other threads run meanwhile. What the future fails with is
+/// raised as a plain string (a [`LuteError::Located`] one too: the position is no longer known), as Lute's
+/// `UVRequest::fail` raises it.
+///
+/// # Errors
+/// Fails when the engine cannot allocate the function.
+pub fn async_function<A, R, F, Fut>(lua: &Lua, body: F) -> mlua::Result<Function>
+where
+    A: FromLuaMulti,
+    R: IntoLuaMulti + 'static,
+    F: Fn(&Lua, A) -> LuteResult<Fut> + Send + 'static,
+    Fut: Future<Output = LuteResult<R>> + Send + 'static,
+{
+    let native = host_async_function(lua, Role::Wait, move |lua: Lua, args: A| {
+        let started = match body(&lua, args) {
+            Err(LuteError::Located(message)) => {
+                Err(LuteError::Plain(position(&lua, ASYNC_CALLER) + &message))
+            }
+            other => other,
+        };
+        async move {
+            let message = match started {
+                Ok(work) => match work.await {
+                    Ok(values) => {
+                        let mut values = values.into_lua_multi(&lua)?;
+                        values.push_front(Value::Boolean(true));
+                        return Ok(values);
+                    }
+                    Err(LuteError::Engine(error)) => return Err(error),
+                    Err(LuteError::Plain(message) | LuteError::Located(message)) => message,
+                },
+                Err(LuteError::Engine(error)) => return Err(error),
+                Err(LuteError::Plain(message) | LuteError::Located(message)) => message,
+            };
+            Ok(MultiValue::from_iter([Value::Boolean(false), Value::String(lua.create_string(message)?)]))
+        }
     })?;
     raise(lua)?.call(native)
 }
