@@ -2,29 +2,40 @@
 name = "neoc-kit-example"
 version = "0.1.0"
 edition = "2024"
+license = "MIT OR Apache-2.0"
 description = "kit_example: the smallest module the neoc module kit can spec and bench (its image smoke test)"
 publish = false
 
 [lib]
 # The library, its luaopen_kit_example entry and require("kit_example") share this name.
 name = "kit_example"
-crate-type = ["cdylib", "rlib"]   # rlib: the unit tests and coverage-units link it
+crate-type = ["cdylib", "rlib"]   # rlib: the unit tests, unit benches and coverage-units link it
 
 [features]
-# On for the shipped library, which takes Luau from the neoc that loads it. Off for the unit tests, which embed Luau:
-# the kit's coverage-units runs cargo llvm-cov --no-default-features --lib.
+# On for the shipped library, which takes Luau from the neoc that loads it. Off for the unit tests and benches,
+# which embed Luau (the module kit runs them with --no-default-features).
 default = ["module"]
-module = ["mlua/module"]
+module = ["neoc-module/module"]
 
 [dependencies]
-mlua = { version = "=0.12.2", features = ["luau", "macros"] }
-# A module repository pins neoc-module by git tag (or rev) at the NeoC its kit image is; this example is built from
-# NeoC's own tree, so it takes the crate from there.
+# One pin for NeoC: neoc-module brings mlua and mlua-ir at NeoC's versions. A module repository pins it by git tag
+# (or rev) at the NeoC its kit image is; this example is built from NeoC's own tree, so it takes the crate from there.
 neoc-module = { path = "../../../crates/neoc-module" }
 
-# The spec: the kit hands it NEOC, SPEC_LIBRARY and SPEC_BENCH_REPORT. A real module uses cucumber here.
+[dev-dependencies]
+# The shared spec (World, steps, standard features) at the same NeoC; it also turns on neoc_module::testing.
+neoc-module-spec = { path = "../../../crates/neoc-module-spec" }
+cucumber = "0.23"
+gungraun = "=0.20.1"
+
+# The executable spec: features/*.feature against the built library, run by the neoc module kit.
 [[test]]
 name = "spec"
+harness = false
+
+# Unit benches: instruction counts of the module's function, run by the neoc module kit (gungraun).
+[[bench]]
+name = "units"
 harness = false
 
 # Not a member of the repository workspace: module mode must not be unified with the host's mlua features.

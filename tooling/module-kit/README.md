@@ -128,8 +128,8 @@ with the same line the commands start with.
 
 Modules are many, and anyone may write one, so a module repository keeps only what is its own: its API, its code, its
 stories and steps, its workloads and its README. Everything modules share comes from NeoC at the module's NeoC
-version (the crates, the spec's standard features, the kit, the workflows, the skill), and the template's files are
-all there. `doctor` checks this without building; `doctor --strict` fails on any finding, and NeoC's reusable CI
+version (the crates, the spec's standard features, the kit, the workflows) or, for the agent skills, from their own
+repositories (the `skill` rule), and the template's files are all there. `doctor` checks this without building; `doctor --strict` fails on any finding, and NeoC's reusable CI
 and release workflows run it first, so a module that copies what NeoC provides, or leaves out a template file, does not
 pass CI. Each finding names its rule and the fix:
 
@@ -155,8 +155,10 @@ neoc-module-kit: 3 DRY rule finding(s) (tooling/module-kit/README.md, "DRY rules
 ```
 
 What a module does that every module would want belongs in NeoC (a step in neoc-module-spec, a helper in
-neoc-module, an input of the workflows), not in the repository. [`neoc-vnd-simd-json`](https://github.com/flying-dice/neoc-vnd-simd-json)
-holds every rule; the coverage gates and `neoc module check` decide the rest.
+neoc-module, an input of the workflows), not in the repository. The template,
+[`neoc-module-template`](https://github.com/flying-dice/neoc-module-template), holds every rule, as does
+[`neoc-vnd-simd-json`](https://github.com/flying-dice/neoc-vnd-simd-json), the reference module made from it; the
+coverage gates and `neoc module check` decide the rest.
 
 ## Coverage gates
 
@@ -204,7 +206,7 @@ Writing a module for both gates:
 - What NeoC's crates hold (neoc-module's serde bridge, `mlua_ir::Null`, the spec crate) is NeoC's to cover, not the
   module's: neither gate counts it.
 
-The [example module](example) reaches 100% on both.
+The [example module](example), written that way, reaches 100% on both.
 
 ## kit.toml
 
@@ -258,5 +260,7 @@ both architectures for every build, checks the image's neoc against this checkou
 `spec` on the [example module](example) (one function benched against OpenResty's cjson, ungated), holds both
 coverage gates on it, checks that both fail on a copy with a line nothing runs and name that line (which shows that a
 neoc process wrote the instrumented library's profile), checks that the kit refuses a library built for another
-ABI, and checks that `doctor --strict` refuses the example, a plain mlua module and not a module repository, naming
-the `one-pin` and `entry` rules.
+ABI, and runs `doctor --strict` twice: on the example, which is written as a module repository is, it must find
+nothing but the rules the example cannot meet inside NeoC's tree (one crate at the repository root, the NeoC crates by
+git pin, the workflows, the skills, the licence files) and the ungated bench; on a plain mlua module (the neoc-module test
+fixture) it must refuse, naming the `one-pin` and `entry` rules.

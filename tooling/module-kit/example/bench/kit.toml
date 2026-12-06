@@ -7,6 +7,8 @@ path = ".."            # its cargo project
 [bench]
 script = "bench.lua"
 trials = 3
+max_ratio = 1.5        # the gate every module holds, were an operation gated
+warn_ratio = 1.1
 
 [[reference]]
 name = "openresty-cjson"

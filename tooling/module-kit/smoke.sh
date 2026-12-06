@@ -6,8 +6,8 @@
 # The image runs; its neoc is this checkout's (the commit, when REVISION was given, and the module ABI this checkout's
 # Cargo.lock declares); `spec` builds, checks, benches and specs the example module against OpenResty's cjson; both
 # coverage gates pass on it, and fail on a copy with a line nothing runs, naming that line; the kit refuses a
-# library built for another ABI, naming the fix; and doctor --strict refuses the example, which is not a module
-# repository, naming the DRY rules it breaks.
+# library built for another ABI, naming the fix; doctor --strict finds nothing wrong with the example itself, only the
+# rules of a repository it cannot meet inside NeoC's tree; and it refuses a plain mlua module, naming the DRY rules.
 set -euo pipefail
 image="${1:?usage: tooling/module-kit/smoke.sh IMAGE}"
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
@@ -27,17 +27,25 @@ if [ -n "${REVISION:-}" ]; then
     || { echo "the kit's neoc is not commit $REVISION" >&2; docker run --rm --entrypoint neoc "$image" --version >&2; exit 1; }
 fi
 
+# A scratch folder for the cases below, inside the checkout so the image sees it.
+stale="$(mktemp -d "$PWD/.kit-smoke.XXXXXX")"
+# the kit writes as root: remove the folder from inside the image too
+trap 'docker run --rm -v "$PWD:/work" --entrypoint rm "$image" -rf "/work/${stale#"$PWD"/}"; rm -rf "$stale"' EXIT
+
 example=tooling/module-kit/example/bench/kit.toml
 docker run --rm -v "$PWD:/work" "$image" --config "$example" doctor
-# The example is a plain mlua module, not a module repository: doctor --strict refuses it, naming the DRY rules.
-strict="$(mktemp)"
-if docker run --rm -v "$PWD:/work" "$image" --config "$example" doctor --strict > "$strict" 2>&1; then
-  echo "doctor --strict accepted the example, which depends on mlua itself and writes its own entry" >&2; exit 1
-fi
-grep -q '\[one-pin\] Cargo.toml \[dependencies\] depends on mlua itself' "$strict" \
-  && grep -q '\[entry\] src/lib.rs has `#\[mlua::lua_module\]`' "$strict" \
-  || { cat "$strict" >&2; exit 1; }
-echo "doctor --strict refuses what is not a module repository:"; grep -E '^\s+- \[(one-pin|entry)\]' "$strict"
+# The example is written as a module repository is, so doctor --strict finds nothing wrong with the module itself. Inside
+# NeoC's tree it cannot meet the rules of a repository (one crate at the root, the workflows, the skills, the licence
+# files) or pin the NeoC crates by git, and it gates no operation: those must be the only findings.
+docker run --rm -v "$PWD:/work" "$image" --config "$example" doctor --strict > "$stale/strict.txt" 2>&1 || true
+grep -q '^pins match this kit' "$stale/strict.txt" || { cat "$stale/strict.txt" >&2; exit 1; }
+unexpected="$(grep -E '^\s+- \[' "$stale/strict.txt" \
+  | grep -vE '^\s+- \[(workflows|skill|licence)\] ' \
+  | grep -vE '^\s+- \[neoc-crates\] Cargo.toml \[(dev-)?dependencies\] must have .*\(not a path' \
+  | grep -vE '^\s+- \[layout\] the module.s crate is .*, not the repository root' \
+  | grep -vE '^\s+- \[performance\] no \[\[reference\]\] gates an operation' || true)"
+[ -z "$unexpected" ] || { echo "doctor --strict finds the example breaking a module rule:" >&2; echo "$unexpected" >&2; exit 1; }
+echo "doctor --strict: the example breaks only the rules of a repository inside NeoC's tree"
 docker run --rm -v "$PWD:/work" "$image" --config "$example" spec
 grep -q '"encode_ints"' tooling/module-kit/example/bench/out/bench.json
 grep -q "^neoc-module-kit .*module ABI $abi" tooling/module-kit/example/bench/out/bench.md
@@ -47,9 +55,6 @@ grep -q ": pass$" tooling/module-kit/example/bench/out/coverage-features.txt
 grep -q ": pass$" tooling/module-kit/example/bench/out/coverage-units.txt
 
 # A library built for another ABI (the neoc-module test fixture's stale-abi variant) is refused with the fix.
-stale="$(mktemp -d "$PWD/.kit-smoke.XXXXXX")"
-# the kit writes as root: remove the folder from inside the image too
-trap 'docker run --rm -v "$PWD:/work" --entrypoint rm "$image" -rf "/work/${stale#"$PWD"/}"; rm -rf "$stale"' EXIT
 cat > "$stale/kit.toml" <<'EOF'
 [module]
 name = "hello_native"
@@ -64,15 +69,15 @@ EOF
 uncovered="$stale/uncovered"
 cp -R tooling/module-kit/example "$uncovered"
 rm -rf "$uncovered/bench/out" "$uncovered/target"
-perl -pi -e 's|"../../../crates/neoc-module"|"../../crates/neoc-module"|' "$uncovered/Cargo.toml"
-perl -pi -e 's/^(    let mut out = String::from)/    if list.raw_len() > 1_000_000 {\n        return Err(LuaError::runtime("too long"));\n    }\n$1/' "$uncovered/src/lib.rs"
+perl -pi -e 's|"\.\./\.\./\.\./crates/|"../../crates/|g' "$uncovered/Cargo.toml"
+perl -pi -e 's/^(        let mut out = String::with_capacity)/        if list.len() > 1_000_000 {\n            return Err(mlua::Error::runtime("too long"));\n        }\n$1/' "$uncovered/src/lib.rs"
 grep -q 'too long' "$uncovered/src/lib.rs"
 for gate in "spec --coverage --no-bench" coverage-units; do
   # shellcheck disable=SC2086
   if docker run --rm -v "$PWD:/work" "$image" --config "${uncovered#"$PWD"/}/bench/kit.toml" $gate > "$stale/gate.txt" 2>&1; then
     echo "$gate passed with a line that never runs" >&2; exit 1
   fi
-  grep -q 'src/lib.rs:[0-9]*: return Err(LuaError::runtime("too long"));' "$stale/gate.txt" || { cat "$stale/gate.txt" >&2; exit 1; }
+  grep -q 'src/lib.rs:[0-9]*: return Err(mlua::Error::runtime("too long"));' "$stale/gate.txt" || { cat "$stale/gate.txt" >&2; exit 1; }
   echo "$gate fails on a line that never runs:"; grep -B1 -A1 'too long' "$stale/gate.txt" | grep -v '^--$'
 done
 
@@ -83,4 +88,16 @@ if ! grep -q "would not load" "$stale/err.txt" || ! grep -q "neoc-module = " "$s
   cat "$stale/err.txt" >&2; exit 1
 fi
 echo "kit refuses a stale ABI:"; grep -A3 "would not load" "$stale/err.txt"
+
+# A plain mlua module (the same fixture: mlua of its own, #[mlua::lua_module], abi!) is refused by doctor --strict,
+# naming the DRY rules it breaks.
+if docker run --rm -v "$PWD:/work" "$image" --config "${stale#"$PWD"/}/kit.toml" doctor --strict > "$stale/plain.txt" 2>&1; then
+  echo "doctor --strict accepted a module that depends on mlua itself and writes its own entry" >&2; exit 1
+fi
+# shellcheck disable=SC2016 # the backticks are the message's, not a command
+if ! grep -q '\[one-pin\] Cargo.toml \[dependencies\] depends on mlua itself' "$stale/plain.txt" \
+  || ! grep -q '\[entry\] src/lib.rs has `#\[mlua::lua_module\]`' "$stale/plain.txt"; then
+  cat "$stale/plain.txt" >&2; exit 1
+fi
+echo "doctor --strict refuses a plain mlua module:"; grep -E '^\s+- \[(one-pin|entry)\]' "$stale/plain.txt"
 echo "neoc-module-kit smoke test passed"

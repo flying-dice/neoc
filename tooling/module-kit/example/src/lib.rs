@@ -1,30 +1,35 @@
 //! `require("kit_example")` gives `{ encode_ints = function(list) }`: a list of integers as a JSON array, the one
-//! thing the kit's smoke test benches against OpenResty's cjson.
+//! thing the kit's smoke test benches against OpenResty's cjson. It is written as every module repository writes
+//! its API: an mlua-ir module, from which the declarations are generated, and `neoc_module::module!`.
 
-use mlua::prelude::*;
+use neoc_module::{mlua, mlua_ir};
 
-/// A list of integers as a compact JSON array.
-fn encode_ints(list: &LuaTable) -> LuaResult<String> {
-    let mut out = String::from("[");
-    for i in 1..=list.raw_len() {
-        if i > 1 {
-            out.push(',');
+/// The neoc module kit's example module.
+#[mlua_ir::module("kit_example")]
+mod api {
+    use super::mlua;
+
+    /// A list of integers as a compact JSON array. Anything else in the list raises.
+    ///
+    /// ```luau
+    /// assert(kit_example.encode_ints({ 1, 2, 3 }) == "[1,2,3]")
+    /// assert(kit_example.encode_ints({}) == "[]")
+    /// ```
+    pub fn encode_ints(list: Vec<i64>) -> mlua::Result<String> {
+        let mut out = String::with_capacity(2 + list.len() * 4);
+        out.push('[');
+        for (i, n) in list.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str(&n.to_string());
         }
-        out.push_str(&list.raw_get::<i64>(i)?.to_string());
+        out.push(']');
+        Ok(out)
     }
-    out.push(']');
-    Ok(out)
 }
 
-// luaopen_kit_example in the shipped library; a plain function for the unit tests, which embed Luau
-#[cfg_attr(feature = "module", mlua::lua_module)]
-pub fn kit_example(lua: &Lua) -> LuaResult<LuaTable> {
-    let exports = lua.create_table()?;
-    exports.set("encode_ints", lua.create_function(|_, list: LuaTable| encode_ints(&list))?)?;
-    Ok(exports)
-}
-
-neoc_module::abi!();
+neoc_module::module!(kit_example, api);
 
 // Unit tests beside the code, not counted by the coverage gates; they embed Luau, so the module feature is off.
 #[cfg(all(test, not(feature = "module")))]
