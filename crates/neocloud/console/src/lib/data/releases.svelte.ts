@@ -1,4 +1,4 @@
-import { ApiError, api, apiPath, errorMessage } from "./client";
+import { api, apiPath } from "./client";
 import { navigate } from "./route.svelte";
 import { summariesOf } from "./grants";
 import { poll } from "./poll.svelte";
@@ -9,59 +9,43 @@ import type { CatalogApp, CatalogRelease, Grants, ReleaseAction, SourceChanges, 
 
 /** The releases page: the app's catalog entry (polled), and every change to its source and releases. */
 export function releasesData(app: () => string) {
-  // undefined while loading, null when the app isn't in the catalog
-  const state = $state({ view: undefined as CatalogApp | null | undefined, loadFailure: undefined as string | undefined });
   const task = useTask<ReleaseAction>();
+  const source = poll<CatalogApp>(() => apiPath`/api/apps/${app()}/source`, 4000, { releases: "array", webhook: { path: "string" } });
   // only for the summaries of the modules a held release adds
   const grants = poll<Grants>(() => apiPath`/api/apps/${app()}/grants`, 60_000, { offered: "array" });
-
-  async function load() {
-    try {
-      state.view = await api<CatalogApp>(apiPath`/api/apps/${app()}/source`, {}, { releases: "array", webhook: { path: "string" } });
-      state.loadFailure = undefined;
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) state.view = null;
-      else state.loadFailure = errorMessage(e);
-    }
-  }
-  $effect(() => {
-    void load();
-    const timer = setInterval(load, 4000);
-    return () => clearInterval(timer);
-  });
+  // undefined while loading, null when the app isn't in the catalog
+  const view = $derived<CatalogApp | null | undefined>(source.status === 404 ? null : source.data);
+  const loadFailure = $derived(source.status === 404 ? undefined : source.error);
 
   async function act(action: ReleaseAction, work: () => Promise<unknown>): Promise<boolean> {
     const done = await task.run(work, action);
-    await load();
+    await source.reload();
     return done;
   }
-  const save = async (changes: SourceChanges) => {
-    const view = state.view;
-    if (!view) return;
-    await act({ kind: "settings" }, () => api(apiPath`/api/apps/${app()}/source`, {
+  /** Change the source: the settings the page doesn't show are sent back as they are. */
+  const putSource = (changes: SourceChanges & { url?: string; location?: string }) => {
+    if (!view) return Promise.resolve();
+    return api(apiPath`/api/apps/${app()}/source`, {
       method: "PUT",
       json: { location: view.location, asset: view.asset, auto_deploy: view.auto_deploy, previews: view.previews, ...changes },
-    }));
+    });
+  };
+  const save = async (changes: SourceChanges) => {
+    if (!view) return;
+    await act({ kind: "settings" }, () => putSource(changes));
   };
   return {
-    state,
-    get view() { return state.view; },
+    get view() { return view; },
     get busy() { return task.action; },
-    get error() { return task.failure ?? state.loadFailure ?? state.view?.sync_error ?? undefined; },
-    get releases() { return state.view ? releaseRows(state.view.releases, summariesOf(grants.data)) : []; },
-    get webhook() { return state.view ? webhookView(window.location.origin, state.view.webhook) : undefined; },
-    get hostLabel() { return state.view ? hostLabel(state.view.kind, state.view.host) : ""; },
-    get hints() { return sourceHints(state.view?.kind ?? ""); },
+    get error() { return task.failure ?? loadFailure ?? view?.sync_error ?? undefined; },
+    get releases() { return view ? releaseRows(view.releases, summariesOf(grants.data)) : []; },
+    get webhook() { return view ? webhookView(window.location.origin, view.webhook) : undefined; },
+    get hostLabel() { return view ? hostLabel(view.kind, view.host) : ""; },
+    get hints() { return sourceHints(view?.kind ?? ""); },
     save,
     /** Change the source itself: host, repository, token (left empty, the stored token is kept). */
-    saveSource: (values: SourceValues) => act({ kind: "source" }, () => {
-      const view = state.view;
-      if (!view) return Promise.resolve();
-      return api(apiPath`/api/apps/${app()}/source`, {
-        method: "PUT",
-        json: { url: values.host, location: values.location, token: values.token || undefined, asset: view.asset, auto_deploy: view.auto_deploy, previews: view.previews },
-      });
-    }),
+    saveSource: (values: SourceValues) =>
+      act({ kind: "source" }, () => putSource({ url: values.host, location: values.location, token: values.token || undefined })),
     removeToken: () => save({ token: "" }),
     sync: () => void act({ kind: "sync" }, () => api(apiPath`/api/apps/${app()}/source/sync`, { method: "POST" })),
     deploy: (release: CatalogRelease, action: "deploy" | "preview") =>
