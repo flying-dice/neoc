@@ -8,7 +8,7 @@ Keep this file current when a piece of work lands; it's the first thing to read 
 | Product | Where | What it is |
 | --- | --- | --- |
 | **neoc** | `crates/neoc` (CLI), `crates/neoc-vm*`, `crates/neoc-vm-lib/*` | The Luau runtime: a rich module library backed by Rust crates, so scripts stay business logic. |
-| **NeoCloud** | `crates/neocloud` (binary) and `crates/neocloud/crates/*` (ten library crates) | One binary that hot-deploys Luau apps from a laptop to a multi-node cluster, between Lambda and Cloudflare Workers. |
+| **NeoCloud** | `crates/neocloud` (binary) and `crates/neocloud/crates/*` (ten library crates) | A platform for Luau apps, between Lambda and Workers: one binary that hot-deploys them from a laptop to a multi-node cluster. |
 
 Native modules (Rust crates a script loads by bare name from `package.cpath`) are not built here: each lives in its own repository on `crates/neoc-module`, `crates/neoc-module-spec` and the module kit (`tooling/module-kit`, image `ghcr.io/flying-dice/neoc-module-kit`), and is distributed separately. The sixteen `vnd:` modules neoc used to link left this way on 6 December 2026 ([design 007](crates/neoc/requirements/designs/007-vendored-native-plugins.md)). The desktop host and its apps left the repository the same day; the apps live in their own repositories.
 
@@ -34,7 +34,7 @@ Shared pieces built for both neoc and NeoCloud: `neoc-package` (folder / zip / t
 - **Console:** Svelte 5 + shadcn-svelte, atomic design, data layer separate from components, Storybook for everything (337 stories), stable `data-testid` on every interactive element (`bun run check:testids`).
 - **Docker:** published images `ghcr.io/flying-dice/neoc` and `ghcr.io/flying-dice/neocloud` (`.github/workflows/images.yml`), and a fleet in `crates/neocloud/compose.yaml` (Postgres + scalable nodes + an nginx ingress that re-resolves nodes).
 - **MCP:** 35 tools at `/mcp`.
-- Requirements: [`crates/neocloud/requirements/`](crates/neocloud/requirements/index.md). Manual: [`crates/neocloud/README.md`](crates/neocloud/README.md). Handover: the NeoCloud section of [`CLAUDE.md`](CLAUDE.md).
+- Requirements: [`crates/neocloud/requirements/`](crates/neocloud/requirements/index.md). Manual: [`crates/neocloud/README.md`](crates/neocloud/README.md). Handover: [`crates/neocloud/CLAUDE.md`](crates/neocloud/CLAUDE.md).
 
 ### Executable spec
 [`spec/`](spec/README.md): a pytest suite that drives neoc and NeoCloud as black boxes, every test tagged with the story and acceptance criterion it encodes (`pytest --spec-report` prints the coverage table). Criteria the vaults mark "not met" are strict xfails, so they fail the day the code catches up. Runs against local builds (`--target local`) or the Docker images and throwaway Compose stacks (`--target docker`); CI runs it against freshly built images (`.github/workflows/spec.yml`).
@@ -49,7 +49,7 @@ The local demo node follows the public GitHub releases for [Apps v1.11.1](https:
 
 | Check | Result |
 | --- | --- |
-| Clippy, the 18 neoc and NeoCloud crates (workspace lints, pedantic) | 0 warnings |
+| Clippy, all 55 workspace crates (each inherits the workspace lints, pedantic) | 0 warnings |
 | Their unit and integration tests | 289 pass |
 | `spec/neoc` (local / docker) | 353 pass, 1 xfail / 348 pass, 1 xfail |
 | `spec/neocloud` API + GUI (local) | 413 pass, 15 skipped, 0 fail, 0 xfail |
@@ -58,7 +58,7 @@ The local demo node follows the public GitHub releases for [Apps v1.11.1](https:
 | Console: type check, Storybook render, test ids | 0 errors, 337 stories, 0 missing |
 | Requirements link checks | neoc 57 pages, NeoCloud 86 pages |
 
-How to run each is in [`spec/README.md`](spec/README.md), the NeoCloud verify table in `CLAUDE.md`, and [`AGENTS.md`](AGENTS.md) (run only the checks that cover a change).
+How to run each is in [`spec/README.md`](spec/README.md), the NeoCloud verify table in [`crates/neocloud/CLAUDE.md`](crates/neocloud/CLAUDE.md), and [`AGENTS.md`](AGENTS.md) (run only the checks that cover a change).
 
 ## Waiting on a decision
 
