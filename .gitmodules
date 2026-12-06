@@ -1,3 +1,9 @@
-[submodule ".agents/skills/executable-specs"]
-	path = .agents/skills/executable-specs
-	url = https://github.com/flying-dice/executable-specs-skill.git
+[submodule ".agents/skills/fd-plan"]
+	path = .agents/skills/fd-plan
+	url = https://github.com/flying-dice/fd-plan-skill.git
+[submodule ".agents/skills/fd-build"]
+	path = .agents/skills/fd-build
+	url = https://github.com/flying-dice/fd-build-skill.git
+[submodule ".agents/skills/fd-review"]
+	path = .agents/skills/fd-review
+	url = https://github.com/flying-dice/fd-review-skill.git

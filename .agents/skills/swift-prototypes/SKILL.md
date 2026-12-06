@@ -33,12 +33,12 @@ The window's own minimum size lives on the window, not on the view, so a render 
 
 ## Process (Double Diamond)
 
-1. **Discover.** Read the index (`product-requirements` describes the vault), stories, decisions and non-functional requirements. List who needs what, the context of use (window sizes, input methods, appearances), known conventions (label as Judgement) and constraints.
+1. **Discover.** Read the index (`fd-plan` describes the vault), stories, decisions and non-functional requirements. List who needs what, the context of use (window sizes, input methods, appearances), known conventions (label as Judgement) and constraints.
 2. **Define.** Write 4 to 6 design principles. Write success criteria that are each testable (target sizes, contrast, overflow, story acceptance criteria, keyboard, minimum window size) and tied to a story or NFR.
 3. **Develop.** For each real decision, compare options against the criteria and record the verdict. Mark which options were built and tried and which were only reasoned. Build the prototype as you go.
 4. **Verify.** Run the checks (see `Verification`). Fix what fails. Record the measured results in tables. Correct any earlier claim the measurements contradict.
 5. **Review independently.** Spawn a design reviewer with a fresh brief (see `Reviews`). Record every finding with a disposition: fixed, corrected, out of scope, open, or accepted with a reason. Re-run the checks and re-render the images after fixing.
-6. **Hand over.** Write the design page as in `Handover`. Render the images with `scripts/capture.sh` into `designs/images/`. Link the design to its stories and decisions in a closing `## Related` section, as the `product-requirements` skill describes, and run `python3 -I .agents/skills/product-requirements/scripts/check_links.py <vault>` from the repo root until every link resolves. Copy each unresolved product choice into the index's Open questions with a link to the design.
+6. **Hand over.** Write the design page as in `Handover`. Render the images with `scripts/capture.sh` into `designs/images/`. Link the design to its stories and decisions in a closing `## Related` section, as the `fd-plan` skill describes, and run `python3 -I .agents/skills/fd-plan/scripts/check_links.py <vault>` from the repo root until every link resolves. Copy each unresolved product choice into the index's Open questions with a link to the design.
 
 ## Verification
 
