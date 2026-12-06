@@ -53,6 +53,7 @@ pub mod lute {
     pub use neoc_vm_lute_system as system;
     pub use neoc_vm_lute_task as task;
     pub use neoc_vm_lute_time as time;
+    pub use neoc_vm_lute_vm as vm;
 }
 /// `std:*`: the modules of `neoc-vm-std`, under the paths they had.
 pub mod std {
