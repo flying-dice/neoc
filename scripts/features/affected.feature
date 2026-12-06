@@ -4,7 +4,7 @@ Feature: Select what a change can affect
   selector the way the shared action does: `affected.py --base <sha> --head <sha>`.
 
   Background:
-    Given a workspace with the crates neoc-vm-core, neoc and neocloud
+    Given a workspace with the crates neoc-vm-core, neoc, neoc-module and neocloud
     And neoc depends on neoc-vm-core
     And the base commit is made
 
@@ -34,6 +34,27 @@ Feature: Select what a change can affect
     When I change "crates/neoc/README.md"
     Then the change is not documentation only
     And the packages are "neoc"
+
+  Scenario Outline: An example the NeoCloud spec bundles or deploys also runs that spec
+    When I change "examples/<example>/main.luau"
+    Then the neoc spec runs
+    And the neocloud spec runs
+
+    Examples:
+      | example    |
+      | text_utils |
+      | fast_hash  |
+
+  Scenario: An example only the neoc spec uses leaves the NeoCloud spec alone
+    When I change "examples/hash-tool/main.luau"
+    Then the neoc spec runs
+    And the neocloud spec does not run
+
+  Scenario: The native fixture crate runs both specs although Cargo does not connect it to neoc
+    When I change "crates/neoc-module/tests/fixture/src/lib.rs"
+    Then the neoc spec runs
+    And the neocloud spec runs
+    And the packages are "neoc-module"
 
   Scenario: A story change runs the matching spec's traceability and the bench inventory
     When I change "crates/neocloud/requirements/stories/001-serve.md"

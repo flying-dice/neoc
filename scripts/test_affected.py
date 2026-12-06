@@ -80,6 +80,15 @@ class Selector(unittest.TestCase):
         self.assertTrue(r["spec_neocloud"] and r["bench"] and not r["spec_neoc"] and not r["docs_only"])
         self.assertTrue(run("crates/neoc/requirements/index.md")["spec_neoc"])
 
+    def test_examples_the_neocloud_spec_names_run_it_and_others_do_not(self):
+        self.assertTrue(run("examples/text_utils/a.luau")["spec_neocloud"])
+        self.assertTrue(run("examples/fast_hash/src/lib.rs")["spec_neocloud"])
+        self.assertFalse(run("examples/hash-tool/a.luau")["spec_neocloud"])
+
+    def test_native_fixture_runs_both_specs(self):
+        r = run("crates/neoc-module/tests/fixture/src/lib.rs")
+        self.assertTrue(r["spec_neoc"] and r["spec_neocloud"] and not r["neoc"])
+
     def test_example_readme_is_test_input(self):
         r = run("examples/greeter-app/README.md")
         self.assertFalse(r["docs_only"])

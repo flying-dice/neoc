@@ -84,6 +84,11 @@ CONSOLE = "crates/neocloud/console/"
 KIT_PACKAGES = {"neoc-module", "neoc-module-spec"}
 # Examples are native-module and Luau projects the spec and `neoc`'s module tests build and run.
 EXAMPLES = "examples/"
+# Inputs both executable specs consume that Cargo's graph does not connect to the `neoc` package: the native fixture
+# crate is excluded from the workspace and built by the harness (spec/harness/native.py) for the neoc spec and for the
+# NeoCloud spec's native node. This one is an explicit, documented map: the harness builds it by a path in code, which
+# is not reliably derivable. A new such input is one line here (and a scenario in scripts/features).
+SPEC_FIXTURES = {"crates/neoc-module/tests/fixture/": ("spec_neoc", "spec_neocloud")}
 
 
 def matches(path: str, patterns: list[str]) -> bool:
@@ -152,6 +157,24 @@ class Workspace:
             return not self.embedded(path, root)  # a package's root README is prose unless a source embeds it
         return False  # templates/, console/, fixtures/ ...: an input of the package
 
+    @staticmethod
+    def cloud_spec_examples(root: str = ".") -> set[str]:
+        """The example folders the NeoCloud spec names (spec/neocloud/**/*.py): derived, so a new example the spec
+        deploys or bundles needs no list entry. A folder name anywhere in a spec file counts: over-selecting is safe."""
+        try:
+            folders = [e for e in os.listdir(os.path.join(root, "examples")) if os.path.isdir(os.path.join(root, "examples", e))]
+        except OSError:
+            return set()
+        text = ""
+        for here, _, names in os.walk(os.path.join(root, "spec", "neocloud")):
+            for name in names:
+                if name.endswith(".py"):
+                    try:
+                        text += open(os.path.join(here, name), encoding="utf-8").read()
+                    except OSError:
+                        pass
+        return {e for e in folders if re.search(r"(?<![\w-])" + re.escape(e) + r"(?![\w-])", text)}
+
     def dependents(self, changed: set[str]) -> set[str]:
         seen, todo = set(changed), list(changed)
         while todo:
@@ -203,12 +226,19 @@ def select(ws: Workspace, files: list[str], full_reason: str | None = None) -> d
             neoc, cloud = path.startswith("spec/neoc/"), path.startswith("spec/neocloud/")
             flags["spec_neoc"] |= neoc or not cloud  # the harness and its configuration serve both suites
             flags["spec_neocloud"] |= cloud or not neoc
+        elif fixture := next((v for k, v in SPEC_FIXTURES.items() if path.startswith(k)), None):
+            for flag in fixture:
+                flags[flag] = True
+            if (owner := ws.owner(path)) is not None:
+                changed.add(owner)
         elif path.startswith(KIT):
             flags["kit_path"] = True
         elif path.startswith(EXAMPLES):
             changed.add("neoc")  # neoc's module tests build the Rust examples
             flags["spec_neoc"] = True
-            flags["spec_neocloud"] |= path.startswith("examples/neocloud-demo/")
+            example = path[len(EXAMPLES):].split("/", 1)[0]
+            if example in ws.cloud_spec_examples():
+                flags["spec_neocloud"] = True
         elif (owner := ws.owner(path)) is not None:
             changed.add(owner)
             flags["console"] |= path.startswith(CONSOLE)
