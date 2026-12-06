@@ -7,16 +7,18 @@ name: Spec
 on:
   push:
     branches: [develop]
+  # No `paths:` filter: the selector below knows which crates the images are built from and which suite a change
+  # reaches, and the `spec` check always reports (skipped counts as success).
   pull_request:
-    paths:
-      - spec/**
-      - Dockerfile
-      - crates/**
-      - Cargo.toml
-      - Cargo.lock
-      - rust-toolchain.toml
-      - .github/workflows/spec.yml
+  # Everything, every night: the safety net under the selector.
+  schedule:
+    - cron: "47 3 * * *"
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Run everything (false: only what this branch changed against the default branch)"
+        type: boolean
+        default: true
 
 concurrency:
   group: spec-${{ github.ref }}
@@ -26,8 +28,29 @@ permissions:
   contents: read
 
 jobs:
+  # What can this change affect? See ci.yml and AGENTS.md ("CI: only what a change can affect").
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      spec_neoc: ${{ steps.affected.outputs.spec_neoc }}
+      spec_neocloud: ${{ steps.affected.outputs.spec_neocloud }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: affected
+        uses: ./.github/actions/affected
+        with:
+          full: ${{ inputs.full }}
+
   spec:
     name: spec (docker target)
+    needs: [changes]
+    # the neoc suite (spec/neoc) when neoc, what it is built from, or the suite changed; the NeoCloud suite and its
+    # console (spec/neocloud) likewise for neocloud
+    if: needs.changes.outputs.spec_neoc == 'true' || needs.changes.outputs.spec_neocloud == 'true'
     # 24.04, not ubuntu-latest: Playwright's Chromium does not support ubuntu 26.04 yet (the console suite installs it)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -65,6 +88,7 @@ jobs:
           cache-from: type=gha,scope=neoc-amd64
 
       - name: Build the neocloud image
+        if: needs.changes.outputs.spec_neocloud == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -87,9 +111,14 @@ jobs:
           NEOC_IMAGE: neoc:spec-ci
           NEOCLOUD_IMAGE: neocloud:spec-ci
           NEOC_NATIVE_BUILDER_IMAGE: neoc-native-builder:spec-ci
-        run: pytest neoc neocloud --ignore=neocloud/ui --target docker --spec-report -p no:cacheprovider | tee ../spec-report.txt
+        run: |
+          suites=()
+          if [ "${{ needs.changes.outputs.spec_neoc }}" = true ]; then suites+=(neoc); fi
+          if [ "${{ needs.changes.outputs.spec_neocloud }}" = true ]; then suites+=(neocloud --ignore=neocloud/ui); fi
+          pytest "${suites[@]}" --target docker --spec-report -p no:cacheprovider | tee ../spec-report.txt
 
       - name: NeoCloud console (spec/neocloud/ui, Playwright)
+        if: needs.changes.outputs.spec_neocloud == 'true'
         working-directory: spec
         env:
           NEOC_IMAGE: neoc:spec-ci

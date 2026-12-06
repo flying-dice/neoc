@@ -8,6 +8,7 @@ on:
       - 'crates/**'
       - 'Cargo.*'
       - 'rust-toolchain.toml'
+      - '!**/*.md'
   workflow_dispatch:
     inputs:
       mode:

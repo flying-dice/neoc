@@ -1,0 +1,77 @@
+name: Select what a change affects
+description: >-
+  Runs scripts/affected.py for the event that started the workflow and exposes what the change can affect. The job
+  must have checked out the repository with `fetch-depth: 0` first (a local action is read from the checkout).
+  Everything runs, with the reason in `reason`, on a tag, a nightly schedule, a manual run (unless `full: false`), a shared
+  root, or a base that cannot be resolved (new branch, force push, first push).
+
+inputs:
+  full:
+    description: "A workflow_dispatch `full` input: anything but `false` runs everything."
+    default: ""
+
+outputs:
+  full: { description: Run everything, value: "${{ steps.select.outputs.full }}" }
+  reason: { description: Why, value: "${{ steps.select.outputs.reason }}" }
+  docs_only: { description: Only documentation changed, value: "${{ steps.select.outputs.docs_only }}" }
+  rust: { description: Any Rust package is affected, value: "${{ steps.select.outputs.rust }}" }
+  packages: { description: Affected packages, space-separated, value: "${{ steps.select.outputs.packages }}" }
+  cargo_args: { description: "`--workspace` or `-p a -p b`; empty when no package is affected", value: "${{ steps.select.outputs.cargo_args }}" }
+  cargo_args_no_neocloud: { description: The same without the neocloud* crates (Windows), value: "${{ steps.select.outputs.cargo_args_no_neocloud }}" }
+  neoc: { description: The neoc binary is affected, value: "${{ steps.select.outputs.neoc }}" }
+  neocloud: { description: The neocloud binary is affected, value: "${{ steps.select.outputs.neocloud }}" }
+  console: { description: The NeoCloud console is affected, value: "${{ steps.select.outputs.console }}" }
+  kit: { description: The module kit is affected, value: "${{ steps.select.outputs.kit }}" }
+  images: { description: An image is affected, value: "${{ steps.select.outputs.images }}" }
+  spec_neoc: { description: The neoc executable spec should run, value: "${{ steps.select.outputs.spec_neoc }}" }
+  spec_neocloud: { description: The NeoCloud executable spec should run, value: "${{ steps.select.outputs.spec_neocloud }}" }
+  bench: { description: A benchmark or what it measures is affected, value: "${{ steps.select.outputs.bench }}" }
+  deps: { description: A manifest or lock file changed (cargo-deny), value: "${{ steps.select.outputs.deps }}" }
+
+runs:
+  using: composite
+  steps:
+    - id: select
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        REF_TYPE: ${{ github.ref_type }}
+        BEFORE: ${{ github.event.before }}
+        SHA: ${{ github.sha }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        FULL_INPUT: ${{ inputs.full }}
+      run: |
+        set -euo pipefail
+        args=()
+        if [ "$REF_TYPE" = tag ]; then
+          args=(--full-reason "a tag (a release)")
+        else
+          case "$EVENT" in
+            schedule) args=(--full-reason "the nightly run (the safety net)") ;;
+            pull_request) args=(--base "$PR_BASE" --head "$PR_HEAD" --merge-base) ;;
+            push) args=(--base "$BEFORE" --head "$SHA") ;;
+            workflow_dispatch)
+              if [ "$FULL_INPUT" = false ]; then
+                git fetch --quiet origin "$DEFAULT_BRANCH"
+                args=(--base "origin/$DEFAULT_BRANCH" --head "$SHA" --merge-base)
+              else
+                args=(--full-reason "a manual run (full)")
+              fi ;;
+            *) args=(--full-reason "an event ($EVENT) the selector does not know") ;;
+          esac
+        fi
+        # cargo metadata needs no dependencies, so any recent cargo will do: avoid installing the pinned toolchain here
+        run() { python3 scripts/affected.py "${args[@]}" --github-output "$GITHUB_OUTPUT"; }
+        RUSTUP_TOOLCHAIN=stable run || { rustup show >/dev/null; run; }
+        {
+          echo "### What this change affects"
+          echo
+          echo "Reason: $(grep '^reason=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2-)"
+          echo
+          echo '```'
+          grep -Ev '_json=|^packages' "$GITHUB_OUTPUT" | tail -22
+          echo "packages=$(grep '^packages=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2- | wc -w) of the workspace's packages"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
