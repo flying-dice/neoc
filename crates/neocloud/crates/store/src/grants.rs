@@ -2,7 +2,6 @@
 //! a grant) are the domain's (`neocloud_domain::apis`); this is where grants are kept and announced.
 
 use crate::{Store, store::CHANNEL};
-use neocloud_domain::apis;
 use serde::Serialize;
 use sqlx::{Postgres, Row, Transaction};
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,9 +15,6 @@ pub enum GrantChange<'a> {
     /// Grant exactly these.
     Replace { modules: &'a [String], by: &'a str },
 }
-
-/// The name the migration's completion is kept under in `platform_settings`.
-const MIGRATED: &str = "zero_trust_migrated";
 
 impl GrantChange<'_> {
     pub(crate) async fn apply(&self, tx: &mut Transaction<'_, Postgres>, app: &str) -> anyhow::Result<()> {
@@ -161,38 +157,5 @@ impl Store {
         }
         tx.commit().await?;
         Ok(removed)
-    }
-
-    /// Once, when a node first meets a store that predates grants: every app already deployed is granted what its
-    /// active bundle's code requires, so nothing that works stops working. Runs in the schema transaction (under its
-    /// advisory lock) and records itself, so it never runs again.
-    pub(crate) async fn migrate_to_zero_trust(tx: &mut Transaction<'_, Postgres>) -> anyhow::Result<()> {
-        if sqlx::query("SELECT 1 FROM platform_settings WHERE name = $1")
-            .bind(MIGRATED)
-            .fetch_optional(&mut **tx)
-            .await?
-            .is_some()
-        {
-            return Ok(());
-        }
-        let rows = sqlx::query(
-            "SELECT a.name, coalesce(r.bundle->'files', '{}'::jsonb) FROM apps a JOIN revisions r ON r.app = a.name AND r.id = a.active_revision",
-        )
-        .fetch_all(&mut **tx)
-        .await?;
-        for row in rows {
-            let app: String = row.try_get(0)?;
-            let files: BTreeMap<String, String> = serde_json::from_value(row.try_get(1)?)?;
-            let modules: Vec<String> = apis::required_by(&files).into_iter().collect();
-            GrantChange::Add { modules: &modules, by: "migration" }.apply(tx, &app).await?;
-            if !modules.is_empty() {
-                tracing::info!(%app, modules = %modules.join(", "), "granted the modules the deployed app requires (zero-trust migration)");
-            }
-        }
-        sqlx::query("INSERT INTO platform_settings (name, value) VALUES ($1, 'done')")
-            .bind(MIGRATED)
-            .execute(&mut **tx)
-            .await?;
-        Ok(())
     }
 }

@@ -14,7 +14,7 @@ The control surface as the node serves it today, with the intended changes marke
 |---|---|---|
 | `App` | Public | A name (lowercase letters, digits, inner hyphens, 48 at most), its live `Revision`, owned resources, exports, an allowlist and optional source. |
 | `Revision` | Public | An immutable stored bundle: a 16-digit content id, a label, a time, and the release it was built from, if any. |
-| `Grant` | Public | One module granted to one app, with who granted it (`console`, `cli`, `dev`, `mcp`, `install`, `migration`); every grant and revoke is also kept in the app's history (`GET /api/apps/<app>/grants-history`, MCP `grant_history`). |
+| `Grant` | Public | One module granted to one app, with who granted it (`console`, `cli`, `dev`, `mcp`, `install`); every grant and revoke is also kept in the app's history (`GET /api/apps/<app>/grants-history`, MCP `grant_history`). |
 | `Release` | Public | A version found at an app's source, with status `available`, `building`, `deployed`, `preview`, `needs-approval`, `superseded`, `failed` or `no-asset`. |
 | `Node` | Public | A running node: name, `healthy`, heartbeat age, loaded apps (revision, VMs, memory, idle seconds, load time, where loaded from) and native modules. |
 | `Adapter` | Public | An installed Luau telemetry adapter: name, port, digest, config, granted hosts, active, size, install time. |

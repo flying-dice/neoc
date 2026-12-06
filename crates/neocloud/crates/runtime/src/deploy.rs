@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt;
 
-/// Who may be recorded as granting a module through the control API (`install` and `migration` are the platform's).
+/// Who may be recorded as granting a module through the control API (`install`, accepting a release, is the platform's).
 pub const GRANTORS: &[&str] = &["console", "cli", "dev", "mcp"];
 
 #[derive(Deserialize)]

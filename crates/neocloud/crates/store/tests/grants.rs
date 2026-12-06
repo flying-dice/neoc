@@ -1,5 +1,5 @@
 //! Module grants against a real Postgres (`NEOCLOUD_TEST_DATABASE_URL`, a superuser URL), so it is ignored by default:
-//! changing them, their announcement, and the one-time migration of apps that predate them.
+//! changing them, their announcement and their history.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)] // test code
 
@@ -17,7 +17,7 @@ fn strings(names: &[&str]) -> Vec<String> {
 
 #[tokio::test]
 #[ignore = "needs NEOCLOUD_TEST_DATABASE_URL"]
-async fn grants_change_announce_and_migrate_once() {
+async fn grants_change_announce_and_keep_their_history() {
     let url = std::env::var("NEOCLOUD_TEST_DATABASE_URL").unwrap();
     let sealer = || Sealer::new(None).unwrap();
     let store = Store::connect(&url, sealer()).await.unwrap();
@@ -26,21 +26,17 @@ async fn grants_change_announce_and_migrate_once() {
     sqlx::query("DELETE FROM app_grants WHERE app = $1").bind(app).execute(&pool).await.unwrap();
     sqlx::query("DELETE FROM grant_history WHERE app = $1").bind(app).execute(&pool).await.unwrap();
 
-    // an app deployed before grants: its code requires modules it never declared
-    let old: Bundle = serde_json::from_value(serde_json::json!({
-        "files": { "main.luau": "local kv = require(\"neocloud:kv\")\nlocal json = require('lib:json')\nlocal x = require(\"lib:compile\")" }
+    // a plain deploy grants nothing; accepting a release grants as `install`
+    let bundle: Bundle = serde_json::from_value(serde_json::json!({
+        "files": { "main.luau": "local kv = require(\"neocloud:kv\")" }
     }))
     .unwrap();
-    store.deploy(app, "old", &old, &GrantChange::Keep).await.unwrap();
+    store.deploy(app, "first", &bundle, &GrantChange::Keep).await.unwrap();
     assert!(store.granted_modules(app).await.unwrap().is_empty(), "a plain deploy grants nothing");
-
-    // a node that meets this store for the first time grants what the active bundle requires, and only once
-    sqlx::query("DELETE FROM platform_settings WHERE name = 'zero_trust_migrated'")
-        .execute(&pool)
+    store
+        .change_grants(app, &GrantChange::Add { modules: &strings(&["neocloud:kv"]), by: "install" })
         .await
         .unwrap();
-    let node = Store::connect(&url, sealer()).await.unwrap();
-    assert_eq!(node.granted_modules(app).await.unwrap(), set(&["neocloud:kv", "lib:json"]));
     let by = |module: &'static str| {
         let pool = pool.clone();
         async move {
@@ -54,17 +50,7 @@ async fn grants_change_announce_and_migrate_once() {
             .unwrap()
         }
     };
-    assert_eq!(
-        (by("neocloud:kv").await.as_deref(), by("lib:json").await.as_deref()),
-        (Some("migration"), Some("migration"))
-    );
-    node.revoke_grant(app, "lib:json", "console").await.unwrap();
-    let again = Store::connect(&url, sealer()).await.unwrap();
-    assert_eq!(
-        again.granted_modules(app).await.unwrap(),
-        set(&["neocloud:kv"]),
-        "the migration doesn't run again"
-    );
+    assert_eq!(by("neocloud:kv").await.as_deref(), Some("install"));
 
     // changes: add, replace (keeps who granted what stayed), revoke, and every change is announced
     let mut changes = store.listen(&[CHANNEL]).await.unwrap();
@@ -87,7 +73,7 @@ async fn grants_change_announce_and_migrate_once() {
     assert_eq!(changes.recv().await.unwrap(), app);
     assert_eq!(
         (by("neocloud:kv").await.as_deref(), by("lib:json").await.as_deref(), by("std:time").await),
-        (Some("migration"), Some("cli"), None)
+        (Some("install"), Some("cli"), None)
     );
     assert!(store.revoke_grant(app, "lib:json", "mcp").await.unwrap());
     assert_eq!(changes.recv().await.unwrap(), app);

@@ -33,10 +33,10 @@ CREATE TABLE IF NOT EXISTS nodes (
   name TEXT PRIMARY KEY,
   started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  loaded JSONB NOT NULL DEFAULT '{}'::jsonb
+  loaded JSONB NOT NULL DEFAULT '{}'::jsonb,
+  adapters JSONB NOT NULL DEFAULT '{}'::jsonb,
+  native JSONB NOT NULL DEFAULT '[]'::jsonb
 );
-ALTER TABLE nodes ADD COLUMN IF NOT EXISTS adapters JSONB NOT NULL DEFAULT '{}'::jsonb;
-ALTER TABLE nodes ADD COLUMN IF NOT EXISTS native JSONB NOT NULL DEFAULT '[]'::jsonb;
 CREATE TABLE IF NOT EXISTS platform_settings (
   name TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -162,19 +162,6 @@ CREATE TABLE IF NOT EXISTS sources (
   checked_at TIMESTAMPTZ NOT NULL DEFAULT 'epoch',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
--- an early store kept shared connections: each app takes its connection's host and token, and the table goes
-ALTER TABLE sources ADD COLUMN IF NOT EXISTS kind TEXT;
-ALTER TABLE sources ADD COLUMN IF NOT EXISTS api TEXT;
-ALTER TABLE sources ADD COLUMN IF NOT EXISTS token TEXT;
-ALTER TABLE sources ADD COLUMN IF NOT EXISTS who TEXT;
-DO $$ BEGIN
-  IF to_regclass('connections') IS NOT NULL
-     AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'sources' AND column_name = 'connection') THEN
-    EXECUTE 'UPDATE sources s SET kind = c.kind, api = c.api, token = c.token, who = c.who FROM connections c WHERE c.name = s.connection';
-    ALTER TABLE sources DROP COLUMN connection;
-    DROP TABLE connections;
-  END IF;
-END $$;
 CREATE TABLE IF NOT EXISTS source_releases (
   app TEXT NOT NULL,
   tag TEXT NOT NULL,
@@ -189,12 +176,13 @@ CREATE TABLE IF NOT EXISTS source_releases (
   version TEXT,
   error TEXT,
   built_at TIMESTAMPTZ,
+  web_url TEXT,
+  -- a release held for approval: the modules it declares beyond the app's grants, and the manifest's name and
+  -- description
+  extra JSONB,
+  manifest JSONB,
   PRIMARY KEY (app, tag)
 );
-ALTER TABLE source_releases ADD COLUMN IF NOT EXISTS web_url TEXT;
--- a release held for approval: the modules it declares beyond the app's grants, and the manifest's name and description
-ALTER TABLE source_releases ADD COLUMN IF NOT EXISTS extra JSONB;
-ALTER TABLE source_releases ADD COLUMN IF NOT EXISTS manifest JSONB;
 ";
 
 /// Zero-trust module grants: the modules an app's VM may `require`.

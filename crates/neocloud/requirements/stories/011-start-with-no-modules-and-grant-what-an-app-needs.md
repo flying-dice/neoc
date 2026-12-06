@@ -25,7 +25,7 @@ Evidence from the code: (2) corrects the earlier "declared and granted; either a
 
 ## Notes
 
-From the code: every grant records who made it: `console`, `cli`, `dev`, `mcp`, `install` (accepting a release) or `migration` ([Record who granted each module](../decisions/033-record-who-granted-each-module.md)). The 39 offered modules are 8 platform, 5 standard and 26 library ones; the vendor (`vnd:`) modules left neoc and are native modules now.
+From the code: every grant records who made it: `console`, `cli`, `dev`, `mcp` or `install` (accepting a release) ([Record who granted each module](../decisions/033-record-who-granted-each-module.md)). The 39 offered modules are 8 platform, 5 standard and 26 library ones; the vendor (`vnd:`) modules left neoc and are native modules now.
 
 ## Related
 

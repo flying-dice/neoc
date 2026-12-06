@@ -62,7 +62,6 @@ impl Store {
             sqlx::raw_sql(*fragment).execute(&mut *tx).await?;
         }
         let apps_secret = Self::platform_secret(&mut tx, &sealer, APPS_SECRET).await?;
-        Self::migrate_to_zero_trust(&mut tx).await?;
         tx.commit().await?;
         Ok(Self { pool, sealer: Arc::new(sealer), apps_secret: apps_secret.into() })
     }
