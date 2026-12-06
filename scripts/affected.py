@@ -13,7 +13,8 @@ AGENTS.md for the rules and how a new suite plugs in.
     scripts/affected.py --files-from list.txt                 take the changed files from a list instead of git
     scripts/affected.py --github-output "$GITHUB_OUTPUT"      also append the outputs for a workflow
 
-Stdlib only. The rules are the tables below; `scripts/test_affected.py` covers them.
+Stdlib only. The rules are the tables below; `scripts/test_affected.py` covers them and
+`scripts/features/affected.feature` (behave) specifies the entry point on temporary Git repositories.
 """
 
 from __future__ import annotations
@@ -21,12 +22,16 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import json
+import os
+import posixpath
+import re
 import subprocess
 import sys
 
 # Paths that cannot change what runs: prose and agent configuration. A change made only of these runs the doc checks.
+# Markdown is NOT listed by extension: whether a file is documentation depends on where it is and whether the build
+# reads it (see `is_docs`). The vaults' stories and index are read by the spec and the bench (see STORY_VAULT).
 DOCS = [
-    "*.md",  # fnmatch's `*` crosses `/`, so this is every markdown file at any depth
     "requirements/*",
     "*/requirements/*",
     "_docs/*",
@@ -37,6 +42,15 @@ DOCS = [
     "CODEOWNERS",
     "LICENSE*",
 ]
+# Documentation that lives inside a package directory is only the prose a reader opens: its docs/ and requirements/
+# folders and the Markdown at its root (README.md, CHANGELOG.md). Everything else under a package directory (templates,
+# console assets, fixtures, any .md among them) is an input of that package, and so is any file its sources embed with
+# include_str!/include_bytes!. This is derived from the layout and the sources, so a new template needs no list entry.
+PACKAGE_PROSE_DIRS = ("docs/", "requirements/")
+EMBED = re.compile(r"""include_(?:str|bytes)!\(\s*"([^"]+)"\s*\)""")
+# The story vaults are read by the spec's traceability harness (collection fails when a story or criterion changes
+# under a test) and by `bench.py validate`: crates/<product>/requirements/{index.md,stories/*}.
+STORY_VAULT = re.compile(r"^crates/([^/]+)/requirements/(?:index\.md|stories/.+)$")
 # Except where the content is test input: an example project's README is read by the spec (spec/neoc/test_examples.py).
 NOT_DOCS = ["examples/*"]
 
@@ -53,6 +67,7 @@ FULL = [
     ".github/actions/*",
     "scripts/affected.py",
     "scripts/test_affected.py",
+    "scripts/features/*",
     "scripts/check-toolchain-pin.sh",
     "scripts/stamp-version.sh",
 ]
@@ -102,6 +117,41 @@ class Workspace:
                 best, best_len = name, len(d)
         return best
 
+    def embedded(self, path: str, root: str = ".") -> bool:
+        """Does a Rust source of the file's package embed it (include_str!/include_bytes! with a literal path)?"""
+        owner = self.owner(path)
+        if owner is None:
+            return False
+        for here, _, names in os.walk(os.path.join(root, self.dirs[owner])):
+            for name in names:
+                if not name.endswith(".rs"):
+                    continue
+                source = os.path.join(here, name)
+                try:
+                    text = open(source, encoding="utf-8").read()
+                except OSError:
+                    continue
+                rel = posixpath.dirname(os.path.relpath(source, root).replace(os.sep, "/"))
+                if any(posixpath.normpath(posixpath.join(rel, lit)) == path for lit in EMBED.findall(text)):
+                    return True
+        return False
+
+    def is_docs(self, path: str, root: str = ".") -> bool:
+        """Prose only: no build, test or spec reads it."""
+        if matches(path, NOT_DOCS):
+            return False
+        if matches(path, DOCS):
+            return True
+        if not path.endswith(".md"):
+            return False
+        owner = self.owner(path)
+        if owner is None:
+            return True  # Markdown outside every package (the repository's own README, AGENTS.md ...)
+        inside = path[len(self.dirs[owner]):]
+        if inside.startswith(PACKAGE_PROSE_DIRS) or "/" not in inside:
+            return not self.embedded(path, root)  # a package's root README is prose unless a source embeds it
+        return False  # templates/, console/, fixtures/ ...: an input of the package
+
     def dependents(self, changed: set[str]) -> set[str]:
         seen, todo = set(changed), list(changed)
         while todo:
@@ -127,7 +177,14 @@ def select(ws: Workspace, files: list[str], full_reason: str | None = None) -> d
         base = path.rsplit("/", 1)[-1]
         if base in ("Cargo.toml", "Cargo.lock", "deny.toml"):
             flags["deps"] = True
-        if matches(path, DOCS) and not matches(path, NOT_DOCS):
+        story = STORY_VAULT.match(path)
+        if story:
+            # read by the spec's traceability and by the bench inventory: not prose, even though it is Markdown
+            other += 1
+            flags["spec_neocloud" if story.group(1) == "neocloud" else "spec_neoc"] = True
+            flags["bench_path"] = True
+            continue
+        if ws.is_docs(path):
             docs += 1
             continue
         if matches(path, INERT):

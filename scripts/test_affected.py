@@ -64,11 +64,21 @@ class Selector(unittest.TestCase):
         self.assertIn("neoc-vm-lib-json", run("crates/neoc-vm-lib/json/features/parse.feature")["packages"])
 
     def test_documentation_only(self):
-        r = run("README.md", "crates/neoc/requirements/index.md", "_docs/x/neoc.md")
+        r = run("README.md", "crates/neoc/requirements/designs/a.md", "_docs/x/neoc.md")
         self.assertTrue(r["docs_only"] and not r["rust"] and not r["images"] and not r["spec_neoc"] and not r["full"])
 
     def test_a_readme_in_a_crate_selects_no_rust(self):
         self.assertFalse(run("crates/neoc-vm-lib/json/README.md")["rust"])
+
+    def test_a_template_inside_a_crate_is_an_input_of_it(self):
+        r = run("crates/neoc/templates/app/README.md")
+        self.assertFalse(r["docs_only"])
+        self.assertEqual(r["packages"], ["neoc"])
+
+    def test_a_story_runs_the_matching_spec_and_the_bench_inventory(self):
+        r = run("crates/neocloud/requirements/stories/001-x.md")
+        self.assertTrue(r["spec_neocloud"] and r["bench"] and not r["spec_neoc"] and not r["docs_only"])
+        self.assertTrue(run("crates/neoc/requirements/index.md")["spec_neoc"])
 
     def test_example_readme_is_test_input(self):
         r = run("examples/greeter-app/README.md")

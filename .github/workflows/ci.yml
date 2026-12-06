@@ -90,6 +90,9 @@ jobs:
       # the selector decides what every other job runs: its own tests run on every change
       - name: Test the change selector
         run: python3 -m unittest discover -s scripts
+      # the selector's black-box spec (Gherkin, run by behave as fd-build names for a Python CLI): it drives the entry point on temporary Git repositories
+      - name: Spec the change selector (behave)
+        run: pipx run --spec behave==1.3.3 behave scripts/features
       # pyflakes rules over the executable spec: unused imports, dead locals, undefined names
       - name: Lint spec (ruff)
         run: pipx run ruff==0.17.6 check --select F spec

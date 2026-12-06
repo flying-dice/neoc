@@ -15,7 +15,7 @@ outputs:
   reason: { description: Why, value: "${{ steps.select.outputs.reason }}" }
   docs_only: { description: Only documentation changed, value: "${{ steps.select.outputs.docs_only }}" }
   rust: { description: Any Rust package is affected, value: "${{ steps.select.outputs.rust }}" }
-  packages: { description: Affected packages, space-separated, value: "${{ steps.select.outputs.packages }}" }
+  packages: { description: "Affected packages, space-separated", value: "${{ steps.select.outputs.packages }}" }
   cargo_args: { description: "`--workspace` or `-p a -p b`; empty when no package is affected", value: "${{ steps.select.outputs.cargo_args }}" }
   cargo_args_no_neocloud: { description: The same without the neocloud* crates (Windows), value: "${{ steps.select.outputs.cargo_args_no_neocloud }}" }
   neoc: { description: The neoc binary is affected, value: "${{ steps.select.outputs.neoc }}" }
