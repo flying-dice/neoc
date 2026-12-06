@@ -1,3 +1,3 @@
 [submodule ".agents/skills/executable-specs"]
 	path = .agents/skills/executable-specs
-	url = https://github.com/flying-dice/executable-specs.git
+	url = https://github.com/flying-dice/executable-specs-skill.git
