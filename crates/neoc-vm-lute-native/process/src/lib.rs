@@ -4,6 +4,7 @@
 //! Only what neoc implements is in the table, each as Lute's C++ behaves; the rest of Lute's (`run`, `system`,
 //! `homedir`, `execPath`, `env`, `args`) is absent until it is built, not imitated.
 
+use neoc_vm_core::lute::{LuteError, LuteResult, function};
 use neoc_vm_core::mlua::{self, Function, Lua, Table, Value};
 
 neoc_vm_core::inventory::submit! {
@@ -28,15 +29,13 @@ pub fn open(lua: &Lua) -> mlua::Result<Table> {
 /// written out. neoc ends it as it ends every run ([`neoc_vm_std::exit`]): the processes the script started are
 /// killed first.
 fn exit(lua: &Lua) -> mlua::Result<Function> {
-    lua.create_function(|lua, code: Option<Value>| -> mlua::Result<()> {
+    function(lua, |lua, code: Option<Value>| -> LuteResult<()> {
         let code = match code {
             None | Some(Value::Nil) => 0,
             Some(value) => {
                 let kind = value.type_name();
                 let number = lua.coerce_number(value)?.ok_or_else(|| {
-                    mlua::Error::runtime(format!(
-                        "invalid argument #1 to 'exit' (number expected, got {kind})"
-                    ))
+                    LuteError::Located(format!("invalid argument #1 to 'exit' (number expected, got {kind})"))
                 })?;
                 exit_code(number)
             }
@@ -56,11 +55,11 @@ fn exit_code(number: f64) -> i32 {
 /// `cwd()`: the program's working folder, as Lute's `cwd` gives it from libuv's `uv_cwd` (`getcwd`): absolute, with
 /// no trailing separator but at a root, and as the bytes the system holds.
 fn cwd(lua: &Lua) -> mlua::Result<Function> {
-    lua.create_function(|lua, ()| {
+    function(lua, |lua, ()| {
         let dir = std::env::current_dir().map_err(|error| {
-            mlua::Error::runtime(format!("failed to get current working directory: {error}"))
+            LuteError::Located(format!("failed to get current working directory: {error}"))
         })?;
-        lua.create_string(os_bytes(dir.as_os_str()).as_ref())
+        Ok(lua.create_string(os_bytes(dir.as_os_str()).as_ref())?)
     })
 }
 
@@ -131,12 +130,18 @@ mod tests {
         assert_eq!(std::path::PathBuf::from(cwd), std::env::current_dir().unwrap());
     }
 
+    /// Refused as Lute's `luaL_optinteger` refuses it: a string after the calling line, which `pcall` catches.
     #[test]
     fn a_code_that_is_not_a_number_is_refused_as_lute_refuses_it() {
         let lua = mlua::Lua::new();
         lua.globals().set("process", open(&lua).unwrap()).unwrap();
-        let error = lua.load("process.exit({})").exec().unwrap_err().to_string();
-        assert!(error.contains("invalid argument #1 to 'exit' (number expected, got table)"), "{error}");
+        let (kind, error): (String, String) = lua
+            .load("local _, e = pcall(function() process.exit({}) end) return typeof(e), e")
+            .set_name("@main.luau")
+            .eval()
+            .unwrap();
+        assert_eq!(kind, "string");
+        assert_eq!(error, "main.luau:1: invalid argument #1 to 'exit' (number expected, got table)");
     }
 
     #[test]

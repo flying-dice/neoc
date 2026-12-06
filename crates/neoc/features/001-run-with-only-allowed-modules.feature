@@ -44,11 +44,11 @@ Feature: Run a script with only the modules it was allowed
     And the file `made.txt` contains `hi`
 
   @ac-3
-  Scenario: The globals that would bypass the module system are absent and the safe ones stay
+  Scenario: The globals Lute does not offer are absent and the ones it offers are there
     Given a file `main.luau` containing:
       """
       local removed = { "load", "loadstring", "dofile", "loadfile", "getfenv", "setfenv", "module",
-        "collectgarbage", "gcinfo", "io", "os", "debug", "vector", "integer" }
+        "collectgarbage", "io" }
       local present = {}
       for _, name in ipairs(removed) do
         if _G[name] ~= nil then present[#present + 1] = name end
@@ -57,7 +57,8 @@ Feature: Run a script with only the modules it was allowed
       if coroutine.close ~= nil then present[#present + 1] = "coroutine.close" end
       print("present:" .. table.concat(present, ","))
       local missing = {}
-      for _, name in ipairs({ "coroutine", "table", "string", "math", "bit32", "buffer", "require", "package", "print", "pcall", "newproxy", "utf8" }) do
+      for _, name in ipairs({ "coroutine", "table", "string", "math", "bit32", "buffer", "utf8", "os", "debug",
+        "vector", "integer", "gcinfo", "newproxy", "require", "package", "print", "pcall" }) do
         if _G[name] == nil then missing[#missing + 1] = name end
       end
       print("missing:" .. table.concat(missing, ","))
@@ -68,6 +69,62 @@ Feature: Run a script with only the modules it was allowed
       """
       present:
       missing:
+      """
+
+  @ac-3
+  Scenario: The built-ins are read-only as in Lute and a script's own globals are its own
+    Given a file `main.luau` containing:
+      """
+      for _, write in { "string.extra = 1", "_G.extra = 1", "os.time = nil" } do
+        local ok, err = pcall(function()
+          if write == "string.extra = 1" then string.extra = 1 end
+          if write == "_G.extra = 1" then _G.extra = 1 end
+          if write == "os.time = nil" then (os :: any).time = nil end
+        end)
+        print(write .. " refused: " .. tostring(not ok and string.find(tostring(err), "readonly", 1, true) ~= nil))
+      end
+      mine = 7
+      local saved = print
+      print = function(value) saved("mine: " .. tostring(value)) end
+      print(mine)
+      print = saved
+      package.path = "./?.luau"
+      print(package.path)
+      """
+    When I run neoc run main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      string.extra = 1 refused: true
+      _G.extra = 1 refused: true
+      os.time = nil refused: true
+      mine: 7
+      ./?.luau
+      """
+
+  @ac-3
+  Scenario: A module required by path has globals of its own, as in Lute
+    Given a file `mod.luau` containing:
+      """
+      leaked = "from module"
+      return { printer = type(print), mine = tostring(mine) }
+      """
+    And a file `main.luau` containing:
+      """
+      mine = "from main"
+      local saved = print
+      print = "shadowed"
+      local seen = require("./mod")
+      print = saved
+      print("module sees print as " .. seen.printer .. " and mine as " .. seen.mine)
+      print("main sees leaked as " .. tostring(leaked))
+      """
+    When I run neoc run main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      module sees print as function and mine as nil
+      main sees leaked as nil
       """
 
   @ac-4

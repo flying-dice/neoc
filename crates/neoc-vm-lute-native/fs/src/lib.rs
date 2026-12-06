@@ -1,0 +1,857 @@
+//! `@lute/fs`, as Lute's `lute/fs/src/fs.cpp` and `fs_impl.cpp` build it (`luteopen_fs`): a read-only table of
+//! functions over files and folders.
+//!
+//! Each function behaves as Lute's C++ does where that differs from its `.luau` definitions: a handle is opened with
+//! the flags Lute derives from the mode string (so `"x"` is a read-only handle on a new file and `"a"` does not
+//! create), errors are raised as Lute raises them, as plain strings ([`neoc_vm_core::lute::function`]): what libuv
+//! refuses is the message alone (`Error opening file <path>: <libuv's text>`), and a bad argument is `luaL_error`'s,
+//! after the calling line. A listing is sorted as libuv's `scandir` sorts it, and `copy` is libuv's `uv_fs_copyfile`
+//! (a file copied onto itself is left as it is). Only what neoc implements is in the table. Absent until built, not
+//! imitated: `watch` (it calls back through Lute's scheduler, which is step 8's `task`), and the `created`,
+//! `accessed` and `modified` fields of `stat` (they are `@lute/time` durations, step 7). Lute's functions yield to its
+//! scheduler while libuv works; here each runs to completion in the call (a known difference until step 8).
+
+#![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
+
+use std::ffi::OsStr;
+use std::fs::File;
+use std::io::{self, Read as _, Write as _};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use neoc_vm_core::lute::{LuteError, LuteResult, function};
+use neoc_vm_core::mlua::{self, AnyUserData, Lua, MultiValue, Table, UserData, Value};
+
+neoc_vm_core::inventory::submit! {
+    neoc_vm_core::lute::LuteModule { name: "fs", open }
+}
+
+/// An open file. Lute hands scripts a light userdata holding a descriptor; closing it leaves the handle refusing use.
+struct Handle(Mutex<Option<File>>);
+
+impl UserData for Handle {}
+
+/// The module's table, read-only as Lute leaves it.
+///
+/// # Errors
+/// Fails when the engine cannot allocate the table or a function.
+pub fn open(lua: &Lua) -> mlua::Result<Table> {
+    let fs = lua.create_table()?;
+    fs.raw_set("open", function(lua, open_file)?)?;
+    fs.raw_set("read", function(lua, read)?)?;
+    fs.raw_set("write", function(lua, write)?)?;
+    fs.raw_set("close", function(lua, close)?)?;
+    fs.raw_set("remove", function(lua, remove)?)?;
+    fs.raw_set("stat", function(lua, stat)?)?;
+    fs.raw_set("exists", function(lua, exists)?)?;
+    fs.raw_set("type", function(lua, type_of)?)?;
+    fs.raw_set("link", function(lua, link)?)?;
+    fs.raw_set("symlink", function(lua, symlink)?)?;
+    fs.raw_set("copy", function(lua, copy)?)?;
+    fs.raw_set("mkdir", function(lua, mkdir)?)?;
+    fs.raw_set("listdir", function(lua, listdir)?)?;
+    fs.raw_set("rmdir", function(lua, rmdir)?)?;
+    fs.set_readonly(true);
+    Ok(fs)
+}
+
+// ---- arguments, as Lute's `luaL_check*` and argument counts read them ----
+
+/// Raises `message` as `luaL_errorL` raises it from a C function: after the calling line.
+fn fail<T>(message: impl Into<String>) -> LuteResult<T> {
+    Err(LuteError::Located(message.into()))
+}
+
+/// Raises what libuv refused as Lute's `UVRequest::fail` raises it: the message alone.
+fn refused<T>(message: impl Into<String>) -> LuteResult<T> {
+    Err(LuteError::Plain(message.into()))
+}
+
+/// `luaL_checkstring(L, index)` (1-based): a string, or a number converted to one; the string's bytes. Otherwise
+/// `luaL_typeerror`'s message: `invalid argument` for a value of another type, `missing argument` for none.
+fn check_string(lua: &Lua, args: &MultiValue, index: usize, function: &str) -> LuteResult<Vec<u8>> {
+    let value = args.get(index - 1).cloned();
+    let got = match value {
+        Some(Value::String(text)) => return Ok(text.as_bytes().to_vec()),
+        Some(number @ (Value::Integer(_) | Value::Number(_))) => {
+            if let Some(text) = lua.coerce_string(number)? {
+                return Ok(text.as_bytes().to_vec());
+            }
+            "number"
+        }
+        Some(other) => other.type_name(),
+        None => return fail(format!("missing argument #{index} to '{function}' (string expected)")),
+    };
+    fail(format!("invalid argument #{index} to '{function}' (string expected, got {got})"))
+}
+
+/// A path argument as the system's path.
+fn path_of(bytes: &[u8]) -> PathBuf {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt as _;
+        PathBuf::from(OsStr::from_bytes(bytes))
+    }
+    #[cfg(not(unix))]
+    {
+        PathBuf::from(OsStr::new(&*String::from_utf8_lossy(bytes)))
+    }
+}
+
+/// A path as `%s` prints it in Lute's messages.
+fn shown(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// libuv's text for an I/O error (`uv_strerror`).
+fn uv_strerror(error: &io::Error) -> String {
+    #[cfg(unix)]
+    if let Some(code) = error.raw_os_error() {
+        use rustix::io::Errno;
+        let errno = Errno::from_raw_os_error(code);
+        let text = match errno {
+            Errno::ACCESS => "permission denied",
+            Errno::PERM => "operation not permitted",
+            Errno::NOENT => "no such file or directory",
+            Errno::EXIST => "file already exists",
+            Errno::NOTDIR => "not a directory",
+            Errno::ISDIR => "illegal operation on a directory",
+            Errno::NOTEMPTY => "directory not empty",
+            Errno::XDEV => "cross-device link not permitted",
+            Errno::INVAL => "invalid argument",
+            Errno::BADF => "bad file descriptor",
+            Errno::LOOP => "too many symbolic links encountered",
+            Errno::NAMETOOLONG => "name too long",
+            Errno::NOSPC => "no space left on device",
+            Errno::ROFS => "read-only file system",
+            Errno::MLINK => "too many links",
+            Errno::BUSY => "resource busy or locked",
+            Errno::MFILE => "too many open files",
+            Errno::NFILE => "file table overflow",
+            Errno::IO => "i/o error",
+            Errno::FBIG => "file too large",
+            Errno::NOMEM => "not enough memory",
+            Errno::TXTBSY => "text file is busy",
+            Errno::NXIO => "no such device or address",
+            Errno::NODEV => "no such device",
+            Errno::SPIPE => "invalid seek",
+            Errno::FAULT => "bad address in system call argument",
+            Errno::AGAIN => "resource temporarily unavailable",
+            _ => "unknown error",
+        };
+        return text.to_owned();
+    }
+    // Elsewhere (Windows) by kind, as libuv maps the system's codes (`uv_translate_sys_error`): `ERROR_DIR_NOT_EMPTY`
+    // is `ENOTEMPTY`, `ERROR_DIRECTORY` is `ENOTDIR` and a sharing or lock violation is `EBUSY`.
+    match error.kind() {
+        io::ErrorKind::NotFound => "no such file or directory",
+        io::ErrorKind::PermissionDenied => "permission denied",
+        io::ErrorKind::AlreadyExists => "file already exists",
+        io::ErrorKind::InvalidInput => "invalid argument",
+        io::ErrorKind::DirectoryNotEmpty => "directory not empty",
+        io::ErrorKind::NotADirectory => "not a directory",
+        io::ErrorKind::ResourceBusy => "resource busy or locked",
+        _ => "unknown error",
+    }
+    .to_owned()
+}
+
+// ---- handles ----
+
+/// `getFileHandle`: the handle at argument 1, or Lute's refusal.
+fn handle_of(args: &MultiValue) -> LuteResult<AnyUserData> {
+    match args.front() {
+        Some(Value::UserData(data)) if data.is::<Handle>() => Ok(data.clone()),
+        _ => fail("Error: expected file handle"),
+    }
+}
+
+/// The flags Lute's `setFlags` derives from a mode string, and the creation mode it picks.
+#[derive(Default)]
+struct Flags {
+    /// The `O_*` bits set so far ([`WRITE_ONLY`] and the rest).
+    bits: u8,
+    mode: u32,
+}
+
+/// `O_WRONLY`.
+const WRITE_ONLY: u8 = 1;
+/// `O_RDWR`, set by `+`.
+const READ_WRITE: u8 = 2;
+/// `O_TRUNC`.
+const TRUNCATE: u8 = 4;
+/// `O_CREAT`.
+const CREATE: u8 = 8;
+/// `O_EXCL`.
+const EXCLUSIVE: u8 = 16;
+/// `O_APPEND`.
+const APPEND: u8 = 32;
+
+impl Flags {
+    /// `setFlags`: each character in turn, as the C switch reads it. `None` when a character is not a mode.
+    fn parse(mode: &[u8]) -> Option<Self> {
+        let mut flags = Self::default();
+        for &c in mode {
+            match c {
+                b'r' => {}
+                b'w' => {
+                    flags.bits |= WRITE_ONLY | TRUNCATE | CREATE;
+                    flags.mode = 0o666;
+                }
+                b'x' => {
+                    flags.bits |= CREATE | EXCLUSIVE;
+                    flags.mode = 0o700;
+                }
+                b'a' => flags.bits |= WRITE_ONLY | APPEND,
+                b'+' => {
+                    flags.bits = (flags.bits & !WRITE_ONLY) | READ_WRITE;
+                    if flags.has(TRUNCATE) {
+                        flags.bits |= CREATE;
+                        flags.mode = 0o777;
+                    }
+                }
+                _ => return None,
+            }
+        }
+        Some(flags)
+    }
+
+    fn has(&self, bit: u8) -> bool {
+        self.bits & bit != 0
+    }
+}
+
+/// `open(path, flags, mode)` as `open(2)` takes them.
+#[cfg(unix)]
+fn open_with(path: &Path, flags: &Flags) -> io::Result<File> {
+    use rustix::fs::{Mode, OFlags};
+    let mut bits = OFlags::CLOEXEC;
+    match (flags.has(READ_WRITE), flags.has(WRITE_ONLY)) {
+        (true, true) => bits |= OFlags::RDWR | OFlags::WRONLY,
+        (true, false) => bits |= OFlags::RDWR,
+        (false, true) => bits |= OFlags::WRONLY,
+        (false, false) => {}
+    }
+    bits.set(OFlags::TRUNC, flags.has(TRUNCATE));
+    bits.set(OFlags::CREATE, flags.has(CREATE));
+    bits.set(OFlags::EXCL, flags.has(EXCLUSIVE));
+    bits.set(OFlags::APPEND, flags.has(APPEND));
+    #[allow(clippy::useless_conversion)]
+    let mode = Mode::from_bits_truncate(flags.mode.try_into().unwrap_or(0));
+    Ok(File::from(rustix::fs::open(path, bits, mode)?))
+}
+
+/// The same on Windows, as libuv's `fs__open` turns the flags into `CreateFileW`'s: the access (`FILE_GENERIC_READ`
+/// for a handle that does not write) and the disposition (`O_CREAT | O_EXCL` is `CREATE_NEW`, whatever the access).
+#[cfg(not(unix))]
+fn open_with(path: &Path, flags: &Flags) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    /// `FILE_GENERIC_READ`, the access libuv asks for a handle that only reads.
+    const FILE_GENERIC_READ: u32 = 0x0012_0089;
+    let write = flags.has(WRITE_ONLY) || flags.has(READ_WRITE);
+    let exclusive = flags.has(CREATE) && flags.has(EXCLUSIVE);
+    let mut options = std::fs::OpenOptions::new();
+    options
+        .read(flags.has(READ_WRITE) || !flags.has(WRITE_ONLY))
+        .write(write && !flags.has(APPEND))
+        .append(flags.has(APPEND))
+        .truncate(flags.has(TRUNCATE))
+        .create(flags.has(CREATE) && !exclusive)
+        .create_new(exclusive);
+    if exclusive && !write {
+        // std creates a file only for a handle that writes: ask for one, then give it libuv's read-only access.
+        options.write(true).access_mode(FILE_GENERIC_READ);
+    }
+    options.open(path)
+}
+
+/// `open(path, mode?)`: opens `path`, `mode` defaulting to `"r"`.
+fn open_file(lua: &Lua, args: MultiValue) -> LuteResult<AnyUserData> {
+    if args.is_empty() {
+        return fail("Error: no file supplied\n");
+    }
+    let path = check_string(lua, &args, 1, "open")?;
+    let mode = match args.get(1) {
+        None | Some(Value::Nil) => b"r".to_vec(),
+        Some(_) => check_string(lua, &args, 2, "open")?,
+    };
+    let Some(flags) = Flags::parse(&mode) else {
+        return fail(format!("Error decoding mode: {}\n", shown(&mode)));
+    };
+    match open_with(&path_of(&path), &flags) {
+        Ok(file) => Ok(lua.create_userdata(Handle(Mutex::new(Some(file))))?),
+        Err(error) => refused(format!("Error opening file {}: {}", shown(&path), uv_strerror(&error))),
+    }
+}
+
+/// `read(handle)`: the rest of the file from the handle's position, to its end.
+fn read(lua: &Lua, args: MultiValue) -> LuteResult<mlua::LuaString> {
+    let data = handle_of(&args)?;
+    let handle = data.borrow::<Handle>()?;
+    let mut guard = handle.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(file) = guard.as_mut() else {
+        return fail("File handle is closed");
+    };
+    let mut bytes = Vec::new();
+    match file.read_to_end(&mut bytes) {
+        Ok(_) => Ok(lua.create_string(bytes)?),
+        Err(error) => refused(format!("Error reading file: {}", uv_strerror(&error))),
+    }
+}
+
+/// `write(handle, contents)`: writes all of `contents` at the handle's position (the end, for an appending one).
+fn write(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+    let data = handle_of(&args)?;
+    let contents = check_string(lua, &args, 2, "write")?;
+    let handle = data.borrow::<Handle>()?;
+    let mut guard = handle.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(file) = guard.as_mut() else {
+        return fail("File handle is closed");
+    };
+    file.write_all(&contents).or_else(|error| refused(format!("Error writing file: {}", uv_strerror(&error))))
+}
+
+/// `close(handle)`: closes the handle; closing it again is an error.
+fn close(_lua: &Lua, args: MultiValue) -> LuteResult<()> {
+    let data = handle_of(&args)?;
+    let handle = data.borrow::<Handle>()?;
+    let mut guard = handle.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match guard.take() {
+        Some(file) => {
+            drop(file);
+            Ok(())
+        }
+        None => fail("File handle is already closed"),
+    }
+}
+
+// ---- paths ----
+
+/// `remove(path)`: unlinks a file (a folder is refused, as `unlink` refuses it).
+fn remove(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+    if args.is_empty() {
+        return fail("Error: no file supplied\n");
+    }
+    if args.len() > 1 {
+        return fail("Error: too many arguments supplied\n");
+    }
+    let path = check_string(lua, &args, 1, "remove")?;
+    std::fs::remove_file(path_of(&path))
+        .or_else(|error| refused(format!("Error removing file {}: {}", shown(&path), uv_strerror(&error))))
+}
+
+/// `mkdir(path)`: creates one folder, mode 0777 under the umask.
+fn mkdir(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+    if args.len() != 1 {
+        return fail("Error: expected 1 argument\n");
+    }
+    let path = check_string(lua, &args, 1, "mkdir")?;
+    std::fs::create_dir(path_of(&path)).or_else(|error| {
+        refused(format!("Error creating directory {}: {}", shown(&path), uv_strerror(&error)))
+    })
+}
+
+/// `rmdir(path)`: removes an empty folder.
+fn rmdir(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+    if args.is_empty() {
+        return fail("rmdir: no path supplied\n");
+    }
+    if args.len() > 1 {
+        return fail("rmdir: too many arguments supplied\n");
+    }
+    let path = check_string(lua, &args, 1, "rmdir")?;
+    std::fs::remove_dir(path_of(&path)).or_else(|error| {
+        refused(format!("Error removing directory {}: {}", shown(&path), uv_strerror(&error)))
+    })
+}
+
+/// Lute's name for what `mode` says an entry is (`fileModeToType`): checked in its order, symbolic links only for
+/// an entry that was not followed.
+fn type_name(kind: std::fs::FileType) -> &'static str {
+    if kind.is_dir() {
+        "dir"
+    } else if kind.is_file() {
+        "file"
+    } else if cfg!(unix) && is_char(kind) {
+        "char"
+    } else if kind.is_symlink() {
+        "link"
+    } else if cfg!(unix) && is_block(kind) {
+        "block"
+    } else if cfg!(unix) && is_fifo(kind) {
+        "fifo"
+    } else if cfg!(unix) && is_socket(kind) {
+        "socket"
+    } else {
+        "unknown"
+    }
+}
+
+#[cfg(unix)]
+fn is_char(kind: std::fs::FileType) -> bool {
+    std::os::unix::fs::FileTypeExt::is_char_device(&kind)
+}
+#[cfg(unix)]
+fn is_block(kind: std::fs::FileType) -> bool {
+    std::os::unix::fs::FileTypeExt::is_block_device(&kind)
+}
+#[cfg(unix)]
+fn is_fifo(kind: std::fs::FileType) -> bool {
+    std::os::unix::fs::FileTypeExt::is_fifo(&kind)
+}
+#[cfg(unix)]
+fn is_socket(kind: std::fs::FileType) -> bool {
+    std::os::unix::fs::FileTypeExt::is_socket(&kind)
+}
+#[cfg(not(unix))]
+fn is_char(_: std::fs::FileType) -> bool {
+    false
+}
+#[cfg(not(unix))]
+fn is_block(_: std::fs::FileType) -> bool {
+    false
+}
+#[cfg(not(unix))]
+fn is_fifo(_: std::fs::FileType) -> bool {
+    false
+}
+#[cfg(not(unix))]
+fn is_socket(_: std::fs::FileType) -> bool {
+    false
+}
+
+/// Whether no one may write to the entry: `!(mode & 0222)`.
+fn is_readonly(metadata: &std::fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        metadata.permissions().mode() & 0o222 == 0
+    }
+    #[cfg(not(unix))]
+    {
+        metadata.permissions().readonly()
+    }
+}
+
+/// `stat(path)`: `{ type, size, permissions = { readonly } }` of what `path` leads to (links are followed).
+/// `created`, `accessed` and `modified` are absent: they are `@lute/time` durations.
+fn stat(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
+    let path = check_string(lua, &args, 1, "stat")?;
+    let metadata = std::fs::metadata(path_of(&path)).or_else(|error| {
+        refused(format!("Error getting metadata of file {}: {}", shown(&path), uv_strerror(&error)))
+    })?;
+    let table = lua.create_table_with_capacity(0, 3)?;
+    table.raw_set("type", type_name(metadata.file_type()))?;
+    // Lute converts the size to a double, "fine unless the file is 9 petabytes".
+    #[allow(clippy::cast_precision_loss)]
+    table.raw_set("size", metadata.len() as f64)?;
+    let permissions = lua.create_table_with_capacity(0, 1)?;
+    permissions.raw_set("readonly", is_readonly(&metadata))?;
+    table.raw_set("permissions", permissions)?;
+    Ok(table)
+}
+
+/// `exists(path)`: whether `path` leads to something (`access(F_OK)`); only "no such entry" is a plain `false`.
+fn exists(lua: &Lua, args: MultiValue) -> LuteResult<bool> {
+    if args.len() > 1 {
+        return fail("exists: too many arguments supplied\n");
+    }
+    let path = check_string(lua, &args, 1, "exists")?;
+    match std::fs::metadata(path_of(&path)) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => {
+            refused(format!("exists: Error checking existence of {}: {}", shown(&path), uv_strerror(&error)))
+        }
+    }
+}
+
+/// `type(path)`: what `path` leads to: `file`, `dir`, `char`, `block`, `fifo`, `socket` or `unknown`.
+fn type_of(lua: &Lua, args: MultiValue) -> LuteResult<&'static str> {
+    let path = check_string(lua, &args, 1, "type")?;
+    let metadata = std::fs::metadata(path_of(&path)).or_else(|error| {
+        refused(format!("Error getting type of file {}: {}", shown(&path), uv_strerror(&error)))
+    })?;
+    Ok(type_name(metadata.file_type()))
+}
+
+/// The two paths of `link`, `symlink` and `copy`, after Lute's argument-count check.
+fn pair(lua: &Lua, args: &MultiValue, function: &str) -> LuteResult<(Vec<u8>, Vec<u8>)> {
+    if args.len() > 2 {
+        return fail(format!("{function}: too many arguments supplied\n"));
+    }
+    Ok((check_string(lua, args, 1, function)?, check_string(lua, args, 2, function)?))
+}
+
+/// `link(path, dest)`: a hard link at `dest` to `path`.
+fn link(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+    let (path, dest) = pair(lua, &args, "link")?;
+    std::fs::hard_link(path_of(&path), path_of(&dest)).or_else(|error| {
+        refused(format!(
+            "link: Error creating link from {} to {}: {}",
+            shown(&path),
+            shown(&dest),
+            uv_strerror(&error)
+        ))
+    })
+}
+
+/// `symlink(path, dest)`: a symbolic link at `dest` that says `path`.
+fn symlink(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+    let (path, dest) = pair(lua, &args, "symlink")?;
+    make_symlink(&path_of(&path), &path_of(&dest)).or_else(|error| {
+        refused(format!(
+            "symlink: Error creating symlink from {} to {}: {}",
+            shown(&path),
+            shown(&dest),
+            uv_strerror(&error)
+        ))
+    })
+}
+
+#[cfg(unix)]
+fn make_symlink(target: &Path, link: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+/// On Windows Lute asks for a directory link when the target is a folder.
+#[cfg(not(unix))]
+fn make_symlink(target: &Path, link: &Path) -> io::Result<()> {
+    if target.is_dir() {
+        std::os::windows::fs::symlink_dir(target, link)
+    } else {
+        std::os::windows::fs::symlink_file(target, link)
+    }
+}
+
+/// `copy(path, dest)`: copies a file, replacing `dest` (`uv_fs_copyfile` with no flags).
+fn copy(lua: &Lua, args: MultiValue) -> LuteResult<()> {
+    let (path, dest) = pair(lua, &args, "copy")?;
+    copy_file(&path_of(&path), &path_of(&dest)).or_else(|error| {
+        refused(format!(
+            "copy: Error copying file from {} to {}: {}",
+            shown(&path),
+            shown(&dest),
+            uv_strerror(&error)
+        ))
+    })
+}
+
+/// libuv 1.50's `uv__fs_copyfile` on Unix. The source is opened to read, and the destination to write, created with
+/// the source's mode when it is not there and not truncated yet. When the two are one file (the same path twice, or
+/// two hard links) nothing more is done and the copy succeeds; otherwise the destination is truncated, given the
+/// source's times, owner (where allowed) and mode, then the source's bytes. When a step fails the destination is
+/// removed.
+#[cfg(unix)]
+fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
+    let mut source = File::open(from)?;
+    let metadata = source.metadata()?;
+    let mut dest =
+        std::fs::OpenOptions::new().write(true).create(true).mode(metadata.mode() & 0o7777).open(to)?;
+    let copied = fill(&mut source, &metadata, &mut dest);
+    drop(dest);
+    if copied.is_err() {
+        let _ = std::fs::remove_file(to);
+    }
+    copied
+}
+
+/// What `uv__fs_copyfile` does once both files are open.
+#[cfg(unix)]
+fn fill(source: &mut File, metadata: &std::fs::Metadata, dest: &mut File) -> io::Result<()> {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    let existing = dest.metadata()?;
+    if (metadata.dev(), metadata.ino()) == (existing.dev(), existing.ino()) {
+        return Ok(());
+    }
+    if let Err(error) = dest.set_len(0) {
+        // libuv lets pass an empty file it could not truncate (ceph-fuse refuses a new read-only file).
+        if error.kind() != io::ErrorKind::PermissionDenied || existing.len() > 0 {
+            return Err(error);
+        }
+    }
+    let times =
+        std::fs::FileTimes::new().set_accessed(metadata.accessed()?).set_modified(metadata.modified()?);
+    dest.set_times(times)?;
+    // `cp -p` does not care whether the owner can be given, and neither does libuv.
+    let _ = std::os::unix::fs::fchown(&*dest, Some(metadata.uid()), Some(metadata.gid()));
+    dest.set_permissions(std::fs::Permissions::from_mode(metadata.mode() & 0o7777))?;
+    io::copy(source, dest).map(drop)
+}
+
+/// libuv 1.50's `fs__copyfile` on Windows: `CopyFileW`, and when that refuses because the file is busy, success if the
+/// two paths are one file.
+#[cfg(not(unix))]
+fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
+    /// The system's codes libuv reads as `UV_EBUSY`: `ERROR_SHARING_VIOLATION`, `ERROR_LOCK_VIOLATION` and
+    /// `ERROR_PIPE_BUSY`.
+    const BUSY: [i32; 3] = [32, 33, 231];
+    match std::fs::copy(from, to) {
+        Ok(_) => Ok(()),
+        Err(error)
+            if error.raw_os_error().is_some_and(|code| BUSY.contains(&code))
+                && same_file::is_same_file(from, to).unwrap_or(false) =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// `listdir(path)`: `{ { name, type } }` for the entries of a folder, sorted by name as `scandir`'s `alphasort` sorts
+/// in the C locale, a link reported as `link`.
+fn listdir(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
+    if args.len() > 1 {
+        return fail("listdir: too many arguments supplied\n");
+    }
+    let path = check_string(lua, &args, 1, "listdir")?;
+    let listing = |error: &io::Error| {
+        format!("listdir: Error listing directory {} ({})", shown(&path), uv_strerror(error))
+    };
+    let reader = std::fs::read_dir(path_of(&path)).or_else(|error| refused(listing(&error)))?;
+    let mut entries = Vec::new();
+    for entry in reader {
+        let entry = entry.or_else(|error| {
+            refused(format!("listdir: Error reading directory entry ({})", uv_strerror(&error)))
+        })?;
+        let kind = entry.file_type().map_or("unknown", type_name);
+        entries.push((os_bytes(&entry.file_name()), kind));
+    }
+    entries.sort();
+    let table = lua.create_table_with_capacity(entries.len(), 0)?;
+    for (name, kind) in entries {
+        let entry = lua.create_table_with_capacity(0, 2)?;
+        entry.raw_set("name", lua.create_string(name)?)?;
+        entry.raw_set("type", kind)?;
+        table.raw_push(entry)?;
+    }
+    Ok(table)
+}
+
+/// A name's bytes as the system holds them.
+fn os_bytes(name: &OsStr) -> Vec<u8> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt as _;
+        name.as_bytes().to_vec()
+    }
+    #[cfg(not(unix))]
+    {
+        name.to_string_lossy().into_owned().into_bytes()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{mlua, open};
+
+    /// A Lua with `fs` and a scratch folder `dir` that is empty and removed at the end by the script itself.
+    fn lua(name: &str) -> (mlua::Lua, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("neoc-lute-fs-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let lua = mlua::Lua::new();
+        lua.globals().set("fs", open(&lua).unwrap()).unwrap();
+        lua.globals().set("dir", dir.to_string_lossy().into_owned()).unwrap();
+        (lua, dir)
+    }
+
+    /// What a `pcall` around `code` (one line of `main.luau`) catches: always a string, as Lute raises it.
+    fn caught(lua: &mlua::Lua, code: &str) -> String {
+        let (kind, message): (String, String) = lua
+            .load(format!(
+                "local ok, e = pcall(function() {code} end) assert(not ok, 'no error') return typeof(e), e"
+            ))
+            .set_name("@main.luau")
+            .eval()
+            .unwrap();
+        assert_eq!(kind, "string", "{code}");
+        message
+    }
+
+    #[test]
+    fn the_table_is_read_only_and_holds_only_what_is_built() {
+        let lua = mlua::Lua::new();
+        let fs = open(&lua).unwrap();
+        assert!(fs.is_readonly());
+        for name in [
+            "open", "read", "write", "close", "remove", "stat", "exists", "type", "link", "symlink", "copy",
+            "mkdir", "listdir", "rmdir",
+        ] {
+            assert!(fs.get::<mlua::Function>(name).is_ok(), "{name}");
+        }
+        for name in ["watch", "readIntoBuffer"] {
+            assert!(fs.get::<mlua::Value>(name).unwrap().is_nil(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_file_is_written_read_and_measured() {
+        let (lua, dir) = lua("roundtrip");
+        lua.load(
+            r#"
+            local file = dir .. "/a.txt"
+            local h = fs.open(file, "w+")
+            fs.write(h, "abc")
+            fs.close(h)
+            assert(fs.stat(file).size == 3 and fs.stat(file).type == "file")
+            assert(fs.stat(file).permissions.readonly == false)
+            local r = fs.open(file)
+            assert(fs.read(r) == "abc")
+            fs.close(r)
+            assert(fs.exists(file) and not fs.exists(dir .. "/none"))
+            fs.remove(file)
+            assert(not fs.exists(file))
+        "#,
+        )
+        .exec()
+        .unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn modes_open_as_lute_opens_them() {
+        let (lua, dir) = lua("modes");
+        let path = dir.to_string_lossy();
+        // `x` makes the file and the handle can only read; `a` does not create; `x` refuses an existing file.
+        let e = caught(&lua, r#"local h = fs.open(dir .. "/x", "x"); fs.write(h, "no")"#);
+        assert_eq!(e, "Error writing file: bad file descriptor");
+        let e = caught(&lua, r#"fs.open(dir .. "/x", "x")"#);
+        assert_eq!(e, format!("Error opening file {path}/x: file already exists"));
+        let e = caught(&lua, r#"fs.open(dir .. "/none", "a")"#);
+        assert_eq!(e, format!("Error opening file {path}/none: no such file or directory"));
+        let e = caught(&lua, r#"fs.open(dir .. "/x", "q")"#);
+        assert_eq!(e, "main.luau:1: Error decoding mode: q\n");
+        lua.load(
+            r#"
+            local h = fs.open(dir .. "/a", "w") fs.write(h, "one") fs.close(h)
+            h = fs.open(dir .. "/a", "a") fs.write(h, "two") fs.close(h)
+            h = fs.open(dir .. "/a", "r+") assert(fs.read(h) == "onetwo") fs.close(h)
+        "#,
+        )
+        .exec()
+        .unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// What libuv refuses is caught as Lute's message alone; a bad argument as `luaL_error`'s, after the calling line.
+    #[test]
+    fn errors_are_lutes_strings() {
+        let (lua, dir) = lua("errors");
+        let path = dir.to_string_lossy();
+        assert_eq!(
+            caught(&lua, r#"fs.open(dir .. "/none")"#),
+            format!("Error opening file {path}/none: no such file or directory")
+        );
+        let usable: String = lua
+            .load(r#"local _, e = pcall(fs.open, dir .. "/none") return e:match("no such file") or "?""#)
+            .eval()
+            .unwrap();
+        assert_eq!(usable, "no such file", "a script can read the message with string functions");
+        assert_eq!(
+            caught(&lua, "fs.mkdir(dir)"),
+            format!("Error creating directory {path}: file already exists")
+        );
+        assert_eq!(caught(&lua, "fs.open()"), "main.luau:1: Error: no file supplied\n");
+        assert_eq!(caught(&lua, "fs.remove(1, 2)"), "main.luau:1: Error: too many arguments supplied\n");
+        assert_eq!(
+            caught(&lua, "fs.stat(nil)"),
+            "main.luau:1: invalid argument #1 to 'stat' (string expected, got nil)"
+        );
+        assert_eq!(caught(&lua, "fs.stat()"), "main.luau:1: missing argument #1 to 'stat' (string expected)");
+        assert_eq!(caught(&lua, "fs.read(1)"), "main.luau:1: Error: expected file handle");
+        let e = caught(&lua, r#"local h = fs.open(dir .. "/c", "w") fs.close(h) fs.close(h)"#);
+        assert_eq!(e, "main.luau:1: File handle is already closed");
+        let e = caught(&lua, r#"local h = fs.open(dir .. "/c") fs.close(h) fs.read(h)"#);
+        assert_eq!(e, "main.luau:1: File handle is closed");
+        // called by `pcall` itself, `luaL_error` has no Luau line to name
+        let direct: String = lua.load("local _, e = pcall(fs.open) return e").eval().unwrap();
+        assert_eq!(direct, "Error: no file supplied\n");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn folders_links_and_copies() {
+        let (lua, dir) = lua("folders");
+        lua.load(
+            r#"
+            fs.mkdir(dir .. "/sub")
+            local h = fs.open(dir .. "/b.txt", "w") fs.write(h, "content") fs.close(h)
+            fs.link(dir .. "/b.txt", dir .. "/hard")
+            fs.copy(dir .. "/b.txt", dir .. "/copy")
+            fs.symlink("b.txt", dir .. "/soft")
+            h = fs.open(dir .. "/soft") assert(fs.read(h) == "content") fs.close(h)
+            h = fs.open(dir .. "/copy") assert(fs.read(h) == "content") fs.close(h)
+            assert(fs.type(dir .. "/soft") == "file" and fs.type(dir .. "/sub") == "dir")
+            local names, types = {}, {}
+            for _, entry in fs.listdir(dir) do names[#names + 1] = entry.name types[entry.name] = entry.type end
+            assert(table.concat(names, ",") == "b.txt,copy,hard,soft,sub", table.concat(names, ","))
+            assert(types.soft == "link" and types.sub == "dir" and types["b.txt"] == "file")
+        "#,
+        )
+        .exec()
+        .unwrap();
+        let path = dir.to_string_lossy();
+        assert_eq!(
+            caught(&lua, "fs.rmdir(dir)"),
+            format!("Error removing directory {path}: directory not empty")
+        );
+        lua.load(r#"fs.rmdir(dir .. "/sub")"#).exec().unwrap();
+        let e = caught(&lua, r#"fs.link(dir .. "/none", dir .. "/x")"#);
+        assert_eq!(
+            e,
+            format!("link: Error creating link from {path}/none to {path}/x: no such file or directory")
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// As libuv's `uv_fs_copyfile`: a file copied onto itself, by one path twice or through a hard link, is left
+    /// whole, and the copy succeeds.
+    #[test]
+    fn a_file_copied_onto_itself_keeps_its_contents() {
+        let (lua, dir) = lua("same-file");
+        lua.load(
+            r#"
+            local file = dir .. "/data.txt"
+            local h = fs.open(file, "w") fs.write(h, "precious") fs.close(h)
+            fs.copy(file, file)
+            fs.link(file, dir .. "/alias")
+            fs.copy(file, dir .. "/alias")
+            fs.copy(dir .. "/alias", file)
+            h = fs.open(file) local read = fs.read(h) fs.close(h)
+            assert(read == "precious", read)
+            assert(fs.stat(file).size == 8)
+        "#,
+        )
+        .exec()
+        .unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A copy replaces what the destination held, takes the source's mode, and a failed one leaves nothing behind.
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_replaces_the_destination_with_the_sources_bytes_and_mode() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (lua, dir) = lua("copy-replace");
+        std::fs::write(dir.join("src"), "new").unwrap();
+        std::fs::set_permissions(dir.join("src"), std::fs::Permissions::from_mode(0o640)).unwrap();
+        std::fs::write(dir.join("dst"), "a much longer old text").unwrap();
+        lua.load(r#"fs.copy(dir .. "/src", dir .. "/dst")"#).exec().unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("dst")).unwrap(), "new");
+        assert_eq!(std::fs::metadata(dir.join("dst")).unwrap().permissions().mode() & 0o777, 0o640);
+        let path = dir.to_string_lossy();
+        assert_eq!(
+            caught(&lua, r#"fs.copy(dir .. "/none", dir .. "/made")"#),
+            format!("copy: Error copying file from {path}/none to {path}/made: no such file or directory")
+        );
+        assert!(!dir.join("made").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_module_is_registered_at_lute_fs() {
+        assert!(neoc_vm_core::lute::module("fs").is_some());
+    }
+}

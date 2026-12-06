@@ -455,7 +455,7 @@ while not string.find(ids, "\n", 1, true) do
     ids = ids .. assert(child:read())
 end
 print("ids " .. ids)
-_G.kept = child
+kept = child
 "#;
 
 /// Whether the process `id` still runs. One that ended and that nobody has reaped yet (a zombie) does not.
