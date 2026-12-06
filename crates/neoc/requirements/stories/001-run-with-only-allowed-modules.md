@@ -16,7 +16,7 @@ As a product engineer, I want a script to load only the modules I allowed, so th
 - The first `require` of an unallowed module is the moment permission is decided; looking a name up without loading it asks nothing.
 - A module that is allowed loads for the run without any further check, however often it is required.
 
-**Status today:** met 1, 2, 3, 4, 5, 6. The lists in criterion 3 are the engine's own (`STRIPPED_GLOBALS` and `make_bare_engine` in `neoc-vm-core`); the [built-in module catalogue](../designs/006-built-in-module-catalogue.md#globals-a-script-does-not-have) repeats an older version of them.
+**Status today:** met 1, 2, 3, 4, 5, 6. The lists in criterion 3 are the engine's own (`STRIPPED_GLOBALS` and `make_bare_engine` in `neoc-vm-core`), and the [built-in module catalogue](../designs/006-built-in-module-catalogue.md#globals-a-script-does-not-have) matches them.
 
 ## Notes
 
