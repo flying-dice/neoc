@@ -26,7 +26,6 @@ tracing = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util", "signal", "fs"] }
 # `lib:archive`, `lib:glob` and `lib:http`: iterative tree walks.
 walkdir = "2"
-tempfile = "3"
 globset = "0.4"
 bytes = "1"
 parking_lot = { workspace = true }
@@ -39,6 +38,7 @@ neoc-vm-std = { workspace = true, features = ["testing"] }
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
+tempfile = "3"
 
 [lints]
 workspace = true

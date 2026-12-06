@@ -22,7 +22,6 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 # `lib:archive`, `lib:glob` and `lib:http`: iterative tree walks.
 walkdir = "2"
-tempfile = "3"
 globset = "0.4"
 # `lib:compress` (and the layers under `lib:archive`'s tarballs).
 flate2 = "1"
@@ -35,6 +34,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2", "
 
 [dev-dependencies]
 neoc-vm-std = { workspace = true }
+tempfile = "3"
 
 [lints]
 workspace = true
