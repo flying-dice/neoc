@@ -33,7 +33,7 @@ run's temp dir), and `run.sh` refuses to start if the caller has a backing servi
 scenarios write. A run fails when no scenario ran (a name or tag filter, or a folder, that selects nothing) and when a
 path it is given matches no feature file; a green run prints how many scenarios ran.
 
-`karate-config.js` is the only place that knows where the nodes are (`nodeUrl`, `authUrl`, `authToken`, `nodeName`), whether they run in an image (`onImage`, for the rare fact that differs: a container's unkeyed node reports `secrets_encrypted: false`), that the
+`karate-config.js` is the only place that knows where the nodes are (`nodeUrl`, `authUrl`, `authToken`, `nodeName`), that the
 browser is headless, and how a feature names an element (`t("token-input")` is `[data-testid="token-input"]`).
 `support/deploy.feature` deploys an app through the control API for the scenarios that need one. A scenario needs no
 other setup, names its apps uniquely and never relies on another scenario's leftovers.
