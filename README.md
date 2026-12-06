@@ -23,7 +23,7 @@ In an empty folder:
 
 ```sh
 neoc init --kind app            # writes main.luau, neoc.json and a test
-neoc run main.luau              # prints "hello from app"
+neoc run main.luau              # prints "hello from <folder name>"
 ```
 
 See [examples/](examples) for projects to start from.
