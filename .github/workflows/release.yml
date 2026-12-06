@@ -4,15 +4,21 @@ name: Release
 # A `-<pre>` suffix (v1.2.3-rc.1) publishes a GitHub pre-release. The tag must
 # point at a commit on main; otherwise the workflow fails before building.
 #
-# Assets: one `neoc-<target>` binary per platform, `neoc-module-abi.txt` (the
-# native module ABI every binary loads) and `SHA256SUMS`. A native module repo
-# downloads the binary for its runner and builds against `neoc-module` at the
-# same tag (see crates/neoc-module/README.md).
+# Assets: one `neoc-<target>` binary per platform, one `neocloud-<target>`
+# binary per Linux and macOS platform (NeoCloud, with its console embedded),
+# `neoc-module-abi.txt` (the native module ABI every binary loads) and
+# `SHA256SUMS`. A native module repo downloads the neoc binary for its runner
+# and builds against `neoc-module` at the same tag (see
+# crates/neoc-module/README.md).
+#
+# A manual run (workflow_dispatch) is a dry run: it builds and checks every
+# binary at the version in Cargo.toml and publishes nothing.
 on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
       - "v[0-9]+.[0-9]+.[0-9]+-*"
+  workflow_dispatch:
 
 concurrency:
   group: release-${{ github.ref }}
@@ -36,8 +42,10 @@ jobs:
           submodules: recursive
           fetch-depth: 0
       - name: Tag is a release tag
+        if: github.ref_type == 'tag'
         run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
       - name: Tag is on main
+        if: github.ref_type == 'tag'
         run: |
           git fetch --quiet origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
@@ -73,27 +81,39 @@ jobs:
       TARGET: ${{ matrix.target }}
       EXT: ${{ matrix.ext }}
       # `neoc init --kind rust-lib` pins neoc-module to this tag
-      NEOC_RELEASE_TAG: ${{ github.ref_name }}
+      NEOC_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Stamp version from tag
+        if: github.ref_type == 'tag'
         run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
       - name: Install pinned toolchain
         run: rustup show
-      - run: cargo build --release -p neoc
-      - name: Stage artifact
+      # NeoCloud's build script embeds its console when bun is on PATH
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - name: Build neoc and neocloud
+        run: cargo build --release -p neoc -p neocloud
+      - name: Stage artifacts
         run: |
           mkdir -p artifacts
-          cp target/release/neoc "artifacts/neoc-$TARGET"
-          # keep the dynamic symbol table: native modules resolve the Luau C API from it
-          # (`-x` on macOS strips local symbols only; GNU strip leaves .dynsym)
-          case "$RUNNER_OS" in
-            macOS) strip -x "artifacts/neoc-$TARGET" ;;
-            *) strip "artifacts/neoc-$TARGET" ;;
-          esac
-          "artifacts/neoc-$TARGET" --version
+          for bin in neoc neocloud; do
+            cp "target/release/$bin" "artifacts/$bin-$TARGET"
+            # keep the dynamic symbol table: native modules resolve the Luau C API from it
+            # (`-x` on macOS strips local symbols only; GNU strip leaves .dynsym)
+            case "$RUNNER_OS" in
+              macOS) strip -x "artifacts/$bin-$TARGET" ;;
+              *) strip "artifacts/$bin-$TARGET" ;;
+            esac
+            "artifacts/$bin-$TARGET" --version
+          done
+          # both report the workspace version (the tag's, stamped above)
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          "artifacts/neoc-$TARGET" --version | grep -qF "neoc $version"
+          "artifacts/neocloud-$TARGET" --version | grep -qF "neocloud $version"
           "artifacts/neoc-$TARGET" module abi > "abi-$TARGET.txt"
       # The shipped (stripped) binary loads a native module built against this tag's
       # neoc-module, refuses it without the grant, and reports its ABI.
@@ -139,6 +159,7 @@ jobs:
         with:
           submodules: recursive
       - name: Stamp version from tag
+        if: github.ref_type == 'tag'
         run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
       - name: Install MinGW
         run: sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64
@@ -159,6 +180,7 @@ jobs:
   release:
     name: publish release
     needs: [build, build-windows-x86_64]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -187,7 +209,7 @@ jobs:
           cat artifacts/neoc-module-abi.txt
       - name: Checksums
         working-directory: artifacts
-        run: sha256sum neoc-* > SHA256SUMS && cat SHA256SUMS
+        run: sha256sum neoc-* neocloud-* > SHA256SUMS && cat SHA256SUMS
       - name: Create release
         run: |
           flags=()
@@ -195,7 +217,7 @@ jobs:
             *-*) flags+=(--prerelease) ;;
           esac
           abi="$(cat artifacts/neoc-module-abi.txt)"
-          notes="Native module ABI: \`$abi\`. Build a module against \`neoc-module = { git = \"https://github.com/$GITHUB_REPOSITORY\", tag = \"$GITHUB_REF_NAME\" }\` with \`mlua\` pinned to the version in that string."
+          notes="neoc and neocloud for Linux (x86-64, arm64, glibc 2.35 or later) and macOS (arm64, x86-64); neoc for Windows. Images: \`ghcr.io/flying-dice/neoc:${GITHUB_REF_NAME#v}\`, \`ghcr.io/flying-dice/neocloud:${GITHUB_REF_NAME#v}\` and \`ghcr.io/flying-dice/neoc-module-kit:${GITHUB_REF_NAME#v}\`. Native module ABI: \`$abi\`. Build a module against \`neoc-module = { git = \"https://github.com/$GITHUB_REPOSITORY\", tag = \"$GITHUB_REF_NAME\" }\` with \`mlua\` pinned to the version in that string."
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
@@ -203,4 +225,5 @@ jobs:
             --generate-notes \
             "${flags[@]}" \
             artifacts/neoc-* \
+            artifacts/neocloud-* \
             artifacts/SHA256SUMS

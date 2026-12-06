@@ -1,6 +1,6 @@
 {
   "name": "neocloud",
-  "version": "1.0.0-rc.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "NeoCloud: the neocloud binary (Rust, ../../), its console (console/) and the end-to-end checks (scripts/).",
