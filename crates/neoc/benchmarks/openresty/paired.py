@@ -12,6 +12,8 @@ from statistics import median
 import subprocess
 import tempfile
 
+import ratio_gate
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 SIDES = ('neoc', 'openresty')
@@ -166,6 +168,14 @@ def write_table(reference, out):
                              round(values['openresty_ns_per_call'], 3) if values else '',
                              round(values['paired_cost_ratio'], 3) if values else '', case.get('dependency'),
                              report['source'] if values or solo else ''])
+
+
+def ratio_check(report):
+    """Label each paired module workload's neoc/OpenResty ratio (see ratio_gate). No story criterion names a module
+    workload yet, so none can fail the lane: they are reported until the internal-module rollout adds criteria. The
+    self-baseline comparison in grade() stays report-only."""
+    return ratio_gate.grade_ratios({name: metrics(row)['paired_cost_ratio'] for name, row in report['cases'].items()},
+                                   gated=set())
 
 
 def grade(current, previous, tolerance=0.15):
@@ -413,7 +423,12 @@ def main():
         return record(args)
     if not 0 <= args.tolerance < 1:
         p.error('tolerance must be in [0, 1)')
-    failures = grade(json.loads(args.current.read_text()), json.loads(args.baseline.read_text()),args.tolerance)
+    current = json.loads(args.current.read_text())
+    failures = grade(current, json.loads(args.baseline.read_text()),args.tolerance)
+    if not bad_report(current):
+        ratios = ratio_check(current)
+        ratio_gate.announce('modules', ratios)
+        failures += ratio_gate.problems(ratios)
     for line in failures:
         print(line)
     return int(bool(failures))

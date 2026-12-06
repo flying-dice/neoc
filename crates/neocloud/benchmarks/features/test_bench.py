@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from bench import GHERKIN, aggregate, gherkin_items, grade, process, summarize, verify_evidence, workload_changes
+from bench import GHERKIN, aggregate, gherkin_items, grade, graded_platform, process, summarize, verify_evidence, workload_changes
 
 
 class BaselineTests(unittest.TestCase):
@@ -96,6 +96,37 @@ class GherkinTests(unittest.TestCase):
         self.assertIn("neocloud/037/4", criteria)
         self.assertIn("neocloud/022/4", criteria)  # a scenario may also cover another story's criterion
         self.assertEqual(len({item["nodeid"] for item in items}), len(items))
+
+
+class PlatformRatioTests(unittest.TestCase):
+    def run_case(self, case, report=None):
+        with TemporaryDirectory() as directory:
+            out = Path(directory)
+            if report is not None:
+                (out / "samples").mkdir()
+                (out / "samples/baseline.json").write_text(json.dumps(report))
+            return graded_platform(out, case), (out / "ratio.json").exists()
+
+    @staticmethod
+    def rounds(neocloud, openresty, metric):
+        return {"neocloud": [{metric: neocloud}] * 3, "openresty": [{metric: openresty}] * 3}
+
+    def test_cron_whose_only_metric_has_no_reference_does_not_fail(self):
+        report = {"cases": {"cron": self.rounds(5, 1, "dispatch_and_commit_ns")}}
+        self.assertEqual(self.run_case("platform-cron", report), (0, True))
+
+    def test_a_gated_comparison_over_the_limit_fails_and_within_it_passes(self):
+        slow = {"cases": {"kv": {"neocloud": [{"put_ns": 170, "get_ns": 100}] * 3,
+                                 "openresty": [{"put_ns": 100, "get_ns": 100}] * 3}}}
+        fast = {"cases": {"kv": {side: [{"put_ns": 100, "get_ns": 100}] * 3 for side in ("neocloud", "openresty")}}}
+        self.assertEqual(self.run_case("platform-kv", slow)[0], 1)
+        self.assertEqual(self.run_case("platform-kv", fast)[0], 0)
+
+    def test_a_gated_comparison_that_wrote_no_report_fails(self):
+        self.assertEqual(self.run_case("platform-kv"), (1, False))
+
+    def test_an_ungated_comparison_without_a_report_is_not_graded(self):
+        self.assertEqual(self.run_case("platform-cron"), (0, False))
 
 
 if __name__ == "__main__":

@@ -34,6 +34,9 @@ spec/.venv/bin/pytest spec/neocloud/ui -q                   # headless; add --he
 
 It needs `bun` (the console is built when `dist/` is older than its sources). More in `spec/neocloud/ui/README.md`.
 
+Stories whose criteria are specified as Gherkin features next to the crate (`crates/neocloud/features/`, run by Karate with
+`crates/neocloud/features/run.sh`) are not repeated here; `crates/neocloud/benchmarks/features/bench.py validate` reads both.
+
 ## Targets: local builds or the Docker images
 
 `--target local` (the default) tests binaries built from the working tree, as above. `--target docker` tests the **images**

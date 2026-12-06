@@ -22,6 +22,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 SPEC = REPO / "spec"
 OPENRESTY = HERE.parent / "openresty"
+import ratio_lanes  # noqa: E402  (beside this file; puts the shared ratio_gate on the path)
+
 SUITES = {
     "embedding": ["neoc/test_019_embed_the_runtime.py",
                   "neoc/test_025_workers_inherit_permissions.py::test_a_worker_of_an_embedder_is_built_with_the_embedders_choices"],
@@ -52,7 +54,7 @@ SUITES = {
 FEATURES = HERE / "features.json"
 SCHEMA = 1
 # Gherkin features written next to a README; Karate (crates/neocloud/features/run.sh) runs them all, API and console
-GHERKIN = {"neocloud": [REPO / "crates/neocloud/console/features"]}
+GHERKIN = {"neocloud": [REPO / "crates/neocloud/console/features", REPO / "crates/neocloud/features"]}
 
 
 def read(path):
@@ -207,7 +209,7 @@ def build_inventory(manifest, selection):
     verify_keys("Criteria without a collected spec",
                 {ref for ref, ac in all_criteria.items() if not ac["tests"]}, manifest["gaps"])
     for ref, gap in manifest["gaps"].items():
-        if gap["kind"] not in {"external-release-workflow", "external-release-assets", "documentation"} or not gap["reason"]:
+        if gap["kind"] not in {"external-release-workflow", "external-release-assets", "documentation", "paired-reference-lane"} or not gap["reason"]:
             raise ValueError(f"{ref}: missing coverage classification or reason")
         if gap.get("related_spec") and gap["related_spec"] not in by_test:
             raise ValueError(f"{ref}: related test was not collected")
@@ -506,6 +508,29 @@ def strip_separator(args):
     return args[1:] if args[:1] == ["--"] else args
 
 
+def graded_platform(out, case, manifest=None):
+    """Grade a finished platform run. Its report must exist when a story's criterion names the comparison: a run that
+    exits cleanly without one has not shown the criterion to hold. An ungated comparison (cron's only metric has no
+    reference) is reported and never fails for being not comparable."""
+    report = out / "samples/baseline.json"
+    if not report.exists():
+        if case in ratio_lanes.gated_comparisons(manifest):
+            print(f"missing report for gated criterion: {case} produced no {report}", file=sys.stderr)
+            return 1
+        return 0
+    return graded(out, "platform", ratio_lanes.platform_ratios(read(report)), manifest)
+
+
+def graded(out, lane, ratios, manifest=None):
+    """Grade a finished paired run against the criterion (ratio_gate) and keep the verdict beside its results."""
+    result = ratio_lanes.grade(lane, ratios, manifest)
+    write(out / "ratio.json", result)
+    problems = ratio_lanes.ratio_gate.problems(result)
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    return int(bool(problems))
+
+
 def compare(args, manifest):
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -516,7 +541,9 @@ def compare(args, manifest):
     if case["harness"] == "cli":
         from cli_cases import compare_cli
         args.rounds = args.rounds or 10
-        return compare_cli(args, out)
+        code = compare_cli(args, out)
+        summary = read(out / "summary.json")
+        return code or graded(out, "cli", ratio_lanes.cli_ratios({"cases": {args.case: summary}}))
     if case["harness"] == "platform":
         if args.pytest_args:
             raise ValueError("Use platform/run.sh for platform baseline grading and suite options")
@@ -524,7 +551,8 @@ def compare(args, manifest):
         operation = args.case.removeprefix("platform-")
         rounds = args.rounds or (3 if operation == "cron" else 10)
         command = ["bash", str(HERE / "platform/run.sh"), "--case", operation, "--rounds", str(rounds)]
-        return process(command, REPO, env, out / "benchmark.log")
+        code = process(command, REPO, env, out / "benchmark.log")
+        return code or graded_platform(out, args.case)
     env = {**os.environ, "BENCH_RESULTS": str(out / "samples")}
     if case["harness"] == "neighbors":
         if args.pytest_args:

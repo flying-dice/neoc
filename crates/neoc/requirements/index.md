@@ -86,6 +86,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Native allow always records the module name only](decisions/021-native-grants-record-the-name-only.md) (decided by the user)
 - [No backward-compatibility or migration obligations before the first release](decisions/022-no-compatibility-obligations-before-the-first-release.md) (decided by the user)
 - [neoc works offline and needs no toolchain; building Rust is the user's job](decisions/023-neoc-works-offline-and-needs-no-toolchain.md) (decided by the user)
+- [Grade performance against the pinned OpenResty reference, where a criterion asks](decisions/024-grade-performance-against-the-openresty-reference.md) (decided by the product owner)
 
 ## Scope
 

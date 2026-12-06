@@ -20,7 +20,7 @@ class GateTests(unittest.TestCase):
             "cases": {
                 "cron": {"neocloud": [{"dispatch_and_commit_ns": 2}] * 3, "openresty": [{"dispatch_and_commit_ns": 1}] * 3},
                 "kv": {
-                    "neocloud": [kv_samples(2_000_000, 1_000_000) for _ in range(3)],
+                    "neocloud": [kv_samples(1_050_000, 1_000_000) for _ in range(3)],
                     "openresty": [kv_samples(1_000_000, 1_000_000) for _ in range(3)],
                 },
             },
@@ -61,6 +61,23 @@ class GateTests(unittest.TestCase):
         self.assertEqual(decision(current, accepted, replay)["status"], "regression")
         replay["cases"]["kv"]["openresty"][:2] = [kv_samples(1_000_000, 3_000_000)] * 2
         self.assertEqual(decision(current, accepted, replay)["status"], "control_drift")
+
+    def test_platform_gate_grades_the_ratio_to_the_reference_apart_from_the_self_baseline(self):
+        accepted, current, replay = self.hosted_reports()
+        self.assertEqual(decision(current, accepted, replay)["ratio"]["warnings"], [])
+        # a candidate that is slower than OpenResty by more than 1.5x fails even when it matches its own baseline
+        for report in (accepted, current, replay):
+            report["cases"]["kv"]["neocloud"] = [kv_samples(1_700_000, 1_000_000) for _ in range(3)]
+        outcome = decision(current, accepted, replay)
+        self.assertEqual(outcome["status"], "ratio")
+        self.assertEqual(len(outcome["problems"]), 1)
+        self.assertIn("kv/put_ns", outcome["problems"][0])
+        # between the bounds it passes with a warning
+        for report in (accepted, current, replay):
+            report["cases"]["kv"]["neocloud"] = [kv_samples(1_250_000, 1_000_000) for _ in range(3)]
+        outcome = decision(current, accepted, replay)
+        self.assertEqual(outcome["status"], "pass")
+        self.assertEqual(len(outcome["ratio"]["warnings"]), 1)
 
     def test_platform_cpu_or_control_change_preserves_correctness_gate(self):
         accepted, current, _ = self.hosted_reports()
