@@ -23,7 +23,7 @@ use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use clap::Parser as _;
+use clap::{CommandFactory as _, FromArgMatches as _};
 use cucumber::gherkin::{Scenario, Step};
 use cucumber::tag::Ext as _;
 use cucumber::writer::Stats as _;
@@ -53,6 +53,8 @@ struct Cli {
 
 #[derive(Debug)]
 struct Run {
+    /// How long the program ran, from its start to its end: what `it finishes within` is held to.
+    took: Duration,
     status: i32,
     stdout: String,
     stderr: String,
@@ -110,6 +112,7 @@ impl Cli {
             .env_remove("XDG_CONFIG_HOME")
             .env_remove("XDG_CACHE_HOME");
         command.env("TERM", "dumb").env("RUST_BACKTRACE", "0");
+        let started = Instant::now();
         let out = output_within(&mut command, DEADLINE).unwrap_or_else(|why| {
             panic!(
                 "scenario \"{}\": {why}: {} {args:?}",
@@ -118,6 +121,7 @@ impl Cli {
             )
         });
         self.run = Some(Run {
+            took: started.elapsed(),
             status: out.status.code().unwrap_or(-1),
             stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
@@ -258,6 +262,27 @@ fn exits_with(cli: &mut Cli, status: i32) {
     assert_eq!(cli.last().status, status, "{:?}", cli.last());
 }
 
+/// A duration budget: an error naming the time taken and the budget when `took` is over it.
+fn within_budget(took: Duration, budget_ms: u64) -> Result<(), String> {
+    if took <= Duration::from_millis(budget_ms) {
+        Ok(())
+    } else {
+        Err(format!(
+            "took {} ms, over the budget of {budget_ms} ms",
+            took.as_millis()
+        ))
+    }
+}
+
+/// Timing is a feature: the user's expectation of how fast the last program ends, as a budget from the accepted
+/// measurement of the workload (`crates/neocloud/benchmarks/features/README.md`).
+#[then(regex = r"^it finishes within (\d+) ms$")]
+fn finishes_within(cli: &mut Cli, budget_ms: u64) {
+    if let Err(why) = within_budget(cli.last().took, budget_ms) {
+        panic!("{why}: {:?}", cli.last());
+    }
+}
+
 #[then(regex = r"^stdout is `(.*)`$")]
 fn stdout_is(cli: &mut Cli, text: String) {
     assert_eq!(cli.last().stdout.trim(), text, "{:?}", cli.last());
@@ -325,6 +350,14 @@ type Options = cucumber::cli::Opts<
     cucumber::writer::basic::Cli,
 >;
 
+/// The options of `args` alone: cucumber also reads `CUCUMBER_FILTER_TAGS` from the environment for `--tags`, which would
+/// filter out the guards' fixed probes (or conflict with their `--name`) in a caller whose shell sets it. Only the real
+/// run, which has no `args`, takes its filter from the environment too.
+fn without_environment(args: &[&str]) -> Options {
+    let command = Options::command().mut_arg("tags", |arg| arg.env(None::<&str>));
+    Options::from_arg_matches(&command.get_matches_from(args)).unwrap()
+}
+
 /// Runs the features that `filter` selects: how many scenarios started, and whether the run failed.
 ///
 /// cucumber lets a `--name` or `--tags` of the command line replace the filter it is given, so a valid one would run
@@ -336,7 +369,7 @@ where
         + 'static,
 {
     STARTED.store(0, Ordering::SeqCst);
-    let mut options = args.map_or_else(Options::parsed, Options::parse_from);
+    let mut options = args.map_or_else(Options::parsed, without_environment);
     let (name, tags) = (options.re_filter.take(), options.tags_filter.take());
     let selected = move |feature: &cucumber::gherkin::Feature,
                          rule: Option<&cucumber::gherkin::Rule>,
@@ -408,6 +441,9 @@ fn check_the_guards() {
         ran == 0 && !failed && !selection_is_valid(ran),
         "a --name must not bring back a scenario the platform filter excludes"
     );
+    // a budget is exceeded by one millisecond more than it allows, and only then
+    assert!(within_budget(Duration::from_millis(5), 5).is_ok());
+    assert!(within_budget(Duration::from_millis(6), 5).is_err());
     let work = TempDir::new().unwrap();
     fs::write(work.path().join("hang.luau"), "while true do end\n").unwrap();
     let neoc = std::env::var_os("NEOC")
@@ -430,8 +466,29 @@ fn selection_is_valid(ran: usize) -> bool {
     ran > 0
 }
 
+/// Set in the child that `guards_ignore_the_environment` starts: run the guards and nothing else.
+const GUARDS_ONLY: &str = "NEOC_FEATURES_GUARDS_ONLY";
+
+/// The guards give the same verdict when the caller's environment filters scenarios (`CUCUMBER_FILTER_TAGS`): this
+/// binary is run again, in that environment, for the guards alone.
+fn guards_ignore_the_environment() {
+    let status = Command::new(std::env::current_exe().unwrap())
+        .env(GUARDS_ONLY, "1")
+        .env("CUCUMBER_FILTER_TAGS", "@no-such-tag")
+        .status()
+        .unwrap();
+    assert!(
+        status.success(),
+        "the guards fail when CUCUMBER_FILTER_TAGS is set: they must not read it"
+    );
+}
+
 fn main() {
     check_the_guards();
+    if std::env::var_os(GUARDS_ONLY).is_some() {
+        return;
+    }
+    guards_ignore_the_environment();
     // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name)
     let unix = cfg!(unix);
     let (ran, failed) = run_features(None, move |_, _, scenario| {

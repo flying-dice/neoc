@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from bench import GHERKIN, aggregate, gherkin_items, grade, graded_platform, process, summarize, verify_evidence, workload_changes
+from bench import BUDGET_STEP, GHERKIN, aggregate, gherkin_items, grade, graded_platform, process, summarize, verify_evidence, workload_changes
 
 
 class BaselineTests(unittest.TestCase):
@@ -102,6 +102,17 @@ class GherkinTests(unittest.TestCase):
         criteria = {ref for item in items for ref in item["criteria"]}
         self.assertTrue({"neoc/001/1", "neoc/008/10", "neoc/021/5"} <= criteria)
         self.assertEqual(len({item["nodeid"] for item in items}), len(items))
+
+    def test_a_budget_is_a_step_of_either_runner(self):
+        for step in ("And assert responseTime < 100", "* eval within(started, 1473)", "And it finishes within 2442 ms"):
+            self.assertTrue(BUDGET_STEP.search(step), step)
+        for text in ("And match response.responseTime == 3", "Then it finishes", "When I run neoc run main.luau"):
+            self.assertFalse(BUDGET_STEP.search(text), text)
+
+    def test_a_scenario_with_a_duration_budget_is_timed_by_it(self):
+        items = {item["nodeid"].split("::", 1)[1]: item for item in gherkin_items("neoc", GHERKIN["neoc"])}
+        self.assertTrue(items["A script that uses only Luau runs with no permission and no prompt"]["budget"])
+        self.assertTrue(all(item["budget"] for item in items.values()), [k for k, v in items.items() if not v["budget"]])
 
 
 class PlatformRatioTests(unittest.TestCase):

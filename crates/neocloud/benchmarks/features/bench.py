@@ -104,6 +104,11 @@ def pytest_run(out, suite, extra, collect=False):
     return code, read(path) if path.exists() else None
 
 
+# A step that asserts a duration budget: Karate's `assert responseTime < N` or `eval within(started, N)`, cucumber-rs's
+# `Then it finishes within N ms`. A scenario with one is timed by its own budget (see the features' README).
+BUDGET_STEP = re.compile(r"\bresponseTime\s*<|\bwithin\(|\bfinishes within \d+ ms\b")
+
+
 def gherkin_items(project, folders):
     """The scenarios of Gherkin feature files as collected items, the way pytest's story markers give them.
 
@@ -119,6 +124,7 @@ def gherkin_items(project, folders):
             link = False
             feature_tags, rule_tags, pending = [], [], []
             seen = set()
+            current = None
             for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 line = raw.strip()
                 if line.startswith("@"):
@@ -144,7 +150,10 @@ def gherkin_items(project, folders):
                     if title in seen:
                         raise ValueError(f"{name}:{number}: duplicate scenario {title!r}")
                     seen.add(title)
-                    items.append({"nodeid": f"{name}::{title}", "criteria": sorted(refs)})
+                    current = {"nodeid": f"{name}::{title}", "criteria": sorted(refs), "budget": False}
+                    items.append(current)
+                elif current and not line.startswith("#") and BUDGET_STEP.search(line):
+                    current["budget"] = True
                 elif story and not link and f"stories/{story}-" in line and line.endswith(".md)"):
                     link = (REPO / "crates" / project / "requirements" / "stories" / line.rsplit("/", 1)[1][:-1]).is_file() or None
                     if not link:
@@ -268,8 +277,11 @@ def validate(out, manifest):
     code, selection = pytest_run(out / "collection", None, [], collect=True)
     if code or selection is None:
         raise ValueError(f"Spec collection failed ({code}); see {out / 'collection/pytest.log'}")
+    budgeted = set()
     for project, folders in GHERKIN.items():
         for item in gherkin_items(project, folders):
+            if item["budget"]:
+                budgeted.add(item["nodeid"])
             selection["items"].append({"nodeid": item["nodeid"], "criteria": [criterion_ref(c) for c in item["criteria"]]})
     inventory = build_inventory(manifest, selection)
     write(out / "inventory.json", inventory)
@@ -289,15 +301,17 @@ def validate(out, manifest):
     with (out / "coverage.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(["criterion", "story", "requirement", "acceptance criterion", "collected specs",
-                         "specs with accepted GitHub timings", "specs without accepted timings", "reference lanes", "OpenResty workload IDs",
+                         "specs with accepted GitHub timings", "specs timed by a feature budget", "specs without accepted timings", "reference lanes", "OpenResty workload IDs",
                          "comparison scope", "known coverage limits", "external evidence"])
         for story in inventory["stories"].values():
             for ac in story["criteria"]:
                 samples = [(lane, node) for lane, node in timings[ac["id"]] if node in ac["tests"]]
                 timed = {node for _, node in samples}
+                budget = [node for node in ac["tests"] if node in budgeted and node not in timed]
                 gap = ac["gap"] or {}
                 writer.writerow([ac["id"], story["title"], story["requirement"], ac["text"],
-                                 "\n".join(ac["tests"]), len(timed), "\n".join(node for node in ac["tests"] if node not in timed),
+                                 "\n".join(ac["tests"]), len(timed), "\n".join(budget),
+                                 "\n".join(node for node in ac["tests"] if node not in timed and node not in budget),
                                  ", ".join(sorted({lane for lane, _ in samples})), ", ".join(pairs[ac["id"]]),
                                  story["comparison_scope"]["scope"], gap.get("reason") or ac["spec_scope"],
                                  gap.get("external_evidence")])
