@@ -63,6 +63,7 @@ neoc-vm-lute-crypto = { path = "crates/neoc-vm-lute-native/crypto" }
 neoc-vm-lute-fs = { path = "crates/neoc-vm-lute-native/fs" }
 neoc-vm-lute-io = { path = "crates/neoc-vm-lute-native/io" }
 neoc-vm-lute-luau = { path = "crates/neoc-vm-lute-native/luau" }
+neoc-vm-lute-net = { path = "crates/neoc-vm-lute-native/net" }
 neoc-vm-lute-process = { path = "crates/neoc-vm-lute-native/process" }
 neoc-vm-lute-system = { path = "crates/neoc-vm-lute-native/system" }
 neoc-vm-lute-task = { path = "crates/neoc-vm-lute-native/task" }
