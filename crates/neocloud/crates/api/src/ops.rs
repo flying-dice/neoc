@@ -19,7 +19,7 @@ use neocloud_ports::{AdapterRegistry, NewAdapter};
 use neocloud_runtime::{
     DeployBody, GRANTORS, Rollback, Runtime, deploy_bundle, deploy_with, missing_native, rollback_revision,
 };
-use neocloud_sandbox::{OFFERED, modules::PLATFORM};
+use neocloud_sandbox::modules::PLATFORM;
 use neocloud_source::{Catalog, catalog};
 use neocloud_store::GrantChange;
 use serde::{Deserialize, Serialize};
@@ -62,10 +62,15 @@ pub async fn platform(runtime: &Runtime, api: &ApiSettings) -> Value {
     {
         adapters["telemetry"] = telemetry;
     }
+    let library: Vec<&str> = apis::OFFERED
+        .iter()
+        .map(|offered| offered.name)
+        .filter(|name| apis::kind(name) != "platform")
+        .collect();
     json!({
         "node": cfg.node,
         "adapters": adapters,
-        "modules": { "platform": PLATFORM, "library": OFFERED, "native": runtime.platform().native.names() },
+        "modules": { "platform": PLATFORM, "library": library, "native": runtime.platform().native.names() },
         "limits": {
             "call_budget_ms": cfg.call_budget.as_millis(),
             "vm_memory_mb": cfg.vm_memory_bytes / 1024 / 1024,

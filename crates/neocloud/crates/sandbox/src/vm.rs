@@ -10,9 +10,9 @@
 //! as tables.
 //!
 //! The sandbox (the standard tier):
-//! - **modules:** only [`OFFERED`] and `neocloud:*`, and of those only what the app declares and has been granted
-//!   (zero trust: with no grants an app can `require` nothing). No filesystem, processes, raw sockets or host
-//!   environment. The operator's native modules (`native`) are granted the same way.
+//! - **modules:** only the catalog's (`neocloud_domain::apis::OFFERED`: `neocloud:*`, `std:*`, `lib:*`), and of those
+//!   only what the app declares and has been granted (zero trust: with no grants an app can `require` nothing). No
+//!   filesystem, processes, raw sockets or host environment. The operator's native modules (`native`) are granted the same way.
 //! - **files:** an app `require`s its own Luau files by name (`require("lib.slug")` is `lib/slug.luau`), through
 //!   `package.path` over the app's files in memory (`./` is the app's root): no file system, and no native library but
 //!   the operator's, which `package.cpath` finds only when the app has been granted it.
@@ -34,7 +34,7 @@ use neoc_vm::{
     resolve::MemorySource,
 };
 use neoc_vm_lib_json::json::{Array as JsonArray, Object as JsonObject};
-use neocloud_domain::bundle::Bundle;
+use neocloud_domain::{apis, bundle::Bundle};
 use neocloud_ports::{AdapterValidator, CachePort, KvPort, Logs, Message, QueuePort, SqlPort};
 use parking_lot::Mutex;
 use serde_json::Value;
@@ -50,41 +50,6 @@ use std::{
     time::Duration,
 };
 use tracing::Instrument as _;
-
-/// The neoc library modules a standard-tier app may `require`, besides `neocloud:*`.
-pub const OFFERED: &[&str] = &[
-    "std:collections",
-    "std:io",
-    "std:path",
-    "std:task",
-    "std:time",
-    "lib:base64",
-    "lib:cache",
-    "lib:chrono",
-    "lib:compress",
-    "lib:crypto",
-    "lib:csv",
-    "lib:diff",
-    "lib:hash",
-    "lib:hex",
-    "lib:hmac",
-    "lib:html",
-    "lib:http",
-    "lib:ini",
-    "lib:json",
-    "lib:log",
-    "lib:mime",
-    "lib:pkey",
-    "lib:random",
-    "lib:regex",
-    "lib:semver",
-    "lib:template",
-    "lib:text",
-    "lib:tracing",
-    "lib:unicode",
-    "lib:url",
-    "lib:websocket",
-];
 
 /// What the platform modules reach: the ports, the log sink, the limits, and who is serving.
 pub struct Platform {
@@ -282,7 +247,7 @@ fn explain_ungranted(lua: &Lua, app: &str, granted: &[&str]) -> mlua::Result<()>
     let (app, granted): (String, BTreeSet<String>) =
         (app.to_owned(), granted.iter().map(|name| (*name).to_owned()).collect());
     let check = lua.create_function(move |_, name: String| {
-        if neocloud_domain::apis::is_offered(&name) && !granted.contains(&name) {
+        if apis::is_offered(&name) && !granted.contains(&name) {
             return Err(mlua::Error::runtime(format!(
                 "{name} isn't granted to {app}: declare it in neocloud.json \"apis\" and grant it (console: Environment)"
             )));
@@ -384,7 +349,7 @@ impl Vm {
         }
         let deadline = Arc::new(AtomicU64::new(0));
         let allowed: Vec<&str> =
-            OFFERED.iter().chain(modules::PLATFORM).copied().filter(|name| granted.contains(*name)).collect();
+            apis::OFFERED.iter().map(|offered| offered.name).filter(|name| granted.contains(*name)).collect();
         let package = app_package(app, &bundle, &allowed, granted, &platform.native);
         let (lua, life) = sandboxed_engine(&package, platform.vm_memory_bytes, &deadline)?;
         neoc_vm::package::install_yielding_require(&lua)?;
@@ -837,10 +802,11 @@ mod tests {
     }
 
     #[test]
-    fn the_sandbox_offers_exactly_what_the_domain_catalogs() {
-        let offered: BTreeSet<&str> = OFFERED.iter().chain(modules::PLATFORM).copied().collect();
-        let catalog: BTreeSet<&str> = neocloud_domain::apis::OFFERED.iter().map(|o| o.name).collect();
-        assert_eq!(offered, catalog);
+    fn the_sandbox_implements_exactly_the_platform_modules_the_domain_catalogs() {
+        let implemented: BTreeSet<&str> = modules::PLATFORM.iter().copied().collect();
+        let catalog: BTreeSet<&str> =
+            apis::OFFERED.iter().map(|o| o.name).filter(|name| apis::kind(name) == "platform").collect();
+        assert_eq!(implemented, catalog);
     }
 
     #[test]
