@@ -65,7 +65,6 @@ ENV RUSTUP_HOME=/usr/local/rustup \
     KIT_HOME=/opt/kit \
     KIT_CACHE=/cache \
     NEOC_KIT_VERSION=${VERSION} \
-    NEOC_KIT_REVISION=${REVISION} \
     NEOC_KIT_GUNGRAUN=${GUNGRAUN_VERSION}
 COPY --from=tools /usr/local/rustup /usr/local/rustup
 COPY --from=tools /usr/local/cargo/bin /usr/local/cargo/bin

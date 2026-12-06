@@ -33,7 +33,6 @@ kind = "lua" uses a pinned git revision of plain Lua sources as published.
 """
 
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -650,8 +649,8 @@ def check_library(cfg, library):
         raise Drift(f"neoc-module-kit: this kit's neoc would not load {library}:\n  "
                     f"{(checked.stderr or checked.stdout).strip()}\n"
                     f"This kit ({k.describe()}) loads `{k.abi}`. Build the module against the same NeoC: "
-                    f"{k.pin()} and mlua = \"={k.parts.get('mlua', '?')}\" in Cargo.toml, then "
-                    f"`cargo update -p neoc-module -p mlua`; or use the kit image of the NeoC your Cargo.lock pins.")
+                    f"{k.pin()} in Cargo.toml (mlua comes with it, as neoc_module::mlua: no mlua of your own), then "
+                    f"`cargo update -p neoc-module`; or use the kit image of the NeoC your Cargo.lock pins.")
     log(f"kit: {library.name} loads in this kit's neoc: {checked.stdout.strip()}")
 
 
@@ -680,8 +679,8 @@ def llvm_tool(name):
                                                             check=True).stdout.splitlines() if line.startswith("host:"))
     tool = Path(sysroot) / "lib" / "rustlib" / host / "bin" / name
     if not tool.is_file():
-        raise SystemExit(f"{tool} not found: the toolchain needs the llvm-tools component (rustup component add "
-                         f"llvm-tools); a module's own rust-toolchain.toml must list it")
+        raise SystemExit(f"{tool} not found: this kit image's toolchain lacks the llvm-tools component, which "
+                         f"tooling/module-kit/Dockerfile installs; use a published kit image")
     return tool
 
 
@@ -783,6 +782,16 @@ def commands(cfg, envs, options):
     return sides
 
 
+def run_side(side, command, **kwargs):
+    """One side's run of the bench script: its stdout, or the refusal with what it printed to stderr (a Lua error in
+    bench.lua, a missing reference library, the memory limit), not a Python traceback."""
+    done = subprocess.run(command, capture_output=True, text=True, **kwargs)
+    if done.returncode != 0:
+        raise SystemExit(f"neoc-kit: the {side} side of the bench script exited with {done.returncode}:\n"
+                         f"{(done.stderr or done.stdout).strip()}")
+    return done.stdout
+
+
 def parse(output):
     """The harness's lines: time, check, unsupported and error, per operation."""
     result = {"time": {}, "check": {}, "unsupported": set(), "error": {}}
@@ -851,8 +860,7 @@ def bench(cfg, args):
         shift = trial % len(order)
         for side in order[shift:] + order[:shift]:
             command, env = sides[side]
-            out = subprocess.run(prefix + command, cwd=folder, env=dict(os.environ, **env), check=True,
-                                 capture_output=True, text=True).stdout
+            out = run_side(side, prefix + command, cwd=folder, env=dict(os.environ, **env))
             runs[side].append(parse(out))
 
     neoc_runs = runs["neoc"]
@@ -1104,8 +1112,9 @@ def profile(cfg, args):
         for iterations in (0, args.iterations):
             cmd, env = command(iterations)
             out = f"{stem}.{iterations}.callgrind"
-            printed = run(["valgrind", "--tool=callgrind", "--quiet", f"--callgrind-out-file={out}", *cmd],
-                          cwd=folder, env=dict(os.environ, **env), capture_output=True, text=True).stdout
+            log("+ valgrind --tool=callgrind " + " ".join(map(str, cmd)))
+            printed = run_side(side, ["valgrind", "--tool=callgrind", "--quiet", f"--callgrind-out-file={out}", *cmd],
+                               cwd=folder, env=dict(os.environ, **env))
             outcome = parse(printed)
             if outcome["unsupported"] or outcome["error"]:
                 Path(out).unlink(missing_ok=True)
