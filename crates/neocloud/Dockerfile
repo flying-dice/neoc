@@ -15,8 +15,8 @@ ARG REVISION=unknown
 
 FROM --platform=$BUILDPLATFORM oven/bun:1.4 AS console
 WORKDIR /console
-COPY crates/neocloud/console/package.json crates/neocloud/console/bun.lock* ./
-RUN bun install
+COPY crates/neocloud/console/package.json crates/neocloud/console/bun.lock ./
+RUN bun install --frozen-lockfile
 COPY crates/neocloud/console/ ./
 RUN bun run build
 

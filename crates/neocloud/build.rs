@@ -11,7 +11,11 @@ fn main() -> std::io::Result<()> {
         "console/src",
         "console/index.html",
         "console/package.json",
+        "console/bun.lock",
         "console/vite.config.ts",
+        "console/svelte.config.js",
+        "console/tsconfig.json",
+        "console/tsconfig.app.json",
         "console/public",
     ] {
         println!("cargo:rerun-if-changed={path}");
@@ -28,9 +32,9 @@ fn main() -> std::io::Result<()> {
     let dist = console.join("dist");
     let skip = std::env::var("NEOCLOUD_SKIP_CONSOLE_BUILD").is_ok_and(|v| v == "1");
     if !skip && bun_available() {
-        if !console.join("node_modules").exists() {
-            run(Command::new("bun").args(["install", "--frozen-lockfile"]).current_dir(console));
-        }
+        // every time, not only when node_modules is missing: a dependency bump must not build against stale packages
+        // (a no-op in well under a second when they are current)
+        run(Command::new("bun").args(["install", "--frozen-lockfile"]).current_dir(console));
         if !run(Command::new("bun").args(["run", "build"]).current_dir(console)) {
             println!("cargo:warning=the console build failed; embedding whatever console/dist holds");
         }
