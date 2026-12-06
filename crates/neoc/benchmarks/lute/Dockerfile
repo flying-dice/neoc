@@ -26,9 +26,10 @@ RUN lute-published tools/luthier.luau fetch Lute.CLI \
     && for tune in extern/*.tune; do \
         name=$(sed -nE 's/^name *= *"(.*)"/\1/p' "$tune"); rev=$(sed -nE 's/^revision *= *"(.*)"/\1/p' "$tune"); \
         if [ "$(git -C "extern/$name" rev-parse HEAD)" != "$rev" ]; then \
-            git -C "extern/$name" fetch --quiet --depth 1 origin "$rev" && git -C "extern/$name" checkout --quiet "$rev"; \
+            git -C "extern/$name" fetch --quiet --depth 1 origin "$rev" || exit 1; \
+            git -C "extern/$name" checkout --quiet "$rev" || exit 1; \
         fi; \
-        test "$(git -C "extern/$name" rev-parse HEAD)" = "$rev"; \
+        test "$(git -C "extern/$name" rev-parse HEAD)" = "$rev" || exit 1; \
     done
 RUN lute-published tools/luthier.luau configure Lute.CLI --config release --c-compiler clang --cxx-compiler clang++ \
     && grep -q '^CMAKE_BUILD_TYPE:STRING=Release$' build/release/CMakeCache.txt \
