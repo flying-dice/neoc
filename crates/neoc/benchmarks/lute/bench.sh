@@ -3,7 +3,7 @@
 #
 #   crates/neoc/benchmarks/lute/bench.sh [OUT.json] [paired.py run options, e.g. --pairs 5 --case startup-empty]
 #
-# Builds the bench image (Lute v1.0.0 as published + the pinned Rust toolchain), builds neoc from this checkout in a
+# Builds the bench image (Lute v1.0.0 built Release from its tag + the pinned Rust toolchain), builds neoc from this checkout in a
 # container of it (cargo's target and home in named volumes, not on the host disk), then runs paired.py in another
 # container of the same image, pinned to two CPUs with 2 GiB, fixtures on a tmpfs. Containers are removed as they
 # exit and the volumes at the end (NEOC_LUTE_BENCH_KEEP_VOLUMES=1 keeps them for another run); the image stays.
@@ -33,7 +33,9 @@ cleanup() {
 trap cleanup EXIT
 
 docker build --quiet --tag "$image" "$here" >/dev/null
-lute_image=$(sed -nE 's/^FROM (ghcr.io\/luau-lang\/lute[^ ]*) AS lute/\1/p' "$here/Dockerfile")
+lute_commit=$(sed -nE 's/^ARG LUTE_COMMIT=([0-9a-f]+)$/\1/p' "$here/Dockerfile")
+lute_builder=$(sed -nE 's/^FROM (ubuntu:[^ ]*) AS lute-release$/\1/p' "$here/Dockerfile")
+lute_image="lute $lute_commit built Release with clang in $lute_builder (Dockerfile stage lute-release)"
 rust_image=$(sed -nE 's/^FROM (rust:[^ ]*)$/\1/p' "$here/Dockerfile")
 
 echo "building neoc $rev (mlua features: $variant)" >&2

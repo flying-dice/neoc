@@ -13,18 +13,18 @@ Pick a fixture whose input resembles yours. An application that opens a fresh ZI
 
 ## How close is neoc to Lute?
 
-Since 6 December 2026, Lute v1.0.0 is neoc's performance reference: on a paired workload neoc fails above 1.5 times Lute's time and warns above 1.1 times. The same Luau script runs on both runtimes, in one Linux container, and must give the same output on both before it is timed. The first reading is local evidence from Docker Desktop on Apple silicon (aarch64), two CPUs, 11 rotated pairs; there is no GitHub reference yet.
+Since 6 December 2026, Lute v1.0.0 is neoc's performance reference: on a paired workload neoc fails above 1.5 times Lute's time and warns above 1.1 times. The same Luau script runs on both runtimes, in one Linux container, and must give the same output on both before it is timed. The reference binary is Lute v1.0.0 built from its tag as a release, the way Lute's release workflow intends. The published Linux arm64 binary is not used: it was built without optimisation by mistake and runs Luau 4 to 5 times slower. The reading is local evidence from Docker Desktop on Apple silicon (aarch64), two CPUs, 11 rotated pairs, run and repeat; there is no GitHub reference yet.
 
 | Workload | Ratio (neoc/Lute) | Verdict |
 | --- | ---: | --- |
-| `@std/json` deserialize, 4 KB / 512 KB | 0.66 / 0.67 | pass |
-| `@std/json` serialize, 4 KB / 512 KB | 0.55 / 0.61 | pass |
-| require 50 modules by path | 0.27 | pass |
+| `@std/json` deserialize, 4 KB / 512 KB | **2.0 to 2.4** | **fail** |
+| `@std/json` serialize, 4 KB / 512 KB | **2.1 to 2.2** | **fail** |
+| require 50 modules by path | 0.62 | pass |
 | `@lute/fs` write and read back 1 KiB | 0.04 | pass |
-| `@lute/crypto` sha256 of 1 MiB | 1.09 | pass, close to the warning |
-| process startup, empty script | **1.78** | **fail** |
+| `@lute/crypto` sha256 of 1 MiB | 1.04 to 1.08 | pass |
+| process startup, empty script | **2.1** | **fail** |
 
-A ratio below 1 means neoc took less time. Expect JSON, module loading, file and hashing work to run at least as fast on neoc. A job made of many very short scripts pays about 1.3 to 2.3 ms more per process: about half of that is loading neoc's larger binary and the rest is setting up the engine. `task` scheduling is not measured yet. Native code generation (mlua's `luau-jit`) made startup and module loading slower and nothing faster, so neoc stays interpreted, as Lute v1.0.0 does. [Journal: first paired reading](log/2026-12-06-neoc-against-lute.md) · [Harness and raw samples](../../crates/neoc/benchmarks/lute/README.md)
+A ratio below 1 means neoc took less time. Expect module loading and file work to run faster on neoc and hashing at about the same speed. Pure Luau work, including `@std/json`, takes about twice as long on neoc as on a release build of Lute, and each process starts about 1.5 ms later. If you compare against the Lute you installed on Linux arm64 from its v1.0.0 release, that Lute is slower than both. `task` scheduling is not measured yet. Native code generation (mlua's `luau-jit`) made startup and module loading slower and nothing faster, so neoc stays interpreted, as Lute v1.0.0 does. [Journal: the reference rebuilt as a release](log/2026-12-06-lute-reference-release-build.md) · [Earlier reading, superseded](log/2026-12-06-neoc-against-lute.md) · [Harness and raw samples](../../crates/neoc/benchmarks/lute/README.md)
 
 ## How close is neoc to OpenResty?
 

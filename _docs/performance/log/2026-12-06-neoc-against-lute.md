@@ -1,5 +1,7 @@
 # 2026-12-06 · neoc against Lute v1.0.0: first paired reading
 
+> **Superseded** by [Lute's published arm64 binary is unoptimised](2026-12-06-lute-reference-release-build.md). The Lute binary measured here was built without optimisation by mistake, so the JSON and require wins below came from that build, not from neoc. Kept as dated evidence.
+
 Lute became neoc's performance reference on this date ([decision 026](../../../crates/neoc/requirements/decisions/026-lute-is-neocs-reference.md)): neoc fails a workload above 1.5x Lute's time and warns above 1.1x. This is the first measurement. It is **local evidence**, from one machine, not a GitHub reference.
 
 ## Conditions
