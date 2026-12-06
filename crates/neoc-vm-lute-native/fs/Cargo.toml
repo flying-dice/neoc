@@ -1,0 +1,26 @@
+[package]
+name = "neoc-vm-lute-fs"
+description = "@lute/fs, as Lute's lute/fs builds it"
+version.workspace = true
+edition.workspace = true
+publish = false
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "neoc_vm_lute_fs"
+path = "src/lib.rs"
+
+[dependencies]
+neoc-vm-core = { workspace = true }
+# The engine is Luau.
+mlua = { workspace = true, features = ["async", "send", "macros"] }
+
+# `open` takes Lute's flags as they are (`O_CREAT | O_EXCL` on a read-only handle, a creation mode), which std's
+# `OpenOptions` cannot say.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[lints]
+workspace = true

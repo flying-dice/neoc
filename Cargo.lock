@@ -2562,6 +2562,7 @@ dependencies = [
  "neoc-vm-lib-url",
  "neoc-vm-lib-vcr",
  "neoc-vm-lib-websocket",
+ "neoc-vm-lute-fs",
  "neoc-vm-lute-process",
  "neoc-vm-lute-system",
  "neoc-vm-std",
@@ -3076,6 +3077,15 @@ name = "neoc-vm-lute"
 version = "0.2.0"
 dependencies = [
  "rust-embed",
+]
+
+[[package]]
+name = "neoc-vm-lute-fs"
+version = "0.2.0"
+dependencies = [
+ "mlua",
+ "neoc-vm-core",
+ "rustix",
 ]
 
 [[package]]
