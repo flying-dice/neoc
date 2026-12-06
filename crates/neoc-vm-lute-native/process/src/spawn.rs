@@ -9,10 +9,12 @@
 //! pipes, so a helper the process left running keeps no thread or buffer of this program alive: on Unix within
 //! `POLL` (50 ms); elsewhere at the helper's next write, or when it closes the pipe.
 //!
-//! **Waiting.** Lute yields to its scheduler while the process runs. Here, where the script may yield (a
-//! `coroutine.isyieldable()` call, which the main chunk, `std:task`'s tasks and `std:thread`'s workers are), the call
-//! waits without holding the VM, and a call that is abandoned (a worker terminated, an engine shut down) kills its
-//! process. Where it may not (the top level of a module `require` loads), it waits in the call.
+//! **Waiting.** Lute yields to its scheduler while the process runs. Here, in a coroutine the host resumes
+//! ([`lifecycle::host_threads`]: the main chunk, `std:task`'s tasks, `std:thread`'s workers) where the script may
+//! yield (`coroutine.isyieldable()`), the call waits without holding the VM, and a call that is abandoned (a worker
+//! terminated, an engine shut down) kills its process. Elsewhere it waits in the call: where the script may not
+//! yield (the top level of a module `require` loads), and in a coroutine the script resumes itself
+//! (`coroutine.wrap`, `coroutine.resume`), which the host would never resume after the wait.
 //!
 //! **Lifetime.** A process belongs to the script that started it, as `std:process`'s do: it is killed when the call
 //! waiting for it is abandoned, when the engine shuts down, and when neoc exits ([`neoc_vm_std::exit`] kills what
@@ -93,12 +95,16 @@ fn options(lua: &Lua, value: Option<Value>, function: &str) -> LuteResult<Option
 }
 
 /// The Luau that picks how a call waits and raises what it reports as Lute does: given the native that waits without
-/// holding the VM and the one that waits in the call, a function that calls the first where the script may yield and
-/// the second elsewhere. Each native returns `true` and its values, or `false`, the message and whether it is raised
-/// after the caller's position (`luaL_error`'s, which `error` at level 3 gives: above `finish` and the function made
-/// here). Luau makes no tail calls, so both frames are always there.
+/// holding the VM, the one that waits in the call and the coroutines the host resumes
+/// ([`lifecycle::host_threads`]), a function that calls the first in a coroutine the host resumes when it may yield
+/// there, and the second elsewhere. Each native returns `true` and its values, or `false`, the message and whether it
+/// is raised after the caller's position (`luaL_error`'s, which `error` at level 3 gives: above `finish` and the
+/// function made here). Luau makes no tail calls, so both frames are always there.
+///
+/// It runs on the engine's own built-ins ([`on_built_ins`]), so a script that shadows `coroutine` or `error` before
+/// it requires the module changes nothing here.
 const DISPATCH: &str = r"
-local error, isyieldable = error, coroutine.isyieldable
+local error, isyieldable, running = error, coroutine.isyieldable, coroutine.running
 local function finish(ok, ...)
     if ok then
         return ...
@@ -106,9 +112,9 @@ local function finish(ok, ...)
     local message, located = ...
     error(message, if located then 3 else 0)
 end
-return function(waits, blocks)
+return function(waits, blocks, driven)
     return function(...)
-        if isyieldable() then
+        if isyieldable() and driven[running()] then
             return finish(waits(...))
         end
         return finish(blocks(...))
@@ -135,23 +141,41 @@ fn outcome(lua: &Lua, result: LuteResult<Table>) -> mlua::Result<MultiValue> {
 /// A function of the module that starts a process as `start` reads its arguments and waits for it (see the module
 /// docs): without holding the VM where the script may yield, in the call elsewhere.
 fn waiting(lua: &Lua, start: fn(&Lua, MultiValue) -> LuteResult<Started>) -> mlua::Result<Function> {
-    let waits = lifecycle::async_function(lua, Role::Wait, move |lua: Lua, args: MultiValue| {
-        // the arguments are read and the process started in the call, as Lute does before it yields
-        let started = start(&lua, args);
-        async move {
-            let ended = match started {
-                Ok(started) => started.ended().await,
-                Err(error) => Err(error),
-            };
-            outcome(&lua, ended.and_then(|ended| result(&lua, &ended)))
-        }
-    })?;
-    let blocks = lua.create_function(move |lua, args: MultiValue| {
-        let ended = start(lua, args).and_then(|started| blocking(|| started.finish()));
-        outcome(lua, ended.and_then(|ended| result(lua, &ended)))
-    })?;
-    let dispatch: Function = lua.load(DISPATCH).set_name("=lute/process").eval()?;
-    dispatch.call((waits, blocks))
+    on_built_ins(lua, || {
+        let waits = lifecycle::async_function(lua, Role::Wait, move |lua: Lua, args: MultiValue| {
+            // the arguments are read and the process started in the call, as Lute does before it yields
+            let started = start(&lua, args);
+            async move {
+                let ended = match started {
+                    Ok(started) => started.ended().await,
+                    Err(error) => Err(error),
+                };
+                outcome(&lua, ended.and_then(|ended| result(&lua, &ended)))
+            }
+        })?;
+        let blocks = lua.create_function(move |lua, args: MultiValue| {
+            let ended = start(lua, args).and_then(|started| blocking(|| started.finish()));
+            outcome(lua, ended.and_then(|ended| result(lua, &ended)))
+        })?;
+        let dispatch: Function = lua.load(DISPATCH).set_name("=lute/process").eval()?;
+        dispatch.call((waits, blocks, lifecycle::host_threads(lua)?))
+    })
+}
+
+/// `make` run on the engine's own built-ins, whatever the requiring script set in its globals: what it loads reads
+/// them (the Luau of [`DISPATCH`], and mlua's wrapper of an async function, which takes `coroutine.yield` from the
+/// globals as it is made). In an engine whose built-ins are read-only, the running coroutine's globals are a table of
+/// their own over them while `make` runs, as a module gets ([`neoc_vm_core::engine::module_environment`]); in one
+/// whose built-ins stay writable, the globals are the built-ins.
+fn on_built_ins<T>(lua: &Lua, make: impl FnOnce() -> mlua::Result<T>) -> mlua::Result<T> {
+    let Some(built_ins) = neoc_vm_core::engine::module_environment(lua)? else {
+        return make();
+    };
+    let globals = lua.globals();
+    lua.set_globals(built_ins)?;
+    let result = make();
+    lua.set_globals(globals)?;
+    result
 }
 
 /// `run(args, options?)`: runs `args[1]` with the rest of `args` as its arguments.

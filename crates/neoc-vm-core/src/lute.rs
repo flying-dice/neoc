@@ -133,7 +133,10 @@ fn raise(lua: &Lua) -> mlua::Result<Function> {
     if let Some(raise) = lua.app_data_ref::<Raise>() {
         return Ok(raise.0.clone());
     }
-    let raise: Function = lua.load(RAISE).set_name("=lute").eval()?;
+    // on the engine's own built-ins: a script that shadowed `error` before its first `require("@lute/...")` changes
+    // nothing here
+    let built_ins = crate::engine::module_environment(lua)?.unwrap_or_else(|| lua.globals());
+    let raise: Function = lua.load(RAISE).set_name("=lute").set_environment(built_ins).eval()?;
     // kept for the next module, unless the engine's app data is borrowed now (a module required inside a `std:task`
     // task, while the scheduler holds its own): then it is compiled again next time
     let _ = lua.try_set_app_data(Raise(raise.clone()));

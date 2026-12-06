@@ -3,8 +3,8 @@
 //!
 //! Each function behaves as Lute's C++ does where that differs from its `.luau` definitions, and raises its errors as
 //! Lute does, as plain strings ([`neoc_vm_core::lute::function`]). The pinned Lute has no `pid` and no `onSignal`, so
-//! neither is here. `run` and `system` ([`spawn`]) wait without holding the VM where the script may yield, as Lute
-//! yields to its scheduler, and in the call where it may not.
+//! neither is here. `run` and `system` ([`spawn`]) wait without holding the VM in a coroutine the host resumes, as Lute
+//! yields to its scheduler, and in the call elsewhere (a coroutine the script resumes itself, a module's top level).
 
 #![allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 
@@ -158,6 +158,16 @@ mod tests {
         let lua = mlua::Lua::new();
         lua.globals().set("process", open(&lua).unwrap()).unwrap();
         lua
+    }
+
+    /// Whether the process `pid` still runs: one that ended and that nobody has reaped yet (a zombie) does not.
+    #[cfg(unix)]
+    fn runs(pid: i32) -> bool {
+        let out =
+            std::process::Command::new("ps").args(["-o", "stat=", "-p", &pid.to_string()]).output().unwrap();
+        let state = String::from_utf8_lossy(&out.stdout);
+        let state = state.trim();
+        !state.is_empty() && !state.starts_with('Z')
     }
 
     /// What a `pcall` around `code` (one line of `main.luau`) catches: always a string, as Lute raises it.
@@ -368,6 +378,107 @@ mod tests {
         assert!(fired < std::time::Duration::from_millis(300), "the timer waited for the process: {fired:?}");
     }
 
+    /// In a coroutine the script resumes itself (`coroutine.wrap`, `coroutine.resume`) the host would not resume a
+    /// wait, so the call waits in the call there and gives its result to the coroutine, which runs on to its end.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn in_a_coroutine_the_script_resumes_run_gives_its_result() {
+        let lua = lua();
+        let (wrapped, resumed, status, after): (String, String, String, String) = lua
+            .load(
+                r#"
+                local wrapped = coroutine.wrap(function()
+                    return process.run({ "sh", "-c", "sleep 0.05; printf w" }).stdout
+                end)()
+                local co = coroutine.create(function()
+                    local r = process.system("sleep 0.05; printf r")
+                    return r.stdout
+                end)
+                local ok, resumed = coroutine.resume(co)
+                assert(ok, resumed)
+                return wrapped, resumed, coroutine.status(co), process.run({ "printf", "a" }).stdout
+                "#,
+            )
+            .set_name("@main.luau")
+            .eval_async()
+            .await
+            .unwrap();
+        assert_eq!(
+            (wrapped.as_str(), resumed.as_str(), status.as_str(), after.as_str()),
+            ("w", "r", "dead", "a")
+        );
+    }
+
+    /// In the main chunk and in a `std:task` task of an engine as neoc builds it, the call waits without holding the
+    /// VM: a task's process and the main chunk's run at once, and a ticking task ticks while they run.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn in_a_task_and_the_main_chunk_run_waits_without_holding_the_vm() {
+        let lua = neoc_vm_core::make_engine().unwrap();
+        let start = std::time::Instant::now();
+        let (main, in_task, ticks): (String, String, f64) = lua
+            .load(
+                r#"
+                local process = require("@lute/process")
+                local task = require("std:task")
+                local ticks = 0
+                task.spawn(function()
+                    for _ = 1, 4 do
+                        task.wait(0.05)
+                        ticks += 1
+                    end
+                end)
+                local inTask = task.spawn(function()
+                    return process.run({ "sh", "-c", "sleep 0.4; printf t" }).stdout
+                end)
+                local main = process.run({ "sh", "-c", "sleep 0.4; printf m" }).stdout
+                local during = ticks
+                return main, inTask:await(), during
+                "#,
+            )
+            .set_name("@main.luau")
+            .eval_async()
+            .await
+            .unwrap();
+        let took = start.elapsed();
+        assert_eq!((main.as_str(), in_task.as_str()), ("m", "t"));
+        assert!(ticks >= 2.0, "the ticking task did not run while the processes did: {ticks}");
+        assert!(
+            took < std::time::Duration::from_millis(700),
+            "the processes ran one after the other: {took:?}"
+        );
+    }
+
+    /// A script that shadows the built-ins the module's functions are made with (`coroutine`, `error`) before it
+    /// requires it still loads and uses it.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_script_that_shadows_the_built_ins_still_uses_the_module() {
+        let lua = neoc_vm_core::make_engine().unwrap();
+        let (out, cwd, message): (String, String, String) = lua
+            .load(
+                r#"
+                coroutine = {}
+                error = {}
+                local process = require("@lute/process")
+                local out = process.run({ "printf", "s" }).stdout
+                local _, message = pcall(process.run, {})
+                local _, missing = pcall(process.exit, {})
+                return out, process.cwd(), message .. "|" .. missing
+                "#,
+            )
+            .set_name("@main.luau")
+            .eval_async()
+            .await
+            .unwrap();
+        assert_eq!(out, "s");
+        assert_eq!(std::path::PathBuf::from(cwd), std::env::current_dir().unwrap());
+        assert_eq!(
+            message,
+            "process.run requires a non-empty table of arguments|invalid argument #1 to 'exit' (number expected, got table)"
+        );
+    }
+
     /// The process of a call that is abandoned (a worker terminated) is killed, and of one whose engine shuts down.
     #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread")]
@@ -395,7 +506,10 @@ mod tests {
         let file = dir.join("abandoned");
         let lua = lua();
         let call = lua
-            .load(format!("process.system(\"echo $$ > '{}'; exec sleep 300\")", file.display()))
+            .load(format!(
+                "process.system(\"echo $$ > '{}'; exec sleep 300\", {{ system = '/bin/sh' }})",
+                file.display()
+            ))
             .exec_async();
         assert!(tokio::time::timeout(std::time::Duration::from_millis(300), call).await.is_err());
         assert!(gone(started(&file)), "the process of an abandoned call lived on");
@@ -403,8 +517,10 @@ mod tests {
         // the engine shut down
         let file = dir.join("shutdown");
         let lua = super::tests::lua();
-        let script =
-            format!("return process.system(\"echo $$ > '{}'; exec sleep 300\").signal", file.display());
+        let script = format!(
+            "return process.system(\"echo $$ > '{}'; exec sleep 300\", {{ system = '/bin/sh' }}).signal",
+            file.display()
+        );
         let running = tokio::spawn({
             let lua = lua.clone();
             async move { lua.load(script).eval_async::<String>().await }
@@ -428,7 +544,7 @@ mod tests {
         let start = std::time::Instant::now();
         let out: String = lua
             .load(format!(
-                "return process.system(\"sh -c 'echo $$ > {}; while true; do echo x; sleep 0.05; done' & printf done\").stdout",
+                "return process.system(\"printf done; sh -c 'echo $$ > {}; while true; do echo x; sleep 0.05; done' &\", {{ system = '/bin/sh' }}).stdout",
                 file.display()
             ))
             .eval()
@@ -438,13 +554,16 @@ mod tests {
         assert!(took < std::time::Duration::from_secs(3), "{took:?}");
         let pid: i32 = std::fs::read_to_string(&file).unwrap().trim().parse().unwrap();
         let _ = std::fs::remove_file(&file);
-        let pid = rustix::process::Pid::from_raw(pid).unwrap();
+        // ended, not gone: an orphan nobody reaps (a container whose first process reaps none) stays a zombie
         let ended = (0..200).any(|_| {
             std::thread::sleep(std::time::Duration::from_millis(10));
-            rustix::process::test_kill_process(pid).is_err()
+            !runs(pid)
         });
         if !ended {
-            let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+            let _ = rustix::process::kill_process(
+                rustix::process::Pid::from_raw(pid).unwrap(),
+                rustix::process::Signal::KILL,
+            );
         }
         assert!(ended, "the helper kept writing into a pipe that should be closed");
     }

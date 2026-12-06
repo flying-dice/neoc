@@ -7,9 +7,9 @@
 //! `system` start all see it, as they would see `setenv`'s. What does not: code outside `@lute/process` that reads
 //! the environment itself (`std:env`, the processes `std:process` starts).
 //!
-//! On Windows a variable's name is matched without regard to case, as the system and libuv match it (`Path` and
-//! `PATH` are one variable), in reads, writes, walks and what the processes started are given; elsewhere it is
-//! matched exactly.
+//! On Windows a variable's name is matched without regard to case, ordinally, as the system and libuv match it
+//! (`Path` and `PATH` are one variable, `STRAßE` and `STRASSE` two), in reads, writes, walks and what the processes
+//! started are given; elsewhere it is matched exactly.
 
 use std::ffi::OsString;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -29,20 +29,37 @@ fn changes() -> MutexGuard<'static, Vec<Change>> {
     CHANGES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Whether `a` and `b` name the same variable: without regard to case on Windows (as `CompareStringOrdinal` with
-/// `bIgnoreCase` compares, by each character's upper case), exactly elsewhere.
+/// Whether `a` and `b` name the same variable: on Windows without regard to case, ordinally, as the system compares
+/// names (`CompareStringOrdinal` with `bIgnoreCase`, which the standard library's `Command` uses too): each UTF-16
+/// code unit by its own upper case, so `STRAßE` and `STRASSE` stay two variables. Exactly elsewhere.
 fn same_name(a: &[u8], b: &[u8]) -> bool {
     #[cfg(windows)]
     {
-        let upper = |name: &[u8]| {
-            String::from_utf8_lossy(name).chars().flat_map(char::to_uppercase).collect::<String>()
-        };
-        a == b || upper(a) == upper(b)
+        a == b || ordinal_upper(a) == ordinal_upper(b)
     }
     #[cfg(not(windows))]
     {
         a == b
     }
+}
+
+/// The name as Windows' ordinal comparison without case sees it: its UTF-16 code units, each made upper case where
+/// it has one upper case of one code unit (`a` is `A`, `ǅ` is `Ǆ`), and kept where it has none or more (`ß`, whose
+/// upper case is `SS`) and where it is half of a surrogate pair.
+#[cfg(any(windows, test))]
+fn ordinal_upper(name: &[u8]) -> Vec<u16> {
+    let upper = |unit: u16| {
+        char::from_u32(u32::from(unit))
+            .and_then(|c| {
+                let mut upper = c.to_uppercase();
+                match (upper.next(), upper.next()) {
+                    (Some(one), None) => u16::try_from(u32::from(one)).ok(),
+                    _ => None,
+                }
+            })
+            .unwrap_or(unit)
+    };
+    String::from_utf8_lossy(name).encode_utf16().map(upper).collect()
 }
 
 /// The value of the variable `name` (bytes as C reads them), as `getenv` would give it after the script's changes.
@@ -203,5 +220,20 @@ mod tests {
         }
         assert!(super::same_name(b"X", b"X"));
         assert_eq!(super::same_name(b"Path", b"PATH"), cfg!(windows));
+        assert_eq!(super::same_name("straße".as_bytes(), "STRAßE".as_bytes()), cfg!(windows));
+        assert!(!super::same_name("STRAßE".as_bytes(), b"STRASSE"));
+    }
+
+    /// Windows' ordinal comparison makes each code unit upper case alone: never one into two, never across a
+    /// surrogate pair.
+    #[test]
+    fn the_ordinal_upper_case_is_one_code_unit_for_one() {
+        let upper = |name: &str| String::from_utf16(&super::ordinal_upper(name.as_bytes())).unwrap();
+        assert_eq!(upper("Path_x9"), "PATH_X9");
+        assert_eq!(upper("straße"), "STRAßE");
+        assert_eq!(upper("ǅé"), "ǄÉ");
+        // `𐐨` (U+10428) has an upper case, `𐐀`, but only as a pair, which Windows does not look at
+        assert_eq!(upper("𐐨"), "𐐨");
+        assert_ne!(super::ordinal_upper("STRAßE".as_bytes()), super::ordinal_upper(b"STRASSE"));
     }
 }

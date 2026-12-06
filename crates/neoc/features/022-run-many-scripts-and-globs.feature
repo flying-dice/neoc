@@ -62,7 +62,16 @@ Feature: Run scripts from the command line
     And stdout is `ran script`
 
   @ac-8
-  Scenario: A file named first that does not exist fails as neoc run does
-    When I run neoc missing.luau
+  Scenario Outline: A file named first that does not exist fails as neoc run does
+    When I run neoc <name>
     Then it exits with status 1
-    And stderr says `missing.luau`
+    And stderr says `<name>`
+    When I run neoc run <name>
+    Then it exits with status 1
+    And stderr says `<name>`
+
+    Examples:
+      | name         |
+      | missing.luau |
+      | missing.LUA  |
+      | .luau        |

@@ -50,7 +50,8 @@ use std::{
     task::Poll,
 };
 
-use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua};
+use mlua::thread::{ThreadEvent, ThreadTriggers};
+use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, Table};
 use parking_lot::Mutex;
 use tokio::{sync::watch, task::AbortHandle};
 
@@ -138,6 +139,9 @@ impl Life {
     /// Adopt `life` as this engine's registry (a worker joins the registry of the script that started it).
     pub(crate) fn adopt(lua: &Lua, life: Self) {
         lua.set_app_data(life);
+        // the engine is being set up: every coroutine the host resumes from now on is recorded, the main chunk's
+        // first; one that cannot be (out of memory) leaves the calls that ask to wait in the call
+        let _ = host_threads(lua);
     }
 
     /// Spawn on the current tokio runtime and register the task. After [`Life::shutdown`] the task is
@@ -302,6 +306,46 @@ where
 {
     #[allow(clippy::disallowed_methods)] // the one place
     lua.create_async_function(move |lua, args| leaf(role, f(lua, args)))
+}
+
+/// The table of [`host_threads`], kept with the engine.
+struct HostThreads(Table);
+
+/// The coroutines the host resumes, as the keys of a table whose keys are weak: those mlua resumes for it
+/// (`Thread::resume`, and the async calls that drive a coroutine: the main chunk, a `std:task` task, a `std:thread`
+/// worker, a module a loader runs). When an async host function waits in one of them, the host resumes it once the
+/// wait ends. A coroutine the script resumes itself (`coroutine.resume`, `coroutine.wrap`) is not one: there a wait
+/// would hand mlua's internal "pending" value to the script's `coroutine.resume` and leave the coroutine suspended, so
+/// a function that can also wait in the call does that there (`driven[coroutine.running()]` is `nil`).
+///
+/// The record is made with the engine's thread event callback (`Lua::set_thread_event_callback`, which fires before
+/// mlua resumes a thread and never for a `coroutine.resume` in Luau), taken on first use: [`Life::adopt`] makes it as
+/// the engine is set up. A coroutine the host resumed before the first use is recorded at its next resume.
+///
+/// # Errors
+/// Fails when the engine cannot allocate the table.
+pub fn host_threads(lua: &Lua) -> mlua::Result<Table> {
+    if let Some(threads) = lua.app_data_ref::<HostThreads>() {
+        return Ok(threads.0.clone());
+    }
+    let threads = lua.create_table()?;
+    let weak = lua.create_table()?;
+    weak.raw_set("__mode", "k")?;
+    threads.set_metatable(Some(weak))?;
+    // the engine's app data is borrowed now (a module required inside a `std:task` task): nothing is recorded, and
+    // the caller's calls wait in the call, until a later first use
+    if lua.try_set_app_data(HostThreads(threads.clone())).is_err() {
+        return Ok(threads);
+    }
+    let record = threads.clone();
+    lua.set_thread_event_callback(ThreadTriggers::ON_RESUME, move |_, event| {
+        if let ThreadEvent::Resume(thread) = event {
+            // a record that cannot be made (out of memory) leaves the coroutine's calls waiting in the call
+            let _ = record.raw_set(thread, true);
+        }
+        Ok(())
+    });
+    Ok(threads)
 }
 
 #[cfg(test)]
