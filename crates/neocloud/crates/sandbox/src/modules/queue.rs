@@ -53,7 +53,13 @@ impl Message {
 }
 
 /// Send `body` to the queue `name` of the app `owner`; returns the message id.
-async fn send(platform: &Platform, owner: &str, name: &str, body: Input, options: Option<SendOptions>) -> mlua::Result<i64> {
+async fn send(
+    platform: &Platform,
+    owner: &str,
+    name: &str,
+    body: Input,
+    options: Option<SendOptions>,
+) -> mlua::Result<i64> {
     let delay = options.and_then(|o| o.delay).unwrap_or(0.0);
     if !(0.0..=86_400.0).contains(&delay) {
         return Err(mlua::Error::runtime("a delay is between 0 and 86400 seconds (one day)"));
@@ -98,7 +104,12 @@ pub mod api {
 
     /// Send `body` (a handle or plain data) to one of the app's queues; returns the message id.
     #[host("Wait")]
-    pub async fn send(lua: Lua, name: String, body: Input, options: Option<SendOptions>) -> mlua::Result<i64> {
+    pub async fn send(
+        lua: Lua,
+        name: String,
+        body: Input,
+        options: Option<SendOptions>,
+    ) -> mlua::Result<i64> {
         if !neocloud_domain::bundle::valid_name(&name) {
             return Err(mlua::Error::runtime(format!("queue `{name}`: use letters, digits, - and _")));
         }

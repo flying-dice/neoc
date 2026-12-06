@@ -7,7 +7,12 @@ const BIN: &str = env!("CARGO_BIN_EXE_neoc");
 
 /// Runs `neoc args` in `dir` under a pseudo-terminal (`script`), types `answer` at its first prompt, and returns what
 /// it showed. `None` when `script` is not on this machine.
-pub fn answer_prompt(dir: &Path, args: &[&str], env: &[(&str, &str)], answer: &str) -> Option<String> {
+pub fn answer_prompt(
+    dir: &Path,
+    args: &[&str],
+    env: &[(&str, &str)],
+    answer: &str,
+) -> Option<String> {
     let out = Command::new("script")
         .args(["-q", "/dev/null", BIN])
         .args(args)

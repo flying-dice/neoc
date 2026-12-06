@@ -15,7 +15,10 @@ mod permissions;
 
 use config::Config;
 use errors::NeocError;
-use host::{block_on_runtime, drain_scheduler, engine_with_args, execute, fs_package_config, install_shutdown_handler, report_error};
+use host::{
+    block_on_runtime, drain_scheduler, engine_with_args, execute, fs_package_config,
+    install_shutdown_handler, report_error,
+};
 
 use std::io::{BufReader, IsTerminal};
 use std::path::Path;
@@ -97,7 +100,12 @@ struct PermissionFlags {
 /// Reports a runtime fault from a script. A `require` fault takes the dedicated
 /// module-not-found path first.
 /// `files` reads the text of another file of the script (one the `require` that failed is in), by the name its chunk has.
-fn report_script_error(e: &mlua::Error, source: &str, path: &str, files: &dyn Fn(&str) -> Option<String>) -> ! {
+fn report_script_error(
+    e: &mlua::Error,
+    source: &str,
+    path: &str,
+    files: &dyn Fn(&str) -> Option<String>,
+) -> ! {
     if let Some(neoc_err) = errors::extract_permission_error(e, source, path, files) {
         report_error(neoc_err);
     }
@@ -130,7 +138,11 @@ fn glob_expand(pattern: &str) -> Result<Vec<String>, String> {
     for entry in walkdir::WalkDir::new(base).sort_by_file_name() {
         let entry = entry.map_err(|e| e.to_string())?;
         // a pattern without a leading `./` names paths without one, which the walk from `.` has
-        let named = if pattern.starts_with("./") { entry.path() } else { entry.path().strip_prefix(".").unwrap_or(entry.path()) };
+        let named = if pattern.starts_with("./") {
+            entry.path()
+        } else {
+            entry.path().strip_prefix(".").unwrap_or(entry.path())
+        };
         if entry.file_type().is_file() && matcher.is_match(named) {
             paths.push(entry.path().to_string_lossy().into_owned());
         }
@@ -268,7 +280,10 @@ async fn run_eval(source: &str, user_args: &[String], config: &PackageConfig) {
 fn check_known(modules: &[String], origin: &str) -> Result<(), Box<NeocError>> {
     let known: Vec<&str> = neoc_vm::modules::names().collect();
     let namespaced = modules.iter().filter(|name| name.contains(':'));
-    match namespaced.into_iter().find(|name| !known.contains(&name.as_str())) {
+    match namespaced
+        .into_iter()
+        .find(|name| !known.contains(&name.as_str()))
+    {
         Some(name) => Err(Box::new(errors::unknown_allowed(name, origin, &known))),
         None => Ok(()),
     }
@@ -311,7 +326,8 @@ fn policy_for(
     dir: std::path::PathBuf,
     config: Option<std::path::PathBuf>,
 ) -> Permissions {
-    let mut policy = Permissions::new(allow, flags.allow_all, Context::Run, dir).with_config(config);
+    let mut policy =
+        Permissions::new(allow, flags.allow_all, Context::Run, dir).with_config(config);
     if let Some(prompter) = terminal_prompter(flags) {
         policy = policy.with_prompter(Box::new(prompter));
     }
@@ -319,10 +335,18 @@ fn policy_for(
 }
 
 /// Whoever is at the terminal, if anyone is: stdin and stderr are both a terminal and `--no-prompt` was not given.
-fn terminal_prompter(flags: &PermissionFlags) -> Option<LinePrompter<BufReader<std::io::Stdin>, std::io::Stderr>> {
-    let interactive = !flags.no_prompt && std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+fn terminal_prompter(
+    flags: &PermissionFlags,
+) -> Option<LinePrompter<BufReader<std::io::Stdin>, std::io::Stderr>> {
+    let interactive =
+        !flags.no_prompt && std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
     // one byte at a time: stdin's own buffer is shared, so what the script reads next is not swallowed
-    interactive.then(|| LinePrompter::new(BufReader::with_capacity(1, std::io::stdin()), std::io::stderr()))
+    interactive.then(|| {
+        LinePrompter::new(
+            BufReader::with_capacity(1, std::io::stdin()),
+            std::io::stderr(),
+        )
+    })
 }
 
 fn main() {
@@ -359,7 +383,10 @@ fn main() {
             let config = build_package_config(&permissions, eval.as_deref())
                 .unwrap_or_else(|e| report_error(*e));
             if let Some(source) = eval {
-                block_on_runtime("eval", async move { run_eval(&source, &args, &config).await });
+                block_on_runtime(
+                    "eval",
+                    async move { run_eval(&source, &args, &config).await },
+                );
             } else {
                 let resolved = expand_args(paths.into_iter());
                 if resolved.is_empty() {
@@ -386,10 +413,21 @@ mod tests {
             fs::write(path, "").unwrap();
         }
         let names = |pattern: String| -> Vec<String> {
-            glob_expand(&pattern).unwrap().iter().map(|path| path.trim_start_matches(&root).trim_start_matches('/').to_owned()).collect()
+            glob_expand(&pattern)
+                .unwrap()
+                .iter()
+                .map(|path| {
+                    path.trim_start_matches(&root)
+                        .trim_start_matches('/')
+                        .to_owned()
+                })
+                .collect()
         };
         assert_eq!(names(format!("{root}/t/*.luau")), ["t/a.luau"]);
-        assert_eq!(names(format!("{root}/t/**/*.luau")), ["t/a.luau", "t/sub/b.luau", "t/sub/deeper/c.luau"]);
+        assert_eq!(
+            names(format!("{root}/t/**/*.luau")),
+            ["t/a.luau", "t/sub/b.luau", "t/sub/deeper/c.luau"]
+        );
         assert_eq!(names(format!("{root}/t/*/*.luau")), ["t/sub/b.luau"]);
     }
 }

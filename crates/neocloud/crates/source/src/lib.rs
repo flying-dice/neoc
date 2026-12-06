@@ -35,7 +35,8 @@ const ERROR_DETAIL_KEPT: usize = 200;
 /// storage, never downgraded to plain HTTP).
 pub fn http_client() -> reqwest::Client {
     let redirects = reqwest::redirect::Policy::custom(|attempt| {
-        let same_scheme = attempt.previous().first().is_none_or(|first| first.scheme() == attempt.url().scheme());
+        let same_scheme =
+            attempt.previous().first().is_none_or(|first| first.scheme() == attempt.url().scheme());
         if attempt.previous().len() >= 5 || !same_scheme { attempt.stop() } else { attempt.follow() }
     });
     reqwest::Client::builder()
@@ -57,7 +58,10 @@ impl Providers {
 
     /// GitHub and GitLab Releases, reached with `http`.
     pub fn standard(http: &reqwest::Client) -> Self {
-        Self::new([Arc::new(github::GitHub::new(http.clone())) as Arc<dyn SourcePort>, Arc::new(gitlab::GitLab::new(http.clone()))])
+        Self::new([
+            Arc::new(github::GitHub::new(http.clone())) as Arc<dyn SourcePort>,
+            Arc::new(gitlab::GitLab::new(http.clone())),
+        ])
     }
 
     pub fn get(&self, kind: &str) -> Option<&Arc<dyn SourcePort>> {
@@ -115,14 +119,19 @@ pub fn response_etag(response: &reqwest::Response) -> Option<String> {
 /// link a mirror), and the token is withheld there.
 pub fn check_asset_url(url: &str, api: &str, own_host_only: bool) -> anyhow::Result<()> {
     if own_host_only && !same_origin(url, api) {
-        bail!("the asset is hosted somewhere other than the source's own host, which this kind of source may not name");
+        bail!(
+            "the asset is hosted somewhere other than the source's own host, which this kind of source may not name"
+        );
     }
     let Some(origin) = origin(url).filter(|o| o.starts_with("http://") || o.starts_with("https://")) else {
         bail!("an asset must be an http or https URL");
     };
     let authority = origin.split_once("://").map_or("", |(_, rest)| rest);
     let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
-    let host = host.strip_prefix('[').and_then(|v6| v6.split_once(']')).map_or_else(|| host.split(':').next().unwrap_or(host), |(addr, _)| addr);
+    let host = host
+        .strip_prefix('[')
+        .and_then(|v6| v6.split_once(']'))
+        .map_or_else(|| host.split(':').next().unwrap_or(host), |(addr, _)| addr);
     let blocked = host.parse::<std::net::IpAddr>().is_ok_and(|ip| match ip {
         std::net::IpAddr::V4(v4) => v4.is_link_local() || v4.is_unspecified(),
         std::net::IpAddr::V6(v6) => v6.is_unicast_link_local() || v6.is_unspecified(),
@@ -154,7 +163,8 @@ pub fn semver_prerelease(tag: &str) -> bool {
         }
         let mut i = start;
         for part in 0..3 {
-            let digits = bytes.get(i..).map_or(0, |rest| rest.iter().take_while(|b| b.is_ascii_digit()).count());
+            let digits =
+                bytes.get(i..).map_or(0, |rest| rest.iter().take_while(|b| b.is_ascii_digit()).count());
             if digits == 0 {
                 return false;
             }
@@ -194,13 +204,19 @@ pub fn glob(pattern: &str, name: &str) -> bool {
 /// The asset an app takes from a release: the one its pattern matches, or with no pattern the release's only
 /// package (`.tar.gz`, `.zip` or `.luau`). Errs with what to do when there are none or several.
 pub fn pick<'a>(assets: &'a [Asset], pattern: &str) -> Result<&'a Asset, String> {
-    let matching: Vec<&Asset> =
-        assets.iter().filter(|a| if pattern.is_empty() { is_package_name(&a.name) } else { glob(pattern, &a.name) }).collect();
+    let matching: Vec<&Asset> = assets
+        .iter()
+        .filter(|a| if pattern.is_empty() { is_package_name(&a.name) } else { glob(pattern, &a.name) })
+        .collect();
     match matching.as_slice() {
         [one] => Ok(one),
         [] if pattern.is_empty() => Err("the release has no .tar.gz, .zip or .luau asset".into()),
         [] => Err(format!("no asset matches {pattern}")),
-        many => Err(format!("{} assets match{}: set an asset pattern", many.len(), if pattern.is_empty() { "" } else { " the pattern" })),
+        many => Err(format!(
+            "{} assets match{}: set an asset pattern",
+            many.len(),
+            if pattern.is_empty() { "" } else { " the pattern" }
+        )),
     }
 }
 
@@ -214,14 +230,25 @@ mod tests {
         assert!(check_asset_url("https://api.github.com/repos/o/r/releases/assets/1", api, true).is_ok());
         assert!(check_asset_url("https://mirror.example/x.tar.gz", api, true).is_err());
         assert!(check_asset_url("https://mirror.example/x.tar.gz", api, false).is_ok());
-        for url in ["http://169.254.169.254/latest/meta-data", "http://[fe80::1]/x", "file:///etc/passwd", "ftp://host/x", "http://0.0.0.0/x"] {
+        for url in [
+            "http://169.254.169.254/latest/meta-data",
+            "http://[fe80::1]/x",
+            "file:///etc/passwd",
+            "ftp://host/x",
+            "http://0.0.0.0/x",
+        ] {
             assert!(check_asset_url(url, api, false).is_err(), "{url}");
         }
     }
 
     #[test]
     fn an_asset_is_picked_by_pattern_or_as_the_only_archive() {
-        let assets = |names: &[&str]| names.iter().map(|n| Asset { name: (*n).to_owned(), url: String::new(), size: None }).collect::<Vec<_>>();
+        let assets = |names: &[&str]| {
+            names
+                .iter()
+                .map(|n| Asset { name: (*n).to_owned(), url: String::new(), size: None })
+                .collect::<Vec<_>>()
+        };
         let two = assets(&["notes-1.2.0.tar.gz", "hello-1.2.0.tar.gz", "checksums.txt"]);
         assert_eq!(pick(&two, "notes-*.tar.gz").unwrap().name, "notes-1.2.0.tar.gz");
         assert!(pick(&two, "").unwrap_err().contains("2 assets"));
@@ -244,9 +271,11 @@ mod tests {
 
     #[test]
     fn a_token_goes_only_to_its_hosts_origin() {
-        assert!(same_origin("https://gitlab.example.com/api/v4/projects/1/packages/generic/x", "https://gitlab.example.com/api/v4"));
+        assert!(same_origin(
+            "https://gitlab.example.com/api/v4/projects/1/packages/generic/x",
+            "https://gitlab.example.com/api/v4"
+        ));
         assert!(!same_origin("https://evil.example/x", "https://gitlab.example.com/api/v4"));
         assert!(!same_origin("https://gitlab.example.com.evil/x", "https://gitlab.example.com/api/v4"));
     }
 }
-

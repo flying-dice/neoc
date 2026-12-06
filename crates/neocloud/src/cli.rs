@@ -153,7 +153,8 @@ impl Cli {
     pub fn parse_with_default() -> Self {
         let mut args: Vec<String> = std::env::args().collect();
         let first = args.get(1).map(String::as_str);
-        let is_flag_for_serve = first.is_some_and(|a| a.starts_with("--") && !matches!(a, "--help" | "--version"));
+        let is_flag_for_serve =
+            first.is_some_and(|a| a.starts_with("--") && !matches!(a, "--help" | "--version"));
         if first.is_none() || is_flag_for_serve {
             args.insert(1, "serve".to_owned());
         }
@@ -168,12 +169,23 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Init { dir, template, force } => init::run(&dir, &template, force),
         Command::Deploy { dir, label, grant_declared, remote } => {
             let grant = if grant_declared { Grant::Declared("cli") } else { Grant::Nothing };
-            remote::deploy(&remote.client(), &remote.url, &dir.unwrap_or_else(|| PathBuf::from(".")), &label, grant).await
+            remote::deploy(
+                &remote.client(),
+                &remote.url,
+                &dir.unwrap_or_else(|| PathBuf::from(".")),
+                &label,
+                grant,
+            )
+            .await
         }
         Command::Apps { action: None, remote } => remote::apps(&remote.client()).await,
-        Command::Apps { action: Some(AppsAction::Rm { app, force, remote }), .. } => remote::delete_app(&remote.client(), &app, force).await,
+        Command::Apps { action: Some(AppsAction::Rm { app, force, remote }), .. } => {
+            remote::delete_app(&remote.client(), &app, force).await
+        }
         Command::Logs { app, follow, remote } => remote::logs(&remote.client(), &app, follow).await,
         Command::Secret { action } => remote::secret(action).await,
-        Command::Rollback { app, revision, accept, remote } => remote::rollback(&remote.client(), &app, &revision, accept).await,
+        Command::Rollback { app, revision, accept, remote } => {
+            remote::rollback(&remote.client(), &app, &revision, accept).await
+        }
     }
 }

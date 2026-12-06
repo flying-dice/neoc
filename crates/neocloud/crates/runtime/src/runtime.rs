@@ -173,7 +173,12 @@ impl Runtime {
     /// A revision failed to load while `previous` is loaded: remember it, and say in the app's log which one serves on.
     fn keep_serving(&self, app: &str, failed: &str, previous: &Loaded) {
         self.failed.lock().insert(app.to_owned(), failed.to_owned());
-        self.event(app, failed, "warn", format!("{} failed to load: still serving {}", short(failed), short(&previous.revision)));
+        self.event(
+            app,
+            failed,
+            "warn",
+            format!("{} failed to load: still serving {}", short(failed), short(&previous.revision)),
+        );
     }
 
     /// A specific revision for a preview URL: the active one is served from the normal pool, any other is loaded
@@ -213,9 +218,17 @@ impl Runtime {
                 app,
                 revision,
                 "info",
-                format!("loaded {} on this node: {} VMs in {} ms, from the {}", short(revision), loaded.vms.len(), loaded.load_ms, loaded.loaded_from.as_str()),
+                format!(
+                    "loaded {} on this node: {} VMs in {} ms, from the {}",
+                    short(revision),
+                    loaded.vms.len(),
+                    loaded.load_ms,
+                    loaded.loaded_from.as_str()
+                ),
             ),
-            Err(error) => self.event(app, revision, "error", format!("{} failed to load: {error:#}", short(revision))),
+            Err(error) => {
+                self.event(app, revision, "error", format!("{} failed to load: {error:#}", short(revision)))
+            }
         }
         built
     }
@@ -247,7 +260,14 @@ impl Runtime {
             );
         }
         let load_ms = started.elapsed().as_millis();
-        tracing::info!(app, revision, loaded_from = loaded_from.as_str(), vms = vms.len(), load_ms, "loaded app");
+        tracing::info!(
+            app,
+            revision,
+            loaded_from = loaded_from.as_str(),
+            vms = vms.len(),
+            load_ms,
+            "loaded app"
+        );
         Ok(Loaded {
             app: app.to_owned(),
             revision: revision.to_owned(),
@@ -326,7 +346,11 @@ impl Runtime {
             .filter(|(key, loaded)| {
                 !key.contains('@')
                     && loaded.app != owner
-                    && loaded.bundle.bindings.values().any(|b| b.owner_and_name(&loaded.app).is_ok_and(|(_, bound, _)| bound == owner))
+                    && loaded
+                        .bundle
+                        .bindings
+                        .values()
+                        .any(|b| b.owner_and_name(&loaded.app).is_ok_and(|(_, bound, _)| bound == owner))
             })
             .map(|(_, loaded)| (loaded.app.clone(), loaded.revision.clone()))
             .collect()
@@ -370,7 +394,8 @@ impl Runtime {
         let grants = self.store.all_granted().await?;
         let providers = {
             let mut known = self.active.lock();
-            let changed: Vec<&str> = active.iter()
+            let changed: Vec<&str> = active
+                .iter()
                 .filter(|(app, revision)| known.get(*app).and_then(Option::as_ref) != Some(*revision))
                 .map(|(app, _)| app.as_str())
                 .collect();
@@ -391,7 +416,8 @@ impl Runtime {
                 let granted = grants.get(&loaded.app).unwrap_or(&none);
                 let changed = *revision != loaded.revision || *granted != loaded.grants;
                 // a revision that failed to load here isn't retried until something changes (an announcement)
-                let failed = self.failed.lock().get(&loaded.app) == Some(revision) && *granted == loaded.grants;
+                let failed =
+                    self.failed.lock().get(&loaded.app) == Some(revision) && *granted == loaded.grants;
                 (changed && !failed).then(|| (loaded.app.clone(), revision.clone()))
             })
             .collect();

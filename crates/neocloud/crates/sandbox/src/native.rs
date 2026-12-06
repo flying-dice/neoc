@@ -44,7 +44,9 @@ pub struct NativeModules {
 /// The folder and the file-name pattern of a cpath template (`/opt/n/lib?.so` is `/opt/n` and `lib?.so`), when the
 /// only `?` is in the file name: the only shape whose files can be listed.
 fn listable(template: &str) -> Option<(&str, &str)> {
-    let (dir, pattern) = template.rsplit_once('/').map_or((".", template), |(dir, pattern)| (if dir.is_empty() { "/" } else { dir }, pattern));
+    let (dir, pattern) = template
+        .rsplit_once('/')
+        .map_or((".", template), |(dir, pattern)| (if dir.is_empty() { "/" } else { dir }, pattern));
     (pattern.matches('?').count() == 1 && !dir.contains('?')).then_some((dir, pattern))
 }
 
@@ -78,10 +80,13 @@ impl NativeModules {
 
     fn scan_dir(&mut self, dir: &Path, pattern: &str) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
-        let mut files: Vec<PathBuf> = entries.filter_map(Result::ok).map(|entry| entry.path()).filter(|file| file.is_file()).collect();
+        let mut files: Vec<PathBuf> =
+            entries.filter_map(Result::ok).map(|entry| entry.path()).filter(|file| file.is_file()).collect();
         files.sort();
         for file in files {
-            let Some(name) = file.file_name().and_then(|name| name.to_str()).and_then(|file| stands_for(pattern, file)) else {
+            let Some(name) =
+                file.file_name().and_then(|name| name.to_str()).and_then(|file| stands_for(pattern, file))
+            else {
                 continue;
             };
             if self.modules.contains_key(name) {
@@ -121,7 +126,10 @@ impl NativeModules {
 
     /// The native modules among `modules` (bare names) that aren't installed here.
     pub fn missing<'a>(&self, modules: impl IntoIterator<Item = &'a String>) -> Vec<&'a String> {
-        modules.into_iter().filter(|m| neocloud_domain::apis::kind(m) == "native" && !self.contains(m)).collect()
+        modules
+            .into_iter()
+            .filter(|m| neocloud_domain::apis::kind(m) == "native" && !self.contains(m))
+            .collect()
     }
 
     /// The loader of an app's `package`: it finds every installed library, and loads those `granted` to `app`.
@@ -156,7 +164,9 @@ struct AppLoader {
 impl AppLoader {
     /// The installed module whose library is `path`, when this app may load it.
     fn permitted(&self, path: &str) -> mlua::Result<&str> {
-        let name = self.paths.get(path).ok_or_else(|| mlua::Error::runtime(format!("{path} isn't a native module installed on this node")))?;
+        let name = self.paths.get(path).ok_or_else(|| {
+            mlua::Error::runtime(format!("{path} isn't a native module installed on this node"))
+        })?;
         if !self.granted.contains(name) {
             return Err(mlua::Error::runtime(format!(
                 "{name} isn't granted to {}: declare it in neocloud.json \"apis\" and grant it (console: Environment)",

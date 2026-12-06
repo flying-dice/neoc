@@ -31,12 +31,20 @@ impl BundleCache {
     }
 
     /// The bundle of a revision: the cached copy, else the store's (which is then cached, best effort).
-    pub async fn get_or_fetch(&self, store: &Store, app: &str, revision: &str) -> anyhow::Result<(Bundle, BundleOrigin)> {
+    pub async fn get_or_fetch(
+        &self,
+        store: &Store,
+        app: &str,
+        revision: &str,
+    ) -> anyhow::Result<(Bundle, BundleOrigin)> {
         let path = self.dir.join(format!("{app}-{revision}.json"));
         if let Ok(bytes) = tokio::fs::read(&path).await {
             return Ok((serde_json::from_slice::<Bundle>(&bytes)?, BundleOrigin::Cache));
         }
-        let bundle = store.bundle(app, revision).await?.ok_or_else(|| anyhow::anyhow!("revision {revision} of {app} is not in the store"))?;
+        let bundle = store
+            .bundle(app, revision)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("revision {revision} of {app} is not in the store"))?;
         if tokio::fs::create_dir_all(&self.dir).await.is_ok() {
             let _ = tokio::fs::write(&path, serde_json::to_vec(&bundle)?).await;
         }

@@ -176,14 +176,19 @@ impl Config {
 /// # Errors
 /// The file is malformed or cannot be written.
 pub fn record(path: &Path, modules: &[String]) -> Result<(), ConfigError> {
-    let Some((first, rest)) = modules.split_first() else { return Ok(()) };
+    let Some((first, rest)) = modules.split_first() else {
+        return Ok(());
+    };
     if path.is_file() {
         let mut config = Config::load(path)?;
-        modules.iter().try_for_each(|module| config.add_and_save(module))
+        modules
+            .iter()
+            .try_for_each(|module| config.add_and_save(module))
     } else {
         create_with(path, first)?;
         let mut config = Config::load(path)?;
-        rest.iter().try_for_each(|module| config.add_and_save(module))
+        rest.iter()
+            .try_for_each(|module| config.add_and_save(module))
     }
 }
 
@@ -200,7 +205,10 @@ pub fn create_with(path: &Path, module: &str) -> Result<(), ConfigError> {
         allow_at: None,
     };
     if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder).map_err(|e| ConfigError { path: folder.to_path_buf(), detail: format!("cannot create it: {e}") })?;
+        fs::create_dir_all(folder).map_err(|e| ConfigError {
+            path: folder.to_path_buf(),
+            detail: format!("cannot create it: {e}"),
+        })?;
     }
     config.add_and_save(module)
 }
@@ -301,7 +309,10 @@ mod tests {
         let modules = ["std:fs".to_owned(), "lib:json".to_owned()];
         record(&path, &modules).unwrap();
         record(&path, &["lib:http".to_owned()]).unwrap();
-        assert_eq!(Config::load(&path).unwrap().allow, ["lib:http", "lib:json", "std:fs"]);
+        assert_eq!(
+            Config::load(&path).unwrap().allow,
+            ["lib:http", "lib:json", "std:fs"]
+        );
     }
 
     #[test]

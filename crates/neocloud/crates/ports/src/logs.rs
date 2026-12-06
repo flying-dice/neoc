@@ -30,7 +30,11 @@ impl Logs {
     /// Queue a record; dropped (never blocking) if the writer is far behind.
     pub fn write(&self, app: &str, revision: &str, node: &str, level: &str, message: impl Into<String>) {
         let message: String = message.into();
-        let message = if message.len() > 8192 { format!("{}…", &message[..message.floor_char_boundary(8192)]) } else { message };
+        let message = if message.len() > 8192 {
+            format!("{}…", &message[..message.floor_char_boundary(8192)])
+        } else {
+            message
+        };
         let _ = self.tx.try_send(Record {
             app: app.to_owned(),
             revision: revision.to_owned(),

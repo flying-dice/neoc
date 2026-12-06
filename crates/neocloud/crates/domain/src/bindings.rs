@@ -26,9 +26,17 @@ mod tests {
         let ok = grant("notes", "apps", "registry", Kind::Kv, Some(&owner)).unwrap();
         assert!(!ok.read_only && ok.scope() == "apps.registry");
         assert!(grant("notes", "apps", "catalog", Kind::Kv, Some(&owner)).unwrap().read_only);
-        assert!(grant("todos", "apps", "catalog", Kind::Kv, Some(&owner)).unwrap_err().contains("doesn't share"));
-        assert!(grant("notes", "apps", "private", Kind::Kv, Some(&owner)).unwrap_err().contains("doesn't share"));
-        assert!(grant("notes", "apps", "nope", Kind::Kv, Some(&owner)).unwrap_err().contains("has no KV namespace nope"));
+        assert!(
+            grant("todos", "apps", "catalog", Kind::Kv, Some(&owner)).unwrap_err().contains("doesn't share")
+        );
+        assert!(
+            grant("notes", "apps", "private", Kind::Kv, Some(&owner)).unwrap_err().contains("doesn't share")
+        );
+        assert!(
+            grant("notes", "apps", "nope", Kind::Kv, Some(&owner))
+                .unwrap_err()
+                .contains("has no KV namespace nope")
+        );
         assert!(grant("notes", "apps", "jobs", Kind::Queue, Some(&owner)).is_ok());
         assert!(grant("todos", "apps", "jobs", Kind::Queue, Some(&owner)).is_err());
         assert!(grant("notes", "apps", "registry", Kind::Kv, None).unwrap_err().contains("isn't deployed"));

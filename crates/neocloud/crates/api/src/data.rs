@@ -21,28 +21,51 @@ pub struct SecretBody {
     value: String,
 }
 
-pub async fn set_secret(State(runtime): RuntimeState, Path((app, name)): Path<(String, String)>, Json(body): Json<SecretBody>) -> Reply {
+pub async fn set_secret(
+    State(runtime): RuntimeState,
+    Path((app, name)): Path<(String, String)>,
+    Json(body): Json<SecretBody>,
+) -> Reply {
     ops::set_secret(&runtime, &app, &name, &body.value).await?;
     Ok(Json(json!({ "name": name })))
 }
 
-pub async fn delete_secret(State(runtime): RuntimeState, Path((app, name)): Path<(String, String)>) -> Result<StatusCode, ApiError> {
-    if ops::delete_secret(&runtime, &app, &name).await? { Ok(StatusCode::NO_CONTENT) } else { Err(ApiError::not_found("no such secret")) }
+pub async fn delete_secret(
+    State(runtime): RuntimeState,
+    Path((app, name)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    if ops::delete_secret(&runtime, &app, &name).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::not_found("no such secret"))
+    }
 }
 
 /// The app's KV entries: its default namespace, or one of its named ones with `?namespace=`.
-pub async fn kv_list(State(runtime): RuntimeState, Path(app): Path<String>, Query(query): Query<HashMap<String, String>>) -> Reply {
+pub async fn kv_list(
+    State(runtime): RuntimeState,
+    Path(app): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Reply {
     let prefix = query.get("prefix").map_or("", String::as_str);
     let entries = ops::kv_list(&runtime, &app, query.get("namespace").map(String::as_str), prefix).await?;
     Ok(Json(json!({ "entries": entries })))
 }
 
 /// Run SQL in the app's own schema, as the app's role: the console's query runner.
-pub async fn sql(State(runtime): RuntimeState, Path(app): Path<String>, Json(body): Json<ops::SqlBody>) -> Reply {
+pub async fn sql(
+    State(runtime): RuntimeState,
+    Path(app): Path<String>,
+    Json(body): Json<ops::SqlBody>,
+) -> Reply {
     Ok(Json(ops::sql(&runtime, &app, body).await?))
 }
 
-pub async fn logs(State(runtime): RuntimeState, Path(app): Path<String>, Query(query): Query<HashMap<String, String>>) -> Reply {
+pub async fn logs(
+    State(runtime): RuntimeState,
+    Path(app): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Reply {
     let after = query.get("after").and_then(|v| v.parse().ok()).unwrap_or(0);
     let limit = query.get("limit").and_then(|v| v.parse().ok()).unwrap_or(200);
     let lines = ops::logs(&runtime, &app, after, query.get("level").map(String::as_str), limit).await?;

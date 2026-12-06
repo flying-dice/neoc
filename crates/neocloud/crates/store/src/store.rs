@@ -1,20 +1,19 @@
 //! The platform store: apps, revisions and the active pointer, secrets, cron claims and node heartbeats. Always
 //! Postgres, the one required dependency. App-facing data (KV, queues) lives behind ports (see `ports`).
 
-use crate::{
-    GrantChange, Listener, PostgresCache, PostgresKv, PostgresQueue, PostgresSql, logs,
-    schema,
-};
+use crate::{GrantChange, Listener, PostgresCache, PostgresKv, PostgresQueue, PostgresSql, logs, schema};
 use neocloud_domain::{bundle::Bundle, sealed::Sealer, token::random_hex};
 use neocloud_ports::{Logs, Record};
 use serde::Serialize;
-use sqlx::{PgPool, Row, postgres::{PgListener, PgPoolOptions}};
+use sqlx::{
+    PgPool, Row,
+    postgres::{PgListener, PgPoolOptions},
+};
 use std::{collections::BTreeMap, sync::Arc};
 use tokio::sync::mpsc;
 
 /// The channel a deploy, rollback or secret change is announced on: the payload is the app's name.
 pub const CHANNEL: &str = "neocloud_deploy";
-
 
 /// The name the secret the app SQL logins' passwords derive from is kept under in `platform_settings`.
 const APPS_SECRET: &str = "apps_secret";
@@ -77,13 +76,25 @@ impl Store {
     }
 
     /// A random secret kept (sealed) in `platform_settings`, made the first time any node asks.
-    async fn platform_secret(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, sealer: &Sealer, name: &str) -> anyhow::Result<String> {
-        let stored: Option<String> = sqlx::query_scalar("SELECT value FROM platform_settings WHERE name = $1").bind(name).fetch_optional(&mut **tx).await?;
+    async fn platform_secret(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        sealer: &Sealer,
+        name: &str,
+    ) -> anyhow::Result<String> {
+        let stored: Option<String> =
+            sqlx::query_scalar("SELECT value FROM platform_settings WHERE name = $1")
+                .bind(name)
+                .fetch_optional(&mut **tx)
+                .await?;
         if let Some(stored) = stored {
             return sealer.open(&stored);
         }
         let secret = random_hex(32)?;
-        sqlx::query("INSERT INTO platform_settings (name, value) VALUES ($1, $2)").bind(name).bind(sealer.seal(&secret)?).execute(&mut **tx).await?;
+        sqlx::query("INSERT INTO platform_settings (name, value) VALUES ($1, $2)")
+            .bind(name)
+            .bind(sealer.seal(&secret)?)
+            .execute(&mut **tx)
+            .await?;
         Ok(secret)
     }
 
@@ -114,7 +125,13 @@ impl Store {
     }
 
     /// Lines of an app's log, oldest first, newest `limit` after `after`.
-    pub async fn log_lines(&self, app: &str, after: i64, level: Option<&str>, limit: i64) -> anyhow::Result<Vec<logs::Line>> {
+    pub async fn log_lines(
+        &self,
+        app: &str,
+        after: i64,
+        level: Option<&str>,
+        limit: i64,
+    ) -> anyhow::Result<Vec<logs::Line>> {
         logs::query(&self.pool, app, after, level, limit).await
     }
 
@@ -139,14 +156,35 @@ impl Store {
         let mut tx = self.pool.begin().await?;
         // the named namespaces are kept as `<app>.<name>`; the prefix is compared as text, since in `LIKE` an underscore
         // in the app's name would match any character
-        sqlx::query("DELETE FROM kv WHERE app = $1 OR starts_with(app, $1 || '.')").bind(app).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM kv WHERE app = $1 OR starts_with(app, $1 || '.')")
+            .bind(app)
+            .execute(&mut *tx)
+            .await?;
         for table in [
-            "revisions", "deployments", "secrets", "cron_runs", "queue_messages", "dead_letters", "logs", "app_grants", "grant_history",
-            "held_rollbacks", "sources", "source_releases",
+            "revisions",
+            "deployments",
+            "secrets",
+            "cron_runs",
+            "queue_messages",
+            "dead_letters",
+            "logs",
+            "app_grants",
+            "grant_history",
+            "held_rollbacks",
+            "sources",
+            "source_releases",
         ] {
-            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE app = $1"))).bind(app).execute(&mut *tx).await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE app = $1")))
+                .bind(app)
+                .execute(&mut *tx)
+                .await?;
         }
-        let existed = sqlx::query("DELETE FROM apps WHERE name = $1").bind(app).execute(&mut *tx).await?.rows_affected() > 0;
+        let existed = sqlx::query("DELETE FROM apps WHERE name = $1")
+            .bind(app)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            > 0;
         tx.commit().await?;
         Ok(existed)
     }
@@ -154,7 +192,12 @@ impl Store {
     /// Remove log lines of an app that no longer exists: records still queued on some node when it was deleted land
     /// after the deletion, so the caller runs this again once the writers have flushed.
     pub async fn purge_orphan_logs(&self, app: &str) -> anyhow::Result<u64> {
-        let done = sqlx::query("DELETE FROM logs WHERE app = $1 AND NOT EXISTS (SELECT 1 FROM apps WHERE name = $1)").bind(app).execute(&self.pool).await?;
+        let done = sqlx::query(
+            "DELETE FROM logs WHERE app = $1 AND NOT EXISTS (SELECT 1 FROM apps WHERE name = $1)",
+        )
+        .bind(app)
+        .execute(&self.pool)
+        .await?;
         Ok(done.rows_affected())
     }
 
@@ -166,7 +209,13 @@ impl Store {
 
     /// Store a revision and make it active, in one transaction, then announce it. Returns the revision id. `grants`
     /// changes the app's grants in the same transaction, so the nodes that rebuild see both.
-    pub async fn deploy(&self, app: &str, label: &str, bundle: &Bundle, grants: &GrantChange<'_>) -> anyhow::Result<String> {
+    pub async fn deploy(
+        &self,
+        app: &str,
+        label: &str,
+        bundle: &Bundle,
+        grants: &GrantChange<'_>,
+    ) -> anyhow::Result<String> {
         let mut tx = self.pool.begin().await?;
         let revision = Self::store_in(&mut tx, app, label, bundle).await?;
         grants.apply(&mut tx, app).await?;
@@ -190,19 +239,30 @@ impl Store {
         bundle: &Bundle,
     ) -> anyhow::Result<String> {
         let revision = bundle.revision()?;
-        sqlx::query("INSERT INTO apps (name) VALUES ($1) ON CONFLICT DO NOTHING").bind(app).execute(&mut **tx).await?;
-        sqlx::query("INSERT INTO revisions (app, id, label, bundle) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING")
+        sqlx::query("INSERT INTO apps (name) VALUES ($1) ON CONFLICT DO NOTHING")
             .bind(app)
-            .bind(&revision)
-            .bind(label)
-            .bind(serde_json::to_value(bundle)?)
             .execute(&mut **tx)
             .await?;
+        sqlx::query(
+            "INSERT INTO revisions (app, id, label, bundle) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+        )
+        .bind(app)
+        .bind(&revision)
+        .bind(label)
+        .bind(serde_json::to_value(bundle)?)
+        .execute(&mut **tx)
+        .await?;
         Ok(revision)
     }
 
     /// Make a stored revision active and announce it (a catalog release built before, deployed again).
-    pub async fn activate(&self, app: &str, revision: &str, action: &str, grants: &GrantChange<'_>) -> anyhow::Result<()> {
+    pub async fn activate(
+        &self,
+        app: &str,
+        revision: &str,
+        action: &str,
+        grants: &GrantChange<'_>,
+    ) -> anyhow::Result<()> {
         let mut tx = self.pool.begin().await?;
         grants.apply(&mut tx, app).await?;
         Self::activate_in(&mut tx, app, revision, action).await?;
@@ -212,7 +272,12 @@ impl Store {
 
     /// Point the app at an earlier revision, changing its grants in the same step as `grants` says. Data is
     /// untouched.
-    pub async fn rollback(&self, app: &str, revision: &str, grants: &GrantChange<'_>) -> anyhow::Result<bool> {
+    pub async fn rollback(
+        &self,
+        app: &str,
+        revision: &str,
+        grants: &GrantChange<'_>,
+    ) -> anyhow::Result<bool> {
         let mut tx = self.pool.begin().await?;
         let exists = sqlx::query("SELECT 1 FROM revisions WHERE app = $1 AND id = $2")
             .bind(app)
@@ -360,7 +425,9 @@ impl Store {
                     label: row.get(1),
                     created_at: row.get(2),
                     release: row.get(3),
-                    held: row.get::<Option<serde_json::Value>, _>(4).and_then(|extra| serde_json::from_value(extra).ok()),
+                    held: row
+                        .get::<Option<serde_json::Value>, _>(4)
+                        .and_then(|extra| serde_json::from_value(extra).ok()),
                 }
             })
             .collect())
@@ -398,7 +465,10 @@ impl Store {
 
     /// The app's secrets, decrypted, for building its VMs. Values never leave the node otherwise.
     pub async fn secrets(&self, app: &str) -> anyhow::Result<BTreeMap<String, String>> {
-        let rows = sqlx::query("SELECT name, value FROM secrets WHERE app = $1").bind(app).fetch_all(&self.pool).await?;
+        let rows = sqlx::query("SELECT name, value FROM secrets WHERE app = $1")
+            .bind(app)
+            .fetch_all(&self.pool)
+            .await?;
         rows.into_iter()
             .map(|row| {
                 let (name, stored): (String, String) = (row.get(0), row.get(1));
@@ -442,7 +512,12 @@ impl Store {
         Ok(removed)
     }
 
-    pub async fn heartbeat(&self, node: &str, loaded: serde_json::Value, native: &[String]) -> anyhow::Result<()> {
+    pub async fn heartbeat(
+        &self,
+        node: &str,
+        loaded: serde_json::Value,
+        native: &[String],
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO nodes (name, loaded, native) VALUES ($1, $2, $3) \
              ON CONFLICT (name) DO UPDATE SET heartbeat_at = now(), loaded = excluded.loaded, native = excluded.native",

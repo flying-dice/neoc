@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 fn release_summary(releases: &Value) -> (Option<Value>, Option<Value>, bool) {
     let list = releases.as_array().map_or(&[][..], Vec::as_slice);
     let live = list.iter().find(|r| r["live"] == true).map(|r| r["tag"].clone());
-    let latest = list.iter().find(|r| r["prerelease"] == false && !r["asset"].is_null()).map(|r| r["tag"].clone());
+    let latest =
+        list.iter().find(|r| r["prerelease"] == false && !r["asset"].is_null()).map(|r| r["tag"].clone());
     let update_available = latest.is_some() && latest != live;
     (live, latest, update_available)
 }
@@ -18,7 +19,12 @@ impl Catalog {
     pub async fn view(&self, app: &str) -> anyhow::Result<Option<Value>> {
         let Some(source) = self.load(app).await? else { return Ok(None) };
         let port = self.port(&source).ok();
-        let status = self.runtime().store().source_status(app).await?.ok_or_else(|| anyhow!("{app} left the catalog while it was read"))?;
+        let status = self
+            .runtime()
+            .store()
+            .source_status(app)
+            .await?
+            .ok_or_else(|| anyhow!("{app} left the catalog while it was read"))?;
         let (live, latest, update_available) = release_summary(&status.releases);
         let public_api = port.and_then(|p| p.api_url("").ok());
         // empty when it is the public host, as the form takes it
@@ -66,7 +72,8 @@ mod tests {
         ]);
         let (live, latest, update) = release_summary(&releases);
         assert_eq!((live, latest, update), (Some(json!("v1.0.0")), Some(json!("v1.1.0")), true));
-        let (_, _, none) = release_summary(&json!([{ "tag": "v1.0.0", "prerelease": false, "asset": "a", "live": true }]));
+        let (_, _, none) =
+            release_summary(&json!([{ "tag": "v1.0.0", "prerelease": false, "asset": "a", "live": true }]));
         assert!(!none);
         assert!(!release_summary(&json!([])).2);
     }

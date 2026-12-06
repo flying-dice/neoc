@@ -92,7 +92,11 @@ fn full(len: usize, limit: i64) -> bool {
 
 fn tier_for(delay_secs: f64) -> u64 {
     // the tiers top out at a day, so a longer delay (or one that is not a number) takes the last
-    TIERS.iter().copied().find(|tier| f64::from(u32::try_from(*tier).unwrap_or(u32::MAX)) >= delay_secs).unwrap_or(86_400)
+    TIERS
+        .iter()
+        .copied()
+        .find(|tier| f64::from(u32::try_from(*tier).unwrap_or(u32::MAX)) >= delay_secs)
+        .unwrap_or(86_400)
 }
 
 fn delay_topic(tier: u64) -> String {
@@ -116,7 +120,12 @@ fn partition_of(key: &str, partitions: i32) -> i32 {
 
 impl KafkaQueue {
     /// `coordination` keeps the partition leases and committed offsets, and the dead letters.
-    pub async fn connect(brokers: &[String], partitions: i32, node: &str, coordination: Arc<dyn Coordination>) -> anyhow::Result<Self> {
+    pub async fn connect(
+        brokers: &[String],
+        partitions: i32,
+        node: &str,
+        coordination: Arc<dyn Coordination>,
+    ) -> anyhow::Result<Self> {
         let mut attempt = 0;
         let client = loop {
             match ClientBuilder::new(brokers.to_vec()).client_id(format!("neocloud-{node}")).build().await {
@@ -130,7 +139,8 @@ impl KafkaQueue {
             }
         };
         let controller = client.controller_client()?;
-        let existing: BTreeSet<String> = client.list_topics().await?.into_iter().map(|topic| topic.name).collect();
+        let existing: BTreeSet<String> =
+            client.list_topics().await?.into_iter().map(|topic| topic.name).collect();
         for (topic, count) in all_topics(partitions) {
             if !existing.contains(&topic) {
                 match controller.create_topic(topic.clone(), count, 1, 5_000).await {
@@ -158,7 +168,9 @@ impl KafkaQueue {
         if let Some(client) = self.clients.lock().get(&(topic.to_owned(), partition)).cloned() {
             return Ok(client);
         }
-        let client = Arc::new(self.client.partition_client(topic.to_owned(), partition, UnknownTopicHandling::Retry).await?);
+        let client = Arc::new(
+            self.client.partition_client(topic.to_owned(), partition, UnknownTopicHandling::Retry).await?,
+        );
         self.clients.lock().insert((topic.to_owned(), partition), client.clone());
         Ok(client)
     }
@@ -170,11 +182,19 @@ impl KafkaQueue {
             headers: BTreeMap::new(),
             timestamp: DateTime::from_timestamp_millis(now_ms()).unwrap_or_default(),
         };
-        let offsets = self.partition(topic, partition).await?.produce(vec![record], Compression::NoCompression).await?;
+        let offsets =
+            self.partition(topic, partition).await?.produce(vec![record], Compression::NoCompression).await?;
         Ok(offsets.first().copied().unwrap_or_default())
     }
 
-    async fn publish(&self, app: &str, queue: &str, body: Value, attempts: i32, delay_secs: f64) -> PortResult<i64> {
+    async fn publish(
+        &self,
+        app: &str,
+        queue: &str,
+        body: Value,
+        attempts: i32,
+        delay_secs: f64,
+    ) -> PortResult<i64> {
         let envelope = Envelope {
             app: app.to_owned(),
             queue: queue.to_owned(),
@@ -239,7 +259,14 @@ impl KafkaQueue {
         match stored {
             Some(offset) if (earliest..=latest).contains(&offset) => Ok(offset),
             Some(offset) => {
-                tracing::warn!(topic, partition, offset, earliest, latest, "committed offset is outside the log: resuming at its start");
+                tracing::warn!(
+                    topic,
+                    partition,
+                    offset,
+                    earliest,
+                    latest,
+                    "committed offset is outside the log: resuming at its start"
+                );
                 self.coordination.reset(topic, partition, earliest).await?;
                 Ok(earliest)
             }
@@ -263,7 +290,13 @@ impl KafkaQueue {
 
     /// Fetch from one owned partition and move its due records into `out` (up to `limit` in all), marking each in
     /// flight; the partition's read cursor advances past everything looked at.
-    async fn poll_partition(&self, topic: &str, partition: i32, limit: i64, out: &mut Vec<Message>) -> PortResult<()> {
+    async fn poll_partition(
+        &self,
+        topic: &str,
+        partition: i32,
+        limit: i64,
+        out: &mut Vec<Message>,
+    ) -> PortResult<()> {
         let key = (topic.to_owned(), partition);
         let cursor = self.owned.lock().get(&key).map_or(-1, |state| state.next);
         let start = if cursor < 0 { self.committed(topic, partition).await? } else { cursor };
@@ -275,7 +308,12 @@ impl KafkaQueue {
                 break;
             }
             // a record that is not an envelope is skipped
-            let Some(envelope) = record.record.value.as_deref().and_then(|value| serde_json::from_slice::<Envelope>(value).ok()) else {
+            let Some(envelope) = record
+                .record
+                .value
+                .as_deref()
+                .and_then(|value| serde_json::from_slice::<Envelope>(value).ok())
+            else {
                 next = record.offset + 1;
                 continue;
             };
@@ -284,11 +322,19 @@ impl KafkaQueue {
                 break;
             }
             let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-            self.inflight.lock().insert(id, InFlight { topic: topic.to_owned(), partition, offset: record.offset });
+            self.inflight
+                .lock()
+                .insert(id, InFlight { topic: topic.to_owned(), partition, offset: record.offset });
             if let Some(state) = self.owned.lock().get_mut(&key) {
                 state.unsettled.insert(record.offset);
             }
-            out.push(Message { id, app: envelope.app, queue: envelope.queue, body: envelope.body, attempts: envelope.attempts + 1 });
+            out.push(Message {
+                id,
+                app: envelope.app,
+                queue: envelope.queue,
+                body: envelope.body,
+                attempts: envelope.attempts + 1,
+            });
             next = record.offset + 1;
         }
         if let Some(state) = self.owned.lock().get_mut(&key) {
@@ -314,7 +360,13 @@ impl QueuePort for KafkaQueue {
         "kafka"
     }
 
-    fn send<'a>(&'a self, app: &'a str, queue: &'a str, body: Value, delay_secs: f64) -> BoxFuture<'a, PortResult<i64>> {
+    fn send<'a>(
+        &'a self,
+        app: &'a str,
+        queue: &'a str,
+        body: Value,
+        delay_secs: f64,
+    ) -> BoxFuture<'a, PortResult<i64>> {
         Box::pin(async move { self.publish(app, queue, body, 0, delay_secs).await })
     }
 
@@ -348,7 +400,14 @@ impl QueuePort for KafkaQueue {
                 && let Some(value) = record.record.value.as_deref()
                 && let Ok(envelope) = serde_json::from_slice::<Envelope>(value)
             {
-                self.publish(&envelope.app, &envelope.queue, envelope.body, envelope.attempts + 1, delay_secs.max(1.0)).await?;
+                self.publish(
+                    &envelope.app,
+                    &envelope.queue,
+                    envelope.body,
+                    envelope.attempts + 1,
+                    delay_secs.max(1.0),
+                )
+                .await?;
             }
             self.settle(id).await
         })

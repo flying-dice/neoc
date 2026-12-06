@@ -2,9 +2,12 @@
 //! Releases come from `GET /repos/{owner}/{repo}/releases` (with `ETag`s, so an unchanged repository costs no rate
 //! limit), and assets from their API URL with `Accept: application/octet-stream`.
 
-use super::{Account, Listing, Release, SourcePort, check_asset_url, detail, read_limited, release_name, response_etag, same_origin};
-use neocloud_ports::{BoxFuture, PortResult};
+use super::{
+    Account, Listing, Release, SourcePort, check_asset_url, detail, read_limited, release_name,
+    response_etag, same_origin,
+};
 use anyhow::{Context as _, anyhow};
+use neocloud_ports::{BoxFuture, PortResult};
 use serde::Deserialize;
 
 pub struct GitHub {
@@ -101,26 +104,46 @@ impl SourcePort for GitHub {
         let text = input.trim();
         let text = text.split_once("/releases").map_or(text, |(repo, _)| repo).trim_end_matches('/');
         let text = text.strip_suffix(".git").unwrap_or(text);
-        let text = text.split_once("://").map_or(text, |(_, rest)| rest.split_once('/').map_or("", |(_, path)| path));
+        let text = text
+            .split_once("://")
+            .map_or(text, |(_, rest)| rest.split_once('/').map_or("", |(_, path)| path));
         let (owner, name) = text.split_once('/')?;
-        let part = |s: &str| !s.is_empty() && s.len() <= 100 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
-        (part(owner) && part(name) && !owner.contains('.') && name != "." && name != "..").then(|| format!("{owner}/{name}"))
+        let part = |s: &str| {
+            !s.is_empty()
+                && s.len() <= 100
+                && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        };
+        (part(owner) && part(name) && !owner.contains('.') && name != "." && name != "..")
+            .then(|| format!("{owner}/{name}"))
     }
 
     fn check<'a>(&'a self, account: Account<'a>) -> BoxFuture<'a, PortResult<String>> {
         Box::pin(async move {
             if account.token.is_none() {
-                let response = self.get(&format!("{}/rate_limit", account.api), account).send().await.context("GitHub didn't answer")?;
+                let response = self
+                    .get(&format!("{}/rate_limit", account.api), account)
+                    .send()
+                    .await
+                    .context("GitHub didn't answer")?;
                 refused(response, "no API here").await?;
                 return Ok("no token: public repositories only".to_owned());
             }
-            let response = self.get(&format!("{}/user", account.api), account).send().await.context("GitHub didn't answer")?;
+            let response = self
+                .get(&format!("{}/user", account.api), account)
+                .send()
+                .await
+                .context("GitHub didn't answer")?;
             let user: User = refused(response, "no user for this token").await?.json().await?;
             Ok(format!("signed in as {}", user.login))
         })
     }
 
-    fn releases<'a>(&'a self, account: Account<'a>, repo: &'a str, etag: Option<&'a str>) -> BoxFuture<'a, PortResult<Listing>> {
+    fn releases<'a>(
+        &'a self,
+        account: Account<'a>,
+        repo: &'a str,
+        etag: Option<&'a str>,
+    ) -> BoxFuture<'a, PortResult<Listing>> {
         Box::pin(async move {
             let url = format!("{}/repos/{repo}/releases?per_page={}", account.api, super::RELEASES_READ);
             let mut request = self.get(&url, account).header("accept", "application/vnd.github+json");
@@ -133,7 +156,8 @@ impl SourcePort for GitHub {
             }
             let response = refused(response, &format!("no repository {repo}")).await?;
             let etag = response_etag(&response);
-            let listed: Vec<GhRelease> = response.json().await.context("GitHub answered something other than releases")?;
+            let listed: Vec<GhRelease> =
+                response.json().await.context("GitHub answered something other than releases")?;
             let releases = listed
                 .into_iter()
                 .filter(|r| !r.draft)
@@ -143,7 +167,11 @@ impl SourcePort for GitHub {
                     prerelease: r.prerelease,
                     published_at: r.published_at,
                     web_url: r.html_url,
-                    assets: r.assets.into_iter().map(|a| super::Asset { name: a.name, url: a.url, size: a.size }).collect(),
+                    assets: r
+                        .assets
+                        .into_iter()
+                        .map(|a| super::Asset { name: a.name, url: a.url, size: a.size })
+                        .collect(),
                 })
                 .collect();
             Ok(Listing::Releases { releases, etag })
@@ -154,13 +182,20 @@ impl SourcePort for GitHub {
         Box::pin(async move {
             check_asset_url(url, account.api, true)?;
             // the API redirects to storage with a signed URL; the token isn't sent on to another host
-            let response = self.get(url, account).header("accept", "application/octet-stream").send().await.context("GitHub didn't answer")?;
+            let response = self
+                .get(url, account)
+                .header("accept", "application/octet-stream")
+                .send()
+                .await
+                .context("GitHub didn't answer")?;
             read_limited(refused(response, "no such asset").await?).await
         })
     }
 
     fn webhook_help(&self, repo: &str) -> String {
-        format!("On GitHub: {repo} → Settings → Webhooks → Add webhook, with this URL and the Releases event.")
+        format!(
+            "On GitHub: {repo} → Settings → Webhooks → Add webhook, with this URL and the Releases event."
+        )
     }
 }
 
@@ -173,7 +208,12 @@ mod tests {
     #[test]
     fn repositories_and_hosts_are_read_from_what_people_type() {
         let github = GitHub::new(reqwest::Client::new());
-        for input in ["flying-dice/neoc", "https://github.com/flying-dice/neoc", "https://github.com/flying-dice/neoc/releases/tag/v1", "https://ghe.example.com/flying-dice/neoc.git"] {
+        for input in [
+            "flying-dice/neoc",
+            "https://github.com/flying-dice/neoc",
+            "https://github.com/flying-dice/neoc/releases/tag/v1",
+            "https://ghe.example.com/flying-dice/neoc.git",
+        ] {
             assert_eq!(github.parse_location(input, ACCOUNT).as_deref(), Some("flying-dice/neoc"), "{input}");
         }
         for input in ["neoc", "a/b/c", "own.er/repo"] {

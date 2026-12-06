@@ -104,12 +104,17 @@ where
         return Ok(default);
     }
     let value: T = text.trim().parse().map_err(|_| format!("`{text}` is not a number"))?;
-    if range.contains(&value) { Ok(value) } else { Err(format!("{value} is not in {}..={}", range.start(), range.end())) }
+    if range.contains(&value) {
+        Ok(value)
+    } else {
+        Err(format!("{value} is not in {}..={}", range.start(), range.end()))
+    }
 }
 
 /// `~/.neocloud`, shared by every node and project on this machine (the embedded Postgres server lives there).
 pub fn home_dir() -> PathBuf {
-    std::env::var("HOME").map_or_else(|_| PathBuf::from(".neocloud"), |home| PathBuf::from(home).join(".neocloud"))
+    std::env::var("HOME")
+        .map_or_else(|_| PathBuf::from(".neocloud"), |home| PathBuf::from(home).join(".neocloud"))
 }
 
 /// The key a single node made on its first start: read from `<data-dir>/cluster.key`, or generated and written there
@@ -131,7 +136,9 @@ fn local_cluster_key(data_dir: &std::path::Path) -> Option<String> {
     match written {
         Ok(()) => Some(key),
         // another node on this data directory won the race: use its key
-        Err(_) => std::fs::read_to_string(&path).ok().and_then(|existing| set(Some(existing.trim().to_owned()))),
+        Err(_) => {
+            std::fs::read_to_string(&path).ok().and_then(|existing| set(Some(existing.trim().to_owned())))
+        }
     }
 }
 
@@ -144,8 +151,10 @@ impl Config {
         let database_url = set(args.database_url);
         // a single node (its own embedded Postgres) seals its secrets under a key it makes once and keeps beside its data;
         // a cluster must be given one, because every node needs the same
-        let cluster_key = set(args.cluster_key).or_else(|| if database_url.is_none() { local_cluster_key(&data_dir) } else { None });
-        let brokers: Vec<String> = args.kafka_brokers.into_iter().map(|b| b.trim().to_owned()).filter(|b| !b.is_empty()).collect();
+        let cluster_key = set(args.cluster_key)
+            .or_else(|| if database_url.is_none() { local_cluster_key(&data_dir) } else { None });
+        let brokers: Vec<String> =
+            args.kafka_brokers.into_iter().map(|b| b.trim().to_owned()).filter(|b| !b.is_empty()).collect();
         let settings = Settings {
             node,
             app_domain: args.app_domain.to_lowercase(),
@@ -156,11 +165,16 @@ impl Config {
             call_budget: Duration::from_millis(args.call_budget_ms),
             vm_memory_bytes: usize::try_from(args.vm_memory_mb * 1024 * 1024).unwrap_or(64 * 1024 * 1024),
         };
-        let api = ApiSettings { token: set(args.api_token), console_dir: set_path(args.console_dir), secrets_encrypted: cluster_key.is_some() };
+        let api = ApiSettings {
+            token: set(args.api_token),
+            console_dir: set_path(args.console_dir),
+            secrets_encrypted: cluster_key.is_some(),
+        };
         Self {
             settings,
             api,
-            source_poll: (args.source_poll_secs > 0).then(|| Duration::from_secs(args.source_poll_secs.max(10))),
+            source_poll: (args.source_poll_secs > 0)
+                .then(|| Duration::from_secs(args.source_poll_secs.max(10))),
             listen: args.listen,
             database_url,
             cluster_key,

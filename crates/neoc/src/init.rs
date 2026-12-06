@@ -33,7 +33,9 @@ impl Kind {
     const ALL: [Self; 4] = [Self::App, Self::LuauLib, Self::RustLib, Self::AppRust];
 
     fn name(self) -> String {
-        self.to_possible_value().map(|v| v.get_name().to_owned()).unwrap_or_default()
+        self.to_possible_value()
+            .map(|v| v.get_name().to_owned())
+            .unwrap_or_default()
     }
 
     fn summary(self) -> &'static str {
@@ -65,9 +67,16 @@ impl Kind {
             Self::App => &[("", APP), ("", LUAURC)],
             Self::LuauLib => &[("", LUAU_LIB), ("", LUAURC)],
             Self::RustLib => &[("", RUST_LIB), ("", RUST_PROJECT), ("", RUST_CRATE)],
-            Self::AppRust => &[("", APP_RUST), ("", RUST_PROJECT), (APP_CRATE_DIR, RUST_CRATE)],
+            Self::AppRust => &[
+                ("", APP_RUST),
+                ("", RUST_PROJECT),
+                (APP_CRATE_DIR, RUST_CRATE),
+            ],
         };
-        layers.iter().flat_map(|(under, files)| files.iter().map(move |file| (*under, file))).collect()
+        layers
+            .iter()
+            .flat_map(|(under, files)| files.iter().map(move |file| (*under, file)))
+            .collect()
     }
 }
 
@@ -79,7 +88,10 @@ struct File {
 
 macro_rules! file {
     ($dest:literal, $template:literal) => {
-        File { dest: $dest, body: include_str!(concat!("../templates/", $template)) }
+        File {
+            dest: $dest,
+            body: include_str!(concat!("../templates/", $template)),
+        }
     };
 }
 
@@ -109,10 +121,19 @@ const RUST_CRATE: &[File] = &[
 const RUST_PROJECT: &[File] = &[
     file!("neoc.json", "rust-neoc.json"),
     // the config the SDK's own fixture is built with: the macOS link argument is written once
-    File { dest: ".cargo/config.toml", body: include_str!("../../neoc-module/tests/fixture/.cargo/config.toml") },
+    File {
+        dest: ".cargo/config.toml",
+        body: include_str!("../../neoc-module/tests/fixture/.cargo/config.toml"),
+    },
 ];
-const RUST_LIB: &[File] = &[file!("example.luau", "rust-lib/example.luau"), file!("README.md", "rust-lib/README.md")];
-const APP_RUST: &[File] = &[file!("main.luau", "app-rust/main.luau"), file!("README.md", "app-rust/README.md")];
+const RUST_LIB: &[File] = &[
+    file!("example.luau", "rust-lib/example.luau"),
+    file!("README.md", "rust-lib/README.md"),
+];
+const APP_RUST: &[File] = &[
+    file!("main.luau", "app-rust/main.luau"),
+    file!("README.md", "app-rust/README.md"),
+];
 
 /// The variables a template may use: a name and what it stands for.
 pub type Vars<'a> = [(&'a str, &'a str)];
@@ -120,7 +141,9 @@ pub type Vars<'a> = [(&'a str, &'a str)];
 /// `text` with each `{{variable}}` replaced. A variable that is not in `vars` is left as it is.
 #[must_use]
 pub fn render(text: &str, vars: &Vars<'_>) -> String {
-    vars.iter().fold(text.to_owned(), |text, (name, value)| text.replace(&format!("{{{{{name}}}}}"), value))
+    vars.iter().fold(text.to_owned(), |text, (name, value)| {
+        text.replace(&format!("{{{{{name}}}}}"), value)
+    })
 }
 
 /// `neoc init`.
@@ -149,12 +172,75 @@ pub fn folder_name(dir: &Path) -> Result<String, String> {
 /// Words a module cannot be named: the keywords of Rust (strict and reserved, as the name is a function's and a
 /// crate's) and of Luau, and the crates the module depends on, which its package would collide with.
 const NOT_A_NAME: &[&str] = &[
-    "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in",
-    "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "static", "struct", "super", "trait",
-    "true", "type", "unsafe", "use", "where", "while", "async", "await", "dyn", "abstract", "become", "box", "do",
-    "final", "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield", "gen", // Rust
-    "and", "elseif", "end", "function", "local", "nil", "not", "or", "repeat", "then", "until", "export", // Luau
-    "mlua", "neoc_module", "std", "core", "alloc", "_",
+    "as",
+    "break",
+    "const",
+    "continue",
+    "crate",
+    "else",
+    "enum",
+    "extern",
+    "false",
+    "fn",
+    "for",
+    "if",
+    "impl",
+    "in",
+    "let",
+    "loop",
+    "match",
+    "mod",
+    "move",
+    "mut",
+    "pub",
+    "ref",
+    "return",
+    "self",
+    "static",
+    "struct",
+    "super",
+    "trait",
+    "true",
+    "type",
+    "unsafe",
+    "use",
+    "where",
+    "while",
+    "async",
+    "await",
+    "dyn",
+    "abstract",
+    "become",
+    "box",
+    "do",
+    "final",
+    "macro",
+    "override",
+    "priv",
+    "try",
+    "typeof",
+    "unsized",
+    "virtual",
+    "yield",
+    "gen", // Rust
+    "and",
+    "elseif",
+    "end",
+    "function",
+    "local",
+    "nil",
+    "not",
+    "or",
+    "repeat",
+    "then",
+    "until",
+    "export", // Luau
+    "mlua",
+    "neoc_module",
+    "std",
+    "core",
+    "alloc",
+    "_",
 ];
 
 /// The module's name for a project name, or why it cannot be one. The one identifier is the Cargo package, the
@@ -162,14 +248,20 @@ const NOT_A_NAME: &[&str] = &[
 fn module_name(name: &str) -> Result<String, String> {
     let module = name.replace('-', "_");
     let cannot = |why: &str| Err(format!("`{name}` cannot name a module: {why} (--name)"));
-    if !module.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || module.is_empty() {
+    if !module
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        || module.is_empty()
+    {
         return cannot("use letters, digits, `_` and `-`");
     }
     if module.starts_with(|c: char| c.is_ascii_digit()) {
         return cannot("it starts with a digit");
     }
     if NOT_A_NAME.contains(&module.as_str()) {
-        return cannot(&format!("`{module}` is a keyword, or a name the crate would collide with"));
+        return cannot(&format!(
+            "`{module}` is a keyword, or a name the crate would collide with"
+        ));
     }
     Ok(module)
 }
@@ -189,8 +281,13 @@ fn pick_kind(input: &mut impl BufRead, output: &mut impl Write) -> Result<Kind, 
             return Err("no kind chosen".into());
         }
         let answer = line.trim();
-        let chosen = answer.parse::<usize>().ok().and_then(|n| Kind::ALL.get(n.wrapping_sub(1)).copied());
-        if let Some(kind) = chosen.or_else(|| Kind::ALL.iter().copied().find(|k| k.name() == answer)) {
+        let chosen = answer
+            .parse::<usize>()
+            .ok()
+            .and_then(|n| Kind::ALL.get(n.wrapping_sub(1)).copied());
+        if let Some(kind) =
+            chosen.or_else(|| Kind::ALL.iter().copied().find(|k| k.name() == answer))
+        {
             return Ok(kind);
         }
         writeln!(output, "  1-4, or a name from the list").map_err(io)?;
@@ -205,14 +302,20 @@ fn pick_kind(input: &mut impl BufRead, output: &mut impl Write) -> Result<Kind, 
 pub fn run(args: &Init) -> Result<(), String> {
     let kind = match args.kind {
         Some(kind) => kind,
-        None if std::io::stdin().is_terminal() => pick_kind(&mut std::io::stdin().lock(), &mut std::io::stderr())?,
+        None if std::io::stdin().is_terminal() => {
+            pick_kind(&mut std::io::stdin().lock(), &mut std::io::stderr())?
+        }
         None => return Err("say what to make with --kind app|luau-lib|rust-lib|app-rust".into()),
     };
     let name = match &args.name {
         Some(name) => name.clone(),
         None => folder_name(&args.dir)?,
     };
-    let module = if kind.has_module() { module_name(&name)? } else { String::new() };
+    let module = if kind.has_module() {
+        module_name(&name)?
+    } else {
+        String::new()
+    };
     let crate_dir = match kind.crate_dir() {
         Some("") | None => String::new(),
         Some(dir) => format!("{dir}/"),
@@ -239,9 +342,15 @@ pub fn run(args: &Init) -> Result<(), String> {
 /// for (`NEOC_RELEASE_TAG`, which the release workflow sets), else at the revision it was built from, so a module is
 /// built against the neoc that scaffolded it.
 fn neoc_module_dependency(crate_dir: &Path) -> String {
-    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent).and_then(resolved);
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .and_then(resolved);
     let dir = resolved(crate_dir);
-    let module = checkout.as_ref().map(|root| root.join("crates/neoc-module")).filter(|module| module.join("Cargo.toml").is_file());
+    let module = checkout
+        .as_ref()
+        .map(|root| root.join("crates/neoc-module"))
+        .filter(|module| module.join("Cargo.toml").is_file());
     if let (Some(root), Some(dir), Some(module)) = (checkout, dir, module)
         && dir.starts_with(&root)
         && let Some(path) = relative(&dir, &module)
@@ -263,7 +372,12 @@ fn neoc_module_dependency(crate_dir: &Path) -> String {
 fn resolved(path: &Path) -> Option<PathBuf> {
     let absolute = std::path::absolute(path).ok()?;
     let existing = absolute.ancestors().find(|ancestor| ancestor.exists())?;
-    Some(existing.canonicalize().ok()?.join(absolute.strip_prefix(existing).ok()?))
+    Some(
+        existing
+            .canonicalize()
+            .ok()?
+            .join(absolute.strip_prefix(existing).ok()?),
+    )
 }
 
 /// The path that leads from the folder `from` to `to`, both absolute: `../..`s, then what is left of `to`.
@@ -281,7 +395,12 @@ fn write(dir: &Path, kind: Kind, vars: &Vars<'_>) -> Result<Vec<PathBuf>, String
     let targets: Vec<(PathBuf, String)> = kind
         .files()
         .into_iter()
-        .map(|(under, file)| (Path::new(under).join(render(file.dest, vars)), render(file.body, vars)))
+        .map(|(under, file)| {
+            (
+                Path::new(under).join(render(file.dest, vars)),
+                render(file.body, vars),
+            )
+        })
         .collect();
     let taken: Vec<String> = targets
         .iter()
@@ -289,7 +408,10 @@ fn write(dir: &Path, kind: Kind, vars: &Vars<'_>) -> Result<Vec<PathBuf>, String
         .map(|(path, _)| path.display().to_string())
         .collect();
     if !taken.is_empty() {
-        return Err(format!("already there, and not overwritten: {}", taken.join(", ")));
+        return Err(format!(
+            "already there, and not overwritten: {}",
+            taken.join(", ")
+        ));
     }
     for (path, body) in &targets {
         let file = dir.join(path);
@@ -307,13 +429,20 @@ mod tests {
 
     #[test]
     fn variables_are_replaced_and_unknown_ones_stay() {
-        assert_eq!(render("{{name}}.luau {{other}}", &[("name", "a")]), "a.luau {{other}}");
+        assert_eq!(
+            render("{{name}}.luau {{other}}", &[("name", "a")]),
+            "a.luau {{other}}"
+        );
     }
 
     #[test]
     fn a_module_is_named_with_underscores_for_hyphens_and_is_an_identifier_in_rust_and_luau() {
         assert_eq!(module_name("my-lib"), Ok("my_lib".to_owned()));
-        assert!(module_name("9lives").unwrap_err().contains("starts with a digit"));
+        assert!(
+            module_name("9lives")
+                .unwrap_err()
+                .contains("starts with a digit")
+        );
         for bad in ["a.b", "", "fn", "end", "self", "mlua", "my lib"] {
             assert!(module_name(bad).is_err(), "{bad}");
         }
@@ -323,25 +452,44 @@ mod tests {
     #[test]
     fn the_kind_is_chosen_by_number_or_name_and_asked_again_on_nonsense() {
         let mut out = Vec::new();
-        assert_eq!(pick_kind(&mut "3\n".as_bytes(), &mut out), Ok(Kind::RustLib));
-        assert_eq!(pick_kind(&mut "nope\n9\napp-rust\n".as_bytes(), &mut out), Ok(Kind::AppRust));
+        assert_eq!(
+            pick_kind(&mut "3\n".as_bytes(), &mut out),
+            Ok(Kind::RustLib)
+        );
+        assert_eq!(
+            pick_kind(&mut "nope\n9\napp-rust\n".as_bytes(), &mut out),
+            Ok(Kind::AppRust)
+        );
         assert!(pick_kind(&mut "".as_bytes(), &mut out).is_err());
     }
 
     #[test]
-    fn the_module_dependency_is_a_relative_path_inside_the_checkout_and_the_pinned_git_revision_outside() {
+    fn the_module_dependency_is_a_relative_path_inside_the_checkout_and_the_pinned_git_revision_outside()
+     {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let inside = neoc_module_dependency(&root.join("target/init-tests/not-there-yet/my-crate"));
-        let path = inside.strip_prefix("path = \"").and_then(|rest| rest.strip_suffix('"')).expect(&inside);
+        let path = inside
+            .strip_prefix("path = \"")
+            .and_then(|rest| rest.strip_suffix('"'))
+            .expect(&inside);
         assert_eq!(path, "../../../../crates/neoc-module", "{inside}");
         let outside = neoc_module_dependency(&std::env::temp_dir().join("a-project"));
-        assert!(outside.starts_with("git = \"") && !outside.contains("path"), "{outside}");
+        assert!(
+            outside.starts_with("git = \"") && !outside.contains("path"),
+            "{outside}"
+        );
     }
 
     #[test]
     fn relative_paths_climb_out_of_the_folder_and_down_to_the_target() {
-        assert_eq!(relative(Path::new("/r/a/b"), Path::new("/r/c")), Some(PathBuf::from("../../c")));
-        assert_eq!(relative(Path::new("/r"), Path::new("/r/c/d")), Some(PathBuf::from("c/d")));
+        assert_eq!(
+            relative(Path::new("/r/a/b"), Path::new("/r/c")),
+            Some(PathBuf::from("../../c"))
+        );
+        assert_eq!(
+            relative(Path::new("/r"), Path::new("/r/c/d")),
+            Some(PathBuf::from("c/d"))
+        );
     }
 
     #[test]
@@ -355,7 +503,11 @@ mod tests {
 
     #[test]
     fn app_rust_holds_the_crate_of_a_rust_lib_under_rust() {
-        let files: Vec<String> = Kind::AppRust.files().iter().map(|(under, f)| format!("{under}/{}", f.dest)).collect();
+        let files: Vec<String> = Kind::AppRust
+            .files()
+            .iter()
+            .map(|(under, f)| format!("{under}/{}", f.dest))
+            .collect();
         assert!(files.contains(&"rust/src/lib.rs".to_owned()), "{files:?}");
         assert!(files.contains(&"/main.luau".to_owned()), "{files:?}");
     }

@@ -26,11 +26,13 @@ impl GrantChange<'_> {
             Self::Keep => return Ok(()),
             Self::Add { modules, by } => (*modules, *by),
             Self::Replace { modules, by } => {
-                let taken: Vec<String> = sqlx::query_scalar("DELETE FROM app_grants WHERE app = $1 AND module <> ALL($2) RETURNING module")
-                    .bind(app)
-                    .bind(modules)
-                    .fetch_all(&mut **tx)
-                    .await?;
+                let taken: Vec<String> = sqlx::query_scalar(
+                    "DELETE FROM app_grants WHERE app = $1 AND module <> ALL($2) RETURNING module",
+                )
+                .bind(app)
+                .bind(modules)
+                .fetch_all(&mut **tx)
+                .await?;
                 for module in &taken {
                     Self::record(tx, app, module, "revoked", by).await?;
                 }
@@ -38,13 +40,15 @@ impl GrantChange<'_> {
             }
         };
         for module in modules {
-            let added = sqlx::query("INSERT INTO app_grants (app, module, granted_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING")
-                .bind(app)
-                .bind(module)
-                .bind(by)
-                .execute(&mut **tx)
-                .await?
-                .rows_affected()
+            let added = sqlx::query(
+                "INSERT INTO app_grants (app, module, granted_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+            )
+            .bind(app)
+            .bind(module)
+            .bind(by)
+            .execute(&mut **tx)
+            .await?
+            .rows_affected()
                 > 0;
             if added {
                 Self::record(tx, app, module, "granted", by).await?;
@@ -53,7 +57,13 @@ impl GrantChange<'_> {
         Ok(())
     }
 
-    async fn record(tx: &mut Transaction<'_, Postgres>, app: &str, module: &str, action: &str, by: &str) -> anyhow::Result<()> {
+    async fn record(
+        tx: &mut Transaction<'_, Postgres>,
+        app: &str,
+        module: &str,
+        action: &str,
+        by: &str,
+    ) -> anyhow::Result<()> {
         sqlx::query("INSERT INTO grant_history (app, module, action, by) VALUES ($1, $2, $3, $4)")
             .bind(app)
             .bind(module)
@@ -80,7 +90,10 @@ pub struct GrantEvent {
 impl Store {
     /// The modules granted to the app.
     pub async fn granted_modules(&self, app: &str) -> anyhow::Result<BTreeSet<String>> {
-        let rows = sqlx::query_scalar("SELECT module FROM app_grants WHERE app = $1").bind(app).fetch_all(&self.pool).await?;
+        let rows = sqlx::query_scalar("SELECT module FROM app_grants WHERE app = $1")
+            .bind(app)
+            .fetch_all(&self.pool)
+            .await?;
         Ok(rows.into_iter().collect())
     }
 
@@ -100,12 +113,19 @@ impl Store {
             .bind(limit)
             .fetch_all(&self.pool)
             .await?;
-        Ok(rows.into_iter().map(|row| GrantEvent { module: row.get(0), action: row.get(1), by: row.get(2), at: row.get(3) }).collect())
+        Ok(rows
+            .into_iter()
+            .map(|row| GrantEvent { module: row.get(0), action: row.get(1), by: row.get(2), at: row.get(3) })
+            .collect())
     }
 
     /// Whether the app has been deployed or added to the catalog.
     pub async fn app_exists(&self, app: &str) -> anyhow::Result<bool> {
-        Ok(sqlx::query("SELECT 1 FROM apps WHERE name = $1").bind(app).fetch_optional(&self.pool).await?.is_some())
+        Ok(sqlx::query("SELECT 1 FROM apps WHERE name = $1")
+            .bind(app)
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
     }
 
     /// Change the app's grants and announce it, so every node that has the app loaded rebuilds its VMs.
@@ -121,7 +141,13 @@ impl Store {
     /// Take one module back, recording `by`. `false`: it wasn't granted.
     pub async fn revoke_grant(&self, app: &str, module: &str, by: &str) -> anyhow::Result<bool> {
         let mut tx = self.pool.begin().await?;
-        let removed = sqlx::query("DELETE FROM app_grants WHERE app = $1 AND module = $2").bind(app).bind(module).execute(&mut *tx).await?.rows_affected() > 0;
+        let removed = sqlx::query("DELETE FROM app_grants WHERE app = $1 AND module = $2")
+            .bind(app)
+            .bind(module)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            > 0;
         if removed {
             GrantChange::record(&mut tx, app, module, "revoked", by).await?;
             sqlx::query("SELECT pg_notify($1, $2)").bind(CHANNEL).bind(app).execute(&mut *tx).await?;
@@ -134,7 +160,12 @@ impl Store {
     /// active bundle's code requires, so nothing that works stops working. Runs in the schema transaction (under its
     /// advisory lock) and records itself, so it never runs again.
     pub(crate) async fn migrate_to_zero_trust(tx: &mut Transaction<'_, Postgres>) -> anyhow::Result<()> {
-        if sqlx::query("SELECT 1 FROM platform_settings WHERE name = $1").bind(MIGRATED).fetch_optional(&mut **tx).await?.is_some() {
+        if sqlx::query("SELECT 1 FROM platform_settings WHERE name = $1")
+            .bind(MIGRATED)
+            .fetch_optional(&mut **tx)
+            .await?
+            .is_some()
+        {
             return Ok(());
         }
         let rows = sqlx::query(
@@ -151,7 +182,10 @@ impl Store {
                 tracing::info!(%app, modules = %modules.join(", "), "granted the modules the deployed app requires (zero-trust migration)");
             }
         }
-        sqlx::query("INSERT INTO platform_settings (name, value) VALUES ($1, 'done')").bind(MIGRATED).execute(&mut **tx).await?;
+        sqlx::query("INSERT INTO platform_settings (name, value) VALUES ($1, 'done')")
+            .bind(MIGRATED)
+            .execute(&mut **tx)
+            .await?;
         Ok(())
     }
 }

@@ -12,14 +12,22 @@ use sqlx::Row;
 impl Coordination for Store {
     fn live_nodes(&self) -> BoxFuture<'_, PortResult<i64>> {
         Box::pin(async move {
-            let row = sqlx::query("SELECT count(*) FROM nodes WHERE heartbeat_at > now() - interval '15 seconds'")
-                .fetch_one(&self.pool)
-                .await?;
+            let row =
+                sqlx::query("SELECT count(*) FROM nodes WHERE heartbeat_at > now() - interval '15 seconds'")
+                    .fetch_one(&self.pool)
+                    .await?;
             Ok(row.get(0))
         })
     }
 
-    fn lease<'a>(&'a self, topic: &'a str, partition: i32, node: &'a str, ttl_secs: f64, takeover: bool) -> BoxFuture<'a, PortResult<bool>> {
+    fn lease<'a>(
+        &'a self,
+        topic: &'a str,
+        partition: i32,
+        node: &'a str,
+        ttl_secs: f64,
+        takeover: bool,
+    ) -> BoxFuture<'a, PortResult<bool>> {
         Box::pin(async move {
             let row = sqlx::query(
                 "INSERT INTO kafka_leases (topic, partition, node, expires_at) \
@@ -74,7 +82,13 @@ impl Coordination for Store {
         })
     }
 
-    fn commit<'a>(&'a self, topic: &'a str, partition: i32, offset: i64, node: &'a str) -> BoxFuture<'a, PortResult<()>> {
+    fn commit<'a>(
+        &'a self,
+        topic: &'a str,
+        partition: i32,
+        offset: i64,
+        node: &'a str,
+    ) -> BoxFuture<'a, PortResult<()>> {
         Box::pin(async move {
             sqlx::query(
                 "INSERT INTO kafka_offsets (topic, partition, next_offset) \
@@ -101,7 +115,10 @@ impl Coordination for Store {
 
     fn take_dead_letters<'a>(&'a self, app: &'a str) -> BoxFuture<'a, PortResult<Vec<(String, Value)>>> {
         Box::pin(async move {
-            let rows = sqlx::query("DELETE FROM dead_letters WHERE app = $1 RETURNING queue, body").bind(app).fetch_all(&self.pool).await?;
+            let rows = sqlx::query("DELETE FROM dead_letters WHERE app = $1 RETURNING queue, body")
+                .bind(app)
+                .fetch_all(&self.pool)
+                .await?;
             Ok(rows.into_iter().map(|row| (row.get(0), row.get(1))).collect())
         })
     }

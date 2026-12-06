@@ -25,22 +25,38 @@ pub struct GrantsBody {
 }
 
 /// `PUT /api/apps/<app>/grants` `{ modules }`: grant exactly these.
-pub async fn replace(State(runtime): RuntimeState, Path(app): Path<String>, Json(body): Json<GrantsBody>) -> Reply {
+pub async fn replace(
+    State(runtime): RuntimeState,
+    Path(app): Path<String>,
+    Json(body): Json<GrantsBody>,
+) -> Reply {
     Ok(Json(ops::grants_set(&runtime, &app, &body.modules, true, body.by.as_deref()).await?))
 }
 
 /// `POST /api/apps/<app>/grants` `{ modules }`: grant these as well.
-pub async fn add_many(State(runtime): RuntimeState, Path(app): Path<String>, Json(body): Json<GrantsBody>) -> Reply {
+pub async fn add_many(
+    State(runtime): RuntimeState,
+    Path(app): Path<String>,
+    Json(body): Json<GrantsBody>,
+) -> Reply {
     Ok(Json(ops::grants_set(&runtime, &app, &body.modules, false, body.by.as_deref()).await?))
 }
 
 /// `POST /api/apps/<app>/grants/<module>` (`?by=cli`): grant one module.
-pub async fn add(State(runtime): RuntimeState, Path((app, module)): Path<(String, String)>, Query(query): Query<HashMap<String, String>>) -> Reply {
+pub async fn add(
+    State(runtime): RuntimeState,
+    Path((app, module)): Path<(String, String)>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Reply {
     Ok(Json(ops::grants_set(&runtime, &app, &[module], false, query.get("by").map(String::as_str)).await?))
 }
 
 /// `DELETE /api/apps/<app>/grants/<module>` (`?by=cli`): take one module back.
-pub async fn revoke(State(runtime): RuntimeState, Path((app, module)): Path<(String, String)>, Query(query): Query<HashMap<String, String>>) -> Reply {
+pub async fn revoke(
+    State(runtime): RuntimeState,
+    Path((app, module)): Path<(String, String)>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Reply {
     Ok(Json(ops::grants_revoke(&runtime, &app, &module, query.get("by").map(String::as_str)).await?))
 }
 

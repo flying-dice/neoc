@@ -218,9 +218,15 @@ fn split_header(payload: &[u8]) -> Result<Embedded, TrailerError> {
     let corrupt = || TrailerError::CorruptHeader;
     let head: [u8; 4] = payload.get(..4).and_then(|head| head.try_into().ok()).ok_or_else(corrupt)?;
     let end = 4usize.checked_add(u32::from_le_bytes(head) as usize).ok_or_else(corrupt)?;
-    let header: Header = serde_json::from_slice(payload.get(4..end).ok_or_else(corrupt)?).map_err(|_| corrupt())?;
-    let carried = header.natives.iter().try_fold(0usize, |sum, native| sum.checked_add(native.len)).ok_or_else(corrupt)?;
-    let source_end = payload.len().checked_sub(carried).filter(|source_end| *source_end >= end).ok_or_else(corrupt)?;
+    let header: Header =
+        serde_json::from_slice(payload.get(4..end).ok_or_else(corrupt)?).map_err(|_| corrupt())?;
+    let carried = header
+        .natives
+        .iter()
+        .try_fold(0usize, |sum, native| sum.checked_add(native.len))
+        .ok_or_else(corrupt)?;
+    let source_end =
+        payload.len().checked_sub(carried).filter(|source_end| *source_end >= end).ok_or_else(corrupt)?;
     // the libraries are the last `carried` bytes, so each `split_at` below is inside them
     let mut rest = &payload[source_end..];
     let natives = header
@@ -239,7 +245,11 @@ fn split_header(payload: &[u8]) -> Result<Embedded, TrailerError> {
 fn join_header(allowed: &Allowed<'_>, source: &[u8]) -> Result<Vec<u8>, BundleError> {
     let header = Header {
         allow: allowed.allow.to_vec(),
-        natives: allowed.natives.iter().map(|native| NativeEntry { file: native.file.clone(), len: native.bytes.len() }).collect(),
+        natives: allowed
+            .natives
+            .iter()
+            .map(|native| NativeEntry { file: native.file.clone(), len: native.bytes.len() })
+            .collect(),
     };
     let list = serde_json::to_vec(&header).map_err(|_| BundleError::TooLarge)?;
     let len = u32::try_from(list.len()).map_err(|_| BundleError::TooLarge)?;
@@ -309,7 +319,12 @@ pub struct Allowed<'a> {
 ///
 /// # Errors
 /// The stub cannot be read, the payload is too large, or the output cannot be written.
-pub fn pack(stub: &Path, source: &[u8], allowed: Option<Allowed<'_>>, output: &Path) -> Result<(), BundleError> {
+pub fn pack(
+    stub: &Path,
+    source: &[u8],
+    allowed: Option<Allowed<'_>>,
+    output: &Path,
+) -> Result<(), BundleError> {
     let mut out_bytes = std::fs::read(stub).map_err(|e| BundleError::StubUnreadable {
         reason: format!("cannot read stub {}: {e}", stub.display()),
     })?;
@@ -318,7 +333,12 @@ pub fn pack(stub: &Path, source: &[u8], allowed: Option<Allowed<'_>>, output: &P
     match allowed {
         None => write_trailer(&mut out_bytes, source, stub_len)?,
         Some(allowed) => {
-            write_trailer_as(&mut out_bytes, &join_header(&allowed, source)?, stub_len, TRAILER_VERSION_ALLOW)?;
+            write_trailer_as(
+                &mut out_bytes,
+                &join_header(&allowed, source)?,
+                stub_len,
+                TRAILER_VERSION_ALLOW,
+            )?;
         }
     }
 
@@ -630,7 +650,8 @@ mod tests {
             Native { file: "libmy_lib.so".to_owned(), bytes: vec![0, 1, 2, 3] },
             Native { file: "libother.so".to_owned(), bytes: Vec::new() },
         ];
-        pack(&path("stub"), b"print('x')", Some(Allowed { allow: &allow, natives: &natives }), &path("exe")).unwrap();
+        pack(&path("stub"), b"print('x')", Some(Allowed { allow: &allow, natives: &natives }), &path("exe"))
+            .unwrap();
         let carried = detect_embedded_from(&path("exe")).unwrap().unwrap();
         assert_eq!(carried, Embedded { source: b"print('x')".to_vec(), allow: Some(allow), natives });
     }
@@ -643,7 +664,14 @@ mod tests {
         let header = br#"{"allow":[],"natives":[{"file":"a.so","len":99}]}"#;
         let mut payload = u32::try_from(header.len()).unwrap().to_le_bytes().to_vec();
         payload.extend_from_slice(header);
-        let f = file_with(b"stub", &payload, TRAILER_MAGIC, TRAILER_VERSION_ALLOW, 4, u32::try_from(payload.len()).unwrap());
+        let f = file_with(
+            b"stub",
+            &payload,
+            TRAILER_MAGIC,
+            TRAILER_VERSION_ALLOW,
+            4,
+            u32::try_from(payload.len()).unwrap(),
+        );
         assert_eq!(detect_embedded_from(f.path()), Err(TrailerError::CorruptHeader));
     }
 
