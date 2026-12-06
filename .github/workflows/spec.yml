@@ -88,6 +88,8 @@ jobs:
           NEOCLOUD_BIN: ${{ github.workspace }}/target/debug/neocloud
           # Ubuntu 24.04 restricts the user namespaces Chrome's sandbox needs
           KARATE_CHROME_ARGS: --no-sandbox --disable-gpu --disable-dev-shm-usage
+          # run.sh hands it to the nodes for the one download of the Postgres server (an anonymous GitHub API call is rate limited, 403)
+          GITHUB_TOKEN: ${{ github.token }}
         run: crates/neocloud/features/run.sh
       - uses: actions/upload-artifact@v7
         if: failure()
