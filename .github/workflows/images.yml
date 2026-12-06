@@ -39,9 +39,9 @@ env:
   PUSH: ${{ github.event_name != 'pull_request' && github.repository_owner == 'flying-dice' }}
 
 jobs:
-  # `neoc` and `neocloud`: each architecture builds and is smoke-tested natively on its own runner (no QEMU, which took
-  # arm64 past the job's time limit), is pushed by digest to both registries, and image-manifest tags the two as one
-  # image. Pull requests build and smoke-test both architectures and push nothing.
+  # `neoc`, `neocloud` and the module kit (tooling/module-kit): each architecture builds and is smoke-tested natively on
+  # its own runner (no QEMU, which took arm64 past the job's time limit), is pushed by digest to both registries, and
+  # image-manifest tags the two as one image. Pull requests build and smoke-test both architectures and push nothing.
   image:
     name: image:${{ matrix.image }} (${{ matrix.arch }})
     permissions:
@@ -52,13 +52,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [neoc, neocloud]
+        image: [neoc, neocloud, neoc-module-kit]
         arch: [amd64, arm64]
         include:
           - image: neoc
             dockerfile: Dockerfile
           - image: neocloud
             dockerfile: crates/neocloud/Dockerfile
+          - image: neoc-module-kit
+            dockerfile: tooling/module-kit/Dockerfile
           - arch: amd64
             runner: ubuntu-24.04
           - arch: arm64
@@ -135,6 +137,13 @@ jobs:
           [ -s out.html ]
           docker rm -f nc
 
+      # the image runs, carries this commit's neoc and ABI, specs and benches the example module, refuses a stale ABI
+      - name: Smoke test neoc-module-kit
+        if: matrix.image == 'neoc-module-kit'
+        env:
+          REVISION: ${{ github.sha }}
+        run: tooling/module-kit/smoke.sh neoc-module-kit:smoke
+
       - name: Log in to the GitHub Container Registry
         if: env.PUSH == 'true'
         uses: docker/login-action@v3
@@ -193,7 +202,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [neoc, neocloud]
+        image: [neoc, neocloud, neoc-module-kit]
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -228,166 +237,6 @@ jobs:
         working-directory: ${{ runner.temp }}/digests
         env:
           IMAGES: ${{ env.NAMESPACE }}/${{ matrix.image }} ${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.image }}
-          VERSION: ${{ steps.meta.outputs.version }}
-        run: |
-          # The same image has the same digests in both registries; each registry's tags point at its own copy.
-          for image in $IMAGES; do
-            # shellcheck disable=SC2046
-            docker buildx imagetools create \
-              $(jq -cr --arg i "$image:" '.tags | map(select(startswith($i))) | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-              $(printf "$image@sha256:%s " *)
-            docker buildx imagetools inspect "$image:$VERSION"
-          done
-
-  # The neoc module kit (tooling/module-kit), with the same tags as `neoc`. It compiles neoc and its tools, so each
-  # architecture builds and is smoke-tested natively on its own runner (no QEMU), is pushed by digest, and
-  # module-kit-manifest tags the two as one image.
-  module-kit:
-    name: image:neoc-module-kit (${{ matrix.arch }})
-    permissions:
-      contents: read
-      packages: write
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@v7
-      - name: Stamp version from tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Image names and tags
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: |
-            ${{ env.NAMESPACE }}/neoc-module-kit
-            ${{ env.DOCKERHUB_NAMESPACE }}/neoc-module-kit
-          flavor: latest=auto
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=edge,branch=develop
-            type=ref,event=pr
-          labels: |
-            org.opencontainers.image.title=neoc-module-kit
-
-      - name: Build for the smoke test
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: tooling/module-kit/Dockerfile
-          load: true
-          tags: neoc-module-kit:smoke
-          build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
-            REVISION=${{ github.sha }}
-          cache-from: type=gha,scope=neoc-module-kit-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=neoc-module-kit-${{ matrix.arch }}
-
-      # the image runs, carries this commit's neoc and ABI, specs and benches the example module, refuses a stale ABI
-      - name: Smoke test
-        env:
-          REVISION: ${{ github.sha }}
-        run: tooling/module-kit/smoke.sh neoc-module-kit:smoke
-
-      - name: Log in to the GitHub Container Registry
-        if: env.PUSH == 'true'
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Log in to Docker Hub
-        if: env.PUSH == 'true'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Push by digest
-        id: push
-        if: env.PUSH == 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: tooling/module-kit/Dockerfile
-          platforms: linux/${{ matrix.arch }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
-            REVISION=${{ github.sha }}
-          outputs: type=image,"name=${{ env.NAMESPACE }}/neoc-module-kit,${{ env.DOCKERHUB_NAMESPACE }}/neoc-module-kit",push-by-digest=true,name-canonical=true,push=true
-          provenance: mode=max
-          sbom: true
-          cache-from: type=gha,scope=neoc-module-kit-${{ matrix.arch }}
-
-      - name: Keep the digest
-        if: env.PUSH == 'true'
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-        run: mkdir -p "$RUNNER_TEMP/digests" && touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
-
-      - uses: actions/upload-artifact@v7
-        if: env.PUSH == 'true'
-        with:
-          name: neoc-module-kit-digest-${{ matrix.arch }}
-          path: ${{ runner.temp }}/digests/*
-          retention-days: 1
-          if-no-files-found: error
-
-  module-kit-manifest:
-    name: image:neoc-module-kit
-    permissions:
-      contents: read
-      packages: write
-    needs: [module-kit]
-    if: github.event_name != 'pull_request' && github.repository_owner == 'flying-dice'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: neoc-module-kit-digest-*
-          path: ${{ runner.temp }}/digests
-          merge-multiple: true
-      - uses: docker/setup-buildx-action@v3
-      - name: Log in to the GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Image names and tags
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: |
-            ${{ env.NAMESPACE }}/neoc-module-kit
-            ${{ env.DOCKERHUB_NAMESPACE }}/neoc-module-kit
-          flavor: latest=auto
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=edge,branch=develop
-      - name: Tag the two architectures as one image, in each registry
-        working-directory: ${{ runner.temp }}/digests
-        env:
-          IMAGES: ${{ env.NAMESPACE }}/neoc-module-kit ${{ env.DOCKERHUB_NAMESPACE }}/neoc-module-kit
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           # The same image has the same digests in both registries; each registry's tags point at its own copy.
