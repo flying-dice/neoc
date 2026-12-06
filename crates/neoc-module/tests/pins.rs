@@ -2,6 +2,10 @@
 //! which mlua's module mode refuses): the pins must be the workspace's, or a module would build with another mlua-ir
 //! than neoc's, or another mlua than the ABI names.
 
+// clippy's allow-*-in-tests covers #[test] functions only; this file's helpers are test code too, where a failed
+// step should fail the test
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 fn manifest(path: &str) -> String {
     std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()
 }

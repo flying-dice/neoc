@@ -180,6 +180,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(unsafe_code)] // set_var/remove_var: no other test reads or writes this variable's name
     fn var_returns_existing() {
         unsafe { std::env::set_var("_NEOC_VM_TEST_VAR", "hello") };
         let (value, err): (String, mlua::Value) = eval(r#"return env.var("_NEOC_VM_TEST_VAR")"#);

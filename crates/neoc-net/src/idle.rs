@@ -24,7 +24,7 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::{Instant, Sleep};
 
 /// How far ahead a deadline is put when adding the timeout to now overflows (30 years: effectively never).
-const FAR: Duration = Duration::from_secs(60 * 60 * 24 * 365 * 30);
+const FAR: Duration = Duration::from_hours(262_800);
 
 /// The idle timeout of one connection, and whether it fired, shared with whoever classifies the error the
 /// connection ends with: hyper may report a timed-out socket as a closed connection or a cancelled request, and

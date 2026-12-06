@@ -1,10 +1,10 @@
 //! Semantic versions, their order, and ranges: `lib:semver` (the `semver` crate).
 //!
-//! `Version` is a parsed SemVer 2.0.0 version and `VersionReq` a parsed range; `valid`, `coerce`, `compare` and
+//! `Version` is a parsed `SemVer` 2.0.0 version and `VersionReq` a parsed range; `valid`, `coerce`, `compare` and
 //! `satisfies` answer about versions still in text. Ranges are Cargo's: `^1.2`, `~1.2`, `>=1.0, <2.0`, `=1.2.3`,
 //! `1.*`, a comma for "and". npm's extensions (`||`, `1.2 - 1.4`, a space for "and") are not read.
 //!
-//! Order is SemVer's precedence: build metadata takes no part in it (`1.0.0+a` and `1.0.0+b` are equal), and a
+//! Order is `SemVer`'s precedence: build metadata takes no part in it (`1.0.0+a` and `1.0.0+b` are equal), and a
 //! pre-release comes before its release.
 //!
 //! The API's rules:
@@ -61,6 +61,8 @@ fn bump_prerelease(pre: &str) -> Option<Prerelease> {
 /// version with it.
 fn coerce_version(text: &str) -> Option<Version> {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
+    // a constant pattern, compiled by the tests of this function
+    #[allow(clippy::expect_used)]
     let pattern = PATTERN.get_or_init(|| {
         // The start of the text or a non-digit comes before the major number, so a digit is never taken from the
         // middle of a longer run.
@@ -88,7 +90,7 @@ pub mod semver {
 
     use super::{bump_prerelease, coerce_version};
 
-    /// How two versions order, by SemVer's precedence.
+    /// How two versions order, by `SemVer`'s precedence.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Shape)]
     #[serde(rename_all = "snake_case")]
     pub enum Order {
@@ -140,7 +142,7 @@ pub mod semver {
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error, LuaError)]
     #[serde(tag = "kind", rename_all = "snake_case")]
     pub enum ParseError {
-        /// The text is not a SemVer 2.0.0 version (`1.2`, `v1.2.3`, `1.2.3-01`).
+        /// The text is not a `SemVer` 2.0.0 version (`1.2`, `v1.2.3`, `1.2.3-01`).
         #[error("invalid version {text:?}: {reason}")]
         InvalidVersion {
             /// The text as given.
@@ -180,7 +182,7 @@ pub mod semver {
             .map_err(|error| ParseError::InvalidRange { text: text.to_owned(), reason: error.to_string() })
     }
 
-    /// A SemVer 2.0.0 version. `tostring` gives its canonical text.
+    /// A `SemVer` 2.0.0 version. `tostring` gives its canonical text.
     #[derive(Debug, Clone, Object)]
     pub struct Version {
         inner: ::semver::Version,
@@ -326,7 +328,7 @@ pub mod semver {
         }
     }
 
-    /// Whether `text` is a SemVer 2.0.0 version.
+    /// Whether `text` is a `SemVer` 2.0.0 version.
     pub fn valid(text: String) -> bool {
         ::semver::Version::parse(&text).is_ok()
     }
@@ -533,7 +535,7 @@ mod tests {
         );
     }
 
-    /// SemVer 2.0.0 §11: the whole chain, each before the next.
+    /// `SemVer` 2.0.0 §11: the whole chain, each before the next.
     #[test]
     fn prereleases_order_as_the_spec_says() {
         let ordered: bool = eval(
@@ -552,7 +554,7 @@ mod tests {
         assert!(ordered);
     }
 
-    /// SemVer 2.0.0 §10: build metadata takes no part in precedence.
+    /// `SemVer` 2.0.0 §10: build metadata takes no part in precedence.
     #[test]
     fn build_metadata_is_ignored_in_precedence() {
         let (equals, order, flat): (bool, String, String) = eval(

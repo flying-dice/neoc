@@ -129,7 +129,7 @@ pub async fn connect(url: &str, opts: &Options) -> Result<Connected, NetError> {
 fn handshake_error(e: tungstenite::Error) -> NetError {
     match e {
         tungstenite::Error::Http(response) => {
-            let body = response.body().as_deref().map(String::from_utf8_lossy).unwrap_or_default();
+            let body = response.body().as_deref().map_or_default(String::from_utf8_lossy);
             let body: String = body.chars().take(ERROR_BODY).collect();
             NetError::Status { code: response.status().as_u16(), body: body.trim().to_owned() }
         }

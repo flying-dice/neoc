@@ -103,6 +103,7 @@ impl From<&fs::Metadata> for Metadata {
 }
 
 #[cfg(unix)]
+#[allow(clippy::unnecessary_wraps)] // the other platforms have no mode bits
 fn mode_bits(m: &fs::Metadata) -> Option<u32> {
     use std::os::unix::fs::PermissionsExt;
     Some(m.permissions().mode() & 0o7777)

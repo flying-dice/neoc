@@ -150,8 +150,7 @@ fn parse_require_message(msg: &str) -> (Option<String>, Option<String>) {
     let suggestion = msg.find("did you mean ").map(|i| {
         let rest = &msg[i..];
         rest.find('?')
-            .map(|end| rest[..=end].to_string())
-            .unwrap_or_else(|| rest.to_string())
+            .map_or_else(|| rest.to_string(), |end| rest[..=end].to_string())
     });
 
     // what is available ends with the line
@@ -178,8 +177,7 @@ fn require_span_at(source: &str, line_num: usize) -> miette::SourceSpan {
             if let Some(col) = trimmed.find("require") {
                 let len = trimmed[col..]
                     .find(')')
-                    .map(|e| e + 1)
-                    .unwrap_or(trimmed.len() - col);
+                    .map_or(trimmed.len() - col, |e| e + 1);
                 return (offset + col, len).into();
             }
             return (offset, trimmed.len()).into();

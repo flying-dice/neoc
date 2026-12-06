@@ -26,5 +26,5 @@ neoc-vm-lib-hex = { workspace = true }
 neoc-vm-lib-random = { workspace = true }
 neoc-vm-core = { workspace = true }
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

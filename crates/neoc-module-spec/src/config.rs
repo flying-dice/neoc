@@ -34,8 +34,7 @@ impl Config {
     /// Reads `SPEC_CONFIG`, or `<manifest_dir>/bench/kit.toml`.
     pub fn load(manifest_dir: &Path) -> Config {
         let path = std::env::var_os("SPEC_CONFIG")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| manifest_dir.join("bench/kit.toml"));
+            .map_or_else(|| manifest_dir.join("bench/kit.toml"), PathBuf::from);
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
             panic!("{}: {e}: the spec reads the module's name from its kit.toml", path.display())
         });
@@ -55,6 +54,8 @@ impl Config {
             data.get("module").and_then(|m| m.get("path")).and_then(toml::Value::as_str).unwrap_or(".");
         let project = path.parent().unwrap_or(Path::new(".")).join(relative);
         let bench = data.get("bench");
+        // a bench limit written as a whole number: far below 2^53, where f64 is exact
+        #[allow(clippy::cast_precision_loss)]
         let number = |key: &str| {
             bench.and_then(|b| b.get(key)).and_then(|v| v.as_float().or(v.as_integer().map(|i| i as f64)))
         };
@@ -80,9 +81,18 @@ impl Reference {
     fn read(table: &toml::Table) -> Reference {
         let text = |key: &str| table.get(key).and_then(toml::Value::as_str);
         let kind = text("kind").unwrap_or("openresty");
-        let name = text("name").map(str::to_owned).unwrap_or_else(|| {
-            text("git").unwrap_or(kind).trim_end_matches('/').rsplit('/').next().unwrap_or(kind).to_owned()
-        });
+        let name = text("name").map_or_else(
+            || {
+                text("git")
+                    .unwrap_or(kind)
+                    .trim_end_matches('/')
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(kind)
+                    .to_owned()
+            },
+            str::to_owned,
+        );
         let gate = table
             .get("gate")
             .and_then(toml::Value::as_array)

@@ -274,7 +274,7 @@ pub mod glob {
                 Ok(entry) => entry,
                 Err(e) => {
                     errors.push(ScanFailure {
-                        path: e.path().map(normalise_path).unwrap_or_default(),
+                        path: e.path().map_or_default(normalise_path),
                         reason: e.to_string(),
                     });
                     continue;

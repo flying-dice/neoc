@@ -66,6 +66,7 @@ pub mod regex {
 
     /// How a pattern is read. Each flag can also be switched on inside the pattern: `(?i)`, `(?m)`, `(?s)`, `(?x)`.
     #[derive(Debug, Default, Clone, Serialize, Deserialize, Options)]
+    #[allow(clippy::struct_excessive_bools)] // a script's options table: one switch per regex flag
     pub struct Flags {
         /// Letters match in either case.
         pub case_insensitive: bool,
@@ -121,6 +122,7 @@ pub mod regex {
     }
 
     fn to_match(re: &Regex, caps: &Captures<'_>) -> Match {
+        #[allow(clippy::expect_used)] // group 0 is the whole match, present in every `Captures`
         let whole = caps.get(0).expect("group 0 always takes part");
         let (start, finish) = span(whole.start(), whole.end());
         let groups = (1..caps.len())

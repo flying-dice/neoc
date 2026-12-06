@@ -128,7 +128,7 @@ mod tests {
     }
 
     fn names(h: &HeaderMap) -> Vec<&str> {
-        let mut v: Vec<_> = h.keys().map(|k| k.as_str()).collect();
+        let mut v: Vec<_> = h.keys().map(tokio_tungstenite::tungstenite::http::HeaderName::as_str).collect();
         v.sort_unstable();
         v
     }

@@ -94,10 +94,10 @@ mod tests {
         let lua = engine();
         let (kind, fired, alias): (String, bool, bool) = lua
             .load(
-                r#"
+                r"
                 local signal = workers.on_shutdown()
                 return type(signal), signal:is_fired() or workers.on_shutdown():is_fired(), workers.shutdown_signal == nil
-                "#,
+                ",
             )
             .eval_async()
             .await

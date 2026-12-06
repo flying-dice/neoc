@@ -65,7 +65,7 @@ impl Cipher {
 
     fn nonce(nonce: &[u8]) -> Result<AeadNonce, crypto::CryptoError> {
         AeadNonce::try_from(nonce).map_err(|_| crypto::CryptoError::InvalidNonceLength {
-            expected: NONCE_LEN as u32,
+            expected: u32::try_from(NONCE_LEN).unwrap_or(u32::MAX),
             got: u32::try_from(nonce.len()).unwrap_or(u32::MAX),
         })
     }
@@ -87,7 +87,7 @@ impl Cipher {
         let nonce = Self::nonce(nonce)?;
         if ciphertext.len() < TAG_LEN {
             return Err(crypto::CryptoError::CiphertextTooShort {
-                minimum: TAG_LEN as u32,
+                minimum: u32::try_from(TAG_LEN).unwrap_or(u32::MAX),
                 got: u32::try_from(ciphertext.len()).unwrap_or(u32::MAX),
             });
         }
@@ -224,13 +224,13 @@ pub mod crypto {
     /// The nonce length `algorithm` takes, in bytes.
     pub fn nonce_size(algorithm: Algorithm) -> u32 {
         let _ = algorithm;
-        NONCE_LEN as u32
+        u32::try_from(NONCE_LEN).unwrap_or(u32::MAX)
     }
 
     /// The length of the authentication tag `encrypt` appends to the ciphertext, in bytes.
     pub fn tag_size(algorithm: Algorithm) -> u32 {
         let _ = algorithm;
-        TAG_LEN as u32
+        u32::try_from(TAG_LEN).unwrap_or(u32::MAX)
     }
 }
 
@@ -248,7 +248,7 @@ mod tests {
         let hex: mlua::Table = lua.load(r#"return require("lib:hex")"#).eval().unwrap();
         lua.globals().set("hex", hex).unwrap();
         // `hex.decode` returns (bytes, nil): one value, so it can sit in the middle of an argument list
-        lua.load(r#"function unhex(text) return (hex.decode(text)) end"#).exec().unwrap();
+        lua.load(r"function unhex(text) return (hex.decode(text)) end").exec().unwrap();
         lua
     }
 
@@ -452,7 +452,7 @@ mod tests {
     #[test]
     fn sizes_match_canonical_values() {
         let (keys, nonces, tags): (Vec<u32>, Vec<u32>, Vec<u32>) = eval(
-            r#"
+            r"
             local keys, nonces, tags = {}, {}, {}
             for _, a in crypto.algorithms() do
                 table.insert(keys, crypto.key_size(a))
@@ -460,7 +460,7 @@ mod tests {
                 table.insert(tags, crypto.tag_size(a))
             end
             return keys, nonces, tags
-            "#,
+            ",
         );
         assert_eq!(keys, vec![16, 32, 32]);
         assert_eq!(nonces, vec![12; 3]);

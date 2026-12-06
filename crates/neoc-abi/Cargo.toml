@@ -9,5 +9,5 @@ rust-version = "1.85"
 license.workspace = true
 repository.workspace = true
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

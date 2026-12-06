@@ -1,5 +1,9 @@
 //! What the integration tests share: answering neoc's permission prompt at a terminal.
 
+// clippy's allow-*-in-tests covers #[test] functions only; this file's helpers are test code too, where a failed
+// step should fail the test
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::path::Path;
 use std::process::{Command, Stdio};
 

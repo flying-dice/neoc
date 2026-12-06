@@ -50,16 +50,13 @@ fn unescape_str(text: &str) -> String {
         // The window may end inside a multi-byte character (`AT&T Ünïcödé`); a `str` cannot be cut there.
         let window = &after[..after.floor_char_boundary(ENTITY_BODY_MAX + 1)];
         let entity = window.find(';').and_then(|end| Some((decode_entity(&after[..end])?, end)));
-        match entity {
-            Some((ch, end)) => {
-                out.push(ch);
-                rest = &after[end + 1..];
-            }
+        if let Some((ch, end)) = entity {
+            out.push(ch);
+            rest = &after[end + 1..];
+        } else {
             // No `;` in the window, or not an entity: a literal `&`, and what follows is looked at again.
-            None => {
-                out.push('&');
-                rest = after;
-            }
+            out.push('&');
+            rest = after;
         }
     }
     out.push_str(rest);

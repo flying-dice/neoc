@@ -77,7 +77,7 @@ pub fn bundle(args: &Bundle) -> Result<PathBuf, String> {
     Ok(args.output.clone())
 }
 
-/// What the bundle's header carries: a `neocloud.json` beside the script (its `apis`, `vars`, `crons` ... are what NeoCloud
+/// What the bundle's header carries: a `neocloud.json` beside the script (its `apis`, `vars`, `crons` ... are what `NeoCloud`
 /// reads from a bundle), and the modules `neoc.json` allows. Not where the entry is: the bundle has settled it.
 fn header_manifest(cwd: &Path, config: Option<&Config>) -> Result<Map<String, Value>, String> {
     let mut manifest = match std::fs::read(cwd.join("neocloud.json")) {
@@ -135,6 +135,8 @@ fn open(path: &str) -> Result<Opened, String> {
     let location = Path::new(path);
     let unreadable = |e: &dyn std::fmt::Display| format!("{path}: {e}");
     if location.is_dir() {
+        // the extensions `package.path`'s templates name, which are lower case
+        #[allow(clippy::case_sensitive_file_extension_comparisons)]
         let package = Package::from_dir(location, &|file| {
             file.ends_with(".luau") || file.ends_with(".lua")
         })

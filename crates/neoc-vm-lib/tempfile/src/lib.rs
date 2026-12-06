@@ -241,10 +241,10 @@ mod tests {
         let lua = engine();
         let p: String = lua
             .load(
-                r#"
+                r"
                 held = assert(tempfile.tempfile())
                 return held:path()
-                "#,
+                ",
             )
             .eval()
             .unwrap();
@@ -258,10 +258,10 @@ mod tests {
         let lua = engine();
         let p: String = lua
             .load(
-                r#"
+                r"
                 held = assert(tempfile.tempdir())
                 return held:path()
-                "#,
+                ",
             )
             .eval()
             .unwrap();
@@ -296,14 +296,14 @@ mod tests {
     fn keep_persists_past_drop() {
         let lua = engine();
         lua.load(
-            r#"
+            r"
             do
                 local f = assert(tempfile.tempfile())
                 local d = assert(tempfile.tempdir())
                 kept_file, kept_dir = assert(f:keep()), assert(d:keep())
                 assert(kept_file == f:path() and kept_dir == d:path())
             end
-            "#,
+            ",
         )
         .exec()
         .unwrap();
@@ -380,7 +380,10 @@ mod tests {
                 .eval()
                 .unwrap();
             let name = Path::new(&p).file_name().unwrap().to_string_lossy().into_owned();
-            assert!(name.starts_with("neoc-") && name.ends_with(".tmp"), "{make}: got name {name:?}");
+            #[allow(clippy::case_sensitive_file_extension_comparisons)]
+            // the module names its files in lower case
+            let named = name.starts_with("neoc-") && name.ends_with(".tmp");
+            assert!(named, "{make}: got name {name:?}");
         }
     }
 
@@ -391,10 +394,10 @@ mod tests {
         lua.globals().set("parent_dir", parent.path().to_string_lossy().into_owned()).unwrap();
         let (file, dir): (String, String) = lua
             .load(
-                r#"
+                r"
                 held = { assert(tempfile.tempfile({ dir = parent_dir })), assert(tempfile.tempdir({ dir = parent_dir })) }
                 return held[1]:path(), held[2]:path()
-                "#,
+                ",
             )
             .eval()
             .unwrap();
@@ -438,10 +441,10 @@ mod tests {
         let lua = engine();
         let (file, dir, file_path, dir_path): (String, String, String, String) = lua
             .load(
-                r#"
+                r"
                 local f, d = assert(tempfile.tempfile()), assert(tempfile.tempdir())
                 return tostring(f), tostring(d), f:path(), d:path()
-                "#,
+                ",
             )
             .eval()
             .unwrap();

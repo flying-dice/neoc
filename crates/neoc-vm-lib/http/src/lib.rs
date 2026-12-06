@@ -67,6 +67,7 @@ mod json_fields;
 mod sse;
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -157,7 +158,7 @@ impl Response {
             self.body.len()
         );
         if let Some(mtime) = self.modified {
-            head.push_str(&format!("Last-Modified: {}\r\n", fmt_http_date(mtime)));
+            let _ = write!(head, "Last-Modified: {}\r\n", fmt_http_date(mtime));
         }
         head.push_str("\r\n");
         writer.write_all(head.as_bytes()).await?;
@@ -363,10 +364,10 @@ fn resolve_glob(pattern: &str) -> Result<FileMap, GlobError> {
             continue;
         }
         let meta = entry.metadata().map_err(walk)?;
-        let rel = path
-            .strip_prefix(&root)
-            .map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_else(|_| path.to_string_lossy().replace('\\', "/"));
+        let rel = path.strip_prefix(&root).map_or_else(
+            |_| path.to_string_lossy().replace('\\', "/"),
+            |p| p.to_string_lossy().replace('\\', "/"),
+        );
 
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
 
@@ -479,6 +480,7 @@ a:hover{{text-decoration:underline}}
     )
 }
 
+#[allow(clippy::cast_precision_loss)] // shown to one decimal: an f64 is exact far past any file size
 fn human_size(bytes: u64) -> String {
     const KIB: u64 = 1024;
     const MIB: u64 = KIB * 1024;
@@ -495,6 +497,7 @@ fn human_size(bytes: u64) -> String {
 // HTTP date formatting (RFC 7231 §7.1.1.1)
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::many_single_char_names)] // the RFC's d, m, y, h fields
 fn fmt_http_date(t: SystemTime) -> String {
     let secs = t.duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO).as_secs();
     let days = secs / 86400;
@@ -508,6 +511,7 @@ fn fmt_http_date(t: SystemTime) -> String {
     format!("{dow}, {d:02} {} {y} {h:02}:{min:02}:{sec:02} GMT", months[(m - 1) as usize])
 }
 
+#[allow(clippy::cast_possible_truncation)] // a day is at most 31, a month 12, and the year of any SystemTime fits
 fn days_to_ymd(days: u64) -> (u32, u32, u32) {
     // Gregorian calendar via Julian Day Number algorithm.
     let jdn = days + 2_440_588u64; // JDN of 1970-01-01
@@ -995,7 +999,7 @@ pub mod http {
         }
 
         /// Read selected top-level fields from a JSON object into one lib:json handle. Missing keys are omitted.
-        /// The entire body is validated and counts toward max_body. Unselected values are not retained.
+        /// The entire body is validated and counts toward `max_body`. Unselected values are not retained.
         pub async fn json_fields(&self, fields: Vec<String>) -> Result<JsonObject, FetchError> {
             let bytes = self.json_body().await?;
             let entries = super::json_fields::parse(&bytes, &fields).map_err(|e| {

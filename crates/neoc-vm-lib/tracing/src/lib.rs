@@ -219,19 +219,19 @@ pub mod tracing {
         let fields = Json::Object(fields).to_string();
         match level {
             Level::Trace => {
-                ::tracing::trace!(target: "lua::lib::tracing", message = %message, fields = %fields)
+                ::tracing::trace!(target: "lua::lib::tracing", message = %message, fields = %fields);
             }
             Level::Debug => {
-                ::tracing::debug!(target: "lua::lib::tracing", message = %message, fields = %fields)
+                ::tracing::debug!(target: "lua::lib::tracing", message = %message, fields = %fields);
             }
             Level::Info => {
-                ::tracing::info!(target: "lua::lib::tracing", message = %message, fields = %fields)
+                ::tracing::info!(target: "lua::lib::tracing", message = %message, fields = %fields);
             }
             Level::Warn => {
-                ::tracing::warn!(target: "lua::lib::tracing", message = %message, fields = %fields)
+                ::tracing::warn!(target: "lua::lib::tracing", message = %message, fields = %fields);
             }
             Level::Error => {
-                ::tracing::error!(target: "lua::lib::tracing", message = %message, fields = %fields)
+                ::tracing::error!(target: "lua::lib::tracing", message = %message, fields = %fields);
             }
         }
     }
@@ -310,7 +310,7 @@ mod tests {
         set_log_sink(
             &lua,
             Arc::new(move |level, line| {
-                kept.lock().unwrap().push((level.to_owned(), serde_json::from_str(line).unwrap()))
+                kept.lock().unwrap().push((level.to_owned(), serde_json::from_str(line).unwrap()));
             }),
         );
         let tracing: mlua::Table = lua.load(r#"return require("lib:tracing")"#).eval().unwrap();

@@ -72,6 +72,7 @@ impl SmallDraws {
             self.pos = 0;
         }
         let end = self.pos + N;
+        #[allow(clippy::expect_used)] // the slice is `pos..pos + N`, so it is N bytes long
         let bytes = self.buf[self.pos..end].try_into().expect("the draw has N bytes");
         self.pos = end;
         Ok(bytes)
@@ -82,6 +83,7 @@ impl SmallDraws {
         self.below_from(len, &mut fill_random)
     }
 
+    #[allow(clippy::cast_possible_truncation)] // every draw is below `span`, which is `len`, a usize
     fn below_from(
         &mut self,
         len: usize,
@@ -214,6 +216,8 @@ pub mod random {
     /// local roll = assert(random.random_int(1, 6))
     /// assert(roll >= 1 and roll <= 6)
     /// ```
+    // the span is positive (min <= max), the draw is below it, so min + draw is in min..=max, an i64
+    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
     pub fn random_int(min: i64, max: i64) -> Result<i64, RandomError> {
         if min > max {
             return Err(RandomError::EmptyRange { min, max });
@@ -573,11 +577,11 @@ mod tests {
     #[test]
     fn uuid_parse_round_trips_format() {
         let (orig, back, len): (String, String, i64) = eval(
-            r#"
+            r"
             local u = rng.uuid_v4()
             local bytes = assert(rng.uuid_parse(u))
             return u, rng.uuid_format(bytes), #bytes
-            "#,
+            ",
         );
         assert_eq!(orig, back);
         assert_eq!(len, 16);

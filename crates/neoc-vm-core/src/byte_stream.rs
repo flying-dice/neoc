@@ -388,10 +388,10 @@ mod tests {
 
         // a close ends a write that waits, and no queue is a closed stream
         let (input, mut jobs) = mpsc::channel(1);
-        let waiting = tokio::spawn(submit(Some(input), b"three".to_vec(), closed.clone()));
-        let _job = jobs.recv().await.expect("the job");
+        let blocked = tokio::spawn(submit(Some(input), b"three".to_vec(), closed.clone()));
+        let _pending = jobs.recv().await.expect("the job");
         closed_tx.send_replace(true);
-        assert!(matches!(waiting.await, Ok(Err(WriteFailed::Closed))));
+        assert!(matches!(blocked.await, Ok(Err(WriteFailed::Closed))));
         assert!(matches!(submit(None, b"four".to_vec(), closed).await, Err(WriteFailed::Closed)));
     }
 }

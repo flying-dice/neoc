@@ -457,6 +457,7 @@ mod tests {
     // --- trailer format ---
 
     /// `stub`, `payload` and a trailer with this magic, version, offset and length.
+    #[allow(clippy::trivially_copy_pass_by_ref)] // the callers pass the `TRAILER_MAGIC` constant, a `&[u8; 7]`
     fn file_with(
         stub: &[u8],
         payload: &[u8],

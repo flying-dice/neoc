@@ -35,5 +35,5 @@ neoc-module = { path = ".", features = ["serde", "testing"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { workspace = true }
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

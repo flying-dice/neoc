@@ -1,6 +1,6 @@
 //! `fs.watch`: the changes inside a directory, as the operating system reports them, without rescanning it.
 //!
-//! The watching is the `notify` crate's (inotify on Linux, FSEvents on macOS, `ReadDirectoryChangesW` on Windows):
+//! The watching is the `notify` crate's (inotify on Linux, `FSEvents` on macOS, `ReadDirectoryChangesW` on Windows):
 //! it calls back on a thread of its own, and the callback puts each change in a bounded [`Queue`] that
 //! `Watcher:receive` takes from. Nothing here holds the engine: the callback holds the queue only, the engine's
 //! [`Life`] holds the watch weakly, and closing it (`close`, the engine's shutdown or `stop_background`, or the
@@ -9,24 +9,24 @@
 //! **Overflow.** At most [`CAPACITY`] changes wait in the queue. When it is full the next change is dropped and an
 //! `overflow` event is put after the ones already waiting; until the script has received it, further changes are
 //! dropped too (the script rescans once it sees `overflow`, which covers them). The operating system's own overflow
-//! (inotify's queue, an FSEvents "must scan subdirectories") is reported the same way, so a busy directory costs at
+//! (inotify's queue, an `FSEvents` "must scan subdirectories") is reported the same way, so a busy directory costs at
 //! most [`CAPACITY`] queued paths.
 //!
 //! **Platforms.**
 //!
-//! - *Coalescing.* Nothing here deduplicates or debounces. FSEvents (macOS) reports per path with flags that can
+//! - *Coalescing.* Nothing here deduplicates or debounces. `FSEvents` (macOS) reports per path with flags that can
 //!   accumulate, so one change may arrive as several kinds (a new file as `create` and `modify`); inotify and
 //!   Windows report each operation.
 //! - *Renames.* One `rename` per path, never paired: inotify's paired report (`RenameMode::Both`, sent after the two
-//!   halves) is dropped so Linux matches Windows, which reports the halves only; FSEvents cannot say which path is
+//!   halves) is dropped so Linux matches Windows, which reports the halves only; `FSEvents` cannot say which path is
 //!   the old one and which the new.
 //! - *Recursion.* Native on macOS and Windows. On Linux each directory is one inotify watch, added for the tree at
 //!   start and for new subdirectories as they appear (bounded by `fs.inotify.max_user_watches`), and each watcher is
 //!   one inotify instance (`fs.inotify.max_user_instances`, 128 by default: inotify(7)).
-//! - *Paths.* FSEvents reports resolved paths; they are reported under the path the script gave ([`Roots`]). A name
+//! - *Paths.* `FSEvents` reports resolved paths; they are reported under the path the script gave ([`Roots`]). A name
 //!   that is not UTF-8 (a FAT32 volume on macOS reports one) is reported as its bytes: notify 9 takes such paths,
-//!   where notify 8's FSEvents callback panicked on them.
-//! - *Start.* FSEvents may also report a change made just before the watch started.
+//!   where notify 8's `FSEvents` callback panicked on them.
+//! - *Start.* `FSEvents` may also report a change made just before the watch started.
 //!
 //! The `Watcher` a script holds is in `std/fs.rs`.
 
@@ -228,7 +228,7 @@ impl Queue {
 }
 
 /// The path the script gave and the same directory resolved, to report every change under the path the script gave
-/// (FSEvents reports resolved paths: `/private/var/...` for `/var/...` on macOS).
+/// (`FSEvents` reports resolved paths: `/private/var/...` for `/var/...` on macOS).
 struct Roots {
     given: PathBuf,
     resolved: Option<PathBuf>,
@@ -248,6 +248,7 @@ impl Roots {
 }
 
 /// What a `notify` event is to a script, or `None` for one that changes nothing.
+#[allow(clippy::match_same_arms)] // each `None` arm says why that event is dropped
 fn classify(event: &notify::Event) -> Option<Change> {
     if event.need_rescan() {
         return Some(Change::Overflow);
@@ -353,7 +354,7 @@ impl Watch {
     /// dropped (which waits for that thread on macOS) with no lock held, and the queue refuses what still arrives.
     ///
     /// The queue is closed first, so every wait ends whatever the drop does. A watcher whose thread has died cannot
-    /// hang the drop (notify 9 stops FSEvents without waiting for its run loop, and the other backends only send a
+    /// hang the drop (notify 9 stops `FSEvents` without waiting for its run loop, and the other backends only send a
     /// message), but notify unwraps that thread's result there (`join().expect`, `send().unwrap()`): the panic is
     /// caught here, so a close, a collection or the engine's shutdown cannot unwind out of it. (The thread's own
     /// panic has already failed the queue: see [`Sink`]. Under `panic = "abort"` it ended the process instead.)
@@ -752,7 +753,7 @@ mod tests {
         );
     }
 
-    /// notify 8's FSEvents callback panicked on a path that is not UTF-8 (a FAT32 volume reports one) and its
+    /// notify 8's `FSEvents` callback panicked on a path that is not UTF-8 (a FAT32 volume reports one) and its
     /// `stop()` then spun for ever; 9.0 fixed both. Held here so a downgrade says why it is wrong.
     #[test]
     fn notify_is_a_version_that_takes_paths_that_are_not_utf8() {

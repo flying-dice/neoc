@@ -26,5 +26,5 @@ tera = { version = "1.20", default-features = false }
 [dev-dependencies]
 neoc-vm-core = { workspace = true }
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

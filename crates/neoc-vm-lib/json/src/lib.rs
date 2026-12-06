@@ -673,7 +673,7 @@ mod tests {
     #[test]
     fn cyclic_and_very_deep_tables_are_an_error_not_a_stack_overflow() {
         let refused: Vec<String> = eval(
-            r#"
+            r"
             local out = {}
             local cyc = {}
             cyc[1] = cyc
@@ -689,7 +689,7 @@ mod tests {
             end
             assert(a:len() == 0)
             return out
-            "#,
+            ",
         );
         assert_eq!(refused.len(), 3);
     }
@@ -720,7 +720,7 @@ mod tests {
     #[test]
     fn a_document_cannot_be_grown_past_the_limit_piece_by_piece() {
         let (wrapped, through_child): (i64, i64) = eval(
-            r#"
+            r"
             local inner = json.array()
             local wrapped = 0
             for i = 1, 300 do
@@ -738,7 +738,7 @@ mod tests {
                 through_child = i
             end
             return wrapped, through_child
-            "#,
+            ",
         );
         assert_eq!(wrapped, 127, "128 arrays in all");
         assert_eq!(through_child, 127, "128 arrays in all");

@@ -30,5 +30,5 @@ rand = "0.10"
 [dev-dependencies]
 neoc-vm-core = { workspace = true }
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

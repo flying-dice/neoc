@@ -1,8 +1,8 @@
 //! A Lua ⇄ serde bridge on the raw Lua stack (cargo feature `serde`), for a module that wraps a serde format crate
-//! (toml, serde_yaml, quick-xml, simd-json's serializer, ...).
+//! (toml, `serde_yaml`, quick-xml, simd-json's serializer, ...).
 //!
 //! mlua's own bridge (`to_value`, `from_value`) makes every value an mlua reference and builds an intermediate tree;
-//! that per-value conversion, not the format, is what made a serde_json port 2–4× slower than OpenResty's cjson.
+//! that per-value conversion, not the format, is what made a `serde_json` port 2–4× slower than `OpenResty`'s cjson.
 //! Here, [`encode`] walks a table where it lies on the Lua stack straight into the format's `Serializer`, and
 //! [`decode`] pushes what the format's `Deserializer` reports straight onto the stack. Both run inside an mlua-ir
 //! function given `lua: &Lua` (through `Lua::exec_raw`), and both return `mlua::Result<Result<T, String>>`: the

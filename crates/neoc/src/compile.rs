@@ -77,8 +77,7 @@ pub fn run(args: &Compile) -> Result<PathBuf, String> {
     let allow = project
         .config
         .as_ref()
-        .map(|config| config.allow.clone())
-        .unwrap_or_default();
+        .map_or_default(|config| config.allow.clone());
     // a bare name is a native module; the built-in ones carry their namespace. Where it is built is where the app
     // points `package.cpath` (the bundle holds every script), then `LUA_CPATH`.
     let cpath =

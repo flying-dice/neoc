@@ -383,12 +383,14 @@ pub mod diff {
     /// assert(diff.apply("alpha\nbravo\n", diff.format(patch)) == "alpha\nBRAVO\n")
     /// ```
     pub fn format(patch: Patch) -> String {
+        use std::fmt::Write as _;
         let mut out = format!("--- {}\n+++ {}\n", patch.old_label, patch.new_label);
         for hunk in &patch.hunks {
-            out.push_str(&format!(
-                "@@ -{},{} +{},{} @@\n",
+            let _ = writeln!(
+                out,
+                "@@ -{},{} +{},{} @@",
                 hunk.old_start, hunk.old_count, hunk.new_start, hunk.new_count
-            ));
+            );
             for line in &hunk.lines {
                 out.push(match line.op {
                     Op::Equal => ' ',
@@ -490,10 +492,10 @@ pub mod diff {
         let (mut saw_headers, mut found_hunk) = (false, false);
         while let Some(&(_, line)) = iter.peek() {
             if let Some(rest) = line.strip_prefix("--- ") {
-                old_label = rest.to_owned();
+                rest.clone_into(&mut old_label);
                 saw_headers = true;
             } else if let Some(rest) = line.strip_prefix("+++ ") {
-                new_label = rest.to_owned();
+                rest.clone_into(&mut new_label);
                 saw_headers = true;
             } else if line.starts_with("@@") {
                 found_hunk = true;

@@ -241,6 +241,7 @@ mod tests {
         }
     }
 
+    #[allow(clippy::needless_pass_by_value)] // the tests build the options inline, at each call
     fn get(opts: ClientOptions) -> Result<Prepared, NetError> {
         Prepared::new("GET", "http://localhost/".to_owned(), RequestBody::Empty, &opts)
     }

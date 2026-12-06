@@ -126,6 +126,7 @@ impl From<io::ErrorKind> for Kind {
 /// The result of an operation of this module.
 pub type FsResult<T> = Result<T, FsError>;
 
+#[allow(clippy::unnecessary_wraps)] // the error's `path` and `to` fields are optional; this fills one
 fn shown(path: &Path) -> Option<String> {
     Some(path.display().to_string())
 }

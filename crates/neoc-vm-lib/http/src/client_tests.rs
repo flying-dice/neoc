@@ -418,7 +418,7 @@ async fn an_empty_id_resets_the_last_event_id_and_a_retry_alone_takes_effect() {
     )
     .await;
     assert_eq!(got, "a=1 b= c= d=9");
-    assert_eq!(seen.lock()[..4], [r#"None"#, r#"Some("1")"#, "None", r#"Some("9")"#]);
+    assert_eq!(seen.lock()[..4], [r"None", r#"Some("1")"#, "None", r#"Some("9")"#]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

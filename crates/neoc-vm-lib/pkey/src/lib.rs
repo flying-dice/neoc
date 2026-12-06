@@ -1,6 +1,6 @@
 //! Asymmetric signing and verification: a `KeyPair` holds a private key and signs, a `PublicKey` verifies.
 //!
-//! One backend crate per algorithm family (RustCrypto), unified behind the `signature` traits and the `pkcs8` /
+//! One backend crate per algorithm family (`RustCrypto`), unified behind the `signature` traits and the `pkcs8` /
 //! `spki` encoding layer. Ed25519 is the modern default and is listed first.
 //!
 //! | Algorithm             | Backend         | Signature                         |

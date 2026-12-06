@@ -4,6 +4,10 @@
 //! the rest reuse them while the scripts' `package.cpath` still finds the artifact where cargo's default puts it. The
 //! projects are written inside this checkout (under `target/`), where the `neoc-module` dependency is a relative path.
 
+// clippy's allow-*-in-tests covers #[test] functions only; this file's helpers are test code too, where a failed
+// step should fail the test
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};

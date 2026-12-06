@@ -408,8 +408,8 @@ pub mod fs {
     }
 
     /// Watch the directory `path` for changes; read them with `watcher:receive()`. It is `not_found` for a missing
-    /// path and `not_a_directory` for a file. The watch is the operating system's (inotify, FSEvents,
-    /// ReadDirectoryChangesW), so the directory is not rescanned. Events are not deduplicated or debounced, and one
+    /// path and `not_a_directory` for a file. The watch is the operating system's (inotify, `FSEvents`,
+    /// `ReadDirectoryChangesW`), so the directory is not rescanned. Events are not deduplicated or debounced, and one
     /// change can be reported as several; a rename is one event per path. The watch stops at `watcher:close()`,
     /// when the watcher is collected, and when the engine shuts down. Starting a recursive watch on Linux adds one
     /// watch per directory of the tree. Waits without blocking other calls.

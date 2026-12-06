@@ -41,11 +41,5 @@ flate2 = "1"
 tar = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
-# The root `[workspace.lints]` table (clippy pedantic, `unsafe_code = "forbid"`) is
-# inherited by the NeoCloud crates. The neoc crates never inherited it: when it
-# was imported with the old compiler crates, opting in meant ~700 pedantic findings
-# and six `unsafe` blocks (counted against the table as it was then, which did not
-# deny `unwrap`/`expect`/`panic`). Adopting it is its own change, so silence cargo's
-# "missing lints inheritance" nag until then.
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

@@ -41,5 +41,5 @@ rustix = { version = "1", features = ["process"] }
 # crates that have such modules to enable in their dev-dependencies.
 testing = []
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

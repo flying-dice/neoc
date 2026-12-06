@@ -243,7 +243,10 @@ mod tests {
     fn hex_of(code: &str) -> String {
         let lua = engine();
         let s: mlua::LuaString = lua.load(code).eval().unwrap_or_else(|e| panic!("{code}: {e}"));
-        s.as_bytes().iter().map(|b| format!("{b:02x}")).collect()
+        s.as_bytes().iter().fold(String::new(), |mut out, b| {
+            let _ = std::fmt::Write::write_fmt(&mut out, format_args!("{b:02x}"));
+            out
+        })
     }
 
     const ALGOS: [&str; 10] =

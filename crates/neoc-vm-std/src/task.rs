@@ -231,7 +231,7 @@ mod tests {
         let lua = engine();
         let (done, pending): (i64, i64) = lua
             .load(
-                r#"
+                r"
                 local hostile = { 0/0, -1/0, -1, -1e300, 1/0, 1e300, 1.8e19, 2^63 }
                 local handles = {}
                 for _, secs in ipairs(hostile) do
@@ -245,7 +245,7 @@ mod tests {
                     h:cancel()
                 end
                 return done, pending
-                "#,
+                ",
             )
             .eval_async()
             .await
@@ -262,13 +262,13 @@ mod tests {
         let lua = engine();
         let seen: Vec<bool> = lua
             .load(
-                r#"
+                r"
                 local pending, other = task.delay(60, function() end), task.delay(60, function() end)
                 local out = { pending:is_finished(), task.cancel(pending), pending:is_finished(), task.cancel(pending) }
                 table.insert(out, other:cancel())
                 table.insert(out, other:cancel())
                 return out
-                "#,
+                ",
             )
             .eval_async()
             .await
@@ -281,7 +281,7 @@ mod tests {
         let lua = engine();
         let (ran, kind, hostile): (bool, String, bool) = lua
             .load(
-                r#"
+                r"
                 local ran = false
                 local pending = task.delay(0, function() ran = true end)
                 task.cancel(pending)
@@ -291,7 +291,7 @@ mod tests {
                 -- a delay that is not a time is no delay, as a wait is
                 local hostile = task.delay(0/0, function() return true end):await()
                 return ran, err.kind, hostile
-                "#,
+                ",
             )
             .eval_async()
             .await

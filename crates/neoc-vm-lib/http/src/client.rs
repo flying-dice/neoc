@@ -325,8 +325,7 @@ impl Source {
             .headers
             .iter()
             .find(|(name, _)| name == "content-type")
-            .map(|(_, value)| value.to_ascii_lowercase())
-            .unwrap_or_default();
+            .map_or_default(|(_, value)| value.to_ascii_lowercase());
         if content_type.split(';').next().map(str::trim) != Some("text/event-stream") {
             return Err(FetchError::BadResponse {
                 reason: format!("the server answered with {content_type:?}, not text/event-stream"),

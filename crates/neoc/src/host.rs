@@ -114,11 +114,15 @@ pub fn engine_with_args(user_args: &[String], config: &PackageConfig) -> mlua::L
         report_error(NeocError::EngineInit(e.to_string()));
     });
     if !user_args.is_empty() {
-        let tbl = engine.create_table().unwrap();
-        for (i, arg) in user_args.iter().enumerate() {
-            tbl.set(i + 1, arg.as_str()).unwrap();
+        let bound = engine.create_table().and_then(|tbl| {
+            for (i, arg) in user_args.iter().enumerate() {
+                tbl.set(i + 1, arg.as_str())?;
+            }
+            engine.globals().set("_NEOC_ARGS", tbl)
+        });
+        if let Err(e) = bound {
+            report_error(NeocError::EngineInit(e.to_string()));
         }
-        engine.globals().set("_NEOC_ARGS", tbl).unwrap();
     }
     engine
 }

@@ -16,6 +16,7 @@
 //! on the engine's globals. By default their top level runs synchronously. Embedders can install a yielding require.
 
 use ::std::sync::{Arc, Mutex, PoisonError};
+use std::fmt::Write as _;
 
 use mlua::{Function, Lua, MultiValue, Table, Value};
 
@@ -225,7 +226,7 @@ fn lua_loader(lua: &Lua, package: &Table, source: Arc<dyn ModuleSource>) -> mlua
         for template in templates(&path) {
             let file = expand(template, &name);
             let Some(bytes) = source.read(&file) else {
-                tried.push_str(&format!("\n\tno file '{file}'"));
+                let _ = write!(tried, "\n\tno file '{file}'");
                 continue;
             };
             let chunk = load_source(lua, bytes.as_slice()).set_name(normalize(&file)).into_function();
@@ -264,7 +265,7 @@ impl Natives {
             if self.native.as_ref().is_some_and(|native| native.exists(&normalize(&file))) {
                 return Ok(normalize(&file));
             }
-            tried.push_str(&format!("\n\tno file '{file}'"));
+            let _ = write!(tried, "\n\tno file '{file}'");
         }
         Err(tried)
     }
@@ -362,13 +363,12 @@ fn loadlib(lua: &Lua, natives: &Arc<Natives>) -> mlua::Result<Function> {
 /// `package.seeall(module)`: gives `module` a metatable whose `__index` is the global environment.
 fn seeall(lua: &Lua) -> mlua::Result<Function> {
     lua.create_function(|lua, module: Table| {
-        let meta = match module.metatable() {
-            Some(meta) => meta,
-            None => {
-                let meta = lua.create_table()?;
-                module.set_metatable(Some(meta.clone()))?;
-                meta
-            }
+        let meta = if let Some(meta) = module.metatable() {
+            meta
+        } else {
+            let meta = lua.create_table()?;
+            module.set_metatable(Some(meta.clone()))?;
+            meta
         };
         meta.set("__index", lua.globals())
     })
@@ -429,9 +429,9 @@ pub fn install_yielding_require(lua: &Lua) -> mlua::Result<()> {
                 if value.as_boolean() != Some(false) && !value.is_nil() {
                     return Ok(value);
                 }
-                let _module = loading.enter(&name)?;
-                let loader = find_loader(&lua, &package, &name)?;
-                finish(loader.call_async(name.as_str()).await?, &loaded, &name)
+                let _entered = loading.enter(&name)?;
+                let found = find_loader(&lua, &package, &name)?;
+                finish(found.call_async(name.as_str()).await?, &loaded, &name)
             }
         })?;
     lua.globals().set("require", require)
@@ -450,7 +450,7 @@ fn find_loader(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Function>
         match loaders.get::<Value>(index)? {
             Value::Nil => {
                 if let Some(advice) = policy(lua).and_then(|policy| policy.not_found(name)) {
-                    said.push_str(&format!("\n\t{advice}"));
+                    let _ = write!(said, "\n\t{advice}");
                 }
                 return Err(mlua::Error::runtime(format!("module '{name}' not found:{said}")));
             }
@@ -636,9 +636,9 @@ mod tests {
         let cycle = run(&config, "return require('a')").unwrap_err().to_string();
         assert!(cycle.contains("loop or previous error loading module 'a'"), "{cycle}");
         // the failure is not remembered
-        assert!(
-            run(&config, "pcall(require, 'boom') return tostring(pcall(require, 'boom'))").unwrap()
-                == "false"
+        assert_eq!(
+            run(&config, "pcall(require, 'boom') return tostring(pcall(require, 'boom'))").unwrap(),
+            "false"
         );
     }
 

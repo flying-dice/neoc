@@ -2,6 +2,10 @@
 //! any script of the program started, so it has a test binary of its own: beside the tests of `std:process` it
 //! would end their processes too.
 
+// clippy's allow-*-in-tests covers #[test] functions only; this file's helpers are test code too, where a failed
+// step should fail the test
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(30);

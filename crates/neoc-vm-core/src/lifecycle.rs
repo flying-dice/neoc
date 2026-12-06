@@ -242,7 +242,7 @@ impl Life {
 }
 
 /// How an async host function relates to the script's turn in the VM: what the module that declares it says it does
-/// (`#[host("...")]`, see [`crate::host`]). A host function that runs in a VM of its own, as every neoc and NeoCloud
+/// (`#[host("...")]`, see [`crate::host`]). A host function that runs in a VM of its own, as every neoc and `NeoCloud`
 /// engine is, needs nothing from its role to run: the VM's own lock serialises the script, and a function that waits
 /// lets the other tasks run meanwhile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

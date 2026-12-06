@@ -23,5 +23,5 @@ base64 = "0.23"
 [dev-dependencies]
 neoc-vm-core = { workspace = true }
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

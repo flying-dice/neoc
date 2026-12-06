@@ -1,5 +1,9 @@
 //! `neoc bundle`, and `neoc run` of a directory, a `.zip` and a `.tar.gz`.
 
+// clippy's allow-*-in-tests covers #[test] functions only; this file's helpers are test code too, where a failed
+// step should fail the test
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::fs;
 use std::io::Write as _;
 use std::path::Path;
@@ -262,9 +266,12 @@ fn a_package_request_is_confirmed_once_at_a_terminal_and_always_is_kept_per_arch
     let changed: Vec<_> = REQUESTING
         .iter()
         .map(|(path, body)| {
+            #[allow(clippy::case_sensitive_file_extension_comparisons)]
+            // REQUESTING's names are lower case
+            let luau = path.ends_with(".luau");
             (
                 *path,
-                if path.ends_with(".luau") {
+                if luau {
                     format!("{body}\n-- changed")
                 } else {
                     (*body).to_owned()

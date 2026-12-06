@@ -547,14 +547,6 @@ mod tests {
     /// and the call site the prompt shows is the line of the `require`.
     #[test]
     fn a_policed_engine_asks_at_the_require_and_always_writes_the_config() {
-        let dir = tempfile::tempdir().unwrap();
-        let script = dir.path().join("a.lua");
-        fs::write(
-            &script,
-            "local x = 1\nlocal json = require(\"lib:json\")\nreturn json ~= nil\n",
-        )
-        .unwrap();
-        let shown = Arc::new(Mutex::new(Vec::new()));
         struct Sink(Arc<Mutex<Vec<u8>>>);
         impl Write for Sink {
             fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
@@ -565,6 +557,14 @@ mod tests {
                 Ok(())
             }
         }
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("a.lua");
+        fs::write(
+            &script,
+            "local x = 1\nlocal json = require(\"lib:json\")\nreturn json ~= nil\n",
+        )
+        .unwrap();
+        let shown = Arc::new(Mutex::new(Vec::new()));
         // the site names the script as it was loaded, so run from its path
         let chunk = script.to_string_lossy().into_owned();
         let policy = Arc::new(

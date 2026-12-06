@@ -1,5 +1,9 @@
 //! Executable acceptance checks for the public embedding API used by `spec/neoc` stories 019 and 025.
 
+// clippy's allow-*-in-tests covers #[test] functions only; this file's helpers are test code too, where a failed
+// step should fail the test
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::sync::{Arc, Mutex};
 
 use neoc_vm::mlua::{self, Function, Lua};

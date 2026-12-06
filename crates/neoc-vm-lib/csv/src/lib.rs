@@ -433,7 +433,7 @@ pub mod csv {
                     line: pos.as_ref().map_or(0, |p| wide(p.line())),
                     found: wide(*len),
                     expected: wide(*expected_len),
-                    text: pos.as_ref().map(|p| self.quoted(p.byte())).unwrap_or_default(),
+                    text: pos.as_ref().map_or_default(|p| self.quoted(p.byte())),
                 },
                 ::csv::ErrorKind::Utf8 { pos, err } => CsvError::InvalidUtf8 {
                     line: pos.as_ref().map_or(0, |p| wide(p.line())),
@@ -784,7 +784,7 @@ pub mod csv {
             }
             Row::Keyed(keyed) => keyed,
         };
-        Ok(headers.iter().map(|header| keyed.remove(header).map(cell_text).unwrap_or_default()).collect())
+        Ok(headers.iter().map(|header| keyed.remove(header).map_or_default(cell_text)).collect())
     }
 
     fn rejected(error: impl std::fmt::Display) -> WriteError {
@@ -972,7 +972,7 @@ mod tests {
 
     #[test]
     fn parse_error_truncates_long_line() {
-        let script = format!(r#"csv.parse('a,b\n{},extra')"#, "x".repeat(120) + ",y");
+        let script = format!(r"csv.parse('a,b\n{},extra')", "x".repeat(120) + ",y");
         let (_, e) = refused(&script);
         assert!(e.ends_with("…\""), "expected trailing ellipsis, got: {e}");
         let cut: String = eval(&format!("local _, e = {script}; return e.text"));
@@ -1180,11 +1180,11 @@ mod tests {
 
     #[test]
     fn stringify_requires_headers() {
-        let (kind, e) = refused(r#"csv.stringify({}, {})"#);
+        let (kind, e) = refused(r"csv.stringify({}, {})");
         assert_eq!(kind, "no_headers");
         assert!(e.starts_with("lib:csv.stringify: no_headers:"), "got: {e}");
-        assert_eq!(refused(r#"csv.writer({})"#).0, "no_headers");
-        let missing = try_eval::<mlua::Value>(r#"return csv.stringify({})"#).unwrap_err().to_string();
+        assert_eq!(refused(r"csv.writer({})").0, "no_headers");
+        let missing = try_eval::<mlua::Value>(r"return csv.stringify({})").unwrap_err().to_string();
         assert!(missing.contains("argument #2 'headers'"), "got: {missing}");
     }
 
@@ -1482,12 +1482,12 @@ mod tests {
             .unwrap()
             .block_on(
                 lua.load(
-                    r#"
+                    r"
                     local r = assert(csv.reader(broken_reader))
                     local row, err = r:rows():next()
                     assert(row == nil and r:rows():next() == nil)
                     return err.kind, tostring(err)
-                    "#,
+                    ",
                 )
                 .eval_async(),
             )

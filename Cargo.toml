@@ -82,7 +82,7 @@ reqwest     = { version = "0.13.5", default-features = false, features = ["rustl
 tokio       = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"          # an adapter that truly needs unsafe opts out locally with a comment
+unsafe_code = "deny"            # a crate that truly needs unsafe (FFI) allows it locally, with the reason beside it
 unused_must_use = "deny"
 
 [workspace.lints.clippy]

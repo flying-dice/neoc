@@ -8,6 +8,7 @@
 //! The zero duration is `Duration.zero()`, the counts (`as_millis`, ...) saturate at 2^53 (the largest whole number a
 //! Lua number holds), a negative count is refused as an argument, and every failure is a typed error table.
 
+use std::fmt::Write as _;
 use std::time::Duration as StdDuration;
 
 /// The largest whole number a Lua number holds exactly; a longer count saturates here.
@@ -449,16 +450,16 @@ fn format_duration(d: StdDuration) -> String {
 
     let mut out = String::new();
     if hours > 0 {
-        out.push_str(&format!("{hours}h"));
+        let _ = write!(out, "{hours}h");
     }
     if minutes > 0 || (hours > 0 && (secs > 0 || sub_nanos > 0)) {
-        out.push_str(&format!("{minutes}m"));
+        let _ = write!(out, "{minutes}m");
     }
     if sub_nanos == 0 {
-        out.push_str(&format!("{secs}s"));
+        let _ = write!(out, "{secs}s");
     } else {
         let frac = format!("{sub_nanos:09}");
-        out.push_str(&format!("{secs}.{}s", frac.trim_end_matches('0')));
+        let _ = write!(out, "{secs}.{}s", frac.trim_end_matches('0'));
     }
     out
 }
@@ -490,7 +491,7 @@ mod tests {
         assert_eq!(parse_duration("2s").unwrap(), StdDuration::from_secs(2));
         assert_eq!(parse_duration("1m30s").unwrap(), StdDuration::from_secs(90));
         assert_eq!(parse_duration("1h").unwrap(), StdDuration::from_secs(3_600));
-        assert_eq!(parse_duration("1h30m").unwrap(), StdDuration::from_secs(5_400));
+        assert_eq!(parse_duration("1h30m").unwrap(), StdDuration::from_mins(90));
         assert_eq!(parse_duration("1.5s").unwrap(), StdDuration::from_millis(1_500));
         assert_eq!(parse_duration("500us").unwrap(), StdDuration::from_micros(500));
         assert_eq!(parse_duration("500µs").unwrap(), StdDuration::from_micros(500));

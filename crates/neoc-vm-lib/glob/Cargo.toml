@@ -26,5 +26,5 @@ globset = "0.4"
 neoc-vm-core = { workspace = true }
 tempfile = "3"
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

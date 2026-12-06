@@ -668,7 +668,10 @@ mod tests {
     fn truncate_counts_columns_after_a_long_zero_width_prefix() {
         let prefix = "\u{301}".repeat(100);
         let input = format!("{prefix}界界界");
-        assert_eq!(super::text::truncate(input, 5, Default::default()), format!("{prefix}界..."));
+        assert_eq!(
+            super::text::truncate(input, 5, super::text::TruncateOptions::default()),
+            format!("{prefix}界...")
+        );
     }
 
     #[test]

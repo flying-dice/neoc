@@ -1243,6 +1243,7 @@ pub mod template {
 #[cfg(test)]
 mod tests {
     use mlua::{Lua, Table, Value};
+    use std::fmt::Write as _;
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
@@ -1421,7 +1422,7 @@ mod tests {
     fn a_long_chain_of_macros_is_refused() {
         let mut src = String::new();
         for i in 0..1000 {
-            src.push_str(&format!("{{% macro m{i}() %}}{{{{ self::m{}() }}}}{{% endmacro m{i} %}}", i + 1));
+            let _ = write!(src, "{{% macro m{i}() %}}{{{{ self::m{}() }}}}{{% endmacro m{i} %}}", i + 1);
         }
         src.push_str("{% macro m1000() %}x{% endmacro m1000 %}{{ self::m0() }}");
         let (kind, text) = render_failure(&src);
@@ -1451,12 +1452,13 @@ mod tests {
         let (open, close) = ("{% if true %}".repeat(half), "{% endif %}".repeat(half));
         let mut chain = String::new();
         for i in 0..3 {
-            chain.push_str(&format!(
+            let _ = write!(
+                chain,
                 "{{% macro m{i}() %}}{open}{{{{ self::m{}() }}}}{close}{{% endmacro m{i} %}}",
                 i + 1
-            ));
+            );
         }
-        chain.push_str(&format!("{{% macro m3() %}}{open}z{close}{{% endmacro m3 %}}{{{{ self::m0() }}}}"));
+        let _ = write!(chain, "{{% macro m3() %}}{open}z{close}{{% endmacro m3 %}}{{{{ self::m0() }}}}");
         assert_eq!(render_ok(&chain), "z");
     }
 
@@ -1907,7 +1909,7 @@ mod tests {
     fn a_chain_of_twenty_thousand_macros_is_refused_without_overflowing() {
         let mut src = String::new();
         for i in 0..20_000 {
-            src.push_str(&format!("{{% macro m{i}() %}}{{{{ self::m{}() }}}}{{% endmacro m{i} %}}", i + 1));
+            let _ = write!(src, "{{% macro m{i}() %}}{{{{ self::m{}() }}}}{{% endmacro m{i} %}}", i + 1);
         }
         src.push_str("{% macro m20000() %}end{% endmacro m20000 %}{{ self::m0() }}");
         let started = std::time::Instant::now();
@@ -1924,7 +1926,7 @@ mod tests {
         let nested = |callee: usize| format!("{}1{}", format!("self::m{callee}(x=").repeat(8), ")".repeat(8));
         let mut src = String::new();
         for i in 0..23 {
-            src.push_str(&format!("{{% macro m{i}(x) %}}{{{{ {} }}}}{{% endmacro m{i} %}}", nested(i + 1)));
+            let _ = write!(src, "{{% macro m{i}(x) %}}{{{{ {} }}}}{{% endmacro m{i} %}}", nested(i + 1));
         }
         src.push_str("{% macro m23(x) %}{{ nope }}{% endmacro m23 %}{{ self::m0(x=1) }}");
         assert_eq!(failure_on_small_stack(src).0, "too_complex");
@@ -1954,10 +1956,8 @@ mod tests {
         let n = 60_000;
         let mut src = String::new();
         for i in 0..n {
-            src.push_str(&format!(
-                "{{% macro m{i}() %}}{{{{ self::m{}() }}}}{{% endmacro m{i} %}}",
-                (i + 1) % n
-            ));
+            let _ =
+                write!(src, "{{% macro m{i}() %}}{{{{ self::m{}() }}}}{{% endmacro m{i} %}}", (i + 1) % n);
         }
         src.push_str("{{ self::m0() }}");
         let started = std::time::Instant::now();

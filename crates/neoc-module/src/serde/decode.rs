@@ -9,7 +9,7 @@ use mlua::ffi::{self, lua_State};
 use super::{Null, Options};
 
 /// Builds one value with `read`, which hands the [`Push`] to the format's deserializer (`push.value(&mut de)`) and
-/// may check what follows (serde_json's `de.end()`). The inner error is why the input cannot be read; the outer one
+/// may check what follows (`serde_json`'s `de.end()`). The inner error is why the input cannot be read; the outer one
 /// is Lua itself failing (out of memory), which raises.
 ///
 /// `lua` is the state the module function was called with; inside an mlua-ir function that is its `lua: &Lua`.

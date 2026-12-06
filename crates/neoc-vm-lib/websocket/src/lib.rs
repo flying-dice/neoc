@@ -353,7 +353,7 @@ pub mod websocket {
 
         /// Send a ping (with up to 125 bytes of `data`); the peer's pong is not given to the script.
         pub async fn ping(&self, data: Option<Bytes>) -> Result<bool, WebSocketError> {
-            self.inner.ping(data.map(|data| data.0).unwrap_or_default()).await.map(|()| true)
+            self.inner.ping(data.map_or_default(|data| data.0)).await.map(|()| true)
         }
 
         /// The next message: `(message, nil)`; `(nil, nil)` once the socket is closed; or `(nil, err)` when the

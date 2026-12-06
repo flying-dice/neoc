@@ -1,4 +1,4 @@
-//! What a native neoc module needs from NeoC, at the NeoC version it is built for: the ABI it declares, the facts it
+//! What a native neoc module needs from `NeoC`, at the `NeoC` version it is built for: the ABI it declares, the facts it
 //! must agree with neoc on, the mlua and mlua-ir it is built with, and (behind features) the shared pieces every module
 //! would otherwise copy. See the README for the whole path from `cargo new` to `require`.
 //!
@@ -26,7 +26,7 @@
 //! mlua-ir writes `#[mlua::lua_module]` and [`abi!`] itself.
 //!
 //! - [`mlua`] and [`mlua_ir`] are re-exported: a module depends on this crate alone, and mlua-ir's macros find
-//!   themselves through it, so one pin keeps the three at one NeoC version.
+//!   themselves through it, so one pin keeps the three at one `NeoC` version.
 //! - Feature `module`: mlua's module mode, for the shipped library (Luau comes from the neoc that loads it).
 //! - Feature `serde`: [`serde`](crate::serde), a Lua ⇄ serde bridge on the raw Lua stack.
 //! - Feature `testing`: [`testing`](crate::testing), the unit-test helpers every module repository uses.
@@ -47,7 +47,7 @@ pub use neoc_abi::ABI;
 pub use neoc_abi::ARRAY_METATABLE;
 
 /// How many containers a value may nest, in both directions: neoc's own limit (`lib:json`'s `MAX_DEPTH`), which is
-/// what serde_json reads back. A module refuses a value nested deeper, and a table that contains itself, instead of
+/// what `serde_json` reads back. A module refuses a value nested deeper, and a table that contains itself, instead of
 /// overflowing.
 pub use neoc_abi::MAX_DEPTH;
 
@@ -62,15 +62,28 @@ const ARRAY_METATABLE_C: &std::ffi::CStr = c"neoc.array_metatable";
 /// # Safety
 ///
 /// `state` is a running Lua state (inside `Lua::exec_raw`) with room for one more value.
+#[allow(unsafe_code)] // a raw Lua C API call: the bridge's decoders and encoders work on the raw stack
 pub unsafe fn push_array_metatable(state: *mut mlua::ffi::lua_State) {
     // SAFETY: as the caller promises; the key is a NUL-terminated string.
     unsafe { mlua::ffi::lua_getfield(state, mlua::ffi::LUA_REGISTRYINDEX, ARRAY_METATABLE_C.as_ptr()) };
 }
 
+// The Lua-serde bridge reads and writes the raw Lua stack through mlua::ffi; each block says why. A Lua number is an
+// f64 and a stack index a c_int: its conversions are guarded where they are made (integers only within EXACT, size
+// hints capped at 2^16, array lengths read from a Luau table, which a c_int indexes).
 #[cfg(feature = "serde")]
+#[allow(
+    unsafe_code,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
 pub mod serde;
 
+// test helpers for module repositories: a failed check panics, as an assertion does
 #[cfg(feature = "testing")]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::missing_panics_doc)]
 pub mod testing;
 
 /// Exports `neoc_module_abi`, which tells neoc what the library was built for. Once per library; [`module!`] writes

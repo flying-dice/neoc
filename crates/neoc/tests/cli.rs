@@ -1,6 +1,10 @@
 //! Integration tests driving the `neoc` binary: `run` of Lua scripts, globs and
 //! `--eval`, the test-runner summary, and the refusal of retired `.neoc` source.
 
+// clippy's allow-*-in-tests covers #[test] functions only; this file's helpers are test code too, where a failed
+// step should fail the test
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::fs;
 use std::path::Path;
 use std::process::Command;

@@ -276,13 +276,13 @@ mod tests {
     #[test]
     fn a_counter_counts() {
         let seen: Vec<i64> = eval(
-            r#"
+            r"
             local zero, c = collections.Counter.new(), collections.Counter.new(42)
             local out = { zero:get(), c:get(), zero:increment(), zero:increment(), zero:get(), c:decrement(), c:add(5), c:add(-2) }
             c:set(-7)
             table.insert(out, c:get())
             return out
-            "#,
+            ",
         );
         assert_eq!(seen, [0, 42, 1, 2, 2, 41, 46, 44, -7]);
     }
@@ -292,14 +292,14 @@ mod tests {
     fn counter_arithmetic_wraps_instead_of_overflowing() {
         // Lua numbers are doubles, so the edges are reached with powers of two
         let (add, dec): (f64, f64) = eval(
-            r#"
+            r"
             local c = collections.Counter.new()
             c:set(2^62)
             local add = c:add(2^62)       -- 2^63 does not fit an i64
             c:set(-2^63)
             local dec = c:decrement()     -- one below the minimum
             return add, dec
-            "#,
+            ",
         );
         assert_eq!((add, dec), (-(2f64.powi(63)), 2f64.powi(63)));
     }

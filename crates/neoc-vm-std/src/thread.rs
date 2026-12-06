@@ -341,7 +341,7 @@ pub mod thread {
     /// In a worker: the handles it was started with, by name. Empty when none were, and in a script that is not a
     /// worker.
     pub fn shared(lua: &Lua) -> BTreeMap<String, Shared> {
-        lua.app_data_ref::<WorkerContext>().map(|context| context.shared.clone()).unwrap_or_default()
+        lua.app_data_ref::<WorkerContext>().map_or_default(|context| context.shared.clone())
     }
 
     /// How many threads the process can usefully run at once (the logical cores it may use). At least 1.

@@ -27,5 +27,5 @@ brotli = "9"
 hex = "0.4"
 neoc-vm-core = { workspace = true }
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

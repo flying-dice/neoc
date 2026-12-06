@@ -69,6 +69,8 @@ const MAX_NAME_LEN: usize = 4096;
 /// The codec a tar file's extension names.
 fn compression_of_extension(path: &Path) -> Compression {
     let lower = path.to_string_lossy().to_ascii_lowercase();
+    // `lower` is lower-cased already
+    #[allow(clippy::case_sensitive_file_extension_comparisons)]
     if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
         Compression::Gzip
     } else if lower.ends_with(".tar.zst") || lower.ends_with(".tzst") {
@@ -232,15 +234,11 @@ impl<R: Read> Read for LimitReader<R> {
         if remaining == 0 {
             // at the limit: one more byte means the stream goes past it
             let mut probe = [0u8; 1];
-            return match self.inner.read(&mut probe)? {
-                0 => Ok(0),
-                _ => {
-                    self.cap.passed.set(true);
-                    Err(io::Error::other(format!(
-                        "output exceeds max_output_size ({} bytes)",
-                        self.cap.limit
-                    )))
-                }
+            return if self.inner.read(&mut probe)? == 0 {
+                Ok(0)
+            } else {
+                self.cap.passed.set(true);
+                Err(io::Error::other(format!("output exceeds max_output_size ({} bytes)", self.cap.limit)))
             };
         }
         let allowed = buf.len().min(usize::try_from(remaining).unwrap_or(usize::MAX));
@@ -1509,7 +1507,7 @@ mod tests {
             ),
             (r#"archive.Tar.create({ "main.lua" })"#, "lib:archive.Tar.create: argument #1 'entries'"),
             (r#"archive.Zip.create({ "content" })"#, "lib:archive.Zip.create: argument #1 'entries'"),
-            (r#"archive.Zip.create({ a = 5 })"#, "lib:archive.Zip.create: argument #1 'entries'"),
+            (r"archive.Zip.create({ a = 5 })", "lib:archive.Zip.create: argument #1 'entries'"),
             (
                 r#"archive.Tar.from_bytes(""):extract(root, { max_output_size = -1 })"#,
                 "lib:archive.Tar:extract: argument #2 'options'",

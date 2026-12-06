@@ -24,5 +24,5 @@ parking_lot = { workspace = true }
 # `lib:cache`: the bounded least-recently-used map.
 lru = "0.19"
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

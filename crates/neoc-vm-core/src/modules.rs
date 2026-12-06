@@ -11,6 +11,7 @@
 
 use ::std::cmp::max;
 use ::std::sync::Arc;
+use std::fmt::Write as _;
 
 use mlua::{Lua, Table};
 use mlua_ir::ModuleEntry;
@@ -161,7 +162,7 @@ pub fn hint(name: &str, known: &[&str]) -> String {
     };
     let mut message = String::new();
     if let Some(suggestion) = suggestion {
-        message.push_str(&format!(" — did you mean {suggestion:?}?"));
+        let _ = write!(message, " — did you mean {suggestion:?}?");
     }
     let available = match namespace {
         Some(namespace) => {
@@ -174,7 +175,7 @@ pub fn hint(name: &str, known: &[&str]) -> String {
         None => None,
     };
     if let Some(list) = available {
-        message.push_str(&format!(" available: {list}"));
+        let _ = write!(message, " available: {list}");
     }
     message
 }

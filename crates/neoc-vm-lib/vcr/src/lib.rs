@@ -716,7 +716,7 @@ mod tests {
         for (code, place) in [
             (r#"tape:play("key")"#, "lib:vcr.Cassette:play: argument #2 'call'"),
             (r#"tape:play("key", base64.encode("x"))"#, "lib:vcr.Cassette:play: argument #2 'call'"),
-            (r#"tape:play(function() end)"#, "lib:vcr.Cassette:play: argument #1 'key'"),
+            (r"tape:play(function() end)", "lib:vcr.Cassette:play: argument #1 'key'"),
             (
                 r#"tape:play("key", function() end, "x")"#,
                 "lib:vcr.Cassette:play: takes 2 arguments, got more",

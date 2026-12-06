@@ -1,6 +1,6 @@
 //! The executable spec every native neoc module shares: the cucumber-rs [`World`](Spec), the kit's contract, the
 //! script runner and its one-line result protocol, the steps every module needs and the standard features (require,
-//! types, performance), all at the NeoC version the module builds against.
+//! types, performance), all at the `NeoC` version the module builds against.
 //!
 //! A module's `tests/spec.rs` keeps only its own steps and fixtures, and one call:
 //!
@@ -37,6 +37,10 @@
 //! Each scenario is one Luau script that requires the module as a user's script would and prints one result line;
 //! the Rust steps judge it.
 
+// This crate is a test harness: a step that does not hold, or a fixture that cannot be read, panics, which is how
+// cucumber fails a scenario (and the kit fails its run). cucumber passes captured arguments by value.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::missing_panics_doc)]
+
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::fmt;
@@ -49,6 +53,7 @@ use cucumber::World;
 
 mod config;
 mod features;
+#[allow(clippy::needless_pass_by_value)]
 mod steps;
 
 pub use config::{Config, Reference};
@@ -210,7 +215,7 @@ const KIT: &str = "run the spec through the neoc module kit: docker run --rm -v 
                    ghcr.io/flying-dice/neoc-module-kit:<neoc> spec";
 
 fn env_path(name: &str) -> PathBuf {
-    std::env::var_os(name).map(PathBuf::from).unwrap_or_else(|| panic!("{name} is not set: {KIT}"))
+    std::env::var_os(name).map_or_else(|| panic!("{name} is not set: {KIT}"), PathBuf::from)
 }
 
 /// The neoc binary the kit hands over (`NEOC`).
@@ -249,7 +254,7 @@ pub fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// The LUA_CPATH that finds the library under test, or (not installed) nothing.
+/// The `LUA_CPATH` that finds the library under test, or (not installed) nothing.
 fn cpath(installed: bool) -> String {
     if !installed {
         return format!("{}/neoc-?.so", scratch("empty").display());
@@ -264,7 +269,7 @@ pub fn run_script(script: &str) -> Output {
     run_script_as(script, true, true)
 }
 
-/// Runs a Luau script under neoc with the module installed on LUA_CPATH or not, and granted to the script or not.
+/// Runs a Luau script under neoc with the module installed on `LUA_CPATH` or not, and granted to the script or not.
 pub fn run_script_as(script: &str, installed: bool, allowed: bool) -> Output {
     static COUNT: AtomicUsize = AtomicUsize::new(0);
     let file = scratch("scripts").join(format!("scenario{}.luau", COUNT.fetch_add(1, Ordering::Relaxed)));

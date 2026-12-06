@@ -23,5 +23,5 @@ hex = "0.4"
 [dev-dependencies]
 neoc-vm-core = { workspace = true }
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

@@ -28,5 +28,5 @@ csv = "1"
 [dev-dependencies]
 neoc-vm-std = { workspace = true, features = ["testing"] }
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

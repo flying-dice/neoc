@@ -26,8 +26,8 @@ enum State {
 }
 
 impl State {
+    #[allow(clippy::expect_used)] // HMAC accepts a key of any length, so `new_from_slice` never fails
     fn new(algorithm: self::hmac::Algorithm, key: &[u8]) -> Self {
-        // HMAC accepts a key of any length, so `new_from_slice` never fails.
         const ANY_KEY: &str = "HMAC accepts a key of any length";
         match algorithm {
             self::hmac::Algorithm::Sha256 => Self::Sha256(KeyInit::new_from_slice(key).expect(ANY_KEY)),
@@ -169,7 +169,10 @@ mod tests {
     fn hex_of(code: &str) -> String {
         let lua = engine();
         let s: mlua::LuaString = lua.load(code).eval().unwrap_or_else(|e| panic!("{code}: {e}"));
-        s.as_bytes().iter().map(|b| format!("{b:02x}")).collect()
+        s.as_bytes().iter().fold(String::new(), |mut out, b| {
+            let _ = std::fmt::Write::write_fmt(&mut out, format_args!("{b:02x}"));
+            out
+        })
     }
 
     const ALGOS: [&str; 3] = ["sha256", "sha384", "sha512"];

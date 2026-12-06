@@ -63,6 +63,7 @@ fn doc_examples_run_and_every_function_has_one() {
 }
 
 #[test]
+#[allow(unsafe_code)] // set_var/remove_var of a variable only this test's own calls read, on this thread
 fn declarations_are_compared_regenerated_and_their_difference_named() {
     let dir = std::env::temp_dir().join(format!("neoc-module-testing-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

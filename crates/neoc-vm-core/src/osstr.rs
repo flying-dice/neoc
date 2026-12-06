@@ -84,6 +84,7 @@ impl Shape for OsPath {
 
 /// A script's bytes as a path; never refused on Unix.
 #[cfg(unix)]
+#[allow(clippy::unnecessary_wraps)] // the other platforms' version can refuse
 fn from_bytes(bytes: &[u8]) -> Result<PathBuf, String> {
     use std::os::unix::ffi::OsStrExt;
     Ok(PathBuf::from(OsStr::from_bytes(bytes)))

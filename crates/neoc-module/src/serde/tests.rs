@@ -1,4 +1,4 @@
-//! The bridge against serde_json, and against a small deserializer that reports every kind of value serde has.
+//! The bridge against `serde_json`, and against a small deserializer that reports every kind of value serde has.
 
 use ::serde::de::value::{Error as ValueError, SeqDeserializer};
 use ::serde::de::{self, Deserializer, IntoDeserializer, Visitor};
@@ -17,7 +17,7 @@ fn to_json(lua: &Lua, value: Value, options: &Options) -> Result<String, String>
     encode(lua, value, options, |slot| serde_json::to_string(slot).map_err(|e| e.to_string())).unwrap()
 }
 
-/// Reads JSON text onto the stack, then the trailing check serde_json wants.
+/// Reads JSON text onto the stack, then the trailing check `serde_json` wants.
 fn from_json(lua: &Lua, text: &str, options: &Options) -> Result<Value, String> {
     decode(lua, options, |push| {
         let mut de = serde_json::Deserializer::from_str(text);
@@ -195,7 +195,7 @@ fn text_that_cannot_be_read_leaves_nothing_and_says_why() {
     assert!(nothing.unwrap_err().contains("exactly one value"));
 }
 
-/// Every kind of value serde can report, for the visitor methods serde_json never calls.
+/// Every kind of value serde can report, for the visitor methods `serde_json` never calls.
 #[derive(Clone)]
 enum V {
     Bool(bool),
@@ -292,10 +292,10 @@ fn keys_are_strings_numbers_or_booleans() {
     ]);
     lua.globals().set("map", read(&lua, map).unwrap()).unwrap();
     lua.load(
-        r#"
+        r"
         assert(map[true] == 1 and map[-2] == 2 and map[3] == 3 and map[4.5] == 4)
         assert(map.five == 5 and map.six == 6 and map.seven == 7)
-        "#,
+        ",
     )
     .exec()
     .unwrap();

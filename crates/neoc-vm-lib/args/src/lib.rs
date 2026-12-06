@@ -251,7 +251,7 @@ fn build_arg(flag: &Flag) -> Arg {
 fn try_one<T: Clone + Send + Sync + 'static>(matches: &ArgMatches, id: &str) -> Result<Option<T>, ArgsError> {
     matches
         .try_get_one::<T>(id)
-        .map(|value| value.cloned())
+        .map(Option::<&T>::cloned)
         .map_err(|error| ArgsError::Usage { text: format!("flag '{id}': {error}") })
 }
 
@@ -259,7 +259,7 @@ fn try_one<T: Clone + Send + Sync + 'static>(matches: &ArgMatches, id: &str) -> 
 fn try_many<T: Clone + Send + Sync + 'static>(matches: &ArgMatches, id: &str) -> Result<Vec<T>, ArgsError> {
     matches
         .try_get_many::<T>(id)
-        .map(|values| values.map(|values| values.cloned().collect()).unwrap_or_default())
+        .map(|values| values.map_or_else(Vec::new, |values| values.cloned().collect()))
         .map_err(|error| ArgsError::Usage { text: format!("flag '{id}': {error}") })
 }
 

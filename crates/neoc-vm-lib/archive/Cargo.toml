@@ -36,5 +36,5 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2", "
 [dev-dependencies]
 neoc-vm-std = { workspace = true }
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

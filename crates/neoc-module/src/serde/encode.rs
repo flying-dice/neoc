@@ -150,43 +150,40 @@ impl Slot<'_> {
             // Bounded nesting keeps the walk far inside Luau's stack, so growing it cannot fail.
             let grown = ffi::lua_checkstack(state, 3);
             debug_assert!(grown != 0, "{limit} levels of 3 slots fit in Luau's stack");
-            match self.array_length().map_err(S::Error::custom)? {
-                Some(length) => {
-                    let mut seq = serializer.serialize_seq(Some(length))?;
-                    for i in 1..=length as c_int {
-                        ffi::lua_rawgeti_(state, self.index, i);
-                        let element = seq.serialize_element(&self.top());
-                        ffi::lua_pop(state, 1);
-                        element?;
-                    }
-                    seq.end()
+            if let Some(length) = self.array_length().map_err(S::Error::custom)? {
+                let mut seq = serializer.serialize_seq(Some(length))?;
+                for i in 1..=length as c_int {
+                    ffi::lua_rawgeti_(state, self.index, i);
+                    let element = seq.serialize_element(&self.top());
+                    ffi::lua_pop(state, 1);
+                    element?;
                 }
-                None => {
-                    let mut map = serializer.serialize_map(None)?;
-                    ffi::lua_pushnil(state);
-                    while ffi::lua_next(state, self.index) != 0 {
-                        let value = self.top();
-                        let key = value.index - 1;
-                        let entry = match ffi::lua_type(state, key) {
-                            ffi::LUA_TSTRING => map.serialize_entry(text(state, key)?, &value),
-                            // Never lua_tolstring a number key, which would break lua_next.
-                            ffi::LUA_TNUMBER => match self.options.number_keys {
-                                NumberKeys::Text => {
-                                    map.serialize_entry(&number_key(ffi::lua_tonumber(state, key)), &value)
-                                }
-                                NumberKeys::Refuse => {
-                                    Err(S::Error::custom("cannot encode a table key that is not a string"))
-                                }
-                            },
-                            _ => Err(S::Error::custom(
-                                "cannot encode a table key that is not a string or number",
-                            )),
-                        };
-                        ffi::lua_pop(state, 1);
-                        entry?;
-                    }
-                    map.end()
+                seq.end()
+            } else {
+                let mut map = serializer.serialize_map(None)?;
+                ffi::lua_pushnil(state);
+                while ffi::lua_next(state, self.index) != 0 {
+                    let value = self.top();
+                    let key = value.index - 1;
+                    let entry = match ffi::lua_type(state, key) {
+                        ffi::LUA_TSTRING => map.serialize_entry(text(state, key)?, &value),
+                        // Never lua_tolstring a number key, which would break lua_next.
+                        ffi::LUA_TNUMBER => match self.options.number_keys {
+                            NumberKeys::Text => {
+                                map.serialize_entry(&number_key(ffi::lua_tonumber(state, key)), &value)
+                            }
+                            NumberKeys::Refuse => {
+                                Err(S::Error::custom("cannot encode a table key that is not a string"))
+                            }
+                        },
+                        _ => {
+                            Err(S::Error::custom("cannot encode a table key that is not a string or number"))
+                        }
+                    };
+                    ffi::lua_pop(state, 1);
+                    entry?;
                 }
+                map.end()
             }
         }
     }
@@ -205,8 +202,9 @@ fn number<S: Serializer>(serializer: S, n: f64, non_finite: NonFinite) -> Result
 unsafe fn text<'a, E: ser::Error>(state: *mut lua_State, index: c_int) -> Result<&'a str, E> {
     let mut len = 0;
     // SAFETY: the string is on the stack until its slot is popped, after its use.
-    let bytes =
-        unsafe { std::slice::from_raw_parts(ffi::lua_tolstring(state, index, &mut len).cast::<u8>(), len) };
+    let bytes = unsafe {
+        std::slice::from_raw_parts(ffi::lua_tolstring(state, index, &raw mut len).cast::<u8>(), len)
+    };
     std::str::from_utf8(bytes).map_err(|_| E::custom("cannot encode a string that is not UTF-8"))
 }
 

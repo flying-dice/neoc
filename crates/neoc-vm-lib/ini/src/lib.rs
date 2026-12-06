@@ -226,8 +226,8 @@ pub mod ini {
                 continue;
             }
             // Two sections can fold to one name (`[Foo]` and `[FOO]` under `lowercase_keys`): their keys add up.
-            let keys = document.entry(section.map(fold).unwrap_or_default()).or_default();
-            for (key, value) in properties.iter() {
+            let keys = document.entry(section.map_or_default(fold)).or_default();
+            for (key, value) in properties {
                 let value = if value == BARE { Value::Flag(true) } else { Value::Text(unescape(value)) };
                 keys.insert(fold(key), value);
             }
@@ -470,7 +470,7 @@ mod tests {
     #[test]
     fn stringify_bare_key() {
         assert_eq!(
-            eval::<String>(r#"return ini.stringify({ section = { flag = true } })"#),
+            eval::<String>(r"return ini.stringify({ section = { flag = true } })"),
             "[section]\nflag\n"
         );
     }
@@ -510,7 +510,7 @@ mod tests {
     #[test]
     fn stringify_scalars_and_rejects_non_scalar() {
         // false and numbers are written as their literal form
-        let s: String = eval(r#"return ini.stringify({ s = { f = false, i = 42, n = 1.5, neg = -3 } })"#);
+        let s: String = eval(r"return ini.stringify({ s = { f = false, i = 42, n = 1.5, neg = -3 } })");
         assert_eq!(s, "[s]\nf=false\ni=42\nn=1.5\nneg=-3\n");
 
         // A value with no INI form (a table, a function) is refused, not written.

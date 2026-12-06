@@ -41,12 +41,12 @@ fn spawn_returns_handle_and_runs() {
         let e = engine();
         let (ran, kind): (bool, String) = e
             .load(
-                r#"
+                r"
                 local ran = false
                 local h = spawn(function() ran = true end)
                 await(h)
                 return ran, type(h)
-            "#,
+            ",
             )
             .eval_async()
             .await
@@ -133,14 +133,14 @@ fn many_concurrent_tasks_all_finish() {
         let e = engine();
         let count: i64 = e
             .load(
-                r#"
+                r"
                 local count, handles = 0, {}
                 for i = 1, 100 do
                     handles[i] = spawn(function() wait(i % 2 == 0 and 0 or 0.01) count = count + 1 end)
                 end
                 for _, h in ipairs(handles) do await(h) end
                 return count
-            "#,
+            ",
             )
             .eval_async()
             .await
@@ -176,7 +176,7 @@ fn cancel_prevents_delayed_execution() {
         let e = engine();
         let (ran, first, second): (bool, bool, bool) = e
             .load(
-                r#"
+                r"
                 local ran = false
                 local dh
                 local h = spawn(function()
@@ -187,7 +187,7 @@ fn cancel_prevents_delayed_execution() {
                 end)
                 local first = await(h)
                 return ran, first, dh:cancel()
-            "#,
+            ",
             )
             .eval_async()
             .await
@@ -240,13 +240,13 @@ fn await_cancelled_returns_nil_cancelled() {
         let e = engine();
         let (is_nil, err, finished): (bool, String, bool) = e
             .load(
-                r#"
+                r"
                 local h = delay(1, function() end)
                 local before = h:is_finished()
                 h:cancel()
                 local r, e = await(h)
                 return r == nil, e.kind, not before and h:is_finished()
-            "#,
+            ",
             )
             .eval_async()
             .await
@@ -304,7 +304,7 @@ fn defer_cancel_before_execution() {
         let e = engine();
         let (ran, err): (bool, String) = e
             .load(
-                r#"
+                r"
                 local ran = false
                 local dh
                 local h = spawn(function()
@@ -314,7 +314,7 @@ fn defer_cancel_before_execution() {
                     return ran
                 end)
                 return await(h), select(2, await(dh)).kind
-            "#,
+            ",
             )
             .eval_async()
             .await
@@ -334,11 +334,11 @@ fn a_shut_down_script_starts_no_task() {
         life.shutdown();
         let (ran, err): (bool, String) = e
             .load(
-                r#"
+                r"
                 local ran = false
                 local h = spawn(function() ran = true end)
                 return ran, select(2, await(h)).kind
-            "#,
+            ",
             )
             .eval_async()
             .await

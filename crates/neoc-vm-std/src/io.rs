@@ -307,6 +307,7 @@ pub mod io {
 
 /// What the tests of the modules that take a reader or a writer share.
 #[cfg(any(test, feature = "testing"))]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::missing_panics_doc)] // test helpers: a failure fails the test
 pub mod testing {
     use std::sync::Arc;
 

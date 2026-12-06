@@ -19,5 +19,5 @@ toml = { workspace = true }
 # Turns on neoc_module::testing for the module's unit tests, which this crate's dev-dependency makes available.
 neoc-module = { workspace = true, features = ["testing"] }
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

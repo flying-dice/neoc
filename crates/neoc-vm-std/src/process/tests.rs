@@ -157,7 +157,10 @@ async fn a_conversation_of_lines_goes_both_ways_until_the_input_is_closed() {
         return replies, status.code, status.success
     "#)
     .await;
-    let expected: String = (1..=20).map(|turn| format!("re:turn {turn}\n")).collect();
+    let expected = (1..=20).fold(String::new(), |mut out, turn| {
+        let _ = std::fmt::Write::write_fmt(&mut out, format_args!("re:turn {turn}\n"));
+        out
+    });
     assert_eq!(replies, format!("{expected}bye\n"));
     assert_eq!((code, success), (0, true));
 }
@@ -308,7 +311,7 @@ async fn a_stream_that_is_not_a_pipe_is_not_read_or_written() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_killed_process_did_not_end_by_itself() {
-    let (code, signal, success): (Value, Value, bool) = run(r#"
+    let (code, signal, success): (Value, Value, bool) = run(r"
         local child = sleeper()
         child:kill()
         local status = check(child:wait())
@@ -316,7 +319,7 @@ async fn a_killed_process_did_not_end_by_itself() {
         -- nothing to kill now, and nothing fails
         child:kill()
         return status.code, status.signal, status.success
-    "#)
+    ")
     .await;
     assert!(!success);
     // Unix says which signal ended it, and has no exit code for it; Windows has an exit code alone
@@ -462,13 +465,13 @@ async fn a_cancelled_write_is_still_made_and_does_not_keep_the_input_open() {
     let counted: u32 = run_in(
         &engine_with_go(&dir),
         &format!(
-            r#"{A_WRITE_BEING_MADE}
+            r"{A_WRITE_BEING_MADE}
         being_made:cancel()
         go_on()
         -- the end of the input arrives, although the task that waited in the write was cancelled
         check(child:close_stdin())
         return counted()
-        "#
+        "
         ),
     )
     .await;
@@ -682,7 +685,7 @@ async fn a_process_stops_with_the_script_that_started_it() {
     let lua = make_engine_in(life.clone()).expect("engine");
     let pid: u32 = run_in(
         &lua,
-        r#"
+        r"
         -- kept in globals: the script still holds the process, and a task of it waits in a read
         held = sleeper()
         reading = task.spawn(function()
@@ -690,7 +693,7 @@ async fn a_process_stops_with_the_script_that_started_it() {
         end)
         task.wait(0.05)
         return held:id()
-        "#,
+        ",
     )
     .await;
     assert!(alive(pid));
@@ -720,10 +723,10 @@ fn a_process_does_not_outlive_the_runtime() {
     let lua = make_engine().expect("engine");
     let pid: u32 = runtime.block_on(run_in(
         &lua,
-        r#"
+        r"
         held = sleeper()
         return held:id()
-        "#,
+        ",
     ));
     assert!(alive(pid));
 

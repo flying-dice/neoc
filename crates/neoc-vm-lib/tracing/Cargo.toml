@@ -26,5 +26,5 @@ jiff = "1.0"
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
-[lints.cargo]
-missing_lints_inheritance = "allow"
+[lints]
+workspace = true

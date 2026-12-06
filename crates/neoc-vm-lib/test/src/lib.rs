@@ -448,11 +448,11 @@ mod tests {
         for (code, place) in [
             (r#"test.test("t")"#, "lib:test.test: argument #2 'body'"),
             (r#"test.test("t", "body")"#, "lib:test.test: argument #2 'body'"),
-            (r#"test.test(function() end)"#, "lib:test.test: argument #1 'name'"),
+            (r"test.test(function() end)", "lib:test.test: argument #1 'name'"),
             (r#"test.describe("d", {})"#, "lib:test.describe: argument #2 'body'"),
             (r#"test.describe("d", function() end, 1)"#, "lib:test.describe: takes 2 arguments, got more"),
-            (r#"test.expect(1, 2)"#, "lib:test.expect: takes 1 argument, got more"),
-            (r#"test.expect(1):toBeNil(1)"#, "lib:test.Matcher:toBeNil: takes 0 arguments, got more"),
+            (r"test.expect(1, 2)", "lib:test.expect: takes 1 argument, got more"),
+            (r"test.expect(1):toBeNil(1)", "lib:test.Matcher:toBeNil: takes 0 arguments, got more"),
         ] {
             let err = runtime_error(&lua, code);
             assert!(err.contains(place), "{code}: {err}");
@@ -587,12 +587,12 @@ mod tests {
                 r#"lib:test.Matcher:toContain: not_contained: "abc" does not contain "d""#,
             ),
             (r#"test.expect({ "a" }):toContain("b")"#, r#"table does not contain "b""#),
-            (r#"test.expect({ 1 }):toContain({})"#, "table does not contain <table>"),
+            (r"test.expect({ 1 }):toContain({})", "table does not contain <table>"),
             (
                 r#"test.expect("abc"):toContain(1)"#,
                 "lib:test.Matcher:toContain: not_a_container: toContain requires a string or table value",
             ),
-            (r#"test.expect(5):toContain(5)"#, "toContain requires a string or table value"),
+            (r"test.expect(5):toContain(5)", "toContain requires a string or table value"),
             (
                 "test.expect(function() end):toThrow()",
                 "lib:test.Matcher:toThrow: did_not_throw: expected function to throw, but it returned normally",
