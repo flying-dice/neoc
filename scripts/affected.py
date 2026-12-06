@@ -84,6 +84,11 @@ CONSOLE = "crates/neocloud/console/"
 KIT_PACKAGES = {"neoc-module", "neoc-module-spec"}
 # Examples are native-module and Luau projects the spec and `neoc`'s module tests build and run.
 EXAMPLES = "examples/"
+# The Lute scoreboard (story 030): its script, its self-check, its fixtures and its floor. It runs the `neoc` binary
+# over Lute's own tests, so it runs whenever `neoc` is affected (the Lute crates, `neoc-vm-core` and everything else
+# `neoc` is built from, Lute's checkout included) and when any of its own files change, which select `neoc` so that
+# the job that runs it builds the binary.
+LUTE_SCOREBOARD = "scripts/lute-tests"
 # Inputs both executable specs consume that Cargo's graph does not connect to the `neoc` package: the native fixture
 # crate is excluded from the workspace and built by the harness (spec/harness/native.py) for the neoc spec and for the
 # NeoCloud spec's native node. This one is an explicit, documented map: the harness builds it by a path in code, which
@@ -170,7 +175,10 @@ class Workspace:
 def select(ws: Workspace, files: list[str], full_reason: str | None = None) -> dict:
     """The selection for a list of changed files (or everything, when full_reason is given)."""
     changed: set[str] = set()
-    flags = {k: False for k in ("console", "kit_path", "images_path", "bench_path", "spec_neoc", "spec_neocloud", "deps")}
+    flags = {
+        k: False
+        for k in ("console", "kit_path", "images_path", "bench_path", "spec_neoc", "spec_neocloud", "deps", "lute_path")
+    }
     docs = other = 0
     reasons: list[str] = []
 
@@ -215,6 +223,9 @@ def select(ws: Workspace, files: list[str], full_reason: str | None = None) -> d
                 changed.add(owner)
         elif path.startswith(KIT):
             flags["kit_path"] = True
+        elif path.startswith(LUTE_SCOREBOARD):
+            changed.add("neoc")
+            flags["lute_path"] = True
         elif path.startswith(EXAMPLES):
             changed.add("neoc")  # neoc's module tests build the Rust examples
             flags["spec_neoc"] = True
@@ -256,6 +267,7 @@ def select(ws: Workspace, files: list[str], full_reason: str | None = None) -> d
         "spec_neocloud": full or flags["spec_neocloud"] or neocloud,
         "bench": full or flags["bench_path"] or neoc or neocloud,
         "deps": full or flags["deps"],
+        "lute": full or flags["lute_path"] or neoc,
         "changed_files": len(set(files)),
     }
 

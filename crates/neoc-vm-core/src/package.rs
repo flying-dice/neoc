@@ -36,7 +36,8 @@ const OPENED: &[&str] = &["coroutine", "table", "string", "utf8", "math", "bit32
 /// native libraries; the embedder says where files come from and whether native code may load.
 #[derive(Clone)]
 pub struct PackageConfig {
-    /// The built-in modules `package.preload` offers (`None`: every one the program links).
+    /// The built-in modules `package.preload` offers, and Lute's native modules `require` reaches at `@lute`, by their
+    /// `@lute/` names (`None`: every one the program links).
     pub allowed: Option<Vec<String>>,
     /// Asked before a built-in module or a native library loads. `None` offers everything.
     pub policy: Option<Arc<dyn RequirePolicy>>,
@@ -67,7 +68,8 @@ impl Default for PackageConfig {
 }
 
 impl PackageConfig {
-    /// Offers only the built-in modules named in `allowed`.
+    /// Offers only the built-in modules named in `allowed`, and only the native modules at `@lute` it names by their
+    /// `@lute/` names (`@lute/process`).
     #[must_use]
     pub fn allowing(mut self, allowed: &[&str]) -> Self {
         self.allowed = Some(allowed.iter().map(|name| (*name).to_owned()).collect());
@@ -158,8 +160,9 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     package.raw_set("loaders", loaders)?;
     package.raw_set("loadlib", loadlib(lua, &natives)?)?;
     package.raw_set("seeall", seeall(lua)?)?;
-    let by_path =
-        lua.create_require_function(crate::luau_require::LuteRequirer::new(config.source.clone()))?;
+    let by_path = lua.create_require_function(
+        crate::luau_require::LuteRequirer::new(config.source.clone()).offering(config.allowed.as_deref()),
+    )?;
     lua.set_app_data(ByPath(by_path.clone()));
     globals.raw_set("require", require(lua, &package, loaded, by_path)?)?;
     globals.raw_set("package", package)?;

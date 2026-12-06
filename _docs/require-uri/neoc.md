@@ -9,6 +9,8 @@ neoc run --no-prompt -e 'local json = require("@std/json"); print(json.serialize
 # [1, null]
 ```
 
+`require("@lute/process")` and `require("@lute/system")` give you Lute's native modules, built into neoc. Each needs a grant by that name, including when another `@std` module loads it. `@std/path` needs both. [Granting `@lute/*` modules](../permissions/neoc.md)
+
 `package.path` controls Luau file lookup by name. `package.cpath` controls native library lookup. A slash in a name that is not a path, such as `require("format/slug")`, is rejected. [Native module example](../extending-vm/neoc.md)
 
 A standalone neoc process has no NeoCloud resource resolver. When writing code for both products, pass a store or a function into the shared Luau module. Resolve an address such as `kv://directory/contacts` in the NeoCloud entry point that knows its provider and permissions.

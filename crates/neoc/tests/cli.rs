@@ -580,6 +580,22 @@ fn the_binary_links_every_module_of_the_runtime() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "all");
 }
 
+/// `@lute/process`'s `exit` reads its code as Lute's `luaL_optinteger` does: a number is truncated toward zero and a
+/// numeric string is read as a number, so a Lute script that exits with a computed value ends the same way on neoc.
+#[test]
+fn lute_process_exit_truncates_its_code_as_lute_does() {
+    for (code, expected) in [("1.5", 1), (r#""3.5""#, 3), ("nil", 0), ("2.9", 2)] {
+        let out = Command::new(BIN)
+            .args(["run", "--allow", "@lute/process", "-e"])
+            .arg(format!(r#"require("@lute/process").exit({code})"#))
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.is_empty(), "exit({code}): {stderr}");
+        assert_eq!(out.status.code(), Some(expected), "exit({code})");
+    }
+}
+
 // --- permissions: a script loads only the modules it was allowed ---
 
 const LOADS_JSON: &str = "local x = 1\nlocal json = require(\"lib:json\")\nprint(\"loaded\")\n";

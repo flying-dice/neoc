@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Scoreboard for story 030: run Lute's own test files on neoc.
 //
-//   bun scripts/lute-tests.ts [--neoc path] [--root dir] [--json out.json] [--timeout seconds] [filter...]
+//   bun scripts/lute-tests.ts [--neoc path] [--root dir] [--json out.json] [--timeout seconds] [--at-least n] [filter...]
 //
 // Mirrors `lute test` (crates/neoc-vm-lute/lute/lute/cli/commands/test/init.luau) for ONE file per process:
 //   cwd = the root (the Lute checkout unless --root says otherwise); load the file; take test._registered();
@@ -15,7 +15,9 @@
 //   - Lute's CLI args (--suite, --case, --list) and `snapshots` are not mirrored.
 //   - neoc grants modules and Lute does not: the run allows every module (`-A`), as Lute offers them all.
 // The scope is the files under <root>/tests/{std,lute,batteries}; Lute's tests/cli exercises the `lute` binary itself.
-// Exit status: 0 when every selected file passes, 1 when one fails, 2 when the command is used wrongly.
+// Exit status: 0 when every selected file passes, 1 when one fails, 2 when the command is used wrongly. With
+// `--at-least n` (CI passes the floor in scripts/lute-tests.floor), 0 when at least n pass and 1 when fewer do: a
+// regression from the recorded count fails, and more passing is welcome (raise the floor with it).
 // Its own acceptance check is scripts/lute-tests.check.ts, over the fixtures in scripts/lute-tests.fixtures.
 import { Glob } from "bun";
 import { existsSync } from "node:fs";
@@ -30,7 +32,7 @@ const GRACE_MS = 2000;
 const PIPE_GRACE_MS = 1000;
 
 function usage(message: string): never {
-  console.error(`${message}\nusage: bun scripts/lute-tests.ts [--neoc path] [--root dir] [--json out.json] [--timeout seconds] [filter...]`);
+  console.error(`${message}\nusage: bun scripts/lute-tests.ts [--neoc path] [--root dir] [--json out.json] [--timeout seconds] [--at-least n] [filter...]`);
   process.exit(2);
 }
 
@@ -39,6 +41,7 @@ let neoc = resolve(repo, "target/debug/neoc");
 let root = lute;
 let jsonPath: string | undefined;
 let timeoutS = 30;
+let atLeast: number | undefined;
 const filters: string[] = [];
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
@@ -54,6 +57,10 @@ for (let i = 0; i < args.length; i++) {
     const value = operand();
     timeoutS = Number(value);
     if (value.trim() === "" || !Number.isFinite(timeoutS) || timeoutS <= 0) usage(`--timeout needs a positive number of seconds, not ${JSON.stringify(value)}`);
+  } else if (arg === "--at-least") {
+    const value = operand();
+    atLeast = Number(value);
+    if (!/^\s*\d+\s*$/.test(value)) usage(`--at-least needs a whole number of files, not ${JSON.stringify(value)}`);
   } else if (arg.startsWith("--")) usage(`unknown option ${arg}`);
   else filters.push(arg);
 }
@@ -193,5 +200,10 @@ console.log(`\nPassing: ${n} / ${selected.length}`);
 if (jsonPath) {
   const report = { neoc: relative(repo, neoc), root: relative(repo, root), passing: n, total: selected.length, results };
   await Bun.write(jsonPath, JSON.stringify(report, null, 2) + "\n");
+}
+if (atLeast !== undefined) {
+  if (n < atLeast) console.log(`Regression: ${n} pass, fewer than the floor of ${atLeast}`);
+  else if (n > atLeast) console.log(`Above the floor of ${atLeast}: raise scripts/lute-tests.floor to ${n}`);
+  process.exit(n >= atLeast ? 0 : 1);
 }
 process.exit(n === selected.length ? 0 : 1);

@@ -10,4 +10,13 @@ This prints `aGVsbG8=`. For multiple modules, repeat `--allow` or use a comma-se
 
 Loading your own Luau helper requires no prompt. If that helper imports a protected module, the permission check still applies. At a terminal neoc can ask at first use. With `--no-prompt`, a missing permission yields an error naming the module and call site.
 
-[Journal: where grants live](log/2026-12-04-who-approves-a-new-dependency.md) · [CLI permission choices](../../crates/neoc/requirements/designs/001-permission-prompt-and-refusal.md)
+The same holds for Lute's library. `@std/*` modules need no grant, but the native `@lute/*` modules they load do, by those names. `@std/path` needs two grants even when it only joins paths:
+
+```sh
+neoc run --no-prompt --allow @lute/system,@lute/process \
+  -e 'local path = require("@std/path"); print(path.format(path.join("a", "b")))'
+```
+
+This prints `a/b`. The `@lute/process` grant also lets the script end the program with `process.exit`. `@lute/system` reveals the host name and memory figures. Grant only the `@lute/*` modules the run needs, not `-A`.
+
+[Journal: Lute's library needs native grants](log/2026-12-06-lutes-library-needs-native-grants.md) · [Journal: where grants live](log/2026-12-04-who-approves-a-new-dependency.md) · [CLI permission choices](../../crates/neoc/requirements/designs/001-permission-prompt-and-refusal.md)

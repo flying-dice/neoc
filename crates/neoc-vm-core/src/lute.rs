@@ -45,9 +45,18 @@ pub fn grant_name(name: &str) -> String {
 /// Whether `path` (below `@lute`, empty for the root) is a folder of native modules: a prefix of one's name.
 #[must_use]
 pub fn is_dir(path: &str) -> bool {
+    is_dir_of(path, |_| true)
+}
+
+/// Whether `path` (below `@lute`, empty for the root) is a folder of the native modules `include` keeps: a prefix of
+/// one's name. The root is always a folder.
+#[must_use]
+pub fn is_dir_of(path: &str, include: impl Fn(&str) -> bool) -> bool {
     path.is_empty() || {
         let prefix = format!("{path}/");
-        inventory::iter::<LuteModule>.into_iter().any(|module| module.name.starts_with(&prefix))
+        inventory::iter::<LuteModule>
+            .into_iter()
+            .any(|module| module.name.starts_with(&prefix) && include(module.name))
     }
 }
 

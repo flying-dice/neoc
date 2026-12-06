@@ -4,7 +4,7 @@
 //! Only what neoc implements is in the table, each as Lute's C++ behaves; the rest of Lute's (`run`, `system`,
 //! `homedir`, `execPath`, `env`, `args`) is absent until it is built, not imitated.
 
-use mlua::{Function, Lua, Table, Value};
+use neoc_vm_core::mlua::{self, Function, Lua, Table, Value};
 
 neoc_vm_core::inventory::submit! {
     neoc_vm_core::lute::LuteModule { name: "process", open }
@@ -23,27 +23,34 @@ pub fn open(lua: &Lua) -> mlua::Result<Table> {
 }
 
 /// `exit(code?)`: ends the program with `code`. As Lute's `exitFunc`: `code` is read as `luaL_optinteger` reads it
-/// (absent or `nil` is 0, a number is truncated, a numeric string is converted, anything else is refused), and the
-/// program ends as C's `exit` ends it, with what was printed written out. neoc ends it as it ends every run
-/// ([`neoc_vm_std::exit`]): the processes the script started are killed first.
+/// (absent or `nil` is 0; a number, or a string Luau reads as one, is truncated toward zero to a C `int`, so `1.5` is
+/// 1 and `"3.5"` is 3; anything else is refused), and the program ends as C's `exit` ends it, with what was printed
+/// written out. neoc ends it as it ends every run ([`neoc_vm_std::exit`]): the processes the script started are
+/// killed first.
 fn exit(lua: &Lua) -> mlua::Result<Function> {
     lua.create_function(|lua, code: Option<Value>| -> mlua::Result<()> {
         let code = match code {
             None | Some(Value::Nil) => 0,
             Some(value) => {
                 let kind = value.type_name();
-                lua.coerce_integer(value)?.ok_or_else(|| {
+                let number = lua.coerce_number(value)?.ok_or_else(|| {
                     mlua::Error::runtime(format!(
                         "invalid argument #1 to 'exit' (number expected, got {kind})"
                     ))
-                })?
+                })?;
+                exit_code(number)
             }
         };
         flush();
-        // Luau's `luaL_optinteger` gives a C `int`, which Lute hands to `exit` as it is.
-        #[allow(clippy::cast_possible_truncation)]
-        neoc_vm_std::exit(code as i32)
+        neoc_vm_std::exit(code)
     })
+}
+
+/// The C `int` Luau's `lua_tointegerx` makes of a number (`luai_num2int`, a C cast): truncated toward zero. Out of
+/// range the cast saturates, as it does on arm64, and NaN is 0.
+#[allow(clippy::cast_possible_truncation)]
+fn exit_code(number: f64) -> i32 {
+    number as i32
 }
 
 /// `cwd()`: the program's working folder, as Lute's `cwd` gives it from libuv's `uv_cwd` (`getcwd`): absolute, with
@@ -83,7 +90,29 @@ fn flush() {
 
 #[cfg(test)]
 mod tests {
-    use super::open;
+    use super::{exit_code, open};
+    use neoc_vm_core::mlua;
+
+    #[test]
+    fn a_code_is_truncated_toward_zero_as_luau_makes_an_int() {
+        assert_eq!(exit_code(1.5), 1);
+        assert_eq!(exit_code(-1.9), -1);
+        assert_eq!(exit_code(3.0), 3);
+        assert_eq!(exit_code(1e12), i32::MAX);
+        assert_eq!(exit_code(f64::NAN), 0);
+    }
+
+    #[test]
+    fn the_engine_offers_it_only_when_its_offered_modules_name_it() {
+        let open_with = |allowed: &[&str]| {
+            let lua = mlua::Lua::new();
+            neoc_vm_core::package::install(&lua, &neoc_vm_core::PackageConfig::default().allowing(allowed))?;
+            lua.load("return type(require('@lute/process').exit)").set_name("main.luau").eval::<String>()
+        };
+        assert!(open_with(&[]).is_err());
+        assert!(open_with(&["std:process"]).is_err());
+        assert_eq!(open_with(&["@lute/process"]).ok().as_deref(), Some("function"));
+    }
 
     #[test]
     fn the_table_is_read_only_and_holds_only_what_is_built() {

@@ -13,11 +13,10 @@ name = "neoc_vm_lute_process"
 path = "src/lib.rs"
 
 [dependencies]
+# The engine, and the `mlua` it re-exports: the VM's crates speak the one binding the engine is built on.
 neoc-vm-core = { workspace = true }
 # `exit` ends the program as every neoc exit does: the processes scripts started are killed first.
 neoc-vm-std = { workspace = true }
-# The engine is Luau.
-mlua = { workspace = true, features = ["async", "send", "macros"] }
 
 [lints]
 workspace = true

@@ -34,6 +34,13 @@ check("the count is given and a failure exits 1", both.out.includes("Passing: 1 
 const pass = await scoreboard("--root", fixtures, "std/pass");
 check("all passing exits 0", pass.code === 0 && pass.out.includes("Passing: 1 / 1"), pass);
 
+const floorMet = await scoreboard("--root", fixtures, "--at-least", "1", "std/");
+check("--at-least passes when the floor is met though a file fails", floorMet.code === 0 && floorMet.out.includes("Passing: 1 / 2"), floorMet);
+const floorMissed = await scoreboard("--root", fixtures, "--at-least", "2", "std/");
+check("--at-least fails when fewer pass, and says so", floorMissed.code === 1 && floorMissed.out.includes("fewer than the floor of 2"), floorMissed);
+const floorBelow = await scoreboard("--root", fixtures, "--at-least", "0", "std/");
+check("--at-least names a floor to raise", floorBelow.code === 0 && floorBelow.out.includes("raise scripts/lute-tests.floor to 1"), floorBelow);
+
 const none = await scoreboard("--root", fixtures, "no-such-file");
 check("a selection matching no file exits 2 and says so", none.code === 2 && none.err.includes("matches"), none);
 
@@ -53,6 +60,10 @@ for (const [args, why] of [
   [["--timeout", "-1"], "positive number"],
   [["--timeout", "Infinity"], "positive number"],
   [["--timeout", "soon"], "positive number"],
+  [["--at-least"], "--at-least needs a value"],
+  [["--at-least", "two"], "whole number"],
+  [["--at-least", "1.5"], "whole number"],
+  [["--at-least", "-1"], "whole number"],
   [["--bogus"], "unknown option"],
 ] as const) {
   const run = await scoreboard("--root", fixtures, ...args);

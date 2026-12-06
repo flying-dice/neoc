@@ -4,7 +4,9 @@
 //! aliases from `.luaurc` and `.config.luau`. [`LuteRequirer`] tells it what is where: the script's files come from
 //! the engine's [`ModuleSource`], Lute's own library is mounted at `@std` and `@batteries` from [`neoc_vm_lute`], and
 //! Lute's native modules at `@lute` from [`lute`](crate::lute), whatever a project's configuration says, as Lute
-//! reserves them. A native module is the one a policy is asked about (`@lute/process`); Luau files are not.
+//! reserves them. A native module is offered only when the engine offers it, as a built-in module is
+//! ([`PackageConfig::allowed`](crate::package::PackageConfig::allowed) names it, or names nothing), and it is the one
+//! a policy is then asked about (`@lute/process`); Luau files are neither.
 //!
 //! A name is a path when it starts with `./`, `../` or `@` ([`is_path`]); the runtime's other names (`std:fs`, a
 //! native module) still go to the Lua 5.1 loaders of [`package`](crate::package).
@@ -51,20 +53,37 @@ pub struct LuteRequirer {
     path: String,
     /// The file `path` resolves to, with its extension; `None` for a folder with no `init` file.
     resolved: Option<String>,
+    /// The native modules offered, by their `@lute/` names (`None`: every one the program links), as
+    /// [`PackageConfig::allowed`](crate::package::PackageConfig::allowed) offers the built-in ones.
+    allowed: Option<Arc<[String]>>,
 }
 
 impl LuteRequirer {
     /// A requirer reading the script's files from `source`.
     #[must_use]
     pub fn new(source: Arc<dyn ModuleSource>) -> Self {
-        Self { source, root: Root::Source, path: String::new(), resolved: None }
+        Self { source, root: Root::Source, path: String::new(), resolved: None, allowed: None }
+    }
+
+    /// Offers only the native modules `allowed` names (`@lute/process`), as an engine offers only the built-in
+    /// modules [`PackageConfig::allowed`](crate::package::PackageConfig::allowed) names; `None` offers every one the
+    /// program links. A module not offered is not there: requiring it fails as a missing file does.
+    #[must_use]
+    pub fn offering(mut self, allowed: Option<&[String]>) -> Self {
+        self.allowed = allowed.map(Arc::from);
+        self
+    }
+
+    /// Whether the native module `name` (below `@lute`) is offered.
+    fn offers(&self, name: &str) -> bool {
+        self.allowed.as_deref().is_none_or(|allowed| allowed.contains(&crate::lute::grant_name(name)))
     }
 
     fn is_file(&self, root: Root, path: &str) -> bool {
         match root {
             Root::Source => self.source.exists(path),
             Root::Mount(mount) => neoc_vm_lute::file(mount, path).is_some(),
-            Root::Native => crate::lute::file(path).is_some(),
+            Root::Native => crate::lute::file(path).is_some_and(|module| self.offers(module.name)),
         }
     }
 
@@ -72,7 +91,7 @@ impl LuteRequirer {
         match root {
             Root::Source => self.source.is_dir(path),
             Root::Mount(mount) => neoc_vm_lute::is_dir(mount, path),
-            Root::Native => crate::lute::is_dir(path),
+            Root::Native => crate::lute::is_dir_of(path, |name| self.offers(name)),
         }
     }
 
@@ -127,10 +146,11 @@ impl LuteRequirer {
         }
     }
 
-    /// The loader of the native module `file` stands for: it asks the engine's policy, under the module's `@lute/`
-    /// name, then builds the module's table.
-    fn native_loader(lua: &Lua, file: &str) -> mlua::Result<Function> {
+    /// The loader of the native module `file` stands for, when it is offered: it asks the engine's policy, under the
+    /// module's `@lute/` name, then builds the module's table.
+    fn native_loader(&self, lua: &Lua, file: &str) -> mlua::Result<Function> {
         let module = crate::lute::file(file)
+            .filter(|module| self.offers(module.name))
             .ok_or_else(|| mlua::Error::runtime(format!("no native module @lute/{file}")))?;
         lua.create_function(move |lua, ()| {
             let name = crate::lute::grant_name(module.name);
@@ -248,7 +268,7 @@ impl Require for LuteRequirer {
     fn loader(&self, lua: &Lua) -> mlua::Result<Function> {
         let file = self.resolved.as_deref().unwrap_or(&self.path);
         if self.root == Root::Native {
-            return Self::native_loader(lua, file);
+            return self.native_loader(lua, file);
         }
         let bytes = self.read(self.root, file).ok_or_else(|| {
             mlua::Error::runtime(format!("module file '{}' could not be read", self.chunk_name(file)))
@@ -377,6 +397,36 @@ mod tests {
             error.contains("permission denied for module \"@lute/neoc-test/answer\" at main.luau:2"),
             "{error}"
         );
+    }
+
+    fn run_offering(allowed: &[&str], script: &str) -> mlua::Result<String> {
+        let lua = mlua::Lua::new();
+        let config = crate::PackageConfig::default().allowing(allowed);
+        crate::package::install(&lua, &config)?;
+        lua.load(script).set_name("main.luau").eval()
+    }
+
+    #[test]
+    fn a_native_module_is_offered_only_when_the_engine_offers_it() {
+        let script = "return tostring(require('@lute/neoc-test/answer').answer)";
+        let refused = run_offering(&[], script).unwrap_err().to_string();
+        assert!(refused.contains("@lute/neoc-test/answer"), "{refused}");
+        assert!(run_offering(&["std:fs"], script).is_err());
+        assert_eq!(run_offering(&["@lute/neoc-test/answer"], script).ok().as_deref(), Some("42"));
+    }
+
+    #[test]
+    fn lute_process_is_refused_by_an_engine_that_offers_nothing() {
+        // The tests of `neoc-vm-core` link no native module but their own, so `@lute/process` is refused here either
+        // way; the requirer is asked directly whether it offers the module by name.
+        let offering = |allowed: &[&str]| {
+            let allowed: Vec<String> = allowed.iter().map(|name| (*name).to_owned()).collect();
+            LuteRequirer::new(Arc::new(MemorySource::default())).offering(Some(&allowed)).offers("process")
+        };
+        assert!(!offering(&[]));
+        assert!(!offering(&["process", "lute/process", "std:process"]));
+        assert!(offering(&["@lute/process"]));
+        assert!(LuteRequirer::new(Arc::new(MemorySource::default())).offers("process"));
     }
 
     #[test]

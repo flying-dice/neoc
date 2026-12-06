@@ -64,6 +64,7 @@ jobs:
       images: ${{ steps.affected.outputs.images }}
       bench: ${{ steps.affected.outputs.bench }}
       deps: ${{ steps.affected.outputs.deps }}
+      lute: ${{ steps.affected.outputs.lute }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -203,3 +204,15 @@ jobs:
         run: |
           # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words
           cargo test --no-fail-fast $ARGS
+      # Story 030's scoreboard: Lute v1.0.0's own test files run on the `neoc` built above (the selector puts `neoc` in
+      # ARGS whenever `lute` is true). It fails when fewer pass than scripts/lute-tests.floor records; raise the floor
+      # with the count when more pass. Its self-check runs first, over its fixtures. On Linux only: the scripts are bun.
+      - uses: oven-sh/setup-bun@v2
+        if: env.ARGS != '' && matrix.os == 'ubuntu-latest' && needs.changes.outputs.lute == 'true'
+        with:
+          bun-version: "1.4.5"
+      - name: Lute scoreboard (story 030)
+        if: env.ARGS != '' && matrix.os == 'ubuntu-latest' && needs.changes.outputs.lute == 'true'
+        run: |
+          bun scripts/lute-tests.check.ts
+          bun scripts/lute-tests.ts --at-least "$(cat scripts/lute-tests.floor)"
