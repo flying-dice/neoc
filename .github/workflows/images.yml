@@ -17,7 +17,6 @@ on:
     paths:
       - Dockerfile
       - .dockerignore
-      - .gitmodules
       - crates/**
       - Cargo.toml
       - Cargo.lock
@@ -66,8 +65,6 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - name: Stamp version from tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
@@ -262,8 +259,6 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - name: Stamp version from tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: scripts/stamp-version.sh "$GITHUB_REF_NAME"
