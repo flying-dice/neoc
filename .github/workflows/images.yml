@@ -134,15 +134,15 @@ jobs:
 
       - name: Smoke test neocloud
         if: matrix.image == 'neocloud'
-        env:
-          # the node downloads the Postgres server from GitHub on its first start; an anonymous call is rate limited (403/502)
-          GITHUB_TOKEN: ${{ github.token }}
+        # tokenless on purpose: this is the published quick start, a fresh node on an empty volume with no GitHub
+        # credentials. Its first start downloads Postgres anonymously, which GitHub rate limits now and then (403/502),
+        # so a failed start is retried, up to three times, on a fresh container and volume.
         run: |
-          # a failed download stops the node or leaves it unhealthy: start it again, up to three times, with a pause between
+          trap 'docker rm -fv nc >/dev/null 2>&1 || true' EXIT
           for attempt in 1 2 3; do
-            docker rm -f nc >/dev/null 2>&1 || true
+            docker rm -fv nc >/dev/null 2>&1 || true
             docker run -d --name nc -p 18080:8080 -e NEOCLOUD_API_TOKEN=smoke-token -e NEOCLOUD_CLUSTER_KEY=smoke-key \
-              ${GITHUB_TOKEN:+-e GITHUB_TOKEN} neocloud:smoke
+              neocloud:smoke
             for _ in $(seq 1 60); do
               [ "$(docker inspect -f '{{.State.Health.Status}}' nc)" = healthy ] && break
               [ "$(docker inspect -f '{{.State.Running}}' nc)" = true ] || break
@@ -157,7 +157,6 @@ jobs:
             deploy /hello --grant-declared --url http://127.0.0.1:18080 --token smoke-token
           curl -fsS http://127.0.0.1:18080/apps/hello/ | tee out.html | head -c 300
           [ -s out.html ]
-          docker rm -f nc
 
       # the image runs, carries this commit's neoc and ABI, specs and benches the example module, refuses a stale ABI
       - name: Smoke test neoc-module-kit
