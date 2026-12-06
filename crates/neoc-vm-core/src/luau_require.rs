@@ -569,7 +569,8 @@ mod tests {
     /// the second read gets the same bytes.
     #[test]
     fn an_alias_in_a_configuration_bigger_than_luaus_first_buffer_resolves() {
-        let padding: String = (0..200).map(|n| format!("\"pad{n}\": \"./lib/pad{n}\", ")).collect();
+        let padding =
+            (0..200).map(|n| format!("\"pad{n}\": \"./lib/pad{n}\", ")).collect::<Vec<_>>().concat();
         let config = format!(r#"{{"aliases": {{{padding}"util": "./lib/util"}}}}"#);
         assert!(config.len() > 4096, "the configuration must outgrow Luau's first buffer");
         let files = [(".luaurc", config.as_str()), ("lib/util.luau", "return 'util'")];
