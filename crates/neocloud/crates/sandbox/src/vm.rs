@@ -11,9 +11,8 @@
 //!
 //! The sandbox (the standard tier):
 //! - **modules:** only [`OFFERED`] and `neocloud:*`, and of those only what the app declares and has been granted
-//!   (zero trust: with no grants an app can `require` nothing). No filesystem, processes, raw sockets, host
-//!   environment, Docker, keyring or raw database drivers. The operator's native modules (`native`) are granted the
-//!   same way.
+//!   (zero trust: with no grants an app can `require` nothing). No filesystem, processes, raw sockets or host
+//!   environment. The operator's native modules (`native`) are granted the same way.
 //! - **files:** an app `require`s its own Luau files by name (`require("lib.slug")` is `lib/slug.luau`), through
 //!   `package.path` over the app's files in memory (`./` is the app's root): no file system, and no native library but
 //!   the operator's, which `package.cpath` finds only when the app has been granted it.

@@ -5,7 +5,7 @@ status: "DRAFT"
 
 # NeoCloud product requirements
 
-NeoCloud is one binary that hot-deploys Luau apps onto the neoc VM, from a laptop to a multi-node cluster. It sits between Lambda and Cloudflare Workers. A single node runs with no external Postgres.
+NeoCloud is a platform for Luau apps, between Lambda and Workers: one binary that hot-deploys them onto the neoc VM, from a laptop to a multi-node cluster. A single node runs with no external Postgres.
 
 It is described here as the **intended product**, first written from the README, the handover decisions and the user's decisions of 2026-12-02, then checked against the code (the user allowed reading it for this build-out). Each story ends with a *Status today* line saying what the code meets. Before the first release there are no backward-compatibility or migration obligations ([Owe no migration](decisions/035-owe-no-migration-before-the-first-release.md)). Where it reuses neoc behaviour (module loading, packaging, the VM), the neoc requirements are the source: [neoc requirements](../../neoc/requirements/index.md).
 

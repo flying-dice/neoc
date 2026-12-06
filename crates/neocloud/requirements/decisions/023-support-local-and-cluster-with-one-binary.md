@@ -5,7 +5,7 @@ decided_on: 2026-12-02
 
 # Ship one binary from laptop to cluster
 
-The node, console, templates and CLI are one `neocloud` binary. Positioning: between Lambda and Cloudflare Workers.
+The node, console, templates and CLI are one `neocloud` binary. Positioning: a platform for Luau apps, between Lambda and Workers.
 
 ## Rationale
 

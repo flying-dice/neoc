@@ -1,7 +1,7 @@
 # NeoCloud
 
-One binary that hot-deploys Luau apps onto the neoc VM, from a laptop to a multi-node cluster. It sits somewhere
-between Lambda and Cloudflare Workers:
+A platform for Luau apps, between Lambda and Workers: one binary that hot-deploys them onto the neoc VM, from a
+laptop to a multi-node cluster.
 
 - **hot deploy:** a deploy is live on every node in milliseconds, with revisions, rollback and preview URLs;
 - **lazy loading:** a node builds an app's VMs from storage on its first request and unloads them when idle;
@@ -10,19 +10,15 @@ between Lambda and Cloudflare Workers:
 - **ports with swappable adapters** (Valkey, Kafka, Luau telemetry adapters);
 - **a console and MCP tools**, served by every node.
 
-The `neocloud` binary carries everything: the node, the console (Svelte, shadcn-svelte, Vite), the app templates,
+The `neocloud` binary carries everything: the node, the console (Svelte, shadcn-svelte, Vite), the app template,
 and an embedded Postgres for a single node. Nodes are identical and share nothing but Postgres, so a cluster is
 the same binary pointed at a shared database.
 
-It grew from a design study, "DarkSpark on neoc", which the requirements in [`requirements/`](requirements/index.md)
-have replaced (the study is in the repository's history).
+The product is specified in [`requirements/`](requirements/index.md).
 
 See the [neoc and NeoCloud concept guides](../../_docs/README.md) for advice on tuning, performance, the VM environment, permissions, extensions and imports.
 
 ## Start
-
-Clone the source with `--recurse-submodules`. In an existing NeoC checkout, run
-`git submodule update --init --recursive` after pulling.
 
 ```sh
 cargo install --path crates/neocloud      # or: bun run build (in crates/neocloud)
@@ -247,7 +243,7 @@ A format or protocol neoc does not carry (TOML, YAML, XML, JSON Schema and the l
 installs on the node's `LUA_CPATH`, granted per app like any other.
 
 Every module, platform or neoc, must be declared in `apis` and granted before an app can `require` it. Apps are never
-offered the filesystem, processes, raw sockets, the host environment, Docker, the keyring or raw database drivers.
+offered the filesystem, processes, raw sockets or the host environment.
 
 ## Zero trust: modules an app may use
 
@@ -311,16 +307,16 @@ or `.dll` in an app's folder, archive or bundle is refused at deploy (*native mo
 
 ## Resource URIs and exports
 
-In `apps/neocloud.json`, the provider declares each resource and who may access it.
+In `provider/neocloud.json`, the provider declares each resource and who may access it.
 
 ```json
 {
   "resources": {
     "kv": { "registry": { "share": "*" } },
-    "sql": { "ledger": { "share": ["notes"], "access": "read" } }
+    "sql": { "ledger": { "share": ["consumer"], "access": "read" } }
   },
-  "queues": { "jobs": { "share": ["notes"] } },
-  "exports": { "tools_ping": { "share": ["notes"] } }
+  "queues": { "jobs": { "share": ["consumer"] } },
+  "exports": { "tools_ping": { "share": ["consumer"] } }
 }
 ```
 
@@ -334,24 +330,24 @@ return {
 }
 ```
 
-In `notes/neocloud.json`, the consumer allowlists the URIs it may import.
+In `consumer/neocloud.json`, the consumer allowlists the URIs it may import.
 
 ```json
 {
   "resource_allowlist": [
-    "kv://apps/registry",
-    "sql://apps/ledger",
-    "queue://apps/jobs",
+    "kv://provider/registry",
+    "sql://provider/ledger",
+    "queue://provider/jobs",
     "ipc://*/tools_*"
   ]
 }
 ```
 
 ```luau
-require("kv://apps/registry"):put("notes", { title = "Notes", url = "/apps/notes/" })
-local rows = require("sql://apps/ledger"):query("SELECT sum(amount) FROM entries")
-require("queue://apps/jobs"):send({ task = "reindex" })
-local message = require("ipc://apps/tools_ping")("Notes")
+require("kv://provider/registry"):put("consumer", { title = "Consumer", url = "/apps/consumer/" })
+local rows = require("sql://provider/ledger"):query("SELECT sum(amount) FROM entries")
+require("queue://provider/jobs"):send({ task = "reindex" })
+local message = require("ipc://provider/tools_ping")("Ada")
 ```
 
 - A URI names its provider app and one resource. Use `kv://<app>/@default` and `sql://<app>/@default` for the app's default storage.
@@ -502,8 +498,7 @@ See `adapters/webhook.luau`. Native modules for adapters come later.
   - adapters, platform and cluster status;
   - project summaries (`/api/projects`) and templates (`/api/templates`, `POST /api/apps/{app}/init`).
 - **MCP:** `/mcp`, Streamable HTTP with the same token. 35 tools: `platform_info`, `cluster_status`, `list_apps`, `list_projects`, `init_app`, `delete_app`, `list_revisions`, `get_revision`, `deploy_app`, `rollback_app`, `invoke_app`, `read_logs`, `add_source`, `remove_source`, `catalog_app`, `sync_releases`, `deploy_release`, `accept_release`, `list_grants`, `set_grants`, `grant_module`, `revoke_module`, `grant_history`, `list_secrets`, `set_secret`, `delete_secret`, `kv_list`, `sql`, `send_queue_message`, `queue_status`, `redrive_dead_letters`, `list_adapters`, `install_adapter`, `set_adapter_active`, `remove_adapter`. A tool that changes something names the app in its answer.
-- **Console:** `/console/` on every node (the root redirects there), embedded in the binary. Its look and flow come
-  from DarkSpark's console:
+- **Console:** `/console/` on every node (the root redirects there), embedded in the binary:
   - projects: the cluster's nodes, a card per app with what it holds, new projects from a template;
   - per app: overview with a request runner, a code editor that deploys, deployments with previews and rollback,
     environment (variables, secrets and module grants), key-value, an SQL runner, queues with dead letters, live logs;

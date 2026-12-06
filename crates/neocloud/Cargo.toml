@@ -1,6 +1,6 @@
 [package]
 name = "neocloud"
-description = "NeoCloud: one binary that hot-deploys Luau apps onto the neoc VM, from a laptop to a multi-node cluster, with Postgres-backed platform APIs (neocloud:*)."
+description = "NeoCloud: a platform for Luau apps, between Lambda and Workers. One binary hot-deploys them onto the neoc VM, from a laptop to a multi-node cluster, with Postgres-backed platform APIs (neocloud:*)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
