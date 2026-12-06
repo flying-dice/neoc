@@ -69,19 +69,44 @@ const TERMINATED: i32 = 143;
 /// shutdown signal of `std:workers`; a script waiting on it (`on_shutdown():wait()`) is left to clean up and end, and
 /// any other run ends there, with 130 (SIGINT) or 143 (SIGTERM). A second signal ends the run at once. The handlers are
 /// in place when this returns, before the script runs.
+///
+/// The signals are received on a thread of their own, with a runtime of its own, so they are handled whatever the
+/// script does meanwhile: a script that never yields (`while true do end`) holds the thread that resumes it, and a
+/// listener on the run's runtime might never get its turn.
 pub fn install_shutdown_handler() {
-    let mut signals = Signals::new();
-    tokio::spawn(async move {
-        let first = signals.next().await;
-        let shutdown = ShutdownSignal::current();
-        let cleaning_up = shutdown.has_waiters();
-        shutdown.fire();
-        if !cleaning_up {
-            neoc_vm::exit(first);
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("error: could not listen for Ctrl-C and SIGTERM: {error}");
+            return;
         }
-        let second = signals.next().await;
-        neoc_vm::exit(second);
-    });
+    };
+    // taken over now, in the listener's runtime, so a signal that arrives before its thread first runs is not lost
+    let mut signals = {
+        let _entered = runtime.enter();
+        Signals::new()
+    };
+    let started = std::thread::Builder::new()
+        .name("neoc-signals".to_owned())
+        .spawn(move || {
+            runtime.block_on(async move {
+                let first = signals.next().await;
+                let shutdown = ShutdownSignal::current();
+                let cleaning_up = shutdown.has_waiters();
+                shutdown.fire();
+                if !cleaning_up {
+                    neoc_vm::exit(first);
+                }
+                let second = signals.next().await;
+                neoc_vm::exit(second);
+            });
+        });
+    if let Err(error) = started {
+        eprintln!("error: could not listen for Ctrl-C and SIGTERM: {error}");
+    }
 }
 
 /// The signals that ask a run to stop, each with the exit status it ends a run with.

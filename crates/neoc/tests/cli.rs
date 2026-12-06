@@ -933,7 +933,12 @@ fn a_compiled_executable_carries_its_allowlist_and_never_asks() {
 /// Runs neoc with `args` in `dir`, its standard input a pipe whose writer this test holds open until the run is over,
 /// and fails when the run has not ended within `secs` (it is killed first). What it printed.
 fn run_within(dir: &Path, args: &[&str], secs: u64) -> std::process::Output {
-    use std::io::Read as _;
+    run_within_input(dir, args, secs, b"")
+}
+
+/// [`run_within`], with `input` written to the standard input as the run starts (the pipe stays open).
+fn run_within_input(dir: &Path, args: &[&str], secs: u64, input: &[u8]) -> std::process::Output {
+    use std::io::{Read as _, Write as _};
     let mut child = Command::new(BIN)
         .args(args)
         .current_dir(dir)
@@ -942,7 +947,11 @@ fn run_within(dir: &Path, args: &[&str], secs: u64) -> std::process::Output {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    let held = child.stdin.take();
+    let mut held = child.stdin.take();
+    if let Some(stdin) = held.as_mut().filter(|_| !input.is_empty()) {
+        stdin.write_all(input).unwrap();
+        stdin.flush().unwrap();
+    }
     let mut stdout = child.stdout.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
     let out = std::thread::spawn(move || {
@@ -1003,6 +1012,34 @@ print("done")
     );
     assert!(out.status.success(), "{out:?}");
     assert_eq!(stdout_of(&out).trim(), "done");
+}
+
+/// Story 024: a chunk of standard input read for an `@lute/io.read` whose coroutine is closed before it takes the
+/// chunk goes to the next read (it was lost, and the next read waited for more input).
+#[test]
+fn a_chunk_read_for_a_read_given_up_goes_to_the_next_read() {
+    let dir = tempdir().unwrap();
+    write(
+        dir.path(),
+        "main.luau",
+        r#"local io = require("@lute/io")
+local task = require("@lute/task")
+local reader = task.spawn(function() io.read() print("never") end)
+-- the chunk arrives for `reader` while the main chunk holds the VM, before `reader` can take it
+local started = os.clock()
+while os.clock() - started < 0.5 do end
+coroutine.close(reader)
+io.write("next read: " .. io.read())
+"#,
+    );
+    let out = run_within_input(
+        dir.path(),
+        &["run", "--allow", "@lute/io,@lute/task", "main.luau"],
+        20,
+        b"hello\n",
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(stdout_of(&out), "next read: hello\n");
 }
 
 /// Decision 025: writes of `@lute/io` from several threads reach the output in the order of the calls, as Lute's

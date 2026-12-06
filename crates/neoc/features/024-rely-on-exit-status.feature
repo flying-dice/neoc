@@ -123,15 +123,52 @@ Feature: Rely on the exit status and a clean shutdown
     And it exits with status 143
 
   @ac-7 @unix
+  Scenario: SIGTERM ends a run whose script never yields, with status 143
+    Given a file `main.luau` containing:
+      """
+      require("@lute/io").write("ready\n")
+      while true do end
+      """
+    When I start neoc run main.luau --allow @lute/io
+    And it prints `ready`
+    And I send it SIGTERM
+    Then it ends within 10 seconds
+    And it exits with status 143
+
+  @ac-7 @unix
+  Scenario: A second Ctrl-C ends a run whose script never yields, though something waits for the shutdown signal
+    Given a file `main.luau` containing:
+      """
+      local workers = require("std:workers")
+      local task = require("std:task")
+      task.spawn(function()
+        workers.on_shutdown():wait()
+        print("cleaned up")
+      end)
+      require("@lute/io").write("ready\n")
+      while true do end
+      """
+    When I start neoc run main.luau --allow std:workers,std:task,@lute/io
+    And it prints `ready`
+    And I send it SIGINT
+    And it is still running after 1 second
+    And I send it SIGINT
+    Then it ends within 10 seconds
+    And it exits with status 130
+    And stdout does not contain `cleaned up`
+
+  @ac-7 @unix
   Scenario: A script that waits for the shutdown signal cleans up before the run ends
     Given a file `main.luau` containing:
       """
       local workers = require("std:workers")
-      require("@lute/io").write("ready\n")
+      local task = require("std:task")
+      -- said once the wait below has begun, so the signal finds the script waiting
+      task.defer(function() require("@lute/io").write("ready\n") end)
       workers.on_shutdown():wait()
       print("cleaned up")
       """
-    When I start neoc run main.luau --allow std:workers,@lute/io
+    When I start neoc run main.luau --allow std:workers,std:task,@lute/io
     And it prints `ready`
     And I send it SIGINT
     Then it ends within 10 seconds
@@ -144,7 +181,8 @@ Feature: Rely on the exit status and a clean shutdown
       """
       local workers = require("std:workers")
       local task = require("std:task")
-      require("@lute/io").write("ready\n")
+      -- said once the wait below has begun, so the signal finds the script waiting
+      task.defer(function() require("@lute/io").write("ready\n") end)
       workers.on_shutdown():wait()
       require("@lute/io").write("cleaning up\n")
       task.wait(30)

@@ -312,7 +312,11 @@ impl Require for LuteRequirer {
         let once =
             lua.try_app_data_ref::<crate::package::RequireOnce>().ok().flatten().map(|once| once.0.clone());
         match once {
-            Some(wrap) => wrap.call((format!("path:{}", self.cache_key()), chunk)),
+            Some(wrap) => {
+                let key = self.cache_key();
+                let label = key.strip_prefix('@').unwrap_or(&key).to_owned();
+                wrap.call((format!("path:{key}"), label, chunk))
+            }
             None => Ok(chunk),
         }
     }

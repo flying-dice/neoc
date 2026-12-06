@@ -361,6 +361,13 @@ fn send_signal(cli: &mut Cli, signal: String) {
     assert!(sent.success(), "kill -{signal} failed");
 }
 
+#[when(regex = r"^it is still running after (\d+) seconds?$")]
+fn still_running(cli: &mut Cli, seconds: u64) {
+    std::thread::sleep(Duration::from_secs(seconds));
+    let status = cli.started().child.try_wait().unwrap();
+    assert!(status.is_none(), "it ended: {status:?}");
+}
+
 #[then(regex = r"^it ends within (\d+) seconds?$")]
 fn ends_within(cli: &mut Cli, seconds: u64) {
     let Started {
