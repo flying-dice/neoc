@@ -97,20 +97,9 @@ if (selected.length === 0) {
   process.exit(2);
 }
 
-const driver = (file: string) => `
-local ps = require("@std/process")
-local test = require("@std/test")
-local runner = require("@std/test/runner")
-local reporter = require("@std/test/reporter")
-local ok, err = pcall(require, "./tests/${file.replace(/\.luau$/, "")}")
-if not ok then
-	print("Error loading tests/${file}: " .. tostring(err))
-	ps.exit(1)
-end
-local result = runner.run(test._registered())
-reporter.simple(result)
-ps.exit(if result.failed ~= 0 then 1 else 0)
-`;
+/** The driver (scripts/lute-tests.driver.luau, shared with the specification) for one file, with its path filled in. */
+const driverTemplate = await Bun.file(resolve(import.meta.dir, "lute-tests.driver.luau")).text();
+const driver = (file: string) => driverTemplate.replaceAll("@FILE@", file.replace(/\.luau$/, ""));
 
 type Result = { file: string; pass: boolean; reason: string; exit: number | null; timedOut: boolean };
 const results: Result[] = [];

@@ -492,6 +492,119 @@ mod tests {
     }
 
     #[test]
+    fn every_constructor_and_reading_works() -> mlua::Result<()> {
+        let text = run(r#"local d = time.duration
+            local parts = {}
+            local function add(x) parts[#parts + 1] = tostring(x) end
+            add(d.create(1, 1500000000))
+            add(d.nanoseconds(1500000000))
+            add(d.microseconds(2500000))
+            add(d.microseconds(5))
+            add(d.milliseconds(1500))
+            add(d.seconds("2"))
+            add(d.minutes(2))
+            add(d.hours(1))
+            add(d.days(1))
+            add(d.weeks(1))
+            local x = d.create(90061, 123456789)
+            add(x:toNanoseconds())
+            add(x:toMicroseconds())
+            add(x:toMilliseconds())
+            add(x:toSeconds())
+            add(x:toMinutes())
+            add(x:toHours())
+            add(x:toDays())
+            add(x:toWeeks())
+            add(x:subsecnanos())
+            add(x:subsecmicros())
+            add(x:subsecmillis())
+            add(x / 2)
+            add(x * 0)
+            add(d.seconds(1) < d.seconds(2))
+            add(d.seconds(2) <= d.seconds(2))
+            add(d.seconds(2) <= d.seconds(1))
+            add(d.seconds(1) == d.seconds(2))
+            add(d.milliseconds(1500) + d.milliseconds(700))
+            add(d.milliseconds(1500) - d.milliseconds(700))
+            return table.concat(parts, "|")"#)?;
+        assert_eq!(
+            text,
+            "2.500000000|1.500000000|2.500000000|0.000005000|1.500000000|2.000000000|120.000000000|3600.000000000|\
+             86400.000000000|604800.000000000|90061123456789|90061123456|90061123|90061.123456789|1501.0187242798168|\
+             25.016978737996947|1|0|123456789|123456|123|45030.561728394|0.000000000|true|true|false|false|2.200000000|0.800000000"
+                .replace('\n', "")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_bad_argument_names_what_was_given() -> mlua::Result<()> {
+        let cases = [
+            ("time.duration.create(-1, 0)", "duration components cannot be negative"),
+            ("time.duration.nanoseconds(-1)", "duration cannot be negative"),
+            ("time.duration.microseconds(-1)", "duration cannot be negative"),
+            ("time.duration.milliseconds(-1)", "duration cannot be negative"),
+            ("time.duration.hours(1e300)", "duration is too large"),
+            ("time.duration.seconds('x')", "invalid argument #1 to 'seconds' (number expected, got string)"),
+            ("time.duration.seconds()", "invalid argument #1 to 'seconds' (number expected, got no value)"),
+            ("time.duration.seconds(nil)", "invalid argument #1 to 'seconds' (number expected, got nil)"),
+            (
+                "time.duration.seconds(true)",
+                "invalid argument #1 to 'seconds' (number expected, got boolean)",
+            ),
+            ("time.duration.seconds({})", "invalid argument #1 to 'seconds' (number expected, got table)"),
+            (
+                "time.duration.seconds(print)",
+                "invalid argument #1 to 'seconds' (number expected, got function)",
+            ),
+            (
+                "time.duration.seconds(coroutine.create(print))",
+                "invalid argument #1 to 'seconds' (number expected, got thread)",
+            ),
+            (
+                "time.duration.seconds(vector.create(1, 2, 3))",
+                "invalid argument #1 to 'seconds' (number expected, got vector)",
+            ),
+            (
+                "time.duration.seconds(time.now())",
+                "invalid argument #1 to 'seconds' (number expected, got userdata)",
+            ),
+            ("time.since(1)", "invalid argument #1 to 'since' (instant expected, got number)"),
+            (
+                "time.now() - time.duration.seconds(1)",
+                "invalid argument #2 to 'Instant__sub' (instant expected, got userdata)",
+            ),
+        ];
+        for (call, message) in cases {
+            let text = run(&format!(
+                "local ok, e = pcall(function() return {call} end) return type(e) .. ':' .. tostring(e)"
+            ))?;
+            assert!(text.starts_with("string:") && text.ends_with(message), "{call}: {text}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn instants_subtract_compare_and_report_their_age() -> mlua::Result<()> {
+        let text = run("local a = time.now() local b = time.now()
+            local gap = b - a
+            return table.concat({
+                tostring(typeof(gap)), tostring(a <= b), tostring(a < b or a == b), tostring(a:elapsed() >= 0),
+            }, '|')")?;
+        assert_eq!(text, "duration|true|true|true");
+        Ok(())
+    }
+
+    /// `diffTimespecs` borrows a second when the nanoseconds of the right side are the larger.
+    #[test]
+    fn a_difference_borrows_from_the_seconds() {
+        let later = Spec { sec: 3, nsec: 100_000_000 };
+        let earlier = Spec { sec: 1, nsec: 600_000_000 };
+        assert!((later.diff(earlier) - 1.5).abs() < 1e-6);
+        assert!((earlier.diff(later) + 1.5).abs() < 1e-6);
+    }
+
+    #[test]
     fn instants_order() -> mlua::Result<()> {
         let text = run(
             "local a = time.now() local b = time.now() return tostring(a <= b and typeof(a) == 'instant' and time.since(a) >= 0)",
