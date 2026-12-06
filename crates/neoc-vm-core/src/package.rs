@@ -15,9 +15,11 @@
 //! [`RequirePolicy`]'s, asked as the entry is about to load and never when a name is only looked up. Files the Lua
 //! loader finds run on the script's globals, shared as Lua 5.1 shares them between a script and its modules (a module
 //! required by path gets a global table of its own in a read-only engine, see [`luau_require`](crate::luau_require)).
-//! A module required by path may yield at its top level (wait for a file or a timer), as in Lute: `require` is Luau
-//! code that hands the path to Luau's require-by-string with a Luau call. One the Lua 5.1 loaders find by name runs its
-//! top level in the call. Embedders can install a yielding require for those too.
+//! A module may yield at its top level (wait for a file or a timer): `require` is Luau code that hands a path to Luau's
+//! require-by-string, and calls the loader the Lua 5.1 searchers find for a name, with Luau calls. (Lute v1.0.0 refuses
+//! a module that yields, "module can not yield"; neoc allows it while the Lute scoreboard's driver loads test files
+//! with `require`.) Two threads that require the same module while its top level waits share that one run and its
+//! result ([`ONCE`]). Embedders can install a yielding require of their own.
 
 use ::std::sync::{Arc, Mutex, PoisonError};
 use std::fmt::Write as _;
@@ -182,7 +184,9 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
             .noting(caller.clone()),
     )?;
     lua.set_app_data(ByPath(by_path.clone()));
-    globals.raw_set("require", require(lua, &package, loaded, by_path, caller)?)?;
+    let (once, wrap) = once(lua)?;
+    lua.set_app_data(RequireOnce(wrap));
+    globals.raw_set("require", require(lua, &package, loaded, by_path, caller, once)?)?;
     globals.raw_set("package", package)?;
     let config = config.clone();
     crate::engine::set_worker_engine(lua, Arc::new(move |life| make_writable_engine(life, &config)));
@@ -423,20 +427,121 @@ impl Loading {
 #[derive(Clone)]
 struct ByPath(Function);
 
-/// The engine's `require`, Luau code (named [`REQUIRE_CHUNK`](crate::luau_require::REQUIRE_CHUNK)): a path goes to
-/// Luau's require-by-string with a Luau call, so the module's top level may yield (wait for a file, a timer) as in
-/// Lute; a name goes to the Lua 5.1 loaders, whose modules run their top level in the call. Before it hands a path
-/// over it notes the chunk that called it, which the requirer reads as the requiring file.
+/// The engine's `require`, Luau code (named [`REQUIRE_CHUNK`](crate::luau_require::REQUIRE_CHUNK)), so a module's top
+/// level may yield (wait for a file, a timer): a path goes to Luau's require-by-string with a Luau call; for a name,
+/// `lookup` gives what `package.loaded` holds or the loader the Lua 5.1 searchers find, and the loader is called from
+/// Luau, through [`ONCE`]. Before it hands a path over it notes the chunk that called it, which the requirer reads as
+/// the requiring file.
 const REQUIRE: &str = r"
-local type, is_path, note, by_path, named = type, ...
+local type, is_path, note, by_path, lookup, finish, once = type, ...
+local function load(name, loader)
+    return finish(name, loader(name))
+end
 return function(name)
     if type(name) == 'string' and is_path(name) then
         note()
         return by_path(name)
     end
-    return named(name)
+    local found, value = lookup(name)
+    if found then
+        return value
+    end
+    return once('name:' .. name, name, load, name, value)
 end
 ";
+
+/// What runs a module's top level once while it may wait (Luau code): `once(key, name, run, ...)` runs `run(...)` for
+/// the first thread that asks for `key`; another thread that asks while it runs waits for it and gets its result (or
+/// its error). The thread that runs it asking again is a loop: an error for a module found by `name`, a plain call
+/// for one found by path (`name` is nil), as each was before. `wrap(key, run)` is `run` behind `once`, for the
+/// loaders of modules found by path.
+const ONCE: &str = r"
+local running, pcall, error, tostring, signal, fire, wait = coroutine.running, pcall, error, tostring, ...
+local loading = {}
+local function settle(key, entry, ok, ...)
+    loading[key] = nil
+    entry.ok, entry.result = ok, (...)
+    fire(entry.signal)
+    if ok then
+        return ...
+    end
+    error((...), 0)
+end
+local function once(key, name, run, ...)
+    local entry = loading[key]
+    if entry ~= nil and entry.thread == running() then
+        if name ~= nil then
+            error(`loop or previous error loading module '{tostring(name)}'`, 0)
+        end
+        return run(...)
+    end
+    if entry ~= nil then
+        wait(entry.signal)
+        if entry.ok then
+            return entry.result
+        end
+        error(entry.result, 0)
+    end
+    entry = { thread = running(), signal = signal() }
+    loading[key] = entry
+    return settle(key, entry, pcall(run, ...))
+end
+local function wrap(key, run)
+    return function(...)
+        return once(key, nil, run, ...)
+    end
+end
+return once, wrap
+";
+
+/// The `wrap` of [`ONCE`], which the requirer puts the loader of a module found by path behind.
+pub(crate) struct RequireOnce(pub(crate) Function);
+
+/// A module's top level running now, which other threads that require it wait for.
+#[derive(Default)]
+struct Loaded(Arc<LoadedInner>);
+
+#[derive(Default)]
+struct LoadedInner {
+    done: ::std::sync::atomic::AtomicBool,
+    notify: tokio::sync::Notify,
+}
+
+impl mlua::UserData for Loaded {}
+
+/// The `once` and `wrap` of [`ONCE`] in `lua`.
+fn once(lua: &Lua) -> mlua::Result<(Function, Function)> {
+    use ::std::sync::atomic::Ordering;
+    let signal = lua.create_function(|lua, ()| lua.create_userdata(Loaded::default()))?;
+    let fire = lua.create_function(|_, loaded: mlua::UserDataRef<Loaded>| {
+        loaded.0.done.store(true, Ordering::SeqCst);
+        loaded.0.notify.notify_waiters();
+        Ok(())
+    })?;
+    let wait = crate::lifecycle::async_function(
+        lua,
+        crate::lifecycle::Role::Wait,
+        |_, loaded: mlua::AnyUserData| {
+            let loaded = loaded.borrow::<Loaded>().map(|loaded| loaded.0.clone());
+            async move {
+                let loaded = loaded?;
+                // the listener is enabled before the flag is read, so a `fire` between the two is not missed
+                let notified = loaded.notify.notified();
+                tokio::pin!(notified);
+                notified.as_mut().enable();
+                if !loaded.done.load(Ordering::SeqCst) {
+                    notified.await;
+                }
+                Ok(())
+            }
+        },
+    )?;
+    lua.load(ONCE)
+        // named as the engine's `require`: its frames are neither a `require`'s call site nor where an error came from
+        .set_name(crate::luau_require::REQUIRE_CHUNK)
+        .set_environment(crate::engine::built_ins(lua)?)
+        .call((signal, fire, wait))
+}
 
 fn require(
     lua: &Lua,
@@ -444,16 +549,21 @@ fn require(
     loaded: Table,
     by_path: Function,
     caller: crate::luau_require::Caller,
+    once: Function,
 ) -> mlua::Result<Function> {
-    let (package, loading) = (package.clone(), Arc::new(Loading::default()));
-    let named = lua.create_function(move |lua, name: String| {
-        let value: Value = loaded.get(name.as_str())?;
-        if value.as_boolean() != Some(false) && !value.is_nil() {
-            return Ok(value);
-        }
-        let _module = loading.enter(&name)?;
-        load(lua, &package, &loaded, &name)
-    })?;
+    let package = package.clone();
+    let lookup = {
+        let loaded = loaded.clone();
+        lua.create_function(move |lua, name: String| {
+            let value: Value = loaded.get(name.as_str())?;
+            if value.as_boolean() != Some(false) && !value.is_nil() {
+                return Ok((true, value));
+            }
+            Ok((false, Value::Function(find_loader(lua, &package, &name)?)))
+        })?
+    };
+    let finish =
+        lua.create_function(move |_, (name, value): (String, Value)| finish(value, &loaded, &name))?;
     let is_path = lua.create_function(|_, name: mlua::LuaString| {
         Ok(crate::luau_require::is_path(&name.to_string_lossy()))
     })?;
@@ -478,7 +588,9 @@ fn require(
         *caller.lock().unwrap_or_else(PoisonError::into_inner) = found;
         Ok(())
     })?;
-    lua.load(REQUIRE).set_name(crate::luau_require::REQUIRE_CHUNK).call((is_path, note, by_path, named))
+    lua.load(REQUIRE)
+        .set_name(crate::luau_require::REQUIRE_CHUNK)
+        .call((is_path, note, by_path, lookup, finish, once))
 }
 
 struct LoadingModule<'a>(&'a Loading, &'a str);
@@ -517,10 +629,6 @@ pub fn install_yielding_require(lua: &Lua) -> mlua::Result<()> {
             }
         })?;
     lua.globals().set("require", require)
-}
-
-fn load(lua: &Lua, package: &Table, loaded: &Table, name: &str) -> mlua::Result<Value> {
-    finish(find_loader(lua, package, name)?.call(name)?, loaded, name)
 }
 
 /// Finds the loader of `name` among `package.loaders`.
@@ -614,6 +722,47 @@ mod tests {
             .expect("script");
         assert_eq!((value.as_str(), again.as_str()), ("n21", "n21"));
         assert!(refused.contains("none"), "{refused}");
+    }
+
+    /// A module found by name may wait at its top level too, and two threads that require the same module while its
+    /// top level waits share that one run and its result, by path and by name.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn concurrent_requires_share_one_run_and_a_named_module_may_wait() {
+        let lua = make_writable_engine(
+            crate::Life::new(),
+            &PackageConfig {
+                lua_path: Some("./?.luau".to_owned()),
+                ..config(&[
+                    ("m.luau", "runs = runs + 1 pause(20) return { 'by path' }"),
+                    ("named.luau", "runs = runs + 1 pause(20) return { 'by name' }"),
+                ])
+            },
+        )
+        .expect("engine");
+        let pause =
+            crate::lifecycle::async_function(&lua, crate::lifecycle::Role::Timer, |_, n: u64| async move {
+                tokio::time::sleep(std::time::Duration::from_millis(n)).await;
+                Ok(())
+            });
+        lua.globals().set("pause", pause.expect("pause")).expect("global");
+        let (same, runs, value): (bool, i64, String) = lua
+            .load(
+                r"
+                runs = 0
+                local first, firstNamed
+                coroutine.wrap(function() first = require('./m') end)()
+                coroutine.wrap(function() firstNamed = require('named') end)()
+                local second, secondNamed = require('./m'), require('named')
+                pause(50)
+                return first == second and firstNamed == secondNamed, runs, second[1] .. ', ' .. secondNamed[1]
+                ",
+            )
+            .set_name("@main.luau")
+            .eval_async()
+            .await
+            .expect("script");
+        assert!(same, "the threads got different modules");
+        assert_eq!((runs, value.as_str()), (2, "by path, by name"));
     }
 
     #[test]
