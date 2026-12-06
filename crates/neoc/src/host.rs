@@ -109,7 +109,7 @@ pub fn fs_package_config(policy: Option<Arc<Permissions>>) -> PackageConfig {
 /// failure.
 pub fn engine_with_args(user_args: &[String], config: &PackageConfig) -> mlua::Lua {
     let made = tracing::info_span!(target: "neoc_perf", "vm.engine")
-        .in_scope(|| neoc_vm::make_engine_with(neoc_vm::Life::new(), config));
+        .in_scope(|| neoc_vm::package::make_engine(neoc_vm::Life::new(), config));
     let engine = made.unwrap_or_else(|e| {
         report_error(NeocError::EngineInit(e.to_string()));
     });

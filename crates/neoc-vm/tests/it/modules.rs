@@ -2,7 +2,8 @@
 
 use neoc_vm::make_engine;
 use neoc_vm::mlua::Table;
-use neoc_vm::modules::{install_allowed, names};
+use neoc_vm::modules::names;
+use neoc_vm::{PackageConfig, package};
 
 #[test]
 fn every_registered_module_requires_to_a_table() {
@@ -33,9 +34,9 @@ fn an_unknown_module_says_what_was_meant_and_what_exists() {
 }
 
 #[test]
-fn install_allowed_offers_only_those() {
+fn an_allowing_config_offers_only_those() {
     let lua = neoc_vm::make_bare_engine().expect("engine");
-    install_allowed(&lua, &["lib:base64"]).expect("install");
+    package::install(&lua, &PackageConfig::default().allowing(&["lib:base64"])).expect("install");
     assert!(lua.load(r#"return require("lib:base64")"#).eval::<Table>().is_ok());
     assert!(lua.load(r#"return require("std:time")"#).eval::<Table>().is_err());
 }
@@ -52,7 +53,7 @@ fn built_ins_are_preload_entries_and_a_policy_is_asked_when_one_loads() {
         }
     }
     let config = neoc_vm::PackageConfig::default().policed(Arc::new(Only("lib:base64")));
-    let lua = neoc_vm::make_engine_with(neoc_vm::Life::new(), &config).expect("engine");
+    let lua = package::make_engine(neoc_vm::Life::new(), &config).expect("engine");
     let kinds: String = lua
         .load(r#"return type(package.preload["lib:json"]) .. type(require("lib:base64"))"#)
         .eval()

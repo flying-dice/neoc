@@ -703,7 +703,8 @@ stack traceback:"
     fn an_embedder_can_leave_it_out() {
         let lua = neoc_vm_core::make_bare_engine().expect("engine");
         let allowed: Vec<&str> = neoc_vm_core::modules::names().filter(|name| *name != "lib:test").collect();
-        neoc_vm_core::modules::install_allowed(&lua, &allowed).expect("install");
+        neoc_vm_core::package::install(&lua, &neoc_vm_core::PackageConfig::default().allowing(&allowed))
+            .expect("install");
         let err = lua.load(r#"return require("lib:test")"#).eval::<Value>().expect_err("refused").to_string();
         assert!(err.contains("module 'lib:test' not found"), "{err}");
     }

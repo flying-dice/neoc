@@ -2,10 +2,10 @@
 //! failed call keeps. (The engine itself is `neoc-vm-core`'s, which links no module.)
 
 use neoc_vm::mlua::{self, Lua};
-use neoc_vm::{Life, make_bare_engine, make_engine, modules, worker_engine};
+use neoc_vm::{Life, PackageConfig, make_bare_engine, make_engine, package, worker_engine};
 
 /// A worker is offered what its parent was: everything for a full engine, the same subset after
-/// `install_allowed`, and nothing at all (no worker) on a bare engine.
+/// `PackageConfig::allowing`, and nothing at all (no worker) on a bare engine.
 #[test]
 fn a_worker_engine_offers_what_its_parent_was_offered() {
     let require = |lua: &Lua, name: &str| lua.load(format!("return require({name:?})")).eval::<mlua::Table>();
@@ -18,8 +18,8 @@ fn a_worker_engine_offers_what_its_parent_was_offered() {
 
     let narrow = make_bare_engine().expect("engine");
     assert!(worker_engine(&narrow).is_none(), "a bare engine has no worker engine");
-    modules::install_allowed(&narrow, &["lib:base64"]).expect("install");
-    let worker = worker_engine(&narrow).expect("install_allowed sets one")(Life::new()).expect("worker");
+    package::install(&narrow, &PackageConfig::default().allowing(&["lib:base64"])).expect("install");
+    let worker = worker_engine(&narrow).expect("package::install sets one")(Life::new()).expect("worker");
     assert!(require(&worker, "lib:base64").is_ok());
     assert!(require(&worker, "std:time").is_err(), "a worker is not offered more than its parent");
     let grandchild = worker_engine(&worker).expect("and so on down")(Life::new()).expect("worker");

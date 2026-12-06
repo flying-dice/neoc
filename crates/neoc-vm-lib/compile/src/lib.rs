@@ -23,7 +23,7 @@
 //! granted; on an engine without one, version 1.
 //!
 //! The module reads and writes whatever paths it is given: an embedder that runs scripts it does not trust leaves
-//! it out of what it offers (`modules::install_allowed`).
+//! it out of what it offers (`PackageConfig::allowing`).
 //!
 //! The API's rules:
 //! - A failure is a typed `BundleError` (`entrypoint_unreadable`, `stub_unreadable`, `too_large`, `output_unwritable`)
@@ -749,7 +749,8 @@ mod tests {
         let lua = neoc_vm_core::make_bare_engine().expect("engine");
         let allowed: Vec<&str> =
             neoc_vm_core::modules::names().filter(|name| *name != "lib:compile").collect();
-        neoc_vm_core::modules::install_allowed(&lua, &allowed).expect("install");
+        neoc_vm_core::package::install(&lua, &neoc_vm_core::PackageConfig::default().allowing(&allowed))
+            .expect("install");
         let err =
             lua.load(r#"return require("lib:compile")"#).eval::<Value>().expect_err("refused").to_string();
         assert!(err.contains("module 'lib:compile' not found"), "{err}");

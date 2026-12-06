@@ -16,7 +16,6 @@ use mlua::{Lua, Table};
 use mlua_ir::ModuleEntry;
 use mlua_ir::ir::ModuleKind;
 
-use crate::package::{PackageConfig, install as install_package};
 use strsim::levenshtein;
 
 /// Soft cap on how many namespace members a `require` error inlines before it truncates with a `(+N more)` tail.
@@ -39,24 +38,6 @@ pub fn build(lua: &Lua, name: &str) -> Option<mlua::Result<Table>> {
     entries().find(|entry| entry.name == name).map(|entry| (entry.install)(lua))
 }
 
-/// Installs `package` and `require` over every module (and no files: see [`PackageConfig`] for those).
-///
-/// # Errors
-/// Fails when a module cannot be built.
-pub fn install(lua: &Lua) -> mlua::Result<()> {
-    install_package(lua, &PackageConfig::default())
-}
-
-/// Installs `package` and `require` over only the modules named in `allowed`; any other name is not found. A
-/// `std:thread` worker the script starts is built with the same subset (this installs the engine's
-/// [worker engine](crate::engine::set_worker_engine); call that afterwards to replace it).
-///
-/// # Errors
-/// Fails when a module cannot be built.
-pub fn install_allowed(lua: &Lua, allowed: &[&str]) -> mlua::Result<()> {
-    install_package(lua, &PackageConfig::default().allowing(allowed))
-}
-
 /// Where in a script a `require` was made: the first frame outside the loader that has a line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallSite {
@@ -74,7 +55,7 @@ impl ::std::fmt::Display for CallSite {
 
 /// An embedder's say over which modules a script may load. Consulted by `require` for every module that exists, at
 /// each call (the policy remembers what it decided: a policy that asks a person asks once). A script on an engine
-/// made by [`make_engine`](crate::make_engine) is offered everything; only [`install_policed`] consults one.
+/// made by [`make_engine`](crate::make_engine) is offered everything; only a [`PackageConfig::policed`](crate::package::PackageConfig::policed) one consults it.
 pub trait RequirePolicy: Send + Sync {
     /// Whether `module` may load at `site`. `Err` is the reason it may not, shown after the error's message: it
     /// should say how to allow the module.
@@ -115,15 +96,6 @@ pub(crate) struct PolicyHandle(pub(crate) Arc<dyn RequirePolicy>);
 #[must_use]
 pub fn policy(lua: &Lua) -> Option<Arc<dyn RequirePolicy>> {
     lua.app_data_ref::<PolicyHandle>().map(|handle| handle.0.clone())
-}
-
-/// [`install`] with `policy` consulted when a module loads. A `std:thread` worker the script starts is built the same
-/// way, under the same policy.
-///
-/// # Errors
-/// Fails when a module cannot be built.
-pub fn install_policed(lua: &Lua, policy: Arc<dyn RequirePolicy>) -> mlua::Result<()> {
-    install_package(lua, &PackageConfig::default().policed(policy))
 }
 
 /// The first frame at or above the `require`'s caller that has a line: a Lua frame, not `pcall` or another host
@@ -216,6 +188,7 @@ pub fn unknown_module(name: &str, known: &[&str]) -> mlua::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::package::{PackageConfig, install as install_package};
 
     fn site_seen_from(chunk: &str, source: &str) -> CallSite {
         let lua = Lua::new();
@@ -253,7 +226,7 @@ mod tests {
         assert_eq!(error.to_string(), "require: permission denied for module \"lib:x\" at a.lua:4 — no");
         let lua = Lua::new();
         assert!(policy(&lua).is_none());
-        install_policed(&lua, Arc::new(Deny)).unwrap();
+        install_package(&lua, &PackageConfig::default().policed(Arc::new(Deny))).unwrap();
         assert!(policy(&lua).is_some_and(|policy| policy.granted().is_none()));
     }
 

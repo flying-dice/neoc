@@ -2,7 +2,7 @@
 //! neoc's own modules. A script reaches a module only through `require("namespace:name")`; there is no ambient global.
 //! A crate the runtime does not carry is a native module, loaded from `package.cpath` (design 007).
 //!
-//! The registry (`names`, `build`, `install`, `install_allowed`) is `neoc-vm-core`'s. A module appears in it by
+//! The registry (`names`, `build`) is `neoc-vm-core`'s. A module appears in it by
 //! existing: writing `#[mlua_ir::module("lib:base64")] pub mod base64 { ... }` registers it. What a new module needs
 //! in this crate is its own crate (`neoc-vm-std` or `neoc-vm-lib-<module>`) among the dependencies,
 //! and a `pub use` of it below, which is what links it.
@@ -48,7 +48,4 @@ pub mod std {
     pub use neoc_vm_std::*;
 }
 
-pub use neoc_vm_core::modules::{
-    CallSite, RequirePolicy, build, hint, install, install_allowed, install_policed, names, policy,
-    unknown_module,
-};
+pub use neoc_vm_core::modules::{CallSite, RequirePolicy, build, names, policy, unknown_module};

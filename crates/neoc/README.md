@@ -225,7 +225,7 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
 ## Embedding
 
 `neoc_vm::make_engine()` still loads every registered module. An embedder describes `package` and `require` with a
-`neoc_vm::PackageConfig` and builds the engine with `neoc_vm::make_engine_with(life, &config)`:
+`neoc_vm::PackageConfig` and builds the engine with `neoc_vm::package::make_engine(life, &config)`:
 
 - `allowed` (`.allowing(&[...])`): the built-in modules `package.preload` offers.
 - `policy` (`.policed(policy)`, an `Arc<dyn neoc_vm::modules::RequirePolicy>`): given the module name and the call site

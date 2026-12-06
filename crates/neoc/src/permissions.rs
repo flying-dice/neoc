@@ -572,7 +572,7 @@ mod tests {
                 Box::new(LinePrompter::new(Cursor::new("a\n"), Sink(shown.clone()))),
             ),
         );
-        let lua = neoc_vm::make_engine_with(
+        let lua = neoc_vm::package::make_engine(
             neoc_vm::Life::new(),
             &neoc_vm::PackageConfig::default().policed(policy.clone()),
         )

@@ -56,16 +56,7 @@ pub fn make_engine() -> mlua::Result<Lua> {
 /// # Errors
 /// Fails when the engine or a module cannot be set up.
 pub fn make_engine_in(life: Life) -> mlua::Result<Lua> {
-    make_engine_with(life, &PackageConfig::default())
-}
-
-/// [`make_engine_in`] whose `package` and `require` are as `config` says: which built-in modules are offered, who is
-/// asked before one loads, where files and native libraries come from. A worker the script starts is built the same way.
-///
-/// # Errors
-/// Fails when the engine or a module cannot be set up.
-pub fn make_engine_with(life: Life, config: &PackageConfig) -> mlua::Result<Lua> {
-    crate::package::make_engine(life, config)
+    crate::package::make_engine(life, &PackageConfig::default())
 }
 
 /// How an embedder builds the engine of a `std:thread` worker its script starts: given the script's [`Life`] (the
@@ -187,7 +178,7 @@ pub fn load_source<'a>(lua: &Lua, source: impl AsChunk + 'a) -> Chunk<'a> {
 
 /// `source` without a leading byte-order mark, and with a first line that starts with `#` emptied.
 #[must_use]
-pub fn prepare_script(source: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+fn prepare_script(source: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     let without_bom = source.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(source);
     if without_bom.first() == Some(&b'#') {
         let rest =

@@ -140,7 +140,7 @@ pub mod thread {
         },
         /// This engine's embedder has not said how a worker's engine is built, so its scripts cannot start one.
         #[error(
-            "this engine has no worker engine: the embedder must call `set_worker_engine` (or `install_allowed`) \
+            "this engine has no worker engine: the embedder must call `set_worker_engine` (or `package::install`) \
              before a script can start a worker"
         )]
         NoWorkerEngine,

@@ -31,7 +31,11 @@ async fn run<T: FromLuaMulti>(code: &str) -> T {
 async fn a_worker_is_not_offered_more_than_its_parent() {
     let narrow = neoc_vm::make_bare_engine().expect("engine");
     neoc_vm::install_runtime_state(&narrow, Life::new());
-    neoc_vm::modules::install_allowed(&narrow, &["std:thread", "lib:base64"]).expect("install");
+    neoc_vm::package::install(
+        &narrow,
+        &neoc_vm::PackageConfig::default().allowing(&["std:thread", "lib:base64"]),
+    )
+    .expect("install");
     let (offered, withheld): (String, bool) = eval(
         &narrow,
         r#"

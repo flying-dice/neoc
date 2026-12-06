@@ -29,7 +29,7 @@ pub mod span;
 
 pub use engine::{
     WorkerEngineFn, install_runtime_state, load_source, make_bare_engine, make_engine, make_engine_in,
-    make_engine_with, prepare_script, set_worker_engine, worker_engine,
+    set_worker_engine, worker_engine,
 };
 pub use lifecycle::{Life, VM_THREAD_STACK};
 pub use package::PackageConfig;
