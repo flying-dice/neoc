@@ -985,4 +985,23 @@ mod tests {
         );
         owner.block_on(lua.load(serve).exec_async()).expect("the owner serves on the port");
     }
+
+    /// A `serve` the scheduler refuses only after its bind (another runtime claimed the VM between the early check and
+    /// the server's handle, forced here by a test hook) closes its socket before it raises: the port is free at once.
+    /// It was held by the server's closures until the collector freed them.
+    #[test]
+    fn a_serve_refused_after_its_bind_leaves_its_port_free() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let lua = lua();
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        lua.globals().set("port", port).unwrap();
+        let serve = r#"local s = server.serve({ hostname = "127.0.0.1", port = port, handler = function() end }) s.close()"#;
+        super::server::REFUSE_HOLD.with(|refuse| refuse.set(true));
+        let error = rt.block_on(lua.load(serve).exec_async()).expect_err("the refusal was forced");
+        assert!(error.to_string().contains(neoc_vm_core::scheduler::OTHER_RUNTIME), "{error}");
+        drop(
+            std::net::TcpListener::bind(("127.0.0.1", port)).expect("the refused serve left its port bound"),
+        );
+        rt.block_on(lua.load(serve).exec_async()).expect("a serve after it binds the port");
+    }
 }

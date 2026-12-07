@@ -1393,10 +1393,10 @@ fn the_idle_signal_comes_only_once_the_wait_for_the_next_event_is_pending() {
     let mut cx = Context::from_waker(&waker);
     // a wake nothing waited for, left over
     shared.wake.notify_one();
-    let mut first = Box::pin(next_event(&shared));
+    let mut first = Box::pin(next_event(&shared, None));
     assert!(first.as_mut().poll(&mut cx).is_ready(), "the left-over wake ends the first wait at once");
     assert!(idled.try_recv().is_err(), "the idle signal came for a wait that never waited");
-    let mut second = Box::pin(next_event(&shared));
+    let mut second = Box::pin(next_event(&shared, None));
     assert!(second.as_mut().poll(&mut cx).is_pending(), "nothing is left to end the second wait");
     assert!(idled.try_recv().is_ok(), "the idle signal did not come for a wait that waits");
     assert!(second.as_mut().poll(&mut cx).is_pending(), "a wait polled again without a wake still waits");
@@ -1911,6 +1911,66 @@ fn a_stopped_loop_on_an_idle_runtime_does_not_take_the_next_drivers_wake() {
             .expect("the first runtime's loop waits");
     });
     lua.app_data_ref::<Scheduler>().expect("scheduler").wait_all();
+    runtime().block_on(async {
+        lua.load("watch(function(word) table.insert(log, word) end)").exec_async().await.expect("watch");
+        let callbacks = given.recv().expect("callbacks");
+        tokio::time::timeout(Duration::from_secs(10), until_idle())
+            .await
+            .expect("the second runtime's loop waits");
+        callbacks.call(word("event"));
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while log(&lua).is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the callback ran on the runtime that drives the VM");
+    });
+    assert_eq!(log(&lua), ["event"]);
+    drop(first);
+}
+
+/// A loop stopped (`wait_all`, its abort handle not kept yet) after an empty step and before its wait never waits:
+/// it listens before it looks whether it still drives, so the stop is seen. It once registered its wait after the
+/// stop's broadcast, and on its idle runtime that waiter took the next driver's first callback wake. A test hook runs
+/// the stop between the wait's listening and its looking, taking the loop's abort handle away first as if it had not
+/// been kept: with the look first, the stop falls after the look and before the listener exists.
+#[test]
+fn a_loop_stopped_between_its_step_and_its_wait_does_not_take_the_next_drivers_wake() {
+    let lua = engine();
+    let given = with_hold(&lua);
+    let shared = shared_of(&lua);
+    let (idle, idled) = std::sync::mpsc::channel::<()>();
+    *shared.idle.lock() = Some(idle);
+    let stolen: Arc<parking_lot::Mutex<Vec<tokio::task::AbortHandle>>> = Arc::default();
+    let keep = stolen.clone();
+    *shared.before_wait.lock() = Some(Box::new(move |shared: &Shared| {
+        keep.lock().extend(std::mem::take(&mut shared.handles.lock().items));
+        // no wake left over from the work before (the defer's): the loop's wait ends only on what comes now
+        let _ = futures::FutureExt::now_or_never(shared.wake.notified());
+        shared.abort_own();
+    }));
+    let first = runtime();
+    first.block_on(async {
+        lua.load("log = {} defer(function() end)").exec_async().await.expect("exec");
+        // until the stopped loop waits (as it once did) or ends (as it must)
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while idled.try_recv().is_err()
+                && !(shared.before_wait.lock().is_none()
+                    && !stolen.lock().is_empty()
+                    && stolen.lock().iter().all(tokio::task::AbortHandle::is_finished))
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the stopped loop waited or ended");
+    });
+    let until_idle = || async {
+        while idled.try_recv().is_err() {
+            tokio::task::yield_now().await;
+        }
+    };
     runtime().block_on(async {
         lua.load("watch(function(word) table.insert(log, word) end)").exec_async().await.expect("watch");
         let callbacks = given.recv().expect("callbacks");

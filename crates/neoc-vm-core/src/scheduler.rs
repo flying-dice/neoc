@@ -736,6 +736,9 @@ struct Shared {
     /// Tests only: run as a run is about to check and claim the VM.
     #[cfg(test)]
     claiming: Mutex<Option<Claiming>>,
+    /// Tests only: run once by a wait for the next event between listening and looking ([`wait_for_event`]).
+    #[cfg(test)]
+    before_wait: Mutex<Option<Reserved>>,
 }
 
 impl Shared {
@@ -803,11 +806,6 @@ impl Shared {
         // an aborted loop's task is dropped only when its runtime next runs, which may be never (a runtime left
         // idle): until then it waits on the `Notify`, the oldest waiter, and would take the next driver's wake
         self.wake.notify_waiters();
-    }
-
-    /// The deadline of the next timer, if any.
-    fn next_deadline(&self) -> Option<Instant> {
-        self.state.lock().timers.next_deadline()
     }
 
     /// Fire the timers that are due, in their order: each puts its continuation behind those that came before it.
@@ -1084,8 +1082,8 @@ impl Drop for Scheduler {
 }
 
 /// Wait for a continuation, or for the next timer's deadline if there is one.
-async fn next_event(shared: &Shared) {
-    let event = wait_for_event(shared);
+async fn next_event(shared: &Shared, driving: Option<Driver>) {
+    let event = wait_for_event(shared, driving);
     #[cfg(test)]
     let event = told_when_pending(shared, event);
     event.await;
@@ -1110,16 +1108,37 @@ async fn told_when_pending(shared: &Shared, event: impl Future<Output = ()>) {
     .await;
 }
 
-/// The wait of [`next_event`].
-async fn wait_for_event(shared: &Shared) {
-    match shared.next_deadline() {
+/// The wait of [`next_event`]: of a run (`None`), or of the loop that is `driving`. A loop listens before it looks
+/// whether it still drives: a stop (`wait_all`) between its last step and its wait either is seen by the look or wakes
+/// the listener (`notify_waiters`), so a stopped loop never waits on the `Notify` (on a runtime left idle it would wait
+/// there for good, the oldest waiter, and take the next driver's wake).
+async fn wait_for_event(shared: &Shared, driving: Option<Driver>) {
+    let notified = shared.wake.notified();
+    tokio::pin!(notified);
+    notified.as_mut().enable();
+    // the gap a stop may fall into: between listening and looking
+    #[cfg(test)]
+    {
+        let before_wait = shared.before_wait.lock().take();
+        if let Some(before_wait) = before_wait {
+            before_wait(shared);
+        }
+    }
+    let deadline = {
+        let state = shared.state.lock();
+        if driving.is_some_and(|driver| state.driver != Some(driver)) {
+            return;
+        }
+        state.timers.next_deadline()
+    };
+    match deadline {
         Some(at) => {
             tokio::select! {
-                () = shared.wake.notified() => {}
+                () = notified => {}
                 () = tokio::time::sleep_until(at) => {}
             }
         }
-        None => shared.wake.notified().await,
+        None => notified.await,
     }
 }
 
@@ -1152,6 +1171,8 @@ impl Scheduler {
                 stepped: Mutex::new(Vec::new()),
                 #[cfg(test)]
                 claiming: Mutex::new(None),
+                #[cfg(test)]
+                before_wait: Mutex::new(None),
             }),
         }
     }
@@ -1219,7 +1240,7 @@ impl Scheduler {
                 return Ok(());
             }
             tokio::select! {
-                () = next_event(&shared) => {}
+                () = next_event(&shared, None) => {}
                 () = &mut closed => return Ok(()),
             }
         }
@@ -1504,7 +1525,7 @@ async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving
         if stepped {
             tokio::task::yield_now().await;
         } else {
-            next_event(&shared).await;
+            next_event(&shared, Some(driving.driver)).await;
         }
     }
 }
