@@ -785,6 +785,55 @@ mod tests {
         variables.proxy_for(&url).unwrap().map(|proxy| format!("{proxy:?}"))
     }
 
+    /// A connection that cannot be made reads as curl's error buffer: the host as the URL names it (an IPv6 address
+    /// without its brackets), the port it names or the scheme's, and how long the attempt took.
+    #[test]
+    fn a_failed_connection_is_worded_as_curl_words_it() {
+        let words = |url: &str, reason: &str| {
+            curl_connect_error(&url::Url::parse(url).unwrap(), reason, Duration::from_millis(7))
+        };
+        assert_eq!(
+            words("http://127.0.0.1:1/", "tcp connect error: Connection refused (os error 61)"),
+            "Failed to connect to 127.0.0.1 port 1 after 7 ms: Could not connect to server"
+        );
+        assert_eq!(
+            words("https://[::1]/x", "tcp connect error"),
+            "Failed to connect to ::1 port 443 after 7 ms: Could not connect to server"
+        );
+        assert_eq!(
+            words("http://nothere.invalid/", "dns error: failed to lookup address information"),
+            "Could not resolve host: nothere.invalid"
+        );
+    }
+
+    /// A request to a port nothing listens on fails with curl's words, after `network request failed: `.
+    #[test]
+    fn a_refused_request_fails_with_curls_words() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let lua = neoc_vm_core::make_engine().unwrap();
+        set_proxy_variables(&lua, BTreeMap::new());
+        lua.globals().set("client", open(&lua).unwrap()).unwrap();
+        let main = lua
+            .load(format!(
+                "local ok, e = pcall(client.request, 'http://127.0.0.1:{port}/')\nrefused = string.gsub(e, '%d+ ms', 'n ms')"
+            ))
+            .into_function()
+            .unwrap();
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(neoc_vm_core::scheduler::Scheduler::run(&lua, main))
+            .unwrap();
+        let refused: String = lua.globals().get("refused").unwrap();
+        assert_eq!(
+            refused,
+            format!(
+                "network request failed: Failed to connect to 127.0.0.1 port {port} after n ms: Could not connect to server"
+            )
+        );
+    }
+
     #[test]
     fn the_proxy_is_chosen_as_curl_chooses_it() {
         let env = variables(&[("http_proxy", "h:1"), ("HTTPS_PROXY", "s:2"), ("ALL_PROXY", "a:3")]);

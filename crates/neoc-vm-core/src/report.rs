@@ -322,6 +322,41 @@ mod tests {
         assert_eq!(lines[13], "./a.luau:21 function f");
     }
 
+    /// A Rust callback's error is its root cause, with the callback's traceback; a traceback with no message (an
+    /// error value that is not a string) has an empty message; a stack mlua cut short but whose frames are few after
+    /// the engine's are taken out lists them all.
+    #[test]
+    fn every_shape_of_error_reads_as_lutes() {
+        let cause = std::sync::Arc::new(mlua::Error::RuntimeError("deep cause".to_owned()));
+        let inner = mlua::Error::CallbackError { traceback: String::new(), cause };
+        let error = mlua::Error::CallbackError {
+            traceback: "stack traceback:\n\t[C]: in ?\n\t./main.luau:3: in function <./main.luau:1>"
+                .to_owned(),
+            cause: std::sync::Arc::new(inner),
+        };
+        assert_eq!(lute_report(&error), "deep cause\nstacktrace:\n[C]\n./main.luau:3\n");
+        let external = mlua::Error::CallbackError {
+            traceback: String::new(),
+            cause: std::sync::Arc::new(mlua::Error::MemoryError("no room".to_owned())),
+        };
+        assert_eq!(lute_report(&external), "memory error: no room\nstacktrace:\n");
+        assert_eq!(report("stack traceback:\n\t./a.luau:1: in ?"), "\nstacktrace:\n./a.luau:1\n");
+        let few = "x\nstack traceback:\n\t./a.luau:1: in ?\n\t...\t(skipping 30 levels)\n\t./a.luau:9: in ?\n\t\
+                   ...\t(skipping many levels)";
+        assert_eq!(report(few), "x\nstacktrace:\n./a.luau:1\n./a.luau:9\n");
+    }
+
+    /// The other runs of the engine's frames: `assert`, a coroutine's `close`, and ones Lute has nothing for.
+    #[test]
+    fn each_run_of_the_engines_frames_is_what_lute_has_there() {
+        let raw = "x\nstack traceback:\n\t[C]: in function 'error'\n\tassert:3: in function <assert:1>\n\t./a.luau:2: in \
+                   ?\n\tcoroutine.close:1: in ?\n\t./a.luau:4: in ?\n\ttask.deferSelf:1: in ?\n\t./a.luau:6: in ?";
+        assert_eq!(
+            report(raw),
+            "x\nstacktrace:\n[C] function assert\n./a.luau:2\n[C] function close\n./a.luau:4\n./a.luau:6\n"
+        );
+    }
+
     #[test]
     fn a_message_with_no_traceback_has_an_empty_one() {
         assert_eq!(report("plain"), "plain\nstacktrace:\n");
@@ -340,6 +375,10 @@ mod tests {
             .set_name("@./mod.luau")
             .into_function()?;
         let table = lua.load("error({})").set_name("@./t.luau").into_function()?;
+        let number = lua.load("error(42, 0)").set_name("@./n.luau").into_function()?;
+        let (_, message): (bool, String) =
+            lua.globals().get::<mlua::Function>("xpcall")?.call((number, handler.clone()))?;
+        assert_eq!(message, "42[C] function error\n./n.luau:1\n[C] function xpcall\n");
         let xpcall: mlua::Function = lua.globals().get("xpcall")?;
         let (_, message): (bool, String) = xpcall.call((module, handler.clone()))?;
         assert_eq!(

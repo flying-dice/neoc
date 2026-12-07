@@ -196,6 +196,31 @@ pub fn luaopen_symbol(name: &str) -> String {
 mod tests {
     use super::*;
 
+    /// A file is readable when it is a regular file that opens; a folder or nothing is not; a source whose files can all
+    /// be read answers whether the file is there.
+    #[test]
+    fn a_readable_file_is_one_that_opens() {
+        let dir = std::env::temp_dir().join(format!("neoc-readable-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("x.luau");
+        std::fs::write(&file, "return 1").unwrap();
+        let path = |p: &::std::path::Path| p.to_string_lossy().into_owned();
+        assert!(FsSource.readable(&path(&file)));
+        assert!(!FsSource.readable(&path(&dir)));
+        assert!(!FsSource.readable(&path(&dir.join("missing.luau"))));
+        #[cfg(unix)]
+        {
+            use ::std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+            // root reads it anyway
+            let root = std::fs::File::open(&file).is_ok();
+            assert_eq!(FsSource.readable(&path(&file)), root);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let memory = MemorySource::new([("a.luau".to_owned(), b"x".to_vec())]);
+        assert!(memory.readable("a.luau") && !memory.readable("b.luau"));
+    }
+
     #[test]
     fn a_path_is_named_as_lute_names_a_file() {
         assert_eq!(lute_path("main.luau"), "./main.luau");

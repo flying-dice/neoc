@@ -379,3 +379,26 @@ pub fn run_if_embedded() -> bool {
     block_on_runtime("compiled", async move { run_embedded(&embedded).await });
     true
 }
+
+#[cfg(test)]
+mod tests {
+    /// A script's main chunk is given what was run, as it was given, and the script's arguments, as Lute gives them.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_main_chunk_is_given_what_was_run_and_its_arguments() {
+        let config = super::fs_package_config(None);
+        let engine =
+            super::engine_with_args("s.luau", &["a".to_owned(), "b c".to_owned()], &config);
+        let chunk = engine
+            .load("error(select('#', ...) .. ':' .. table.concat({ ... }, '|'), 0)")
+            .set_name("@./s.luau");
+        let said = super::execute(&engine, chunk)
+            .await
+            .err()
+            .map(|error| error.to_string());
+        assert!(
+            said.as_deref()
+                .is_some_and(|said| said.contains("3:s.luau|a|b c")),
+            "{said:?}"
+        );
+    }
+}

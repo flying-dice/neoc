@@ -464,6 +464,49 @@ mod tests {
         assert_eq!(super::invocation(&lua), Some(vec!["s.luau".to_owned(), "a".to_owned()]));
     }
 
+    /// The main chunk's `...` is the invocation, what is run first; with nothing recorded the chunk is called as it is.
+    #[test]
+    fn the_main_chunk_is_given_the_invocation() {
+        let lua = mlua::Lua::new();
+        let main = lua.load("return select('#', ...), ...").into_function().expect("chunk");
+        let bare: (i64,) = super::with_invocation(&lua, main.clone()).and_then(|f| f.call(())).expect("call");
+        assert_eq!(bare, (0,));
+        super::set_invocation(&lua, "s.luau", &["a".to_owned(), "b c".to_owned()]);
+        let given: (i64, String, String, String) =
+            super::with_invocation(&lua, main).and_then(|f| f.call(())).expect("call");
+        assert_eq!(given, (3, "s.luau".to_owned(), "a".to_owned(), "b c".to_owned()));
+    }
+
+    /// `typeof`'s names, and `luaL_typeerrorL`'s two wordings.
+    #[test]
+    fn a_wrong_argument_is_worded_as_luau_words_it() {
+        use mlua::{LightUserData, Value};
+        struct Plain;
+        impl mlua::UserData for Plain {}
+        let lua = mlua::Lua::new();
+        let named: Value = lua.load("return newproxy()").eval().expect("proxy");
+        let plain = Value::UserData(lua.create_userdata(Plain).expect("userdata"));
+        assert_eq!(super::type_of(&Value::Integer(1)), "number");
+        assert_eq!(super::type_of(&Value::Number(1.5)), "number");
+        assert_eq!(super::type_of(&Value::LightUserData(LightUserData(std::ptr::null_mut()))), "userdata");
+        // mlua names a userdata's type after its Rust type, as `typeof` gives it
+        assert_eq!(super::type_of(&plain), "Plain");
+        assert_eq!(super::type_of(&named), "userdata");
+        assert_eq!(super::type_of(&Value::Boolean(true)), "boolean");
+        let message = |error: LuteError| match error {
+            LuteError::Located(message) => message,
+            other => format!("{other:?}"),
+        };
+        assert_eq!(
+            message(super::type_error(Some(&Value::Nil), 2, "f", "string")),
+            "invalid argument #2 to 'f' (string expected, got nil)"
+        );
+        assert_eq!(
+            message(super::type_error(None, 1, "f", "number")),
+            "missing argument #1 to 'f' (number expected)"
+        );
+    }
+
     #[test]
     fn values_pass_through_and_engine_errors_stay_the_engines() {
         let lua = lua();
