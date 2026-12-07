@@ -2,51 +2,81 @@
 # Line coverage of the Lute compatibility code against fd-build's two gates (each 100% of lines):
 #   white box: the unit tests beside the code (cargo test of the scoped crates);
 #   black box: the built `neoc` through the real host, driven by the Lute scoreboard (scripts/lute-tests.luau) and the
-#              cucumber features (cargo test -p neoc --test features, which takes the binary from $NEOC).
-# Prints, for each, the per-file line coverage of the scoped source only (a file's test module, the `mod` that follows
-# its top-level `#[cfg(test)]`, is not counted; other `#[cfg(test)]` items are) and the lines that are missed. Each gate
+#              cucumber features (cargo test -p neoc --test features, which takes the binary from $NEOC, and runs
+#              neoc's own features/ and the features/ folder beside each runtime crate's README).
+# Prints, for each, the per-file line coverage of the scoped source only and the lines that are missed. Not counted:
+# unit-test files (`*_tests.rs`), a file's inline test module (the `mod` that follows its top-level `#[cfg(test)]`),
+# and each line marked `// coverage-excluded: <reason>`: the marker at the end of a line excludes that line; on lines of
+# its own (the reason may run on over further comment lines) it excludes the first code line after it. Mark only what
+# no test can reach (a platform's branch, an abort, an OS failure a test cannot cause), each with its reason. Each gate
 # writes its lcov and its table under the out-dir.
 #
-#   scripts/lute-coverage.sh [out-dir] [white|black|summary]
+#   scripts/lute-coverage.sh [out-dir] [white|black|both|summary] [package]
 #
-# Default out-dir target/lute-coverage; with no second argument both gates run (a cold build takes a long while).
-# `summary` only prints the tables of the lcov files an earlier run left.
+# Default out-dir target/lute-coverage; with no second argument (or `both`) both gates run (a cold build takes a long
+# while). `summary` only prints the tables of the lcov files an earlier run left.
+# With a package (`neoc-vm-lute-process`), one crate's gates, scoped to its src/: white box is its unit tests alone
+# (`cargo llvm-cov -p <package> --lib`); black box is the instrumented neoc driven by that crate's own features/ only
+# (no scoreboard, none of the other features), so each crate's stories are seen to reach each of its lines.
 # Exit status: 0 when every gate run (or, for `summary`, every table printed) covers every line and none of its tests or
 # scoreboard files failed; 1 otherwise, after the reports are written. Needs cargo-llvm-cov and llvm-tools (the pinned
 # Lute that runs the scoreboard is fetched by scripts/lute.sh):
 #   cargo install cargo-llvm-cov --locked && rustup component add llvm-tools-preview
-# The instrumented build lives in target/llvm-cov-target (several GB): delete it when done.
+# The instrumented build lives in llvm-cov-target under the target folder ($CARGO_TARGET_DIR, else target/; several
+# GB): delete it when done.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="${1:-target/lute-coverage}"
 only="${2:-both}"
+package="${3:-}"
 case "$only" in
   both | white | black | summary) ;;
   *)
-    echo "usage: scripts/lute-coverage.sh [out-dir] [white|black|summary]  (unknown mode '$only')" >&2
+    echo "usage: scripts/lute-coverage.sh [out-dir] [white|black|both|summary] [package]  (unknown mode '$only')" >&2
     exit 2
     ;;
 esac
 mkdir -p "$out"
+# where the instrumented builds go: llvm-cov-target under the target folder, as cargo-llvm-cov puts them
+base="${CARGO_TARGET_DIR:-$PWD/target}"
 
-# The Lute work's own source: the require resolver and Lute host in core, the lute crate, every native crate.
-scope='crates/neoc-vm-core/src/(luau_require|lute)\.rs|crates/neoc-vm-lute/src/lib\.rs|crates/neoc-vm-lute-native/[a-z]+/src/'
-packages=(neoc-vm-core neoc-vm-lute neoc-vm-lute-crypto neoc-vm-lute-fs neoc-vm-lute-io neoc-vm-lute-luau neoc-vm-lute-net neoc-vm-lute-process neoc-vm-lute-system neoc-vm-lute-task neoc-vm-lute-time neoc-vm-lute-vm)
+if [ -n "$package" ]; then
+  # the crate's folder, from cargo's id for it: path+file:///<dir>#<name>@<version>
+  id="$(cargo pkgid -p "$package")"
+  dir="${id#path+file://}"
+  dir="${dir%%#*}"
+  crate="${dir#"$PWD"/}"
+  scope="${crate}/src/"
+  packages=("$package")
+else
+  # The Lute work's own source: the require resolver and Lute host in core, the lute crate, every native crate.
+  scope='crates/neoc-vm-core/src/(luau_require|lute)\.rs|crates/neoc-vm-lute/src/lib\.rs|crates/neoc-vm-lute-native/[a-z]+/src/'
+  packages=(neoc-vm-core neoc-vm-lute neoc-vm-lute-crypto neoc-vm-lute-fs neoc-vm-lute-io neoc-vm-lute-luau neoc-vm-lute-net neoc-vm-lute-process neoc-vm-lute-system neoc-vm-lute-task neoc-vm-lute-time neoc-vm-lute-vm)
+fi
 
 # Prints "file lines missed percent" for the scoped files of an lcov file, then each file's missed lines.
 summarize() {
   awk -v scope="$scope" '
     /^SF:/ {
-      path = substr($0, 4); file = path; sub(/^.*\/crates\//, "crates/", file); keep = (file ~ scope)
+      path = substr($0, 4); file = path; sub(/^.*\/crates\//, "crates/", file)
+      keep = (file ~ scope) && (file !~ /_tests\.rs$/)
       cutoff = 1000000000
+      split("", excluded)
       if (keep) {
-        # the test module starts at the top-level `#[cfg(test)]` (and any attributes after it) right before a `mod`
-        n = 0; at = 0
+        # the inline test module starts at the top-level `#[cfg(test)]` (and any attributes after it) right before a
+        # `mod {`; a `mod name;` there is a test file of its own, not counted (above)
+        n = 0; at = 0; pending = 0
         while ((getline line < path) > 0) {
           n++
+          if (line ~ /coverage-excluded:/) {
+            if (line ~ /^[ \t]*\/\//) { pending = 1 } else { excluded[n] = 1 }
+          } else if (pending && line !~ /^[ \t]*\/\// && line !~ /^[ \t]*$/) {
+            excluded[n] = 1; pending = 0
+          }
+          if (cutoff < 1000000000) continue
           if (line ~ /^#\[cfg\(test\)\]/) { if (!at) at = n; continue }
           if (at && line ~ /^#\[/) continue
-          if (at && line ~ /^(pub(\([a-z]+\))? )?mod [A-Za-z_][A-Za-z0-9_]*/) { cutoff = at; break }
+          if (at && line ~ /^(pub(\([a-z]+\))? )?mod [A-Za-z_][A-Za-z0-9_]* *\{/) { cutoff = at; continue }
           at = 0
         }
         close(path)
@@ -54,7 +84,7 @@ summarize() {
     }
     keep && /^DA:/ {
       split(substr($0, 4), a, ",")
-      if (a[1] + 0 >= cutoff) next
+      if (a[1] + 0 >= cutoff || (a[1] in excluded)) next
       if (a[2] == 0) { missed[file]++; miss[file] = miss[file] " " a[1] }
       lines[file]++
     }
@@ -63,6 +93,21 @@ summarize() {
       close("sort")
       for (f in lines) if (missed[f]) print "  missed " f ":" miss[f]
     }' "$1"
+}
+
+# Lists each line marked excluded in the scoped source, with its reason, so the report shows what is not counted.
+exclusions() {
+  find crates -path '*/src/*.rs' ! -name '*_tests.rs' 2>/dev/null | grep -E "$scope" | sort | while read -r file; do
+    awk -v file="$file" '
+      /coverage-excluded:/ {
+        reason = $0; sub(/^.*coverage-excluded: */, "", reason)
+        if ($0 ~ /^[ \t]*\/\//) { pending = reason; next }
+        print "  excluded " file ":" NR ": " reason; next
+      }
+      pending != "" && /^[ \t]*\/\// { r = $0; sub(/^[ \t]*\/\/ */, "", r); pending = pending " " r; next }
+      pending != "" && !/^[ \t]*$/ { print "  excluded " file ":" NR ": " pending; pending = "" }
+    ' "$file"
+  done
 }
 
 # A gate that fails (a test or a scoreboard file) or misses lines makes the run exit 1, once every report is written.
@@ -76,6 +121,8 @@ if [ "$only" = both ] || [ "$only" = white ]; then
   cargo llvm-cov clean --workspace
   args=()
   for p in "${packages[@]}"; do args+=(-p "$p"); done
+  # one crate's gate is its unit tests alone; the Lute-wide gate keeps every test of the scoped crates
+  if [ -n "$package" ]; then args+=(--lib); fi
   if ! cargo llvm-cov --no-report --no-fail-fast "${args[@]}"; then
     echo "(some unit tests failed; coverage is still collected)"
     failed=1
@@ -84,27 +131,42 @@ if [ "$only" = both ] || [ "$only" = white ]; then
 fi
 
 if [ "$only" = both ] || [ "$only" = black ]; then
-  echo "==> black box: instrumented neoc, the Lute scoreboard and the features"
+  if [ -n "$package" ]; then
+    echo "==> black box: instrumented neoc, driven by $crate/features"
+    [ -d "$crate/features" ] || { echo "$crate has no features/ folder beside its README" >&2; exit 1; }
+  else
+    echo "==> black box: instrumented neoc, the Lute scoreboard and the features"
+  fi
   gates+=(black)
   rm -f "$out/black.lcov"
-  cargo llvm-cov clean --profraw-only
-  target="$PWD/target/llvm-cov-target"
+  # the workspace's own objects too: a unit-test binary the white box left would count its lines here, unrun
+  cargo llvm-cov clean --workspace
+  target="$base/llvm-cov-target"
   export CARGO_LLVM_COV_TARGET_DIR="$target" CARGO_LLVM_COV_BUILD_DIR="$target"
   eval "$(cargo llvm-cov show-env --sh)"
   export CARGO_TARGET_DIR="$target"
   cargo build -p neoc
   neoc="$target/debug/neoc"
-  if ! scripts/lute.sh run scripts/lute-tests.luau --neoc "$neoc"; then
-    echo "(scoreboard reported failures; coverage is still collected)"
-    failed=1
-  fi
-  if ! NEOC="$neoc" cargo test -p neoc --test features; then
-    echo "(some features failed; coverage is still collected)"
-    failed=1
+  if [ -n "$package" ]; then
+    # the crate's features alone (an absolute --input replaces the folders the runner finds), and the suite alone
+    # (`--child-run-only`: not the runner's self-checks, which run scenarios of neoc's own)
+    if ! NEOC="$neoc" cargo test -p neoc --test features -- --child-run-only --input "$PWD/$crate/features/*.feature"; then
+      echo "(some features failed; coverage is still collected)"
+      failed=1
+    fi
+  else
+    if ! scripts/lute.sh run scripts/lute-tests.luau --neoc "$neoc"; then
+      echo "(scoreboard reported failures; coverage is still collected)"
+      failed=1
+    fi
+    if ! NEOC="$neoc" cargo test -p neoc --test features; then
+      echo "(some features failed; coverage is still collected)"
+      failed=1
+    fi
   fi
   # every instrumented process wrote a profile; the report merges them (in a shell without the build's variables)
   env -u CARGO_LLVM_COV -u CARGO_LLVM_COV_SHOW_ENV -u CARGO_LLVM_COV_TARGET_DIR -u CARGO_LLVM_COV_BUILD_DIR \
-    -u RUSTC_WRAPPER -u CARGO_TARGET_DIR cargo llvm-cov report --lcov --output-path "$out/black.lcov" >/dev/null
+    -u RUSTC_WRAPPER CARGO_TARGET_DIR="$base" cargo llvm-cov report --lcov --output-path "$out/black.lcov" >/dev/null
 fi
 
 if [ "$only" = summary ]; then
@@ -120,7 +182,7 @@ for gate in ${gates[@]+"${gates[@]}"}; do
     failed=1
     continue
   fi
-  echo "==> $gate box: line coverage of the Lute source"
+  echo "==> $gate box: line coverage of ${crate:-the Lute source}"
   echo "file  lines  missed  line%"
   summarize "$out/$gate.lcov" | tee "$out/$gate.txt"
   if grep -q '^  missed ' "$out/$gate.txt"; then
@@ -128,5 +190,9 @@ for gate in ${gates[@]+"${gates[@]}"}; do
     failed=1
   fi
 done
-echo "reports kept in $out; delete target/llvm-cov-target when done"
+if [ "${#gates[@]}" -gt 0 ]; then
+  echo "==> lines not counted (coverage-excluded), with their reasons"
+  exclusions
+fi
+echo "reports kept in $out; delete $base/llvm-cov-target when done"
 exit "$failed"
