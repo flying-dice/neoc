@@ -202,6 +202,16 @@ pub mod io {
             self.source.lock().read_to_end(&mut bytes)?;
             Ok(bytes)
         }
+
+        /// The capacity a string reader still holds (zero for any other source), for the test that `read_all`
+        /// releases it.
+        #[cfg(test)]
+        pub(crate) fn held_capacity(&self) -> usize {
+            match &*self.source.lock() {
+                Source::Memory(cursor) => cursor.get_ref().capacity(),
+                _ => 0,
+            }
+        }
     }
 
     #[mlua_ir::object]
@@ -555,7 +565,9 @@ mod tests {
         let reader: mlua::AnyUserData = lua.load(r#"return io.from_string("hello world")"#).eval().unwrap();
         let reader = reader.borrow::<Reader>().unwrap().clone();
         assert_eq!(reader.read(6).unwrap().map(|b| b.0), Some(b"hello ".to_vec()));
+        assert!(reader.held_capacity() >= 11);
         assert_eq!(reader.read_all().unwrap().0, b"world");
+        assert_eq!(reader.held_capacity(), 0, "the reader still holds its backing allocation");
         assert_eq!(reader.read_all().unwrap().0, b"");
         assert_eq!(reader.read(1).unwrap(), None);
 

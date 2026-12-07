@@ -14,6 +14,7 @@ a.add_argument("--baseline", type=Path, required=True); a.add_argument("--candid
 a.add_argument("--cases", choices=["runner", "harness"], default="runner")
 a.add_argument("--sample-ms", type=int, default=100); a.add_argument("--out", type=Path, required=True)
 args = a.parse_args()
+args.baseline, args.candidate, args.out = (p.resolve() for p in (args.baseline, args.candidate, args.out))
 if args.cases == "harness":
     # fixtures/: the OpenResty pairing's compile fixture with a guard added; the runner reads cases/ and measure.luau
     # under its HERE, so they are put side by side in a scratch folder
