@@ -67,7 +67,8 @@ want="${package:-lute}"
 mark="$out/.lute-coverage"
 if [ -n "$package" ] && [ "$only" != summary ]; then
   # the crate's folder, from cargo's id for it: path+file:///<dir>#<name>@<version>, saved for `summary`
-  if ! id="$(cargo pkgid -p "$package")"; then
+  # a workspace member's id is a path below here (a registry dependency's is not, and has no source to measure)
+  if ! id="$(cargo pkgid -p "$package")" || [ "${id#path+file://"$PWD"/}" = "$id" ]; then
     echo "lute-coverage.sh: no package $package in this workspace" >&2
     exit 2
   fi
@@ -122,7 +123,8 @@ if [ -n "$package" ] && [ "$only" = summary ]; then
   scope="${crate}/src/"
   packages=("$package")
 elif [ -n "$package" ]; then
-  if ! printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv.$$" || ! mv "$out/package.tsv.$$" "$out/package.tsv"; then
+  if [ -d "$out/package.tsv" ] || ! printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv.$$" ||
+    ! mv "$out/package.tsv.$$" "$out/package.tsv"; then
     echo "lute-coverage.sh: could not save $package's folder in $out/package.tsv; no gate is run" >&2
     exit 2
   fi

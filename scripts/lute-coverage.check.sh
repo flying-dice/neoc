@@ -217,6 +217,55 @@ else
   failures=$((failures + 1))
 fi
 
+# a valid gate claims a fresh folder, and a later run of its scope accepts the mark it wrote
+fixture first-claim '' 'DA:3,1'
+gate_of_fixture first-claim-fake
+set +e
+output="$(cd "$root" && PATH="$tmp/fake-cargo-first-claim-fake:$tools" bash scripts/lute-coverage.sh fresh white fixture 2>&1)"
+set -e
+if grep -qx 'scope: fixture' "$root/fresh/.lute-coverage" 2>/dev/null &&
+  grep -qxF "$(printf 'fixture\tcrates/neoc-vm-lute-native/fixture')" "$root/fresh/package.tsv" 2>/dev/null; then
+  echo "ok    a valid gate claims a fresh folder for its scope and saves its folder"
+else
+  echo "FAIL  a valid gate did not claim a fresh folder:"
+  sed 's/^/        /' <<<"$output"
+  failures=$((failures + 1))
+fi
+set +e
+output="$(cd "$root" && PATH="$tools" bash scripts/lute-coverage.sh fresh summary fixture 2>&1)"
+set -e
+if ! grep -qE "holds the reports of|no readable scope|no gate run has written" <<<"$output"; then
+  echo "ok    a later run of the same scope accepts the mark the gate wrote"
+else
+  echo "FAIL  the gate's own mark was refused:"
+  sed 's/^/        /' <<<"$output"
+  failures=$((failures + 1))
+fi
+
+# a registry dependency is not a workspace member: it claims nothing
+fixture registry-package '' 'DA:3,1'
+mkdir -p "$tmp/fake-cargo-registry"
+printf '%s\n' '#!/bin/sh' 'echo "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.0"' >"$tmp/fake-cargo-registry/cargo"
+chmod +x "$tmp/fake-cargo-registry/cargo"
+set +e
+output="$(cd "$root" && PATH="$tmp/fake-cargo-registry:$tools" bash scripts/lute-coverage.sh fresh white serde 2>&1)"
+status=$?
+set -e
+expect "a registry dependency's gate stops" 2 "no package serde in this workspace"
+if [ ! -e "$root/fresh/.lute-coverage" ]; then
+  echo "ok    the registry package left no mark"
+else
+  echo "FAIL  a registry package claimed a folder"
+  failures=$((failures + 1))
+fi
+
+# a folder where package.tsv should be stops the gate (the index would be moved into it)
+fixture index-is-a-folder '' 'DA:3,1'
+rm "$root/out/package.tsv"
+mkdir "$root/out/package.tsv"
+gate_of_fixture index-is-a-folder
+expect "a gate whose package.tsv is a folder stops" 2 "could not save fixture's folder"
+
 # a mistyped package claims nothing: cargo knows no such package, and no mark is made
 fixture unknown-package '' 'DA:3,1'
 mkdir -p "$tmp/fake-cargo-none"
