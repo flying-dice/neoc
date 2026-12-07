@@ -1508,6 +1508,79 @@ fn run_the_suite() -> usize {
     ran
 }
 
+/// Where the comment, tag and blank lines that sit above the line holding `at` begin: they belong to what follows.
+fn with_lines_above(source: &str, at: usize) -> usize {
+    let mut start = source[..at.min(source.len())]
+        .rfind('\n')
+        .map_or(0, |i| i + 1);
+    while start > 0 {
+        let above = source[..start - 1].rfind('\n').map_or(0, |i| i + 1);
+        let line = source[above..start].trim();
+        if line.is_empty() || line.starts_with('@') || line.starts_with('#') {
+            start = above;
+        } else {
+            break;
+        }
+    }
+    start
+}
+
+/// `end`, moved back over the trailing comment, tag and blank lines: they belong to what follows.
+fn without_lines_below(source: &str, start: usize, end: usize) -> usize {
+    let mut end = end.min(source.len()).max(start);
+    while end > start {
+        let line_start = source[..end]
+            .trim_end_matches('\n')
+            .rfind('\n')
+            .map_or(0, |i| i + 1)
+            .max(start);
+        let line = source[line_start..end].trim();
+        if line.is_empty() || line.starts_with('@') || line.starts_with('#') {
+            end = line_start;
+        } else {
+            break;
+        }
+    }
+    end
+}
+
+/// The text a `@lute-bug` scenario may cite in: its own lines, from its comments and tags down to just before the next
+/// scenario's. For an expanded Scenario Outline row that is the outline's own text and the Examples block the row
+/// came from, never a sibling block (`scenario.span` covers the whole outline; `scenario.examples` holds the one block).
+fn scenario_text(scenario: &Scenario, source: &str) -> String {
+    let start = with_lines_above(source, scenario.span.start);
+    let slice =
+        |from: usize, to: usize| source[from..without_lines_below(source, from, to)].to_string();
+    let [active] = scenario.examples.as_slice() else {
+        return slice(start, scenario.span.end);
+    };
+    // the outline's text ends where its first Examples block (with the comments and tags above it) begins
+    let outline =
+        cucumber::gherkin::Feature::parse(source, cucumber::gherkin::GherkinEnv::default())
+            .ok()
+            .and_then(|feature| {
+                let rules = feature.rules.into_iter().flat_map(|rule| rule.scenarios);
+                feature
+                    .scenarios
+                    .into_iter()
+                    .chain(rules)
+                    .find(|s| s.span.start == scenario.span.start)
+            });
+    let first_block = outline
+        .iter()
+        .flat_map(|outline| &outline.examples)
+        .map(|block| with_lines_above(source, block.span.start))
+        .chain([with_lines_above(source, active.span.start)])
+        .min()
+        .unwrap_or(start);
+    let block = with_lines_above(source, active.span.start);
+    format!(
+        "{}\n{}",
+        slice(start, first_block),
+        slice(block, active.span.end)
+    )
+}
+
 /// Why a scenario tagged `@lute-bug` (on itself, its Rule or its Feature: the tags Cucumber applies) is not allowed:
 /// it must cite a `.issues/lute/<file>.md` that `exists`, in its own text or comments, or in the description of the
 /// Feature or Rule that carries the tag. `source` is the text of the feature file the scenario was parsed from.
@@ -1523,18 +1596,7 @@ fn lute_bug_problem(
     if !(on_feature || on_rule || tagged(&scenario.tags)) {
         return None;
     }
-    // The scenario's text, from the comment and tag lines above it (blank lines between them count) to its end.
-    let lines_before = &source[..scenario.span.start.min(source.len())];
-    let mut start = lines_before.len();
-    for line in lines_before.split_inclusive('\n').rev() {
-        let trimmed = line.trim_start();
-        if trimmed.is_empty() || trimmed.starts_with('@') || trimmed.starts_with('#') {
-            start -= line.len();
-        } else {
-            break;
-        }
-    }
-    let mut text = source[start..scenario.span.end.min(source.len())].to_string();
+    let mut text = scenario_text(scenario, source);
     if on_feature {
         text.push_str(feature.description.as_deref().unwrap_or_default());
     }
@@ -1561,9 +1623,12 @@ fn lute_bug_problem(
 
 /// The scenarios of the feature file `source` that [`lute_bug_problem`] refuses.
 fn uncited_lute_bugs(source: &str, exists: &dyn Fn(&str) -> bool) -> Vec<String> {
+    use cucumber::feature::Ext as _;
     let feature =
         cucumber::gherkin::Feature::parse(source, cucumber::gherkin::GherkinEnv::default())
-            .expect("a feature that parses");
+            .expect("a feature that parses")
+            .expand_examples()
+            .expect("examples that expand");
     let in_rules = feature.rules.iter().flat_map(|rule| {
         rule.scenarios
             .iter()
@@ -1626,6 +1691,25 @@ fn check_the_lute_bug_lint() {
             "e: cites no .issues/lute/<file>.md".to_string(),
         ],
         "the @lute-bug lint must catch a missing citation, a missing file, and a tag set apart from its scenario"
+    );
+    let next = "Feature: f\n\n@lute-bug\nScenario: g\n  Given x\n\n# `.issues/lute/real.md`\n@neoc-only\nScenario: h\n  Given y\n";
+    assert_eq!(
+        uncited_lute_bugs(next, &real),
+        ["g: cites no .issues/lute/<file>.md".to_string()],
+        "the next scenario's citation must not count for this one"
+    );
+    let outline = "Feature: f\n\nScenario Outline: o\n  Given <x>\n\n  @lute-bug\n  Examples:\n    | x |\n    | 1 |\n\n  \
+                   # `.issues/lute/real.md`\n  Examples:\n    | x |\n    | 2 |\n";
+    assert_eq!(
+        uncited_lute_bugs(outline, &real),
+        ["o: cites no .issues/lute/<file>.md".to_string()],
+        "a sibling Examples block's citation must not count for the tagged block's rows"
+    );
+    let cited_outline = "Feature: f\n\nScenario Outline: o\n  Given <x>\n\n  # `.issues/lute/real.md`\n  @lute-bug\n  Examples:\n    | x |\n    | 1 |\n    | 2 |\n\n  \
+                         Examples:\n    | x |\n    | 3 |\n";
+    assert!(
+        uncited_lute_bugs(cited_outline, &real).is_empty(),
+        "a citation above the tagged block counts for its rows"
     );
     let on_feature = "@lute-bug\nFeature: f\n  A bug, `.issues/lute/real.md`.\n\nScenario: a\n\nScenario: b\n  Given x\n";
     assert!(
