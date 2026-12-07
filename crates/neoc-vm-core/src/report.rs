@@ -12,7 +12,11 @@
 //! error a thread raised ([`lute_report`]), or from the stack itself while an error is being raised
 //! ([`module_trace`]: what Lute's `require` adds to the message of a module that raised).
 
-use mlua::{Lua, Value};
+use mlua::{Lua, Table, Value};
+
+/// Where the engine keeps the frames of the modules that raised a table, out of a script's reach: a weak-keyed table
+/// in the registry, the error table to its frames ([`keep_trace`]).
+const KEPT: &str = "__neoc_module_traces";
 
 /// What Lute has where the engine runs Luau of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,6 +197,22 @@ fn lute_lines(frames: &[Frame], skipped: usize) -> Vec<String> {
 /// with `eprintln!` ends it with the empty line Lute's reporter leaves.
 #[must_use]
 pub fn lute_report(error: &mlua::Error) -> String {
+    write_report(error, "")
+}
+
+/// [`lute_report`] for an error `lua` raised: a table that a module's top level raised and `require` passed through
+/// ([`module_error`]) reaches the command line as mlua's `table: 0x...`, and the frames of the module that raised it
+/// ([`keep_trace`]) follow that line, as a string error's do, innermost module first. An error that is not such a
+/// table is reported as [`lute_report`] does.
+#[must_use]
+pub fn lute_report_in(lua: &Lua, error: &mlua::Error) -> String {
+    let (message, _) = split(error);
+    let kept = kept_trace(lua, &message).map(|trace| format!("\n{trace}"));
+    write_report(error, kept.as_deref().unwrap_or(""))
+}
+
+/// The report of `error`, with `module_frames` (already ending their lines) between its message and `stacktrace:`.
+fn write_report(error: &mlua::Error, module_frames: &str) -> String {
     let (message, parsed) = split(error);
     let mut frames = Vec::new();
     let mut skipped = 0;
@@ -202,7 +222,7 @@ pub fn lute_report(error: &mlua::Error) -> String {
             Parsed::Skipped(count) => skipped += count,
         }
     }
-    let mut report = format!("{message}\nstacktrace:\n");
+    let mut report = format!("{message}{module_frames}\nstacktrace:\n");
     for line in lute_lines(&frames, skipped) {
         report.push_str(&line);
         report.push('\n');
@@ -246,6 +266,44 @@ pub fn module_trace(lua: &Lua, level: usize) -> String {
     trace
 }
 
+/// What the first line of a trace is when the error was raised by a nested `require` passing it on.
+const FROM_REQUIRE: &str = "[C] function require\n";
+
+/// Keeps the frames of the module that raised `table` ([`module_trace`] from the handler's caller), for the report of
+/// an uncaught error ([`lute_report_in`]): by the table, in a weak-keyed table in the registry, so the table itself
+/// stays as it was raised and the frames go when it does. An error a nested `require` passes on adds the outer
+/// module's frames after the inner module's, as Lute orders them; a fresh raise of the same table replaces what was
+/// kept, so a table raised again and again keeps only its latest frames.
+fn keep_trace(lua: &Lua, table: &Table) -> mlua::Result<()> {
+    let kept = if let Some(kept) = lua.named_registry_value::<Option<Table>>(KEPT)? {
+        kept
+    } else {
+        let kept = lua.create_table()?;
+        let weak = lua.create_table()?;
+        weak.raw_set("__mode", "k")?;
+        kept.set_metatable(Some(weak))?;
+        lua.set_named_registry_value(KEPT, kept.clone())?;
+        kept
+    };
+    // level 0 is the handler; 1 is what raised
+    let trace = module_trace(lua, 1);
+    let trace = match kept.raw_get::<Option<String>>(table)? {
+        Some(inner) if trace.starts_with(FROM_REQUIRE) => inner + &trace,
+        _ => trace,
+    };
+    kept.raw_set(table, trace)
+}
+
+/// The frames kept for the table that `message` names (mlua writes a table error as `table: 0x<address>`), if any.
+fn kept_trace(lua: &Lua, message: &str) -> Option<String> {
+    let address = usize::from_str_radix(message.strip_prefix("table: 0x")?, 16).ok()?;
+    let kept = lua.named_registry_value::<Option<Table>>(KEPT).ok()??;
+    kept.pairs::<Table, String>()
+        .flatten()
+        .find(|(table, _)| table.to_pointer() as usize == address)
+        .map(|(_, trace)| trace)
+}
+
 /// The `xpcall` handler of a module's top level: a message that is a string (or a number) gets the module's frames
 /// after it ([`module_trace`]), as Lute's `require` adds them; an error the host raised (a refused module, which the
 /// command line renders with its call site and fix) is left as it is, and so is a table, so a typed error (`{ kind =
@@ -258,8 +316,13 @@ pub fn module_trace(lua: &Lua, level: usize) -> String {
 /// # Errors
 /// Fails when the engine cannot allocate the string.
 pub fn module_error(lua: &Lua, error: Value) -> mlua::Result<Value> {
-    if matches!(error, Value::Error(_) | Value::Table(_)) {
-        return Ok(error);
+    match &error {
+        Value::Error(_) => return Ok(error),
+        Value::Table(table) => {
+            keep_trace(lua, table)?;
+            return Ok(error);
+        }
+        _ => {}
     }
     // level 0 is this handler; 1 is what raised
     let trace = module_trace(lua, 1);
@@ -275,7 +338,7 @@ pub fn module_error(lua: &Lua, error: Value) -> mlua::Result<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{lute_report, module_error};
+    use super::{lute_report, lute_report_in, module_error};
 
     fn report(text: &str) -> String {
         lute_report(&mlua::Error::RuntimeError(text.to_owned()))
@@ -428,6 +491,64 @@ mod tests {
                 "{wording}: {message}"
             );
         }
+        Ok(())
+    }
+
+    /// The frames of the module that raised a table are kept for the uncaught-error report, away from the table: it is
+    /// the same table with no new key, and the kept frames name the module's own line, innermost module first when a
+    /// nested `require` passes it on.
+    #[test]
+    fn a_tables_module_frames_are_kept_apart_from_it() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let typed = lua.create_table()?;
+        typed.set("kind", "not_found")?;
+        lua.globals().set("typed", typed.clone())?;
+        let xpcall: mlua::Function = lua.globals().get("xpcall")?;
+        let handler = lua.create_function(module_error)?;
+        let inner = lua.load("\nerror(typed)").set_name("@./inner.luau").into_function()?;
+        let (_, raised): (bool, mlua::Table) = xpcall.call((inner, handler.clone()))?;
+        assert!(raised == typed, "not the same table");
+        assert_eq!(raised.pairs::<String, String>().count(), 1, "a key was added");
+        let address = format!("table: {:p}", typed.to_pointer());
+        assert_eq!(
+            lute_report_in(&lua, &mlua::Error::runtime(address.clone())),
+            format!("{address}\n[C] function error\n./inner.luau:2\n[C] function xpcall\n\nstacktrace:\n")
+        );
+        // the outer module's top level calls `require`, which raises what the inner module raised
+        let rethrow = lua.load("error(typed, 0)").set_name("=__neoc_require").into_function()?;
+        lua.globals().set("rethrow", rethrow)?;
+        let outer = lua.load("rethrow()").set_name("@./outer.luau").into_function()?;
+        let (_, again): (bool, mlua::Table) = xpcall.call((outer, handler.clone()))?;
+        assert!(again == typed, "not the same table");
+        let report = lute_report_in(&lua, &mlua::Error::runtime(address.clone()));
+        assert!(
+            report.starts_with(&format!(
+                "{address}\n[C] function error\n./inner.luau:2\n[C] function xpcall\n[C] function require\n./outer.luau:1\n"
+            )),
+            "{report}"
+        );
+        // a fresh raise of the table replaces what was kept
+        let fresh = lua.load("error(typed)").set_name("@./fresh.luau").into_function()?;
+        let _: (bool, mlua::Table) = xpcall.call((fresh, handler))?;
+        let report = lute_report_in(&lua, &mlua::Error::runtime(address));
+        assert!(report.contains("./fresh.luau:1") && !report.contains("inner"), "{report}");
+        Ok(())
+    }
+
+    /// Only a table a module raised has kept frames: any other message is reported as `lute_report` does.
+    #[test]
+    fn an_error_that_is_not_a_kept_table_is_reported_as_it_is() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        for message in ["boom", "table: 0xnothex", "table: 0x10"] {
+            let error = mlua::Error::runtime(message);
+            assert_eq!(lute_report_in(&lua, &error), lute_report(&error), "{message}");
+        }
+        // with a table kept, another table is still not found
+        let xpcall: mlua::Function = lua.globals().get("xpcall")?;
+        let raise = lua.load("error({})").set_name("@./t.luau").into_function()?;
+        let _: (bool, mlua::Value) = xpcall.call((raise, lua.create_function(module_error)?))?;
+        let error = mlua::Error::runtime("table: 0x10");
+        assert_eq!(lute_report_in(&lua, &error), lute_report(&error));
         Ok(())
     }
 

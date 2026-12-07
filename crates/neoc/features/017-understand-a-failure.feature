@@ -44,3 +44,22 @@ Feature: Understand a failure from its message
     When I run neoc run -e 'local t = nil; print(t.field)'
     Then it exits with status 1
     And stderr says `<eval>:1: attempt to index nil with 'field'`
+
+  # decision 034: a module's table error passes through require unchanged, and the failure still names the module
+  @ac-8
+  Scenario: A table a required module raises and nothing catches still names that module's file and line
+    Given a file `config.luau` containing:
+      """
+      local settings = {}
+      -- a typed error, raised at the top level
+      error({ kind = "not_found" })
+      """
+    And a file `main.luau` containing:
+      """
+      local config = require("./config")
+      """
+    When I run neoc run main.luau
+    Then it exits with status 1
+    And stderr says `./config.luau:3`
+    And stderr says `./main.luau:1`
+    And stderr says `stacktrace:`

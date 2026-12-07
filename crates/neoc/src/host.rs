@@ -41,6 +41,7 @@ pub fn fail(report: &str) -> ! {
 /// (`neoc_vm::report::lute_report`). `files` reads the text of another file of the script (one the `require` that
 /// failed is in), by the name its chunk has.
 fn script_report(
+    engine: &mlua::Lua,
     e: &mlua::Error,
     source: &str,
     name: &str,
@@ -50,7 +51,7 @@ fn script_report(
         .or_else(|| errors::extract_require_error(e, source, name, files))
     {
         Some(diagnostic) => format!("{:?}", miette::Report::new(diagnostic)),
-        None => neoc_vm::report::lute_report(e),
+        None => neoc_vm::report::lute_report_in(engine, e),
     }
 }
 
@@ -67,7 +68,7 @@ pub async fn try_run_script(
     let chunk = neoc_vm::load_source(engine, source).set_name(format!("@{name}"));
     execute(engine, chunk)
         .await
-        .map_err(|e| script_report(&e, &String::from_utf8_lossy(source), name, files))
+        .map_err(|e| script_report(engine, &e, &String::from_utf8_lossy(source), name, files))
 }
 
 /// [`try_run_script`], ending the run through [`fail`] when the script fails.
