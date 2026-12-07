@@ -1,0 +1,21 @@
+# kit_example under neoc against Lute's own library: the same work as bench.lua's encode_ints, run by bench.lute.luau on
+# the pinned Lute release. Needs the Lute binary: LUTE=/path/to/lute (or `lute = "path"` below). Paths are relative to
+# this file. From a checkout of NeoC, in the kit image:
+#   docker run --rm -v "$PWD:/work" -v "$LUTE:/usr/local/bin/lute:ro" -e LUTE=/usr/local/bin/lute \
+#     IMAGE --config tooling/module-kit/example/bench/kit-lute.toml bench
+
+[module]
+name = "kit_example"   # the require and grant name
+path = ".."            # its cargo project
+
+[bench]
+script = "bench.lua"
+trials = 3
+max_ratio = 1.5        # the gate every module holds, were an operation gated
+warn_ratio = 1.1
+
+[[reference]]
+name = "lute-std-json"
+kind = "lute"          # bench.lute.luau on the pinned Lute (LUTE); nothing is fetched or built
+# script = "bench.lute.luau"   # default: the bench script's name with .lute.luau
+gate = []              # a smoke test of the pipeline, not a performance claim: no operation is gated

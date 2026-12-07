@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""neoc module kit: test, bench and profile a neoc native module against OpenResty references.
+"""neoc module kit: test, bench and profile a neoc native module against Lute (or OpenResty) references.
 
 Run from a module repository mounted at /work (kit.toml defaults to bench/kit.toml; --config PATH or
 KIT_CONFIG picks another, before the command):
 
   neoc-kit spec    [--no-bench] [--coverage] [bench options]   the module's spec against the built library
                    (benches first); --coverage runs it against an instrumented library: 100% of src/ lines or fail
-  neoc-kit bench   [--trials N] [--cpu N] [--memory SIZE] [--unconstrained]
+  neoc-kit bench   [--trials N] [--cpu N] [--memory SIZE] [--unconstrained]   neoc against every reference
   neoc-kit units   [-- gungraun args, e.g. --save-baseline=NAME | --baseline=NAME]
   neoc-kit coverage-units [-- cargo llvm-cov args]   the module's Rust unit tests, Luau embedded: 100% of src/ lines
   neoc-kit lint                    rustfmt's default style and clippy -D warnings, on every target
   neoc-kit profile OPERATION [--side neoc|REFERENCE|all] [--iterations N] [--perf]
                    [--save-baseline NAME | --baseline NAME]
   neoc-kit build
-  neoc-kit doctor [--strict]       this kit's NeoC, the module's pins checked against it, and the DRY rules
-                                   (warned; --strict, as CI runs it, fails on them). Builds nothing
+  neoc-kit doctor [--strict]       the module's names (never a reserved one), this kit's NeoC, the module's pins
+                                   checked against it, and the DRY rules (warned; --strict, as CI runs it, fails on
+                                   them). Builds nothing
   neoc-kit neoc ARGS...            neoc with the module on LUA_CPATH
+  neoc-kit lute ARGS...            the pinned Lute (LUTE, or lute in kit.toml)
   neoc-kit luajit|resty ARGS...    with a reference loadable (KIT_REFERENCE, default the first)
   neoc-kit sh
 
@@ -28,8 +30,12 @@ pins neoc-module or neoc-module-spec to another NeoC release or mlua to another 
 mlua-ir (one besides neoc-module's) or a second cucumber (one besides neoc-module-spec's), a library the
 kit's neoc would not load (`neoc module check`), and (units) a gungraun other than the kit's gungraun-runner.
 
-References are never built. kind = "openresty" loads a library OpenResty ships (cjson, ...);
-kind = "lua" uses a pinned git revision of plain Lua sources as published.
+References are never built. kind = "lute" runs a Luau script (script = ..., default bench.lute.luau beside
+the bench script) on the pinned Lute release binary, doing the same work through Lute's own library (@std,
+@batteries, @lute/*): the binary comes from the LUTE environment variable, else `lute = "path"` in the
+reference or [bench] of kit.toml, and must be Lute 1.0.0 (KIT_LUTE_VERSION names another pin). kind = "openresty"
+loads a library OpenResty ships (cjson, ...); kind = "lua" uses a pinned git revision of plain Lua sources as
+published.
 """
 
 import argparse
@@ -52,6 +58,11 @@ LUALIB = os.environ.get("KIT_LUALIB", "/usr/local/openresty/lualib")
 RESTY = os.environ.get("KIT_RESTY", "/usr/local/openresty/bin/resty")
 NEOC_REPO = "https://github.com/flying-dice/neoc"
 IMAGE = "ghcr.io/flying-dice/neoc-module-kit"
+# The Lute release every `lute` reference runs on; the binary is the one named by LUTE (or kit.toml), never a PATH lookup.
+LUTE_VERSION = os.environ.get("KIT_LUTE_VERSION", "1.0.0")
+# The namespaces neoc and Lute own: decision 033. A module takes none of them as its name or alias.
+RESERVED_NAMESPACES = ("neoc", "lute", "std", "batteries")
+REFERENCE_KINDS = ("openresty", "lua", "lute")
 RELEASE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
 
 
@@ -739,8 +750,54 @@ def coverage_report(cfg, summary, shown, title, name):
     return 0 if passed else 1
 
 
+_LUTE_VERSIONS = {}
+
+
+def lute_binary(cfg, ref):
+    """The pinned Lute binary a `lute` reference runs on: the LUTE environment variable, else `lute = "path"` in the
+    reference or [bench] (relative to kit.toml). Refuses a missing or non-executable file and any release but the
+    pin, naming the fix; never looks on PATH, where an unpinned (or an unoptimised) Lute could be."""
+    from_env = os.environ.get("LUTE")
+    configured = from_env or ref.get("lute") or cfg.bench.get("lute")
+    if not configured:
+        raise Drift(f"neoc-module-kit: reference {ref['name']} (kind = \"lute\") needs Lute {LUTE_VERSION}, and no Lute "
+                    f"is named: set LUTE=/path/to/lute in the environment (the pinned release binary), or "
+                    f"lute = \"path\" in the reference or [bench] of {cfg.path.name}")
+    binary = Path(configured) if from_env else (cfg.dir / configured)
+    where = "LUTE" if from_env else f"lute in {cfg.path.name}"
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise Drift(f"neoc-module-kit: reference {ref['name']}: {where} names {binary}, which is not an executable "
+                    f"file: point it at the Lute {LUTE_VERSION} release binary")
+    key = str(binary.resolve())
+    if key not in _LUTE_VERSIONS:
+        try:
+            done = subprocess.run([key, "--version"], capture_output=True, text=True, timeout=30)
+            _LUTE_VERSIONS[key] = (done.stdout or done.stderr).strip() if done.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            _LUTE_VERSIONS[key] = ""
+    version = _LUTE_VERSIONS[key]
+    if version.split()[-1:] != [LUTE_VERSION]:
+        raise Drift(f"neoc-module-kit: reference {ref['name']}: {binary} reports {version or 'no version'!r}, not the "
+                    f"pinned Lute {LUTE_VERSION} (`lute --version`): use the release binary the kit pins, so every "
+                    f"module is measured against the same Lute")
+    return key
+
+
+def lute_script(cfg, ref):
+    """The Luau script a `lute` reference runs, relative to kit.toml: `script`, else the bench script's name with
+    `.lute.luau` (bench.lua gives bench.lute.luau)."""
+    script = ref.get("script") or f"{Path(cfg.script).stem}.lute.luau"
+    if not (cfg.dir / script).is_file():
+        raise Drift(f"neoc-module-kit: reference {ref['name']} (kind = \"lute\") runs {script}, which is not in "
+                    f"{cfg.dir}: write it, doing the same work as the module's operations through Lute's own "
+                    f"library (@std, @batteries, @lute/*), with harness.run as bench.lua does "
+                    f"(require(\"./harness\"))")
+    return script
+
+
 def build_reference(cfg, ref):
-    """The environment that lets LuaJIT require one reference. Nothing is compiled."""
+    """The environment that lets LuaJIT require one reference (a `lute` reference needs none: it runs on the Lute
+    binary alone). Nothing is compiled."""
     if ref["kind"] == "openresty":
         return {"LUA_CPATH": f"{LUALIB}/?.so;;", "LUA_PATH": f"./?.lua;{LUALIB}/?.lua;;"}
     if ref["kind"] == "lua":
@@ -749,11 +806,17 @@ def build_reference(cfg, ref):
         patterns = ref.get("lua_path", ["?.lua", "?/init.lua"])
         lua_path = ";".join(["./?.lua"] + [str(source / p) for p in patterns]) + ";;"
         return {"LUA_PATH": lua_path, "LUA_CPATH": ";;"}
-    raise SystemExit(f"reference {ref['name']}: unknown kind {ref['kind']!r} (openresty or lua)")
+    if ref["kind"] == "lute":
+        return {}
+    raise SystemExit(f"reference {ref['name']}: unknown kind {ref['kind']!r} ({', '.join(REFERENCE_KINDS)})")
 
 
 def build(cfg, only=None):
     """Environments for each side: 'neoc' and every reference (or just those named)."""
+    for ref in cfg.references:
+        if ref["kind"] == "lute" and (only is None or ref["name"] in only):
+            lute_binary(cfg, ref)   # before the build: a missing Lute fails in seconds, not after it
+            lute_script(cfg, ref)
     envs = {"neoc": build_module(cfg)}
     for ref in cfg.references:
         if only is None or ref["name"] in only:
@@ -778,7 +841,11 @@ def commands(cfg, envs, options):
         if side == "neoc":
             sides[side] = ([NEOC, "run", "--no-prompt", "--allow", allow, cfg.script, "--", *options], env)
         else:
-            sides[side] = ([LUAJIT, cfg.script, *options], env)
+            ref = cfg.reference(side)
+            if ref["kind"] == "lute":
+                sides[side] = ([lute_binary(cfg, ref), "run", lute_script(cfg, ref), *options], env)
+            else:
+                sides[side] = ([LUAJIT, cfg.script, *options], env)
     return sides
 
 
@@ -824,7 +891,14 @@ def read(path):
         return None
 
 
-def environment(limits):
+def version_of(command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True).stdout.strip() or None
+    except OSError:
+        return None
+
+
+def environment(limits, lute=None):
     lscpu = dict(line.split(":", 1) for line in
                  subprocess.run(["lscpu"], capture_output=True, text=True).stdout.splitlines() if ":" in line)
     model = " ".join(lscpu.get(k, "").strip() for k in ("Vendor ID", "Model name")).strip(" -")
@@ -835,7 +909,8 @@ def environment(limits):
                 cgroup_cpuset=read("/sys/fs/cgroup/cpuset.cpus.effective"),
                 cgroup_memory_max=read("/sys/fs/cgroup/memory.max"),
                 neoc=subprocess.run([NEOC, "--version"], capture_output=True, text=True).stdout.strip(),
-                luajit=subprocess.run([LUAJIT, "-v"], capture_output=True, text=True).stdout.strip(),
+                luajit=version_of([LUAJIT, "-v"]),
+                lute=lute,
                 **limits)
 
 
@@ -868,7 +943,8 @@ def bench(cfg, args):
     failed = bool(neoc_runs[0]["error"])
     for name, message in neoc_runs[0]["error"].items():
         log(f"neoc {name} failed: {message}")
-    report = dict(kit=kit().report(), environment=environment(limits), trials=trials, max_ratio=max_ratio,
+    lutes = sorted({_LUTE_VERSIONS[lute_binary(cfg, r)] for r in cfg.references if r["kind"] == "lute"})
+    report = dict(kit=kit().report(), environment=environment(limits, ", ".join(lutes) or None), trials=trials, max_ratio=max_ratio,
                   warn_ratio=warn_ratio, operations={})
     rows = ["| operation | reference | neoc + module µs | reference µs | median ratio | result |",
             "|---|---|--:|--:|--:|---|"]
@@ -914,6 +990,7 @@ def bench(cfg, args):
                   + (" on Docker Desktop" if env["docker_desktop"] else "")
                   + (f"; pinned to CPU {env['pinned_cpu']}, data ≤ {env['data_limit'] >> 20} MiB"
                      if env["pinned_cpu"] is not None else "; UNCONSTRAINED")
+                  + (f"; Lute {env['lute']}" if env["lute"] else "")
                   + f"; cgroup cpu.max {env['cgroup_cpu_max']}, memory.max {env['cgroup_memory_max']}"
                   + f"; {trials} rotated trials; ratio = neoc time / reference time, gate ≤ {max_ratio}"
                   + (f", warning over {warn_ratio}" if warn_ratio is not None else ""))
@@ -1167,17 +1244,92 @@ def passthrough(cfg, tool, rest):
     if tool == "neoc":
         os.environ.update(build_module(cfg))
         os.execvp(NEOC, [NEOC, *rest])
+    if tool == "lute":
+        ref = next((r for r in cfg.references if r["kind"] == "lute"), {"name": "lute"})
+        binary = lute_binary(cfg, ref)
+        os.execvp(binary, [binary, *rest])
     ref = cfg.reference(os.environ["KIT_REFERENCE"]) if "KIT_REFERENCE" in os.environ else cfg.references[0]
     os.environ.update(build_reference(cfg, ref))
     binary = LUAJIT if tool == "luajit" else RESTY
     os.execvp(binary, [binary, *rest])
 
 
+def reserved(name):
+    """The reserved namespace a name is in (`std`, `@std`, `@std/json` and `STD` are all in `std`), or None."""
+    root = name.lstrip("@").split("/", 1)[0].lower()
+    return root if root in RESERVED_NAMESPACES else None
+
+
+def luaurc_aliases(folder):
+    """The alias names a `.luaurc` in `folder` declares ({} when there is none, or it does not read). A .luaurc is JSON
+    that Luau also lets carry comments and trailing commas."""
+    text = read_text(folder / ".luaurc")
+    if text is None:
+        return {}
+    text = re.sub(r",(\s*[}\]])", r"\1", re.sub(r"(?m)(^|[\s,{\[])//[^\n]*$", r"\1", text))
+    try:
+        aliases = json.loads(text).get("aliases", {})
+    except (ValueError, AttributeError):
+        return {}
+    return aliases if isinstance(aliases, dict) else {}
+
+
+def check_names(cfg):
+    """Names that break decision 033: a module or alias in a reserved namespace (`@neoc`, `@lute`, `@std`, `@batteries`
+    are neoc's and Lute's own, so no third-party module takes one), and a grant that names an alias. A module is
+    granted by its library's own name; the alias that reached it never enters. A list of (rule, finding with its
+    fix), read from kit.toml and the `.luaurc` of its folder, the module's project and the repository."""
+    findings = []
+    taken = ", ".join("@" + n for n in RESERVED_NAMESPACES)
+    module = cfg.module
+    names = [("[module] name", cfg.name), ("[module] lib", module.get("lib")), ("[module] alias", module.get("alias"))]
+    for key, name in names:
+        if not isinstance(name, str):
+            continue
+        if name.startswith("@"):
+            findings.append(("names", f"{cfg.path.name} {key} is {name!r}: a module is named for its library, without "
+                                      f"an @ (the alias that reaches it is the project's, and the grant is the "
+                                      f"library's name, decision 033): use {name.lstrip('@')!r}"))
+        elif (space := reserved(name)) and key != "[module] lib":
+            findings.append(("names", f"{cfg.path.name} {key} is {name!r}, in the reserved namespace @{space} "
+                                      f"({taken} are neoc's and Lute's own; a third-party module never takes one): "
+                                      f"choose a name of your own (for example acme_{name}): the name its "
+                                      f"require, library (neoc-<name>.so) and grant share"))
+    scanned = {cfg.dir, cfg.project}
+    if root := repository_root(cfg.project):
+        scanned.add(root)
+    for folder in sorted(scanned):
+        for alias in luaurc_aliases(folder):
+            if space := reserved(alias):
+                where = folder / ".luaurc"
+                findings.append(("names", f"{where} declares the alias {alias!r}, in the reserved namespace @{space} "
+                                          f"({taken} are neoc's and Lute's own): name the alias for the module, such "
+                                          f"as {{\"{module.get('alias') or cfg.name}\": \"...\"}}, and require it "
+                                          f"as @{module.get('alias') or cfg.name}"))
+    allow = cfg.bench.get("allow", [])
+    for grant in allow if isinstance(allow, list) else []:
+        if isinstance(grant, str) and grant.startswith("@"):
+            findings.append(("names", f"{cfg.path.name} [bench] allow has {grant!r}: a grant names the library, never "
+                                      f"an alias (decision 033: the grant is the library's own name, as `simd_json`, "
+                                      f"not `@simd_json`): use "
+                                      + (f"the library's own name, not the require path (a built-in module is granted "
+                                         f"as std:<name> or lib:<name>)" if "/" in grant
+                                         else repr(grant.lstrip("@")))))
+    return findings
+
+
 def doctor(cfg, strict=False):
-    """The kit, the module and its pins, without building anything; then the DRY rules: warnings, or with `strict`
-    (as NeoC's reusable workflows run it) a refusal."""
+    """The module's names, the kit, the module and its pins, without building anything; then the DRY rules: warnings,
+    or with `strict` (as NeoC's reusable workflows run it) a refusal. A reserved name or an alias in a grant is always
+    a refusal."""
     k = kit()
     print(json.dumps(dict(kit=k.report(), module=cfg.name, project=str(cfg.project), config=str(cfg.path)), indent=2))
+    names = check_names(cfg)
+    if names:
+        listed = "\n  - ".join(f"[{rule}] {finding}" for rule, finding in names)
+        raise Drift(f"neoc-module-kit: {len(names)} name(s) refused (decision 033; tooling/module-kit/README.md, "
+                    f"\"Reserved names\"):\n  - {listed}")
+    print("names: none reserved, no alias in a grant")
     check_pins(cfg)
     print("pins match this kit")
     findings = check_template(cfg)
@@ -1215,7 +1367,7 @@ def command(config, argv):
         return lint(Config(config))
     if argv and argv[0] == "coverage-units":
         return coverage_units(Config(config), [a for a in argv[1:] if a != "--"])
-    if argv and argv[0] in ("neoc", "luajit", "resty", "sh"):
+    if argv and argv[0] in ("neoc", "lute", "luajit", "resty", "sh"):
         if argv[0] == "sh":
             os.execvp("bash", ["bash", *argv[1:]])
         return passthrough(Config(config), argv[0], argv[1:])

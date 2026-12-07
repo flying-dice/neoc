@@ -1,16 +1,25 @@
 -- Generic in-process timing for one module's operations. Nothing here knows about the module.
--- The same file runs under neoc (Luau) and under OpenResty's LuaJIT, so both sides are
--- timed by identical code: warm up, time a batch, print one line per operation.
+-- The same file runs under neoc (Luau), under Lute (Luau) and under OpenResty's LuaJIT, so every
+-- side is timed by identical code: warm up, time a batch, print one line per operation.
 --
--- Script arguments (neoc: after `--`; LuaJIT: after the script) are key=value options:
+-- Script arguments (neoc: after `--`; Lute and LuaJIT: after the script) are key=value options:
 --   only=<operation>   run one operation          (profiling)
 --   iterations=<n>     timed calls per operation  (default 25)
 --   warmups=<n>        untimed calls first        (default 10)
 --   check=false        skip the result line
 local harness = {}
 
+-- Lute has no `arg` global: its script arguments are `process.args`, and `os.clock` is its monotonic clock.
+local lute_args
+if not jit and rawget(_G, "_NEOC_ARGS") == nil and rawget(_G, "arg") == nil and rawget(_G, "os") and os.clock then
+  local found, process = pcall(require, "@lute/process")
+  if found then
+    lute_args = process.args
+  end
+end
+
 local options = {}
-for _, word in ipairs(rawget(_G, "_NEOC_ARGS") or rawget(_G, "arg") or {}) do
+for _, word in ipairs(lute_args or rawget(_G, "_NEOC_ARGS") or rawget(_G, "arg") or {}) do
   local key, value = string.match(word, "^([%w_]+)=(.*)$")
   if key then
     options[key] = value
@@ -36,6 +45,14 @@ if jit then
     local start = now()
     return function()
       return now() - start
+    end
+  end
+elseif lute_args then
+  -- Lute: Luau's os.clock is monotonic.
+  stopwatch = function()
+    local start = os.clock()
+    return function()
+      return os.clock() - start
     end
   end
 else

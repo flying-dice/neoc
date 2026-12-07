@@ -7,7 +7,9 @@
 # Cargo.lock declares); `spec` builds, checks, benches and specs the example module against OpenResty's cjson; both
 # coverage gates pass on it, and fail on a copy with a line nothing runs, naming that line; the kit refuses a
 # library built for another ABI, naming the fix; doctor --strict finds nothing wrong with the example itself, only the
-# rules of a repository it cannot meet inside NeoC's tree; and it refuses a plain mlua module, naming the DRY rules.
+# rules of a repository it cannot meet inside NeoC's tree; it refuses a plain mlua module, naming the DRY rules, and a
+# reserved module name or @ grant, naming the fix; the kit's unit tests pass; and, given a Lute binary, the example
+# benches against Lute's own library.
 set -euo pipefail
 image="${1:?usage: tooling/module-kit/smoke.sh IMAGE}"
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
@@ -100,4 +102,44 @@ if ! grep -q '\[one-pin\] Cargo.toml \[dependencies\] depends on mlua itself' "$
   cat "$stale/plain.txt" >&2; exit 1
 fi
 echo "doctor --strict refuses a plain mlua module:"; grep -E '^\s+- \[(one-pin|entry)\]' "$stale/plain.txt"
+
+# The kit's own unit tests (the lute reference kind, doctor's name rules), run by the image's Python.
+docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/work" --entrypoint python3 "$image" \
+  -m unittest discover -s /work/tooling/module-kit -p 'test_*.py'
+
+# doctor refuses a module named for a reserved namespace and a grant that starts with @, with or without --strict,
+# saying why and what to use.
+cat > "$stale/reserved.toml" <<'EOF'
+[module]
+name = "std"
+path = "../tooling/module-kit/example"
+
+[bench]
+allow = ["@kit_example"]
+
+[[reference]]
+name = "openresty-cjson"
+EOF
+for strict in "" "--strict"; do
+  # shellcheck disable=SC2086
+  if docker run --rm -v "$PWD:/work" "$image" --config "${stale#"$PWD"/}/reserved.toml" doctor $strict > "$stale/reserved.txt" 2>&1; then
+    echo "doctor $strict accepted a module named std with a @ grant" >&2; exit 1
+  fi
+  if ! grep -q "reserved namespace @std" "$stale/reserved.txt" || ! grep -q "never an alias" "$stale/reserved.txt"; then
+    cat "$stale/reserved.txt" >&2; exit 1
+  fi
+done
+echo "doctor refuses reserved names and @ grants:"; grep -E '^\s+- \[names\]' "$stale/reserved.txt" | cut -c1-160
+
+# The example against Lute's own library, when a Lute 1.0.0 binary is given (KIT_SMOKE_LUTE=/path/to/lute): the kit
+# never fetches Lute, so the job that has the pinned binary opts in.
+if [ -n "${KIT_SMOKE_LUTE:-}" ]; then
+  docker run --rm -v "$PWD:/work" -v "$KIT_SMOKE_LUTE:/usr/local/bin/lute:ro" -e LUTE=/usr/local/bin/lute "$image" \
+    --config tooling/module-kit/example/bench/kit-lute.toml bench > "$stale/lute-bench.txt"
+  grep -q '| encode_ints | lute-std-json |.*| pass' "$stale/lute-bench.txt" || { cat "$stale/lute-bench.txt" >&2; exit 1; }
+  grep -q '"lute": "1.0.0"' tooling/module-kit/example/bench/out/bench.json
+  echo "bench against Lute:"; grep '| encode_ints | lute-std-json |' "$stale/lute-bench.txt"
+else
+  echo "bench against Lute skipped: set KIT_SMOKE_LUTE to a Lute 1.0.0 binary"
+fi
 echo "neoc-module-kit smoke test passed"
