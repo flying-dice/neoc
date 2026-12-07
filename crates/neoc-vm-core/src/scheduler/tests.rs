@@ -179,6 +179,13 @@ fn shared_of(lua: &Lua) -> Arc<Shared> {
     shared(lua).expect("scheduler")
 }
 
+/// The driver of the one runtime a test drives the engine from, if any.
+fn only_driver(shared: &Shared) -> Option<Driver> {
+    let state = shared.state.lock();
+    assert!(state.drivers.len() <= 1, "drivers of several runtimes: {:?}", state.drivers);
+    state.drivers.values().next().copied()
+}
+
 // ---- the queue ----
 
 /// A script that defers threads and closes them before their turn, without ever yielding, does not grow the queue:
@@ -868,7 +875,8 @@ fn the_loop_ends_once_the_engine_or_its_scheduler_is_gone() {
         "a step of a scheduler that is gone ran"
     );
     runtime().block_on(async {
-        let gone_driving = Driving { shared: weak.clone(), driver: Driver::Loop(1) };
+        let runtime = tokio::runtime::Handle::current().id();
+        let gone_driving = Driving { shared: weak.clone(), runtime, driver: Driver::Loop(1) };
         tokio::time::timeout(Duration::from_secs(5), drive(lua.weak(), weak, step.clone(), gone_driving))
             .await
             .expect("the loop of a scheduler that is gone ended");
@@ -876,15 +884,15 @@ fn the_loop_ends_once_the_engine_or_its_scheduler_is_gone() {
         let weak_lua = gone.weak();
         drop(gone);
         let live = Scheduler::new();
-        live.shared.state.lock().driver = Some(Driver::Loop(2));
-        let driving = Driving { shared: Arc::downgrade(&live.shared), driver: Driver::Loop(2) };
+        live.shared.state.lock().drivers.insert(runtime, Driver::Loop(2));
+        let driving = Driving { shared: Arc::downgrade(&live.shared), runtime, driver: Driver::Loop(2) };
         tokio::time::timeout(
             Duration::from_secs(5),
             drive(weak_lua, Arc::downgrade(&live.shared), step, driving),
         )
         .await
         .expect("the loop of an engine that is gone ended");
-        assert_eq!(live.shared.state.lock().driver, None, "the loop that ended still drives");
+        assert!(live.shared.state.lock().drivers.is_empty(), "the loop that ended still drives");
     });
 }
 
@@ -1397,10 +1405,10 @@ fn the_idle_signal_comes_only_once_the_wait_for_the_next_event_is_pending() {
     let mut cx = Context::from_waker(&waker);
     // a wake nothing waited for, left over
     shared.wake.notify_one();
-    let mut first = Box::pin(next_event(&shared));
+    let mut first = Box::pin(next_event(&shared, false));
     assert!(first.as_mut().poll(&mut cx).is_ready(), "the left-over wake ends the first wait at once");
     assert!(idled.try_recv().is_err(), "the idle signal came for a wait that never waited");
-    let mut second = Box::pin(next_event(&shared));
+    let mut second = Box::pin(next_event(&shared, false));
     assert!(second.as_mut().poll(&mut cx).is_pending(), "nothing is left to end the second wait");
     assert!(idled.try_recv().is_ok(), "the idle signal did not come for a wait that waits");
     assert!(second.as_mut().poll(&mut cx).is_pending(), "a wait polled again without a wake still waits");
@@ -1599,7 +1607,7 @@ fn a_refusal_lets_go_only_of_the_call_its_own_thread_left() {
 fn a_wait_after_a_run_has_ended_is_driven() {
     let lua = engine();
     run(&lua, "log = { 'ran' }").expect("run");
-    assert_eq!(shared_of(&lua).state.lock().driver, None, "the run that ended still drives");
+    assert_eq!(only_driver(&shared_of(&lua)), None, "the run that ended still drives");
     let waits = lua.load("wait(0.01) table.insert(log, 'waited')").into_function().expect("waits");
     // one runtime, so the loop the first wait starts is still there, idle, when the embedder stops it
     let rt = runtime();
@@ -1611,9 +1619,9 @@ fn a_wait_after_a_run_has_ended_is_driven() {
         .expect("call");
     };
     call_and_wait();
-    assert!(matches!(shared_of(&lua).state.lock().driver, Some(Driver::Loop(_))));
+    assert!(matches!(only_driver(&shared_of(&lua)), Some(Driver::Loop(_))));
     lua.app_data_ref::<Scheduler>().expect("scheduler").wait_all();
-    assert_eq!(shared_of(&lua).state.lock().driver, None, "the stopped loop still counts as driving");
+    assert_eq!(only_driver(&shared_of(&lua)), None, "the stopped loop still counts as driving");
     call_and_wait();
     assert_eq!(log(&lua), ["ran", "waited", "waited"]);
 }
@@ -1643,7 +1651,7 @@ fn a_loop_stopped_before_its_abort_handle_was_kept_never_steps() {
         .exec_async()
         .await
         .expect("exec");
-        shared.state.lock().driver
+        only_driver(&shared)
     });
     assert_eq!(log(&lua), ["a", "b"]);
     let stepped = shared.stepped.lock().clone();
@@ -1858,6 +1866,99 @@ fn a_wait_on_another_runtime_ends_while_the_first_runtime_is_idle() {
     drop(first);
 }
 
+/// A callback from a watcher opened on a second runtime runs there while the first runtime, whose loop also waits
+/// for the engine's next event, stays alive but idle: every event wakes the loop of every runtime. The second runtime
+/// once took over from the first without telling its waiting loop, and the callback's one wake went to that older,
+/// idle waiter, so the callback sat queued while the second runtime was active.
+#[test]
+fn an_idle_runtimes_loop_does_not_take_a_callbacks_wake() {
+    let lua = engine();
+    let given = with_hold(&lua);
+    let shared = shared_of(&lua);
+    let (idle, idled) = std::sync::mpsc::channel::<()>();
+    *shared.idle.lock() = Some(idle);
+    let until_idle = || async {
+        while idled.try_recv().is_err() {
+            tokio::task::yield_now().await;
+        }
+    };
+    let first = runtime();
+    first.block_on(async {
+        lua.load("log = {} defer(function() end)").exec_async().await.expect("exec");
+        tokio::time::timeout(Duration::from_secs(10), until_idle())
+            .await
+            .expect("the first runtime's loop waits");
+    });
+    runtime().block_on(async {
+        lua.load("watch(function(word) table.insert(log, word) end)").exec_async().await.expect("watch");
+        let callbacks = given.recv().expect("callbacks");
+        tokio::time::timeout(Duration::from_secs(10), until_idle())
+            .await
+            .expect("the second runtime's loop waits");
+        callbacks.call(word("event"));
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while log(&lua).is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the callback ran on the active runtime");
+    });
+    assert_eq!(log(&lua), ["event"]);
+    drop(first);
+}
+
+/// A long wait on a runtime that is being polled ends after a short wait on a second runtime has come and gone (that
+/// runtime alive but idle): the second runtime's loop never takes the first's place. It once took over, the first
+/// runtime's loop ended, and once the second runtime went idle nothing fired the long wait's timer.
+#[test]
+fn a_long_wait_ends_after_a_short_wait_on_another_runtime_has_gone_idle() {
+    let lua = engine();
+    let shared = shared_of(&lua);
+    let (idle, idled) = std::sync::mpsc::channel::<()>();
+    *shared.idle.lock() = Some(idle);
+    let long: Function = lua.load("return function() wait(1) return 'long' end").eval().expect("long");
+    let short: Function = lua.load("return function() wait(0.01) return 'short' end").eval().expect("short");
+    let first = std::thread::spawn(move || {
+        runtime().block_on(async {
+            tokio::time::timeout(Duration::from_secs(10), long.call_async::<String>(())).await
+        })
+    });
+    idled.recv_timeout(Duration::from_secs(10)).expect("the first runtime's loop waits for the long wait");
+    let second = runtime();
+    let answer = second
+        .block_on(async {
+            tokio::time::timeout(Duration::from_secs(10), short.call_async::<String>(())).await
+        })
+        .expect("the short wait ended")
+        .expect("short");
+    assert_eq!(answer, "short");
+    let long = first.join().expect("the first runtime").expect("the long wait ended").expect("long");
+    assert_eq!(long, "long");
+    drop(second);
+}
+
+/// A driver's wait for the next event listens before it looks, so it finds what came before it listened: a
+/// continuation already there ends it at once, and so does a run's work running out; a loop with nothing to do waits.
+#[test]
+fn a_wait_for_the_next_event_finds_what_came_before_it_listened() {
+    let lua = engine();
+    let shared = shared_of(&lua);
+    let waker = futures::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    shared.state.lock().continuations.push(Continuation::Cancelled { key: 0 });
+    assert!(
+        Box::pin(next_event(&shared, false)).as_mut().poll(&mut cx).is_ready(),
+        "a continuation was missed"
+    );
+    drop(std::mem::take(&mut shared.state.lock().continuations));
+    assert!(
+        Box::pin(next_event(&shared, true)).as_mut().poll(&mut cx).is_ready(),
+        "a run waited with no work left"
+    );
+    assert!(Box::pin(next_event(&shared, false)).as_mut().poll(&mut cx).is_pending(), "a loop did not wait");
+}
+
 /// A loop the embedder stopped while it waited, idle, for its next event, before its abort handle was kept, does not
 /// swallow a wake meant for the loop that replaced it: both waited on the one `Notify`, a callback's wake went to the
 /// stopped loop, which ended at its check, and the callback sat queued until unrelated work woke the new loop.
@@ -1883,7 +1984,7 @@ fn a_stopped_loop_passes_on_a_wake_meant_for_its_replacement() {
         // the stop in the gap: the first loop waits for its next event, its abort handle not kept yet
         drop(std::mem::take(&mut shared.handles.lock().items));
         shared.abort_own();
-        assert_eq!(shared.state.lock().driver, None);
+        assert_eq!(only_driver(&shared), None);
         ensure_driven(&lua, &shared).expect("a new loop");
         tokio::time::timeout(Duration::from_secs(10), until_idle()).await.expect("the new loop waits");
         callbacks.call(word("after"));
@@ -1907,11 +2008,11 @@ fn a_run_leaves_the_loop_that_drove_before_it_in_charge() {
             .exec_async()
             .await
             .expect("exec");
-        let before = shared_of(&lua).state.lock().driver;
+        let before = only_driver(&shared_of(&lua));
         assert!(matches!(before, Some(Driver::Loop(_))), "no loop drove the deferred thread");
         let main = lua.load("table.insert(log, 'run')").into_function().expect("main");
         Scheduler::run(&lua, main).await.expect("run");
-        assert_eq!(shared_of(&lua).state.lock().driver, before, "the run took the loop's place");
+        assert_eq!(only_driver(&shared_of(&lua)), before, "the run took the loop's place");
     });
 }
 
