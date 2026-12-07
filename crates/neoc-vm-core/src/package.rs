@@ -569,9 +569,10 @@ return once, wrap
 /// failed with a table (nil for anything else). It records them for the thread in `raised`
 /// ([`report::kept`](crate::report::kept)), or clears the thread's record, then raises `value` as it is. The record
 /// holds the value weakly, so a value that refers to its thread (`{ co = coroutine.running() }`) does not keep the
-/// thread, or the record, alive. A chunk of its own, never inlined into [`ONCE`], so its frame (`fail`, in the engine's
-/// `require` chunk) is always next to `error` on the stack of what it raises: that is how the report of an error nothing
-/// caught knows it came from here ([`report::lute_report_in`](crate::report::lute_report_in)).
+/// thread, or the record, alive. A chunk of its own, never inlined into [`ONCE`], so this very function is always next
+/// to `error` on the stack of what it raises: the engine keeps it ([`report::raises_through`](crate::report::raises_through))
+/// and knows by its identity that an error nothing caught came from here
+/// ([`report::thread_failed`](crate::report::thread_failed)).
 pub(crate) const FAIL: &str = r"
 local error, setmetatable, raised = error, setmetatable, ...
 local weak = { __mode = 'v' }
@@ -705,6 +706,7 @@ fn once_with(
         .set_name(crate::luau_require::REQUIRE_CHUNK)
         .set_environment(built_ins.clone())
         .call(raised.clone())?;
+    crate::report::raises_through(lua, &fail)?;
     lua.load(ONCE).set_name(crate::luau_require::REQUIRE_CHUNK).set_environment(built_ins).call((
         signal,
         fire,
@@ -992,6 +994,50 @@ mod tests {
             let report = crate::report::lute_report_in(&lua, &error);
             assert!(report.contains("\n[C] function error\n./config.luau:2\n\nstacktrace:"), "{report}");
         }
+        Ok(())
+    }
+
+    /// Only the engine's own raise counts: a thread that caught a module's table and then raised from a chunk it named
+    /// as the engine's `require`, with a function named `fail`, gets no module frames.
+    #[test]
+    fn a_raise_that_only_looks_like_the_engines_names_no_module() -> mlua::Result<()> {
+        let lua = Lua::new();
+        once_by_hand(&lua)?;
+        let globals = lua.globals();
+        let config = lua.load("error({})").set_name("@./config.luau").into_function()?;
+        globals.set("config", config)?;
+        let forged: Function = lua
+            .load("local function fail() error('unrelated', 0) end\nreturn fail")
+            .set_name(crate::luau_require::REQUIRE_CHUNK)
+            .call(())?;
+        globals.set("forged", forged)?;
+        let thread: mlua::Thread = lua
+            .load(
+                "coroutine.create(function() pcall(once, 'path:config', nil, 'config', config) forged() end)",
+            )
+            .eval()?;
+        let Err(error) = thread.resume::<()>(()) else { panic!("the thread did not fail") };
+        crate::report::thread_failed(&lua, &thread);
+        assert_eq!(crate::report::lute_report_in(&lua, &error), crate::report::lute_report(&error));
+        Ok(())
+    }
+
+    /// An engine whose scripts are compiled with no debug information still names the module whose table its main
+    /// thread did not catch.
+    #[test]
+    fn the_engines_raise_is_known_without_debug_names() -> mlua::Result<()> {
+        let lua = Lua::new();
+        lua.set_compiler(mlua::chunk::Compiler::new().set_debug_level(0));
+        once_by_hand(&lua)?;
+        let globals = lua.globals();
+        let config = lua.load("error({})").set_name("@./config.luau").into_function()?;
+        globals.set("config", config)?;
+        let thread: mlua::Thread =
+            lua.load("coroutine.create(function() once('path:config', nil, 'config', config) end)").eval()?;
+        let Err(error) = thread.resume::<()>(()) else { panic!("the thread did not fail") };
+        crate::report::thread_failed(&lua, &thread);
+        let report = crate::report::lute_report_in(&lua, &error);
+        assert!(report.contains("./config.luau"), "{report}");
         Ok(())
     }
 

@@ -12,7 +12,7 @@
 //! error a thread raised ([`lute_report`]), or from the stack itself while an error is being raised
 //! ([`module_trace`]: what Lute's `require` adds to the message of a module that raised).
 
-use mlua::{Lua, Table, Thread, Value};
+use mlua::{Function, Lua, Table, Thread, Value};
 
 /// Where the engine's `require` keeps, for each thread, what the last module load it raised to that thread failed
 /// with: out of a script's reach, a weak-keyed table in the registry, the thread to a record of the table that load
@@ -22,9 +22,9 @@ const KEPT: &str = "__neoc_module_traces";
 /// Where [`thread_failed`] sets aside the frames of the load whose failure a run's main thread raised and did not catch.
 const FAILED: &str = "__neoc_failed_require";
 
-/// The function the engine's `require` raises every error through (`FAIL` in the `package` module), as a stack names
-/// it: next to `error`, in the engine's `require` chunk, it says the error came from there.
-const RAISER: &str = "fail";
+/// Where the engine keeps the function its `require` raises every error through (`FAIL` in the `package` module,
+/// [`raises_through`]), out of a script's reach.
+const RAISER: &str = "__neoc_require_raiser";
 
 /// What Lute has where the engine runs Luau of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,29 +214,13 @@ pub fn lute_report(error: &mlua::Error) -> String {
 /// the very load whose failure the thread raised ([`thread_failed`]). Any other error is reported as [`lute_report`]
 /// does.
 ///
-/// Which raise the thread died of is read from where it stood, never from the message or by running script code:
-/// mlua keeps only the error's text and traceback. When the innermost frames are `error` called by the engine's
-/// `require` raising ([`RAISER`]), the error is what that `require` last raised to the thread, which it recorded just
-/// before; anything else (a failure the thread caught and raised again, an error of its own) gets no module frames.
+/// Which raise the thread died of is decided where it stood ([`thread_failed`]), never from the message, a name a
+/// script could give its own code, or by running script code.
 #[must_use]
 pub fn lute_report_in(lua: &Lua, error: &mlua::Error) -> String {
-    let (_, frames) = split(error);
-    let kept = raised_by_require(&frames)
-        .then(|| lua.named_registry_value::<Option<String>>(FAILED).ok().flatten())
-        .flatten()
-        .map(|trace| format!("\n{trace}"));
+    let kept =
+        lua.named_registry_value::<Option<String>>(FAILED).ok().flatten().map(|trace| format!("\n{trace}"));
     write_report(error, kept.as_deref().unwrap_or(""))
-}
-
-/// Whether the innermost of `frames` are `error` called by the engine's `require` raising ([`RAISER`]).
-fn raised_by_require(frames: &[Parsed]) -> bool {
-    let require = crate::luau_require::REQUIRE_CHUNK.trim_start_matches('=');
-    matches!(
-        frames,
-        [Parsed::Frame(error), Parsed::Frame(raiser), ..]
-            if error.native() && error.name.as_deref() == Some("error")
-                && raiser.place == require && raiser.name.as_deref() == Some(RAISER)
-    )
 }
 
 /// The report of `error`, with `module_frames` (already ending their lines) between its message and `stacktrace:`.
@@ -313,17 +297,50 @@ pub(crate) fn kept(lua: &Lua) -> mlua::Result<Table> {
     Ok(kept)
 }
 
-/// `thread`, the main thread of a run, raised an error and did not catch it: the frames of what the engine's `require`
-/// last raised to it ([`kept`]) are set aside for the report ([`lute_report_in`]) before the thread can be collected.
-/// mlua hands the host only the text of the error a thread raised (its `tostring` and a traceback), never the value, so
-/// this record, taken where the value was raised, is what the report has of it. When the registry cannot be reached
-/// nothing is set aside: the report then has no module frames to add, and the run fails as it would anyway.
+/// `raise` is the function the engine's `require` raises every error through (`FAIL` in the `package` module), which
+/// records what it raises for the thread first ([`kept`]): what [`thread_failed`] knows such a raise by.
+///
+/// # Errors
+/// Fails when the engine cannot reach its registry.
+pub(crate) fn raises_through(lua: &Lua, raise: &Function) -> mlua::Result<()> {
+    lua.set_named_registry_value(RAISER, raise)
+}
+
+/// `thread`, the main thread of a run, raised an error and did not catch it: when it raised it from the engine's
+/// `require` ([`raises_through`]), the frames of the load that failed ([`kept`]) are set aside for the report
+/// ([`lute_report_in`]); otherwise nothing is.
+///
+/// mlua hands the host only the text of the error a thread raised (its `tostring` and a traceback), never the value,
+/// but the dead thread still holds its frames: when the function at its level 1 (level 0 is `error`) is the engine's
+/// own raising function, by identity, the thread died of the very raise that wrote its record just before. That is
+/// proof a script cannot forge, as it could a chunk's or a function's name, and it needs no debug information: a
+/// thread that caught the failure and raised anything else gets no module frames. When the engine cannot read the
+/// thread or reach its registry nothing is set aside, and the run fails as it would anyway.
 pub(crate) fn thread_failed(lua: &Lua, thread: &Thread) {
-    let trace = kept(lua)
-        .and_then(|kept| kept.raw_get::<Option<Table>>(thread))
-        .and_then(|record| record.map_or(Ok(None), |record| record.raw_get::<Option<String>>("trace")))
+    let trace = raised_by_require(lua, thread)
+        .and_then(|raised| {
+            if !raised {
+                return Ok(None);
+            }
+            match kept(lua)?.raw_get::<Option<Table>>(thread)? {
+                Some(record) => record.raw_get::<Option<String>>("trace"),
+                None => Ok(None),
+            }
+        })
         .unwrap_or(None);
     let _set = lua.set_named_registry_value(FAILED, trace);
+}
+
+/// Whether the dead `thread` raised its error from the engine's `require`: the function at its level 1 is the one
+/// [`raises_through`] kept (`debug.info` of the engine's own built-ins reads a thread's frames by level).
+fn raised_by_require(lua: &Lua, thread: &Thread) -> mlua::Result<bool> {
+    let Some(raiser) = lua.named_registry_value::<Option<Function>>(RAISER)? else {
+        return Ok(false);
+    };
+    let debug: Table = crate::engine::built_ins(lua)?.raw_get("debug")?;
+    let info: Function = debug.raw_get("info")?;
+    let level_one: Value = info.call((thread, 1, "f"))?;
+    Ok(level_one == Value::Function(raiser))
 }
 
 /// The frames kept with a table the engine's `require` raised to this thread, when `error` is that very table
@@ -620,6 +637,7 @@ mod tests {
             .load(crate::package::FAIL)
             .set_name(crate::luau_require::REQUIRE_CHUNK)
             .call(super::kept(lua)?)?;
+        super::raises_through(lua, &fail)?;
         lua.globals().set("fail", fail)?;
         let thread: mlua::Thread = lua.load(format!("coroutine.create(function() {body} end)")).eval()?;
         let failed = thread.resume::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
@@ -661,8 +679,12 @@ mod tests {
             let error = failed_thread(&lua, body)?;
             assert_eq!(lute_report_in(&lua, &error), lute_report(&error), "{body}");
         }
-        let error = mlua::Error::runtime("boom");
-        assert_eq!(lute_report_in(&mlua::Lua::new(), &error), lute_report(&error));
+        // an engine with no `require` of its own has no raise to know, whatever its main thread died of
+        let bare = mlua::Lua::new();
+        let thread: mlua::Thread = bare.load("coroutine.create(function() error({}) end)").eval()?;
+        let error = thread.resume::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
+        super::thread_failed(&bare, &thread);
+        assert_eq!(lute_report_in(&bare, &error), lute_report(&error));
         Ok(())
     }
 
