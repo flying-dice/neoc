@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use neoc_vm_core::Life;
 use neoc_vm_core::engine::{install_runtime_state, make_bare_engine, set_worker_engine, worker_engine};
@@ -506,6 +507,39 @@ async fn a_child_that_fails_after_it_started_answers_no_more() {
     .await
     .unwrap();
     assert_eq!(out, "the VM stopped before it answered|the VM is no longer running");
+}
+
+/// A call whose answer is dropped marks the child stopped before it returns, so the next call refuses without queueing
+/// a request, whether or not the child has dropped its receiver yet (here it is held open).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dropped_answer_stops_the_child_before_the_next_call() {
+    let lua = engine(&Parent { grants: None, read_only: true }, &[], &Life::new()).unwrap();
+    let (calls, mut requests) = tokio::sync::mpsc::unbounded_channel();
+    let call =
+        super::forwarder(&lua, "echo".to_owned(), Arc::new(calls), Arc::new(AtomicBool::new(false))).unwrap();
+    lua.globals().set("call", call).unwrap();
+    // the child drops every reply it is sent, keeping the receiver open, and counts the requests
+    let seen = Arc::new(AtomicUsize::new(0));
+    let child = tokio::spawn({
+        let seen = seen.clone();
+        async move {
+            while let Some(request) = requests.recv().await {
+                seen.fetch_add(1, Ordering::SeqCst);
+                drop(request);
+            }
+        }
+    });
+    let out = run_on(
+        &lua,
+        r#"local _, first = pcall(call, 1)
+        local _, second = pcall(call, 2)
+        return tostring(first) .. "|" .. tostring(second)"#,
+    )
+    .await
+    .unwrap();
+    assert_eq!(out, "the VM stopped before it answered|the VM is no longer running");
+    child.abort();
+    assert_eq!(seen.load(Ordering::SeqCst), 1, "the second call queued no request");
 }
 
 /// A failure the child's own tasks report goes where the parent's log lines go.
