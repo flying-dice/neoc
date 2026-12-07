@@ -42,19 +42,29 @@
 # and stop, for that check; it runs nothing and fetches nothing.
 set -eu
 
-# Whether the arguments run a gate script, however Lute is asked to: `run <script> ...`, `<script> ...` (Lute's implicit
-# run) or `run --profile <script> ...`. The script is the first operand, after an optional `run` and any options.
+# Whether the arguments run a gate script. Lute's own options are not parsed (they take operands, and `run` is optional),
+# so the rule is one that cannot be bypassed: the run is gated when any argument names a gate script, that is, when its
+# last path component, less trailing slashes and a `.luau` extension, is `lute-tests` or `lute-tests.check`. The
+# exception is a request that prints and runs no script: `--help`, `-h` or `--version`.
 lute_gate_applies() {
-  [ "$#" -gt 0 ] || return 1
-  if [ "$1" = run ]; then shift; fi
-  while [ "$#" -gt 0 ]; do
-    case "$1" in
-      -*) shift ;;
-      lute-tests.luau | */lute-tests.luau | lute-tests.check.luau | */lute-tests.check.luau) return 0 ;;
-      *) return 1 ;;
+  gate_hit=
+  for gate_arg in "$@"; do
+    case "$gate_arg" in
+      --help | -h | --version) return 1 ;;
+    esac
+    while :; do
+      case "$gate_arg" in
+        */) gate_arg=${gate_arg%/} ;;
+        *) break ;;
+      esac
+    done
+    gate_arg=${gate_arg##*/}
+    gate_arg=${gate_arg%.luau}
+    case "$gate_arg" in
+      lute-tests | lute-tests.check) gate_hit=1 ;;
     esac
   done
-  return 1
+  [ -n "$gate_hit" ]
 }
 
 # Stops the gated run on a signal: forwards it to Lute, waits for it, removes the capture file, exits with `$1`.

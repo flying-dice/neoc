@@ -143,11 +143,14 @@ fi
 
 # which runs the launcher gates
 for yes in "run scripts/lute-tests.luau" "run ./scripts/lute-tests.check.luau" "run lute-tests.luau --neoc x" \
-  "scripts/lute-tests.luau --neoc x" "run --profile scripts/lute-tests.luau" "--profile scripts/lute-tests.check.luau"; do
+  "scripts/lute-tests.luau --neoc x" "run --profile scripts/lute-tests.luau" "--profile scripts/lute-tests.check.luau" \
+  "run --profile --frequency 1000 scripts/lute-tests.luau" "run scripts/lute-tests" "run scripts/lute-tests.luau/" \
+  "run some.luau scripts/lute-tests.luau" "run scripts/lute-tests.check/"; do
   # shellcheck disable=SC2086
   if lute_gate_applies $yes; then echo "ok    gated: $yes"; else echo "FAIL  not gated: $yes"; failures=$((failures + 1)); fi
 done
-for no in "run some.luau" "--version" "run scripts/lute-tests.luau.bak" "test scripts/lute-tests.luau" "some.luau scripts/lute-tests.luau" ""; do
+for no in "run some.luau" "--version" "run scripts/lute-tests.luau.bak" "run --help scripts/lute-tests.luau" "-h scripts/lute-tests.luau" \
+  "run scripts/lute-tests.luau --version" "run scripts/lute-tests.fixtures" ""; do
   # shellcheck disable=SC2086
   if lute_gate_applies $no; then echo "FAIL  gated: $no"; failures=$((failures + 1)); else echo "ok    not gated: $no"; fi
 done
@@ -155,7 +158,8 @@ done
 # Every way of naming the script reaches the check, through the launcher's own dispatch: a stand-in that prints no record
 # (a run cut short, exit 0) fails for each form, and a plain Lute run is exec'd untouched.
 standin $'PASS  std/a.test.luau\n'
-for form in "run scripts/lute-tests.luau" "scripts/lute-tests.luau" "run --profile scripts/lute-tests.luau" "run scripts/lute-tests.check.luau"; do
+for form in "run scripts/lute-tests.luau" "scripts/lute-tests.luau" "run --profile scripts/lute-tests.luau" "run scripts/lute-tests.check.luau" \
+  "run --profile --frequency 1000 scripts/lute-tests.luau" "run scripts/lute-tests" "run scripts/lute-tests.luau/"; do
   dstatus=0
   # shellcheck disable=SC2086
   (lute_dispatch "$stand" $form >"$tmp/out" 2>"$tmp/err") || dstatus=$?
@@ -173,6 +177,16 @@ if [ "$dstatus" = 7 ] && [ "$(cat "$tmp/out")" = "plain output" ] && ! grep -q -
   echo "ok    any other script is run as Lute runs it, with no nonce and its own status"
 else
   echo "FAIL  a plain run was changed (status $dstatus)"
+  failures=$((failures + 1))
+fi
+
+standin $'usage: lute run <script>\n' 0
+dstatus=0
+(lute_dispatch "$stand" run --help scripts/lute-tests.luau >"$tmp/out" 2>"$tmp/err") || dstatus=$?
+if [ "$dstatus" = 0 ] && [ "$(cat "$tmp/out")" = "usage: lute run <script>" ] && ! grep -q -- "--nonce" "$tmp/argv-$n"; then
+  echo "ok    run --help scripts/lute-tests.luau passes straight through, ungated"
+else
+  echo "FAIL  --help was gated (status $dstatus)"
   failures=$((failures + 1))
 fi
 
