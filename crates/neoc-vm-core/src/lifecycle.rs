@@ -72,16 +72,29 @@ const MIN_PRUNE: usize = 64;
 pub(crate) struct Pruned<T> {
     pub(crate) items: Vec<T>,
     prune_at: usize,
+    /// How many entries the prunes have looked at so far: the work adding has cost, counted for the test that it
+    /// stays linear (`spawning_many_live_tasks_is_linear`).
+    #[cfg(test)]
+    examined: usize,
 }
 
 impl<T> Pruned<T> {
     pub(crate) const fn new() -> Self {
-        Self { items: Vec::new(), prune_at: MIN_PRUNE }
+        Self {
+            items: Vec::new(),
+            prune_at: MIN_PRUNE,
+            #[cfg(test)]
+            examined: 0,
+        }
     }
 
     pub(crate) fn push(&mut self, item: T, alive: impl Fn(&T) -> bool) {
         self.items.push(item);
         if self.items.len() >= self.prune_at {
+            #[cfg(test)]
+            {
+                self.examined += self.items.len();
+            }
             self.items.retain(alive);
             self.prune_at = (self.items.len() * 2).max(MIN_PRUNE);
         }
@@ -513,26 +526,24 @@ mod tests {
         assert_eq!(released.load(Ordering::SeqCst), 101);
     }
 
-    /// Spawning does not slow down with the number of live tasks (it once scanned them all each time).
+    /// Spawning does not slow down with the number of live tasks (it once scanned them all each time). The registry
+    /// counts the entries its prunes look at: spawning n live tasks looks at fewer than 2n in all (each prune of k
+    /// live entries waits for k more spawns), where a scan per spawn would look at about n²/2. Counted, not timed, so
+    /// a loaded machine cannot fail it.
     #[tokio::test]
     async fn spawning_many_live_tasks_is_linear() {
-        let time = |n: usize| {
-            let life = Life::new();
-            let start = std::time::Instant::now();
-            for _ in 0..n {
-                life.spawn(std::future::pending::<()>());
-            }
-            let took = start.elapsed();
-            life.shutdown();
-            took
+        let life = Life::new();
+        let n = 10_000;
+        for _ in 0..n {
+            life.spawn(std::future::pending::<()>());
+        }
+        let (held, examined) = {
+            let tasks = life.inner.tasks.lock();
+            (tasks.items.len(), tasks.examined)
         };
-        let _warm = time(2000);
-        let (small, large) = (time(4000), time(32000));
-        // 8 times the tasks: linear is about 8 times the time, a scan per spawn is about 64
-        assert!(
-            large < small * 24 + Duration::from_millis(50),
-            "4000 spawns took {small:?}, 32000 took {large:?}"
-        );
+        life.shutdown();
+        assert_eq!(held, n, "every live task is held");
+        assert!(examined < 2 * n, "spawning {n} live tasks looked at {examined} entries");
     }
 
     #[tokio::test]
