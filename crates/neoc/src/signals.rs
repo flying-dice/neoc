@@ -21,42 +21,61 @@ const TERMINATED: i32 = 143;
 /// made, that is said once, as a warning, and the run goes on without the handlers (a signal then ends it as the
 /// system does).
 pub fn install_shutdown_handler() {
-    let listening = listen(
-        || {
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-        },
-        |mut signals| async move {
-            let first = signals.next().await;
-            let shutdown = ShutdownSignal::current();
-            let cleaning_up = shutdown.has_waiters();
-            shutdown.fire();
-            if !cleaning_up {
-                neoc_vm::exit(first);
-            }
-            let second = signals.next().await;
-            neoc_vm::exit(second);
-        },
-    );
-    if let Err(error) = listening {
-        tracing::warn!(error = %error, "could not listen for Ctrl-C and SIGTERM");
-        // the CLI installs no console subscriber of its own: the warning reaches the person on stderr
-        eprintln!("warning: could not listen for Ctrl-C and SIGTERM: {error}");
-    }
+    say_unlistened(listen(runtime, Signals::new, |signals| {
+        on_signals(signals, ShutdownSignal::current(), |code| {
+            neoc_vm::exit(code)
+        })
+    }));
 }
 
-/// Start a thread of its own that builds its runtime with `build`, takes the signals over in it and runs `handle` on
-/// them there. Returns once the signals are taken over, so a signal that arrives before the script runs is not lost;
-/// what could not be done (the thread, the runtime) otherwise.
-fn listen<B, H, F>(build: B, handle: H) -> Result<(), String>
+/// The runtime of the signal thread.
+fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+}
+
+/// Say, once, that the signals could not be listened for; what was said, if anything.
+fn say_unlistened(listening: Result<(), String>) -> Option<String> {
+    let error = listening.err()?;
+    tracing::warn!(error = %error, "could not listen for Ctrl-C and SIGTERM");
+    // the CLI installs no console subscriber of its own: the warning reaches the person on stderr
+    let line = format!("warning: could not listen for Ctrl-C and SIGTERM: {error}");
+    eprintln!("{line}");
+    Some(line)
+}
+
+/// What asks a run to stop: each request, as the exit status it ends a run with.
+trait Stops {
+    /// The exit status of the next request to stop.
+    fn next(&mut self) -> impl Future<Output = i32>;
+}
+
+/// The handling of the requests to stop: the first fires `shutdown` and, unless something waits on it to clean up,
+/// ends the run with `exit`; the second ends it whatever waits.
+async fn on_signals(mut signals: impl Stops, shutdown: ShutdownSignal, exit: impl Fn(i32)) {
+    let first = signals.next().await;
+    let cleaning_up = shutdown.has_waiters();
+    shutdown.fire();
+    if !cleaning_up {
+        exit(first);
+        return;
+    }
+    exit(signals.next().await);
+}
+
+/// Start a thread of its own that builds its runtime with `build`, takes the signals over in it with `take` and runs
+/// `handle` on them there. Returns once the signals are taken over, so a signal that arrives before the script runs is
+/// not lost; what could not be done (the thread, the runtime) otherwise.
+fn listen<B, T, S, H, F>(build: B, take: T, handle: H) -> Result<(), String>
 where
     B: FnOnce() -> std::io::Result<tokio::runtime::Runtime> + Send + 'static,
-    H: FnOnce(Signals) -> F + Send + 'static,
+    T: FnOnce() -> S + Send + 'static,
+    H: FnOnce(S) -> F + Send + 'static,
     F: Future<Output = ()>,
 {
     let (ready, listening) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
-    std::thread::Builder::new()
+    let spawned = std::thread::Builder::new()
         .name("neoc-signals".to_owned())
         .spawn(move || {
             let runtime = match build() {
@@ -68,15 +87,15 @@ where
             };
             let signals = {
                 let _entered = runtime.enter();
-                Signals::new()
+                take()
             };
             let _ = ready.send(Ok(()));
             runtime.block_on(handle(signals));
-        })
-        .map_err(|error| error.to_string())?;
-    listening
-        .recv()
-        .map_err(|_| "the signal thread ended before it listened".to_owned())?
+        });
+    // its error is the system refusing a thread, which no test can make it do
+    spawned.map_err(|error| error.to_string())?;
+    let said = listening.recv();
+    said.map_err(|_| "the signal thread ended before it listened".to_owned())?
 }
 
 /// The signals that ask a run to stop, each with the exit status it ends a run with.
@@ -89,7 +108,7 @@ struct Signals {
 
 impl Signals {
     /// Takes the signals over now, in the runtime entered (a signal that arrives before the handler first runs is
-    /// not lost).
+    /// not lost). A signal that cannot be taken over is never received.
     fn new() -> Self {
         #[cfg(unix)]
         {
@@ -104,8 +123,9 @@ impl Signals {
             Self {}
         }
     }
+}
 
-    /// The exit status of the next signal.
+impl Stops for Signals {
     async fn next(&mut self) -> i32 {
         #[cfg(unix)]
         {
@@ -131,54 +151,4 @@ impl Signals {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::listen;
-
-    /// The runtime is built on the signal thread itself, and the handler runs there with the signals taken over.
-    #[test]
-    fn the_signal_thread_builds_its_runtime_on_itself() {
-        let (built_on, built) = std::sync::mpsc::channel();
-        let (handled_on, handled) = std::sync::mpsc::channel();
-        let listening = listen(
-            move || {
-                let _ = built_on.send(std::thread::current().name().map(str::to_owned));
-                tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-            },
-            move |_signals| async move {
-                let _ = handled_on.send(std::thread::current().name().map(str::to_owned));
-            },
-        );
-        assert_eq!(listening, Ok(()));
-        let thread = Some("neoc-signals".to_owned());
-        assert_eq!(
-            built.recv_timeout(std::time::Duration::from_secs(10)).ok(),
-            Some(thread.clone())
-        );
-        assert_eq!(
-            handled
-                .recv_timeout(std::time::Duration::from_secs(10))
-                .ok(),
-            Some(thread)
-        );
-    }
-
-    /// A runtime that cannot be built is handed back as an error to say, not a panic, and nothing is handled.
-    #[test]
-    fn a_runtime_that_cannot_be_built_is_reported_not_a_panic() {
-        let (handled_on, handled) = std::sync::mpsc::channel::<()>();
-        let listening = listen(
-            || Err(std::io::Error::other("no runtime here")),
-            move |_signals| async move {
-                let _ = handled_on.send(());
-            },
-        );
-        assert_eq!(listening, Err("no runtime here".to_owned()));
-        assert!(
-            handled
-                .recv_timeout(std::time::Duration::from_millis(100))
-                .is_err()
-        );
-    }
-}
+mod tests;
