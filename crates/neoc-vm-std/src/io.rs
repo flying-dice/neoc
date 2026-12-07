@@ -209,7 +209,7 @@ pub mod io {
         pub(crate) fn held_capacity(&self) -> usize {
             match &*self.source.lock() {
                 Source::Memory(cursor) => cursor.get_ref().capacity(),
-                _ => 0,
+                Source::Stream(_) => 0,
             }
         }
     }
