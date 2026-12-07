@@ -81,12 +81,12 @@ is empty when there is nothing to do (`ci.yml` `test`: `env.ARGS != ''`). Never 
 
 Plugging in a new suite:
 
-- A runtime crate's features (`features/` next to the README of a crate under `crates/neoc-vm*`, such as
+- A runtime crate's features (the `features/` folder of a crate under `crates/neoc-vm*`, such as
   `crates/neoc-vm-lute-native/process/features/`) run in `neoc`'s cucumber suite (`crates/neoc/tests/features.rs`),
-  which finds those folders and drives the built binary: nothing to add. A change to the crate selects `neoc` through
-  the dependent fan-out, so the suite runs. One crate's alone: `cargo test -p neoc --test features -- --input
-  "$PWD/<crate>/features/*.feature"`. The pattern (layout, coverage gates, exclusions) is in the
-  [lute-compat skill](.agents/skills/lute-compat/SKILL.md#per-crate-features-and-coverage).
+  which finds those folders by each crate's `Cargo.toml` and drives the built binary: nothing to add. A change to the
+  crate selects `neoc` through the dependent fan-out, so the suite runs. One crate's alone: `cargo test -p neoc --test
+  features -- --input "$PWD/<crate>/features/*.feature"`. The pattern (layout, coverage gates, seams, markers) is in
+  the [lute-compat skill](.agents/skills/lute-compat/SKILL.md#per-crate-features-and-coverage).
 - A per-crate `.feature` suite that is a cargo test target of its own (next to the crate's README) runs with its crate in
   `test` through `cargo test $ARGS`: nothing to add. Its crate's dependents run it again when the crate changes, as they
   should.

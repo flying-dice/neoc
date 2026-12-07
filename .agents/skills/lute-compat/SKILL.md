@@ -44,35 +44,76 @@ template; copy its shape.
 
 - **Layout.** `README.md` at the crate root (what the module is, its Lute reference: the `definitions/*.luau` file and
   the C++, how to run its tests) and `features/*.feature` beside it. One feature per capability, written as a user
-  story ("As a script author I want to run a program and read what it wrote"), with the documented error cases at
-  capability level. Each expected output is what the pinned Lute prints for the same script: check it against Lute's
-  image (`ghcr.io/luau-lang/lute:1.0.0`, digest in `crates/neoc/tests/features.rs`) when writing the scenario, and say
-  so in the feature's description. Where neoc differs on purpose, the feature says so and story 030 records it. Edge
-  variants (each number format, each error number) belong to the unit tests, not the features.
+  story ("As a script author I want to run a program and read what it wrote"). Each expected output is what the pinned
+  Lute prints for the same script: check it against Lute's image (`ghcr.io/luau-lang/lute:1.0.0`, digest in
+  `crates/neoc/tests/features.rs`) when writing the scenario, and on macOS against the pinned Lute
+  (`scripts/lute.sh`), and say so in the feature's description. Where neoc differs on purpose, the feature says so and
+  story 030 records it.
+- **Errors in the features, variants in the units.** The rule is that edge variants (each number format, each field,
+  each index an error names) belong to the unit tests. The black-box gate pulls the other way: every error line must
+  be reached by a scenario. Settle it so: one capability-level "refused in Lute's words" scenario per entry point, with
+  one example of each documented error class, and no two of the same class (`process options must be a table`,
+  `Invalid stdio kind`, `process option 'env' must be a table`, one `string expected`). Every other variant is a unit
+  test.
 - **The runner.** The features run against the built `neoc` binary, as a user runs it, in `neoc`'s cucumber suite
-  (`crates/neoc/tests/features.rs`), which finds the `features/` folder beside the README of every crate under
-  `crates/neoc-vm*`. No test target in the crate, no `neoc-vm` dev-dependency (it would build the crate twice). A
-  scenario writes a script, runs `neoc run --allow <module> main.luau` (grants as a user gives them) and checks stdout,
-  stderr and the exit status. Reuse the suite's steps; add a generic step there only when none fits, and keep it
-  generic (`a copy of neoc at`, `the process whose id is in <file> has ended`). Tags: `@unix` for anything that runs
-  `sh`, `@macos`/`@linux` for a platform's own answer, `@needs-docker` for a live comparison with Lute's image.
-  Short loop: `cargo test -p neoc --test features -- --input "$PWD/<crate>/features/*.feature"`.
+  (`crates/neoc/tests/features.rs`), which finds the `features/` folder of every crate under `crates/neoc-vm*` by its
+  `Cargo.toml` (a README edit cannot switch a suite off). No test target in the crate, no `neoc-vm` dev-dependency (it
+  would build the crate twice). A scenario writes a script, runs `neoc run --allow <module> main.luau` (grants as a
+  user gives them) and checks stdout, stderr and the exit status. Reuse the suite's steps; add a generic step there
+  only when none fits, and keep it generic (`a copy of neoc at`, `the process whose id is in <file> has ended`). Tags,
+  on a scenario or on the whole Feature: `@unix` for anything that runs `sh` or `perl`, `@macos`/`@linux` for a
+  platform's own answer, `@needs-docker` for a live comparison with Lute's image. Short loop: `cargo test -p neoc
+  --test features -- --input "$PWD/<crate>/features/*.feature"`.
+- **Scenarios own their environment.** The runner keeps the caller's environment apart from `HOME` and neoc's own
+  variables, so a scenario sets what its script depends on: `SHELL=/bin/sh` for POSIX command lines (a `Background`
+  does it for a whole feature), every proxy variable a client reads when it tests proxies (empty counts as unset). A
+  process counts as ended once `ps` shows it gone or a zombie, since a container's first process may reap no orphan.
+  A scenario that checks something happened while the script ran asserts it from inside the script, after it has seen
+  the thing it acts on (a resume that succeeded, a live process id), since the end of the run would pass for it.
 - **Unit tests** live beside the code in `<file>_tests.rs` (`#[cfg(test)] #[path = "<file>_tests.rs"] mod tests;`),
-  not counted by either gate. What would end or change the test program (an exit, the working folder, its own binary)
-  runs in a child: the test re-runs its binary on an `#[ignore]`d child test (see `in_a_child` in
-  `process/src/lib_tests.rs`).
+  not counted by either gate. What would end or change the test program (an exit, the working folder, its environment,
+  its own binary, a signal disposition) runs in a child: the test re-runs its binary on an `#[ignore]`d child test,
+  with the environment it needs set on the child (see `in_a_child` in `process/src/lib_tests.rs`). A child run from
+  another name of the binary uses a hard link, not a copy: Linux refuses to start a file that some process holds open
+  for writing (`ETXTBSY`), and a sibling test that forks while the copy is written holds it so. Where a copy cannot be
+  avoided (another file system), run it until it starts before the test uses it.
 - **Coverage, both gates, 100% of the crate's `src/` lines**: `scripts/lute-coverage.sh <out> both <package>`.
   White box is `cargo llvm-cov -p <package> --lib` (unit tests alone). Black box is the instrumented `neoc` (`cargo
   llvm-cov show-env`) driven by that crate's features alone (`--child-run-only --input <crate>/features/*.feature`, so
   neither the scoreboard nor another crate's scenarios count). Report each gate's per-file table before and after.
-- **Exclusions** only for code no test can reach: a platform's branch, an abort or OOM path, an OS failure a test
-  cannot cause (a pipe that fails to read, a reap that fails). Mark the line: `// coverage-excluded: <reason>`, at the
-  end of the line, or on lines of its own just above it (the reason may run on). The coverage script drops marked
-  lines and lists every exclusion with its reason. An error path that is merely awkward to reach gets a test (a child
-  process, a deleted folder, a deleted binary), not a marker. A line no test reaches and no reason excuses is a missing
-  story or dead code: delete dead code; data (a table of libuv's error texts) is a table, not a `match`.
-- **No coverage gaming.** Every test asserts what it runs: a scenario or unit test that executes code without checking
-  its result is not acceptable, and neither is shaping code only to hide an unreached branch from the line count.
+  The gate is run by hand for each local pull request; CI does not run it.
+- **A seam, not a marker.** An error path that is awkward to reach gets a test. When only the system can fail it,
+  reach it through a seam a unit test substitutes:
+  - **A generic reader.** `Reader::start` takes `impl Pipe`; the test passes a pipe whose reads fail.
+  - **The system call as a closure.** `Live::wait_until` takes the `waitid`; the test passes one that is interrupted
+    or refused.
+  - **A lookup passed in.** `home_from` takes the account lookup; the test passes one that finds nothing.
+  - **The real failure, made by the test.** The test reaps a child behind the wait's back, as the kernel does under an
+    ignored `SIGCHLD`.
+
+  Before calling a path unreachable, try to reach it from outside, and compare what neoc and Lute do there. Each of
+  this crate's former exclusions could be reached, and one hid a parity bug: an ignored `SIGCHLD` broke `run` on
+  Linux.
+- **Markers**, each with its reason, at the end of the line or on comment lines just above it. The coverage script
+  drops the marked lines from the gate the marker names and lists each one with its reason.
+  - `// coverage-unit-only: <reason>` leaves the line out of the black box only. Use it for what the built binary
+    cannot be made to meet from outside (an OS call that fails, an account with no password entry), which a unit test
+    must reach through a seam and assert.
+  - `// coverage-excluded: <reason>` leaves the line out of both gates. Use it for what no test can reach: a
+    platform's branch, an abort or OOM path, a task join that fails only on a panic the code cannot raise.
+
+  A line no test reaches and no reason excuses is a missing story or dead code. Delete dead code. Data, such as a
+  table of libuv's error texts, is a table, not a `match`.
+- **No coverage gaming.** Every test asserts what it runs. A covered line whose breakage no test catches is a gap.
+  Check doubtful lines by mutation: break the line, see a test fail, revert. In the pilot, eight covered lines
+  survived:
+  - A filter with no test at its boundary: the 1024-byte `SHELL`, an empty `cwd`.
+  - A conversion applied at a call site no test exercises: NUL truncation, CRLF on stderr.
+  - A guard that did what the platform already does, and was wrong on glibc.
+  - Two `flush()` calls with no effect: `std::process::exit` already writes Rust's and C's buffers out, and no module
+    leaves a partial line in Rust's `stdout`. They were deleted.
+
+  Neither shape code only to hide an unreached branch from the line count, nor fold an error path onto a covered line.
 
 ## The loop
 
