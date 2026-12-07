@@ -194,15 +194,23 @@ Feature: Run my Lute project on neoc unchanged
       | net.luau     | @lute/net                     |              | 0      |
       | luau.luau    | @lute/luau,@lute/process      |              | 0      |
 
-  @ac-3 @needs-docker
-  Scenario: A child VM made with @lute/vm answers the same under neoc as under Lute
+  # @lute-bug: pins neoc's behaviour where Lute is buggy. Lute v1.0.0 can end a run early at a call of a child VM's
+  # function (status 0 with the rest of its output lost, or a trap), so a live run of Lute is not a reference that
+  # holds: the text below was recorded from Lute's complete runs, and neoc must print all of it, every time.
+  # .issues/lute/a-child-vm-call-can-end-the-run-early.md
+  @ac-3 @lute-bug
+  Scenario: A child VM made with @lute/vm answers as Lute's complete run does
     Given the environment variable `NEOC_ALLOW` is `@lute/vm`
     And the example script `vm.luau` from the Lute compatibility examples
     And the example script `vm-child.luau` from the Lute compatibility examples
-    When I compare the script `vm.luau` under neoc and under Lute with arguments ``
-    Then both exit with status 0
-    And both print the same, non-empty stdout
-    And both print the same stderr
+    When I run neoc run --no-prompt vm.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      list	3	3
+      1	2	3
+      in the child VM	3
+      """
 
   @ac-3 @needs-docker
   Scenario: An uncaught error prints as Lute prints it: the message, stacktrace: and the frames
@@ -417,8 +425,12 @@ Feature: Run my Lute project on neoc unchanged
     Then it exits with status 0
     And stdout is `false	could not read module "./secret.luau": permission denied`
 
-  @ac-3 @needs-docker
-  Scenario: A function of a child VM answers with its arguments and then its results, as under Lute
+  # @lute-bug: pins neoc's behaviour where Lute is buggy. Lute v1.0.0 can end a run early at a call of a child VM's
+  # function (status 0 with the rest of its output lost, or a trap), so a live run of Lute is not a reference that
+  # holds: the text below was recorded from Lute's complete runs, and neoc must print all of it, every time.
+  # .issues/lute/a-child-vm-call-can-end-the-run-early.md
+  @ac-3 @lute-bug
+  Scenario: A function of a child VM answers with its arguments and then its results, as Lute's complete run does
     Given the environment variable `NEOC_ALLOW` is `@lute/vm`
     And a file `child.luau` containing:
       """
@@ -445,10 +457,15 @@ Feature: Run my Lute project on neoc unchanged
       print(rawequal(same, t), same.kind, t.n, again)
       print(select("#", child.none(7, 8)), select("#", child.none()))
       """
-    When I compare the script `main.luau` under neoc and under Lute with arguments ``
-    Then both exit with status 0
-    And both print the same, non-empty stdout
-    And both print the same stderr
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      2	3	5
+      1	bumped
+      true	mine	1	bumped
+      2	0
+      """
 
   @ac-3 @needs-docker
   Scenario: @lute/vm refuses a module it cannot require, and a call it has no script to require from, as Lute does

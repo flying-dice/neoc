@@ -1167,8 +1167,12 @@ fn lute_run(cli: &Cli) -> &Run {
 
 #[then(regex = r"^both exit with status (\d+)$")]
 fn both_exit_with(cli: &mut Cli, status: i32) {
-    assert_eq!(lute_run(cli).status, status, "Lute: {:?}", lute_run(cli));
-    assert_eq!(cli.last().status, status, "neoc: {:?}", cli.last());
+    // both runs, whichever fails: a failure names the status each had, and what each printed
+    let (neoc, lute) = (cli.last(), lute_run(cli));
+    assert!(
+        lute.status == status && neoc.status == status,
+        "both should exit with status {status}: neoc {neoc:?} / Lute {lute:?}"
+    );
 }
 
 #[then(regex = r"^both print the same, non-empty stdout$")]
