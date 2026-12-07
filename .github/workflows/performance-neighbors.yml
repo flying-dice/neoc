@@ -145,10 +145,9 @@ jobs:
           python3 -B grade_hosted.py "$NEIGHBOR_OUTPUT/baseline.json" "$NEIGHBOR_OUTPUT/accepted.json" \
             --out "$NEIGHBOR_OUTPUT/grade.json" --plan "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
-        with:
-          submodules: true
         if: steps.control.outputs.source != ''
         with:
+          submodules: true
           ref: ${{ steps.control.outputs.source }}
           path: control-src
           persist-credentials: false

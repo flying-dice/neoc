@@ -170,10 +170,9 @@ jobs:
             exit "$status"
           fi
       - uses: actions/checkout@v7
-        with:
-          submodules: true
         if: steps.measure.outputs.source != ''
         with:
+          submodules: true
           ref: ${{ steps.measure.outputs.source }}
           path: service-control-src
           persist-credentials: false
