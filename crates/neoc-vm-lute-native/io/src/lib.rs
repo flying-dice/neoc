@@ -759,46 +759,106 @@ mod tests {
         );
     }
 
-    /// Which part a child process of [`the_real_standard_streams_are_read_and_written`] plays.
+    /// Which part a child process of [`the_real_standard_streams_are_read_and_written`] plays: `streams`, both reads;
+    /// `stalled`, the first read, then a wait that never ends, as a read whose wake was missed waits.
     const CHILD: &str = "NEOC_LUTE_IO_TEST_CHILD";
+
+    /// How long a child process has to make its reads and end.
+    const DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
+
+    /// What a child writes for its first read, and for its second (the end of its input).
+    const FIRST: &str = "read [a line\n]\n";
+    const SECOND: &str = "then [end of file]\n";
+
+    /// Runs this test binary again as a child playing `part` ([`CHILD`]), writes a line to its standard input and
+    /// closes it, and reads what the child writes until it ends. A child that has not ended by `deadline` is killed
+    /// and reaped, and the error names the read it never made, with what it wrote: the test fails instead of waiting
+    /// for ever on a child that missed a wake.
+    fn run_child(part: &str, deadline: std::time::Duration) -> Result<String, String> {
+        use std::io::{Read as _, Write as _};
+
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::the_real_standard_streams_are_read_and_written", "--nocapture"])
+            .args(["--test-threads", "1"])
+            .env(CHILD, part)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(b"a line\n").unwrap();
+        let mut stdout = child.stdout.take().unwrap();
+        let (wrote, written) = std::sync::mpsc::channel();
+        // read on a thread of its own, so the wait for it can end at the deadline; it ends when the child does
+        std::thread::spawn(move || {
+            let mut out = Vec::new();
+            let _ = stdout.read_to_end(&mut out);
+            let _ = wrote.send(String::from_utf8_lossy(&out).into_owned());
+        });
+        if let Ok(out) = written.recv_timeout(deadline) {
+            assert!(child.wait().unwrap().success(), "{out}");
+            return Ok(out);
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        let out = written.recv_timeout(DEADLINE).unwrap_or_default();
+        Err(format!("the child had not ended after {deadline:?}; it never made {}: {out:?}", missing(&out)))
+    }
+
+    /// The read a child's output `out` misses.
+    fn missing(out: &str) -> &'static str {
+        if !out.contains(FIRST) {
+            "its first read (the line written to it)"
+        } else if !out.contains(SECOND) {
+            "its second read (the end of its input)"
+        } else {
+            "its end, after both reads"
+        }
+    }
 
     /// The real standard streams, in a child process (the test reads its own standard input nowhere else): the test
     /// runs itself again in the child (which [`child`] is when [`CHILD`] is set), writes a line to its standard input
     /// and closes it, and reads what the child wrote: the line one read gave, then `end of file`.
     #[test]
     fn the_real_standard_streams_are_read_and_written() {
-        use std::io::{Read as _, Write as _};
-
-        if std::env::var_os(CHILD).is_some() {
-            child();
+        if let Some(part) = std::env::var_os(CHILD) {
+            child(&part.to_string_lossy());
             return;
         }
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "tests::the_real_standard_streams_are_read_and_written", "--nocapture"])
-            .args(["--test-threads", "1"])
-            .env(CHILD, "1")
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        child.stdin.take().unwrap().write_all(b"a line\n").unwrap();
-        let mut out = String::new();
-        child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
-        assert!(child.wait().unwrap().success(), "{out}");
-        assert!(out.contains("read [a line\n]\n"), "{out}");
-        assert!(out.contains("then [end of file]\n"), "{out}");
+        let out = run_child("streams", DEADLINE).unwrap_or_else(|error| panic!("{error}"));
+        assert!(out.contains(FIRST), "{out}");
+        assert!(out.contains(SECOND), "{out}");
     }
 
-    /// The child process of [`the_real_standard_streams_are_read_and_written`]: reads its standard input twice through
-    /// `@lute/io`, and writes what each read gave.
-    fn child() {
+    /// A child that misses a read is killed and reaped at its deadline, and the failure names the read: the test of
+    /// the real streams once read the child's output with no deadline, and waited for ever on a child that missed a
+    /// wake.
+    #[test]
+    fn a_child_that_misses_a_read_is_killed_at_its_deadline() {
+        let started = std::time::Instant::now();
+        let error =
+            run_child("stalled", std::time::Duration::from_secs(2)).expect_err("the stalled child ended");
+        assert!(error.contains("it never made its second read (the end of its input)"), "{error}");
+        assert!(error.contains(r"read [a line\n]"), "what it wrote is not in the failure: {error}");
+        assert!(started.elapsed() < DEADLINE, "the stalled child was waited for");
+        assert_eq!(missing(""), "its first read (the line written to it)");
+        assert_eq!(missing(&format!("{FIRST}{SECOND}")), "its end, after both reads");
+    }
+
+    /// The child process of [`the_real_standard_streams_are_read_and_written`]: reads its standard input through
+    /// `@lute/io` (twice, or once when `part` is `stalled`, which then waits until it is killed), and writes what each
+    /// read gave.
+    fn child(part: &str) {
         let lua = neoc_vm_core::make_engine().unwrap();
         lua.globals().set("io", open(&lua).unwrap()).unwrap();
+        lua.globals().set("stalled", part == "stalled").unwrap();
         let main = lua
             .load(
                 r#"
                 local first = io.read()
                 io.write("read [", first, "]\n")
+                if stalled then
+                    return
+                end
                 local ok, err = pcall(io.read)
                 io.write("then [", tostring(err), "]\n")
                 "#,
@@ -808,5 +868,8 @@ mod tests {
             .unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         runtime.block_on(neoc_vm_core::scheduler::Scheduler::run(&lua, main)).unwrap();
+        if part == "stalled" {
+            std::thread::sleep(DEADLINE * 10);
+        }
     }
 }
