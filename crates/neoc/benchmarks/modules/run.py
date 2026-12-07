@@ -214,16 +214,32 @@ def compare(args):
     return int(any(m["decision"] in ("review", "noisy") for m in report["modules"].values()))
 
 
-def inventory(pending):
-    measured = set()
-    for report in (HERE / "results").glob("*/comparison.json"):
-        measured.update(json.loads(report.read_text())["modules"])
-    registration = re.compile(r'^\s*#\[mlua_ir::module\("((?:std|lib):[a-z0-9_]+)"\)', re.M)
+# a module's name as scripts require it (`@neoc/json`), as it is registered with `#[mlua_ir::module("@neoc/json")]`
+REGISTRATION = re.compile(r'^\s*#\[mlua_ir::module\("(@neoc/[a-z0-9_]+)"\)', re.M)
+# the names before the rename to @neoc/* (`std:fs`, `lib:json`), under which the dated results were recorded
+FORMER_NAME = re.compile(r"(?:std|lib):([a-z0-9_]+)")
+
+
+def registrations():
+    """Every module neoc's crates register, by the name scripts require it."""
     modules = set()
     for directory in ("neoc-vm-std", "neoc-vm-lib"):
         for source in (ROOT / "crates" / directory).rglob("*.rs"):
-            modules.update(registration.findall(source.read_text()))
-    for module in sorted(modules):
+            modules.update(REGISTRATION.findall(source.read_text()))
+    return modules
+
+
+def current_name(module):
+    """A module's name today: a result recorded as `lib:json` measured `@neoc/json`."""
+    former = FORMER_NAME.fullmatch(module)
+    return f"@neoc/{former[1]}" if former else module
+
+
+def inventory(pending):
+    measured = set()
+    for report in (HERE / "results").glob("*/comparison.json"):
+        measured.update(map(current_name, json.loads(report.read_text())["modules"]))
+    for module in sorted(registrations()):
         if not pending or module not in measured:
             print(module, "measured" if module in measured else "unmeasured", sep="\t")
 
