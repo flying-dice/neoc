@@ -1350,7 +1350,13 @@ mod tests {
     /// Closing a handle another thread is reading does not hold the VM while that read holds the file: the other
     /// threads go on (here the one that has the test release the read; it once deadlocked). The test holds the
     /// writing end of the pipe itself and closes it, which ends the read, only when the script calls `release()`:
-    /// nothing in the script races (its own writer once did, and the run failed under load).
+    /// nothing in the script races (its own writer once did, and the run failed under load). The close comes once the
+    /// read holds the file (`held`), and the read must end with what it read, not refused.
+    ///
+    /// macOS can lose the end of a FIFO's input: a blocking `read` that races its only writer's close may never see
+    /// it, with no writer left (`.issues/macos/a-fifo-read-can-miss-its-only-writers-close.md`; a plain program with
+    /// no neoc in it loses it too). So when the run has not ended a second after the writer closed, the writer opens
+    /// the FIFO again and closes it, which ends the read; the test says on stderr each time it had to.
     #[cfg(unix)]
     #[test]
     fn closing_a_handle_another_thread_reads_lets_the_others_run() {
@@ -1359,11 +1365,24 @@ mod tests {
         let made = std::process::Command::new("mkfifo").arg(&pipe).status().unwrap();
         assert!(made.success());
         let (release, released) = std::sync::mpsc::channel::<()>();
+        let (ran, run_ended) = std::sync::mpsc::channel::<()>();
         // the writing end: opened once the script opens the reading end, closed when the script releases it
         let writer = std::thread::spawn(move || {
-            let writing = std::fs::OpenOptions::new().write(true).open(pipe).unwrap();
+            let writing = std::fs::OpenOptions::new().write(true).open(&pipe).unwrap();
             let _ = released.recv_timeout(std::time::Duration::from_secs(20));
             drop(writing);
+            for _ in 0..10 {
+                if run_ended.recv_timeout(std::time::Duration::from_secs(1)).is_ok() {
+                    return;
+                }
+                eprintln!(
+                    "the read missed the end of the pipe (macOS): the writer opens it again and closes it"
+                );
+                // without waiting for a reader: the read may have ended meanwhile, and closed the reading end
+                let flags =
+                    rustix::fs::OFlags::WRONLY | rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::CLOEXEC;
+                drop(rustix::fs::open(&pipe, flags, rustix::fs::Mode::empty()));
+            }
         });
         let release = lua
             .create_function(move |_, ()| {
@@ -1372,6 +1391,22 @@ mod tests {
             })
             .unwrap();
         lua.globals().set("release", release).unwrap();
+        // `held(r)`: waits, on the VM's thread, until the file of `r` is locked: by the read, the only thing that can
+        // lock it before the script closes `r`, so the close comes while the read holds the file
+        let held = lua
+            .create_function(|_, handle: mlua::AnyUserData| {
+                let file = handle.borrow::<super::Handle>()?.0.clone();
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while file.file.try_lock().is_ok() {
+                    if std::time::Instant::now() > deadline {
+                        return Err(mlua::Error::runtime("the read never locked the file"));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                Ok(())
+            })
+            .unwrap();
+        lua.globals().set("held", held).unwrap();
         let (done, finished) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             run_scheduled(
@@ -1379,18 +1414,23 @@ mod tests {
                 r#"
                 log = {}
                 local r = fs.open(dir .. "/pipe", "r")
-                defer(function() local ok = pcall(fs.read, r) table.insert(log, "read ended") end)
-                defer(function() fs.close(r) table.insert(log, "closed") end)
+                defer(function()
+                    local ok, contents = pcall(fs.read, r)
+                    table.insert(log, "read " .. tostring(ok) .. " " .. tostring(contents))
+                end)
+                defer(function() held(r) fs.close(r) table.insert(log, "closed") end)
                 defer(function() table.insert(log, "unrelated") release() end)
                 "#,
             );
+            let _ = ran.send(());
             let log: Vec<String> = lua.load("return log").eval().unwrap();
             let _ = done.send(log);
         });
         let log = finished.recv_timeout(std::time::Duration::from_secs(20)).expect("the run ended");
         writer.join().unwrap();
         assert_eq!(log.first().map(String::as_str), Some("unrelated"), "{log:?}");
-        assert!(log.iter().any(|line| line == "read ended"), "{log:?}");
+        // the read that held the file ended at the end of the pipe, with what it read (nothing), not a refusal
+        assert!(log.iter().any(|line| line == "read true "), "{log:?}");
         assert!(log.iter().any(|line| line == "closed"), "{log:?}");
         std::fs::remove_dir_all(dir).unwrap();
     }
