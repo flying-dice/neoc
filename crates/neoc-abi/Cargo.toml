@@ -5,7 +5,7 @@ version.workspace = true
 edition.workspace = true
 publish = false
 # a native module builds against this crate with its own toolchain: ask only for edition 2024, not neoc's pin
-rust-version = "1.85"
+rust-version = "1.88"
 license.workspace = true
 repository.workspace = true
 

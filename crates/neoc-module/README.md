@@ -74,7 +74,7 @@ fn main() {
 }
 ```
 
-`neoc-module` needs Rust 1.85 or later (edition 2024), whatever toolchain neoc itself is built with.
+`neoc-module` needs Rust 1.88 or later (edition 2024; mlua 0.12 declares 1.88, and so do cucumber and gungraun, which a module repository's spec and unit benches use), whatever toolchain neoc itself is built with.
 
 ## Build and use it
 
