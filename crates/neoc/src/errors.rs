@@ -122,8 +122,9 @@ pub fn extract_require_error(
     path: &str,
     files: &dyn Fn(&str) -> Option<String>,
 ) -> Option<NeocError> {
+    let raised = raised_by_require(error)?;
+    let (said, message) = not_found_in(&raised)?;
     let msg = format!("{error}");
-    let (said, message) = not_found_in(&msg)?;
     let mut lines = said.lines();
     lines.next();
 
@@ -149,24 +150,39 @@ pub fn extract_require_error(
     })
 }
 
-/// What `require` said of a module it did not find, up to the traceback, and the diagnostic's message for it. It is
-/// said one of two ways:
+/// What the failed `require` raised, when `error` is that failure itself: the error the loader or the resolver returned,
+/// as it reached the script's top through the `require` callback (or callbacks, for a module that requires) that raised
+/// it, or rethrown as it is (`error(err)`). A script's own error that only quotes one (`error("no backend: " ..
+/// tostring(err))`) is a plain error of the script's, raised by `error`, and keeps its message and its report.
+fn raised_by_require(error: &mlua::Error) -> Option<String> {
+    let mlua::Error::CallbackError { cause, .. } = error else {
+        return None;
+    };
+    match cause.as_ref() {
+        nested @ mlua::Error::CallbackError { .. } => raised_by_require(nested),
+        mlua::Error::RuntimeError(said) => Some(said.clone()),
+        mlua::Error::ExternalError(said) => Some(said.to_string()),
+        _ => None,
+    }
+}
+
+/// What `require` said of a module it did not find, and the diagnostic's message for it, when `raised` is that and
+/// nothing else. It is said one of two ways:
 /// - by `package.loaders`, for a name looked up there: `module 'x' not found:` and a line from each loader;
 /// - by the resolver, for a name below a mount that is no module there (`@neoc/jsn`): `require: unknown module
 ///   "@neoc/jsn"` and the closest names, on one line. It is the same failure, so it is told the same way.
-fn not_found_in(msg: &str) -> Option<(&str, String)> {
+fn not_found_in(raised: &str) -> Option<(&str, String)> {
     const UNKNOWN: &str = "require: unknown module \"";
-    if let Some(at) = msg.find("' not found:") {
-        let start = msg[..at].rfind("module '")?;
-        // what `require` says ends where the traceback starts
-        let said = msg[start..].split("\nstack traceback:").next()?;
-        let message = said.lines().next()?.trim_end_matches(':').to_string();
-        return Some((said, message));
+    if raised.starts_with("module '") {
+        let first = raised.lines().next()?;
+        let message = first
+            .strip_suffix(':')
+            .filter(|line| line.ends_with("' not found"))?;
+        return Some((raised, message.to_owned()));
     }
-    let start = msg.find(UNKNOWN)?;
-    let said = msg[start..].lines().next()?;
-    let name = said[UNKNOWN.len()..].split_once('"')?.0;
-    Some((said, format!("module '{name}' not found")))
+    let said = raised.strip_prefix(UNKNOWN)?.lines().next()?;
+    let name = said.split_once('"')?.0;
+    Some((raised.lines().next()?, format!("module '{name}' not found")))
 }
 
 fn parse_require_message(msg: &str) -> (Option<String>, Option<String>) {
@@ -338,16 +354,64 @@ mod tests {
         assert_eq!((span.offset(), span.len()), (0, 0));
     }
 
+    /// The error a `require` that failed raises, as it reaches the script's top: what the loader or the resolver said,
+    /// through the callback that said it.
+    fn failed_require(cause: mlua::Error, traceback: &str) -> mlua::Error {
+        mlua::Error::CallbackError {
+            traceback: traceback.to_owned(),
+            cause: std::sync::Arc::new(cause),
+        }
+    }
+
     #[test]
     fn extract_require_error_skips_non_require_messages() {
         let err = mlua::Error::external("totally unrelated boom");
         assert!(extract_require_error(&err, "src", "p", &|_| None).is_none());
+        let other = failed_require(mlua::Error::external("boom"), "stack traceback:");
+        assert!(extract_require_error(&other, "src", "p", &|_| None).is_none());
+        let neither = failed_require(
+            mlua::Error::MemoryError("out".to_owned()),
+            "stack traceback:",
+        );
+        assert!(extract_require_error(&neither, "src", "p", &|_| None).is_none());
+    }
+
+    #[test]
+    fn a_script_error_that_quotes_a_failed_require_keeps_its_own_message() {
+        // `error("Cannot load the configured JSON backend: " .. tostring(err))` after a `pcall(require, ...)`
+        let wrapped = mlua::Error::RuntimeError(
+            "./w.luau:2: Cannot load the configured JSON backend: runtime error: module 'nothing' not found:\n\t\
+             no file './nothing.luau'\nstack traceback:\n\t[C]: in function 'error'\n\t./w.luau:2: in main chunk"
+                .to_owned(),
+        );
+        assert!(extract_require_error(&wrapped, "", "./w.luau", &|_| None).is_none());
+        // so it is, when the script's error is raised from a callback of its own
+        let quoted = failed_require(
+            mlua::Error::RuntimeError(
+                "no backend: require: unknown module \"@neoc/jsn\" — did you mean \"@neoc/json\"?"
+                    .to_owned(),
+            ),
+            "stack traceback:\n\t./w.luau:2: in main chunk",
+        );
+        assert!(extract_require_error(&quoted, "", "./w.luau", &|_| None).is_none());
+        let not_said = failed_require(
+            mlua::Error::RuntimeError("module 'x' is not offered here".to_owned()),
+            "stack traceback:",
+        );
+        assert!(extract_require_error(&not_said, "", "./w.luau", &|_| None).is_none());
     }
 
     #[test]
     fn extract_require_error_builds_module_not_found_with_help() {
-        let raw = "module 'jsn' not found:\n\tno field package.preload['jsn'] — did you mean \"@neoc/json\"? available: @neoc/json\n\tno file './jsn.luau'\nstack traceback:\n\t[C]: in ?\n\tt.lua:2: in function <t.lua:1>";
-        let err = mlua::Error::external(raw);
+        let raw = "module 'jsn' not found:\n\tno field package.preload['jsn'] — did you mean \"@neoc/json\"? available: @neoc/json\n\tno file './jsn.luau'";
+        // as it reaches the top through the callbacks of a module that requires it
+        let err = failed_require(
+            failed_require(
+                mlua::Error::RuntimeError(raw.to_owned()),
+                "stack traceback:\n\t[C]: in ?\n\tt.lua:2: in function <t.lua:1>\n\tmain.luau:1: in main chunk",
+            ),
+            "stack traceback:\n\tmain.luau:1: in main chunk",
+        );
         let src = "local x = 1\nrequire(\"jsn\")\n";
         let neoc = extract_require_error(&err, src, "t.lua", &|_| None).expect("should classify");
         let NeocError::ModuleNotFound {
@@ -373,9 +437,12 @@ mod tests {
     #[test]
     fn a_name_below_a_mount_that_is_no_module_there_is_a_module_not_found() {
         let raw = "require: unknown module \"@neoc/jsn\" — did you mean \"@neoc/json\"? available: @neoc/base64, \
-                   @neoc/json\nstack traceback:\n\t[C]: in function 'proxyrequire'\n\t__mlua_require:22: in function \
-                   <__mlua_require:11>\n\t./t.luau:2: in main chunk";
-        let err = mlua::Error::external(raw);
+                   @neoc/json";
+        let err = failed_require(
+            mlua::Error::external(raw),
+            "stack traceback:\n\t[C]: in function 'proxyrequire'\n\t__mlua_require:22: in function \
+             <__mlua_require:11>\n\t./t.luau:2: in main chunk",
+        );
         let src = "local x = 1\nlocal json = require(\"@neoc/jsn\")\n";
         let Some(NeocError::ModuleNotFound {
             message,
@@ -396,14 +463,20 @@ mod tests {
             r#"require("@neoc/jsn")"#
         );
         // a quote the name cannot end at is no unknown-module message
-        let unended = mlua::Error::external("require: unknown module \"@neoc/jsn");
+        let unended = failed_require(
+            mlua::Error::external("require: unknown module \"@neoc/jsn"),
+            "stack traceback:",
+        );
         assert!(extract_require_error(&unended, src, "./t.luau", &|_| None).is_none());
     }
 
     #[test]
     fn a_former_built_in_name_is_told_its_new_name() {
-        let raw = "module 'std:fs' not found:\n\tno field package.preload['std:fs'] — std:fs is now @neoc/fs\nstack traceback:\n\t[C]: in ?";
-        let err = mlua::Error::external(raw);
+        let raw = "module 'std:fs' not found:\n\tno field package.preload['std:fs'] — std:fs is now @neoc/fs";
+        let err = failed_require(
+            mlua::Error::RuntimeError(raw.to_owned()),
+            "stack traceback:\n\t[C]: in ?",
+        );
         let neoc = extract_require_error(&err, "require(\"std:fs\")\n", "t.lua", &|_| None)
             .expect("classified");
         let NeocError::ModuleNotFound { suggestion, .. } = neoc else {

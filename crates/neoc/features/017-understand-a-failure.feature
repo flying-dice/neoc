@@ -59,3 +59,22 @@ Feature: Understand a failure from its message
     And stderr says `main.luau:2`
     And stderr says `did you mean "@neoc/json"?`
     And stderr does not contain `stacktrace:`
+
+  @ac-2 @ac-8
+  Scenario Outline: A script's own error that quotes a failed require keeps its message and Lute's report
+    Given a file `main.luau` containing:
+      """
+      local ok, err = pcall(require, <name>)
+      error("Cannot load the configured JSON backend: " .. tostring(err))
+      """
+    When I run neoc run main.luau
+    Then it exits with status 1
+    And stderr says `./main.luau:2: Cannot load the configured JSON backend: `
+    And stderr says `stacktrace:`
+    And stderr says `[C] function error`
+    And stderr does not contain `neoc::E0001`
+
+    Examples:
+      | name           |
+      | "nothing_here" |
+      | "@neoc/jsn"    |
