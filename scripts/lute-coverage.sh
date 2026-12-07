@@ -56,16 +56,34 @@ case "$only" in
     exit 2
     ;;
 esac
-# the out-dir is the script's own (see above): new or empty, then marked; or marked by an earlier run
-if [ ! -f "$out/.lute-coverage" ]; then
-  # a folder that cannot be listed is refused too: its emptiness cannot be shown
+# The out-dir is the script's own (see above), and holds one scope's reports: a crate's, or the Lute-wide run's
+# ("lute"). Its reports have shared names (white.lcov, black.lcov), so the scope is written into the mark when the
+# folder is claimed, and a run of another scope there, `summary` included, is refused before anything is read or
+# written. The claim is atomic (the mark is made with noclobber, so of two runs claiming one folder at once, one makes
+# it and the other reads it); a folder must be new or empty to be claimed (one that cannot be listed is refused: its
+# emptiness cannot be shown); a mark with no scope line, from before this rule, is refused (give a new folder).
+want="${package:-lute}"
+mark="$out/.lute-coverage"
+if [ ! -e "$mark" ]; then
   if [ -e "$out" ] && { ! listing="$(ls -A "$out" 2>/dev/null)" || [ -n "$listing" ]; }; then
     echo "lute-coverage.sh: refusing to write into $out: it holds files this script did not make (it has no" >&2
     echo ".lute-coverage mark); give a new or empty folder" >&2
     exit 2
   fi
   mkdir -p "$out"
-  echo "made by scripts/lute-coverage.sh, which replaces the files it writes here" >"$out/.lute-coverage"
+  (
+    set -C
+    printf 'made by scripts/lute-coverage.sh, which replaces the files it writes here\nscope: %s\n' "$want" >"$mark"
+  ) 2>/dev/null || true
+fi
+if ! had="$(sed -n 's/^scope: //p' "$mark" 2>/dev/null)" || [ -z "$had" ]; then
+  echo "lute-coverage.sh: $out has no readable scope in its .lute-coverage mark (made before one out-dir held one" >&2
+  echo "scope?); give a new or empty folder" >&2
+  exit 2
+fi
+if [ "$had" != "$want" ]; then
+  echo "lute-coverage.sh: $out holds the reports of $had, not $want: give each scope its own out-dir" >&2
+  exit 2
 fi
 # where the instrumented builds go: llvm-cov-target under the target folder, as cargo-llvm-cov puts them (a relative
 # CARGO_TARGET_DIR is cargo's relative to here, the workspace root; made absolute, as the feature runner starts neoc
@@ -76,27 +94,7 @@ case "$base" in
   *) base="$PWD/$base" ;;
 esac
 
-# One out-dir holds one scope's reports (a crate's, or the Lute-wide one, "lute"): its reports (white.lcov,
-# black.lcov) are shared names, so a gate of another scope there is refused before anything is read or written,
-# and `summary` reads only the scope the out-dir was made for. package.tsv is its one row: the scope and its folder.
-want="${package:-lute}"
-# an out-dir that has reports and no index is an earlier Lute-wide run's (crate runs always wrote one): not a crate's
-if [ ! -e "$out/package.tsv" ] && [ -n "$package" ] && [ "$only" != summary ] &&
-  { [ -e "$out/white.lcov" ] || [ -e "$out/black.lcov" ]; }; then
-  echo "lute-coverage.sh: $out holds the reports of lute, not $package: give each scope its own out-dir" >&2
-  exit 2
-fi
-if [ -e "$out/package.tsv" ]; then
-  if ! saved="$(cat "$out/package.tsv")"; then
-    echo "lute-coverage.sh: cannot read $out/package.tsv; it is left as it is" >&2
-    exit 2
-  fi
-  had="${saved%%$'\t'*}"
-  if [ -n "$saved" ] && [ "$had" != "$want" ]; then
-    echo "lute-coverage.sh: $out holds the reports of $had, not $want: give each scope its own out-dir" >&2
-    exit 2
-  fi
-fi
+# package.tsv: the crate's folder, as a gate run found it, for `summary` (which runs no Cargo)
 if [ -n "$package" ] && [ "$only" = summary ]; then
   # the crate's folder, as the gate run saved it (summary runs no Cargo)
   crate="$(awk -F'\t' -v p="$package" '$1 == p { print $2 }' "$out/package.tsv" 2>/dev/null || true)"
@@ -112,12 +110,11 @@ elif [ -n "$package" ]; then
   dir="${id#path+file://}"
   dir="${dir%%#*}"
   crate="${dir#"$PWD"/}"
-  printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv"
+  printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv.new" && mv "$out/package.tsv.new" "$out/package.tsv"
   scope="${crate}/src/"
   packages=("$package")
 else
   # The Lute work's own source: the require resolver and Lute host in core, the lute crate, every native crate.
-  [ "$only" = summary ] || printf 'lute\t-\n' >"$out/package.tsv"
   scope='crates/neoc-vm-core/src/(luau_require|lute)\.rs|crates/neoc-vm-lute/src/lib\.rs|crates/neoc-vm-lute-native/[a-z]+/src/'
   packages=(neoc-vm-core neoc-vm-lute neoc-vm-lute-crypto neoc-vm-lute-fs neoc-vm-lute-io neoc-vm-lute-luau neoc-vm-lute-net neoc-vm-lute-process neoc-vm-lute-system neoc-vm-lute-task neoc-vm-lute-time neoc-vm-lute-vm)
 fi

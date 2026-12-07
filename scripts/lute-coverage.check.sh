@@ -45,7 +45,7 @@ fixture() {
   mkdir -p "$root/scripts" "$root/crates/neoc-vm-lute-native/fixture/src" "$root/out/unit-tests"
   cp "$script" "$root/scripts/lute-coverage.sh"
   printf '%s\n' '//! A fixture crate.' 'pub fn checked() -> bool {' "    true $marker" '}' >"$root/crates/neoc-vm-lute-native/fixture/src/lib.rs"
-  echo "made by scripts/lute-coverage.sh, which replaces the files it writes here" >"$root/out/.lute-coverage"
+  printf 'made by scripts/lute-coverage.sh, which replaces the files it writes here\nscope: fixture\n' >"$root/out/.lute-coverage"
   printf 'fixture\tcrates/neoc-vm-lute-native/fixture\n' >"$root/out/package.tsv"
   printf '%s\n' 'tests::the_real_test' 'tests::another_test' >"$root/out/unit-tests/crates_neoc-vm-lute-native_fixture.txt"
   {
@@ -163,8 +163,9 @@ gate_of_fixture() {
   set -e
 }
 
-# one out-dir holds one scope's reports: a gate of another crate there is refused, and the saved row is left as is
+# one out-dir holds one scope's reports: a gate of another crate there is refused, and nothing in it is changed
 fixture other-crate '' 'DA:3,1'
+printf 'made by scripts/lute-coverage.sh, which replaces the files it writes here\nscope: other\n' >"$root/out/.lute-coverage"
 printf 'other\tcrates/neoc-vm-lute-native/other\n' >"$root/out/package.tsv"
 gate_of_fixture other-crate
 expect "a gate of another crate in an out-dir made for one is refused" 2 "holds the reports of other, not fixture"
@@ -175,27 +176,42 @@ else
   sed 's/^/        /' "$root/out/package.tsv"
   failures=$((failures + 1))
 fi
+summarise
+expect "summary of a crate in an out-dir made for another is refused" 2 "holds the reports of other, not fixture"
 
-# reports with no index are an earlier Lute-wide run's: a crate's gate there is refused, and they are left as they were
-fixture unindexed-reports '' 'DA:3,1'
-rm "$root/out/package.tsv"
-gate_of_fixture unindexed-reports
-expect "a crate's gate in an out-dir holding unindexed (Lute-wide) reports is refused" 2 \
-  "holds the reports of lute, not fixture"
-if [ ! -e "$root/out/package.tsv" ] && [ -s "$root/out/black.lcov" ]; then
-  echo "ok    the unindexed reports are left as they were"
-else
-  echo "FAIL  the unindexed reports were claimed or changed"
-  failures=$((failures + 1))
+# a mark with no scope line (an out-dir from before the rule, whose reports' scope cannot be shown) is refused
+fixture legacy-mark '' 'DA:3,1'
+echo "made by scripts/lute-coverage.sh, which replaces the files it writes here" >"$root/out/.lute-coverage"
+gate_of_fixture legacy-mark
+expect "an out-dir whose mark names no scope is refused" 2 "has no readable scope"
+
+# a mark that cannot be read is not taken for a missing one (root reads it anyway: skipped)
+if [ "$(id -u)" != 0 ]; then
+  fixture unreadable-mark '' 'DA:3,1'
+  chmod 200 "$root/out/.lute-coverage"
+  gate_of_fixture unreadable-mark
+  chmod 600 "$root/out/.lute-coverage"
+  expect "an out-dir whose mark cannot be read is refused" 2 "has no readable scope"
 fi
 
-# an index that cannot be read is not taken for an empty one (root reads it anyway: skipped)
-if [ "$(id -u)" != 0 ]; then
-  fixture unreadable-index '' 'DA:3,1'
-  chmod 200 "$root/out/package.tsv"
-  gate_of_fixture unreadable-index
-  chmod 600 "$root/out/package.tsv"
-  expect "an out-dir whose package.tsv cannot be read is refused" 2 "cannot read out/package.tsv"
+# two runs claiming one fresh folder at once: one makes the mark, and the other, of another scope, is refused
+fixture claimed-at-once '' 'DA:3,1'
+mkdir -p "$root/fresh"
+set +e
+(cd "$root" && PATH="$tools" bash scripts/lute-coverage.sh fresh summary >/dev/null 2>&1) &
+first=$!
+output="$(cd "$root" && PATH="$tools" bash scripts/lute-coverage.sh fresh summary fixture 2>&1)"
+second=$?
+wait "$first"
+first=$?
+set -e
+if [ "$(grep -c '^scope: ' "$root/fresh/.lute-coverage")" = 1 ] &&
+  { [ "$first" = 2 ] || [ "$second" = 2 ]; } && ! { [ "$first" = 2 ] && [ "$second" = 2 ]; }; then
+  echo "ok    of two scopes claiming one folder at once, one claims it and the other is refused"
+else
+  echo "FAIL  two claims of one folder: statuses $first and $second; mark:"
+  sed 's/^/        /' "$root/fresh/.lute-coverage"
+  failures=$((failures + 1))
 fi
 
 # a crate whose markers no longer name a test keeps no list from an earlier run for `summary` to accept names from
