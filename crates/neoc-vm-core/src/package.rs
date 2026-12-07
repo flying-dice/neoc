@@ -799,11 +799,11 @@ fn built_in_by_name(lua: &Lua, name: &str) -> Option<mlua::Result<Value>> {
     if let Some(loader) = built_in(lua, &name) {
         return Some(loader.call::<Value>(name.as_str()));
     }
-    let mut known: Vec<String> = Vec::new();
-    if let Some(offered) = lua.named_registry_value::<Option<Table>>(BUILT_INS).ok().flatten() {
-        let names = offered.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key));
-        known.extend(names.filter(|known| known.starts_with(&prefix)));
-    }
+    let mut known: Vec<String> =
+        lua.named_registry_value::<Option<Table>>(BUILT_INS).ok().flatten().map_or_default(|offered| {
+            offered.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key)).collect()
+        });
+    known.retain(|known| known.starts_with(&prefix));
     known.sort_unstable();
     let known: Vec<&str> = known.iter().map(String::as_str).collect();
     Some(Err(crate::modules::unknown_module(&name, &known)))
