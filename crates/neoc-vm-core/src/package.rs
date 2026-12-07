@@ -570,7 +570,7 @@ return once, wrap
 /// ([`report::kept`](crate::report::kept)), or clears the thread's record, then raises `value` as it is. The record
 /// holds the value weakly, so a value that refers to its thread (`{ co = coroutine.running() }`) does not keep the
 /// thread, or the record, alive. A chunk of its own, never inlined into [`ONCE`], so this very function is always next
-/// to `error` on the stack of what it raises: the engine keeps it ([`report::raises_through`](crate::report::raises_through))
+/// to `error` on the stack of what it raises: the engine keeps it ([`report::raiser`](crate::report::raiser))
 /// and knows by its identity that an error nothing caught came from here
 /// ([`report::thread_failed`](crate::report::thread_failed)).
 pub(crate) const FAIL: &str = r"
@@ -701,12 +701,12 @@ fn once_with(
     let built_ins = crate::engine::built_ins(lua)?;
     let raised = crate::report::kept(lua)?;
     // named as the engine's `require`: their frames are neither a `require`'s call site nor where an error came from
-    let fail: Function = lua
-        .load(FAIL)
-        .set_name(crate::luau_require::REQUIRE_CHUNK)
-        .set_environment(built_ins.clone())
-        .call(raised.clone())?;
-    crate::report::raises_through(lua, &fail)?;
+    let fail = crate::report::raiser(lua, || {
+        lua.load(FAIL)
+            .set_name(crate::luau_require::REQUIRE_CHUNK)
+            .set_environment(built_ins.clone())
+            .call(raised.clone())
+    })?;
     lua.load(ONCE).set_name(crate::luau_require::REQUIRE_CHUNK).set_environment(built_ins).call((
         signal,
         fire,
@@ -960,7 +960,7 @@ mod tests {
         // A raises; the loader catches it and loads B, which raises the same table, before the waiter runs again
         loader.resume::<()>(())?;
         let Err(error) = waiter.resume::<()>(()) else { panic!("the waiter did not fail") };
-        crate::report::thread_failed(&lua, &waiter);
+        crate::report::thread_failed(&lua, &waiter, &error);
         let report = crate::report::lute_report_in(&lua, &error);
         assert!(report.contains("./a.luau:2") && !report.contains("./b.luau"), "{report}");
         Ok(())
@@ -990,7 +990,7 @@ mod tests {
         assert_eq!(waiter.resume::<String>(())?, "waiting");
         for thread in [&loader, &waiter] {
             let Err(error) = thread.resume::<()>(()) else { panic!("the thread did not fail") };
-            crate::report::thread_failed(&lua, thread);
+            crate::report::thread_failed(&lua, thread, &error);
             let report = crate::report::lute_report_in(&lua, &error);
             assert!(report.contains("\n[C] function error\n./config.luau:2\n\nstacktrace:"), "{report}");
         }
@@ -1017,8 +1017,51 @@ mod tests {
             )
             .eval()?;
         let Err(error) = thread.resume::<()>(()) else { panic!("the thread did not fail") };
-        crate::report::thread_failed(&lua, &thread);
+        crate::report::thread_failed(&lua, &thread, &error);
         assert_eq!(crate::report::lute_report_in(&lua, &error), crate::report::lute_report(&error));
+        Ok(())
+    }
+
+    /// A thread made to fail through `once` (the global) loading `./config.luau`, which raises a table: its report.
+    fn config_failure(lua: &Lua) -> mlua::Result<String> {
+        let config = lua.load("local settings = {}\nerror({})").set_name("@./config.luau").into_function()?;
+        lua.globals().set("config", config)?;
+        let thread: mlua::Thread =
+            lua.load("coroutine.create(function() once('path:config', nil, 'config', config) end)").eval()?;
+        let error = thread.resume::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
+        crate::report::thread_failed(lua, &thread, &error);
+        Ok(crate::report::lute_report_in(lua, &error))
+    }
+
+    /// The report reads a thread's frames with the `debug.info` there was when `require` was made, never one a script
+    /// put in its place; with none there then (an embedder that left `debug` out), it adds no frames.
+    #[test]
+    fn the_report_never_calls_a_scripts_debug_info() -> mlua::Result<()> {
+        let lua = Lua::new();
+        once_by_hand(&lua)?;
+        lua.load("debug.info = function() called = true error('the script was called') end").exec()?;
+        let report = config_failure(&lua)?;
+        assert!(report.contains("[C] function error\n./config.luau:2\n"), "{report}");
+        assert_eq!(lua.globals().get::<Option<bool>>("called")?, None, "the script's debug.info was called");
+        let bare = Lua::new();
+        bare.globals().set("debug", Value::Nil)?;
+        once_by_hand(&bare)?;
+        let report = config_failure(&bare)?;
+        assert!(!report.contains("config.luau"), "{report}");
+        Ok(())
+    }
+
+    /// A `require` made before `require` was installed again still raises through the engine's one raising function, so
+    /// its failure still names the module.
+    #[test]
+    fn a_require_made_before_a_reinstall_still_names_its_module() -> mlua::Result<()> {
+        let lua = Lua::new();
+        once_by_hand(&lua)?;
+        let first: Function = lua.globals().get("once")?;
+        once_by_hand(&lua)?;
+        lua.globals().set("once", first)?;
+        let report = config_failure(&lua)?;
+        assert!(report.contains("[C] function error\n./config.luau:2\n"), "{report}");
         Ok(())
     }
 
@@ -1035,7 +1078,7 @@ mod tests {
         let thread: mlua::Thread =
             lua.load("coroutine.create(function() once('path:config', nil, 'config', config) end)").eval()?;
         let Err(error) = thread.resume::<()>(()) else { panic!("the thread did not fail") };
-        crate::report::thread_failed(&lua, &thread);
+        crate::report::thread_failed(&lua, &thread, &error);
         let report = crate::report::lute_report_in(&lua, &error);
         assert!(report.contains("./config.luau"), "{report}");
         Ok(())
