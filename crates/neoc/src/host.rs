@@ -507,19 +507,28 @@ mod tests {
                     }
                     assert!(read > 0, "the request ended inside its body");
                 };
+                // Publish the body before acknowledging it: the child ends once it has the 200, and the parent
+                // must find the body waiting.
+                let _ = sent.send(body);
                 stream
                     .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
                     .unwrap();
-                let _ = sent.send(body);
             }
         });
         (endpoint, bodies)
     }
 
     /// Runs [`traced_child`] alone, in a child process of this test binary, with the trace going to `endpoint`: how it
-    /// ended, and what it wrote to stderr.
+    /// ended, and what it wrote to stderr. The child gets none of the caller's OpenTelemetry settings
+    /// (`OTEL_TRACES_SAMPLER=always_off` or `OTEL_SDK_DISABLED=true` would drop the root span the test looks for).
     fn in_a_child(what: &str, endpoint: &str) -> (std::process::ExitStatus, String) {
-        let out = std::process::Command::new(std::env::current_exe().unwrap())
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with("OTEL_") {
+                command.env_remove(name);
+            }
+        }
+        let out = command
             .args([
                 "--exact",
                 "host::tests::traced_child",
@@ -584,7 +593,12 @@ mod tests {
                 Some(if ends == "exit" { i32::from(code) } else { 0 }),
                 "{mode} {ends}: {status:?} {stderr}"
             );
-            let exported: Vec<u8> = bodies.try_iter().flatten().collect();
+            // the collector publishes a body before it acknowledges it, so it is waiting by now; the wait only
+            // bounds a run that exported nothing
+            let mut exported = bodies
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap_or_default();
+            exported.extend(bodies.try_iter().flatten());
             assert!(
                 contains(&exported, b"cli.run"),
                 "{mode} {ends}: no root span in {exported:?}"
