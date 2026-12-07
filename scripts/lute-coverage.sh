@@ -76,6 +76,21 @@ case "$base" in
   *) base="$PWD/$base" ;;
 esac
 
+# One out-dir holds one scope's reports (a crate's, or the Lute-wide one, "lute"): its reports (white.lcov,
+# black.lcov) are shared names, so a gate of another scope there is refused before anything is read or written,
+# and `summary` reads only the scope the out-dir was made for. package.tsv is its one row: the scope and its folder.
+want="${package:-lute}"
+if [ -e "$out/package.tsv" ]; then
+  if ! saved="$(cat "$out/package.tsv")"; then
+    echo "lute-coverage.sh: cannot read $out/package.tsv; it is left as it is" >&2
+    exit 2
+  fi
+  had="${saved%%$'\t'*}"
+  if [ -n "$saved" ] && [ "$had" != "$want" ]; then
+    echo "lute-coverage.sh: $out holds the reports of $had, not $want: give each scope its own out-dir" >&2
+    exit 2
+  fi
+fi
 if [ -n "$package" ] && [ "$only" = summary ]; then
   # the crate's folder, as the gate run saved it (summary runs no Cargo)
   crate="$(awk -F'\t' -v p="$package" '$1 == p { print $2 }' "$out/package.tsv" 2>/dev/null || true)"
@@ -91,14 +106,12 @@ elif [ -n "$package" ]; then
   dir="${id#path+file://}"
   dir="${dir%%#*}"
   crate="${dir#"$PWD"/}"
-  # one row per package, so a later gate of another crate keeps this one's for `summary`
-  { awk -F'\t' -v p="$package" '$1 != p' "$out/package.tsv" 2>/dev/null || true; printf '%s\t%s\n' "$package" "$crate"; } \
-    >"$out/package.tsv.new"
-  mv "$out/package.tsv.new" "$out/package.tsv"
+  printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv"
   scope="${crate}/src/"
   packages=("$package")
 else
   # The Lute work's own source: the require resolver and Lute host in core, the lute crate, every native crate.
+  [ "$only" = summary ] || printf 'lute\t-\n' >"$out/package.tsv"
   scope='crates/neoc-vm-core/src/(luau_require|lute)\.rs|crates/neoc-vm-lute/src/lib\.rs|crates/neoc-vm-lute-native/[a-z]+/src/'
   packages=(neoc-vm-core neoc-vm-lute neoc-vm-lute-crypto neoc-vm-lute-fs neoc-vm-lute-io neoc-vm-lute-luau neoc-vm-lute-net neoc-vm-lute-process neoc-vm-lute-system neoc-vm-lute-task neoc-vm-lute-time neoc-vm-lute-vm)
 fi

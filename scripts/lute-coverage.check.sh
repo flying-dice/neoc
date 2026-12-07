@@ -163,18 +163,26 @@ gate_of_fixture() {
   set -e
 }
 
-# package.tsv keeps a row per crate: a gate of one crate leaves another crate's folder for its `summary`
-fixture two-crates '' 'DA:3,1'
-printf 'other\tcrates/neoc-vm-lute-native/other\nfixture\tcrates/old/place\n' >"$root/out/package.tsv"
-gate_of_fixture two-crates
-if grep -qxF "$(printf 'other\tcrates/neoc-vm-lute-native/other')" "$root/out/package.tsv" &&
-  grep -qxF "$(printf 'fixture\tcrates/neoc-vm-lute-native/fixture')" "$root/out/package.tsv" &&
-  [ "$(grep -c '^fixture' "$root/out/package.tsv")" = 1 ]; then
-  echo "ok    a gate of one crate keeps another crate's saved folder, and replaces its own"
+# one out-dir holds one scope's reports: a gate of another crate there is refused, and the saved row is left as is
+fixture other-crate '' 'DA:3,1'
+printf 'other\tcrates/neoc-vm-lute-native/other\n' >"$root/out/package.tsv"
+gate_of_fixture other-crate
+expect "a gate of another crate in an out-dir made for one is refused" 2 "holds the reports of other, not fixture"
+if [ "$(cat "$root/out/package.tsv")" = "$(printf 'other\tcrates/neoc-vm-lute-native/other')" ]; then
+  echo "ok    the other crate's saved row is left as it was"
 else
-  echo "FAIL  package.tsv after a gate of fixture:"
+  echo "FAIL  package.tsv was changed by a refused gate:"
   sed 's/^/        /' "$root/out/package.tsv"
   failures=$((failures + 1))
+fi
+
+# an index that cannot be read is not taken for an empty one (root reads it anyway: skipped)
+if [ "$(id -u)" != 0 ]; then
+  fixture unreadable-index '' 'DA:3,1'
+  chmod 200 "$root/out/package.tsv"
+  gate_of_fixture unreadable-index
+  chmod 600 "$root/out/package.tsv"
+  expect "an out-dir whose package.tsv cannot be read is refused" 2 "cannot read out/package.tsv"
 fi
 
 # a crate whose markers no longer name a test keeps no list from an earlier run for `summary` to accept names from
