@@ -15,13 +15,14 @@ Feature: Write to standard output without a newline
       local io = require("@lute/io")
       io.write("a", 1, " ", 2.5, "|", 1e300, "|", -0.0, "|", 1 / 0, "|", 0 / 0, "\n")
       io.write("no newline")
+      io.write("<marker>\n")
       """
     When I run neoc run --allow @lute/io main.luau
     Then it exits with status 0
-    And stdout is:
+    And stdout is exactly:
       """
       a1 2.5|1e+300|-0|inf|nan
-      no newline
+      no newline<marker>
       """
 
   Scenario: Writing nothing writes nothing
@@ -63,22 +64,52 @@ Feature: Write to standard output without a newline
   Scenario: Writing to a pipe whose reader has gone is reported as the system words it
     Lute dies of `SIGPIPE` here (exit status 141, nothing said; checked with the pinned macOS Lute), as a C program
     does by default. neoc ignores `SIGPIPE`, as every Rust program does, so the write fails and the script reads
-    libuv's text (story 030 records the difference). The script waits until `true`, the reader, has ended, and the
-    error goes to the stream the shell keeps for it.
+    libuv's text (story 030 records the difference). The reader closes its end of the pipe and only then creates the
+    file `ready`, which the script waits for before it writes; the error goes to a file the shell shows afterwards.
 
     Given the environment variable `SHELL` is `/bin/sh`
     And a copy of neoc at `bin/neoc`
     And a file `main.luau` containing:
       """
       local io = require("@lute/io")
+      local fs = require("@lute/fs")
       local task = require("@lute/task")
-      task.wait(0.5)
+      while not fs.exists("ready") do
+      	task.wait(0.05)
+      end
       io.write("nobody is listening\n")
       """
     And a file `gone.sh` containing:
       """
-      { ./bin/neoc run --allow @lute/io --allow @lute/task main.luau 2>&3 | true; } 3>&1
+      ./bin/neoc run --allow @lute/io --allow @lute/fs --allow @lute/task main.luau 2>err.txt | { exec <&-; : > ready; }
+      cat err.txt
       """
     When I run /bin/sh gone.sh
+    Then it exits with status 0
+    And stdout contains `broken pipe`
+
+  @windows @neoc-only
+  Scenario: Writing to a pipe whose reader has gone is reported as the system words it on Windows
+    As the Unix scenario above: Windows has no `SIGPIPE`, the write fails with a broken pipe or no data, and the script
+    reads libuv's text. The reader creates `ready.txt` and ends, which closes its end of the pipe.
+
+    Given a copy of neoc at `bin/neoc.exe`
+    And a file `main.luau` containing:
+      """
+      local io = require("@lute/io")
+      local fs = require("@lute/fs")
+      local task = require("@lute/task")
+      while not fs.exists("ready.txt") do
+      	task.wait(0.05)
+      end
+      io.write("nobody is listening\n")
+      """
+    And a file `gone.cmd` containing:
+      """
+      @echo off
+      bin\neoc.exe run --allow @lute/io --allow @lute/fs --allow @lute/task main.luau 2>err.txt | cmd /c "echo ready> ready.txt"
+      type err.txt
+      """
+    When I run C:\Windows\System32\cmd.exe /c gone.cmd
     Then it exits with status 0
     And stdout contains `broken pipe`

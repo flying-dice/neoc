@@ -1531,7 +1531,7 @@ fn run_the_suite() -> usize {
     // `@needs-docker` scenarios run Lute's Linux image, so they run where Docker runs Linux containers: Unix hosts.
     // They and the `@needs-lute` ones (the pinned Lute, fetched by `scripts/lute.sh`) fail when their tool is missing;
     // a lane without it leaves them out by tag (`CUCUMBER_FILTER_TAGS='not @needs-docker'` in CI's macOS lane,
-    // `'not @needs-docker and not @needs-lute'` in its Windows lane). `@macos` and `@linux` scenarios check what only
+    // `'not @needs-docker and not @needs-lute'` in its Windows lane). `@macos`, `@linux` and `@windows` scenarios check what only
     // that system answers (how it names a program deleted while it runs), and run on it alone. A tag on the Feature or
     // the Rule counts for each scenario under it, as it does in a `--tags` expression.
     let unix = cfg!(unix);
@@ -1546,6 +1546,7 @@ fn run_the_suite() -> usize {
                 "unix" | "needs-docker" => unix,
                 "macos" => cfg!(target_os = "macos"),
                 "linux" => cfg!(target_os = "linux"),
+                "windows" => cfg!(windows),
                 _ => true,
             })
     });

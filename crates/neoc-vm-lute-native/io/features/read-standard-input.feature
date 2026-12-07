@@ -65,7 +65,7 @@ Feature: Read standard input
   Scenario: Two tasks that read take the input in the order they asked
     Lute has no counterpart: with two reads waiting on the same stream, the second `uv_read_start` replaces the first
     handle's callbacks and the script waits for ever (checked with the pinned macOS Lute). neoc gives each chunk to
-    the oldest read still waiting.
+    the oldest read still waiting. Each task prints its own result, and the run ends when both tasks have.
 
     Given standard input holds:
       """
@@ -75,35 +75,34 @@ Feature: Read standard input
       """
       local io = require("@lute/io")
       local task = require("@lute/task")
-      local log = {}
       task.spawn(function()
-      	table.insert(log, "first " .. tostring(select(2, pcall(io.read))):gsub("\n", ""))
+      	print("first", (tostring(select(2, pcall(io.read))):gsub("\n", "")))
       end)
       task.spawn(function()
-      	table.insert(log, "second " .. tostring(select(2, pcall(io.read))))
+      	print("second", (tostring(select(2, pcall(io.read)))))
       end)
-      task.wait(0.3)
-      print(table.concat(log, "\n"))
       """
     When I run neoc run --allow @lute/io --allow @lute/task main.luau
     Then it exits with status 0
     And stdout is:
       """
-      first only
-      second end of file
+      first	only
+      second	end of file
       """
 
   @unix @neoc-only
   Scenario: A read given up leaves the line, and what was read for it goes to the next read
     Lute has no counterpart: with several reads waiting on the same stream, Lute's script waits for ever (see the
     scenario above). neoc keeps one line of reads: a read whose coroutine is closed leaves it, however many there are,
-    and the input read meanwhile waits for the next read to come.
+    and the input read meanwhile waits for the next read to come. The script creates `ready` once it has closed the
+    readers; the producer then sends its line and creates `sent`, which the script waits for before it reads.
 
     Given the environment variable `SHELL` is `/bin/sh`
     And a copy of neoc at `bin/neoc`
     And a file `main.luau` containing:
       """
       local io = require("@lute/io")
+      local fs = require("@lute/fs")
       local task = require("@lute/task")
       local function reader()
       	return task.spawn(function()
@@ -119,12 +118,15 @@ Feature: Read standard input
       	coroutine.close(many[i])
       end
       coroutine.close(first)
-      task.wait(1.5)
+      fs.close(fs.open("ready", "w"))
+      while not fs.exists("sent") do
+      	task.wait(0.05)
+      end
       print("late", (io.read():gsub("\n", "|")))
       """
     And a file `late.sh` containing:
       """
-      (sleep 1; echo hi) | ./bin/neoc run --allow @lute/io --allow @lute/task main.luau
+      (while [ ! -f ready ]; do sleep 0.05; done; echo hi; : > sent) | ./bin/neoc run --allow @lute/io --allow @lute/fs --allow @lute/task main.luau
       """
     When I run /bin/sh late.sh
     Then it exits with status 0

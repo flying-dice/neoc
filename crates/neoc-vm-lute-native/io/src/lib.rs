@@ -385,7 +385,7 @@ fn errno_text(_: &io::Error) -> Option<&'static str> {
 }
 
 #[rustfmt::skip]
-fn kind_text(kind: io::ErrorKind) -> &'static str { KIND_TEXTS.iter().find(|(known, _)| *known == kind).map_or("unknown error", |(_, text)| text) } // coverage-unit-only: on unix the streams' errors carry a system code, and the only error made without one is a closed channel. Unit test: `tests::errors_are_worded_as_libuv_words_them`
+fn kind_text(kind: io::ErrorKind) -> &'static str { KIND_TEXTS.iter().find(|(known, _)| *known == kind).map_or("unknown error", |(_, text)| text) } // coverage-unit-only except windows: on unix the streams' errors carry a system code, and the only error made without one is a closed channel; on Windows `errno_text` gives none, so a write to a closed pipe reaches it. Unit test: `tests::errors_are_worded_as_libuv_words_them`
 
 #[cfg(test)]
 #[path = "lib_tests.rs"]
