@@ -66,13 +66,44 @@ const UV_TEXT: &[(rustix::io::Errno, &str)] = {
         (Errno::MLINK, "too many links"),
         (Errno::NOTTY, "inappropriate ioctl for device"),
         (Errno::ILSEQ, "illegal byte sequence"),
+        (Errno::HOSTDOWN, "host is down"),
+        (Errno::NOEXEC, "exec format error"),
+        (Errno::SOCKTNOSUPPORT, "socket type not supported"),
     ]
 };
 
-/// libuv's text for the error number `errno`, or `unknown error` for one it has no name for here.
-pub fn strerror(errno: i32) -> &'static str {
+/// The errors libuv names that only some Unix systems define: Linux's, and macOS's and the BSDs'.
+#[cfg(target_os = "linux")]
+const UV_TEXT_HERE: &[(rustix::io::Errno, &str)] = {
+    use rustix::io::Errno;
+    &[
+        (Errno::NONET, "machine is not on the network"),
+        (Errno::REMOTEIO, "remote I/O error"),
+        (Errno::NODATA, "no data available"),
+        (Errno::UNATCH, "protocol driver not attached"),
+    ]
+};
+
+/// The errors libuv names that only some Unix systems define: Linux's, and macOS's and the BSDs'.
+#[cfg(target_vendor = "apple")]
+const UV_TEXT_HERE: &[(rustix::io::Errno, &str)] = {
+    use rustix::io::Errno;
+    &[(Errno::FTYPE, "inappropriate file type or format"), (Errno::NODATA, "no data available")]
+};
+
+/// No system-specific names elsewhere.
+#[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
+const UV_TEXT_HERE: &[(rustix::io::Errno, &str)] = &[];
+
+/// libuv's text for the error number `errno`: `Unknown system error <errno>` for one it has no name for, as
+/// `uv_strerror` words it.
+pub fn strerror(errno: i32) -> String {
     let key = rustix::io::Errno::from_raw_os_error(errno);
-    UV_TEXT.iter().find(|(code, _)| *code == key).map_or("unknown error", |(_, text)| text)
+    UV_TEXT
+        .iter()
+        .chain(UV_TEXT_HERE)
+        .find(|(code, _)| *code == key)
+        .map_or_else(|| format!("Unknown system error {errno}"), |(_, text)| (*text).to_owned())
 }
 
 #[cfg(test)]

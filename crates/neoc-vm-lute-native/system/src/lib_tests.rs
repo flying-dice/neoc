@@ -184,18 +184,18 @@ fn the_boot_time_is_a_timeval_or_libuvs_words_for_why_not() {
     use sysctl::{CtlValue, SysctlError};
     assert_eq!(boot_time(|| Ok(timeval(1_700_000_000))), Ok(1_700_000_000));
     // the kernel answers with something that is not a timeval
-    assert_eq!(boot_time(|| Ok(CtlValue::Struct(vec![0; 3]))), Err("kern.boottime is not a timeval"));
-    assert_eq!(boot_time(|| Ok(CtlValue::Int(5))), Err("kern.boottime is not a timeval"));
+    assert_eq!(boot_time(|| Ok(CtlValue::Struct(vec![0; 3]))), Err("kern.boottime is not a timeval".into()));
+    assert_eq!(boot_time(|| Ok(CtlValue::Int(5))), Err("kern.boottime is not a timeval".into()));
     // the sandbox refuses the read: the error number is libuv's text, as `uv_uptime` returns `errno`
     let refused = || Err(SysctlError::IoError(std::io::Error::from_raw_os_error(1)));
-    assert_eq!(boot_time(refused), Err("operation not permitted"));
+    assert_eq!(boot_time(refused), Err("operation not permitted".into()));
     let no_number = || Err(SysctlError::IoError(std::io::Error::other("no number")));
-    assert_eq!(boot_time(no_number), Err("unknown error"));
+    assert_eq!(boot_time(no_number), Err("unknown error".into()));
     assert_eq!(
         boot_time(|| Err(SysctlError::NotFound("kern.boottime".into()))),
-        Err("no such file or directory")
+        Err("no such file or directory".into())
     );
-    assert_eq!(boot_time(|| Err(SysctlError::ExtractionError)), Err("unknown error"));
+    assert_eq!(boot_time(|| Err(SysctlError::ExtractionError)), Err("unknown error".into()));
 }
 
 #[cfg(target_os = "macos")]
@@ -250,17 +250,28 @@ fn memory_is_in_mib_and_free_is_at_most_total() {
 }
 
 #[test]
-fn host_name_uptime_and_tmpdir_are_given() {
+fn host_name_and_uptime_are_given() {
     let (_lua, system) = system();
     assert!(!call::<String>(&system, "hostName").is_empty());
     assert!(call::<f64>(&system, "uptime") > 0.0);
-    assert!(!call::<String>(&system, "tmpdir").is_empty());
+    // The folder depends on the caller's environment (the controlled cases are in a child, below), so this only
+    // holds that the script's answer is the one libuv's rule gives for the environment this program has.
+    #[cfg(unix)]
+    {
+        let found: mlua::LuaString = system.get::<mlua::Function>("tmpdir").unwrap().call(()).unwrap();
+        let expected = super::tmpdir_from(|name| {
+            use std::os::unix::ffi::OsStringExt as _;
+            std::env::var_os(name).map(std::ffi::OsString::into_vec)
+        });
+        assert_eq!(found.as_bytes().as_ref(), expected.as_slice());
+    }
 }
 
 #[test]
 fn a_host_name_the_system_refuses_is_raised_in_libuvs_words() {
     let lua = mlua::Lua::new();
-    let (ok, message) = raised(&lua, super::host_name(&lua, || Err("operation not permitted")).unwrap());
+    let (ok, message) =
+        raised(&lua, super::host_name(&lua, || Err("operation not permitted".into())).unwrap());
     assert!(!ok);
     assert_eq!(message, "failed to get hostname: operation not permitted");
     let (ok, name) = raised(&lua, super::host_name(&lua, || Ok("somewhere".to_owned())).unwrap());
@@ -274,10 +285,10 @@ fn a_host_name_is_gethostnames_and_its_failure_is_libuvs_text_for_the_error() {
     use super::host_name_from;
     use nix::errno::Errno;
     assert_eq!(host_name_from(|| Ok("box.local".into())).as_deref(), Ok("box.local"));
-    assert_eq!(host_name_from(|| Err(Errno::EPERM)), Err("operation not permitted"));
-    assert_eq!(host_name_from(|| Err(Errno::EFAULT)), Err("bad address in system call argument"));
-    assert_eq!(host_name_from(|| Err(Errno::EPIPE)), Err("broken pipe"));
-    assert_eq!(host_name_from(|| Err(Errno::EAGAIN)), Err("resource temporarily unavailable"));
+    assert_eq!(host_name_from(|| Err(Errno::EPERM)), Err("operation not permitted".into()));
+    assert_eq!(host_name_from(|| Err(Errno::EFAULT)), Err("bad address in system call argument".into()));
+    assert_eq!(host_name_from(|| Err(Errno::EPIPE)), Err("broken pipe".into()));
+    assert_eq!(host_name_from(|| Err(Errno::EAGAIN)), Err("resource temporarily unavailable".into()));
     assert_eq!(super::host_name_now().unwrap(), host_name_from(nix::unistd::gethostname).unwrap());
 }
 
@@ -347,6 +358,8 @@ fn the_tmpdir_a_script_sees_is_the_one_in_the_environment() {
     assert_eq!(ask(&[("TMPDIR", "/a/"), ("TMP", "/b"), ("TEMP", "/c"), ("TEMPDIR", "/d")]), "/a");
     assert_eq!(ask(&[("TEMP", "/c/"), ("TEMPDIR", "/d")]), "/c");
     assert_eq!(ask(&[("TEMPDIR", "/d//")]), "/d/");
+    // A variable set to nothing is the answer, as libuv takes it: it does not fall through to the next.
+    assert_eq!(ask(&[("TMPDIR", ""), ("TMP", "/b")]), "");
 }
 
 #[test]

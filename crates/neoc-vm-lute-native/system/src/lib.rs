@@ -206,7 +206,7 @@ fn page_count(name: &str) -> Option<u64> {
 
 /// `hostName()`: the machine's host name, as libuv's `uv_os_gethostname` gives it (`gethostname`), and Lute's
 /// `luaL_error` when the system refuses. `read` reads the name, and gives libuv's text for why not.
-fn host_name(lua: &Lua, read: fn() -> Result<String, &'static str>) -> mlua::Result<Function> {
+fn host_name(lua: &Lua, read: fn() -> Result<String, String>) -> mlua::Result<Function> {
     function(lua, move |_, ()| {
         read().map_err(|why| LuteError::Located(format!("failed to get hostname: {why}")))
     })
@@ -215,20 +215,20 @@ fn host_name(lua: &Lua, read: fn() -> Result<String, &'static str>) -> mlua::Res
 /// The host name: `gethostname`'s on Unix, and libuv's text for its error when the system refuses (a sandbox, a
 /// seccomp filter).
 #[cfg(unix)]
-fn host_name_now() -> Result<String, &'static str> {
+fn host_name_now() -> Result<String, String> {
     host_name_from(nix::unistd::gethostname)
 }
 
 /// The host name `read` gives, and libuv's text for the error number it fails with.
 #[cfg(unix)]
-fn host_name_from(read: impl FnOnce() -> nix::Result<std::ffi::OsString>) -> Result<String, &'static str> {
+fn host_name_from(read: impl FnOnce() -> nix::Result<std::ffi::OsString>) -> Result<String, String> {
     read().map(|name| name.to_string_lossy().into_owned()).map_err(|errno| uv::strerror(errno as i32))
 }
 
 /// The host name on Windows, the computer's DNS host name.
 #[cfg(not(unix))]
-fn host_name_now() -> Result<String, &'static str> {
-    sysinfo::System::host_name().ok_or("the system gave none")
+fn host_name_now() -> Result<String, String> {
+    sysinfo::System::host_name().ok_or_else(|| "the system gave none".to_owned())
 }
 
 /// `uptime()`: seconds since the machine started, as libuv's `uv_uptime` gives them: `/proc/uptime` on Linux, with
@@ -272,23 +272,23 @@ fn uptime_from(
 /// The seconds `kern.boottime` holds, with `read` reading it; on failure libuv's text for the error the system gave
 /// (`uv_uptime` returns `errno`), as Lute words it.
 #[cfg(target_os = "macos")]
-fn boot_time(
-    read: impl FnOnce() -> Result<sysctl::CtlValue, sysctl::SysctlError>,
-) -> Result<i64, &'static str> {
+fn boot_time(read: impl FnOnce() -> Result<sysctl::CtlValue, sysctl::SysctlError>) -> Result<i64, String> {
     match read() {
-        Ok(sysctl::CtlValue::Struct(bytes)) => boot_seconds(&bytes).ok_or(NOT_A_TIMEVAL),
+        Ok(sysctl::CtlValue::Struct(bytes)) => boot_seconds(&bytes).ok_or_else(|| NOT_A_TIMEVAL.to_owned()),
         // coverage-unit-only: the kernel answers `kern.boottime` with a `struct timeval` or an error number, and no
         // sandbox profile makes it answer with another type. Unit test:
         // `tests::the_boot_time_is_a_timeval_or_libuvs_words_for_why_not`
-        Ok(_) => Err(NOT_A_TIMEVAL),
-        Err(sysctl::SysctlError::IoError(error)) => Err(error.raw_os_error().map_or(UNKNOWN, uv::strerror)),
+        Ok(_) => Err(NOT_A_TIMEVAL.to_owned()),
+        Err(sysctl::SysctlError::IoError(error)) => {
+            Err(error.raw_os_error().map_or_else(|| UNKNOWN.to_owned(), uv::strerror))
+        }
         // coverage-unit-only: `kern.boottime` is a name every macOS kernel has, so no condition set up from outside
         // makes the lookup of the name fail. Unit test: `tests::the_boot_time_is_a_timeval_or_libuvs_words_for_why_not`
         Err(sysctl::SysctlError::NotFound(_)) => Err(uv::strerror(rustix::io::Errno::NOENT.raw_os_error())),
         // coverage-unit-only: the `sysctl` crate's other errors (a short read, a value of the wrong type) are its own
         // checks of what the kernel returned, which no condition set up from outside makes fail for `kern.boottime`.
         // Unit test: `tests::the_boot_time_is_a_timeval_or_libuvs_words_for_why_not`
-        Err(_) => Err(UNKNOWN),
+        Err(_) => Err(UNKNOWN.to_owned()),
     }
 }
 
