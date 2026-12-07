@@ -394,9 +394,7 @@ fn no_proxy_covers(list: &str, host: &url::Host<&str>) -> bool {
         url::Host::Domain(name) => name.trim_end_matches('.').to_ascii_lowercase(),
         _ => String::new(),
     };
-    // as curl reads the list: entries end at a comma, and an entry is its first token, the rest of it after a blank
-    // being ignored (`127.0.0.1 other` is `127.0.0.1`, and `127.0.0.2 127.0.0.1` is `127.0.0.2`)
-    list.split(',').filter_map(|entry| entry.split_whitespace().next()).any(|entry| {
+    no_proxy_tokens(list).any(|entry| {
         if let Some(address) = address {
             return match entry.split_once('/') {
                 Some((network, bits)) => in_range(address, network, bits),
@@ -405,6 +403,23 @@ fn no_proxy_covers(list: &str, host: &url::Host<&str>) -> bool {
         }
         let entry = entry.trim_start_matches('.').trim_end_matches('.').to_ascii_lowercase();
         name == entry || name.strip_suffix(&entry).is_some_and(|rest| rest.ends_with('.'))
+    })
+}
+
+/// The tokens of a `no_proxy` list as curl 8.13's `lib/noproxy.c` reads them: blanks and commas before a token are
+/// skipped, a token ends at a blank or a comma, and after it only blanks and then a comma (or the end) may follow; any
+/// other character stops the reading, once the token before it has been given (`other junk,127.0.0.1` gives `other`
+/// alone; `127.0.0.1 junk,other` gives `127.0.0.1` first, which matches).
+fn no_proxy_tokens(list: &str) -> impl Iterator<Item = &str> {
+    let mut rest = list;
+    std::iter::from_fn(move || {
+        rest = rest.trim_start_matches([' ', '\t', ',']);
+        let end = rest.find([' ', '\t', ',']).unwrap_or(rest.len());
+        let (token, after) = rest.split_at(end);
+        let after = after.trim_start_matches([' ', '\t']);
+        // an empty token is the end of the list; a character that is no comma ends the reading after this token
+        rest = if after.is_empty() || after.starts_with(',') { after } else { "" };
+        (!token.is_empty()).then_some(token)
     })
 }
 

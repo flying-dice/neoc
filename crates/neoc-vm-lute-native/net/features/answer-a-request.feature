@@ -259,6 +259,51 @@ Feature: Answer a request with what the handler returns
       70000	500	b
       """
 
+  @neoc-only
+  Scenario: A handler whose thread was closed leaves its request answered 500
+    A script can close the thread a suspended handler runs on (`coroutine.running()` and `coroutine.close`). neoc answers the
+    request `500 Server error` once the collector has let go of the responder the thread held (the scenario keeps the
+    collector busy); whether Lute answers it was not checked. This scenario is neoc's own, and is
+    not compared with Lute.
+
+    Given a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      local task = require("@lute/task")
+      local server = net.server.serve({
+      	port = 0,
+      	handler = function()
+      		-- the handler's own thread is closed while it waits, so it never answers
+      		local thread = coroutine.running()
+      		task.defer(function()
+      			coroutine.close(thread)
+      		end)
+      		task.wait(60)
+      		return "never"
+      	end,
+      })
+      -- the request is answered once the collector lets go of what the closed thread held: keep it busy meanwhile
+      local answered = false
+      task.spawn(function()
+      	local garbage = {}
+      	local i = 0
+      	while not answered do
+      		i += 1
+      		garbage[i % 100] = { i, tostring(i) }
+      		if i % 1000 == 0 then
+      			task.wait(0.001)
+      		end
+      	end
+      end)
+      local r = net.client.request(`127.0.0.1:{server.port}/`)
+      answered = true
+      print(r.status, r.ok, r.body)
+      server.close()
+      """
+    When I run neoc run --allow @lute/net --allow @lute/task main.luau
+    Then it exits with status 0
+    And stdout is `500	false	Server error`
+
   @lute-bug
   Scenario: A response header whose name is a number is sent under that number's text
     Lute aborts the whole run on it: it reads each header's name with `lua_tostring` between `lua_next` calls, which

@@ -116,6 +116,13 @@ fn no_proxy_covers_names_subdomains_addresses_and_ranges() {
     assert!(!covers("other 127.0.0.1", "http://127.0.0.1/"));
     assert!(!covers("127.0.0.1other", "http://127.0.0.1/"));
     assert!(covers(" 127.0.0.1 ,x", "http://127.0.0.1/"));
+    // a character where curl expects a comma ends the reading (checked against the pinned Lute)
+    assert!(!covers("other junk,127.0.0.1", "http://127.0.0.1/"));
+    assert!(!covers("other,junk 127.0.0.1", "http://127.0.0.1/"));
+    assert!(!covers("x, other junk,127.0.0.1", "http://127.0.0.1/"));
+    assert!(covers("other ,127.0.0.1", "http://127.0.0.1/"));
+    assert!(covers("other,127.0.0.1 junk", "http://127.0.0.1/"));
+    assert!(covers("127.0.0.1 junk,other", "http://127.0.0.1/"));
     assert!(!covers("[::1]", "http://[::1]/"));
     assert!(covers("127.0.0.1", "http://127.0.0.1:8080/"));
     assert!(!covers("127.0.0.1", "http://127.0.0.2/"));

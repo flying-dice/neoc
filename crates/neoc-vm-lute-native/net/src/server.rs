@@ -644,9 +644,11 @@ fn settled(answer: Result<Answer, oneshot::error::RecvError>) -> Answer {
     answer.unwrap_or_else(|_| no_answer())
 }
 
-/// The `500` of a request nothing answered.
-#[rustfmt::skip]
-fn no_answer() -> Answer { Answer::Response(plain(StatusCode::INTERNAL_SERVER_ERROR, "Server error")) } // coverage-unit-only: the sender is dropped only when the scheduler lets go of the callback thread of a request whose connection still waits, a race with `close` (which cancels the connection first) that no script can bring about at will. Unit test: `server::tests::an_answer_that_never_comes_is_a_500`
+/// The `500` of a request nothing answered: its handler's thread was closed (`coroutine.close`) before it did, and the
+/// collector has let go of the responder it held, or the server was closed before the handler ran.
+fn no_answer() -> Answer {
+    Answer::Response(plain(StatusCode::INTERNAL_SERVER_ERROR, "Server error"))
+}
 
 /// A request's whole body, or the status and text of the answer that refuses it: `413` past [`MAX_BODY`], `400` when the stream fails.
 async fn read_body<B>(body: B) -> Result<Bytes, (StatusCode, &'static str)>
@@ -826,18 +828,19 @@ fn socket_send(lua: &Lua, args: MultiValue) -> LuteResult<i64> {
         return Ok(0);
     }
     let payload = Payload::of(lua, args.get(1), 2, METHOD)?;
-    Ok(queue(&socket, payload))
+    let queued = i64::try_from(payload.len().max(1)).unwrap_or(i64::MAX);
+    Ok(queue(&socket, queued, || payload.into_message()))
 }
 
-/// Queue a payload for the connection's task, and answer the bytes queued (1 for an empty one): 0 when the connection
-/// closed while the payload was being prepared, or its task is gone.
-fn queue(socket: &ServerSocket, payload: Payload) -> i64 {
-    let queued = i64::try_from(payload.len().max(1)).unwrap_or(i64::MAX);
+/// Queue the message `frame` makes for the connection's task, and answer `queued`, the bytes it holds: 0 when the
+/// connection closed while the message was being made (framing a text message scans it for UTF-8), or its task is gone.
+fn queue(socket: &ServerSocket, queued: i64, frame: impl FnOnce() -> Message) -> i64 {
+    let message = frame();
     if socket.closed.load(Ordering::SeqCst) {
-        // coverage-unit-only: the connection closes on another thread between the check in `socket_send` and this one, an interleaving no script can bring about at will. Unit test: `server::tests::a_payload_prepared_while_the_connection_closed_is_not_queued`
+        // coverage-unit-only: the connection closes on another thread while the message is made, after the check in `socket_send`, an interleaving no script can bring about at will. Unit test: `server::tests::a_payload_prepared_while_the_connection_closed_is_not_queued`
         return 0;
     }
-    if socket.commands.send(Out::Send(payload.into_message())).is_err() {
+    if socket.commands.send(Out::Send(message)).is_err() {
         // coverage-unit-only: the connection's task ends between the check above and this send, an interleaving of two threads that no script can bring about at will. Unit test: `server::tests::a_send_to_a_connection_that_ended_answers_zero`
         return 0;
     }

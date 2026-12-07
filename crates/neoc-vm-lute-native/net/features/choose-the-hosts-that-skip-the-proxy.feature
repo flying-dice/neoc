@@ -69,7 +69,7 @@ Feature: Choose the hosts that skip the proxy
       	end
       	print(label, table.concat(out, " "))
       end
-      row("an address", `http://127.0.0.1:{origin.port}/`, "127.0.0.1", origin.port, "", "127.0.0.1", "127.0.0.2", "*", "localhost,*", "10.0.0.0/8", "127.0.0.0/8", "127.0.0.1/32", "10.0.0.0/abc", "127.0.0.0/33", "127.0.0.1 other", "other 127.0.0.1", "127.0.0.1other", "127.0.0.2 127.0.0.1")
+      row("an address", `http://127.0.0.1:{origin.port}/`, "127.0.0.1", origin.port, "", "127.0.0.1", "127.0.0.2", "*", "localhost,*", "10.0.0.0/8", "127.0.0.0/8", "127.0.0.1/32", "10.0.0.0/abc", "127.0.0.0/33", "127.0.0.1 other", "other 127.0.0.1", "127.0.0.1other", "127.0.0.2 127.0.0.1", "other junk,127.0.0.1", "other ,127.0.0.1", "other,junk 127.0.0.1", "other,127.0.0.1 junk")
       row("a name", "http://host.example.invalid/", "host.example.invalid", 80, "", "host.example.invalid", "example.invalid", ".example.invalid", "xample.invalid", "other.invalid", "a.invalid, example.invalid", "a.invalid example.invalid", "example.invalid other", "other example.invalid")
       row("an IPv6 address", `http://[::1]:{quietPort}/`, "::1", quietPort, "", "::1", "fd00::/8", "::2")
       origin.close()
@@ -78,7 +78,7 @@ Feature: Choose the hosts that skip the proxy
     Then it exits with status 0
     And stdout is:
       """
-      an address	(none)=false 127.0.0.1=true 127.0.0.2=false *=true localhost,*=false 10.0.0.0/8=false 127.0.0.0/8=true 127.0.0.1/32=true 10.0.0.0/abc=false 127.0.0.0/33=false 127.0.0.1 other=true other 127.0.0.1=false 127.0.0.1other=false 127.0.0.2 127.0.0.1=false
+      an address	(none)=false 127.0.0.1=true 127.0.0.2=false *=true localhost,*=false 10.0.0.0/8=false 127.0.0.0/8=true 127.0.0.1/32=true 10.0.0.0/abc=false 127.0.0.0/33=false 127.0.0.1 other=true other 127.0.0.1=false 127.0.0.1other=false 127.0.0.2 127.0.0.1=false other junk,127.0.0.1=false other ,127.0.0.1=true other,junk 127.0.0.1=false other,127.0.0.1 junk=true
       a name	(none)=false host.example.invalid=true example.invalid=true .example.invalid=true xample.invalid=false other.invalid=false a.invalid, example.invalid=true a.invalid example.invalid=false example.invalid other=true other example.invalid=false
       an IPv6 address	(none)=false ::1=true fd00::/8=false ::2=false
       """

@@ -335,6 +335,7 @@ impl UserData for HoldBox {
 /// connection of `kind` on it: `ping` (a ping, a text message, then a close frame with no code), `code` (a close
 /// frame with a code and a reason), `garbage` (bytes that are no frame), `drop` (the peer vanishes), `failing`
 /// (a stream whose writes fail: `handles[1]:send(...)` then reaches a broken connection). It gives the hold.
+#[allow(clippy::too_many_lines)] // one harness: the functions it gives a script share its setup
 fn driven(lua: &mlua::Lua) {
     let drive = lua
         .create_function(|lua, kind: String| {
@@ -427,8 +428,13 @@ fn driven(lua: &mlua::Lua) {
             let function: Function = lua.load("return function() end").eval()?;
             let (hold, callbacks) = scheduler::hold(lua, function)?;
             let (commands, mut receiver) = mpsc::unbounded_channel();
-            let socket = ServerSocket { id: 1, commands, closed: Arc::new(AtomicBool::new(true)), callbacks };
-            let answered = queue(&socket, Payload::Text(b"x".to_vec()));
+            let closed = Arc::new(AtomicBool::new(false));
+            let socket = ServerSocket { id: 1, commands, closed: closed.clone(), callbacks };
+            // the connection closes while the message is being made, after every check made before
+            let answered = queue(&socket, 1, || {
+                closed.store(true, Ordering::SeqCst);
+                Message::text("x")
+            });
             let nothing_queued = receiver.try_recv().is_err();
             drop(hold);
             Ok((answered, nothing_queued))
