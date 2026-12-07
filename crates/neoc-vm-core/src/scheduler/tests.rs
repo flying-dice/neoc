@@ -2179,3 +2179,72 @@ fn a_dropped_wait_the_embedder_drives_leaves_nothing_behind() {
         assert!(!shared.state.lock().has_work());
     });
 }
+
+/// A host call in a thread the scheduler is resuming polls its call itself without asking the record of the host's
+/// threads (`host_resumes`, a Lua call): an `await` that answers at once, in the main chunk and in a task, asks it
+/// nothing (it asked once per call, the larger part of such an `await`'s cost: NEOC-711). A coroutine the script
+/// resumed itself inside a task still yields to its resumer at a call that waits, and an engine the embedder drives
+/// still asks the record at the call.
+#[test]
+fn a_call_in_a_thread_the_scheduler_resumes_does_not_ask_the_host_record() {
+    use crate::lifecycle::HOST_RESUMES_ASKED;
+    let lua = engine();
+    let before = HOST_RESUMES_ASKED.with(std::cell::Cell::get);
+    run(
+        &lua,
+        r#"
+        log = {}
+        for i = 1, 3 do
+            local status, value = await(spawn(function(n) return n end, i))
+            assert(status == "returned" and value == i, status)
+        end
+        spawn(function()
+            local status = await(spawn(function() end))
+            table.insert(log, status)
+            local co = coroutine.create(function()
+                wait(0)
+                table.insert(log, "nested waited")
+            end)
+            coroutine.resume(co)
+            table.insert(log, "resumer went on")
+        end)
+        "#,
+    )
+    .expect("run");
+    assert_eq!(log(&lua), ["returned", "resumer went on", "nested waited"]);
+    assert_eq!(
+        HOST_RESUMES_ASKED.with(std::cell::Cell::get),
+        before,
+        "a scheduler thread asked the host record"
+    );
+    runtime().block_on(async {
+        let status: String = lua
+            .load("local status = await(spawn(function() end)) return status")
+            .eval_async()
+            .await
+            .expect("exec");
+        assert_eq!(status, "returned");
+    });
+    assert!(HOST_RESUMES_ASKED.with(std::cell::Cell::get) > before, "the embedder's main chunk did not ask");
+}
+
+/// `nested` answers for the calling thread: a coroutine the script resumed itself inside a thread the scheduler runs
+/// is nested; the thread the scheduler is resuming, and code that runs where the scheduler resumes no thread, are not.
+#[test]
+fn nested_is_a_coroutine_the_script_resumed_inside_a_scheduler_thread() {
+    let lua = engine();
+    let nested_now = lua.create_function(|lua, ()| Ok(nested(lua))).expect("nested_now");
+    lua.globals().set("nested_now", nested_now).expect("global");
+    assert!(!lua.load("return nested_now()").eval::<bool>().expect("outside a run"));
+    run(
+        &lua,
+        r"
+        log = {}
+        table.insert(log, tostring(nested_now()))
+        coroutine.wrap(function() table.insert(log, tostring(nested_now())) end)()
+        spawn(function() table.insert(log, tostring(nested_now())) end)
+        ",
+    )
+    .expect("run");
+    assert_eq!(log(&lua), ["false", "true", "false"]);
+}
