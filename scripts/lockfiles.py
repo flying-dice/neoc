@@ -49,38 +49,54 @@ def tracked_lockfiles(root: str) -> list[str]:
     return sorted(path for path in out.split("\0") if path and path != "Cargo.lock")
 
 
-def path_packages(lock_text: str) -> dict[str, str]:
-    """The packages a lockfile records without a `source`: the project itself and its path dependencies."""
-    found = {}
+def path_packages(lock_text: str) -> dict[str, list[str]]:
+    """The packages a lockfile records without a `source` (the project itself and its path dependencies): each name's
+    versions, more than one when a workspace crate and an unrelated local crate share a name."""
+    found: dict[str, list[str]] = {}
     for block in lock_text.split("[[package]]")[1:]:
         fields = dict(re.findall(r'^(name|version|source) = "([^"]*)"$', block, re.MULTILINE))
         if "source" not in fields and "name" in fields:
-            found[fields["name"]] = fields.get("version", "")
+            found.setdefault(fields["name"], []).append(fields.get("version", ""))
     return found
 
 
 def workspace_dependencies(root: str, lockfile: str, members: dict[str, tuple[str, str]]) -> dict[str, str]:
-    """The workspace crates the project of a lockfile depends on by path (normal, dev or build), by manifest path and
-    not by name, with each one's version in the workspace. A standalone crate that shares a workspace crate's name is
-    not one, and a dependency added since the lockfile was written is one."""
-    manifest = os.path.join(root, os.path.dirname(lockfile), "Cargo.toml")
-    found = {}
-    for package in cargo_metadata(manifest)["packages"]:
-        for dependency in package["dependencies"]:
-            member = members.get(os.path.realpath(dependency["path"])) if dependency.get("path") else None
-            if member:
-                found[member[0]] = member[1]
+    """The workspace crates the project of a lockfile reaches by path (normal, dev or build), directly or through local
+    crates outside the workspace, by manifest path and not by name, with each one's version in the workspace. A
+    standalone crate that shares a workspace crate's name is not one, and a dependency added since the lockfile was
+    written is one. Local manifests are followed once each, so a cycle ends."""
+    found: dict[str, str] = {}
+    visited: set[str] = set()
+    pending = [os.path.join(root, os.path.dirname(lockfile), "Cargo.toml")]
+    while pending:
+        manifest = pending.pop()
+        folder = os.path.realpath(os.path.dirname(manifest))
+        if folder in visited:
+            continue
+        visited.add(folder)
+        for package in cargo_metadata(manifest)["packages"]:
+            visited.add(os.path.realpath(os.path.dirname(package["manifest_path"])))
+            for dependency in package["dependencies"]:
+                if not dependency.get("path"):
+                    continue
+                target = os.path.realpath(dependency["path"])
+                if target in members:
+                    found[members[target][0]] = members[target][1]
+                elif os.path.isfile(os.path.join(target, "Cargo.toml")):
+                    pending.append(os.path.join(target, "Cargo.toml"))
     return found
 
 
 def stale(lockfile: str, lock_text: str, dependencies: dict[str, str]) -> list[str]:
-    """One message per workspace dependency the lockfile records at another version than the workspace's."""
+    """One message per workspace dependency the lockfile records at another version than the workspace's. A name the
+    lockfile records more than once is ambiguous (a local crate of that name too): it is left to cargo, whose
+    `--locked` resolution matches by manifest path."""
     recorded = path_packages(lock_text)
     return [
-        f"{lockfile}: records {name} {recorded[name]}, but the workspace is at {version}; run "
+        f"{lockfile}: records {name} {recorded[name][0]}, but the workspace is at {version}; run "
         f"`cargo update --workspace --manifest-path {os.path.dirname(lockfile) or '.'}/Cargo.toml` and commit it"
         for name, version in sorted(dependencies.items())
-        if name in recorded and recorded[name] != version
+        if len(recorded.get(name, [])) == 1 and recorded[name][0] != version
     ]
 
 

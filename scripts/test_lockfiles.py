@@ -30,7 +30,7 @@ STALE = lock(("fast_hash", "0.1.0"), ("neoc-abi", "0.3.0"), ("neoc-module", "0.2
 class Rules(unittest.TestCase):
     def test_a_path_package_is_one_without_a_source(self):
         self.assertEqual(lockfiles.path_packages(CURRENT),
-                         {"fast_hash": "0.1.0", "neoc-abi": "0.3.0", "neoc-module": "0.3.0"})
+                         {"fast_hash": ["0.1.0"], "neoc-abi": ["0.3.0"], "neoc-module": ["0.3.0"]})
 
     def test_a_current_lockfile_is_not_stale(self):
         self.assertEqual(lockfiles.stale("examples/fast_hash/Cargo.lock", CURRENT, DEPENDENCIES), [])
@@ -107,6 +107,75 @@ class Search(unittest.TestCase):
         self.package("examples/a", "a", "0.1.0", self.dependency("dependencies", "neoc-module"), standalone=True)
         self.write("examples/a/Cargo.lock", STALE, track=False)
         self.assertEqual(lockfiles.projects(self.root, self.members), {})
+
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lockfiles.py")
+
+
+class Cli(unittest.TestCase):
+    """The script run as CI runs it, on a repository of real projects with real lockfiles (offline: path dependencies only)."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = self.dir.name
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+        self.crate("crates/neoc-module", "neoc-module", "0.3.0")
+        self.write("Cargo.toml", '[workspace]\nresolver = "2"\nmembers = ["crates/neoc-module"]\n')
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def write(self, path, text):
+        full = os.path.join(self.root, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def crate(self, folder, name, version, dependencies=""):
+        """A crate of its own (a `[workspace]` of its own too, unless it is the workspace's member)."""
+        own = "" if folder.startswith("crates/") else "\n[workspace]\n"
+        self.write(f"{folder}/Cargo.toml", f'[package]\nname = "{name}"\nversion = "{version}"\nedition = "2021"\n'
+                   f"\n[dependencies]\n{dependencies}{own}")
+        self.write(f"{folder}/src/lib.rs", "")
+
+    def lockfile(self, folder):
+        subprocess.run(["cargo", "generate-lockfile", "--offline", "--manifest-path",
+                        os.path.join(self.root, folder, "Cargo.toml")], check=True, capture_output=True)
+
+    def check(self):
+        subprocess.run(["git", "-C", self.root, "add", "-A"], check=True)
+        return subprocess.run([sys.executable, SCRIPT, "check", "--root", self.root], capture_output=True, text=True)
+
+    def test_a_stale_lockfile_reached_only_through_a_local_crate_fails(self):
+        self.crate("examples/helper", "helper", "0.1.0", 'neoc-module = { path = "../../crates/neoc-module" }\n')
+        self.crate("examples/app", "app", "0.1.0", 'helper = { path = "../helper" }\n')
+        self.lockfile("examples/app")
+        self.assertEqual(self.check().returncode, 0)
+        path = os.path.join(self.root, "examples/app/Cargo.lock")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace('version = "0.3.0"', 'version = "0.2.0"'))
+        run = self.check()
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn("records neoc-module 0.2.0, but the workspace is at 0.3.0", run.stderr)
+
+    def test_a_cycle_of_local_crates_ends(self):
+        self.crate("examples/a", "a", "0.1.0", 'b = { path = "../b" }\n')
+        self.crate("examples/b", "b", "0.1.0", 'a = { path = "../a" }\nneoc-module = { path = "../../crates/neoc-module" }\n')
+        self.assertEqual(lockfiles.workspace_dependencies(self.root, "examples/a/Cargo.lock",
+                                                          lockfiles.workspace_members(self.root)),
+                         {"neoc-module": "0.3.0"})
+
+    def test_a_valid_project_with_a_local_crate_of_a_workspace_crates_name_passes(self):
+        self.crate("examples/other", "neoc-module", "0.1.0")
+        self.crate("examples/app", "app", "0.1.0",
+                   'ws = { path = "../../crates/neoc-module", package = "neoc-module" }\n'
+                   'other = { path = "../other", package = "neoc-module" }\n')
+        self.lockfile("examples/app")
+        run = self.check()
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("examples/app/Cargo.lock: current", run.stdout)
 
 
 if __name__ == "__main__":

@@ -239,8 +239,12 @@ jobs:
       # The Linux lane owns the features that need Docker (Lute's image) and fails them when it is missing (macOS runners
       # have no Docker). Linux and macOS run the `@needs-lute` features, which fail when the pinned Lute cannot be
       # fetched or run; the Windows lane leaves them out by tag (above).
+      # NEOC_FEATURES_SELFCHECK makes the feature runner's `--input` probe (a plain path or a glob selecting the wrong
+      # feature, or none) fail the run on every lane; run by hand, the probe only warns.
       - name: cargo test (affected packages)
         if: env.ARGS != ''
+        env:
+          NEOC_FEATURES_SELFCHECK: "1"
         run: |
           case "$RUNNER_OS" in
             Linux) ;;
