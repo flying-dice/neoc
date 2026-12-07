@@ -12,9 +12,11 @@ Feature: Run my Lute project on neoc unchanged
   checkout, and where a script is compared with `lute run`, Lute runs it from its own Docker image, pinned by tag and
   digest (`ghcr.io/luau-lang/lute:1.0.0`), so the expected output is never produced by neoc.
 
-  Criterion 1 (one command runs the 26 files) is the scoreboard, `bun scripts/lute-tests.ts`; the scenarios below
-  check what it promises, over its own fixtures, including the expected gap it allows (`scripts/lute-tests.gaps.json`
-  lists exactly the three `typeofModule` cases). Criterion 2 (the files pass) is the outline over Lute's test files: a
+  Criterion 1 (one command runs the 26 files) is the scoreboard, `scripts/lute.sh run scripts/lute-tests.luau`, a Luau
+  script run by the pinned Lute (v1.0.0's release binary, checked against its digest), so neoc never judges itself; the
+  scenarios below check what it promises, over its own fixtures, including the expected gap it allows
+  (`scripts/lute-tests.gaps.json` lists exactly the three `typeofModule` cases), and that it runs unchanged on neoc
+  with the same result. Criterion 2 (the files pass) is the outline over Lute's test files: a
   file is added as a row when it turns green, so the rows are the files that pass today (25 of 26), and the scenario
   for `std/luau` pins its gap: a case that starts failing, or a `typeofModule` case that starts passing, fails it.
   Criterion 3 (the same output and exit status as `lute run`) is the outlines over example scripts, each run under
@@ -51,7 +53,7 @@ Feature: Run my Lute project on neoc unchanged
 
   # AC 1: one command runs the test files and says which pass, with the count
 
-  @ac-1 @needs-bun
+  @ac-1 @needs-lute
   Scenario: The scoreboard says which files pass and which fail, with the count
     When I check the Lute scoreboard on its own fixtures with `std/`
     Then it exits with status 1
@@ -59,39 +61,39 @@ Feature: Run my Lute project on neoc unchanged
     And stdout contains `FAIL  std/fail.test.luau  fixture.fails on purpose`
     And stdout contains `Passing: 1 / 2`
 
-  @ac-1 @needs-bun
+  @ac-1 @needs-lute
   Scenario: The scoreboard exits 0 when every selected file passes
     When I check the Lute scoreboard on its own fixtures with `std/pass`
     Then it exits with status 0
     And stdout contains `Passing: 1 / 1`
 
-  @ac-1 @needs-bun
+  @ac-1 @needs-lute
   Scenario: The scoreboard exits non-zero when fewer files pass than the floor
     When I check the Lute scoreboard on its own fixtures with `--at-least 2 std/`
     Then it exits with status 1
     And stdout contains `Passing: 1 / 2`
     And stdout contains `Regression: 1 pass, fewer than the floor of 2`
 
-  @ac-1 @needs-bun
+  @ac-1 @needs-lute
   Scenario: The scoreboard exits 0 at its floor and says when to raise it
     When I check the Lute scoreboard on its own fixtures with `--at-least 0 std/pass`
     Then it exits with status 0
     And stdout contains `raise scripts/lute-tests.floor to 1`
 
-  @ac-1 @needs-bun
+  @ac-1 @needs-lute
   Scenario: The scoreboard exits non-zero at its floor when a file fails
     When I check the Lute scoreboard on its own fixtures with `--at-least 1 std/`
     Then it exits with status 1
     And stdout contains `Passing: 1 / 2`
     And stdout contains `Regression: 1 file fails: std/fail.test.luau`
 
-  @ac-1 @needs-bun
+  @ac-1 @needs-lute
   Scenario: The scoreboard exits non-zero at its floor when a file with an expected gap fails outside it
     When I check the Lute scoreboard on its own fixtures with `--at-least 0 batteries/gapmore`
     Then it exits with status 1
     And stdout contains `Regression: 1 file fails: batteries/gapmore.test.luau`
 
-  @ac-1 @needs-bun
+  @ac-1 @needs-lute
   Scenario: A file that fails only the cases its expected gap lists meets the goal
     When I check the Lute scoreboard on its own fixtures with `batteries/gap.test`
     Then it exits with status 0
@@ -99,17 +101,25 @@ Feature: Run my Lute project on neoc unchanged
     And stdout contains `Passing: 0 / 1`
     And stdout contains `Expected gaps: 1 (batteries/gap.test.luau); every other case passes`
 
-  @ac-1 @needs-bun
+  @ac-1 @needs-lute
   Scenario: A file that fails a case outside its expected gap still fails, naming that case
     When I check the Lute scoreboard on its own fixtures with `batteries/gapmore`
     Then it exits with status 1
     And stdout contains `FAIL  batteries/gapmore.test.luau  fails outside its expected gap: gapmore.regressed`
 
-  @ac-1 @needs-bun
+  @ac-1 @needs-lute
   Scenario: A case of an expected gap that now passes is reported, so the gap can be removed
     When I check the Lute scoreboard on its own fixtures with `batteries/gapstale`
     Then it exits with status 0
     And stdout contains `stale gap: remove from scripts/lute-tests.fixtures/gaps.json, these now pass: gapstale.was built since`
+
+  @ac-1 @needs-lute
+  Scenario: The scoreboard runs unchanged on neoc and says what it says on Lute
+    When I check the Lute scoreboard on its own fixtures with `--timeout 1 /`, under Lute and under neoc
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And stdout contains `FAIL  lute/hang.test.luau  timed out after 1s`
+    And stdout contains `Passing: 1 / 6`
 
   # AC 2: Lute's own test files pass
 
