@@ -252,10 +252,11 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
   both of which the `lute` branch had before v0.3.0 and no release carried,
   so neoc v0.2.0's trait is unchanged for an implementer. neoc is prerelease and owes no compatibility
   ([decision 036](requirements/decisions/036-external-modules-move-after-lute-lands-as-v0-3-0.md)), so there is no shim.
-  To move, delete your `readable` and make `exists` answer whether the file is there; a file that is there and cannot be
-  read is found and then reported with its reason, not passed over as missing. An `unreadable` implementation becomes
-  `read_or_why`: return the bytes, or the reason from the read you just attempted (`fs::read(path).map_err(...)`), so the
-  file is opened once.
+  To move, for either removed hook: override `exists` so it answers whether the file is there from metadata alone (the
+  default `exists` reads the file, so an unreadable one would look missing and `read_or_why` would never report it); a
+  file that is there and cannot be read is then found and reported with its reason, not passed over as missing. An
+  `unreadable` implementation becomes `read_or_why`: return the bytes, or the reason from the read just attempted
+  (`fs::read(path).map_err(...)`); with a metadata-only `exists`, a module's file is opened once, to load it.
 - `native` (`.loading_native(loader)`): a `neoc_vm::resolve::NativeLoader`, only if native code is allowed (`neoc-native`).
 - `cpath_first`: templates `package.cpath` starts with (where libraries the embedder unpacked are). `lua_path` and `lua_cpath`
   stand in for the environment variables, for an embedder that carries its own.
