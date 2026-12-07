@@ -208,6 +208,42 @@ Feature: Answer a request with what the handler returns
       the server's close callback ran with	1005
       """
 
+  @neoc-only
+  Scenario: A status HTTP cannot carry is answered 500
+    Lute writes the status line as it was given, whatever the number: its own client cannot read `0`, `99` or `1000`
+    (`Invalid status line`) and takes `70000` for `700`. neoc answers `500` to a status outside 100-999, keeping the body; a
+    status it can send is sent as it is. This scenario is neoc's own, and is not compared with Lute.
+
+    Given a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      local server = net.server.serve({
+      	port = 0,
+      	handler = function(req)
+      		return { status = tonumber(string.sub(req.path, 2)), body = "b" }
+      	end,
+      })
+      for _, status in { "99", "100", "200.7", "600", "999", "1000", "0", "-1", "70000" } do
+      	local r = net.client.request(`127.0.0.1:{server.port}/{status}`)
+      	print(status, r.status, r.body)
+      end
+      server.close()
+      """
+    When I run neoc run --allow @lute/net main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      99	500	b
+      100	500	
+      200.7	200	b
+      600	600	b
+      999	999	b
+      1000	500	b
+      0	500	b
+      -1	500	b
+      70000	500	b
+      """
+
   @lute-bug
   Scenario: A response header whose name is a number is sent under that number's text
     Lute aborts the whole run on it: it reads each header's name with `lua_tostring` between `lua_next` calls, which

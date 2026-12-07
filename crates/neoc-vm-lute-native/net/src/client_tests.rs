@@ -108,15 +108,359 @@ fn no_proxy_covers_names_subdomains_addresses_and_ranges() {
     assert!(covers(".example.com", "http://www.example.com/"));
     assert!(!covers("example.com", "http://notexample.com/"));
     assert!(covers("a.invalid, example.com", "http://example.com./"));
-    assert!(covers("a.invalid example.com", "http://example.com/"));
+    // curl splits at commas alone: a space does not separate entries, and brackets are no part of an address
+    assert!(!covers("a.invalid example.com", "http://example.com/"));
+    assert!(!covers("[::1]", "http://[::1]/"));
     assert!(covers("127.0.0.1", "http://127.0.0.1:8080/"));
     assert!(!covers("127.0.0.1", "http://127.0.0.2/"));
     assert!(covers("10.0.0.0/8", "http://10.1.2.3/"));
     assert!(!covers("10.0.0.0/8", "http://11.1.2.3/"));
     assert!(covers("::1", "http://[::1]/"));
-    assert!(covers("[fd00::]/8", "http://[fd12::1]/"));
+    assert!(covers("fd00::/8", "http://[fd12::1]/"));
+    assert!(!covers("[fd00::]/8", "http://[fd12::1]/"));
     assert!(!covers("example.com", "http://127.0.0.1/"));
+    // a range that is not one, and one of the other family or past its length, covers nothing
+    assert!(!covers("10.0.0.0/abc", "http://10.1.1.1/"));
+    assert!(!covers("10.0.0.0/33", "http://10.1.1.1/"));
+    assert!(!covers("::1/8", "http://10.0.0.1/"));
     let env = variables(&[("http_proxy", "h:1"), ("NO_PROXY", "skip.example")]);
     assert_eq!(chosen(&env, "http://a.skip.example/"), None);
     assert!(chosen(&env, "http://other.example/").is_some());
+}
+
+use crate::tests::{lua, run, strings};
+
+/// A redirect that cannot be followed fails the request, in curl's words for a chain that does not end and neoc's for
+/// a `Location` that is no URL to follow.
+#[test]
+fn a_redirect_that_cannot_be_followed_fails_the_request() {
+    let lua = lua();
+    run(
+        &lua,
+        r#"
+        local hops = 0
+        local instance = server.serve({
+            port = 0,
+            handler = function(req)
+                if req.path == "/ftp" then
+                    return { status = 302, headers = { Location = "ftp://example.invalid/x" } }
+                elseif req.path == "/broken" then
+                    return { status = 301, headers = { Location = "http://[" } }
+                elseif req.path == "/bytes" then
+                    return { status = 302, headers = { Location = "\255\254" } }
+                end
+                hops += 1
+                return { status = 302, headers = { Location = "/loop" } }
+            end,
+        })
+        local function failure(path)
+            local ok, message = pcall(client.request, `127.0.0.1:{instance.port}{path}`)
+            return tostring(ok) .. " " .. string.gsub(message, "port %d+", "port <port>")
+        end
+        results = { failure("/loop"), tostring(hops), failure("/ftp"), failure("/broken"), failure("/bytes") }
+        instance.close()
+        "#,
+    );
+    assert_eq!(
+        strings(&lua, "results"),
+        [
+            "false network request failed: Maximum (30) redirects followed",
+            "31",
+            "false network request failed: the 302 response's Location is a ftp: URL; only http:// and https:// redirects are followed",
+            "false network request failed: the 301 response's Location is not a valid URL: invalid IPv6 address",
+            "false network request failed: the 302 response's Location is not valid UTF-8"
+        ]
+    );
+}
+
+/// A hop to another origin drops the credentials, and one to the same origin keeps them.
+#[test]
+fn a_hop_to_another_origin_drops_the_credentials() {
+    let lua = lua();
+    run(
+        &lua,
+        r#"
+        local seenA, seenB
+        local b = server.serve({ port = 0, handler = function(req) seenB = req return "b" end })
+        local a = server.serve({
+            port = 0,
+            handler = function(req)
+                if req.path == "/same" then
+                    return { status = 302, headers = { Location = "/landed" } }
+                elseif req.path == "/landed" then
+                    seenA = req
+                    return "a"
+                end
+                return { status = 302, headers = { Location = `http://127.0.0.1:{b.port}/landed` } }
+            end,
+        })
+        local function names(headers)
+            local found = {}
+            for name in headers do
+                if name ~= "host" then table.insert(found, name) end
+            end
+            table.sort(found)
+            return table.concat(found, ",")
+        end
+        local sent = { Authorization = "x", Cookie = "a=b", ["Proxy-Authorization"] = "p", Origin = "o", ["X-Keep"] = "k" }
+        client.request(`127.0.0.1:{a.port}/same`, { headers = sent })
+        client.request(`127.0.0.1:{a.port}/other`, { headers = sent })
+        results = { names(seenA.headers), names(seenB.headers) }
+        a.close()
+        b.close()
+        "#,
+    );
+    assert_eq!(
+        strings(&lua, "results"),
+        ["accept,authorization,cookie,origin,proxy-authorization,x-keep", "accept,x-keep"]
+    );
+}
+
+/// A handle is a userdata; a light userdata is refused, as `luaL_checktype` refuses it.
+#[test]
+fn a_connection_handle_is_a_userdata() {
+    let light = Value::LightUserData(mlua::LightUserData(std::ptr::null_mut()));
+    assert_eq!(
+        crate::tests::refusal(handle_of(Some(&light), "m")),
+        "invalid argument #1 to 'm' (userdata expected, got userdata)"
+    );
+    assert_eq!(
+        crate::tests::refusal(handle_of(Some(&Value::Integer(1)), "m")),
+        "invalid argument #1 to 'm' (userdata expected, got number)"
+    );
+}
+
+/// The handle's methods refuse what Lute refuses, and a connection that cannot be made says so.
+#[test]
+fn a_connections_handle_and_options_are_checked() {
+    let lua = lua();
+    run(
+        &lua,
+        r#"
+        local instance = server.serve({
+            port = 0,
+            handler = function(req, current) current:upgrade(req) return nil end,
+            websocket = {},
+        })
+        local ws = client.websocket(`ws://127.0.0.1:{instance.port}/`, { onopen = 1, onmessage = "x" })
+        local function refused(call, ...)
+            return select(2, pcall(call, ...))
+        end
+        local first = {
+            refused(ws.send, ws),
+            refused(ws.send, ws, {}),
+            refused(ws.send, 1, "a"),
+            refused(ws.close, 1),
+            refused(ws.send, newproxy(), "a"),
+            refused(ws.close, newproxy()),
+        }
+        ws:close()
+        first[7] = refused(ws.send, ws, "late")
+        local port = instance.port
+        instance.close()
+        first[8] = string.gsub(refused(client.websocket, `ws://127.0.0.1:{port}/`), "%(os error %d+%)", "(os error <n>)")
+        results = first
+        "#,
+    );
+    assert_eq!(
+        strings(&lua, "results"),
+        [
+            "websocket send expects exactly 1 payload argument",
+            "invalid argument #2 to 'WebSocketHandle.send' (string or buffer expected, got table)",
+            "invalid argument #1 to 'WebSocketHandle.send' (userdata expected, got number)",
+            "invalid argument #1 to 'WebSocketHandle.close' (userdata expected, got number)",
+            "Invalid or closed websocket",
+            "Invalid websocket",
+            "Invalid or closed websocket",
+            "websocket connect failed: tcp connect error: Connection refused (os error <n>)"
+        ]
+    );
+}
+
+/// What an outside WebSocket server does with its one connection once the upgrade is done.
+#[derive(Clone)]
+enum Peer {
+    /// A ping, then a text message, then it waits for the client's close frame.
+    Pings,
+    /// It resets the connection at once.
+    Resets,
+    /// It reads nothing and resets the connection once the script says so (while a large send is in flight).
+    ResetsWhenTold(Arc<std::sync::atomic::AtomicBool>),
+    /// It sends a greeting after a moment and waits for the close.
+    GreetsLater,
+}
+
+fn outside_peer(peer: Peer) -> (u16, std::thread::JoinHandle<()>) {
+    use futures_util::{SinkExt as _, StreamExt as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let thread = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async move {
+            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+            let (socket, _) = listener.accept().await.unwrap();
+            // an abortive close (RST) is what the tests need; the deprecation is about blocking on drop, which a test thread may
+            #[allow(deprecated)]
+            socket.set_linger(Some(Duration::ZERO)).unwrap();
+            let mut ws = tokio_tungstenite::accept_async(socket).await.unwrap();
+            match peer {
+                Peer::Resets => {}
+                Peer::ResetsWhenTold(told) => {
+                    while !told.load(std::sync::atomic::Ordering::SeqCst) {
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                }
+                Peer::Pings => {
+                    ws.send(Message::Ping(Vec::new().into())).await.unwrap();
+                    ws.send(Message::text("after the ping")).await.unwrap();
+                    let _ = tokio::time::timeout(Duration::from_secs(10), async {
+                        while ws.next().await.is_some() {}
+                    })
+                    .await;
+                }
+                Peer::GreetsLater => {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    ws.send(Message::text("late greeting")).await.unwrap();
+                    // the script has no handle left to close with: the peer ends the connection
+                    let _ = ws.close(None).await;
+                    let _ = tokio::time::timeout(Duration::from_secs(10), async {
+                        while ws.next().await.is_some() {}
+                    })
+                    .await;
+                }
+            }
+        });
+    });
+    (port, thread)
+}
+
+/// A ping from the peer is answered by the library and is no message; the text after it arrives.
+#[test]
+fn a_ping_is_no_message() {
+    let (port, peer) = outside_peer(Peer::Pings);
+    let lua = lua();
+    run(
+        &lua,
+        &format!(
+            r#"
+            got = {{}}
+            local ws
+            ws = client.websocket("ws://127.0.0.1:{port}", {{ onmessage = function(m) table.insert(got, m) ws:close() end }})
+            while #got < 1 do pass() end
+            "#
+        ),
+    );
+    peer.join().unwrap();
+    assert_eq!(strings(&lua, "got"), ["after the ping"]);
+}
+
+/// A connection the peer resets is reported to `onerror`, then `onclose(1006)`.
+#[test]
+fn a_reset_connection_is_an_error_then_a_close() {
+    let (port, peer) = outside_peer(Peer::Resets);
+    let lua = lua();
+    run(
+        &lua,
+        &format!(
+            r#"
+            log = {{}}
+            local ws = client.websocket("ws://127.0.0.1:{port}", {{
+                onerror = function() table.insert(log, "error") end,
+                onclose = function(code, reason) table.insert(log, `close {{code}}`) end,
+            }})
+            while #log < 2 do pass() end
+            "#
+        ),
+    );
+    peer.join().unwrap();
+    assert_eq!(strings(&lua, "log"), ["error", "close 1006"]);
+}
+
+/// A send that fails after the script closed the connection ends it quietly: `onclose(1000)` came with the close.
+#[test]
+fn a_send_the_peer_resets_fails_without_a_second_close() {
+    let told = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (port, peer) = outside_peer(Peer::ResetsWhenTold(told.clone()));
+    let lua = lua();
+    let go = lua
+        .create_function(move |_, ()| {
+            told.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        })
+        .unwrap();
+    lua.globals().set("go", go).unwrap();
+    run(
+        &lua,
+        &format!(
+            r#"
+            log = {{}}
+            local ws = client.websocket("ws://127.0.0.1:{port}", {{
+                onerror = function() table.insert(log, "error") end,
+                onclose = function(code, reason) table.insert(log, `close {{code}}`) end,
+            }})
+            ws:send(string.rep("x", 64 * 1024 * 1024))
+            ws:close()
+            go()
+            "#
+        ),
+    );
+    peer.join().unwrap();
+    assert_eq!(strings(&lua, "log"), ["close 1000"]);
+}
+
+/// A send that fails while the script is still using the connection is an error, then `onclose(1006)`.
+#[test]
+fn a_send_the_peer_resets_is_an_error_then_a_close() {
+    let told = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (port, peer) = outside_peer(Peer::ResetsWhenTold(told.clone()));
+    let lua = lua();
+    let go = lua
+        .create_function(move |_, ()| {
+            told.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        })
+        .unwrap();
+    lua.globals().set("go", go).unwrap();
+    run(
+        &lua,
+        &format!(
+            r#"
+            log = {{}}
+            local ws = client.websocket("ws://127.0.0.1:{port}", {{
+                onerror = function(message) table.insert(log, "error") end,
+                onclose = function(code, reason) table.insert(log, `close {{code}}`) end,
+            }})
+            ws:send(string.rep("x", 64 * 1024 * 1024))
+            go()
+            while #log < 2 do pass() end
+            "#
+        ),
+    );
+    peer.join().unwrap();
+    assert_eq!(strings(&lua, "log"), ["error", "close 1006"]);
+}
+
+/// A connection the script let go of (its handle collected) goes on delivering what the peer sends.
+#[test]
+fn a_connection_outlives_its_handle() {
+    let (port, peer) = outside_peer(Peer::GreetsLater);
+    let lua = lua();
+    let collect = lua.create_function(|lua, ()| lua.gc_collect()).unwrap();
+    lua.globals().set("collect", collect).unwrap();
+    run(
+        &lua,
+        &format!(
+            r#"
+            got = {{}}
+            local ws = client.websocket("ws://127.0.0.1:{port}", {{ onmessage = function(m) table.insert(got, m) end }})
+            ws = nil
+            collect()
+            collect()
+            while #got < 1 do pass() end
+            "#
+        ),
+    );
+    peer.join().unwrap();
+    assert_eq!(strings(&lua, "got"), ["late greeting"]);
 }

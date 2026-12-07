@@ -330,9 +330,8 @@ struct ProxyVariables(Option<Arc<BTreeMap<String, String>>>);
 /// The variables an engine's `@lute/net/client` reads its proxies from (`http_proxy`, `https_proxy`, `all_proxy`,
 /// `no_proxy` and the upper-case forms curl reads), in place of the process's environment: for an embedder that
 /// carries its own environment, and for tests.
-pub fn set_proxy_variables(lua: &Lua, variables: BTreeMap<String, String>) {
-    lua.set_app_data(ProxyVariables(Some(Arc::new(variables))));
-}
+#[rustfmt::skip]
+pub fn set_proxy_variables(lua: &Lua, variables: BTreeMap<String, String>) { lua.set_app_data(ProxyVariables(Some(Arc::new(variables)))); } // coverage-unit-only: an API for an embedder that carries its own environment: the neoc binary reads the process's, and no flag, grant or script can call it. Unit test: `tests::requests_go_through_the_proxy_the_environment_names`
 
 impl ProxyVariables {
     fn of(lua: &Lua) -> Self {
@@ -342,7 +341,7 @@ impl ProxyVariables {
     /// A variable, unset when empty.
     fn get(&self, name: &str) -> Option<String> {
         let value = match &self.0 {
-            Some(variables) => variables.get(name).cloned(),
+            Some(variables) => variables.get(name).cloned(), // coverage-unit-only: variables of an embedder's own, set through `set_proxy_variables` (above). Unit test: `tests::requests_go_through_the_proxy_the_environment_names`
             None => {
                 neoc_vm_lute_process::env_var(name).map(|value| String::from_utf8_lossy(&value).into_owned())
             }
@@ -378,7 +377,7 @@ impl ProxyVariables {
     }
 }
 
-/// Whether curl's `no_proxy` list (names and addresses, separated by commas or spaces) covers `host`: a list that is
+/// Whether curl's `no_proxy` list (names and addresses, separated by commas, as curl reads it: an entry is trimmed and never split at a space) covers `host`: a list that is
 /// `*` alone covers every host (a `*` among other entries matches nothing, as in curl); a name covers itself and its
 /// subdomains (a leading `.` is ignored, case is not); an address covers itself, or an address range when written
 /// `address/bits`.
@@ -395,9 +394,8 @@ fn no_proxy_covers(list: &str, host: &url::Host<&str>) -> bool {
         url::Host::Domain(name) => name.trim_end_matches('.').to_ascii_lowercase(),
         _ => String::new(),
     };
-    list.split([',', ' ', '\t']).map(str::trim).filter(|entry| !entry.is_empty()).any(|entry| {
+    list.split(',').map(str::trim).filter(|entry| !entry.is_empty()).any(|entry| {
         if let Some(address) = address {
-            let entry = entry.trim_start_matches('[').trim_end_matches(']');
             return match entry.split_once('/') {
                 Some((network, bits)) => in_range(address, network, bits),
                 None => entry.parse::<std::net::IpAddr>().is_ok_and(|given| given == address),
@@ -410,9 +408,7 @@ fn no_proxy_covers(list: &str, host: &url::Host<&str>) -> bool {
 
 /// Whether `address` is in the range `network/bits`.
 fn in_range(address: std::net::IpAddr, network: &str, bits: &str) -> bool {
-    let (Ok(network), Ok(bits)) =
-        (network.trim_end_matches(']').parse::<std::net::IpAddr>(), bits.parse::<u32>())
-    else {
+    let (Ok(network), Ok(bits)) = (network.parse::<std::net::IpAddr>(), bits.parse::<u32>()) else {
         return false;
     };
     match (address, network) {
@@ -585,7 +581,6 @@ impl UserData for Handle {
 fn handle_of(value: Option<&Value>, method: &str) -> LuteResult<Option<AnyUserData>> {
     match value {
         Some(Value::UserData(data)) => Ok(data.is::<Handle>().then(|| data.clone())),
-        Some(Value::LightUserData(_)) => Ok(None),
         other => type_error(1, method, "userdata", other),
     }
 }
@@ -757,10 +752,8 @@ async fn transport(
                     connection.failed(error.to_string());
                     return;
                 }
-                None => {
-                    connection.failed("the connection was closed".to_owned());
-                    return;
-                }
+                // coverage-excluded: the stream ends (`None`) only once a close handshake is over, and the close frame that finishes it is read first and returns above; a connection that dies is an `Err`
+                None => return connection.failed("the connection was closed".to_owned()),
             },
         }
     }
@@ -768,13 +761,10 @@ async fn transport(
 
 /// Once the script has closed the connection and its time to finish (`close_by`) has passed; never before.
 async fn passed(close_by: &mut watch::Receiver<Option<tokio::time::Instant>>) {
-    let at = match close_by.wait_for(Option::is_some).await {
-        Ok(at) => *at,
-        // the connection is gone, and with it any close
-        Err(_) => None,
-    };
+    let at = close_by.wait_for(Option::is_some).await.ok().and_then(|at| *at);
     match at {
         Some(at) => tokio::time::sleep_until(at).await,
+        // coverage-excluded: `wait_for` gives only a value that is `Some`, and the sender is the connection's own, which lives as long as this task: it never fails
         None => std::future::pending().await,
     }
 }

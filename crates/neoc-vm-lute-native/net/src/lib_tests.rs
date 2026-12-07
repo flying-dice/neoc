@@ -4,14 +4,14 @@ use neoc_vm_core::scheduler::{Scheduler, defer_current};
 /// An engine with `client`, `server` and `net` as globals, and `pass()`, which lets the scheduler's other threads
 /// run (as `task.deferSelf` does). It reads no proxy variables (an empty set in place of the environment's), so
 /// that a proxy in the shell running the tests cannot take loopback requests away from their listeners.
-fn lua() -> mlua::Lua {
+pub(crate) fn lua() -> mlua::Lua {
     let lua = engine();
     super::client::set_proxy_variables(&lua, std::collections::BTreeMap::new());
     lua
 }
 
 /// [`lua`], reading its proxy variables from the environment as `@lute/process.env` leaves it.
-fn engine() -> mlua::Lua {
+pub(crate) fn engine() -> mlua::Lua {
     let lua = neoc_vm_core::make_engine().unwrap();
     lua.globals().set("client", super::client::open(&lua).unwrap()).unwrap();
     lua.globals().set("server", super::server::open(&lua).unwrap()).unwrap();
@@ -24,7 +24,7 @@ fn engine() -> mlua::Lua {
 }
 
 /// Run `code` as `neoc run` runs a script: on the scheduler, until no work is left.
-fn run(lua: &mlua::Lua, code: &str) {
+pub(crate) fn run(lua: &mlua::Lua, code: &str) {
     let main = lua.load(code).set_name("@main.luau").into_function().unwrap();
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -35,7 +35,7 @@ fn run(lua: &mlua::Lua, code: &str) {
 }
 
 /// The values of the global table `name`, as strings.
-fn strings(lua: &mlua::Lua, name: &str) -> Vec<String> {
+pub(crate) fn strings(lua: &mlua::Lua, name: &str) -> Vec<String> {
     lua.load(format!("local t = {{}} for i, v in {name} do t[i] = tostring(v) end return t")).eval().unwrap()
 }
 
@@ -311,7 +311,7 @@ fn a_websocket_echoes_and_closes_with_the_servers_code() {
 }
 
 /// What `fail` raised, as text.
-fn refusal<T>(result: neoc_vm_core::lute::LuteResult<T>) -> String {
+pub(crate) fn refusal<T>(result: neoc_vm_core::lute::LuteResult<T>) -> String {
     match result {
         Err(neoc_vm_core::lute::LuteError::Located(message)) => message,
         _ => String::from("not refused"),
@@ -335,6 +335,15 @@ fn arguments_are_read_and_refused_as_luau_reads_them() {
     let light = Value::LightUserData(mlua::LightUserData(std::ptr::null_mut()));
     assert_eq!(super::type_name(Some(&light)), "userdata");
     assert_eq!(super::type_name(None), "no value");
+}
+
+/// A number is named `number`, whether mlua has it as an integer or not, as `luaL_typename` names it.
+#[test]
+fn a_number_is_named_number() {
+    use mlua::Value;
+    assert_eq!(super::type_name(Some(&Value::Integer(1))), "number");
+    assert_eq!(super::type_name(Some(&Value::Number(1.5))), "number");
+    assert_eq!(super::type_name(Some(&Value::Boolean(true))), "boolean");
 }
 
 /// A payload is binary from a buffer, text from a string or a number, and refused otherwise; text that is not UTF-8
@@ -362,7 +371,7 @@ fn a_payload_is_read_and_framed_as_lute_sends_it() {
 /// `greeting` (when there is one) as soon as the upgrade is done and closes, or else waits half a second (so that
 /// a large message backs up in the client) and reads until the client's close frame. Gives its port and what it
 /// saw: `<bytes of messages> then close frame`, or `dropped`.
-fn outside_server(greeting: Option<&'static str>) -> (u16, std::thread::JoinHandle<String>) {
+pub(crate) fn outside_server(greeting: Option<&'static str>) -> (u16, std::thread::JoinHandle<String>) {
     use futures_util::{SinkExt as _, StreamExt as _};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();

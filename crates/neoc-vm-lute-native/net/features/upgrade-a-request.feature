@@ -76,6 +76,77 @@ Feature: Upgrade a request in the handler, and only there
       nil	true	nil
       """
 
+  Scenario: An upgrade after the handler answered is refused, and a handle is refused what is not a handle
+    Given a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      local task = require("@lute/task")
+      local function wait(condition)
+      	local deadline = os.clock() + 10
+      	while not condition() do
+      		assert(os.clock() < deadline, "timed out")
+      		task.deferSelf()
+      	end
+      end
+      local saved, light
+      local serverHandle
+      local server = net.server.serve({
+      	port = 0,
+      	handler = function(req, current)
+      		saved = { req, current }
+      		light = next(getmetatable(req))
+      		if req.path == "/ws" then
+      			current:upgrade(req)
+      			return nil
+      		end
+      		return "answered"
+      	end,
+      	websocket = {
+      		open = function(ws)
+      			serverHandle = ws
+      		end,
+      	},
+      })
+      local headers = { ["Sec-WebSocket-Key"] = "dGhlIHNhbXBsZSBub25jZQ==", ["Sec-WebSocket-Version"] = "13" }
+      net.client.request(`127.0.0.1:{server.port}/plain`, { headers = headers })
+      print("a late upgrade", saved[2]:upgrade(saved[1]))
+      print("the key", typeof(light))
+      local opened = false
+      local ws = net.client.websocket(`ws://127.0.0.1:{server.port}/ws`, { onopen = function() opened = true end })
+      wait(function()
+      	return serverHandle ~= nil
+      end)
+      local function show(label, ...)
+      	local ok, message = pcall(...)
+      	print(label, ok, message)
+      end
+      show("server send newproxy", serverHandle.send, newproxy(), "x")
+      show("server send light", serverHandle.send, light, "x")
+      show("server close newproxy", serverHandle.close, newproxy())
+      show("server close light", serverHandle.close, light)
+      show("client send newproxy", ws.send, newproxy(), "x")
+      show("client send light", ws.send, light, "x")
+      show("client close newproxy", ws.close, newproxy())
+      show("client close light", ws.close, light)
+      ws:close()
+      server.close()
+      """
+    When I run neoc run --allow @lute/net --allow @lute/task main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      a late upgrade	false
+      the key	userdata
+      server send newproxy	true	0
+      server send light	false	invalid argument #1 to 'ServerWebSocketHandle.send' (userdata expected, got userdata)
+      server close newproxy	true	nil
+      server close light	false	invalid argument #1 to 'ServerWebSocketHandle.close' (userdata expected, got userdata)
+      client send newproxy	false	Invalid or closed websocket
+      client send light	false	invalid argument #1 to 'WebSocketHandle.send' (userdata expected, got userdata)
+      client close newproxy	false	Invalid websocket
+      client close light	false	invalid argument #1 to 'WebSocketHandle.close' (userdata expected, got userdata)
+      """
+
   Scenario: A WebSocket's callbacks are refused the wrong arguments in Lute's words
     Given a file `main.luau` containing:
       """
