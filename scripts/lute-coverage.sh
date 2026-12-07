@@ -65,16 +65,19 @@ esac
 want="${package:-lute}"
 mark="$out/.lute-coverage"
 if [ ! -e "$mark" ]; then
-  if [ -e "$out" ] && { ! listing="$(ls -A "$out" 2>/dev/null)" || [ -n "$listing" ]; }; then
+  # empty but for another run's claim in progress (.lute-coverage.claim.*), which is this script's own
+  if [ -e "$out" ] && { ! listing="$(ls -A "$out" 2>/dev/null)" || { [ -n "$listing" ] && grep -qv '^\.lute-coverage' <<<"$listing"; }; }; then
     echo "lute-coverage.sh: refusing to write into $out: it holds files this script did not make (it has no" >&2
     echo ".lute-coverage mark); give a new or empty folder" >&2
     exit 2
   fi
   mkdir -p "$out"
-  (
-    set -C
-    printf 'made by scripts/lute-coverage.sh, which replaces the files it writes here\nscope: %s\n' "$want" >"$mark"
-  ) 2>/dev/null || true
+  # the whole mark is written first and then linked into place: a link is made only if no mark is there, so the mark
+  # appears complete, once, and of two runs claiming the folder at once the other reads the winner's scope
+  claim="$out/.lute-coverage.claim.$$"
+  printf 'made by scripts/lute-coverage.sh, which replaces the files it writes here\nscope: %s\n' "$want" >"$claim"
+  ln "$claim" "$mark" 2>/dev/null || true
+  rm -f "$claim"
 fi
 if ! had="$(sed -n 's/^scope: //p' "$mark" 2>/dev/null)" || [ -z "$had" ]; then
   echo "lute-coverage.sh: $out has no readable scope in its .lute-coverage mark (made before one out-dir held one" >&2
@@ -110,7 +113,10 @@ elif [ -n "$package" ]; then
   dir="${id#path+file://}"
   dir="${dir%%#*}"
   crate="${dir#"$PWD"/}"
-  printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv.new" && mv "$out/package.tsv.new" "$out/package.tsv"
+  if ! printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv.new" || ! mv "$out/package.tsv.new" "$out/package.tsv"; then
+    echo "lute-coverage.sh: could not save $package's folder in $out/package.tsv; no gate is run" >&2
+    exit 2
+  fi
   scope="${crate}/src/"
   packages=("$package")
 else
