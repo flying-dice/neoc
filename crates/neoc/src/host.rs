@@ -407,6 +407,7 @@ where
         .enable_all()
         .thread_stack_size(neoc_vm::VM_THREAD_STACK)
         .build()
+        // coverage: an OS refusal to build the runtime (no threads), which no test can cause; it ends the process
         .unwrap_or_else(|e| report_error(NeocError::EngineInit(e.to_string())));
     let outcome = runtime.block_on(async move {
         let task = match profile {
@@ -417,6 +418,7 @@ where
             Ok(outcome) => outcome,
             Err(e) => match e.try_into_panic() {
                 Ok(panic) => std::panic::resume_unwind(panic),
+                // coverage: a cancelled run task, which nothing can do (its handle is private); it ends the process
                 Err(e) => report_error(NeocError::Runtime(e.to_string())),
             },
         }
