@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for a `pgrep` whose lookup stalls (as a hung CIM provider does on Windows): first on PATH, it never answers
+# within the scoreboard's grace, which must give up on it and report that it cannot tell whether the run has gone,
+# rather than wait for it.
+exec sleep 20

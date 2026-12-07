@@ -572,7 +572,7 @@ fn lute_checkout() -> PathBuf {
 }
 
 /// The driver that runs one of Lute's test files: `scripts/lute-tests.driver.luau`, which the scoreboard
-/// (`scripts/lute-tests.ts`) reads too, so there is one driver. `@FILE@` is the test file under `tests/`, less `.luau`.
+/// (`scripts/lute-tests.luau`) reads too, so there is one driver. `@FILE@` is the test file under `tests/`, less `.luau`.
 const LUTE_DRIVER: &str = include_str!("../../../scripts/lute-tests.driver.luau");
 
 /// Every native module Lute offers, as `NEOC_ALLOW` names them: one per file of Lute's `definitions` folder
@@ -679,11 +679,73 @@ fn reporter_shows_passed(cli: &mut Cli, passed: u32) {
     assert_eq!(count, Some(passed), "{:?}", cli.last());
 }
 
-#[when(regex = r"^I check the Lute scoreboard on its own fixtures(?: with `(.*)`)?$")]
-fn run_scoreboard(cli: &mut Cli, args: String) {
+/// The pinned Lute that runs the repository's Luau tooling: Lute v1.0.0's release binary, checked against the digest
+/// `scripts/lute.sh` pins (`scripts/lute.ps1` on Windows), which fetches it once and prints where it is cached. It is
+/// the independent runner of the scoreboard, which judges neoc. `@needs-lute` scenarios fail, never skip, when it cannot
+/// be fetched or run; a lane without the network leaves them out by tag.
+fn pinned_lute() -> PathBuf {
+    static LUTE: std::sync::OnceLock<Result<PathBuf, String>> = std::sync::OnceLock::new();
+    LUTE.get_or_init(|| {
+        let scripts = PathBuf::from(REPO).join("scripts");
+        let mut script = if cfg!(windows) {
+            let mut command = Command::new("powershell");
+            command
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                ])
+                .arg(scripts.join("lute.ps1"));
+            command
+        } else {
+            let mut command = Command::new("sh");
+            command.arg(scripts.join("lute.sh"));
+            command
+        };
+        let fetched = script
+            .arg("--path")
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|why| format!("the pinned-Lute script could not be started: {why}"))?;
+        if !fetched.status.success() {
+            return Err(format!(
+                "the pinned-Lute script failed ({}): {}",
+                fetched.status,
+                String::from_utf8_lossy(&fetched.stderr).trim()
+            ));
+        }
+        let lute = PathBuf::from(String::from_utf8_lossy(&fetched.stdout).trim());
+        let version = Command::new(&lute)
+            .arg("--version")
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|why| format!("{} could not be started: {why}", lute.display()))?;
+        let said = String::from_utf8_lossy(&version.stdout);
+        if !version.status.success() || said.trim() != "1.0.0" {
+            return Err(format!(
+                "{} --version said {:?} ({}), not 1.0.0",
+                lute.display(),
+                said.trim(),
+                version.status
+            ));
+        }
+        Ok(lute)
+    })
+    .clone()
+    .unwrap_or_else(|why| {
+        panic!("this scenario is tagged @needs-lute and the pinned Lute is not available: {why}")
+    })
+}
+
+/// The modules the scoreboard itself loads, granted when neoc runs it (Lute has no permission model).
+const SCOREBOARD_GRANTS: &str = "@lute/fs,@lute/process,@lute/system,@lute/task";
+
+/// The scoreboard script and the arguments that point it at its own fixtures with the `neoc` under test, then `args`.
+fn scoreboard_args(args: &str) -> (String, Vec<String>) {
     let scripts = PathBuf::from(REPO).join("scripts");
     let mut all = vec![
-        scripts.join("lute-tests.ts").to_string_lossy().into_owned(),
         "--neoc".into(),
         neoc_binary().to_string_lossy().into_owned(),
         "--root".into(),
@@ -692,17 +754,41 @@ fn run_scoreboard(cli: &mut Cli, args: String) {
             .to_string_lossy()
             .into_owned(),
     ];
-    all.extend(words(&args));
-    cli.run_path(which("bun"), &all);
+    all.extend(words(args));
+    let script = scripts
+        .join("lute-tests.luau")
+        .to_string_lossy()
+        .into_owned();
+    (script, all)
 }
 
-/// Finds `name` on the PATH, or fails the scenario saying what is missing.
-fn which(name: &str) -> PathBuf {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&path)
-        .flat_map(|dir| [dir.join(name), dir.join(format!("{name}.exe"))])
-        .find(|candidate| candidate.is_file())
-        .unwrap_or_else(|| panic!("`{name}` is not on the PATH, and this scenario needs it"))
+#[when(regex = r"^I check the Lute scoreboard on its own fixtures(?: with `(.*)`)?$")]
+fn run_scoreboard(cli: &mut Cli, args: String) {
+    let (script, rest) = scoreboard_args(&args);
+    let mut all = vec!["run".into(), script];
+    all.extend(rest);
+    cli.run_path(pinned_lute(), &all);
+}
+
+/// Runs the scoreboard under the pinned Lute, then the same script unchanged under neoc (the run options give it the
+/// grants Lute does not ask for), so the two can be compared.
+#[when(
+    regex = r"^I check the Lute scoreboard on its own fixtures with `(.*)`, under Lute and under neoc$"
+)]
+fn run_scoreboard_on_both(cli: &mut Cli, args: String) {
+    run_scoreboard(cli, args.clone());
+    cli.lute = cli.run.take();
+    let (script, rest) = scoreboard_args(&args);
+    let mut all = vec![
+        "run".into(),
+        "--no-prompt".into(),
+        "--allow".into(),
+        SCOREBOARD_GRANTS.into(),
+        script,
+        "--".into(),
+    ];
+    all.extend(rest);
+    cli.run_path(neoc_binary(), &all);
 }
 
 /// Lute's own image, by tag and digest (the tag is Lute's release; the digest is the image `1.0.0` pointed at when
@@ -1006,8 +1092,9 @@ fn ambient_flags_do_not_suppress_the_run() {
 fn run_the_suite() -> usize {
     // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name).
     // `@needs-docker` scenarios run Lute's Linux image, so they run where Docker runs Linux containers: Unix hosts.
-    // They and the `@needs-bun` ones fail when their tool is missing; a lane without it leaves them out by tag
-    // (`CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-bun'`, as CI's macOS and Windows lanes do).
+    // They and the `@needs-lute` ones (the pinned Lute, fetched by `scripts/lute.sh`) fail when their tool is missing;
+    // a lane without it leaves them out by tag (`CUCUMBER_FILTER_TAGS='not @needs-docker'` in CI's macOS lane,
+    // `'not @needs-docker and not @needs-lute'` in its Windows lane).
     let unix = cfg!(unix);
     let (ran, failed) = run_features(None, move |_, _, scenario| {
         unix || !scenario

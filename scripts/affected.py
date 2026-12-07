@@ -85,11 +85,11 @@ CONSOLE = "crates/neocloud/console/"
 KIT_PACKAGES = {"neoc-module", "neoc-module-spec"}
 # Examples are native-module and Luau projects the spec and `neoc`'s module tests build and run.
 EXAMPLES = "examples/"
-# The Lute scoreboard (story 030): its script, its self-check, its fixtures and its floor. It runs the `neoc` binary
-# over Lute's own tests, so it runs whenever `neoc` is affected (the Lute crates, `neoc-vm-core` and everything else
-# `neoc` is built from, Lute's checkout included) and when any of its own files change, which select `neoc` so that
-# the job that runs it builds the binary.
-LUTE_SCOREBOARD = "scripts/lute-tests"
+# The Lute scoreboard (story 030): its script, its self-check, its fixtures, its floor and the pinned Lute that runs
+# them (scripts/lute.sh, scripts/lute.ps1). It runs the `neoc` binary over Lute's own tests, so it runs whenever `neoc`
+# is affected (the Lute crates, `neoc-vm-core` and everything else `neoc` is built from, Lute's checkout included) and
+# when any of its own files change, which select `neoc` so that the job that runs it builds the binary.
+LUTE_SCOREBOARD = ("scripts/lute-tests", "scripts/lute.sh", "scripts/lute.ps1")
 # Inputs both executable specs consume that Cargo's graph does not connect to the `neoc` package: the native fixture
 # crate is excluded from the workspace and built by the harness (spec/harness/native.py) for the neoc spec and for the
 # NeoCloud spec's native node. This one is an explicit, documented map: the harness builds it by a path in code, which
