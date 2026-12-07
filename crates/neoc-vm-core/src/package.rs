@@ -1478,6 +1478,27 @@ mod tests {
     }
 
     #[test]
+    fn a_require_in_flight_gets_the_original_preload_when_a_searcher_installs_another_package() {
+        let config = config(&[]);
+        let lua = engine(&config);
+        let again = config.clone();
+        let reinstall = lua
+            .create_function(move |lua, ()| {
+                install(lua, &again)?;
+                Ok(())
+            })
+            .unwrap();
+        lua.globals().set("reinstall", reinstall).unwrap();
+        // the script's searcher, first, installs a new `package` (and a new `require`) and finds nothing; the `require`
+        // already asking goes on with the loaders and the preload it began with
+        let script = "package.preload['pre'] = function() return 'from the first' end \
+                      table.insert(package.loaders, 1, function(name) reinstall() end) \
+                      return require('pre')";
+        let found = lua.load(script).set_name("main.luau").eval::<String>();
+        assert_eq!(found.ok().as_deref(), Some("from the first"));
+    }
+
+    #[test]
     fn a_preload_miss_reads_package_preload_once() {
         // `package.preload` that a stateful `__index` gives, a table on the first read only; a later loader has the module
         let script = "local preload = package.preload \
