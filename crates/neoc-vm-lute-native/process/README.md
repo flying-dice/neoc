@@ -48,9 +48,12 @@ cargo test -p neoc --test features -- --input "$PWD/crates/neoc-vm-lute-native/p
 
 # both coverage gates for this crate (white box: the unit tests; black box: the instrumented neoc driven by these
 # features alone), each 100% of the lines of src/ less those marked `coverage-excluded` (both gates) or
-# `coverage-unit-only` (the black box: what only a unit test can cause)
+# `coverage-unit-only` (the black box: what only a unit test can cause; `except linux`: counted on Linux, where a
+# container reaches it); the markers are listed and counted at the end
 scripts/lute-coverage.sh target/coverage-process both neoc-vm-lute-process
 ```
 
 Most scenarios run programs through `sh` (with `SHELL=/bin/sh` set, whatever the user's shell) and are tagged `@unix`;
-`@macos` and `@linux` mark the ones whose answer is the platform's own.
+`@macos` and `@linux` mark the ones whose answer is the platform's own. `@linux @needs-docker` scenarios run neoc and
+Lute side by side in Lute's image, in conditions only a container sets up from outside: a user with no account and no
+`HOME`, a seccomp filter that refuses `waitid` or `wait4`.

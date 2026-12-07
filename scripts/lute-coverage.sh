@@ -8,11 +8,18 @@
 # unit-test files (`*_tests.rs`), a file's inline test module (the `mod` that follows its top-level `#[cfg(test)]`),
 # and each marked line, by gate:
 #   `// coverage-excluded: <reason>`  neither gate: what no test can reach (a platform's branch, an abort);
-#   `// coverage-unit-only: <reason>` the black box only: what the built binary cannot be made to meet from outside (an
-#                                      OS call that fails), which a unit test reaches through a seam and must assert.
+#   `// coverage-unit-only: <reason>` the black box only: what the built binary cannot be put in from outside (an OS
+#                                      call that fails), which a unit test reaches through a seam and must assert;
+#   `// coverage-unit-only except <os>[, <os>]: <reason>`  the same, but on the systems named (linux, macos, windows)
+#                                      the black box reaches the line (a container's seccomp filter or user id) and it
+#                                      counts there.
+# The reason names the system condition, and a unit-only reason names its unit test: "Unit test: `<path::to::test>`"
+# (the run fails when the named test is not in the crate's source).
 # A marker at the end of a line marks that line; on lines of its own (the reason may run on over further comment lines)
-# it marks the first code line after it. Each marked line is listed with its reason. Each gate writes its lcov and its
-# table under the out-dir.
+# it marks the first code line after it. Each marked line is listed with its reason and test, and each crate's markers
+# are counted (`excluded`, `unit-only` on this system, `black-box-here`: unit-only elsewhere, counted here) in a table
+# and in <out-dir>/markers.tsv, one line per crate, to sum across crates. Each gate writes its lcov and its table under
+# the out-dir.
 #
 #   scripts/lute-coverage.sh [out-dir] [white|black|both|summary] [package]
 #
@@ -64,15 +71,36 @@ else
   packages=(neoc-vm-core neoc-vm-lute neoc-vm-lute-crypto neoc-vm-lute-fs neoc-vm-lute-io neoc-vm-lute-luau neoc-vm-lute-net neoc-vm-lute-process neoc-vm-lute-system neoc-vm-lute-task neoc-vm-lute-time neoc-vm-lute-vm)
 fi
 
-# The markers that take a line out of each gate's count.
-markers() {
-  if [ "$1" = black ]; then echo '// coverage-(excluded|unit-only):'; else echo '// coverage-excluded:'; fi
+# This system, as a marker's `except` list names it.
+case "$(uname -s)" in
+  Linux) os=linux ;;
+  Darwin) os=macos ;;
+  MINGW* | MSYS* | CYGWIN*) os=windows ;;
+  *) os=other ;;
+esac
+
+# What a marker on a line makes of it on this system ($os): "" (no marker), "excluded" (neither gate), "unit-only" (out
+# of the black box here) or "black-box-here" (an `except` marker that names this system: counted in both gates here);
+# marker_on is the `except` list; marker_reason is the reason, after the marker.
+AWK_MARKER='
+function marker_kind(line,   text) {
+  marker_on = ""
+  if (line !~ /\/\/ coverage-(excluded|unit-only( except [a-z, ]+)?):/) return ""
+  text = line; sub(/^.*\/\/ coverage-/, "", text)
+  if (text ~ /^excluded:/) return "excluded"
+  if (text ~ /^unit-only:/) return "unit-only"
+  marker_on = text; sub(/^unit-only except /, "", marker_on); sub(/:.*$/, "", marker_on); gsub(/ /, "", marker_on)
+  return (("," marker_on ",") ~ ("," os ",")) ? "black-box-here" : "unit-only"
 }
+function marker_reason(line,   text) {
+  text = line; sub(/^.*\/\/ coverage-(excluded|unit-only( except [a-z, ]+)?): */, "", text); return text
+}
+'
 
 # Prints "file lines missed percent" for the scoped files of an lcov file (the gate, white or black, says which marked
 # lines are not counted), then each file's missed lines.
 summarize() {
-  awk -v scope="$scope" -v marker="$(markers "$2")" '
+  awk -v scope="$scope" -v gate="$2" -v os="$os" "$AWK_MARKER"'
     /^SF:/ {
       path = substr($0, 4); file = path; sub(/^.*\/crates\//, "crates/", file)
       keep = (file ~ scope) && (file !~ /_tests\.rs$/)
@@ -84,7 +112,8 @@ summarize() {
         n = 0; at = 0; pending = 0
         while ((getline line < path) > 0) {
           n++
-          if (line ~ marker) {
+          kind = marker_kind(line)
+          if (kind == "excluded" || (gate == "black" && kind == "unit-only")) {
             if (line ~ /^[ \t]*\/\//) { pending = 1 } else { excluded[n] = 1 }
           } else if (pending && line !~ /^[ \t]*\/\// && line !~ /^[ \t]*$/) {
             excluded[n] = 1; pending = 0
@@ -111,21 +140,70 @@ summarize() {
     }' "$1"
 }
 
-# Lists each marked line in the scoped source, with the gates it is left out of and its reason, so the report shows
-# what is not counted.
-exclusions() {
+# Each marked line of the scoped source, one per line, tab-separated: its crate (the folder above `src/`), file:line,
+# kind on this system (marker_kind), the systems whose black box reaches it (an `except` list), its reason, and the unit
+# test the reason names ("Unit test: `<path>`"; the reason is given without it).
+marker_rows() {
   find crates -path '*/src/*.rs' ! -name '*_tests.rs' 2>/dev/null | grep -E "$scope" | sort | while read -r file; do
-    awk -v file="$file" '
-      /\/\/ coverage-(excluded|unit-only):/ {
-        kind = ($0 ~ /\/\/ coverage-excluded:/) ? "excluded (both gates)" : "unit-only (black box)"
-        reason = $0; sub(/^.*\/\/ coverage-(excluded|unit-only): */, "", reason)
-        if ($0 ~ /^[ \t]*\/\//) { pending = reason; pkind = kind; next }
-        print "  " kind " " file ":" NR ": " reason; next
+    awk -v file="$file" -v os="$os" "$AWK_MARKER"'
+      function row(n, kind, on, reason,   test, crate) {
+        test = ""
+        if (match(reason, /[Uu]nit test: *`[^`]+`/)) {
+          test = substr(reason, RSTART, RLENGTH); sub(/^[Uu]nit test: *`/, "", test); sub(/`$/, "", test)
+          reason = substr(reason, 1, RSTART - 1) substr(reason, RSTART + RLENGTH)
+        }
+        sub(/[ .]+$/, "", reason)
+        crate = file; sub(/\/src\/.*$/, "", crate)
+        # "-" for an empty field, as the shell reads tab-separated fields (consecutive tabs would be one)
+        printf "%s\t%s:%d\t%s\t%s\t%s\t%s\n", crate, file, n, kind, (on == "" ? "-" : on), reason, (test == "" ? "-" : test)
+      }
+      {
+        kind = marker_kind($0)
+        if (kind != "") {
+          if ($0 ~ /^[ \t]*\/\//) { pending = marker_reason($0); pkind = kind; pon = marker_on; next }
+          row(NR, kind, marker_on, marker_reason($0)); next
+        }
       }
       pending != "" && /^[ \t]*\/\// { r = $0; sub(/^[ \t]*\/\/ */, "", r); pending = pending " " r; next }
-      pending != "" && !/^[ \t]*$/ { print "  " pkind " " file ":" NR ": " pending; pending = "" }
+      pending != "" && !/^[ \t]*$/ { row(NR, pkind, pon, pending); pending = "" }
     ' "$file"
   done
+}
+
+# Lists each marked line with its kind, reason and unit test (a unit-only line whose test is not named, or not in its
+# crate's source, fails the run), then counts each crate's markers into $out/markers.tsv (crate, excluded, unit-only,
+# black-box-here), one line per crate, so that the counts of several crates' runs add up.
+report_markers() {
+  local rows label
+  rows="$(marker_rows)"
+  echo "==> lines not counted on $os, with their reasons (excluded: neither gate; unit-only: the black box;"
+  echo "    black-box-here: an \`except $os\` marker, unit-only elsewhere and counted in both gates here)"
+  while IFS=$'\t' read -r crate at kind on reason test; do
+    [ -n "$crate" ] || continue
+    label="$kind"
+    [ "$on" != - ] && label="$kind (black box on $on)"
+    echo "  $label $at: $reason"
+    [ "$kind" = excluded ] && continue
+    if [ "$test" = - ]; then
+      echo "      unit test: none named"
+      failed=1
+    elif grep -rqE "fn ${test##*::}\(" "$crate/src"; then
+      echo "      unit test: $test"
+    else
+      echo "      unit test: $test (no such test in $crate/src)"
+      failed=1
+    fi
+  done <<<"$rows"
+  printf 'crate\texcluded\tunit-only\tblack-box-here\n' >"$out/markers.tsv"
+  if [ -n "$rows" ]; then
+    awk -F'\t' '{ crates[$1]; count[$1, $3]++ }
+      END { for (c in crates) printf "%s\t%d\t%d\t%d\n", c, count[c, "excluded"], count[c, "unit-only"], count[c, "black-box-here"] }' \
+      <<<"$rows" | sort >>"$out/markers.tsv"
+  fi
+  echo "==> markers by crate on $os (also in $out/markers.tsv)"
+  awk -F'\t' 'NR == 1 { printf "%-48s %9s %10s %15s\n", $1, $2, $3, $4; next }
+    { printf "%-48s %9d %10d %15d\n", $1, $2, $3, $4; e += $2; u += $3; h += $4 }
+    END { printf "%-48s %9d %10d %15d\n", "total", e, u, h }' "$out/markers.tsv"
 }
 
 # A gate that fails (a test or a scoreboard file) or misses lines makes the run exit 1, once every report is written.
@@ -212,8 +290,7 @@ for gate in ${gates[@]+"${gates[@]}"}; do
   fi
 done
 if [ "${#gates[@]}" -gt 0 ]; then
-  echo "==> lines not counted (coverage-excluded: neither gate; coverage-unit-only: the black box), with their reasons"
-  exclusions
+  report_markers
 fi
 echo "reports kept in $out; delete $base/llvm-cov-target when done"
 exit "$failed"

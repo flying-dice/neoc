@@ -67,16 +67,29 @@ template; copy its shape.
 - **Scenarios own their environment.** The runner keeps the caller's environment apart from `HOME` and neoc's own
   variables, so a scenario sets what its script depends on: `SHELL=/bin/sh` for POSIX command lines (a `Background`
   does it for a whole feature), every proxy variable a client reads when it tests proxies (empty counts as unset). A
-  process counts as ended once `ps` shows it gone or a zombie, since a container's first process may reap no orphan.
-  A scenario that checks something happened while the script ran asserts it from inside the script, after it has seen
-  the thing it acts on (a resume that succeeded, a live process id), since the end of the run would pass for it.
+  process counts as ended once `ps` shows it gone or a zombie, since a container's first process may reap no orphan;
+  a `ps` that fails (BusyBox has no `-p`) or sees no process at all is an error, never an end, and a script that asks
+  `ps` itself treats its silence the same way. A scenario that checks something happened while the script ran asserts
+  it from inside the script, after it has seen the thing it acts on (a resume that succeeded, a live process id),
+  since the end of the run would pass for it.
+- **The black box first, in a container.** What the system does to neoc from outside a scenario can often set up in a
+  container of Lute's image, with neoc and Lute side by side (`@linux @needs-docker`: the neoc under test, a Linux
+  build, is copied in): `the container runs as the user <uid:gid>` (no entry in the password database), `the
+  container's programs start without <VAR>`, `the container's system refuses the call <name>` (a seccomp filter that
+  answers `EPERM`), then `I compare the script <file> under neoc and under Lute in Lute's image`. Files go in and out
+  with `docker cp`, so the step works where the Docker client itself runs in a container, and an instrumented neoc's
+  profile is copied back, so the Linux black box counts those lines.
 - **Unit tests** live beside the code in `<file>_tests.rs` (`#[cfg(test)] #[path = "<file>_tests.rs"] mod tests;`),
   not counted by either gate. What would end or change the test program (an exit, the working folder, its environment,
   its own binary, a signal disposition) runs in a child: the test re-runs its binary on an `#[ignore]`d child test,
   with the environment it needs set on the child (see `in_a_child` in `process/src/lib_tests.rs`). A child run from
   another name of the binary uses a hard link, not a copy: Linux refuses to start a file that some process holds open
   for writing (`ETXTBSY`), and a sibling test that forks while the copy is written holds it so. Where a copy cannot be
-  avoided (another file system), run it until it starts before the test uses it.
+  avoided (another file system), run it until it starts before the test uses it. A test that only sets variables and
+  starts the test binary runs on every system; one that asserts what the C library answers names each library it
+  asserts (`target_env = "gnu"`, `"musl"`, `target_vendor = "apple"`) and is compiled for those alone. A test of a
+  cleanup checks the code under test cleaned up (the process is reaped: `waitpid` finds no such child), never cleans
+  up itself first.
 - **Coverage, both gates, 100% of the crate's `src/` lines**: `scripts/lute-coverage.sh <out> both <package>`.
   White box is `cargo llvm-cov -p <package> --lib` (unit tests alone). Black box is the instrumented `neoc` (`cargo
   llvm-cov show-env`) driven by that crate's features alone (`--child-run-only --input <crate>/features/*.feature`, so
@@ -85,20 +98,30 @@ template; copy its shape.
 - **A seam, not a marker.** An error path that is awkward to reach gets a test. When only the system can fail it,
   reach it through a seam a unit test substitutes:
   - **A generic reader.** `Reader::start` takes `impl Pipe`; the test passes a pipe whose reads fail.
-  - **The system call as a closure.** `Live::wait_until` takes the `waitid`; the test passes one that is interrupted
-    or refused.
+  - **The system call as a closure.** `until_ended` takes the `waitid`, and `Live::wait_until` the wait that blocks;
+    the test passes one that is interrupted or refused.
   - **A lookup passed in.** `home_from` takes the account lookup; the test passes one that finds nothing.
   - **The real failure, made by the test.** The test reaps a child behind the wait's back, as the kernel does under an
     ignored `SIGCHLD`.
 
+  A seam costs nothing and never changes what production does: a generic parameter or a function pointer, a trait
+  with one production implementation, or `cfg(test)`. Never a runtime flag or an environment variable that a
+  production path reads.
+
   Before calling a path unreachable, try to reach it from outside, and compare what neoc and Lute do there. Each of
-  this crate's former exclusions could be reached, and one hid a parity bug: an ignored `SIGCHLD` broke `run` on
-  Linux.
+  this crate's former exclusions could be reached, and two hid parity bugs: an ignored `SIGCHLD` broke `run` on Linux,
+  and so did a sandbox that refuses `waitid` (Lute never calls it). Three of its unit-only lines are reached from
+  outside on Linux, in a container: no `HOME` and no account, a refused `waitid`, a refused `wait4`.
 - **Markers**, each with its reason, at the end of the line or on comment lines just above it. The coverage script
-  drops the marked lines from the gate the marker names and lists each one with its reason.
-  - `// coverage-unit-only: <reason>` leaves the line out of the black box only. Use it for what the built binary
-    cannot be made to meet from outside (an OS call that fails, an account with no password entry), which a unit test
-    must reach through a seam and assert.
+  drops the marked lines from the gate the marker names, lists each one with its reason and unit test, and counts each
+  crate's markers (`excluded`, `unit-only`, `black-box-here`) in a table and in `<out>/markers.tsv`, one line per
+  crate, so that the counts of several crates add up.
+  - `// coverage-unit-only: <reason>` leaves the line out of the black box only. The reason names the system
+    condition the built binary cannot be put in from outside, and why not ("hard to set up" is no reason), and ends
+    with ``Unit test: `<path::to::test>` ``, the test that reaches the line through a seam and asserts it (the run
+    fails when the crate has no such test).
+  - `// coverage-unit-only except linux[, windows]: <reason>` is the same where the black box reaches the line on the
+    systems named (a container on Linux) and counts it there; the reason says why the others cannot.
   - `// coverage-excluded: <reason>` leaves the line out of both gates. Use it for what no test can reach: a
     platform's branch, an abort or OOM path, a task join that fails only on a panic the code cannot raise.
 
