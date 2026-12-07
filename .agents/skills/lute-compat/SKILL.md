@@ -18,6 +18,7 @@ neoc is becoming a drop-in replacement for [Lute](https://github.com/luau-lang/l
 | Native `@lute/*` modules, one crate each | `crates/neoc-vm-lute-native/<module>` (`neoc-vm-lute-<module>`), registered through `neoc_vm_core::lute`, linked from `crates/neoc-vm/src/modules/mod.rs` |
 | Require by path (Luau require-by-string) | `crates/neoc-vm-core/src/luau_require.rs` |
 | Scheduler (Lute's `task` order on tokio) | `crates/neoc-vm-core/src/scheduler.rs` |
+| Repository tooling: Luau, run by the pinned Lute (v1.0.0's release binary, digest-checked, cached in `.tools/`), and unchanged on neoc too; never bun or Python | `scripts/lute.sh` (`scripts/lute.ps1` on Windows), `scripts/lute-tests*.luau` |
 
 ## The gates
 
@@ -25,9 +26,9 @@ A step is done when its gates pass. Run them from the repository root.
 
 | Gate | Command | What it proves |
 | --- | --- | --- |
-| Scoreboard | `cargo build -p neoc && bun scripts/lute-tests.ts --at-least "$(cat scripts/lute-tests.floor)"` | Lute's own test files pass on neoc, run as `lute test` runs them; the floor only rises |
-| Scoreboard self-check | `bun scripts/lute-tests.check.ts` | the scoreboard tells passing from failing |
-| Executable spec | `cargo test -p neoc --test features` (Docker running for `@needs-docker`, bun on the PATH for `@needs-bun`; CI runs both in the Linux lane only) | each story criterion as Gherkin against the built neoc; feature 030 compares scripts with Lute's own image |
+| Scoreboard | `cargo build -p neoc && scripts/lute.sh run scripts/lute-tests.luau --at-least "$(cat scripts/lute-tests.floor)"` (add `--neoc "$CARGO_TARGET_DIR/debug/neoc"` when the target directory is elsewhere) | Lute's own test files pass on neoc, run as `lute test` runs them; the floor only rises |
+| Scoreboard self-check | `scripts/lute.sh run scripts/lute-tests.check.luau` (same `--neoc`) | the scoreboard tells passing from failing |
+| Executable spec | `cargo test -p neoc --test features` (Docker running for `@needs-docker`, the network once for `@needs-lute`, which fetches the pinned Lute; CI runs `@needs-docker` on Linux and `@needs-lute` on Linux and macOS) | each story criterion as Gherkin against the built neoc; feature 030 compares scripts with Lute's own image |
 | Coverage | `scripts/lute-coverage.sh` | both gates (white box, black box) over the Lute code; read missed lines as missing scenarios or dead code; exits 1 while any line is missed |
 | Performance against Lute | `crates/neoc/benchmarks/lute/bench.sh` | Lute's library (`@std`, `@batteries`) and `@lute/*` on neoc, paired against a release build of the pinned Lute (the published arm64 binary is unoptimised); the only performance reference for the Lute work |
 | Rust | `cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`, `cargo test -p <crate>` for each crate touched; `cargo deny check` | house lints (no `unsafe_code` outside a documented FFI crate, no `unwrap`/`expect`/`panic`) and the dependency policy |
