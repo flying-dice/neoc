@@ -86,12 +86,16 @@ Feature: The programs a script started end with it
 
   @unix
   Scenario: A helper a program left writing to its output is cut off once run returns
+    The helper is an orphan once its shell ends: where nothing reaps orphans (the first process of a container) it
+    stays a zombie, which has ended. `ps` must name its state, so a `ps` that cannot fails the scenario.
+
     Given a file `main.luau` containing:
       """
       local process = require("@lute/process")
       local r = process.system("echo done; (while true; do echo more; sleep 0.05; done) & echo $! > helper.pid")
       print(r.ok, string.match(r.stdout, "^[^\n]*"))
-      print("still writing:", process.system("sleep 0.5; kill -0 $(cat helper.pid) 2>/dev/null").ok)
+      local state = process.system("sleep 0.5; ps -o stat= -p $(cat helper.pid) 2>&1").stdout
+      print("still writing:", state ~= "" and not string.match(state, "^%s*Z"))
       """
     When I run neoc run --allow @lute/process main.luau
     Then it exits with status 0

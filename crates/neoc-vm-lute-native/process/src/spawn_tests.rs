@@ -90,46 +90,93 @@ fn a_failed_read_is_reported_in_lutes_words() {
     assert_eq!(message, "Process error: stderr read error: i/o error");
 }
 
-/// A process the wait is about to reap, as the wait sees it after `waitid` gave back.
+/// A process that was started, as the wait and the kills share it.
 #[cfg(unix)]
 fn live(program: &str, args: &[&str]) -> super::Live {
     let child = std::process::Command::new(program).args(args).spawn().unwrap();
     super::Live { child: std::sync::Mutex::new(child) }
 }
 
-/// A `waitid` a signal handler interrupted is called again; the reap then says how the process ended.
+/// What `until_ended` makes of the answers of a `waitid`, given in turn, and how many it asked for.
+#[cfg(unix)]
+fn until_ended_with(answers: &[rustix::io::Result<()>]) -> (bool, usize) {
+    let mut calls = 0;
+    let blocked = super::until_ended(|| {
+        calls += 1;
+        answers[calls - 1]
+    });
+    (blocked, calls)
+}
+
+/// A `waitid` a signal handler interrupted is called again; one that says the process ended, or that it was reaped
+/// already (by a kill), has blocked until the end; one the system refuses could not block.
 #[cfg(unix)]
 #[test]
 fn an_interrupted_wait_is_tried_again() {
-    use rustix::process::{WaitId, WaitIdOptions, waitid};
-    let process = live("true", &[]);
-    let mut calls = 0;
-    let status = process
-        .wait_until(|pid| {
-            calls += 1;
-            if calls == 1 {
-                return Err(rustix::io::Errno::INTR);
-            }
-            waitid(WaitId::Pid(pid), WaitIdOptions::EXITED | WaitIdOptions::NOWAIT).map(drop)
-        })
-        .unwrap();
-    assert!(status.success());
-    assert_eq!(calls, 2);
+    use rustix::io::Errno;
+    assert_eq!(until_ended_with(&[Err(Errno::INTR), Ok(())]), (true, 2));
+    assert_eq!(until_ended_with(&[Err(Errno::INTR), Err(Errno::CHILD)]), (true, 2));
+    assert_eq!(until_ended_with(&[Err(Errno::INTR), Err(Errno::PERM)]), (false, 2));
+    assert_eq!(until_ended_with(&[Err(Errno::NOSYS)]), (false, 1));
 }
 
-/// A `waitid` the system refuses (a sandbox's policy) is said at once, without the reap that would block until the
-/// process ended while holding the lock a kill needs.
+/// The wait of a process blocks in `waitid` until it ended, and then reaps it: the result is how it ended.
 #[cfg(unix)]
 #[test]
-fn a_refused_wait_is_said_at_once_and_leaves_the_process_to_kill() {
+fn the_wait_blocks_until_the_end_then_reaps() {
+    let process = live("sh", &["-c", "sleep 0.1; exit 4"]);
+    let pid = rustix::process::Pid::from_child(&super::lock(&process.child));
+    assert_eq!(process.wait().unwrap().code(), Some(4));
+    assert!(reaped(pid), "the process was left a zombie");
+}
+
+/// Whether the process `pid` was reaped: the system no longer knows it as a child of this program. A zombie (ended,
+/// not reaped) or a process still running is still a child.
+#[cfg(unix)]
+fn reaped(pid: rustix::process::Pid) -> bool {
+    use rustix::process::{WaitOptions, waitpid};
+    matches!(waitpid(Some(pid), WaitOptions::NOHANG), Err(rustix::io::Errno::CHILD))
+}
+
+/// A `waitid` the system refuses (a sandbox's policy that allows the ordinary wait) does not fail the call: the wait
+/// looks whether the process has ended, as it does where there is no `waitid`, and reaps it, so no zombie is left.
+#[cfg(unix)]
+#[test]
+fn a_refused_wait_looks_for_the_end_instead_and_reaps_the_process() {
+    let process = live("sh", &["-c", "sleep 0.2; exit 3"]);
+    let pid = rustix::process::Pid::from_child(&super::lock(&process.child));
+    let status = process.wait_until(|| super::until_ended(|| Err(rustix::io::Errno::PERM))).unwrap();
+    assert_eq!(status.code(), Some(3));
+    assert!(reaped(pid), "the process was left a zombie");
+}
+
+/// While the wait looks for the end of a process whose `waitid` was refused, it holds the lock only to look: a kill
+/// gets through, and the wait then says the process was killed.
+#[cfg(unix)]
+#[test]
+fn a_refused_wait_leaves_the_process_to_kill() {
     use std::os::unix::process::ExitStatusExt as _;
-    let process = live("sleep", &["30"]);
+    let process = std::sync::Arc::new(live("sleep", &["30"]));
+    let waiting = std::sync::Arc::clone(&process);
+    let wait = std::thread::spawn(move || {
+        waiting.wait_until(|| super::until_ended(|| Err(rustix::io::Errno::PERM)))
+    });
+    std::thread::sleep(std::time::Duration::from_millis(100));
     let started = std::time::Instant::now();
-    let refused = process.wait_until(|_| Err(rustix::io::Errno::PERM)).unwrap_err();
-    assert_eq!(refused.raw_os_error(), Some(rustix::io::Errno::PERM.raw_os_error()));
-    assert!(started.elapsed() < std::time::Duration::from_secs(5), "the wait blocked");
     process.kill();
-    assert_eq!(super::lock(&process.child).wait().unwrap().signal(), Some(9));
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "the kill waited behind the wait");
+    assert_eq!(wait.join().unwrap().unwrap().signal(), Some(9));
+}
+
+/// A process whose call ends before its wait (the call failed, or was abandoned) is killed and reaped: no zombie is
+/// left behind for the rest of the run.
+#[cfg(unix)]
+#[test]
+fn a_process_left_without_its_wait_is_killed_and_reaped() {
+    let child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+    let pid = rustix::process::Pid::from_child(&child);
+    drop(super::Started::new(child, true));
+    assert!(reaped(pid), "the process was left running or a zombie");
 }
 
 /// A process reaped behind the wait's back (as Linux reaps each child itself when `SIGCHLD` is ignored and nothing

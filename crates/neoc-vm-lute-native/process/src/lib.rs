@@ -103,9 +103,10 @@ fn homedir(lua: &Lua) -> mlua::Result<Function> {
 /// (asked only then), as `uv_os_homedir` looks; neither is Lute's error.
 fn home_from(variable: Option<Vec<u8>>, account: impl FnOnce() -> Option<Vec<u8>>) -> LuteResult<Vec<u8>> {
     let Some(home) = variable.or_else(account) else {
-        // coverage-unit-only: only an account with no entry in the password database and no `HOME` reaches this (a
-        // container run with a uid of its own, as Lute's image shows with `--user 4242`), and the runner cannot
-        // change the account it runs neoc as
+        // coverage-unit-only except linux: neoc runs as a user id with no entry in the password database, and with
+        // no `HOME`. Linux's black box runs it so in a container (`--user 4242:4242`); on macOS only root could start
+        // neoc as another user id, and the features do not run as root. Unit test:
+        // `tests::home_is_the_variable_then_the_account_then_lutes_error`
         return Err(LuteError::Located("failed to get home directory: no such file or directory".into()));
     };
     Ok(home)

@@ -40,7 +40,6 @@ fn inherited_child() {
 }
 
 /// A variable the program started with is replaced in its place and can be removed from the walk.
-#[cfg(unix)]
 #[test]
 fn a_change_to_an_inherited_variable_replaces_it_in_the_walk() {
     let mut child = this_binary();
@@ -61,16 +60,23 @@ fn equals_child() {
 }
 
 /// A name holding `=` is the C library's to look up, as Lute's `getenv` is: glibc finds the variable whose name and
-/// value begin with it (`x`, for `A=B` when `A` is `B=x`); Apple's reads the name up to its `=`.
-#[cfg(unix)]
+/// value begin with it (`x`, for `A=B` when `A` is `B=x`); Apple's reads the name up to its `=`; musl's finds no name
+/// that holds `=`. Asserted for those three, the C libraries neoc is built against on Unix.
+#[cfg(all(unix, any(target_env = "gnu", target_env = "musl", target_vendor = "apple")))]
 #[test]
 fn a_name_holding_equals_is_looked_up_as_the_systems_getenv_looks() {
     let mut child = this_binary();
     child.env("NEOC_LUTE_PROCESS_EQ", "B=x");
     let (status, stdout) = in_a_child(child, "env::tests::equals_child", "1");
     assert_eq!(status, Some(0), "{stdout}");
-    let expected = if cfg!(target_vendor = "apple") { "B=x" } else { "x" };
-    assert!(stdout.contains(&format!("[Some({expected:?})]")), "{stdout}");
+    let expected = if cfg!(target_vendor = "apple") {
+        Some("B=x")
+    } else if cfg!(target_env = "musl") {
+        None
+    } else {
+        Some("x")
+    };
+    assert!(stdout.contains(&format!("[{:?}]", expected.map(str::to_owned))), "{stdout}");
 }
 
 #[test]

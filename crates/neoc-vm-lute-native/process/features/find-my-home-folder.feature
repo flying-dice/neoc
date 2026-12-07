@@ -47,3 +47,21 @@ Feature: Find the user's home folder
     When I run neoc run --allow @lute/process main.luau
     Then it exits with status 0
     And stdout is `true	true`
+
+  @linux @needs-docker
+  Scenario: With no HOME and no entry in the password database, homedir is refused in libuv's words, as under Lute
+    A container run with a user id of its own has no entry in the password database. Both run in Lute's image as such
+    a user, with `HOME` unset.
+
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And the container runs as the user `4242:4242`
+    And the container's programs start without `HOME`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(pcall(process.homedir))
+      """
+    When I compare the script `main.luau` under neoc and under Lute in Lute's image
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And stdout is `false	failed to get home directory: no such file or directory`

@@ -111,6 +111,44 @@ Feature: Run a program and read what it wrote
       true	0	hi
       """
 
+  @linux @needs-docker
+  Scenario: A program runs where the system refuses waitid, as under Lute
+    A sandbox may refuse `waitid` and allow the ordinary wait for a child. neoc waits for a program in `waitid`
+    without reaping it; refused, it looks whether the program has ended instead. Lute (libuv) never calls `waitid`.
+    Both run in Lute's image under a seccomp filter that refuses the call.
+
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And the container's system refuses the call `waitid`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      local r = process.run({ "sh", "-c", "sleep 0.1; echo hi; exit 3" })
+      print(r.ok, r.exitcode, r.stdout)
+      """
+    When I compare the script `main.luau` under neoc and under Lute in Lute's image
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And stdout is `false	3	hi`
+
+  @linux @needs-docker
+  Scenario: A program whose end the system will not report fails the call, where Lute crashes
+    A sandbox that refuses the ordinary wait for a child (`wait4`) leaves no way to read how a program ended. neoc
+    fails the call in Lute's `Process error` words, with libuv's text for the refusal; Lute v1.0.0 crashes (libuv
+    aborts when that wait fails), with status 133 in its image. Both run in Lute's image under a seccomp filter that
+    refuses the call.
+
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And the container's system refuses the call `wait4`
+    And a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(pcall(process.run, { "true" }))
+      """
+    When I compare the script `main.luau` under neoc and under Lute in Lute's image
+    Then it exits with status 0
+    And stdout is `false	Process error: operation not permitted`
+    And Lute exits with status 133
+
   Scenario: run refuses what is not a non-empty list of strings, in Lute's words
     Given a file `main.luau` containing:
       """

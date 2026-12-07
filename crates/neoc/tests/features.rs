@@ -74,6 +74,17 @@ struct Cli {
     deadline: Duration,
     /// A program started and still running, which the scenario signals and waits for.
     started: Option<Started>,
+    /// How the containers of Lute's image a scenario runs neoc and Lute in are set up.
+    container: Container,
+}
+
+/// How a scenario's containers run (`in Lute's image`): further `docker create` options, the system calls their
+/// system refuses, and the variables their programs start without.
+#[derive(Debug, Default)]
+struct Container {
+    options: Vec<String>,
+    refused: Vec<String>,
+    unset: Vec<String>,
 }
 
 /// A program running in the background, and what it has printed so far.
@@ -108,6 +119,7 @@ impl Cli {
             stdin: None,
             deadline: DEADLINE,
             started: None,
+            container: Container::default(),
         }
     }
 
@@ -582,9 +594,40 @@ fn stdout_is_neoc(cli: &mut Cli) {
     );
 }
 
+/// What `ps -o stat= -p <pid>` printed: its standard output and its errors.
+fn ps_state(pid: &str) -> (String, String) {
+    let out = Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output()
+        .unwrap_or_else(|why| panic!("ps could not be started: {why}"));
+    (
+        String::from_utf8_lossy(&out.stdout).trim().to_owned(),
+        String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+    )
+}
+
+/// Whether a process still runs, from what `ps -o stat= -p <pid>` printed (`stdout`, `stderr`): `Ok(false)` for the two
+/// answers of a process that ended, gone (no state, and nothing said) or a zombie (state `Z`); `Ok(true)` for any other
+/// state. `ps` that says something on its errors (`BusyBox` has no `-p`) or prints no state for a process that surely
+/// runs (`own`: what it prints for this program itself) cannot tell, and that is an error, never an end.
+fn still_runs(stdout: &str, stderr: &str, own: impl FnOnce() -> String) -> Result<bool, String> {
+    if !stderr.is_empty() {
+        return Err(format!("ps failed: {stderr}"));
+    }
+    if stdout.is_empty() {
+        if own().is_empty() {
+            return Err(
+                "ps prints no state even for this program: it cannot read the process table".into(),
+            );
+        }
+        return Ok(false);
+    }
+    Ok(!stdout.starts_with('Z'))
+}
+
 /// A process the scenario's program started, named by the id it wrote to a file: it has ended (been killed, or exited)
 /// within a few seconds. Unix: `ps` gives its state; one that is gone, or a zombie (ended, and not reaped: an orphan
-/// in a container whose first process reaps none), has ended.
+/// in a container whose first process reaps none), has ended; a `ps` that cannot tell fails the step.
 #[then(regex = r"^the process whose id is in `([^`]+)` has ended$")]
 fn process_has_ended(cli: &mut Cli, path: String) {
     let pid = fs::read_to_string(cli.work().join(&path)).unwrap();
@@ -594,13 +637,11 @@ fn process_has_ended(cli: &mut Cli, path: String) {
         "{path} holds no process id: {pid:?}"
     );
     let runs = || {
-        let out = Command::new("ps")
-            .args(["-o", "stat=", "-p", pid])
-            .output()
-            .unwrap();
-        let state = String::from_utf8_lossy(&out.stdout);
-        let state = state.trim();
-        !state.is_empty() && !state.starts_with('Z')
+        let (stdout, stderr) = ps_state(pid);
+        still_runs(&stdout, &stderr, || {
+            ps_state(&std::process::id().to_string()).0
+        })
+        .unwrap_or_else(|why| panic!("whether the process {pid} (from {path}) ended: {why}"))
     };
     let started = Instant::now();
     while runs() {
@@ -939,6 +980,150 @@ fn compare_with_lute(cli: &mut Cli, script: String, arguments: String) {
     cli.run = neoc_run;
 }
 
+#[given(regex = r"^the container runs as the user `([^`]+)`$")]
+fn container_user(cli: &mut Cli, user: String) {
+    cli.container.options.extend(["--user".into(), user]);
+}
+
+#[given(regex = r"^the container's programs start without `([^`]+)`$")]
+fn container_unset(cli: &mut Cli, name: String) {
+    cli.container.unset.push(name);
+}
+
+/// A seccomp filter refuses the call with `EPERM`, as a sandbox's policy does.
+#[given(regex = r"^the container's system refuses the call `([^`]+)`$")]
+fn container_refuses(cli: &mut Cli, call: String) {
+    cli.container.refused.push(call);
+}
+
+/// `neoc run --no-prompt <script>` and `lute run <script>`, each in a container of Lute's image set up as the scenario
+/// says: the neoc under test, a Linux build, is copied into its container, so this runs on Linux hosts alone.
+#[when(regex = r"^I compare the script `([^`]+)` under neoc and under Lute in Lute's image$")]
+fn compare_in_lute_image(cli: &mut Cli, script: String) {
+    ensure_lute_image();
+    let neoc = ["neoc", "run", "--no-prompt", &script].map(String::from);
+    cli.run = Some(in_lute_image(cli, Some(neoc_binary()), &neoc));
+    cli.lute = Some(in_lute_image(
+        cli,
+        None,
+        &["lute", "run", &script].map(String::from),
+    ));
+}
+
+/// Runs `command` in a new container of Lute's image, set up as [`Cli::container`] says, in `/tmp/work`, which holds a
+/// copy of the scenario's folder, with the scenario's environment variables, and with `neoc` copied in as
+/// `/usr/local/bin/neoc` when given. Files go in and out with `docker cp`, which works wherever the Docker client runs
+/// (in a container too), where a mount names a path on the daemon's side. An instrumented neoc writes its profile in
+/// the container, and it is copied back beside the profiles of the neoc runs on the host, so the black box counts it.
+fn in_lute_image(cli: &Cli, neoc: Option<PathBuf>, command: &[String]) -> Run {
+    let docker = |args: &[String]| {
+        Command::new("docker")
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap_or_else(|why| panic!("Docker could not be started: {why}"))
+    };
+    let mut create: Vec<String> = ["create", "--entrypoint", "env", "-w", "/tmp/work"]
+        .map(String::from)
+        .into();
+    create.extend(cli.container.options.iter().cloned());
+    if !cli.container.refused.is_empty() {
+        let names: Vec<String> = cli
+            .container
+            .refused
+            .iter()
+            .map(|name| format!("\"{name}\""))
+            .collect();
+        let profile = cli.root.path().join("seccomp.json");
+        fs::write(
+            &profile,
+            format!(
+                r#"{{"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{{"names":[{}],"action":"SCMP_ACT_ERRNO","errnoRet":1}}]}}"#,
+                names.join(",")
+            ),
+        )
+        .unwrap();
+        create.extend([
+            "--security-opt".into(),
+            format!("seccomp={}", profile.display()),
+        ]);
+    }
+    for (name, value) in &cli.env {
+        create.extend(["-e".into(), format!("{name}={value}")]);
+    }
+    let profile = std::env::var_os("LLVM_PROFILE_FILE")
+        .map(PathBuf::from)
+        .filter(|_| neoc.is_some());
+    if let Some(file) = &profile {
+        let name = file.file_name().unwrap().to_string_lossy();
+        create.extend([
+            "-e".into(),
+            format!("LLVM_PROFILE_FILE=/tmp/neoc-profile/{name}"),
+        ]);
+    }
+    create.push(LUTE_IMAGE.into());
+    for name in &cli.container.unset {
+        create.extend(["-u".into(), name.clone()]);
+    }
+    create.extend(command.iter().cloned());
+    let created = docker(&create);
+    assert!(
+        created.status.success(),
+        "docker create: {}",
+        String::from_utf8_lossy(&created.stderr)
+    );
+    let id = String::from_utf8_lossy(&created.stdout).trim().to_owned();
+    let copy = |from: String, to: String| {
+        let copied = docker(&["cp".into(), "-q".into(), from.clone(), to]);
+        assert!(
+            copied.status.success(),
+            "docker cp {from}: {}",
+            String::from_utf8_lossy(&copied.stderr)
+        );
+    };
+    copy(
+        format!("{}/.", cli.work().join(&cli.folder).display()),
+        format!("{id}:/tmp/work"),
+    );
+    if let Some(neoc) = &neoc {
+        copy(
+            neoc.display().to_string(),
+            format!("{id}:/usr/local/bin/neoc"),
+        );
+    }
+    let ran = output_within(
+        Command::new("docker").args(["start", "-a", &id]),
+        None,
+        cli.deadline,
+    );
+    if let Some(dir) = profile.as_ref().and_then(|file| file.parent()) {
+        // none when the profile could not be written: the report then misses the lines, which the gate shows
+        let _ = docker(&[
+            "cp".into(),
+            "-q".into(),
+            format!("{id}:/tmp/neoc-profile/."),
+            dir.display().to_string(),
+        ]);
+    }
+    let _ = docker(&["rm".into(), "-f".into(), id]);
+    let out = ran.unwrap_or_else(|why| {
+        panic!(
+            "scenario \"{}\": {why}: {command:?} in Lute's image",
+            cli.scenario
+        )
+    });
+    Run {
+        status: out.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+    }
+}
+
+#[then(regex = r"^Lute exits with status (\d+)$")]
+fn lute_exits_with(cli: &mut Cli, status: i32) {
+    assert_eq!(lute_run(cli).status, status, "Lute: {:?}", lute_run(cli));
+}
+
 fn lute_run(cli: &Cli) -> &Run {
     cli.lute
         .as_ref()
@@ -1175,6 +1360,28 @@ fn check_the_guards() {
     );
 }
 
+/// The probe of `the process whose id is in <file> has ended` takes only a gone process or a zombie for an end: a `ps`
+/// that failed (`BusyBox` rejects `-p`) or cannot read the process table fails the step instead.
+fn check_the_process_probe() {
+    let own = || String::from("Ss");
+    assert_eq!(still_runs("S", "", own), Ok(true));
+    assert_eq!(still_runs("R+", "", own), Ok(true));
+    assert_eq!(still_runs("Z+", "", own), Ok(false), "a zombie has ended");
+    assert_eq!(
+        still_runs("", "", own),
+        Ok(false),
+        "a process gone has ended"
+    );
+    assert!(
+        still_runs("", "ps: unrecognized option: p", own).is_err(),
+        "a ps that rejected its options cannot tell"
+    );
+    assert!(
+        still_runs("", "", String::new).is_err(),
+        "a ps that sees no process, not even this one, cannot tell"
+    );
+}
+
 /// At least one scenario ran.
 fn selection_is_valid(ran: usize) -> bool {
     ran > 0
@@ -1266,6 +1473,7 @@ fn main() {
         _ => {}
     }
     check_the_guards();
+    check_the_process_probe();
     guards_ignore_the_environment();
     ambient_flags_do_not_suppress_the_run();
     println!("{} scenarios ran", run_the_suite());
