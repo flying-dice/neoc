@@ -12,6 +12,7 @@ mod module;
 mod native;
 mod package;
 mod permissions;
+mod signals;
 
 use config::Config;
 use errors::NeocError;
