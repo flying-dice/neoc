@@ -1598,49 +1598,71 @@ fn check_the_guards() {
 /// `--input` selects a feature file by its plain path, absolute or relative, as well as a folder or a glob (NEOC-722). The
 /// parser alone: no scenario runs.
 ///
-/// The inputs are lexical paths, as a person types them. What the parser returns is lexical for a glob and canonical for
-/// a path (on Windows, canonical is the verbatim `\\?\D:\...`), so both sides are canonicalized before they are compared.
+/// It works on a fixture of its own, in a folder whose name is a glob (`neoc{old,new}`), and never reads the checkout's
+/// path or the working directory's, so where the repository sits cannot fail a run that is otherwise valid. The inputs
+/// are lexical paths, as a person types them. What the parser returns is lexical for a glob and canonical for a path (on
+/// Windows, canonical is the verbatim `\\?\D:\...`), so both sides are canonicalized before they are compared.
 fn check_the_input() {
-    let name = "030-run-my-lute-project-unchanged.feature";
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("features");
     let canonical = |path: &std::path::Path| path.canonicalize().unwrap();
-    let (file, canonical_folder) = (canonical(&folder.join(name)), canonical(&folder));
-    let selected = |input: &str| -> Vec<PathBuf> {
-        let options = without_environment(&["features", "--input", input]);
-        cucumber::Parser::parse(Folders, feature_folders(), options.parser)
-            .into_inner()
-            .map(|feature| canonical(&feature.unwrap().path.unwrap()))
-            .collect()
-    };
-    // a glob is written with `/`, which every platform takes as a separator, where a `\` can be read as an escape
-    let pattern = |glob: &str| format!("{}/{glob}", folder.to_string_lossy().replace('\\', "/"));
-    assert_eq!(
-        selected(&folder.join(name).to_string_lossy()),
-        std::slice::from_ref(&file),
-        "an absolute file path selects that file alone"
-    );
-    // the test runs in the package's folder, as `cargo test` starts it
-    assert_eq!(
-        selected(&format!("features/{name}")),
-        std::slice::from_ref(&file),
-        "a relative file path selects that file alone"
-    );
-    let glob = selected(&pattern("030-*.feature"));
-    assert!(
-        glob.contains(&file) && glob.iter().all(|path| path.starts_with(&canonical_folder)),
-        "a glob still selects what it matches: {glob:?}"
-    );
-    let whole = selected(&folder.to_string_lossy());
-    assert!(
-        whole.len() > 1
-            && whole.contains(&file)
-            && whole.iter().all(|path| path.starts_with(&canonical_folder)),
-        "a folder selects every feature file in it: {whole:?}"
-    );
-    assert!(
-        selected(&pattern("no-such-*.feature")).is_empty(),
-        "a glob that matches nothing selects nothing (the guards then refuse the run)"
-    );
+    let feature = "Feature: f\n  Scenario: s\n    Given a step\n";
+    // the relative form is made inside the working directory, so it holds wherever the test starts; a read-only
+    // working directory leaves it unchecked
+    let relative_base = TempDir::new_in(".").ok();
+    let base = TempDir::new().unwrap();
+    let mut roots = vec![(base.path().to_path_buf(), false)];
+    if let Some(dir) = &relative_base {
+        roots.push((dir.path().to_path_buf(), true));
+    }
+    for (root, relative) in roots {
+        let folder = root.join("neoc{old,new}").join("features");
+        fs::create_dir_all(&folder).unwrap();
+        for name in ["030-a.feature", "040-b.feature"] {
+            fs::write(folder.join(name), feature).unwrap();
+        }
+        let path = folder.join("030-a.feature");
+        let (file, canonical_folder) = (canonical(&path), canonical(&folder));
+        let selected = |input: &str| -> Vec<PathBuf> {
+            let options = without_environment(&["features", "--input", input]);
+            cucumber::Parser::parse(Folders, Vec::new(), options.parser)
+                .into_inner()
+                .map(|feature| canonical(&feature.unwrap().path.unwrap()))
+                .collect()
+        };
+        // a glob is written with `/`, which every platform takes as a separator, where a `\` can be read as an escape;
+        // the glob's own characters in the folder's name are escaped, as a person writing it for that folder would
+        let escaped = folder
+            .to_string_lossy()
+            .replace('\\', "/")
+            .chars()
+            .flat_map(|c| {
+                let special = matches!(c, '{' | '}' | '[' | ']' | '*' | '?');
+                special.then_some('\\').into_iter().chain([c])
+            })
+            .collect::<String>();
+        let pattern = |glob: &str| format!("{escaped}/{glob}");
+        let kind = if relative { "relative" } else { "absolute" };
+        assert_eq!(
+            selected(&path.to_string_lossy()),
+            std::slice::from_ref(&file),
+            "a {kind} file path selects that file alone"
+        );
+        let glob = selected(&pattern("030-*.feature"));
+        assert!(
+            glob == [file.clone()],
+            "a glob still selects what it matches: {glob:?}"
+        );
+        let whole = selected(&folder.to_string_lossy());
+        assert!(
+            whole.len() == 2
+                && whole.contains(&file)
+                && whole.iter().all(|path| path.starts_with(&canonical_folder)),
+            "a folder selects every feature file in it: {whole:?}"
+        );
+        assert!(
+            selected(&pattern("no-such-*.feature")).is_empty(),
+            "a glob that matches nothing selects nothing (the guards then refuse the run)"
+        );
+    }
 }
 
 /// The probe of `the process whose id is in <file> has ended` takes only a gone process or a zombie for an end: a `ps`

@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(__file__))
 import lockfiles  # noqa: E402
 
-WORKSPACE = {"neoc-module": "0.3.0", "neoc-abi": "0.3.0", "neoc": "0.3.0"}
+DEPENDENCIES = {"neoc-module": "0.3.0", "neoc-abi": "0.3.0"}
 
 
 def lock(*packages):
@@ -25,8 +25,6 @@ def lock(*packages):
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 CURRENT = lock(("fast_hash", "0.1.0"), ("neoc-abi", "0.3.0"), ("neoc-module", "0.3.0"), ("mlua", "0.11.4", REGISTRY))
 STALE = lock(("fast_hash", "0.1.0"), ("neoc-abi", "0.3.0"), ("neoc-module", "0.2.0"))
-# a crate from a registry that shares a workspace crate's name is not the workspace crate
-NO_PATH = lock(("tool", "0.1.0"), ("neoc", "0.0.1", REGISTRY), ("mlua", "0.11.4", REGISTRY))
 
 
 class Rules(unittest.TestCase):
@@ -34,27 +32,30 @@ class Rules(unittest.TestCase):
         self.assertEqual(lockfiles.path_packages(CURRENT),
                          {"fast_hash": "0.1.0", "neoc-abi": "0.3.0", "neoc-module": "0.3.0"})
 
-    def test_recorded_keeps_the_workspace_crates_only(self):
-        self.assertEqual(lockfiles.recorded(CURRENT, WORKSPACE), {"neoc-abi": "0.3.0", "neoc-module": "0.3.0"})
-        self.assertEqual(lockfiles.recorded(NO_PATH, WORKSPACE), {})
-
     def test_a_current_lockfile_is_not_stale(self):
-        self.assertEqual(lockfiles.stale("examples/fast_hash/Cargo.lock", CURRENT, WORKSPACE), [])
+        self.assertEqual(lockfiles.stale("examples/fast_hash/Cargo.lock", CURRENT, DEPENDENCIES), [])
 
     def test_a_stale_lockfile_is_named_with_the_versions_and_the_fix(self):
-        [message] = lockfiles.stale("examples/fast_hash/Cargo.lock", STALE, WORKSPACE)
+        [message] = lockfiles.stale("examples/fast_hash/Cargo.lock", STALE, DEPENDENCIES)
         self.assertTrue(message.startswith("examples/fast_hash/Cargo.lock: records neoc-module 0.2.0"), message)
         self.assertIn("the workspace is at 0.3.0", message)
         self.assertIn("cargo update --workspace --manifest-path examples/fast_hash/Cargo.toml", message)
 
+    def test_a_dependency_the_lockfile_lacks_is_left_to_cargo(self):
+        self.assertEqual(lockfiles.stale("p/Cargo.lock", lock(("p", "0.1.0")), DEPENDENCIES), [])
+
 
 class Search(unittest.TestCase):
-    """The projects are found by searching the tracked files, not from a list."""
+    """The projects are found from the path-dependency graph of the tracked projects, not from a list or a name."""
 
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.root = self.dir.name
         subprocess.run(["git", "init", "-q", self.root], check=True)
+        self.write("Cargo.toml", '[workspace]\nresolver = "2"\nmembers = ["crates/neoc", "crates/neoc-module"]\n')
+        for name in ("neoc", "neoc-module"):
+            self.package(f"crates/{name}", name, "0.3.0")
+        self.members = lockfiles.workspace_members(self.root)
 
     def tearDown(self):
         self.dir.cleanup()
@@ -67,15 +68,45 @@ class Search(unittest.TestCase):
         if track:
             subprocess.run(["git", "-C", self.root, "add", path], check=True)
 
-    def test_every_tracked_lockfile_that_records_a_workspace_crate_and_nothing_else(self):
-        self.write("Cargo.lock", CURRENT)  # the workspace's own
-        self.write("examples/fast_hash/Cargo.lock", STALE)
-        self.write("tooling/kit/example/Cargo.lock", CURRENT)
-        self.write("examples/plain/Cargo.lock", NO_PATH)  # records no workspace crate
-        self.write("examples/scratch/Cargo.lock", STALE, track=False)  # not tracked: a build's leftover
-        self.write("target/debug/Cargo.lock", STALE, track=False)
-        self.assertEqual(lockfiles.projects(self.root, WORKSPACE),
-                         ["examples/fast_hash/Cargo.lock", "tooling/kit/example/Cargo.lock"])
+    def package(self, folder, name, version, section="", standalone=False):
+        self.write(f"{folder}/Cargo.toml",
+                   f'[package]\nname = "{name}"\nversion = "{version}"\nedition = "2021"\n{section}'
+                   + ("\n[workspace]\n" if standalone else ""))
+        self.write(f"{folder}/src/lib.rs", "")
+
+    def dependency(self, table, name):
+        return f'\n[{table}]\n{name} = {{ path = "../../crates/{name}" }}\n'
+
+    def test_a_project_is_found_by_its_path_dependency_of_any_kind(self):
+        for table in ("dependencies", "dev-dependencies", "build-dependencies"):
+            self.package("examples/a", "a", "0.1.0", self.dependency(table, "neoc-module"), standalone=True)
+            self.write("examples/a/Cargo.lock", STALE)
+            self.assertEqual(lockfiles.projects(self.root, self.members),
+                             {"examples/a/Cargo.lock": {"neoc-module": "0.3.0"}}, table)
+
+    def test_a_standalone_crate_that_shares_a_workspace_crates_name_is_not_a_workspace_dependency(self):
+        self.package("examples/neoc", "neoc", "0.1.0", standalone=True)
+        self.write("examples/neoc/Cargo.lock", lock(("neoc", "0.1.0")))
+        self.assertEqual(lockfiles.projects(self.root, self.members), {})
+
+    def test_a_project_whose_lockfile_does_not_record_its_new_path_dependency_is_still_found(self):
+        self.package("examples/a", "a", "0.1.0", self.dependency("dependencies", "neoc-module"), standalone=True)
+        self.write("examples/a/Cargo.lock", lock(("a", "0.1.0")))
+        self.assertEqual(lockfiles.projects(self.root, self.members),
+                         {"examples/a/Cargo.lock": {"neoc-module": "0.3.0"}})
+
+    def test_a_path_dependency_on_a_crate_outside_the_workspace_is_not_one(self):
+        self.package("examples/lib", "neoc-module", "0.1.0", standalone=True)  # same name, another manifest path
+        self.package("examples/b", "b", "0.1.0",
+                     '\n[dependencies]\nneoc-module = { path = "../lib" }\n', standalone=True)
+        self.write("examples/b/Cargo.lock", lock(("b", "0.1.0"), ("neoc-module", "0.1.0")))
+        self.assertEqual(lockfiles.projects(self.root, self.members), {})
+
+    def test_untracked_and_the_workspaces_own_lockfiles_are_left_out(self):
+        self.write("Cargo.lock", CURRENT)
+        self.package("examples/a", "a", "0.1.0", self.dependency("dependencies", "neoc-module"), standalone=True)
+        self.write("examples/a/Cargo.lock", STALE, track=False)
+        self.assertEqual(lockfiles.projects(self.root, self.members), {})
 
 
 if __name__ == "__main__":

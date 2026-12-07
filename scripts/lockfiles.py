@@ -4,8 +4,8 @@
 The examples, the module kit's example and the native test fixture are Cargo projects of their own, each with a
 committed Cargo.lock that records the workspace crates it uses by path (`neoc-module`, `neoc-abi`, ...). A version bump
 moves those crates, and `cargo build --locked` in a project whose lockfile still records the old version fails. Nothing
-lists these projects by hand: every tracked Cargo.lock other than the workspace's own that records a workspace crate
-as a path package is one.
+lists these projects by hand: every tracked Cargo.lock other than the workspace's own, beside a Cargo.toml with a path
+dependency (normal, dev or build) on a workspace member, is one. Members are matched by manifest path, not by name.
 
     scripts/lockfiles.py list      the project folders, one per line, relative to the repository root
     scripts/lockfiles.py check     fail, naming the file, when one records another version than the workspace crate's,
@@ -13,7 +13,7 @@ as a path package is one.
 
     --root <dir>                   the repository to look in (default: the one this script is in)
 
-Stdlib only; `scripts/test_lockfiles.py` covers the rules. CI runs `check` in the lint job; the images workflow
+Stdlib only (Python 3.9+; the manifests are read through `cargo metadata`, not parsed); `scripts/test_lockfiles.py` covers the rules. CI runs `check` in the lint job; the images workflow
 refreshes the listed projects after it stamps a tag's version.
 """
 
@@ -23,18 +23,23 @@ import argparse
 import json
 import os
 import subprocess
+import re
 import sys
-import tomllib
 
 
-def workspace_versions(root: str) -> dict[str, str]:
-    """Each workspace member's name and version, from `cargo metadata --no-deps` (no download needed)."""
+def cargo_metadata(manifest: str, *flags: str) -> dict:
+    """`cargo metadata --no-deps` of a manifest, parsed (no download, no lockfile needed)."""
     out = subprocess.run(
-        ["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1",
-         "--manifest-path", os.path.join(root, "Cargo.toml")],
+        ["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path", manifest, *flags],
         check=True, capture_output=True, text=True,
     ).stdout
-    return {p["name"]: p["version"] for p in json.loads(out)["packages"]}
+    return json.loads(out)
+
+
+def workspace_members(root: str) -> dict[str, tuple[str, str]]:
+    """Each workspace member's real directory, with its name and version."""
+    packages = cargo_metadata(os.path.join(root, "Cargo.toml"))["packages"]
+    return {os.path.realpath(os.path.dirname(p["manifest_path"])): (p["name"], p["version"]) for p in packages}
 
 
 def tracked_lockfiles(root: str) -> list[str]:
@@ -46,31 +51,48 @@ def tracked_lockfiles(root: str) -> list[str]:
 
 def path_packages(lock_text: str) -> dict[str, str]:
     """The packages a lockfile records without a `source`: the project itself and its path dependencies."""
-    return {p["name"]: p["version"] for p in tomllib.loads(lock_text).get("package", []) if "source" not in p}
+    found = {}
+    for block in lock_text.split("[[package]]")[1:]:
+        fields = dict(re.findall(r'^(name|version|source) = "([^"]*)"$', block, re.MULTILINE))
+        if "source" not in fields and "name" in fields:
+            found[fields["name"]] = fields.get("version", "")
+    return found
 
 
-def recorded(lock_text: str, workspace: dict[str, str]) -> dict[str, str]:
-    """The workspace crates a lockfile records by path, with the version it records for each."""
-    return {name: version for name, version in path_packages(lock_text).items() if name in workspace}
+def workspace_dependencies(root: str, lockfile: str, members: dict[str, tuple[str, str]]) -> dict[str, str]:
+    """The workspace crates the project of a lockfile depends on by path (normal, dev or build), by manifest path and
+    not by name, with each one's version in the workspace. A standalone crate that shares a workspace crate's name is
+    not one, and a dependency added since the lockfile was written is one."""
+    manifest = os.path.join(root, os.path.dirname(lockfile), "Cargo.toml")
+    found = {}
+    for package in cargo_metadata(manifest)["packages"]:
+        for dependency in package["dependencies"]:
+            member = members.get(os.path.realpath(dependency["path"])) if dependency.get("path") else None
+            if member:
+                found[member[0]] = member[1]
+    return found
 
 
-def stale(lockfile: str, lock_text: str, workspace: dict[str, str]) -> list[str]:
-    """One message per workspace crate the lockfile records at another version than the workspace's."""
+def stale(lockfile: str, lock_text: str, dependencies: dict[str, str]) -> list[str]:
+    """One message per workspace dependency the lockfile records at another version than the workspace's."""
+    recorded = path_packages(lock_text)
     return [
-        f"{lockfile}: records {name} {version}, but the workspace is at {workspace[name]}; run "
+        f"{lockfile}: records {name} {recorded[name]}, but the workspace is at {version}; run "
         f"`cargo update --workspace --manifest-path {os.path.dirname(lockfile) or '.'}/Cargo.toml` and commit it"
-        for name, version in sorted(recorded(lock_text, workspace).items())
-        if version != workspace[name]
+        for name, version in sorted(dependencies.items())
+        if name in recorded and recorded[name] != version
     ]
 
 
-def projects(root: str, workspace: dict[str, str]) -> list[str]:
-    """The lockfiles outside the workspace that record a workspace crate."""
-    found = []
+def projects(root: str, members: dict[str, tuple[str, str]]) -> dict[str, dict[str, str]]:
+    """The lockfiles outside the workspace whose project depends on a workspace crate by path, each with those crates."""
+    found = {}
     for lockfile in tracked_lockfiles(root):
-        with open(os.path.join(root, lockfile), encoding="utf-8") as f:
-            if recorded(f.read(), workspace):
-                found.append(lockfile)
+        if not os.path.isfile(os.path.join(root, os.path.dirname(lockfile), "Cargo.toml")):
+            continue
+        dependencies = workspace_dependencies(root, lockfile, members)
+        if dependencies:
+            found[lockfile] = dependencies
     return found
 
 
@@ -87,15 +109,14 @@ def cargo_refuses(root: str, lockfile: str) -> str | None:
 
 
 def check(root: str) -> int:
-    workspace = workspace_versions(root)
-    found = projects(root, workspace)
+    found = projects(root, workspace_members(root))
     if not found:
-        print("no lockfile outside the workspace records a workspace crate", file=sys.stderr)
+        print("no project outside the workspace depends on a workspace crate by path", file=sys.stderr)
         return 1
     failures = []
-    for lockfile in found:
+    for lockfile, dependencies in found.items():
         with open(os.path.join(root, lockfile), encoding="utf-8") as f:
-            messages = stale(lockfile, f.read(), workspace)
+            messages = stale(lockfile, f.read(), dependencies)
         # a stale version says what to do; cargo, which would refuse it too, is only asked about the rest
         failure = "\n".join(messages) if messages else cargo_refuses(root, lockfile)
         if failure:
@@ -114,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = os.path.abspath(args.root)
     if args.command == "list":
-        for lockfile in projects(root, workspace_versions(root)):
+        for lockfile in projects(root, workspace_members(root)):
             print(os.path.dirname(lockfile))
         return 0
     return check(root)
