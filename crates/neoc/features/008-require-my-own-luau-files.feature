@@ -303,6 +303,23 @@ Feature: Require my own Luau files
     Then stdout contains `broken_run`
     And stdout contains `boom`
 
+  # decision 034: a typed error is a table; Lute turns any non-string module error into a generic string
+  @ac-10
+  Scenario: A module that raises a typed error table hands that table to the caller's pcall
+    Given a file `config.luau` containing:
+      """
+      local fs = require("std:fs")
+      return assert(fs.read("missing.json"))
+      """
+    And a file `main.luau` containing:
+      """
+      local ok, err = pcall(require, "./config")
+      print(ok, type(err), type(err) == "table" and err.kind)
+      """
+    When I run neoc run --allow std:fs main.luau
+    Then it exits with status 0
+    And stdout is `false	table	not_found`
+
   @ac-10
   Scenario: A module that failed is not remembered as loaded, so asking again runs it again
     Given a file `broken_run.luau` containing:

@@ -248,13 +248,17 @@ pub fn module_trace(lua: &Lua, level: usize) -> String {
 
 /// The `xpcall` handler of a module's top level: a message that is a string (or a number) gets the module's frames
 /// after it ([`module_trace`]), as Lute's `require` adds them; an error the host raised (a refused module, which the
-/// command line renders with its call site and fix) is left as it is; anything else is Lute's `unknown error while
-/// running module` and the frames.
+/// command line renders with its call site and fix) is left as it is, and so is a table, so a typed error (`{ kind =
+/// "not_found", ... }`, [decision 034](../../neoc/requirements/decisions/034-neoc-modules-keep-fd-builds-error-model.md))
+/// reaches the `pcall` around `require` as the very table the module raised. That is a known difference from Lute
+/// v1.0.0, which turns every non-string error into `unknown error while running module` and loses the value; any other
+/// value (a boolean, nil, a function, a thread, userdata) carries nothing a script can read back, so it keeps Lute's
+/// wording and the frames.
 ///
 /// # Errors
 /// Fails when the engine cannot allocate the string.
 pub fn module_error(lua: &Lua, error: Value) -> mlua::Result<Value> {
-    if let Value::Error(_) = error {
+    if matches!(error, Value::Error(_) | Value::Table(_)) {
         return Ok(error);
     }
     // level 0 is this handler; 1 is what raised
@@ -376,7 +380,7 @@ mod tests {
             .load("local function fail() error('top') end\nfail()")
             .set_name("@./mod.luau")
             .into_function()?;
-        let table = lua.load("error({})").set_name("@./t.luau").into_function()?;
+        let boolean = lua.load("error(true)").set_name("@./t.luau").into_function()?;
         let number = lua.load("error(42, 0)").set_name("@./n.luau").into_function()?;
         let (_, message): (bool, String) =
             lua.globals().get::<mlua::Function>("xpcall")?.call((number, handler.clone()))?;
@@ -387,11 +391,43 @@ mod tests {
             message,
             "./mod.luau:1: top[C] function error\n./mod.luau:1 function fail\n./mod.luau:2\n[C] function xpcall\n"
         );
-        let (_, message): (bool, String) = xpcall.call((table, handler))?;
+        let (_, message): (bool, String) = xpcall.call((boolean, handler))?;
         assert_eq!(
             message,
             "unknown error while running module\n[C] function error\n./t.luau:1\n[C] function xpcall\n"
         );
+        Ok(())
+    }
+
+    /// A table a module raises (a typed error) reaches the requiring code as the same table, by identity, with nothing
+    /// added; every other kind of value that is not a string or a number is Lute's `unknown error while running module`.
+    #[test]
+    fn a_table_is_left_as_it_was_raised() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let typed = lua.create_table()?;
+        typed.set("kind", "not_found")?;
+        let xpcall: mlua::Function = lua.globals().get("xpcall")?;
+        let handler = lua.create_function(module_error)?;
+        lua.globals().set("typed", typed.clone())?;
+        let raise = lua.load("error(typed)").set_name("@./t.luau").into_function()?;
+        let (ok, raised): (bool, mlua::Value) = xpcall.call((raise, handler.clone()))?;
+        assert!(!ok);
+        let mlua::Value::Table(raised) = raised else { panic!("not a table: {raised:?}") };
+        assert!(raised == typed, "not the same table");
+        assert_eq!(raised.get::<String>("kind")?, "not_found");
+        for (value, wording) in [
+            ("nil", "nil"),
+            ("false", "false"),
+            ("print", "a function"),
+            ("coroutine.create(print)", "a thread"),
+        ] {
+            let raise = lua.load(format!("error({value})")).set_name("@./t.luau").into_function()?;
+            let (_, message): (bool, String) = xpcall.call((raise, handler.clone()))?;
+            assert!(
+                message.starts_with("unknown error while running module\n[C] function error\n"),
+                "{wording}: {message}"
+            );
+        }
         Ok(())
     }
 
