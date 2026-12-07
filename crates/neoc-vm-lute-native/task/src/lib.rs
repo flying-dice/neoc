@@ -152,11 +152,12 @@ fn milliseconds(seconds: f64) -> u64 {
     (seconds * 1000.0) as u64
 }
 
-/// The milliseconds of a `Duration` argument, or `luaL_checkudata`'s refusal of another userdata.
+/// The milliseconds of a `Duration` argument, or `luaL_checkudata`'s refusal of another userdata, which names the
+/// userdata by its `__type` as Luau does (`time.now()` is an `Instant`: `got instant`).
 fn duration_milliseconds(value: &Value, index: usize, name: &str) -> LuteResult<u64> {
     match neoc_vm_lute_time::duration_seconds(value) {
         Some(seconds) => Ok(milliseconds(seconds)),
-        None => fail(format!("invalid argument #{index} to '{name}' (duration expected, got userdata)")),
+        None => Err(neoc_vm_core::lute::type_error(Some(value), index, name, "duration")),
     }
 }
 
@@ -689,6 +690,40 @@ mod tests {
                 "false can only pass threads or functions to task.spawn",
                 "false cannot resume thread with status running",
                 "false cannot resume thread with status normal",
+            ]
+        );
+    }
+
+    /// `time.now()` is an `Instant`, not a `Duration`: `wait` and `delay` refuse it as Lute does, naming it by its
+    /// `__type` (`got instant`), and still take a `Duration`, whose length is how long `wait` waits (checked against
+    /// Lute v1.0.0).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_instant_is_refused_by_name_and_a_duration_is_waited_for() {
+        let lua = lua();
+        let time = neoc_vm_lute_time::open(&lua).expect("time");
+        lua.globals().set("time", time).expect("global");
+        run(
+            &lua,
+            r#"
+            log = {}
+            local function try(f, ...)
+                local ok, e = pcall(f, ...)
+                table.insert(log, tostring(ok) .. " " .. tostring(e))
+            end
+            try(task.wait, time.now())
+            try(task.delay, time.now(), print)
+            local waited = task.wait(time.duration.milliseconds(30))
+            table.insert(log, tostring(waited >= 0.03))
+            "#,
+        )
+        .await
+        .expect("run");
+        assert_eq!(
+            log(&lua),
+            [
+                "false invalid argument #1 to 'wait' (duration expected, got instant)",
+                "false invalid argument #1 to 'delay' (duration expected, got instant)",
+                "true",
             ]
         );
     }
