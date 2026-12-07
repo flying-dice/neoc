@@ -252,7 +252,8 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
   both of which the `lute` branch had before v0.3.0 and no release carried,
   so neoc v0.2.0's trait is unchanged for an implementer. neoc is prerelease and owes no compatibility
   ([decision 036](requirements/decisions/036-external-modules-move-after-lute-lands-as-v0-3-0.md)), so there is no shim.
-  To move, for either removed hook: override `exists` so it answers whether the file is there from metadata alone (the
+  To move, for either removed hook (this concerns path requires; a dotted name looked up through `package.path` calls
+  `read` and tries its next template when that fails): override `exists` so it answers whether the file is there from metadata alone (the
   default `exists` reads the file, so an unreadable one would look missing and `read_or_why` would never report it); a
   file that is there and cannot be read is then found and reported with its reason, not passed over as missing. An
   `unreadable` implementation becomes `read_or_why`: return the bytes, or the reason from the read just attempted
