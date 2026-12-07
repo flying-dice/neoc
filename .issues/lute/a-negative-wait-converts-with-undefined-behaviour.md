@@ -1,0 +1,6 @@
+# A negative wait converts to milliseconds with undefined behaviour
+
+- **What:** Lute v1.0.0's `task.wait` and `task.delay` turn their argument into milliseconds with `static_cast<uint64_t>(seconds * 1000)` (`lute/task/src/task.cpp:296-303`), both for a number and for a `Duration`. For a negative value that conversion is undefined behaviour in C++, so the delay a negative argument gets depends on the compiler and platform. A negative `Duration` is reachable: the constructors refuse one, but subtracting a later `Instant` from an earlier one gives one (`measure-elapsed-time.feature`).
+- **See it:** on the pinned macOS Lute (`scripts/lute.sh run main.luau`), `task.wait(time.duration.seconds(1) - time.duration.seconds(2))`, or a wait of the difference of two `Instant`s taken in the wrong order, returns at once (seen 2026-12-07). No other build was checked, and the standard promises nothing.
+- **neoc:** clamps a negative argument to zero and waits no time, deterministically (`crates/neoc-vm-lute-native/task`). This matches what the pinned macOS Lute was seen to do. [Story 030](../../crates/neoc/requirements/stories/030-run-my-lute-project-unchanged.md) records it with PR 24.
+- **Found:** Codex review of local PR 24, 2026-12-07.
