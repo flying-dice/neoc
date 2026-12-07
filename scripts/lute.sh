@@ -86,6 +86,10 @@ lute_gate_cancel() {
 }
 
 # `lute_gated_run <lute> <lute args...>`: runs Lute with a nonce after the arguments and checks the completion record.
+# It replaces the shell's EXIT, INT, TERM and HUP traps while Lute runs and clears them after, so it is called where that
+# is harmless: as the launcher's last step (`lute_dispatch` exits after it, and a signal to the launcher reaches these
+# traps) or in a subshell. Saving and restoring the caller's traps instead is unsafe: bash 5 shows a parent's traps
+# inside a subshell, and restoring them there would arm the parent's EXIT trap in the subshell.
 lute_gated_run() {
   gate_lute=$1
   shift
@@ -102,7 +106,6 @@ lute_gated_run() {
     gate_prev=$gate_word
   done
   # Lute runs in the background so that a signal to the launcher reaches it (its stdin stays the launcher's)
-  gate_saved=$(trap)
   trap 'rm -f "$gate_out"' EXIT
   trap 'lute_gate_cancel 130' INT
   trap 'lute_gate_cancel 143' TERM
@@ -112,7 +115,6 @@ lute_gated_run() {
   gate_pid=$!
   wait "$gate_pid" || gate_status=$?
   trap - EXIT INT TERM HUP
-  if [ -n "$gate_saved" ]; then eval "$gate_saved"; fi
   if [ "$gate_status" -eq 2 ]; then
     cat "$gate_out"
     rm -f "$gate_out"
