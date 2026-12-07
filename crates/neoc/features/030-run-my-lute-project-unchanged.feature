@@ -467,7 +467,8 @@ Feature: Run my Lute project on neoc unchanged
       """
     And stderr is empty
 
-  # @lute-bug: as above; the call is the one a live comparison of the vm.create errors used to make.
+  # @lute-bug: as above (.issues/lute/a-child-vm-call-can-end-the-run-early.md); the call is the one a live comparison
+  # of the vm.create errors used to make.
   @ac-3 @lute-bug
   Scenario: A child VM's function called with no arguments answers its result alone, as Lute's complete run does
     Given the environment variable `NEOC_ALLOW` is `@lute/vm`
