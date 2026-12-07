@@ -353,8 +353,10 @@ pub fn pack(
         |reason: String| BundleError::OutputUnwritable { path: output.display().to_string(), reason };
     let mut out = if same_file(stub, &stub_file, output) {
         // bundling a binary onto itself: its bytes are already there, past them is the payload it carried
-        let out = OpenOptions::new().append(true).open(output).map_err(|e| unwritable(e.to_string()))?;
+        // opened to write, not to append: Windows refuses to cut a file through a handle that may only append
+        let mut out = OpenOptions::new().write(true).open(output).map_err(|e| unwritable(e.to_string()))?;
         out.set_len(stub_len).map_err(|e| unwritable(e.to_string()))?;
+        out.seek(SeekFrom::End(0)).map_err(|e| unwritable(e.to_string()))?;
         out
     } else {
         let mut out = File::create(output).map_err(|e| unwritable(e.to_string()))?;
