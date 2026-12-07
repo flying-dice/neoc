@@ -27,7 +27,18 @@ pub const DEFAULT_CPATH: &str = "./?.so;./?.dylib";
 #[cfg(not(unix))]
 pub const DEFAULT_CPATH: &str = "./?.dll";
 
+/// The reason given for a file found and then not read, when its source has no better one.
+pub fn gone_or_unreadable() -> String {
+    "it is gone or unreadable".to_owned()
+}
+
 /// Where module files are read from.
+///
+/// An implementation written before `read_or_why` was added needs no change: the method has a default.
+/// `readable(path) -> bool`, which the `lute` branch carried for a while and neoc has never released, is gone (neoc is
+/// prerelease and owes no compatibility, decision 036): a file that cannot be read is found by `exists` like any
+/// other, and `require` then reports it with the reason `read_or_why` gives. To move to it, delete `readable` and, if
+/// the source can say why a read fails, return that reason from `read_or_why`.
 pub trait ModuleSource: Send + Sync {
     /// The bytes of the file at `path`, or `None` when there is no such file.
     fn read(&self, path: &str) -> Option<Vec<u8>>;
@@ -37,10 +48,17 @@ pub trait ModuleSource: Send + Sync {
         self.read(path).is_some()
     }
 
-    /// Whether there is a file at `path` that can be read: what `require` by path finds, as Lute's resolver passes
-    /// over a file it may not read. A source whose files can all be read answers [`exists`](Self::exists).
-    fn readable(&self, path: &str) -> bool {
-        self.exists(path)
+    /// The bytes of the file at `path`, or why they cannot be had, worded as a person reads it after "could not read
+    /// module": the operating system's own words for a file (`permission denied`). `require` asks this, not
+    /// [`read`](Self::read), once it has found the file, so the message carries the error of the read itself. The
+    /// default has no reason to give beyond that the file is gone or unreadable, so a source whose reads can fail in
+    /// a way worth telling overrides it.
+    ///
+    /// # Errors
+    ///
+    /// The reason the file's bytes cannot be had.
+    fn read_or_why(&self, path: &str) -> Result<Vec<u8>, String> {
+        self.read(path).ok_or_else(gone_or_unreadable)
     }
 
     /// Whether there is a folder at `path` (`""` is the source's root). A source that cannot tell says no, so only a
@@ -63,14 +81,22 @@ impl ModuleSource for FsSource {
         Path::new(path).is_file()
     }
 
-    fn readable(&self, path: &str) -> bool {
-        // a regular file only, so opening it never waits (a named pipe would wait for a writer)
-        self.exists(path) && ::std::fs::File::open(path).is_ok()
+    fn read_or_why(&self, path: &str) -> Result<Vec<u8>, String> {
+        ::std::fs::read(path).map_err(|error| reason(&error))
     }
 
     fn is_dir(&self, path: &str) -> bool {
         Path::new(if path.is_empty() { "." } else { path }).is_dir()
     }
+}
+
+/// An I/O error as a person reads it after "could not read module": the operating system's own words, lower case, with
+/// the errno and the closing full stop left off (`Permission denied (os error 13)` is `permission denied`).
+fn reason(error: &::std::io::Error) -> String {
+    let text = error.to_string();
+    let text = text.split(" (os error").next().unwrap_or(&text).trim_end_matches('.');
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| first.to_lowercase().chain(chars).collect())
 }
 
 /// Files held in memory, by normalised path: what an embedder that unpacks an archive or keeps a bundle in a
@@ -203,29 +229,57 @@ pub fn luaopen_symbol(name: &str) -> String {
 mod tests {
     use super::*;
 
-    /// A file is readable when it is a regular file that opens; a folder or nothing is not; a source whose files can all
-    /// be read answers whether the file is there.
+    /// A file that is read gives its bytes; one that cannot be opened gives the operating system's reason; one that
+    /// opens and then fails to read (a folder, on Unix) gives the reason of the read itself, not of a second open.
     #[test]
-    fn a_readable_file_is_one_that_opens() {
-        let dir = std::env::temp_dir().join(format!("neoc-readable-{}", std::process::id()));
+    fn a_file_that_cannot_be_read_is_given_the_operating_systems_reason() {
+        let dir = std::env::temp_dir().join(format!("neoc-read-or-why-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("x.luau");
         std::fs::write(&file, "return 1").unwrap();
         let path = |p: &::std::path::Path| p.to_string_lossy().into_owned();
-        assert!(FsSource.readable(&path(&file)));
-        assert!(!FsSource.readable(&path(&dir)));
-        assert!(!FsSource.readable(&path(&dir.join("missing.luau"))));
+        assert_eq!(FsSource.read_or_why(&path(&file)), Ok(b"return 1".to_vec()));
+        let missing = FsSource.read_or_why(&path(&dir.join("missing.luau"))).unwrap_err();
+        // the OS words vary by locale; what neoc owns is that a reason is given and the errno suffix is gone
+        assert!(!missing.is_empty() && !missing.contains("os error"), "{missing}");
+        // there, and failing in the read itself, after the open succeeded
+        let folder = FsSource.read_or_why(&path(&dir)).unwrap_err();
+        assert!(!folder.is_empty(), "{folder}");
+        #[cfg(unix)]
+        assert_eq!(folder, "is a directory");
         #[cfg(unix)]
         {
             use ::std::os::unix::fs::PermissionsExt as _;
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
-            // root reads it anyway
-            let root = std::fs::File::open(&file).is_ok();
-            assert_eq!(FsSource.readable(&path(&file)), root);
+            // root reads it anyway, and then there is no reason to give
+            let denied = std::fs::File::open(&file).is_err();
+            let read = FsSource.read_or_why(&path(&file));
+            assert_eq!(read.is_err(), denied);
+            assert_eq!(read.err().is_some_and(|reason| reason == "permission denied"), denied);
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A source that gives no reason of its own gives its bytes, or says the file is gone or unreadable.
+    #[test]
+    fn a_source_with_no_reason_of_its_own_says_the_file_is_gone_or_unreadable() {
         let memory = MemorySource::new([("a.luau".to_owned(), b"x".to_vec())]);
-        assert!(memory.readable("a.luau") && !memory.readable("b.luau"));
+        assert_eq!(memory.read_or_why("a.luau"), Ok(b"x".to_vec()));
+        assert_eq!(memory.read_or_why("b.luau"), Err(gone_or_unreadable()));
+    }
+
+    /// An I/O error is worded as its operating system words it: the errno and the closing full stop are dropped and
+    /// the first letter is lower case; an error with no operating system behind it is its own text.
+    #[test]
+    fn an_io_error_is_worded_as_a_reason() {
+        use ::std::io::{Error, ErrorKind};
+        assert_eq!(reason(&Error::from(ErrorKind::PermissionDenied)), "permission denied");
+        assert_eq!(reason(&Error::other("Disk fell off.")), "disk fell off");
+        assert_eq!(reason(&Error::other("")), "");
+        #[cfg(unix)]
+        assert_eq!(reason(&Error::from_raw_os_error(13)), "permission denied");
+        #[cfg(unix)]
+        assert!(reason(&Error::from_raw_os_error(5)).starts_with("input/output error"));
     }
 
     #[test]
