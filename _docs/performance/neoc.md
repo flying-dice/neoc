@@ -11,7 +11,7 @@ Pick a fixture whose input resembles yours. An application that opens a fresh ZI
 
 [Journal: where time went](log/2026-12-04-time-at-the-runtime-boundary.md) · [All workload definitions, controls and paired samples](../../crates/neoc/benchmarks/modules/results/module-tuning-20261204-sol.md)
 
-Since 7 December 2026, `read_all` on a reader from `io.from_string` hands the reader's bytes over instead of copying them, and the reader holds nothing after: it saved 28% (macOS, committed head) to 64% (Linux VM) of the time for 56 KiB. A reader read only partly keeps its bytes until Luau collects it. `compile.bundle` copies the whole running binary, so its time grows with the size of the `neoc` that runs it. [Journal: read-all and packaging](log/2026-12-07-read-all-and-compile-costs.md)
+Since 7 December 2026, `read_all` on a reader from `io.from_string` hands the reader's bytes over instead of copying them, and the reader holds nothing after: it saved 28% of the time for 56 KiB, measured as the committed change against v0.3.0 on macOS (an earlier, uncommitted build on one Linux VM saved 64%). A reader read only partly keeps its bytes until Luau collects it. `compile.bundle` copies the whole running binary, so its time grows with the size of the `neoc` that runs it. [Journal: read-all and packaging](log/2026-12-07-read-all-and-compile-costs.md)
 
 ## How close is neoc to Lute?
 
