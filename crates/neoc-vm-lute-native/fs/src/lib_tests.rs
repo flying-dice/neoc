@@ -935,3 +935,20 @@ fn a_destination_that_refuses_truncation_fails_the_fill() {
     assert_eq!(std::fs::read(dir.join("dest")).unwrap(), b"to");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// A folder whose reading fails after it was opened is refused as a listing, in libuv's `scandir` words, not as an
+/// entry; the entries read before the failure are not given.
+#[test]
+fn a_folder_that_fails_to_read_is_a_listing_error() {
+    let entries = vec![Ok(1), Err(std::io::Error::from_raw_os_error(1)), Ok(3)];
+    let error =
+        super::collect_entries(b"d", entries.into_iter(), |n: usize| (vec![b'x'; n], "file")).unwrap_err();
+    assert!(
+        matches!(error, super::LuteError::Plain(text) if text == "listdir: Error listing directory d (operation not permitted)")
+    );
+    let ok = vec![Ok(2), Ok(1)];
+    assert_eq!(
+        super::collect_entries(b"d", ok.into_iter(), |n: usize| (vec![b'x'; n], "file")).unwrap(),
+        vec![(b"xx".to_vec(), "file"), (b"x".to_vec(), "file")]
+    );
+}

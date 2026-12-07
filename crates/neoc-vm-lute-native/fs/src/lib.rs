@@ -837,6 +837,31 @@ fn copy_file(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// libuv's words for a folder that cannot be listed.
+fn listing_text(path: &[u8], error: &io::Error) -> String {
+    format!("listdir: Error listing directory {} ({})", shown(path), uv_strerror(error))
+}
+
+/// The entries of an open folder as `name_of` names them. libuv reads the whole folder in `scandir`, so the system
+/// failing to read it, once it is open, is the listing's error, not an entry's.
+fn collect_entries<T>(
+    path: &[u8],
+    entries: impl Iterator<Item = io::Result<T>>,
+    name_of: impl Fn(T) -> (Vec<u8>, &'static str),
+) -> LuteResult<Vec<(Vec<u8>, &'static str)>> {
+    let mut named = Vec::new();
+    for entry in entries {
+        match entry {
+            Ok(entry) => named.push(name_of(entry)),
+            Err(error) => {
+                // coverage-unit-only: the system failing to read a folder it has opened (a disk error, a folder removed under the read) cannot be made by a script on macOS, and a filter that refuses `getdents64` stops the Linux container itself. Unit test: `tests::a_folder_that_fails_to_read_is_a_listing_error`
+                return refused(listing_text(path, &error));
+            }
+        }
+    }
+    Ok(named)
+}
+
 /// `listdir(path)`: `{ { name, type } }` for the entries of a folder, sorted by name as `scandir`'s `alphasort` sorts
 /// in the C locale, a link reported as `link`.
 fn listdir(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<Table>> + use<>> {
@@ -847,18 +872,12 @@ fn listdir(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
     let lua = lua.clone();
     Ok(async move {
         let entries = blocking(move || {
-            let listing = |error: &io::Error| {
-                format!("listdir: Error listing directory {} ({})", shown(&path), uv_strerror(error))
-            };
-            let reader = std::fs::read_dir(path_of(&path)).or_else(|error| refused(listing(&error)))?;
-            let mut entries = Vec::new();
-            for entry in reader {
-                // libuv reads the whole folder in `scandir`, so the system failing to read it, once it is open, is
-                // the listing's error, not an entry's
-                let entry = entry.or_else(|error| refused(listing(&error)))?;
+            let reader =
+                std::fs::read_dir(path_of(&path)).or_else(|error| refused(listing_text(&path, &error)))?;
+            let mut entries = collect_entries(&path, reader, |entry| {
                 let kind = entry.file_type().map_or("unknown", |kind| type_name(&kind));
-                entries.push((os_bytes(&entry.file_name()), kind));
-            }
+                (os_bytes(&entry.file_name()), kind)
+            })?;
             entries.sort();
             Ok(entries)
         })
