@@ -43,7 +43,7 @@ Where neoc differs from Lute, story 030 records it
   (`505`), and a message sent from `open`.
 - **Where neoc followed Lute's C++ to the byte** (found by comparing, and kept by scenarios): a string result, an
   error and a header value end at a NUL; a query value is decoded as uWebSockets decodes it, bytes that are no hex
-  digit included; `no_proxy` is split at commas alone; a light userdata is no handle.
+  digit included; `no_proxy` is split at commas and an entry is its first token; a light userdata is no handle.
 
 ## Layout
 

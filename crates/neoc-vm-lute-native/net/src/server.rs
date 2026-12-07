@@ -641,11 +641,12 @@ async fn answer(server: Arc<Server>, mut request: hyper::Request<Incoming>) -> h
 /// What a request's task goes on with: the handler's answer, or a `500` when no answer will ever come (the sender was
 /// dropped: the server was closed before the handler ran).
 fn settled(answer: Result<Answer, oneshot::error::RecvError>) -> Answer {
-    answer.unwrap_or_else(|_| {
-        // coverage-unit-only: the sender is dropped only when the scheduler lets go of the callback thread of a request whose connection still waits, a race with `close` (which cancels the connection first) that no script can bring about at will. Unit test: `server::tests::an_answer_that_never_comes_is_a_500`
-        Answer::Response(plain(StatusCode::INTERNAL_SERVER_ERROR, "Server error"))
-    })
+    answer.unwrap_or_else(|_| no_answer())
 }
+
+/// The `500` of a request nothing answered.
+#[rustfmt::skip]
+fn no_answer() -> Answer { Answer::Response(plain(StatusCode::INTERNAL_SERVER_ERROR, "Server error")) } // coverage-unit-only: the sender is dropped only when the scheduler lets go of the callback thread of a request whose connection still waits, a race with `close` (which cancels the connection first) that no script can bring about at will. Unit test: `server::tests::an_answer_that_never_comes_is_a_500`
 
 /// A request's whole body, or the status and text of the answer that refuses it: `413` past [`MAX_BODY`], `400` when the stream fails.
 async fn read_body<B>(body: B) -> Result<Bytes, (StatusCode, &'static str)>
