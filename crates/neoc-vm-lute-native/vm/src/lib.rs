@@ -157,6 +157,12 @@ fn path_argument(lua: &Lua, args: &MultiValue) -> LuteResult<String> {
 const NO_REQUIRER: &str =
     "Failed to spawn, target module error: require is not supported in this context\nstacktrace:\n";
 
+/// What `create` fails with on an engine that has no way to build another (neoc's own).
+const CANNOT_BUILD: &str = "Failed to spawn, this engine cannot build a VM for the module";
+
+/// What `create` fails with when there is no tokio runtime to run the child on (neoc's own).
+const NO_RUNTIME: &str = "Failed to spawn, there is no runtime to run the VM on";
+
 /// `vm.create(path)`: start the child, wait for it to load the module, and return the table of functions that call
 /// into it.
 fn create(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResult<Table>> + use<>> {
@@ -165,15 +171,17 @@ fn create(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRe
     if native_caller {
         return Err(LuteError::Located(NO_REQUIRER.to_owned()));
     }
-    let build = worker_engine(lua).ok_or_else(|| {
-        LuteError::Located("Failed to spawn, this engine cannot build a VM for the module".to_owned())
-    })?;
-    tokio::runtime::Handle::try_current().map_err(|_| {
-        LuteError::Located("Failed to spawn, there is no runtime to run the VM on".to_owned())
-    })?;
+    let build = worker_engine(lua)
+        // coverage-unit-only: every engine neoc runs a script on has a worker factory, so the built binary never meets one without. Unit test: `tests::an_engine_that_cannot_build_a_vm_says_so`
+        .ok_or_else(|| LuteError::Located(CANNOT_BUILD.to_owned()))?;
+    tokio::runtime::Handle::try_current()
+        // coverage-unit-only: neoc drives every script from inside its tokio runtime, so the built binary never calls `create` outside one. Unit test: `tests::a_vm_needs_a_runtime_to_run_on`
+        .map_err(|_| LuteError::Located(NO_RUNTIME.to_owned()))?;
     // the script that called `create`: where the module's path is resolved from
-    let caller =
-        lua.inspect_stack(CALLER, |debug| debug.source().source.map(std::borrow::Cow::into_owned)).flatten();
+    let caller = lua
+        .inspect_stack(CALLER, |debug| debug.source().source.map(std::borrow::Cow::into_owned))
+        .flatten()
+        .unwrap_or_default();
     let here = position(lua, CALLER);
     let life = Life::of(lua);
 
@@ -195,6 +203,7 @@ fn create(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRe
             Ok(Ok(names)) => names,
             Ok(Err(message)) => return Err(LuteError::Plain(here + &message)),
             Err(_) => {
+                // coverage-excluded: the child's task is dropped before it loads only when the engine's registry shuts down, and the run that waits here ends in the same turn (its scheduler returns on the shutdown), before any script can read this answer.
                 return Err(LuteError::Plain(here + "Failed to spawn, the VM stopped before it loaded"));
             }
         };
@@ -220,6 +229,7 @@ fn forwarder(
         let lua = lua.clone();
         Ok(async move {
             if !sent {
+                // coverage-unit-only: the child's loop ends only when its engine fails or the registry shuts down, neither of which a script can bring about while it still calls the child. Unit test: `tests::a_child_that_fails_after_it_started_answers_no_more`
                 return Err(LuteError::Plain("the VM is no longer running".to_owned()));
             }
             match answer.await {
@@ -231,6 +241,7 @@ fn forwarder(
                     Ok(answer)
                 }
                 Ok(Err(message)) => Err(LuteError::Plain(message)),
+                // coverage-unit-only: a call is dropped unanswered only when the child's engine fails (it refuses memory) or the registry shuts down, neither of which a script can bring about. Unit test: `tests::a_child_that_fails_after_it_started_answers_no_more`
                 Err(_) => Err(LuteError::Plain("the VM stopped before it answered".to_owned())),
             }
         })
@@ -241,7 +252,7 @@ fn forwarder(
 struct Child {
     build: WorkerEngineFn,
     life: Life,
-    caller: Option<String>,
+    caller: String,
     path: String,
     sink: Option<LogFn>,
     ready: oneshot::Sender<Ready>,
@@ -278,13 +289,39 @@ return function()
 end
 ";
 
-/// The Luau that requires the module as a script of the caller's would. When it raises, the message is followed by
-/// `stacktrace:` and nothing: Lute's `lua_spawn` adds the stack of the child's main state after its `lua_pcall` has
-/// unwound it, which is empty.
+/// The Luau that requires the module as a script of the caller's would, and settles what a failure reads as, as Lute's
+/// `require` words it.
+///
+/// - A path must start `./`, `../` or `@`, as Lute's resolver demands (neoc's own `require` also searches
+///   `package.path` for a bare name).
+/// - Backslashes are read as slashes before the check, as Lute does, and the resolver's message names the path the
+///   script gave.
+/// - A message follows `stacktrace:` and nothing: Lute's `lua_spawn` adds the stack of the child's main state after
+///   its `lua_pcall` has unwound it, which is empty.
+/// - An error value that is a table (or any non-string) reads `unknown error while running module`, as Lute's `require`
+///   gives it (neoc's `require` hands the table through).
+/// - An engine error (a syntax error in the module) reads as its message alone, without the prefix and the traceback
+///   neoc's engine adds.
 const REQUIRE: &str = r#"
 local path = ...
-local ok, result = pcall(require, path)
-if not ok and type(result) == "string" then
+local ok, result
+local normalized = string.gsub(path, "\\", "/")
+if string.sub(normalized, 1, 2) == "./" or string.sub(normalized, 1, 3) == "../" or string.sub(normalized, 1, 1) == "@" then
+    ok, result = pcall(require, normalized)
+else
+    ok, result = false, `error requiring module "{path}": require path must start with a valid prefix: ./, ../, or @`
+end
+if not ok then
+    -- the resolver names the path it was given, which is the normalised one: name the one the script gave
+    local named = `error requiring module "{normalized}"`
+    if type(result) == "string" and string.sub(result, 1, #named) == named then
+        result = `error requiring module "{path}"` .. string.sub(result, #named + 1)
+    end
+    if type(result) == "userdata" then
+        result = string.gsub(string.gsub(tostring(result), "^syntax error: ", ""), "\nstack traceback:.*$", "")
+    elseif type(result) ~= "string" then
+        result = "unknown error while running module"
+    end
     result ..= "\nstacktrace:\n"
 end
 return ok, result
@@ -294,10 +331,15 @@ async fn run_child(child: Child) {
     let Child { build, life, caller, path, sink, ready, from_parent } = child;
     let ready: Handshake = Arc::new(Mutex::new(Some(ready)));
     if let Err(error) = serve(build, life, caller, path, sink, ready.clone(), from_parent).await {
+        // coverage-unit-only: the child's engine fails to start only where the engine cannot be built (neoc's factory always can) and after it started only when it refuses memory, neither of which a script can bring about. Unit test: `tests::a_child_that_cannot_be_built_fails_create`
         let message = format!("Failed to spawn, target module error: {error}");
+        // coverage-unit-only: as above. Unit test: `tests::a_child_that_cannot_be_built_fails_create`
         if !settle(&ready, Err(message)) {
+            // coverage-unit-only: the child's engine fails after the parent has its table only when it refuses memory, which a script cannot bring about. Unit test: `tests::a_child_that_fails_after_it_started_answers_no_more`
             tracing::warn!(error = %error, "a VM made by @lute/vm failed");
+            // coverage-unit-only: as above. Unit test: `tests::a_child_that_fails_after_it_started_answers_no_more`
         }
+        // coverage-unit-only: as above. Unit test: `tests::a_child_that_cannot_be_built_fails_create`
     }
 }
 
@@ -308,19 +350,14 @@ fn settle(ready: &Handshake, outcome: Ready) -> bool {
 }
 
 /// `require` the module in the child as `caller` would, and tell the parent what came back.
-fn load_module(lua: &Lua, ready: &Handshake, caller: Option<&str>, path: &str) -> mlua::Result<Value> {
-    let mut chunk = lua.load(REQUIRE);
-    if let Some(caller) = caller {
-        chunk = chunk.set_name(caller);
-    }
+fn load_module(lua: &Lua, ready: &Handshake, caller: &str, path: &str) -> mlua::Result<Value> {
+    let chunk = lua.load(REQUIRE).set_name(caller);
     let (loaded, value): (bool, Value) = chunk.call(path)?;
     if !loaded {
-        let message = match value {
-            Value::String(text) => {
-                format!("Failed to spawn, target module error: {}", text.to_string_lossy())
-            }
-            _ => format!("Failed to require {path}"),
-        };
+        // the Luau always words a failure as a string
+        // a Luau error string need not be UTF-8: keep the diagnostic whatever its bytes
+        let text = lua.coerce_string(value)?.map_or_else(String::new, |text| text.to_string_lossy());
+        let message = format!("Failed to spawn, target module error: {text}");
         settle(ready, Err(message));
         return Ok(Value::Nil);
     }
@@ -345,7 +382,7 @@ fn load_module(lua: &Lua, ready: &Handshake, caller: Option<&str>, path: &str) -
 async fn serve(
     build: WorkerEngineFn,
     life: Life,
-    caller: Option<String>,
+    caller: String,
     path: String,
     sink: Option<LogFn>,
     ready: Handshake,
@@ -353,13 +390,15 @@ async fn serve(
 ) -> mlua::Result<()> {
     let lua = build(life)?;
     if let Some(sink) = sink {
+        // coverage-unit-only: `neoc run` takes no log sink (an embedder such as NeoCloud installs one), so the built binary has none to hand on. Unit test: `tests::a_child_reports_to_its_parents_log`
         set_log_sink(&lua, sink);
+        // coverage-unit-only: as above. Unit test: `tests::a_child_reports_to_its_parents_log`
     }
     let pending: Pending = Arc::default();
     let next_id = Arc::new(AtomicU64::new(1));
     let from_parent = Arc::new(AsyncMutex::new(from_parent));
 
-    let load = lua.create_function(move |lua, ()| load_module(lua, &ready, caller.as_deref(), &path))?;
+    let load = lua.create_function(move |lua, ()| load_module(lua, &ready, &caller, &path))?;
     let next_call = {
         let pending = pending.clone();
         host_async_function(&lua, Role::Wait, move |lua: Lua, (): ()| {
@@ -378,25 +417,18 @@ async fn serve(
             }
         })?
     };
-    let start = lua.create_function(|lua, mut args: MultiValue| {
-        let Some(Value::Function(body)) = args.pop_front() else {
-            return Err(mlua::Error::runtime("start expects a function"));
-        };
+    let start = lua.create_function(|lua, (body, args): (mlua::Function, MultiValue)| {
         defer_thread(lua, lua.create_thread(body)?, args)
     })?;
-    let finish = lua.create_function(move |_, mut args: MultiValue| {
-        let (Some(Value::Integer(id)), Some(Value::Boolean(ok))) = (args.pop_front(), args.pop_front())
-        else {
-            return Ok(());
-        };
+    let finish = lua.create_function(move |_, (id, ok, rest): (i64, bool, MultiValue)| {
         let reply = u64::try_from(id)
             .ok()
             .and_then(|id| pending.lock().unwrap_or_else(PoisonError::into_inner).remove(&id));
         let Some(reply) = reply else { return Ok(()) };
         let answer = if ok {
-            pack_all(&args).ok_or_else(|| "Failed to copy arguments between VMs".to_owned())
+            pack_all(&rest).ok_or_else(|| "Failed to copy arguments between VMs".to_owned())
         } else {
-            Err(match args.front() {
+            Err(match rest.front() {
                 Some(Value::String(text)) => text.to_string_lossy(),
                 _ => "async function errored".to_owned(),
             })
@@ -409,4 +441,5 @@ async fn serve(
 }
 
 #[cfg(test)]
+#[path = "lib_tests.rs"]
 mod tests;
