@@ -124,6 +124,11 @@ fn parse_line(line: &str) -> Option<Parsed> {
 /// is read as it would be on its own, so its frames are still listed.
 fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
     if let mlua::Error::WithContext { context, cause } = error {
+        // a native function's failure keeps only its outermost traceback in Lute's format, so with context it is
+        // written whole, as mlua writes it (every callback's traceback), as the base wrote any error with context
+        if holds_callback(cause) {
+            return (error.to_string(), Vec::new());
+        }
         let (message, frames) = split(cause);
         return (format!("{context}\n{message}"), frames);
     }
@@ -150,6 +155,16 @@ fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
     };
     let frames = traceback.lines().skip(1).filter_map(parse_line).collect();
     (message, frames)
+}
+
+/// Whether `error` is, or wraps (in context or a [`ModuleFailure`]), a native function's failure (mlua's
+/// `CallbackError`).
+fn holds_callback(error: &mlua::Error) -> bool {
+    match carried(error) {
+        mlua::Error::CallbackError { .. } => true,
+        mlua::Error::WithContext { cause, .. } => holds_callback(cause),
+        _ => false,
+    }
 }
 
 /// The error a [`ModuleFailure`] carries, when `error` is one; otherwise `error`.
@@ -577,8 +592,9 @@ mod tests {
     }
 
     /// A known limit, as before PR 20: a native function that fails inside Luau another native function called is
-    /// reported with the outermost callback's traceback, so the Luau line it failed at is not listed (with context, the
-    /// context comes first, then the same report). Called on a coroutine of its own, the caller's line is listed.
+    /// reported with the outermost callback's traceback, so the Luau line it failed at is not listed; with context it is
+    /// written whole, as the base wrote it, so that line is there. Called on a coroutine of its own, the caller's line
+    /// is listed.
     #[test]
     fn a_nested_native_failure_is_reported_with_the_outermost_traceback() -> mlua::Result<()> {
         let lua = mlua::Lua::new();
@@ -594,8 +610,16 @@ mod tests {
         let error = main.call::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
         let report = lute_report(&error);
         assert_eq!(report, "inner failed\nstacktrace:\n[C] function outer\n./main.luau:1\n");
-        let with_context = mlua::ErrorContext::context(error, "job 7");
-        assert_eq!(lute_report(&with_context), format!("job 7\n{report}"));
+        // with context it is written whole, as mlua writes it and as the base wrote it, every traceback included
+        let with_context = mlua::ErrorContext::context(error.clone(), "job 7");
+        let report = lute_report(&with_context);
+        assert_eq!(report, format!("{with_context}\nstacktrace:\n"));
+        assert!(report.starts_with("job 7\n") && report.contains("./middle.luau:3"), "{report}");
+        let nested = mlua::Error::WithContext {
+            context: "job 7".to_owned(),
+            cause: std::sync::Arc::new(mlua::ErrorContext::context(error, "step 2")),
+        };
+        assert_eq!(lute_report(&nested), format!("{nested}\nstacktrace:\n"));
         // on a coroutine of its own (as `in_scope` runs its body): the caller's line is listed
         let on_its_own = lua.create_function(|lua, ()| {
             lua.create_thread(lua.globals().get::<mlua::Function>("middle")?)?.resume::<()>(())
