@@ -1598,50 +1598,111 @@ fn check_the_guards() {
 /// `--input` selects a feature file by its plain path, absolute or relative, as well as a folder or a glob (NEOC-722). The
 /// parser alone: no scenario runs.
 ///
-/// The inputs are lexical paths, as a person types them. What the parser returns is lexical for a glob and canonical for
-/// a path (on Windows, canonical is the verbatim `\\?\D:\...`), so both sides are canonicalized before they are compared.
+/// It works on a fixture of its own, in a folder whose name is a glob (`neoc{old,new}`), and never reads the checkout's
+/// path or the working directory's, so where the repository sits cannot fail a run that is otherwise valid. The inputs
+/// are lexical paths, as a person types them. What the parser returns is lexical for a glob and canonical for a path (on
+/// Windows, canonical is the verbatim `\\?\D:\...`), so both sides are canonicalized before they are compared.
+///
+/// A failing probe warns and the run goes on to the requested selection, whatever the checkout's path is; with
+/// `NEOC_FEATURES_SELFCHECK` set (CI sets it) it fails the run instead.
 fn check_the_input() {
-    let name = "030-run-my-lute-project-unchanged.feature";
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("features");
+    // CI sets this: there a failing probe is fatal, so a plain path or a glob that selects the wrong file, or none,
+    // cannot pass. Everywhere else it warns and the run goes on to the requested selection.
+    let fatal = std::env::var_os(SELFCHECK).is_some();
+    let report = |why: &str| {
+        eprintln!(
+            "warning: the `--input` probe failed{}: {why} (temp folder {})",
+            if fatal {
+                ""
+            } else {
+                ", and the run goes on to the requested selection"
+            },
+            std::env::temp_dir().display()
+        );
+        assert!(!fatal, "the `--input` probe failed with {SELFCHECK} set");
+    };
+    let root = match TempDir::new() {
+        Ok(root) => root,
+        Err(error) => return report(&format!("no fixture folder: {error}")),
+    };
+    // a folder named like a glob holds the files that are selected by path; a plain one holds those a glob selects
+    let feature = "Feature: f\n  Scenario: s\n    Given a step\n";
+    for folder in ["neoc{old,new}/features", "features"] {
+        let folder = root.path().join(folder);
+        let made = fs::create_dir_all(&folder).and_then(|()| {
+            ["030-a.feature", "040-b.feature"]
+                .iter()
+                .try_for_each(|name| fs::write(folder.join(name), feature))
+        });
+        if let Err(error) = made {
+            return report(&format!("no fixture in {}: {error}", folder.display()));
+        }
+    }
+    // the probe runs in a child that starts in the fixture, so its relative paths are relative to a folder this test
+    // controls, whatever the working directory and the checkout's path are
+    match Command::new(std::env::current_exe().unwrap_or_default())
+        .arg(CHILD_INPUT)
+        .current_dir(root.path())
+        .output()
+    {
+        Ok(output) if output.status.success() => {}
+        Ok(output) => report(&format!(
+            "{} in {}",
+            String::from_utf8_lossy(&output.stderr).trim(),
+            root.path().display()
+        )),
+        Err(error) => report(&format!("the probe did not start: {error}")),
+    }
+}
+
+/// The probe itself, run by [`check_the_input`] in a child whose working directory is the fixture. Every input but one
+/// is relative to it; a glob is the plain `features` folder's, since a glob's literal prefix is read as a pattern too.
+fn probe_the_input() {
     let canonical = |path: &std::path::Path| path.canonicalize().unwrap();
-    let (file, canonical_folder) = (canonical(&folder.join(name)), canonical(&folder));
     let selected = |input: &str| -> Vec<PathBuf> {
         let options = without_environment(&["features", "--input", input]);
-        cucumber::Parser::parse(Folders, feature_folders(), options.parser)
+        cucumber::Parser::parse(Folders, Vec::new(), options.parser)
             .into_inner()
             .map(|feature| canonical(&feature.unwrap().path.unwrap()))
             .collect()
     };
-    // a glob is written with `/`, which every platform takes as a separator, where a `\` can be read as an escape
-    let pattern = |glob: &str| format!("{}/{glob}", folder.to_string_lossy().replace('\\', "/"));
-    assert_eq!(
-        selected(&folder.join(name).to_string_lossy()),
-        std::slice::from_ref(&file),
-        "an absolute file path selects that file alone"
-    );
-    // the test runs in the package's folder, as `cargo test` starts it
-    assert_eq!(
-        selected(&format!("features/{name}")),
-        std::slice::from_ref(&file),
-        "a relative file path selects that file alone"
-    );
-    let glob = selected(&pattern("030-*.feature"));
+    let (lexical, plain) = ("neoc{old,new}/features", "features");
+    let file = canonical(&PathBuf::from(lexical).join("030-a.feature"));
+    let folder = canonical(&PathBuf::from(lexical));
+    let absolute = file.to_string_lossy().into_owned();
+    for (kind, input) in [
+        ("an absolute", absolute.as_str()),
+        ("a relative", "neoc{old,new}/features/030-a.feature"),
+    ] {
+        assert_eq!(
+            selected(input),
+            std::slice::from_ref(&file),
+            "{kind} file path ({input}) selects that file alone"
+        );
+    }
+    let whole = selected(lexical);
     assert!(
-        glob.contains(&file) && glob.iter().all(|path| path.starts_with(&canonical_folder)),
-        "a glob still selects what it matches: {glob:?}"
-    );
-    let whole = selected(&folder.to_string_lossy());
-    assert!(
-        whole.len() > 1
+        whole.len() == 2
             && whole.contains(&file)
-            && whole.iter().all(|path| path.starts_with(&canonical_folder)),
-        "a folder selects every feature file in it: {whole:?}"
+            && whole.iter().all(|path| path.starts_with(&folder)),
+        "a relative folder selects every feature file in it: {whole:?}"
+    );
+    let glob = selected(&format!("{plain}/030-*.feature"));
+    assert!(
+        glob == [canonical(&PathBuf::from(plain).join("030-a.feature"))],
+        "a relative glob still selects what it matches: {glob:?}"
     );
     assert!(
-        selected(&pattern("no-such-*.feature")).is_empty(),
+        selected(&format!("{plain}/no-such-*.feature")).is_empty(),
         "a glob that matches nothing selects nothing (the guards then refuse the run)"
     );
 }
+
+/// The environment variable that makes a failing `--input` probe fatal; CI sets it.
+const SELFCHECK: &str = "NEOC_FEATURES_SELFCHECK";
+
+/// Marks the child that runs [`probe_the_input`] in a fixture folder.
+const CHILD_INPUT: &str = "--child-input-only";
 
 /// The probe of `the process whose id is in <file> has ended` takes only a gone process or a zombie for an end: a `ps`
 /// that failed (`BusyBox` rejects `-p`) or cannot read the process table fails the step instead.
@@ -2000,6 +2061,7 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some(CHILD_GUARDS) => return check_the_guards(),
         Some(CHILD_RUN) => return println!("{} scenarios ran", run_the_suite()),
+        Some(CHILD_INPUT) => return probe_the_input(),
         _ => {}
     }
     check_the_lute_bug_lint();

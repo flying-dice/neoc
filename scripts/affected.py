@@ -93,6 +93,9 @@ INERT = [
     # tag, which runs everything anyway
     "scripts/lockfiles.py",
     "scripts/test_lockfiles.py",
+    # its black-box spec (behave, in the lint job) and the step definitions: they drive that script alone
+    "scripts/features/lockfiles.feature",
+    "scripts/features/steps/lockfiles_steps.py",
     "STATUS.md",
 ]
 
