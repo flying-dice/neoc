@@ -522,6 +522,8 @@ fn a_process_a_script_started_does_not_outlive_the_run() {
 }
 
 /// Waits in Luau for the shell that `@lute/process` started to write its id to the file `_NEOC_ARGS[1]`, and gives it.
+// Used only by the Unix process tests below; unused on Windows, where `-D warnings` refuses dead code.
+#[cfg(unix)]
 const WAITS_FOR_THE_PID: &str = r#"local fs = require("std:fs")
 local task = require("std:task")
 local file = _NEOC_ARGS[1]
