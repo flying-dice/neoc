@@ -243,7 +243,21 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
   (`CallSite { chunk, line }`), `permit` returns `Ok(())` or the reason it was refused; `permit_native` is asked for a
   native library. Both are asked as an entry or library is about to load.
 - `source` (`.reading(source)`): where the Lua loader reads files, any `neoc_vm::resolve::ModuleSource` (the file system,
-  `MemorySource`, or your own); `./` in `package.path` is its root. The default reads none.
+  `MemorySource`, or your own); `./` in `package.path` is its root. The default reads none. `ModuleSource` has
+  `read`, `exists` and `is_dir`, and one method for the failure of a read, `read_or_why(path) -> Result<Vec<u8>, String>`:
+  when `require` has found a file and cannot read it, the error says `could not read module "<file>": <reason>` with the
+  reason `read_or_why` returned for it (`FsSource` gives the operating system's, `permission denied`). Its default is
+  `read`, with `it is gone or unreadable` as the reason, so a source needs no change unless it can say why a read failed.
+  **Removed:** `ModuleSource::readable(path) -> bool` and the short-lived `ModuleSource::unreadable(path) -> Option<String>`,
+  both of which the `lute` branch had before v0.3.0 and no release carried,
+  so neoc v0.2.0's trait is unchanged for an implementer. neoc is prerelease and owes no compatibility
+  ([decision 036](requirements/decisions/036-external-modules-move-after-lute-lands-as-v0-3-0.md)), so there is no shim.
+  To move, for either removed hook (this concerns path requires; a dotted name looked up through `package.path` calls
+  `read` and tries its next template when that fails): override `exists` so it answers whether the file is there from metadata alone (the
+  default `exists` reads the file, so an unreadable one would look missing and `read_or_why` would never report it); a
+  file that is there and cannot be read is then found and reported with its reason, not passed over as missing. An
+  `unreadable` implementation becomes `read_or_why`: return the bytes, or the reason from the read just attempted
+  (`fs::read(path).map_err(...)`); with a metadata-only `exists`, a module's file is opened once, to load it.
 - `native` (`.loading_native(loader)`): a `neoc_vm::resolve::NativeLoader`, only if native code is allowed (`neoc-native`).
 - `cpath_first`: templates `package.cpath` starts with (where libraries the embedder unpacked are). `lua_path` and `lua_cpath`
   stand in for the environment variables, for an embedder that carries its own.

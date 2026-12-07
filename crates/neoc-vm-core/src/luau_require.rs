@@ -24,7 +24,7 @@ use mlua::{Function, Lua};
 use crate::engine::{load_source, module_environment};
 use crate::lute::LuteModule;
 use crate::modules::{call_site, permission_denied, policy};
-use crate::resolve::{ModuleSource, normalize};
+use crate::resolve::{ModuleSource, gone_or_unreadable, normalize};
 
 /// The extensions a module file may have, in Luau's order.
 const EXTENSIONS: &[&str] = &["luau", "lua"];
@@ -176,8 +176,7 @@ impl LuteRequirer {
 
     fn is_file(&self, root: Root, path: &str) -> bool {
         match root {
-            // a file that cannot be read is not there, as Lute's resolver has it: "could not resolve child component"
-            Root::Source => self.source.readable(path),
+            Root::Source => self.source.exists(path),
             Root::Mount(mount) => neoc_vm_lute::file(mount, path).is_some(),
             Root::Native => crate::lute::file(path).is_some_and(|module| self.offers(module.name)),
         }
@@ -400,13 +399,24 @@ impl Require for LuteRequirer {
         }
         // a native path with no module (a folder of modules) has no module to load, so is never asked for one
         let found = match self.root {
-            Root::Mount(mount) => neoc_vm_lute::file(mount, file).map(String::into_bytes),
-            Root::Source | Root::Native => self.source.read(file),
+            Root::Mount(mount) => {
+                neoc_vm_lute::file(mount, file).map(String::into_bytes).ok_or_else(gone_or_unreadable)
+            }
+            Root::Source | Root::Native => self.source.read_or_why(file),
         };
-        let Some(bytes) = found else {
-            // found, and gone or unreadable since: Lute's words, raised as its plain string
-            let message = format!("could not read file '{}'", self.chunk_name(file));
-            return lua.load("error((...), 0)").set_name(REQUIRE_CHUNK).into_function()?.bind(message);
+        let bytes = match found {
+            Ok(bytes) => bytes,
+            Err(reason) => {
+                // found, and unreadable (or gone since): said so, with the reason the read itself gave, as a plain
+                // string. Lute reads such a file as empty and then complains of its return value
+                // (`.issues/lute/an-unreadable-module-is-read-as-empty.md`)
+                let name = self.chunk_name(file);
+                let message = format!(
+                    "could not read module \"{}\": {reason}",
+                    name.strip_prefix('@').unwrap_or(&name)
+                );
+                return lua.load("error((...), 0)").set_name(REQUIRE_CHUNK).into_function()?.bind(message);
+            }
         };
         let chunk = load_source(lua, bytes.as_slice()).set_name(self.chunk_name(file));
         // In an engine made read-only, each module runs on a global table of its own, as Lute runs it; a file of Lute's
@@ -686,9 +696,31 @@ mod tests {
     }
 
     /// A source whose files are all there, and none can be read: what a file vanishing after it was found looks like.
-    struct Unreadable;
+    /// With a reason it is a read that fails after the file was found (an I/O error), and the reason is the read's own.
+    struct Unreadable(&'static str);
 
     impl crate::resolve::ModuleSource for Unreadable {
+        fn read(&self, _path: &str) -> Option<Vec<u8>> {
+            None
+        }
+
+        fn read_or_why(&self, path: &str) -> Result<Vec<u8>, String> {
+            self.read(path).ok_or_else(|| self.0.to_owned())
+        }
+
+        fn exists(&self, path: &str) -> bool {
+            path == "x.luau" || path == ".luaurc"
+        }
+
+        fn is_dir(&self, path: &str) -> bool {
+            path.is_empty()
+        }
+    }
+
+    /// A source that implements only what the trait requires, so `read_or_why` is its default.
+    struct Gone;
+
+    impl crate::resolve::ModuleSource for Gone {
         fn read(&self, _path: &str) -> Option<Vec<u8>> {
             None
         }
@@ -702,14 +734,35 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_file_that_cannot_be_read_is_reported_by_name() {
+    /// What `require` says of a file found and then not read: the module's name and the reason, as a plain string, and
+    /// never that it was not found.
+    fn require_of(source: impl crate::resolve::ModuleSource + 'static) -> String {
         let lua = mlua::Lua::new();
         lua.globals()
-            .set("require", lua.create_require_function(LuteRequirer::new(Arc::new(Unreadable))).unwrap())
+            .set("require", lua.create_require_function(LuteRequirer::new(Arc::new(source))).unwrap())
             .unwrap();
-        let error = lua.load("return require('./x')").set_name("main.luau").eval::<String>().unwrap_err();
-        assert!(error.to_string().contains("could not read file '@./x.luau'"), "{error}");
+        lua.load("return require('./x')").set_name("main.luau").eval::<String>().unwrap_err().to_string()
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_reported_by_name_and_reason() {
+        let error = require_of(Unreadable("permission denied"));
+        assert!(error.contains(r#"could not read module "./x.luau": permission denied"#), "{error}");
+        assert!(!error.contains("could not resolve"), "{error}");
+    }
+
+    /// The reason is the one the read gave, whatever a second look at the file would say.
+    #[test]
+    fn a_read_that_fails_after_the_file_was_found_gives_its_own_reason() {
+        let error = require_of(Unreadable("input/output error"));
+        assert!(error.contains(r#"could not read module "./x.luau": input/output error"#), "{error}");
+        assert!(!error.contains("gone or unreadable"), "{error}");
+    }
+
+    #[test]
+    fn a_source_with_no_reason_to_give_says_the_file_is_gone_or_unreadable() {
+        let error = require_of(Gone);
+        assert!(error.contains(r#"could not read module "./x.luau": it is gone or unreadable"#), "{error}");
     }
 
     #[test]
