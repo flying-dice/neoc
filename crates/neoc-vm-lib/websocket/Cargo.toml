@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-websocket"
-description = "lib:websocket"
+description = "@neoc/websocket"
 version.workspace = true
 edition.workspace = true
 publish = false

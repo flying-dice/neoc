@@ -1,4 +1,4 @@
-//! The operating system's entropy, which `lib:random` draws on.
+//! The operating system's entropy, which `@neoc/random` draws on.
 
 use rand::TryRng;
 use rand::rngs::SysRng;

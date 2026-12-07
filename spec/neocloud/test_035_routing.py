@@ -15,11 +15,11 @@ KINDS = routed('''
   if p == "/number" then return 42 end
   if p == "/function" then return function() end end
   if p == "/raise" then error("handler exploded") end
-  return http.response(404, "not found")''', 'local json = require("lib:json")')
+  return http.response(404, "not found")''', 'local json = require("@neoc/json")')
 # routed() turns "nothing" into a 404, so the 204 case needs a handler of its own
 NOTHING = 'require("neocloud:http").on_request(function(req) return nil end)\n'
 NO_HANDLER = 'local http = require("neocloud:http")\nlocal x = 1\n'
-APIS = HTTP + ["lib:json"]
+APIS = HTTP + ["@neoc/json"]
 
 
 @pytest.fixture(scope="module")
@@ -90,7 +90,7 @@ def test_a_handler_may_answer_with_text_a_handle_a_response_a_table_or_nothing(l
     assert tb.status == 200 and tb.headers["content-type"].startswith("application/json") and tb.data == {"ok": True, "list": [1, 2]}
     for bad in ("/number", "/function"):
         e = n.app(app, bad)
-        assert e.status == 500 and "http handler returns a string, a lib:json handle, an http.response(...) or nil" in e.error, (bad, e)
+        assert e.status == 500 and "http handler returns a string, a @neoc/json handle, an http.response(...) or nil" in e.error, (bad, e)
     none = limits_node.unique("nothing")
     limits_node.deploy(none, {"main.luau": NOTHING}, apis=HTTP)
     r = limits_node.wait_app(none, lambda r: r.status == 204)

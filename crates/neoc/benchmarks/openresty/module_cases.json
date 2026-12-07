@@ -1,13 +1,13 @@
 {
   "cases": [
     {
-      "id": "lib:archive/zip-read-entry",
-      "module": "lib:archive",
+      "id": "@neoc/archive/zip-read-entry",
+      "module": "@neoc/archive",
       "neoc": {
         "fixture": "cases/lib-archive.luau",
         "case": "zip-read-entry",
         "grants": [
-          "std:fs"
+          "@neoc/fs"
         ]
       },
       "openresty": {
@@ -25,8 +25,8 @@
       }
     },
     {
-      "id": "lib:args/parse-subcommand-with-22-options",
-      "module": "lib:args",
+      "id": "@neoc/args/parse-subcommand-with-22-options",
+      "module": "@neoc/args",
       "neoc": {
         "fixture": "../modules/cases/lib-args.luau",
         "case": "parse-subcommand-with-22-options",
@@ -47,8 +47,8 @@
       }
     },
     {
-      "id": "lib:args/render-simple-help",
-      "module": "lib:args",
+      "id": "@neoc/args/render-simple-help",
+      "module": "@neoc/args",
       "neoc": {
         "fixture": "../modules/cases/lib-args.luau",
         "case": "render-simple-help",
@@ -69,8 +69,8 @@
       }
     },
     {
-      "id": "lib:base64/decode-standard-padded",
-      "module": "lib:base64",
+      "id": "@neoc/base64/decode-standard-padded",
+      "module": "@neoc/base64",
       "neoc": {
         "fixture": "../modules/cases/lib-base64.luau",
         "case": "decode-standard-padded",
@@ -91,8 +91,8 @@
       }
     },
     {
-      "id": "lib:base64/encode-url-safe-no-pad",
-      "module": "lib:base64",
+      "id": "@neoc/base64/encode-url-safe-no-pad",
+      "module": "@neoc/base64",
       "neoc": {
         "fixture": "../modules/cases/lib-base64.luau",
         "case": "encode-url-safe-no-pad",
@@ -113,8 +113,8 @@
       }
     },
     {
-      "id": "lib:cache/length",
-      "module": "lib:cache",
+      "id": "@neoc/cache/length",
+      "module": "@neoc/cache",
       "neoc": {
         "fixture": "../modules/cases/lib-cache.luau",
         "case": "length",
@@ -135,8 +135,8 @@
       }
     },
     {
-      "id": "lib:cache/replace-with-ttl",
-      "module": "lib:cache",
+      "id": "@neoc/cache/replace-with-ttl",
+      "module": "@neoc/cache",
       "neoc": {
         "fixture": "../modules/cases/lib-cache.luau",
         "case": "replace-with-ttl",
@@ -157,8 +157,8 @@
       }
     },
     {
-      "id": "lib:chrono/leap-day-parse",
-      "module": "lib:chrono",
+      "id": "@neoc/chrono/leap-day-parse",
+      "module": "@neoc/chrono",
       "neoc": {
         "fixture": "../modules/cases/lib-chrono.luau",
         "case": "leap-day-parse",
@@ -179,15 +179,15 @@
       }
     },
     {
-      "id": "lib:compile/package-standalone-script",
-      "module": "lib:compile",
+      "id": "@neoc/compile/package-standalone-script",
+      "module": "@neoc/compile",
       "neoc": {
         "fixture": "cases/lib-compile.luau",
         "case": "package-standalone-script",
         "grants": [
-          "std:fs",
-          "lib:tempfile",
-          "std:process"
+          "@neoc/fs",
+          "@neoc/tempfile",
+          "@neoc/process"
         ]
       },
       "openresty": {
@@ -206,13 +206,13 @@
       }
     },
     {
-      "id": "lib:compress/gzip-decode-payload",
-      "module": "lib:compress",
+      "id": "@neoc/compress/gzip-decode-payload",
+      "module": "@neoc/compress",
       "neoc": {
         "fixture": "cases/lib-compress.luau",
         "case": "gzip-decode-payload",
         "grants": [
-          "std:fs"
+          "@neoc/fs"
         ]
       },
       "openresty": {
@@ -230,13 +230,13 @@
       }
     },
     {
-      "id": "lib:compress/zstd-decode-at-limit",
-      "module": "lib:compress",
+      "id": "@neoc/compress/zstd-decode-at-limit",
+      "module": "@neoc/compress",
       "neoc": {
         "fixture": "cases/lib-compress.luau",
         "case": "zstd-decode-at-limit",
         "grants": [
-          "std:fs"
+          "@neoc/fs"
         ]
       },
       "openresty": {
@@ -254,8 +254,8 @@
       }
     },
     {
-      "id": "lib:crypto/aes256-gcm-decrypt",
-      "module": "lib:crypto",
+      "id": "@neoc/crypto/aes256-gcm-decrypt",
+      "module": "@neoc/crypto",
       "neoc": {
         "fixture": "../modules/cases/lib-crypto.luau",
         "case": "aes256-gcm-decrypt",
@@ -276,8 +276,8 @@
       }
     },
     {
-      "id": "lib:crypto/chacha20-poly1305-short-encrypt",
-      "module": "lib:crypto",
+      "id": "@neoc/crypto/chacha20-poly1305-short-encrypt",
+      "module": "@neoc/crypto",
       "neoc": {
         "fixture": "../modules/cases/lib-crypto.luau",
         "case": "chacha20-poly1305-short-encrypt",
@@ -298,8 +298,8 @@
       }
     },
     {
-      "id": "lib:csv/typed-records",
-      "module": "lib:csv",
+      "id": "@neoc/csv/typed-records",
+      "module": "@neoc/csv",
       "neoc": {
         "fixture": "../modules/cases/lib-csv.luau",
         "case": "typed-records",
@@ -320,8 +320,8 @@
       }
     },
     {
-      "id": "lib:csv/quoted-fields",
-      "module": "lib:csv",
+      "id": "@neoc/csv/quoted-fields",
+      "module": "@neoc/csv",
       "neoc": {
         "fixture": "../modules/cases/lib-csv.luau",
         "case": "quoted-fields",
@@ -342,8 +342,8 @@
       }
     },
     {
-      "id": "lib:diff/diff-ascii-character-edits",
-      "module": "lib:diff",
+      "id": "@neoc/diff/diff-ascii-character-edits",
+      "module": "@neoc/diff",
       "neoc": {
         "fixture": "cases/lib-diff.luau",
         "case": "diff-ascii-character-edits",
@@ -364,8 +364,8 @@
       }
     },
     {
-      "id": "lib:glob/match-filename-once",
-      "module": "lib:glob",
+      "id": "@neoc/glob/match-filename-once",
+      "module": "@neoc/glob",
       "neoc": {
         "fixture": "cases/lib-glob.luau",
         "case": "match-filename-once",
@@ -386,8 +386,8 @@
       }
     },
     {
-      "id": "lib:hash/sha256-short-one-shot",
-      "module": "lib:hash",
+      "id": "@neoc/hash/sha256-short-one-shot",
+      "module": "@neoc/hash",
       "neoc": {
         "fixture": "../modules/cases/lib-hash.luau",
         "case": "sha256-short-one-shot",
@@ -408,8 +408,8 @@
       }
     },
     {
-      "id": "lib:hex/encode-8-kib",
-      "module": "lib:hex",
+      "id": "@neoc/hex/encode-8-kib",
+      "module": "@neoc/hex",
       "neoc": {
         "fixture": "cases/lib-hex.luau",
         "case": "encode-8-kib",
@@ -430,8 +430,8 @@
       }
     },
     {
-      "id": "lib:hmac/sha256-one-shot",
-      "module": "lib:hmac",
+      "id": "@neoc/hmac/sha256-one-shot",
+      "module": "@neoc/hmac",
       "neoc": {
         "fixture": "../modules/cases/lib-hmac.luau",
         "case": "sha256-one-shot",
@@ -452,8 +452,8 @@
       }
     },
     {
-      "id": "lib:hmac/sha512-streaming",
-      "module": "lib:hmac",
+      "id": "@neoc/hmac/sha512-streaming",
+      "module": "@neoc/hmac",
       "neoc": {
         "fixture": "../modules/cases/lib-hmac.luau",
         "case": "sha512-streaming",
@@ -474,8 +474,8 @@
       }
     },
     {
-      "id": "lib:html/sparse",
-      "module": "lib:html",
+      "id": "@neoc/html/sparse",
+      "module": "@neoc/html",
       "neoc": {
         "fixture": "../modules/cases/lib-html.luau",
         "case": "sparse",
@@ -496,8 +496,8 @@
       }
     },
     {
-      "id": "lib:html/dense",
-      "module": "lib:html",
+      "id": "@neoc/html/dense",
+      "module": "@neoc/html",
       "neoc": {
         "fixture": "../modules/cases/lib-html.luau",
         "case": "dense",
@@ -518,13 +518,13 @@
       }
     },
     {
-      "id": "lib:http/fetch-and-select-fields-from-512-row-json",
-      "module": "lib:http",
+      "id": "@neoc/http/fetch-and-select-fields-from-512-row-json",
+      "module": "@neoc/http",
       "neoc": {
         "fixture": "cases/lib-http.luau",
         "case": "fetch-and-select-fields-from-512-row-json",
         "grants": [
-          "std:env"
+          "@neoc/env"
         ]
       },
       "openresty": {
@@ -543,13 +543,13 @@
       }
     },
     {
-      "id": "lib:http/fetch-decode-and-project-512-row-json",
-      "module": "lib:http",
+      "id": "@neoc/http/fetch-decode-and-project-512-row-json",
+      "module": "@neoc/http",
       "neoc": {
         "fixture": "cases/lib-http.luau",
         "case": "fetch-decode-and-project-512-row-json",
         "grants": [
-          "std:env"
+          "@neoc/env"
         ]
       },
       "openresty": {
@@ -568,13 +568,13 @@
       }
     },
     {
-      "id": "lib:http/fetch-response-headers",
-      "module": "lib:http",
+      "id": "@neoc/http/fetch-response-headers",
+      "module": "@neoc/http",
       "neoc": {
         "fixture": "cases/lib-http.luau",
         "case": "fetch-response-headers",
         "grants": [
-          "std:env"
+          "@neoc/env"
         ]
       },
       "openresty": {
@@ -593,8 +593,8 @@
       }
     },
     {
-      "id": "lib:ini/parse-128-sections",
-      "module": "lib:ini",
+      "id": "@neoc/ini/parse-128-sections",
+      "module": "@neoc/ini",
       "neoc": {
         "fixture": "cases/lib-ini.luau",
         "case": "parse-128-sections",
@@ -615,8 +615,8 @@
       }
     },
     {
-      "id": "lib:json/nested-path-scalar",
-      "module": "lib:json",
+      "id": "@neoc/json/nested-path-scalar",
+      "module": "@neoc/json",
       "neoc": {
         "fixture": "../modules/cases/lib-json.luau",
         "case": "nested-path-scalar",
@@ -637,8 +637,8 @@
       }
     },
     {
-      "id": "lib:log/filter-info-with-25-fields",
-      "module": "lib:log",
+      "id": "@neoc/log/filter-info-with-25-fields",
+      "module": "@neoc/log",
       "neoc": {
         "fixture": "../modules/cases/lib-log.luau",
         "case": "filter-info-with-25-fields",
@@ -659,8 +659,8 @@
       }
     },
     {
-      "id": "lib:mime/detect-by-path",
-      "module": "lib:mime",
+      "id": "@neoc/mime/detect-by-path",
+      "module": "@neoc/mime",
       "neoc": {
         "fixture": "../modules/cases/lib-mime.luau",
         "case": "detect-by-path",
@@ -681,8 +681,8 @@
       }
     },
     {
-      "id": "lib:pkey/ed25519-sign",
-      "module": "lib:pkey",
+      "id": "@neoc/pkey/ed25519-sign",
+      "module": "@neoc/pkey",
       "neoc": {
         "fixture": "../modules/cases/lib-pkey.luau",
         "case": "ed25519-sign",
@@ -703,8 +703,8 @@
       }
     },
     {
-      "id": "lib:pkey/ed25519-verify",
-      "module": "lib:pkey",
+      "id": "@neoc/pkey/ed25519-verify",
+      "module": "@neoc/pkey",
       "neoc": {
         "fixture": "../modules/cases/lib-pkey.luau",
         "case": "ed25519-verify",
@@ -725,8 +725,8 @@
       }
     },
     {
-      "id": "lib:random/random-bytes",
-      "module": "lib:random",
+      "id": "@neoc/random/random-bytes",
+      "module": "@neoc/random",
       "neoc": {
         "fixture": "../modules/cases/lib-random.luau",
         "case": "random-bytes",
@@ -747,8 +747,8 @@
       }
     },
     {
-      "id": "lib:regex/one-shot-match",
-      "module": "lib:regex",
+      "id": "@neoc/regex/one-shot-match",
+      "module": "@neoc/regex",
       "neoc": {
         "fixture": "../modules/cases/lib-regex.luau",
         "case": "one-shot-match",
@@ -769,8 +769,8 @@
       }
     },
     {
-      "id": "lib:regex/compiled-dense-captures",
-      "module": "lib:regex",
+      "id": "@neoc/regex/compiled-dense-captures",
+      "module": "@neoc/regex",
       "neoc": {
         "fixture": "../modules/cases/lib-regex.luau",
         "case": "compiled-dense-captures",
@@ -791,8 +791,8 @@
       }
     },
     {
-      "id": "lib:semver/compare-numeric-prerelease-labels",
-      "module": "lib:semver",
+      "id": "@neoc/semver/compare-numeric-prerelease-labels",
+      "module": "@neoc/semver",
       "neoc": {
         "fixture": "cases/lib-semver.luau",
         "case": "compare-numeric-prerelease-labels",
@@ -813,8 +813,8 @@
       }
     },
     {
-      "id": "lib:tempfile/create-and-close-named-tempfile",
-      "module": "lib:tempfile",
+      "id": "@neoc/tempfile/create-and-close-named-tempfile",
+      "module": "@neoc/tempfile",
       "neoc": {
         "fixture": "../modules/cases/lib-tempfile.luau",
         "case": "create-and-close-named-tempfile",
@@ -832,8 +832,8 @@
       }
     },
     {
-      "id": "lib:template/one-shot-loop-render",
-      "module": "lib:template",
+      "id": "@neoc/template/one-shot-loop-render",
+      "module": "@neoc/template",
       "neoc": {
         "fixture": "../modules/cases/lib-template.luau",
         "case": "one-shot-loop-render",
@@ -854,8 +854,8 @@
       }
     },
     {
-      "id": "lib:template/compiled-loop-render",
-      "module": "lib:template",
+      "id": "@neoc/template/compiled-loop-render",
+      "module": "@neoc/template",
       "neoc": {
         "fixture": "../modules/cases/lib-template.luau",
         "case": "compiled-loop-render",
@@ -876,8 +876,8 @@
       }
     },
     {
-      "id": "lib:test/find-status-at-end-of-text",
-      "module": "lib:test",
+      "id": "@neoc/test/find-status-at-end-of-text",
+      "module": "@neoc/test",
       "neoc": {
         "fixture": "../modules/cases/lib-test.luau",
         "case": "find-status-at-end-of-text",
@@ -898,8 +898,8 @@
       }
     },
     {
-      "id": "lib:test/match-table-value-by-identity",
-      "module": "lib:test",
+      "id": "@neoc/test/match-table-value-by-identity",
+      "module": "@neoc/test",
       "neoc": {
         "fixture": "../modules/cases/lib-test.luau",
         "case": "match-table-value-by-identity",
@@ -920,8 +920,8 @@
       }
     },
     {
-      "id": "lib:text/short-prefix",
-      "module": "lib:text",
+      "id": "@neoc/text/short-prefix",
+      "module": "@neoc/text",
       "neoc": {
         "fixture": "../modules/cases/lib-text.luau",
         "case": "short-prefix",
@@ -938,8 +938,8 @@
       }
     },
     {
-      "id": "lib:text/fits",
-      "module": "lib:text",
+      "id": "@neoc/text/fits",
+      "module": "@neoc/text",
       "neoc": {
         "fixture": "../modules/cases/lib-text.luau",
         "case": "fits",
@@ -960,8 +960,8 @@
       }
     },
     {
-      "id": "lib:tracing/emit-warning-to-stderr",
-      "module": "lib:tracing",
+      "id": "@neoc/tracing/emit-warning-to-stderr",
+      "module": "@neoc/tracing",
       "neoc": {
         "fixture": "cases/lib-tracing.luau",
         "case": "emit-warning-to-stderr",
@@ -984,8 +984,8 @@
       }
     },
     {
-      "id": "lib:unicode/ascii-nfc",
-      "module": "lib:unicode",
+      "id": "@neoc/unicode/ascii-nfc",
+      "module": "@neoc/unicode",
       "neoc": {
         "fixture": "../modules/cases/lib-unicode.luau",
         "case": "ascii-nfc",
@@ -1006,8 +1006,8 @@
       }
     },
     {
-      "id": "lib:unicode/compose",
-      "module": "lib:unicode",
+      "id": "@neoc/unicode/compose",
+      "module": "@neoc/unicode",
       "neoc": {
         "fixture": "../modules/cases/lib-unicode.luau",
         "case": "compose",
@@ -1028,8 +1028,8 @@
       }
     },
     {
-      "id": "lib:url/percent-decode-unescaped",
-      "module": "lib:url",
+      "id": "@neoc/url/percent-decode-unescaped",
+      "module": "@neoc/url",
       "neoc": {
         "fixture": "cases/lib-url.luau",
         "case": "percent-decode-unescaped",
@@ -1050,8 +1050,8 @@
       }
     },
     {
-      "id": "lib:url/percent-decode-escaped",
-      "module": "lib:url",
+      "id": "@neoc/url/percent-decode-escaped",
+      "module": "@neoc/url",
       "neoc": {
         "fixture": "cases/lib-url.luau",
         "case": "percent-decode-escaped",
@@ -1072,14 +1072,14 @@
       }
     },
     {
-      "id": "lib:vcr/open-and-replay-64-entries",
-      "module": "lib:vcr",
+      "id": "@neoc/vcr/open-and-replay-64-entries",
+      "module": "@neoc/vcr",
       "neoc": {
         "fixture": "../modules/cases/lib-vcr.luau",
         "case": "open-and-replay-64-entries",
         "grants": [
-          "lib:tempfile",
-          "std:fs"
+          "@neoc/tempfile",
+          "@neoc/fs"
         ]
       },
       "comparator": {
@@ -1093,13 +1093,13 @@
       }
     },
     {
-      "id": "lib:websocket/persistent-binary-echo-8-kib",
-      "module": "lib:websocket",
+      "id": "@neoc/websocket/persistent-binary-echo-8-kib",
+      "module": "@neoc/websocket",
       "neoc": {
         "fixture": "cases/lib-websocket.luau",
         "case": "persistent-binary-echo-8-kib",
         "grants": [
-          "std:env"
+          "@neoc/env"
         ]
       },
       "openresty": {
@@ -1118,13 +1118,13 @@
       }
     },
     {
-      "id": "lib:websocket/persistent-unicode-text-echo",
-      "module": "lib:websocket",
+      "id": "@neoc/websocket/persistent-unicode-text-echo",
+      "module": "@neoc/websocket",
       "neoc": {
         "fixture": "cases/lib-websocket.luau",
         "case": "persistent-unicode-text-echo",
         "grants": [
-          "std:env"
+          "@neoc/env"
         ]
       },
       "openresty": {
@@ -1143,8 +1143,8 @@
       }
     },
     {
-      "id": "std:collections/replace-scalar-map-value",
-      "module": "std:collections",
+      "id": "@neoc/collections/replace-scalar-map-value",
+      "module": "@neoc/collections",
       "neoc": {
         "fixture": "../modules/cases/std-collections.luau",
         "case": "replace-scalar-map-value",
@@ -1165,8 +1165,8 @@
       }
     },
     {
-      "id": "std:env/lookup-path-variable",
-      "module": "std:env",
+      "id": "@neoc/env/lookup-path-variable",
+      "module": "@neoc/env",
       "neoc": {
         "fixture": "../modules/cases/std-env.luau",
         "case": "lookup-path-variable",
@@ -1187,13 +1187,13 @@
       }
     },
     {
-      "id": "std:fs/list-32-file-directory",
-      "module": "std:fs",
+      "id": "@neoc/fs/list-32-file-directory",
+      "module": "@neoc/fs",
       "neoc": {
         "fixture": "../modules/cases/std-fs.luau",
         "case": "list-32-file-directory",
         "grants": [
-          "lib:tempfile"
+          "@neoc/tempfile"
         ]
       },
       "openresty": {
@@ -1211,13 +1211,13 @@
       }
     },
     {
-      "id": "std:fs/read-56-kib-file",
-      "module": "std:fs",
+      "id": "@neoc/fs/read-56-kib-file",
+      "module": "@neoc/fs",
       "neoc": {
         "fixture": "../modules/cases/std-fs.luau",
         "case": "read-56-kib-file",
         "grants": [
-          "lib:tempfile"
+          "@neoc/tempfile"
         ]
       },
       "openresty": {
@@ -1235,8 +1235,8 @@
       }
     },
     {
-      "id": "std:io/read-all-56-kib-string",
-      "module": "std:io",
+      "id": "@neoc/io/read-all-56-kib-string",
+      "module": "@neoc/io",
       "neoc": {
         "fixture": "../modules/cases/std-io.luau",
         "case": "read-all-56-kib-string",
@@ -1257,8 +1257,8 @@
       }
     },
     {
-      "id": "std:net/listener-address",
-      "module": "std:net",
+      "id": "@neoc/net/listener-address",
+      "module": "@neoc/net",
       "neoc": {
         "fixture": "../modules/cases/std-net.luau",
         "case": "listener-address",
@@ -1279,8 +1279,8 @@
       }
     },
     {
-      "id": "std:net/bind-occupied-loopback-port",
-      "module": "std:net",
+      "id": "@neoc/net/bind-occupied-loopback-port",
+      "module": "@neoc/net",
       "neoc": {
         "fixture": "../modules/cases/std-net.luau",
         "case": "bind-occupied-loopback-port",
@@ -1301,8 +1301,8 @@
       }
     },
     {
-      "id": "std:path/normalize-64-relative-segments",
-      "module": "std:path",
+      "id": "@neoc/path/normalize-64-relative-segments",
+      "module": "@neoc/path",
       "neoc": {
         "fixture": "../modules/cases/std-path.luau",
         "case": "normalize-64-relative-segments",
@@ -1323,8 +1323,8 @@
       }
     },
     {
-      "id": "std:path/replace-file-extension",
-      "module": "std:path",
+      "id": "@neoc/path/replace-file-extension",
+      "module": "@neoc/path",
       "neoc": {
         "fixture": "../modules/cases/std-path.luau",
         "case": "replace-file-extension",
@@ -1345,13 +1345,13 @@
       }
     },
     {
-      "id": "std:process/spawn-read-pipe-and-wait",
-      "module": "std:process",
+      "id": "@neoc/process/spawn-read-pipe-and-wait",
+      "module": "@neoc/process",
       "neoc": {
         "fixture": "../modules/cases/std-process.luau",
         "case": "spawn-read-pipe-and-wait",
         "grants": [
-          "std:env"
+          "@neoc/env"
         ]
       },
       "openresty": {
@@ -1370,8 +1370,8 @@
       }
     },
     {
-      "id": "std:task/spawn-await-return-value",
-      "module": "std:task",
+      "id": "@neoc/task/spawn-await-return-value",
+      "module": "@neoc/task",
       "neoc": {
         "fixture": "../modules/cases/std-task.luau",
         "case": "spawn-await-return-value",
@@ -1392,8 +1392,8 @@
       }
     },
     {
-      "id": "std:thread/offload-and-join-string-result",
-      "module": "std:thread",
+      "id": "@neoc/thread/offload-and-join-string-result",
+      "module": "@neoc/thread",
       "neoc": {
         "fixture": "cases/std-thread.luau",
         "case": "offload-and-join-string-result",
@@ -1412,8 +1412,8 @@
       }
     },
     {
-      "id": "std:time/monotonic-clock-elapsed",
-      "module": "std:time",
+      "id": "@neoc/time/monotonic-clock-elapsed",
+      "module": "@neoc/time",
       "neoc": {
         "fixture": "cases/std-time.luau",
         "case": "monotonic-clock-elapsed",
@@ -1434,8 +1434,8 @@
       }
     },
     {
-      "id": "std:workers/poll-unfired-shutdown-signal",
-      "module": "std:workers",
+      "id": "@neoc/workers/poll-unfired-shutdown-signal",
+      "module": "@neoc/workers",
       "neoc": {
         "fixture": "../modules/cases/std-workers.luau",
         "case": "poll-unfired-shutdown-signal",

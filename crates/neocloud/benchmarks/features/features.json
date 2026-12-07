@@ -59,7 +59,7 @@
       },
       "015": {
         "kind": "analogue",
-        "scope": "luastatic builds an executable with LuaJIT. lib:compile measures the single-script case. Bundled grants and native-module packaging differ."
+        "scope": "luastatic builds an executable with LuaJIT. @neoc/compile measures the single-script case. Bundled grants and native-module packaging differ."
       },
       "016": {
         "kind": "product-only",
@@ -116,6 +116,14 @@
       "029": {
         "kind": "product-only",
         "scope": "The module kit image and the reusable module workflows are NeoC distribution contracts with no OpenResty counterpart."
+      },
+      "030": {
+        "kind": "product-only",
+        "scope": "Running a Lute project unchanged is a compatibility contract with Lute, checked against Lute's own test files; OpenResty has no counterpart."
+      },
+      "031": {
+        "kind": "product-only",
+        "scope": "Lute's embedded @std/json is a Lute compatibility contract; OpenResty has no counterpart."
       }
     },
     "neocloud": {
@@ -619,12 +627,12 @@
     },
     "neoc/028/7": {
       "kind": "documentation",
-      "reason": "Passing std:io readers and writers to a native module is documented for module authors and exercised in module repositories.",
+      "reason": "Passing @neoc/io readers and writers to a native module is documented for module authors and exercised in module repositories.",
       "document": "crates/neoc-module/README.md"
     },
     "neoc/028/8": {
       "kind": "documentation",
-      "reason": "std:time.monotonic_ns is documented for module authors timing loops; its behaviour is a std:time unit test.",
+      "reason": "@neoc/time.monotonic_ns is documented for module authors timing loops; its behaviour is a @neoc/time unit test.",
       "document": "crates/neoc-module/README.md"
     },
     "neoc/028/9": {
@@ -688,6 +696,16 @@
     "neoc/021/6": {
       "kind": "paired-reference-lane",
       "reason": "A performance criterion: it is measured against the pinned OpenResty reference by the paired reference lane cli-args, which grades the neoc/OpenResty ratio of the workload (fail above 1.5x, warn above 1.1x, bounds in neoc/benchmarks/openresty/ratio_gate.py, decision neoc/024), not by a scenario; it moves into the features with the module kit's builtin mode."
+    },
+    "neoc/030/4": {
+      "kind": "paired-reference-lane",
+      "reason": "A performance criterion: it is measured against Lute v1.0.0, neoc's reference (decision neoc/026), by the paired Lute harness in crates/neoc/benchmarks/lute (fail above 1.5x, warn above 1.1x), not by a scenario. The harness measures require-tree-50, startup-empty, fs-small-files and crypto-sha256-1mib; task spawn/defer/delay is not measured yet: task-scheduling is a placeholder, deferred with story 030 step 14.",
+      "document": "crates/neoc/benchmarks/lute/README.md"
+    },
+    "neoc/031/4": {
+      "kind": "paired-reference-lane",
+      "reason": "A performance criterion: it is measured against Lute v1.0.0, neoc's reference (decision neoc/026), by the paired Lute harness in crates/neoc/benchmarks/lute (fail above 1.5x, warn above 1.1x), not by a scenario: workloads json-deserialize-4k, json-deserialize-512k, json-serialize-4k and json-serialize-512k.",
+      "document": "crates/neoc/benchmarks/lute/README.md"
     }
   },
   "partial_specs": {

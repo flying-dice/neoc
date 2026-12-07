@@ -1,4 +1,4 @@
-local hmac = require("lib:hmac")
+local hmac = require("@neoc/hmac")
 
 -- RFC 4231 case 2, with both tags represented as raw bytes.
 local key = "Jefe"
@@ -15,7 +15,7 @@ assert(#hmac.hmac("sha256", "", "") == 32)
 assert(hmac.verify(sha256, sha256) and not hmac.verify(sha256, sha512))
 assert(not hmac.verify(sha256, "\x00" .. string.sub(sha256, 2)))
 local ok, err = pcall(hmac.hmac, "sha1", key, message)
-assert(not ok and tostring(err):find("lib:hmac.hmac: argument #1 'algorithm'", 1, true))
+assert(not ok and tostring(err):find("@neoc/hmac.hmac: argument #1 'algorithm'", 1, true))
 
 local function streaming()
     local mac = hmac.Hmac.new("sha512", key)

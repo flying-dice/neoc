@@ -3,7 +3,7 @@
 //! [`Permissions`] is the [`RequirePolicy`] the CLI installs. A module is allowed by `neoc.json`, by `--allow`, by `-A`
 //! or, when a person is at the terminal, by answering the prompt. The same module is never asked about twice in a run.
 //!
-//! Built-in modules are named with their namespace (`lib:http`); a native module is named bare (`my_lib`), and the
+//! Built-in modules are named with their namespace (`@neoc/http`); a native module is named bare (`my_lib`), and the
 //! prompt says it is native and where its file is. Luau files are not asked about: they run in the same sandbox and
 //! can only use what was granted.
 
@@ -336,7 +336,9 @@ impl RequirePolicy for Permissions {
 
     /// A bare name the person allowed that no library answers to is a native module that is probably not built yet.
     fn not_found(&self, module: &str) -> Option<String> {
-        (self.context == Context::Run && !module.contains(':') && self.lock().granted.contains(module)).then(|| {
+        (self.context == Context::Run
+            && !neoc_vm::modules::is_scoped(module)
+            && self.lock().granted.contains(module)).then(|| {
             format!(
                 "{module} is allowed, but no library of that name was found above. If it is a Rust module, build it first \
                  with `cargo build --release` in its crate"
@@ -385,22 +387,27 @@ mod tests {
 
     #[test]
     fn granted_modules_load_and_others_are_refused_with_the_fixes() {
-        let policy = Permissions::new(["lib:json".to_owned()], false, Context::Run, PathBuf::new());
-        assert!(policy.permit("lib:json", &site(1)).is_ok());
-        let reason = policy.permit("lib:http", &site(2)).unwrap_err();
+        let policy = Permissions::new(
+            ["@neoc/json".to_owned()],
+            false,
+            Context::Run,
+            PathBuf::new(),
+        );
+        assert!(policy.permit("@neoc/json", &site(1)).is_ok());
+        let reason = policy.permit("@neoc/http", &site(2)).unwrap_err();
         assert!(
             reason.contains("neoc.json")
-                && reason.contains("--allow lib:http")
+                && reason.contains("--allow @neoc/http")
                 && reason.contains("-A"),
             "{reason}"
         );
-        assert_eq!(policy.granted().unwrap(), ["lib:json"]);
+        assert_eq!(policy.granted().unwrap(), ["@neoc/json"]);
     }
 
     #[test]
     fn allow_all_grants_everything_and_carries_no_list() {
         let policy = Permissions::new([], true, Context::Run, PathBuf::new());
-        assert!(policy.permit("std:fs", &site(1)).is_ok());
+        assert!(policy.permit("@neoc/fs", &site(1)).is_ok());
         assert_eq!(policy.granted(), None);
     }
 
@@ -409,7 +416,7 @@ mod tests {
         let policy = Permissions::new([], false, Context::Compiled, PathBuf::new());
         assert!(
             policy
-                .permit("std:fs", &site(1))
+                .permit("@neoc/fs", &site(1))
                 .unwrap_err()
                 .contains("built without it")
         );
@@ -419,8 +426,8 @@ mod tests {
     fn once_allows_for_the_run_and_asks_once() {
         let dir = tempfile::tempdir().unwrap();
         let (policy, count) = asked(dir.path(), vec![Answer::Once]);
-        assert!(policy.permit("lib:http", &site(1)).is_ok());
-        assert!(policy.permit("lib:http", &site(9)).is_ok());
+        assert!(policy.permit("@neoc/http", &site(1)).is_ok());
+        assert!(policy.permit("@neoc/http", &site(9)).is_ok());
         assert_eq!(*count.lock().unwrap(), 1);
         assert!(!dir.path().join(config::FILE_NAME).exists());
     }
@@ -463,22 +470,22 @@ mod tests {
         let (policy, _) = asked(dir.path(), vec![Answer::Once, Answer::Always]);
         let policy = Permissions {
             state: Mutex::new(State {
-                granted: ["std:fs".to_owned()].into(),
+                granted: ["@neoc/fs".to_owned()].into(),
                 ..State::default()
             }),
             ..policy
         };
-        assert!(policy.permit("lib:http", &site(1)).is_ok());
-        assert!(policy.permit("lib:json", &site(2)).is_ok());
+        assert!(policy.permit("@neoc/http", &site(1)).is_ok());
+        assert!(policy.permit("@neoc/json", &site(2)).is_ok());
         // the once answer loads for the run but is not carried
-        assert!(policy.permit("lib:http", &site(3)).is_ok());
-        assert_eq!(policy.granted().unwrap(), ["lib:json", "std:fs"]);
+        assert!(policy.permit("@neoc/http", &site(3)).is_ok());
+        assert_eq!(policy.granted().unwrap(), ["@neoc/fs", "@neoc/json"]);
     }
 
     #[test]
     fn an_allowed_bare_name_nobody_answers_to_says_to_build_the_library() {
         let policy = Permissions::new(
-            ["my_lib".to_owned(), "lib:json".to_owned()],
+            ["my_lib".to_owned(), "@neoc/json".to_owned()],
             false,
             Context::Run,
             PathBuf::new(),
@@ -489,7 +496,7 @@ mod tests {
                 .unwrap()
                 .contains("cargo build --release")
         );
-        assert!(policy.not_found("other").is_none() && policy.not_found("lib:json").is_none());
+        assert!(policy.not_found("other").is_none() && policy.not_found("@neoc/json").is_none());
         let compiled = Permissions::new(
             ["my_lib".to_owned()],
             false,
@@ -503,8 +510,8 @@ mod tests {
     fn no_refuses_and_is_remembered_for_the_run() {
         let dir = tempfile::tempdir().unwrap();
         let (policy, count) = asked(dir.path(), vec![Answer::No]);
-        assert!(policy.permit("lib:http", &site(1)).is_err());
-        assert!(policy.permit("lib:http", &site(2)).is_err());
+        assert!(policy.permit("@neoc/http", &site(1)).is_err());
+        assert!(policy.permit("@neoc/http", &site(2)).is_err());
         assert_eq!(*count.lock().unwrap(), 1);
     }
 
@@ -512,10 +519,10 @@ mod tests {
     fn always_creates_the_config_and_then_updates_it() {
         let dir = tempfile::tempdir().unwrap();
         let (policy, _) = asked(dir.path(), vec![Answer::Always, Answer::Always]);
-        assert!(policy.permit("std:fs", &site(1)).is_ok());
-        assert!(policy.permit("lib:http", &site(2)).is_ok());
+        assert!(policy.permit("@neoc/fs", &site(1)).is_ok());
+        assert!(policy.permit("@neoc/http", &site(2)).is_ok());
         let written = Config::load(&dir.path().join(config::FILE_NAME)).unwrap();
-        assert_eq!(written.allow, ["lib:http", "std:fs"]);
+        assert_eq!(written.allow, ["@neoc/fs", "@neoc/http"]);
     }
 
     #[test]
@@ -524,26 +531,29 @@ mod tests {
         let trust = dir.path().join("trust/abc.json");
         let (policy, _) = asked(dir.path(), vec![Answer::Always]);
         let policy = policy.with_acceptance(Some(trust.clone()));
-        assert!(policy.permit("std:fs", &site(1)).is_ok());
+        assert!(policy.permit("@neoc/fs", &site(1)).is_ok());
         assert_eq!(
             Config::load(&dir.path().join(config::FILE_NAME))
                 .unwrap()
                 .allow,
-            ["std:fs"]
+            ["@neoc/fs"]
         );
-        assert_eq!(Config::load(&trust).unwrap().allow, ["std:fs"]);
+        assert_eq!(Config::load(&trust).unwrap().allow, ["@neoc/fs"]);
     }
 
     #[test]
     fn always_updates_the_config_that_was_found() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(config::FILE_NAME);
-        fs::write(&path, r#"{"name":"x","allow":["std:fs"]}"#).unwrap();
+        fs::write(&path, r#"{"name":"x","allow":["@neoc/fs"]}"#).unwrap();
         let elsewhere = tempfile::tempdir().unwrap();
         let (policy, _) = asked(elsewhere.path(), vec![Answer::Always]);
         let policy = policy.with_config(Some(path.clone()));
-        assert!(policy.permit("lib:json", &site(1)).is_ok());
-        assert_eq!(Config::load(&path).unwrap().allow, ["lib:json", "std:fs"]);
+        assert!(policy.permit("@neoc/json", &site(1)).is_ok());
+        assert_eq!(
+            Config::load(&path).unwrap().allow,
+            ["@neoc/fs", "@neoc/json"]
+        );
         assert!(!elsewhere.path().join(config::FILE_NAME).exists());
     }
 
@@ -565,7 +575,7 @@ mod tests {
         let script = dir.path().join("a.lua");
         fs::write(
             &script,
-            "local x = 1\nlocal json = require(\"lib:json\")\nreturn json ~= nil\n",
+            "local x = 1\nlocal json = require(\"@neoc/json\")\nreturn json ~= nil\n",
         )
         .unwrap();
         let shown = Arc::new(Mutex::new(Vec::new()));
@@ -589,7 +599,7 @@ mod tests {
         let shown = String::from_utf8(shown.lock().unwrap().clone()).unwrap();
         assert!(
             shown.contains(&format!(
-                "at {chunk}:2   local json = require(\"lib:json\")"
+                "at {chunk}:2   local json = require(\"@neoc/json\")"
             )),
             "{shown}"
         );
@@ -598,9 +608,9 @@ mod tests {
             Config::load(&dir.path().join(config::FILE_NAME))
                 .unwrap()
                 .allow,
-            ["lib:json"]
+            ["@neoc/json"]
         );
-        assert_eq!(policy.granted().unwrap(), ["lib:json"]);
+        assert_eq!(policy.granted().unwrap(), ["@neoc/json"]);
     }
 
     /// A prompter that keeps the line each question shows, and allows once.
@@ -656,10 +666,10 @@ mod tests {
     fn line_prompt(input: &str) -> (Answer, String) {
         let mut out = Vec::new();
         let answer = LinePrompter::new(Cursor::new(input.to_owned()), &mut out).ask(&Request {
-            module: "lib:http",
+            module: "@neoc/http",
             native_file: None,
             site: &site(12),
-            line_text: Some("local http = require(\"lib:http\")"),
+            line_text: Some("local http = require(\"@neoc/http\")"),
             config: Path::new("neoc.json"),
         });
         (answer, String::from_utf8(out).unwrap())
@@ -671,7 +681,7 @@ mod tests {
         assert_eq!(answer, Answer::Always);
         assert_eq!(
             shown,
-            "\u{26a0} neoc wants to load lib:http\n  at a.lua:12   local http = require(\"lib:http\")\n\
+            "\u{26a0} neoc wants to load @neoc/http\n  at a.lua:12   local http = require(\"@neoc/http\")\n\
              Allow? [n]o / allow [o]nce / allow [a]lways (writes neoc.json) \u{203a} "
         );
     }
@@ -679,7 +689,7 @@ mod tests {
     #[test]
     fn a_package_asks_once_listing_every_module_it_requests() {
         let mut out = Vec::new();
-        let modules = ["lib:json".to_owned(), "std:fs".to_owned()];
+        let modules = ["@neoc/json".to_owned(), "@neoc/fs".to_owned()];
         let answer = LinePrompter::new(Cursor::new("a\n".to_owned()), &mut out).ask_package(
             "app.zip",
             &modules,
@@ -688,7 +698,7 @@ mod tests {
         assert_eq!(answer, Answer::Always);
         assert_eq!(
             String::from_utf8(out).unwrap(),
-            "\u{26a0} app.zip asks to load these modules:\n    lib:json\n    std:fs\n\
+            "\u{26a0} app.zip asks to load these modules:\n    @neoc/json\n    @neoc/fs\n\
              Allow? [n]o / allow [o]nce / allow [a]lways (writes trust/x.json) \u{203a} "
         );
     }

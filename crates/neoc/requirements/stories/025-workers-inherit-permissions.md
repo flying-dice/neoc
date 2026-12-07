@@ -5,7 +5,7 @@ importance: "Must have"
 
 # Workers never get more than the script that started them
 
-As a product engineer, I want a worker my script starts with `std:thread` to be held to the same permissions as the script, so that splitting work across threads cannot be a way round the modules I allowed.
+As a product engineer, I want a worker my script starts with `@neoc/thread` to be held to the same permissions as the script, so that splitting work across threads cannot be a way round the modules I allowed.
 
 ## Acceptance criteria
 

@@ -1,4 +1,4 @@
-//! Monotonic clock: `std:time` (mirrors `std::time`).
+//! Monotonic clock: `@neoc/time` (mirrors `std::time`).
 //!
 //! Two userdata types: `Instant` (an opaque monotonic point) and `Duration` (a length of time). Independent of the
 //! wall clock: they survive NTP slews, DST jumps and manual clock changes. Arithmetic saturates instead of
@@ -14,10 +14,10 @@ use std::time::Duration as StdDuration;
 /// The largest whole number a Lua number holds exactly; a longer count saturates here.
 const MAX_COUNT: u64 = 1 << 53;
 
-/// The point `monotonic_ns` counts from: its first call, or the first `std:time` engine's.
+/// The point `monotonic_ns` counts from: its first call, or the first `@neoc/time` engine's.
 static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
-#[mlua_ir::module("std:time")]
+#[mlua_ir::module("@neoc/time")]
 pub mod time {
     use std::time::{Duration as StdDuration, Instant as StdInstant};
 
@@ -531,7 +531,7 @@ mod tests {
     fn monotonic_ns_is_a_whole_number_that_never_goes_back() {
         let (first, second, slept): (f64, f64, f64) = eval(
             r#"
-            local time = require("std:time")
+            local time = require("@neoc/time")
             local first = time.monotonic_ns()
             local spin = time.now()
             while spin:elapsed():as_micros() < 200 do end
@@ -548,7 +548,7 @@ mod tests {
     fn duration_arithmetic_saturates() {
         let (sum, diff): (u64, u64) = eval(
             r#"
-            local time = require("std:time")
+            local time = require("@neoc/time")
             local a = time.Duration.from_millis(500)
             local b = time.Duration.from_millis(300)
             return a:plus(b):as_millis(), b:minus(a):as_millis()
@@ -561,7 +561,7 @@ mod tests {
     fn duration_times_and_divided_by() {
         let (a, b): (u64, u64) = eval(
             r#"
-            local d = require("std:time").Duration.from_secs(2)
+            local d = require("@neoc/time").Duration.from_secs(2)
             return assert(d:times(1.5)):as_millis(), assert(d:divided_by(4)):as_millis()
         "#,
         );
@@ -572,7 +572,7 @@ mod tests {
     fn times_and_divided_by_refuse_what_is_not_a_duration() {
         let (neg, zero, nan): (String, String, String) = eval(
             r#"
-            local d = require("std:time").Duration.from_secs(1)
+            local d = require("@neoc/time").Duration.from_secs(1)
             local _, a = d:times(-1)
             local _, b = d:divided_by(0)
             local _, c = d:times(0/0)
@@ -589,12 +589,12 @@ mod tests {
     fn a_negative_count_is_refused_as_an_argument() {
         let lua = make_engine().unwrap();
         let err = lua
-            .load(r#"return require("std:time").Duration.from_secs(-1)"#)
+            .load(r#"return require("@neoc/time").Duration.from_secs(-1)"#)
             .eval::<mlua::Value>()
             .expect_err("from_secs(-1) must be refused")
             .to_string();
         assert!(
-            err.contains("std:time.Duration.from_secs: argument #1 'secs': expected a whole number"),
+            err.contains("@neoc/time.Duration.from_secs: argument #1 'secs': expected a whole number"),
             "{err}"
         );
     }
@@ -603,7 +603,7 @@ mod tests {
     fn compare_orders() {
         let (lt, eq, gt): (String, String, String) = eval(
             r#"
-            local D = require("std:time").Duration
+            local D = require("@neoc/time").Duration
             local a, b = D.from_millis(100), D.from_millis(200)
             return a:compare(b), a:compare(D.from_millis(100)), b:compare(a)
         "#,
@@ -613,7 +613,7 @@ mod tests {
 
     #[test]
     fn tostring_matches_parse() {
-        let text: String = eval(r#"return tostring(assert(require("std:time").Duration.parse("1m30s")))"#);
+        let text: String = eval(r#"return tostring(assert(require("@neoc/time").Duration.parse("1m30s")))"#);
         assert_eq!(text, "1m30s");
     }
 
@@ -621,7 +621,7 @@ mod tests {
     fn counts_saturate_instead_of_wrapping() {
         let (nanos, micros, millis): (u64, u64, u64) = eval(
             r#"
-            local d = assert(require("std:time").Duration.parse("9000h"))
+            local d = assert(require("@neoc/time").Duration.parse("9000h"))
             return d:as_nanos(), d:as_micros(), d:as_millis()
         "#,
         );
@@ -633,7 +633,7 @@ mod tests {
     fn instant_arithmetic() {
         let (diff, back, order): (u64, bool, String) = eval(
             r#"
-            local time = require("std:time")
+            local time = require("@neoc/time")
             local t0 = time.now()
             local later = assert(t0:plus(time.Duration.from_millis(250)))
             return later:duration_since(t0):as_millis(), t0:duration_since(later):is_zero(), t0:compare(later)
@@ -646,7 +646,7 @@ mod tests {
     fn instant_overflow_is_a_typed_error() {
         let kind: String = eval(
             r#"
-            local time = require("std:time")
+            local time = require("@neoc/time")
             -- the longest duration there is: 2^53 seconds back is before the clock's start where the clock counts
             -- from the boot (Windows), but still an instant where its count of seconds is signed (Linux)
             local longest = time.Duration.from_secs(2^53)
@@ -667,7 +667,7 @@ mod tests {
             let ms: u64 = lua
                 .load(
                     r#"
-                    local time = require("std:time")
+                    local time = require("@neoc/time")
                     local t0 = time.now()
                     time.sleep(time.Duration.from_millis(50))
                     return t0:elapsed():as_millis()
@@ -687,7 +687,7 @@ mod tests {
             let ms: u64 = lua
                 .load(
                     r#"
-                    local time = require("std:time")
+                    local time = require("@neoc/time")
                     return time.sleep(time.Duration.from_millis(50)):as_millis()
                 "#,
                 )
@@ -703,12 +703,12 @@ mod tests {
         rt().block_on(async {
             let lua = make_engine().unwrap();
             let err = lua
-                .load(r#"return require("std:time").sleep(5)"#)
+                .load(r#"return require("@neoc/time").sleep(5)"#)
                 .eval_async::<mlua::Value>()
                 .await
                 .expect_err("a number is not a Duration")
                 .to_string();
-            assert!(err.contains("std:time.sleep: argument #1 'duration'"), "{err}");
+            assert!(err.contains("@neoc/time.sleep: argument #1 'duration'"), "{err}");
         });
     }
 }

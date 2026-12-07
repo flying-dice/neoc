@@ -26,15 +26,15 @@ Feature: Run my Lute project on neoc unchanged
 
   Where the two runtimes differ, the example is not rewritten to hide it. Step 13 of story 030 closed the differences
   found so far (the naming of a script run by a bare name, `@batteries` from a script, the uncaught error's report,
-  the `@lute/net`, `@lute/vm`, `@lute/crypto` and `@lute/time` wordings, an unreadable module, a script's arguments
+  the `@lute/net`, `@lute/vm`, `@lute/crypto` and `@lute/time` wordings, a script's arguments
   after its path); each has a scenario below that compares the whole of stdout and stderr with Lute's image. Those
   left, kept out of the rows and scripts, are story 030's known differences:
-  - a ciphertext shorter than its tag fails with `memory allocation error: block too big` on Lute (its C++ computes
-    a negative length), `open: failed to verify the message` on neoc;
   - in an uncaught error's stacktrace, a native function of a `@lute` module that raised is `[C]` on neoc, where Lute
     names it (`[C] function open`);
   - `@lute/net`: how many milliseconds a refused connection took is the machine's, so that scenario compares the
-    message with the number taken out.
+    message with the number taken out;
+  - a module file that cannot be read: Lute reads it as empty and complains of its return value, neoc says it could not
+    read the module and why (`.issues/lute/an-unreadable-module-is-read-as-empty.md`).
 
   # AC 1: one command runs the test files and says which pass, with the count
 
@@ -192,15 +192,24 @@ Feature: Run my Lute project on neoc unchanged
       | net.luau     | @lute/net                     |              | 0      |
       | luau.luau    | @lute/luau,@lute/process      |              | 0      |
 
-  @ac-3 @needs-docker
-  Scenario: A child VM made with @lute/vm answers the same under neoc as under Lute
+  # @lute-bug: pins neoc's behaviour where Lute is buggy. Lute v1.0.0 can end a run early at a call of a child VM's
+  # function (status 0 with the rest of its output lost, or a trap), so a live run of Lute is not a reference that
+  # holds: the text below was recorded from Lute's complete runs, and neoc must print all of it, every time.
+  # .issues/lute/a-child-vm-call-can-end-the-run-early.md
+  @ac-3 @lute-bug
+  Scenario: A child VM made with @lute/vm answers as Lute's complete run does
     Given the environment variable `NEOC_ALLOW` is `@lute/vm`
     And the example script `vm.luau` from the Lute compatibility examples
     And the example script `vm-child.luau` from the Lute compatibility examples
-    When I compare the script `vm.luau` under neoc and under Lute with arguments ``
-    Then both exit with status 0
-    And both print the same, non-empty stdout
-    And both print the same stderr
+    When I run neoc run --no-prompt vm.luau
+    Then it exits with status 0
+    And stdout is exactly:
+      """
+      list	3	3
+      1	2	3
+      in the child VM	3
+      """
+    And stderr is empty
 
   @ac-3 @needs-docker
   Scenario: An uncaught error prints as Lute prints it: the message, stacktrace: and the frames
@@ -395,8 +404,13 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same, non-empty stdout
     And both print the same stderr
 
-  @ac-3 @needs-docker @unix
-  Scenario: A module file that cannot be read is not found, as under Lute
+  # Lute reads a module file it may not read as empty and then complains that it returned nothing; neoc says it could not
+  # read the module, and why, and does not call it missing. Not compared with Lute: see
+  # `.issues/lute/an-unreadable-module-is-read-as-empty.md`. The file is made unreadable by removing its permissions, so
+  # a user who bypasses file modes (root, as in many Linux containers) fails the "cannot be read" step with a message
+  # saying so; GitHub's Ubuntu runner is not root, so CI runs it.
+  @ac-3 @unix
+  Scenario: A module file that cannot be read is named, with the reason, and is not called missing
     Given a file `secret.luau` containing:
       """
       return "secret"
@@ -406,13 +420,16 @@ Feature: Run my Lute project on neoc unchanged
       """
       print(pcall(function() return require("./secret") end))
       """
-    When I compare the script `main.luau` under neoc and under Lute with arguments ``
-    Then both exit with status 0
-    And both print the same, non-empty stdout
-    And both print the same stderr
+    When I run neoc run main.luau
+    Then it exits with status 0
+    And stdout is `false	could not read module "./secret.luau": permission denied`
 
-  @ac-3 @needs-docker
-  Scenario: A function of a child VM answers with its arguments and then its results, as under Lute
+  # @lute-bug: pins neoc's behaviour where Lute is buggy. Lute v1.0.0 can end a run early at a call of a child VM's
+  # function (status 0 with the rest of its output lost, or a trap), so a live run of Lute is not a reference that
+  # holds: the text below was recorded from Lute's complete runs, and neoc must print all of it, every time.
+  # .issues/lute/a-child-vm-call-can-end-the-run-early.md
+  @ac-3 @lute-bug
+  Scenario: A function of a child VM answers with its arguments and then its results, as Lute's complete run does
     Given the environment variable `NEOC_ALLOW` is `@lute/vm`
     And a file `child.luau` containing:
       """
@@ -439,10 +456,38 @@ Feature: Run my Lute project on neoc unchanged
       print(rawequal(same, t), same.kind, t.n, again)
       print(select("#", child.none(7, 8)), select("#", child.none()))
       """
-    When I compare the script `main.luau` under neoc and under Lute with arguments ``
-    Then both exit with status 0
-    And both print the same, non-empty stdout
-    And both print the same stderr
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is exactly:
+      """
+      2	3	5
+      1	bumped
+      true	mine	1	bumped
+      2	0
+      """
+    And stderr is empty
+
+  # @lute-bug: as above (.issues/lute/a-child-vm-call-can-end-the-run-early.md); the call is the one a live comparison
+  # of the vm.create errors used to make.
+  @ac-3 @lute-bug
+  Scenario: A child VM's function called with no arguments answers its result alone, as Lute's complete run does
+    Given the environment variable `NEOC_ALLOW` is `@lute/vm`
+    And a file `child.luau` containing:
+      """
+      return { ok = function() return true end }
+      """
+    And a file `main.luau` containing:
+      """
+      local vm = require("@lute/vm")
+      print(vm.create("./child").ok())
+      """
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is exactly:
+      """
+      true
+      """
+    And stderr is empty
 
   @ac-3 @needs-docker
   Scenario: @lute/vm refuses a module it cannot require, and a call it has no script to require from, as Lute does
@@ -465,7 +510,6 @@ Feature: Run my Lute project on neoc unchanged
       print(pcall(function() return vm.create("./child.luau") end))
       print(pcall(vm.create, "./child"))
       print(pcall(vm.create))
-      print(vm.create("./child").ok())
       """
     When I compare the script `./main.luau` under neoc and under Lute with arguments ``
     Then both exit with status 0
@@ -1297,3 +1341,14 @@ Feature: Run my Lute project on neoc unchanged
       false	./main.luau:6: invalid argument #2 to 'Duration__add' (duration expected, got number)
       false	invalid argument #1 to 'since' (instant expected, got number)
       """
+
+  @ac-3 @needs-docker
+  Scenario: A script's error that quotes a failed require prints the same under neoc as under Lute
+    Given a file `wrap.luau` containing:
+      """
+      local ok, err = pcall(require, "./nothing")
+      error("Cannot load the configured JSON backend: " .. err)
+      """
+    When I compare the script `wrap.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same stderr

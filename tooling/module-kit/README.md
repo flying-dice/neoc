@@ -157,11 +157,10 @@ neoc-module-kit: 2 name(s) refused (decision 033; tooling/module-kit/README.md, 
 ```
 
 The reserved names are neoc's own, so `test_neoc_kit.py` ties them to it: it reads the namespaces neoc's resolver mounts
-(`neoc_vm_lute::MOUNTS` and `neoc_vm_core::lute::ALIAS`, which the resolver matches without regard to case) from
-neoc's sources, runs neoc to show that a project alias in each of them, in any case, loses to the built-in while other
-names (`stdlib`, `lutes`) win, and asks it which grants are built-in modules. `@neoc` is reserved by decision 033 but
-not yet mounted (M5 renames the `std:` and `lib:` modules to `@neoc/*`); that test fails the day it is, so the
-exception is removed with it.
+(`neoc_vm_lute::MOUNTS`, `neoc_vm_core::lute::ALIAS` and `neoc_vm_core::modules::ALIAS`, which the resolver
+matches without regard to case) from neoc's sources, runs neoc to show that a project alias in each of them, in any
+case, loses to the built-in while other names (`stdlib`, `lutes`) win, and asks it which grants are built-in modules
+(`@neoc/fs`, `@lute/process`).
 
 ## DRY rules
 
@@ -337,7 +336,7 @@ script = "bench.lua"   # default
 trials = 8             # default 8
 max_ratio = 1.5        # the gate: fail over this neoc time / reference time (default 1.0)
 warn_ratio = 1.1       # optional: pass with a warning over this (a GitHub annotation in CI)
-# allow = []           # grants bench.lua needs besides the module and std:time (library names, never an @alias)
+# allow = []           # grants bench.lua needs besides the module and @neoc/time (library names, never an @alias)
 # lute = "../tools/lute"   # the Lute binary of `lute` references, when LUTE is not set
 # units = "units"      # the gungraun bench target (default units)
 

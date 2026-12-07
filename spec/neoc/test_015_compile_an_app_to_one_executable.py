@@ -66,13 +66,13 @@ def test_the_executable_is_a_copy_of_neoc_with_the_app_attached(sandbox):
 @pytest.mark.story(*STORY, ac=2)
 def test_the_app_carries_the_entry_the_required_files_and_the_modules_neoc_json_allows(sandbox):
     """The app is the entry and every Luau file it requires, the modules `neoc.json` allows, and the native libraries among them, found on `package.cpath`."""
-    folder = app(sandbox, files={"main.luau": 'local h = require("lib.deep")\nrequire("lib:json")\nprint(h)\nlocal ok = pcall(require, "std:fs")\nprint(ok)',
+    folder = app(sandbox, files={"main.luau": 'local h = require("lib.deep")\nrequire("@neoc/json")\nprint(h)\nlocal ok = pcall(require, "@neoc/fs")\nprint(ok)',
                                  "lib/deep.luau": 'return require("helper") .. "!"', "helper.luau": 'return "deep"',
-                                 "neoc.json": '{ "allow": ["lib:json"] }'})
+                                 "neoc.json": '{ "allow": ["@neoc/json"] }'})
     assert sandbox.neoc("compile", folder).returncode == 0
     exe = alone(sandbox, folder / "app")
     res = sandbox.neoc(exe=exe, cwd=exe.parent)
-    assert res.returncode == 0 and res.stdout.split() == ["deep!", "false"], res  # lib:json carried, std:fs not
+    assert res.returncode == 0 and res.stdout.split() == ["deep!", "false"], res  # @neoc/json carried, @neoc/fs not
 
 
 @pytest.mark.story(*STORY, ac=2)
@@ -114,8 +114,8 @@ def test_a_library_built_for_another_neoc_is_refused_at_compile(sandbox, native_
 @pytest.mark.story(*STORY, ac=4)
 def test_the_executable_runs_with_no_neoc_json_target_folder_luau_files_or_cargo(sandbox):
     """The executable runs on a machine with no `neoc.json`, no `target/` folder, no Luau files and no cargo beside it."""
-    folder = app(sandbox, files=dict(APP, **{"neoc.json": '{ "allow": ["lib:json"] }'}))
-    sandbox.write("app/main.luau", 'require("lib:json")\nprint(require("helper"))')
+    folder = app(sandbox, files=dict(APP, **{"neoc.json": '{ "allow": ["@neoc/json"] }'}))
+    sandbox.write("app/main.luau", 'require("@neoc/json")\nprint(require("helper"))')
     assert sandbox.neoc("compile", folder).returncode == 0
     exe = alone(sandbox, folder / "app")
     assert sorted(os.listdir(str(exe.parent))) == [exe.name]

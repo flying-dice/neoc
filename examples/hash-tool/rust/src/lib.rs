@@ -21,7 +21,7 @@ mod api {
     pub const version: &str = env!("CARGO_PKG_VERSION");
 
     /// The SHA-256 of the file at `path` as hex, the digest `sha256sum` prints. The file is read here, in Rust: the
-    /// app needs no std:fs, only the permission to load this module (which has the process's full power). Returning
+    /// app needs no @neoc/fs, only the permission to load this module (which has the process's full power). Returning
     /// Err raises a Lua error the caller can pcall.
     ///
     /// ```luau

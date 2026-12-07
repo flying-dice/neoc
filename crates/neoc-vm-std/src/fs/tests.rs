@@ -1,4 +1,4 @@
-//! `std:fs` through the Lua VM: the conventions every function shares (the `(nil, err)` shape, the typed error,
+//! `@neoc/fs` through the Lua VM: the conventions every function shares (the `(nil, err)` shape, the typed error,
 //! options that refuse typos) and each function used the way a script uses it. The operations themselves are tested
 //! one level down, in `ops.rs`.
 
@@ -16,8 +16,8 @@ async fn run(body: &str) {
 
 async fn run_in(lua: &Lua, body: &str) {
     const PRELUDE: &str = r#"
-        local fs, path, io, time = require("std:fs"), require("std:path"), require("std:io"), require("std:time")
-        local windows = require("std:env").family == "windows"
+        local fs, path, io, time = require("@neoc/fs"), require("@neoc/path"), require("@neoc/io"), require("@neoc/time")
+        local windows = require("@neoc/env").family == "windows"
         local function p(name) return path.join(dir, name) end
         local function check(cond, message) if not cond then error(message or "check failed", 3) end end
         -- the call must have failed with this kind: `fails("not_found", fs.read(p("x")))`
@@ -48,10 +48,10 @@ async fn run_in(lua: &Lua, body: &str) {
 async fn every_failure_is_nil_then_a_typed_error() {
     run(r#"
         local value, err = fs.read(p("nope"))
-        check(value == nil and err.kind == "not_found" and err.op == "std:fs.read")
+        check(value == nil and err.kind == "not_found" and err.op == "@neoc/fs.read")
         check(err.path == p("nope") and err.to == nil and type(err.reason) == "string")
         check(err.message == p("nope") .. ": " .. err.reason, err.message)
-        check(tostring(err) == "std:fs.read: not_found: " .. err.message, tostring(err))
+        check(tostring(err) == "@neoc/fs.read: not_found: " .. err.message, tostring(err))
         fails("not_found", fs.read(p("nope")))
         fails("not_found", fs.metadata(p("nope")))
         fails("not_found", fs.symlink_metadata(p("nope")))
@@ -207,9 +207,9 @@ async fn walk_lists_a_tree_depth_first_and_honours_max_depth() {
         check(#ok(fs.walk(p("t"), { max_depth = 4294967295 })) == 6)
         check(#ok(fs.walk(p("t"), {})) == 6 and #ok(fs.walk(p("t"), nil)) == 6)
         for _, bad in { -1, 0/0, 1.5, 1/0, "2", 2^32 } do
-          refused("std:fs.walk: argument #2 'opts'", fs.walk, p("t"), { max_depth = bad })
+          refused("@neoc/fs.walk: argument #2 'opts'", fs.walk, p("t"), { max_depth = bad })
         end
-        refused("std:fs.walk: argument #2 'opts'", fs.walk, p("t"), { depth = 2 })
+        refused("@neoc/fs.walk: argument #2 'opts'", fs.walk, p("t"), { depth = 2 })
         fails("not_a_directory", fs.walk(p("t/a")))
     "#)
     .await;
@@ -317,19 +317,19 @@ async fn remove_functions_have_explicit_scopes_and_flags() {
 async fn options_refuse_typos_and_wrong_types_instead_of_ignoring_them() {
     run(r#"
         ok(fs.write(p("a"), "a"))
-        refused("std:fs.remove_file: argument #2 'opts'", fs.remove_file, p("a"), { missing = true })
+        refused("@neoc/fs.remove_file: argument #2 'opts'", fs.remove_file, p("a"), { missing = true })
         refused("missing_ok", fs.remove_file, p("a"), { missing = true })
-        refused("std:fs.remove_file: argument #2 'opts'", fs.remove_file, p("a"), { missing_ok = "yes" })
-        refused("std:fs.remove_file: argument #2 'opts'", fs.remove_file, p("a"), { missing_ok = 1 })
-        refused("std:fs.remove_file: argument #2 'opts'", fs.remove_file, p("a"), { true })
-        refused("std:fs.remove_dir: argument #2 'opts'", fs.remove_dir, p("a"), { recursive = true })
-        refused("std:fs.remove_dir_all: argument #2 'opts'", fs.remove_dir_all, p("a"), { recursive = true })
-        refused("std:fs.watch: argument #2 'opts'", fs.watch, dir, { recursiv = true })
-        refused("std:fs.watch: argument #2 'opts'", fs.watch, dir, { recursive = "yes" })
+        refused("@neoc/fs.remove_file: argument #2 'opts'", fs.remove_file, p("a"), { missing_ok = "yes" })
+        refused("@neoc/fs.remove_file: argument #2 'opts'", fs.remove_file, p("a"), { missing_ok = 1 })
+        refused("@neoc/fs.remove_file: argument #2 'opts'", fs.remove_file, p("a"), { true })
+        refused("@neoc/fs.remove_dir: argument #2 'opts'", fs.remove_dir, p("a"), { recursive = true })
+        refused("@neoc/fs.remove_dir_all: argument #2 'opts'", fs.remove_dir_all, p("a"), { recursive = true })
+        refused("@neoc/fs.watch: argument #2 'opts'", fs.watch, dir, { recursiv = true })
+        refused("@neoc/fs.watch: argument #2 'opts'", fs.watch, dir, { recursive = "yes" })
         for _, bad in { -1, 2^63, 1e300, 1.5, "420" } do
-          refused("std:fs.set_mode: argument #2 'mode'", fs.set_mode, p("a"), bad)
+          refused("@neoc/fs.set_mode: argument #2 'mode'", fs.set_mode, p("a"), bad)
         end
-        refused("std:fs.set_readonly: argument #2 'readonly'", fs.set_readonly, p("a"), "no")
+        refused("@neoc/fs.set_readonly: argument #2 'readonly'", fs.set_readonly, p("a"), "no")
         check(fs.exists(p("a")) == true, "a refused call does nothing")
         check(ok(fs.remove_file(p("a"), {})) == true, "an empty table is the defaults")
         ok(fs.write(p("a"), "a"))
@@ -357,7 +357,7 @@ async fn a_wrong_argument_type_is_a_lua_error_never_a_panic() {
         "fs.read('a', 'b')",
     ] {
         let outcome: mlua::Result<mlua::MultiValue> =
-            lua.load(format!("local fs = require('std:fs'); return {call}")).eval_async().await;
+            lua.load(format!("local fs = require('@neoc/fs'); return {call}")).eval_async().await;
         assert!(outcome.is_err(), "{call} should raise a Lua error");
     }
 }
@@ -369,7 +369,7 @@ async fn hostile_paths_fail_cleanly() {
     lua.globals().set("dir", dir.path().to_str().unwrap()).unwrap();
     lua.load(
         r#"
-        local fs = require("std:fs")
+        local fs = require("@neoc/fs")
         local long = ("x"):rep(5000)
         for _, bad in { "", "a\0b", "\0", long, ("a/"):rep(3000) } do
           local label = tostring(#tostring(bad))
@@ -411,8 +411,8 @@ async fn hostile_paths_fail_cleanly() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_path_that_is_not_utf8_is_refused_as_an_argument_where_a_path_is_text() {
     run(r#"
-        refused("std:fs.read: argument #1 'path': a path must be valid UTF-8", fs.read, "caf\233\255")
-        refused("std:fs.copy: argument #2 'to': a path must be valid UTF-8", fs.copy, p("a"), "\255")
+        refused("@neoc/fs.read: argument #1 'path': a path must be valid UTF-8", fs.read, "caf\233\255")
+        refused("@neoc/fs.copy: argument #2 'to': a path must be valid UTF-8", fs.copy, p("a"), "\255")
     "#)
     .await;
 }
@@ -715,7 +715,7 @@ async fn watch_refuses_what_it_cannot_watch() {
     run(r#"
         fails("not_found", fs.watch(p("nope")))
         local _, err = fs.watch(p("nope"))
-        check(err.op == "std:fs.watch" and err.path == p("nope"), tostring(err))
+        check(err.op == "@neoc/fs.watch" and err.path == p("nope"), tostring(err))
         ok(fs.write(p("f"), "x"))
         fails("not_a_directory", fs.watch(p("f")))
         fails("invalid_input", fs.watch("a\0b"))
@@ -728,9 +728,9 @@ async fn watch_refuses_what_it_cannot_watch() {
           if ev == nil then break end
           ev, late = w:receive(zero)
         end
-        check(late.kind == "timed_out" and late.op == "std:fs.Watcher:receive" and late.path == dir, tostring(late))
-        refused("std:fs.Watcher:receive: argument #1 'timeout': expected a Duration", w.receive, w, 5)
-        refused("std:fs.Watcher:receive: argument #1 'timeout': expected a Duration", w.receive, w, "soon")
+        check(late.kind == "timed_out" and late.op == "@neoc/fs.Watcher:receive" and late.path == dir, tostring(late))
+        refused("@neoc/fs.Watcher:receive: argument #1 'timeout': expected a Duration", w.receive, w, 5)
+        refused("@neoc/fs.Watcher:receive: argument #1 'timeout': expected a Duration", w.receive, w, "soon")
         w:close()
     "#)
     .await;

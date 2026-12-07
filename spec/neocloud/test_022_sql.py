@@ -41,13 +41,13 @@ SQLAPP = routed('''
   end
   if req.path == "/me" then return sql.query("SELECT current_user::text AS who") end''', '''
 local sql = require("neocloud:sql")
-local json = require("lib:json")
+local json = require("@neoc/json")
 local attacks = {
   "SET ROLE postgres", "SET SESSION AUTHORIZATION postgres",
   "SELECT * FROM public.secrets", "SELECT * FROM public.apps", "CREATE TABLE public.leak (v text)",
   "SELECT * FROM pg_authid", "CREATE ROLE intruder LOGIN", "DROP SCHEMA public CASCADE", "ALTER ROLE postgres PASSWORD 'x'",
 }''')
-APIS = HTTP + ["neocloud:sql", "lib:json"]
+APIS = HTTP + ["neocloud:sql", "@neoc/json"]
 
 
 @pytest.fixture(scope="module")

@@ -44,7 +44,7 @@ Archive at most 64 MiB, 32 MiB of files, 2,000 entries (files, folders and links
 
 ### What an executable runs
 
-The bundle's files are `package.preload` entries; any other Luau file is looked for from the working directory, as for a script (this is how a `lib:compile` executable, which embeds only its script, finds its files). The executable never reads neoc's command line: every argument is the script's.
+The bundle's files are `package.preload` entries; any other Luau file is looked for from the working directory, as for a script (this is how a `@neoc/compile` executable, which embeds only its script, finds its files). The executable never reads neoc's command line: every argument is the script's.
 
 ## Notes
 

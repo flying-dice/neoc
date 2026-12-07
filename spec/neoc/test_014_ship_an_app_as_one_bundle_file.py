@@ -53,13 +53,13 @@ def test_the_bundle_runs_alone_and_each_file_runs_once(sandbox):
 
 @pytest.mark.story(*STORY, ac=3)
 def test_requires_of_builtin_modules_inside_a_bundle_are_checked(sandbox):
-    """`std:`, `lib:` and native requires inside a bundle go to the loaders as always, and are checked against the allowed modules."""
-    sandbox.write("main.luau", 'print((pcall(require, "lib:json")))\nprint((pcall(require, "std:fs")))')
+    """`@neoc/*` and native requires inside a bundle go to the loaders as always, and are checked against the allowed modules."""
+    sandbox.write("main.luau", 'print((pcall(require, "@neoc/json")))\nprint((pcall(require, "@neoc/fs")))')
     assert sandbox.neoc("bundle", "main.luau", "-o", "app.luau").returncode == 0
     alone = elsewhere(sandbox)
     (alone / "app.luau").write_text(sandbox.read("app.luau"))
     assert sandbox.run("app.luau", cwd=alone).stdout.split() == ["false", "false"]
-    assert sandbox.run("--allow", "lib:json", "app.luau", cwd=alone).stdout.split() == ["true", "false"]
+    assert sandbox.run("--allow", "@neoc/json", "app.luau", cwd=alone).stdout.split() == ["true", "false"]
 
 
 @pytest.mark.story(*STORY, ac=3)
@@ -93,12 +93,12 @@ def test_no_native_library_is_ever_written_into_a_bundle(sandbox, native_libs):
 @pytest.mark.story(*STORY, ac=5)
 def test_the_header_carries_neoc_json_allow_and_neocloud_json_without_main_or_entry(sandbox):
     """The bundle's header comment carries the project's manifest: `neoc.json`'s `allow`, and the contents of a `neocloud.json` beside the script (without `main` or `entry`)."""
-    sandbox.write("neoc.json", '{ "allow": ["std:time", "lib:json"] }')
+    sandbox.write("neoc.json", '{ "allow": ["@neoc/time", "@neoc/json"] }')
     sandbox.write("neocloud.json", json.dumps({"name": "demo", "version": "1.0.0", "main": "main.luau", "entry": "main.luau",
                                                "apis": ["kv"], "cron": [{"every": "1m"}]}))
     assert build(sandbox).returncode == 0
     head = header(sandbox.read("app.luau"))
-    assert sorted(head["allow"]) == ["lib:json", "std:time"]
+    assert sorted(head["allow"]) == ["@neoc/json", "@neoc/time"]
     assert head["name"] == "demo" and head["version"] == "1.0.0" and head["apis"] == ["kv"] and head["cron"] == [{"every": "1m"}]
     assert "main" not in head and "entry" not in head
 
@@ -106,15 +106,15 @@ def test_the_header_carries_neoc_json_allow_and_neocloud_json_without_main_or_en
 @pytest.mark.story(*STORY, ac=6)
 def test_the_header_is_information_for_a_host_and_grants_nothing_to_neoc_run(sandbox):
     """The header is information for a host such as NeoCloud: `neoc run app.luau` takes its permissions from flags, the nearest `neoc.json` and the prompt, as for any script."""
-    sandbox.write("neoc.json", '{ "allow": ["std:time"] }')
-    sandbox.write("main.luau", 'require("std:time")\nprint("RA" .. "N")')
+    sandbox.write("neoc.json", '{ "allow": ["@neoc/time"] }')
+    sandbox.write("main.luau", 'require("@neoc/time")\nprint("RA" .. "N")')
     assert sandbox.neoc("bundle", "main.luau", "-o", "app.luau").returncode == 0
-    assert "std:time" in header(sandbox.read("app.luau"))["allow"]
+    assert "@neoc/time" in header(sandbox.read("app.luau"))["allow"]
     alone = elsewhere(sandbox)
     (alone / "app.luau").write_text(sandbox.read("app.luau"))
-    refused = sandbox.run("app.luau", cwd=alone)  # the header says std:time; no flag and no neoc.json says it
+    refused = sandbox.run("app.luau", cwd=alone)  # the header says @neoc/time; no flag and no neoc.json says it
     assert refused.returncode == 1 and "RAN" not in refused.stdout and "permission denied" in refused.output, refused
-    assert sandbox.run("--allow", "std:time", "app.luau", cwd=alone).returncode == 0
+    assert sandbox.run("--allow", "@neoc/time", "app.luau", cwd=alone).returncode == 0
     assert sandbox.run("app.luau").returncode == 0  # where a nearest neoc.json allows it
 
 

@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-semver"
-description = "lib:semver"
+description = "@neoc/semver"
 version.workspace = true
 edition.workspace = true
 publish = false

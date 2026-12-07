@@ -1,11 +1,11 @@
 --!strict
--- lib:glob as a script sees it: its answers (glob.json), then what it asserts. It scans a directory of its own under
+-- @neoc/glob as a script sees it: its answers (glob.json), then what it asserts. It scans a directory of its own under
 -- the system's temporary directory and removes it at the end.
-local glob = require("lib:glob")
-local fs = require("std:fs")
-local path = require("std:path")
-local env = require("std:env")
-local random = require("lib:random")
+local glob = require("@neoc/glob")
+local fs = require("@neoc/fs")
+local path = require("@neoc/path")
+local env = require("@neoc/env")
+local random = require("@neoc/random")
 
 local out = {}
 
@@ -119,16 +119,16 @@ out.wrong_arguments = {
 -- what it asserts
 do
   -- a pattern that is not one
-  local function invalid(op: string, value: unknown, err: lib_glob_ScanError?)
+  local function invalid(op: string, value: unknown, err: neoc_glob_ScanError?)
     assert(value == nil and err ~= nil)
     assert(err.kind == "invalid_pattern" and err.pattern == "src/[*.rs" and err.op == op)
     assert(tostring(err) == op .. ": invalid_pattern: src/[*.rs: " .. err.reason)
   end
-  invalid("lib:glob.is_match", glob.is_match("src/[*.rs", "a"))
-  invalid("lib:glob.Glob.new", glob.Glob.new("src/[*.rs"))
-  invalid("lib:glob.GlobSet.new", glob.GlobSet.new { "ok", "src/[*.rs" })
-  invalid("lib:glob.scan", glob.scan("src/[*.rs"))
-  invalid("lib:glob.scan", glob.scan("*", { ignore = { "src/[*.rs" } }))
+  invalid("@neoc/glob.is_match", glob.is_match("src/[*.rs", "a"))
+  invalid("@neoc/glob.Glob.new", glob.Glob.new("src/[*.rs"))
+  invalid("@neoc/glob.GlobSet.new", glob.GlobSet.new { "ok", "src/[*.rs" })
+  invalid("@neoc/glob.scan", glob.scan("src/[*.rs"))
+  invalid("@neoc/glob.scan", glob.scan("*", { ignore = { "src/[*.rs" } }))
 
   -- the bounds: the pattern is cut in the error
   local _, long = glob.Glob.new(string.rep("a", 4097))
@@ -155,14 +155,14 @@ do
     local missing = path.join(dir, "nope")
     local none, not_found = glob.scan("*", { cwd = missing })
     assert(none == nil and not_found ~= nil and not_found.kind == "not_found" and not_found.path == missing)
-    assert(tostring(not_found) == "lib:glob.scan: not_found: directory not found: " .. missing)
+    assert(tostring(not_found) == "@neoc/glob.scan: not_found: directory not found: " .. missing)
     local file = path.join(dir, "a.txt")
     local _, not_dir = assert(glob.Glob.new("*")):scan { cwd = file }
     assert(
       not_dir ~= nil
         and not_dir.kind == "not_a_directory"
         and not_dir.path == file
-        and not_dir.op == "lib:glob.Glob:scan"
+        and not_dir.op == "@neoc/glob.Glob:scan"
     )
   end
   local ok, failure = pcall(scans)
@@ -176,7 +176,7 @@ do
     local refused_ok, refused = pcall(function()
       glob.scan("*", opts)
     end)
-    assert(not refused_ok and tostring(refused):find("lib:glob.scan: argument #2 'opts'", 1, true), tostring(refused))
+    assert(not refused_ok and tostring(refused):find("@neoc/glob.scan: argument #2 'opts'", 1, true), tostring(refused))
   end
 end
 

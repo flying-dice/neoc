@@ -30,8 +30,8 @@ def verify(binary, folder, bridge, port):
     start = datetime.now(timezone.utc).isoformat()
     source = f'''
 local http = require("neocloud:http")
-local client = require("lib:http")
-local trace = require("lib:tracing")
+local client = require("@neoc/http")
+local trace = require("@neoc/tracing")
 http.on_request(function()
     trace.span("{marker}", {{test="{marker}"}}):in_scope(function() return 1 end)
     local reply, err = client.fetch("http://127.0.0.1:{port}/{marker}", {{timeout=1}})
@@ -48,7 +48,7 @@ end)'''
         })
         try:
             node.start()
-            deployed = node.deploy("diag-work", {"main.luau": source}, apis=["neocloud:http", "lib:http", "lib:tracing"])
+            deployed = node.deploy("diag-work", {"main.luau": source}, apis=["neocloud:http", "@neoc/http", "@neoc/tracing"])
             assert deployed.status == 201, deployed.data
             reply = node.app("diag-work", "/" + marker, method="POST", data=marker, headers={"X-Test": marker})
             assert reply.status == 500 and "fixture timed_out" in reply.error, reply.data

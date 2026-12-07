@@ -5,16 +5,16 @@
 -- generated declarations (crates/neoc-vm/tests/it/strict_luau.rs) and RUN by `neoc run` in crates/neoc/tests/cli.rs
 -- (`run_a_typed_luau_script_with_annotations_interpolation_and_continue`), which asserts its output: edit the two
 -- together.
-local json = require("lib:json")
-local semver = require("lib:semver")
-local time = require("std:time")
-local url = require("lib:url")
+local json = require("@neoc/json")
+local semver = require("@neoc/semver")
+local time = require("@neoc/time")
+local url = require("@neoc/url")
 
 -- a module's resource types are named `<ns>_<module>_<Type>`; an alias of one reads better in a script
-type Timeout = std_time_Duration
-type Parsed = lib_url_Url
+type Timeout = neoc_time_Duration
+type Parsed = neoc_url_Url
 
-local function describe(version: lib_semver_Version): string
+local function describe(version: neoc_semver_Version): string
   return `v{version.major}.{version.minor}.{version.patch}`
 end
 

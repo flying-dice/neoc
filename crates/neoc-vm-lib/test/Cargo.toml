@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-test"
-description = "lib:test"
+description = "@neoc/test"
 version.workspace = true
 edition.workspace = true
 publish = false

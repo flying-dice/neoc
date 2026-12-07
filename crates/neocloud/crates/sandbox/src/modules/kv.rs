@@ -85,7 +85,7 @@ impl KvNamespace {
         self.inner.resolved.read_only
     }
 
-    /// The value under `key`: a scalar, a `lib:json` handle for an object or array, or `nil`.
+    /// The value under `key`: a scalar, a `@neoc/json` handle for an object or array, or `nil`.
     pub async fn get(&self, key: String) -> mlua::Result<Option<Node>> {
         let scope = self.inner.access(false).await?.scope();
         get(self.inner.platform(), &scope, &key).await
@@ -103,7 +103,7 @@ impl KvNamespace {
         delete(self.inner.platform(), &scope, &key).await
     }
 
-    /// Entries in key order, as one `lib:json` array of `{ key, value, expires_in_secs }`.
+    /// Entries in key order, as one `@neoc/json` array of `{ key, value, expires_in_secs }`.
     pub async fn list(&self, options: Option<ListOptions>) -> mlua::Result<Array> {
         let scope = self.inner.access(false).await?.scope();
         list(self.inner.platform(), &scope, options).await
@@ -121,7 +121,7 @@ pub mod api {
         Ok(KvNamespace { inner: Bound::open(lua, name, neocloud_domain::bundle::Kind::Kv)? })
     }
 
-    /// The value under `key`: a scalar, a `lib:json` handle for an object or array, or `nil`.
+    /// The value under `key`: a scalar, a `@neoc/json` handle for an object or array, or `nil`.
     #[host("Wait")]
     pub async fn get(lua: Lua, key: String) -> mlua::Result<Option<Node>> {
         let ctx = context(&lua)?;
@@ -142,7 +142,7 @@ pub mod api {
         super::delete(&ctx.platform, &ctx.app, &key).await
     }
 
-    /// Entries in key order, as one `lib:json` array of `{ key, value, expires_in_secs }`.
+    /// Entries in key order, as one `@neoc/json` array of `{ key, value, expires_in_secs }`.
     #[host("Wait")]
     pub async fn list(lua: Lua, options: Option<ListOptions>) -> mlua::Result<Array> {
         let ctx = context(&lua)?;

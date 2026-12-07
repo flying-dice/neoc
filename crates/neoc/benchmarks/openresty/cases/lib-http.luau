@@ -1,5 +1,5 @@
-local http = require("lib:http")
-local env = require("std:env")
+local http = require("@neoc/http")
+local env = require("@neoc/env")
 local base = assert(env.var("NEOC_BENCH_UPSTREAM"))
 local url = "http://" .. base .. "/result"
 local get = { timeout = 2 }

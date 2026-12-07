@@ -1,4 +1,4 @@
-//! MIME type detection: the extension to MIME mapping and filename-based detection, `lib:mime`.
+//! MIME type detection: the extension to MIME mapping and filename-based detection, `@neoc/mime`.
 //!
 //! A type or extension that is not known is normal absence, so `from_extension`, `detect` and `to_extension` return
 //! `nil` for it; the only error is text that is not a MIME type (`invalid_mime`), and the preference map is a typed `{
@@ -27,7 +27,7 @@ const RUNTIME_PREFS: &[(&str, &str)] = &[
     ("text/xml", ".xml"),
 ];
 
-#[mlua_ir::module("lib:mime")]
+#[mlua_ir::module("@neoc/mime")]
 pub mod mime {
     use std::collections::BTreeMap;
 
@@ -106,7 +106,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:mime")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/mime")"#).eval().unwrap();
         lua.globals().set("mime", m).unwrap();
         lua
     }
@@ -175,9 +175,9 @@ mod tests {
             assert!(value.is_none());
             assert_eq!(
                 (kind.as_str(), op.as_str(), mime_type.as_str()),
-                ("invalid_mime", "lib:mime.to_extension", bad)
+                ("invalid_mime", "@neoc/mime.to_extension", bad)
             );
-            assert!(text.starts_with("lib:mime.to_extension: invalid_mime:"), "{text}");
+            assert!(text.starts_with("@neoc/mime.to_extension: invalid_mime:"), "{text}");
         }
     }
 
@@ -188,7 +188,7 @@ mod tests {
             .eval::<mlua::Value>()
             .unwrap_err()
             .to_string();
-        assert!(err.contains("lib:mime.to_extension: argument #2 'prefs'"), "{err}");
+        assert!(err.contains("@neoc/mime.to_extension: argument #2 'prefs'"), "{err}");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-diff"
-description = "lib:diff"
+description = "@neoc/diff"
 version.workspace = true
 edition.workspace = true
 publish = false

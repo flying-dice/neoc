@@ -49,7 +49,7 @@ enum Commands {
     /// Run a script (a `.luau` or `.lua` file, a folder or an archive), or an
     /// inline snippet with `--eval`, as `lute run` runs it. neoc's flags go
     /// before the script; every argument after it is the script's, flags and
-    /// `--` included (`neoc run --allow std:fs s.luau --verbose a`).
+    /// `--` included (`neoc run --allow @neoc/fs s.luau --verbose a`).
     #[command(
         override_usage = "neoc run [OPTIONS] <SCRIPT> [ARGS]...\n       neoc run [OPTIONS] --eval <SOURCE> [ARGS]..."
     )]
@@ -98,7 +98,7 @@ fn ok_or_exit<T>(result: Result<T, String>) -> T {
 #[derive(Debug, Args)]
 struct PermissionFlags {
     /// Allow a module for this run (repeatable, or comma-separated), for
-    /// example `--allow lib:http,std:fs`. A native module is named bare:
+    /// example `--allow @neoc/http,@neoc/fs`. A native module is named bare:
     /// `--allow my_lib`. `NEOC_ALLOW` in the environment, written the same
     /// way, allows its modules too, and a process the script starts inherits
     /// it.
@@ -253,11 +253,21 @@ fn trace_mode(eval: Option<&str>) -> &'static str {
     if eval.is_some() { "eval" } else { "file" }
 }
 
-/// A namespaced module name that is not one of the runtime's is an error that lists the close ones. A bare name is a
-/// native module, which is looked for only when it is required.
+/// A built-in module name (scoped: `@neoc/fs`, `@lute/process`) that is not one of the runtime's is an error that lists
+/// the close ones, and so is a former built-in name (`std:fs`), which says the new one. A bare name is a native
+/// module, which is looked for only when it is required.
 fn check_known(modules: &[String], origin: &str) -> Result<(), Box<NeocError>> {
-    let known: Vec<&str> = neoc_vm::modules::names().collect();
-    let namespaced = modules.iter().filter(|name| name.contains(':'));
+    let lute: Vec<String> = neoc_vm::lute::names()
+        .into_iter()
+        .map(neoc_vm::lute::grant_name)
+        .collect();
+    let mut known: Vec<&str> = lute.iter().map(String::as_str).collect();
+    for name in neoc_vm::modules::names() {
+        known.push(name);
+    }
+    let namespaced = modules
+        .iter()
+        .filter(|name| neoc_vm::modules::is_scoped(name) || name.contains(':'));
     match namespaced
         .into_iter()
         .find(|name| !known.contains(&name.as_str()))
@@ -446,7 +456,10 @@ fn main() {
     match Cli::parse_from(command_line(env::args_os())).command {
         Commands::Init(args) => ok_or_exit(init::run(&args)),
         Commands::Compile(args) => {
-            let output = ok_or_exit(compile::run(&args));
+            // coverage: the process's entry point; unit tests check every report a failure gives (`Failure::report`)
+            // and `tests/package.rs` checks the command
+            let output =
+                compile::run(&args).unwrap_or_else(|failure| host::fail(&failure.report()));
             println!("built {}", output.display());
         }
         Commands::Bundle(args) => {
@@ -526,7 +539,7 @@ mod tests {
                     "neoc",
                     "run",
                     "--allow",
-                    "std:fs",
+                    "@neoc/fs",
                     "-A",
                     "--no-prompt",
                     "--allow=x",
@@ -537,7 +550,7 @@ mod tests {
                     "neoc",
                     "run",
                     "--allow",
-                    "std:fs",
+                    "@neoc/fs",
                     "-A",
                     "--no-prompt",
                     "--allow=x",
@@ -604,12 +617,12 @@ mod tests {
         };
         assert_eq!(
             parsed(&[
-                "neoc", "run", "--allow", "std:fs", "s.luau", "--allow", "x", "--", "a"
+                "neoc", "run", "--allow", "@neoc/fs", "s.luau", "--allow", "x", "--", "a"
             ]),
             Some((
                 Some("s.luau".to_owned()),
                 None,
-                owned(&["std:fs"]),
+                owned(&["@neoc/fs"]),
                 owned(&["--allow", "x", "--", "a"])
             ))
         );
@@ -760,12 +773,12 @@ mod tests {
             "neoc",
             "run",
             "--allow",
-            "lib:jsn",
+            "@neoc/jsn",
             &path("s.luau"),
         ]))
         .unwrap_err();
         assert!(
-            unknown.contains("lib:jsn") && unknown.contains("lib:json"),
+            unknown.contains("@neoc/jsn") && unknown.contains("@neoc/json"),
             "{unknown}"
         );
     }
@@ -777,7 +790,7 @@ mod tests {
         let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
         let config = fs_package_config(None);
         let test = |body: &str| {
-            format!("local t = require('lib:test')\nt.test('one', function() {body} end)\n")
+            format!("local t = require('@neoc/test')\nt.test('one', function() {body} end)\n")
         };
         fs::write(path("good.test.lua"), test("t.expect(1):toBe(1)")).unwrap();
         assert_eq!(run(&path("good.test.lua"), &[], &config).await, Ok(()));
@@ -790,7 +803,10 @@ mod tests {
 
     #[test]
     fn neoc_allow_is_split_as_allow_is_and_blanks_are_ignored() {
-        assert_eq!(allow_list("lib:http,std:fs"), ["lib:http", "std:fs"]);
+        assert_eq!(
+            allow_list("@neoc/http,@neoc/fs"),
+            ["@neoc/http", "@neoc/fs"]
+        );
         assert_eq!(
             allow_list(" @lute/io , ,@lute/fs,"),
             ["@lute/io", "@lute/fs"]

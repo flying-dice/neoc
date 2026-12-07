@@ -45,17 +45,17 @@ Feature: Rely on the exit status and a clean shutdown
       """
 
   @ac-3
-  Scenario: A std:task task still waiting when the script returns is waited for, not cancelled
+  Scenario: A @neoc/task task still waiting when the script returns is waited for, not cancelled
     Given a file `main.luau` containing:
       """
-      local task = require("std:task")
+      local task = require("@neoc/task")
       task.spawn(function()
         task.wait(0.02)
         print("finished")
       end)
       print("returned")
       """
-    When I run neoc run --allow std:task main.luau
+    When I run neoc run --allow @neoc/task main.luau
     Then it exits with status 0
     And stdout is:
       """
@@ -77,14 +77,14 @@ Feature: Rely on the exit status and a clean shutdown
     And stdout does not contain `never`
 
   @ac-2
-  Scenario: A std:task task that fails while nothing awaits it is said when it fails, once
+  Scenario: A @neoc/task task that fails while nothing awaits it is said when it fails, once
     Given a file `main.luau` containing:
       """
-      local task = require("std:task")
+      local task = require("@neoc/task")
       task.spawn(function() error("the feed went away") end)
       task.delay(0.5, function() print("later") end)
       """
-    When I start neoc run --allow std:task main.luau
+    When I start neoc run --allow @neoc/task main.luau
     And it says on stderr `the feed went away`
     And it prints `later`
     Then it ends within 10 seconds
@@ -110,13 +110,13 @@ Feature: Rely on the exit status and a clean shutdown
   Scenario: SIGTERM ends a run whose background work never ends, with status 143
     Given a file `main.luau` containing:
       """
-      local task = require("std:task")
+      local task = require("@neoc/task")
       task.spawn(function()
         while true do task.wait(0.05) end
       end)
       require("@lute/io").write("ready\n")
       """
-    When I start neoc run --allow std:task,@lute/io main.luau
+    When I start neoc run --allow @neoc/task,@lute/io main.luau
     And it prints `ready`
     And I send it SIGTERM
     Then it ends within 10 seconds
@@ -139,8 +139,8 @@ Feature: Rely on the exit status and a clean shutdown
   Scenario: A second Ctrl-C ends a run whose script never yields, though something waits for the shutdown signal
     Given a file `main.luau` containing:
       """
-      local workers = require("std:workers")
-      local task = require("std:task")
+      local workers = require("@neoc/workers")
+      local task = require("@neoc/task")
       task.spawn(function()
         workers.on_shutdown():wait()
         print("cleaned up")
@@ -148,7 +148,7 @@ Feature: Rely on the exit status and a clean shutdown
       require("@lute/io").write("ready\n")
       while true do end
       """
-    When I start neoc run --allow std:workers,std:task,@lute/io main.luau
+    When I start neoc run --allow @neoc/workers,@neoc/task,@lute/io main.luau
     And it prints `ready`
     And I send it SIGINT
     And it is still running after 1 second
@@ -161,14 +161,14 @@ Feature: Rely on the exit status and a clean shutdown
   Scenario: A script that waits for the shutdown signal cleans up before the run ends
     Given a file `main.luau` containing:
       """
-      local workers = require("std:workers")
-      local task = require("std:task")
+      local workers = require("@neoc/workers")
+      local task = require("@neoc/task")
       -- said once the wait below has begun, so the signal finds the script waiting
       task.defer(function() require("@lute/io").write("ready\n") end)
       workers.on_shutdown():wait()
       print("cleaned up")
       """
-    When I start neoc run --allow std:workers,std:task,@lute/io main.luau
+    When I start neoc run --allow @neoc/workers,@neoc/task,@lute/io main.luau
     And it prints `ready`
     And I send it SIGINT
     Then it ends within 10 seconds
@@ -179,8 +179,8 @@ Feature: Rely on the exit status and a clean shutdown
   Scenario: A second Ctrl-C ends a run at once, whatever its cleanup still waits for
     Given a file `main.luau` containing:
       """
-      local workers = require("std:workers")
-      local task = require("std:task")
+      local workers = require("@neoc/workers")
+      local task = require("@neoc/task")
       -- said once the wait below has begun, so the signal finds the script waiting
       task.defer(function() require("@lute/io").write("ready\n") end)
       workers.on_shutdown():wait()
@@ -188,7 +188,7 @@ Feature: Rely on the exit status and a clean shutdown
       task.wait(30)
       print("cleaned up")
       """
-    When I start neoc run --allow std:workers,std:task,@lute/io main.luau
+    When I start neoc run --allow @neoc/workers,@neoc/task,@lute/io main.luau
     And it prints `ready`
     And I send it SIGINT
     And it prints `cleaning up`

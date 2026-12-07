@@ -13,17 +13,17 @@ fn a_worker_engine_offers_what_its_parent_was_offered() {
     let full = make_engine().expect("engine");
     let worker =
         worker_engine(&full).expect("a full engine has a worker engine")(Life::new()).expect("worker");
-    assert!(require(&worker, "std:time").is_ok() && require(&worker, "lib:base64").is_ok());
+    assert!(require(&worker, "@neoc/time").is_ok() && require(&worker, "@neoc/base64").is_ok());
     assert!(worker_engine(&worker).is_some(), "a worker can start workers of its own");
 
     let narrow = make_bare_engine().expect("engine");
     assert!(worker_engine(&narrow).is_none(), "a bare engine has no worker engine");
-    package::install(&narrow, &PackageConfig::default().allowing(&["lib:base64"])).expect("install");
+    package::install(&narrow, &PackageConfig::default().allowing(&["@neoc/base64"])).expect("install");
     let worker = worker_engine(&narrow).expect("package::install sets one")(Life::new()).expect("worker");
-    assert!(require(&worker, "lib:base64").is_ok());
-    assert!(require(&worker, "std:time").is_err(), "a worker is not offered more than its parent");
+    assert!(require(&worker, "@neoc/base64").is_ok());
+    assert!(require(&worker, "@neoc/time").is_err(), "a worker is not offered more than its parent");
     let grandchild = worker_engine(&worker).expect("and so on down")(Life::new()).expect("worker");
-    assert!(require(&grandchild, "std:time").is_err());
+    assert!(require(&grandchild, "@neoc/time").is_err());
 }
 
 /// `assert` keeps the typed error of a failed call: the table itself is raised, and `pcall` hands it back.
@@ -33,7 +33,7 @@ fn assert_raises_a_typed_error_as_it_is() {
     let (ok, kind, is_table, op): (bool, String, bool, String) = lua
         .load(
             r#"
-            local fs = require("std:fs")
+            local fs = require("@neoc/fs")
             local ok, err = pcall(function() return assert(fs.read("no/such/file/anywhere")) end)
             return ok, err.kind, type(err) == "table", err.op
             "#,
@@ -41,5 +41,5 @@ fn assert_raises_a_typed_error_as_it_is() {
         .eval()
         .expect("script");
     assert!(!ok && is_table);
-    assert_eq!((kind.as_str(), op.as_str()), ("not_found", "std:fs.read"));
+    assert_eq!((kind.as_str(), op.as_str()), ("not_found", "@neoc/fs.read"));
 }

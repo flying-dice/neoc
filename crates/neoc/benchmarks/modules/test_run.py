@@ -2,13 +2,13 @@ import json
 import subprocess
 import sys
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from run import HERE, calibrate, decision, gain_pct, trial, write_driver
+from run import HERE, calibrate, decision, gain_pct, inventory, registrations, trial, write_driver
 
 
 class DriverTests(unittest.TestCase):
@@ -19,16 +19,33 @@ class DriverTests(unittest.TestCase):
                 source = fixture.read_text()
                 if source.startswith("-- benchmark-cleanup\n"):
                     continue
-                module = fixture.stem.replace("-", ":", 1)
+                module = "@neoc/" + fixture.stem.split("-", 1)[1]
                 driver = write_driver(Path(folder), module).read_bytes()
                 self.assertEqual(driver, f"local function make_cases()\n{source}\nend\n{measure}".encode(), module)
+
+
+class InventoryTests(unittest.TestCase):
+    def test_registrations_are_the_modules_the_paired_matrix_accounts_for(self):
+        manifest = json.loads((HERE.parent / "openresty" / "module_cases.json").read_text())
+        accounted = {row["module"] for row in manifest["cases"]} | {row["module"] for row in manifest["gaps"]}
+        found = registrations()
+        self.assertEqual(len(found), 44)
+        self.assertEqual(found, accounted)
+
+    def test_a_module_measured_under_its_former_name_counts_as_measured(self):
+        with redirect_stdout(StringIO()) as listing:
+            inventory(pending=False)
+        rows = dict(line.split("\t") for line in listing.getvalue().splitlines())
+        self.assertEqual(rows["@neoc/json"], "measured")
+        self.assertEqual(rows["@neoc/fs"], "measured")
+        self.assertTrue(all(name.startswith("@neoc/") for name in rows), rows)
 
 
 class TrialTests(unittest.TestCase):
     def benchmark_process(self, diagnostic, exit_code=0):
         child = f"import sys; print('12345'); sys.stderr.write({diagnostic!r}); sys.exit({exit_code})"
         with TemporaryDirectory() as folder, patch("run.command", return_value=[sys.executable, "-c", child]):
-            return trial(Path("neoc"), Path(folder) / "driver.luau", "lib:example", 1, 1, [])
+            return trial(Path("neoc"), Path(folder) / "driver.luau", "@neoc/example", 1, 1, [])
 
     def test_success_with_a_rust_panic_is_rejected(self):
         for thread in ("'worker'", "'tokio-rt-worker' (42)"):

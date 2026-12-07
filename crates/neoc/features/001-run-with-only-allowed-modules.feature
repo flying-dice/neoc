@@ -22,7 +22,7 @@ Feature: Run a script with only the modules it was allowed
   Scenario: A module that was not allowed cannot touch the file system
     Given a file `main.luau` containing:
       """
-      local fs = require("std:fs")
+      local fs = require("@neoc/fs")
       fs.write("made.txt", "hi")
       """
     When I run neoc run main.luau
@@ -34,11 +34,11 @@ Feature: Run a script with only the modules it was allowed
   Scenario: The same module reads and writes once it is allowed
     Given a file `main.luau` containing:
       """
-      local fs = require("std:fs")
+      local fs = require("@neoc/fs")
       fs.write("made.txt", "hi")
       print((fs.read("made.txt")))
       """
-    When I run neoc run --allow std:fs main.luau
+    When I run neoc run --allow @neoc/fs main.luau
     Then it exits with status 0
     And stdout is `hi`
     And the file `made.txt` contains `hi`
@@ -131,25 +131,25 @@ Feature: Run a script with only the modules it was allowed
   Scenario: Allowing one module does not allow another
     Given a file `main.luau` containing:
       """
-      require("lib:http")
+      require("@neoc/http")
       print("http ok")
-      require("lib:json")
+      require("@neoc/json")
       print("json ok")
       """
-    When I run neoc run --allow lib:http main.luau
+    When I run neoc run --allow @neoc/http main.luau
     Then it exits with status 1
     And stdout contains `http ok`
     And stdout does not contain `json ok`
-    And stderr says `permission denied for module "lib:json"`
+    And stderr says `permission denied for module "@neoc/json"`
 
   @ac-5
   Scenario: Looking a module up asks nothing, requiring it decides
     Given a file `main.luau` containing:
       """
-      print(package.preload["std:fs"] ~= nil)
-      print(package.loaded["std:fs"])
+      print(package.preload["@neoc/fs"] == nil)
+      print(package.loaded["@neoc/fs"])
       print("before")
-      require("std:fs")
+      require("@neoc/fs")
       print("after")
       """
     When I run neoc run main.luau
@@ -166,13 +166,13 @@ Feature: Run a script with only the modules it was allowed
   Scenario: An allowed module loads again and again with no further check
     Given a file `main.luau` containing:
       """
-      local first = require("std:fs")
-      for _ = 1, 50 do assert(require("std:fs") == first) end
-      local function again() return require("std:fs") end
+      local first = require("@neoc/fs")
+      for _ = 1, 50 do assert(require("@neoc/fs") == first) end
+      local function again() return require("@neoc/fs") end
       assert(again() == first)
       print("same")
       """
-    When I run neoc run --allow std:fs --no-prompt main.luau
+    When I run neoc run --allow @neoc/fs --no-prompt main.luau
     Then it exits with status 0
     And stdout is `same`
 
@@ -185,7 +185,7 @@ Feature: Run a script with only the modules it was allowed
     And a file `main.luau` containing:
       """
       coroutine = {}
-      local task = require("std:task")
+      local task = require("@neoc/task")
       local lute = require("@lute/task")
       local vm = require("@lute/vm")
       print("waited " .. tostring(task.wait(0) >= 0))
@@ -198,11 +198,11 @@ Feature: Run a script with only the modules it was allowed
       lute.wait(0)
       print("lute waited")
       print("child doubled " .. tostring(select(2, vm.create("./child").double(21))))
-      local csv = require("lib:csv")
+      local csv = require("@neoc/csv")
       local row, rowErr = csv.rows("a,b\n1,2\n"):next()
       print("first row " .. tostring(row and row[1]) .. " " .. tostring(rowErr))
       """
-    When I run neoc run --allow std:task,@lute/task,@lute/vm,lib:csv --no-prompt main.luau
+    When I run neoc run --allow @neoc/task,@lute/task,@lute/vm,@neoc/csv --no-prompt main.luau
     Then it exits with status 0
     And stdout is:
       """

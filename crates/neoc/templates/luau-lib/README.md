@@ -6,7 +6,7 @@ copying the file next to it.
 
 ```sh
 neoc run example.luau                      # uses the library
-neoc run {{module}}.test.lua               # the test (neoc.json allows lib:test)
+neoc run {{module}}.test.lua               # the test (neoc.json allows @neoc/test)
 ```
 
 The library is one file, `{{module}}.luau`. A library of several files is a folder: `{{module}}/init.luau` is the

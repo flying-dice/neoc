@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-vcr"
-description = "lib:vcr"
+description = "@neoc/vcr"
 version.workspace = true
 edition.workspace = true
 publish = false

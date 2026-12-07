@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-cache"
-description = "lib:cache"
+description = "@neoc/cache"
 version.workspace = true
 edition.workspace = true
 publish = false
@@ -21,7 +21,7 @@ mlua = { workspace = true, features = ["async", "send", "macros"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 parking_lot = { workspace = true }
-# `lib:cache`: the bounded least-recently-used map.
+# `@neoc/cache`: the bounded least-recently-used map.
 lru = "0.19"
 
 [lints]

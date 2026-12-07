@@ -10,13 +10,13 @@ text_utils.word_count("The quick brown fox")     -- 4
 ```
 
 It is one file, `text_utils.luau`. A library of several files is a folder instead: `text_utils/init.luau` is the module
-and `text_utils/helpers.luau` is `require("text_utils.helpers")`. It needs one neoc module, `lib:unicode`, and **whoever
+and `text_utils/helpers.luau` is `require("text_utils.helpers")`. It needs one neoc module, `@neoc/unicode`, and **whoever
 uses the library must allow it** (neoc `"allow"`, NeoCloud `"apis"`): the library's file needs no permission, but what it
 requires does.
 
 ```sh
 neoc run example.luau            # uses the library
-neoc run text_utils.test.lua     # its test (neoc.json allows lib:test)
+neoc run text_utils.test.lua     # its test (neoc.json allows @neoc/test)
 ```
 
 ## In neoc
@@ -34,8 +34,8 @@ LUA_PATH="../text_utils/?.luau;;" neoc run main.luau        # from the environme
 package.path = "../text_utils/?.luau;" .. package.path      -- or in the script itself, before the require
 ```
 
-[`greeter-app`](../greeter-app) uses the environment variable. Whoever runs the program allows `lib:unicode` in its
-`neoc.json` (or `--allow lib:unicode`).
+[`greeter-app`](../greeter-app) uses the environment variable. Whoever runs the program allows `@neoc/unicode` in its
+`neoc.json` (or `--allow @neoc/unicode`).
 
 ### A single file: `neoc bundle`
 
@@ -44,8 +44,8 @@ LUA_PATH="../text_utils/?.luau;;" neoc bundle main.luau -o app.luau
 ```
 
 writes one `.luau` holding the script **and every Luau file it requires** (this library included), found by
-`package.path`. Each becomes a `package.preload` entry, so `neoc run app.luau` needs no `LUA_PATH`; `std:` and `lib:`
-requires still go to the host, so `lib:unicode` still has to be allowed. Native libraries are never inside a
+`package.path`. Each becomes a `package.preload` entry, so `neoc run app.luau` needs no `LUA_PATH`; `@neoc/*`
+requires still go to the host, so `@neoc/unicode` still has to be allowed. Native libraries are never inside a
 bundle. To hand the library on by itself, send `text_utils.luau` (or zip the folder): the receiver puts it on a path as
 above.
 
@@ -59,6 +59,6 @@ There is nothing special about a library, it is a neighbour:
 2. **Or bundle it in**, so the library has one copy: `LUA_PATH="../text_utils/?.luau;;" neoc bundle main.luau -o app.luau`
    (run beside the app's `neocloud.json`, which goes into the bundle's header), then `neocloud deploy app.luau`.
    [`neocloud-demo`](../neocloud-demo) does this.
-3. **Declare what it uses**: the app's `neocloud.json` must list `lib:unicode` in `"apis"`, and the app must be granted
+3. **Declare what it uses**: the app's `neocloud.json` must list `@neoc/unicode` in `"apis"`, and the app must be granted
    it (`neocloud deploy --grant-declared`, or the console's Environment page). Without that the app fails at the
-   library's `require("lib:unicode")` with *isn't granted to <app>*.
+   library's `require("@neoc/unicode")` with *isn't granted to <app>*.

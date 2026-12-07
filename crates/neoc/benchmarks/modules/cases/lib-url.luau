@@ -1,4 +1,4 @@
-local url = require("lib:url")
+local url = require("@neoc/url")
 
 local plain = string.rep("alpha-01._~/", 4096)
 local encoded = string.rep("caf%C3%A9+tea%20%26%20cake/", 2048)

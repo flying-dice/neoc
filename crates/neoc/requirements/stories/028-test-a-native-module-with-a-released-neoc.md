@@ -15,16 +15,16 @@ As a core engineer who keeps a native module in its own repository, I want to do
 - `neoc module check LIBRARY [--name NAME]` reads the file without opening it. When the file exports `neoc_module_abi` and `luaopen_<name>` and carries this neoc's ABI string, the command prints that string and exits 0. Otherwise it names what is wrong and exits 1. By default, the name is the file name without a leading `lib` and without its extension.
 - A module repository pins `neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "vX.Y.Z" }` to match the binary of the same tag. `neoc init --kind rust-lib`, run by a released binary, writes that tag. `neoc-module` builds with Rust 1.85 or later; it does not require neoc's toolchain pin.
 - `for t in tests/*.luau; do neoc run --no-prompt --allow <module> "$t" || exit 1; done` runs test scripts against the library found through `LUA_CPATH`, one script per run, neoc's flags before it. A failing `assert` exits 1. Without the grant, `require` is refused.
-- `std:io` readers (`io.from_string`, `fs.open`) and writers (`io.buffer`, `fs.create`) can be passed directly to a native module that calls `read_all` or `write`. `io.buffer():contents()` returns the bytes written.
-- `std:time.monotonic_ns()` returns whole nanoseconds on the monotonic clock as a number, for timing loops without allocating an `Instant`.
-- The host publishes mlua's array metatable in the Lua registry under `neoc.array_metatable` (`neoc_module::ARRAY_METATABLE`). `lib:json`'s `to_table` marks arrays with that metatable. A module can therefore tell a JSON `[]` from `{}`, and neoc's own encoders write it back as `[]`.
+- `@neoc/io` readers (`io.from_string`, `fs.open`) and writers (`io.buffer`, `fs.create`) can be passed directly to a native module that calls `read_all` or `write`. `io.buffer():contents()` returns the bytes written.
+- `@neoc/time.monotonic_ns()` returns whole nanoseconds on the monotonic clock as a number, for timing loops without allocating an `Instant`.
+- The host publishes mlua's array metatable in the Lua registry under `neoc.array_metatable` (`neoc_module::ARRAY_METATABLE`). `@neoc/json`'s `to_table` marks arrays with that metatable. A module can therefore tell a JSON `[]` from `{}`, and neoc's own encoders write it back as `[]`.
 - The reusable workflow `.github/workflows/native-module-ci.yml` downloads the matching release binary on macOS and verifies its checksum, checks the library and runs the module's spec against it; on Linux it uses the module kit image of the same version ([story 029](029-develop-a-native-module-at-one-neoc-version.md)).
 
 **Status today:** criteria 3, 4, 6, 7, 8 and 9 were met locally on arm64 macOS with a scratch `toml` module (see [design 007](../designs/007-vendored-native-plugins.md#module-repository-workflow)). `crates/neoc/tests/modules.rs` covers `module check`, `--version` and the array marker. Criteria 1, 2, 5 (the tag pin) and 10 run only in GitHub Actions on a tag or in a module repository and have not run yet.
 
 ## Notes
 
-`*.test.luau` files are not summarised by `lib:test` (open question 20, [NEOC-561](https://flying-dice.atlassian.net/browse/NEOC-561)). Until that is decided, a module's test scripts should fail through `assert` or a raised error. Alternatively, name `lib:test` files `*.test.lua`.
+`*.test.luau` files are not summarised by `@neoc/test` (open question 20, [NEOC-561](https://flying-dice.atlassian.net/browse/NEOC-561)). Until that is decided, a module's test scripts should fail through `assert` or a raised error. Alternatively, name `@neoc/test` files `*.test.lua`.
 
 Profiling: `NEOC_TRACE_ENDPOINT=<otlp-http-url>` exports the runtime phase spans (`vm.engine`, `vm.execute`) of a `neoc run`. A sampling profiler (`perf`, `samply`) works on the shipped binary. The release strips neoc's local symbols, but the module keeps its own.
 

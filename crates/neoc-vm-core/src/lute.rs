@@ -162,7 +162,7 @@ const ASYNC_CALLER: usize = 3;
 /// `UVRequest::fail` raises it.
 ///
 /// How the calling thread waits:
-/// - a thread the host resumes (the main chunk, a scheduler thread, a `std:thread` worker:
+/// - a thread the host resumes (the main chunk, a scheduler thread, a `@neoc/thread` worker:
 ///   [`host_resumes`](crate::lifecycle::host_resumes)) waits in the future, and the host resumes it when the work is
 ///   done;
 /// - a coroutine the script resumed itself (`coroutine.resume`, `coroutine.wrap`) yields (with no values) to its
@@ -282,7 +282,7 @@ fn raise(lua: &Lua) -> mlua::Result<Function> {
     // nothing here
     let raise: Function =
         lua.load(RAISE).set_name("=lute").set_environment(crate::engine::built_ins(lua)?).eval()?;
-    // kept for the next module, unless the engine's app data is borrowed now (a module required inside a `std:task`
+    // kept for the next module, unless the engine's app data is borrowed now (a module required inside a `@neoc/task`
     // task, while the scheduler holds its own): then it is compiled again next time
     let _ = lua.try_set_app_data(Raise(raise.clone()));
     Ok(raise)

@@ -1,5 +1,5 @@
-local process = require("std:process")
-local env = require("std:env")
+local process = require("@neoc/process")
+local env = require("@neoc/env")
 local windows = env.family == "windows"
 local command = {
     program = if windows then "cmd.exe" else "/bin/sh",

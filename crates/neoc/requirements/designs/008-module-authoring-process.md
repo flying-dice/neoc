@@ -22,7 +22,7 @@ Legend: **decided** (with its source), **open** (a decision for the user; see E)
 |---|---|---|---|---|
 | Lute's Luau library | `@std/*`, `@batteries/*` | `crates/neoc-vm-lute`, embedded, never edited | Lute's Luau | **decided** (028) |
 | Lute-compatible native | `@lute/<m>` | `crates/neoc-vm-lute-native/<m>`, crate `neoc-vm-lute-<m>` | plain mlua via `neoc_vm_core::mlua`, registered with `neoc_vm_core::lute` (`inventory::submit! LuteModule`) | **decided** (story 030, step 2) |
-| neoc's own library | `@neoc/<name>` | `crates/neoc-vm-std`, `crates/neoc-vm-lib/<m>` (45 mlua-ir modules) | mlua-ir `#[module]`, reference-first handles | **decided** name and design (029); the rename has not started: they still answer to `std:`/`lib:` |
+| neoc's own library | `@neoc/<name>` | `crates/neoc-vm-std`, `crates/neoc-vm-lib/<m>` (44 mlua-ir modules) | mlua-ir `#[module]`, reference-first handles | **decided** name and design (029); **done** the rename (story 030 M5, 2026-12-07): `@neoc` is a reserved mount of the resolver, granted as `@neoc/<name>`; the `std:`/`lib:` names are gone |
 | Third-party native | **open** (E1) | its own repo from `neoc-module-template`, kit + reusable CI | `neoc-module` (re-exports mlua + mlua-ir), `neoc_module::module!` | built on `package.cpath` + `require("<name>")`, which 027 removed for path names |
 
 Anything else is the script's own Luau (no grant, decision 005).
@@ -49,8 +49,8 @@ Anything else is the script's own Luau (no grant, decision 005).
 - **decided** `NEOC_ALLOW` says what `--allow` says and is combined with flags, `neoc.json`, the trust store and the
   prompt; no variable for `-A` (030, story 030 PR 3). Tests and child processes take grants from it.
 - **decided** Native grants record the name only, never a file hash (021).
-- **open** `@neoc/<name>` grant spelling follows from the require string (`@neoc/fs`); confirm with E2 for third
-  parties so all three kinds read alike.
+- **decided** `@neoc/<name>` grant spelling follows from the require string (`@neoc/fs`, story 030 M5); confirm with E2
+  for third parties so all three kinds read alike.
 
 ### A4. API conventions
 
@@ -177,7 +177,7 @@ Small slices; each ends green on its own gates and is reviewed once.
 | 2 | mlua-ir: C6 (`@` names), C1 (`buffer`), C4 (host-built async, `&Lua` in `wrap`); file the mlua upstream issue | mlua-ir | — (independent of E) |
 | 3 | neoc: bump the mlua-ir rev; neoc-vm-core host implements `Host::async_function` against the original built-ins; regression feature "a script that shadows `coroutine` still gets working async calls" (functions, methods, `@lute` too) | neoc `lute` | 2 |
 | 4 | mlua-ir: C2/C3 per E3/E4; C7 per E6 | mlua-ir | 1 |
-| 5 | neoc: `@neoc/<name>` rename of the 45 modules (029), errors and argument wording per E3/E4, `Bytes`→`buffer` where binary (crypto, hash, hmac, base64, hex, compress, archive), regenerate definitions; perf criteria naming their reference (E5) | neoc `lute` | 3, 4 |
+| 5 | neoc: `@neoc/<name>` rename of the 44 modules (029; done as story 030's M5, 2026-12-07; the rest of this slice is open), errors and argument wording per E3/E4, `Bytes`→`buffer` where binary (crypto, hash, hmac, base64, hex, compress, archive), regenerate definitions; perf criteria naming their reference (E5) | neoc `lute` | 3, 4 |
 | 6 | neoc: native third-party loading through require-by-string (E1/E2) in `luau_require.rs`; bump `neoc-module` ABI interface; `neoc-module-spec` `require.feature` rewritten; kit: `lute`/`go` reference kinds, `NEOC_ALLOW`, new definitions drift check, DRY rules | neoc `lute` | 1, 4 |
 | 7 | Merge `lute` into `develop`; edge kit publishes; cut v0.3.0 (first release with Lute semantics) | neoc | 5, 6, story 030 progress |
 | 8 | Skill: every row of B, run against the published kit (the skill's own rule: only commands that ran) | neoc-module-dev-skill | 7 |

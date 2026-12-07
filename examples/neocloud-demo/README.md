@@ -7,7 +7,7 @@ A NeoCloud app that uses **both kinds of library**: [`text_utils`](../text_utils
 { "title": "Héllo, Wörld!", "slug": "hello-world", "words": 2, "short": "Héllo, …", "hash": "…", "shard": 3 }
 ```
 
-- `neocloud.json` declares everything the code requires (zero trust): `neocloud:http`, `lib:json`, `lib:unicode` (which
+- `neocloud.json` declares everything the code requires (zero trust): `neocloud:http`, `@neoc/json`, `@neoc/unicode` (which
   `text_utils` loads) and `fast_hash` (native).
 - `main.luau` is the app. It `require`s both libraries like any module; nothing else about the app knows which is which.
 

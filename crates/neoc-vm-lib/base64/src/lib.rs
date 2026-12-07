@@ -13,7 +13,7 @@
 
 use ::base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 
-#[mlua_ir::module("lib:base64")]
+#[mlua_ir::module("@neoc/base64")]
 pub mod base64 {
     use ::base64::Engine as _;
     use mlua_ir::{Bytes, LuaError};
@@ -134,12 +134,12 @@ mod tests {
     use ::base64::Engine as _;
     use mlua::Lua;
 
-    /// Test-only engine. Binds `b64 = require("lib:base64")` as a global to
+    /// Test-only engine. Binds `b64 = require("@neoc/base64")` as a global to
     /// keep the inline test bodies short — these tests validate base64
     /// behaviour, not require's plumbing (which has its own coverage).
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:base64")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/base64")"#).eval().unwrap();
         lua.globals().set("b64", m).unwrap();
         lua
     }
@@ -264,8 +264,8 @@ mod tests {
         let (val, kind, op, text) = failure(r#"return b64.decode("not*base64!")"#);
         assert!(val.is_none());
         assert_eq!(kind, "invalid_byte");
-        assert_eq!(op, "lib:base64.decode");
-        assert!(text.starts_with("lib:base64.decode: invalid_byte:"), "{text}");
+        assert_eq!(op, "@neoc/base64.decode");
+        assert!(text.starts_with("@neoc/base64.decode: invalid_byte:"), "{text}");
     }
 
     #[test]
@@ -280,7 +280,7 @@ mod tests {
     fn decode_no_pad_with_padded_input_errs() {
         let (val, _, op, _) = failure(r#"return b64.decode_no_pad("aGVsbG8=")"#);
         assert!(val.is_none());
-        assert_eq!(op, "lib:base64.decode_no_pad");
+        assert_eq!(op, "@neoc/base64.decode_no_pad");
     }
 
     #[test]
@@ -288,7 +288,7 @@ mod tests {
         let lua = engine();
         let err = lua.load("return b64.encode(1)").eval::<mlua::Value>().unwrap_err().to_string();
         assert!(
-            err.contains("lib:base64.encode: argument #1 'input': expected a string or a buffer, got 1"),
+            err.contains("@neoc/base64.encode: argument #1 'input': expected a string or a buffer, got 1"),
             "{err}"
         );
     }

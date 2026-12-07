@@ -35,7 +35,7 @@ pub struct Bundle {
     /// Flat exports supplied by the entry module's return table.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub exports: BTreeMap<String, Export>,
-    /// The modules the app `require`s (`"neocloud:kv"`, `"lib:json"`). A request: its VM can use only those that are
+    /// The modules the app `require`s (`"neocloud:kv"`, `"@neoc/json"`). A request: its VM can use only those that are
     /// also granted (see `apis`). (Left out of the bundle when empty, so a bundle without them keeps its revision id.)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub apis: Vec<String>,
@@ -427,10 +427,10 @@ mod tests {
         let none = bundle(r#"{"files":{"main.luau":""}}"#);
         let empty = bundle(r#"{"files":{"main.luau":""},"apis":[]}"#);
         assert_eq!(none.revision().unwrap(), empty.revision().unwrap());
-        let declared = bundle(r#"{"files":{"main.luau":""},"apis":["neocloud:http","lib:json"]}"#);
+        let declared = bundle(r#"{"files":{"main.luau":""},"apis":["neocloud:http","@neoc/json"]}"#);
         assert!(declared.validate().is_ok() && declared.revision().unwrap() != none.revision().unwrap());
-        let never = bundle(r#"{"files":{"main.luau":""},"apis":["lib:compile"]}"#);
-        assert!(never.validate().unwrap_err().contains("`lib:compile`"));
+        let never = bundle(r#"{"files":{"main.luau":""},"apis":["@neoc/compile"]}"#);
+        assert!(never.validate().unwrap_err().contains("`@neoc/compile`"));
     }
 
     #[test]
@@ -452,7 +452,7 @@ mod tests {
         let app = AppFiles::from_package(package(&[
             (
                 "neocloud.json",
-                r#"{"app":"hi","name":"Hi","version":"1","main":"src/app.luau","allow":["lib:json"]}"#,
+                r#"{"app":"hi","name":"Hi","version":"1","main":"src/app.luau","allow":["@neoc/json"]}"#,
             ),
             ("src/app.luau", "return 1"),
             ("lib/util.luau", "return 2"),
@@ -465,7 +465,7 @@ mod tests {
             (Some("hi"), Some("Hi"), Some("1"))
         );
         assert_eq!(app.body["entry"], "src/app.luau");
-        assert_eq!(app.body["apis"], serde_json::json!(["lib:json"]));
+        assert_eq!(app.body["apis"], serde_json::json!(["@neoc/json"]));
         assert_eq!(
             app.body["files"].as_object().map(|f| f.keys().cloned().collect::<Vec<_>>()),
             Some(vec!["lib/util.luau".into(), "public/index.html".into(), "src/app.luau".into()])

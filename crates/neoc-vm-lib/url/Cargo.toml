@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-url"
-description = "lib:url"
+description = "@neoc/url"
 version.workspace = true
 edition.workspace = true
 publish = false

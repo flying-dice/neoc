@@ -9,7 +9,7 @@ As a product engineer, I want the modules a project needs written down in a file
 
 ## Acceptance criteria
 
-- `neoc.json` with `{ "allow": ["lib:http"] }` allows `lib:http` with no prompt and no flag.
+- `neoc.json` with `{ "allow": ["@neoc/http"] }` allows `@neoc/http` with no prompt and no flag.
 - neoc looks for `neoc.json` in the current directory and then in each directory above it, and uses the nearest.
 - Allow always updates the file it found, or creates `neoc.json` in the current directory when there is none.
 - Rewriting keeps the file's other keys exactly as written and in place, and keeps `allow` sorted, one module per line.

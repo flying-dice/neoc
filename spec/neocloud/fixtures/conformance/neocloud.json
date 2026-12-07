@@ -2,6 +2,6 @@
   "apis": [
     "neocloud:http",
     "neocloud:cache",
-    "lib:json"
+    "@neoc/json"
   ]
 }

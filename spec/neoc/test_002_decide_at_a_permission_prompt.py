@@ -9,9 +9,9 @@ from harness.runner import PROMPT_END, answer_prompt, finish, flat
 
 STORY = ("neoc", "002")
 
-FS_SCRIPT = 'local fs = require("std:fs")\nprint("RA" .. "N")'  # the frame shows source text, so the marker is built
-CATCH_SCRIPT = ('local ok, err = pcall(require, "std:fs")\nprint("first", ok)\n'
-                'local ok2 = pcall(require, "std:fs")\nprint("second", ok2)')
+FS_SCRIPT = 'local fs = require("@neoc/fs")\nprint("RA" .. "N")'  # the frame shows source text, so the marker is built
+CATCH_SCRIPT = ('local ok, err = pcall(require, "@neoc/fs")\nprint("first", ok)\n'
+                'local ok2 = pcall(require, "@neoc/fs")\nprint("second", ok2)')
 
 
 def ask(sandbox, answer, *args, script="main.luau"):
@@ -27,14 +27,14 @@ def test_the_prompt_names_the_module_the_call_site_and_goes_to_stderr(sandbox):
     if target.is_docker():
         pytest.skip("docker target: `docker run -t` gives the container one terminal for stdin, stdout and stderr, so "
                     "'stdout to a file, stdin and stderr a terminal' cannot be set up; the local target runs it")
-    sandbox.write("main.luau", 'print("start")\nlocal fs = require("std:fs")\nprint("loaded")')
+    sandbox.write("main.luau", 'print("start")\nlocal fs = require("@neoc/fs")\nprint("loaded")')
     # stdout goes to a file, stdin and stderr stay the terminal: the prompt must still appear, and only there.
     child = sandbox.spawn("-c", 'exec "$0" run main.luau > out.txt', sandbox.neoc_bin, exe="/bin/sh")
     prompt = answer_prompt(child, "o")
     text, status = finish(child)
-    assert "neoc wants to load std:fs" in prompt
+    assert "neoc wants to load @neoc/fs" in prompt
     assert "main.luau:2" in prompt
-    assert 'local fs = require("std:fs")' in prompt
+    assert 'local fs = require("@neoc/fs")' in prompt
     assert status == 0
     assert sandbox.read("out.txt") == "start\nloaded\n"  # the script's stdout is clean
 
@@ -47,20 +47,20 @@ def test_no_enter_and_end_of_input_refuse(sandbox, answer):
     _, text, status = ask(sandbox, answer)
     assert status == 1
     assert "permission denied" in flat(text) and "RAN" not in text
-    assert "--allow std:fs" in flat(text)
+    assert "--allow @neoc/fs" in flat(text)
     assert not (sandbox.work / "neoc.json").exists()
 
 
 @pytest.mark.story(*STORY, ac=3)
 def test_allow_once_holds_for_the_run_from_any_call_site_and_the_next_run_asks_again(sandbox):
     """Answering `o` (allow once) lets the module load for the rest of this run from any call site, and the next run asks again."""
-    sandbox.write("other.luau", 'return require("std:fs")')
-    sandbox.write("main.luau", 'local a = require("std:fs")\nlocal b = require("other")\nprint("both", a == b)')
+    sandbox.write("other.luau", 'return require("@neoc/fs")')
+    sandbox.write("main.luau", 'local a = require("@neoc/fs")\nlocal b = require("other")\nprint("both", a == b)')
     prompt, text, status = ask(sandbox, "o")
     assert status == 0 and "both" in text and text.count(PROMPT_END) == 0  # asked once only (the prompt is `before`)
     assert not (sandbox.work / "neoc.json").exists()
     again = ask(sandbox, "o")
-    assert "neoc wants to load std:fs" in again[0]
+    assert "neoc wants to load @neoc/fs" in again[0]
 
 
 @pytest.mark.story(*STORY, ac=4)
@@ -69,7 +69,7 @@ def test_allow_always_is_remembered_in_neoc_json(sandbox):
     sandbox.write("main.luau", FS_SCRIPT)
     prompt, text, status = ask(sandbox, "a")
     assert status == 0 and "RAN" in text
-    assert json.loads(sandbox.read("neoc.json")) == {"allow": ["std:fs"]}
+    assert json.loads(sandbox.read("neoc.json")) == {"allow": ["@neoc/fs"]}
     res = sandbox.run("main.luau")  # no terminal, no flag: it only runs if the file allows it
     assert res.returncode == 0 and "RAN" in res.stdout, res
 
@@ -127,10 +127,10 @@ def test_a_module_is_asked_about_once_and_a_refusal_holds_for_the_run(sandbox):
 @pytest.mark.story(*STORY, ac=7)
 def test_eval_asks_in_the_same_way_with_call_site_eval_1(sandbox):
     """`neoc run -e` asks in the same way, with the call site `<eval>:1`."""
-    child = sandbox.spawn("run", "-e", 'local fs = require("std:fs") print("loaded")')
+    child = sandbox.spawn("run", "-e", 'local fs = require("@neoc/fs") print("loaded")')
     prompt = answer_prompt(child, "o")
     text, status = finish(child)
-    assert "<eval>:1" in prompt and "std:fs" in prompt
+    assert "<eval>:1" in prompt and "@neoc/fs" in prompt
     assert status == 0 and "loaded" in text
 
 
@@ -153,7 +153,7 @@ def test_the_prompt_names_the_file_an_always_answer_will_write(sandbox):
 @pytest.mark.story(*STORY, ac=9)
 def test_a_script_reading_stdin_still_receives_what_was_typed_after_the_answer(sandbox):
     """A script that reads standard input itself still receives everything typed after the answer: neoc reads the answer a byte at a time and keeps nothing back."""
-    sandbox.write("main.luau", 'local fs = require("std:fs")\nlocal s = fs.read("/dev/stdin")\nprint("GOT[" .. tostring(s) .. "]")')
+    sandbox.write("main.luau", 'local fs = require("@neoc/fs")\nlocal s = fs.read("/dev/stdin")\nprint("GOT[" .. tostring(s) .. "]")')
     child = sandbox.spawn("run", "main.luau")
     answer_prompt(child, "o\nhello\nworld")  # the answer and the script's own input arrive together
     import time

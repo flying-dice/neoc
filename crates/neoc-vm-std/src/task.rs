@@ -1,11 +1,11 @@
-//! Cooperative tasks: `std:task`.
+//! Cooperative tasks: `@neoc/task`.
 //!
 //! The scheduler is [`neoc_vm_core::scheduler`]; this is what a script reaches of it. Tasks run on the same queue
 //! as `@lute/task`'s threads, in Lute's order, and `neoc run` lasts until they have all ended (a task still waiting
 //! when the script returns is waited for, not cancelled).
 //!
 //! ```lua
-//! local task = require("std:task")
+//! local task = require("@neoc/task")
 //! local slept = task.wait(0.2) -- seconds; other tasks run meanwhile
 //! ```
 //!
@@ -21,7 +21,7 @@
 //! are typed (`function(a: number)`) is refused by the checker (tying them to `args` would take generic type packs,
 //! which the declarations do not have): a script annotates them `unknown` and narrows, or closes over the values.
 
-#[mlua_ir::module("std:task")]
+#[mlua_ir::module("@neoc/task")]
 pub mod task {
     use mlua::{Lua, MultiValue, Value};
     use mlua_ir::{Callback, Live, LuaError, Object, Variadic};
@@ -168,7 +168,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let task: mlua::Table = lua.load(r#"return require("std:task")"#).eval().unwrap();
+        let task: mlua::Table = lua.load(r#"return require("@neoc/task")"#).eval().unwrap();
         lua.globals().set("task", task).unwrap();
         lua
     }
@@ -329,15 +329,24 @@ mod tests {
             .eval_async()
             .await
             .unwrap();
-        assert!(refused[0].contains("std:task.cancel: argument #1 'task'"), "{refused:#?}");
-        assert!(refused[1].contains("std:task.cancel: argument #1 'task'"), "{refused:#?}");
-        assert!(refused[2].contains("std:task.wait: argument #1 'secs': expected a number"), "{refused:#?}");
-        assert!(refused[3].contains("std:task.wait: argument #1 'secs': expected a number"), "{refused:#?}");
+        assert!(refused[0].contains("@neoc/task.cancel: argument #1 'task'"), "{refused:#?}");
+        assert!(refused[1].contains("@neoc/task.cancel: argument #1 'task'"), "{refused:#?}");
         assert!(
-            refused[4].contains("std:task.spawn: argument #1 'body': expected a function"),
+            refused[2].contains("@neoc/task.wait: argument #1 'secs': expected a number"),
             "{refused:#?}"
         );
-        assert!(refused[5].contains("std:task.delay: argument #1 'secs': expected a number"), "{refused:#?}");
+        assert!(
+            refused[3].contains("@neoc/task.wait: argument #1 'secs': expected a number"),
+            "{refused:#?}"
+        );
+        assert!(
+            refused[4].contains("@neoc/task.spawn: argument #1 'body': expected a function"),
+            "{refused:#?}"
+        );
+        assert!(
+            refused[5].contains("@neoc/task.delay: argument #1 'secs': expected a number"),
+            "{refused:#?}"
+        );
     }
 
     /// Varargs: what follows the function is what it is called with, `nil`s and live values included.
@@ -376,12 +385,12 @@ mod tests {
         let lua = engine();
         let failed = TaskError::Failed { reason: "boom".to_owned() };
         for (name, error) in [("failed", failed), ("cancelled", TaskError::Cancelled)] {
-            let value = mlua_ir::error_value(&error, &lua, "std:task.Task:await").unwrap();
+            let value = mlua_ir::error_value(&error, &lua, "@neoc/task.Task:await").unwrap();
             lua.globals().set(name, value).unwrap();
         }
         let (kind, reason, text, cancelled): (String, String, String, String) =
             lua.load("return failed.kind, failed.reason, tostring(failed), cancelled.kind").eval().unwrap();
         assert_eq!((kind.as_str(), reason.as_str(), cancelled.as_str()), ("failed", "boom", "cancelled"));
-        assert_eq!(text, "std:task.Task:await: failed: boom");
+        assert_eq!(text, "@neoc/task.Task:await: failed: boom");
     }
 }

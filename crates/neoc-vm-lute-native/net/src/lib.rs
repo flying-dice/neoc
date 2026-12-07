@@ -917,6 +917,11 @@ mod tests {
 
     /// A script that closes a WebSocket whose peer has stopped reading ends anyway: what was queued gets the close
     /// time limit, then the connection is dropped and the run let go; `onclose(1000, "")` has run.
+    ///
+    /// How much a system takes into its own buffer for a peer that does not read differs: Linux and macOS take a few
+    /// MiB, so a 32 MiB message waits in neoc; Windows took the whole message in under 40 ms (CI, December 2026), so
+    /// nothing was left queued and the run rightly ended at once. A second message is queued behind it, which waits
+    /// on every system while the first fills the buffer unread.
     #[test]
     fn a_close_ends_the_run_when_the_peer_stops_reading() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -941,7 +946,9 @@ mod tests {
                 &lua,
                 &format!(
                     r#"local ws = client.websocket("ws://127.0.0.1:{port}", {{ onclose = function(code) closed = code end }})
-                    ws:send(string.rep("x", 32 * 1024 * 1024))
+                    local message = string.rep("x", 32 * 1024 * 1024)
+                    ws:send(message)
+                    ws:send(message)
                     ws:close()"#
                 ),
             );

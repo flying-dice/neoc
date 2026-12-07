@@ -1,4 +1,4 @@
-local u = require("lib:unicode")
+local u = require("@neoc/unicode")
 local ascii = string.rep("Normalized identifier 0123 ", 512)
 local mixed = string.rep("cafe\u{301} ", 2048)
 return {

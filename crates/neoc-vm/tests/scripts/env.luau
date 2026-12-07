@@ -1,12 +1,12 @@
 --!strict
--- std:env as a script sees it: its answers, then what it asserts. The answers are a file per platform family
+-- @neoc/env as a script sees it: its answers, then what it asserts. The answers are a file per platform family
 -- (env.unix.json, env.windows.json).
-local env = require("std:env")
+local env = require("@neoc/env")
 local out = {}
 
 -- What depends on the machine (its system and processor, the user's folders, where the test runs) is answered as
 -- what holds on every machine, so the answers are those of any checkout on any machine of the family.
-local path = require("std:path")
+local path = require("@neoc/path")
 local function one_of(value: string, ...: string): boolean
   return table.find({ ... }, value) ~= nil
 end
@@ -44,16 +44,16 @@ do
       and missing.kind == "not_present"
       and missing.name == "_NEOC_DEFINITELY_MISSING_XYZ_42"
   )
-  assert(missing.op == "std:env.var")
+  assert(missing.op == "@neoc/env.var")
   assert(
-    tostring(missing) == "std:env.var: not_present: _NEOC_DEFINITELY_MISSING_XYZ_42: environment variable not found"
+    tostring(missing) == "@neoc/env.var: not_present: _NEOC_DEFINITELY_MISSING_XYZ_42: environment variable not found"
   )
 
   -- a wrong argument is refused with its place
   local ok, refused = pcall(function()
     env.var(42 :: any) -- deliberate refusal test: a number is not a name
   end)
-  assert(not ok and tostring(refused):find("std:env.var: argument #1 'key'", 1, true))
+  assert(not ok and tostring(refused):find("@neoc/env.var: argument #1 'key'", 1, true))
 
   -- the module table is read-only
   assert(not pcall(function()

@@ -1,4 +1,4 @@
-//! INI files: `lib:ini`.
+//! INI files: `@neoc/ini`.
 //!
 //! Backed by the `rust-ini` crate, behind a pass that normalises the dialect first: comment and delimiter symbols
 //! of the caller's choosing, bare keys (a key with no value is a flag), and the characters rust-ini would read its
@@ -52,7 +52,7 @@ fn wide(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-#[mlua_ir::module("lib:ini")]
+#[mlua_ir::module("@neoc/ini")]
 pub mod ini {
     use std::collections::BTreeMap;
     use std::fmt::Write as _;
@@ -277,7 +277,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: Table = lua.load(r#"return require("lib:ini")"#).eval().unwrap();
+        let m: Table = lua.load(r#"return require("@neoc/ini")"#).eval().unwrap();
         lua.globals().set("ini", m).unwrap();
         lua
     }
@@ -414,7 +414,7 @@ mod tests {
     fn parse_error_unclosed_section() {
         let (kind, text) = refused(&engine(), r#""[bad""#);
         assert_eq!(kind, "unclosed_section");
-        assert_eq!(text, "lib:ini.parse: unclosed_section: line 1: unclosed section header");
+        assert_eq!(text, "@neoc/ini.parse: unclosed_section: line 1: unclosed section header");
     }
 
     #[test]
@@ -456,7 +456,7 @@ mod tests {
             return tostring(e)
             "#,
         );
-        assert!(refused.contains("lib:ini.parse: argument #2 'opts'"), "got: {refused}");
+        assert!(refused.contains("@neoc/ini.parse: argument #2 'opts'"), "got: {refused}");
     }
 
     #[test]
@@ -523,6 +523,6 @@ mod tests {
             return tostring(err)
             "#,
         );
-        assert!(e.contains("lib:ini.stringify: argument #1 'config'"), "got: {e}");
+        assert!(e.contains("@neoc/ini.stringify: argument #1 'config'"), "got: {e}");
     }
 }

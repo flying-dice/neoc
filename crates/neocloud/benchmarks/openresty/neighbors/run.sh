@@ -67,7 +67,7 @@ for number in {1..10}; do
     mkdir "$folder"
     cp "$here/neocloud.luau" "$folder/main.luau"
     permissions='"neocloud:http","neocloud:node","neocloud:cache"'
-    if [ "$number" = 10 ]; then permissions+=',"lib:hash","lib:base64","lib:http"'; fi
+    if [ "$number" = 10 ]; then permissions+=',"@neoc/hash","@neoc/base64","@neoc/http"'; fi
     printf '{"app":"%s","http_concurrency":%s,"apis":[%s]}\n' "$app" "$http_concurrency" "$permissions" > "$folder/neocloud.json"
 done
 # The NeoCloud service UID must be able to read these synthetic fixtures.

@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-std"
-description = "The std:* modules of neoc's Lua runtime"
+description = "The @neoc/* modules of neoc's Lua runtime that mirror the Rust standard library (formerly std:*)"
 version.workspace = true
 edition.workspace = true
 publish = false
@@ -25,19 +25,19 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"
 parking_lot = { workspace = true }
 futures = { version = "0.3", default-features = false, features = ["std"] }
 uuid = { version = "1", features = ["v4", "v7"] }
-# `std:fs`: iterative tree walks, and the operating system's own directory watching (9.0 at least: see
+# `@neoc/fs`: iterative tree walks, and the operating system's own directory watching (9.0 at least: see
 # `src/fs/watch.rs`).
 walkdir = "2"
 notify = "9.0"
-# `std:fs` stages a cross-device move beside its destination.
+# `@neoc/fs` stages a cross-device move beside its destination.
 tempfile = "3"
 
-# `std:process` kills a process's whole group.
+# `@neoc/process` kills a process's whole group.
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }
 
 [features]
-# What the tests of the modules built on `std:io` and `std:net` share (`io::testing`, `net::port_is_free`), for the
+# What the tests of the modules built on `@neoc/io` and `@neoc/net` share (`io::testing`, `net::port_is_free`), for the
 # crates that have such modules to enable in their dev-dependencies.
 testing = []
 

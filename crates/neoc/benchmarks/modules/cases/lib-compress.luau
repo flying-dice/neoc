@@ -1,4 +1,4 @@
-local compress = require("lib:compress")
+local compress = require("@neoc/compress")
 
 local raw = string.rep("neoc sample row 0123456789\0\xFF\n", 4096)
 local gzip = assert(compress.encode("gzip", raw))

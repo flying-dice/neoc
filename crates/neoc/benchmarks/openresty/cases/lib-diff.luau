@@ -1,4 +1,4 @@
-local diff = require("lib:diff")
+local diff = require("@neoc/diff")
 local prefix = string.rep("common prefix\n", 512)
 local suffix = string.rep("common suffix\n", 512)
 local before = prefix .. "OLD\n" .. suffix

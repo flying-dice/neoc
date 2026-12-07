@@ -1,4 +1,4 @@
-//! `lib:websocket` against a tungstenite server in this process: text and binary both ways, the close handshake
+//! `@neoc/websocket` against a tungstenite server in this process: text and binary both ways, the close handshake
 //! with its code and reason, a subprotocol, a refused upgrade, and a socket taken over as lines.
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -51,7 +51,7 @@ async fn echo() -> u16 {
 
 async fn run(lua: &Lua, port: u16, script: &str) -> String {
     lua.globals().set("base", format!("ws://127.0.0.1:{port}")).unwrap();
-    lua.load(format!("local websocket = require('lib:websocket')\n{script}"))
+    lua.load(format!("local websocket = require('@neoc/websocket')\n{script}"))
         .eval_async()
         .await
         .unwrap_or_else(|e| panic!("script failed: {e}"))
@@ -130,7 +130,7 @@ async fn a_closed_port_is_a_connect_error() {
         r#"
         -- the default connect_timeout (10 s): Windows retries a refused connect for about 2 s before it gives up
         local _, err = websocket.connect(base)
-        assert(err ~= nil and err.kind == "connect" and err.op == "lib:websocket.connect", tostring(err))
+        assert(err ~= nil and err.kind == "connect" and err.op == "@neoc/websocket.connect", tostring(err))
         return "ok"
         "#,
     )

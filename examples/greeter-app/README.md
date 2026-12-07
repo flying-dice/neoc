@@ -4,14 +4,14 @@ A neoc app (`neoc init --kind app`) that uses the Luau library [`text_utils`](..
 
 ```sh
 LUA_PATH="../text_utils/?.luau;;" neoc run main.luau                         # hello from The Greeter App, Version Één: the-greeter-app-version-een (5 words, "The Greeter…")
-LUA_PATH="../text_utils/?.luau;;" neoc run --allow lib:test greet.test.lua   # the test
+LUA_PATH="../text_utils/?.luau;;" neoc run --allow @neoc/test greet.test.lua   # the test
 ```
 
 ## In neoc
 
 - `main.luau` requires `greet` (`greet.luau`, a neighbour, found by the default `package.path`), which requires
   `text_utils`.
-- `neoc.json` is only `"allow": ["lib:unicode"]`: the permission `text_utils` needs. For `neoc run main.luau` it is what you allow; for a
+- `neoc.json` is only `"allow": ["@neoc/unicode"]`: the permission `text_utils` needs. For `neoc run main.luau` it is what you allow; for a
   package (`neoc run <dir>`, `app.zip`) it is a request that you confirm once.
 - `text_utils` is found by Lua's own mechanism. `package.path` starts as `LUA_PATH`, and a `;;` in it stands for the
   default (`./?.luau;./?.lua;./?/init.luau;./?/init.lua`), so `LUA_PATH="../text_utils/?.luau;;"` puts the library
@@ -19,9 +19,9 @@ LUA_PATH="../text_utils/?.luau;;" neoc run --allow lib:test greet.test.lua   # t
   `package.path = "../text_utils/?.luau;" .. package.path` (what a DCS hook does); or copying `text_utils.luau` next to
   `main.luau`.
 - `LUA_PATH="../text_utils/?.luau;;" neoc bundle main.luau -o greeter.luau` writes one file with `text_utils` inside
-  (each bundled module becomes a `package.preload` entry); `neoc run --allow lib:unicode greeter.luau` runs it on its
+  (each bundled module becomes a `package.preload` entry); `neoc run --allow @neoc/unicode greeter.luau` runs it on its
   own, with no `LUA_PATH`.
-- To share the app: `neoc run <dir>`, or a `.zip` / `.tar.gz` of the folder (`neoc run app.zip`). The first run asks you to confirm `lib:unicode` (without a terminal: `--allow lib:unicode`). An archive must
+- To share the app: `neoc run <dir>`, or a `.zip` / `.tar.gz` of the folder (`neoc run app.zip`). The first run asks you to confirm `@neoc/unicode` (without a terminal: `--allow @neoc/unicode`). An archive must
   contain every file it needs, so for the library either copy it in or bundle first.
 
 ## In NeoCloud

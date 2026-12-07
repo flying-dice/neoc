@@ -67,7 +67,7 @@ fn whole(number: f64) -> i64 {
     number as i64
 }
 
-/// A reply as a script sees it: scalars as values, lists and maps as `lib:json` handles.
+/// A reply as a script sees it: scalars as values, lists and maps as `@neoc/json` handles.
 fn reply(value: Reply) -> Option<Node> {
     fn json(value: Reply) -> Value {
         match value {
@@ -175,7 +175,7 @@ pub mod api {
         run(&lua, Command::HDel(key, fields.0)).await
     }
 
-    /// `HGETALL`: every field, as one `lib:json` object.
+    /// `HGETALL`: every field, as one `@neoc/json` object.
     #[host("Wait")]
     pub async fn hgetall(lua: Lua, key: String) -> mlua::Result<Option<Node>> {
         run(&lua, Command::HGetAll(key)).await
@@ -215,7 +215,7 @@ pub mod api {
         run(&lua, Command::ZCard(key)).await
     }
 
-    /// `ZRANGE` by rank (negative counts from the end), as one `lib:json` array.
+    /// `ZRANGE` by rank (negative counts from the end), as one `@neoc/json` array.
     #[host("Wait")]
     pub async fn zrange(
         lua: Lua,
@@ -228,7 +228,7 @@ pub mod api {
         run(&lua, Command::ZRange { key, start, stop, rev: o.rev, with_scores: o.withscores }).await
     }
 
-    /// `ZRANGE … BYSCORE` (inclusive), as one `lib:json` array.
+    /// `ZRANGE … BYSCORE` (inclusive), as one `@neoc/json` array.
     #[host("Wait")]
     pub async fn zrangebyscore(
         lua: Lua,

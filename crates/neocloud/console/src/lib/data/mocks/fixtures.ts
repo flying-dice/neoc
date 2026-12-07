@@ -14,14 +14,14 @@ export const projects: Project[] = [
   {
     name: "notes", revision: "9f3a21c7b8d4", label: "release v1.4.0", deployed_at: now() - 3 * 3600, modules: 6, assets: 14, crons: ["*/5 * * * *"], queues: ["thumbs"],
     vars: 3, secrets: 2, kv: 128, tables: 4, revisions: 7,
-    apis: ["neocloud:http", "neocloud:kv", "neocloud:env", "lib:json"], granted: ["neocloud:http", "neocloud:kv", "neocloud:env", "lib:json"], pending: [],
+    apis: ["neocloud:http", "neocloud:kv", "neocloud:env", "@neoc/json"], granted: ["neocloud:http", "neocloud:kv", "neocloud:env", "@neoc/json"], pending: [],
     source: { kind: "github", location: "flying-dice/neocloud-notes", auto_deploy: true, title: "Notes", description: "Framework7 notes", sync_error: null, live: "v1.4.0", live_asset: "notes-1.4.0.tar.gz", latest: "v1.4.0", needs_approval: null, extra: [] },
   },
   {
     name: "desktop", revision: "41b7d0e9aa13", label: "release v0.9.2", deployed_at: now() - 26 * 3600, modules: 3, assets: 40, crons: [], queues: [],
     vars: 0, secrets: 0, kv: 12, tables: 0, revisions: 2,
     apis: ["neocloud:http", "neocloud:kv"], granted: ["neocloud:http", "neocloud:kv"], pending: [],
-    source: { kind: "gitlab", location: "team/desktop", auto_deploy: false, title: null, description: null, sync_error: null, live: "v0.9.2", live_asset: null, latest: "v0.10.0", needs_approval: "v0.10.0", extra: ["lib:http", "lib:websocket"] },
+    source: { kind: "gitlab", location: "team/desktop", auto_deploy: false, title: null, description: null, sync_error: null, live: "v0.9.2", live_asset: null, latest: "v0.10.0", needs_approval: "v0.10.0", extra: ["@neoc/http", "@neoc/websocket"] },
   },
   {
     name: "scratch", revision: null, label: null, deployed_at: 0, modules: 0, assets: 0, crons: [], queues: [], vars: 0, secrets: 0, kv: 0, tables: 0, revisions: 0,
@@ -30,7 +30,7 @@ export const projects: Project[] = [
   },
   {
     name: "mirror", revision: "00aa11bb22cc", label: "release v2.0.0", deployed_at: now() - 90, modules: 2, assets: 0, crons: [], queues: [], vars: 1, secrets: 0, kv: 0, tables: 0, revisions: 1,
-    apis: ["neocloud:http", "lib:websocket"], granted: ["neocloud:http"], pending: ["lib:websocket"],
+    apis: ["neocloud:http", "@neoc/websocket"], granted: ["neocloud:http"], pending: ["@neoc/websocket"],
     source: { kind: "github", location: "acme/mirror", auto_deploy: true, title: null, description: null, sync_error: "401 from api.github.com: bad credentials", live: "v2.0.0", live_asset: null, latest: "v2.0.0", needs_approval: null, extra: [] },
   },
 ];
@@ -50,7 +50,7 @@ export const cluster: Cluster = {
 export const platform: Platform = {
   node: "node-a",
   adapters: { cache: "postgres", queue: "kafka", source: "github, gitlab", telemetry: ["webhook"] },
-  modules: { platform: ["neocloud:http", "neocloud:kv", "neocloud:cache", "neocloud:sql", "neocloud:queue", "neocloud:cron", "neocloud:env"], library: ["lib:json", "lib:unicode", "lib:http"], native: ["hello_native", "sqlite_ext"] },
+  modules: { platform: ["neocloud:http", "neocloud:kv", "neocloud:cache", "neocloud:sql", "neocloud:queue", "neocloud:cron", "neocloud:env"], library: ["@neoc/json", "@neoc/unicode", "@neoc/http"], native: ["hello_native", "sqlite_ext"] },
   limits: { call_budget_ms: 5000, vm_memory_mb: 64, pool_size: 2, idle_evict_secs: 300, bundle_bytes: 8_388_608 },
   security: { api_token: true, secrets_encrypted: true },
 };
@@ -73,13 +73,13 @@ export const revisions: Revision[] = [
 export const savedRevision = "c0ffee123456";
 
 /** The same revisions with a rollback to one of them held: it needs modules the app has since lost. */
-export const heldRevisions: Revision[] = revisions.map((r) => (r.id === "a77c0e12d3f9" ? { ...r, held: ["lib:http", "neocloud:queue"] } : r));
+export const heldRevisions: Revision[] = revisions.map((r) => (r.id === "a77c0e12d3f9" ? { ...r, held: ["@neoc/http", "neocloud:queue"] } : r));
 
 /** The changes to the notes app's modules, newest first: who or what made each. */
 export const grantHistory: GrantEvent[] = [
-  { module: "lib:json", action: "granted", by: "mcp", at: now() - 240 },
+  { module: "@neoc/json", action: "granted", by: "mcp", at: now() - 240 },
   { module: "neocloud:env", action: "granted", by: "install", at: now() - 3 * 3600 },
-  { module: "lib:http", action: "revoked", by: "console", at: now() - 2 * 86400 },
+  { module: "@neoc/http", action: "revoked", by: "console", at: now() - 2 * 86400 },
   { module: "neocloud:kv", action: "granted", by: "cli", at: now() - 9 * 86400 },
   { module: "neocloud:http", action: "granted", by: "dev", at: now() - 9 * 86400 },
 ];
@@ -93,7 +93,7 @@ export const bundle: Bundle = {
     "public/app.css": "body { font-family: system-ui; }\n",
   },
   vars: { GREETING: "hello", REGION: "eu" },
-  apis: ["neocloud:http", "neocloud:kv", "neocloud:env", "lib:json"],
+  apis: ["neocloud:http", "neocloud:kv", "neocloud:env", "@neoc/json"],
   crons: ["*/5 * * * *"],
   queues: { thumbs: { max_retries: 5, share: ["desktop"] }, emails: { max_retries: null } },
   resources: { kv: { registry: { share: "*", access: "read" }, drafts: {} }, sql: { archive: { share: ["desktop"] } } },
@@ -140,7 +140,7 @@ export const catalog: CatalogApp = {
     release("v1.5.0-rc.1", { prerelease: true, name: "1.5.0 release candidate" }),
     release("v1.4.0", { status: "deployed", revision: "9f3a21c7b8d4", built_at: now() - 3 * 3600, live: true }),
     release("v1.3.0", { status: "preview", revision: "41b7d0e9aa13", built_at: now() - 2 * 86400 }),
-    release("v1.2.1", { status: "superseded", extra: ["lib:http"] }),
+    release("v1.2.1", { status: "superseded", extra: ["@neoc/http"] }),
     release("v1.2.0", { status: "failed", error: "neocloud.json is missing from the archive root" }),
     release("v1.1.0", { status: "building" }),
     release("v1.0.0", { status: "no-asset", asset: null, asset_size: null, version: null }),
@@ -149,15 +149,15 @@ export const catalog: CatalogApp = {
 
 /** What NeoCloud offers apps, as the grants endpoint lists it. */
 const offer = (kind: OfferedModule["kind"], names: Record<string, string>): OfferedModule[] =>
-  Object.entries(names).map(([name, summary]) => ({ module: `${kind === "platform" ? "neocloud" : kind}:${name}`, kind, summary }));
+  Object.entries(names).map(([name, summary]) => ({ module: kind === "platform" ? `neocloud:${name}` : `@${kind}/${name}`, kind, summary }));
 export const offered: OfferedModule[] = [
   ...offer("platform", {
     http: "Handle HTTP requests and build responses", kv: "Key-value storage in the app's own and bound namespaces", cache: "Fast shared cache: strings, hashes and sorted sets",
     sql: "SQL in the app's own Postgres schema, and bound databases", queue: "Send and consume messages on queues", cron: "Run scheduled work on cron expressions",
     env: "Read the app's variables and secrets", node: "Which node, app and revision is running",
   }),
-  ...offer("std", { collections: "Sets, deques and other collections", io: "Standard streams and in-memory readers and writers", path: "Build and take apart file paths (no file access)", task: "Run async tasks and wait on them", time: "Clocks, sleeping and durations" }),
-  ...offer("lib", {
+  ...offer("neoc", { collections: "Sets, deques and other collections", io: "Standard streams and in-memory readers and writers", path: "Build and take apart file paths (no file access)", task: "Run async tasks and wait on them", time: "Clocks, sleeping and durations" }),
+  ...offer("neoc", {
     base64: "Base64 encoding and decoding", crypto: "Encryption, signing and key derivation", hash: "SHA-2, SHA-3 and other digests", http: "Make outgoing HTTP requests to any host",
     json: "JSON handles onto Rust-held documents", log: "Write leveled log lines", regex: "Regular expressions", unicode: "Unicode text: graphemes, normalisation, width",
     url: "Parse and build URLs", websocket: "Outgoing WebSocket connections to any host",
@@ -168,8 +168,8 @@ export const offered: OfferedModule[] = [
 ];
 /** An app's grants as the endpoint answers: pending is the declared modules not granted. */
 export const grantsOf = (granted: string[], declared: string[]): Grants => ({ granted, declared, pending: declared.filter((m) => !granted.includes(m)), offered });
-export const allGranted = grantsOf(["neocloud:http", "neocloud:kv", "neocloud:env", "lib:json"], ["neocloud:http", "neocloud:kv", "neocloud:env", "lib:json"]);
-export const somePending = grantsOf(["neocloud:http", "lib:json"], ["neocloud:http", "neocloud:kv", "neocloud:sql", "lib:json"]);
+export const allGranted = grantsOf(["neocloud:http", "neocloud:kv", "neocloud:env", "@neoc/json"], ["neocloud:http", "neocloud:kv", "neocloud:env", "@neoc/json"]);
+export const somePending = grantsOf(["neocloud:http", "@neoc/json"], ["neocloud:http", "neocloud:kv", "neocloud:sql", "@neoc/json"]);
 export const noneGranted = grantsOf([], ["neocloud:http", "neocloud:kv"]);
 
 export const settings: Settings = { mode: "light", accent: null, radius: 0.625 };
@@ -189,7 +189,7 @@ export const invokeResult: InvokeResult = { status: 200, node: "node-a", ms: 18,
 /** The same catalog with its newest release held until its extra modules are accepted. */
 export const heldCatalog: CatalogApp = {
   ...catalog,
-  releases: catalog.releases.map((r) => (r.tag === "v1.5.0-rc.1" ? { ...r, status: "needs-approval" as const, needs_approval: true, extra: ["lib:http", "neocloud:queue"] } : r)),
+  releases: catalog.releases.map((r) => (r.tag === "v1.5.0-rc.1" ? { ...r, status: "needs-approval" as const, needs_approval: true, extra: ["@neoc/http", "neocloud:queue"] } : r)),
 };
 const summaries = Object.fromEntries(offered.map((m) => [m.module, m.summary]));
 export const catalogRows: ReleaseRow[] = releaseRows(catalog.releases, summaries);

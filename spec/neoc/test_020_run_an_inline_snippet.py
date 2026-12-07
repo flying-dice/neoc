@@ -36,14 +36,14 @@ def test_a_fault_in_the_snippet_names_the_chunk_eval(sandbox):
 @pytest.mark.story(*STORY, ac=4)
 def test_permissions_work_as_for_a_script_with_call_site_eval_line(sandbox):
     """Permissions work as for a script: an unallowed module is asked about or refused, with the call site `<eval>:<line>` and the source line."""
-    res = sandbox.eval('local a = 1\nlocal fs = require("std:fs")')
+    res = sandbox.eval('local a = 1\nlocal fs = require("@neoc/fs")')
     assert res.returncode == 1 and "<eval>:2" in res.flat_stderr, res
-    assert 'local fs = require("std:fs")' in res.stderr  # the source line
-    child = sandbox.spawn("run", "-e", 'local a = 1\nlocal fs = require("std:fs")')
+    assert 'local fs = require("@neoc/fs")' in res.stderr  # the source line
+    child = sandbox.spawn("run", "-e", 'local a = 1\nlocal fs = require("@neoc/fs")')
     prompt = answer_prompt(child, "n")
     finish(child)
-    assert "<eval>:2" in flat(prompt) and 'local fs = require("std:fs")' in prompt
-    assert sandbox.run("--allow", "std:fs", "-e", 'require("std:fs") print("ok")').stdout.strip() == "ok"
+    assert "<eval>:2" in flat(prompt) and 'local fs = require("@neoc/fs")' in prompt
+    assert sandbox.run("--allow", "@neoc/fs", "-e", 'require("@neoc/fs") print("ok")').stdout.strip() == "ok"
 
 
 @pytest.mark.story(*STORY, ac=5)

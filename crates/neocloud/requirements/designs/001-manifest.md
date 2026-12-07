@@ -40,7 +40,7 @@ There is deliberately no field for module folders, native paths or a package pat
   "vars": { "GREETING": "hello" },
   "crons": ["*/5 * * * *"],
   "queues": { "jobs": { "max_retries": 3, "share": ["indexer"] } },
-  "apis": ["neocloud:http", "neocloud:kv", "neocloud:sql", "lib:json"],
+  "apis": ["neocloud:http", "neocloud:kv", "neocloud:sql", "@neoc/json"],
   "resources": { "kv": { "catalog": { "share": ["indexer"], "access": "read" } } },
   "resource_allowlist": ["kv://apps/registry", "ipc://*/tools_*"],
   "exports": { "create_note": { "share": ["indexer"] } }

@@ -1,23 +1,28 @@
 //! The registry of the runtime's modules: every module an mlua-ir `#[module]` declares in a crate the program links, by
-//! name. `package.preload` (see [`package`](crate::package)) is made from it.
+//! name. The `@neoc` mount of the resolver (see [`luau_require`](crate::luau_require)) is made from it.
 //!
-//! Two namespaces: `std:*` mirrors the Rust standard library, `lib:*` is gap-fillers and neoc's
-//! own modules. A crate the runtime does not carry is a native module on `package.cpath`. A script reaches a module only through
-//! `require("namespace:name")`; there is no ambient global.
+//! neoc's own library is required as `@neoc/<name>` (`require("@neoc/fs")`), beside Lute's `@std/*`, and granted by
+//! that name. A crate the runtime does not carry is a native module, granted by its library's bare name. A script
+//! reaches a module only through `require`; there is no ambient global.
 //!
-//! A module appears here by existing: writing `#[mlua_ir::module("lib:base64")] pub mod base64 { ... }` registers it
+//! A module appears here by existing: writing `#[mlua_ir::module("@neoc/base64")] pub mod base64 { ... }` registers it
 //! (the macro submits it to `mlua_ir::modules()`), wherever the crate that declares it is, as long as the program
 //! links that crate. `neoc-vm` links every module of the runtime.
 
+use ::std::borrow::Cow;
 use ::std::cmp::max;
+use ::std::fmt;
 use ::std::sync::Arc;
-use std::fmt::Write as _;
 
 use mlua::{Lua, Table};
 use mlua_ir::ModuleEntry;
 use mlua_ir::ir::ModuleKind;
 
 use strsim::levenshtein;
+
+/// The alias neoc's own library answers to: `require("@neoc/fs")`. The resolver mounts it whatever a project's
+/// configuration says, as it mounts `@lute`.
+pub const ALIAS: &str = "neoc";
 
 /// Soft cap on how many namespace members a `require` error inlines before it truncates with a `(+N more)` tail.
 const MAX_AVAILABLE_LIST: usize = 50;
@@ -26,7 +31,7 @@ pub(crate) fn entries() -> impl Iterator<Item = &'static ModuleEntry> {
     mlua_ir::modules().into_iter().filter(|entry| entry.kind == ModuleKind::Require)
 }
 
-/// The module names (`"lib:json"`, ...), sorted.
+/// The module names (`"@neoc/json"`, ...), sorted.
 pub fn names() -> impl Iterator<Item = &'static str> {
     entries().map(|entry| entry.name)
 }
@@ -37,6 +42,37 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 #[must_use]
 pub fn build(lua: &Lua, name: &str) -> Option<mlua::Result<Table>> {
     entries().find(|entry| entry.name == name).map(|entry| (entry.install)(lua))
+}
+
+/// Whether `name` is written as a built-in module's grant is: scoped, `@neoc/fs` or `@lute/process`. A native library
+/// is granted by its bare name (`simd_json`).
+#[must_use]
+pub fn is_scoped(name: &str) -> bool {
+    name.starts_with('@')
+}
+
+/// A name as the policy, the grants and an embedder's scans of a script know it. Luau's require-by-string takes an
+/// alias in any case, so `require("@NEOC/json")` loads `@neoc/json`: the `@neoc` scope in any case is `@neoc`. The
+/// module's own name keeps its case, and any other name is as given. Every check of a required name goes through this
+/// first, so what loads is what is granted.
+#[must_use]
+pub fn canonical(name: &str) -> Cow<'_, str> {
+    let scope = format!("@{ALIAS}/");
+    match name.get(..scope.len()) {
+        Some(written) if written != scope && written.eq_ignore_ascii_case(&scope) => {
+            Cow::Owned(format!("{scope}{}", &name[scope.len()..]))
+        }
+        _ => Cow::Borrowed(name),
+    }
+}
+
+/// The name that took the place of a former built-in name: `std:fs` and `lib:json` are `@neoc/fs` and `@neoc/json`
+/// now, when the program carries that module. `None` for any other name.
+#[must_use]
+pub fn renamed(name: &str) -> Option<String> {
+    let (namespace, module) = name.split_once(':')?;
+    let now = format!("@{ALIAS}/{module}");
+    (matches!(namespace, "std" | "lib") && names().any(|known| known == now)).then_some(now)
 }
 
 /// Where in a script a `require` was made: the first frame outside the loader that has a line.
@@ -94,7 +130,7 @@ pub trait RequirePolicy: Send + Sync {
     }
 }
 
-/// The policy of an engine, kept in its app data so a module (`lib:compile`) can read what the script was granted.
+/// The policy of an engine, kept in its app data so a module (`@neoc/compile`) can read what the script was granted.
 pub(crate) struct PolicyHandle(pub(crate) Arc<dyn RequirePolicy>);
 
 /// The [`RequirePolicy`] `lua`'s `require` consults, or `None` for an engine that offers every module.
@@ -143,15 +179,16 @@ fn find_closest<'a>(requested: &str, candidates: &[&'a str], threshold: usize) -
         .map(|(c, _)| c)
 }
 
-/// `"json"` matches `"lib:json"`: the shortest candidate with that suffix, ties broken alphabetically.
+/// `"json"` matches `"@neoc/json"`, and `"kv"` an embedder's namespaced `"neocloud:kv"`: the shortest candidate whose
+/// last part, after its scope's `/` or its namespace's `:`, is `name`, ties broken alphabetically.
 fn find_by_suffix<'a>(name: &str, candidates: &[&'a str]) -> Option<&'a str> {
     if name.is_empty() {
         return None;
     }
-    let suffix = format!(":{name}");
+    let (scoped, namespaced) = (format!("/{name}"), format!(":{name}"));
     candidates
         .iter()
-        .filter(|c| c.ends_with(&suffix))
+        .filter(|c| c.ends_with(&scoped) || c.ends_with(&namespaced))
         .min_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)))
         .copied()
 }
@@ -163,40 +200,120 @@ fn truncate_list(members: &[&str], cap: usize) -> String {
     }
 }
 
-/// What a "not found" message adds to a name that is not a module: what was meant, and what exists, each led by a
-/// space (so `""` when there is nothing to add).
+/// What a "not found" message adds to a name that is not a module: what was meant, and what exists. It is written each
+/// part led by a space (` — did you mean "@neoc/json"? available: @neoc/json`), so `""` when there is nothing to add.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Hint {
+    /// What was meant: `did you mean "@neoc/json"?`, or a former name's new one (`std:fs is now @neoc/fs`).
+    pub meant: Option<String>,
+    /// What exists where the name was looked for: `@neoc/base64, @neoc/json`, or `@neoc/<name>`.
+    pub available: Option<String>,
+}
+
+impl fmt::Display for Hint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(meant) = &self.meant {
+            write!(f, " — {meant}")?;
+        }
+        if let Some(list) = &self.available {
+            write!(f, " available: {list}")?;
+        }
+        Ok(())
+    }
+}
+
+/// The hint for a name that is not a module, among the `known` ones.
 #[must_use]
 pub fn hint(name: &str, known: &[&str]) -> String {
-    let namespace = name.find(':').map(|pos| &name[..pos]);
+    closest(name, known).to_string()
+}
+
+/// A `require` that found no module, raised as an external error so an embedder (the CLI's diagnostics) tells it from
+/// any other failure by its type, `error.downcast_ref::<NotFound>()`, never by its words. A loader that raises is a
+/// failure of that loader and is not this.
+///
+/// It reads as the error it replaced, so a script that catches it gets the same text: `require: unknown module "x"` and
+/// the hint from the resolver, and from `package.loaders` what mlua wrote of the runtime error it was (`runtime error:
+/// module 'x' not found:` and what each loader said, as it said it).
+#[derive(Debug)]
+pub struct NotFound {
+    /// The name `require` was given.
+    pub name: String,
+    /// What was meant, and what exists.
+    pub hint: Hint,
+    /// Where it was looked for, in the order looked, a loader of the script's own included: each line a loader said
+    /// (the preload loader's own line aside, which is the hint), then the policy's advice. Empty from the resolver.
+    pub tried: Vec<String>,
+    /// Everything said, as it was said, for the text.
+    said: Said,
+}
+
+#[derive(Debug)]
+enum Said {
+    /// By the resolver, of a name below a mount that is no module there (`@neoc/jsn`).
+    Resolver,
+    /// By `package.loaders`: each loader's text, one after another.
+    Loaders(String),
+}
+
+impl NotFound {
+    /// The resolver's: `name` is below a mount, and no module there; what was meant is among `known`.
+    #[must_use]
+    pub fn unknown(name: &str, known: &[&str]) -> Self {
+        Self { name: name.to_owned(), hint: closest(name, known), tried: Vec::new(), said: Said::Resolver }
+    }
+
+    /// `package.loaders`': every loader said why not, and `said` is all they said, one after another. `hint` is the
+    /// preload loader's, and `tried` the lines of the others.
+    #[must_use]
+    pub fn searched(name: &str, hint: Hint, tried: Vec<String>, said: String) -> Self {
+        Self { name: name.to_owned(), hint, tried, said: Said::Loaders(said) }
+    }
+}
+
+impl fmt::Display for NotFound {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.said {
+            Said::Resolver => write!(f, "require: unknown module {:?}{}", self.name, self.hint),
+            Said::Loaders(said) => write!(f, "runtime error: module '{}' not found:{said}", self.name),
+        }
+    }
+}
+
+impl std::error::Error for NotFound {}
+
+/// What was meant by a name that is not a module, among the `known` ones, and what exists.
+#[must_use]
+pub fn closest(name: &str, known: &[&str]) -> Hint {
+    // the scope of a scoped name with its slash (`@neoc/` for `@neoc/jsn`), or the namespace of a namespaced one with
+    // its colon (`neocloud:` for `neocloud:htp`)
+    let namespace = name
+        .strip_prefix('@')
+        .and_then(|rest| rest.find('/'))
+        .map(|pos| &name[..=pos + 1])
+        .or_else(|| name.find(':').map(|pos| &name[..=pos]));
     let suggestion = if namespace.is_some() {
         find_closest(name, known, max(1, name.len() / 3))
     } else {
         find_by_suffix(name, known)
     };
-    let mut message = String::new();
-    if let Some(suggestion) = suggestion {
-        let _ = write!(message, " — did you mean {suggestion:?}?");
-    }
     let available = match namespace {
         Some(namespace) => {
-            let prefix = format!("{namespace}:");
-            let mut members: Vec<&str> = known.iter().filter(|k| k.starts_with(&prefix)).copied().collect();
+            let mut members: Vec<&str> = known.iter().filter(|k| k.starts_with(namespace)).copied().collect();
             members.sort_unstable();
             (!members.is_empty()).then(|| truncate_list(&members, MAX_AVAILABLE_LIST))
         }
-        None if suggestion.is_none() => Some("std:<name>, lib:<name>".to_owned()),
+        None if suggestion.is_none() => Some(format!("@{ALIAS}/<name>")),
         None => None,
     };
-    if let Some(list) = available {
-        let _ = write!(message, " available: {list}");
-    }
-    message
+    Hint { meant: suggestion.map(|suggestion| format!("did you mean {suggestion:?}?")), available }
 }
 
-/// The error an embedder with its own `require` raises for a name that is not a module: what was meant, and what exists.
+/// The error an embedder with its own `require` raises for a name that is not a module: what was meant, and what exists
+/// ([`NotFound::unknown`]).
 #[must_use]
 pub fn unknown_module(name: &str, known: &[&str]) -> mlua::Error {
-    mlua::Error::external(format!("require: unknown module {name:?}{}", hint(name, known)))
+    mlua::Error::external(NotFound::unknown(name, known))
 }
 
 #[cfg(test)]
@@ -237,8 +354,8 @@ mod tests {
     #[test]
     fn a_policy_is_kept_with_the_engine_and_a_refusal_names_the_site() {
         let error =
-            permission_denied("lib:x", &CallSite { chunk: "a.lua".into(), line: 4, file: None }, "no");
-        assert_eq!(error.to_string(), "require: permission denied for module \"lib:x\" at a.lua:4 — no");
+            permission_denied("@neoc/x", &CallSite { chunk: "a.lua".into(), line: 4, file: None }, "no");
+        assert_eq!(error.to_string(), "require: permission denied for module \"@neoc/x\" at a.lua:4 — no");
         let lua = Lua::new();
         assert!(policy(&lua).is_none());
         install_package(&lua, &PackageConfig::default().policed(Arc::new(Deny))).unwrap();
@@ -247,8 +364,92 @@ mod tests {
 
     #[test]
     fn the_closest_name_wins_and_ties_break_alphabetically() {
-        assert_eq!(find_closest("lib:jsn", &["lib:json", "lib:base64"], 2), Some("lib:json"));
-        assert_eq!(find_closest("lib:json", &["lib:json"], 2), None);
-        assert_eq!(find_closest("lib:zzz", &["lib:bbb", "lib:aaa"], 3), Some("lib:aaa"));
+        assert_eq!(find_closest("@neoc/jsn", &["@neoc/json", "@neoc/base64"], 2), Some("@neoc/json"));
+        assert_eq!(find_closest("@neoc/json", &["@neoc/json"], 2), None);
+        assert_eq!(find_closest("@neoc/zzz", &["@neoc/bbb", "@neoc/aaa"], 3), Some("@neoc/aaa"));
+    }
+
+    #[test]
+    fn a_hint_names_what_was_meant_and_what_the_scope_holds() {
+        let known = ["@neoc/json", "@neoc/base64", "@lute/process"];
+        assert_eq!(
+            hint("@neoc/jsn", &known),
+            r#" — did you mean "@neoc/json"? available: @neoc/base64, @neoc/json"#
+        );
+        assert_eq!(
+            hint("@lute/proces", &known),
+            r#" — did you mean "@lute/process"? available: @lute/process"#
+        );
+        // a scope with nothing in it lists nothing; a bare name is matched on its last part
+        assert_eq!(hint("@acme/x", &known), "");
+        // a namespaced name (an embedder's `neocloud:http`) is matched within its namespace
+        assert_eq!(
+            hint("neocloud:htp", &["neocloud:http", "@neoc/http"]),
+            r#" — did you mean "neocloud:http"? available: neocloud:http"#
+        );
+        assert_eq!(hint("json", &known), r#" — did you mean "@neoc/json"?"#);
+        // a bare name is matched on the last part of an embedder's namespaced module too (`require("kv")` in NeoCloud)
+        assert_eq!(hint("kv", &["neocloud:kv", "@neoc/json"]), r#" — did you mean "neocloud:kv"?"#);
+        assert_eq!(hint("http", &["neocloud:http", "@neoc/http"]), r#" — did you mean "@neoc/http"?"#);
+        assert_eq!(hint("nothing", &known), " available: @neoc/<name>");
+        assert_eq!(hint("", &known), " available: @neoc/<name>");
+    }
+
+    #[test]
+    fn a_scoped_name_is_a_built_in_grant_and_a_bare_one_a_native_library() {
+        assert!(is_scoped("@neoc/fs") && is_scoped("@lute/process"));
+        assert!(!is_scoped("simd_json") && !is_scoped("std:fs"));
+    }
+
+    #[test]
+    fn the_resolvers_not_found_is_typed_and_reads_as_it_did() {
+        let error = unknown_module("@neoc/jsn", &["@neoc/json"]);
+        let Some(not_found) = error.downcast_ref::<NotFound>() else {
+            panic!("not a NotFound: {error:?}");
+        };
+        assert_eq!(not_found.name, "@neoc/jsn");
+        assert_eq!(
+            not_found.hint,
+            Hint {
+                meant: Some(r#"did you mean "@neoc/json"?"#.to_owned()),
+                available: Some("@neoc/json".to_owned())
+            }
+        );
+        assert!(not_found.tried.is_empty());
+        // its parts are seen in a debug print, as a test failure shows them
+        let shown = format!("{not_found:?}");
+        assert!(shown.contains(r#"name: "@neoc/jsn""#) && shown.contains("Resolver"), "{shown}");
+        let searched = NotFound::searched(
+            "x",
+            not_found.hint.clone(),
+            vec!["no file './x.luau'".to_owned()],
+            String::new(),
+        );
+        assert!(format!("{searched:?}").contains("Loaders"), "{searched:?}");
+        assert_eq!(
+            error.to_string(),
+            r#"require: unknown module "@neoc/jsn" — did you mean "@neoc/json"? available: @neoc/json"#
+        );
+        assert_eq!(Hint::default().to_string(), "");
+    }
+
+    #[test]
+    fn the_neoc_scope_in_any_case_is_neoc_and_the_module_keeps_its_case() {
+        assert_eq!(canonical("@NEOC/json"), "@neoc/json");
+        assert_eq!(canonical("@Neoc/Json"), "@neoc/Json");
+        assert!(matches!(canonical("@neoc/json"), Cow::Borrowed("@neoc/json")));
+        for other in ["@lute/fs", "@LUTE/fs", "@neocx/json", "@NEOC", "neocloud:kv", "json", "", "@né/x"] {
+            assert!(matches!(canonical(other), Cow::Borrowed(same) if same == other), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_former_name_is_renamed_only_to_a_module_the_program_carries() {
+        // the tests link one module of neoc's own, `@neoc/neoctest` (in `luau_require`'s tests)
+        assert_eq!(renamed("lib:neoctest").as_deref(), Some("@neoc/neoctest"));
+        assert_eq!(renamed("std:neoctest").as_deref(), Some("@neoc/neoctest"));
+        assert_eq!(renamed("vnd:neoctest"), None);
+        assert_eq!(renamed("std:nothing"), None);
+        assert_eq!(renamed("neoctest"), None);
     }
 }

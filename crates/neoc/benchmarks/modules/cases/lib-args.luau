@@ -1,4 +1,4 @@
-local args = require("lib:args")
+local args = require("@neoc/args")
 local global = {
     { name = "verbose", short = "v", type = "boolean" },
     { name = "color", type = "boolean" },
