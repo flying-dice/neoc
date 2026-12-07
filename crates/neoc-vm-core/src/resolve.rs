@@ -75,12 +75,20 @@ impl PathStyle {
     pub const NATIVE: Self = if cfg!(windows) { Self::Windows } else { Self::Posix };
 
     /// `path` [normalised](normalize) as this style reads it, so that one file has one path: on Windows written with
-    /// `/` for every separator, its network root kept ([`normalize_rooted`]).
+    /// `/` for every separator, its root kept against `..`, a drive's (`C:/`) as a network share's
+    /// ([`normalize_rooted`]).
     #[must_use]
     pub fn normalize(self, path: &str) -> String {
         match self {
             Self::Posix => normalize(path),
-            Self::Windows => normalize_rooted(&path.replace('\\', "/")),
+            Self::Windows => {
+                let path = path.replace('\\', "/");
+                match drive_root(&path) {
+                    // `C:` before the rest, which starts with the `/` that `normalize` keeps
+                    Some(_) => format!("{}{}", &path[..2], normalize(&path[2..])),
+                    None => normalize_rooted(&path),
+                }
+            }
         }
     }
 
@@ -92,27 +100,43 @@ impl PathStyle {
         self.normalize(&path.replace('\\', "/"))
     }
 
-    /// `path` (normalised) split after its network root (`//server/share`), on Windows; `None` elsewhere, where a
-    /// leading `//` is no root.
+    /// The root `path` (normalised) is below, when it is absolute: `/`, and on Windows also a drive's (`C:/`) and a
+    /// network share's (`//server/share`, or `//server` alone). `None` for a relative path, which is below the
+    /// source's own root. A path cannot climb above its root, and the root is the parent of the folders in it.
     #[must_use]
-    pub fn network_root(self, path: &str) -> Option<(&str, &str)> {
+    pub fn root(self, path: &str) -> Option<&str> {
         match self {
+            Self::Windows => network_root(path).map(|(root, _)| root).or_else(|| drive_root(path)),
             Self::Posix => None,
-            Self::Windows => network_root(path),
         }
+        .or_else(|| path.starts_with('/').then_some("/"))
     }
 
-    /// `path` (normalised) and `name` joined, normalised. A path that ends with its separator (the root `/`) is given
-    /// no other, so `/` and `tools` are `/tools`, not the network path `//tools`.
+    /// `path` (normalised) and `name` joined ([`child`]), normalised.
     #[must_use]
     pub fn join(self, path: &str, name: &str) -> String {
-        let joined = match path {
-            "" => name.to_owned(),
-            root if root.ends_with('/') => format!("{root}{name}"),
-            path => format!("{path}/{name}"),
-        };
-        self.normalize(&joined)
+        self.normalize(&child(path, name))
     }
+}
+
+/// `name` below `path`, as Luau's navigator steps into a child (Lute's `ModulePath::toChild`): appended after one `/`,
+/// neither split nor normalised, so a `\` in `name` stays in its one component on every system and a `..` after it
+/// removes it whole. A path that ends with its separator (a root: `/`, `C:/`) is given no other, so `/` and `tools`
+/// are `/tools`, not the network path `//tools`.
+#[must_use]
+pub fn child(path: &str, name: &str) -> String {
+    match path {
+        "" => name.to_owned(),
+        root if root.ends_with('/') => format!("{root}{name}"),
+        path => format!("{path}/{name}"),
+    }
+}
+
+/// The Windows drive root (`C:/`) that `path`, written with `/`, starts with.
+fn drive_root(path: &str) -> Option<&str> {
+    let bytes = path.as_bytes();
+    let drive = bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/';
+    drive.then(|| &path[..3])
 }
 
 /// The file system: `path` is handed to the operating system as it is.
@@ -384,8 +408,6 @@ mod tests {
         assert_eq!(Windows.normalize("//server/share/../x"), "//server/share/x");
         assert_eq!(Posix.lute_normalize(r"\\server\share\..\x"), "/server/x");
         assert_eq!(Windows.lute_normalize(r"\\server\share\..\x"), "//server/share/x");
-        assert_eq!(Posix.network_root("//server/share/a"), None);
-        assert_eq!(Windows.network_root("//server/share/a"), Some(("//server/share", "/a")));
         assert_eq!(FsSource.path_style(), PathStyle::NATIVE);
         assert_eq!(PathStyle::NATIVE == Windows, cfg!(windows));
         assert_eq!(MemorySource::default().path_style(), Posix);
@@ -407,6 +429,44 @@ mod tests {
         }
         assert_eq!(Posix.join("lib", r"a\b"), r"lib/a\b");
         assert_eq!(Windows.join("lib", r"a\b"), "lib/a/b");
+        assert_eq!(Windows.join("C:/", "tools"), "C:/tools");
+    }
+
+    /// A child is its component appended after one `/`, never split or normalised, as Luau's navigator steps into it:
+    /// `a\b` stays one component, and `..` in it stays for the file system to read.
+    #[test]
+    fn a_child_is_appended_as_the_navigator_names_it() {
+        assert_eq!(child("", "a"), "a");
+        assert_eq!(child("lib", r"a\b"), r"lib/a\b");
+        assert_eq!(child("lib", r"a\..\b"), r"lib/a\..\b");
+        assert_eq!(child("/", "tools"), "/tools");
+        assert_eq!(child("C:/", "tools"), "C:/tools");
+        assert_eq!(child("//server/share", "a"), "//server/share/a");
+    }
+
+    /// An absolute path's root is `/`, and on Windows also a drive's (`C:/`) and a network share's; a relative path has
+    /// none. On Windows `..` does not climb above a drive's root either.
+    #[test]
+    fn an_absolute_path_is_below_its_root() {
+        use PathStyle::{Posix, Windows};
+        for style in [Posix, Windows] {
+            assert_eq!(style.root("/tools/x"), Some("/"), "{style:?}");
+            assert_eq!(style.root("/"), Some("/"), "{style:?}");
+            assert_eq!(style.root("tools/x"), None, "{style:?}");
+            assert_eq!(style.root(""), None, "{style:?}");
+        }
+        assert_eq!(Windows.root("C:/tools"), Some("C:/"));
+        assert_eq!(Windows.root("C:/"), Some("C:/"));
+        assert_eq!(Windows.root("C:"), None);
+        assert_eq!(Windows.root("C:x"), None);
+        assert_eq!(Windows.root("//server/share/a"), Some("//server/share"));
+        assert_eq!(Windows.root("//server"), Some("//server"));
+        assert_eq!(Posix.root("C:/tools"), None);
+        assert_eq!(Windows.normalize(r"C:\a\..\..\b"), "C:/b");
+        assert_eq!(Windows.normalize(r"C:\"), "C:/");
+        assert_eq!(Windows.normalize("C:/.."), "C:/");
+        assert_eq!(Windows.lute_normalize(r"C:\x\.."), "C:/");
+        assert_eq!(Posix.normalize("C:/.."), "");
     }
 
     #[test]

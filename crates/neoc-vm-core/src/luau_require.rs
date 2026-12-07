@@ -57,9 +57,13 @@ enum Root {
 pub struct LuteRequirer {
     source: Arc<dyn ModuleSource>,
     root: Root,
-    /// The module or folder below the root, `/`-separated and normalised; `""` is the root.
+    /// The module or folder below the root, as Luau's navigator walks it: normalised where it was reset or jumped to,
+    /// then a `/` and a component for each step into a child, as Lute's `ModulePath` has it, so `a\b` from an alias's
+    /// path is one component on every system and `..` removes it whole. `""` is the source's root; an absolute path
+    /// starts at its own ([`PathStyle::root`]). The file system reads it [normalised](Self::file_path).
     path: String,
-    /// The file `path` resolves to, with its extension; `None` for a folder with no `init` file.
+    /// The file `path` resolves to, with its extension, as the file system reads it; `None` for a folder with no `init`
+    /// file.
     resolved: Option<String>,
     /// The native module `resolved` stands for, below `@lute` (found once, when the path resolved).
     native: Option<&'static LuteModule>,
@@ -229,6 +233,12 @@ impl LuteRequirer {
         }
     }
 
+    /// The navigator's `path` below `root` as the file system reads it, normalised by the source's style (on Windows
+    /// `a\b` is the folder `a/b`), as Lute hands the path it walked to the file system.
+    fn file_path(&self, root: Root, path: &str) -> String {
+        self.style(root).normalize(path)
+    }
+
     fn is_dir(&self, root: Root, path: &str) -> bool {
         match root {
             Root::Source => self.source.is_dir(path),
@@ -241,18 +251,20 @@ impl LuteRequirer {
     /// with neither is a step on the way (`Ok(None)`); two candidates are ambiguous.
     fn resolve(&self, root: Root, path: &str) -> Result<Option<String>, NavigateError> {
         let mut found = None;
+        // the last component as the navigator walked it, as Lute's `ModulePath::getRealPath` tells an `init` module
         let is_init = path.rsplit('/').next() == Some("init");
+        let file_path = self.file_path(root, path);
         if !path.is_empty() && !is_init {
             for extension in EXTENSIONS {
-                let candidate = format!("{path}.{extension}");
+                let candidate = format!("{file_path}.{extension}");
                 if self.is_file(root, &candidate) && found.replace(candidate).is_some() {
                     return Err(NavigateError::Ambiguous);
                 }
             }
         }
-        if self.is_dir(root, path) {
+        if self.is_dir(root, &file_path) {
             for extension in EXTENSIONS {
-                let candidate = self.style(root).join(path, &format!("init.{extension}"));
+                let candidate = self.style(root).join(&file_path, &format!("init.{extension}"));
                 if self.is_file(root, &candidate) && found.replace(candidate).is_some() {
                     return Err(NavigateError::Ambiguous);
                 }
@@ -396,19 +408,26 @@ impl Require for LuteRequirer {
     }
 
     fn to_parent(&mut self) -> Result<(), NavigateError> {
-        let share = self.style(self.root).network_root(&self.path);
-        if self.path.is_empty() || share.is_some_and(|(_, rest)| rest.is_empty()) {
-            // The root, or a network share's where the source has them (Windows): Luau stops looking for configuration
-            // here, and a path cannot climb above it.
+        let root = self.style(self.root).root(&self.path);
+        if self.path.is_empty() || root == Some(self.path.as_str()) {
+            // The source's root, or the root an absolute path is below (`/`; on Windows `C:/` or a network share): Luau
+            // stops looking for configuration here, and a path cannot climb above it.
             return Err(NavigateError::NotFound);
         }
-        let parent = self.path.rsplit_once('/').map_or_else(String::new, |(parent, _)| parent.to_owned());
-        self.go(self.root, parent)
+        // the last component goes, whole (Lute's `ModulePath::toParent`), and what is left of an absolute path is never
+        // less than its root: the parent of `/tools` is `/`, not the source's root
+        let parent = match (self.path.rsplit_once('/'), root) {
+            (Some((parent, _)), Some(root)) if parent.len() < root.len() => root,
+            (Some((parent, _)), _) => parent,
+            (None, _) => "",
+        };
+        self.go(self.root, parent.to_owned())
     }
 
     fn to_child(&mut self, name: &str) -> Result<(), NavigateError> {
-        // a name may hold a separator of the source (`a\b` from an alias's path, which Luau walks as it is written)
-        self.go(self.root, self.style(self.root).join(&self.path, name))
+        // the component as Luau's navigator hands it over, split only at `/` (`a\b` from an alias's path is one, as Lute's
+        // `ModulePath::toChild` keeps it); only the file system reads it normalised (`file_path`)
+        self.go(self.root, crate::resolve::child(&self.path, name))
     }
 
     fn has_module(&self) -> bool {
@@ -428,10 +447,11 @@ impl Require for LuteRequirer {
 
     fn has_config(&self) -> bool {
         // Only a regular file is a configuration: a named pipe or a device there would block the read.
-        let found = (self.root == Root::Source && self.source.is_dir(&self.path))
+        let folder = self.file_path(self.root, &self.path);
+        let found = (self.root == Root::Source && self.source.is_dir(&folder))
             .then(|| {
                 let style = self.style(Root::Source);
-                CONFIGS.iter().map(|config| style.join(&self.path, config)).find_map(|config| {
+                CONFIGS.iter().map(|config| style.join(&folder, config)).find_map(|config| {
                     self.source.exists(&config).then(|| self.source.read(&config)).flatten()
                 })
             })
@@ -685,6 +705,96 @@ mod tests {
             let answer = run_from(source, "main.luau", "return require('@root/tools/helper')");
             assert_eq!(answer.as_deref(), Ok("/tools/helper.luau"));
         }
+    }
+
+    /// Below a root (`/`; on Windows also a drive's, `C:/`, and a network share's, `//server/share`) the parent of a
+    /// folder is that root, never the folder neoc runs in, and a path cannot climb above it: `..` there fails as it does
+    /// at the source's own root.
+    #[test]
+    fn a_path_climbs_to_its_root_and_no_further() {
+        let files = [
+            // a Luau string, so `\\` is one `\` (Luau's JSON keeps escapes)
+            (
+                ".config.luau",
+                r#"return { luau = { aliases = { root = "/", drive = "C:\\", share = "\\\\server\\share" } } }"#,
+            ),
+            ("helper.luau", "return 'the working directory'"),
+            ("/tools/x.luau", "return 'x'"),
+            ("/helper.luau", "return debug.info(1, 's')"),
+            ("C:/tools/x.luau", "return 'x'"),
+            ("C:/helper.luau", "return debug.info(1, 's')"),
+            ("//server/share/tools/x.luau", "return 'x'"),
+            ("//server/share/helper.luau", "return debug.info(1, 's')"),
+        ];
+        for source in [ExactSource::new(&files), ExactSource::windows(&files)] {
+            let style = source.1;
+            let answer = run_from(source.clone(), "main.luau", "return require('@root/tools/../helper')");
+            assert_eq!(answer.as_deref(), Ok("/helper.luau"), "{style:?}");
+            let answer = run_from(source, "main.luau", "return require('@root/../helper')");
+            assert!(
+                answer.as_ref().is_err_and(|e| e.contains("could not get parent")),
+                "{style:?}: {answer:?}"
+            );
+        }
+        let windows = ExactSource::windows(&files);
+        for (alias, file) in [("drive", "C:/helper.luau"), ("share", "//server/share/helper.luau")] {
+            let script = format!("return require('@{alias}/tools/../helper')");
+            assert_eq!(run_from(windows.clone(), "main.luau", &script).as_deref(), Ok(file), "{alias}");
+            let script = format!("return require('@{alias}/../helper')");
+            let answer = run_from(windows.clone(), "main.luau", &script);
+            assert!(
+                answer.as_ref().is_err_and(|e| e.contains("could not get parent")),
+                "{alias}: {answer:?}"
+            );
+        }
+    }
+
+    /// A script named by an absolute path looks for configuration up to the root it is below and reads the root's own
+    /// (`/.luaurc`, on Windows `C:/.luaurc` too), never the configuration of the folder neoc runs in.
+    #[test]
+    fn a_configuration_search_from_an_absolute_path_ends_at_its_root() {
+        let files = [
+            (".luaurc", r#"{"aliases": {"util": "./cwd"}}"#),
+            ("cwd.luau", "return 'the working directory'"),
+            ("/.luaurc", r#"{"aliases": {"util": "./lib/util"}}"#),
+            ("/project/main.luau", "return 'main'"),
+            ("/lib/util.luau", "return debug.info(1, 's')"),
+            ("C:/.luaurc", r#"{"aliases": {"util": "./lib/util"}}"#),
+            ("C:/project/main.luau", "return 'main'"),
+            ("C:/lib/util.luau", "return debug.info(1, 's')"),
+        ];
+        for source in [ExactSource::new(&files), ExactSource::windows(&files)] {
+            let style = source.1;
+            let answer = run_from(source, "@/project/main.luau", "return require('@util')");
+            assert_eq!(answer.as_deref(), Ok("/lib/util.luau"), "{style:?}");
+        }
+        let answer =
+            run_from(ExactSource::windows(&files), r"@C:\project\main.luau", "return require('@util')");
+        assert_eq!(answer.as_deref(), Ok("C:/lib/util.luau"));
+    }
+
+    /// An alias's path is walked a component at a time, split only at `/`, as Luau's navigator walks it
+    /// (`navigateThroughPath`) and Lute steps into each (`ModulePath::toChild`): `a\b` is one component on every system,
+    /// so the `..` after it removes it whole, and `./a\b/../helper` is the `helper` beside the configuration. On
+    /// Windows the file system still reads `a\b` as the folder `a/b`, which must be there.
+    #[test]
+    fn an_aliass_component_is_walked_whole_as_lute_walks_it() {
+        let config = (".config.luau", r#"return { luau = { aliases = { ab = "./a\\b/../helper" } } }"#);
+        let beside = ("helper.luau", "return debug.info(1, 's')");
+        let inside = ("a/helper.luau", "return 'inside a'");
+        let windows = ExactSource::windows(&[config, beside, inside, ("a/b/x.luau", "return 'x'")]);
+        let posix = ExactSource::new(&[config, beside, inside, ("a\\b/x.luau", "return 'x'")]);
+        for source in [windows, posix] {
+            let style = source.1;
+            let answer = run_from(source, "main.luau", "return require('@ab')");
+            assert_eq!(answer.as_deref(), Ok("./helper.luau"), "{style:?}");
+        }
+        // with no `a\b` to step into, the walk fails there, as Lute's "could not resolve child component"
+        let answer = run_from(ExactSource::windows(&[config, beside]), "main.luau", "return require('@ab')");
+        assert!(
+            answer.as_ref().is_err_and(|e| e.contains("could not resolve child component")),
+            "{answer:?}"
+        );
     }
 
     /// On Windows, `a\b` and `a/b` are one file, so an alias written with `\` (`./a\b`, whose path Luau walks without
