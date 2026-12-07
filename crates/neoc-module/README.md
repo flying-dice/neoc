@@ -22,8 +22,10 @@ module = ["neoc-module/module"]   # mlua's module mode for the shipped library; 
 
 [dependencies]
 # the one pin: the release of neoc you test with (the same tag as the binary), which brings its mlua and mlua-ir
-neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.2.0" }
+neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.3.0" }
 ```
+
+After changing the pin, record it with `cargo update -p neoc-module` and commit `Cargo.lock`: the kit builds `--locked`. The examples on this page, the walkthrough below included, need the v0.3.0 release.
 
 ```rust
 // src/lib.rs
@@ -209,10 +211,10 @@ default = ["module"]
 module = ["neoc-module/module"]          # mlua's module mode, for the shipped library
 
 [dependencies]
-neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.2.0", features = ["serde"] }
+neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.3.0", features = ["serde"] }
 
 [dev-dependencies]
-neoc-module-spec = { git = "https://github.com/flying-dice/neoc", tag = "v0.2.0" }
+neoc-module-spec = { git = "https://github.com/flying-dice/neoc", tag = "v0.3.0" }
 cucumber = "0.23"
 gungraun = "=0.20.1"
 ```
@@ -279,11 +281,11 @@ fn main() {
 
 Each repository pins one NeoC version in three places, and the tools refuse a mismatch with the fix in the message:
 
-| | a release (`0.2.0`) | edge (`develop`) |
+| | a release (`0.3.0`) | edge (`develop`) |
 |---|---|---|
-| `neoc-module`, `neoc-module-spec` in Cargo.toml | `{ git = "https://github.com/flying-dice/neoc", tag = "v0.2.0" }` | `{ git = "https://github.com/flying-dice/neoc", rev = "<develop commit>" }` |
-| kit image | `ghcr.io/flying-dice/neoc-module-kit:0.2.0` | `ghcr.io/flying-dice/neoc-module-kit:edge` |
-| workflows | `uses: …@v0.2.0` with `neoc: 0.2.0` | `uses: …@develop` with `neoc: edge` |
+| `neoc-module`, `neoc-module-spec` in Cargo.toml | `{ git = "https://github.com/flying-dice/neoc", tag = "v0.3.0" }` | `{ git = "https://github.com/flying-dice/neoc", rev = "<develop commit>" }` |
+| kit image | `ghcr.io/flying-dice/neoc-module-kit:0.3.0` | `ghcr.io/flying-dice/neoc-module-kit:edge` |
+| workflows | `uses: …@v0.3.0` with `neoc: 0.3.0` | `uses: …@develop` with `neoc: edge` |
 
 - The kit (every command, and the workflows' first job, `neoc-kit doctor --strict`) reads Cargo.lock. Under a release kit,
   `neoc-module` and `neoc-module-spec` must be at that release's tag or its commit. Under edge, a `tag` pin is
@@ -299,7 +301,7 @@ Each repository pins one NeoC version in three places, and the tools refuse a mi
 ### The kit
 
 ```sh
-kit="docker run --rm -v $PWD:/work -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.2.0"
+kit="docker run --rm -v $PWD:/work -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.3.0"
 $kit spec                    # build, check, bench, then the spec (fails on a spec failure or a bench gate)
 $kit spec --coverage --no-bench   # the spec against an instrumented library: 100% of src/ lines or fail
 $kit coverage-units          # the unit tests under cargo llvm-cov: 100% of src/ lines or fail
@@ -325,9 +327,9 @@ permissions:
   actions: read          # lets the workflow check its own ref against `neoc`
 jobs:
   ci:
-    uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@v0.2.0
+    uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@v0.3.0
     with:
-      neoc: 0.2.0
+      neoc: 0.3.0
 ```
 
 First `doctor --strict`: the pins and the [DRY rules](../../tooling/module-kit/README.md#dry-rules). Then on Linux
@@ -339,7 +341,7 @@ and the kit's `bench/out` is uploaded as `bench-<name>-linux-<arch>`. On macOS a
 
 | input | default | |
 |---|---|---|
-| `neoc` | required | `edge` or a NeoC release such as `0.2.0` (`v0.2.0` is accepted) |
+| `neoc` | required | `edge` or a NeoC release such as `0.3.0` (`v0.3.0` is accepted) |
 | `config` | `bench/kit.toml` | the module's kit.toml: its name, crate path, library name, features and spec test |
 | `spec-args` | `""` | extra arguments to `spec` on Linux, such as `--trials 12` |
 | `units` | `true` | run the gungraun unit benches |
@@ -364,9 +366,9 @@ jobs:
     permissions:
       contents: write    # attach to the release (on a tag only, but the grant is checked on every run)
       actions: read
-    uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.2.0
+    uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.3.0
     with:
-      neoc: 0.2.0
+      neoc: 0.3.0
 ```
 
 For each of `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` (on ubuntu-22.04 and ubuntu-22.04-arm, so
@@ -379,7 +381,7 @@ is unpacked and its library loaded, refused without its grant, and put through t
 
 | input | default | |
 |---|---|---|
-| `neoc` | required | a NeoC release such as `0.2.0`; edge is refused |
+| `neoc` | required | a NeoC release such as `0.3.0`; edge is refused |
 | `config` | `bench/kit.toml` | the module's kit.toml |
 | `types` | `types/<name>.d.luau` | the declarations shipped in the archive |
 | `spec` | `true` | run the spec against each unpacked library |
