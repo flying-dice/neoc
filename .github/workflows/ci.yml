@@ -196,27 +196,52 @@ jobs:
         run: |
           # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words
           cargo build $ARGS
-      # bun runs story 030's scoreboard: the `@needs-bun` features below and the scoreboard step after them.
-      - uses: oven-sh/setup-bun@v2
-        if: env.ARGS != '' && matrix.os == 'ubuntu-latest' && needs.changes.outputs.lute == 'true'
+      # The pinned Lute (v1.0.0's release binary, checked against its digests by scripts/lute.sh) runs story 030's
+      # scoreboard, which is Luau: the `@needs-lute` features below and the scoreboard step after them. Cached by
+      # version, platform and the script that pins the digests, and fetched here so a failed fetch fails at its own
+      # step. Linux and macOS run them; the Windows lane leaves them out by tag until scripts/lute.ps1 and the
+      # scoreboard's Windows paths have been seen to work on a Windows host.
+      - uses: actions/cache@v4
+        if: env.ARGS != '' && matrix.os != 'windows-latest' && needs.changes.outputs.lute == 'true'
         with:
-          bun-version: "1.4.5"
+          path: .tools/lute-1.0.0-*
+          key: pinned-lute-1.0.0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lute.sh') }}
+      # Then the launcher's cache is checked in throwaway copies (the real .tools is left alone): five concurrent first
+      # runs against an empty cache all succeed (the install takes no lock), a modified binary in the cache is replaced
+      # and never run, and an unwritable .tools fails at once. The release zip is kept beside the binary (the cache
+      # path above holds both) and `--archive` prints it, downloading it only when the cache did not have it; the
+      # installs, the check's and the first one's, all read that one copy (LUTE_ARCHIVE), checked against the same
+      # pinned digests, so a restored cache means no request at all, and a miss means one.
+      - name: Pinned Lute
+        if: env.ARGS != '' && matrix.os != 'windows-latest' && needs.changes.outputs.lute == 'true'
+        run: |
+          LUTE_ARCHIVE=$(scripts/lute.sh --archive)
+          export LUTE_ARCHIVE
+          scripts/lute.sh --version
+          scripts/lute-tests.cache-check.sh
       # the affected crates' tests: the runtime (`neoc-*`, with the `neoc` binary's CLI integration tests and Gherkin
       # spec) and NeoCloud (its store tests that need NEOCLOUD_TEST_DATABASE_URL are ignored without one).
       # Add a step with `if: env.ARGS != ''` for anything that is not a cargo test target.
-      # The Linux lane owns the features that need Docker (Lute's image) or bun, and fails them when either is missing;
-      # the others leave them out by tag (macOS runners have no Docker, and bun is set up on Linux only).
+      # The Linux lane owns the features that need Docker (Lute's image) and fails them when it is missing (macOS runners
+      # have no Docker). Linux and macOS run the `@needs-lute` features, which fail when the pinned Lute cannot be
+      # fetched or run; the Windows lane leaves them out by tag (above).
       - name: cargo test (affected packages)
         if: env.ARGS != ''
         run: |
-          if [ "$RUNNER_OS" != Linux ]; then export CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-bun'; fi
+          case "$RUNNER_OS" in
+            Linux) ;;
+            Windows) export CUCUMBER_FILTER_TAGS='not @needs-docker and not @needs-lute' ;;
+            *) export CUCUMBER_FILTER_TAGS='not @needs-docker' ;;
+          esac
           # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words
           cargo test --no-fail-fast $ARGS
       # Story 030's scoreboard: Lute v1.0.0's own test files run on the `neoc` built above (the selector puts `neoc` in
       # ARGS whenever `lute` is true). It fails when fewer pass than scripts/lute-tests.floor records, or when any file
-      # fails (an expected gap that fails outside its list included); raise the floor with the count when more pass. Its self-check runs first, over its fixtures. On Linux only: the scripts are bun.
+      # fails (an expected gap that fails outside its list included); raise the floor with the count when more pass. Its
+      # self-check runs first, over its fixtures. Both are Luau, run by the pinned Lute and never by the neoc they judge.
+      # On Linux only.
       - name: Lute scoreboard (story 030)
         if: env.ARGS != '' && matrix.os == 'ubuntu-latest' && needs.changes.outputs.lute == 'true'
         run: |
-          bun scripts/lute-tests.check.ts
-          bun scripts/lute-tests.ts --at-least "$(cat scripts/lute-tests.floor)"
+          scripts/lute.sh run scripts/lute-tests.check.luau
+          scripts/lute.sh run scripts/lute-tests.luau --at-least "$(cat scripts/lute-tests.floor)"

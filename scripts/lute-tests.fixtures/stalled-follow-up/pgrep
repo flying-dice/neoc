@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stands in for a `pgrep` whose first lookup names a survivor at once and whose every lookup after it stalls (as a hung
+# CIM provider does on Windows): first on PATH, the scoreboard must report both what it last saw and that its latest
+# lookup did not answer, and stop. LUTE_TESTS_STALLED_STATE names a file that marks the first lookup as made.
+if [ -n "${LUTE_TESTS_STALLED_STATE-}" ] && [ ! -e "$LUTE_TESTS_STALLED_STATE" ]; then
+  : >"$LUTE_TESTS_STALLED_STATE"
+  echo 99999
+  exit 0
+fi
+exec sleep 20

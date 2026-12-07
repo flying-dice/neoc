@@ -158,8 +158,8 @@ class Selector(unittest.TestCase):
     def test_the_lute_scoreboard_runs_when_neoc_or_its_own_files_change(self):
         for path in ("crates/neoc-vm-core/src/luau_require.rs", "crates/neoc-vm-lib/json/src/lib.rs", "crates/neoc/src/main.rs"):
             self.assertTrue(run(path)["lute"], path)
-        for path in ("scripts/lute-tests.ts", "scripts/lute-tests.check.ts", "scripts/lute-tests.floor",
-                     "scripts/lute-tests.fixtures/tests/std/pass.test.luau"):
+        for path in ("scripts/lute-tests.luau", "scripts/lute-tests.check.luau", "scripts/lute-tests.floor",
+                     "scripts/lute-tests.fixtures/tests/std/pass.test.luau", "scripts/lute.sh", "scripts/lute.ps1"):
             r = run(path)
             self.assertTrue(r["lute"] and not r["full"], path)
             self.assertEqual(r["packages"], ["neoc"], path)  # the job that runs it builds the binary

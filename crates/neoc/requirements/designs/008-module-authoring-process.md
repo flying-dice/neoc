@@ -87,7 +87,7 @@ exception: one documented line); no `unwrap`/`expect`/`panic` (workspace clippy)
 |---|---|---|---|
 | Requirements first | all | story + verifiable criteria (fd-plan vault; module repos: the story heads each `.feature`), decisions to Jira as NEOC Decision issues | **decided** (CLAUDE.md, memory) |
 | Gherkin, black box | all | features against the built artifact: `cargo test -p neoc --test features` in-tree; `kit spec` in module repos | **decided** (fd-build) |
-| Lute's own tests | `@lute/*` | `bun scripts/lute-tests.ts --at-least "$(cat scripts/lute-tests.floor)"`, floor only rises; feature 030 compares stdout/stderr with Lute's image | **decided** (026, lute-compat) |
+| Lute's own tests | `@lute/*` | `scripts/lute.sh run scripts/lute-tests.luau --at-least "$(cat scripts/lute-tests.floor)"` (the pinned Lute runs it), floor only rises; feature 030 compares stdout/stderr with Lute's image | **decided** (026, lute-compat) |
 | Coverage, two gates at 100% lines | all | in-tree Lute: `scripts/lute-coverage.sh` (white + black); module repos: `kit coverage-units`, `kit spec --coverage` | **decided** (fd-build); `lute-coverage.sh` lists only 8 packages (no `task`, `net`, `vm`, `luau`) |
 | Performance, fail >1.5x, warn >1.1x | all | reference by kind, below | partly **decided** |
 | Rust | all | `cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`, `cargo test -p <crate>`, `cargo deny check`; targeted tests only | **decided** |

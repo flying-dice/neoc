@@ -1,0 +1,14 @@
+#!/bin/sh
+# Stands in for a `pgrep` whose first lookup is slow and reports a survivor: first on PATH, it takes 1.6 s (most of the
+# scoreboard's 2 s grace) to name a process, as a loaded host's does, and every lookup after it is the real `pgrep`. The
+# scoreboard must ask again in what is left of the grace, not settle on the stale observation.
+# LUTE_TESTS_SLOW_LOOKUP_STATE names a file that marks the first lookup as made; LUTE_TESTS_SLOW_LOOKUP_SECONDS is how
+# long that lookup takes (1.6 by default).
+if [ -n "${LUTE_TESTS_SLOW_LOOKUP_STATE-}" ] && [ ! -e "$LUTE_TESTS_SLOW_LOOKUP_STATE" ]; then
+  : >"$LUTE_TESTS_SLOW_LOOKUP_STATE"
+  sleep "${LUTE_TESTS_SLOW_LOOKUP_SECONDS:-1.6}"
+  echo 99999
+  exit 0
+fi
+PATH=${PATH#*:}
+exec pgrep "$@"

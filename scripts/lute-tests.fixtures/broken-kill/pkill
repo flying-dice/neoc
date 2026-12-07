@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stands in for a `pkill` that cannot signal (as where process lookup is denied): first on PATH, it must make the
+# scoreboard report the run it could not stop and fail, not carry on as if the run had ended. It exits as
+# LUTE_TESTS_BROKEN_KILL_EXIT says (3 by default: pkill's "fatal error"); 1 is the status Linux's pkill gives when it
+# matched processes but could not signal them, which is also its status for "nothing matched", so the scoreboard must
+# keep what it printed. The message is the kind Linux's pkill prints.
+echo "pkill: cannot signal: operation not permitted" >&2
+exit "${LUTE_TESTS_BROKEN_KILL_EXIT:-3}"
