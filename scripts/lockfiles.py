@@ -67,7 +67,8 @@ def workspace_dependencies(root: str, lockfile: str, members: dict[str, tuple[st
     written is one. Local manifests are followed once each, so a cycle ends."""
     found: dict[str, str] = {}
     visited: set[str] = set()
-    pending = [os.path.join(root, os.path.dirname(lockfile), "Cargo.toml")]
+    start = os.path.join(root, os.path.dirname(lockfile), "Cargo.toml")
+    pending = [start]
     while pending:
         manifest = pending.pop()
         folder = os.path.realpath(os.path.dirname(manifest))
@@ -77,7 +78,8 @@ def workspace_dependencies(root: str, lockfile: str, members: dict[str, tuple[st
         for package in cargo_metadata(manifest)["packages"]:
             visited.add(os.path.realpath(os.path.dirname(package["manifest_path"])))
             for dependency in package["dependencies"]:
-                if not dependency.get("path"):
+                # Cargo locks dev-dependencies of the project's own members only, never of a dependency's
+                if not dependency.get("path") or (dependency.get("kind") == "dev" and manifest != start):
                     continue
                 target = os.path.realpath(dependency["path"])
                 if target in members:

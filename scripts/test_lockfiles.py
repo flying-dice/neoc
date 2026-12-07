@@ -160,6 +160,22 @@ class Cli(unittest.TestCase):
         self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
         self.assertIn("records neoc-module 0.2.0, but the workspace is at 0.3.0", run.stderr)
 
+    def test_a_dependencys_dev_dependency_on_a_workspace_crate_is_not_locked_and_not_followed(self):
+        # a standalone `neoc-module` 0.1.0 must not be judged against the workspace's 0.3.0 through a helper's tests
+        self.write("examples/helper/Cargo.toml",
+                   '[package]\nname = "helper"\nversion = "0.1.0"\nedition = "2021"\n\n[dev-dependencies]\n'
+                   'neoc-module = { path = "../../crates/neoc-module" }\n\n[workspace]\n')
+        self.write("examples/helper/src/lib.rs", "")
+        self.crate("examples/app", "neoc-module", "0.1.0", 'helper = { path = "../helper" }\n')
+        self.lockfile("examples/app")
+        # a project that does lock the workspace crate, so the check has one to pass
+        self.crate("examples/ok", "ok", "0.1.0", 'neoc-module = { path = "../../crates/neoc-module" }\n')
+        self.lockfile("examples/ok")
+        run = self.check()
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("examples/ok/Cargo.lock: current", run.stdout)
+        self.assertNotIn("examples/app", run.stdout + run.stderr)
+
     def test_a_cycle_of_local_crates_ends(self):
         self.crate("examples/a", "a", "0.1.0", 'b = { path = "../b" }\n')
         self.crate("examples/b", "b", "0.1.0", 'a = { path = "../a" }\nneoc-module = { path = "../../crates/neoc-module" }\n')
