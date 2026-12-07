@@ -76,6 +76,36 @@ Feature: Understand a failure from its message
     And stderr says `no file './plugin_thing.luau'`
     And stderr does not contain `stacktrace:`
 
+  @ac-2 @ac-10
+  Scenario: A loader's own "no field" answer is one of the places tried, in the order the loaders said them
+    Given a file `main.luau` containing:
+      """
+      table.insert(package.loaders, 1, function(name) return "no field 'plugin_thing' in the workspace registry" end)
+      local plugin = require("plugin_thing")
+      """
+    When I run neoc run main.luau
+    Then it exits with status 1
+    And stderr says `neoc::E0001`
+    And stderr contains these in order:
+      """
+      tried:
+      no field 'plugin_thing' in the workspace registry
+      no file './plugin_thing.luau'
+      """
+
+  @ac-2 @ac-8
+  Scenario: A loader that raises is that loader's failure, reported as Lute reports an error
+    Given a file `main.luau` containing:
+      """
+      table.insert(package.loaders, 1, function(name) error("module '" .. name .. "' not found: registry unavailable", 0) end)
+      local plugin = require("plugin_thing")
+      """
+    When I run neoc run main.luau
+    Then it exits with status 1
+    And stderr says `module 'plugin_thing' not found: registry unavailable`
+    And stderr says `stacktrace:`
+    And stderr does not contain `neoc::E0001`
+
   @ac-2 @ac-8
   Scenario Outline: A script's own error that quotes a failed require keeps its message and Lute's report
     Given a file `main.luau` containing:

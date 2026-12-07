@@ -64,5 +64,6 @@ pub mod std {
 }
 
 pub use neoc_vm_core::modules::{
-    ALIAS, CallSite, RequirePolicy, build, canonical, is_scoped, names, policy, renamed, unknown_module,
+    ALIAS, CallSite, Hint, NotFound, RequirePolicy, build, canonical, closest, is_scoped, names, policy,
+    renamed, unknown_module,
 };

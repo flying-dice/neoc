@@ -522,14 +522,19 @@ fn stdout_lacks(cli: &mut Cli, text: String) {
     assert!(!cli.last().stdout.contains(&text), "{:?}", cli.last());
 }
 
-#[then(regex = r"^stdout contains these in order:$")]
-fn stdout_in_order(cli: &mut Cli, step: &Step) {
-    let stdout = &cli.last().stdout;
+#[then(regex = r"^(stdout|stderr) contains these in order:$")]
+fn output_in_order(cli: &mut Cli, stream: String, step: &Step) {
+    let run = cli.last();
+    let output = if stream == "stdout" {
+        &run.stdout
+    } else {
+        &run.stderr
+    };
     let mut from = 0;
     for line in docstring(step).lines() {
-        let at = stdout[from..]
+        let at = output[from..]
             .find(line)
-            .unwrap_or_else(|| panic!("`{line}` not found in order: {:?}", cli.last()));
+            .unwrap_or_else(|| panic!("`{line}` not found in order: {run:?}"));
         from += at + line.len();
     }
 }

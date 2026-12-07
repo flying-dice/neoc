@@ -31,7 +31,8 @@ use mlua::{Function, Lua, MultiValue, Table, Value};
 
 use crate::engine::{install_runtime_state, load_source, make_bare_engine, make_read_only};
 use crate::modules::{
-    CallSite, PolicyHandle, RequirePolicy, call_site, entries, hint, permission_denied, policy,
+    CallSite, Hint, NotFound, PolicyHandle, RequirePolicy, call_site, closest, entries, permission_denied,
+    policy,
 };
 use crate::resolve::{
     DEFAULT_CPATH, DEFAULT_PATH, MemorySource, ModuleSource, NativeLoader, expand, initial_path,
@@ -184,7 +185,9 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     package.raw_set("cpath", config.cpath())?;
     let loaders = lua.create_table()?;
     let natives = Arc::new(Natives { native: config.native.clone(), policy: config.policy.clone() });
-    loaders.raw_push(preload_loader(lua, &package)?)?;
+    let preload_loader = preload_loader(lua, &package)?;
+    lua.set_named_registry_value(PRELOAD_LOADER, &preload_loader)?;
+    loaders.raw_push(preload_loader)?;
     loaders.raw_push(lua_loader(lua, &package, config.source.clone())?)?;
     loaders.raw_push(c_loader(lua, &package, &natives)?)?;
     loaders.raw_push(all_in_one_loader(lua, &package, &natives)?)?;
@@ -209,6 +212,10 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
 
 /// The registry key of the loaders of the built-in modules offered, by name (`@neoc/fs`): out of the script's reach.
 const BUILT_INS: &str = "neoc.package.built_ins";
+
+/// The registry key of the preload loader neoc made, so `require` knows that loader's word (the hint) from the others'
+/// by which loader said it, not by what it said.
+const PRELOAD_LOADER: &str = "neoc.package.preload_loader";
 
 /// The loader of the built-in module `name` (`@neoc/fs`) the engine offers, which the `@neoc` mount of the resolver
 /// calls: it asks the policy, then gives the module's one table. `None` when the engine does not offer it.
@@ -259,25 +266,30 @@ fn message(lua: &Lua, text: &str) -> mlua::Result<Value> {
 fn preload_loader(lua: &Lua, package: &Table) -> mlua::Result<Function> {
     let package = package.clone();
     lua.create_function(move |lua, name: String| {
-        let preload = table_of(&package, "preload")?;
-        let entry: Value = preload.get(name.as_str())?;
+        let entry: Value = table_of(&package, "preload")?.get(name.as_str())?;
         if !entry.is_nil() {
             return Ok(entry);
         }
-        // what there is: the preload entries, and the built-in modules offered (`@neoc/base64` for `base64`)
-        let offered = lua.named_registry_value::<Option<Table>>(BUILT_INS)?;
-        let mut known: Vec<String> = Vec::new();
-        for table in [Some(preload), offered].into_iter().flatten() {
-            known.extend(table.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key)));
-        }
-        known.sort_unstable();
-        known.dedup();
-        let known: Vec<&str> = known.iter().map(String::as_str).collect();
-        // a former built-in name says what it is called now, in place of the closest names
-        let hint = crate::modules::renamed(&name)
-            .map_or_else(|| hint(&name, &known), |now| format!(" — {name} is now {now}"));
+        let hint = preload_hint(lua, &package, &name)?;
         message(lua, &format!("\n\tno field package.preload['{name}']{hint}"))
     })
+}
+
+/// What the preload loader says was meant by a name it has no entry for, among the preload entries and the built-in
+/// modules offered (`@neoc/base64` for `base64`): a former built-in name's new name, or the closest names.
+fn preload_hint(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Hint> {
+    if let Some(now) = crate::modules::renamed(name) {
+        return Ok(Hint { meant: Some(format!("{name} is now {now}")), available: None });
+    }
+    let offered = lua.named_registry_value::<Option<Table>>(BUILT_INS)?;
+    let mut known: Vec<String> = Vec::new();
+    for table in [Some(table_of(package, "preload")?), offered].into_iter().flatten() {
+        known.extend(table.pairs::<String, Value>().filter_map(|pair| pair.ok().map(|(key, _)| key)));
+    }
+    known.sort_unstable();
+    known.dedup();
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    Ok(closest(name, &known))
 }
 
 fn lua_loader(lua: &Lua, package: &Table, source: Arc<dyn ModuleSource>) -> mlua::Result<Function> {
@@ -812,19 +824,32 @@ fn built_in_by_name(lua: &Lua, name: &str) -> Option<mlua::Result<Value>> {
 /// Finds the loader of `name` among `package.loaders`.
 fn find_loader(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Function> {
     let loaders = table_of(package, "loaders")?;
-    let mut said = String::new();
+    let preload = lua.named_registry_value::<Option<Function>>(PRELOAD_LOADER)?;
+    // all that was said, as it was said; the preload loader's hint; and the others' lines, in the order said
+    let (mut said, mut hint, mut tried) = (String::new(), Hint::default(), Vec::new());
     let mut index = 1;
     loop {
         match loaders.get::<Value>(index)? {
             Value::Nil => {
                 if let Some(advice) = policy(lua).and_then(|policy| policy.not_found(name)) {
                     let _ = write!(said, "\n\t{advice}");
+                    tried.push(advice);
                 }
-                return Err(mlua::Error::runtime(format!("module '{name}' not found:{said}")));
+                return Err(mlua::Error::external(NotFound::searched(name, hint, tried, said)));
             }
             Value::Function(loader) => match loader.call::<Value>(name)? {
                 Value::Function(module) => return Ok(module),
-                Value::String(text) => said.push_str(&text.to_string_lossy()),
+                Value::String(text) => {
+                    let text = text.to_string_lossy();
+                    if preload.as_ref() == Some(&loader) {
+                        hint = preload_hint(lua, package, name)?;
+                    } else {
+                        tried.extend(
+                            text.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned),
+                        );
+                    }
+                    said.push_str(&text);
+                }
                 _ => {}
             },
             _ => return Err(mlua::Error::runtime(format!("'package.loaders[{index}]' must be a function"))),
@@ -1265,6 +1290,78 @@ mod tests {
         wanted.extend(native);
         let at = |part: &str| error.find(part).unwrap_or_else(|| panic!("{part:?} is not in {error}"));
         assert!(wanted.windows(2).all(|pair| at(pair[0]) < at(pair[1])), "{error}");
+    }
+
+    #[test]
+    fn a_search_that_found_nothing_is_a_not_found_with_every_loaders_word_in_order() {
+        struct Advises;
+        impl RequirePolicy for Advises {
+            fn permit(&self, _: &str, _: &CallSite) -> Result<(), String> {
+                Ok(())
+            }
+
+            fn not_found(&self, _: &str) -> Option<String> {
+                Some("build it first".to_owned())
+            }
+        }
+        let config = config(&[]).policed(Arc::new(Advises));
+        // a loader of the script's own, first, says a `no field` line of its own with no leading line break
+        let script = "table.insert(package.loaders, 1, function(name) return \"no field 'basee64' in the registry\" end) \
+                      return require('basee64')";
+        let error = run(&config, script).unwrap_err();
+        let Some(not_found) = error.downcast_ref::<NotFound>() else {
+            panic!("not a NotFound: {error:?}");
+        };
+        assert_eq!(not_found.name, "basee64");
+        assert_eq!(not_found.hint, Hint { meant: None, available: Some("@neoc/<name>".to_owned()) });
+        // the script's loader, the Luau files, the platform's libraries (`.so`, `.dylib` or `.dll`), the advice
+        let tried = &not_found.tried;
+        assert_eq!(
+            tried[..5],
+            [
+                "no field 'basee64' in the registry",
+                "no file './basee64.luau'",
+                "no file './basee64.lua'",
+                "no file './basee64/init.luau'",
+                "no file './basee64/init.lua'"
+            ]
+        );
+        assert!(
+            tried[5..tried.len() - 1].iter().all(|line| line.starts_with("no file './basee64.")),
+            "{tried:?}"
+        );
+        assert_eq!(tried.last().map(String::as_str), Some("build it first"));
+        // and it reads as it did: what each loader said, as it said it, the preload loader's line included
+        let text = not_found.to_string();
+        assert!(
+            text.starts_with(
+                "runtime error: module 'basee64' not found:no field 'basee64' in the registry\n\tno field \
+                 package.preload['basee64'] available: @neoc/<name>\n\tno file './basee64.luau'\n\tno file \
+                 './basee64.lua'\n\tno file './basee64/init.luau'\n\tno file './basee64/init.lua'\n\tno file"
+            ) && text.ends_with("\n\tbuild it first"),
+            "{text}"
+        );
+        // a former name says its new one, as the preload loader's hint
+        let error = run(&config, "return require('lib:neoctest')").unwrap_err();
+        let hint = error.downcast_ref::<NotFound>().map(|not_found| not_found.hint.clone());
+        assert_eq!(
+            hint,
+            Some(Hint { meant: Some("lib:neoctest is now @neoc/neoctest".to_owned()), available: None })
+        );
+    }
+
+    #[test]
+    fn a_loader_that_raises_is_its_own_failure_not_a_search_that_found_nothing() {
+        let config = config(&[]);
+        let script = "table.insert(package.loaders, 1, function(name) \
+                      error(\"module '\" .. name .. \"' not found: registry unavailable\", 0) end) \
+                      return require('plugin_thing')";
+        let error = run(&config, script).unwrap_err();
+        assert!(error.downcast_ref::<NotFound>().is_none(), "{error:?}");
+        assert!(
+            error.to_string().contains("module 'plugin_thing' not found: registry unavailable"),
+            "{error}"
+        );
     }
 
     #[test]

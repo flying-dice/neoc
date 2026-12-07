@@ -11,8 +11,8 @@
 
 use ::std::borrow::Cow;
 use ::std::cmp::max;
+use ::std::fmt;
 use ::std::sync::Arc;
-use std::fmt::Write as _;
 
 use mlua::{Lua, Table};
 use mlua_ir::ModuleEntry;
@@ -195,10 +195,91 @@ fn truncate_list(members: &[&str], cap: usize) -> String {
     }
 }
 
-/// What a "not found" message adds to a name that is not a module: what was meant, and what exists, each led by a
-/// space (so `""` when there is nothing to add).
+/// What a "not found" message adds to a name that is not a module: what was meant, and what exists. It is written each
+/// part led by a space (` — did you mean "@neoc/json"? available: @neoc/json`), so `""` when there is nothing to add.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Hint {
+    /// What was meant: `did you mean "@neoc/json"?`, or a former name's new one (`std:fs is now @neoc/fs`).
+    pub meant: Option<String>,
+    /// What exists where the name was looked for: `@neoc/base64, @neoc/json`, or `@neoc/<name>`.
+    pub available: Option<String>,
+}
+
+impl fmt::Display for Hint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(meant) = &self.meant {
+            write!(f, " — {meant}")?;
+        }
+        if let Some(list) = &self.available {
+            write!(f, " available: {list}")?;
+        }
+        Ok(())
+    }
+}
+
+/// The hint for a name that is not a module, among the `known` ones.
 #[must_use]
 pub fn hint(name: &str, known: &[&str]) -> String {
+    closest(name, known).to_string()
+}
+
+/// A `require` that found no module, raised as an external error so an embedder (the CLI's diagnostics) tells it from
+/// any other failure by its type, `error.downcast_ref::<NotFound>()`, never by its words. A loader that raises is a
+/// failure of that loader and is not this.
+///
+/// It reads as the error it replaced, so a script that catches it gets the same text: `require: unknown module "x"` and
+/// the hint from the resolver, and from `package.loaders` what mlua wrote of the runtime error it was (`runtime error:
+/// module 'x' not found:` and what each loader said, as it said it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotFound {
+    /// The name `require` was given.
+    pub name: String,
+    /// What was meant, and what exists.
+    pub hint: Hint,
+    /// Where it was looked for, in the order looked, a loader of the script's own included: each line a loader said
+    /// (the preload loader's own line aside, which is the hint), then the policy's advice. Empty from the resolver.
+    pub tried: Vec<String>,
+    /// Everything said, as it was said, for the text.
+    said: Said,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Said {
+    /// By the resolver, of a name below a mount that is no module there (`@neoc/jsn`).
+    Resolver,
+    /// By `package.loaders`: each loader's text, one after another.
+    Loaders(String),
+}
+
+impl NotFound {
+    /// The resolver's: `name` is below a mount, and no module there; what was meant is among `known`.
+    #[must_use]
+    pub fn unknown(name: &str, known: &[&str]) -> Self {
+        Self { name: name.to_owned(), hint: closest(name, known), tried: Vec::new(), said: Said::Resolver }
+    }
+
+    /// `package.loaders`': every loader said why not, and `said` is all they said, one after another. `hint` is the
+    /// preload loader's, and `tried` the lines of the others.
+    #[must_use]
+    pub fn searched(name: &str, hint: Hint, tried: Vec<String>, said: String) -> Self {
+        Self { name: name.to_owned(), hint, tried, said: Said::Loaders(said) }
+    }
+}
+
+impl fmt::Display for NotFound {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.said {
+            Said::Resolver => write!(f, "require: unknown module {:?}{}", self.name, self.hint),
+            Said::Loaders(said) => write!(f, "runtime error: module '{}' not found:{said}", self.name),
+        }
+    }
+}
+
+impl std::error::Error for NotFound {}
+
+/// What was meant by a name that is not a module, among the `known` ones, and what exists.
+#[must_use]
+pub fn closest(name: &str, known: &[&str]) -> Hint {
     // the scope of a scoped name with its slash (`@neoc/` for `@neoc/jsn`), or the namespace of a namespaced one with
     // its colon (`neocloud:` for `neocloud:htp`)
     let namespace = name
@@ -211,10 +292,6 @@ pub fn hint(name: &str, known: &[&str]) -> String {
     } else {
         find_by_suffix(name, known)
     };
-    let mut message = String::new();
-    if let Some(suggestion) = suggestion {
-        let _ = write!(message, " — did you mean {suggestion:?}?");
-    }
     let available = match namespace {
         Some(namespace) => {
             let mut members: Vec<&str> = known.iter().filter(|k| k.starts_with(namespace)).copied().collect();
@@ -224,16 +301,14 @@ pub fn hint(name: &str, known: &[&str]) -> String {
         None if suggestion.is_none() => Some(format!("@{ALIAS}/<name>")),
         None => None,
     };
-    if let Some(list) = available {
-        let _ = write!(message, " available: {list}");
-    }
-    message
+    Hint { meant: suggestion.map(|suggestion| format!("did you mean {suggestion:?}?")), available }
 }
 
-/// The error an embedder with its own `require` raises for a name that is not a module: what was meant, and what exists.
+/// The error an embedder with its own `require` raises for a name that is not a module: what was meant, and what exists
+/// ([`NotFound::unknown`]).
 #[must_use]
 pub fn unknown_module(name: &str, known: &[&str]) -> mlua::Error {
-    mlua::Error::external(format!("require: unknown module {name:?}{}", hint(name, known)))
+    mlua::Error::external(NotFound::unknown(name, known))
 }
 
 #[cfg(test)]
@@ -318,6 +393,28 @@ mod tests {
     fn a_scoped_name_is_a_built_in_grant_and_a_bare_one_a_native_library() {
         assert!(is_scoped("@neoc/fs") && is_scoped("@lute/process"));
         assert!(!is_scoped("simd_json") && !is_scoped("std:fs"));
+    }
+
+    #[test]
+    fn the_resolvers_not_found_is_typed_and_reads_as_it_did() {
+        let error = unknown_module("@neoc/jsn", &["@neoc/json"]);
+        let Some(not_found) = error.downcast_ref::<NotFound>() else {
+            panic!("not a NotFound: {error:?}");
+        };
+        assert_eq!(not_found.name, "@neoc/jsn");
+        assert_eq!(
+            not_found.hint,
+            Hint {
+                meant: Some(r#"did you mean "@neoc/json"?"#.to_owned()),
+                available: Some("@neoc/json".to_owned())
+            }
+        );
+        assert!(not_found.tried.is_empty());
+        assert_eq!(
+            error.to_string(),
+            r#"require: unknown module "@neoc/jsn" — did you mean "@neoc/json"? available: @neoc/json"#
+        );
+        assert_eq!(Hint::default().to_string(), "");
     }
 
     #[test]
