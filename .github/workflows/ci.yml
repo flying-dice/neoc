@@ -196,7 +196,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086  # ARGS is a list of `-p <package>` words
           cargo build $ARGS
-      # The pinned Lute (v1.0.0's release binary, checked against its digest by scripts/lute.sh) runs story 030's
+      # The pinned Lute (v1.0.0's release binary, checked against its digests by scripts/lute.sh) runs story 030's
       # scoreboard, which is Luau: the `@needs-lute` features below and the scoreboard step after them. Cached by
       # version, platform and the script that pins the digests, and fetched here so a failed fetch fails at its own
       # step. Linux and macOS run them; the Windows lane leaves them out by tag until scripts/lute.ps1 and the
@@ -204,7 +204,7 @@ jobs:
       - uses: actions/cache@v4
         if: env.ARGS != '' && matrix.os != 'windows-latest' && needs.changes.outputs.lute == 'true'
         with:
-          path: .tools/lute-1.0.0
+          path: .tools/lute-1.0.0-*
           key: pinned-lute-1.0.0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lute.sh') }}
       - name: Pinned Lute
         if: env.ARGS != '' && matrix.os != 'windows-latest' && needs.changes.outputs.lute == 'true'
