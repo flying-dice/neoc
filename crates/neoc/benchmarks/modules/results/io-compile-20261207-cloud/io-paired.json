@@ -7,7 +7,7 @@
     },
     "candidate": {
       "path": "candidate/neoc",
-      "sha256": "b6ebfd57914dac712a7d1939f193babd1bc60f0239088a67f0540eb4288b2249"
+      "sha256": "98367426e314a82c25e04d194461e95c6e175fe2690ceba5cc22c812e619a5bb"
     }
   },
   "host": {
@@ -22,78 +22,78 @@
   },
   "cases": {
     "read-all-56-kib-string": {
-      "iterations": 2780,
+      "iterations": 2937,
       "pairs_ns": [
         {
-          "baseline": 99994913,
-          "candidate": 34390087
+          "baseline": 106649092,
+          "candidate": 37032806
         },
         {
-          "candidate": 34996205,
-          "baseline": 99452941
+          "candidate": 37353912,
+          "baseline": 107559269
         },
         {
-          "baseline": 99801049,
-          "candidate": 35047411
+          "baseline": 111840274,
+          "candidate": 38295233
         },
         {
-          "candidate": 35301994,
-          "baseline": 101092128
+          "candidate": 37286107,
+          "baseline": 101656812
         },
         {
-          "baseline": 99895697,
-          "candidate": 35010791
+          "baseline": 101273678,
+          "candidate": 37247227
         },
         {
-          "candidate": 34891422,
-          "baseline": 99748831
+          "candidate": 36997863,
+          "baseline": 101050949
         },
         {
-          "baseline": 103286830,
-          "candidate": 34820316
+          "baseline": 102770925,
+          "candidate": 37444173
         }
       ],
-      "gain_pct": 65.02072089446341,
+      "gain_pct": 63.565402374261005,
       "faster_pairs": 7,
-      "baseline_ns_per_op": 35933.703956834535,
-      "candidate_ns_per_op": 12588.562949640287
+      "baseline_ns_per_op": 34991.80286006129,
+      "candidate_ns_per_op": 12695.303711270004
     },
     "read-first-crlf-line": {
-      "iterations": 92030,
+      "iterations": 90311,
       "pairs_ns": [
         {
-          "baseline": 100127023,
-          "candidate": 143632894
+          "baseline": 98681709,
+          "candidate": 99015685
         },
         {
-          "candidate": 99455411,
-          "baseline": 99819726
+          "candidate": 95787686,
+          "baseline": 98138970
         },
         {
-          "baseline": 100352856,
-          "candidate": 97434161
+          "baseline": 97985444,
+          "candidate": 95268649
         },
         {
-          "candidate": 97834602,
-          "baseline": 100719449
+          "candidate": 94722564,
+          "baseline": 98466255
         },
         {
-          "baseline": 100362079,
-          "candidate": 99139444
+          "baseline": 99408708,
+          "candidate": 95188253
         },
         {
-          "candidate": 96991723,
-          "baseline": 99490641
+          "candidate": 96046608,
+          "baseline": 97889455
         },
         {
-          "baseline": 99951287,
-          "candidate": 97322359
+          "baseline": 98871196,
+          "candidate": 94907627
         }
       ],
-      "gain_pct": 2.5117116292375683,
+      "gain_pct": 2.7726516195609627,
       "faster_pairs": 6,
-      "baseline_ns_per_op": 1087.982429642508,
-      "candidate_ns_per_op": 1063.0729327393242
+      "baseline_ns_per_op": 1090.3019012080476,
+      "candidate_ns_per_op": 1054.8952951467706
     }
   }
 }

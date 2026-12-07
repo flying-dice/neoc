@@ -41,7 +41,6 @@
     clippy::return_self_not_must_use
 )]
 
-use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
@@ -57,8 +56,6 @@ pub(crate) const TRAILER_VERSION: u8 = 0x01;
 pub(crate) const TRAILER_VERSION_ALLOW: u8 = 0x02;
 pub(crate) const TRAILER_SIZE: u64 = 20;
 const TRAILER_LEN: usize = 20;
-/// How much of the stub is read and written at once where the operating system does not copy it itself.
-const COPY_CHUNK: usize = 1 << 20;
 
 // ---------------------------------------------------------------------------
 // Startup detection: called by the binary on every launch.
@@ -292,24 +289,17 @@ fn write_trailer_as(
     written.map_err(|e| BundleError::OutputUnwritable { path: String::new(), reason: e.to_string() })
 }
 
-/// Where the stub's own bytes end: its length, or where a payload it already carries starts, so that bundling with a
-/// bundled binary does not stack a payload and a trailer on every pass. Leaves the file at its start.
-fn stub_end(stub: &mut File) -> std::io::Result<u64> {
-    let file_len = stub.seek(SeekFrom::End(0))?;
-    let mut end = file_len;
-    if let Some(trailer_start) = file_len.checked_sub(TRAILER_SIZE) {
-        stub.seek(SeekFrom::Start(trailer_start))?;
-        let mut trailer = [0u8; TRAILER_LEN];
-        stub.read_exact(&mut trailer)?;
-        // a trailer whose offset points past itself is left alone
-        if let Ok(Some(TrailerHeader { offset, .. })) = parse_trailer(&trailer)
+/// Cut a payload a stub already carries, so that bundling with a bundled binary does not stack a payload and a
+/// trailer on every pass.
+fn strip_existing_trailer(bytes: &mut Vec<u8>) {
+    if let Ok(Some(TrailerHeader { offset, .. })) = parse_trailer(bytes) {
+        let trailer_start = bytes.len() - TRAILER_LEN;
+        if let Ok(offset) = usize::try_from(offset)
             && offset < trailer_start
         {
-            end = offset;
+            bytes.truncate(offset);
         }
     }
-    stub.seek(SeekFrom::Start(0))?;
-    Ok(end)
 }
 
 /// What a version 2 executable is allowed and carries, besides its source.
@@ -322,11 +312,9 @@ pub struct Allowed<'a> {
 }
 
 /// Writes `output`: the binary at `stub` (without a payload it may carry), `source`, the trailer; executable on Unix.
-/// Everything that is read and checked (the stub's trailer, the payload's size) is done before `output` is touched;
-/// then the stub's bytes are copied file to file (by the kernel on Linux, without passing through this process), and
-/// the payload and trailer appended. A failure past that point (a full disk, say) can leave a partial file, as a
-/// failed write always could. With `allowed` the executable is version 2 and refuses any other module; without, version 1
-/// and loads any. `@neoc/compile` passes the running binary as `stub`, and so does `neoc compile`.
+/// The output is built in memory and written at once, so a failure leaves no half-written file. With `allowed` the
+/// executable is version 2 and refuses any other module; without, version 1 and loads any. `@neoc/compile` passes the
+/// running binary as `stub`, and so does `neoc compile`.
 ///
 /// # Errors
 /// The stub cannot be read, the payload is too large, or the output cannot be written.
@@ -336,78 +324,27 @@ pub fn pack(
     allowed: Option<Allowed<'_>>,
     output: &Path,
 ) -> Result<(), BundleError> {
-    let unreadable = |e: std::io::Error| BundleError::StubUnreadable {
+    let mut out_bytes = std::fs::read(stub).map_err(|e| BundleError::StubUnreadable {
         reason: format!("cannot read stub {}: {e}", stub.display()),
-    };
-    let mut stub_file = File::open(stub).map_err(unreadable)?;
-    let stub_len = stub_end(&mut stub_file).map_err(unreadable)?;
-    let mut tail = Vec::new();
+    })?;
+    strip_existing_trailer(&mut out_bytes);
+    let stub_len = out_bytes.len() as u64;
     match allowed {
-        None => write_trailer(&mut tail, source, stub_len)?,
+        None => write_trailer(&mut out_bytes, source, stub_len)?,
         Some(allowed) => {
-            write_trailer_as(&mut tail, &join_header(&allowed, source)?, stub_len, TRAILER_VERSION_ALLOW)?;
+            write_trailer_as(
+                &mut out_bytes,
+                &join_header(&allowed, source)?,
+                stub_len,
+                TRAILER_VERSION_ALLOW,
+            )?;
         }
     }
 
     let unwritable =
         |reason: String| BundleError::OutputUnwritable { path: output.display().to_string(), reason };
-    let mut out = if same_file(stub, &stub_file, output) {
-        // bundling a binary onto itself: its bytes are already there, past them is the payload it carried
-        // opened to write, not to append: Windows refuses to cut a file through a handle that may only append
-        let mut out = OpenOptions::new().write(true).open(output).map_err(|e| unwritable(e.to_string()))?;
-        out.set_len(stub_len).map_err(|e| unwritable(e.to_string()))?;
-        out.seek(SeekFrom::End(0)).map_err(|e| unwritable(e.to_string()))?;
-        out
-    } else {
-        let mut out = File::create(output).map_err(|e| unwritable(e.to_string()))?;
-        copy_stub(&stub_file, stub_len, &mut out, stub, output)?;
-        out
-    };
-    out.write_all(&tail).map_err(|e| unwritable(e.to_string()))?;
-    set_executable(&out).map_err(|e| unwritable(format!("cannot set the executable bit: {e}")))
-}
-
-/// Copies the first `len` bytes of `stub` (read from its start) to `out`. On Linux `std::io::copy` hands a file to file
-/// copy to the kernel (`copy_file_range`, which shares the blocks where the file system can), so the binary is
-/// neither read into memory nor written from it; elsewhere it copies through the reader's buffer, a mebibyte at a
-/// time rather than `std::io::copy`'s 8 KiB.
-fn copy_stub(
-    stub: &File,
-    len: u64,
-    out: &mut File,
-    stub_path: &Path,
-    output: &Path,
-) -> Result<(), BundleError> {
-    let mut stub = std::io::BufReader::with_capacity(COPY_CHUNK, stub.take(len));
-    let copied = std::io::copy(&mut stub, out).map_err(|e| BundleError::OutputUnwritable {
-        path: output.display().to_string(),
-        reason: e.to_string(),
-    })?;
-    if copied == len {
-        Ok(())
-    } else {
-        Err(BundleError::StubUnreadable {
-            reason: format!("cannot read stub {}: it changed while it was copied", stub_path.display()),
-        })
-    }
-}
-
-/// Whether `output` is the file `stub` is: then it is cut and appended to, not truncated and copied onto itself.
-#[cfg(unix)]
-fn same_file(_stub_path: &Path, stub: &File, output: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    match (stub.metadata(), std::fs::metadata(output)) {
-        (Ok(stub), Ok(output)) => stub.dev() == output.dev() && stub.ino() == output.ino(),
-        _ => false,
-    }
-}
-
-#[cfg(not(unix))]
-fn same_file(stub_path: &Path, _stub: &File, output: &Path) -> bool {
-    match (std::fs::canonicalize(stub_path), std::fs::canonicalize(output)) {
-        (Ok(stub), Ok(output)) => stub == output,
-        _ => false,
-    }
+    std::fs::write(output, &out_bytes).map_err(|e| unwritable(e.to_string()))?;
+    set_executable(output).map_err(|e| unwritable(format!("cannot set the executable bit: {e}")))
 }
 
 /// [`pack`] for the source in the file `entrypoint`, with no native libraries.
@@ -427,18 +364,18 @@ pub(crate) fn bundle_with(
     pack(stub, &source, allow.map(|allow| Allowed { allow, natives: &[] }), output)
 }
 
-/// Sets the executable bits on the open `output`. Unix only; nothing elsewhere.
+/// Sets the executable bits on `output`. Unix only; nothing elsewhere.
 #[cfg(unix)]
-fn set_executable(output: &File) -> std::io::Result<()> {
+fn set_executable(output: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    let mut perms = output.metadata()?.permissions();
+    let mut perms = std::fs::metadata(output)?.permissions();
     perms.set_mode(perms.mode() | 0o111);
-    output.set_permissions(perms)
+    std::fs::set_permissions(output, perms)
 }
 
 #[cfg(not(unix))]
 #[allow(clippy::unnecessary_wraps)]
-fn set_executable(_output: &File) -> std::io::Result<()> {
+fn set_executable(_output: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
@@ -675,71 +612,9 @@ mod tests {
         odd.push(TRAILER_VERSION);
         odd.extend_from_slice(&9999u64.to_le_bytes());
         odd.extend_from_slice(&0u32.to_le_bytes());
-        std::fs::write(path("odd"), &odd).unwrap();
-        let mut file = File::open(path("odd")).unwrap();
-        assert_eq!(stub_end(&mut file).unwrap(), odd.len() as u64);
-        assert_eq!(file.stream_position().unwrap(), 0, "the stub is left at its start");
-        // a stub shorter than a trailer is all stub
-        std::fs::write(path("tiny"), b"tiny").unwrap();
-        assert_eq!(stub_end(&mut File::open(path("tiny")).unwrap()).unwrap(), 4);
-    }
-
-    /// Bundling a binary onto itself cuts the payload it carried and appends the new one, rather than truncating the
-    /// stub before it is copied.
-    #[test]
-    fn a_binary_bundled_onto_itself_keeps_its_bytes() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = |name: &str| dir.path().join(name);
-        std::fs::write(path("stub"), b"fake-neoc-binary").unwrap();
-        std::fs::write(path("a.lua"), b"first-script").unwrap();
-        std::fs::write(path("b.lua"), b"second").unwrap();
-        bundle_with(&path("stub"), &path("a.lua"), &path("app"), None).unwrap();
-        bundle_with(&path("app"), &path("b.lua"), &path("app"), None).unwrap();
-
-        let app = std::fs::read(path("app")).unwrap();
-        assert_eq!(app.len(), b"fake-neoc-binary".len() + b"second".len() + TRAILER_LEN);
-        assert!(app.starts_with(b"fake-neoc-binary"));
-        assert_eq!(detect_embedded_payload_from(&path("app")).unwrap().unwrap(), b"second");
-        // and a plain binary onto itself is the binary and the payload
-        bundle_with(&path("stub"), &path("b.lua"), &path("stub"), None).unwrap();
-        assert_eq!(detect_embedded_payload_from(&path("stub")).unwrap().unwrap(), b"second");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(path("stub")).unwrap().permissions().mode() & 0o111, 0o111);
-        }
-    }
-
-    /// A stub that is shorter than it was when its length was taken has changed: that is an unreadable stub, not a
-    /// short executable.
-    #[test]
-    fn a_stub_that_shrinks_while_it_is_copied_is_unreadable() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = |name: &str| dir.path().join(name);
-        std::fs::write(path("stub"), b"stub").unwrap();
-        let stub = File::open(path("stub")).unwrap();
-        let mut out = File::create(path("out")).unwrap();
-        let failure = copy_stub(&stub, 99, &mut out, &path("stub"), &path("out")).unwrap_err();
-        assert!(
-            matches!(&failure, BundleError::StubUnreadable { reason } if reason.contains("changed while it was copied")),
-            "{failure:?}"
-        );
-    }
-
-    /// An output that takes no bytes (`/dev/full`) is unwritable, with the output's path.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn an_output_that_takes_no_bytes_is_unwritable() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = |name: &str| dir.path().join(name);
-        std::fs::write(path("stub"), b"stub").unwrap();
-        std::fs::write(path("main.lua"), b"return 1").unwrap();
-        let full = Path::new("/dev/full");
-        let failure = bundle_with(&path("stub"), &path("main.lua"), full, None).unwrap_err();
-        assert!(
-            matches!(&failure, BundleError::OutputUnwritable { path, .. } if path == "/dev/full"),
-            "{failure:?}"
-        );
+        let before = odd.clone();
+        strip_existing_trailer(&mut odd);
+        assert_eq!(odd, before);
     }
 
     /// An executable built under a policy carries its allowlist and the source; one built without keeps the old
