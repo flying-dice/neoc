@@ -201,6 +201,19 @@ fn a_ciphertext_shorter_than_the_tag_is_the_engines_allocation_error() -> mlua::
     Ok(())
 }
 
+/// Indexing a value that is not a table is the engine's own error, with no position: the whole message is the line.
+#[test]
+fn indexing_a_value_that_is_not_a_table_has_no_position() -> mlua::Result<()> {
+    for (call, message) in [
+        ("crypto.secretbox.open(true)", "attempt to index boolean with 'ciphertext'"),
+        ("crypto.secretbox.open(nil)", "attempt to index nil with 'ciphertext'"),
+        ("crypto.secretbox.open(1)", "attempt to index number with 'ciphertext'"),
+    ] {
+        assert_eq!(raised(call)?, format!("string:{message}"), "{call}");
+    }
+    Ok(())
+}
+
 /// Lute freezes `crypto`, `secretbox` and `password`; its `hash` table is writable there (an issue), frozen here as
 /// the definition says.
 #[test]

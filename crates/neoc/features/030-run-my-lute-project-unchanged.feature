@@ -29,8 +29,6 @@ Feature: Run my Lute project on neoc unchanged
   the `@lute/net`, `@lute/vm`, `@lute/crypto` and `@lute/time` wordings, a script's arguments
   after its path); each has a scenario below that compares the whole of stdout and stderr with Lute's image. Those
   left, kept out of the rows and scripts, are story 030's known differences:
-  - a ciphertext shorter than its tag fails with `memory allocation error: block too big` on Lute (its C++ computes
-    a negative length), `open: failed to verify the message` on neoc;
   - in an uncaught error's stacktrace, a native function of a `@lute` module that raised is `[C]` on neoc, where Lute
     names it (`[C] function open`);
   - `@lute/net`: how many milliseconds a refused connection took is the machine's, so that scenario compares the

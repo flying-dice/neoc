@@ -31,6 +31,24 @@ Feature: Store and check a password
       true
       """
 
+  @linux @needs-docker
+  Scenario: A hash that cannot get its memory is refused in Lute's words, as under Lute
+    Where the address space is limited (`ulimit -v`, as a sandbox or a container runtime sets it), an allocation of
+    the 1 GiB the hash needs fails with an error instead of the kernel killing the process, so libsodium reports it
+    and Lute raises its memory-limit error. Both run in Lute's image under a limit below 1 GiB.
+
+    Given the environment variable `NEOC_ALLOW` is `@lute/crypto`
+    And the container's programs may map at most `900000` KiB of address space
+    And a file `main.luau` containing:
+      """
+      local crypto = require("@lute/crypto")
+      print(pcall(crypto.password.hash, "correct horse"))
+      """
+    When I compare the script `main.luau` under neoc and under Lute in Lute's image
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And stdout is `false	hash: hit memory limit for password hashing`
+
   Scenario: A wrong password does not verify, and a number is taken as its string form
     A hash made by libsodium for "correct horse" at 8 MiB (a cost that checks in milliseconds).
 

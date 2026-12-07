@@ -313,12 +313,12 @@ fn password_hash(lua: &Lua, args: &MultiValue) -> LuteResult<Buffer> {
 }
 
 /// `lua_pwhash` at a given cost: the 128-byte hash, or Lute's error when libsodium could not hash. The cost is a
-/// parameter so a unit test can make the hashing fail, which the fixed sensitive cost never does on a machine that
-/// holds 1 GiB.
+/// parameter so a unit test can make the hashing fail on every system (a cost libsodium refuses), where the fixed
+/// sensitive cost fails only on Linux under an address-space limit.
 fn hash_at(password: &[u8], passes: u32, memory_kib: u32) -> LuteResult<Vec<u8>> {
     let salt = random::<PWHASH_SALT_BYTES>()?;
     pwhash(password, passes, memory_kib, &salt)
-        // coverage-unit-only: the built binary hashes at the fixed 1 GiB sensitive cost, which fails only on a machine that cannot hold 1 GiB, and there the system kills the process before an allocation fails. Unit test: `tests::a_hash_that_cannot_be_made_is_lutes_memory_limit_error`
+        // coverage-unit-only except linux: the built binary hashes at the fixed 1 GiB sensitive cost, and the allocation fails only under an address-space limit, which Linux enforces (a container under `ulimit -v`, the scenario "A hash that cannot get its memory is refused in Lute's words") and macOS and Windows do not, where the system kills the process or pages instead. Unit test: `tests::a_hash_that_cannot_be_made_is_lutes_memory_limit_error`
         .ok_or_else(|| LuteError::Located("hash: hit memory limit for password hashing".to_owned()))
 }
 
