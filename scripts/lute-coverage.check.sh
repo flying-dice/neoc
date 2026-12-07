@@ -176,6 +176,19 @@ else
   failures=$((failures + 1))
 fi
 
+# reports with no index are an earlier Lute-wide run's: a crate's gate there is refused, and they are left as they were
+fixture unindexed-reports '' 'DA:3,1'
+rm "$root/out/package.tsv"
+gate_of_fixture unindexed-reports
+expect "a crate's gate in an out-dir holding unindexed (Lute-wide) reports is refused" 2 \
+  "holds the reports of lute, not fixture"
+if [ ! -e "$root/out/package.tsv" ] && [ -s "$root/out/black.lcov" ]; then
+  echo "ok    the unindexed reports are left as they were"
+else
+  echo "FAIL  the unindexed reports were claimed or changed"
+  failures=$((failures + 1))
+fi
+
 # an index that cannot be read is not taken for an empty one (root reads it anyway: skipped)
 if [ "$(id -u)" != 0 ]; then
   fixture unreadable-index '' 'DA:3,1'

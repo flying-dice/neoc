@@ -80,6 +80,12 @@ esac
 # black.lcov) are shared names, so a gate of another scope there is refused before anything is read or written,
 # and `summary` reads only the scope the out-dir was made for. package.tsv is its one row: the scope and its folder.
 want="${package:-lute}"
+# an out-dir that has reports and no index is an earlier Lute-wide run's (crate runs always wrote one): not a crate's
+if [ ! -e "$out/package.tsv" ] && [ -n "$package" ] && [ "$only" != summary ] &&
+  { [ -e "$out/white.lcov" ] || [ -e "$out/black.lcov" ]; }; then
+  echo "lute-coverage.sh: $out holds the reports of lute, not $package: give each scope its own out-dir" >&2
+  exit 2
+fi
 if [ -e "$out/package.tsv" ]; then
   if ! saved="$(cat "$out/package.tsv")"; then
     echo "lute-coverage.sh: cannot read $out/package.tsv; it is left as it is" >&2
