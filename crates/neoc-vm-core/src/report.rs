@@ -119,8 +119,10 @@ fn parse_line(line: &str) -> Option<Parsed> {
 }
 
 /// The message and the frames of an mlua error: the traceback mlua appended to a string error, or a callback error's.
+/// A run's error that carries a module's frames ([`ModuleFailure`]) is read as the error it carries; whatever a caller
+/// wrapped around it (context, a callback) is kept, as for any other error.
 fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
-    let (message, traceback) = match error {
+    let (message, traceback) = match carried(error) {
         mlua::Error::RuntimeError(text) => match text.rfind("\nstack traceback:\n") {
             Some(at) => (text[..at].to_owned(), text[at + 1..].to_owned()),
             None => match text.strip_prefix("stack traceback:\n") {
@@ -133,7 +135,7 @@ fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
             while let mlua::Error::CallbackError { cause, .. } = &**root {
                 root = cause;
             }
-            let message = match &**root {
+            let message = match carried(root) {
                 mlua::Error::RuntimeError(text) => text.clone(),
                 other => other.to_string(),
             };
@@ -143,6 +145,16 @@ fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
     };
     let frames = traceback.lines().skip(1).filter_map(parse_line).collect();
     (message, frames)
+}
+
+/// The error a [`ModuleFailure`] carries, when `error` is one; otherwise `error`.
+fn carried(error: &mlua::Error) -> &mlua::Error {
+    match error {
+        mlua::Error::ExternalError(external) => {
+            external.downcast_ref::<ModuleFailure>().map_or(error, |failure| &failure.error)
+        }
+        other => other,
+    }
 }
 
 /// The frames as Lute lists them: each run of the engine's own frames (and the native functions they call) written as
@@ -207,13 +219,12 @@ fn lute_lines(frames: &[Frame], skipped: usize) -> Vec<String> {
 ///
 /// When a run's main thread did not catch a table that a module's top level raised and `require` passed through
 /// ([`module_error`]), the run's error carries the frames of the modules that raised it ([`ModuleFailure`]): they
-/// follow the message (the table's `tostring`), innermost first, as a string error's do.
+/// follow the message (the table's `tostring`), innermost first, as a string error's do, also when a caller wrapped
+/// context around it: the message is then the whole error, context and all, as for any other error.
 #[must_use]
 pub fn lute_report(error: &mlua::Error) -> String {
-    match error.downcast_ref::<ModuleFailure>() {
-        Some(failure) => write_report(&failure.error, &format!("\n{}", failure.frames)),
-        None => write_report(error, ""),
-    }
+    let frames = error.downcast_ref::<ModuleFailure>().map(|failure| format!("\n{}", failure.frames));
+    write_report(error, frames.as_deref().unwrap_or(""))
 }
 
 /// The error a run's main thread raised and did not catch, when it was a table a module raised and the engine's
@@ -778,6 +789,14 @@ mod tests {
             );
             assert!(!report.contains(other), "{report}");
         }
+        // context a caller adds to the run's error stays in the report, which then reads the whole error as it does any
+        // other error with context, before the frames
+        let with_context = mlua::ErrorContext::context(first.clone(), "job 7");
+        let report = lute_report(&with_context);
+        assert!(report.starts_with(&format!("{with_context}\n[C] function error\n./a.luau:1\n")), "{report}");
+        assert!(report.starts_with("job 7\nruntime error: config not found\n"), "{report}");
+        assert!(report.contains("\n[C] function error\n./a.luau:1\n\nstacktrace:\n"), "{report}");
+        assert!(lute_report(&first).starts_with("config not found\n[C] function error\n./a.luau:1\n"));
         Ok(())
     }
 
