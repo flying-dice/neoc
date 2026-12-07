@@ -76,7 +76,7 @@ if [ -n "$package" ] && [ "$only" != summary ]; then
   dir="${dir%%#*}"
   crate="${dir#"$PWD"/}"
 fi
-if [ ! -e "$mark" ]; then
+if [ ! -e "$mark" ] && [ ! -L "$mark" ]; then
   if [ "$only" = summary ]; then
     echo "lute-coverage.sh: no gate run has written into $out (it has no .lute-coverage mark): run a gate first" >&2
     exit 1
@@ -95,7 +95,7 @@ if [ ! -e "$mark" ]; then
     exit 2
   fi
 fi
-if ! had="$(sed -n 's/^scope: //p' "$mark" 2>/dev/null)" || [ -z "$had" ]; then
+if [ ! -f "$mark" ] || ! had="$(sed -n 's/^scope: //p' "$mark" 2>/dev/null)" || [ -z "$had" ]; then
   echo "lute-coverage.sh: $out has no readable scope in its .lute-coverage mark (made before one out-dir held one" >&2
   echo "scope?); give a new or empty folder" >&2
   exit 2
