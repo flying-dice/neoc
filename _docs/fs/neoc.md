@@ -11,9 +11,9 @@ On macOS, neoc gives you the same names as Lute, but more callbacks for each cha
 - One write of a new file can call back three times on neoc: once as a rename and twice as a change. Lute usually calls back once, as a rename (49 of 50 runs in the probe; the other called back twice). Either runtime can deliver a change more than once, and neoc does so more often.
 - On both runtimes, the first name can be the watched folder's own name. This happens when the folder was made just before the watch began.
 
-On Lute, a change made right after `fs.watch` returns can be missed on macOS: libuv starts the FSEvents stream on a thread of its own, a moment later. With 8 copies at once of a version of the example below that wrote its file only once, straight after the watch, one copy on Lute never saw the file ([issue](../../.issues/lute/fs-watch-can-miss-a-change-made-right-after-it-returns.md)). neoc starts its watch from the moment `fs.watch` returns, so it does not miss that change.
+On Lute, a change made right after `fs.watch` returns can be missed on macOS: libuv starts the FSEvents stream on a thread of its own, a moment later. With 8 copies at once of a version of the example below that wrote its file only once, straight after the watch, one copy on Lute never saw the file ([issue](../../.issues/lute/fs-watch-can-miss-a-change-made-right-after-it-returns.md)). neoc's watch covers changes from the moment `fs.watch` is called, so it does not have that startup race ([journal](log/2026-12-07-watch-calls-back-more-often-on-macos.md)). That is not a promise of every change: under heavy load FSEvents can drop records and send only a notice that the folder must be rescanned, and neither runtime rescans it. So bound any wait for an event.
 
-To write a watcher that works on both runtimes, act on the name, once. Ignore any name you are not waiting for. Do not count callbacks, and do not treat `rename` and `change` as exclusive. On neoc a callback can still run after `close` for changes that were already queued, so keep a flag. If the change you wait for may come at once, keep making it until the callback has seen it:
+To write a watcher that works on both runtimes, act on the name, once. Ignore any name you are not waiting for. Do not count callbacks, and do not treat `rename` and `change` as exclusive. On neoc a callback can still run after `close` for changes that were already queued, so keep a flag. If the change you wait for may come at once, keep making it until the callback has seen it, and give up after a deadline:
 
 ```luau
 local fs = require("@lute/fs")
@@ -43,12 +43,21 @@ handle = fs.watch(dir, function(name, event)
 	print("saw " .. name)
 end)
 
--- the watch may start a moment late on Lute: write until the callback has seen the file
-while not done do
+-- the watch may start a moment late on Lute: write until the callback has seen the file, for up to 5 s
+for _ = 1, 50 do
+	if done then
+		break
+	end
 	local file = fs.open(dir .. "/ready.txt", "w")
 	fs.write(file, "done")
 	fs.close(file)
 	task.wait(0.1)
+end
+if not done then
+	-- some file systems (network mounts) accept a watch and never report a change
+	done = true
+	handle:close()
+	print("no event came within 5 s")
 end
 fs.remove(dir .. "/ready.txt")
 fs.rmdir(dir)
@@ -59,6 +68,6 @@ neoc run --allow @lute/fs,@lute/system,@lute/task watch.luau
 # saw ready.txt
 ```
 
-It prints `saw ready.txt` once on neoc and on Lute, also with eight copies run at once, each in a folder of its own that only its main thread writes and removes. Matching Lute's callback count would mean reading FSEvents directly, because notify, which neoc uses, splits each FSEvents record into one event per flag ([issue](../../.issues/notify/an-fsevents-record-becomes-one-event-per-flag.md)).
+It prints `saw ready.txt` once on neoc and on Lute, also with sixteen copies run at once, each in a folder of its own that only its main thread writes and removes. Where no event ever comes, it prints `no event came within 5 s` and still removes its folder. Matching Lute's callback count would mean reading FSEvents directly, because notify, which neoc uses, splits each FSEvents record into one event per flag ([issue](../../.issues/notify/an-fsevents-record-becomes-one-event-per-flag.md)).
 
 [Journal: on macOS, `fs.watch` calls back more often than Lute's](log/2026-12-07-watch-calls-back-more-often-on-macos.md) · [Run my Lute project unchanged](../../crates/neoc/requirements/stories/030-run-my-lute-project-unchanged.md)

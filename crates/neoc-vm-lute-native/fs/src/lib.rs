@@ -1200,14 +1200,25 @@ mod tests {
         assert!(!raised, "a thread of the run raised (said above)");
     }
 
-    /// Run `code` on the scheduler until no work is left or `deadline` passes. Whether a thread raised with nothing
-    /// waiting for it, as `neoc run` asks to choose its exit status; `None` when the deadline passed. The runtime is
-    /// then shut down within a second: dropping it would wait for ever for a blocking call still at work.
+    /// Run `code` on the scheduler until no work is left or `deadline` passes: [`run_scheduled_until`].
     fn run_scheduled_within(lua: &mlua::Lua, code: &str, deadline: std::time::Duration) -> Option<bool> {
+        // made when first polled: a timer needs the runtime, which the run builds
+        run_scheduled_until(lua, code, async move { tokio::time::sleep(deadline).await })
+    }
+
+    /// Run `code` on the scheduler until no work is left or `stop` resolves. Whether a thread raised with nothing
+    /// waiting for it, as `neoc run` asks to choose its exit status; `None` when `stop` came first. The runtime is
+    /// then shut down within a second: dropping it would wait for ever for a blocking call still at work.
+    fn run_scheduled_until(lua: &mlua::Lua, code: &str, stop: impl Future<Output = ()>) -> Option<bool> {
         let main = lua.load(code).set_name("@main.luau").into_function().unwrap();
         let run = neoc_vm_core::scheduler::Scheduler::run(lua, main);
         let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
-        let Ok(ran) = runtime.block_on(async { tokio::time::timeout(deadline, run).await }) else {
+        let Some(ran) = runtime.block_on(async {
+            tokio::select! {
+                ran = run => Some(ran),
+                () = stop => None,
+            }
+        }) else {
             runtime.shutdown_timeout(std::time::Duration::from_secs(1));
             return None;
         };
@@ -1215,32 +1226,58 @@ mod tests {
         Some(lua.app_data_ref::<neoc_vm_core::scheduler::Scheduler>().unwrap().had_task_errors())
     }
 
-    /// A run that has not ended by its deadline is reported, even while a call is blocked in the system (a FIFO
-    /// opened to read that no writer opens), rather than waited for as dropping the runtime would. A watchdog thread
-    /// opens the FIFO to write once the run is reported, or after 10 s whatever happens, so the blocked call is always
-    /// let go: a run that waited for it fails the test, it does not hang it.
+    /// A run stopped while a call is blocked in the system is reported, not waited for as dropping the runtime
+    /// would. The script reads a FIFO to its end; a writer thread opens it (retrying a non-blocking open until a
+    /// reader is there), then writes 4 MiB, far more than a pipe holds, so the read is under way in the blocking
+    /// pool, where it stays while the writer is open. Only then is the run stopped. The writer closes once the run is
+    /// reported, or after 10 s whatever happens, so the read always ends: a run that waited for it fails the test, it
+    /// does not hang it.
     #[cfg(unix)]
     #[test]
-    fn a_scheduled_run_past_its_deadline_is_reported_not_waited_for() {
+    fn a_run_stopped_during_a_blocking_call_is_reported_not_waited_for() {
+        use std::io::Write as _;
         use std::os::unix::fs::OpenOptionsExt as _;
         let (lua, dir) = scheduled("deadline");
         let pipe = dir.join("pipe");
         assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        let (reading, stop) = tokio::sync::oneshot::channel::<()>();
         let (reported, report) = std::sync::mpsc::channel::<()>();
-        let writer = pipe.clone();
-        let watchdog = std::thread::spawn(move || {
-            let waited_out = report.recv_timeout(std::time::Duration::from_secs(10)).is_err();
-            // without blocking: lets a reader still waiting go, and fails harmlessly when there is none
+        let writer = std::thread::spawn(move || {
+            let limit = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            // a millisecond's wait, which wrote nothing
+            let pause = || {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                0
+            };
             let nonblock = i32::try_from(rustix::fs::OFlags::NONBLOCK.bits()).unwrap();
-            drop(std::fs::OpenOptions::new().write(true).custom_flags(nonblock).open(&writer));
-            waited_out
+            let mut open = std::fs::OpenOptions::new();
+            open.write(true).custom_flags(nonblock);
+            // a non-blocking open for writing fails until a reader has the FIFO open
+            let mut w = None;
+            while w.is_none() && std::time::Instant::now() < limit {
+                pause();
+                w = open.open(&pipe).ok();
+            }
+            let mut w = w.expect("a reader opened the FIFO");
+            let (chunk, mut written) = (vec![b'x'; 65536], 0);
+            while written < 4 << 20 && std::time::Instant::now() < limit {
+                written += w.write(&chunk).unwrap_or_else(|_| pause());
+            }
+            let _ = reading.send(());
+            let waited_out = report.recv_timeout(std::time::Duration::from_secs(10)).is_err();
+            drop(w);
+            (written, waited_out)
         });
-        let code = r#"fs.open(dir .. "/pipe", "r")"#;
-        let ended = run_scheduled_within(&lua, code, std::time::Duration::from_millis(200));
+        let code = r#"local r = fs.open(dir .. "/pipe", "r") fs.read(r)"#;
+        // a writer that gave up drops its sender, which stops the run too; its panic is the one the test reports
+        let ended = run_scheduled_until(&lua, code, async {
+            let _ = stop.await;
+        });
         let _ = reported.send(());
-        let waited_out = watchdog.join().unwrap();
+        let (written, waited_out) = writer.join().unwrap();
+        assert!(written >= 4 << 20, "the read took {written} bytes before the run was stopped");
         assert_eq!(ended, None);
-        assert!(!waited_out, "the run was reported only once the watchdog let the blocked open go");
+        assert!(!waited_out, "the run was reported only once the writer let the blocked read go");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
