@@ -351,6 +351,25 @@ pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(
     mode: &'static str,
     fut: F,
 ) {
+    let _ = block_on_runtime_outcome(mode, async move {
+        fut.await;
+        Ok(())
+    });
+}
+
+/// The exit status a run's outcome ends the process with: 0 for success, 1 for the failure `neoc run` reports
+/// ([`fail`]).
+pub fn exit_code(outcome: &Result<(), String>) -> i32 {
+    i32::from(outcome.is_err())
+}
+
+/// [`block_on_runtime`] for a run that reports its failure instead of exiting: the outcome comes back to the caller,
+/// and the trace of the run (`NEOC_TRACE_ENDPOINT`) ends with the status the process will exit with
+/// ([`exit_code`]), not 0.
+pub fn block_on_runtime_outcome<F>(mode: &'static str, fut: F) -> Result<(), String>
+where
+    F: std::future::Future<Output = Result<(), String>> + Send + 'static,
+{
     static PROFILE: OnceLock<neoc_diagnostics::CliRun> = OnceLock::new();
     let profile = match neoc_diagnostics::CliRun::start(mode) {
         Ok(Some(run)) => {
@@ -373,16 +392,17 @@ pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(
         .thread_stack_size(neoc_vm::VM_THREAD_STACK)
         .build()
         .unwrap_or_else(|e| report_error(NeocError::EngineInit(e.to_string())));
-    runtime.block_on(async move {
+    let outcome = runtime.block_on(async move {
         let task = match profile {
             Some(run) => tokio::spawn(run.instrument(fut)),
             None => tokio::spawn(fut),
         };
-        if let Err(e) = task.await {
-            match e.try_into_panic() {
+        match task.await {
+            Ok(outcome) => outcome,
+            Err(e) => match e.try_into_panic() {
                 Ok(panic) => std::panic::resume_unwind(panic),
                 Err(e) => report_error(NeocError::Runtime(e.to_string())),
-            }
+            },
         }
     });
     // the run is over: a blocking job a script gave up on (a read of a pipe in a coroutine it closed) does not keep
@@ -391,8 +411,9 @@ pub fn block_on_runtime<F: std::future::Future<Output = ()> + Send + 'static>(
     // an engine that outlives the run (a worker thread still has it) must not leave its processes behind
     neoc_vm::kill_processes();
     if let Some(run) = profile {
-        run.finish(0);
+        run.finish(exit_code(&outcome));
     }
+    outcome
 }
 
 /// Runs the script this executable carries, if it carries one. Returns whether there was a script: a plain `neoc` has
@@ -407,6 +428,24 @@ pub fn run_if_embedded() -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// A run's trace ends with the status the process exits with: 0 for a run that succeeded, 1 for one that failed
+    /// (the root span said 0 for every run, a failed one included), and the outcome comes back to its caller.
+    #[test]
+    fn a_run_ends_its_trace_with_the_status_its_outcome_exits_with() {
+        assert_eq!(super::exit_code(&Ok(())), 0);
+        assert_eq!(super::exit_code(&Err("boom".to_owned())), 1);
+        // an empty report is a failure too (a failed test said its verdict already)
+        assert_eq!(super::exit_code(&Err(String::new())), 1);
+        assert_eq!(
+            super::block_on_runtime_outcome("file", async { Ok(()) }),
+            Ok(())
+        );
+        assert_eq!(
+            super::block_on_runtime_outcome("file", async { Err("boom".to_owned()) }),
+            Err("boom".to_owned())
+        );
+    }
+
     /// A script's main chunk is given what was run, as it was given, and the script's arguments, as Lute gives them.
     #[tokio::test(flavor = "multi_thread")]
     async fn the_main_chunk_is_given_what_was_run_and_its_arguments() {

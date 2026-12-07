@@ -16,7 +16,7 @@ mod permissions;
 use config::Config;
 use errors::NeocError;
 use host::{
-    block_on_runtime, drain_scheduler, engine_with_args, fs_package_config,
+    block_on_runtime_outcome, drain_scheduler, engine_with_args, fs_package_config,
     install_shutdown_handler, try_run_script,
 };
 
@@ -236,15 +236,18 @@ fn run_command(run_args: RunArgs) -> Result<(), String> {
     let config = build_package_config(&permissions, eval.as_deref())
         .map_err(|e| format!("{:?}", miette::Report::new(*e)))?;
     install_shutdown_handler();
-    let (tell, outcome) = std::sync::mpsc::channel();
-    block_on_runtime("run", async move {
-        let ran = match (eval, script) {
+    block_on_runtime_outcome(trace_mode(eval.as_deref()), async move {
+        match (eval, script) {
             (Some(source), _) => run_eval(&source, &args, &config).await,
             (None, path) => run(&path.unwrap_or_default(), &args, &config).await,
-        };
-        let _ = tell.send(ran);
-    });
-    outcome.try_recv().unwrap_or(Ok(()))
+        }
+    })
+}
+
+/// The execution mode a run of `neoc run` records in its trace (`NEOC_TRACE_ENDPOINT`): `eval` for an inline snippet,
+/// `file` for a script file. (A package and a compiled executable record `package` and `compiled`.)
+fn trace_mode(eval: Option<&str>) -> &'static str {
+    if eval.is_some() { "eval" } else { "file" }
 }
 
 /// A namespaced module name that is not one of the runtime's is an error that lists the close ones. A bare name is a
@@ -465,6 +468,14 @@ mod tests {
             .into_iter()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect()
+    }
+
+    /// The trace of a run records how it ran: `eval` for an inline snippet, `file` for a script file (not `run`).
+    #[test]
+    fn a_run_records_file_or_eval_as_its_trace_mode() {
+        assert_eq!(trace_mode(Some("print(1)")), "eval");
+        assert_eq!(trace_mode(Some("")), "eval");
+        assert_eq!(trace_mode(None), "file");
     }
 
     #[test]
