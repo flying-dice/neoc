@@ -101,8 +101,9 @@ pub fn strerror(errno: i32) -> String {
     let key = rustix::io::Errno::from_raw_os_error(errno);
     let named = UV_TEXT.iter().chain(UV_TEXT_HERE).find(|(code, _)| *code == key);
     let Some((_, text)) = named else {
-        // coverage-unit-only: the calls this module makes fail with errors libuv names (a sandbox's `EPERM`), and no
-        // condition set up from outside makes one fail with a number it does not. Unit test:
+        // coverage-unit-only: the calls this module makes fail with errors libuv names (a sandbox's `EPERM`); only a
+        // seccomp filter returning a number libuv has no name for (say `ECHILD` from `uname`) reaches this, and the
+        // features run under no such filter. Unit test:
         // `uv::tests::an_error_number_libuv_has_no_name_for_is_unknown_system_error_n`
         return format!("Unknown system error {}", -i64::from(errno));
     };
