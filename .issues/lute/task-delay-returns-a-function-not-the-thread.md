@@ -1,0 +1,6 @@
+# task.delay returns a function, not the thread
+
+- **What:** Lute v1.0.0's `task.delay` is documented to return the thread (`definitions/task.luau`: "Returns the thread"), and `spawn`, `defer` and `resume` do. `lua_delay` (`lute/task/src/task.cpp`) ends with `return 1` after it has moved every argument off its own stack onto the thread's, so the stack is empty and the one result is whatever lies above the top: the `delay` function itself. A script that keeps the result of `task.delay` (to `coroutine.close` it, say) holds a function, and `coroutine.close` of it fails.
+- **See it:** under `lute run`, `local task = require("@lute/task"); print(typeof(task.delay(0.01, function() end)))` prints `function` (checked with the pinned macOS Lute, 2026-12-07); the same with a thread given prints `function` too, and `task.defer` of either prints `thread`.
+- **neoc:** returns the thread, as the documentation says and as `spawn` and `defer` do (`crates/neoc-vm-lute-native/task`). The scenario `The call returns the thread` of `delay-a-thread.feature` is tagged `@lute-bug` and is not compared with Lute. Recorded in [story 030](../../crates/neoc/requirements/stories/030-run-my-lute-project-unchanged.md), with the task rollout.
+- **Found:** writing the per-crate features for `@lute/task`, 2026-12-07.
