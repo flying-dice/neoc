@@ -30,7 +30,7 @@ trap 'rm -rf "$tmp"' EXIT
 # a PATH with the tools the script uses and no cargo (so a case that would run Cargo fails, offline or not)
 tools="$tmp/bin"
 mkdir -p "$tools"
-for tool in bash sh env awk sed grep sort find tr uname ls mkdir cat printf tee rm dirname basename wc head; do
+for tool in bash sh env awk sed grep sort find tr uname ls mkdir cat printf tee rm dirname basename wc head mv id chmod; do
   found="$(command -v "$tool" || true)"
   [ -n "$found" ] && ln -sf "$found" "$tools/$tool"
 done
@@ -125,6 +125,65 @@ if [ "$(cat "$root/caller/tests/keep.txt" 2>/dev/null)" = keep ] && [ ! -e "$roo
   echo "ok    the refused folder is left as it was"
 else
   echo "FAIL  the refused folder was changed: caller/tests/keep.txt is gone or caller was marked"
+  failures=$((failures + 1))
+fi
+
+# a folder that cannot be listed cannot be shown to be empty, so it is refused too (root reads it anyway: skipped)
+if [ "$(id -u)" != 0 ]; then
+  fixture unlisted-out-dir '' 'DA:3,1'
+  mkdir -p "$root/hidden"
+  echo keep >"$root/hidden/package.tsv"
+  chmod 300 "$root/hidden"
+  set +e
+  output="$(cd "$root" && PATH="$tools" bash scripts/lute-coverage.sh hidden both 2>&1)"
+  status=$?
+  set -e
+  chmod 700 "$root/hidden"
+  expect "a folder that cannot be listed is refused" 2 "refusing to write into hidden"
+  if [ "$(cat "$root/hidden/package.tsv")" = keep ] && [ ! -e "$root/hidden/.lute-coverage" ]; then
+    echo "ok    the unlisted folder is left as it was"
+  else
+    echo "FAIL  the unlisted folder was changed"
+    failures=$((failures + 1))
+  fi
+fi
+
+# A gate run of one crate, with a stand-in cargo that only answers `pkgid` (every other command fails, so the gate
+# itself fails: what is checked is what the run leaves in the out-dir for a later `summary`).
+gate_of_fixture() {
+  local fake="$tmp/fake-cargo-$1"
+  mkdir -p "$fake"
+  printf '%s\n' '#!/bin/sh' \
+    'if [ "$1" = pkgid ]; then echo "path+file://$PWD/crates/neoc-vm-lute-native/fixture#fixture@0.1.0"; exit 0; fi' \
+    'exit 1' >"$fake/cargo"
+  chmod +x "$fake/cargo"
+  set +e
+  output="$(cd "$root" && PATH="$fake:$tools" bash scripts/lute-coverage.sh out white fixture 2>&1)"
+  status=$?
+  set -e
+}
+
+# package.tsv keeps a row per crate: a gate of one crate leaves another crate's folder for its `summary`
+fixture two-crates '' 'DA:3,1'
+printf 'other\tcrates/neoc-vm-lute-native/other\nfixture\tcrates/old/place\n' >"$root/out/package.tsv"
+gate_of_fixture two-crates
+if grep -qxF "$(printf 'other\tcrates/neoc-vm-lute-native/other')" "$root/out/package.tsv" &&
+  grep -qxF "$(printf 'fixture\tcrates/neoc-vm-lute-native/fixture')" "$root/out/package.tsv" &&
+  [ "$(grep -c '^fixture' "$root/out/package.tsv")" = 1 ]; then
+  echo "ok    a gate of one crate keeps another crate's saved folder, and replaces its own"
+else
+  echo "FAIL  package.tsv after a gate of fixture:"
+  sed 's/^/        /' "$root/out/package.tsv"
+  failures=$((failures + 1))
+fi
+
+# a crate whose markers no longer name a test keeps no list from an earlier run for `summary` to accept names from
+fixture stale-list '' 'DA:3,1'
+gate_of_fixture stale-list
+if [ ! -e "$root/out/unit-tests/crates_neoc-vm-lute-native_fixture.txt" ]; then
+  echo "ok    a gate run drops the old list of a scoped crate that names no test now"
+else
+  echo "FAIL  a gate run left the old unit-test list of a crate with no unit-only marker"
   failures=$((failures + 1))
 fi
 

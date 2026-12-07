@@ -58,7 +58,8 @@ case "$only" in
 esac
 # the out-dir is the script's own (see above): new or empty, then marked; or marked by an earlier run
 if [ ! -f "$out/.lute-coverage" ]; then
-  if [ -e "$out" ] && [ -n "$(ls -A "$out")" ]; then
+  # a folder that cannot be listed is refused too: its emptiness cannot be shown
+  if [ -e "$out" ] && { ! listing="$(ls -A "$out" 2>/dev/null)" || [ -n "$listing" ]; }; then
     echo "lute-coverage.sh: refusing to write into $out: it holds files this script did not make (it has no" >&2
     echo ".lute-coverage mark); give a new or empty folder" >&2
     exit 2
@@ -90,7 +91,10 @@ elif [ -n "$package" ]; then
   dir="${id#path+file://}"
   dir="${dir%%#*}"
   crate="${dir#"$PWD"/}"
-  printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv"
+  # one row per package, so a later gate of another crate keeps this one's for `summary`
+  { awk -F'\t' -v p="$package" '$1 != p' "$out/package.tsv" 2>/dev/null || true; printf '%s\t%s\n' "$package" "$crate"; } \
+    >"$out/package.tsv.new"
+  mv "$out/package.tsv.new" "$out/package.tsv"
   scope="${crate}/src/"
   packages=("$package")
 else
@@ -211,6 +215,11 @@ inventory_of() {
 list_unit_tests() {
   local crate package
   mkdir -p "$out/unit-tests"
+  # every scoped crate's old list goes first, so a crate whose markers no longer name a test keeps no stale list
+  # for a later `summary` to accept names from
+  while read -r crate; do
+    rm -f "$(inventory_of "$crate")"
+  done < <(find crates -path '*/src/*.rs' 2>/dev/null | grep -E "$scope" | sed 's#/src/.*##' | sort -u)
   while read -r crate; do
     [ -n "$crate" ] || continue
     package="$(awk -F'"' '/^\[package\]/ { p = 1; next } /^\[/ { p = 0 } p && /^name *=/ { print $2; exit }' "$crate/Cargo.toml")"
