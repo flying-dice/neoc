@@ -366,10 +366,12 @@ pub fn exit_code(outcome: &Result<(), String>) -> i32 {
 /// Starts the trace of a run, if `NEOC_TRACE_ENDPOINT` asks for one (a trace that cannot start is reported, and the run
 /// goes on untraced). The first trace of a process installs its global tracing subscriber and a second one panics, so
 /// a unit test that runs `neoc run` in this process more than once never traces, even when the environment sets
-/// `NEOC_TRACE_ENDPOINT` (`unsafe_code` is denied, so a test cannot clear it): the traced runs are checked end to end,
-/// as a process of their own, in `spec/neoc/test_024_trace_capture.py`.
-#[cfg(not(test))]
+/// `NEOC_TRACE_ENDPOINT` (`unsafe_code` is denied, so a test cannot clear it). The traced runs are checked in a child
+/// process of their own, one run each (`tests::traced_child`, which the parent test starts with `tests::TRACE_CHILD`
+/// set, the switch that lets a test build trace), and end to end in `spec/neoc/test_024_trace_capture.py`.
 fn start_trace(mode: &'static str) -> Option<neoc_diagnostics::CliRun> {
+    #[cfg(test)]
+    std::env::var_os(tests::TRACE_CHILD)?;
     match neoc_diagnostics::CliRun::start(mode) {
         Ok(run) => run,
         Err(error) => {
@@ -377,11 +379,6 @@ fn start_trace(mode: &'static str) -> Option<neoc_diagnostics::CliRun> {
             None
         }
     }
-}
-
-#[cfg(test)]
-fn start_trace(_mode: &'static str) -> Option<neoc_diagnostics::CliRun> {
-    None
 }
 
 /// [`block_on_runtime`] for a run that reports its failure instead of exiting: the outcome comes back to the caller,
@@ -396,9 +393,11 @@ where
         Some(run) => {
             let profile = PROFILE.get_or_init(|| run);
             neoc_vm::set_exit_hook(|code| {
-                if let Some(profile) = PROFILE.get() {
-                    profile.finish(code);
-                }
+                // always set: the hook is registered after the trace is
+                PROFILE
+                    .get()
+                    .into_iter()
+                    .for_each(|profile| profile.finish(code));
             });
             Some(profile)
         }
@@ -445,6 +444,179 @@ pub fn run_if_embedded() -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read as _, Write as _};
+
+    /// The variable that lets a test build trace (`start_trace` never traces without it) and tells [`traced_child`]
+    /// what to run in its own process: `<mode>|<ok or err>`.
+    pub(super) const TRACE_CHILD: &str = "NEOC_TEST_TRACE_CHILD";
+
+    /// In a child, with the global tracing subscriber still free: a traced run of `<mode>` that succeeds or fails, as
+    /// [`TRACE_CHILD`] says, whose outcome the run gives back unchanged, or that exits the process with 3 as a script's
+    /// `process.exit(3)` does.
+    #[test]
+    #[ignore = "run in a child process by the traced_* tests"]
+    fn traced_child() {
+        let Ok(what) = std::env::var(TRACE_CHILD) else {
+            return;
+        };
+        let (mode, ends) = what.split_once('|').unwrap_or_default();
+        let mode = if mode == "eval" { "eval" } else { "file" };
+        if ends == "exit" {
+            // a script's `process.exit`: the run never gets back, and the exit hook ends the trace
+            let _ = super::block_on_runtime_outcome(mode, async { neoc_vm::exit(3) });
+        }
+        let outcome = if ends == "ok" {
+            Ok(())
+        } else {
+            Err("boom".to_owned())
+        };
+        assert_eq!(
+            super::block_on_runtime_outcome(mode, std::future::ready(outcome.clone())),
+            outcome
+        );
+    }
+
+    /// Serves OTLP/HTTP on a loopback port of its own, answering every export with an empty success: the endpoint to
+    /// give a run, and the bodies the exports carry as they arrive.
+    fn collector() -> (String, std::sync::mpsc::Receiver<Vec<u8>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}/v1/traces", listener.local_addr().unwrap());
+        let (sent, bodies) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let body = loop {
+                    let read = stream.read(&mut chunk).unwrap();
+                    request.extend_from_slice(&chunk[..read]);
+                    let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") else {
+                        assert!(read > 0, "the request ended inside its head");
+                        continue;
+                    };
+                    let head = String::from_utf8_lossy(&request[..end]).to_ascii_lowercase();
+                    let length: usize = head
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length:"))
+                        .map(|value| value.trim().parse().unwrap())
+                        .unwrap();
+                    if request.len() >= end + 4 + length {
+                        break request[end + 4..end + 4 + length].to_vec();
+                    }
+                    assert!(read > 0, "the request ended inside its body");
+                };
+                stream
+                    .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                    .unwrap();
+                let _ = sent.send(body);
+            }
+        });
+        (endpoint, bodies)
+    }
+
+    /// Runs [`traced_child`] alone, in a child process of this test binary, with the trace going to `endpoint`: how it
+    /// ended, and what it wrote to stderr.
+    fn in_a_child(what: &str, endpoint: &str) -> (std::process::ExitStatus, String) {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "host::tests::traced_child",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(TRACE_CHILD, what)
+            .env("NEOC_TRACE_ENDPOINT", endpoint)
+            .output()
+            .unwrap();
+        (
+            out.status,
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+
+    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack.windows(needle.len()).any(|w| w == needle)
+    }
+
+    /// The length of `text` as OTLP writes it, in one byte.
+    fn len(text: &str) -> u8 {
+        u8::try_from(text.len()).unwrap()
+    }
+
+    /// A string attribute as OTLP encodes it (a key-value pair holding a string): `key` and `value`, length first.
+    fn string_attribute(key: &str, value: &str) -> Vec<u8> {
+        let mut bytes = vec![0x0a, len(key)];
+        bytes.extend_from_slice(key.as_bytes());
+        bytes.extend_from_slice(&[0x12, len(value) + 2, 0x0a, len(value)]);
+        bytes.extend_from_slice(value.as_bytes());
+        bytes
+    }
+
+    /// An integer attribute as OTLP encodes it, for a value under 128.
+    fn int_attribute(key: &str, value: u8) -> Vec<u8> {
+        let mut bytes = vec![0x0a, len(key)];
+        bytes.extend_from_slice(key.as_bytes());
+        bytes.extend_from_slice(&[0x12, 2, 0x18, value]);
+        bytes
+    }
+
+    /// A traced run exports one root span, `cli.run`, carrying the mode it ran in and the status the process exits
+    /// with: 0 for a run that succeeded, 1, and an error status, for one that failed, and the code of a script that
+    /// exits (the exit hook). The export has gone out by the
+    /// time the process ends, which flushes the provider.
+    #[test]
+    fn a_traced_run_exports_its_mode_and_exit_code() {
+        for (mode, ends, code) in [
+            ("file", "ok", 0),
+            ("eval", "err", 1),
+            ("eval", "ok", 0),
+            ("file", "err", 1),
+            ("file", "exit", 3),
+        ] {
+            let (endpoint, bodies) = collector();
+            let (status, stderr) = in_a_child(&format!("{mode}|{ends}"), &endpoint);
+            // the child ends the process itself with the status the trace says, or its test passes (0)
+            assert_eq!(
+                status.code(),
+                Some(if ends == "exit" { i32::from(code) } else { 0 }),
+                "{mode} {ends}: {status:?} {stderr}"
+            );
+            let exported: Vec<u8> = bodies.try_iter().flatten().collect();
+            assert!(
+                contains(&exported, b"cli.run"),
+                "{mode} {ends}: no root span in {exported:?}"
+            );
+            assert!(
+                contains(&exported, &string_attribute("mode", mode)),
+                "{mode} {ends}: no mode in {exported:?}"
+            );
+            assert!(
+                contains(&exported, &int_attribute("process.exit.code", code)),
+                "{mode} {ends}: no exit code {code} in {exported:?}"
+            );
+            assert_eq!(
+                contains(&exported, b"nonzero exit"),
+                code != 0,
+                "{mode} {ends}: the error status is for a failed run only"
+            );
+        }
+    }
+
+    /// A trace that cannot start (an endpoint that is no URL) is reported on stderr, and the run goes on untraced and
+    /// ends as it would have.
+    #[test]
+    fn a_trace_that_cannot_start_is_reported_and_the_run_goes_on() {
+        let (status, stderr) = in_a_child("file|ok", "not a url");
+        assert!(status.success(), "{status:?} {stderr}");
+        assert!(
+            stderr.contains(
+                "error: could not start runtime tracing: build the runtime trace exporter"
+            ),
+            "{stderr}"
+        );
+    }
+
     /// A run's trace ends with the status the process exits with: 0 for a run that succeeded, 1 for one that failed
     /// (the root span said 0 for every run, a failed one included), and the outcome comes back to its caller.
     #[test]
@@ -461,6 +633,17 @@ mod tests {
             super::block_on_runtime_outcome("file", async { Err("boom".to_owned()) }),
             Err("boom".to_owned())
         );
+    }
+
+    /// A run whose script panics panics on the caller's thread, with the panic's own message: the task it ran on is
+    /// not the end of it.
+    #[test]
+    fn a_panic_in_a_run_resumes_on_the_callers_thread() {
+        let panicked = std::panic::catch_unwind(|| {
+            let _ = super::block_on_runtime_outcome("file", async { panic!("script panic") });
+        })
+        .unwrap_err();
+        assert_eq!(panicked.downcast_ref::<&str>(), Some(&"script panic"));
     }
 
     /// A script's main chunk is given what was run, as it was given, and the script's arguments, as Lute gives them.
