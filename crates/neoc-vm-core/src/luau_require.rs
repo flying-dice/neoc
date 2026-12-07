@@ -340,8 +340,9 @@ impl LuteRequirer {
 /// `init` file (`test/init.luau` is the module `test`), wherever the folder is, as Lute's `ModulePath` takes every
 /// `init` file for its folder (`lute/require/src/modulepath.cpp:18-37`, on the absolute path, so `init.luau` where neoc
 /// runs is that folder, the source's root `""`, and `../init.luau` is `..`). Only a Luau file (`.luau`, `.lua`) is an
-/// `init` file: a file named `init` is itself. A root, as `style` reads paths, keeps its separator (`/init.luau` is `/`;
-/// `C:/init.luau` is `C:/` on Windows, and the folder `C:` elsewhere).
+/// `init` file: a file named `init` is itself, and so is one whose name only ends in `init` (`pluginsinit.luau`). A root,
+/// as `style` reads paths, keeps its separator (`/init.luau` is `/`; `C:/init.luau` is `C:/` on Windows, and the folder
+/// `C:` elsewhere).
 fn module_of(file: &str, style: PathStyle) -> &str {
     let Some(module) = EXTENSIONS
         .iter()
@@ -351,8 +352,10 @@ fn module_of(file: &str, style: PathStyle) -> &str {
     };
     match module.strip_suffix("init") {
         Some("") => "",
+        // `init` is the whole last component, or the file is not an `init` file (`//server/pluginsinit`)
+        Some(folder) if !folder.ends_with('/') => module,
         Some(root) if style.root(root) == Some(root) => root,
-        Some(folder) => folder.strip_suffix('/').unwrap_or(module),
+        Some(folder) => &folder[..folder.len() - 1],
         None => module,
     }
 }
@@ -1207,6 +1210,27 @@ mod tests {
         assert_eq!(module_of("C:/init.luau", Windows), "C:/");
         assert_eq!(module_of("a:/init.luau", Posix), "a:");
         assert_eq!(module_of("//server/share/init.luau", Windows), "//server/share");
+        // `init` only as a whole component: what is left is never taken for a root
+        assert_eq!(module_of("//server/pluginsinit.luau", Windows), "//server/pluginsinit");
+        assert_eq!(module_of("C:/xinit.luau", Windows), "C:/xinit");
+        assert_eq!(module_of("/xinit.luau", Posix), "/xinit");
+    }
+
+    /// A Windows chunk whose name only ends in `init` is a module of its own, so its `@self` is under its own name, not
+    /// under the UNC share its name's prefix happens to spell.
+    #[test]
+    fn a_name_ending_in_init_is_not_its_folders_init_on_a_unc_share() {
+        let files = [
+            ("//server/pluginsinit.luau", "return 'self'"),
+            ("//server/pluginsinit/helper.luau", "return 'under its own name'"),
+            ("//server/plugins/helper.luau", "return 'under the share'"),
+        ];
+        let answer = run_from(
+            ExactSource::windows(&files),
+            "@//server/pluginsinit.luau",
+            "return require('@self/helper')",
+        );
+        assert_eq!(answer.as_deref(), Ok("under its own name"));
     }
 
     /// Where `a:` is a folder's name (Linux, macOS), `a:/init.luau` is the folder `a:` and its `./` the folder neoc runs

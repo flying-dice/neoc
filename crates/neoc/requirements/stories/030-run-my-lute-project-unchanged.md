@@ -99,6 +99,8 @@ PR 16's boundary tests check both confined run kinds with a file that exists on 
   - (c) An init folder inside a required init folder: neoc already matched.
   - Round 10:
     - Only a Luau file (`.luau`, `.lua`) is its folder's `init`: a script named `init` with no extension is itself, and requires its neighbours with `./` (`a_script_named_init_with_no_extension_requires_its_neighbours`).
+      - **Known difference (neoc-only):** `neoc run init` runs such a file. Lute v1.0.0 refuses it before the script runs, because its CLI resolves an entry through `ModulePath::getRealPath`, which looks only for `.luau` and `.lua` files. Under both runtimes, name the entry script `init.luau`.
+    - `init` is an `init` file only as the whole last component: `pluginsinit.luau` is the module `pluginsinit`, so on Windows `//server/pluginsinit.luau` keeps its `@self` under its own name and not under the share `//server/plugins` (`a_name_ending_in_init_is_not_its_folders_init_on_a_unc_share`, round 11).
     - A drive root is one only where the source has drives (`PathStyle::root`): on Linux and macOS `a:/init.luau` is the folder `a:`, whose `./` is the working folder (`a_drive_root_is_one_only_where_the_source_has_drives`).
   - Feature 030 compares the cases with Lute's image:
     - "A required folder's init.luau finds ./ beside the folder and @self inside it, as under Lute"
