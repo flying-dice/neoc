@@ -213,12 +213,10 @@ fn forwarder(
     calls: Arc<mpsc::UnboundedSender<Call>>,
 ) -> mlua::Result<mlua::Function> {
     async_function(lua, move |lua, args: MultiValue| -> LuteResult<_> {
-        let args = pack_all(&args)
+        let copied = pack_all(&args)
             .ok_or_else(|| LuteError::Located("Failed to copy arguments between VMs".to_owned()))?;
         let (reply, answer) = oneshot::channel();
-        // Lute answers with what is left on the call's thread: the arguments as they were copied in, then the results
-        let given = args.clone();
-        let sent = calls.send(Call { name: name.clone(), args, reply }).is_ok();
+        let sent = calls.send(Call { name: name.clone(), args: copied, reply }).is_ok();
         let lua = lua.clone();
         Ok(async move {
             if !sent {
@@ -226,7 +224,9 @@ fn forwarder(
             }
             match answer.await {
                 Ok(Ok(values)) => {
-                    let mut answer = unpack_all(&lua, &given)?;
+                    // Lute answers with what is left on the caller's stack: the caller's own arguments (the same
+                    // values: a table keeps its identity and metatable), then the child's results
+                    let mut answer = args;
                     answer.extend(unpack_all(&lua, &values)?);
                     Ok(answer)
                 }

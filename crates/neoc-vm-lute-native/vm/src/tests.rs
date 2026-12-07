@@ -134,16 +134,17 @@ async fn values_cross_by_copy_and_functions_run_in_the_child() {
         )],
         r##"local vm = require("@lute/vm")
         local c = vm.create("./child")
-        local t = { n = 1, s = "x" }
+        local t = setmetatable({ n = 1, s = "x" }, { __index = { kind = "mine" } })
         local given, back, counter = c.bump(t)
         local _, _, second = c.bump({ n = 0 })
         return table.concat({ tostring(t.n), tostring(given.n), tostring(back.n), back.s, tostring(counter),
             tostring(second), tostring(c.skipped), tostring(select("#", c.nothing())),
-            tostring(select("#", c.nothing(1, 2))) }, ",")"##,
+            tostring(select("#", c.nothing(1, 2))), tostring(rawequal(given, t)), given.kind }, ",")"##,
     )
     .await;
-    // what a call answers is what is left on the child's thread, as in Lute: the arguments, then the results
-    assert_eq!(out.unwrap(), "1,1,2,x,1,2,nil,0,2");
+    // what a call answers is what is left on the caller's stack, as in Lute: the caller's own arguments (the same
+    // table, metatable and all, which the child's change did not reach), then the child's results
+    assert_eq!(out.unwrap(), "1,1,2,x,1,2,nil,0,2,true,mine");
 }
 
 /// A module that raises, one that returns no table, an argument that cannot be copied and a function that raises.
