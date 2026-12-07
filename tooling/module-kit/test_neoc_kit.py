@@ -644,6 +644,35 @@ class Staging(Isolated):
         self.assertTrue((folder / "cases" / "bench.lute.luau").is_file())
         self.assertFalse((folder / "out").exists())
 
+    def staged(self, bench, reference, env=None):
+        module = Module(self, MODULE.format(name="m", extra="") + f'[bench]\nscript = "{bench}"\n'
+                        + LUTE_REFERENCE.format(extra=reference),
+                        {"bench/cases/bench.lua": "-- neoc\n", "fixtures/bench.lute.luau": "-- lute\n"})
+        self.patch(kit, "KIT", HERE)
+        self.patch(kit, "CACHE", module.root / "cache")
+        os.environ.update(env or {})
+        return module, module.config()
+
+    def test_a_script_outside_the_scratch_folder_is_refused_and_nothing_is_written_beside_it(self):
+        # `cache/run/../../fixtures` is the module's own fixtures folder: the harness must not land beside the original
+        module, cfg = self.staged("cases/bench.lua", 'script = "../../fixtures/bench.lute.luau"')
+        with self.assertRaises(kit.Drift) as raised:
+            kit.stage(cfg)
+        self.assertIn("outside the scratch folder", str(raised.exception))
+        self.assertIn("../../fixtures/bench.lute.luau", str(raised.exception))
+        self.assertFalse((module.root / "fixtures" / "harness.lua").exists())
+        module, cfg = self.staged("../../fixtures/bench.lua", "")
+        with self.assertRaises(kit.Drift):
+            kit.stage(cfg)
+        self.assertFalse((module.root / "fixtures" / "harness.lua").exists())
+
+    def test_a_reference_that_is_not_measured_is_not_staged(self):
+        module, cfg = self.staged("cases/bench.lua", 'script = "../../fixtures/bench.lute.luau"',
+                                  {"KIT_LUTE_NOT_MEASURED": "no Lute here"})
+        folder = kit.stage(cfg)
+        self.assertTrue((folder / "cases" / "harness.lua").is_file())
+        self.assertFalse((module.root / "fixtures" / "harness.lua").exists())
+
     def test_a_second_run_starts_from_a_fresh_folder(self):
         module = Module(self, MODULE.format(name="m", extra=""), {"bench/bench.lua": "-- neoc\n"})
         self.patch(kit, "KIT", HERE)

@@ -890,10 +890,21 @@ def stage(cfg):
     script as well as at the root, so `require("./harness")` finds it wherever the script is and LuaJIT's
     `require("harness")` finds it at the root."""
     folder = CACHE / "run"
+    skipped = not_measured(cfg)   # a reference this run does not measure never runs, so its script is not staged
+    scripts = [cfg.script] + [lute_script_name(cfg, ref) for ref in cfg.references
+                              if ref["kind"] == "lute" and ref["name"] not in skipped]
+    scratch = folder.resolve()
+    besides = {scratch}
+    for script in scripts:
+        beside = (folder / script).resolve().parent
+        if scratch != beside and scratch not in beside.parents:
+            raise Drift(f"neoc-module-kit: the script {script} is outside the scratch folder {scratch} (the kit copies "
+                        f"the harness beside each script, and never writes outside it): keep the script in the "
+                        f"bench folder, {cfg.dir}")
+        besides.add(beside)
     shutil.rmtree(folder, ignore_errors=True)
     shutil.copytree(cfg.dir, folder, ignore=shutil.ignore_patterns("out"))
-    scripts = [cfg.script] + [lute_script_name(cfg, ref) for ref in cfg.references if ref["kind"] == "lute"]
-    for beside in {folder} | {(folder / script).parent for script in scripts}:
+    for beside in besides:
         beside.mkdir(parents=True, exist_ok=True)
         shutil.copy2(KIT / "harness.lua", beside / "harness.lua")
     return folder
