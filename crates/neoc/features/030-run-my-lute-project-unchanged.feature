@@ -536,6 +536,29 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same, non-empty stdout
     And both print the same stderr
 
+  # A known difference from Lute (story 030): neoc does not yet resolve a script path's leading `..` from an absolute
+  # working folder, so a require cannot climb above it, and says so in its own words
+  @ac-3
+  Scenario: A require that climbs above the leading .. of the script's path says neoc does not resolve it yet
+    Given a file `project/main.luau` containing:
+      """
+      print(require("../sibling"))
+      require("../../x")
+      """
+    And a file `sibling.luau` containing:
+      """
+      return "sibling"
+      """
+    And a file `cwd/x.luau` containing:
+      """
+      return "the working folder"
+      """
+    And I am in the folder `cwd`
+    When I run neoc run --no-prompt ../project/main.luau
+    Then it exits with status 1
+    And stdout is `sibling`
+    And stderr says `could not get parent of "..": neoc does not resolve a path above its leading ".." yet`
+
   # AC 3, module by module: the output Lute v1.0.0 gives for the same script, recorded when the scenario was written
 
   @ac-3

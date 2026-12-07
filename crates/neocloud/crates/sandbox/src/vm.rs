@@ -922,10 +922,6 @@ mod tests {
     /// `package.path`. The app's `require` reads its bundle, in memory, and nothing else (zero trust).
     #[test]
     fn an_app_reaches_no_host_file_that_is_there() {
-        let outside = std::env::temp_dir().join(format!("neocloud-outside-{}", std::process::id()));
-        std::fs::create_dir_all(&outside).unwrap();
-        std::fs::write(outside.join("outside.luau"), "return 'the host'").unwrap();
-        assert!(outside.join("outside.luau").is_file());
         let host = HostFile::new("resolver");
         let app: Bundle = serde_json::from_value(serde_json::json!({
             "files": { "main.luau": "return 'main'", ".luaurc": host.config() }
@@ -961,10 +957,11 @@ mod tests {
             Self { dir, folder }
         }
 
-        /// The folder's file-system root (`/`, or a drive's `C:/`) and the rest of its path below it.
+        /// The folder's file-system root as this system reads it (`/`, a drive's `C:/`, a network share's
+        /// `//server/share`) and the rest of its path below it, with no separator first.
         fn root(&self) -> (&str, &str) {
-            let at = self.folder.find('/').unwrap();
-            self.folder.split_at(at + 1)
+            let root = neoc_vm::resolve::PathStyle::NATIVE.root(&self.folder).unwrap();
+            (root, self.folder[root.len()..].trim_start_matches('/'))
         }
 
         fn below_root(&self) -> &str {
@@ -1202,6 +1199,8 @@ mod tests {
         let host = HostFile::new("deployed");
         let main = format!(
             r#"
+-- the bundle's own templates, whatever `LUA_PATH` the node runs with
+package.path = "./?.luau;./?/init.luau"
 print("bundled: " .. require("lib.helper"))
 for _, attempt in {{
     function() return require("@outside/outside") end,

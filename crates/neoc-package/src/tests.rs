@@ -214,8 +214,10 @@ fn a_package_reaches_no_file_on_disk_outside_its_root() {
     let outside = tempfile::tempdir().unwrap();
     std::fs::write(outside.path().join("outside.luau"), "return 'outside'").unwrap();
     let folder = outside.path().to_string_lossy().replace('\\', "/");
-    // the folder's file-system root (`/`, or a drive's `C:/`) and the rest of its path below that root
-    let (root, below) = folder.split_at(folder.find('/').unwrap() + 1);
+    // the folder's file-system root as this system reads it (`/`, a drive's `C:/`, a network share's `//server/share`)
+    // and the rest of its path below that root
+    let root = neoc_vm_core::resolve::PathStyle::NATIVE.root(&folder).unwrap();
+    let below = folder[root.len()..].trim_start_matches('/');
     let config = format!(r#"{{"aliases": {{"outside": "{folder}", "root": "{root}"}}}}"#);
     let files = [("main.luau", "return 'main'"), (".luaurc", config.as_str())];
     // each route, whether a loose script reaches the file by it, and what a package is told instead

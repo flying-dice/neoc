@@ -70,6 +70,13 @@ pub struct LuteRequirer {
     /// The configuration file [`has_config`](Require::has_config) found, read, for [`config`](Require::config) to hand
     /// over: mlua asks for it right after.
     config: std::sync::Mutex<Option<Vec<u8>>>,
+    /// Whether Luau is searching for configuration (after an alias that is not overridden, and after each
+    /// [`has_config`](Require::has_config)), so that the next [`to_parent`](Require::to_parent) is a step of that search,
+    /// which ends quietly where a path cannot climb, rather than a `..` of the path.
+    searching: std::sync::atomic::AtomicBool,
+    /// Why the path being walked cannot be resolved, once a `..` of it climbed above the leading `..` of the requiring
+    /// file's path: the rest is walked to a module whose loader raises this.
+    refused: Option<String>,
     /// The native modules offered, by their `@lute/` names (`None`: every one the program links), as
     /// [`PackageConfig::allowed`](crate::package::PackageConfig::allowed) offers the built-in ones.
     allowed: Option<Arc<[String]>>,
@@ -189,6 +196,8 @@ impl LuteRequirer {
             resolved: None,
             native: None,
             config: std::sync::Mutex::default(),
+            searching: std::sync::atomic::AtomicBool::new(false),
+            refused: None,
             allowed: None,
             caller: None,
         }
@@ -276,8 +285,26 @@ impl LuteRequirer {
         found.map(Some).ok_or(NavigateError::NotFound)
     }
 
+    /// The mount or native modules `alias` names, which Lute reserves whatever a project's configuration says.
+    fn override_alias(&mut self, alias: &str) -> Result<(), NavigateError> {
+        let alias = alias.to_ascii_lowercase();
+        if alias == crate::lute::ALIAS {
+            return self.go(Root::Native, String::new());
+        }
+        let mount =
+            neoc_vm_lute::MOUNTS.iter().find(|mount| **mount == alias).ok_or(NavigateError::NotFound)?;
+        // `@batteries` is Lute's own: only its library reaches it (`RequireVfs::toAliasOverride`), and a script's
+        // `require("@batteries/...")` goes on to its own configuration, where it is not a valid alias unless defined
+        if *mount == BATTERIES && !matches!(self.root, Root::Mount(_)) {
+            return Err(NavigateError::NotFound);
+        }
+        self.go(Root::Mount(mount), String::new())
+    }
+
     fn go(&mut self, root: Root, path: String) -> Result<(), NavigateError> {
         self.release_config();
+        // a step of the path, not of the search for configuration
+        self.searching.store(false, std::sync::atomic::Ordering::Relaxed);
         let resolved = self.resolve(root, &path)?;
         // a native file resolves only when it is offered (`is_file`), so it names a module
         self.native =
@@ -319,13 +346,23 @@ impl LuteRequirer {
 
 /// The module a file is, as Luau's require-by-string names it: the path without its extension, and a folder for its
 /// `init` file (`test/init.luau` is the module `test`). An `init` file at the root stays `init`, as a path cannot
-/// climb above the root.
+/// climb above the root, and so does one in a folder a relative path names only by `..` (`../init.luau`), as a path
+/// cannot climb above its leading `..`: its `./` is its folder, as at the root.
 fn module_of(file: &str) -> &str {
     let module = EXTENSIONS
         .iter()
         .find_map(|extension| file.strip_suffix(extension).and_then(|rest| rest.strip_suffix('.')))
         .unwrap_or(file);
-    module.strip_suffix("/init").filter(|folder| !folder.is_empty()).unwrap_or(module)
+    module
+        .strip_suffix("/init")
+        .filter(|folder| !folder.is_empty() && folder.rsplit('/').next() != Some(".."))
+        .unwrap_or(module)
+}
+
+/// A module's loader that raises `message` as a plain string, as Luau raises its own refusals, from the engine's
+/// `require`'s chunk, so no frame of it is taken for the caller's.
+fn raising(lua: &Lua, message: String) -> mlua::Result<Function> {
+    lua.load("error((...), 0)").set_name(REQUIRE_CHUNK).into_function()?.bind(message)
 }
 
 /// A chunk name without a trailing `:<line>`.
@@ -343,6 +380,8 @@ impl Require for LuteRequirer {
 
     fn reset(&mut self, chunk_name: &str) -> Result<(), NavigateError> {
         self.release_config();
+        self.searching.store(false, std::sync::atomic::Ordering::Relaxed);
+        self.refused = None;
         let noted = (without_line(chunk_name) == REQUIRE_CHUNK)
             .then_some(self.caller.as_ref())
             .flatten()
@@ -393,29 +432,43 @@ impl Require for LuteRequirer {
     }
 
     fn to_alias_override(&mut self, alias: &str) -> Result<(), NavigateError> {
-        let alias = alias.to_ascii_lowercase();
-        if alias == crate::lute::ALIAS {
-            return self.go(Root::Native, String::new());
+        let overridden = self.override_alias(alias);
+        // an alias that is not overridden is looked for in the configuration files, from here up (Luau's
+        // `navigateToAndPopulateConfig`)
+        if matches!(overridden, Err(NavigateError::NotFound)) {
+            self.searching.store(true, std::sync::atomic::Ordering::Relaxed);
         }
-        let mount =
-            neoc_vm_lute::MOUNTS.iter().find(|mount| **mount == alias).ok_or(NavigateError::NotFound)?;
-        // `@batteries` is Lute's own: only its library reaches it (`RequireVfs::toAliasOverride`), and a script's
-        // `require("@batteries/...")` goes on to its own configuration, where it is not a valid alias unless defined
-        if *mount == BATTERIES && !matches!(self.root, Root::Mount(_)) {
-            return Err(NavigateError::NotFound);
-        }
-        self.go(Root::Mount(mount), String::new())
+        overridden
     }
 
     fn to_parent(&mut self) -> Result<(), NavigateError> {
+        let searching = self.searching.swap(false, std::sync::atomic::Ordering::Relaxed);
+        if self.refused.is_some() {
+            // the path already climbed above what neoc resolves: the rest of it is walked only to reach the refusal
+            return Ok(());
+        }
         let root = self.style(self.root).root(&self.path);
-        // A path that ends in `..` stands above the source's root (`../project` climbed to `..`): what is above it is
-        // not known from the path, and it is never the source's root, which is below it
-        let above = self.path.rsplit('/').next() == Some("..");
-        if self.path.is_empty() || root == Some(self.path.as_str()) || above {
-            // The source's root, the root an absolute path is below (`/`; on Windows `C:/` or a network share), or the
-            // farthest a relative path names: Luau stops looking for configuration here, and a path cannot climb above it.
+        if self.path.is_empty() || root == Some(self.path.as_str()) {
+            // The source's root, or the root an absolute path is below (`/`; on Windows `C:/` or a network share): Luau
+            // stops looking for configuration here, and a path cannot climb above it.
             return Err(NavigateError::NotFound);
+        }
+        if self.path.rsplit('/').next() == Some("..") {
+            // A path that ends in `..` stands above the source's root (`../project` climbed to `..`): what is above it
+            // is not known from the path, and it is never the source's root, which is below it. The search for
+            // configuration ends here as at a root. A path that would climb further is told why it cannot, not that a
+            // parent is missing: the walk goes on to a module whose loader raises that, as a plain string, as Luau's own
+            // refusals are (Luau gives a navigation step no words of its own, and mlua raises a step's error as a value
+            // of its own). (A `..` that starts an alias's value, walked right after its configuration was read, is
+            // taken for the search and gets Luau's own words.)
+            if searching {
+                return Err(NavigateError::NotFound);
+            }
+            self.refused = Some(format!(
+                "could not get parent of \"{}\": neoc does not resolve a path above its leading \"..\" yet",
+                self.path
+            ));
+            return Ok(());
         }
         // the last component goes, whole (Lute's `ModulePath::toParent`), and what is left of an absolute path is never
         // less than its root: the parent of `/tools` is `/`, not the source's root
@@ -428,16 +481,23 @@ impl Require for LuteRequirer {
     }
 
     fn to_child(&mut self, name: &str) -> Result<(), NavigateError> {
+        if self.refused.is_some() {
+            return Ok(());
+        }
         // the component as Luau's navigator hands it over, split only at `/` (`a\b` from an alias's path is one, as Lute's
         // `ModulePath::toChild` keeps it); only the file system reads it normalised (`file_path`)
         self.go(self.root, crate::resolve::child(&self.path, name))
     }
 
     fn has_module(&self) -> bool {
-        self.resolved.as_deref().is_some_and(|file| self.is_file(self.root, file))
+        self.refused.is_some() || self.resolved.as_deref().is_some_and(|file| self.is_file(self.root, file))
     }
 
     fn cache_key(&self) -> String {
+        if let Some(refusal) = &self.refused {
+            // its loader raises, so nothing is ever kept under it
+            return format!("refused:{refusal}");
+        }
         let file = self.resolved.as_deref().unwrap_or(&self.path);
         match self.root {
             // the file, as Lute keys a file by its real path (`RequireVfs::getCacheKey`), not by its chunk name, and as
@@ -449,6 +509,8 @@ impl Require for LuteRequirer {
     }
 
     fn has_config(&self) -> bool {
+        // asked only while the configuration is searched for: the next step up is the search's
+        self.searching.store(true, std::sync::atomic::Ordering::Relaxed);
         // Only a regular file is a configuration: a named pipe or a device there would block the read.
         let folder = self.file_path(self.root, &self.path);
         let found = (self.root == Root::Source && self.source.is_dir(&folder))
@@ -475,6 +537,9 @@ impl Require for LuteRequirer {
     fn loader(&self, lua: &Lua) -> mlua::Result<Function> {
         // resolution is over: Luau has read whatever configuration it wanted
         self.config.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        if let Some(refusal) = &self.refused {
+            return raising(lua, refusal.clone());
+        }
         let file = self.resolved.as_deref().unwrap_or(&self.path);
         if let Some(module) = self.native {
             return Self::native_loader(lua, module);
@@ -486,8 +551,7 @@ impl Require for LuteRequirer {
         };
         let Some(bytes) = found else {
             // found, and gone or unreadable since: Lute's words, raised as its plain string
-            let message = format!("could not read file '{}'", self.chunk_name(file));
-            return lua.load("error((...), 0)").set_name(REQUIRE_CHUNK).into_function()?.bind(message);
+            return raising(lua, format!("could not read file '{}'", self.chunk_name(file)));
         };
         let chunk = load_source(lua, bytes.as_slice()).set_name(self.chunk_name(file));
         // In an engine made read-only, each module runs on a global table of its own, as Lute runs it; a file of Lute's
@@ -818,8 +882,47 @@ mod tests {
                 answer.as_ref().is_err_and(|e| e.contains("@here is not a valid alias")),
                 "{name}: {answer:?}"
             );
-            let answer = run_from(source, "@../project/main.luau", "return require('../../x')");
-            assert!(answer.as_ref().is_err_and(|e| e.contains("could not get parent")), "{name}: {answer:?}");
+            // the refusal says why: the path climbs above the leading `..` of the script's path
+            let script = "local ok, e = pcall(require, '../../x') return `{ok} {typeof(e)} {e}`";
+            let answer = run_from(source, "@../project/main.luau", script);
+            assert_eq!(
+                answer.as_deref(),
+                Ok(
+                    r#"false string could not get parent of "..": neoc does not resolve a path above its leading ".." yet"#
+                ),
+                "{name}"
+            );
+        }
+    }
+
+    /// A script that is an `init` file in a folder named only by `..` (`neoc run ../init.luau`) stands in that folder, as
+    /// an `init` file at the root does: its `./` is that folder, its configuration search reads that folder's
+    /// `.luaurc`, and only a path that would climb above it is refused.
+    #[test]
+    fn an_init_file_in_a_leading_parent_folder_requires_from_that_folder() {
+        let files = [
+            ("../init.luau", "return 'init'"),
+            ("../helper.luau", "return debug.info(1, 's')"),
+            ("../.luaurc", r#"{"aliases": {"cfg": "./helper"}}"#),
+        ];
+        let sources: [(&str, Arc<dyn crate::resolve::ModuleSource>); 2] =
+            [("posix", ExactSource::new(&files)), ("windows", ExactSource::windows(&files))];
+        for (name, source) in sources {
+            let script = "return require('./helper') .. ', ' .. require('@cfg')";
+            let answer = run_from(source.clone(), "@../init.luau", script);
+            assert_eq!(answer.as_deref(), Ok("../helper.luau, ../helper.luau"), "{name}");
+            // refused at the first step above, however far the path goes on climbing
+            for path in ["../x", "../../x/y"] {
+                let script = format!("local ok, e = pcall(require, '{path}') return e");
+                let answer = run_from(source.clone(), "@../init.luau", &script);
+                assert_eq!(
+                    answer.as_deref(),
+                    Ok(
+                        r#"could not get parent of "..": neoc does not resolve a path above its leading ".." yet"#
+                    ),
+                    "{name} {path}"
+                );
+            }
         }
     }
 
@@ -992,6 +1095,10 @@ mod tests {
         assert_eq!(module_of("a/b/init.lua"), "a/b");
         assert_eq!(module_of("init.luau"), "init");
         assert_eq!(module_of("script"), "script");
+        // in a folder named only by `..`, as at the root
+        assert_eq!(module_of("../init.luau"), "../init");
+        assert_eq!(module_of("../../init.luau"), "../../init");
+        assert_eq!(module_of("../pkg/init.luau"), "../pkg");
     }
 
     #[test]
