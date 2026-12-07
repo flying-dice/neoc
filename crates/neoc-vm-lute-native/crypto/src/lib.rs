@@ -48,7 +48,12 @@ const MAC_BYTES: usize = 16;
 const PWHASH_STRBYTES: usize = 128;
 /// `crypto_pwhash_OPSLIMIT_SENSITIVE` and `crypto_pwhash_MEMLIMIT_SENSITIVE` (in KiB), as Argon2id passes and memory.
 const PWHASH_PASSES: u32 = 4;
+#[cfg(not(test))]
 const PWHASH_MEMORY_KIB: u32 = 1_048_576;
+/// Unit tests hash with 8 MiB (libsodium's `MEMLIMIT_MIN` is 8 KiB), so `hash` runs in milliseconds; the hash carries
+/// its parameters, so `verify` reads it as it reads Lute's. The 1 GiB hash is the `@slow` scenario of feature 030.
+#[cfg(test)]
+const PWHASH_MEMORY_KIB: u32 = 8192;
 const PWHASH_SALT_BYTES: usize = 16;
 const PWHASH_OUTPUT_BYTES: usize = 32;
 
@@ -527,8 +532,10 @@ mod tests {
                 tostring(same(crypto.digest(md5, 1.5), crypto.digest(md5, "1.5"))),
                 buffer.tostring(crypto.secretbox.open(crypto.secretbox.seal(12))),
                 tostring(crypto.password.verify(buffer.create(128), 7)),
+                tostring(crypto.password.verify(crypto.password.hash(7), "7")),
+                tostring(crypto.password.verify(crypto.password.hash("7"), "8")),
             }, "|")"#)?;
-        assert_eq!(text, "true|true|12|false");
+        assert_eq!(text, "true|true|12|false|true|false");
         Ok(())
     }
 
