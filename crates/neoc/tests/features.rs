@@ -588,6 +588,11 @@ fn stderr_says(cli: &mut Cli, text: String) {
     );
 }
 
+#[then(regex = r"^stderr is empty$")]
+fn stderr_is_empty(cli: &mut Cli) {
+    assert_eq!(cli.last().stderr, "", "{:?}", cli.last());
+}
+
 #[then(regex = r"^stderr does not contain `(.+)`$")]
 fn stderr_lacks(cli: &mut Cli, text: String) {
     assert!(!cli.last().stderr.contains(&text), "{:?}", cli.last());

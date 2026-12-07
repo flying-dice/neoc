@@ -211,6 +211,7 @@ Feature: Run my Lute project on neoc unchanged
       1	2	3
       in the child VM	3
       """
+    And stderr is empty
 
   @ac-3 @needs-docker
   Scenario: An uncaught error prints as Lute prints it: the message, stacktrace: and the frames
@@ -466,6 +467,25 @@ Feature: Run my Lute project on neoc unchanged
       true	mine	1	bumped
       2	0
       """
+    And stderr is empty
+
+  # @lute-bug: as above; the call is the one a live comparison of the vm.create errors used to make.
+  @ac-3 @lute-bug
+  Scenario: A child VM's function called with no arguments answers its result alone, as Lute's complete run does
+    Given the environment variable `NEOC_ALLOW` is `@lute/vm`
+    And a file `child.luau` containing:
+      """
+      return { ok = function() return true end }
+      """
+    And a file `main.luau` containing:
+      """
+      local vm = require("@lute/vm")
+      print(vm.create("./child").ok())
+      """
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 0
+    And stdout is `true`
+    And stderr is empty
 
   @ac-3 @needs-docker
   Scenario: @lute/vm refuses a module it cannot require, and a call it has no script to require from, as Lute does
@@ -488,7 +508,6 @@ Feature: Run my Lute project on neoc unchanged
       print(pcall(function() return vm.create("./child.luau") end))
       print(pcall(vm.create, "./child"))
       print(pcall(vm.create))
-      print(vm.create("./child").ok())
       """
     When I compare the script `./main.luau` under neoc and under Lute with arguments ``
     Then both exit with status 0
