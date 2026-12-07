@@ -24,7 +24,7 @@ use mlua::{Function, Lua};
 use crate::engine::{load_source, module_environment};
 use crate::lute::LuteModule;
 use crate::modules::{call_site, permission_denied, policy};
-use crate::resolve::{ModuleSource, normalize};
+use crate::resolve::{ModuleSource, lute_normalize, normalize};
 
 /// The extensions a module file may have, in Luau's order.
 const EXTENSIONS: &[&str] = &["luau", "lua"];
@@ -318,8 +318,10 @@ impl Require for LuteRequirer {
             // requiring context"
             return Err(NavigateError::NotFound);
         }
-        let (root, file) = mounted
-            .unwrap_or_else(|| (Root::Source, normalize(chunk_name.strip_prefix('@').unwrap_or(chunk_name))));
+        // a file of the script's name is normalised as Lute's `FileVfs::doReset` normalises it, `\` a separator too
+        let (root, file) = mounted.unwrap_or_else(|| {
+            (Root::Source, lute_normalize(chunk_name.strip_prefix('@').unwrap_or(chunk_name)))
+        });
         // A chunk's name is its file; the requirer stands at the file's module, which `@self` names and whose parent
         // `./` is relative to. A chunk with no file behind it (a script handed over as text) still stands where its
         // name says.
@@ -330,7 +332,8 @@ impl Require for LuteRequirer {
     }
 
     fn jump_to_alias(&mut self, path: &str) -> Result<(), NavigateError> {
-        self.go(Root::Source, normalize(path))
+        // as Lute's `FileVfs::jumpToAlias` (through `doReset`) normalises an alias's path, `\` a separator too
+        self.go(Root::Source, lute_normalize(path))
     }
 
     fn to_alias_override(&mut self, alias: &str) -> Result<(), NavigateError> {
@@ -469,6 +472,30 @@ mod tests {
     fn neighbours_are_found_relative_to_the_requiring_file() {
         let files = [("lib/a.luau", "return require('./b') .. 'a'"), ("lib/b.luau", "return 'b'")];
         assert_eq!(run(&files, "return require('./lib/a')").ok().as_deref(), Some("ba"));
+    }
+
+    /// A requiring chunk named with `\` (a Windows path, as an embedder or `luau.load` may name it) requires from its
+    /// own folder, as Lute normalises the name it resets to (`FileVfs::doReset`); the module it finds is named with
+    /// `/`.
+    #[test]
+    fn a_chunk_named_with_backslashes_requires_from_its_folder() {
+        let lua = mlua::Lua::new();
+        let source =
+            MemorySource::new([("lib/sub/b.luau".to_owned(), b"return debug.info(1, 's')".to_vec())]);
+        lua.globals()
+            .set("require", lua.create_require_function(LuteRequirer::new(Arc::new(source))).unwrap())
+            .unwrap();
+        let named: String = lua.load("return require('./b')").set_name(r"@lib\sub\main.luau").eval().unwrap();
+        assert_eq!(named, "./lib/sub/b.luau");
+    }
+
+    /// An alias whose path is written with `\` resolves as the same path written with `/`, as Lute's has it.
+    #[test]
+    fn an_alias_written_with_backslashes_resolves() {
+        let files =
+            [(".luaurc", r#"{"aliases": {"util": "lib\\util"}}"#), ("lib/util.luau", "return 'util'")];
+        let answer = run(&files, "return require('@util')");
+        assert_eq!(answer.as_deref().map_err(ToString::to_string), Ok("util"));
     }
 
     #[test]

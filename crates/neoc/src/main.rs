@@ -660,10 +660,11 @@ mod tests {
         )
         .unwrap();
         let failed = run(&path("fails.luau"), &[], &config).await.unwrap_err();
+        // named as Lute names it: with `/` for every separator, a Windows path's too
         assert!(
             failed.starts_with(&format!(
                 "{}:2: boom nil\nstacktrace:\n",
-                path("fails.luau")
+                path("fails.luau").replace('\\', "/")
             )),
             "{failed}"
         );

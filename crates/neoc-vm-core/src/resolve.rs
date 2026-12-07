@@ -144,19 +144,26 @@ pub fn normalize(path: &str) -> String {
     if absolute { format!("/{joined}") } else { joined }
 }
 
-/// `path` as Lute names a file (Luau's `normalizePath`): normalised, and a relative path that does not climb starts
-/// with `./` (`main.luau` and `lib/../main.luau` are `./main.luau`); an absolute path, or one that climbs (`../x`),
-/// is left as it is normalised. A Windows network path keeps its root (`//server/share/a.luau`,
-/// `\\server\share\a.luau`), as the file it names is opened from it. What an error, `debug.info` and a stack trace
-/// call a script's files.
+/// `path` [normalised](normalize) with `\` taken for a separator as `/` is, on every system, as Luau's `normalizePath`
+/// splits a path (`splitPath` splits at either, and the parts are joined with `/`): `C:\a\..\b.luau` is `C:/b.luau`.
+/// What Lute resolves a requiring chunk's name and an alias's path through (`FileVfs::doReset`).
+#[must_use]
+pub fn lute_normalize(path: &str) -> String {
+    normalize(&path.replace('\\', "/"))
+}
+
+/// `path` as Lute names a file (Luau's `normalizePath`): [normalised as Lute normalises](lute_normalize), so every
+/// separator is `/`, and a relative path that does not climb starts with `./` (`main.luau` and `lib/../main.luau` are
+/// `./main.luau`); an absolute path, or one that climbs (`../x`), is left as it is normalised. A Windows network path
+/// keeps its root (`//server/share/a.luau`, and `\\server\share\a.luau` is `//server/share/a.luau`), as the file it
+/// names is opened from it. What an error, `debug.info` and a stack trace call a script's files.
 #[must_use]
 pub fn lute_path(path: &str) -> String {
-    for root in ["//", "\\\\"] {
-        if let Some(rest) = path.strip_prefix(root).filter(|rest| !rest.starts_with(['/', '\\'])) {
-            return format!("{root}{}", normalize(rest));
-        }
+    let path = path.replace('\\', "/");
+    if let Some(rest) = path.strip_prefix("//").filter(|rest| !rest.starts_with('/')) {
+        return format!("//{}", normalize(rest));
     }
-    let normalized = normalize(path);
+    let normalized = normalize(&path);
     let absolute = normalized.starts_with('/') || normalized.as_bytes().get(1) == Some(&b':');
     if absolute || normalized == ".." || normalized.starts_with("../") {
         normalized
@@ -236,11 +243,30 @@ mod tests {
         assert_eq!(lute_path("../x/a.luau"), "../x/a.luau");
         assert_eq!(lute_path("/abs/./a.luau"), "/abs/a.luau");
         assert_eq!(lute_path("C:/x/a.luau"), "C:/x/a.luau");
-        // a Windows network path keeps its root, written either way
+        // a Windows network path keeps its root, written either way, with Lute's separators
         assert_eq!(lute_path("//server/share/./main.luau"), "//server/share/main.luau");
-        assert_eq!(lute_path(r"\\server\share\main.luau"), r"\\server\share\main.luau");
+        assert_eq!(lute_path(r"\\server\share\main.luau"), "//server/share/main.luau");
         // three separators are no network root: the path is absolute
         assert_eq!(lute_path("///x/a.luau"), "/x/a.luau");
+        assert_eq!(lute_path(r"\\\x\a.luau"), "/x/a.luau");
+    }
+
+    /// Every `\` is a separator, as Luau's `splitPath` has it on every system, and the name Lute gives is written
+    /// with `/` (what Lute's `std/test` test expects of a Windows path: `path:gsub("\\", "/")`).
+    #[test]
+    fn a_backslash_is_a_separator_as_lute_has_it() {
+        assert_eq!(
+            lute_path(r"C:\Users\RUNNER~1\AppData\Local\Temp\nil_field_access_test.test.luau"),
+            "C:/Users/RUNNER~1/AppData/Local/Temp/nil_field_access_test.test.luau"
+        );
+        assert_eq!(lute_path(r"C:\x\..\y\.\a.luau"), "C:/y/a.luau");
+        assert_eq!(lute_path(r"lib\a.luau"), "./lib/a.luau");
+        assert_eq!(lute_path(r"..\x\a.luau"), "../x/a.luau");
+        assert_eq!(lute_path(r"\abs\a.luau"), "/abs/a.luau");
+        assert_eq!(lute_path(r"C:/x\a.luau"), "C:/x/a.luau");
+        assert_eq!(lute_normalize(r"C:\a\..\b.luau"), "C:/b.luau");
+        assert_eq!(lute_normalize(r"\a\\b\.\c"), "/a/b/c");
+        assert_eq!(lute_normalize("lib/a.luau"), "lib/a.luau");
     }
 
     #[test]
