@@ -324,6 +324,11 @@ pub fn templates(path: &str) -> impl Iterator<Item = &str> {
     path.split(';').filter(|template| !template.is_empty())
 }
 
+/// The extensions a native library has on this platform (`so`, `dylib`): those the default `package.cpath` names.
+pub fn native_extensions() -> impl Iterator<Item = &'static str> {
+    templates(DEFAULT_CPATH).filter_map(|template| template.rsplit_once("?.").map(|(_, extension)| extension))
+}
+
 /// The file `template` names for the module `name`: every `?` is the name with `.` turned into `/`.
 #[must_use]
 pub fn expand(template: &str, name: &str) -> String {
@@ -352,6 +357,13 @@ mod tests {
 
     /// A file that is read gives its bytes; one that cannot be opened gives the operating system's reason; one that
     /// opens and then fails to read (a folder, on Unix) gives the reason of the read itself, not of a second open.
+    #[test]
+    fn the_native_extensions_are_those_the_default_cpath_names() {
+        let extensions: Vec<&str> = native_extensions().collect();
+        let expected: &[&str] = if cfg!(unix) { &["so", "dylib"] } else { &["dll"] };
+        assert_eq!(extensions, expected);
+    }
+
     #[test]
     fn a_file_that_cannot_be_read_is_given_the_operating_systems_reason() {
         let dir = std::env::temp_dir().join(format!("neoc-read-or-why-{}", std::process::id()));

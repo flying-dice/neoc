@@ -382,6 +382,69 @@ fn a_file(cli: &mut Cli, path: String, step: &Step) {
 /// who bypasses file modes (root, as in many Linux containers) reads it anyway, and then the scenario cannot show what
 /// it is about: it fails here, saying so, rather than pass or fail for another reason. (The harness does not skip a
 /// scenario at run time: a skipped step fails the run.) GitHub's Ubuntu runners are not root, so CI runs it.
+/// The native fixture module (`crates/neoc-module/tests/fixture`), built once per variant (`features` picks one the
+/// loader must refuse), and its library. Built from its own folder, as a user builds a module, and without the test
+/// run's RUSTFLAGS, which would replace the macOS link setting its `.cargo/config.toml` carries.
+fn native_fixture(features: &str) -> PathBuf {
+    static BUILD: Mutex<()> = Mutex::new(());
+    let _one_at_a_time = BUILD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let target = workspace
+        .join("target/native-fixture")
+        .join(if features.is_empty() { "ok" } else { features });
+    let mut build = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+    build.args(["build", "--target-dir"]).arg(&target);
+    build
+        .env_remove("RUSTFLAGS")
+        .env_remove("CARGO_ENCODED_RUSTFLAGS");
+    if !features.is_empty() {
+        build.args(["--features", features]);
+    }
+    let status = build
+        .current_dir(workspace.join("crates/neoc-module/tests/fixture"))
+        .status()
+        .unwrap();
+    assert!(status.success(), "building the native fixture");
+    let extension = if cfg!(target_os = "macos") {
+        "dylib"
+    } else {
+        "so"
+    };
+    target
+        .join("debug")
+        .join(format!("libhello_native.{extension}"))
+}
+
+/// Puts the fixture variant at `path` under the scenario's `work/`; `LIB` in the path is this platform's library
+/// extension.
+fn place_native_fixture(cli: &Cli, features: &str, path: &str) {
+    let extension = if cfg!(target_os = "macos") {
+        "dylib"
+    } else {
+        "so"
+    };
+    let target = cli.work().join(path.replace("LIB", extension));
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::copy(native_fixture(features), target).unwrap();
+}
+
+#[given(regex = r"^the native fixture module is at `([^`]+)`$")]
+fn native_fixture_at(cli: &mut Cli, path: String) {
+    place_native_fixture(cli, "", &path);
+}
+
+#[given(regex = r"^the native fixture module built for another neoc is at `([^`]+)`$")]
+fn stale_native_fixture_at(cli: &mut Cli, path: String) {
+    place_native_fixture(cli, "stale-abi", &path);
+}
+
+#[given(regex = r"^the native fixture module with no ABI is at `([^`]+)`$")]
+fn bare_native_fixture_at(cli: &mut Cli, path: String) {
+    place_native_fixture(cli, "no-abi", &path);
+}
+
 #[given(regex = r"^the file `([^`]+)` cannot be read$")]
 fn unreadable_file(cli: &mut Cli, path: String) {
     #[cfg(unix)]

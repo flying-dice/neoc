@@ -69,6 +69,8 @@ pub struct Spec {
     pub call: Option<String>,
     installed: bool,
     allowed: bool,
+    /// What the folder an alias names holds, for the scenarios that require the module through an alias.
+    placement: Placement,
     output: Option<Output>,
     /// Declared members: name to whether it is declared as a function.
     declared: Vec<(String, bool)>,
@@ -86,6 +88,83 @@ impl fmt::Debug for Spec {
             .field("installed", &self.installed)
             .finish_non_exhaustive()
     }
+}
+
+/// What the folder an alias names holds.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Placement {
+    /// The library under test, as `<module>.<ext>`.
+    #[default]
+    Installed,
+    /// Nothing.
+    Missing,
+    /// A copy of the library whose ABI string names another neoc.
+    OtherNeoc,
+}
+
+/// How the script names the module under test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// `require("@libs/<module>")`, `libs` being an alias to the folder (`.luaurc`).
+    Alias,
+    /// `require("./libs/<module>")`.
+    Relative,
+}
+
+/// A copy of `library`'s bytes whose ABI string (`neoc-module/<n> luau/<release> mlua/<version>`) says another mlua
+/// version, the same length, so that nothing else moves: what a module built for another neoc carries.
+fn for_another_neoc(library: &[u8]) -> Vec<u8> {
+    let mut bytes = library.to_vec();
+    let start = bytes
+        .windows(b"neoc-module/".len())
+        .position(|w| w == b"neoc-module/")
+        .expect("the library carries an ABI string");
+    let mlua =
+        start + bytes[start..].windows(5).position(|w| w == b"mlua/").expect("its ABI string names mlua");
+    let end = mlua + bytes[mlua..].iter().position(|b| !(0x20..0x7f).contains(b)).expect("it ends");
+    bytes[end - 1] = if bytes[end - 1] == b'9' { b'8' } else { b'9' };
+    bytes
+}
+
+/// Runs a script that requires the module under test the way `reach` says, in a project of its own (a `.luaurc` with
+/// the alias `libs`, the folder `libs` as `placement` says), with the module granted or not, and no `LUA_CPATH`.
+fn run_in_project(reach: Reach, placement: Placement, allowed: bool) -> Output {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    let project = scratch("projects").join(format!("project{}", COUNT.fetch_add(1, Ordering::Relaxed)));
+    let libs = project.join("libs");
+    std::fs::create_dir_all(&libs).unwrap_or_else(|e| panic!("{}: {e}", libs.display()));
+    let module = &config().module;
+    if placement != Placement::Missing {
+        let library = library();
+        let ext = library.extension().unwrap_or_default().to_string_lossy();
+        let file = libs.join(format!("{module}.{ext}"));
+        let bytes = std::fs::read(library).unwrap_or_else(|e| panic!("{}: {e}", library.display()));
+        let bytes = if placement == Placement::OtherNeoc { for_another_neoc(&bytes) } else { bytes };
+        std::fs::write(&file, bytes).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    }
+    std::fs::write(project.join(".luaurc"), r#"{ "aliases": { "libs": "./libs" } }"#).unwrap();
+    let name = match reach {
+        Reach::Alias => format!("@libs/{module}"),
+        Reach::Relative => format!("./libs/{module}"),
+    };
+    std::fs::write(
+        project.join("main.luau"),
+        format!(
+            "local m = require(\"{name}\")\nlocal n = 0\nfor _ in pairs(m) do n += 1 end\nprint(type(m), n > 0)\n"
+        ),
+    )
+    .unwrap();
+    let mut command = Command::new(neoc());
+    command.args(["run", "--no-prompt"]);
+    if allowed {
+        command.args(["--allow", module]);
+    }
+    command
+        .arg("main.luau")
+        .current_dir(&project)
+        .env_remove("LUA_CPATH")
+        .output()
+        .unwrap_or_else(|e| panic!("cannot run NEOC {}: {e}", neoc().display()))
 }
 
 /// What a scenario's call did, from its one result line: `kind` is `raised`, `nil`, or what the expectation printed

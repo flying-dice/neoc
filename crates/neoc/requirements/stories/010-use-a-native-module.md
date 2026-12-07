@@ -16,8 +16,14 @@ As a core engineer, I want to `require` a Rust library I wrote, so that a busine
 - A native library is allowed by its bare name (`--allow my_lib`, `"allow": ["my_lib"]`, or allow always at the prompt), and the prompt reads `native module my_lib (my_lib.dylib)`, the file as `package.cpath` named it with any leading `./` dropped.
 - The permission is asked as the library is about to load, for `loadlib` too, under the same name as for `require`.
 - The library's functions are ordinary mlua functions; a Rust panic is raised as a Lua error, not an abort.
+- Through a Luau alias (decision 033, M6 of story 030): where a `.luau` file would resolve, so does a native library, named `<name>.so` (Linux) or `<name>.dylib` (macOS). With `.luaurc` `{ "aliases": { "libs": "./native" } }`, `require("@libs/my_lib")` loads `native/my_lib.<ext>`; with `{ "aliases": { "mine": "./native/my_lib" } }`, `require("@mine")` does.
+- A relative path reaches it as it reaches a `.luau` file: `require("./native/my_lib")` from the requiring file's folder.
+- It is granted by the library's own name, never the alias that reached it: `--allow my_lib` loads `@mine`, and `--allow mine` does not.
+- A library the alias does not lead to is not found, said as for a missing `.luau` file, and no code of any library runs.
+- A library built for another neoc is refused through an alias as through `package.cpath`, with both ABI strings, before any of its code runs; the file is read and checked as the permission is given.
+- A name that a `.luau` or `.lua` file and a library both answer is ambiguous, as two Luau files are.
 
-**Status today:** met 1, 2, 3, 4, 5, 6, 7 (mlua's own behaviour; no neoc test covers it). `loadlib` is asked about under the name `require` uses: the file's name up to its first dot, without the `lib` cargo puts in front, so `libmy_lib.dylib` is `my_lib`. Corrected from the README: the prompt shows `(my_lib.dylib)`, not `(./my_lib.dylib)`.
+**Status today:** met 8-13 (feature `010-use-a-native-module`; a library inside a package or a compiled executable is not yet reached through an alias, see design 004). Met 1, 2, 3, 4, 5, 6, 7 (mlua's own behaviour; no neoc test covers it). `loadlib` is asked about under the name `require` uses: the file's name up to its first dot, without the `lib` cargo puts in front, so `libmy_lib.dylib` is `my_lib`. Corrected from the README: the prompt shows `(my_lib.dylib)`, not `(./my_lib.dylib)`.
 
 ## Notes
 

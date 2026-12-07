@@ -27,7 +27,8 @@ use mlua::{Function, Lua};
 use crate::engine::{load_source, module_environment};
 use crate::lute::LuteModule;
 use crate::modules::{call_site, permission_denied, policy};
-use crate::resolve::{ModuleSource, PathStyle, gone_or_unreadable, normalize};
+use crate::package::Natives;
+use crate::resolve::{ModuleSource, PathStyle, gone_or_unreadable, native_extensions, normalize};
 
 /// The extensions a module file may have, in Luau's order.
 const EXTENSIONS: &[&str] = &["luau", "lua"];
@@ -87,6 +88,9 @@ pub struct LuteRequirer {
     /// The native modules offered, by their `@lute/` names (`None`: every one the program links), as
     /// [`PackageConfig::allowed`](crate::package::PackageConfig::allowed) offers the built-in ones.
     allowed: Option<Arc<[String]>>,
+    /// What finds and loads a native library (`<name>.so`, `<name>.dylib`) where a `.luau` file would resolve
+    /// (decision 033); `None` where the engine has none, and then no library is ever looked for.
+    libraries: Option<Arc<Natives>>,
     /// The chunk that called the engine's `require`, which notes it here just before it hands a path over: the Luau
     /// `require` stands between that chunk and mlua's require-by-string ([`REQUIRE_CHUNK`]).
     caller: Option<Caller>,
@@ -207,6 +211,7 @@ impl LuteRequirer {
             refused: std::sync::Mutex::default(),
             search_ended: std::sync::atomic::AtomicBool::new(false),
             allowed: None,
+            libraries: None,
             caller: None,
         }
     }
@@ -216,6 +221,24 @@ impl LuteRequirer {
     pub fn noting(mut self, caller: Caller) -> Self {
         self.caller = Some(caller);
         self
+    }
+
+    /// Finds native libraries where a `.luau` file would resolve, and loads them with `libraries`: the same lookup as
+    /// `package.cpath` makes (the permission for the library's name, the ABI check, `luaopen_<name>`).
+    #[must_use]
+    pub(crate) fn finding_libraries(mut self, libraries: Arc<Natives>) -> Self {
+        self.libraries = Some(libraries);
+        self
+    }
+
+    /// Whether `file` is a native library the engine can open: a file of the script's source with this platform's
+    /// library extension (`.so`, `.dylib`) that the native loader finds.
+    fn is_library(&self, file: &str) -> bool {
+        self.libraries.as_ref().is_some_and(|libraries| {
+            libraries.has_library(file)
+                && native_extensions()
+                    .any(|extension| file.strip_suffix(extension).is_some_and(|rest| rest.ends_with('.')))
+        })
     }
 
     /// Offers only the native modules `allowed` names (`@lute/process`), as an engine offers only the built-in
@@ -250,7 +273,7 @@ impl LuteRequirer {
 
     fn is_file(&self, root: Root, path: &str) -> bool {
         match root {
-            Root::Source => self.source.exists(path),
+            Root::Source => self.source.exists(path) || self.is_library(path),
             Root::Mount(mount) => neoc_vm_lute::file(mount, path).is_some(),
             Root::Native => crate::lute::file(path).is_some_and(|module| self.offers(module.name)),
             Root::BuiltIn => self.built_in_of(path).is_some(),
@@ -282,8 +305,9 @@ impl LuteRequirer {
         }
     }
 
-    /// The file a module path names: `path.luau` or `path.lua`, else `path/init.luau` or `path/init.lua`. A folder
-    /// with neither is a step on the way (`Ok(None)`); two candidates are ambiguous.
+    /// The file a module path names: `path.luau` or `path.lua` or a native library `path.so` / `path.dylib`, else
+    /// `path/init.luau` or `path/init.lua` (a library has no `init`). A folder with none is a step on the way
+    /// (`Ok(None)`); two candidates are ambiguous.
     fn resolve(&self, root: Root, path: &str) -> Result<Option<String>, NavigateError> {
         let mut found = None;
         // the last component as the navigator walked it, as Lute's `ModulePath::getRealPath` tells an `init` module
@@ -293,6 +317,12 @@ impl LuteRequirer {
             for extension in EXTENSIONS {
                 let candidate = format!("{file_path}.{extension}");
                 if self.is_file(root, &candidate) && found.replace(candidate).is_some() {
+                    return Err(NavigateError::Ambiguous);
+                }
+            }
+            for extension in native_extensions() {
+                let candidate = format!("{file_path}.{extension}");
+                if root == Root::Source && self.is_library(&candidate) && found.replace(candidate).is_some() {
                     return Err(NavigateError::Ambiguous);
                 }
             }
@@ -600,6 +630,11 @@ impl Require for LuteRequirer {
         let file = self.resolved.as_deref().unwrap_or(&self.path);
         if let Some(module) = self.native {
             return Self::native_loader(lua, module);
+        }
+        if let (Root::Source, Some(libraries)) = (self.root, &self.libraries)
+            && self.resolved.as_deref().is_some_and(|file| self.is_library(file))
+        {
+            return libraries.library_loader(lua, file);
         }
         if let Some(name) = self.built_in {
             // resolved only when the engine offers it, so its loader is there
