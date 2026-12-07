@@ -580,6 +580,8 @@ struct State {
     callbacks: HashMap<u64, Function>,
     /// What drives these threads now, if anything: a [`Scheduler::run`], or the loop of an engine the embedder drives.
     driver: Option<Driver>,
+    /// The tokio runtime the driving loop runs on ([`ensure_driven`]).
+    loop_runtime: Option<tokio::runtime::Id>,
     main: Option<Main>,
 }
 
@@ -926,21 +928,42 @@ struct YieldGlobals(mlua::Table);
 /// frees it: an embedder's state with no `coroutine` library (mlua loads it as it makes the function), and one that
 /// mlua sandboxed (`Lua::sandbox(true)`), which refuses a swap of its globals.
 ///
+/// The whole of it, from reading the script's globals to putting them back, holds the engine's lock (`Lua::scope`):
+/// each step takes the lock on its own, so a registration on another OS thread could otherwise read this one's
+/// temporary table as the globals and put it back last, leaving the engine with nothing but a `coroutine`.
+///
 /// # Errors
 /// What `make` fails with; any other failure to set the yield up (an embedder's interrupt, no memory); the script's
 /// globals cannot be put back.
 pub(crate) fn on_refusable_yield<T>(lua: &Lua, make: impl FnOnce() -> mlua::Result<T>) -> mlua::Result<T> {
-    let own = lua.globals();
-    let Some(globals) = yield_globals(lua)? else {
-        return crate::engine::on_built_ins(lua, make);
-    };
-    if let Err(error) = lua.set_globals(globals) {
-        sandboxed(error)?;
-        return crate::engine::on_built_ins(lua, make);
+    lua.scope(|_| {
+        let own = lua.globals();
+        let Some(globals) = yield_globals(lua)? else {
+            return crate::engine::on_built_ins(lua, make);
+        };
+        if let Err(error) = lua.set_globals(globals) {
+            sandboxed(error)?;
+            return crate::engine::on_built_ins(lua, make);
+        }
+        #[cfg(test)]
+        swapped(lua);
+        let result = make();
+        lua.set_globals(own)?;
+        result
+    })
+}
+
+/// Tests only: what runs while a registration's temporary globals are in place ([`on_refusable_yield`]).
+#[cfg(test)]
+pub(crate) struct WhileSwapped(pub(crate) Arc<dyn Fn() + Send + Sync>);
+
+/// Tests only: run the engine's [`WhileSwapped`], if it has one.
+#[cfg(test)]
+fn swapped(lua: &Lua) {
+    let hook = lua.app_data_ref::<WhileSwapped>().map(|hook| hook.0.clone());
+    if let Some(hook) = hook {
+        hook();
     }
-    let result = make();
-    lua.set_globals(own)?;
-    result
 }
 
 /// mlua's refusal to swap the globals of a state it sandboxed (`Lua::set_globals`, mlua 0.12 `state.rs`).
@@ -1346,14 +1369,24 @@ fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
 /// Nothing is started while there is nothing to drive (a task that ended in its first slice), nor outside a tokio
 /// runtime (a script run with `exec`): a later call starts the loop once there is work and a runtime.
 fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<()> {
+    let Ok(runtime) = tokio::runtime::Handle::try_current().map(|handle| handle.id()) else {
+        return Ok(());
+    };
     let driving = {
         let mut state = shared.state.lock();
-        if state.driver.is_some() || !state.has_work() || tokio::runtime::Handle::try_current().is_err() {
+        // a loop on another runtime hands over: the embedder may have left that runtime idle (a `block_on` that has
+        // returned), where its loop never runs again; it ends at its next step, if it ever takes one ([`drive`])
+        let driven_here = match state.driver {
+            Some(Driver::Loop(_)) => state.loop_runtime == Some(runtime),
+            driver => driver.is_some(),
+        };
+        if driven_here || !state.has_work() {
             return Ok(());
         }
         state.next_id += 1;
         let driver = Driver::Loop(state.next_id);
         state.driver = Some(driver);
+        state.loop_runtime = Some(runtime);
         Driving { shared: Arc::downgrade(shared), driver }
     };
     let step = step_function(lua, shared)?;

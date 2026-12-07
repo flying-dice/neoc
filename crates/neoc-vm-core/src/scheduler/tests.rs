@@ -1787,6 +1787,77 @@ fn only_a_missing_coroutine_or_a_sandboxed_state_falls_back() {
     assert!(sandboxed(mlua::Error::runtime("out of memory")).is_err());
 }
 
+/// Two OS threads registering async functions on one embedder's state at once leave its globals intact: each
+/// registration holds the engine from reading the globals to putting them back. They once took the engine step by
+/// step, so a second registration could read the first one's temporary table as the globals and put it back last.
+/// The first registration's hook starts the second on another thread and waits for it to reach its own temporary
+/// globals: the second can only get there if the first's swap is not exclusive (with the fix it waits for the engine,
+/// and the hook's wait runs out, which is the expected path).
+#[test]
+fn registrations_on_two_threads_leave_the_globals_intact() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::{Sender, channel};
+
+    let lua = Lua::new();
+    let (second_swapped, swapped_once) = channel::<()>();
+    let (first_done, first_restored) = channel::<()>();
+    let first_restored = Arc::new(parking_lot::Mutex::new(first_restored));
+    let second: Arc<parking_lot::Mutex<Option<std::thread::JoinHandle<()>>>> = Arc::default();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let hook = {
+        let (lua, second, first_restored) = (lua.clone(), second.clone(), first_restored.clone());
+        let second_swapped: parking_lot::Mutex<Sender<()>> = parking_lot::Mutex::new(second_swapped);
+        let swapped_once = parking_lot::Mutex::new(swapped_once);
+        move || {
+            if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                let other = lua.clone();
+                *second.lock() = Some(std::thread::spawn(move || {
+                    crate::lifecycle::async_function(&other, Role::Timer, |_, ()| async { Ok(()) })
+                        .expect("the second registration");
+                }));
+                // only a swap that is not exclusive lets the second registration get this far
+                let _ = swapped_once.lock().recv_timeout(Duration::from_millis(500));
+            } else {
+                let _ = second_swapped.lock().send(());
+                // the second registration puts its "own" globals back only after the first has put its back
+                let _ = first_restored.lock().recv_timeout(Duration::from_secs(10));
+            }
+        }
+    };
+    lua.set_app_data(WhileSwapped(Arc::new(hook)));
+    // kept until the second registration is done: dropping a function takes the engine, which the second holds
+    let first = crate::lifecycle::async_function(&lua, Role::Timer, |_, ()| async { Ok(()) })
+        .expect("the first registration");
+    first_done.send(()).expect("restored");
+    second.lock().take().expect("the second registration started").join().expect("the second registration");
+    drop(first);
+    let string: Value = lua.globals().raw_get("string").expect("globals");
+    assert!(matches!(string, Value::Table(_)), "the globals were left as a registration's temporary table");
+}
+
+/// A wait in a function the embedder calls from a second runtime ends while the runtime that started the engine's
+/// loop stays alive but idle (its `block_on` returned, so its loop never runs again): the second runtime's loop takes
+/// over. The idle runtime's loop once kept the driver, so nothing fired the wait's timer.
+#[test]
+fn a_wait_on_another_runtime_ends_while_the_first_runtime_is_idle() {
+    let lua = engine();
+    let first = runtime();
+    first.block_on(async {
+        lua.load("log = {} defer(function() table.insert(log, 'deferred') end)")
+            .exec_async()
+            .await
+            .expect("exec");
+    });
+    let waits = lua.load("wait(0.01) table.insert(log, 'waited')").into_function().expect("waits");
+    let second = runtime();
+    second
+        .block_on(async { tokio::time::timeout(Duration::from_secs(10), waits.call_async::<()>(())).await })
+        .expect("the wait on the second runtime ended")
+        .expect("waits");
+    assert_eq!(log(&lua), ["deferred", "waited"]);
+    drop(first);
+}
+
 /// A loop the embedder stopped while it waited, idle, for its next event, before its abort handle was kept, does not
 /// swallow a wake meant for the loop that replaced it: both waited on the one `Notify`, a callback's wake went to the
 /// stopped loop, which ended at its check, and the callback sat queued until unrelated work woke the new loop.

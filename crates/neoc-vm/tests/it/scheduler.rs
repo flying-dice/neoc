@@ -585,6 +585,33 @@ fn a_wait_in_a_call_after_the_run_ended_ends() {
     });
 }
 
+/// An embedder that started the engine's loop with `defer` on one current-thread runtime, finished that `block_on`
+/// and keeps the runtime alive but idle, then calls `wait` on the same engine from a second runtime gets the wait
+/// ended: the second runtime's loop takes over. The idle runtime's loop once kept the driver, and the wait never ended.
+#[test]
+fn a_wait_from_a_second_runtime_ends_while_the_first_is_idle() {
+    let current = || tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let e = engine();
+    let first = current();
+    first.block_on(async {
+        e.load("order = {} defer(function() table.insert(order, 'deferred') end)")
+            .exec_async()
+            .await
+            .expect("defer");
+    });
+    let later: mlua::Function = e.load("return function() return wait(0.01) end").eval().unwrap();
+    let slept: f64 = current()
+        .block_on(async {
+            tokio::time::timeout(std::time::Duration::from_secs(10), later.call_async(())).await
+        })
+        .expect("the wait from the second runtime ended")
+        .expect("later");
+    assert!(slept >= 0.01, "slept {slept}");
+    let order: Vec<String> = e.load("return order").eval().unwrap();
+    assert_eq!(order, ["deferred"]);
+    drop(first);
+}
+
 /// A task whose thread the script closes ends as cancelled, and whoever awaits it goes on.
 #[test]
 fn a_task_whose_thread_is_closed_ends_as_cancelled() {
