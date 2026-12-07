@@ -82,3 +82,33 @@ Feature: Copy a file
       false	copy: Error copying file from d to x
       false
       """
+
+  @linux @needs-docker
+  Scenario: Where the system refuses ftruncate, a copy onto a file that holds something fails and leaves no destination
+    libuv truncates the destination before it writes, and takes a refusal other than a permission, or a refusal on a
+    file that holds something, for a failed copy, which removes the destination. Both run in Lute's image under a
+    seccomp filter that refuses the call.
+
+    Given the environment variable `NEOC_ALLOW` is `@lute/fs`
+    And the container's system refuses the call `ftruncate`
+    And a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      local function put(path, text)
+          local handle = fs.open(path, "w")
+          fs.write(handle, text)
+          fs.close(handle)
+      end
+      put("src.txt", "payload")
+      put("dst.txt", "old")
+      print(pcall(fs.copy, "src.txt", "dst.txt"))
+      print(fs.exists("dst.txt"))
+      """
+    When I compare the script `main.luau` under neoc and under Lute in Lute's image
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And stdout is:
+      """
+      false	copy: Error copying file from src.txt to dst.txt: operation not permitted
+      false
+      """

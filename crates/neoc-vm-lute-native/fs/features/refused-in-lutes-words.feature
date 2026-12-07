@@ -7,7 +7,7 @@ Feature: A call that cannot be done is refused in Lute's words
   is the message alone, naming the call, the path and libuv's text for the error (`Error opening file none.txt: no
   such file or directory`); a bad argument is `luaL_error`'s, or Lute's own wording of it (`Error: no file supplied`,
   `rmdir: too many arguments supplied`, `Error: expected file handle`). A message that ends in a line break keeps it.
-  Each scenario gives each entry point one example of each class of error: the variants of a class (each argument,
+  Each scenario gives each entry point one example of each class of error (`exists`'s refusal of a path under a file is in `measure-a-file`, where each system answers it its own way): the variants of a class (each argument,
   each error code) are unit tests. Each expected output is what the pinned macOS Lute prints for the same script.
 
   Scenario: Opening and using a handle
@@ -72,7 +72,6 @@ Feature: A call that cannot be done is refused in Lute's words
       try(fs.type, "nope")
       try(fs.exists)
       try(fs.exists, "a", "b")
-      try(fs.exists, "f.txt/inside")
       """
     When I run neoc run --allow @lute/fs main.luau
     Then it exits with status 0
@@ -92,7 +91,6 @@ Feature: A call that cannot be done is refused in Lute's words
       false	Error getting type of file nope: no such file or directory
       false	missing argument #1 to 'exists' (string expected)
       false	exists: too many arguments supplied\n
-      false	exists: Error checking existence of f.txt/inside: not a directory
       """
 
   Scenario: Links, copies, listings and watches

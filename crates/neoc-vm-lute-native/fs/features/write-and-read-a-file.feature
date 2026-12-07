@@ -185,15 +185,13 @@ Feature: Write and read a file through a handle
       """
 
   Scenario: A mode is read one letter at a time
-    Lute reads each letter of the mode in turn and sets its flags as it goes: a `+` before the `w` leaves the handle
-    both ways round and the system refuses it, a repeated letter changes nothing, an `r` adds nothing, and an `x`
-    anywhere makes the creation exclusive.
+    Lute reads each letter of the mode in turn and sets its flags as it goes: a repeated letter changes nothing, an `r`
+    adds nothing, and an `x` anywhere makes the creation exclusive. (A `+` before the `w` leaves the handle both ways
+    round, which each system answers in its own way: the scenarios below.)
 
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
-      print(pcall(fs.open, "m.txt", "+w"))
-      print(fs.exists("m.txt"))
       fs.close(fs.open("m.txt", "ww"))
       fs.close(fs.open("m.txt", "rw"))
       print(pcall(fs.open, "m.txt", "w+x"))
@@ -203,8 +201,58 @@ Feature: Write and read a file through a handle
     Then it exits with status 0
     And stdout is:
       """
+      false	Error opening file m.txt: file already exists
+      true
+      """
+
+  @macos
+  Scenario: On macOS a plus before the w is refused and creates nothing
+    The flags come out as both read-write and write-only, which macOS's `open` refuses.
+
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      print(pcall(fs.open, "m.txt", "+w"))
+      print(fs.exists("m.txt"))
+      """
+    When I run neoc run --allow @lute/fs main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
       false	Error opening file m.txt: invalid argument
       false
-      false	Error opening file m.txt: file already exists
+      """
+
+  @linux
+  Scenario: On Linux a plus before the w is accepted and creates the file
+    Linux takes both access bits together as a mode of its own (check the access, transfer nothing).
+
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      print((pcall(fs.open, "m.txt", "+w")))
+      print(fs.exists("m.txt"))
+      """
+    When I run neoc run --allow @lute/fs main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      true
+      true
+      """
+
+  @windows
+  Scenario: On Windows a plus before the w asks for read and write access and creates the file
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      print((pcall(fs.open, "m.txt", "+w")))
+      print(fs.exists("m.txt"))
+      """
+    When I run neoc run --allow @lute/fs main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      true
       true
       """

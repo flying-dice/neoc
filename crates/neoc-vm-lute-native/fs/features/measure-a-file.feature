@@ -54,7 +54,6 @@ Feature: Ask what a path leads to
       print(fs.exists("f.txt"), fs.exists("d"), fs.exists("nope"))
       fs.symlink("nowhere", "dangling")
       print(fs.exists("dangling"))
-      print(pcall(fs.exists, "f.txt/inside"))
       """
     When I run neoc run --allow @lute/fs main.luau
     Then it exits with status 0
@@ -62,8 +61,35 @@ Feature: Ask what a path leads to
       """
       true	true	false
       false
-      false	exists: Error checking existence of f.txt/inside: not a directory
       """
+
+  @unix
+  Scenario: On Unix a path under a file is refused, not absent
+    libuv calls it `ENOTDIR`, not no such entry, so `exists` raises.
+
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      fs.close(fs.open("f.txt", "w"))
+      print(pcall(fs.exists, "f.txt/inside"))
+      """
+    When I run neoc run --allow @lute/fs main.luau
+    Then it exits with status 0
+    And stdout is `false	exists: Error checking existence of f.txt/inside: not a directory`
+
+  @windows
+  Scenario: On Windows a path under a file is no such entry
+    libuv's translation of the system's code (`ERROR_DIRECTORY`) is `ENOENT`, so `exists` is false.
+
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      fs.close(fs.open("f.txt", "w"))
+      print(pcall(fs.exists, "f.txt/inside"))
+      """
+    When I run neoc run --allow @lute/fs main.luau
+    Then it exits with status 0
+    And stdout is `true	false`
 
   @unix
   Scenario: A file nobody may write to is read-only, and each kind of entry has its name

@@ -751,17 +751,52 @@ fn a_read_or_write_that_finds_the_file_gone_is_refused_as_closed() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// A block device is named `block`, as Lute names it (where the system has one to look at).
-#[cfg(unix)]
+/// Each kind of entry has Lute's name, checked in Lute's order (`fileModeToType`): a folder, then a file, then a
+/// character device, then a link, then the rest; one that is none of them is `unknown`. The kinds are synthetic, so
+/// the ones no host has to show (a block device, a whiteout) are named here.
 #[test]
-fn a_block_device_is_named_block() {
-    use std::os::unix::fs::FileTypeExt as _;
-    let devices = std::fs::read_dir("/dev").unwrap().filter_map(Result::ok);
-    let block =
-        devices.filter_map(|entry| entry.metadata().ok()).find(|meta| meta.file_type().is_block_device());
-    if let Some(block) = block {
-        assert_eq!(super::type_name(block.file_type()), "block");
+fn entry_kinds_are_named_in_lutes_order() {
+    /// The kinds an entry has, as bits.
+    struct Made(u8);
+    const DIR: u8 = 1;
+    const FILE: u8 = 2;
+    const SYMLINK: u8 = 4;
+    const CHAR: u8 = 8;
+    const BLOCK: u8 = 16;
+    const FIFO: u8 = 32;
+    const SOCKET: u8 = 64;
+    impl super::Kind for Made {
+        fn is_dir(&self) -> bool {
+            self.0 & DIR != 0
+        }
+        fn is_file(&self) -> bool {
+            self.0 & FILE != 0
+        }
+        fn is_symlink(&self) -> bool {
+            self.0 & SYMLINK != 0
+        }
+        fn is_char(&self) -> bool {
+            self.0 & CHAR != 0
+        }
+        fn is_block(&self) -> bool {
+            self.0 & BLOCK != 0
+        }
+        fn is_fifo(&self) -> bool {
+            self.0 & FIFO != 0
+        }
+        fn is_socket(&self) -> bool {
+            self.0 & SOCKET != 0
+        }
     }
+    let name = |kinds: u8| super::type_name(&Made(kinds));
+    assert_eq!(name(DIR | FILE), "dir");
+    assert_eq!(name(FILE | CHAR), "file");
+    assert_eq!(name(CHAR | SYMLINK), "char");
+    assert_eq!(name(SYMLINK | BLOCK), "link");
+    assert_eq!(name(BLOCK | FIFO), "block");
+    assert_eq!(name(FIFO | SOCKET), "fifo");
+    assert_eq!(name(SOCKET), "socket");
+    assert_eq!(name(0), "unknown");
 }
 
 /// A time the system does not keep is zero, as libuv leaves it; one before the epoch is negative in both parts.

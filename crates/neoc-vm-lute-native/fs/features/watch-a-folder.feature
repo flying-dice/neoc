@@ -111,3 +111,47 @@ Feature: Watch a folder for changes
     When I run neoc run --allow @lute/fs --allow @lute/task main.luau
     Then it exits with status 0
     And stdout is `notes.txt`
+
+  @linux
+  Scenario: On Linux a read of a file in a watched folder is no event
+    inotify reports that a file was opened and read, and neither is a rename or a change, so the callback is not
+    called for it. The events of one watch arrive in the order they happened, so when the callback is told of a file
+    made after the read, the read has been seen and passed over.
+
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      local task = require("@lute/task")
+      fs.mkdir("w")
+      local made = fs.open("w/f.txt", "w")
+      fs.write(made, "data")
+      fs.close(made)
+      local seen = {}
+      local done = false
+      local watch
+      watch = fs.watch("w", function(name, event)
+          if done then
+              return
+          end
+          table.insert(seen, name)
+          if name == "ready.txt" then
+              done = true
+              watch:close()
+          end
+      end)
+      local reader = fs.open("w/f.txt")
+      fs.read(reader)
+      fs.close(reader)
+      fs.close(fs.open("w/ready.txt", "w"))
+      for _ = 1, 200 do
+          if done then
+              break
+          end
+          task.wait(0.05)
+      end
+      assert(done, "no event for ready.txt")
+      print(table.concat(seen, ","))
+      """
+    When I run neoc run --allow @lute/fs --allow @lute/task main.luau
+    Then it exits with status 0
+    And stdout is `ready.txt`

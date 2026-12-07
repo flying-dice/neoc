@@ -57,7 +57,7 @@ Feature: Make, list and remove files and folders
       false
       """
 
-  Scenario: A file is removed, and a link is removed without what it leads to
+  Scenario: A file is removed, and a link to it is removed without what it leads to
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
@@ -67,11 +67,6 @@ Feature: Make, list and remove files and folders
       print(fs.exists("ln"), fs.exists("f.txt"))
       fs.remove("f.txt")
       print(fs.exists("f.txt"))
-      fs.mkdir("d")
-      fs.symlink("d", "dl")
-      print(pcall(fs.rmdir, "dl"))
-      fs.remove("dl")
-      print(fs.exists("dl"), fs.exists("d"))
       """
     When I run neoc run --allow @lute/fs main.luau
     Then it exits with status 0
@@ -79,6 +74,39 @@ Feature: Make, list and remove files and folders
       """
       false	true
       false
+      """
+
+  @unix
+  Scenario: On Unix a link to a folder is not a folder for rmdir, and remove takes the link alone
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      fs.mkdir("d")
+      fs.symlink("d", "dl")
+      print(pcall(fs.rmdir, "dl"))
+      print(fs.exists("dl"), fs.exists("d"))
+      fs.remove("dl")
+      print(fs.exists("dl"), fs.exists("d"))
+      """
+    When I run neoc run --allow @lute/fs main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
       false	Error removing directory dl: not a directory
+      true	true
       false	true
       """
+
+  @windows
+  Scenario: On Windows a link to a folder is a folder link, which rmdir removes without the folder
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      fs.mkdir("d")
+      fs.symlink("d", "dl")
+      fs.rmdir("dl")
+      print(fs.exists("dl"), fs.exists("d"))
+      """
+    When I run neoc run --allow @lute/fs main.luau
+    Then it exits with status 0
+    And stdout is `false	true`

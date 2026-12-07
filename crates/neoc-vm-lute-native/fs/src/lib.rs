@@ -507,63 +507,84 @@ fn rmdir(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRes
     }))
 }
 
+/// What `type_name` asks of an entry's kind: `std::fs::FileType` answers it, and a unit test answers it for kinds no
+/// system hands a test (a block device, a whiteout).
+trait Kind {
+    fn is_dir(&self) -> bool;
+    fn is_file(&self) -> bool;
+    fn is_symlink(&self) -> bool;
+    fn is_char(&self) -> bool;
+    fn is_block(&self) -> bool;
+    fn is_fifo(&self) -> bool;
+    fn is_socket(&self) -> bool;
+}
+
+impl Kind for std::fs::FileType {
+    fn is_dir(&self) -> bool {
+        Self::is_dir(self)
+    }
+    fn is_file(&self) -> bool {
+        Self::is_file(self)
+    }
+    fn is_symlink(&self) -> bool {
+        Self::is_symlink(self)
+    }
+    #[cfg(unix)]
+    fn is_char(&self) -> bool {
+        std::os::unix::fs::FileTypeExt::is_char_device(self)
+    }
+    #[cfg(unix)]
+    fn is_block(&self) -> bool {
+        std::os::unix::fs::FileTypeExt::is_block_device(self)
+    }
+    #[cfg(unix)]
+    fn is_fifo(&self) -> bool {
+        std::os::unix::fs::FileTypeExt::is_fifo(self)
+    }
+    #[cfg(unix)]
+    fn is_socket(&self) -> bool {
+        std::os::unix::fs::FileTypeExt::is_socket(self)
+    }
+    #[cfg(not(unix))]
+    fn is_char(&self) -> bool {
+        false
+    }
+    #[cfg(not(unix))]
+    fn is_block(&self) -> bool {
+        false
+    }
+    #[cfg(not(unix))]
+    fn is_fifo(&self) -> bool {
+        false
+    }
+    #[cfg(not(unix))]
+    fn is_socket(&self) -> bool {
+        false
+    }
+}
+
 /// Lute's name for what `mode` says an entry is (`fileModeToType`): checked in its order, symbolic links only for
 /// an entry that was not followed.
-fn type_name(kind: std::fs::FileType) -> &'static str {
+fn type_name(kind: &impl Kind) -> &'static str {
     if kind.is_dir() {
         "dir"
     } else if kind.is_file() {
         "file"
-    } else if cfg!(unix) && is_char(kind) {
+    } else if kind.is_char() {
         "char"
     } else if kind.is_symlink() {
         "link"
-    } else if cfg!(unix) && is_block(kind) {
-        // coverage-unit-only except macos: a script needs a block device it may look at, which macOS always has (`/dev/disk0`) and a Linux container or CI runner may not; Windows has none. Unit test: `tests::a_block_device_is_named_block`
+    } else if kind.is_block() {
+        // coverage-unit-only except macos: a script needs a block device it may look at, which macOS always has (`/dev/disk0`) and a Linux container or CI runner may not; Windows has none. Unit test: `tests::entry_kinds_are_named_in_lutes_order`
         "block"
-    } else if cfg!(unix) && is_fifo(kind) {
+    } else if kind.is_fifo() {
         "fifo"
-    } else if cfg!(unix) && is_socket(kind) {
+    } else if kind.is_socket() {
         "socket"
     } else {
-        // coverage-excluded: on Unix only a BSD union mount's whiteout entry gets here, which neither a script nor a
-        // test can make (std offers no way to build a `FileType`); elsewhere (Windows) an entry that is no folder,
-        // file or link, which no test can make either
+        // coverage-unit-only: on Unix only a BSD union mount's whiteout entry gets here, and elsewhere (Windows) an entry that is no folder, file or link: nothing a script or a test can make on disk; a unit test names a synthetic kind. Unit test: `tests::entry_kinds_are_named_in_lutes_order`
         "unknown"
     }
-}
-
-#[cfg(unix)]
-fn is_char(kind: std::fs::FileType) -> bool {
-    std::os::unix::fs::FileTypeExt::is_char_device(&kind)
-}
-#[cfg(unix)]
-fn is_block(kind: std::fs::FileType) -> bool {
-    std::os::unix::fs::FileTypeExt::is_block_device(&kind)
-}
-#[cfg(unix)]
-fn is_fifo(kind: std::fs::FileType) -> bool {
-    std::os::unix::fs::FileTypeExt::is_fifo(&kind)
-}
-#[cfg(unix)]
-fn is_socket(kind: std::fs::FileType) -> bool {
-    std::os::unix::fs::FileTypeExt::is_socket(&kind)
-}
-#[cfg(not(unix))]
-fn is_char(_: std::fs::FileType) -> bool {
-    false
-}
-#[cfg(not(unix))]
-fn is_block(_: std::fs::FileType) -> bool {
-    false
-}
-#[cfg(not(unix))]
-fn is_fifo(_: std::fs::FileType) -> bool {
-    false
-}
-#[cfg(not(unix))]
-fn is_socket(_: std::fs::FileType) -> bool {
-    false
 }
 
 /// Whether no one may write to the entry: `!(mode & 0222)`.
@@ -623,7 +644,7 @@ fn stat(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteResu
                 refused(format!("Error getting metadata of file {}: {}", shown(&path), uv_strerror(&error)))
             })?;
             Ok(Stat {
-                kind: type_name(metadata.file_type()),
+                kind: type_name(&metadata.file_type()),
                 size: metadata.len(),
                 readonly: is_readonly(&metadata),
                 created: timespec(metadata.created()),
@@ -675,7 +696,7 @@ fn type_of(
         let metadata = std::fs::metadata(path_of(&path)).or_else(|error| {
             refused(format!("Error getting type of file {}: {}", shown(&path), uv_strerror(&error)))
         })?;
-        Ok(type_name(metadata.file_type()))
+        Ok(type_name(&metadata.file_type()))
     }))
 }
 
@@ -776,10 +797,10 @@ fn fill(source: &mut File, metadata: &std::fs::Metadata, dest: &mut File) -> io:
         return Ok(());
     }
     if let Some(error) = dest.set_len(0).err().filter(|error| truncation_refused(error, existing.len())) {
-        // coverage-unit-only: the destination was opened for writing and then refuses `ftruncate` for a reason other
-        // than a permission. A script cannot put the built binary there on macOS, which truncates whatever its open
-        // accepts for writing (a FIFO included); Linux refuses a FIFO, which a script could only copy onto while a task
-        // reads it, and no Linux black-box lane has run for this crate. Unit test: `tests::a_destination_that_refuses_truncation_fails_the_fill`
+        // coverage-unit-only except linux: the destination was opened for writing and then refuses `ftruncate` for a reason
+        // other than a permission. On macOS a script cannot put the built binary there (it truncates whatever its open
+        // accepts for writing); on Linux a container whose system refuses `ftruncate` does, while the copy replaces a
+        // file that holds something, and a scenario reaches it there. Windows has no `ftruncate`. Unit test: `tests::a_destination_that_refuses_truncation_fails_the_fill`
         return Err(error);
     }
     let times =
@@ -795,7 +816,7 @@ fn fill(source: &mut File, metadata: &std::fs::Metadata, dest: &mut File) -> io:
 /// truncate (ceph-fuse refuses a new read-only file).
 #[cfg(unix)]
 #[rustfmt::skip]
-fn truncation_refused(error: &io::Error, existing: u64) -> bool { error.kind() != io::ErrorKind::PermissionDenied || existing > 0 } // coverage-unit-only: called only when the destination refuses `ftruncate`, which the built binary meets on no system a script can reach (see `fill`). Unit test: `tests::a_destination_that_cannot_be_truncated_fails_a_copy_unless_empty_and_refused`
+fn truncation_refused(error: &io::Error, existing: u64) -> bool { error.kind() != io::ErrorKind::PermissionDenied || existing > 0 } // coverage-unit-only except linux: called only when the destination refuses `ftruncate`, which the built binary meets only in a Linux container that refuses the call (see `fill`). Unit test: `tests::a_destination_that_cannot_be_truncated_fails_a_copy_unless_empty_and_refused`
 
 /// libuv 1.50's `fs__copyfile` on Windows: `CopyFileW`, and when that refuses because the file is busy, success if the
 /// two paths are one file.
@@ -834,7 +855,7 @@ fn listdir(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
             for entry in reader {
                 // the system failing to read an entry of a folder it opened: no test can make it
                 let entry = entry.map_err(|error| entry_error(&error))?;
-                let kind = entry.file_type().map_or("unknown", type_name);
+                let kind = entry.file_type().map_or("unknown", |kind| type_name(&kind));
                 entries.push((os_bytes(&entry.file_name()), kind));
             }
             entries.sort();
@@ -882,7 +903,7 @@ fn events(kind: notify::EventKind) -> Option<(bool, bool)> {
     use notify::EventKind;
     use notify::event::ModifyKind;
     match kind {
-        // coverage-unit-only: macOS's FSEvents reports no access, so the built binary meets it only where inotify does (Linux), which no black-box lane has run for this crate. Unit test: `tests::watching_what_cannot_be_watched_is_refused_in_lutes_words`
+        // coverage-unit-only except linux: macOS's FSEvents reports no access, and notify's Linux backend subscribes to inotify's access events by default, so a script that reads a file in a watched folder reaches it on Linux. Unit test: `tests::watching_what_cannot_be_watched_is_refused_in_lutes_words`
         EventKind::Access(_) => None,
         EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)) => {
             Some((true, false))

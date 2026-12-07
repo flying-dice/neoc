@@ -15,23 +15,41 @@ Feature: Keep the other tasks running while a file call waits
     And a copy of neoc at `bin/neoc`
 
   Scenario: A task reads a named pipe while the script writes it
+    macOS can lose the end of a FIFO's input when its only writer closes while a read is starting
+    (`.issues/macos/a-fifo-read-can-miss-its-only-writers-close.md`). The script gives the reader its end again
+    when it has not come a second after the writer closed: it opens the pipe to write once more, which the waiting
+    reader makes possible, and closes it. And the shell `exec`s neoc, so a run that never ends is the deadline's to
+    kill, not a shell's.
+
     Given a file `main.luau` containing:
       """
       local fs = require("@lute/fs")
       local task = require("@lute/task")
+      local done = false
       task.spawn(function()
           local reader = fs.open("pipe")
           print("read", fs.read(reader))
           fs.close(reader)
+          done = true
       end)
       local writer = fs.open("pipe", "w")
       fs.write(writer, "through the pipe")
       fs.close(writer)
+      for tick = 1, 400 do
+          if done then
+              break
+          end
+          task.wait(0.05)
+          if tick % 20 == 0 and not done then
+              fs.close(fs.open("pipe", "w"))
+          end
+      end
+      assert(done, "the reader never read to the end")
       """
     And a file `run.sh` containing:
       """
       mkfifo pipe
-      ./bin/neoc run --allow @lute/fs --allow @lute/task main.luau
+      exec ./bin/neoc run --allow @lute/fs --allow @lute/task main.luau
       """
     When I run /bin/sh run.sh
     Then it exits with status 0
