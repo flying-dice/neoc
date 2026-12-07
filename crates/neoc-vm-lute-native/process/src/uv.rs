@@ -68,46 +68,54 @@ pub fn os_bytes(text: &std::ffi::OsStr) -> Vec<u8> {
     }
 }
 
-/// libuv's text for an I/O error (`uv_strerror`), for the errors starting and reading a process can meet.
+/// libuv's text (`uv_strerror`) for each error number that finding a folder or a program, and starting and reading a
+/// process, can meet. A table, not a `match`: it is data, read by one lookup.
+#[cfg(unix)]
+const UV_TEXT: [(rustix::io::Errno, &str); 19] = {
+    use rustix::io::Errno;
+    [
+        (Errno::ACCESS, "permission denied"),
+        (Errno::PERM, "operation not permitted"),
+        (Errno::NOENT, "no such file or directory"),
+        (Errno::NOTDIR, "not a directory"),
+        (Errno::ISDIR, "illegal operation on a directory"),
+        (Errno::INVAL, "invalid argument"),
+        (Errno::BADF, "bad file descriptor"),
+        (Errno::LOOP, "too many symbolic links encountered"),
+        (Errno::NAMETOOLONG, "name too long"),
+        (Errno::NOMEM, "not enough memory"),
+        (Errno::TXTBSY, "text file is busy"),
+        (Errno::NOEXEC, "exec format error"),
+        (Errno::TOOBIG, "argument list too long"),
+        (Errno::MFILE, "too many open files"),
+        (Errno::NFILE, "file table overflow"),
+        (Errno::AGAIN, "resource temporarily unavailable"),
+        (Errno::PIPE, "broken pipe"),
+        (Errno::IO, "i/o error"),
+        (Errno::FAULT, "bad address in system call argument"),
+    ]
+};
+
+/// libuv's text for each kind of error the system's codes map to elsewhere (Windows, `uv_translate_sys_error`).
+#[cfg(not(unix))]
+const UV_TEXT: [(io::ErrorKind, &str); 6] = [
+    (io::ErrorKind::NotFound, "no such file or directory"),
+    (io::ErrorKind::PermissionDenied, "permission denied"),
+    (io::ErrorKind::InvalidInput, "invalid argument"),
+    (io::ErrorKind::NotADirectory, "not a directory"),
+    (io::ErrorKind::BrokenPipe, "broken pipe"),
+    (io::ErrorKind::OutOfMemory, "not enough memory"),
+];
+
+/// libuv's text for an I/O error (`uv_strerror`): on Unix by its error number (an error that carries none has no
+/// libuv code, and is an unknown error), elsewhere by its kind.
 pub fn strerror(error: &io::Error) -> String {
     #[cfg(unix)]
-    if let Some(code) = error.raw_os_error() {
-        use rustix::io::Errno;
-        let text = match Errno::from_raw_os_error(code) {
-            Errno::ACCESS => "permission denied",
-            Errno::PERM => "operation not permitted",
-            Errno::NOENT => "no such file or directory",
-            Errno::NOTDIR => "not a directory",
-            Errno::ISDIR => "illegal operation on a directory",
-            Errno::INVAL => "invalid argument",
-            Errno::BADF => "bad file descriptor",
-            Errno::LOOP => "too many symbolic links encountered",
-            Errno::NAMETOOLONG => "name too long",
-            Errno::NOMEM => "not enough memory",
-            Errno::TXTBSY => "text file is busy",
-            Errno::NOEXEC => "exec format error",
-            Errno::TOOBIG => "argument list too long",
-            Errno::MFILE => "too many open files",
-            Errno::NFILE => "file table overflow",
-            Errno::AGAIN => "resource temporarily unavailable",
-            Errno::PIPE => "broken pipe",
-            Errno::IO => "i/o error",
-            Errno::FAULT => "bad address in system call argument",
-            _ => "unknown error",
-        };
-        return text.to_owned();
-    }
-    // Elsewhere (Windows) by kind, as libuv maps the system's codes (`uv_translate_sys_error`).
-    match error.kind() {
-        io::ErrorKind::NotFound => "no such file or directory",
-        io::ErrorKind::PermissionDenied => "permission denied",
-        io::ErrorKind::InvalidInput => "invalid argument",
-        io::ErrorKind::NotADirectory => "not a directory",
-        io::ErrorKind::BrokenPipe => "broken pipe",
-        io::ErrorKind::OutOfMemory => "not enough memory",
-        _ => "unknown error",
-    }
-    .to_owned()
+    let key = error.raw_os_error().map(rustix::io::Errno::from_raw_os_error);
+    #[cfg(not(unix))]
+    let key = Some(error.kind());
+    let known = UV_TEXT.iter().find(|(code, _)| Some(*code) == key);
+    known.map_or("unknown error", |(_, text)| text).to_owned()
 }
 
 #[cfg(test)]

@@ -67,9 +67,16 @@ fn every_error_number_has_libuvs_wording() {
     }
 }
 
+/// On Unix libuv words error numbers, so an error that carries none is unknown to it; elsewhere it words the kind.
 #[test]
 fn system_errors_are_worded_as_libuv_words_them() {
-    assert_eq!(strerror(&std::io::Error::from(std::io::ErrorKind::NotFound)), "no such file or directory");
-    #[cfg(unix)]
-    assert_eq!(strerror(&std::io::Error::from_raw_os_error(2)), "no such file or directory");
+    let by_kind = strerror(&std::io::Error::from(std::io::ErrorKind::NotFound));
+    let other = strerror(&std::io::Error::from(std::io::ErrorKind::Other));
+    if cfg!(unix) {
+        assert_eq!(by_kind, "unknown error");
+        assert_eq!(strerror(&std::io::Error::from_raw_os_error(2)), "no such file or directory");
+    } else {
+        assert_eq!(by_kind, "no such file or directory");
+    }
+    assert_eq!(other, "unknown error");
 }
