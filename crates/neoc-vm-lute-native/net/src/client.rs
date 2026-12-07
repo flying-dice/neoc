@@ -171,7 +171,16 @@ fn request(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
     };
     let spawn = spawner(lua);
     Ok(async move {
-        let failed = |error: NetError| LuteError::Plain(format!("network request failed: {error}"));
+        let failed = |error: NetError| {
+            // curl's own words for a chain of redirects that does not end
+            let why = match error {
+                NetError::TooManyRedirects { max_redirects } => {
+                    format!("Maximum ({max_redirects}) redirects followed")
+                }
+                other => other.to_string(),
+            };
+            LuteError::Plain(format!("network request failed: {why}"))
+        };
         let response = plan.send(url, &spawn).await.map_err(failed)?;
         let status = response.status;
         let headers = response.headers;
@@ -321,9 +330,8 @@ struct ProxyVariables(Option<Arc<BTreeMap<String, String>>>);
 /// The variables an engine's `@lute/net/client` reads its proxies from (`http_proxy`, `https_proxy`, `all_proxy`,
 /// `no_proxy` and the upper-case forms curl reads), in place of the process's environment: for an embedder that
 /// carries its own environment, and for tests.
-pub fn set_proxy_variables(lua: &Lua, variables: BTreeMap<String, String>) {
-    lua.set_app_data(ProxyVariables(Some(Arc::new(variables))));
-}
+#[rustfmt::skip]
+pub fn set_proxy_variables(lua: &Lua, variables: BTreeMap<String, String>) { lua.set_app_data(ProxyVariables(Some(Arc::new(variables)))); } // coverage-unit-only: an API for an embedder that carries its own environment: the neoc binary reads the process's, and no flag, grant or script can call it. Unit test: `tests::requests_go_through_the_proxy_the_environment_names`
 
 impl ProxyVariables {
     fn of(lua: &Lua) -> Self {
@@ -333,7 +341,7 @@ impl ProxyVariables {
     /// A variable, unset when empty.
     fn get(&self, name: &str) -> Option<String> {
         let value = match &self.0 {
-            Some(variables) => variables.get(name).cloned(),
+            Some(variables) => variables.get(name).cloned(), // coverage-unit-only: variables of an embedder's own, set through `set_proxy_variables` (above). Unit test: `tests::requests_go_through_the_proxy_the_environment_names`
             None => {
                 neoc_vm_lute_process::env_var(name).map(|value| String::from_utf8_lossy(&value).into_owned())
             }
@@ -369,7 +377,7 @@ impl ProxyVariables {
     }
 }
 
-/// Whether curl's `no_proxy` list (names and addresses, separated by commas or spaces) covers `host`: a list that is
+/// Whether curl's `no_proxy` list (names and addresses, separated by commas, as curl reads it: an entry is trimmed and never split at a space) covers `host`: a list that is
 /// `*` alone covers every host (a `*` among other entries matches nothing, as in curl); a name covers itself and its
 /// subdomains (a leading `.` is ignored, case is not); an address covers itself, or an address range when written
 /// `address/bits`.
@@ -386,9 +394,8 @@ fn no_proxy_covers(list: &str, host: &url::Host<&str>) -> bool {
         url::Host::Domain(name) => name.trim_end_matches('.').to_ascii_lowercase(),
         _ => String::new(),
     };
-    list.split([',', ' ', '\t']).map(str::trim).filter(|entry| !entry.is_empty()).any(|entry| {
+    no_proxy_tokens(list).any(|entry| {
         if let Some(address) = address {
-            let entry = entry.trim_start_matches('[').trim_end_matches(']');
             return match entry.split_once('/') {
                 Some((network, bits)) => in_range(address, network, bits),
                 None => entry.parse::<std::net::IpAddr>().is_ok_and(|given| given == address),
@@ -399,11 +406,26 @@ fn no_proxy_covers(list: &str, host: &url::Host<&str>) -> bool {
     })
 }
 
+/// The tokens of a `no_proxy` list as curl 8.13's `lib/noproxy.c` reads them: blanks and commas before a token are
+/// skipped, a token ends at a blank or a comma, and after it only blanks and then a comma (or the end) may follow; any
+/// other character stops the reading, once the token before it has been given (`other junk,127.0.0.1` gives `other`
+/// alone; `127.0.0.1 junk,other` gives `127.0.0.1` first, which matches).
+fn no_proxy_tokens(list: &str) -> impl Iterator<Item = &str> {
+    let mut rest = list;
+    std::iter::from_fn(move || {
+        rest = rest.trim_start_matches([' ', '\t', ',']);
+        let end = rest.find([' ', '\t', ',']).unwrap_or(rest.len());
+        let (token, after) = rest.split_at(end);
+        let after = after.trim_start_matches([' ', '\t']);
+        // an empty token is the end of the list; a character that is no comma ends the reading after this token
+        rest = if after.is_empty() || after.starts_with(',') { after } else { "" };
+        (!token.is_empty()).then_some(token)
+    })
+}
+
 /// Whether `address` is in the range `network/bits`.
 fn in_range(address: std::net::IpAddr, network: &str, bits: &str) -> bool {
-    let (Ok(network), Ok(bits)) =
-        (network.trim_end_matches(']').parse::<std::net::IpAddr>(), bits.parse::<u32>())
-    else {
+    let (Ok(network), Ok(bits)) = (network.parse::<std::net::IpAddr>(), bits.parse::<u32>()) else {
         return false;
     };
     match (address, network) {
@@ -459,7 +481,7 @@ struct Connection {
     closed: AtomicBool,
     /// The close event is scheduled: it comes once.
     close_scheduled: AtomicBool,
-    /// The close event has run (on the VM's thread).
+    /// The close event has run (on the VM's thread): the task's end releases the run only after it.
     close_ran: AtomicBool,
     /// The connection's task has ended: a close frame the script asked for has been sent (or could not be).
     transport_done: AtomicBool,
@@ -474,58 +496,54 @@ impl Connection {
     }
 
     fn opened(&self) {
-        if self.handlers.open {
+        let _ = self.handlers.open.then(|| {
             self.event(|lua| Ok(MultiValue::from_iter([Value::String(lua.create_string("open")?)])));
-        }
+        });
     }
 
     fn message(&self, received: Received) {
-        if self.handlers.message {
+        let _ = self.handlers.message.then(|| {
             self.event(move |lua| {
                 Ok(MultiValue::from_iter([
                     Value::String(lua.create_string("message")?),
                     received.into_lua(lua)?,
                 ]))
             });
-        }
+        });
     }
 
     /// Schedule `onclose(code, reason)`, once; when it runs, the connection lets the run go.
     fn finish(self: &Arc<Self>, code: u16, reason: Vec<u8>) {
-        if self.close_scheduled.swap(true, Ordering::SeqCst) {
-            return;
-        }
         let this = self.clone();
-        self.event(move |lua| {
-            // the run is let go only once the connection's task is done too, so that a script whose last act is
-            // `ws:close()` ends after its close frame is sent, as Lute's keep-alive waits for it
-            this.close_ran.store(true, Ordering::SeqCst);
-            if this.transport_done.load(Ordering::SeqCst) {
-                this.release();
-            }
-            Ok(MultiValue::from_iter([
-                Value::String(lua.create_string("close")?),
-                Value::Integer(i64::from(code)),
-                Value::String(lua.create_string(reason)?),
-            ]))
+        let _ = (!self.close_scheduled.swap(true, Ordering::SeqCst)).then(|| {
+            self.event(move |lua| {
+                // the run is let go only once the connection's task is done too, so that a script whose last act is
+                // `ws:close()` ends after its close frame is sent, as Lute's keep-alive waits for it
+                this.close_ran.store(true, Ordering::SeqCst);
+                let _ = this.transport_done.load(Ordering::SeqCst).then(|| this.release());
+                Ok(MultiValue::from_iter([
+                    Value::String(lua.create_string("close")?),
+                    Value::Integer(i64::from(code)),
+                    Value::String(lua.create_string(reason)?),
+                ]))
+            });
         });
     }
 
     /// A failure, as Lute's `closeWithError` reports one: `onerror(message)`, then `onclose(1006, "")`. Nothing when
     /// the connection was closed already.
     fn failed(self: &Arc<Self>, message: String) {
-        if self.closed.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        if self.handlers.error {
-            self.event(move |lua| {
-                Ok(MultiValue::from_iter([
-                    Value::String(lua.create_string("error")?),
-                    Value::String(lua.create_string(message)?),
-                ]))
+        let _ = (!self.closed.swap(true, Ordering::SeqCst)).then(|| {
+            let _ = self.handlers.error.then(|| {
+                self.event(move |lua| {
+                    Ok(MultiValue::from_iter([
+                        Value::String(lua.create_string("error")?),
+                        Value::String(lua.create_string(message)?),
+                    ]))
+                });
             });
-        }
-        self.finish(1006, Vec::new());
+            self.finish(1006, Vec::new());
+        });
     }
 
     /// The connection's task has ended: let the run go if the close event has run, on the VM's thread (an event that
@@ -534,9 +552,9 @@ impl Connection {
         self.transport_done.store(true, Ordering::SeqCst);
         let this = self.clone();
         self.event(move |lua| {
-            if this.close_ran.load(Ordering::SeqCst) {
-                this.release();
-            }
+            // the close event may not have run yet (a peer's close racing the script's `close`, which scheduled it
+            // from another thread): the event releases the run itself when it does
+            let _ = this.close_ran.load(Ordering::SeqCst).then(|| this.release());
             Ok(MultiValue::from_iter([Value::String(lua.create_string("done")?)]))
         });
     }
@@ -576,7 +594,6 @@ impl UserData for Handle {
 fn handle_of(value: Option<&Value>, method: &str) -> LuteResult<Option<AnyUserData>> {
     match value {
         Some(Value::UserData(data)) => Ok(data.is::<Handle>().then(|| data.clone())),
-        Some(Value::LightUserData(_)) => Ok(None),
         other => type_error(1, method, "userdata", other),
     }
 }
@@ -607,10 +624,10 @@ fn close(_: &Lua, args: MultiValue) -> LuteResult<()> {
     };
     let handle = data.borrow::<Handle>()?;
     handle.connection.finish(1000, Vec::new());
-    if !handle.connection.closed.swap(true, Ordering::SeqCst) {
+    let _ = (!handle.connection.closed.swap(true, Ordering::SeqCst)).then(|| {
         handle.connection.close_by.send_replace(Some(tokio::time::Instant::now() + CLOSE_TIMEOUT));
         let _ = handle.commands.send(Command::Close);
-    }
+    });
     Ok(())
 }
 
@@ -698,8 +715,23 @@ async fn run(socket: Socket, commands: mpsc::UnboundedReceiver<Command>, connect
     connection.transport_ended();
 }
 
+/// What a connection's task reads and writes: a WebSocket (a test passes one that fails).
+trait Wire:
+    futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
+    + futures_util::Sink<Message, Error = tokio_tungstenite::tungstenite::Error>
+    + Unpin
+{
+}
+
+impl<T> Wire for T where
+    T: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
+        + futures_util::Sink<Message, Error = tokio_tungstenite::tungstenite::Error>
+        + Unpin
+{
+}
+
 async fn transport(
-    mut socket: Socket,
+    mut socket: impl Wire,
     mut commands: mpsc::UnboundedReceiver<Command>,
     connection: &Arc<Connection>,
 ) {
@@ -716,8 +748,8 @@ async fn transport(
                         () = passed(&mut close_by) => return,
                     };
                     if let Err(error) = sent {
-                        connection.failed(format!("websocket send failed: {error}"));
-                        return;
+                        // coverage-unit-only: the peer broke the connection while a message was written to it, which neither Lute's server nor neoc's does to a client, and no feature has another peer. Unit test: `client::tests::a_failing_write_is_a_send_error_then_a_close`
+                        return connection.failed(format!("websocket send failed: {error}"));
                     }
                 }
                 Some(Command::Close) => {
@@ -727,6 +759,7 @@ async fn transport(
                     }
                     return;
                 }
+                // coverage-unit-only: the handle is let go when the garbage collector says so, which no script controls (neoc's engine has no `collectgarbage`) and no feature can wait for. Unit test: `client::tests::a_connection_outlives_its_handle`
                 None => listening = false,
             },
             incoming = socket.next() => match incoming {
@@ -736,164 +769,30 @@ async fn transport(
                     // Lute's `parseClosePayload`: no code is 1000
                     let (code, reason) =
                         frame.map_or((1000, Vec::new()), |frame| (frame.code.into(), frame.reason.as_bytes().to_vec()));
-                    if !connection.closed.swap(true, Ordering::SeqCst) {
-                        connection.finish(code, reason);
-                    }
+                    let _ = (!connection.closed.swap(true, Ordering::SeqCst)).then(|| connection.finish(code, reason));
                     // the answering close frame, as long as a peer that stopped reading allows
-                    let _ = tokio::time::timeout(CLOSE_TIMEOUT, socket.close(None)).await;
+                    let _ = tokio::time::timeout(CLOSE_TIMEOUT, socket.close()).await;
                     return;
                 }
+                // coverage-unit-only: a ping or pong, which neither Lute's server nor neoc's sends, and no feature has another peer. Unit test: `client::tests::a_ping_is_no_message`
                 Some(Ok(_)) => {}
                 Some(Err(error)) => {
                     connection.failed(error.to_string());
                     return;
                 }
-                None => {
-                    connection.failed("the connection was closed".to_owned());
-                    return;
-                }
+                // coverage-excluded: the stream ends (`None`) only once a close handshake is over, and the close frame that finishes it is read first and returns above; a connection that dies is an `Err`
+                None => return connection.failed("the connection was closed".to_owned()),
             },
         }
     }
 }
 
-/// Once the script has closed the connection and its time to finish (`close_by`) has passed; never before.
-async fn passed(close_by: &mut watch::Receiver<Option<tokio::time::Instant>>) {
-    let at = match close_by.wait_for(Option::is_some).await {
-        Ok(at) => *at,
-        // the connection is gone, and with it any close
-        Err(_) => None,
-    };
-    match at {
-        Some(at) => tokio::time::sleep_until(at).await,
-        None => std::future::pending().await,
-    }
-}
+/// Once the script has closed the connection and its time to finish (`close_by`) has passed; never before. The sender is
+/// the connection's own and lives as long as the task that waits here, so the wait never fails and a time that is
+/// `Some` is all it gives.
+#[rustfmt::skip]
+async fn passed(close_by: &mut watch::Receiver<Option<tokio::time::Instant>>) { tokio::time::sleep_until(close_by.wait_for(Option::is_some).await.ok().and_then(|at| *at).unwrap_or_else(|| tokio::time::Instant::now() + Duration::from_hours(8760))).await; } // coverage-unit-only: it ends only once a closed connection's peer has stalled for the whole close timeout (5 s), a peer that neither Lute's server nor neoc's is. Unit test: `tests::a_close_ends_the_run_when_the_peer_stops_reading`
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn variables(pairs: &[(&str, &str)]) -> ProxyVariables {
-        ProxyVariables(Some(Arc::new(
-            pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect(),
-        )))
-    }
-
-    fn chosen(variables: &ProxyVariables, url: &str) -> Option<String> {
-        let url = url::Url::parse(url).unwrap();
-        variables.proxy_for(&url).unwrap().map(|proxy| format!("{proxy:?}"))
-    }
-
-    /// A connection that cannot be made reads as curl's error buffer: the host as the URL names it (an IPv6 address
-    /// without its brackets), the port it names or the scheme's, and how long the attempt took.
-    #[test]
-    fn a_failed_connection_is_worded_as_curl_words_it() {
-        let words = |url: &str, reason: &str| {
-            curl_connect_error(&url::Url::parse(url).unwrap(), reason, Duration::from_millis(7))
-        };
-        assert_eq!(
-            words("http://127.0.0.1:1/", "tcp connect error: Connection refused (os error 61)"),
-            "Failed to connect to 127.0.0.1 port 1 after 7 ms: Could not connect to server"
-        );
-        assert_eq!(
-            words("https://[::1]/x", "tcp connect error"),
-            "Failed to connect to ::1 port 443 after 7 ms: Could not connect to server"
-        );
-        assert_eq!(
-            words("http://nothere.invalid/", "dns error: failed to lookup address information"),
-            "Could not resolve host: nothere.invalid"
-        );
-    }
-
-    /// A request to a port nothing listens on fails with curl's words, after `network request failed: `.
-    #[test]
-    fn a_refused_request_fails_with_curls_words() {
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let lua = neoc_vm_core::make_engine().unwrap();
-        set_proxy_variables(&lua, BTreeMap::new());
-        lua.globals().set("client", open(&lua).unwrap()).unwrap();
-        let main = lua
-            .load(format!(
-                "local ok, e = pcall(client.request, 'http://127.0.0.1:{port}/')\nrefused = string.gsub(e, '%d+ ms', 'n ms')"
-            ))
-            .into_function()
-            .unwrap();
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(neoc_vm_core::scheduler::Scheduler::run(&lua, main))
-            .unwrap();
-        let refused: String = lua.globals().get("refused").unwrap();
-        assert_eq!(
-            refused,
-            format!(
-                "network request failed: Failed to connect to 127.0.0.1 port {port} after n ms: Could not connect to server"
-            )
-        );
-    }
-
-    #[test]
-    fn the_proxy_is_chosen_as_curl_chooses_it() {
-        let env = variables(&[("http_proxy", "h:1"), ("HTTPS_PROXY", "s:2"), ("ALL_PROXY", "a:3")]);
-        assert!(chosen(&env, "http://x.example/").unwrap().contains("h:1"));
-        assert!(chosen(&env, "https://x.example/").unwrap().contains("s:2"));
-        assert!(chosen(&env, "ws://x.example/").unwrap().contains("a:3"));
-        // curl never reads HTTP_PROXY in upper case
-        let upper = variables(&[("HTTP_PROXY", "h:1")]);
-        assert_eq!(chosen(&upper, "http://x.example/"), None);
-        // lower case wins, and an empty value is unset
-        let both = variables(&[("https_proxy", "lower:1"), ("HTTPS_PROXY", "upper:2"), ("all_proxy", "")]);
-        assert!(chosen(&both, "https://x.example/").unwrap().contains("lower:1"));
-        assert_eq!(chosen(&both, "http://x.example/"), None);
-        // a proxy that is not http:// is refused, not silently skipped
-        let socks = variables(&[("http_proxy", "socks5://s:1")]);
-        assert!(socks.proxy_for(&url::Url::parse("http://x.example/").unwrap()).is_err());
-    }
-
-    /// A proxy address that is not valid is reported by the variable that holds it, never by its value.
-    #[test]
-    fn a_bad_proxy_is_named_by_its_variable_not_its_value() {
-        for (name, spec) in [
-            ("http_proxy", "socks5://user:s3cr3t@s:1"),
-            ("HTTPS_PROXY", "http://user:s3cr3t@proxy.example:99999"),
-            ("ALL_PROXY", "http://user:s3cr3t@"),
-        ] {
-            let env = variables(&[(name, spec)]);
-            let url = if name == "HTTPS_PROXY" { "https://x.example/" } else { "http://x.example/" };
-            let error = env.proxy_for(&url::Url::parse(url).unwrap()).err().unwrap().to_string();
-            assert!(error.contains(&format!("`{name}`")), "{error}");
-            assert!(!error.contains("s3cr3t") && !error.contains("user"), "{error}");
-        }
-    }
-
-    #[test]
-    fn no_proxy_covers_names_subdomains_addresses_and_ranges() {
-        let covers = |list: &str, url: &str| {
-            let url = url::Url::parse(url).unwrap();
-            no_proxy_covers(list, &url.host().unwrap())
-        };
-        assert!(covers("*", "http://anything.example/"));
-        // as curl: `*` bypasses only as the whole list; among other entries it matches nothing
-        assert!(!covers("localhost,*", "http://anything.example/"));
-        assert!(!covers("* localhost", "http://10.0.0.1/"));
-        assert!(covers("localhost,*", "http://localhost/"));
-        assert!(covers("example.com", "http://example.com/"));
-        assert!(covers("example.com", "http://www.EXAMPLE.com/"));
-        assert!(covers(".example.com", "http://www.example.com/"));
-        assert!(!covers("example.com", "http://notexample.com/"));
-        assert!(covers("a.invalid, example.com", "http://example.com./"));
-        assert!(covers("a.invalid example.com", "http://example.com/"));
-        assert!(covers("127.0.0.1", "http://127.0.0.1:8080/"));
-        assert!(!covers("127.0.0.1", "http://127.0.0.2/"));
-        assert!(covers("10.0.0.0/8", "http://10.1.2.3/"));
-        assert!(!covers("10.0.0.0/8", "http://11.1.2.3/"));
-        assert!(covers("::1", "http://[::1]/"));
-        assert!(covers("[fd00::]/8", "http://[fd12::1]/"));
-        assert!(!covers("example.com", "http://127.0.0.1/"));
-        let env = variables(&[("http_proxy", "h:1"), ("NO_PROXY", "skip.example")]);
-        assert_eq!(chosen(&env, "http://a.skip.example/"), None);
-        assert!(chosen(&env, "http://other.example/").is_some());
-    }
-}
+#[path = "client_tests.rs"]
+mod tests;

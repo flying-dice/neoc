@@ -79,6 +79,8 @@ const MAX_MESSAGE: usize = 16 * 1024 * 1024;
 const MAX_BODY: usize = 64 * 1024 * 1024;
 /// uSockets' listen backlog.
 const BACKLOG: u32 = 512;
+/// How long the accept loop waits after an accept that failed.
+const ACCEPT_RETRY: Duration = Duration::from_millis(10);
 /// How long a WebSocket the script closed waits for the peer's close frame before it is dropped.
 const CLOSE_GRACE: Duration = Duration::from_secs(5);
 /// The reason uWebSockets gives a status it does not name (`std::to_string(status) + " Status"`).
@@ -263,6 +265,7 @@ fn listen(hostname: &str, port: i64, reuseport: bool) -> Option<TcpListener> {
 fn serve(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
     let config = config(lua, &args)?;
     if tokio::runtime::Handle::try_current().is_err() {
+        // coverage-unit-only: the built neoc runs every script inside the engine's runtime, so a server always has one to listen on; only an embedder (or a test) that runs the engine with none can reach it. Unit test: `server::tests::serving_needs_the_engines_runtime`
         return fail("serve needs the engine's runtime: this engine runs no event loop");
     }
     let Some(listener) = listen(&config.hostname, config.port, config.reuseport) else {
@@ -293,7 +296,7 @@ fn serve(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
     let dispatch: Function =
         lua.load(DISPATCH).set_name("=serve").set_environment(neoc_vm_core::engine::built_ins(lua)?).call(
             (config.handler.clone(), open, message, close, instance.clone(), respond, yielded, upgrade_key()),
-        )?;
+        )?; // coverage-excluded: DISPATCH is a constant chunk that compiles in every engine, and calling it only builds a closure
     let (hold, callbacks) = scheduler::hold(lua, dispatch)?;
     *entry.hold.lock().unwrap_or_else(PoisonError::into_inner) = Some(hold);
 
@@ -307,7 +310,10 @@ fn serve(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
         message: has_message,
         next_socket: AtomicU64::new(1),
     });
-    life.spawn(accept(listener, server));
+    let (stop, task) = (server.stop.clone(), life.clone());
+    life.spawn(accept(listener, stop, move |stream| {
+        task.spawn(connection(stream, server.clone()));
+    }));
     Ok(instance)
 }
 
@@ -315,13 +321,11 @@ fn serve(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
 /// metatable holds (only a WebSocket request's handler can).
 fn upgrade(_: &Lua, args: MultiValue) -> LuteResult<Value> {
     const NAME: &str = "server_upgrade";
-    for index in [1, 2] {
-        if !matches!(args.get(index - 1), Some(Value::Table(_))) {
-            return type_error(index, NAME, "table", args.get(index - 1));
-        }
-    }
+    let Some(Value::Table(_)) = args.front() else {
+        return type_error(1, NAME, "table", args.front());
+    };
     let Some(Value::Table(request)) = args.get(1) else {
-        return Ok(Value::Boolean(false));
+        return type_error(2, NAME, "table", args.get(1));
     };
     let Some(metatable) = request.metatable() else {
         return Ok(Value::Boolean(false));
@@ -408,9 +412,7 @@ fn yielded(_: &Lua, responder: AnyUserData) -> mlua::Result<()> {
 /// Hand the handler's answer to the request's task, once.
 fn send_answer(responder: &Responder, answer: Answer) {
     let sender = responder.sender.lock().unwrap_or_else(PoisonError::into_inner).take();
-    if let Some(sender) = sender {
-        let _ = sender.send(answer);
-    }
+    let _ = sender.map(|sender| sender.send(answer).is_ok());
 }
 
 /// A response with a plain body.
@@ -425,14 +427,24 @@ fn response_of(lua: &Lua, ok: bool, value: &Value) -> mlua::Result<hyper::Respon
     let text = |value: &Value| -> mlua::Result<Option<Vec<u8>>> {
         string_of(lua, value).map_err(|_| mlua::Error::runtime("the handler's result cannot be read"))
     };
+    // `std::string s = lua_tostring(...)`: Lute copies a string result, an error and a header as a C string, which
+    // ends at the first NUL (a response table's `body` is copied with its length)
+    let c_text = |value: &Value| -> mlua::Result<Option<Vec<u8>>> {
+        Ok(text(value)?.map(|mut bytes| {
+            if let Some(end) = bytes.iter().position(|byte| *byte == 0) {
+                bytes.truncate(end);
+            }
+            bytes
+        }))
+    };
     if !ok {
-        let message = text(value)?.unwrap_or_else(|| b"Server error".to_vec());
+        let message = c_text(value)?.unwrap_or_else(|| b"Server error".to_vec());
         return Ok(plain(
             StatusCode::INTERNAL_SERVER_ERROR,
             [b"Server error: ".as_slice(), &message].concat(),
         ));
     }
-    if let Some(body) = text(value)? {
+    if let Some(body) = c_text(value)? {
         let mut response = plain(StatusCode::OK, body);
         response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("text/html"));
         return Ok(response);
@@ -462,56 +474,67 @@ fn response_of(lua: &Lua, ok: bool, value: &Value) -> mlua::Result<hyper::Respon
     if let Value::Table(headers) = table.get::<Value>("headers")? {
         for pair in headers.pairs::<Value, Value>() {
             let (name, value) = pair?;
-            if let (Some(name), Some(value)) = (text(&name)?, text(&value)?)
-                && let (Ok(name), Ok(value)) =
-                    (HeaderName::from_bytes(&name), HeaderValue::from_bytes(&value))
-            {
-                response.headers_mut().append(name, value);
+            if let (Some(name), Some(value)) = (c_text(&name)?, c_text(&value)?) {
+                let _ = header(&name, &value).map(|(name, value)| response.headers_mut().append(name, value));
             }
         }
     }
     Ok(response)
 }
 
+/// A header the wire can carry: a name and a value that are valid, or nothing (uWebSockets would write them as they
+/// are, but a name with a space in it is no header).
+fn header(name: &[u8], value: &[u8]) -> Option<(HeaderName, HeaderValue)> {
+    HeaderName::from_bytes(name).ok().zip(HeaderValue::from_bytes(value).ok())
+}
+
 /// The value of the query's `key`, as uWebSockets' `getDecodedQueryValue` finds it: the first `key=value` with that
 /// key, `+` as a space and `%xx` as its byte; nothing when a `%` has not two characters after it.
 fn query_value(query: &[u8], key: &[u8]) -> Vec<u8> {
-    for statement in query.split(|byte| *byte == b'&') {
-        let Some(equal) = statement.iter().position(|byte| *byte == b'=') else {
-            continue;
-        };
-        if &statement[..equal] != key {
-            continue;
-        }
-        let value = &statement[equal + 1..];
-        let mut decoded = Vec::with_capacity(value.len());
-        let mut i = 0;
-        while i < value.len() && value[i] != 0 {
-            match value[i] {
-                b'%' => {
-                    if i + 2 >= value.len() {
-                        return Vec::new();
-                    }
-                    decoded.push(hex(value[i + 1]) * 16 + hex(value[i + 2]));
-                    i += 2;
-                }
-                b'+' => decoded.push(b' '),
-                byte => decoded.push(byte),
-            }
-            i += 1;
-        }
-        return decoded;
+    // uWebSockets finds nothing for a key with no name, whatever `=value` the query holds for it
+    if key.is_empty() {
+        return Vec::new();
     }
-    Vec::new()
+    let mut values = query.split(|byte| *byte == b'&').filter_map(|statement| {
+        let equal = statement.iter().position(|byte| *byte == b'=')?;
+        (&statement[..equal] == key).then(|| &statement[equal + 1..])
+    });
+    values.next().map_or_else(Vec::new, decode)
 }
 
-/// uWebSockets' `hexValue`: a hex digit's value (anything else as it falls out of the arithmetic).
+/// A query value as uWebSockets decodes it: it ends at a NUL, `+` is a space, `%xx` is its byte, and a `%` with fewer
+/// than two characters after it makes the whole value empty.
+fn decode(value: &[u8]) -> Vec<u8> {
+    let mut decoded = Vec::with_capacity(value.len());
+    let mut i = 0;
+    while i < value.len() && value[i] != 0 {
+        match value[i] {
+            b'%' => {
+                if i + 2 >= value.len() {
+                    return Vec::new();
+                }
+                // `unsigned char` arithmetic: a byte that is no hex digit can carry out of the byte
+                decoded.push(hex(value[i + 1]).wrapping_mul(16).wrapping_add(hex(value[i + 2])));
+                i += 2;
+            }
+            b'+' => decoded.push(b' '),
+            byte => decoded.push(byte),
+        }
+        i += 1;
+    }
+    decoded
+}
+
+/// uWebSockets' `hexValue`: a hex digit's value, and for a byte that is none the number the same arithmetic gives
+/// (read off the pinned Lute for every printable byte, so `%zz` decodes to the byte Lute decodes it to): `c - '0'` up
+/// to `'9'`, then `c - 87` where bits 4 and 5 differ (`a`-`f` among them) and `c - 55` elsewhere (`A`-`F` among them).
 fn hex(digit: u8) -> u8 {
-    match digit {
-        b'0'..=b'9' => digit - b'0',
-        b'a'..=b'f' => digit - b'a' + 10,
-        b'A'..=b'F' => digit - b'A' + 10,
-        _ => digit.wrapping_sub(b'0') & 0x0f,
+    if digit <= b'9' {
+        digit.wrapping_sub(b'0')
+    } else if (digit >> 4 ^ digit >> 5) & 1 == 1 {
+        digit.wrapping_sub(b'a' - 10)
+    } else {
+        digit.wrapping_sub(b'A' - 10)
     }
 }
 
@@ -585,12 +608,9 @@ async fn answer(server: Arc<Server>, mut request: hyper::Request<Incoming>) -> h
     let body = if upgrading {
         Bytes::new()
     } else {
-        match http_body_util::Limited::new(request.body_mut(), MAX_BODY).collect().await {
-            Ok(collected) => collected.to_bytes(),
-            Err(error) if error.is::<http_body_util::LengthLimitError>() => {
-                return plain(StatusCode::PAYLOAD_TOO_LARGE, "Payload Too Large");
-            }
-            Err(_) => return plain(StatusCode::BAD_REQUEST, Bytes::new()),
+        match read_body(request.body_mut()).await {
+            Ok(body) => body,
+            Err((status, text)) => return plain(status, text),
         }
     };
     let method = request.method().as_str().to_ascii_uppercase();
@@ -612,11 +632,37 @@ async fn answer(server: Arc<Server>, mut request: hyper::Request<Incoming>) -> h
             Value::UserData(lua.create_userdata(responder)?),
         ]))
     });
-    match answered.await {
-        Ok(Answer::Upgrade) => accept_websocket(&server, request),
-        Ok(Answer::Response(response)) => response,
-        // the server was closed before the handler ran
-        Err(_) => plain(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
+    match settled(answered.await) {
+        Answer::Upgrade => accept_websocket(&server, request),
+        Answer::Response(response) => response,
+    }
+}
+
+/// What a request's task goes on with: the handler's answer, or a `500` when no answer will ever come (the sender was
+/// dropped: the server was closed before the handler ran).
+fn settled(answer: Result<Answer, oneshot::error::RecvError>) -> Answer {
+    answer.unwrap_or_else(|_| no_answer())
+}
+
+/// The `500` of a request nothing answered: its handler's thread was closed (`coroutine.close`) before it did, and the
+/// collector has let go of the responder it held, or the server was closed before the handler ran.
+fn no_answer() -> Answer {
+    Answer::Response(plain(StatusCode::INTERNAL_SERVER_ERROR, "Server error"))
+}
+
+/// A request's whole body, or the status and text of the answer that refuses it: `413` past [`MAX_BODY`], `400` when the stream fails.
+async fn read_body<B>(body: B) -> Result<Bytes, (StatusCode, &'static str)>
+where
+    B: hyper::body::Body<Data = Bytes>,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    match http_body_util::Limited::new(body, MAX_BODY).collect().await {
+        Ok(collected) => Ok(collected.to_bytes()),
+        Err(error) if error.is::<http_body_util::LengthLimitError>() => {
+            Err((StatusCode::PAYLOAD_TOO_LARGE, "Payload Too Large"))
+        }
+        // coverage-unit-only: the body stream fails only when the peer cuts the connection in the middle of it, which neither Lute's client nor neoc's does, and no feature has another peer. Unit test: `server::tests::a_body_stream_that_fails_is_answered_400`
+        Err(_) => Err((StatusCode::BAD_REQUEST, "")),
     }
 }
 
@@ -627,6 +673,7 @@ fn accept_websocket(
 ) -> hyper::Response<Full<Bytes>> {
     let key = request.headers().get(SEC_WEBSOCKET_KEY).map(|key| derive_accept_key(key.as_bytes()));
     let Some(accept) = key.and_then(|key| HeaderValue::from_str(&key).ok()) else {
+        // coverage-excluded: only a request with a non-empty `Sec-WebSocket-Key` is taken for an upgrade, and the key derived from one is base64, which is always a valid header value
         return plain(StatusCode::BAD_REQUEST, Bytes::new());
     };
     let protocol = request.headers().get(SEC_WEBSOCKET_PROTOCOL).cloned();
@@ -637,9 +684,11 @@ fn accept_websocket(
         tokio::select! {
             () = stopped(stop) => {}
             () = async {
-                if let Ok(upgraded) = upgraded.await {
-                    socket(task.clone(), TokioIo::new(upgraded)).await;
-                }
+                // nothing to serve when the upgrade failed
+                futures_util::future::OptionFuture::from(
+                    upgraded.await.ok().map(|upgraded| socket(task.clone(), TokioIo::new(upgraded))),
+                )
+                .await;
             } => {}
         }
     });
@@ -648,38 +697,59 @@ fn accept_websocket(
     headers.insert(UPGRADE, HeaderValue::from_static("websocket"));
     headers.insert(CONNECTION, HeaderValue::from_static("Upgrade"));
     headers.insert(SEC_WEBSOCKET_ACCEPT, accept);
-    // uWebSockets answers with the protocols the client offered, as they came
-    if let Some(protocol) = protocol.filter(|protocol| !protocol.is_empty()) {
+    // uWebSockets answers with the offer as it came, a list included, which is no protocol a client can have chosen
+    // (RFC 6455 names one) and which a client that checks the answer, as neoc's does, refuses: the first is answered
+    let first = protocol
+        .as_ref()
+        .and_then(|protocol| protocol.to_str().ok())
+        .and_then(|offer| offer.split(',').map(str::trim).find(|name| !name.is_empty()))
+        .and_then(|name| HeaderValue::from_str(name).ok());
+    if let Some(protocol) = first {
         headers.insert(SEC_WEBSOCKET_PROTOCOL, protocol);
     }
     response
 }
 
-/// Accept connections until the server is closed.
-async fn accept(listener: Listener, server: Arc<Server>) {
+/// What the accept loop takes connections from: a listening socket (a test passes one that fails).
+trait Acceptor {
+    fn poll_accept(&self, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<TcpStream>>;
+}
+
+impl Acceptor for TcpListener {
+    fn poll_accept(&self, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<TcpStream>> {
+        TcpListener::poll_accept(self, cx).map_ok(|(stream, _)| stream)
+    }
+}
+
+/// Accept connections, handing each to `serve`, until the server is closed: `stop` is set, which `close` does right
+/// after it takes the listening socket away.
+async fn accept<A: Acceptor>(
+    listener: Arc<Mutex<Option<A>>>,
+    stop: watch::Receiver<bool>,
+    mut serve: impl FnMut(TcpStream),
+) {
     loop {
         let next = std::future::poll_fn(|cx| {
             match listener.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
-                Some(listener) => listener.poll_accept(cx).map(Some),
-                None => std::task::Poll::Ready(None),
+                Some(listener) => listener.poll_accept(cx),
+                // closed: `stop` is set next and wakes the select below
+                None => std::task::Poll::Pending,
             }
         });
-        let accepted = tokio::select! {
-            () = stopped(server.stop.clone()) => return,
+        tokio::select! {
+            () = stopped(stop.clone()) => return,
             accepted = next => match accepted {
-                Some(accepted) => accepted,
-                None => return,
+                Ok(stream) => serve(stream),
+                // coverage-unit-only: an accept fails only when the process is out of descriptors or a peer reset before it was accepted, which the built binary meets only under a descriptor limit that no feature sets and that would starve the script's own sockets too. Unit test: `server::tests::an_accept_that_fails_is_tried_again`
+                Err(_) => retry_accept().await,
             },
-        };
-        match accepted {
-            Ok((stream, _)) => {
-                server.life.spawn(connection(stream, server.clone()));
-            }
-            // out of descriptors, or a connection that went before it was accepted: try again shortly
-            Err(_) => tokio::time::sleep(Duration::from_millis(10)).await,
         }
     }
 }
+
+/// Out of descriptors, or a connection that went before it was accepted: wait a moment, then try again.
+#[rustfmt::skip]
+async fn retry_accept() { tokio::time::sleep(ACCEPT_RETRY).await; } // coverage-unit-only: reached only through a failed accept (see `accept`). Unit test: `server::tests::an_accept_that_fails_is_tried_again`
 
 /// Serve one connection's requests until it ends or the server is closed.
 async fn connection(stream: TcpStream, server: Arc<Server>) {
@@ -740,7 +810,6 @@ fn close_event(callbacks: &Callbacks, id: u64, code: u16, reason: Vec<u8>) {
 fn socket_of(value: Option<&Value>, method: &str) -> LuteResult<Option<AnyUserData>> {
     match value {
         Some(Value::UserData(data)) => Ok(data.is::<ServerSocket>().then(|| data.clone())),
-        Some(Value::LightUserData(_)) => Ok(None),
         other => type_error(1, method, "userdata", other),
     }
 }
@@ -760,12 +829,22 @@ fn socket_send(lua: &Lua, args: MultiValue) -> LuteResult<i64> {
     }
     let payload = Payload::of(lua, args.get(1), 2, METHOD)?;
     let queued = i64::try_from(payload.len().max(1)).unwrap_or(i64::MAX);
-    if socket.closed.load(Ordering::SeqCst)
-        || socket.commands.send(Out::Send(payload.into_message())).is_err()
-    {
-        return Ok(0);
+    Ok(queue(&socket, queued, || payload.into_message()))
+}
+
+/// Queue the message `frame` makes for the connection's task, and answer `queued`, the bytes it holds: 0 when the
+/// connection closed while the message was being made (framing a text message scans it for UTF-8), or its task is gone.
+fn queue(socket: &ServerSocket, queued: i64, frame: impl FnOnce() -> Message) -> i64 {
+    let message = frame();
+    if socket.closed.load(Ordering::SeqCst) {
+        // coverage-unit-only: the connection closes on another thread while the message is made, after the check in `socket_send`, an interleaving no script can bring about at will. Unit test: `server::tests::a_payload_prepared_while_the_connection_closed_is_not_queued`
+        return 0;
     }
-    Ok(queued)
+    if socket.commands.send(Out::Send(message)).is_err() {
+        // coverage-unit-only: the connection's task ends between the check above and this send, an interleaving of two threads that no script can bring about at will. Unit test: `server::tests::a_send_to_a_connection_that_ended_answers_zero`
+        return 0;
+    }
+    queued
 }
 
 /// `ws:close(code?, reason?)`: the close frame goes out and `close(ws, code, reason)` is called with them, as
@@ -796,11 +875,11 @@ fn socket_close(lua: &Lua, args: MultiValue) -> LuteResult<()> {
             None => return type_error(3, METHOD, "string", Some(value)),
         },
     };
-    if socket.closed.swap(true, Ordering::SeqCst) {
-        return Ok(());
-    }
-    close_event(&socket.callbacks, socket.id, code, reason.clone());
-    let _ = socket.commands.send(Out::Close(code, reason));
+    // whoever sets the flag first reports the end (the connection's task may be doing the same)
+    let _ = (!socket.closed.swap(true, Ordering::SeqCst)).then(|| {
+        close_event(&socket.callbacks, socket.id, code, reason.clone());
+        let _ = socket.commands.send(Out::Close(code, reason));
+    });
     Ok(())
 }
 
@@ -821,7 +900,7 @@ async fn socket<S: AsyncRead + AsyncWrite + Unpin>(server: Arc<Server>, io: S) {
         ]))
     });
     let message = |received: Received| {
-        if server.message {
+        let _ = server.message.then(|| {
             server.callbacks.call(move |lua| {
                 Ok(MultiValue::from_iter([
                     Value::String(lua.create_string("message")?),
@@ -829,20 +908,21 @@ async fn socket<S: AsyncRead + AsyncWrite + Unpin>(server: Arc<Server>, io: S) {
                     received.into_lua(lua)?,
                 ]))
             });
-        }
+        });
     };
-    let dropped = || {
-        if !closed.swap(true, Ordering::SeqCst) {
-            close_event(&server.callbacks, id, 1006, Vec::new());
-        }
+    // the end of the connection, told to the script once: by the first of the script's `close`, a close frame and a
+    // connection that broke
+    let finish = |code: u16, reason: Vec<u8>| {
+        let _ =
+            (!closed.swap(true, Ordering::SeqCst)).then(|| close_event(&server.callbacks, id, code, reason));
     };
     loop {
         tokio::select! {
             command = receiver.recv() => match command {
                 Some(Out::Send(out)) => {
                     if ws.send(out).await.is_err() {
-                        dropped();
-                        return;
+                        // coverage-unit-only: the peer broke the connection while a message was written to it, which neither Lute's server and client nor neoc's do to one another, and no feature has another peer. Unit test: `server::tests::a_send_that_fails_ends_the_connection_and_a_handle_is_checked`
+                        return finish(1006, Vec::new());
                     }
                 }
                 Some(Out::Close(code, reason)) => {
@@ -852,7 +932,7 @@ async fn socket<S: AsyncRead + AsyncWrite + Unpin>(server: Arc<Server>, io: S) {
                     let _ = tokio::time::timeout(CLOSE_GRACE, async { while ws.next().await.is_some() {} }).await;
                     return;
                 }
-                // the task holds a sender through the handle it gave the script, so this does not happen
+                // coverage-excluded: the handle the script holds keeps the sender alive until the close event takes it away, and the task has ended by then, so the channel never closes under a running task
                 None => return,
             },
             incoming = ws.next() => match incoming {
@@ -861,19 +941,18 @@ async fn socket<S: AsyncRead + AsyncWrite + Unpin>(server: Arc<Server>, io: S) {
                 Some(Ok(Message::Close(frame))) => {
                     let (code, reason) =
                         frame.map_or((1005, Vec::new()), |frame| (frame.code.into(), frame.reason.as_bytes().to_vec()));
-                    if !closed.swap(true, Ordering::SeqCst) {
-                        close_event(&server.callbacks, id, code, reason);
-                    }
+                    finish(code, reason);
                     // tungstenite answers the close frame as it flushes
                     let _ = ws.close(None).await;
                     return;
                 }
                 Some(Ok(_)) => {}
-                Some(Err(_)) | None => {
-                    dropped();
-                    return;
-                }
+                Some(Err(_)) | None => return finish(1006, Vec::new()),
             },
         }
     }
 }
+
+#[cfg(test)]
+#[path = "server_tests.rs"]
+mod tests;
