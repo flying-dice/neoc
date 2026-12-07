@@ -34,9 +34,12 @@
 -- holds the run past timeout + 3 x GRACE. Lute v1.0.0's `process.run` returns no process id, cannot kill, and leaves the
 -- child running when the task waiting on it is cancelled, so each run's driver carries a unique token in a trailing
 -- comment, the signal is sent to the process whose command line holds it (`pkill -f` on Unix, `Stop-Process` through
--- PowerShell on Windows), and the run is then looked for the same way (`pgrep -f`, CIM). A run that cannot be seen to
--- have gone (still there, or the lookup itself fails) is reported on stderr with what the kill said, and the scoreboard
--- stops there and exits 1.
+-- PowerShell on Windows), and the run is then looked for the same way (`pgrep -f`, CIM). Each signal and each lookup
+-- has a deadline of its own inside the grace it belongs to (Lute's `process.run` has no timeout, so each runs on a task
+-- this one watches), so a lookup that stalls cannot hold the scoreboard past that bound. A run that cannot be seen to
+-- have gone (still there, a lookup that fails or does not answer in time) is reported on stderr with what the kill
+-- said (a `pkill` that exits 1 and printed something included: Linux's does when it could not signal what it matched),
+-- and the scoreboard stops there and exits 1.
 -- Lute v1.0.0 cannot write to stderr either, so the few messages that go there are written by a child shell.
 -- Its own acceptance check is scripts/lute-tests.check.luau, over the fixtures in scripts/lute-tests.fixtures.
 
@@ -139,6 +142,8 @@ local function main()
 
 	--- How long a file gets after SIGTERM before SIGKILL, and after SIGKILL before it is given up on, in seconds.
 	local GRACE = 2
+	--- The least time left in a grace that a new process lookup is started in, in seconds.
+	local LOOKUP_MIN = 0.5
 	--- How often a running file is looked at, in seconds.
 	local POLL = 0.01
 
@@ -422,15 +427,45 @@ local function main()
 		return table.find(list, item) ~= nil
 	end
 
-	--- A helper command's exit code and output, or why it did not run to an exit (`code` is nil then).
-	type Ran = { code: number?, out: string, why: string? }
-
-	--- Runs a helper command (one that finds or signals a run); never raises.
-	local function command(argv: { string }, env: { [string]: string }?): Ran
-		local ok, result = pcall(process.run, argv, { env = env })
-		if not ok then
-			return { out = "", why = `{argv[1]} could not be started: {tostring(result)}` }
+	--- Waits until `done()` or `seconds` pass, looking every `every` seconds (POLL by default); whether it is done.
+	local function within(done: () -> boolean, seconds: number, every: number?): boolean
+		local started = os.clock()
+		while not done() do
+			if os.clock() - started >= seconds then
+				return false
+			end
+			task.wait(every or POLL)
 		end
+		return true
+	end
+
+	--- A helper command's exit code and output, or why it did not run to an exit (`code` is nil then; `expired` is
+	--- true when it did not answer in time).
+	type Ran = { code: number?, out: string, why: string?, expired: boolean? }
+
+	--- Runs a helper command (one that finds or signals a run), giving it `seconds` to answer; never raises. Lute's
+	--- `process.run` has no timeout, so the command runs on a task of its own that this one watches: a lookup that stalls
+	--- (a hung CIM provider, a process table that will not be read) is given up on at the deadline and reported as not
+	--- answering, so the scoreboard's own deadlines hold. Lute does not end a child when its task is cancelled, so a
+	--- stalled command may linger; it only reads or signals, and the scoreboard says it could not tell, and fails.
+	local function command(argv: { string }, env: { [string]: string }?, seconds: number): Ran
+		local outcome: { ok: boolean, value: any }? = nil
+		local helper = task.spawn(function()
+			local ok, value = pcall(process.run, argv, { env = env })
+			outcome = { ok = ok, value = value }
+		end)
+		local answered = within(function()
+			return outcome ~= nil
+		end, seconds)
+		if not answered then
+			pcall(task.cancel, helper)
+			return { out = "", why = `{argv[1]} did not answer within {math.ceil(seconds * 10) / 10}s`, expired = true }
+		end
+		local done = outcome :: { ok: boolean, value: any }
+		if not done.ok then
+			return { out = "", why = `{argv[1]} could not be started: {tostring(done.value)}` }
+		end
+		local result = done.value
 		local out = trim(`{result.stdout}\n{result.stderr}`)
 		if result.signal then
 			return { out = out, why = `{argv[1]} was ended by {result.signal}` }
@@ -450,76 +485,82 @@ local function main()
 		.. FIND_RUN
 		.. "; if ($found.Count -gt 0) { ($found | ForEach-Object { $_.ProcessId }) -join ' '; exit 0 } else { exit 1 } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 2 }"
 
-	local function powershell(script: string, token: string): Ran
+	local function powershell(script: string, token: string, seconds: number): Ran
 		return command(
 			{ "powershell", "-NoProfile", "-NonInteractive", "-Command", script },
-			{ LUTE_TESTS_TOKEN = token }
+			{ LUTE_TESTS_TOKEN = token },
+			seconds
 		)
 	end
 
-	--- Sends `which` (TERM or KILL; on Windows both stop the process) to the run whose command line holds `token`. Nil
-	--- when it was sent or no such process is left, else why it could not be sent.
-	local function signal(token: string, which: string): string?
+	--- Sends `which` (TERM or KILL; on Windows both stop the process) to the run whose command line holds `token`,
+	--- waiting up to `seconds` for the answer. Nil when it was sent or no such process is left, else why it could not be
+	--- sent (what the tool printed included).
+	local function signal(token: string, which: string, seconds: number): string?
 		local tool = if windows then "Stop-Process" else `pkill -{which}`
-		local r = if windows then powershell(WINDOWS_KILL, token) else command({ "pkill", `-{which}`, "-f", token })
+		local r = if windows
+			then powershell(WINDOWS_KILL, token, seconds)
+			else command({ "pkill", `-{which}`, "-f", token }, nil, seconds)
 		if r.why then
 			return `{tool}: {r.why}`
 		end
-		-- 0: signalled; 1: no process matched (it has gone).
-		if r.code == 0 or r.code == 1 then
+		-- 0: signalled. 1: no process matched, so the run has gone, and that is all Windows's script means by it; but
+		-- Linux's `pkill` also exits 1 when it matched processes it could not signal, and says so on stderr, so an exit 1
+		-- that printed something keeps what it said. Anything else is an error.
+		if r.code == 0 or (r.code == 1 and r.out == "") then
 			return nil
 		end
 		return `{tool} exited {r.code}{if r.out ~= "" then `: {r.out}` else ""}`
 	end
 
 	--- Whether a process still carries `token` (true, with the ids found), none does (false), or that cannot be told
-	--- (nil, with why).
-	local function running(token: string): (boolean?, string)
+	--- (nil, with why, and whether the lookup did not answer within `seconds`).
+	local function running(token: string, seconds: number): (boolean?, string, boolean)
 		local tool = if windows then "Get-CimInstance" else "pgrep -f"
-		local r = if windows then powershell(WINDOWS_PROBE, token) else command({ "pgrep", "-f", token })
+		local r = if windows then powershell(WINDOWS_PROBE, token, seconds) else command({ "pgrep", "-f", token }, nil, seconds)
 		if r.why then
-			return nil, `{tool}: {r.why}`
+			return nil, `{tool}: {r.why}`, r.expired == true
 		elseif r.code == 0 then
-			return true, `process {string.gsub(r.out, "%s+", ", ")}`
+			return true, `process {string.gsub(r.out, "%s+", ", ")}`, false
 		elseif r.code == 1 then
-			return false, ""
+			return false, "", false
 		end
-		return nil, `{tool} exited {r.code}{if r.out ~= "" then `: {r.out}` else ""}`
-	end
-
-	--- Waits until `done()` or `seconds` pass, looking every `every` seconds (POLL by default); whether it is done.
-	local function within(done: () -> boolean, seconds: number, every: number?): boolean
-		local started = os.clock()
-		while not done() do
-			if os.clock() - started >= seconds then
-				return false
-			end
-			task.wait(every or POLL)
-		end
-		return true
+		return nil, `{tool} exited {r.code}{if r.out ~= "" then `: {r.out}` else ""}`, false
 	end
 
 	--- Ends the run named by `token`, which outlived its timeout: SIGTERM (neoc's graceful shutdown), SIGKILL after a
-	--- grace, given up on a grace after that; then waits up to a grace more for no process to carry the token. Nil when
-	--- the run is seen to be gone, else what is known about why it may still be running. Lute's `process.run` does not
-	--- end the child when the task waiting on it is cancelled, so a run is never given up on until this says it is gone.
+	--- grace, given up on a grace after that; then waits up to a grace more for no process to carry the token. Every
+	--- signal and every lookup has its own deadline inside the grace it belongs to, so a stalled one (a hung CIM
+	--- provider) costs no more than that grace, and a lookup that does not answer counts as not knowing, which fails
+	--- loudly as a survivor does. Nil when the run is seen to be gone, else what is known about why it may still be
+	--- running. Lute's `process.run` does not end the child when the task waiting on it is cancelled, so a run is never
+	--- given up on until this says it is gone.
 	local function stop(token: string, finished: () -> boolean): string?
 		local problems: { string } = {}
+		--- Sends `which` and then waits for the run to finish, all within one grace.
 		local function send(which: string)
-			local why = signal(token, which)
+			local deadline = os.clock() + GRACE
+			local why = signal(token, which, GRACE)
 			if why then
 				table.insert(problems, why)
 			end
+			return within(finished, math.max(deadline - os.clock(), 0))
 		end
-		send("TERM")
-		if not within(finished, GRACE) then
+		if not send("TERM") then
 			send("KILL")
-			within(finished, GRACE)
 		end
 		local state: boolean?, detail = true, ""
+		local deadline = os.clock() + GRACE
 		within(function()
-			state, detail = running(token)
-			return state == false
+			-- Each lookup gets what is left of the grace; too little left to be fair to one, and the last answer stands.
+			local left = deadline - os.clock()
+			if left < LOOKUP_MIN then
+				return true
+			end
+			local expired: boolean
+			state, detail, expired = running(token, left)
+			-- A lookup that did not answer is not asked again: another would stall the same way.
+			return state == false or expired
 		end, GRACE, 0.1)
 		if state == false then
 			return nil

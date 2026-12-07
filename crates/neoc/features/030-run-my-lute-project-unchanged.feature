@@ -119,7 +119,8 @@ Feature: Run my Lute project on neoc unchanged
     Then both exit with status 1
     And both print the same, non-empty stdout
     And stdout contains `FAIL  lute/hang.test.luau  timed out after 1s`
-    And stdout contains `Passing: 1 / 6`
+    And stdout contains `PASS  lute/hang_next.test.luau`
+    And stdout contains `Passing: 2 / 7`
 
   # AC 2: Lute's own test files pass
 

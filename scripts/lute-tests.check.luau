@@ -218,7 +218,7 @@ local function main()
 	local none = scoreboard("--root", fixtures, "no-such-file")
 	check("a selection matching no file exits 2 and says so", none.code == 2 and has(none.err, "matches"), none)
 
-	local hang = scoreboard("--root", fixtures, "--timeout", "1", "hang")
+	local hang = scoreboard("--root", fixtures, "--timeout", "1", "hang.test")
 	check(
 		"a file that never ends is FAIL at its timeout, and is ended",
 		hang.code == 1 and has(hang.out, "timed out after 1s") and not has(hang.err, "could not stop"),
@@ -234,7 +234,7 @@ local function main()
 		resolve(fixtures, "stubborn-neoc.sh"),
 		"--timeout",
 		"1",
-		"hang"
+		"hang.test"
 	)
 	local started = takePids(stubbornPids)
 	local left = survivors(started)
@@ -254,15 +254,44 @@ local function main()
 		)
 	end
 
-	-- A kill that fails (no pkill, or process lookup denied) must not pass for one that worked. Unix only: there the
-	-- scoreboard finds `pkill` on PATH, so a broken one can be put first.
+	-- A kill that fails (no pkill, or process lookup denied) must not pass for one that worked, and a run that could
+	-- not be ended must stop the files after it. Unix only: there the scoreboard finds `pkill` and `pgrep` on PATH, so
+	-- broken ones can be put first. `hang` selects tests/lute/hang.test.luau and the file that sorts after it,
+	-- tests/lute/hang_next.test.luau, which (as the stub neoc does when asked to run it) writes a marker if it ever runs.
 	if not windows then
-		local brokenPids = pidFile()
-		local broken = scoreboardWith({
-			PATH = `{resolve(fixtures, "broken-kill")}:{process.env.PATH or ""}`,
-			LUTE_TESTS_STUBBORN_PIDS = brokenPids,
-		}, "--root", fixtures, "--neoc", resolve(fixtures, "stubborn-neoc.sh"), "--timeout", "1", "hang")
-		survivors(takePids(brokenPids))
+		local function marker(): string
+			return pidFile() .. ".marker"
+		end
+		local function brokenKill(exitCode: string?): (Run, { string }, string)
+			local brokenPids, nextMarker = pidFile(), marker()
+			local env: { [string]: string } = {
+				PATH = `{resolve(fixtures, "broken-kill")}:{process.env.PATH or ""}`,
+				LUTE_TESTS_STUBBORN_PIDS = brokenPids,
+				LUTE_TESTS_NEXT_MARKER = nextMarker,
+			}
+			if exitCode then
+				env.LUTE_TESTS_BROKEN_KILL_EXIT = exitCode
+			end
+			local run = scoreboardWith(
+				env,
+				"--root",
+				fixtures,
+				"--neoc",
+				resolve(fixtures, "stubborn-neoc.sh"),
+				"--timeout",
+				"1",
+				"hang"
+			)
+			local started = takePids(brokenPids)
+			survivors(started)
+			local nextRan = fs.exists(nextMarker)
+			if nextRan then
+				fs.remove(nextMarker)
+			end
+			return run, started, if nextRan then "ran" else "never started"
+		end
+
+		local broken, brokenStarted, brokenNext = brokenKill(nil)
 		check(
 			"a run the kill cannot end is reported on stderr, with what the kill said, and fails the scoreboard",
 			broken.code == 1
@@ -271,6 +300,43 @@ local function main()
 				and has(broken.err, "pkill -TERM exited 3")
 				and not has(broken.out, "Passing:"),
 			broken
+		)
+		check(
+			"a run the kill cannot end stops the scoreboard: the file after it never starts",
+			#brokenStarted == 1 and brokenNext == "never started" and not has(broken.out, "hang_next"),
+			broken
+		)
+
+		-- Linux's `pkill` exits 1 both when nothing matched and when it matched processes it could not signal, saying so
+		-- on stderr: that exit 1 must keep what it printed.
+		local signalError, signalStarted, signalNext = brokenKill("1")
+		check(
+			"a kill that exits 1 with an error on stderr is reported with what it said, and fails the scoreboard",
+			signalError.code == 1
+				and has(signalError.err, "could not stop lute/hang.test.luau after it timed out")
+				and has(signalError.err, "pkill -TERM exited 1: pkill: cannot signal: operation not permitted")
+				and has(signalError.err, "pkill -KILL exited 1: pkill: cannot signal: operation not permitted")
+				and has(signalError.err, "still carries it")
+				and #signalStarted == 1
+				and signalNext == "never started",
+			signalError
+		)
+
+		-- A lookup that never answers (here a `pgrep` that sleeps) must not hold the scoreboard past its bound: it counts
+		-- as not knowing, which fails loudly as a survivor does. The kill is the real one, so the run itself is ended.
+		local hungPids = pidFile()
+		local hung = scoreboardWith({
+			PATH = `{resolve(fixtures, "hung-lookup")}:{process.env.PATH or ""}`,
+			LUTE_TESTS_STUBBORN_PIDS = hungPids,
+		}, "--root", fixtures, "--neoc", resolve(fixtures, "stubborn-neoc.sh"), "--timeout", "1", "hang.test")
+		survivors(takePids(hungPids))
+		check(
+			"a process lookup that never answers is given up on within its grace and fails the scoreboard",
+			hung.code == 1
+				and has(hung.err, "could not stop lute/hang.test.luau after it timed out")
+				and has(hung.err, "whether it still runs cannot be told (pgrep -f: pgrep did not answer within")
+				and hung.seconds < 12,
+			hung
 		)
 	end
 
