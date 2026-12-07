@@ -635,12 +635,12 @@ mod tests {
         let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
         fs::write(
             path("read.lua"),
-            "local x = 1\nlocal http = require(\"lib:http\")\n",
+            "local x = 1\nlocal http = require(\"@neoc/http\")\n",
         )
         .unwrap();
         fs::write(
             path("named.lua"),
-            "-- another file\nlocal json = require(\"lib:json\")\n",
+            "-- another file\nlocal json = require(\"@neoc/json\")\n",
         )
         .unwrap();
         let shown = Arc::new(Mutex::new(Vec::new()));
@@ -651,14 +651,14 @@ mod tests {
             line: 2,
             file: Some(path("read.lua")),
         };
-        assert!(policy.permit("lib:http", &read).is_ok());
+        assert!(policy.permit("@neoc/http", &read).is_ok());
         let named = CallSite { file: None, ..read };
-        assert!(policy.permit("lib:json", &named).is_ok());
+        assert!(policy.permit("@neoc/json", &named).is_ok());
         assert_eq!(
             *shown.lock().unwrap(),
             [
-                Some("local http = require(\"lib:http\")".to_owned()),
-                Some("local json = require(\"lib:json\")".to_owned())
+                Some("local http = require(\"@neoc/http\")".to_owned()),
+                Some("local json = require(\"@neoc/json\")".to_owned())
             ]
         );
     }

@@ -719,12 +719,12 @@ mod tests {
         let script = dir.path().join("a\\b.lua").to_string_lossy().into_owned();
         fs::write(
             &script,
-            "local x = 1\nlocal json = require('lib:json')\nreturn require('./b')",
+            "local x = 1\nlocal json = require('@neoc/json')\nreturn require('./b')",
         )
         .unwrap();
         fs::write(
             dir.path().join("a/b.lua"),
-            "-- the module\nlocal http = require('lib:http')\nreturn http",
+            "-- the module\nlocal http = require('@neoc/http')\nreturn http",
         )
         .unwrap();
         let shown = Arc::new(Mutex::new(Vec::new()));
@@ -735,8 +735,8 @@ mod tests {
         assert_eq!(
             *shown.lock().unwrap(),
             [
-                Some("lib:json: local json = require('lib:json')".to_owned()),
-                Some("lib:http: local http = require('lib:http')".to_owned())
+                Some("@neoc/json: local json = require('@neoc/json')".to_owned()),
+                Some("@neoc/http: local http = require('@neoc/http')".to_owned())
             ]
         );
     }
