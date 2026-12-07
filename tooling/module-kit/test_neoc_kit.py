@@ -612,7 +612,7 @@ class LuteBinary(Isolated):
         self.assertEqual(env, {})
         neoc_command = sides["neoc"][0]
         self.assertEqual(neoc_command[:3], [kit.NEOC, "run", "--no-prompt"])
-        self.assertEqual(neoc_command[-3:], ["--", "runtime=neoc", "only=op"])
+        self.assertEqual(neoc_command[-3:], ["bench.lua", "runtime=neoc", "only=op"])
 
     def test_an_openresty_reference_runs_on_luajit_told_its_runtime(self):
         module = Module(self, MODULE.format(name="m", extra="") + '[[reference]]\nname = "cjson"\nkind = "openresty"\n')
@@ -969,7 +969,7 @@ class LuteBench(FakeRuntimes):
         self.assertEqual(self.entry(report)["result"], "pass")
         lute_call = self.lute_calls.read_text().splitlines()[0]
         self.assertTrue(lute_call.endswith("run cases/bench.lute.luau runtime=lute"), lute_call)
-        self.assertIn("cases/bench.lua -- runtime=neoc", self.neoc_calls.read_text())
+        self.assertIn("cases/bench.lua runtime=neoc", self.neoc_calls.read_text())
         staged = Path(self.module.root / "cache" / "run")
         self.assertTrue((staged / "cases" / "harness.lua").is_file())
         self.assertTrue((staged / "harness.lua").is_file())
@@ -1223,9 +1223,14 @@ class Resolver(Isolated):
         return done.stdout.strip()
 
     def test_neoc_ignores_a_project_alias_in_every_reserved_namespace_and_any_case_and_takes_others(self):
-        for alias in ("std", "STD", "Std", "batteries", "BATTERIES", "lute", "LUTE", "Lute"):
+        for alias in ("std", "STD", "Std", "lute", "LUTE", "Lute"):
             self.assertIsNotNone(kit.reserved(alias), alias)
             self.assertNotEqual(self.required(alias), "mine", f"neoc let a project's {alias!r} alias win")
+        # `@batteries` is Lute's library's own alias: a script reaches it only through its own configuration, as under
+        # Lute (story 030, step 13), so the project's alias is taken; the kit still reserves the name for modules
+        for alias in ("batteries", "BATTERIES"):
+            self.assertIsNotNone(kit.reserved(alias), alias)
+            self.assertEqual(self.required(alias), "mine", alias)
         for alias in ("stdlib", "lutes", "acme_std", "neoc"):
             self.assertEqual(self.required(alias), "mine", alias)
         self.assertEqual(self.required("neoc"), "mine", "neoc mounts @neoc now (M5): reserve it in the resolver test above")
@@ -1236,8 +1241,8 @@ class Resolver(Isolated):
         self.assertEqual(kit.builtin_grant("@lute/process"), "grantable")
         self.assertEqual(kit.builtin_grant("@lute/fs"), "grantable")
         self.assertEqual(kit.builtin_grant("@std/json"), "library")
-        self.assertEqual(kit.builtin_grant("@batteries/glob"), "library")
-        for grant in ("@lute/nope", "@simd_json", "@neoc/fs", "@lute"):
+        # a script cannot require `@batteries` (Lute's library's own alias), so it is no module a script is granted
+        for grant in ("@lute/nope", "@simd_json", "@neoc/fs", "@lute", "@batteries/glob"):
             self.assertEqual(kit.builtin_grant(grant), "unknown", grant)
 
     def test_a_parent_neoc_json_that_grants_the_built_in_does_not_change_the_answer(self):
@@ -1274,7 +1279,7 @@ class Resolver(Isolated):
                                         'harness.run { { name = "op", fn = function(x) return x end, input = 1 } }\n'
                                         'print("runtime " .. harness.runtime)\n')
             for allow in ("std:time", "@lute/process,std:time"):
-                for options in ([], ["--", "runtime=neoc"]):
+                for options in ([], ["runtime=neoc"]):
                     done = subprocess.run([neoc, "run", "--no-prompt", "--allow", allow, "b.lua", *options], cwd=root,
                                           capture_output=True, text=True)
                     case = (required, allow, options)
@@ -1292,7 +1297,7 @@ class Resolver(Isolated):
             'local harness = require("./harness")\nlocal process = require("@lute/process")\n'
             'harness.run({ { name = "op", fn = function(x) return x end, input = 2 } }, process.args)\n'
             'print("runtime " .. harness.runtime)\n')
-        done = subprocess.run([neoc, "run", "--no-prompt", "--allow", "@lute/process", "l.luau", "--", "runtime=lute",
+        done = subprocess.run([neoc, "run", "--no-prompt", "--allow", "@lute/process", "l.luau", "runtime=lute",
                                "iterations=3"], cwd=root, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("runtime lute", done.stdout)
@@ -1314,7 +1319,7 @@ class Resolver(Isolated):
         self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
         shutil.copy2(HERE / "harness.lua", root / "harness.lua")
         (root / "b.lua").write_text('require("harness").run { { name = "op", fn = function() end } }\n')
-        done = subprocess.run([neoc, "run", "--no-prompt", "--allow", "std:time", "b.lua", "--", "runtime=go"], cwd=root,
+        done = subprocess.run([neoc, "run", "--no-prompt", "--allow", "std:time", "b.lua", "runtime=go"], cwd=root,
                               capture_output=True, text=True)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("unknown runtime go", done.stderr)
@@ -1326,7 +1331,7 @@ class Resolver(Isolated):
         self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
         shutil.copy2(HERE / "harness.lua", root / "harness.lua")
         (root / "b.lua").write_text('require("./harness").run({ { name = "op", fn = function() end } }, _NEOC_ARGS)\n')
-        done = subprocess.run([neoc, "run", "--no-prompt", "--allow", "std:time", "b.lua", "--", "runtime=go"], cwd=root,
+        done = subprocess.run([neoc, "run", "--no-prompt", "--allow", "std:time", "b.lua", "runtime=go"], cwd=root,
                               capture_output=True, text=True)
         self.assertIn("unknown runtime go", done.stderr)
 

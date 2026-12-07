@@ -1543,8 +1543,8 @@ GRANT_PATTERN = re.compile(r"@[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 def builtin_grant(grant):
     """What the kit's neoc says of the grant `grant` (`@lute/process`), by requiring it with nothing allowed in an empty
     folder: "grantable" when neoc refuses it for want of a grant (a built-in module it registers: `@lute/*` today,
-    `@neoc/*` after M5), "library" when it is a module of Lute's own pure-Luau library (`@std`, `@batteries`), which
-    loads without a grant of its own (or refuses only for a `@lute/*` module it uses), else "unknown" (no built-in
+    `@neoc/*` after M5), "library" when it is a module of Lute's own pure-Luau library (`@std`; `@batteries` is that
+    library's own alias, which a script cannot require, as under Lute), which loads without a grant of its own (or refuses only for a `@lute/*` module it uses), else "unknown" (no built-in
     module of that name). neoc's own registry is the one list of built-in names, so the kit keeps none."""
     if not GRANT_PATTERN.fullmatch(grant):
         return "unknown"

@@ -785,7 +785,6 @@ fn run_scoreboard_on_both(cli: &mut Cli, args: String) {
         "--allow".into(),
         SCOREBOARD_GRANTS.into(),
         script,
-        "--".into(),
     ];
     all.extend(rest);
     cli.run_path(neoc_binary(), &all);

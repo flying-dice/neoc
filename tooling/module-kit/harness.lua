@@ -6,7 +6,7 @@
 -- Nothing is guessed from what the runtime has loaded (neoc with @lute/process granted has what Lute has).
 -- Run by hand without it, a script on LuaJIT (the `jit` global is LuaJIT's own) is luajit, any other neoc.
 --
--- Script arguments (neoc: after `--`; LuaJIT: after the script) are key=value options, read from `_NEOC_ARGS` (neoc)
+-- Script arguments (after the script, on neoc as on LuaJIT) are key=value options, read from `_NEOC_ARGS` (neoc)
 -- or `arg` (LuaJIT). Lute has neither: a Lute script hands its arguments over, `harness.run(operations, process.args)`
 -- with `local process = require("@lute/process")`. The options:
 --   runtime=<name>     neoc, lute or luajit      (the kit sets it)

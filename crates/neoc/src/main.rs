@@ -17,7 +17,7 @@ use config::Config;
 use errors::NeocError;
 use host::{
     block_on_runtime, drain_scheduler, engine_with_args, fs_package_config,
-    install_shutdown_handler, report_error, run_script,
+    install_shutdown_handler, report_error, run_script, try_run_script,
 };
 
 use std::io::{BufReader, IsTerminal};
@@ -45,23 +45,27 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    /// Run one or more Lua scripts (globs expand internally), or evaluate an
-    /// inline snippet with `--eval`. Pass script arguments after `--`; after
-    /// the script, a flag that is not neoc's begins them, as `lute run` takes it
-    /// (`neoc run s.luau --verbose a`).
+    /// Run a script (a `.luau` or `.lua` file, a folder or an archive), or an
+    /// inline snippet with `--eval`, as `lute run` runs it. neoc's flags go
+    /// before the script; every argument after it is the script's, flags and
+    /// `--` included (`neoc run --allow std:fs s.luau --verbose a`).
+    #[command(
+        override_usage = "neoc run [OPTIONS] <SCRIPT> [ARGS]...\n       neoc run [OPTIONS] --eval <SOURCE> [ARGS]..."
+    )]
     Run {
-        /// Script files or globs (for example `tests/**/*.test.lua`).
+        /// The script: a `.luau` or `.lua` file, or a package (a folder, a `.zip` or a `.tar.gz`).
         #[arg(required_unless_present = "eval", conflicts_with = "eval")]
-        paths: Vec<String>,
+        script: Option<String>,
         /// Evaluate the given Lua source string in-process instead of reading
-        /// files.
+        /// a file. It stands where the script would: what follows it is the
+        /// snippet's arguments.
         #[arg(short = 'e', long = "eval", value_name = "SOURCE")]
         eval: Option<String>,
         #[command(flatten)]
         permissions: PermissionFlags,
-        /// The script's arguments (after `--`, or from the first flag after the script that is not neoc's), as
-        /// `...`, `_NEOC_ARGS` and `@lute/process.args` give them.
-        #[arg(last = true)]
+        /// The script's arguments: every argument after the script (or after `--eval <SOURCE>`), as written, as `...`,
+        /// `_NEOC_ARGS` and `@lute/process.args` give them.
+        #[arg(last = true, value_name = "ARGS")]
         args: Vec<String>,
     },
     /// Start a project: an app, a Luau library, a native module in Rust, or an app with one. Writes files; never
@@ -142,67 +146,6 @@ fn check_flags(flags: &PermissionFlags) -> Result<(), Box<NeocError>> {
     check_known(&flags.environment, ALLOW_VARIABLE)
 }
 
-/// Expand one glob pattern to the matching file paths, walking from its leading
-/// literal prefix so unrelated trees aren't scanned. Returns an error string
-/// (bad pattern, walk failure, or no matches) rather than exiting — the caller
-/// owns the exit policy.
-fn glob_expand(pattern: &str) -> Result<Vec<String>, String> {
-    let invalid = |e: globset::Error| format!("invalid pattern {pattern}: {e}");
-    // a `*` stays within one folder: only `**` goes through them
-    let glob = globset::GlobBuilder::new(pattern)
-        .literal_separator(true)
-        .build()
-        .map_err(invalid)?;
-    // a set, not `Glob::compile_matcher`: that panics on a pattern whose regex is too big (deeply nested braces),
-    // where the set's `build` returns the error
-    let matcher = globset::GlobSetBuilder::new()
-        .add(glob)
-        .build()
-        .map_err(invalid)?;
-
-    let base = Path::new(pattern)
-        .ancestors()
-        .find(|p| !p.to_string_lossy().contains(['*', '?', '[']))
-        .filter(|&p| p != Path::new(""))
-        .unwrap_or(Path::new("."));
-
-    let mut paths = Vec::new();
-    for entry in walkdir::WalkDir::new(base).sort_by_file_name() {
-        let entry = entry.map_err(|e| e.to_string())?;
-        // a pattern without a leading `./` names paths without one, which the walk from `.` has
-        let named = if pattern.starts_with("./") {
-            entry.path()
-        } else {
-            entry.path().strip_prefix(".").unwrap_or(entry.path())
-        };
-        if entry.file_type().is_file() && matcher.is_match(named) {
-            paths.push(entry.path().to_string_lossy().into_owned());
-        }
-    }
-    if paths.is_empty() {
-        return Err(format!("no matches for pattern: {pattern}"));
-    }
-    Ok(paths)
-}
-
-fn expand_args(args: impl Iterator<Item = String>) -> Vec<String> {
-    let mut paths = Vec::new();
-    for arg in args {
-        if arg.contains('*') || arg.contains('?') || arg.contains('[') {
-            match glob_expand(&arg) {
-                Ok(matched) => paths.extend(matched),
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    neoc_vm::exit(1);
-                }
-            }
-        } else {
-            paths.push(arg);
-        }
-    }
-    paths
-}
-
 /// Wrap `s` in the ANSI green SGR codes used for passing test output.
 fn green(s: &str) -> String {
     format!("\x1b[32m{s}\x1b[0m")
@@ -213,87 +156,50 @@ fn red(s: &str) -> String {
     format!("\x1b[31m{s}\x1b[0m")
 }
 
-/// Refuses `.neoc` paths before anything runs. A `.neoc` file is the retired
-/// language's source: say so plainly rather than feeding it to the Lua loader,
-/// and do it up front so `neoc run a.lua old.neoc` runs nothing.
-fn reject_neoc_paths(paths: &[String]) {
-    for path in paths {
-        if Path::new(path)
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("neoc"))
-        {
-            eprintln!(
-                "error: {path}: `neoc run` runs Lua (`.lua`) scripts only; \
-                 `.neoc` source is no longer supported"
-            );
-            neoc_vm::exit(1);
-        }
-    }
+/// The refusal of a `.neoc` path, before anything runs. A `.neoc` file is the retired language's source: say so plainly
+/// rather than feeding it to the Lua loader.
+fn neoc_source_refused(path: &str) -> Option<String> {
+    Path::new(path)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("neoc"))
+        .then(|| {
+            format!(
+                "error: {path}: `neoc run` runs Lua (`.lua`) scripts only; `.neoc` source is no longer supported"
+            )
+        })
 }
 
-async fn run(paths: &[String], user_args: &[String], config: &PackageConfig) {
-    reject_neoc_paths(paths);
-    install_shutdown_handler();
-
-    let mut total_passed = 0u32;
-    let mut total_failed = 0u32;
-    let multi = paths.len() > 1;
-
-    for path in paths {
-        let source = fs::read_to_string(path).unwrap_or_else(|e| {
-            eprintln!("error: {path}: {e}");
-            neoc_vm::exit(1);
-        });
-
-        let engine = engine_with_args(path, user_args, config);
-        // named as Lute names the file it runs (`./main.luau`), in errors, `debug.info` and stack traces
-        let name = neoc_vm::resolve::lute_path(path);
-        run_script(&engine, source.as_bytes(), &name, &|chunk| {
-            fs::read_to_string(chunk).ok()
-        })
-        .await;
-        drain_scheduler(&engine).await;
-
-        let is_test = path.ends_with(".test.lua") || path.ends_with(".spec.lua");
-        if is_test {
-            let (passed, failed) = neoc_vm::modules::lib::test::summary(&engine);
-            total_passed += passed;
-            total_failed += failed;
-            if multi {
-                if failed == 0 {
-                    println!("{} {path} ({passed} passed)", green("✓"));
-                } else {
-                    println!("{} {path} ({passed} passed, {failed} failed)", red("✗"));
-                }
-            } else {
-                println!();
-                if failed == 0 {
-                    println!("{}", green(&format!("{passed} passed")));
-                } else {
-                    println!("{}", red(&format!("{passed} passed, {failed} failed")));
-                }
-            }
-        }
+/// Runs the script file `path` as `lute run` runs it: named as Lute names it (`./main.luau`), with `user_args` after
+/// it. A test file (`*.test.lua`, `*.spec.lua`) ends with its verdict. `Err` is what stderr gets before the run ends
+/// with status 1 ([`host::fail`]): the file could not be read or the script failed (empty when a test failed, which
+/// the verdict said already).
+async fn run(path: &str, user_args: &[String], config: &PackageConfig) -> Result<(), String> {
+    if let Some(refused) = neoc_source_refused(path) {
+        return Err(refused);
     }
-
-    if multi && (total_passed > 0 || total_failed > 0) {
-        println!();
-        if total_failed == 0 {
-            println!("{}", green(&format!("{total_passed} passed")));
-        } else {
-            println!(
-                "{}",
-                red(&format!("{total_passed} passed, {total_failed} failed"))
-            );
-            neoc_vm::exit(1);
-        }
-    } else if total_failed > 0 {
-        neoc_vm::exit(1);
+    let source = fs::read_to_string(path).map_err(|e| format!("error: {path}: {e}"))?;
+    let engine = engine_with_args(path, user_args, config);
+    // named as Lute names the file it runs (`./main.luau`), in errors, `debug.info` and stack traces
+    let name = neoc_vm::resolve::lute_path(path);
+    let files = |chunk: &str| fs::read_to_string(chunk).ok();
+    try_run_script(&engine, source.as_bytes(), &name, &files).await?;
+    drain_scheduler(&engine).await;
+    if !(path.ends_with(".test.lua") || path.ends_with(".spec.lua")) {
+        return Ok(());
+    }
+    let (passed, failed) = neoc_vm::modules::lib::test::summary(&engine);
+    println!();
+    if failed == 0 {
+        println!("{}", green(&format!("{passed} passed")));
+        Ok(())
+    } else {
+        println!("{}", red(&format!("{passed} passed, {failed} failed")));
+        Err(String::new())
     }
 }
 
 /// Evaluates an inline Lua snippet in-process, with no file on disk, under the
-/// chunk name `<eval>`. Script arguments after `--` are bound as `_NEOC_ARGS`.
+/// chunk name `<eval>`. The arguments after the source are bound as `_NEOC_ARGS`.
 async fn run_eval(source: &str, user_args: &[String], config: &PackageConfig) {
     install_shutdown_handler();
 
@@ -393,7 +299,7 @@ fn names_a_script(first: &str) -> bool {
 
 /// The command line as clap reads it. A first argument that is no subcommand or flag and names a script
 /// ([`names_a_script`]) is run, as Lute's CLI takes it (`climain.cpp`, "Default to 'run' command"): `neoc s.luau a b` is
-/// `neoc run s.luau -- a b`, every argument after the script being the script's own.
+/// `neoc run s.luau a b`, every argument after the script being the script's own ([`separate_script_arguments`]).
 fn command_line(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
     let mut args: Vec<OsString> = args.into_iter().collect();
     let command = Cli::command();
@@ -420,52 +326,66 @@ fn command_line(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
     args
 }
 
-/// `neoc run`'s own flags that take a value, written as the next argument (`--allow std:fs`) unless joined with `=`.
-const RUN_VALUE_FLAGS: &[&str] = &["--allow", "-e", "--eval"];
-
-/// `neoc run`'s own flags that take none.
-const RUN_FLAGS: &[&str] = &["-A", "--allow-all", "--no-prompt", "-h", "--help"];
-
-/// Whether `arg` is one of `neoc run`'s own flags, and whether its value is the next argument.
-fn run_flag(arg: &str) -> Option<bool> {
-    if RUN_VALUE_FLAGS.contains(&arg) {
-        return Some(true);
-    }
-    let joined = RUN_VALUE_FLAGS.iter().any(|flag| {
-        arg.strip_prefix(flag)
-            .is_some_and(|rest| rest.starts_with('='))
-    });
-    (joined || RUN_FLAGS.contains(&arg)).then_some(false)
+/// What an argument of `neoc run` before the script is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RunArg {
+    /// One of neoc's flags (clap checks which), with its value in the same argument if it takes one.
+    Flag,
+    /// `--allow`, whose value is the next argument.
+    AllowThenValue,
+    /// `-e`/`--eval` with its source joined (`--eval=print(1)`, `-eprint(1)`): it stands where the script would.
+    Eval,
+    /// `-e`/`--eval`, whose source is the next argument: the two stand where the script would.
+    EvalThenSource,
+    /// Not a flag: the script.
+    Script,
 }
 
-/// `neoc run <script> --flag a b`, as `lute run` takes it: once the script is named, the first argument that is not one
-/// of neoc's own flags and starts with `-` begins the script's arguments, and it and everything after it are the
-/// script's (Lute's `handleRunCommand` hands the script every argument after its path). A `--` is put before it, so
-/// clap reads the rest as the script's arguments. neoc's own flags (`--allow`, `-A`, `--no-prompt`) and further
-/// script paths before it keep their meaning (decided for neoc: see story 030's known differences), and a `--`
-/// already written is left as it is.
+/// What `arg`, before the script of `neoc run`, is: a flag is anything that starts with `-` (a short flag may be joined
+/// with others, `-Ae`, and `-e` with its source, `-eprint(1)`), except `-` alone.
+fn run_arg(arg: &str) -> RunArg {
+    match arg {
+        "--allow" => RunArg::AllowThenValue,
+        "--eval" => RunArg::EvalThenSource,
+        long if long.starts_with("--eval=") => RunArg::Eval,
+        long if long.starts_with("--") => RunArg::Flag,
+        short if short.len() > 1 && short.starts_with('-') => match short.find('e') {
+            Some(at) if at + 1 == short.len() => RunArg::EvalThenSource,
+            Some(_) => RunArg::Eval,
+            None => RunArg::Flag,
+        },
+        _ => RunArg::Script,
+    }
+}
+
+/// `neoc run`'s command line as `lute run` takes it (decision 037): neoc's flags come first, then the script (or
+/// `--eval <source>`, which stands where the script would), and every argument after it is the script's, as it was
+/// written, flags, further paths and `--` included (Lute's `handleRunCommand` hands the script everything after its
+/// path). A `--` is put right after the script, so clap reads the rest as the script's arguments. A `--` before the
+/// script is left to clap.
 fn separate_script_arguments(args: &mut Vec<OsString>) {
     let mut index = 2;
-    let mut script = false;
     while let Some(arg) = args.get(index) {
         let arg = arg.to_string_lossy();
         if arg == "--" {
             return;
         }
-        match run_flag(&arg) {
-            Some(true) => index += 2,
-            Some(false) => index += 1,
-            None if arg.starts_with('-') => {
-                if script {
-                    args.insert(index, OsString::from("--"));
-                }
-                return;
-            }
-            None => {
-                script = true;
+        let after = match run_arg(&arg) {
+            RunArg::Flag => {
                 index += 1;
+                continue;
             }
+            RunArg::AllowThenValue => {
+                index += 2;
+                continue;
+            }
+            RunArg::Eval | RunArg::Script => index + 1,
+            RunArg::EvalThenSource => index + 2,
+        };
+        if after < args.len() {
+            args.insert(after, OsString::from("--"));
         }
+        return;
     }
 }
 
@@ -488,33 +408,34 @@ fn main() {
         }
         Commands::Module(args) => println!("{}", ok_or_exit(module::run(&args))),
         Commands::Run {
-            paths,
+            script,
             eval,
             permissions,
             args,
         } => {
             let permissions = permissions.with_environment();
             // a directory, a .zip or a .tar.gz is a package: its own entry, files and permissions
-            if let ([path], None) = (paths.as_slice(), &eval)
-                && package::is_package_path(path)
+            if let Some(path) = script
+                .as_deref()
+                .filter(|path| package::is_package_path(path))
             {
                 package::run(path, args, &permissions);
                 return;
             }
             let config = build_package_config(&permissions, eval.as_deref())
                 .unwrap_or_else(|e| report_error(*e));
-            if let Some(source) = eval {
-                block_on_runtime(
-                    "eval",
-                    async move { run_eval(&source, &args, &config).await },
-                );
-            } else {
-                let resolved = expand_args(paths.into_iter());
-                if resolved.is_empty() {
-                    eprintln!("error: no scripts to run");
-                    neoc_vm::exit(1);
-                }
-                block_on_runtime("file", async move { run(&resolved, &args, &config).await });
+            match (eval, script) {
+                (Some(source), _) => block_on_runtime("eval", async move {
+                    run_eval(&source, &args, &config).await;
+                }),
+                (None, Some(path)) => block_on_runtime("file", async move {
+                    install_shutdown_handler();
+                    if let Err(report) = run(&path, &args, &config).await {
+                        host::fail(&report);
+                    }
+                }),
+                // clap requires one of the two
+                (None, None) => {}
             }
         }
     }
@@ -534,8 +455,8 @@ mod tests {
     #[test]
     fn a_first_argument_that_is_no_subcommand_or_flag_is_a_script_to_run() {
         assert_eq!(
-            line(&["neoc", "s.luau", "a", "-A"]),
-            ["neoc", "run", "s.luau", "--", "a", "-A"]
+            line(&["neoc", "s.luau", "a", "-A", "--"]),
+            ["neoc", "run", "s.luau", "--", "a", "-A", "--"]
         );
         assert_eq!(line(&["neoc", "s.luau"]), ["neoc", "run", "s.luau", "--"]);
         assert_eq!(line(&["neoc", "s.lua"]), ["neoc", "run", "s.lua", "--"]);
@@ -558,48 +479,192 @@ mod tests {
         }
     }
 
+    /// Decision 037: neoc's flags come before the script, and every argument after it (or after `--eval <source>`) is
+    /// the script's, as written: clap is handed a `--` right after the script.
     #[test]
-    fn an_unknown_flag_after_the_script_of_run_begins_the_scripts_arguments() {
-        assert_eq!(
-            line(&["neoc", "run", "s.luau", "--flag", "a", "-A"]),
-            ["neoc", "run", "s.luau", "--", "--flag", "a", "-A"]
-        );
-        assert_eq!(
-            line(&[
-                "neoc",
-                "run",
-                "--allow",
-                "std:fs",
-                "s.luau",
-                "-A",
-                "--allow=x",
-                "b.luau",
-                "-v"
-            ]),
-            [
-                "neoc",
-                "run",
-                "--allow",
-                "std:fs",
-                "s.luau",
-                "-A",
-                "--allow=x",
-                "b.luau",
-                "--",
-                "-v"
-            ]
-        );
+    fn every_argument_after_the_script_of_run_is_the_scripts() {
+        let cases: &[(&[&str], &[&str])] = &[
+            (
+                &[
+                    "neoc", "run", "s.luau", "--allow", "x", "-A", "--", "b.luau", "-h",
+                ],
+                &[
+                    "neoc", "run", "s.luau", "--", "--allow", "x", "-A", "--", "b.luau", "-h",
+                ],
+            ),
+            (
+                &[
+                    "neoc",
+                    "run",
+                    "--allow",
+                    "std:fs",
+                    "-A",
+                    "--no-prompt",
+                    "--allow=x",
+                    "s.luau",
+                    "a",
+                ],
+                &[
+                    "neoc",
+                    "run",
+                    "--allow",
+                    "std:fs",
+                    "-A",
+                    "--no-prompt",
+                    "--allow=x",
+                    "s.luau",
+                    "--",
+                    "a",
+                ],
+            ),
+            (
+                &["neoc", "run", "-e", "print(1)", "a", "--"],
+                &["neoc", "run", "-e", "print(1)", "--", "a", "--"],
+            ),
+            (
+                &["neoc", "run", "--eval", "print(1)", "s.luau"],
+                &["neoc", "run", "--eval", "print(1)", "--", "s.luau"],
+            ),
+            (
+                &["neoc", "run", "--eval=print(1)", "-A"],
+                &["neoc", "run", "--eval=print(1)", "--", "-A"],
+            ),
+            (
+                &["neoc", "run", "-Ae", "print(1)", "a"],
+                &["neoc", "run", "-Ae", "print(1)", "--", "a"],
+            ),
+            (
+                &["neoc", "run", "-eprint(1)", "a"],
+                &["neoc", "run", "-eprint(1)", "--", "a"],
+            ),
+            (&["neoc", "run", "-", "a"], &["neoc", "run", "-", "--", "a"]),
+        ];
+        for (given, read) in cases {
+            assert_eq!(line(given), *read, "{given:?}");
+        }
         for kept in [
             &["neoc", "run", "s.luau"][..],
-            &["neoc", "run", "s.luau", "--", "--flag"],
-            &["neoc", "run", "s.luau", "--allow", "std:fs", "--no-prompt"],
-            &["neoc", "run", "a.luau", "b.luau"],
-            &["neoc", "run", "--flag", "s.luau"],
-            &["neoc", "run", "-e", "print(1)", "--", "a"],
+            &["neoc", "run", "-A", "--no-prompt", "s.luau"],
+            &["neoc", "run", "-e", "print(1)"],
+            &["neoc", "run", "--allow"],
+            &["neoc", "run", "-h"],
+            &["neoc", "run", "--", "s.luau", "a"],
             &["neoc", "run"],
         ] {
             assert_eq!(line(kept), kept, "{kept:?}");
         }
+    }
+
+    /// What clap makes of the command line: the script, the snippet and their arguments, flags and `--` included.
+    #[test]
+    fn clap_reads_the_script_and_its_arguments() {
+        let parsed = |args: &[&str]| match Cli::try_parse_from(line(args)).map(|cli| cli.command) {
+            Ok(Commands::Run {
+                script,
+                eval,
+                permissions,
+                args,
+            }) => Some((script, eval, permissions.allow, args)),
+            _ => None,
+        };
+        let owned = |words: &[&str]| {
+            words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            parsed(&[
+                "neoc", "run", "--allow", "std:fs", "s.luau", "--allow", "x", "--", "a"
+            ]),
+            Some((
+                Some("s.luau".to_owned()),
+                None,
+                owned(&["std:fs"]),
+                owned(&["--allow", "x", "--", "a"])
+            ))
+        );
+        assert_eq!(
+            parsed(&["neoc", "run", "-e", "print(1)", "s.luau", "-e", "x"]),
+            Some((
+                None,
+                Some("print(1)".to_owned()),
+                vec![],
+                owned(&["s.luau", "-e", "x"])
+            ))
+        );
+        assert_eq!(
+            parsed(&["neoc", "s.luau", "-A"]),
+            Some((Some("s.luau".to_owned()), None, vec![], owned(&["-A"])))
+        );
+        // a script is required, and an unknown flag before it is clap's mistake
+        assert_eq!(parsed(&["neoc", "run", "--", "s.luau"]), None);
+        assert_eq!(parsed(&["neoc", "run", "--bogus", "s.luau"]), None);
+    }
+
+    /// The `.neoc` refusal names the retired language.
+    #[test]
+    fn a_neoc_source_is_refused() {
+        assert!(
+            neoc_source_refused("old.NEOC")
+                .is_some_and(|said| said.contains("no longer supported"))
+        );
+        assert_eq!(neoc_source_refused("new.luau"), None);
+    }
+
+    /// `run` of a file: what it prints, and what stderr gets when it fails, as `lute run` names the script.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_file_runs_as_lute_runs_it_and_a_failure_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        let config = fs_package_config(None);
+        fs::write(
+            path("ok.luau"),
+            "assert(select('#', ...) == 2 and select(2, ...) == 'a')",
+        )
+        .unwrap();
+        assert_eq!(
+            run(&path("ok.luau"), &["a".to_owned()], &config).await,
+            Ok(())
+        );
+        fs::write(
+            path("fails.luau"),
+            "local x = nil\nerror('boom ' .. tostring(x))",
+        )
+        .unwrap();
+        let failed = run(&path("fails.luau"), &[], &config).await.unwrap_err();
+        assert!(
+            failed.starts_with(&format!(
+                "{}:2: boom nil\nstacktrace:\n",
+                path("fails.luau")
+            )),
+            "{failed}"
+        );
+        let missing = run(&path("missing.luau"), &[], &config).await.unwrap_err();
+        assert!(
+            missing.starts_with(&format!("error: {}: ", path("missing.luau"))),
+            "{missing}"
+        );
+        let retired = run(&path("old.neoc"), &[], &config).await.unwrap_err();
+        assert!(retired.contains("no longer supported"), "{retired}");
+    }
+
+    /// A test file ends with its verdict: a failed test fails the run, with nothing more for stderr.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_test_file_ends_with_its_verdict() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        let config = fs_package_config(None);
+        let test = |body: &str| {
+            format!("local t = require('lib:test')\nt.test('one', function() {body} end)\n")
+        };
+        fs::write(path("good.test.lua"), test("t.expect(1):toBe(1)")).unwrap();
+        assert_eq!(run(&path("good.test.lua"), &[], &config).await, Ok(()));
+        fs::write(path("bad.spec.lua"), test("t.expect(1):toBe(2)")).unwrap();
+        assert_eq!(
+            run(&path("bad.spec.lua"), &[], &config).await,
+            Err(String::new())
+        );
     }
 
     #[test]
@@ -610,35 +675,5 @@ mod tests {
             ["@lute/io", "@lute/fs"]
         );
         assert!(allow_list("").is_empty());
-    }
-
-    #[test]
-    fn a_single_star_stays_in_one_folder_and_a_double_star_goes_through_them() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().to_string_lossy().into_owned();
-        for file in ["t/a.luau", "t/sub/b.luau", "t/sub/deeper/c.luau"] {
-            let path = dir.path().join(file);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, "").unwrap();
-        }
-        let names = |pattern: String| -> Vec<String> {
-            glob_expand(&pattern)
-                .unwrap()
-                .iter()
-                .map(|path| {
-                    // Windows separates with `\`; compare the names as written below.
-                    path.trim_start_matches(&root)
-                        .replace('\\', "/")
-                        .trim_start_matches('/')
-                        .to_owned()
-                })
-                .collect()
-        };
-        assert_eq!(names(format!("{root}/t/*.luau")), ["t/a.luau"]);
-        assert_eq!(
-            names(format!("{root}/t/**/*.luau")),
-            ["t/a.luau", "t/sub/b.luau", "t/sub/deeper/c.luau"]
-        );
-        assert_eq!(names(format!("{root}/t/*/*.luau")), ["t/sub/b.luau"]);
     }
 }
