@@ -17,9 +17,9 @@ name: Native module release
 #       permissions:
 #         contents: write
 #         actions: read
-#       uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.2.0
+#       uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.3.0
 #       with:
-#         neoc: 0.2.0
+#         neoc: 0.3.0
 #
 # Before anything is built, `neoc-kit doctor --strict` checks the pins against the kit and the DRY rules
 # (tooling/module-kit/README.md). The version is the module crate's Cargo.toml version; a tag must be v<version>.
@@ -30,8 +30,8 @@ on:
     inputs:
       neoc:
         description: >-
-          The NeoC release, such as 0.2.0: its neoc binaries check the libraries, its kit checks Cargo.lock, and it is
-          this workflow's ref (@v0.2.0) and the module's neoc-module pin. edge is refused: it has no macOS binaries.
+          The NeoC release, such as 0.3.0: its neoc binaries check the libraries, its kit checks Cargo.lock, and it is
+          this workflow's ref (@v0.3.0) and the module's neoc-module pin. edge is refused: it has no macOS binaries.
         type: string
         required: true
       config:
@@ -92,7 +92,7 @@ jobs:
           neoc = os.environ["NEOC"].strip()
           match = re.fullmatch(r"v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)", neoc)
           if not match:
-              fail(f"neoc must be a NeoC release such as 0.2.0, not {neoc!r}: a release is built against released "
+              fail(f"neoc must be a NeoC release such as 0.3.0, not {neoc!r}: a release is built against released "
                    f"neoc binaries, and edge has none for macOS")
           config = os.environ["CONFIG"]
           try:

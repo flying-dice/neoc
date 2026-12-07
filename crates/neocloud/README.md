@@ -30,7 +30,7 @@ neocloud dev my-app
 URLs, redeploys on every save and streams the apps' logs into the terminal:
 
 ```
-NeoCloud  v0.2.0 · dev
+NeoCloud  v0.3.0 · dev
   console  http://127.0.0.1:8080/console/
   mcp      http://127.0.0.1:8080/mcp
   my-app   http://127.0.0.1:8080/apps/my-app/  af6e32848b218a57

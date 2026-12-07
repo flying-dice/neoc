@@ -2496,7 +2496,7 @@ dependencies = [
 
 [[package]]
 name = "neoc"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "cucumber",
@@ -2522,11 +2522,11 @@ dependencies = [
 
 [[package]]
 name = "neoc-abi"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "neoc-diagnostics"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "opentelemetry",
@@ -2538,7 +2538,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-module"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "itoa",
  "mlua",
@@ -2552,7 +2552,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-module-spec"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cucumber",
  "futures",
@@ -2563,7 +2563,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-native"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libloading",
  "mlua",
@@ -2574,7 +2574,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-net"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "futures-util",
@@ -2596,7 +2596,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-package"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "flate2",
  "mlua",
@@ -2610,7 +2610,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -2669,7 +2669,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "futures",
  "inventory",
@@ -2689,7 +2689,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-archive"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "flate2",
  "globset",
@@ -2709,7 +2709,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-args"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "mlua",
@@ -2721,7 +2721,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-base64"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "mlua",
@@ -2733,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-cache"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "lru",
  "mlua",
@@ -2747,7 +2747,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-chrono"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "jiff",
  "mlua",
@@ -2759,7 +2759,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-compile"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -2772,7 +2772,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-compress"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "brotli",
  "flate2",
@@ -2787,7 +2787,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-crypto"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes-gcm",
  "chacha20poly1305",
@@ -2802,7 +2802,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-csv"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "csv",
  "futures",
@@ -2818,7 +2818,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-diff"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -2830,7 +2830,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-glob"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "globset",
  "mlua",
@@ -2844,7 +2844,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-hash"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "md-5",
@@ -2862,7 +2862,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-hex"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hex",
  "mlua",
@@ -2874,7 +2874,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-hmac"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hmac 0.13.0",
  "mlua",
@@ -2889,7 +2889,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-html"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -2898,7 +2898,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-http"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "futures-util",
@@ -2925,7 +2925,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-ini"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -2937,7 +2937,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-json"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -2951,7 +2951,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-log"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "jiff",
  "mlua",
@@ -2964,7 +2964,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-mime"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mime_guess",
  "mlua",
@@ -2976,7 +2976,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-pkey"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ed25519-dalek",
  "mlua",
@@ -2995,7 +2995,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-random"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "mlua",
@@ -3008,7 +3008,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-regex"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -3020,7 +3020,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-semver"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -3033,7 +3033,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-tempfile"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -3047,7 +3047,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-template"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -3060,7 +3060,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-test"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "memchr",
  "mlua",
@@ -3075,7 +3075,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-text"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "deunicode",
  "heck",
@@ -3092,7 +3092,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-tracing"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "jiff",
  "mlua",
@@ -3107,7 +3107,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-unicode"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "caseless",
  "mlua",
@@ -3122,7 +3122,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-url"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -3135,7 +3135,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-vcr"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",
@@ -3152,7 +3152,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lib-websocket"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "futures-util",
  "mlua",
@@ -3168,14 +3168,14 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lute"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rust-embed",
 ]
 
 [[package]]
 name = "neoc-vm-lute-crypto"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "argon2",
  "blake2 0.11.0",
@@ -3189,7 +3189,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lute-fs"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "neoc-vm-core",
  "neoc-vm-lute-time",
@@ -3201,7 +3201,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lute-io"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "neoc-vm-core",
  "rustix",
@@ -3210,7 +3210,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lute-luau"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cc",
  "neoc-vm-core",
@@ -3218,7 +3218,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lute-net"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "futures-util",
@@ -3235,7 +3235,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lute-process"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "neoc-vm-core",
  "neoc-vm-std",
@@ -3247,7 +3247,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lute-system"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "neoc-vm-core",
  "nix",
@@ -3258,7 +3258,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lute-task"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "neoc-vm-core",
  "neoc-vm-lute-time",
@@ -3267,7 +3267,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lute-time"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "neoc-vm-core",
  "rustix",
@@ -3275,7 +3275,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-lute-vm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "neoc-vm-core",
  "neoc-vm-lute-task",
@@ -3285,7 +3285,7 @@ dependencies = [
 
 [[package]]
 name = "neoc-vm-std"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "futures",
  "mlua",
@@ -3306,7 +3306,7 @@ dependencies = [
 
 [[package]]
 name = "neocloud"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3336,7 +3336,7 @@ dependencies = [
 
 [[package]]
 name = "neocloud-adapter-kafka"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "neocloud-ports",
@@ -3350,7 +3350,7 @@ dependencies = [
 
 [[package]]
 name = "neocloud-adapter-telemetry"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "mlua-ir",
@@ -3367,7 +3367,7 @@ dependencies = [
 
 [[package]]
 name = "neocloud-adapter-valkey"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "neocloud-ports",
@@ -3378,7 +3378,7 @@ dependencies = [
 
 [[package]]
 name = "neocloud-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3398,7 +3398,7 @@ dependencies = [
 
 [[package]]
 name = "neocloud-domain"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "chacha20poly1305",
@@ -3413,7 +3413,7 @@ dependencies = [
 
 [[package]]
 name = "neocloud-ports"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -3424,7 +3424,7 @@ dependencies = [
 
 [[package]]
 name = "neocloud-runtime"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "jiff",
@@ -3441,7 +3441,7 @@ dependencies = [
 
 [[package]]
 name = "neocloud-sandbox"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3461,7 +3461,7 @@ dependencies = [
 
 [[package]]
 name = "neocloud-source"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "neoc-package",
@@ -3478,7 +3478,7 @@ dependencies = [
 
 [[package]]
 name = "neocloud-store"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "neocloud-domain",

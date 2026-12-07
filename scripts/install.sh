@@ -10,7 +10,7 @@
 #
 # Environment variables:
 #   NEOC_INSTALL_DIR  where to install (default: ~/.neoc/bin)
-#   NEOC_VERSION      the release to install, such as v0.2.0 or 0.2.0 (default: the latest release)
+#   NEOC_VERSION      the release to install, such as v0.3.0 or 0.3.0 (default: the latest release)
 
 set -euo pipefail
 

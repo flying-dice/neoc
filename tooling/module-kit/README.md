@@ -7,7 +7,7 @@ clippy), the bench harness, valgrind (callgrind), perf, inferno, gungraun-runner
 llvm-tools. The repository brings its module, a spec and a `bench/kit.toml`, and mounts itself at `/work`:
 
 ```sh
-docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.2.0 spec
+docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.3.0 spec
 ```
 
 How a module repository is laid out, pinned and wired into CI: [crates/neoc-module/README.md, "A module
@@ -22,14 +22,14 @@ for GUIs and tools that only source from Docker Hub.
 
 | tag | built from | its neoc |
 |---|---|---|
-| `0.2.0`, `0.2`, `latest` | the tag `v0.2.0` | the release `v0.2.0` (same commit, same ABI as its binaries) |
+| `0.3.0`, `0.3`, `latest` | the tag `v0.3.0` | the release `v0.3.0` (same commit, same ABI as its binaries) |
 | `edge` | each push to `develop` | that commit of `develop` |
 
 The image's neoc is compiled from the same checkout as the image, never another revision. Every command starts by
 naming it:
 
 ```
-neoc-module-kit 0.2.0: neoc 0.2.0 (3f2a…), module ABI neoc-module/1 luau/740 mlua/0.12.2, gungraun-runner 0.20.1
+neoc-module-kit 0.3.0: neoc 0.3.0 (3f2a…), module ABI neoc-module/1 luau/740 mlua/0.12.2, gungraun-runner 0.20.1
 ```
 
 ## Commands
@@ -71,15 +71,15 @@ as `neoc_module::mlua` and `neoc_module::mlua_ir`; mlua-ir's macros find themsel
 again. The kit refuses a module that does not match it before building anything, and a library its neoc would not load
 after building it. Each refusal names the fix and exits 2:
 
-- **neoc-module and neoc-module-spec.** Read from the module's `Cargo.lock`. A release image (`0.2.0`) requires each
-  at `tag = "v0.2.0"` or at that tag's commit. An `edge` image refuses a `tag` pin (use that release's image), and
+- **neoc-module and neoc-module-spec.** Read from the module's `Cargo.lock`. A release image (`0.3.0`) requires each
+  at `tag = "v0.3.0"` or at that tag's commit. An `edge` image refuses a `tag` pin (use that release's image), and
   notes, without failing, a `rev` other than its own commit: edge moves with every push, so the ABI check decides.
   `neoc-module` is required; `neoc-module-spec` is checked when locked. Either locked twice (two revisions) is
   refused.
 
   ```
-  - neoc-module is pinned to NeoC tag v0.1.0 (commit …), but this kit is NeoC 0.2.0 (commit …). Pin one NeoC version
-    everywhere: neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.2.0" } in Cargo.toml, then
+  - neoc-module is pinned to NeoC tag v0.1.0 (commit …), but this kit is NeoC 0.3.0 (commit …). Pin one NeoC version
+    everywhere: neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.3.0" } in Cargo.toml, then
     `cargo update -p neoc-module`; or run ghcr.io/flying-dice/neoc-module-kit:0.1.0 if you meant v0.1.0.
   ```
 

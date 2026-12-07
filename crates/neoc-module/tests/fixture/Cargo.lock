@@ -329,11 +329,11 @@ dependencies = [
 
 [[package]]
 name = "neoc-abi"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "neoc-module"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mlua",
  "mlua-ir",

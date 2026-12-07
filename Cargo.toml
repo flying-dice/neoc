@@ -9,7 +9,7 @@ exclude = ["crates/neoc-module/tests/fixture", "examples/fast_hash", "examples/h
 
 [workspace.package]
 edition = "2024"
-version = "0.2.0"
+version = "0.3.0"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/flying-dice/neoc"

@@ -12,9 +12,9 @@ name: Native module CI
 #
 #   jobs:
 #     ci:
-#       uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@v0.2.0
+#       uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@v0.3.0
 #       with:
-#         neoc: 0.2.0
+#         neoc: 0.3.0
 #
 # Before anything is built it refuses a mismatch: this workflow's ref against `neoc`, and the module's Cargo.lock
 # (neoc-module, mlua, gungraun) against the kit; and `neoc-kit doctor --strict` refuses a repository that breaks a DRY
@@ -28,8 +28,8 @@ on:
     inputs:
       neoc:
         description: >-
-          The NeoC version: a release such as 0.2.0 (the kit image tag, the neoc release v0.2.0, and this workflow's
-          ref @v0.2.0), or edge (the kit built from develop; this workflow @develop). The module's neoc-module must be
+          The NeoC version: a release such as 0.3.0 (the kit image tag, the neoc release v0.3.0, and this workflow's
+          ref @v0.3.0), or edge (the kit built from develop; this workflow @develop). The module's neoc-module must be
           pinned to the same NeoC.
         type: string
         required: true
@@ -101,7 +101,7 @@ jobs:
           else:
               match = re.fullmatch(r"v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)", neoc)
               if not match:
-                  fail(f"neoc must be edge or a NeoC release such as 0.2.0, not {neoc!r}")
+                  fail(f"neoc must be edge or a NeoC release such as 0.3.0, not {neoc!r}")
               version, tag, release = match[1], f"v{match[1]}", "true"
           config = os.environ["CONFIG"]
           try:

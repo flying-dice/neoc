@@ -88,7 +88,7 @@ RELEASE = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
 
 
 class Kit:
-    """What this image is: its version (a NeoC release such as 0.2.0, or edge, pr-N, dev), the neoc it carries
+    """What this image is: its version (a NeoC release such as 0.3.0, or edge, pr-N, dev), the neoc it carries
     (version, commit, the module ABI it loads) and its gungraun-runner."""
 
     def __init__(self):
