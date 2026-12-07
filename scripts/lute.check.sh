@@ -96,7 +96,7 @@ check "a record that is not the last line fails" 1 "" "completion record"
 
 standin $'Passing: 24 / 26\nlute-gate: done NONCE\n'
 gated --at-least 25
-check "below the floor fails" 1 "" "fewer than the floor of 25"
+check "below the floor fails, and the verified record is stripped from what is printed" 1 "Passing: 24 / 26" "fewer than the floor of 25"
 gated --at-least 24
 check "at the floor passes" 0 "Passing: 24 / 26"
 
@@ -142,14 +142,66 @@ else
 fi
 
 # which runs the launcher gates
-for yes in "run scripts/lute-tests.luau" "run ./scripts/lute-tests.check.luau" "run lute-tests.luau --neoc x"; do
+for yes in "run scripts/lute-tests.luau" "run ./scripts/lute-tests.check.luau" "run lute-tests.luau --neoc x" \
+  "scripts/lute-tests.luau --neoc x" "run --profile scripts/lute-tests.luau" "--profile scripts/lute-tests.check.luau"; do
   # shellcheck disable=SC2086
   if lute_gate_applies $yes; then echo "ok    gated: $yes"; else echo "FAIL  not gated: $yes"; failures=$((failures + 1)); fi
 done
-for no in "run some.luau" "--version" "run scripts/lute-tests.luau.bak" "test scripts/lute-tests.luau"; do
+for no in "run some.luau" "--version" "run scripts/lute-tests.luau.bak" "test scripts/lute-tests.luau" "some.luau scripts/lute-tests.luau" ""; do
   # shellcheck disable=SC2086
   if lute_gate_applies $no; then echo "FAIL  gated: $no"; failures=$((failures + 1)); else echo "ok    not gated: $no"; fi
 done
+
+# Every way of naming the script reaches the check, through the launcher's own dispatch: a stand-in that prints no record
+# (a run cut short, exit 0) fails for each form, and a plain Lute run is exec'd untouched.
+standin $'PASS  std/a.test.luau\n'
+for form in "run scripts/lute-tests.luau" "scripts/lute-tests.luau" "run --profile scripts/lute-tests.luau" "run scripts/lute-tests.check.luau"; do
+  dstatus=0
+  # shellcheck disable=SC2086
+  (lute_dispatch "$stand" $form >"$tmp/out" 2>"$tmp/err") || dstatus=$?
+  if [ "$dstatus" = 1 ] && grep -q "completion record" "$tmp/err"; then
+    echo "ok    the launcher gates: $form"
+  else
+    echo "FAIL  the launcher did not gate: $form (status $dstatus)"
+    failures=$((failures + 1))
+  fi
+done
+standin $'plain output\n' 7
+dstatus=0
+(lute_dispatch "$stand" run some.luau >"$tmp/out" 2>"$tmp/err") || dstatus=$?
+if [ "$dstatus" = 7 ] && [ "$(cat "$tmp/out")" = "plain output" ] && ! grep -q -- "--nonce" "$tmp/argv-$n"; then
+  echo "ok    any other script is run as Lute runs it, with no nonce and its own status"
+else
+  echo "FAIL  a plain run was changed (status $dstatus)"
+  failures=$((failures + 1))
+fi
+
+# A signal to the launcher reaches Lute and leaves no capture file: the stand-in sleeps, the launcher is sent TERM.
+mkdir "$tmp/captures"
+sleeper="$tmp/sleeper"
+printf '#!/bin/sh\necho $$ > "%s/sleeper.pid"\nexec sleep 30\n' "$tmp" >"$sleeper"
+chmod +x "$sleeper"
+TMPDIR="$tmp/captures" LUTE_SH_FUNCTIONS_ONLY=1 sh -c ". \"$launcher\"; lute_dispatch \"$sleeper\" run scripts/lute-tests.luau" >/dev/null 2>&1 &
+launcher_pid=$!
+for _ in $(seq 1 100); do
+  [ -s "$tmp/sleeper.pid" ] && break
+  sleep 0.1
+done
+sleeper_pid="$(cat "$tmp/sleeper.pid" 2>/dev/null || true)"
+kill -TERM "$launcher_pid" 2>/dev/null || true
+cstatus=0
+wait "$launcher_pid" || cstatus=$?
+gone=1
+if [ -n "$sleeper_pid" ] && kill -0 "$sleeper_pid" 2>/dev/null; then
+  gone=0
+  kill -KILL "$sleeper_pid" 2>/dev/null || true
+fi
+if [ -n "$sleeper_pid" ] && [ "$gone" = 1 ] && [ "$cstatus" = 143 ] && [ -z "$(ls -A "$tmp/captures")" ]; then
+  echo "ok    a TERM to the launcher stops Lute and removes the capture file (status $cstatus)"
+else
+  echo "FAIL  a TERM to the launcher: lute pid '${sleeper_pid}' gone=$gone, status $cstatus, captures: $(ls "$tmp/captures")"
+  failures=$((failures + 1))
+fi
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"

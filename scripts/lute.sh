@@ -29,7 +29,8 @@
 # at once, naming the path, and nothing waits on anything. scripts/lute-tests.cache-check.sh proves all of this.
 # An install says "fetching" on stderr when it downloads the zip and "unpacking" when it reads the one LUTE_ARCHIVE names.
 #
-# The scoreboard and its self-check (scripts/lute-tests.luau, scripts/lute-tests.check.luau) are run with a completion
+# The scoreboard and its self-check (scripts/lute-tests.luau, scripts/lute-tests.check.luau, however Lute is asked to run
+# them) are run with a completion
 # check, a defensive one: Lute v1.0.0 has been shown to end a run early with status 0 when a script waits on a child VM
 # (.issues/lute/a-child-vm-call-can-end-the-run-early.md), and a gate that read only the exit status would pass a run
 # that stopped before its verdict. Whenever the launcher runs either script it chooses a nonce, passes `--nonce <token>`
@@ -41,16 +42,31 @@
 # and stop, for that check; it runs nothing and fetches nothing.
 set -eu
 
-# Whether this is a run of a gate script: `run <path to lute-tests.luau or lute-tests.check.luau> ...`.
+# Whether the arguments run a gate script, however Lute is asked to: `run <script> ...`, `<script> ...` (Lute's implicit
+# run) or `run --profile <script> ...`. The script is the first operand, after an optional `run` and any options.
 lute_gate_applies() {
-  [ "${1-}" = run ] || return 1
-  case "${2-}" in
-    lute-tests.luau | */lute-tests.luau | lute-tests.check.luau | */lute-tests.check.luau) return 0 ;;
-  esac
+  [ "$#" -gt 0 ] || return 1
+  if [ "$1" = run ]; then shift; fi
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -*) shift ;;
+      lute-tests.luau | */lute-tests.luau | lute-tests.check.luau | */lute-tests.check.luau) return 0 ;;
+      *) return 1 ;;
+    esac
+  done
   return 1
 }
 
-# `lute_gated_run <lute> run <script> [args...]`: runs the script with a nonce and checks its completion record.
+# Stops the gated run on a signal: forwards it to Lute, waits for it, removes the capture file, exits with `$1`.
+lute_gate_cancel() {
+  trap '' INT TERM HUP
+  kill -TERM "$gate_pid" 2>/dev/null || true
+  wait "$gate_pid" 2>/dev/null || true
+  rm -f "$gate_out"
+  exit "$1"
+}
+
+# `lute_gated_run <lute> <lute args...>`: runs Lute with a nonce after the arguments and checks the completion record.
 lute_gated_run() {
   gate_lute=$1
   shift
@@ -66,26 +82,41 @@ lute_gated_run() {
     if [ "$gate_prev" = --at-least ]; then gate_floor=$gate_word; fi
     gate_prev=$gate_word
   done
+  # Lute runs in the background so that a signal to the launcher reaches it (its stdin stays the launcher's)
+  gate_saved=$(trap)
+  trap 'rm -f "$gate_out"' EXIT
+  trap 'lute_gate_cancel 130' INT
+  trap 'lute_gate_cancel 143' TERM
+  trap 'lute_gate_cancel 129' HUP
   gate_status=0
-  "$gate_lute" "$@" --nonce "$gate_nonce" >"$gate_out" || gate_status=$?
+  "$gate_lute" "$@" --nonce "$gate_nonce" >"$gate_out" <&0 &
+  gate_pid=$!
+  wait "$gate_pid" || gate_status=$?
+  trap - EXIT INT TERM HUP
+  if [ -n "$gate_saved" ]; then eval "$gate_saved"; fi
   if [ "$gate_status" -eq 2 ]; then
     cat "$gate_out"
     rm -f "$gate_out"
     return 2
   fi
   gate_why=
+  gate_complete=
   if [ "$(tail -n 1 "$gate_out")" != "lute-gate: done $gate_nonce" ]; then
     gate_why="the run did not end with its completion record 'lute-gate: done $gate_nonce' (exit status $gate_status): it was cut short"
-  elif [ -n "$gate_floor" ]; then
-    gate_passing=$(sed -n 's/^Passing: \([0-9][0-9]*\) \/ [0-9][0-9]*$/\1/p' "$gate_out" | tail -n 1)
-    if [ -z "$gate_passing" ]; then
-      gate_why="no 'Passing: N / M' line in the run's output"
-    elif [ "$gate_passing" -lt "$gate_floor" ]; then
-      gate_why="$gate_passing pass, fewer than the floor of $gate_floor"
+  else
+    gate_complete=1
+    if [ -n "$gate_floor" ]; then
+      gate_passing=$(sed -n 's/^Passing: \([0-9][0-9]*\) \/ [0-9][0-9]*$/\1/p' "$gate_out" | tail -n 1)
+      if [ -z "$gate_passing" ]; then
+        gate_why="no 'Passing: N / M' line in the run's output"
+      elif [ "$gate_passing" -lt "$gate_floor" ]; then
+        gate_why="$gate_passing pass, fewer than the floor of $gate_floor"
+      fi
     fi
   fi
   if [ -n "$gate_why" ]; then
-    cat "$gate_out"
+    # the verified record is stripped here too: what is printed is what the script printed
+    if [ -n "$gate_complete" ]; then sed '$d' "$gate_out"; else cat "$gate_out"; fi
     rm -f "$gate_out"
     echo "scripts/lute.sh: FAILED: $gate_why" >&2
     return 1
@@ -93,6 +124,19 @@ lute_gated_run() {
   sed '$d' "$gate_out"
   rm -f "$gate_out"
   return "$gate_status"
+}
+
+# `lute_dispatch <lute> <lute args...>`: what the launcher does with the pinned binary once it has it: a gate script is
+# run with the completion check, anything else is Lute's own run.
+lute_dispatch() {
+  gate_bin=$1
+  shift
+  if lute_gate_applies "$@"; then
+    gate_result=0
+    lute_gated_run "$gate_bin" "$@" || gate_result=$?
+    exit "$gate_result"
+  fi
+  exec "$gate_bin" "$@"
 }
 
 if [ -n "${LUTE_SH_FUNCTIONS_ONLY-}" ]; then
@@ -276,9 +320,4 @@ if [ "${1-}" = --path ]; then
   exit 0
 fi
 trap - EXIT HUP INT TERM
-if lute_gate_applies "$@"; then
-  status=0
-  lute_gated_run "$bin" "$@" || status=$?
-  exit "$status"
-fi
-exec "$bin" "$@"
+lute_dispatch "$bin" "$@"
