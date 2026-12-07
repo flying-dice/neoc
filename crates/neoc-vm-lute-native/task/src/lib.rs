@@ -451,9 +451,9 @@ mod tests {
         lua.globals().set("spawn_task", spawn_task).expect("global");
     }
 
-    /// A cancelled `std:task` task never runs again, even when the script resumes its thread itself (`task.resume`)
-    /// before the scheduler's next turn lets it go: it once ran on, and took what its wait got (a chunk of standard
-    /// input meant for the next reader).
+    /// A cancelled `std:task` task never runs again, even when the script resumes its thread itself: its cancel closes
+    /// it at once, as Lute's `task.cancel` is `coroutine.close`, so `task.resume` refuses it as Lute refuses a dead
+    /// thread (it once ran on, and took what its wait got: a chunk of standard input meant for the next reader).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_cancelled_task_resumed_by_the_script_does_not_run_on() {
         let lua = lua();
@@ -469,13 +469,14 @@ mod tests {
                 table.insert(log, "ran after its cancel")
             end)
             assert(cancel())
-            task.resume(th)
             table.insert(log, coroutine.status(th))
+            local ok, err = pcall(task.resume, th)
+            table.insert(log, tostring(ok) .. " " .. tostring(err))
             "#,
         )
         .await
         .expect("run");
-        assert_eq!(log(&lua), ["dead"]);
+        assert_eq!(log(&lua), ["dead", "false cannot resume thread with status dead"]);
     }
 
     /// Closing or cancelling many delayed threads takes each one's timers out without a walk over all the others (it
@@ -531,10 +532,16 @@ mod tests {
         );
     }
 
-    /// Delays of the same deadline fire in the order they were made, those closed meanwhile left out.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    /// Delays of the same deadline fire in the order they were made, those closed meanwhile left out. The clock stands
+    /// still while the script runs (tokio's paused clock, which moves only when every task waits), so the delays'
+    /// deadlines are the same instant, and only the order they were made in tells them apart: each delay samples the
+    /// clock itself, so on a running clock their deadlines differed and the tie was never tested.
+    #[tokio::test(start_paused = true)]
     async fn equal_deadlines_fire_in_the_order_they_were_made_after_closes() {
         let lua = lua();
+        let start = tokio::time::Instant::now();
+        let now = lua.create_function(move |_, ()| Ok(start.elapsed().as_nanos())).expect("now");
+        lua.globals().set("now", now).expect("global");
         run(
             &lua,
             r"
@@ -543,6 +550,8 @@ mod tests {
             for i = 1, 10 do
                 threads[i] = task.delay(0.01, function() table.insert(log, tostring(i)) end)
             end
+            -- the clock did not move while the delays were made
+            assert(now() == 0)
             for i = 2, 10, 2 do
                 coroutine.close(threads[i])
             end
