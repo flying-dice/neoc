@@ -1,6 +1,7 @@
 #!/bin/sh
 # The pinned Lute that runs this repository's Luau tooling (story 030's scoreboard first): Lute v1.0.0's own release
-# binary for this host, fetched once, checked against the digest pinned below and cached under target/tools.
+# binary for this host, fetched once, checked against the digest pinned below and cached under .tools/lute-1.0.0
+# (ignored by git, and outside target/, which `cargo clean` and CI's Rust cache prune).
 #
 #   scripts/lute.sh --path            print the cached binary's path (fetching it first if needed)
 #   scripts/lute.sh <lute args...>    run it: scripts/lute.sh run scripts/lute-tests.luau --at-least 25
@@ -41,7 +42,8 @@ esac
 asset="lute-$os-$arch.zip"
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-dir="$repo/target/tools/lute-$VERSION"
+tools="$repo/.tools"
+dir="$tools/lute-$VERSION"
 bin="$dir/$exe"
 
 digest() {
@@ -53,8 +55,8 @@ digest() {
 }
 
 fetch() {
-  mkdir -p "$repo/target/tools"
-  work=$(mktemp -d "$repo/target/tools/.lute-$VERSION.XXXXXX")
+  mkdir -p "$tools"
+  work=$(mktemp -d "$tools/.lute-$VERSION.XXXXXX")
   trap 'rm -rf "$work"' EXIT
   echo "scripts/lute.sh: fetching Lute v$VERSION ($asset)" >&2
   if ! curl --fail --silent --show-error --location --retry 3 --output "$work/$asset" "$BASE/$asset"; then

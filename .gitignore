@@ -1,6 +1,9 @@
 # Rust build output
 /target
 
+# Pinned tools the repository's scripts fetch and check (scripts/lute.sh: Lute v1.0.0 for the Luau tooling)
+/.tools
+
 # CI — cargo cache and build artifacts land here during pipeline runs
 /.cargo
 /artifacts

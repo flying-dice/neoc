@@ -22,7 +22,7 @@ if (-not $onWindows -or $arch -ne 'AMD64') {
 }
 
 $repo = Split-Path -Parent $PSScriptRoot
-$tools = Join-Path $repo 'target\tools'
+$tools = Join-Path $repo '.tools'
 $dir = Join-Path $tools "lute-$Version"
 $bin = Join-Path $dir 'lute.exe'
 $stamp = "$bin.sha256"
