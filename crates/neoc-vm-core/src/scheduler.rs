@@ -630,6 +630,9 @@ struct Shared {
     close: OnceLock<Function>,
     /// The engine, for a cancellation that lets go of a task's thread in the call ([`Shared::cancel`]).
     lua: OnceLock<mlua::WeakLua>,
+    /// Tests only: told each time the run has found work left and goes on to wait for its next event.
+    #[cfg(test)]
+    idle: Mutex<Option<std::sync::mpsc::Sender<()>>>,
 }
 
 impl Shared {
@@ -809,6 +812,10 @@ impl Drop for Scheduler {
 
 /// Wait for a continuation, or for the next timer's deadline if there is one.
 async fn next_event(shared: &Shared) {
+    #[cfg(test)]
+    if let Some(idle) = &*shared.idle.lock() {
+        let _ = idle.send(());
+    }
     match shared.next_deadline() {
         Some(at) => {
             tokio::select! {
@@ -841,6 +848,8 @@ impl Scheduler {
                 step: OnceLock::new(),
                 close: OnceLock::new(),
                 lua: OnceLock::new(),
+                #[cfg(test)]
+                idle: Mutex::new(None),
             }),
         }
     }

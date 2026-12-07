@@ -1293,10 +1293,13 @@ fn a_run_ends_at_once_when_its_last_task_is_cancelled_from_another_thread() {
             .expect("hand_out");
         lua.globals().set("hand_out", hand_out).expect("global");
         let main = lua.load(body).set_name("@main.luau").into_function().expect("main");
+        // told when the run has found work left and goes on to wait for its next event: a cancel after that, with no
+        // wake, is one the run never sees (its check for work left is behind it)
+        let (idle, idled) = std::sync::mpsc::channel::<()>();
+        *shared_of(&lua).idle.lock() = Some(idle);
         let canceller = std::thread::spawn(move || {
             let task = handed.recv_timeout(Duration::from_secs(10)).expect("the task");
-            // by now the run waits for its next event
-            std::thread::sleep(Duration::from_millis(200));
+            idled.recv_timeout(Duration::from_secs(10)).expect("the run waiting for its next event");
             task.cancel()
         });
         let started = std::time::Instant::now();
