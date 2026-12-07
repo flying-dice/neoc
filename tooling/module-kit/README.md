@@ -295,12 +295,19 @@ gate = ["encode_ints"]          # the operations this reference gates (default a
   lists it with a `nil` `fn`, or leaves it out): it is reported `n/a: not provided`, is not gated for that reference
   (`gated: false` in `bench.json`), and the bench does not fail. Offer it and raise: a gated operation fails
   (`FAIL: raised ...`), an ungated one is reported `not gated: raised ...`.
-- **A side must finish.** `harness.run` prints a line that is exactly `done` when it has run every requested
-  operation (a script with nothing to run, such as a reference that omits every unsupported operation, passes it `{}`
-  and still prints it; the neoc side may not, because the operations measured come from it: a neoc `bench.lua` that
-  times no operation fails the bench), and every side (neoc, LuaJIT, Lute) must print it, or the bench fails naming the side. Output
-  after it, such as a cleanup message, is incidental and not parsed. A Lute side must also write nothing to stderr; a neoc or LuaJIT
-  side may warn there. An exit status cannot say so: Lute v1.0.0 exits 0 after an uncaught error that follows a wait
+- **A side must finish.** When `harness.run` has run every requested operation it prints its completion record, the
+  exact line `neoc-kit-harness: done <nonce>`. The kit makes up the nonce for each run of each side and passes it to the
+  script as a last argument, `nonce=<nonce>`, which the harness echoes back (the Lute script's `process.args` carries it
+  too), so nothing a script prints can pass for the record: a bare `done`, the record without the nonce, or one with
+  another nonce is only output. Every side (neoc, LuaJIT, Lute) must print its record, or the bench fails naming the
+  side. The kit reads a side's measurements from the lines before the record; a plain `done` printed earlier (say, while
+  a reference prepares a fixture) is ignored, and so is output after the record, such as a cleanup message. A script with
+  nothing to run, such as a reference that omits every unsupported operation, passes `{}` and still prints the record.
+  The neoc side may not run nothing: the operations measured come from it, so a neoc `bench.lua` that times no operation
+  (none given, or every one unsupported or raising) fails the bench; the reports are still written, `bench.md` says
+  nothing was measured, and `spec` still runs the module's functional spec, without the performance scenarios, before it
+  fails. A Lute side must also write nothing to stderr; a neoc or LuaJIT side may warn there. An exit status cannot say
+  a side finished: Lute v1.0.0 exits 0 after an uncaught error that follows a wait
   ([`.issues/lute/an-uncaught-error-after-a-wait-exits-0.md`](../../.issues/lute/an-uncaught-error-after-a-wait-exits-0.md)),
   printing its trace to stderr, which would otherwise leave no rows and read as `n/a: not provided`. "Not provided" is
   only for an operation the script lists with a `nil` `fn` or leaves out, from a side that still finishes.

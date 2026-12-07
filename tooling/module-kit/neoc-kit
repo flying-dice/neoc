@@ -47,6 +47,7 @@ import json
 import os
 import platform
 import re
+import secrets
 import shutil
 import statistics
 import subprocess
@@ -928,34 +929,43 @@ def commands(cfg, envs, options):
     return sides
 
 
+# The start of the harness's completion record (harness.lua prints it, with the run's nonce, once it has run every
+# operation). Nothing but the harness prints it, so a script's own output cannot pass for it.
+DONE = "neoc-kit-harness: done"
+
+
 def run_side(side, command, **kwargs):
-    """One side's run of the bench script: its stdout, or the refusal with what it printed to stderr (a Lua error in
-    bench.lua, a missing reference library, the memory limit), not a Python traceback. A side has finished when its
-    stdout holds the completion record, a line that is exactly `done` (`harness.run` prints it once it has run every
-    requested operation; output after it, such as a cleanup message, is incidental). An exit status alone cannot say
-    so: Lute v1.0.0 exits 0 after an uncaught error that follows a wait, which would read as an operation the side does
-    not provide. For the same reason a Lute side (`runtime=lute`) must also have written nothing to stderr, where that
-    error's trace goes; a neoc or LuaJIT side may warn there and still have finished."""
-    done = subprocess.run(command, capture_output=True, text=True, **kwargs)
+    """One side's run of the bench script: what it printed before its completion record, or the refusal with what it
+    printed to stderr (a Lua error in bench.lua, a missing reference library, the memory limit), not a Python traceback.
+
+    A side has finished when its stdout holds its completion record: the exact line `neoc-kit-harness: done <nonce>`,
+    which `harness.run` prints once it has run every requested operation. The kit makes up the nonce for this run and
+    hands it to the script as `nonce=<nonce>` after its other arguments, so ordinary output, even a line that says
+    `done` or the record without the nonce, is not mistaken for it. What a side prints after the record, such as a
+    cleanup message, is incidental and dropped. An exit status alone cannot say a side finished: Lute v1.0.0 exits 0
+    after an uncaught error that follows a wait, which would read as an operation the side does not provide. For the
+    same reason a Lute side (`runtime=lute`) must also have written nothing to stderr, where that error's trace goes;
+    a neoc or LuaJIT side may warn there and still have finished."""
+    nonce = secrets.token_hex(8)
+    done = subprocess.run([*command, f"nonce={nonce}"], capture_output=True, text=True, **kwargs)
     if done.returncode != 0:
         raise SystemExit(f"neoc-kit: the {side} side of the bench script exited with {done.returncode}:\n"
                          f"{(done.stderr or done.stdout).strip()}")
+    lines = done.stdout.splitlines()
+    record = f"{DONE} {nonce}"
     lute = "runtime=lute" in command
-    if "done" not in done.stdout.splitlines() or (lute and done.stderr.strip()):
+    if record not in lines or (lute and done.stderr.strip()):
         raise SystemExit(f"neoc-kit: the {side} side of the bench script exited with 0 but did not finish (the harness "
-                         f"prints a line, `done`, when it has run every operation: a script that raises after a "
-                         f"wait exits 0 on Lute v1.0.0):\n{(done.stderr or done.stdout).strip()}")
-    return done.stdout
+                         f"prints a line, `{DONE} <nonce>`, when it has run every operation: a script that raises "
+                         f"after a wait exits 0 on Lute v1.0.0):\n{(done.stderr or done.stdout).strip()}")
+    return "".join(f"{line}\n" for line in lines[:lines.index(record)])
 
 
 def parse(output):
-    """The harness's lines: time, check, unsupported and error, per operation, up to the first `done` line (which
-    `run_side` has required): whatever a script prints after it, a cleanup message or a stray `check` line, is not
-    a measurement."""
+    """The harness's lines: time, check, unsupported and error, per operation. `output` is what `run_side` returns,
+    the lines before the completion record; any other line (a script's own output) is ignored."""
     result = {"time": {}, "check": {}, "unsupported": set(), "error": {}}
     for line in output.splitlines():
-        if line == "done":
-            break
         kind, _, rest = line.partition(" ")
         name, _, value = rest.partition(" ")
         if kind == "time":
@@ -1086,12 +1096,15 @@ def bench(cfg, args):
     failed = bool(neoc_runs[0]["error"])
     for name, message in neoc_runs[0]["error"].items():
         log(f"neoc {name} failed: {message}")
-    if not operations:
+    nothing_timed = not operations
+    if nothing_timed:
         # The operations measured come from the neoc side. Only a reference may legitimately offer none (every
-        # operation is then "not provided"); a neoc side that times nothing would skip every comparison and pass.
-        raise SystemExit("neoc-kit: the neoc side of the bench script timed no operation, so there is nothing to "
-                         "compare with any reference (its operation list is empty, or every operation is "
-                         "unsupported or raised): a neoc bench.lua must give the harness at least one operation")
+        # operation is then "not provided"); a neoc side that times nothing would skip every comparison and pass. It
+        # fails like any other failed bench: the reports are written, and `spec` still runs the functional tests.
+        failed = True
+        log("neoc-kit: the neoc side of the bench script timed no operation, so there is nothing to compare with any "
+            "reference (its operation list is empty, or every operation is unsupported or raised): a neoc bench.lua "
+            "must give the harness at least one operation that runs")
     skipped = not_measured(cfg)
     lutes = sorted({_LUTE_VERSIONS[lute_binary(cfg, r)] for r in cfg.references
                     if r["kind"] == "lute" and r["name"] not in skipped})
@@ -1129,7 +1142,9 @@ def bench(cfg, args):
                   + f"; cgroup cpu.max {env['cgroup_cpu_max']}, memory.max {env['cgroup_memory_max']}"
                   + f"; {trials} rotated trials; ratio = neoc time / reference time, gate ≤ {max_ratio}"
                   + (f", warning over {warn_ratio}" if warn_ratio is not None else ""))
-    notice = "".join(f"> **NOT MEASURED: {ref_name}.** {reason}. neoc was not compared with this reference: no row "
+    notice = ("> **NOTHING MEASURED.** The neoc side timed no operation (none was given, or every one was unsupported or "
+              "raised), so no comparison below was made.\n" if nothing_timed else "")
+    notice += "".join(f"> **NOT MEASURED: {ref_name}.** {reason}. neoc was not compared with this reference: no row "
                      f"for it below is a comparison, passing or not.\n" for ref_name, reason in skipped.items())
     table = (notice + "\n" if notice else "") + "\n".join(rows) + "\n\n" + conditions + "\n\n" + kit().describe() + "\n"
     cfg.out.mkdir(parents=True, exist_ok=True)
@@ -1170,8 +1185,13 @@ def spec(cfg, args):
     else:
         # The spec reads the report it writes (@kit scenarios); a gate it fails fails spec too, after the spec runs.
         benched = bench(cfg, args)
-        missing = no_ratio(cfg, json.loads((cfg.out / "bench.json").read_text()))
-        if missing:
+        report = json.loads((cfg.out / "bench.json").read_text())
+        missing = no_ratio(cfg, report)
+        if not report["operations"]:
+            # a neoc side that timed nothing: the bench has failed (below), and has no ratio for any gate
+            log("spec: the performance scenarios (@kit) are not run, because the neoc side timed no operation (see "
+                "bench.md); the functional spec runs")
+        elif missing:
             # neoc-module-spec writes one performance scenario for every operation a reference gates in kit.toml and
             # demands a ratio for each; a reference that does not offer an operation, or was not measured, has none.
             # The scenarios are not run (the bench's own gates above still decide), and the report says so.

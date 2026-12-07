@@ -6,9 +6,12 @@
 -- Nothing is guessed from what the runtime has loaded (neoc with @lute/process granted has what Lute has).
 -- Run by hand without it, a script on LuaJIT (the `jit` global is LuaJIT's own) is luajit, any other neoc.
 --
--- When it has run every requested operation the harness prints a line that is exactly `done`. A side that exits without it has
--- not finished, whatever its exit status (Lute v1.0.0 exits 0 after an uncaught error that follows a wait), and the
--- kit fails it. An operation a side does not offer is `unsupported` or left out, and the side still prints `done`.
+-- When it has run every requested operation the harness prints its completion record, the line
+-- `neoc-kit-harness: done <nonce>`, where <nonce> is the value of the `nonce=` option (the kit makes one up for each
+-- run, so nothing a script prints can pass for the record; run by hand without one, the line is
+-- `neoc-kit-harness: done`). A side that exits without it has not finished, whatever its exit status (Lute v1.0.0
+-- exits 0 after an uncaught error that follows a wait), and the kit fails it. An operation a side does not offer is
+-- `unsupported` or left out, and the side still prints the record.
 --
 -- Script arguments (after the script, on neoc as on LuaJIT) are key=value options, read from `_NEOC_ARGS` (neoc)
 -- or `arg` (LuaJIT). Lute has neither: a Lute script hands its arguments over, `harness.run(operations, process.args)`
@@ -18,6 +21,7 @@
 --   iterations=<n>     timed calls per operation  (default 25)
 --   warmups=<n>        untimed calls first        (default 10)
 --   check=false        skip the result line
+--   nonce=<token>      echoed back in the completion record (the kit sets it)
 local harness = {}
 
 -- The key=value words of `args` as a table.
@@ -173,7 +177,7 @@ function harness.run(operations, args)
   if options.only and not found then
     error("no operation named " .. tostring(options.only))
   end
-  print("done")
+  print("neoc-kit-harness: done" .. (options.nonce and (" " .. options.nonce) or ""))
 end
 
 return harness
