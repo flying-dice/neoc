@@ -196,43 +196,62 @@ fn a_process_reaped_behind_the_waits_back_fails_the_call() {
     assert_eq!(message, "Process error: unknown error");
 }
 
-/// A kill signals the process unless the look under the lock found it reaped, by the wait (a status) or behind the
-/// wait's back (`ECHILD`), when its id may be another program's. A look the system refuses (`EPERM`, from a sandbox
+/// A kill signals the process unless the look under the lock found it reaped, by the wait (a status) or, on Unix,
+/// behind the wait's back (`ECHILD`), when its id may be another program's. A look the system refuses (from a sandbox
 /// that refuses `wait4`) leaves a process that may still run and that nothing else can reap, so the kill signals it.
-#[cfg(unix)]
 #[test]
 fn a_kill_signals_unless_the_process_was_reaped() {
-    use rustix::io::Errno;
-    use std::os::unix::process::ExitStatusExt as _;
-    let failed = |errno: Errno| Err(std::io::Error::from_raw_os_error(errno.raw_os_error()));
+    let failed = |code: i32| Err(std::io::Error::from_raw_os_error(code));
     assert!(super::may_signal(&Ok(None)), "a process still running is signalled");
-    let reaped = Ok(Some(std::process::ExitStatus::from_raw(0)));
+    let reaped = Ok(Some(std::process::ExitStatus::default()));
     assert!(!super::may_signal(&reaped), "a process the wait reaped is not signalled");
-    assert!(super::may_signal(&failed(Errno::PERM)), "a process whose look was refused is signalled");
+    let refused = 1; // `EPERM` on Unix
+    assert!(super::may_signal(&failed(refused)), "a process whose look was refused is signalled");
+    #[cfg(unix)]
     assert!(
-        !super::may_signal(&failed(Errno::CHILD)),
+        !super::may_signal(&failed(rustix::io::Errno::CHILD.raw_os_error())),
         "a process reaped behind the wait's back is not signalled"
     );
 }
 
-/// The wait blocks before it looks, even for a process that has already ended, so a look the system refuses (`wait4`,
-/// under a sandbox that allows `waitid`) comes only once the process has ended, and the failed call leaves nothing
-/// running.
+/// A process the wait reaped already (the drop of `Started` waits again after the call's own wait) gives the status
+/// the wait kept, and the wait does not block again: by the process's id, it would be waiting for whatever child of
+/// neoc was given that id since.
+#[cfg(unix)]
+#[test]
+fn a_reaped_process_is_not_waited_for_again() {
+    let process = live("true", &[]);
+    assert!(process.wait().unwrap().success());
+    let mut blocked = 0;
+    let status = process.wait_until(|| blocked += 1).unwrap();
+    assert!(status.success(), "the kept status was not given");
+    assert_eq!(blocked, 0, "the wait blocked again for a process it had reaped");
+}
+
+/// The wait for a running process blocks before it looks again, so a look the system refuses (`wait4`, under a
+/// sandbox that allows `waitid`) comes only once the process has ended, and the failed call leaves nothing running.
+/// The process (`cat`) runs until the wait has begun to block: it reads its input, which the block closes first.
 #[cfg(unix)]
 #[test]
 fn the_wait_blocks_before_it_looks() {
     use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
-    let process = live("true", &[]);
-    let pid = Pid::from_child(&super::lock(&process.child));
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    let mut child = std::process::Command::new("cat")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take();
+    let pid = Pid::from_child(&child);
+    let process = super::Live { child: std::sync::Mutex::new(child) };
     let mut blocked = 0;
     let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
     let status = process
         .wait_until(|| {
             blocked += 1;
+            drop(input.take());
             super::until_ended(|| waitid(WaitId::Pid(pid), options).map(drop));
         })
         .unwrap();
     assert!(status.success());
-    assert_eq!(blocked, 1, "the wait looked before it blocked");
+    assert_eq!(blocked, 1, "the wait looked again before it blocked");
 }

@@ -267,7 +267,14 @@ impl Live {
     /// once it has. A look that finds the process still running (the wait could not block) is made again after a pause
     /// that doubles from 1 ms to 20 ms. The wait blocks before it looks, so a look the system refuses (`wait4`, under a
     /// sandbox that allows `waitid`) comes once the process has ended, and the call that fails leaves nothing running.
+    ///
+    /// A process reaped already (the drop of [`Started`] waits again after the call's own wait) gives the status the
+    /// standard library kept, and the wait never blocks: its id is the system's to give to another child of neoc, whose
+    /// end a wait by that id would be waiting for. A first look the system refuses is no answer, and the wait goes on.
     fn wait_until(&self, mut blocked: impl FnMut()) -> io::Result<ExitStatus> {
+        if let Ok(Some(status)) = lock(&self.child).try_wait() {
+            return Ok(status);
+        }
         let mut pause = Duration::from_millis(1);
         loop {
             blocked();
