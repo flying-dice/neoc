@@ -131,8 +131,9 @@ template; copy its shape.
     produces black-box coverage yet: the gate runs locally on macOS and in a Linux container (below), so until a lane
     does, the reviewer runs it in the container and keeps the check for `except linux` (and for `except windows`, by
     reading, until a Windows run produces coverage).
-  - **The Linux container run**: a `rust:<toolchain>-bookworm` container with the Docker socket mounted, the Docker
-    CLI (`apt-get install docker.io`), `llvm-tools-preview` and `cargo-llvm-cov`, the worktree mounted and the target
+  - **The Linux container run**: a `rust:<toolchain>-bookworm` container with the Docker socket mounted, a Docker
+    CLI that has `docker cp -q` (Docker 27, for example copied out of the `docker:27` image; bookworm's `docker.io`
+    is 20.10 and has not), `llvm-tools-preview` and `cargo-llvm-cov`, the worktree mounted and the target
     folder in a named volume (removed after), runs `scripts/lute-coverage.sh <out> both <package>`; its
     `@linux @needs-docker` scenarios start containers of Lute's image beside it.
   - `// coverage-excluded: <reason>` leaves the line out of both gates. Use it for what no test can reach: a
