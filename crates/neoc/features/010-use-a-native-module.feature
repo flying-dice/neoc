@@ -1,3 +1,4 @@
+@unix
 @story-010
 Feature: Use a native module
   As a core engineer
@@ -113,7 +114,7 @@ Feature: Use a native module
     Then it exits with status 1
     And stdout contains `before`
     And stdout does not contain `after`
-    And stderr says `absent`
+    And stderr says `could not resolve child component "absent"`
 
   @ac-12
   Scenario: A library built for another neoc is refused through an alias, with both ABI strings

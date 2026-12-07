@@ -1896,16 +1896,55 @@ mod tests {
 
     /// The library file `lib/<stem>` as this platform names it.
     fn library_file(stem: &str) -> &'static str {
-        let extension = crate::resolve::native_extensions().next().expect("a platform extension");
-        Box::leak(format!("lib/{stem}.{extension}").into_boxed_str())
+        Box::leak(format!("lib/{stem}.{}", crate::resolve::NATIVE_EXTENSION).into_boxed_str())
     }
 
-    /// A configuration whose files are `source` and whose libraries are `libraries` (see [`Fake`]).
+    /// Files in memory that, like the file system, are where libraries are found by path.
+    struct FileSystemLike(Arc<dyn ModuleSource>);
+
+    impl ModuleSource for FileSystemLike {
+        fn read(&self, path: &str) -> Option<Vec<u8>> {
+            self.0.read(path)
+        }
+
+        fn exists(&self, path: &str) -> bool {
+            self.0.exists(path)
+        }
+
+        fn is_dir(&self, path: &str) -> bool {
+            self.0.is_dir(path)
+        }
+
+        fn finds_libraries(&self) -> bool {
+            true
+        }
+    }
+
+    /// A configuration whose files are `source`, found like the file system's, and whose libraries are `libraries`
+    /// (see [`Fake`]).
     fn with_libraries(
         source: &[(&str, &str)],
         libraries: Vec<(&'static str, &'static [&'static str])>,
     ) -> PackageConfig {
-        config(source).loading_native(Arc::new(Fake(libraries)))
+        config(source)
+            .reading(Arc::new(FileSystemLike(files(source))))
+            .loading_native(Arc::new(Fake(libraries)))
+    }
+
+    /// A package run installs the file system's native loader, but its files are an archive's: a library of the same
+    /// name beside the archive is never probed, so it neither makes the name ambiguous nor loads.
+    #[test]
+    fn a_library_outside_an_archive_is_never_probed_by_a_path_inside_it() {
+        let outside = library_file("codec");
+        let config = config(&[("lib/codec.luau", "return 'luau'")])
+            .loading_native(Arc::new(Fake(vec![(outside, &["luaopen_codec"])])));
+        assert_eq!(run(&config, "return require('./lib/codec')").unwrap(), "luau");
+        let error = run(&config, "return require('./lib/other')").unwrap_err().to_string();
+        assert!(!error.contains("luaopen"), "{error}");
+        // and a library with no file of the archive's name is not found at all
+        let config = super::tests::config(&[("lib/x.luau", "")])
+            .loading_native(Arc::new(Fake(vec![(outside, &["luaopen_codec"])])));
+        assert!(run(&config, "return require('./lib/codec')").is_err());
     }
 
     #[test]
@@ -1982,7 +2021,9 @@ mod tests {
                 Ok(())
             }
         }
-        let config = config(&[("lib/x.luau", "")]).loading_native(Arc::new(Refuses));
+        let config = config(&[("lib/x.luau", "")])
+            .reading(Arc::new(FileSystemLike(files(&[("lib/x.luau", "")]))))
+            .loading_native(Arc::new(Refuses));
         let error = run(&config, "return require('./lib/old')").unwrap_err().to_string();
         assert!(error.contains("was built for another neoc"), "{error}");
     }

@@ -1518,7 +1518,10 @@ fn check_the_guards() {
         ran >= 1 && !failed && selection_is_valid(ran),
         "a valid --name should run its scenarios and pass"
     );
-    let (ran, failed) = run_features(Some(&["features", "--tags", "@ac-10"]), |_, _, _| true);
+    let (ran, failed) = run_features(
+        Some(&["features", "--tags", "@ac-10"]),
+        runs_on_this_platform,
+    );
     assert!(
         ran >= 1 && !failed && selection_is_valid(ran),
         "a valid --tags should run its scenarios and pass"
@@ -1620,6 +1623,27 @@ fn ambient_flags_do_not_suppress_the_run() {
     );
 }
 
+/// Whether the platform's tags let a scenario run here (`@unix`, `@macos`, `@linux`, `@windows`, `@needs-docker`).
+fn runs_on_this_platform(
+    feature: &cucumber::gherkin::Feature,
+    rule: Option<&cucumber::gherkin::Rule>,
+    scenario: &Scenario,
+) -> bool {
+    let unix = cfg!(unix);
+    feature
+        .tags
+        .iter()
+        .chain(rule.iter().flat_map(|rule| &rule.tags))
+        .chain(&scenario.tags)
+        .all(|tag| match tag.as_str() {
+            "unix" | "needs-docker" => unix,
+            "macos" => cfg!(target_os = "macos"),
+            "linux" => cfg!(target_os = "linux"),
+            "windows" => cfg!(windows),
+            _ => true,
+        })
+}
+
 /// Runs the features this process was asked for, on top of the platform filter: how many scenarios ran.
 fn run_the_suite() -> usize {
     // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name).
@@ -1629,21 +1653,9 @@ fn run_the_suite() -> usize {
     // `'not @needs-docker and not @needs-lute'` in its Windows lane). `@macos`, `@linux` and `@windows` scenarios check what only
     // that system answers (how it names a program deleted while it runs), and run on it alone. A tag on the Feature or
     // the Rule counts for each scenario under it, as it does in a `--tags` expression.
-    let unix = cfg!(unix);
     let (ran, failed) = run_features(None, move |feature, rule, scenario| {
         check_lute_bug_scenario(feature, rule, scenario);
-        feature
-            .tags
-            .iter()
-            .chain(rule.iter().flat_map(|rule| &rule.tags))
-            .chain(&scenario.tags)
-            .all(|tag| match tag.as_str() {
-                "unix" | "needs-docker" => unix,
-                "macos" => cfg!(target_os = "macos"),
-                "linux" => cfg!(target_os = "linux"),
-                "windows" => cfg!(windows),
-                _ => true,
-            })
+        runs_on_this_platform(feature, rule, scenario)
     });
     let problems = LUTE_BUG_PROBLEMS.lock().unwrap();
     assert!(

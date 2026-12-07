@@ -40,19 +40,19 @@ A native library is also a module of require-by-string, found wherever a `.luau`
 
 | Question | Answer | Why |
 |---|---|---|
-| File name | `<name>.<ext>`, `<ext>` being this platform's (`so` on Linux, `dylib` on macOS), beside where `<name>.luau` and `<name>.lua` would be | One rule for Luau and native files. A cargo-made `lib<name>.<ext>` is reached by saying so (`require("./target/release/libmy_lib")`, or an alias to that file); no `lib` guessing. |
+| File name | `<name>.<ext>`, `<ext>` being this platform's alone (`so` on Linux, `dylib` on macOS; a leftover library of the other system is not a candidate), beside where `<name>.luau` and `<name>.lua` would be | One rule for Luau and native files. A cargo-made `lib<name>.<ext>` is reached by saying so (`require("./target/release/libmy_lib")`, or an alias to that file); no `lib` guessing. |
 | `init` | No `init.<ext>`: a folder is not a library | A library's name is its file's; a folder's name would be a second way to name it. |
 | Same name, several files | `my_lib.luau` and `my_lib.so` together are ambiguous, as two Luau files are | Luau's own rule; never a silent preference. |
 | Library name | The file's name up to its first dot, without a leading `lib`: what `package.loadlib` and the `package.cpath` loaders call it | One name for the grant, the prompt and the entry point, however the file was reached. |
 | Entry | `luaopen_<name>` by the rules above (dots become underscores, a hyphen drops what precedes it), called with the module's name | As for `package.cpath`. |
 | Grant | The library name, never the alias or the path (decision 021); the prompt shows the file as the requirer named it | An alias can be repointed; the grant is for the code's identity. |
 | Order | Resolve the file, ask the permission, read the file for `neoc_module_abi` and the ABI string without opening it, open it, compare again, call `luaopen_` | As for `package.cpath`: nothing that fails a check runs. |
-| Cache | One module per file: two aliases to one file give one table | Luau keys a module by the file it resolves to. |
+| Cache | One module per real path (canonicalised): a relative and an absolute alias to one file give one table and one `luaopen_` call; a permission error shows the path as the script wrote it | Luau keys a module by the file it resolves to. |
 | Not found | Luau's error for a missing module | A library is not a special case of "not there". |
-| Where | Files the engine's native loader can see (the file system). A library inside a package or a compiled executable is extracted to neoc's cache and reached by `package.cpath` as before; reaching it through an alias is not yet built | Slice one of M6. |
+| Where | Only a source that opts in (`ModuleSource::finds_libraries`: the file system). An archive never looks outside itself, so a same-named `.so` beside a package neither loads nor makes its `.luau` ambiguous. A library inside a package or a compiled executable is extracted to neoc's cache and reached by `package.cpath` as before; reaching it through an alias is not yet built | Slice one of M6. |
 | No loader | An engine given no native loader (a host that forbids native code) never looks for a library: the name is not found | As for `package.cpath`. |
 
-`package.cpath` bare names (`require("my_lib")`) still work: decision 033 says there is no neoc-only search path, but retiring the lookup breaks every module repository, the kit and NeoCloud's `LUA_CPATH`, and waits for the user's word on when.
+`package.cpath` bare names (`require("my_lib")`) still work for v0.3.0, deprecated, and are retired after it (NEOC-728); packaged and compiled libraries through an alias come after v0.3.0 (NEOC-729). Decision 033 says there is no neoc-only search path: decision 033 says there is no neoc-only search path, but retiring the lookup breaks every module repository, the kit and NeoCloud's `LUA_CPATH`, and waits for the user's word on when.
 
 ### Failure behaviour
 

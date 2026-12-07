@@ -111,18 +111,28 @@ enum Reach {
     Relative,
 }
 
-/// A copy of `library`'s bytes whose ABI string (`neoc-module/<n> luau/<release> mlua/<version>`) says another mlua
-/// version, the same length, so that nothing else moves: what a module built for another neoc carries.
+/// A copy of `library`'s bytes whose ABI string says another mlua version, the same length, so that nothing else
+/// moves: what a module built for another neoc carries. Every occurrence of the exact NUL-terminated string
+/// [`neoc_module::ABI`] (what `neoc_module_abi` returns) is replaced, not any text that merely looks like one.
 fn for_another_neoc(library: &[u8]) -> Vec<u8> {
+    let marker = format!("{}\0", neoc_module::ABI).into_bytes();
+    let mut stale = marker.clone();
+    let version_end = stale.len() - 2;
+    stale[version_end] = if stale[version_end] == b'9' { b'8' } else { b'9' };
     let mut bytes = library.to_vec();
-    let start = bytes
-        .windows(b"neoc-module/".len())
-        .position(|w| w == b"neoc-module/")
-        .expect("the library carries an ABI string");
-    let mlua =
-        start + bytes[start..].windows(5).position(|w| w == b"mlua/").expect("its ABI string names mlua");
-    let end = mlua + bytes[mlua..].iter().position(|b| !(0x20..0x7f).contains(b)).expect("it ends");
-    bytes[end - 1] = if bytes[end - 1] == b'9' { b'8' } else { b'9' };
+    let mut replaced = 0;
+    let mut at = 0;
+    while let Some(found) = bytes[at..].windows(marker.len()).position(|window| window == marker) {
+        let start = at + found;
+        bytes[start..start + marker.len()].copy_from_slice(&stale);
+        at = start + marker.len();
+        replaced += 1;
+    }
+    assert!(
+        replaced > 0,
+        "the library does not carry the ABI string {:?} of this neoc-module",
+        neoc_module::ABI
+    );
     bytes
 }
 
@@ -137,15 +147,16 @@ fn run_in_project(reach: Reach, placement: Placement, allowed: bool) -> Output {
     if placement != Placement::Missing {
         let library = library();
         let ext = library.extension().unwrap_or_default().to_string_lossy();
-        let file = libs.join(format!("{module}.{ext}"));
+        // a cargo-style stem: the loader strips the one `lib` the harness adds, so a module named `libgit2` is `libgit2`
+        let file = libs.join(format!("lib{module}.{ext}"));
         let bytes = std::fs::read(library).unwrap_or_else(|e| panic!("{}: {e}", library.display()));
         let bytes = if placement == Placement::OtherNeoc { for_another_neoc(&bytes) } else { bytes };
         std::fs::write(&file, bytes).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     }
     std::fs::write(project.join(".luaurc"), r#"{ "aliases": { "libs": "./libs" } }"#).unwrap();
     let name = match reach {
-        Reach::Alias => format!("@libs/{module}"),
-        Reach::Relative => format!("./libs/{module}"),
+        Reach::Alias => format!("@libs/lib{module}"),
+        Reach::Relative => format!("./libs/lib{module}"),
     };
     std::fs::write(
         project.join("main.luau"),
@@ -298,8 +309,20 @@ fn env_path(name: &str) -> PathBuf {
 }
 
 /// The neoc binary the kit hands over (`NEOC`).
+///
+/// A path with a directory in it (`./target/debug/neoc`) is made absolute here, once, since scenarios run neoc from
+/// folders of their own; a bare command name (`neoc`) is still looked up on `PATH`.
 pub fn neoc() -> PathBuf {
-    env_path("NEOC")
+    command_path(env_path("NEOC"))
+}
+
+/// `path` as a command to run from another folder: absolute when it names a folder, as it stands when it is a bare name.
+fn command_path(path: PathBuf) -> PathBuf {
+    if path.is_relative() && path.components().count() > 1 {
+        std::path::absolute(&path).unwrap_or(path)
+    } else {
+        path
+    }
 }
 
 /// The module's kit.toml, read once by [`run`].
@@ -409,6 +432,32 @@ pub fn run(manifest_dir: &str) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_command_with_a_folder_is_made_absolute_and_a_bare_name_is_not() {
+        assert!(super::command_path("./target/debug/neoc".into()).is_absolute());
+        assert!(super::command_path("target/debug/neoc".into()).is_absolute());
+        assert_eq!(super::command_path("neoc".into()), std::path::PathBuf::from("neoc"));
+        assert_eq!(super::command_path("/usr/bin/neoc".into()), std::path::PathBuf::from("/usr/bin/neoc"));
+    }
+
+    #[test]
+    fn every_exact_abi_string_is_made_stale_and_nothing_else_moves() {
+        let abi = neoc_module::ABI;
+        let decoy = "neoc-module/1 luau/0.1 mlua/0.1.0";
+        let file = format!("x\0{abi}\0mid\0{decoy}\0{abi}\0end");
+        let stale = String::from_utf8(super::for_another_neoc(file.as_bytes())).unwrap();
+        assert_eq!(stale.len(), file.len());
+        assert_eq!(stale.matches(abi).count(), 0);
+        assert!(stale.contains(decoy));
+        assert_eq!(stale.matches("neoc-module/").count(), 3);
+    }
+
+    #[test]
+    #[should_panic(expected = "does not carry the ABI string")]
+    fn a_library_with_no_abi_string_is_not_made_stale() {
+        super::for_another_neoc(b"neoc-module/1 luau/0.1 mlua/0.1.0\0");
+    }
+
     #[test]
     fn fixtures_spell_what_a_table_cell_cannot() {
         assert!(super::fixture("data nested 3 levels deep").unwrap().contains("for _ = 1, 3 do"));

@@ -28,7 +28,7 @@ use crate::engine::{load_source, module_environment};
 use crate::lute::LuteModule;
 use crate::modules::{call_site, permission_denied, policy};
 use crate::package::Natives;
-use crate::resolve::{ModuleSource, PathStyle, gone_or_unreadable, native_extensions, normalize};
+use crate::resolve::{ModuleSource, NATIVE_EXTENSION, PathStyle, gone_or_unreadable, normalize};
 
 /// The extensions a module file may have, in Luau's order.
 const EXTENSIONS: &[&str] = &["luau", "lua"];
@@ -231,14 +231,13 @@ impl LuteRequirer {
         self
     }
 
-    /// Whether `file` is a native library the engine can open: a file of the script's source with this platform's
-    /// library extension (`.so`, `.dylib`) that the native loader finds.
+    /// Whether `file` is a native library the engine can open: a file of a source that opts in
+    /// ([`ModuleSource::finds_libraries`]: the file system, never an archive, whose paths the native loader would
+    /// probe in the working directory) with this platform's library extension that the native loader finds.
     fn is_library(&self, file: &str) -> bool {
-        self.libraries.as_ref().is_some_and(|libraries| {
-            libraries.has_library(file)
-                && native_extensions()
-                    .any(|extension| file.strip_suffix(extension).is_some_and(|rest| rest.ends_with('.')))
-        })
+        self.source.finds_libraries()
+            && file.strip_suffix(NATIVE_EXTENSION).is_some_and(|rest| rest.ends_with('.'))
+            && self.libraries.as_ref().is_some_and(|libraries| libraries.has_library(file))
     }
 
     /// Offers only the native modules `allowed` names (`@lute/process`), as an engine offers only the built-in
@@ -320,11 +319,9 @@ impl LuteRequirer {
                     return Err(NavigateError::Ambiguous);
                 }
             }
-            for extension in native_extensions() {
-                let candidate = format!("{file_path}.{extension}");
-                if root == Root::Source && self.is_library(&candidate) && found.replace(candidate).is_some() {
-                    return Err(NavigateError::Ambiguous);
-                }
+            let candidate = format!("{file_path}.{NATIVE_EXTENSION}");
+            if root == Root::Source && self.is_library(&candidate) && found.replace(candidate).is_some() {
+                return Err(NavigateError::Ambiguous);
             }
         }
         if self.is_dir(root, &file_path) {
@@ -584,6 +581,16 @@ impl Require for LuteRequirer {
             // the file, as Lute keys a file by its real path (`RequireVfs::getCacheKey`), not by its chunk name, and as
             // its source reads the path: `a\b.luau` and `a/b.luau` are one file and one key on Windows, and two where
             // `\` is no separator, though both are named `./a/b.luau`
+            Root::Source if self.is_library(file) => {
+                // one library is one module however it was reached (a relative path, an absolute alias, a link): it
+                // runs `luaopen_` once, and the key is its real path
+                let normalised = self.style(Root::Source).normalize(file);
+                format!(
+                    "file:{}",
+                    std::fs::canonicalize(&normalised)
+                        .map_or(normalised, |real| { real.to_string_lossy().into_owned() })
+                )
+            }
             Root::Source => format!("file:{}", self.style(Root::Source).normalize(file)),
             Root::Mount(_) | Root::Native | Root::BuiltIn => self.chunk_name(file),
         }

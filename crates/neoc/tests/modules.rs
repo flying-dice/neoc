@@ -335,6 +335,42 @@ fn module_check_reads_a_library_and_names_its_abi_or_what_is_wrong() {
     windows,
     ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
 )]
+fn a_library_reached_by_a_relative_and_an_absolute_alias_is_one_module() {
+    let dir = native_project("", "");
+    fs::create_dir(dir.path().join("native")).unwrap();
+    fs::rename(
+        dir.path().join(format!("hello_native.{EXT}")),
+        dir.path().join(format!("native/hello_native.{EXT}")),
+    )
+    .unwrap();
+    let absolute = fs::canonicalize(dir.path().join("native")).unwrap();
+    write(
+        dir.path(),
+        ".luaurc",
+        &format!(
+            r#"{{ "aliases": {{ "rel": "./native", "abs": {:?} }} }}"#,
+            absolute.to_string_lossy()
+        ),
+    );
+    write(
+        dir.path(),
+        "main.luau",
+        "local a = require('@abs/hello_native')\nlocal b = require('@rel/hello_native')\nlocal c = require('./native/hello_native')\nprint(a == b, b == c)",
+    );
+    let out = neoc(
+        dir.path(),
+        &["run", "--allow", "hello_native", "main.luau"],
+        &[],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out), "true\ttrue");
+}
+
+#[test]
+#[cfg_attr(
+    windows,
+    ignore = "native modules are not supported on Windows (004): mlua has no Luau module mode there"
+)]
 fn a_native_module_allowed_in_neoc_json_by_its_bare_name_loads() {
     let dir = native_project("", USES_NATIVE);
     write(dir.path(), "neoc.json", r#"{ "allow": ["hello_native"] }"#);

@@ -151,7 +151,9 @@ fn not_found(world: &mut Spec) {
 fn not_found_at_alias(world: &mut Spec) {
     let (output, stderr) = required(world);
     assert!(!output.status.success(), "the script ran: {}", String::from_utf8_lossy(&output.stdout));
-    assert!(stderr.contains(&config().module), "{stderr}");
+    // Luau's own diagnostic for a child that is not there: the library's file stem, as the script wrote it
+    let missing = format!("could not resolve child component \"lib{}\"", config().module);
+    assert!(stderr.contains(&missing), "{missing} not in {stderr}");
 }
 
 #[then(regex = r"^neoc refuses the library as built for another neoc$")]
