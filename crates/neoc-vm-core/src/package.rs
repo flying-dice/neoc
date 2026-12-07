@@ -297,15 +297,10 @@ fn preload_answer(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Preloa
     }
 }
 
-/// Whether `value` can be called: a function, or a table whose metatable has `__call`.
+/// Whether `require` can load a preload entry: a function, the only kind `find_loader` takes as a loader (a table
+/// with `__call` is refused there, so it is not offered either).
 fn callable(value: &Value) -> bool {
-    match value {
-        Value::Function(_) => true,
-        Value::Table(table) => table
-            .metatable()
-            .is_some_and(|meta| meta.raw_get::<Value>("__call").is_ok_and(|call| !call.is_nil())),
-        _ => false,
-    }
+    matches!(value, Value::Function(_))
 }
 
 fn preload_loader(lua: &Lua, package: &Table) -> mlua::Result<Function> {
@@ -1445,7 +1440,7 @@ mod tests {
                       return require('acme:jsn')";
         let error = run(&config, script).unwrap_err();
         let hint = error.downcast_ref::<NotFound>().map(|not_found| not_found.hint.clone());
-        assert_eq!(hint, Some(Hint { meant: None, available: Some("acme:callable, acme:other".to_owned()) }));
+        assert_eq!(hint, Some(Hint { meant: None, available: Some("acme:other".to_owned()) }));
     }
 
     #[test]
