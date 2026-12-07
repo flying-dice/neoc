@@ -3250,6 +3250,7 @@ name = "neoc-vm-lute-system"
 version = "0.2.0"
 dependencies = [
  "neoc-vm-core",
+ "nix",
  "rustix",
  "sysctl",
  "sysinfo",

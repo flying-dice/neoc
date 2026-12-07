@@ -19,14 +19,18 @@ neoc-vm-core = { workspace = true }
 # without unsafe code here.
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 
-# `os`, `arch` and `hostName` are uname's system name, machine and node name, as libuv's `uv_os_uname` gives them to Lute;
-# the page size is `sysconf(_SC_PAGESIZE)`'s.
+# `os` and `arch` are uname's system name and machine, as libuv's `uv_os_uname` gives them to Lute; the page size is
+# `sysconf(_SC_PAGESIZE)`'s.
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["system", "param"] }
+rustix = { version = "1", features = ["param"] }
+# `hostName` is `gethostname`'s and `os` and `arch` are `uname`'s: nix gives each failure (a sandbox, a seccomp filter)
+# as a result, where rustix's `uname` asserts on one or reads zeros, and the failure of `gethostname` is worded from its
+# error number, as Lute words it.
+nix = { version = "0.32", default-features = false, features = ["hostname", "feature"] }
 
 # `threadCount` counts the processors of the thread's affinity mask, as libuv's `sched_getaffinity` does.
 [target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "1", features = ["system", "param", "thread"] }
+rustix = { version = "1", features = ["param", "thread"] }
 
 # Free memory and the boot time are read through sysctl (`vm.page_free_count`, `vm.page_speculative_count`,
 # `kern.boottime`), the counts libuv's `host_statistics` and `uv_uptime` read, without unsafe code here.

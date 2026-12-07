@@ -8,6 +8,9 @@
 use neoc_vm_core::lute::{LuteError, LuteResult, function};
 use neoc_vm_core::mlua::{self, Function, Lua, Table};
 
+#[cfg(unix)]
+mod uv;
+
 neoc_vm_core::inventory::submit! {
     neoc_vm_core::lute::LuteModule { name: "system", open }
 }
@@ -24,7 +27,7 @@ pub fn open(lua: &Lua) -> mlua::Result<Table> {
     system.raw_set("threadCount", function(lua, |_, ()| Ok(thread_count()))?)?;
     system.raw_set("freeMemory", function(lua, |_, ()| Ok(mib(free_memory())))?)?;
     system.raw_set("totalMemory", function(lua, |_, ()| Ok(mib(total_memory())))?)?;
-    system.raw_set("hostName", host_name(lua)?)?;
+    system.raw_set("hostName", host_name(lua, host_name_now)?)?;
     system.raw_set("uptime", function(lua, |_, ()| uptime())?)?;
     system.raw_set("tmpdir", function(lua, |lua, ()| Ok(lua.create_string(tmpdir())?))?)?;
     let (os, arch) = uname();
@@ -47,7 +50,7 @@ fn thread_count() -> u32 {
         constrained(affinity, constraint)
     }
     #[cfg(not(target_os = "linux"))]
-    constrained(processors(), None)
+    u32::try_from(processors().max(1)).unwrap_or(u32::MAX)
 }
 
 /// The processors the program may be scheduled on, as the system counts them.
@@ -64,8 +67,8 @@ fn read_limited(path: &str) -> Option<String> {
 }
 
 /// A cgroup's CPU constraint, as libuv's `uv__cpu_constraint` holds it.
+#[cfg(target_os = "linux")]
 #[derive(Clone, Copy, Debug, PartialEq)]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 struct CpuConstraint {
     /// The CPU time the group may use each period (`i64::MAX` for `max`).
     quota_per_period: i64,
@@ -78,6 +81,7 @@ struct CpuConstraint {
 /// `count` lowered by `constraint` as `uv_available_parallelism` lowers it: when the period is positive, the quota per
 /// period times the proportions, truncated, if that is fewer; and at least 1. libuv 1.50 does this even for a cgroup
 /// v1 quota of `-1` (no limit), which brings the count to 1; neoc does as Lute does.
+#[cfg(target_os = "linux")]
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn constrained(count: i64, constraint: Option<CpuConstraint>) -> u32 {
     let mut count = count;
@@ -94,7 +98,7 @@ fn constrained(count: i64, constraint: Option<CpuConstraint>) -> u32 {
 /// The CPU constraint of the cgroup `/proc/self/cgroup` names, as libuv's `uv__get_constrained_cpu` reads it, with
 /// `read` giving a file's text: cgroup v2 when the file starts `0::/` (`cpu.max` and `cpu.weight`), else v1 (the
 /// `:cpu,` controller's `cpu.cfs_quota_us`, `cpu.cfs_period_us` and `cpu.shares`). `None` where libuv fails.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg(target_os = "linux")]
 fn cpu_constraint(cgroup: &str, read: impl Fn(&str) -> Option<String>) -> Option<CpuConstraint> {
     if let Some(rest) = cgroup.strip_prefix("0::/") {
         let group = rest.split('\n').next().unwrap_or_default();
@@ -109,27 +113,39 @@ fn cpu_constraint(cgroup: &str, read: impl Fn(&str) -> Option<String>) -> Option
         let proportions = weight as f64 / 100.0;
         return Some(CpuConstraint { quota_per_period, period_length, proportions });
     }
+    // coverage-unit-only: the cgroup v1 reading runs in the built binary only on a host whose cgroups are v1, where
+    // `--cpus` and `--cpu-shares` reach it, and a scenario cannot choose the host's cgroup version or put a
+    // `/proc/self/cgroup` of its own in a container without a file on the Docker daemon's side (and a v1 file
+    // tree at `/sys/fs/cgroup`, which is read-only). On a v2 host (cgroup v2 is read by the lines above) only
+    // the unit test reaches it. Each of its lines carries this marker. Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
     let start = cgroup.find(":cpu,")? + ":cpu,".len();
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
     let group = cgroup[start..].split('\n').next().unwrap_or_default();
-    let file =
-        |name: &str| read(&format!("/sys/fs/cgroup/{group}/{name}")).and_then(|text| scan_integer(&text));
-    let quota_per_period = file("cpu.cfs_quota_us")?;
-    let period_length = file("cpu.cfs_period_us")?;
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
+    let quota_per_period = v1_number(&read, group, "cpu.cfs_quota_us")?;
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
+    let period_length = v1_number(&read, group, "cpu.cfs_period_us")?;
     #[allow(clippy::cast_precision_loss)]
-    let proportions = file("cpu.shares")? as f64 / 1024.0;
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
+    let proportions = v1_number(&read, group, "cpu.shares")? as f64 / 1024.0;
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
     Some(CpuConstraint { quota_per_period, period_length, proportions })
+}
+
+/// The integer in a cgroup v1 group's file `name`, read as libuv reads it.
+#[cfg(target_os = "linux")]
+fn v1_number(read: &impl Fn(&str) -> Option<String>, group: &str, name: &str) -> Option<i64> {
+    // coverage-unit-only: as above (a cgroup v1 host only). Unit test: `tests::a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it`
+    scan_integer(&read(&format!("/sys/fs/cgroup/{group}/{name}"))?)
 }
 
 /// The integer at the start of `text`, as `sscanf("%lld")` reads it: leading white space, an optional sign, then
 /// digits, stopping at the first other character. `None` when there are no digits.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg(target_os = "linux")]
 fn scan_integer(text: &str) -> Option<i64> {
     let text = text.trim_start();
-    let (negative, digits) = match text.as_bytes().first() {
-        Some(b'-') => (true, &text[1..]),
-        Some(b'+') => (false, &text[1..]),
-        _ => (false, text),
-    };
+    let negative = text.starts_with('-');
+    let digits = text.strip_prefix(['-', '+']).unwrap_or(text);
     let end = digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len());
     let value: i64 = digits[..end].parse().ok()?;
     Some(if negative { -value } else { value })
@@ -166,45 +182,53 @@ fn free_memory() -> u64 {
 /// counts cannot be read, as libuv gives.
 #[cfg(target_os = "macos")]
 fn free_memory() -> u64 {
-    let count = |name: &str| {
-        use sysctl::Sysctl as _;
-        sysctl::Ctl::new(name).and_then(|ctl| ctl.value()).ok().and_then(|value| match value {
-            sysctl::CtlValue::Int(n) | sysctl::CtlValue::S32(n) => u64::try_from(n).ok(),
-            sysctl::CtlValue::Uint(n) | sysctl::CtlValue::U32(n) => Some(u64::from(n)),
-            sysctl::CtlValue::Long(n) | sysctl::CtlValue::S64(n) => u64::try_from(n).ok(),
-            sysctl::CtlValue::Ulong(n) | sysctl::CtlValue::U64(n) => Some(n),
-            _ => None,
-        })
-    };
+    let page = u64::try_from(rustix::param::page_size()).unwrap_or(0);
+    free_memory_from(page_count, page)
+}
+
+/// The free memory in bytes with `count` reading each page count and `page` the page size: 0 unless both counts are
+/// there.
+#[cfg(target_os = "macos")]
+fn free_memory_from(count: impl Fn(&str) -> Option<u64>, page: u64) -> u64 {
     let (Some(free), Some(speculative)) = (count("vm.page_free_count"), count("vm.page_speculative_count"))
     else {
         return 0;
     };
-    let page = u64::try_from(rustix::param::page_size()).unwrap_or(0);
     (free + speculative).saturating_mul(page)
 }
 
+/// A kernel page count: the sysctl `name`'s value, an integer however the kernel types it.
+#[cfg(target_os = "macos")]
+fn page_count(name: &str) -> Option<u64> {
+    use sysctl::Sysctl as _;
+    sysctl::Ctl::new(name).and_then(|ctl| ctl.value_string()).ok().and_then(|text| text.parse().ok())
+}
+
 /// `hostName()`: the machine's host name, as libuv's `uv_os_gethostname` gives it (`gethostname`), and Lute's
-/// `luaL_error` when there is none.
-fn host_name(lua: &Lua) -> mlua::Result<Function> {
-    function(lua, |_, ()| {
-        host_name_now()
-            .ok_or_else(|| LuteError::Located("failed to get hostname: the system gave none".to_owned()))
+/// `luaL_error` when the system refuses. `read` reads the name, and gives libuv's text for why not.
+fn host_name(lua: &Lua, read: fn() -> Result<String, String>) -> mlua::Result<Function> {
+    function(lua, move |_, ()| {
+        read().map_err(|why| LuteError::Located(format!("failed to get hostname: {why}")))
     })
 }
 
-/// The host name: `uname`'s node name on Unix, which is what `gethostname` gives. It cannot fail there; it can on
-/// Windows.
+/// The host name: `gethostname`'s on Unix, and libuv's text for its error when the system refuses (a sandbox, a
+/// seccomp filter).
 #[cfg(unix)]
-#[allow(clippy::unnecessary_wraps)]
-fn host_name_now() -> Option<String> {
-    Some(rustix::system::uname().nodename().to_string_lossy().into_owned())
+fn host_name_now() -> Result<String, String> {
+    host_name_from(nix::unistd::gethostname)
+}
+
+/// The host name `read` gives, and libuv's text for the error number it fails with.
+#[cfg(unix)]
+fn host_name_from(read: impl FnOnce() -> nix::Result<std::ffi::OsString>) -> Result<String, String> {
+    read().map(|name| name.to_string_lossy().into_owned()).map_err(|errno| uv::strerror(errno as i32))
 }
 
 /// The host name on Windows, the computer's DNS host name.
 #[cfg(not(unix))]
-fn host_name_now() -> Option<String> {
-    sysinfo::System::host_name()
+fn host_name_now() -> Result<String, String> {
+    sysinfo::System::host_name().ok_or_else(|| "the system gave none".to_owned())
 }
 
 /// `uptime()`: seconds since the machine started, as libuv's `uv_uptime` gives them: `/proc/uptime` on Linux, with
@@ -229,20 +253,63 @@ fn uptime() -> LuteResult<f64> {
 #[cfg(target_os = "macos")]
 fn uptime() -> LuteResult<f64> {
     use sysctl::Sysctl as _;
-    let boot = sysctl::Ctl::new("kern.boottime")
-        .and_then(|ctl| ctl.value())
-        .map_err(|error| LuteError::Located(format!("libuv error: {error}")))?;
-    let seconds = match boot {
-        sysctl::CtlValue::Struct(bytes) => boot_seconds(&bytes),
-        _ => None,
+    uptime_from(
+        || sysctl::Ctl::new("kern.boottime").and_then(|ctl| ctl.value()),
+        std::time::SystemTime::now(),
+    )
+}
+
+/// The uptime at `now` from the boot time `read` reads, and Lute's `luaL_error` with libuv's text when it cannot.
+#[cfg(target_os = "macos")]
+fn uptime_from(
+    read: impl FnOnce() -> Result<sysctl::CtlValue, sysctl::SysctlError>,
+    now: std::time::SystemTime,
+) -> LuteResult<f64> {
+    let boot = boot_time(read).map_err(|why| LuteError::Located(format!("libuv error: {why}")))?;
+    Ok(seconds_since(boot, now))
+}
+
+/// The seconds `kern.boottime` holds, with `read` reading it; on failure libuv's text for the error the system gave
+/// (`uv_uptime` returns `errno`), as Lute words it.
+#[cfg(target_os = "macos")]
+fn boot_time(read: impl FnOnce() -> Result<sysctl::CtlValue, sysctl::SysctlError>) -> Result<i64, String> {
+    match read() {
+        Ok(sysctl::CtlValue::Struct(bytes)) => boot_seconds(&bytes).ok_or_else(|| NOT_A_TIMEVAL.to_owned()),
+        // coverage-unit-only: the kernel answers `kern.boottime` with a `struct timeval` or an error number, and no
+        // sandbox profile makes it answer with another type. Unit test:
+        // `tests::the_boot_time_is_a_timeval_or_libuvs_words_for_why_not`
+        Ok(_) => Err(NOT_A_TIMEVAL.to_owned()),
+        Err(sysctl::SysctlError::IoError(error)) => {
+            Err(error.raw_os_error().map_or_else(|| UNKNOWN.to_owned(), uv::strerror))
+        }
+        // coverage-unit-only: `kern.boottime` is a name every macOS kernel has, so no condition set up from outside
+        // makes the lookup of the name fail. Unit test: `tests::the_boot_time_is_a_timeval_or_libuvs_words_for_why_not`
+        Err(sysctl::SysctlError::NotFound(_)) => Err(uv::strerror(rustix::io::Errno::NOENT.raw_os_error())),
+        // coverage-unit-only: the `sysctl` crate's other errors (a short read, a value of the wrong type) are its own
+        // checks of what the kernel returned, which no condition set up from outside makes fail for `kern.boottime`.
+        // Unit test: `tests::the_boot_time_is_a_timeval_or_libuvs_words_for_why_not`
+        Err(_) => Err(UNKNOWN.to_owned()),
     }
-    .ok_or_else(|| LuteError::Located("libuv error: kern.boottime is not a timeval".to_owned()))?;
-    let now = std::time::SystemTime::now()
+}
+
+/// What libuv says of an error it has no name for.
+#[cfg(target_os = "macos")]
+const UNKNOWN: &str = "unknown error";
+
+/// What `kern.boottime` gives when the kernel answers with anything but a `struct timeval`.
+#[cfg(target_os = "macos")]
+const NOT_A_TIMEVAL: &str = "kern.boottime is not a timeval";
+
+/// The seconds from `boot` to `now`, whole, as libuv's `uv_uptime` takes them; none before the epoch.
+#[cfg(target_os = "macos")]
+fn seconds_since(boot: i64, now: std::time::SystemTime) -> f64 {
+    let now = now
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX));
     // Seconds since boot fit an f64 exactly for far longer than any machine runs.
     #[allow(clippy::cast_precision_loss)]
-    Ok(now.saturating_sub(seconds) as f64)
+    let seconds = now.saturating_sub(boot) as f64;
+    seconds
 }
 
 /// The seconds of a `struct timeval` as the system holds it: its first field, a 64-bit `time_t`.
@@ -252,12 +319,14 @@ fn boot_seconds(timeval: &[u8]) -> Option<i64> {
 }
 
 /// The first number in `/proc/uptime` (`"12345.67 54321.00"`), as libuv's `sscanf("%lf")` reads it.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg(target_os = "linux")]
 fn parse_proc_uptime(text: &str) -> Option<f64> {
     text.split_whitespace().next()?.parse().ok()
 }
 
-/// `tmpdir()`: the folder for temporary files, as libuv's `uv_os_tmpdir` finds it, as the bytes the system holds.
+/// `tmpdir()`: the folder for temporary files, as libuv's `uv_os_tmpdir` finds it, as the bytes the system holds. It
+/// reads the program's own environment, which `@lute/process`'s `env` writes do not reach (a known difference from
+/// Lute, whose `env` calls `setenv`).
 #[cfg(unix)]
 fn tmpdir() -> Vec<u8> {
     use std::os::unix::ffi::OsStringExt as _;
@@ -297,8 +366,18 @@ fn tmpdir_from(_var: impl Fn(&str) -> Option<Vec<u8>>) -> Vec<u8> {
 /// Unix (`Darwin` and `arm64`, `Linux` and `x86_64`).
 #[cfg(unix)]
 fn uname() -> (String, String) {
-    let name = rustix::system::uname();
-    (name.sysname().to_string_lossy().into_owned(), name.machine().to_string_lossy().into_owned())
+    names_from(|| {
+        nix::sys::utsname::uname().map(|name| {
+            (name.sysname().to_string_lossy().into_owned(), name.machine().to_string_lossy().into_owned())
+        })
+    })
+}
+
+/// The names `read` gives. When the system refuses (a sandbox, a seccomp filter) Lute's `lute_system` does not look at
+/// the result of `uv_os_uname` and reads the zeroed buffer: both names are empty.
+#[cfg(unix)]
+fn names_from(read: impl FnOnce() -> nix::Result<(String, String)>) -> (String, String) {
+    read().unwrap_or_default()
 }
 
 /// On Windows, libuv names the system `Windows_NT` and the machine by the processor's architecture (`x86_64`,
@@ -317,166 +396,5 @@ fn uname() -> (String, String) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::open;
-    use neoc_vm_core::mlua;
-
-    fn system() -> (mlua::Lua, mlua::Table) {
-        let lua = mlua::Lua::new();
-        let system = open(&lua).unwrap();
-        (lua, system)
-    }
-
-    fn call<T: mlua::FromLua>(system: &mlua::Table, name: &str) -> T {
-        system.get::<mlua::Function>(name).unwrap().call(()).unwrap()
-    }
-
-    #[test]
-    fn os_and_arch_are_unames_and_the_table_is_read_only() {
-        let (_lua, system) = system();
-        assert!(system.is_readonly());
-        let os: String = system.get("os").unwrap();
-        let expected = match std::env::consts::OS {
-            "macos" => "Darwin",
-            "linux" => "Linux",
-            "windows" => "Windows_NT",
-            other => other,
-        };
-        assert_eq!(os, expected);
-        assert!(!system.get::<String>("arch").unwrap().is_empty());
-    }
-
-    #[test]
-    fn cpus_is_absent_until_it_is_built() {
-        let (_lua, system) = system();
-        assert!(system.get::<mlua::Value>("cpus").unwrap().is_nil());
-    }
-
-    #[test]
-    fn thread_count_is_at_least_one_and_at_most_the_processors() {
-        let (_lua, system) = system();
-        let count: usize = call(&system, "threadCount");
-        assert!(count >= 1 && count <= std::thread::available_parallelism().unwrap().get().max(1), "{count}");
-    }
-
-    /// A reader of the files of a made-up `/sys/fs/cgroup`.
-    fn files(set: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
-        move |path| set.iter().find(|(name, _)| *name == path).map(|(_, text)| (*text).to_owned())
-    }
-
-    #[test]
-    fn a_cgroup_v2_quota_is_scaled_by_its_cpu_weight_as_libuv_1_50_scales_it() {
-        use super::{constrained, cpu_constraint};
-        // Four CPUs of quota, half the default weight: libuv 1.50 gives 2 on a machine with at least four.
-        let read = files(&[
-            ("/sys/fs/cgroup/app/cpu.max", "400000 100000\n"),
-            ("/sys/fs/cgroup/app/cpu.weight", "50\n"),
-        ]);
-        let constraint = cpu_constraint("0::/app\n", &read);
-        assert_eq!(constrained(8, constraint), 2);
-        assert_eq!(constrained(1, constraint), 1);
-        // 1.5 CPUs of quota at the default weight is truncated to 1.
-        let read = files(&[
-            ("/sys/fs/cgroup/app/cpu.max", "150000 100000\n"),
-            ("/sys/fs/cgroup/app/cpu.weight", "100\n"),
-        ]);
-        assert_eq!(constrained(8, cpu_constraint("0::/app\n", &read)), 1);
-        // `max` is no limit, whatever the weight; double weight never raises the count above the processors.
-        let read = files(&[
-            ("/sys/fs/cgroup/app/cpu.max", "max 100000\n"),
-            ("/sys/fs/cgroup/app/cpu.weight", "200\n"),
-        ]);
-        assert_eq!(constrained(8, cpu_constraint("0::/app\n", &read)), 8);
-        // A missing file is no constraint.
-        assert_eq!(cpu_constraint("0::/\n", files(&[])), None);
-        assert_eq!(constrained(8, None), 8);
-        assert_eq!(constrained(-1, None), 1);
-    }
-
-    #[test]
-    fn a_cgroup_v1_quota_is_scaled_by_its_shares_as_libuv_1_50_scales_it() {
-        use super::{constrained, cpu_constraint};
-        let cgroup = "12:memory:/x\n4:cpu,cpuacct:/docker/abc\n0::/\n";
-        // libuv takes the path after `:cpu,`, controller names and all.
-        let read = files(&[
-            ("/sys/fs/cgroup/cpuacct:/docker/abc/cpu.cfs_quota_us", "300000\n"),
-            ("/sys/fs/cgroup/cpuacct:/docker/abc/cpu.cfs_period_us", "100000\n"),
-            ("/sys/fs/cgroup/cpuacct:/docker/abc/cpu.shares", "512\n"),
-        ]);
-        assert_eq!(constrained(8, cpu_constraint(cgroup, &read)), 1);
-        // An unlimited v1 quota (-1) brings libuv 1.50's count to 1.
-        let read = files(&[
-            ("/sys/fs/cgroup/cpuacct:/docker/abc/cpu.cfs_quota_us", "-1\n"),
-            ("/sys/fs/cgroup/cpuacct:/docker/abc/cpu.cfs_period_us", "100000\n"),
-            ("/sys/fs/cgroup/cpuacct:/docker/abc/cpu.shares", "1024\n"),
-        ]);
-        assert_eq!(constrained(8, cpu_constraint(cgroup, &read)), 1);
-        assert_eq!(cpu_constraint("1:memory:/x\n", &read), None);
-    }
-
-    #[test]
-    fn integers_are_scanned_as_sscanf_scans_them() {
-        use super::scan_integer;
-        assert_eq!(scan_integer("  42\n"), Some(42));
-        assert_eq!(scan_integer("-1"), Some(-1));
-        assert_eq!(scan_integer("12abc"), Some(12));
-        assert_eq!(scan_integer("max"), None);
-        assert_eq!(scan_integer("+7x"), Some(7));
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn a_boot_time_is_the_first_eight_bytes_of_the_timeval() {
-        use super::boot_seconds;
-        let mut timeval = 1_700_000_000_i64.to_ne_bytes().to_vec();
-        timeval.extend_from_slice(&[0; 8]);
-        assert_eq!(boot_seconds(&timeval), Some(1_700_000_000));
-        assert_eq!(boot_seconds(&timeval[..4]), None);
-    }
-
-    #[test]
-    fn memory_is_in_mib_and_free_is_at_most_total() {
-        let (_lua, system) = system();
-        let total: f64 = call(&system, "totalMemory");
-        let free: f64 = call(&system, "freeMemory");
-        let bytes = super::memory().total_memory();
-        assert!((total - super::mib(bytes)).abs() < f64::EPSILON, "{total} MiB of {bytes} bytes");
-        assert!((super::mib(3 * 1024 * 1024) - 3.0).abs() < f64::EPSILON);
-        assert!(free > 0.0 && free <= total, "{free} of {total}");
-    }
-
-    #[test]
-    fn host_name_uptime_and_tmpdir_are_given() {
-        let (_lua, system) = system();
-        assert!(!call::<String>(&system, "hostName").is_empty());
-        assert!(call::<f64>(&system, "uptime") > 0.0);
-        assert!(!call::<String>(&system, "tmpdir").is_empty());
-    }
-
-    #[test]
-    fn proc_uptime_keeps_its_fraction() {
-        assert_eq!(super::parse_proc_uptime("12345.67 54321.00\n"), Some(12345.67));
-        assert_eq!(super::parse_proc_uptime(""), None);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn tmpdir_takes_the_first_variable_set_and_drops_a_trailing_slash() {
-        use super::tmpdir_from;
-        let vars = |set: &'static [(&'static str, &'static [u8])]| {
-            move |name: &str| set.iter().find(|(key, _)| *key == name).map(|(_, value)| value.to_vec())
-        };
-        assert_eq!(tmpdir_from(vars(&[])), b"/tmp");
-        assert_eq!(tmpdir_from(vars(&[("TEMP", b"/var/t/"), ("TMP", b"/x")])), b"/x");
-        assert_eq!(tmpdir_from(vars(&[("TEMPDIR", b"/var/t/")])), b"/var/t");
-        assert_eq!(tmpdir_from(vars(&[("TMPDIR", b"/")])), b"/");
-        assert_eq!(tmpdir_from(vars(&[("TMPDIR", b""), ("TMP", b"/x")])), b"");
-        // Bytes that are not UTF-8 are kept, and the trailing separator still dropped.
-        assert_eq!(tmpdir_from(vars(&[("TMPDIR", b"/t\xff\xfe/")])), b"/t\xff\xfe");
-    }
-
-    #[test]
-    fn the_module_is_registered_at_lute_system() {
-        assert!(neoc_vm_core::lute::module("system").is_some());
-    }
-}
+#[path = "lib_tests.rs"]
+mod tests;
