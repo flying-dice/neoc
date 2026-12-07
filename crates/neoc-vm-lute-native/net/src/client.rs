@@ -759,7 +759,7 @@ async fn transport(
                     }
                     return;
                 }
-                // coverage-unit-only: the handle is let go when the garbage collector says so, which no script controls (neoc's engine has no `collectgarbage`) and no feature can wait for. Unit test: `client::tests::a_connection_outlives_its_handle`
+                // the script let go of the handle and the collector took it (`collectgarbage()`, decision 038)
                 None => listening = false,
             },
             incoming = socket.next() => match incoming {
