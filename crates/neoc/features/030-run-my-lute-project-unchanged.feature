@@ -22,32 +22,17 @@ Feature: Run my Lute project on neoc unchanged
   what Lute v1.0.0 printed for the same script, run as `./main.luau`, when the scenario was written (checked again
   whenever its script changes), so they run without Docker.
 
-  Where the two runtimes differ, the example is not rewritten to hide it. The differences found so far are
-  compatibility bugs, kept out of the rows and scripts until they are fixed:
-  - a script run by a bare name (`neoc run main.luau`) is named `main.luau` in an error message, where `lute run
-    main.luau` names it `./main.luau`; run as `./main.luau` the two agree;
-  - `@batteries` is an alias only inside Lute's own source: `lute run` on a script that requires
-    `@batteries/base64` fails with "@batteries is not a valid alias" (Lute's `@std` libraries use it internally),
-    where neoc resolves it, so the example scripts use no `@batteries` (Lute's own test files cover it);
-  - an uncaught error is framed differently on stderr (neoc: `runtime error: ...` and `stack traceback:`, which also
-    lists neoc's own frames such as `lute:7: in function 'finish'`; Lute: the message, then `stacktrace:`), so the
-    error scenario compares the message line, not the whole of stderr;
-  - `@lute/net`: a request to a port nothing listens on fails with `network request failed: tcp connect error:
-    Connection refused (os error 61)` on neoc, `network request failed: Failed to connect to 127.0.0.1 port <port>
-    after 0 ms: Could not connect to server` on Lute;
-  - `@lute/vm`: Lute's forwarded call returns the call's arguments before its results (`child.add(2, 3)` gives `2 3
-    5`), neoc's the results alone (`5`); a missing module in `pcall(vm.create, ...)` fails with `require is not
-    supported in this context` on Lute, with `could not resolve child component` and a stacktrace of neoc's own
-    frames (`__mlua_require`, `__neoc_require`) on neoc;
-  - `@lute/crypto`: `digest` and `secretbox.seal` take a number as the string it makes (`digest(md5, 1)` is the
-    digest of `"1"`) on Lute, where neoc refuses it (`string or buffer expected, got number`); a ciphertext shorter
-    than its tag fails with `memory allocation error: block too big` on Lute, `open: failed to verify the message` on
-    neoc;
-  - `@lute/time`: an argument left out is `missing argument #1 to 'minutes' (number expected)` on Lute, `invalid
-    argument #1 to 'minutes' (number expected, got no value)` on neoc; a duration times a duration says `got
-    duration` on Lute, `got userdata` on neoc;
-  - `require` of a file that cannot be read fails with `could not resolve child component` on Lute, with `runtime
-    error: module file '@<file>' could not be read` and a stack traceback inside the message on neoc.
+  Where the two runtimes differ, the example is not rewritten to hide it. Step 13 of story 030 closed the differences
+  found so far (the naming of a script run by a bare name, `@batteries` from a script, the uncaught error's report,
+  the `@lute/net`, `@lute/vm`, `@lute/crypto` and `@lute/time` wordings, an unreadable module, a script's arguments
+  after its path); each has a scenario below that compares the whole of stdout and stderr with Lute's image. Those
+  left, kept out of the rows and scripts, are story 030's known differences:
+  - a ciphertext shorter than its tag fails with `memory allocation error: block too big` on Lute (its C++ computes
+    a negative length), `open: failed to verify the message` on neoc;
+  - in an uncaught error's stacktrace, a native function of a `@lute` module that raised is `[C]` on neoc, where Lute
+    names it (`[C] function open`);
+  - `@lute/net`: how many milliseconds a refused connection took is the machine's, so that scenario compares the
+    message with the number taken out.
 
   # AC 1: one command runs the test files and says which pass, with the count
 
