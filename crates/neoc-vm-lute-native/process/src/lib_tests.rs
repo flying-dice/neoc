@@ -557,3 +557,137 @@ fn bad_arguments_are_refused_as_lute_refuses_them() {
 fn the_module_is_registered_at_lute_process() {
     assert!(neoc_vm_core::lute::module("process").is_some());
 }
+
+/// `env_var` is the variable as `process.env` leaves it, for the other modules (`@lute/net` reads its proxies so).
+#[test]
+fn env_var_is_the_environment_as_the_script_left_it() {
+    let lua = lua();
+    assert_eq!(super::env_var("NEOC_LUTE_PROCESS_ENV_VAR_TEST"), None);
+    lua.load("process.env.NEOC_LUTE_PROCESS_ENV_VAR_TEST = 'set'").exec().unwrap();
+    assert_eq!(super::env_var("NEOC_LUTE_PROCESS_ENV_VAR_TEST").as_deref(), Some(&b"set"[..]));
+    lua.load("process.env.NEOC_LUTE_PROCESS_ENV_VAR_TEST = nil").exec().unwrap();
+    assert_eq!(super::env_var("NEOC_LUTE_PROCESS_ENV_VAR_TEST"), None);
+}
+
+/// The variable that tells a child of [`in_a_child`] what to do; the child tests do nothing without it.
+const CHILD: &str = "NEOC_LUTE_PROCESS_CHILD";
+
+/// Runs the ignored test `name` of `program` (this test binary, or a copy of it) alone, in a child process with
+/// [`CHILD`] set to `what`, for what would end or change this whole program (an exit, the working folder): its exit
+/// status and what it printed.
+fn in_a_child(program: &std::path::Path, name: &str, what: &str) -> (Option<i32>, String) {
+    let out = std::process::Command::new(program)
+        .args(["--exact", &format!("tests::{name}"), "--ignored", "--nocapture", "--test-threads=1"])
+        .env(CHILD, what)
+        .output()
+        .unwrap();
+    (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// In a child: a script that starts a long process on a task, prints, and exits with the code in [`CHILD`] (a Luau
+/// expression after a `|`, and before it the file the process writes its id to).
+#[test]
+#[ignore = "run in a child process by exit_ends_the_program_with_the_code_given"]
+fn exit_child() {
+    let Ok(what) = std::env::var(CHILD) else { return };
+    let (pid_file, code) = what.split_once('|').unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    runtime.block_on(async {
+        let lua = neoc_vm_core::make_engine().unwrap();
+        let script = format!(
+            r#"
+            local process = require("@lute/process")
+            local task = require("std:task")
+            task.spawn(function()
+                process.system("echo $$ > '{pid_file}'; exec sleep 300", {{ system = "/bin/sh" }})
+            end)
+            task.wait(0.3)
+            print("before")
+            process.exit({code})
+            "#
+        );
+        let main = lua.load(script).set_name("@main.luau").into_function().unwrap();
+        let _ = neoc_vm_core::scheduler::Scheduler::run(&lua, main).await;
+    });
+}
+
+/// `exit` ends the program with the code given (none is 0; a number is truncated toward zero, a numeric string read as
+/// one), writes out what was printed, and kills the processes the script started.
+#[cfg(unix)]
+#[test]
+fn exit_ends_the_program_with_the_code_given() {
+    let me = std::env::current_exe().unwrap();
+    let dir = std::env::temp_dir().join(format!("neoc-lute-exit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (code, status) in [("", 0), ("3", 3), ("2.9", 2), ("'4'", 4)] {
+        let pid_file = dir.join(format!("{status}.pid"));
+        let (got, stdout) = in_a_child(&me, "exit_child", &format!("{}|{code}", pid_file.display()));
+        assert_eq!(got, Some(status), "exit({code}): {stdout}");
+        assert!(stdout.contains("before\n"), "what was printed before exit({code}) was lost: {stdout}");
+        let pid: i32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+        let gone = (0..200).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            !runs(pid)
+        });
+        assert!(gone, "a process the script started outlived exit({code})");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// In a child: the working folder is removed, then `cwd` is asked for it.
+#[test]
+#[ignore = "run in a child process by cwd_fails_as_lute_words_it_once_the_folder_is_gone"]
+fn cwd_child() {
+    if std::env::var(CHILD).is_err() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("neoc-lute-cwd-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::env::set_current_dir(&dir).unwrap();
+    std::fs::remove_dir(&dir).unwrap();
+    println!("[{}]", caught(&lua(), "process.cwd()"));
+}
+
+/// A working folder that was removed is refused in libuv's words, as Lute's `cwd` refuses it.
+#[cfg(unix)]
+#[test]
+fn cwd_fails_as_lute_words_it_once_the_folder_is_gone() {
+    let (status, stdout) = in_a_child(&std::env::current_exe().unwrap(), "cwd_child", "1");
+    assert_eq!(status, Some(0), "{stdout}");
+    assert!(
+        stdout.contains("[main.luau:1: failed to get current working directory: no such file or directory]"),
+        "{stdout}"
+    );
+}
+
+/// In a child that is a copy of this test binary: the copy is deleted, then `execPath` is asked for it.
+#[test]
+#[ignore = "run in a child process by exec_path_of_a_deleted_program_is_as_libuv_gives_it"]
+fn exec_path_child() {
+    if std::env::var(CHILD).is_err() {
+        return;
+    }
+    std::fs::remove_file(std::env::current_exe().unwrap()).unwrap();
+    let (ok, said): (bool, String) = lua().load("return pcall(process.execPath)").eval().unwrap();
+    println!("[{ok}|{said}]");
+}
+
+/// The path of a program deleted since it started is as libuv gives it: an error on macOS (`realpath` fails), and the
+/// kernel's `/proc/self/exe` on Linux, ending ` (deleted)`.
+#[cfg(unix)]
+#[test]
+fn exec_path_of_a_deleted_program_is_as_libuv_gives_it() {
+    let dir = std::env::temp_dir().join(format!("neoc-lute-exe-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir = dir.canonicalize().unwrap();
+    let copy = dir.join("copy");
+    std::fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+    let (status, stdout) = in_a_child(&copy, "exec_path_child", "1");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(status, Some(0), "{stdout}");
+    if cfg!(target_vendor = "apple") {
+        assert!(stdout.contains("[false|Failed to get executable path: no such file or directory]"), "{stdout}");
+    } else {
+        assert!(stdout.contains(&format!("[true|{}/copy (deleted)]", dir.display())), "{stdout}");
+    }
+}

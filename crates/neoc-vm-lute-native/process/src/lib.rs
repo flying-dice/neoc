@@ -80,7 +80,7 @@ fn exit_code(number: f64) -> i32 {
 fn cwd(lua: &Lua) -> mlua::Result<Function> {
     function(lua, |lua, ()| {
         let dir = std::env::current_dir().map_err(|error| {
-            LuteError::Located(format!("failed to get current working directory: {error}"))
+            LuteError::Located(format!("failed to get current working directory: {}", uv::strerror(&error)))
         })?;
         Ok(lua.create_string(uv::os_bytes(dir.as_os_str()))?)
     })
@@ -96,11 +96,11 @@ fn homedir(lua: &Lua) -> mlua::Result<Function> {
         const HOME: &[u8] = b"USERPROFILE";
         #[cfg(not(windows))]
         const HOME: &[u8] = b"HOME";
-        let home = match env::get(HOME) {
-            Some(home) => home,
-            None => account_home().ok_or_else(|| {
-                LuteError::Located("failed to get home directory: no such file or directory".to_owned())
-            })?,
+        const NONE: &str = "failed to get home directory: no such file or directory";
+        let Some(home) = env::get(HOME).or_else(account_home) else {
+            // coverage-excluded: only with `HOME` unset and no home for the account in the password database,
+            // which a test cannot arrange for the account it runs as
+            return Err(LuteError::Located(NONE.into()));
         };
         Ok(lua.create_string(home)?)
     })
@@ -121,13 +121,17 @@ fn account_home() -> Option<Vec<u8>> {
 }
 
 /// `execPath()`: the path of the running program (neoc), as libuv's `uv_exepath` gives it: resolved through links
-/// on macOS (`realpath`) and Linux (`/proc/self/exe`), as the system gives it elsewhere. Read once, as Lute caches it.
+/// on macOS (`realpath` of `_NSGetExecutablePath`, so a program deleted since it started is an error) and on Linux
+/// (the kernel's `/proc/self/exe`, taken as it reads, so a deleted one ends ` (deleted)`), as the system gives it
+/// elsewhere. Read once, as Lute caches it.
 fn exec_path(lua: &Lua) -> mlua::Result<Function> {
     static PATH: OnceLock<Result<Vec<u8>, String>> = OnceLock::new();
     function(lua, |lua, ()| {
         let path = PATH.get_or_init(|| {
             let path = std::env::current_exe();
-            #[cfg(unix)]
+            // the standard library reads `/proc/self/exe` on Linux, already resolved, and the unresolved
+            // `_NSGetExecutablePath` on Apple's systems
+            #[cfg(target_vendor = "apple")]
             let path = path.and_then(std::fs::canonicalize);
             path.map(|path| uv::os_bytes(path.as_os_str())).map_err(|error| uv::strerror(&error))
         });
