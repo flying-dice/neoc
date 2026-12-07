@@ -97,6 +97,9 @@ PR 16's boundary tests check both confined run kinds with a file that exists on 
     - Its `./` is above the folder neoc runs in, which a path does not climb to (story 031), so it fails with `could not get parent of requiring context`. That is part of the known difference above.
     - The same rule makes `../init.luau` the folder `..`: `@self` is `..`, and its `./` is refused in neoc's words.
   - (c) An init folder inside a required init folder: neoc already matched.
+  - Round 10:
+    - Only a Luau file (`.luau`, `.lua`) is its folder's `init`: a script named `init` with no extension is itself, and requires its neighbours with `./` (`a_script_named_init_with_no_extension_requires_its_neighbours`).
+    - A drive root is one only where the source has drives (`PathStyle::root`): on Linux and macOS `a:/init.luau` is the folder `a:`, whose `./` is the working folder (`a_drive_root_is_one_only_where_the_source_has_drives`).
   - Feature 030 compares the cases with Lute's image:
     - "A required folder's init.luau finds ./ beside the folder and @self inside it, as under Lute"
     - "An init.luau run as the script is its folder, so ./ reaches the folder above it, as under Lute" (`run/init.luau`)

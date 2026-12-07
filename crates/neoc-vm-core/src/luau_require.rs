@@ -339,16 +339,19 @@ impl LuteRequirer {
 /// The module a file is, as Luau's require-by-string names it: the path without its extension, and a folder for its
 /// `init` file (`test/init.luau` is the module `test`), wherever the folder is, as Lute's `ModulePath` takes every
 /// `init` file for its folder (`lute/require/src/modulepath.cpp:18-37`, on the absolute path, so `init.luau` where neoc
-/// runs is that folder, the source's root `""`, and `../init.luau` is `..`). A root keeps its separator (`/init.luau`
-/// is `/`, `C:/init.luau` is `C:/`).
-fn module_of(file: &str) -> &str {
-    let module = EXTENSIONS
+/// runs is that folder, the source's root `""`, and `../init.luau` is `..`). Only a Luau file (`.luau`, `.lua`) is an
+/// `init` file: a file named `init` is itself. A root, as `style` reads paths, keeps its separator (`/init.luau` is `/`;
+/// `C:/init.luau` is `C:/` on Windows, and the folder `C:` elsewhere).
+fn module_of(file: &str, style: PathStyle) -> &str {
+    let Some(module) = EXTENSIONS
         .iter()
         .find_map(|extension| file.strip_suffix(extension).and_then(|rest| rest.strip_suffix('.')))
-        .unwrap_or(file);
+    else {
+        return file;
+    };
     match module.strip_suffix("init") {
         Some("") => "",
-        Some(root) if root == "/" || (root.len() == 3 && root.as_bytes()[1] == b':') => root,
+        Some(root) if style.root(root) == Some(root) => root,
         Some(folder) => folder.strip_suffix('/').unwrap_or(module),
         None => module,
     }
@@ -416,7 +419,7 @@ impl Require for LuteRequirer {
         // A chunk's name is its file; the requirer stands at the file's module, which `@self` names and whose parent
         // `./` is relative to. A chunk with no file behind it (a script handed over as text) still stands where its
         // name says.
-        let path = module_of(&file).to_owned();
+        let path = module_of(&file, self.style(root)).to_owned();
         let resolved = self.is_file(root, &file).then_some(file);
         (self.root, self.path, self.resolved, self.native) = (root, path, resolved, None);
         Ok(())
@@ -1182,20 +1185,56 @@ mod tests {
 
     #[test]
     fn a_files_module_drops_its_extension_and_an_init_file_is_its_folder() {
-        assert_eq!(module_of("lib/a.luau"), "lib/a");
-        assert_eq!(module_of("lib/a.lua"), "lib/a");
-        assert_eq!(module_of("test/init.luau"), "test");
-        assert_eq!(module_of("a/b/init.lua"), "a/b");
-        assert_eq!(module_of("script"), "script");
-        assert_eq!(module_of("xinit.luau"), "xinit");
-        // wherever the folder is, as Lute takes it: the source's root, a folder named by `..`, a root
-        assert_eq!(module_of("init.luau"), "");
-        assert_eq!(module_of("../init.luau"), "..");
-        assert_eq!(module_of("../../init.luau"), "../..");
-        assert_eq!(module_of("../pkg/init.luau"), "../pkg");
-        assert_eq!(module_of("/init.luau"), "/");
-        assert_eq!(module_of("C:/init.luau"), "C:/");
-        assert_eq!(module_of("//server/share/init.luau"), "//server/share");
+        use PathStyle::{Posix, Windows};
+        for style in [Posix, Windows] {
+            assert_eq!(module_of("lib/a.luau", style), "lib/a");
+            assert_eq!(module_of("lib/a.lua", style), "lib/a");
+            assert_eq!(module_of("test/init.luau", style), "test");
+            assert_eq!(module_of("a/b/init.lua", style), "a/b");
+            assert_eq!(module_of("script", style), "script");
+            assert_eq!(module_of("xinit.luau", style), "xinit");
+            // only a Luau file is its folder's `init`: a file named `init` with no extension is itself
+            assert_eq!(module_of("init", style), "init");
+            assert_eq!(module_of("lib/init", style), "lib/init");
+            // wherever the folder is, as Lute takes it: the source's root, a folder named by `..`, a root
+            assert_eq!(module_of("init.luau", style), "");
+            assert_eq!(module_of("../init.luau", style), "..");
+            assert_eq!(module_of("../../init.luau", style), "../..");
+            assert_eq!(module_of("../pkg/init.luau", style), "../pkg");
+            assert_eq!(module_of("/init.luau", style), "/");
+        }
+        // a drive's root only where the source has drives
+        assert_eq!(module_of("C:/init.luau", Windows), "C:/");
+        assert_eq!(module_of("a:/init.luau", Posix), "a:");
+        assert_eq!(module_of("//server/share/init.luau", Windows), "//server/share");
+    }
+
+    /// Where `a:` is a folder's name (Linux, macOS), `a:/init.luau` is the folder `a:` and its `./` the folder neoc runs
+    /// in; on Windows it is the drive `a:`'s root, whose `./` is above it.
+    #[test]
+    fn a_drive_root_is_one_only_where_the_source_has_drives() {
+        let files = [
+            ("a:/init.luau", "return 'init'"),
+            ("a:/helper.luau", "return 'a:/helper.luau'"),
+            ("helper.luau", "return 'helper.luau'"),
+        ];
+        let answer = run_from(ExactSource::new(&files), "@a:/init.luau", "return require('./helper')");
+        assert_eq!(answer.as_deref(), Ok("helper.luau"));
+        let answer =
+            run_from(ExactSource::windows(&files), "@a:/init.luau", "return require('@self/helper')");
+        assert_eq!(answer.as_deref(), Ok("a:/helper.luau"));
+        let answer = run_from(ExactSource::windows(&files), "@a:/init.luau", "return require('./helper')");
+        assert!(answer.as_ref().is_err_and(|e| e.contains("could not get parent")), "{answer:?}");
+    }
+
+    /// A script named `init` with no extension is not its folder's `init` file: its `./` is its own folder.
+    #[test]
+    fn a_script_named_init_with_no_extension_requires_its_neighbours() {
+        let files = [("init", "return 'init'"), ("helper.luau", "return debug.info(1, 's')")];
+        for source in [ExactSource::new(&files), ExactSource::windows(&files)] {
+            let answer = run_from(source, "@init", "return require('./helper')");
+            assert_eq!(answer.as_deref(), Ok("./helper.luau"));
+        }
     }
 
     #[test]
