@@ -13,13 +13,16 @@
 #   `// coverage-unit-only except <os>[, <os>]: <reason>`  the same, but on the systems named (linux, macos, windows)
 #                                      the black box reaches the line (a container's seccomp filter or user id) and it
 #                                      counts there.
-# The reason names the system condition, and a unit-only reason names its unit test: "Unit test: `<path::to::test>`"
-# (the run fails when the named test is not in the crate's source).
+# The reason names the system condition, and a unit-only reason names its unit test by its full name: "Unit test:
+# `<path::to::test>`" (the run fails unless `cargo test -p <package> --lib -- --list` lists exactly that name).
 # A marker at the end of a line marks that line; on lines of its own (the reason may run on over further comment lines)
 # it marks the first code line after it. Each marked line is listed with its reason and test, and each crate's markers
-# are counted (`excluded`, `unit-only` on this system, `black-box-here`: unit-only elsewhere, counted here) in a table
-# and in <out-dir>/markers.tsv, one line per crate, to sum across crates. Each gate writes its lcov and its table under
-# the out-dir.
+# are counted for each system (`excluded`; `unit-only`: out of the black box there; `black-box`: unit-only elsewhere,
+# counted there) in a table and in <out-dir>/markers.tsv, one line per crate and system, to sum across crates. After a
+# black-box run, each line whose `except` marker names this system must be hit in its black box, or the run fails (a
+# marker that names only other systems is listed as not checked: no CI lane produces black-box coverage yet, so it is
+# checked where a reviewer runs the gate, in a Linux container for `except linux`). Each gate writes its lcov and its
+# table under the out-dir.
 #
 #   scripts/lute-coverage.sh [out-dir] [white|black|both|summary] [package]
 #
@@ -170,12 +173,35 @@ marker_rows() {
   done
 }
 
-# Lists each marked line with its kind, reason and unit test (a unit-only line whose test is not named, or not in its
-# crate's source, fails the run), then counts each crate's markers into $out/markers.tsv (crate, excluded, unit-only,
-# black-box-here), one line per crate, so that the counts of several crates' runs add up.
+# The file that holds a crate's unit tests, by their full names (`spawn::tests::name`), one per line: the inventory the
+# markers' named tests are checked against.
+inventory_of() {
+  echo "$out/tests/$(echo "$1" | tr / _).txt"
+}
+
+# Lists each crate's unit tests, as the test harness names them (`cargo test -p <package> --lib -- --list`), into its
+# inventory_of file, for every crate whose markers name a test. Run before the gates, in the caller's own build (not
+# the instrumented one, whose variables the black box exports).
+list_unit_tests() {
+  local crate package
+  mkdir -p "$out/tests"
+  while read -r crate; do
+    [ -n "$crate" ] || continue
+    package="$(awk -F'"' '/^\[package\]/ { p = 1; next } /^\[/ { p = 0 } p && /^name *=/ { print $2; exit }' "$crate/Cargo.toml")"
+    echo "==> unit tests of $package (the tests markers may name)"
+    if ! cargo test -q -p "$package" --lib -- --list 2>/dev/null | sed -n 's/: test$//p' >"$(inventory_of "$crate")"; then
+      echo "(the unit tests of $package could not be listed)"
+      failed=1
+    fi
+  done < <(awk -F'\t' '$3 != "excluded" { print $1 }' <<<"$markers" | sort -u)
+}
+
+# Lists each marked line with its kind, reason and unit test (a unit-only line whose test is not named, or is not, by
+# its full name, in its crate's unit tests, fails the run), then counts each crate's markers, for each system, into
+# $out/markers.tsv (crate, os, excluded, unit-only: out of the black box there, black-box: unit-only elsewhere and in the
+# black box there), one line per crate and system, so that the counts of several crates' runs add up.
 report_markers() {
-  local rows label
-  rows="$(marker_rows)"
+  local label
   echo "==> lines not counted on $os, with their reasons (excluded: neither gate; unit-only: the black box;"
   echo "    black-box-here: an \`except $os\` marker, unit-only elsewhere and counted in both gates here)"
   while IFS=$'\t' read -r crate at kind on reason test; do
@@ -187,28 +213,77 @@ report_markers() {
     if [ "$test" = - ]; then
       echo "      unit test: none named"
       failed=1
-    elif grep -rqE "fn ${test##*::}\(" "$crate/src"; then
+    elif grep -qxF "$test" "$(inventory_of "$crate")" 2>/dev/null; then
       echo "      unit test: $test"
     else
-      echo "      unit test: $test (no such test in $crate/src)"
+      echo "      unit test: $test (not a unit test of $crate: cargo test --lib -- --list names no such test)"
       failed=1
     fi
-  done <<<"$rows"
-  printf 'crate\texcluded\tunit-only\tblack-box-here\n' >"$out/markers.tsv"
-  if [ -n "$rows" ]; then
-    awk -F'\t' '{ crates[$1]; count[$1, $3]++ }
-      END { for (c in crates) printf "%s\t%d\t%d\t%d\n", c, count[c, "excluded"], count[c, "unit-only"], count[c, "black-box-here"] }' \
-      <<<"$rows" | sort >>"$out/markers.tsv"
+  done <<<"$markers"
+  printf 'crate\tos\texcluded\tunit-only\tblack-box\n' >"$out/markers.tsv"
+  if [ -n "$markers" ]; then
+    awk -F'\t' 'BEGIN { split("linux macos windows", systems, " ") }
+      { crates[$1]
+        for (i in systems) {
+          s = systems[i]
+          if ($3 == "excluded") excluded[$1, s]++
+          else if (("," $4 ",") ~ ("," s ",")) black[$1, s]++
+          else unit[$1, s]++
+        } }
+      END { for (c in crates) for (i in systems) { s = systems[i]
+        printf "%s\t%s\t%d\t%d\t%d\n", c, s, excluded[c, s], unit[c, s], black[c, s] } }' \
+      <<<"$markers" | sort >>"$out/markers.tsv"
   fi
-  echo "==> markers by crate on $os (also in $out/markers.tsv)"
-  awk -F'\t' 'NR == 1 { printf "%-48s %9s %10s %15s\n", $1, $2, $3, $4; next }
-    { printf "%-48s %9d %10d %15d\n", $1, $2, $3, $4; e += $2; u += $3; h += $4 }
-    END { printf "%-48s %9d %10d %15d\n", "total", e, u, h }' "$out/markers.tsv"
+  echo "==> markers by crate and system (also in $out/markers.tsv; unit-only: out of the black box on that system;"
+  echo "    black-box: an \`except\` marker that names it, in both gates there)"
+  awk -F'\t' 'NR == 1 { printf "%-44s %-8s %9s %10s %10s\n", $1, $2, $3, $4, $5; next }
+    { printf "%-44s %-8s %9d %10d %10d\n", $1, $2, $3, $4, $5; e[$2] += $3; u[$2] += $4; b[$2] += $5 }
+    END { n = split("linux macos windows", s, " ")
+      for (i = 1; i <= n; i++) printf "%-44s %-8s %9d %10d %10d\n", "total", s[i], e[s[i]], u[s[i]], b[s[i]] }' \
+    "$out/markers.tsv"
+}
+
+# The `except` check: each line whose marker names this system must be hit in this system's black box. The black-box
+# gate counts those lines already; this names each one and fails on a marker that names a line the black box here does
+# not reach, or one with no code on it (an empty or closing line, which no gate would count). A marker that names
+# another system is listed as not checked here: only that system's black box can check it.
+check_except_markers() {
+  local lcov="$out/black.lcov" rows elsewhere
+  rows="$(awk -F'\t' '$3 == "black-box-here"' <<<"$markers")"
+  elsewhere="$(awk -F'\t' '$4 != "-" && $3 != "black-box-here"' <<<"$markers" | grep -c . || true)"
+  echo "==> \`except $os\` markers: each line must be hit in the $os black box"
+  if [ -z "$rows" ]; then
+    echo "  none name $os"
+  elif [ ! -s "$lcov" ]; then
+    echo "  not checked: no black-box report at $lcov (run the black gate)"
+  else
+    if ! awk -F'\t' '
+      FNR == NR {
+        if ($0 ~ /^SF:/) { file = substr($0, 4); sub(/^.*\/crates\//, "crates/", file) }
+        else if ($0 ~ /^DA:/) { split(substr($0, 4), a, ","); key = file ":" a[1]; seen[key] = 1; if (a[2] + 0 > hits[key] + 0) hits[key] = a[2] + 0 }
+        next
+      }
+      {
+        if (!($2 in seen)) { printf "  NOT CHECKED %s: no code on the marked line (move the marker onto the line it excuses)\n", $2; bad = 1 }
+        else if (hits[$2] == 0) { printf "  NOT HIT %s: the %s black box does not reach it (drop %s from the marker, or add the scenario)\n", $2, os, os; bad = 1 }
+        else printf "  hit %s (%d times)\n", $2, hits[$2]
+      }
+      END { exit bad }' os="$os" "$lcov" - <<<"$rows"; then
+      failed=1
+    fi
+  fi
+  if [ "$elsewhere" -gt 0 ]; then
+    echo "  not checked here: $elsewhere marked lines name only other systems; their black box checks them (no CI lane"
+    echo "  produces black-box coverage yet: a reviewer runs the gate there, a Linux container for \`except linux\`)"
+  fi
 }
 
 # A gate that fails (a test or a scoreboard file) or misses lines makes the run exit 1, once every report is written.
 failed=0
 gates=()
+# the markers, read once (the source does not change during the run), and the unit tests they may name
+markers="$(marker_rows)"
+list_unit_tests
 
 if [ "$only" = both ] || [ "$only" = white ]; then
   echo "==> white box: unit tests of the scoped crates"
@@ -292,5 +367,8 @@ done
 if [ "${#gates[@]}" -gt 0 ]; then
   report_markers
 fi
+case " ${gates[*]-} " in
+  *" black "*) check_except_markers ;;
+esac
 echo "reports kept in $out; delete $base/llvm-cov-target when done"
 exit "$failed"

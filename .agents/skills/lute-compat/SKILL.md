@@ -116,14 +116,25 @@ template; copy its shape.
   Linux too (in a `rust` container with the Docker socket and CLI): a line one system never takes shows only there.
 - **Markers**, each with its reason, at the end of the line or on comment lines just above it. The coverage script
   drops the marked lines from the gate the marker names, lists each one with its reason and unit test, and counts each
-  crate's markers (`excluded`, `unit-only`, `black-box-here`) in a table and in `<out>/markers.tsv`, one line per
-  crate, so that the counts of several crates add up.
+  crate's markers for each system (`excluded`; `unit-only`: out of the black box there; `black-box`: an `except`
+  marker that names it) in a table and in `<out>/markers.tsv`, one line per crate and system, so that the counts of
+  several crates add up.
   - `// coverage-unit-only: <reason>` leaves the line out of the black box only. The reason names the system
     condition the built binary cannot be put in from outside, and why not ("hard to set up" is no reason), and ends
-    with ``Unit test: `<path::to::test>` ``, the test that reaches the line through a seam and asserts it (the run
-    fails when the crate has no such test).
+    with ``Unit test: `<path::to::test>` ``, the full name the test harness gives the test that reaches the line
+    through a seam and asserts it (`spawn::tests::...`; the run fails unless `cargo test -p <package> --lib -- --list`
+    lists exactly that name, so a stale path or a helper's name fails).
   - `// coverage-unit-only except linux[, windows]: <reason>` is the same where the black box reaches the line on the
-    systems named (a container on Linux) and counts it there; the reason says why the others cannot.
+    systems named (a container on Linux) and counts it there; the reason says why the others cannot. After a
+    black-box run the script checks each line whose marker names that system: one the black box there does not hit,
+    or a marker on a line with no code, fails the run. The other systems' lines are listed as not checked. No CI lane
+    produces black-box coverage yet: the gate runs locally on macOS and in a Linux container (below), so until a lane
+    does, the reviewer runs it in the container and keeps the check for `except linux` (and for `except windows`, by
+    reading, until a Windows run produces coverage).
+  - **The Linux container run**: a `rust:<toolchain>-bookworm` container with the Docker socket mounted, the Docker
+    CLI (`apt-get install docker.io`), `llvm-tools-preview` and `cargo-llvm-cov`, the worktree mounted and the target
+    folder in a named volume (removed after), runs `scripts/lute-coverage.sh <out> both <package>`; its
+    `@linux @needs-docker` scenarios start containers of Lute's image beside it.
   - `// coverage-excluded: <reason>` leaves the line out of both gates. Use it for what no test can reach: a
     platform's branch, an abort or OOM path, a task join that fails only on a panic the code cannot raise.
 
