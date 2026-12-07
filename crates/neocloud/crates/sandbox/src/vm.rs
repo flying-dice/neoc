@@ -209,6 +209,9 @@ pub fn sandboxed_engine(
     deadline: &Arc<AtomicU64>,
 ) -> anyhow::Result<(Lua, Life)> {
     let lua = make_bare_engine()?;
+    // an app keeps every frame in its error log (optimisation level 1, debug level 1, as before Lute's settings came to
+    // `neoc run`): decision 037
+    lua.set_compiler(mlua::chunk::Compiler::new());
     let life = Life::new();
     install_runtime_state(&lua, life.clone());
     neoc_vm::package::install(&lua, config)?;
@@ -839,6 +842,18 @@ mod tests {
         };
         let (lua, _life) = sandboxed_engine(&config, 64 << 20, &Arc::new(AtomicU64::new(0))).unwrap();
         lua.load(main).set_name("main.luau").eval::<String>()
+    }
+
+    /// An app's error keeps the frame of a local function called once, which Lute's compiler settings would inline: its
+    /// error log names every function on the way to the failing line (decision 037).
+    #[test]
+    fn an_apps_error_keeps_the_frame_of_every_local_function() {
+        let app = bundle(r#"{"files":{}}"#);
+        let script = "local function check(x)\n  error('bad ' .. x)\nend\nlocal function handle(x)\n  check(x)\n  \
+                      return 'ok'\nend\nreturn handle(1)";
+        let failed = run(&app, script).unwrap_err().to_string();
+        assert!(failed.contains("main.luau\"]:2: in function 'check'"), "{failed}");
+        assert!(failed.contains("main.luau\"]:5: in function 'handle'"), "{failed}");
     }
 
     #[test]

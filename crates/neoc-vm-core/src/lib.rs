@@ -25,6 +25,7 @@ pub mod osstr;
 pub mod package;
 pub mod panics;
 pub mod random;
+pub mod report;
 pub mod resolve;
 pub mod scheduler;
 pub mod span;

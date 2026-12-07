@@ -35,7 +35,7 @@ def test_init_app_creates_the_files_and_the_app_runs(sandbox):
 def test_the_generated_app_test_passes(sandbox):
     """...(the app's own `greet.test.lua`, run with `lib:test` allowed)."""
     sandbox.neoc("init", "my-app", "--kind", "app")
-    res = sandbox.run("greet.test.lua", "--allow", "lib:test", cwd=sandbox.work / "my-app")
+    res = sandbox.run("--allow", "lib:test", "greet.test.lua", cwd=sandbox.work / "my-app")
     assert res.returncode == 0 and "1 passed" in res.output, res
 
 

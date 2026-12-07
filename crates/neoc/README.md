@@ -6,12 +6,18 @@ Lua globals are stripped, and, as under Deno, a script loads **only the modules 
 nothing.
 
 ```sh
-neoc run script.lua [more.lua | globs] [-- script args]
-neoc script.luau [script args]       # as Lute's `lute script.luau`: every later argument is the script's
-neoc run -e 'print(1 + 2)'
+neoc run [flags] script.luau [script args]   # flags first; every argument after the script is the script's
+neoc script.luau [script args]               # as Lute's `lute script.luau`
+neoc run [flags] -e 'print(1 + 2)' [snippet args]
 ```
 
-`neoc script.luau a b` is `neoc run script.luau -- a b`. It applies when the first argument names an existing file or
+`neoc run` reads its command line as `lute run` does ([decision 037](requirements/decisions/037-arguments-after-the-script-are-the-scripts.md)):
+neoc's own flags (`--allow`, `-A`, `--no-prompt`, `-h`) come before the script, `run` takes one script (a file, a folder
+or an archive), and every argument after it is the script's, as written: `neoc run main.luau --allow x -- y` hands the
+script `--allow`, `x`, `--` and `y`, and grants nothing. `-e <source>` stands where the script would. To run several
+scripts, run `neoc` once for each (`for f in tests/*.luau; do neoc run "$f" || exit 1; done`).
+
+`neoc script.luau a b` is `neoc run script.luau a b`. It applies when the first argument names an existing file or
 ends in `.luau` or `.lua`; any other first word that is not a command (`neoc bogus`) is an unknown command, status 2.
 
 See the [neoc and NeoCloud concept guides](../../_docs/README.md) for advice on tuning, performance, the VM environment, permissions, extensions and imports.
@@ -138,6 +144,8 @@ its entry with `"main"` (or `"entry"`), and any other key is kept as written whe
 
 ### Flags
 
+They come before the script (or `-e`): an argument after it is the script's, not neoc's.
+
 | Flag | Effect |
 | --- | --- |
 | `--allow <module>` | Allow a module for this run. Repeat it or separate names with commas: `--allow lib:http,std:fs`. |
@@ -261,4 +269,4 @@ crates/neocloud/benchmarks/diagnostics/capture.sh cli target/profiling/neoc run 
 
 Each `cli.run` records execution mode and exit code. Expand `vm.engine` and `vm.execute` for engine initialization and Luau execution. Set `NEOC_TRACE_BRIDGE=1` to include individual host binding names. For a collector you manage, set `NEOC_TRACE_ENDPOINT` to its OTLP HTTP traces endpoint on the command itself. `OTEL_SERVICE_NAME` overrides the default service name of `neoc`. Leave the endpoint unset for ordinary runs.
 
-Profiling covers inline snippets, files and globs, packages, and self-contained executables built with this runtime. The root starts after argument and package preparation. An explicit process exit can interrupt active child spans. The CLI still records the exit code and attempts to flush completed spans. Script text, file paths, arguments, errors and application logs are excluded from the runtime span fields. See the [diagnostics guide](../neocloud/benchmarks/diagnostics/README.md) for native CPU sampling, heap snapshots and the portable trace report.
+Profiling covers inline snippets, files, packages, and self-contained executables built with this runtime. The root starts after argument and package preparation. An explicit process exit can interrupt active child spans. The CLI still records the exit code and attempts to flush completed spans. Script text, file paths, arguments, errors and application logs are excluded from the runtime span fields. See the [diagnostics guide](../neocloud/benchmarks/diagnostics/README.md) for native CPU sampling, heap snapshots and the portable trace report.

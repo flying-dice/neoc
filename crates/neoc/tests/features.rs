@@ -343,6 +343,19 @@ fn a_file(cli: &mut Cli, path: String, step: &Step) {
     cli.write(&path, &format!("{}\n", docstring(step)));
 }
 
+/// Takes away every permission on a file the scenario wrote (Unix), so that whoever is not root may not read it.
+#[given(regex = r"^the file `([^`]+)` cannot be read$")]
+fn unreadable_file(cli: &mut Cli, path: String) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let file = cli.work().join(path);
+        fs::set_permissions(file, fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    #[cfg(not(unix))]
+    let _ = (cli, path);
+}
+
 #[given(regex = r"^these files each return their own path: (.+)$")]
 fn files_returning_their_path(cli: &mut Cli, paths: String) {
     for path in paths.split(", ") {
@@ -772,7 +785,6 @@ fn run_scoreboard_on_both(cli: &mut Cli, args: String) {
         "--allow".into(),
         SCOREBOARD_GRANTS.into(),
         script,
-        "--".into(),
     ];
     all.extend(rest);
     cli.run_path(neoc_binary(), &all);
@@ -819,15 +831,14 @@ fn example_script(cli: &mut Cli, name: String) {
     cli.write(&name, &fs::read_to_string(source).unwrap());
 }
 
+/// `neoc run --no-prompt <script> <arguments>`, then `lute run <script> <arguments>` in Lute's image: every argument
+/// after the script is the script's under both (decision 037).
 #[when(regex = r"^I compare the script `([^`]+)` under neoc and under Lute with arguments `(.*)`$")]
-fn run_under_both(cli: &mut Cli, script: String, arguments: String) {
+fn compare_with_lute(cli: &mut Cli, script: String, arguments: String) {
     ensure_lute_image();
     let arguments = words(&arguments);
     let mut neoc = vec!["run".to_string(), "--no-prompt".into(), script.clone()];
-    if !arguments.is_empty() {
-        neoc.push("--".into());
-        neoc.extend(arguments.iter().cloned());
-    }
+    neoc.extend(arguments.iter().cloned());
     cli.run("neoc", &neoc);
     let neoc_run = cli.run.take();
     // The container runs as the caller, so what it writes to the scratch folder can be removed with it.

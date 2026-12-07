@@ -99,7 +99,7 @@ def test_opt_in_trace_records_execution_phase_duration_and_exit_without_script_v
     for bridge in (False, True):
         service = "spec-neoc-" + uuid4().hex
         start = datetime.now(timezone.utc).isoformat()
-        arguments = (["--"] if command else []) + (["fail", marker] if bridge else ["pass", marker])
+        arguments = ["fail", marker] if bridge else ["pass", marker]  # every argument after the script is its own
         control = sandbox.neoc(*command, *arguments, **params)
         env = {"NEOC_TRACE_ENDPOINT": otlp, "NEOC_TRACE_BRIDGE": str(int(bridge)), "OTEL_SERVICE_NAME": service}
         actual = sandbox.neoc(*command, *arguments, **{**params, "env": env})

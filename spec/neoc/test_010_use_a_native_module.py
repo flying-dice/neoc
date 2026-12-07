@@ -46,14 +46,14 @@ def test_the_all_in_one_loader_opens_the_roots_library_and_asks_for_the_whole_na
     """The all-in-one loader opens the library of the name's root (`a` for `a.b`) and calls `luaopen_a_b`; the permission for it is asked for the whole name (`a.b`)."""
     sandbox.put_native(multi_library, name="a")  # ./a.<ext> holds luaopen_a_b; there is no a/b.<ext>
     sandbox.write("main.luau", 'print(require("a.b"))')
-    denied = sandbox.run("main.luau", "--allow", "a")  # the root's name is not the name asked for
+    denied = sandbox.run("--allow", "a", "main.luau")  # the root's name is not the name asked for
     assert denied.returncode == 1 and 'permission denied for module "a.b"' in denied.output, denied
     child = sandbox.spawn("run", "main.luau")
     prompt = answer_prompt(child, "o")
     text, status = finish(child)
     assert "native module a.b" in flat(prompt)
     assert status == 0 and "a_b" in text
-    ok = sandbox.run("main.luau", "--allow", "a.b")
+    ok = sandbox.run("--allow", "a.b", "main.luau")
     assert ok.returncode == 0 and ok.stdout.strip() == "a_b", ok
 
 
@@ -79,7 +79,7 @@ def test_a_native_library_is_allowed_by_bare_name(sandbox, native_libs, how):
     sandbox.put_native(native_libs.good)
     sandbox.write("main.luau", 'print(require("hello_native").add(1, 1))')
     if how == "flag":
-        res = sandbox.run("main.luau", "--allow", "hello_native")
+        res = sandbox.run("--allow", "hello_native", "main.luau")
     else:
         sandbox.write("neoc.json", '{ "allow": ["hello_native"] }')
         res = sandbox.run("main.luau")

@@ -34,7 +34,7 @@ def test_with_no_terminal_an_unallowed_module_does_not_wait_for_input(sandbox):
 def test_the_same_refusal_happens_with_no_prompt_at_a_terminal(sandbox):
     """The same refusal happens with `--no-prompt` at a terminal."""
     sandbox.write("main.luau", SCRIPT)
-    child = sandbox.spawn("run", "main.luau", "--no-prompt")
+    child = sandbox.spawn("run", "--no-prompt", "main.luau")
     text, status = finish(child)
     assert status == 1 and PROMPT_END not in text and "permission denied" in flat(text)
 

@@ -2502,7 +2502,6 @@ dependencies = [
  "cucumber",
  "flate2",
  "futures",
- "globset",
  "miette",
  "mlua",
  "neoc-abi",
@@ -2518,7 +2517,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "walkdir",
  "zip",
 ]
 

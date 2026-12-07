@@ -13,7 +13,7 @@ pub mod modules;
 
 pub use neoc_vm_core::{
     Life, VM_THREAD_STACK, WorkerEngineFn, install_runtime_state, lifecycle, load_source, lute,
-    make_bare_engine, make_engine, make_engine_in, package, resolve, scheduler, set_worker_engine,
+    make_bare_engine, make_engine, make_engine_in, package, report, resolve, scheduler, set_worker_engine,
     worker_engine,
 };
 

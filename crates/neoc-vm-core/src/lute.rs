@@ -71,6 +71,33 @@ impl From<mlua::Error> for LuteError {
 /// What a native Lute function returns: its values, or the error it raises as Lute does.
 pub type LuteResult<T> = Result<T, LuteError>;
 
+/// What Luau's `typeof` says `value` is (`luaT_objtypename`): a userdata's `__type` (`duration`), `number` for every
+/// number, `userdata` for a light userdata.
+#[must_use]
+pub fn type_of(value: &Value) -> String {
+    match value {
+        Value::Integer(_) | Value::Number(_) => "number".to_owned(),
+        Value::LightUserData(_) => "userdata".to_owned(),
+        Value::UserData(data) => {
+            data.type_name().map_or_else(|_| "userdata".to_owned(), |name| name.to_string_lossy())
+        }
+        other => other.type_name().to_owned(),
+    }
+}
+
+/// `luaL_typeerrorL`, the message of a wrong argument as Luau words it: `invalid argument #<n> to '<function>'
+/// (<expected> expected, got <typeof>)`, or `missing argument #<n> to '<function>' (<expected> expected)` when the call
+/// gave no argument there (`value` is `None`), raised after the caller's position.
+#[must_use]
+pub fn type_error(value: Option<&Value>, index: usize, function: &str, expected: &str) -> LuteError {
+    LuteError::Located(match value {
+        Some(value) => {
+            format!("invalid argument #{index} to '{function}' ({expected} expected, got {})", type_of(value))
+        }
+        None => format!("missing argument #{index} to '{function}' ({expected} expected)"),
+    })
+}
+
 /// The Luau that raises what a native function reports: given the Rust function, a function that calls it and, when
 /// it reports a message, raises it with `error(message, 0)`, a plain string.
 const RAISE: &str = r"
@@ -409,6 +436,55 @@ mod tests {
         assert_eq!(super::invocation(&lua), None);
         super::set_invocation(&lua, "s.luau", &["a".to_owned()]);
         assert_eq!(super::invocation(&lua), Some(vec!["s.luau".to_owned(), "a".to_owned()]));
+    }
+
+    /// A run hands the main chunk its first resume arguments as its `...`, with no frame of the engine's below it
+    /// (`Scheduler::run_with`); `Scheduler::run` hands it none.
+    #[tokio::test]
+    async fn a_runs_main_chunk_gets_its_arguments_as_its_dots() {
+        use crate::scheduler::Scheduler;
+        let lua = crate::package::make_engine(crate::Life::new(), &crate::package::PackageConfig::default())
+            .unwrap();
+        let main = lua
+            .load("said = select('#', ...) .. ':' .. table.concat({ ... }, '|') .. ':' .. tostring((debug.info(2, 's')))")
+            .into_function()
+            .unwrap();
+        let args = mlua::MultiValue::from_iter(
+            ["s.luau", "a"].map(|arg| mlua::Value::String(lua.create_string(arg).unwrap())),
+        );
+        Scheduler::run_with(&lua, main.clone(), args).await.unwrap();
+        assert_eq!(lua.globals().get::<String>("said").unwrap(), "2:s.luau|a:nil");
+        Scheduler::run(&lua, main).await.unwrap();
+        assert_eq!(lua.globals().get::<String>("said").unwrap(), "0::nil");
+    }
+
+    /// `typeof`'s names, and `luaL_typeerrorL`'s two wordings.
+    #[test]
+    fn a_wrong_argument_is_worded_as_luau_words_it() {
+        use mlua::{LightUserData, Value};
+        struct Plain;
+        impl mlua::UserData for Plain {}
+        let lua = mlua::Lua::new();
+        let named: Value = lua.load("return newproxy()").eval().expect("proxy");
+        let plain = Value::UserData(lua.create_userdata(Plain).expect("userdata"));
+        assert_eq!(super::type_of(&Value::Integer(1)), "number");
+        assert_eq!(super::type_of(&Value::Number(1.5)), "number");
+        assert_eq!(super::type_of(&Value::LightUserData(LightUserData(std::ptr::null_mut()))), "userdata");
+        // mlua names a userdata's type after its Rust type, as `typeof` gives it
+        assert_eq!(super::type_of(&plain), "Plain");
+        assert_eq!(super::type_of(&named), "userdata");
+        assert_eq!(super::type_of(&Value::Boolean(true)), "boolean");
+        // after the caller's position, as `luaL_error` raises it
+        let message =
+            |error: LuteError| if let LuteError::Located(message) = error { Some(message) } else { None };
+        assert_eq!(
+            message(super::type_error(Some(&Value::Nil), 2, "f", "string")),
+            Some("invalid argument #2 to 'f' (string expected, got nil)".to_owned())
+        );
+        assert_eq!(
+            message(super::type_error(None, 1, "f", "number")),
+            Some("missing argument #1 to 'f' (number expected)".to_owned())
+        );
     }
 
     #[test]

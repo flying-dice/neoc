@@ -4,7 +4,7 @@ Feature: Run scripts from the command line
   I want to run a script by naming it, as I would with Lute
   So that `neoc main.luau` does what `lute main.luau` does
 
-  Story: [022 Run many scripts and globs in one command](../requirements/stories/022-run-many-scripts-and-globs.md)
+  Story: [022 Run a script by naming it](../requirements/stories/022-run-many-scripts-and-globs.md)
 
   Background:
     Given a file `show.luau` containing:
@@ -39,7 +39,7 @@ Feature: Run scripts from the command line
     When I run neoc --bogus show.luau
     Then it exits with status 2
     And stdout does not contain `ran show`
-    When I run neoc run show.luau -- a
+    When I run neoc run show.luau a
     Then it exits with status 0
     And stdout is `ran show: a`
 
@@ -75,3 +75,20 @@ Feature: Run scripts from the command line
       | missing.luau |
       | missing.LUA  |
       | .luau        |
+
+  @ac-2
+  Scenario: neoc run takes one script: a second path after it is the script's argument
+    Given a file `other.luau` containing:
+      """
+      print("ran other")
+      """
+    When I run neoc run show.luau other.luau
+    Then it exits with status 0
+    And stdout is `ran show: other.luau`
+
+  @ac-2
+  Scenario: A pattern is a path like any other, not expanded by neoc
+    When I run neoc run 's*.luau'
+    Then it exits with status 1
+    And stderr says `s*.luau`
+    And stdout does not contain `ran show`

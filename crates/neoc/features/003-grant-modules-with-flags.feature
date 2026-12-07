@@ -16,7 +16,7 @@ Feature: Grant modules with flags and the environment
       print((fs.read("made.txt")))
       """
     And the environment variable `NEOC_ALLOW` is `std:fs,lib:json`
-    When I run neoc run main.luau --no-prompt
+    When I run neoc run --no-prompt main.luau
     Then it exits with status 0
     And stdout is `hi`
 
@@ -29,7 +29,7 @@ Feature: Grant modules with flags and the environment
       print("both")
       """
     And the environment variable `NEOC_ALLOW` is `lib:json`
-    When I run neoc run main.luau --allow std:fs --no-prompt
+    When I run neoc run --allow std:fs --no-prompt main.luau
     Then it exits with status 0
     And stdout is `both`
 
@@ -43,7 +43,7 @@ Feature: Grant modules with flags and the environment
       print("fs ok")
       """
     And the environment variable `NEOC_ALLOW` is `lib:json`
-    When I run neoc run main.luau --no-prompt
+    When I run neoc run --no-prompt main.luau
     Then it exits with status 1
     And stdout contains `json ok`
     And stdout does not contain `fs ok`
@@ -57,12 +57,28 @@ Feature: Grant modules with flags and the environment
       print("package ok")
       """
     And the environment variable `NEOC_ALLOW` is `lib:base64`
-    When I run neoc run app.zip --no-prompt
+    When I run neoc run --no-prompt app.zip
     Then it exits with status 0
     And stdout is `package ok`
     When I run neoc run --no-prompt -e 'print(require("lib:base64").encode("hello"))'
     Then it exits with status 0
     And stdout is `aGVsbG8=`
+
+  @ac-5
+  Scenario: A module refused inside Lute's library keeps its diagnostic, uncaught and under pcall
+    Given a file `main.luau` containing:
+      """
+      local ok, err = pcall(require, "@std/path")
+      print(tostring(ok) .. ": " .. tostring(tostring(err):match('permission denied for module "[^"]+"')))
+      require("@std/path")
+      """
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 1
+    And stdout is `false: permission denied for module "@lute/system"`
+    And stderr says `neoc::E0004`
+    And stderr says `permission denied for module "@lute/system"`
+    And stderr says `--allow @lute/system`
+    And stderr does not contain `unknown error while running module`
 
   @ac-11
   Scenario: A neoc that a script starts is allowed what NEOC_ALLOW allows
@@ -79,7 +95,7 @@ Feature: Grant modules with flags and the environment
       print("allowed")
       """
     And the environment variable `NEOC_ALLOW` is `@lute/process,@lute/system`
-    When I run neoc run parent.luau --no-prompt
+    When I run neoc run --no-prompt parent.luau
     Then it exits with status 0
     And stdout is:
       """
@@ -100,7 +116,7 @@ Feature: Grant modules with flags and the environment
       require("@lute/system")
       print("allowed")
       """
-    When I run neoc run parent.luau --allow @lute/process,@lute/system --no-prompt
+    When I run neoc run --allow @lute/process,@lute/system --no-prompt parent.luau
     Then it exits with status 0
     And stdout is `refused: permission denied for module "@lute/system"`
 
@@ -124,7 +140,7 @@ Feature: Grant modules with flags and the environment
       print((pcall(require, "std:fs")))
       """
     And the environment variable `NEOC_ALLOW` is ``
-    When I run neoc run main.luau --no-prompt
+    When I run neoc run --no-prompt main.luau
     Then it exits with status 0
     And stdout is `false`
 

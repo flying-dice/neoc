@@ -31,8 +31,6 @@ miette = { version = "7", features = ["fancy"] }
 # glob expansion for `run`.
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util", "signal"] }
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "string", "derive"] }
-globset = "0.4"
-walkdir = "2"
 tempfile = { workspace = true }
 
 [dev-dependencies]

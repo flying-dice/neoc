@@ -215,25 +215,10 @@ fn monotonic() -> Spec {
 
 // ---- arguments, as `luaL_check*` reads them ----
 
-/// `luaL_typeerrorL`: after the calling line, naming the function as its debug name does.
+/// `luaL_typeerrorL`: after the calling line, naming the function as its debug name does, the value as `typeof` names
+/// it (`got duration`), and an argument left out as missing.
 fn type_error<T>(args: &MultiValue, index: usize, function: &str, expected: &str) -> LuteResult<T> {
-    let got = match args.get(index) {
-        None => "no value",
-        Some(Value::Nil) => "nil",
-        Some(Value::Boolean(_)) => "boolean",
-        Some(Value::Integer(_) | Value::Number(_)) => "number",
-        Some(Value::String(_)) => "string",
-        Some(Value::Table(_)) => "table",
-        Some(Value::Function(_)) => "function",
-        Some(Value::Thread(_)) => "thread",
-        Some(Value::Vector(_)) => "vector",
-        Some(Value::LightUserData(_)) => "light userdata",
-        Some(_) => "userdata",
-    };
-    Err(LuteError::Located(format!(
-        "invalid argument #{} to '{function}' ({expected} expected, got {got})",
-        index + 1
-    )))
+    Err(neoc_vm_core::lute::type_error(args.get(index), index + 1, function, expected))
 }
 
 /// `luaL_checkudata` for a `Duration` at `index`.
@@ -558,7 +543,7 @@ mod tests {
             ("time.duration.milliseconds(-1)", "duration cannot be negative"),
             ("time.duration.hours(1e300)", "duration is too large"),
             ("time.duration.seconds('x')", "invalid argument #1 to 'seconds' (number expected, got string)"),
-            ("time.duration.seconds()", "invalid argument #1 to 'seconds' (number expected, got no value)"),
+            ("time.duration.seconds()", "missing argument #1 to 'seconds' (number expected)"),
             ("time.duration.seconds(nil)", "invalid argument #1 to 'seconds' (number expected, got nil)"),
             (
                 "time.duration.seconds(true)",
@@ -579,12 +564,12 @@ mod tests {
             ),
             (
                 "time.duration.seconds(time.now())",
-                "invalid argument #1 to 'seconds' (number expected, got userdata)",
+                "invalid argument #1 to 'seconds' (number expected, got instant)",
             ),
             ("time.since(1)", "invalid argument #1 to 'since' (instant expected, got number)"),
             (
                 "time.now() - time.duration.seconds(1)",
-                "invalid argument #2 to 'Instant__sub' (instant expected, got userdata)",
+                "invalid argument #2 to 'Instant__sub' (instant expected, got duration)",
             ),
         ];
         for (call, message) in cases {

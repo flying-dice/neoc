@@ -281,9 +281,34 @@ impl Plan {
             max_body: u64::MAX,
         };
         let proxy = self.proxies.proxy_for(url)?;
+        let direct = proxy.is_none();
         let prepared = Prepared::new(&method, url.to_string(), body, &options)?.through(proxy);
-        neoc_net::send(prepared, spawn).await
+        let started = std::time::Instant::now();
+        match neoc_net::send(prepared, spawn).await {
+            Err(NetError::Connect { reason }) if direct => {
+                Err(NetError::Connect { reason: curl_connect_error(url, &reason, started.elapsed()) })
+            }
+            other => other,
+        }
     }
+}
+
+/// What curl's error buffer says when no connection could be made to `url` (Lute's message after `network request
+/// failed: `): `Could not resolve host: <host>` for a name that did not resolve, and otherwise `Failed to connect to
+/// <host> port <port> after <n> ms: Could not connect to server`, the time being how long the attempt took. `reason` is
+/// the transport's own words, which tell the two apart.
+fn curl_connect_error(url: &url::Url, reason: &str, took: std::time::Duration) -> String {
+    let host = url.host_str().unwrap_or_default();
+    // curl names an IPv6 address without its brackets
+    let host = host.strip_prefix('[').and_then(|host| host.strip_suffix(']')).unwrap_or(host);
+    if reason.starts_with("dns error") {
+        return format!("Could not resolve host: {host}");
+    }
+    let port = url.port_or_known_default().unwrap_or_default();
+    format!(
+        "Failed to connect to {host} port {port} after {} ms: Could not connect to server",
+        took.as_millis()
+    )
 }
 
 // ---- Proxies ----
@@ -758,6 +783,55 @@ mod tests {
     fn chosen(variables: &ProxyVariables, url: &str) -> Option<String> {
         let url = url::Url::parse(url).unwrap();
         variables.proxy_for(&url).unwrap().map(|proxy| format!("{proxy:?}"))
+    }
+
+    /// A connection that cannot be made reads as curl's error buffer: the host as the URL names it (an IPv6 address
+    /// without its brackets), the port it names or the scheme's, and how long the attempt took.
+    #[test]
+    fn a_failed_connection_is_worded_as_curl_words_it() {
+        let words = |url: &str, reason: &str| {
+            curl_connect_error(&url::Url::parse(url).unwrap(), reason, Duration::from_millis(7))
+        };
+        assert_eq!(
+            words("http://127.0.0.1:1/", "tcp connect error: Connection refused (os error 61)"),
+            "Failed to connect to 127.0.0.1 port 1 after 7 ms: Could not connect to server"
+        );
+        assert_eq!(
+            words("https://[::1]/x", "tcp connect error"),
+            "Failed to connect to ::1 port 443 after 7 ms: Could not connect to server"
+        );
+        assert_eq!(
+            words("http://nothere.invalid/", "dns error: failed to lookup address information"),
+            "Could not resolve host: nothere.invalid"
+        );
+    }
+
+    /// A request to a port nothing listens on fails with curl's words, after `network request failed: `.
+    #[test]
+    fn a_refused_request_fails_with_curls_words() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let lua = neoc_vm_core::make_engine().unwrap();
+        set_proxy_variables(&lua, BTreeMap::new());
+        lua.globals().set("client", open(&lua).unwrap()).unwrap();
+        let main = lua
+            .load(format!(
+                "local ok, e = pcall(client.request, 'http://127.0.0.1:{port}/')\nrefused = string.gsub(e, '%d+ ms', 'n ms')"
+            ))
+            .into_function()
+            .unwrap();
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(neoc_vm_core::scheduler::Scheduler::run(&lua, main))
+            .unwrap();
+        let refused: String = lua.globals().get("refused").unwrap();
+        assert_eq!(
+            refused,
+            format!(
+                "network request failed: Failed to connect to 127.0.0.1 port {port} after n ms: Could not connect to server"
+            )
+        );
     }
 
     #[test]

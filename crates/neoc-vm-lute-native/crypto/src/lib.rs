@@ -15,8 +15,10 @@
 //! calling line, a wrong argument as `luaL_typeerrorL` words it. Where Lute's C++ has a slip, neoc keeps the message
 //! (`seal` with a mis-sized key says `open: key buffer should be 32 bytes`).
 //!
-//! Known differences: Lute's `lua_isstring` also accepts a number as a message or password (converted to its text);
-//! neoc takes strings and buffers only. A ciphertext shorter than the 16-byte tag, which makes Lute's C++ compute a
+//! A message or a password may also be a number, taken as its string form (`digest(md5, 1)` is the digest of `"1"`), as
+//! Lute's `lua_isstring` and `luaL_checklstring` take one.
+//!
+//! Known differences: a ciphertext shorter than the 16-byte tag, which makes Lute's C++ compute a
 //! negative length, fails to verify. Lute reports a failed `crypto_pwhash_str` as "hit memory limit for password
 //! hashing"; neoc says the same for any failure.
 
@@ -46,7 +48,12 @@ const MAC_BYTES: usize = 16;
 const PWHASH_STRBYTES: usize = 128;
 /// `crypto_pwhash_OPSLIMIT_SENSITIVE` and `crypto_pwhash_MEMLIMIT_SENSITIVE` (in KiB), as Argon2id passes and memory.
 const PWHASH_PASSES: u32 = 4;
+#[cfg(not(test))]
 const PWHASH_MEMORY_KIB: u32 = 1_048_576;
+/// Unit tests hash with 8 MiB (libsodium's `MEMLIMIT_MIN` is 8 KiB), so `hash` runs in milliseconds; the hash carries
+/// its parameters, so `verify` reads it as it reads Lute's. The 1 GiB hash is the `@slow` scenario of feature 030.
+#[cfg(test)]
+const PWHASH_MEMORY_KIB: u32 = 8192;
 const PWHASH_SALT_BYTES: usize = 16;
 const PWHASH_OUTPUT_BYTES: usize = 32;
 
@@ -88,13 +95,29 @@ fn count_error(function: &str, expected: &str, got: usize) -> LuteError {
     LuteError::Located(format!("{function}: expected {expected}, but got {got}"))
 }
 
-/// `extractData`: the bytes of a string or a buffer.
-fn data(value: &Value, index: usize, function: &str) -> LuteResult<Vec<u8>> {
+/// The bytes of a string, or of a number's string form (`lua_tolstring`), as `lua_isstring` takes both; `None` for
+/// any other value.
+fn text(lua: &Lua, value: &Value) -> LuteResult<Option<Vec<u8>>> {
     match value {
-        Value::String(string) => Ok(string.as_bytes().to_vec()),
-        Value::Buffer(buffer) => Ok(buffer.to_vec()),
-        other => Err(type_error(index, function, "string or buffer", other)),
+        Value::String(string) => Ok(Some(string.as_bytes().to_vec())),
+        Value::Integer(_) | Value::Number(_) => {
+            Ok(lua.coerce_string(value.clone())?.map(|string| string.as_bytes().to_vec()))
+        }
+        _ => Ok(None),
     }
+}
+
+/// `extractData`: the bytes of a string (or a number's string form) or a buffer.
+fn data(lua: &Lua, value: &Value, index: usize, function: &str) -> LuteResult<Vec<u8>> {
+    if let Value::Buffer(buffer) = value {
+        return Ok(buffer.to_vec());
+    }
+    text(lua, value)?.ok_or_else(|| type_error(index, function, "string or buffer", value))
+}
+
+/// `luaL_checklstring`: the bytes of a string, or of a number's string form.
+fn string_arg(lua: &Lua, value: &Value, index: usize, function: &str) -> LuteResult<Vec<u8>> {
+    text(lua, value)?.ok_or_else(|| type_error(index, function, "string", value))
 }
 
 /// `luaL_checkbuffer`.
@@ -208,7 +231,7 @@ fn digest(lua: &Lua, args: &MultiValue) -> LuteResult<Buffer> {
     let Some(index) = algorithm(&args[0]) else {
         return Err(type_error(1, "digest", "hash function", &args[0]));
     };
-    let message = data(&args[1], 2, "digest")?;
+    let message = data(lua, &args[1], 2, "digest")?;
     Ok(lua.create_buffer(digest_of(index, &message))?)
 }
 
@@ -228,7 +251,7 @@ fn seal(lua: &Lua, args: &MultiValue) -> LuteResult<Table> {
     if args.len() != 1 && args.len() != 2 {
         return Err(count_error("seal", "1 or 2 arguments", args.len()));
     }
-    let message = data(&args[0], 1, "seal")?;
+    let message = data(lua, &args[0], 1, "seal")?;
     let (key_buffer, key) = if args.len() == 2 {
         let buffer = buffer_arg(&args[1], 2, "seal")?;
         // Lute's message names `open` here.
@@ -279,20 +302,20 @@ fn password_hash(lua: &Lua, args: &MultiValue) -> LuteResult<Buffer> {
     if args.len() != 1 {
         return Err(count_error("hash", "1 arguments", args.len()));
     }
-    let Value::String(password) = &args[0] else { return Err(type_error(1, "hash", "string", &args[0])) };
+    let password = string_arg(lua, &args[0], 1, "hash")?;
     let salt = random::<PWHASH_SALT_BYTES>()?;
-    let hash = pwhash(&password.as_bytes(), PWHASH_PASSES, PWHASH_MEMORY_KIB, &salt)
+    let hash = pwhash(&password, PWHASH_PASSES, PWHASH_MEMORY_KIB, &salt)
         .ok_or_else(|| LuteError::Located("hash: hit memory limit for password hashing".to_owned()))?;
     Ok(lua.create_buffer(hash)?)
 }
 
-fn password_verify(args: &MultiValue) -> LuteResult<bool> {
+fn password_verify(lua: &Lua, args: &MultiValue) -> LuteResult<bool> {
     if args.len() != 2 {
         return Err(count_error("hash", "2 arguments", args.len()));
     }
     let stored = buffer_arg(&args[0], 1, "verify")?;
-    let Value::String(password) = &args[1] else { return Err(type_error(2, "verify", "string", &args[1])) };
-    Ok(pwhash_verify(&stored.to_vec(), &password.as_bytes()))
+    let password = string_arg(lua, &args[1], 2, "verify")?;
+    Ok(pwhash_verify(&stored.to_vec(), &password))
 }
 
 /// The module's table, read-only as Lute leaves it.
@@ -319,7 +342,7 @@ pub fn open(lua: &Lua) -> mlua::Result<Table> {
 
     let password = lua.create_table()?;
     password.raw_set("hash", function(lua, |lua, args: MultiValue| password_hash(lua, &args))?)?;
-    password.raw_set("verify", function(lua, |_, args: MultiValue| password_verify(&args))?)?;
+    password.raw_set("verify", function(lua, |lua, args: MultiValue| password_verify(lua, &args))?)?;
     password.set_readonly(true);
     crypto.raw_set("password", password)?;
 
@@ -441,8 +464,8 @@ mod tests {
                 "invalid argument #1 to 'digest' (hash function expected, got number)",
             ),
             (
-                "crypto.digest(crypto.hash.md5, 5)".to_owned(),
-                "invalid argument #2 to 'digest' (string or buffer expected, got number)",
+                "crypto.digest(crypto.hash.md5, true)".to_owned(),
+                "invalid argument #2 to 'digest' (string or buffer expected, got boolean)",
             ),
             ("crypto.secretbox.keygen(1)".to_owned(), "keygen: expected no arguments, but got 1"),
             ("crypto.secretbox.seal()".to_owned(), "seal: expected 1 or 2 arguments, but got 0"),
@@ -478,8 +501,8 @@ mod tests {
             ),
             ("crypto.password.hash()".to_owned(), "hash: expected 1 arguments, but got 0"),
             (
-                "crypto.password.hash(1)".to_owned(),
-                "invalid argument #1 to 'hash' (string expected, got number)",
+                "crypto.password.hash({})".to_owned(),
+                "invalid argument #1 to 'hash' (string expected, got table)",
             ),
             ("crypto.password.verify('x')".to_owned(), "hash: expected 2 arguments, but got 1"),
             (
@@ -487,14 +510,32 @@ mod tests {
                 "invalid argument #1 to 'verify' (buffer expected, got string)",
             ),
             (
-                "crypto.password.verify(buffer.create(1), 1)".to_owned(),
-                "invalid argument #2 to 'verify' (string expected, got number)",
+                "crypto.password.verify(buffer.create(1), {})".to_owned(),
+                "invalid argument #2 to 'verify' (string expected, got table)",
             ),
         ];
         for (call, message) in cases {
             let text = raised(&call)?;
             assert!(text.starts_with("string:") && text.ends_with(message), "{call}: {text}");
         }
+        Ok(())
+    }
+
+    /// A number is taken as its string form, as Lute's `lua_isstring` takes it.
+    #[test]
+    fn a_number_is_taken_as_its_string_form() -> mlua::Result<()> {
+        let text = run(r#"
+            local function same(a, b) return buffer.tostring(a) == buffer.tostring(b) end
+            local md5 = crypto.hash.md5
+            return table.concat({
+                tostring(same(crypto.digest(md5, 1), crypto.digest(md5, "1"))),
+                tostring(same(crypto.digest(md5, 1.5), crypto.digest(md5, "1.5"))),
+                buffer.tostring(crypto.secretbox.open(crypto.secretbox.seal(12))),
+                tostring(crypto.password.verify(buffer.create(128), 7)),
+                tostring(crypto.password.verify(crypto.password.hash(7), "7")),
+                tostring(crypto.password.verify(crypto.password.hash("7"), "8")),
+            }, "|")"#)?;
+        assert_eq!(text, "true|true|12|false|true|false");
         Ok(())
     }
 

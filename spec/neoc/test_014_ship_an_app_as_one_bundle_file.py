@@ -59,7 +59,7 @@ def test_requires_of_builtin_modules_inside_a_bundle_are_checked(sandbox):
     alone = elsewhere(sandbox)
     (alone / "app.luau").write_text(sandbox.read("app.luau"))
     assert sandbox.run("app.luau", cwd=alone).stdout.split() == ["false", "false"]
-    assert sandbox.run("app.luau", "--allow", "lib:json", cwd=alone).stdout.split() == ["true", "false"]
+    assert sandbox.run("--allow", "lib:json", "app.luau", cwd=alone).stdout.split() == ["true", "false"]
 
 
 @pytest.mark.story(*STORY, ac=3)
@@ -72,7 +72,7 @@ def test_a_native_require_inside_a_bundle_is_checked_and_loaded_from_disk(sandbo
     assert sandbox.neoc("bundle", "main.luau", "-o", str(alone / "app.luau")).returncode == 0
     denied = sandbox.run("app.luau", cwd=alone)
     assert denied.returncode == 1 and "permission denied" in denied.output, denied
-    ok = sandbox.run("app.luau", "--allow", "hello_native", cwd=alone)
+    ok = sandbox.run("--allow", "hello_native", "app.luau", cwd=alone)
     assert ok.returncode == 0 and ok.stdout.strip() == "7", ok
 
 
@@ -114,7 +114,7 @@ def test_the_header_is_information_for_a_host_and_grants_nothing_to_neoc_run(san
     (alone / "app.luau").write_text(sandbox.read("app.luau"))
     refused = sandbox.run("app.luau", cwd=alone)  # the header says std:time; no flag and no neoc.json says it
     assert refused.returncode == 1 and "RAN" not in refused.stdout and "permission denied" in refused.output, refused
-    assert sandbox.run("app.luau", "--allow", "std:time", cwd=alone).returncode == 0
+    assert sandbox.run("--allow", "std:time", "app.luau", cwd=alone).returncode == 0
     assert sandbox.run("app.luau").returncode == 0  # where a nearest neoc.json allows it
 
 

@@ -120,9 +120,9 @@ jobs:
         run: |
           docker run --rm neoc:smoke --version
           mkdir -p smoke && echo 'local t = require("std:time"); print("neoc smoke ok", type(t))' > smoke/main.luau
-          docker run --rm -v "$PWD/smoke:/app" neoc:smoke run main.luau --allow std:time | tee out.txt
+          docker run --rm -v "$PWD/smoke:/app" neoc:smoke run --allow std:time main.luau | tee out.txt
           grep -q "neoc smoke ok" out.txt
-          if docker run --rm -v "$PWD/smoke:/app" neoc:smoke run main.luau --no-prompt; then
+          if docker run --rm -v "$PWD/smoke:/app" neoc:smoke run --no-prompt main.luau; then
             echo "::error::a module ran without being allowed"; exit 1
           fi
 

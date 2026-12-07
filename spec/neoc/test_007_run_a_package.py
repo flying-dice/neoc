@@ -87,7 +87,7 @@ def test_a_native_library_in_a_package_is_extracted_to_the_cache_and_asks_permis
     assert extracted[0].read_bytes() == lib_bytes
     # and under $XDG_CACHE_HOME when that is set
     xdg = sandbox.root / "xdg-cache"
-    res = sandbox.run(archive, "--allow", "hello_native", env={"XDG_CACHE_HOME": str(xdg)})
+    res = sandbox.run("--allow", "hello_native", archive, env={"XDG_CACHE_HOME": str(xdg)})
     assert res.returncode == 0 and res.stdout.strip() == "42", res
     assert [p.name for p in (xdg / "neoc" / "native").glob("*/*")] == [name]
 
@@ -263,7 +263,7 @@ def test_without_a_terminal_the_request_is_refused_before_it_runs(sandbox):
     assert res.returncode == 1 and "RAN" not in res.stdout, res
     assert "asks to load lib:json, std:time, and there is nobody to ask" in res.flat_stderr
     assert "--allow lib:json,std:time" in res.flat_stderr
-    ok = sandbox.run(archive, "--allow", "lib:json,std:time")
+    ok = sandbox.run("--allow", "lib:json,std:time", archive)
     assert ok.returncode == 0 and "RAN" in ok.stdout, ok
 
 
@@ -293,16 +293,18 @@ def test_a_package_with_no_entry_says_so_and_suggests_main(sandbox, kind):
 
 @pytest.mark.story(*STORY, ac=9)
 @pytest.mark.parametrize("kind", ["dir", "zip"])
-def test_arguments_after_dashdash_reach_the_packages_script(sandbox, kind):
-    """Arguments after `--` reach the package's script."""
+def test_arguments_after_the_package_reach_its_script(sandbox, kind):
+    """Arguments after the package reach the package's script: every argument after it is the script's, a `--` and neoc's flags included ([decision 037](../decisions/037-arguments-after-the-script-are-the-scripts.md))."""
     files = {"main.luau": 'print(table.concat(_NEOC_ARGS, "|"))'}
     if kind == "dir":
         sandbox.write_all(files, base="pkg")
         target = "pkg"
     else:
         target = sandbox.make_zip("pkg.zip", files)
-    res = sandbox.run(target, "--", "one", "two", "--allow")
+    res = sandbox.run(target, "one", "two", "--allow")
     assert res.returncode == 0 and res.stdout.strip() == "one|two|--allow", res
+    res = sandbox.run(target, "--", "one")
+    assert res.returncode == 0 and res.stdout.strip() == "--|one", res
 
 
 @pytest.mark.story(*STORY, ac=7)

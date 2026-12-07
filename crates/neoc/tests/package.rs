@@ -44,10 +44,12 @@ fn write_app(dir: &Path) {
 /// `neoc <args>` in `cwd`; a `run` never asks, whatever is attached to the test's terminal.
 fn neoc(cwd: &Path, args: &[&str]) -> Output {
     let mut command = Command::new(BIN);
-    command.current_dir(cwd).args(args);
-    if args.first() == Some(&"run") {
-        command.arg("--no-prompt");
-    }
+    command.current_dir(cwd);
+    match args.split_first() {
+        // neoc's flags go before the script: every argument after it is the script's
+        Some((&"run", rest)) => command.args(["run", "--no-prompt"]).args(rest),
+        _ => command.args(args),
+    };
     command.output().unwrap()
 }
 
@@ -168,7 +170,7 @@ fn a_directory_a_zip_and_a_tar_gz_run_the_same_entry() {
         assert_eq!(
             stdout(&neoc(
                 elsewhere.path(),
-                &["run", target, "--allow", "lib:json"]
+                &["run", "--allow", "lib:json", target]
             )),
             EXPECTED,
             "{target}"
@@ -212,14 +214,14 @@ fn a_package_that_asks_for_modules_is_refused_without_a_terminal_with_the_list_a
         assert!(stderr.contains(expected), "{expected} in {stderr}");
     }
     // a flag for some of them leaves the rest to ask about; -A grants all
-    let partly = neoc(dir.path(), &["run", "app.zip", "--allow", "lib:json"]);
+    let partly = neoc(dir.path(), &["run", "--allow", "lib:json", "app.zip"]);
     assert!(
         String::from_utf8_lossy(&partly.stderr).contains("--allow std:time"),
         "{}",
         String::from_utf8_lossy(&partly.stderr)
     );
     assert_eq!(
-        stdout(&neoc(dir.path(), &["run", "app.zip", "-A"])),
+        stdout(&neoc(dir.path(), &["run", "-A", "app.zip"])),
         "true\n"
     );
 }
@@ -359,7 +361,7 @@ fn a_package_loads_only_what_its_neoc_json_allows() {
     );
     // and the flag grants it, as it does for a script
     assert!(
-        neoc(elsewhere.path(), &["run", "app.zip", "--allow", "lib:json"])
+        neoc(elsewhere.path(), &["run", "--allow", "lib:json", "app.zip"])
             .status
             .success()
     );
@@ -522,7 +524,7 @@ fn a_compiled_executable_names_the_script_and_line_of_a_refusal_and_an_error() {
         ],
     );
     assert!(
-        failure.contains("boom.luau:2: boom") && failure.contains("main.luau:2:"),
+        failure.contains("boom.luau:2: boom") && failure.contains("\nmain.luau:2\n"),
         "{failure}"
     );
 }

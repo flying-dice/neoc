@@ -862,10 +862,20 @@ impl Scheduler {
     /// # Errors
     /// What the main chunk raised, at once (the threads still waiting are left as they are); an error of the engine.
     pub async fn run(lua: &Lua, main: Function) -> mlua::Result<()> {
+        Self::run_with(lua, main, MultiValue::new()).await
+    }
+
+    /// [`Scheduler::run`], with `args` as the main chunk's first resume arguments: its `...`, as Lute's main thread gets
+    /// what was run and its arguments, with no frame of the engine's below it.
+    ///
+    /// # Errors
+    /// As [`Scheduler::run`].
+    pub async fn run_with(lua: &Lua, main: Function, args: MultiValue) -> mlua::Result<()> {
         let shared = shared(lua)?;
         let thread = lua.create_thread(main)?;
         let step = step_function(lua, &shared)?;
-        let main = Ready::new(Managed::new(thread, Kind::Main), MultiValue::new());
+        // the main thread's record (and its key) is made before the state is locked: making it enters the engine
+        let main = Ready::new(Managed::new(thread, Kind::Main), args);
         {
             let mut state = shared.state.lock();
             state.driven = true;

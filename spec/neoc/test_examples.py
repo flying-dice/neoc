@@ -96,7 +96,7 @@ def test_hash_tool_runs_and_compiles_to_an_executable_that_needs_nothing_beside_
     install(copy, example_libs, "hash_tool")
     sample = sandbox.write("sample.txt", "hash me\n")
     line = "%s  %s" % (hashlib.sha256(b"hash me\n").hexdigest(), sample)
-    res = sandbox.run("main.luau", "--", sample, cwd=copy / "hash-tool")
+    res = sandbox.run("main.luau", sample, cwd=copy / "hash-tool")
     assert res.returncode == 0 and res.stdout.strip() == line, res
     exe = sandbox.root / "hash-tool-exe"
     res = sandbox.neoc("compile", copy / "hash-tool", "-o", exe)

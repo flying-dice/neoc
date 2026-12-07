@@ -6,7 +6,7 @@
 --   cargo build -p neoc && scripts/lute.sh run scripts/lute-tests.check.luau [--neoc path]
 --
 -- The scoreboard is run by the runtime that runs this check: the pinned Lute (as above), or neoc
--- (`neoc run --allow <the @lute modules> scripts/lute-tests.check.luau -- [--neoc path]`), so the same check proves the
+-- (`neoc run --allow <the @lute modules> scripts/lute-tests.check.luau [--neoc path]`), so the same check proves the
 -- scoreboard on both. `--neoc` is the neoc the scoreboard judges (its own default otherwise: target/debug/neoc).
 
 local fs = require("@std/fs")
@@ -46,7 +46,7 @@ local function main()
 	--- Runs the scoreboard with `env` added to this process's environment.
 	local function scoreboardWith(env: { [string]: string }?, ...: string): Run
 		local argv = if onNeoc
-			then { runtime, "run", "--no-prompt", "--allow", GRANTS, scoreboardScript, "--" }
+			then { runtime, "run", "--no-prompt", "--allow", GRANTS, scoreboardScript }
 			else { runtime, "run", scoreboardScript }
 		for _, a in judged do
 			table.insert(argv, a)
