@@ -63,7 +63,8 @@ template; copy its shape.
   only when none fits, and keep it generic (`a copy of neoc at`, `the process whose id is in <file> has ended`). Tags,
   on a scenario or on the whole Feature: `@unix` for anything that runs `sh` or `perl`, `@macos`/`@linux` for a
   platform's own answer, `@needs-docker` for a live comparison with Lute's image. `@lute-bug` pins neoc's behaviour where Lute is buggy (the scenario cites its `.issues/lute/<file>.md`, in a comment or its text; the runner fails one that cites no file or a file that is not there) and is not compared with Lute; `@neoc-only` marks a neoc-only capability (a grant, a limit, an absent function) that Lute has no counterpart for. Short loop: `cargo test -p neoc
-  --test features -- --input "$PWD/<crate>/features/*.feature"`.
+  --test features -- --input "$PWD/<crate>/features/*.feature"`; `--input` also takes one feature file or a folder by
+  its plain path (`--input "$PWD/<crate>/features/<story>.feature"`).
 - **Scenarios own their environment.** The runner keeps the caller's environment apart from `HOME` and neoc's own
   variables, so a scenario sets what its script depends on: `SHELL=/bin/sh` for POSIX command lines (a `Background`
   does it for a whole feature), every proxy variable a client reads when it tests proxies (empty counts as unset). A
@@ -92,7 +93,7 @@ template; copy its shape.
   up itself first.
 - **Coverage, both gates, 100% of the crate's `src/` lines**: `scripts/lute-coverage.sh <out> both <package>`.
   White box is `cargo llvm-cov -p <package> --lib` (unit tests alone). Black box is the instrumented `neoc` (`cargo
-  llvm-cov show-env`) driven by that crate's features alone (`--child-run-only --input <crate>/features/*.feature`, so
+  llvm-cov show-env`) driven by that crate's features alone (`--child-run-only --input "$PWD/<crate>/features/*.feature"`, so
   neither the scoreboard nor another crate's scenarios count). Report each gate's per-file table before and after.
   The gate is run by hand for each local pull request; CI does not run it.
 - **A seam, not a marker.** An error path that is awkward to reach gets a test. When only the system can fail it,
