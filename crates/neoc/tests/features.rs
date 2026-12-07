@@ -1597,42 +1597,48 @@ fn check_the_guards() {
 
 /// `--input` selects a feature file by its plain path, absolute or relative, as well as a folder or a glob (NEOC-722). The
 /// parser alone: no scenario runs.
+///
+/// The inputs are lexical paths, as a person types them. What the parser returns is lexical for a glob and canonical for
+/// a path (on Windows, canonical is the verbatim `\\?\D:\...`), so both sides are canonicalized before they are compared.
 fn check_the_input() {
+    let name = "030-run-my-lute-project-unchanged.feature";
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("features");
-    let file = folder
-        .join("030-run-my-lute-project-unchanged.feature")
-        .canonicalize()
-        .unwrap();
+    let canonical = |path: &std::path::Path| path.canonicalize().unwrap();
+    let (file, canonical_folder) = (canonical(&folder.join(name)), canonical(&folder));
     let selected = |input: &str| -> Vec<PathBuf> {
         let options = without_environment(&["features", "--input", input]);
         cucumber::Parser::parse(Folders, feature_folders(), options.parser)
             .into_inner()
-            .map(|feature| feature.unwrap().path.unwrap())
+            .map(|feature| canonical(&feature.unwrap().path.unwrap()))
             .collect()
     };
+    // a glob is written with `/`, which every platform takes as a separator, where a `\` can be read as an escape
+    let pattern = |glob: &str| format!("{}/{glob}", folder.to_string_lossy().replace('\\', "/"));
     assert_eq!(
-        selected(&file.to_string_lossy()),
+        selected(&folder.join(name).to_string_lossy()),
         std::slice::from_ref(&file),
         "an absolute file path selects that file alone"
     );
     // the test runs in the package's folder, as `cargo test` starts it
     assert_eq!(
-        selected("features/030-run-my-lute-project-unchanged.feature"),
+        selected(&format!("features/{name}")),
         std::slice::from_ref(&file),
         "a relative file path selects that file alone"
     );
-    let glob = selected(&format!("{}/030-*.feature", folder.display()));
+    let glob = selected(&pattern("030-*.feature"));
     assert!(
-        glob.contains(&file) && glob.iter().all(|path| path.starts_with(&folder)),
+        glob.contains(&file) && glob.iter().all(|path| path.starts_with(&canonical_folder)),
         "a glob still selects what it matches: {glob:?}"
     );
     let whole = selected(&folder.to_string_lossy());
     assert!(
-        whole.len() > 1 && whole.contains(&file),
+        whole.len() > 1
+            && whole.contains(&file)
+            && whole.iter().all(|path| path.starts_with(&canonical_folder)),
         "a folder selects every feature file in it: {whole:?}"
     );
     assert!(
-        selected(&format!("{}/no-such-*.feature", folder.display())).is_empty(),
+        selected(&pattern("no-such-*.feature")).is_empty(),
         "a glob that matches nothing selects nothing (the guards then refuse the run)"
     );
 }
