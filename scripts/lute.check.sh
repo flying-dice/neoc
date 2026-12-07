@@ -145,12 +145,14 @@ fi
 for yes in "run scripts/lute-tests.luau" "run ./scripts/lute-tests.check.luau" "run lute-tests.luau --neoc x" \
   "scripts/lute-tests.luau --neoc x" "run --profile scripts/lute-tests.luau" "--profile scripts/lute-tests.check.luau" \
   "run --profile --frequency 1000 scripts/lute-tests.luau" "run scripts/lute-tests" "run scripts/lute-tests.luau/" \
-  "run some.luau scripts/lute-tests.luau" "run scripts/lute-tests.check/"; do
+  "run some.luau scripts/lute-tests.luau" "run scripts/lute-tests.check/" "run scripts/lute-tests.luau --json -h" \
+  "run scripts/lute-tests.luau --version"; do
   # shellcheck disable=SC2086
   if lute_gate_applies $yes; then echo "ok    gated: $yes"; else echo "FAIL  not gated: $yes"; failures=$((failures + 1)); fi
 done
 for no in "run some.luau" "--version" "run scripts/lute-tests.luau.bak" "run --help scripts/lute-tests.luau" "-h scripts/lute-tests.luau" \
-  "run scripts/lute-tests.luau --version" "run scripts/lute-tests.fixtures" ""; do
+  "run scripts/lute-tests.fixtures" "lint scripts/lute-tests.luau" "check scripts/lute-tests.luau" \
+  "compile scripts/lute-tests.luau" ""; do
   # shellcheck disable=SC2086
   if lute_gate_applies $no; then echo "FAIL  gated: $no"; failures=$((failures + 1)); else echo "ok    not gated: $no"; fi
 done

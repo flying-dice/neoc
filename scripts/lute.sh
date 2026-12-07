@@ -44,13 +44,21 @@ set -eu
 
 # Whether the arguments run a gate script. Lute's own options are not parsed (they take operands, and `run` is optional),
 # so the rule is one that cannot be bypassed: the run is gated when any argument names a gate script, that is, when its
-# last path component, less trailing slashes and a `.luau` extension, is `lute-tests` or `lute-tests.check`. The
-# exception is a request that prints and runs no script: `--help`, `-h` or `--version`.
+# last path component, less trailing slashes and a `.luau` extension, is `lute-tests` or `lute-tests.check`. Two things
+# run no script and are left alone: a first argument that is another Lute command (`lint`, `check`, `compile`, `setup`,
+# `pkg`, ...: anything but `run` or a path), and `--help`, `-h` or `--version` before the gate script (after it, such a
+# word is the script's or an option's operand, `--json -h`, and the run is still gated).
 lute_gate_applies() {
+  case "${1:-}" in
+    run | */* | *.luau) ;;
+    -*) ;;
+    lute-tests | lute-tests.check) ;;
+    *) return 1 ;;
+  esac
   gate_hit=
   for gate_arg in "$@"; do
     case "$gate_arg" in
-      --help | -h | --version) return 1 ;;
+      --help | -h | --version) [ -n "$gate_hit" ] || return 1 ;;
     esac
     while :; do
       case "$gate_arg" in
