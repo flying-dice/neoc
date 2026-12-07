@@ -24,7 +24,7 @@ use mlua::{Function, Lua};
 use crate::engine::{load_source, module_environment};
 use crate::lute::LuteModule;
 use crate::modules::{call_site, permission_denied, policy};
-use crate::resolve::{ModuleSource, lute_normalize, normalize};
+use crate::resolve::{ModuleSource, lute_normalize, network_root, normalize, normalize_rooted};
 
 /// The extensions a module file may have, in Luau's order.
 const EXTENSIONS: &[&str] = &["luau", "lua"];
@@ -259,9 +259,9 @@ impl LuteRequirer {
     }
 }
 
-/// `path` and `name` joined, normalised.
+/// `path` and `name` joined, normalised, a Windows network root kept (`//server/share/a`).
 fn join(path: &str, name: &str) -> String {
-    normalize(&if path.is_empty() { name.to_owned() } else { format!("{path}/{name}") })
+    normalize_rooted(&if path.is_empty() { name.to_owned() } else { format!("{path}/{name}") })
 }
 
 /// The module a file is, as Luau's require-by-string names it: the path without its extension, and a folder for its
@@ -352,8 +352,9 @@ impl Require for LuteRequirer {
     }
 
     fn to_parent(&mut self) -> Result<(), NavigateError> {
-        if self.path.is_empty() {
-            // The root: Luau stops looking for configuration here, and a path cannot climb above it.
+        if self.path.is_empty() || network_root(&self.path).is_some_and(|(_, rest)| rest.is_empty()) {
+            // The root, or a network share's: Luau stops looking for configuration here, and a path cannot climb above
+            // it.
             return Err(NavigateError::NotFound);
         }
         let parent = self.path.rsplit_once('/').map_or_else(String::new, |(parent, _)| parent.to_owned());
@@ -369,7 +370,14 @@ impl Require for LuteRequirer {
     }
 
     fn cache_key(&self) -> String {
-        self.chunk_name(self.resolved.as_deref().unwrap_or(&self.path))
+        let file = self.resolved.as_deref().unwrap_or(&self.path);
+        match self.root {
+            // the file as it is read, as Lute keys a file by its real path (`RequireVfs::getCacheKey`), not by its
+            // chunk name: `a\b.luau` and `a/b.luau` are two files where `\` is no separator, though both are named
+            // `./a/b.luau`
+            Root::Source => format!("file:{file}"),
+            Root::Mount(_) | Root::Native => self.chunk_name(file),
+        }
     }
 
     fn has_config(&self) -> bool {
@@ -428,9 +436,9 @@ impl Require for LuteRequirer {
             lua.try_app_data_ref::<crate::package::RequireOnce>().ok().flatten().map(|once| once.0.clone());
         match once {
             Some(wrap) => {
-                let key = self.cache_key();
-                let label = key.strip_prefix('@').unwrap_or(&key).to_owned();
-                wrap.call((format!("path:{key}"), label, chunk))
+                let name = self.chunk_name(file);
+                let label = name.strip_prefix('@').unwrap_or(&name).to_owned();
+                wrap.call((format!("path:{}", self.cache_key()), label, chunk))
             }
             None => Ok(chunk),
         }
@@ -496,6 +504,98 @@ mod tests {
             [(".luaurc", r#"{"aliases": {"util": "lib\\util"}}"#), ("lib/util.luau", "return 'util'")];
         let answer = run(&files, "return require('@util')");
         assert_eq!(answer.as_deref().map_err(ToString::to_string), Ok("util"));
+    }
+
+    /// Files by the exact path asked for, as an operating system is handed it: nothing is normalised, so a test sees
+    /// the path a lookup reaches the files with.
+    struct ExactSource(std::collections::HashMap<String, Vec<u8>>);
+
+    impl ExactSource {
+        fn new(files: &[(&str, &str)]) -> Arc<Self> {
+            Arc::new(Self(
+                files.iter().map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec())).collect(),
+            ))
+        }
+    }
+
+    impl crate::resolve::ModuleSource for ExactSource {
+        fn read(&self, path: &str) -> Option<Vec<u8>> {
+            self.0.get(path).cloned()
+        }
+
+        fn is_dir(&self, path: &str) -> bool {
+            path.is_empty() || self.0.keys().any(|file| file.starts_with(&format!("{path}/")))
+        }
+    }
+
+    /// `script` run as the chunk `chunk`, requiring from `source`: its answer, or the error's text.
+    fn run_from(source: Arc<ExactSource>, chunk: &str, script: &str) -> Result<String, String> {
+        let lua = mlua::Lua::new();
+        let require = lua.create_require_function(LuteRequirer::new(source)).map_err(|e| e.to_string())?;
+        lua.globals().set("require", require).map_err(|e| e.to_string())?;
+        lua.load(script).set_name(chunk).eval::<String>().map_err(|e| e.to_string())
+    }
+
+    /// An alias to a Windows network folder (`\\server\share\util`) reaches the files at that network root, written
+    /// `//server/share/...` (which Windows opens as the same network path), not at `/server/share/...` on the current
+    /// drive; the module is named from that root too.
+    #[test]
+    fn an_alias_to_a_network_folder_keeps_its_root() {
+        let source = ExactSource::new(&[
+            // a Luau string, so the alias's path has one `\` where it is written `\\` (Luau's JSON keeps escapes)
+            (".config.luau", r#"return { luau = { aliases = { util = "\\\\server\\share\\util" } } }"#),
+            ("//server/share/util.luau", "return debug.info(1, 's')"),
+            ("/server/share/util.luau", "return 'the current drive'"),
+        ]);
+        let answer = run_from(source, "main.luau", "return require('@util')");
+        assert_eq!(answer.as_deref(), Ok("//server/share/util.luau"));
+    }
+
+    /// A script whose chunk is named at a network root, written either way, requires its neighbours from that root, and
+    /// their own neighbours from there: every join keeps the root.
+    #[test]
+    fn a_chunk_at_a_network_root_requires_from_that_root() {
+        let files = [
+            ("//server/share/lib/a.luau", "return require('./b') .. require('../c')"),
+            ("//server/share/lib/b.luau", "return 'b'"),
+            ("//server/share/c.luau", "return 'c'"),
+            ("/server/share/lib/a.luau", "return 'the current drive'"),
+            ("//server/x.luau", "return 'above the share'"),
+        ];
+        for chunk in ["@//server/share/main.luau", r"@\\server\share\main.luau"] {
+            let answer = run_from(ExactSource::new(&files), chunk, "return require('./lib/a')");
+            assert_eq!(answer.as_deref(), Ok("bc"), "{chunk}");
+        }
+        // the share is the root: a path does not climb above it
+        let answer =
+            run_from(ExactSource::new(&files), "@//server/share/main.luau", "return require('../x')");
+        assert!(answer.is_err(), "{answer:?}");
+    }
+
+    /// Two files whose names differ only in `\` and `/` (`a\b.luau` and `a/b.luau`, two files where `\` is no
+    /// separator) are two modules, though Lute names both `./a/b.luau`: the cache is keyed by the file, as Lute's
+    /// (`RequireVfs::getCacheKey`, the real path), and the name is only shown.
+    #[test]
+    fn two_files_named_alike_are_two_modules() {
+        let files = [
+            (".config.luau", r#"return { luau = { aliases = { ab = "./a\\b" } } }"#),
+            ("a\\b.luau", "return 'backslash ' .. debug.info(1, 's')"),
+            ("a/b.luau", "return 'slash ' .. debug.info(1, 's')"),
+        ];
+        let script = "return require('@ab') .. ', ' .. require('./a/b')";
+        let answer = run(&files, script);
+        assert_eq!(
+            answer.as_deref().map_err(ToString::to_string),
+            Ok("backslash ./a/b.luau, slash ./a/b.luau")
+        );
+        // an engine runs each module's top level once by the same key
+        let source = MemorySource::new(
+            files.iter().map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec())),
+        );
+        let config = crate::package::PackageConfig::default().reading(Arc::new(source));
+        let lua = crate::package::make_engine(crate::Life::new(), &config).unwrap();
+        let answer: String = lua.load(script).set_name("@main.luau").eval().unwrap();
+        assert_eq!(answer, "backslash ./a/b.luau, slash ./a/b.luau");
     }
 
     #[test]

@@ -152,6 +152,9 @@ pub struct Permissions {
     accepted: Option<PathBuf>,
     /// The source of `<eval>`, which is not a file.
     eval_source: Option<String>,
+    /// The script being run: the name its chunk has (as Lute names it, `./main.luau`) and the file it was read from,
+    /// which is where a line at a call site in it is read, as the name may not be that file's path.
+    script: Option<(String, PathBuf)>,
     prompter: Option<Mutex<Box<dyn Prompter>>>,
     state: Mutex<State>,
 }
@@ -175,6 +178,7 @@ impl Permissions {
             dir,
             accepted: None,
             eval_source: None,
+            script: None,
             prompter: None,
             state: Mutex::new(state),
         }
@@ -209,6 +213,15 @@ impl Permissions {
         self
     }
 
+    /// The script file being run, by the path it was opened by: a call site in it shows its line from that file, not
+    /// from the file its chunk's name would name (`a\b.lua` is named `./a/b.lua`, a different file where `\` is no
+    /// separator).
+    #[must_use]
+    pub fn with_script(mut self, path: &str) -> Self {
+        self.script = Some((neoc_vm::resolve::lute_path(path), PathBuf::from(path)));
+        self
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state
             .lock()
@@ -219,7 +232,12 @@ impl Permissions {
         let text = if site.chunk == "<eval>" {
             self.eval_source.clone()?
         } else {
-            fs::read_to_string(&site.chunk).ok()?
+            let file = self
+                .script
+                .as_ref()
+                .filter(|(name, _)| *name == site.chunk)
+                .map_or_else(|| Path::new(&site.chunk), |(_, path)| path.as_path());
+            fs::read_to_string(file).ok()?
         };
         let line = text.lines().nth(site.line.checked_sub(1)?)?.trim();
         (!line.is_empty()).then(|| line.to_owned())
@@ -597,6 +615,48 @@ mod tests {
             ["lib:json"]
         );
         assert_eq!(policy.granted().unwrap(), ["lib:json"]);
+    }
+
+    /// A prompter that keeps the line each question shows, and allows once.
+    struct Shown(Arc<Mutex<Vec<Option<String>>>>);
+
+    impl Prompter for Shown {
+        fn ask(&mut self, request: &Request<'_>) -> Answer {
+            self.0
+                .lock()
+                .unwrap()
+                .push(request.line_text.map(str::to_owned));
+            Answer::Once
+        }
+    }
+
+    /// Story 002: the prompt shows the source line of the `require`, read from the script file that is running, not from
+    /// the file its chunk's name names. A script at `a\b.lua` is named `./a/b.lua` (as Lute names it), another file
+    /// where `\` is no separator; where it is one, the two are the same file.
+    #[test]
+    fn the_line_shown_is_read_from_the_script_that_is_running() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("a")).unwrap();
+        fs::write(
+            dir.path().join("a/b.lua"),
+            "-- another file\nlocal other = true\n",
+        )
+        .unwrap();
+        let script = format!("{}/a\\b.lua", dir.path().display());
+        fs::write(&script, "local x = 1\nlocal http = require(\"lib:http\")\n").unwrap();
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let policy = Permissions::new([], false, Context::Run, dir.path().to_path_buf())
+            .with_prompter(Box::new(Shown(shown.clone())))
+            .with_script(&script);
+        let site = CallSite {
+            chunk: neoc_vm::resolve::lute_path(&script),
+            line: 2,
+        };
+        assert!(policy.permit("lib:http", &site).is_ok());
+        assert_eq!(
+            *shown.lock().unwrap(),
+            [Some("local http = require(\"lib:http\")".to_owned())]
+        );
     }
 
     fn line_prompt(input: &str) -> (Answer, String) {

@@ -234,7 +234,7 @@ fn run_command(run_args: RunArgs) -> Result<(), String> {
         package::run(path, args, &permissions);
         return Ok(());
     }
-    let config = build_package_config(&permissions, eval.as_deref())
+    let config = build_package_config(&permissions, eval.as_deref(), script.as_deref())
         .map_err(|e| format!("{:?}", miette::Report::new(*e)))?;
     install_shutdown_handler();
     block_on_runtime_outcome(trace_mode(eval.as_deref()), async move {
@@ -266,10 +266,12 @@ fn check_known(modules: &[String], origin: &str) -> Result<(), Box<NeocError>> {
 }
 
 /// What `package` and `require` are made of for this run: `neoc.json`, `--allow` and `NEOC_ALLOW` grant modules, `-A` grants
-/// them all, and a person at a terminal is asked about the rest.
+/// them all, and a person at a terminal is asked about the rest, shown the line of the `require` from `eval_source` or
+/// the `script` file.
 fn build_package_config(
     flags: &PermissionFlags,
     eval_source: Option<&str>,
+    script: Option<&str>,
 ) -> Result<PackageConfig, Box<NeocError>> {
     let dir = env::current_dir().map_err(|e| {
         Box::new(NeocError::Runtime(format!(
@@ -290,6 +292,9 @@ fn build_package_config(
     let mut policy = policy_for(flags, allow, dir, config.map(|c| c.path));
     if let Some(source) = eval_source {
         policy = policy.with_eval_source(source);
+    }
+    if let Some(path) = script {
+        policy = policy.with_script(path);
     }
     Ok(fs_package_config(Some(Arc::new(policy))))
 }

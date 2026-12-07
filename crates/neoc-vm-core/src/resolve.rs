@@ -144,12 +144,35 @@ pub fn normalize(path: &str) -> String {
     if absolute { format!("/{joined}") } else { joined }
 }
 
-/// `path` [normalised](normalize) with `\` taken for a separator as `/` is, on every system, as Luau's `normalizePath`
-/// splits a path (`splitPath` splits at either, and the parts are joined with `/`): `C:\a\..\b.luau` is `C:/b.luau`.
-/// What Lute resolves a requiring chunk's name and an alias's path through (`FileVfs::doReset`).
+/// `path`, written with `/`, split after its Windows network root (`//server/share`), when it has one: two separators
+/// then a name (three separators are an absolute path's), and the share after the server, when there is one.
+#[must_use]
+pub fn network_root(path: &str) -> Option<(&str, &str)> {
+    let rest = path.strip_prefix("//").filter(|rest| !rest.starts_with('/'))?;
+    let end = rest.match_indices('/').nth(1).map_or(rest.len(), |(at, _)| at);
+    Some(path.split_at(2 + end))
+}
+
+/// `path` [normalised](normalize), with a Windows network root (`//server/share`) kept as it is: `..` does not climb
+/// above the share, as Windows has it. Only `/` is a separator, so a `\` in a component stays in the file's name.
+#[must_use]
+pub fn normalize_rooted(path: &str) -> String {
+    match network_root(path) {
+        Some((root, rest)) => match normalize(&format!("/{rest}")).as_str() {
+            "/" => root.to_owned(),
+            rest => format!("{root}{rest}"),
+        },
+        None => normalize(path),
+    }
+}
+
+/// `path` [normalised](normalize_rooted) with `\` taken for a separator as `/` is, on every system, as Luau's
+/// `normalizePath` splits a path (`splitPath` splits at either, and the parts are joined with `/`): `C:\a\..\b.luau` is
+/// `C:/b.luau`, and a network root is kept (`\\server\share\a` is `//server/share/a`). What Lute resolves a requiring
+/// chunk's name and an alias's path through (`FileVfs::doReset`).
 #[must_use]
 pub fn lute_normalize(path: &str) -> String {
-    normalize(&path.replace('\\', "/"))
+    normalize_rooted(&path.replace('\\', "/"))
 }
 
 /// `path` as Lute names a file (Luau's `normalizePath`): [normalised as Lute normalises](lute_normalize), so every
@@ -159,11 +182,7 @@ pub fn lute_normalize(path: &str) -> String {
 /// names is opened from it. What an error, `debug.info` and a stack trace call a script's files.
 #[must_use]
 pub fn lute_path(path: &str) -> String {
-    let path = path.replace('\\', "/");
-    if let Some(rest) = path.strip_prefix("//").filter(|rest| !rest.starts_with('/')) {
-        return format!("//{}", normalize(rest));
-    }
-    let normalized = normalize(&path);
+    let normalized = lute_normalize(path);
     let absolute = normalized.starts_with('/') || normalized.as_bytes().get(1) == Some(&b':');
     if absolute || normalized == ".." || normalized.starts_with("../") {
         normalized
@@ -267,6 +286,21 @@ mod tests {
         assert_eq!(lute_normalize(r"C:\a\..\b.luau"), "C:/b.luau");
         assert_eq!(lute_normalize(r"\a\\b\.\c"), "/a/b/c");
         assert_eq!(lute_normalize("lib/a.luau"), "lib/a.luau");
+    }
+
+    /// A Windows network root (`\\server\share`) is kept through normalising, written `//server/share`, and `..` does
+    /// not climb above the share, as Windows has it; three separators are an absolute path, not a network root.
+    #[test]
+    fn a_network_root_is_kept() {
+        assert_eq!(lute_normalize(r"\\server\share\util"), "//server/share/util");
+        assert_eq!(lute_normalize(r"\\server\share\a\..\.\b.luau"), "//server/share/b.luau");
+        assert_eq!(lute_normalize("//server/share/../../x"), "//server/share/x");
+        assert_eq!(lute_normalize("//server/share/.."), "//server/share");
+        assert_eq!(lute_normalize("//server"), "//server");
+        assert_eq!(lute_normalize("///server/share"), "/server/share");
+        assert_eq!(normalize_rooted(r"//server/share/a\b/../c"), "//server/share/c");
+        assert_eq!(normalize_rooted(r"lib/a\b"), r"lib/a\b");
+        assert_eq!(lute_path(r"\\server\share\..\main.luau"), "//server/share/main.luau");
     }
 
     #[test]
