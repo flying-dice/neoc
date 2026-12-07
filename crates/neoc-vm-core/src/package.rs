@@ -173,9 +173,9 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     // `package.preload`; neoc's own (`@neoc/fs`) are the resolver's `@neoc` mount
     let preload = lua.create_table()?;
     for pair in built_ins.pairs::<String, Function>() {
-        let (name, loader) = pair?;
+        let (name, entry) = pair?;
         if !crate::modules::is_scoped(&name) {
-            preload.raw_set(name, loader)?;
+            preload.raw_set(name, entry)?;
         }
     }
     lua.set_named_registry_value(BUILT_INS, built_ins)?;
