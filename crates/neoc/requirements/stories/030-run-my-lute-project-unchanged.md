@@ -121,6 +121,7 @@ Bringing module authoring into line with the pivot (decisions 033-036), so exist
 
 Follow-ups after v0.3.0 (not blocking it):
 
+- **Luau coverage for repository tooling.** The Luau tooling (`scripts/lute-tests.luau`, `scripts/lute-tests.check.luau`) has no measured line coverage: neither neoc nor the pinned Lute exposes Luau's line coverage (`lua_getcoverage`; mlua offers `Function::coverage`). Until a runtime does, Luau tooling is a justified coverage exclusion, held by the self-check's per-rule fixtures (supervisor's PR 13 audit, 2026-12-07). Give neoc a coverage option, then measure every Luau tooling script to the same 100% bar.
 - **Port `neoc-kit` to Luau.** It is a shipped tool (module authors run it inside the kit image) written in Python, so the
   image carries a Python runtime only for it; written in Luau it would run on neoc, the runtime it serves, and the image
   would need no Python.
