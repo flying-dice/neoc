@@ -804,16 +804,14 @@ mod tests {
         globals.set("plain", &plain)?;
         lua.load("formatted = 0\nnamed = setmetatable({}, { __tostring = function() formatted += 1 return 'config not found' end })")
             .exec()?;
-        for (raised, message) in
-            [("plain", format!("table: {:p}", plain.to_pointer())), ("named", "config not found".to_owned())]
-        {
+        // a plain table's message is its address, which mlua writes as the platform's `%p` does (`0x` on Linux and
+        // macOS, none on Windows), so only its prefix is compared; the frames after it are compared exactly
+        for (raised, message) in [("plain", "table: "), ("named", "config not found")] {
             let error = failed_thread(&lua, &format!("fail(coroutine.running(), {raised}, frames)"))?;
             let report = lute_report(&error);
-            assert!(
-                report
-                    .starts_with(&format!("{message}\n[C] function error\n./config.luau:3\n\nstacktrace:\n")),
-                "{report}"
-            );
+            let (first, rest) = report.split_once('\n').unwrap_or((&report, ""));
+            assert!(first.starts_with(message) && (raised == "plain" || first == message), "{report}");
+            assert!(rest.starts_with("[C] function error\n./config.luau:3\n\nstacktrace:\n"), "{report}");
         }
         assert_eq!(globals.get::<i64>("formatted")?, 1, "the __tostring ran again");
         for body in [

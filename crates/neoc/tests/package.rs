@@ -512,7 +512,7 @@ fn a_compiled_executable_carries_scoped_grants_without_looking_for_a_library() {
         .output()
         .unwrap();
     assert_eq!(
-        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n"),
         "table\ttable\n",
         "{}",
         String::from_utf8_lossy(&run.stderr)
