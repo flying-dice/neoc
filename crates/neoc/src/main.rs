@@ -454,6 +454,8 @@ fn main() {
     match Cli::parse_from(command_line(env::args_os())).command {
         Commands::Init(args) => ok_or_exit(init::run(&args)),
         Commands::Compile(args) => {
+            // coverage: the process's entry point; unit tests check every report a failure gives (`Failure::report`)
+            // and `tests/package.rs` checks the command
             let output =
                 compile::run(&args).unwrap_or_else(|failure| host::fail(&failure.report()));
             println!("built {}", output.display());

@@ -16,7 +16,7 @@ use neoc_vm::PackageConfig;
 use neoc_vm::modules::lib::compile::{Allowed, Native, pack};
 use neoc_vm::resolve::{expand, templates};
 
-use crate::config::FILE_NAME;
+use crate::config::{Config, FILE_NAME};
 use crate::errors::NeocError;
 use crate::package::Project;
 
@@ -91,7 +91,29 @@ fn native_grants<'a>(allow: &'a [String], origin: &str) -> Result<Vec<&'a str>, 
         .collect())
 }
 
+/// What `neoc.json` grants, and where that was written, as a refusal names it: nothing, from `neoc.json`, when the app
+/// has none.
+fn granted_in(config: Option<&Config>) -> (Vec<String>, String) {
+    config.map_or_else(
+        || (Vec::new(), FILE_NAME.to_owned()),
+        |config| (config.allow.clone(), config.path.display().to_string()),
+    )
+}
+
+/// The native libraries to bundle for the grants `allow` (written in `origin`), each found on `cpath`: a grant neoc has
+/// no such name for is refused before any is looked for.
+fn natives(cpath: &str, allow: &[String], origin: &str) -> Result<Vec<Native>, Failure> {
+    native_grants(allow, origin)
+        .map_err(Failure::Refused)?
+        .into_iter()
+        .map(|name| library(cpath, name).map_err(Failure::Error))
+        .collect()
+}
+
 /// Writes the executable and returns where.
+///
+/// coverage: it changes the process's working directory and copies the running executable, so the integration tests
+/// (`tests/package.rs`) drive it; what it decides is unit-tested ([`granted_in`], [`natives`], [`Failure::report`]).
 ///
 /// # Errors
 /// `neoc.json` or the entry cannot be read, `neoc.json` grants a module neoc has no such name for, a native module it
@@ -114,18 +136,12 @@ pub fn run(args: &Compile) -> Result<PathBuf, Failure> {
         )));
     }
     let source = project.bundle(entry)?;
-    let (allow, origin) = project.config.as_ref().map_or_else(
-        || (Vec::new(), FILE_NAME.to_owned()),
-        |config| (config.allow.clone(), config.path.display().to_string()),
-    );
+    let (allow, origin) = granted_in(project.config.as_ref());
     // Where a native library is built is where the app points `package.cpath` (the bundle holds every script), then
     // `LUA_CPATH`.
     let cpath =
         literal_cpath_templates(&source).join(";") + ";" + &PackageConfig::default().cpath();
-    let mut natives = Vec::new();
-    for name in native_grants(&allow, &origin).map_err(Failure::Refused)? {
-        natives.push(library(&cpath, name)?);
-    }
+    let natives = natives(&cpath, &allow, &origin)?;
     let stub = std::env::current_exe().map_err(|e| format!("cannot find neoc itself: {e}"))?;
     pack(
         &stub,
@@ -187,6 +203,44 @@ mod tests {
                 "{name}: {refused:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_grants_are_neoc_jsons_and_named_by_its_path() {
+        assert_eq!(granted_in(None), (Vec::new(), "neoc.json".to_owned()));
+        let config = Config::parse(
+            Path::new("app/neoc.json"),
+            r#"{ "allow": ["@neoc/fs", "my_lib"] }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            granted_in(Some(&config)),
+            (grants(&["@neoc/fs", "my_lib"]), "app/neoc.json".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_native_library_is_looked_for_only_after_every_grant_is_known() {
+        let nowhere = "/nonexistent/neoc-compile-test/?.so";
+        let Ok(none) = natives(
+            nowhere,
+            &grants(&["@neoc/time", "@lute/system"]),
+            "neoc.json",
+        ) else {
+            panic!("a built-in grant was looked for as a library");
+        };
+        assert!(none.is_empty());
+        let Err(Failure::Refused(_)) = natives(nowhere, &grants(&["lib:json"]), "neoc.json") else {
+            panic!("lib:json was not refused");
+        };
+        let Err(Failure::Error(missing)) = natives(nowhere, &grants(&["my_lib"]), "neoc.json")
+        else {
+            panic!("an unbuilt library was not reported");
+        };
+        assert!(
+            missing.contains("native module `my_lib` is allowed in neoc.json but is not built"),
+            "{missing}"
+        );
     }
 
     #[test]
