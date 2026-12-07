@@ -26,6 +26,10 @@ tokio = { workspace = true }
 rustix = { version = "1", features = ["process", "event"] }
 # `homedir`'s fallback, as libuv's: the account's entry in the password database (`getpwuid_r`).
 nix = { version = "0.32", default-features = false, features = ["user"] }
+# A handler for `SIGCHLD` before the first child starts, as libuv installs one in `uv_spawn`: with `SIGCHLD` ignored
+# (inherited from whoever started neoc) Linux reaps each child itself and the wait would find nothing. `flag` is the
+# crate's safe registration.
+signal-hook = { version = "0.4", default-features = false }
 
 [lints]
 workspace = true

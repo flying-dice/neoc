@@ -50,7 +50,7 @@ pub fn open(lua: &Lua) -> mlua::Result<Table> {
 /// (absent or `nil` is 0; a number, or a string Luau reads as one, is truncated toward zero to a C `int`, so `1.5` is
 /// 1 and `"3.5"` is 3; anything else is refused), and the program ends as C's `exit` ends it, with what was printed
 /// written out. neoc ends it as it ends every run ([`neoc_vm_std::exit`]): the processes the script started are
-/// killed first.
+/// killed first, and `std::process::exit` writes out Rust's `stdout` and C's (where `print` writes) as it ends.
 fn exit(lua: &Lua) -> mlua::Result<Function> {
     function(lua, |lua, code: Option<Value>| -> LuteResult<()> {
         let code = match code {
@@ -63,7 +63,6 @@ fn exit(lua: &Lua) -> mlua::Result<Function> {
                 exit_code(number)
             }
         };
-        flush();
         neoc_vm_std::exit(code)
     })
 }
@@ -96,14 +95,20 @@ fn homedir(lua: &Lua) -> mlua::Result<Function> {
         const HOME: &[u8] = b"USERPROFILE";
         #[cfg(not(windows))]
         const HOME: &[u8] = b"HOME";
-        const NONE: &str = "failed to get home directory: no such file or directory";
-        let Some(home) = env::get(HOME).or_else(account_home) else {
-            // coverage-excluded: only with `HOME` unset and no home for the account in the password database,
-            // which a test cannot arrange for the account it runs as
-            return Err(LuteError::Located(NONE.into()));
-        };
-        Ok(lua.create_string(home)?)
+        Ok(lua.create_string(home_from(env::get(HOME), account_home)?)?)
     })
+}
+
+/// The home folder from the variable's value (`HOME`, `USERPROFILE`) when it is set, and otherwise from the account
+/// (asked only then), as `uv_os_homedir` looks; neither is Lute's error.
+fn home_from(variable: Option<Vec<u8>>, account: impl FnOnce() -> Option<Vec<u8>>) -> LuteResult<Vec<u8>> {
+    let Some(home) = variable.or_else(account) else {
+        // coverage-unit-only: only an account with no entry in the password database and no `HOME` reaches this (a
+        // container run with a uid of its own, as Lute's image shows with `--user 4242`), and the runner cannot
+        // change the account it runs neoc as
+        return Err(LuteError::Located("failed to get home directory: no such file or directory".into()));
+    };
+    Ok(home)
 }
 
 /// The home folder of the account neoc runs as, as libuv's `uv__getpwuid_r(geteuid())` finds it: never `HOME`.
@@ -149,14 +154,6 @@ fn args(lua: &Lua) -> mlua::Result<Table> {
     let args = lua.create_sequence_from(neoc_vm_core::lute::invocation(lua).unwrap_or_default())?;
     args.set_readonly(true);
     Ok(args)
-}
-
-/// Writes out what Rust's standard streams hold, as C's `exit` flushes C's: `print` writes through C's `stdout`, which
-/// `exit` flushes, and a module's writes through Rust's are flushed here.
-fn flush() {
-    use std::io::Write as _;
-    let _ = std::io::stdout().flush();
-    let _ = std::io::stderr().flush();
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! Unit tests of `lib.rs`: the module's table and its functions, variant by variant.
 
-use super::{exit_code, open};
+use super::{exit_code, home_from, open};
+use neoc_vm_core::lute::LuteError;
 use neoc_vm_core::mlua;
 
 /// A Lua with `process` as a global.
@@ -141,6 +142,28 @@ fn home_and_exec_path_are_the_systems() {
     }
 }
 
+/// `HOME` answers when it is set, and the account is asked only then; with neither, Lute's error.
+#[test]
+fn home_is_the_variable_then_the_account_then_lutes_error() {
+    let asked = std::cell::Cell::new(false);
+    let account = || {
+        asked.set(true);
+        Some(b"/from/the/account".to_vec())
+    };
+    assert_eq!(home_from(Some(b"/from/home".to_vec()), account).ok().as_deref(), Some(&b"/from/home"[..]));
+    assert!(!asked.get(), "the account was asked though HOME is set");
+    // set but empty still answers, as `uv_os_homedir` takes it
+    assert_eq!(home_from(Some(Vec::new()), account).ok().as_deref(), Some(&b""[..]));
+    assert_eq!(home_from(None, account).ok().as_deref(), Some(&b"/from/the/account"[..]));
+    assert!(asked.get());
+    match home_from(None, || None) {
+        Err(LuteError::Located(message)) => {
+            assert_eq!(message, "failed to get home directory: no such file or directory");
+        }
+        _ => panic!("no home was not refused in Lute's words"),
+    }
+}
+
 #[test]
 fn args_are_the_invocation_recorded_before_the_script_ran() {
     let lua = mlua::Lua::new();
@@ -181,12 +204,13 @@ fn run_gives_how_the_process_ended_and_what_it_wrote() {
     let lua = lua();
     let (ok, code, out, err, signal): (bool, f64, String, String, Option<String>) = lua
         .load(
-            "local r = process.run({ 'sh', '-c', 'printf \"a\\r\\nb\"; printf e >&2; exit 3' }) \
+            "local r = process.run({ 'sh', '-c', 'printf \"a\\r\\nb\"; printf \"e\\r\\nf\" >&2; exit 3' }) \
              return r.ok, r.exitcode, r.stdout, r.stderr, r.signal",
         )
         .eval()
         .unwrap();
-    assert_eq!((ok, code, out.as_str(), err.as_str(), signal), (false, 3.0, "a\nb", "e", None));
+    // each `\r\n` made `\n` in both streams
+    assert_eq!((ok, code, out.as_str(), err.as_str(), signal), (false, 3.0, "a\nb", "e\nf", None));
 
     let (ok, code, signal): (bool, f64, String) = lua
         .load("local r = process.run({ 'sh', '-c', 'kill -9 $$' }) return r.ok, r.exitcode, r.signal")
@@ -214,6 +238,30 @@ fn run_takes_a_folder_an_environment_and_streams() {
     assert_eq!((dir.as_str(), var.as_str(), none.as_str(), inherited.as_str()), ("/\n", "y", "", ""));
 }
 
+/// An empty `cwd` is no folder, as Lute's `if (!opts.cwd.empty())` has it: the program runs in neoc's own.
+#[cfg(unix)]
+#[test]
+fn an_empty_cwd_runs_the_program_in_the_working_folder() {
+    let out: String =
+        lua().load(r#"return process.run({ "pwd", "-P" }, { cwd = "" }).stdout"#).eval().unwrap();
+    let here = std::env::current_dir().unwrap().canonicalize().unwrap();
+    assert_eq!(out, format!("{}\n", here.display()));
+}
+
+/// Strings reach the system as Lute's C reads them, up to their first NUL byte: an argument of `run`, and the name
+/// `env` is indexed with.
+#[cfg(unix)]
+#[test]
+fn an_argument_and_a_variable_name_end_at_their_first_nul() {
+    let lua = lua();
+    let out: String = lua.load(r#"return process.run({ "printf", "[%s]", "a\0b" }).stdout"#).eval().unwrap();
+    assert_eq!(out, "[a]");
+    let (cut, path): (Option<String>, Option<String>) =
+        lua.load(r#"return process.env["PATH\0x"], process.env.PATH"#).eval().unwrap();
+    assert!(path.is_some(), "the test runs with no PATH");
+    assert_eq!(cut, path);
+}
+
 #[cfg(unix)]
 #[test]
 fn env_is_read_written_and_reaches_the_processes_started() {
@@ -235,10 +283,16 @@ fn env_is_read_written_and_reaches_the_processes_started() {
         .eval()
         .unwrap();
     assert_eq!((set.as_str(), child.as_str(), walked, unset), ("v", "v", true, true));
-    assert_eq!(
-        caught(&lua, "process.env['A=B'] = 'x'"),
-        "main.luau:1: Failed to set environment variable: invalid argument"
-    );
+    for (code, message) in [
+        ("process.env['A=B'] = 'x'", "Failed to set environment variable: invalid argument"),
+        ("process.env[''] = 'x'", "Failed to set environment variable: invalid argument"),
+        ("process.env['A=B'] = nil", "Failed to set environment variable: invalid argument"),
+        ("process.env.X = {}", "invalid argument #3 to '__newindex' (string expected, got table)"),
+        ("process.env[{}] = 'x'", "invalid argument #2 to '__newindex' (string expected, got table)"),
+        ("return process.env[true]", "invalid argument #2 to '__index' (string expected, got boolean)"),
+    ] {
+        assert_eq!(caught(&lua, code), format!("main.luau:1: {message}"), "{code}");
+    }
 }
 
 /// Where the script may yield, as a script neoc runs may, the call waits without holding the thread: on a runtime
@@ -537,6 +591,20 @@ fn bad_arguments_are_refused_as_lute_refuses_them() {
             "invalid argument #-1 to 'run' (string expected, got table)",
         ),
         ("process.run({ 'echo' }, { env = 'x' })", "process option 'env' must be a table"),
+        (
+            "process.run({ 'echo' }, { env = { A = {} } })",
+            "invalid argument #-1 to 'run' (string expected, got table)",
+        ),
+        (
+            "process.run({ 'echo' }, { env = { [true] = 'x' } })",
+            "invalid argument #-2 to 'run' (string expected, got boolean)",
+        ),
+        (
+            "process.system('echo', { env = { [true] = 'x' } })",
+            "invalid argument #-2 to 'system' (string expected, got boolean)",
+        ),
+        ("process.system('echo', { stdio = 'loud' })", "Invalid stdio kind: loud"),
+        ("process.system('echo', 'x')", "process options must be a table"),
         ("process.run({ 'echo' }, 'x')", "process options must be a table"),
         ("process.run({ 'echo' }, { stdio = 'loud' })", "Invalid stdio kind: loud"),
         ("process.system(nil)", "invalid argument #1 to 'system' (string expected, got nil)"),
@@ -572,16 +640,31 @@ fn env_var_is_the_environment_as_the_script_left_it() {
 /// The variable that tells a child of [`in_a_child`] what to do; the child tests do nothing without it.
 const CHILD: &str = "NEOC_LUTE_PROCESS_CHILD";
 
-/// Runs the ignored test `name` of `program` (this test binary, or a copy of it) alone, in a child process with
-/// [`CHILD`] set to `what`, for what would end or change this whole program (an exit, the working folder): its exit
-/// status and what it printed.
-fn in_a_child(program: &std::path::Path, name: &str, what: &str) -> (Option<i32>, String) {
-    let out = std::process::Command::new(program)
-        .args(["--exact", &format!("tests::{name}"), "--ignored", "--nocapture", "--test-threads=1"])
+/// Runs the ignored test `test` (its path in the crate: `tests::exit_child`) alone, through `command` (a test binary,
+/// or what starts one, with what the child is to inherit), in a child process with [`CHILD`] set to `what`, for what
+/// would end or change this whole program (an exit, the working folder, its environment): its exit status and what it
+/// printed.
+pub(crate) fn in_a_child(
+    mut command: std::process::Command,
+    test: &str,
+    what: &str,
+) -> (Option<i32>, String) {
+    let out = command
+        .args(["--exact", test, "--ignored", "--nocapture", "--test-threads=1"])
         .env(CHILD, what)
         .output()
         .unwrap();
     (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// This test binary, to run a child test of it with [`in_a_child`].
+pub(crate) fn this_binary() -> std::process::Command {
+    std::process::Command::new(std::env::current_exe().unwrap())
+}
+
+/// Whether this is the child [`in_a_child`] started for a test; a child test does nothing otherwise.
+pub(crate) fn in_the_child() -> bool {
+    std::env::var_os(CHILD).is_some()
 }
 
 /// In a child: a script that starts a long process on a task, prints, and exits with the code in [`CHILD`] (a Luau
@@ -616,12 +699,12 @@ fn exit_child() {
 #[cfg(unix)]
 #[test]
 fn exit_ends_the_program_with_the_code_given() {
-    let me = std::env::current_exe().unwrap();
     let dir = std::env::temp_dir().join(format!("neoc-lute-exit-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     for (code, status) in [("", 0), ("3", 3), ("2.9", 2), ("'4'", 4)] {
         let pid_file = dir.join(format!("{status}.pid"));
-        let (got, stdout) = in_a_child(&me, "exit_child", &format!("{}|{code}", pid_file.display()));
+        let (got, stdout) =
+            in_a_child(this_binary(), "tests::exit_child", &format!("{}|{code}", pid_file.display()));
         assert_eq!(got, Some(status), "exit({code}): {stdout}");
         assert!(stdout.contains("before\n"), "what was printed before exit({code}) was lost: {stdout}");
         let pid: i32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
@@ -638,7 +721,7 @@ fn exit_ends_the_program_with_the_code_given() {
 #[test]
 #[ignore = "run in a child process by cwd_fails_as_lute_words_it_once_the_folder_is_gone"]
 fn cwd_child() {
-    if std::env::var(CHILD).is_err() {
+    if !in_the_child() {
         return;
     }
     let dir = std::env::temp_dir().join(format!("neoc-lute-cwd-{}", std::process::id()));
@@ -652,7 +735,7 @@ fn cwd_child() {
 #[cfg(unix)]
 #[test]
 fn cwd_fails_as_lute_words_it_once_the_folder_is_gone() {
-    let (status, stdout) = in_a_child(&std::env::current_exe().unwrap(), "cwd_child", "1");
+    let (status, stdout) = in_a_child(this_binary(), "tests::cwd_child", "1");
     assert_eq!(status, Some(0), "{stdout}");
     assert!(
         stdout.contains("[main.luau:1: failed to get current working directory: no such file or directory]"),
@@ -664,7 +747,7 @@ fn cwd_fails_as_lute_words_it_once_the_folder_is_gone() {
 #[test]
 #[ignore = "run in a child process by exec_path_of_a_deleted_program_is_as_libuv_gives_it"]
 fn exec_path_child() {
-    if std::env::var(CHILD).is_err() {
+    if !in_the_child() {
         return;
     }
     std::fs::remove_file(std::env::current_exe().unwrap()).unwrap();
@@ -677,12 +760,17 @@ fn exec_path_child() {
 #[cfg(unix)]
 #[test]
 fn exec_path_of_a_deleted_program_is_as_libuv_gives_it() {
-    let dir = std::env::temp_dir().join(format!("neoc-lute-exe-{}", std::process::id()));
+    let me = std::env::current_exe().unwrap();
+    // beside this binary, so that the link below is on its file system
+    let dir = me.parent().unwrap().join(format!("neoc-lute-exe-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let dir = dir.canonicalize().unwrap();
     let copy = dir.join("copy");
-    std::fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
-    let (status, stdout) = in_a_child(&copy, "exec_path_child", "1");
+    // A second name for this binary, not a copy written out: Linux refuses to start a file that is open for writing
+    // anywhere (`ETXTBSY`), and a sibling test that starts a process while a copy is written holds the copy open so
+    // until that process's `exec`. A link opens nothing for writing.
+    std::fs::hard_link(&me, &copy).unwrap();
+    let (status, stdout) = in_a_child(std::process::Command::new(&copy), "tests::exec_path_child", "1");
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(status, Some(0), "{stdout}");
     if cfg!(target_vendor = "apple") {
@@ -692,5 +780,42 @@ fn exec_path_of_a_deleted_program_is_as_libuv_gives_it() {
         );
     } else {
         assert!(stdout.contains(&format!("[true|{}/copy (deleted)]", dir.display())), "{stdout}");
+    }
+}
+
+/// In a child started with `SIGCHLD` ignored: whether it was ignored when the child started and whether neoc handles
+/// it after a run (Linux, from `/proc/self/status`), and what the run gave.
+#[test]
+#[ignore = "run in a child process by a_program_runs_though_neoc_was_started_with_sigchld_ignored"]
+fn sigchld_child() {
+    if !in_the_child() {
+        return;
+    }
+    // bit 17 of the masks of ignored and of handled signals
+    let signal_mask = |field: &str| {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let mask = status.lines().find_map(|line| line.strip_prefix(field)).map_or("0", str::trim);
+        u64::from_str_radix(mask, 16).unwrap() & (1 << 16) != 0
+    };
+    let ignored = signal_mask("SigIgn:");
+    let (ok, out): (bool, String) =
+        lua().load("local r = process.run({ 'sh', '-c', 'echo hi' }) return r.ok, r.stdout").eval().unwrap();
+    println!("[{ignored}|{}|{ok}|{out}]", signal_mask("SigCgt:"));
+}
+
+/// A program runs and its result is read though neoc was started with `SIGCHLD` ignored, as it is in Lute: neoc
+/// handles `SIGCHLD` before its first child, as libuv does, so Linux keeps the child for the wait to reap.
+#[cfg(unix)]
+#[test]
+fn a_program_runs_though_neoc_was_started_with_sigchld_ignored() {
+    let mut perl = std::process::Command::new("perl");
+    perl.args(["-e", "$SIG{CHLD} = 'IGNORE'; exec @ARGV or die $!"]).arg(std::env::current_exe().unwrap());
+    let (status, stdout) = in_a_child(perl, "tests::sigchld_child", "1");
+    assert_eq!(status, Some(0), "{stdout}");
+    if cfg!(target_os = "linux") {
+        // ignored when it started, handled once it ran a program
+        assert!(stdout.contains("[true|true|true|hi\n]"), "{stdout}");
+    } else {
+        assert!(stdout.contains("|true|hi\n]"), "{stdout}");
     }
 }

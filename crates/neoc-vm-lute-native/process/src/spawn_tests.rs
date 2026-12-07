@@ -1,9 +1,149 @@
-//! Unit tests of `spawn.rs`: what `run` and `system` make of a process's output.
+//! Unit tests of `spawn.rs`: the shell `system` picks, what `run` and `system` make of a process's output, and the
+//! failures only a substitute for the system can cause (a pipe that fails, a wait the system refuses).
 
-use super::crlf_to_lf;
+use super::{crlf_to_lf, shell};
 
 #[test]
 fn crlf_becomes_lf_and_a_lone_cr_stays() {
     assert_eq!(crlf_to_lf(b"a\r\nb\rc\r"), b"a\nb\rc\r");
     assert_eq!(crlf_to_lf(b"\r\r\n"), b"\r\n");
+}
+
+/// The options' shell when it is not empty, else the variable's value when it fits Lute's 1024-byte buffer (1023
+/// bytes and its NUL), else the fallback.
+#[test]
+fn the_shell_is_the_named_one_then_the_variables_then_the_fallback() {
+    let fits = vec![b'/'; 1023];
+    let too_long = vec![b'/'; 1024];
+    assert_eq!(shell(Some(b"zsh"), Some(b"fish".to_vec()), "/bin/sh"), b"zsh");
+    assert_eq!(shell(Some(b""), Some(b"fish".to_vec()), "/bin/sh"), b"fish");
+    assert_eq!(shell(None, Some(b"fish".to_vec()), "/bin/sh"), b"fish");
+    assert_eq!(shell(None, Some(fits.clone()), "/bin/sh"), fits);
+    assert_eq!(shell(None, Some(too_long), "/bin/sh"), b"/bin/sh");
+    assert_eq!(shell(None, None, "/bin/sh"), b"/bin/sh");
+    // an empty variable is a value, as `uv_os_getenv` gives it, and the spawn refuses it
+    assert_eq!(shell(None, Some(Vec::new()), "/bin/sh"), b"");
+}
+
+/// A pipe that answers each read from a list: an error, or bytes (none: closed). Its descriptor is a socket whose
+/// other end is closed, so the wait for it (`poll`) always says it can be read.
+#[cfg(unix)]
+struct Scripted {
+    reads: std::collections::VecDeque<std::io::Result<Vec<u8>>>,
+    socket: std::os::unix::net::UnixStream,
+}
+
+#[cfg(unix)]
+impl Scripted {
+    fn new(reads: Vec<std::io::Result<Vec<u8>>>) -> Self {
+        let (socket, other) = std::os::unix::net::UnixStream::pair().unwrap();
+        drop(other);
+        Self { reads: reads.into(), socket }
+    }
+}
+
+#[cfg(unix)]
+impl std::io::Read for Scripted {
+    fn read(&mut self, chunk: &mut [u8]) -> std::io::Result<usize> {
+        let bytes = self.reads.pop_front().unwrap_or_else(|| Ok(Vec::new()))?;
+        chunk[..bytes.len()].copy_from_slice(&bytes);
+        Ok(bytes.len())
+    }
+}
+
+#[cfg(unix)]
+impl std::os::fd::AsFd for Scripted {
+    fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+        self.socket.as_fd()
+    }
+}
+
+/// What a reader of `pipe` holds once the pipe is done with.
+#[cfg(unix)]
+fn read_out(pipe: Scripted, stream: &str) -> neoc_vm_core::lute::LuteResult<Vec<u8>> {
+    let (done, finished) = std::sync::mpsc::channel();
+    let reader = super::Reader::start(pipe, done);
+    finished.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+    reader.take(stream)
+}
+
+/// A read a signal handler interrupted is tried again, and what came before and after it is kept.
+#[cfg(unix)]
+#[test]
+fn an_interrupted_read_is_tried_again_and_loses_nothing() {
+    let interrupted = || Err(std::io::ErrorKind::Interrupted.into());
+    let pipe = Scripted::new(vec![Ok(b"one ".to_vec()), interrupted(), Ok(b"two".to_vec()), interrupted()]);
+    assert_eq!(read_out(pipe, "stdout").ok().as_deref(), Some(&b"one two"[..]));
+}
+
+/// A pipe the system fails to read ends the call in Lute's words (`Process error: stdout read error: <libuv's text>`),
+/// whatever was read before it.
+#[cfg(unix)]
+#[test]
+fn a_failed_read_is_reported_in_lutes_words() {
+    let io_error = || Err(std::io::Error::from_raw_os_error(rustix::io::Errno::IO.raw_os_error()));
+    let pipe =
+        Scripted::new(vec![Ok(b"partial".to_vec()), Err(std::io::ErrorKind::Interrupted.into()), io_error()]);
+    let Err(neoc_vm_core::lute::LuteError::Plain(message)) = read_out(pipe, "stderr") else {
+        panic!("the failure was not reported as a plain error");
+    };
+    assert_eq!(message, "Process error: stderr read error: i/o error");
+}
+
+/// A process the wait is about to reap, as the wait sees it after `waitid` gave back.
+#[cfg(unix)]
+fn live(program: &str, args: &[&str]) -> super::Live {
+    let child = std::process::Command::new(program).args(args).spawn().unwrap();
+    super::Live { child: std::sync::Mutex::new(child) }
+}
+
+/// A `waitid` a signal handler interrupted is called again; the reap then says how the process ended.
+#[cfg(unix)]
+#[test]
+fn an_interrupted_wait_is_tried_again() {
+    use rustix::process::{WaitId, WaitIdOptions, waitid};
+    let process = live("true", &[]);
+    let mut calls = 0;
+    let status = process
+        .wait_until(|pid| {
+            calls += 1;
+            if calls == 1 {
+                return Err(rustix::io::Errno::INTR);
+            }
+            waitid(WaitId::Pid(pid), WaitIdOptions::EXITED | WaitIdOptions::NOWAIT).map(drop)
+        })
+        .unwrap();
+    assert!(status.success());
+    assert_eq!(calls, 2);
+}
+
+/// A `waitid` the system refuses (a sandbox's policy) is said at once, without the reap that would block until the
+/// process ended while holding the lock a kill needs.
+#[cfg(unix)]
+#[test]
+fn a_refused_wait_is_said_at_once_and_leaves_the_process_to_kill() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let process = live("sleep", &["30"]);
+    let started = std::time::Instant::now();
+    let refused = process.wait_until(|_| Err(rustix::io::Errno::PERM)).unwrap_err();
+    assert_eq!(refused.raw_os_error(), Some(rustix::io::Errno::PERM.raw_os_error()));
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "the wait blocked");
+    process.kill();
+    assert_eq!(super::lock(&process.child).wait().unwrap().signal(), Some(9));
+}
+
+/// A process reaped behind the wait's back (as Linux reaps each child itself when `SIGCHLD` is ignored and nothing
+/// handles it) leaves the reap nothing: the call fails in Lute's `Process error` words, with libuv's text, which has
+/// no word for `ECHILD`.
+#[cfg(unix)]
+#[test]
+fn a_process_reaped_behind_the_waits_back_fails_the_call() {
+    let child = std::process::Command::new("true").spawn().unwrap();
+    let pid = rustix::process::Pid::from_child(&child);
+    let started = super::Started::new(child, true);
+    rustix::process::waitpid(Some(pid), rustix::process::WaitOptions::empty()).unwrap();
+    let Err(neoc_vm_core::lute::LuteError::Plain(message)) = started.finish() else {
+        panic!("a reap that found nothing was not reported as a plain error");
+    };
+    assert_eq!(message, "Process error: unknown error");
 }

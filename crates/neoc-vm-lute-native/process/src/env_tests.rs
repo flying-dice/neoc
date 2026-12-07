@@ -1,6 +1,7 @@
 //! Unit tests of `env.rs`: the record of the script's changes to the environment.
 
 use super::{all, get, set};
+use crate::tests::{in_a_child, in_the_child, this_binary};
 
 #[test]
 fn a_change_is_read_walked_and_undone() {
@@ -14,29 +15,70 @@ fn a_change_is_read_walked_and_undone() {
     assert!(!all().iter().any(|(key, _)| *key == name));
 }
 
-/// A variable the program started with is replaced in its place and can be removed from the walk; both are put
-/// back at the end so the tests that start processes see what they did.
+/// The variable [`inherited_child`] is started with.
+const INHERITED: &str = "NEOC_LUTE_PROCESS_INHERITED";
+
+/// In a child started with [`INHERITED`] set: the variable is replaced in its place in the walk, then removed from it.
 #[test]
-fn a_change_to_an_inherited_variable_replaces_it_in_the_walk() {
-    // cargo sets this for a test it runs; without it there is nothing inherited to change
-    let name = b"CARGO_PKG_NAME".to_vec();
-    let Some(original) = get(&name) else { return };
+#[ignore = "run in a child process by a_change_to_an_inherited_variable_replaces_it_in_the_walk"]
+fn inherited_child() {
+    if !in_the_child() {
+        return;
+    }
+    let name = INHERITED.as_bytes().to_vec();
+    assert_eq!(get(&name).as_deref(), Some(&b"inherited"[..]));
+    let at = all().iter().position(|(key, _)| *key == name);
     set(name.clone(), Some(b"changed".to_vec())).unwrap();
     let walked = all();
-    let hits: Vec<_> = walked.iter().filter(|(key, _)| *key == name).collect();
+    let hits: Vec<_> = walked.iter().enumerate().filter(|(_, (key, _))| *key == name).collect();
     assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].1, b"changed");
+    assert_eq!((Some(hits[0].0), hits[0].1.1.as_slice()), (at, &b"changed"[..]));
     set(name.clone(), None).unwrap();
+    assert_eq!(get(&name), None);
     assert!(!all().iter().any(|(key, _)| *key == name));
-    set(name.clone(), Some(original.clone())).unwrap();
-    assert_eq!(get(&name), Some(original));
+    println!("[walked]");
+}
+
+/// A variable the program started with is replaced in its place and can be removed from the walk.
+#[cfg(unix)]
+#[test]
+fn a_change_to_an_inherited_variable_replaces_it_in_the_walk() {
+    let mut child = this_binary();
+    child.env(INHERITED, "inherited");
+    let (status, stdout) = in_a_child(child, "env::tests::inherited_child", "1");
+    assert_eq!((status, stdout.contains("[walked]")), (Some(0), true), "{stdout}");
+}
+
+/// In a child started with `NEOC_LUTE_PROCESS_EQ=B=x`: what the name `NEOC_LUTE_PROCESS_EQ=B` finds.
+#[test]
+#[ignore = "run in a child process by a_name_holding_equals_is_looked_up_as_the_systems_getenv_looks"]
+fn equals_child() {
+    if !in_the_child() {
+        return;
+    }
+    let found = get(b"NEOC_LUTE_PROCESS_EQ=B").map(|value| String::from_utf8_lossy(&value).into_owned());
+    println!("[{found:?}]");
+}
+
+/// A name holding `=` is the C library's to look up, as Lute's `getenv` is: glibc finds the variable whose name and
+/// value begin with it (`x`, for `A=B` when `A` is `B=x`); Apple's reads the name up to its `=`.
+#[cfg(unix)]
+#[test]
+fn a_name_holding_equals_is_looked_up_as_the_systems_getenv_looks() {
+    let mut child = this_binary();
+    child.env("NEOC_LUTE_PROCESS_EQ", "B=x");
+    let (status, stdout) = in_a_child(child, "env::tests::equals_child", "1");
+    assert_eq!(status, Some(0), "{stdout}");
+    let expected = if cfg!(target_vendor = "apple") { "B=x" } else { "x" };
+    assert!(stdout.contains(&format!("[Some({expected:?})]")), "{stdout}");
 }
 
 #[test]
 fn a_name_setenv_refuses_is_refused() {
     assert!(set(Vec::new(), Some(b"x".to_vec())).is_err());
     assert!(set(b"A=B".to_vec(), None).is_err());
-    assert_eq!(get(b"A=B"), None);
+    assert_eq!(get(b"NEOC_LUTE_PROCESS_NO_SUCH=B"), None);
+    assert_eq!(get(b""), None);
 }
 
 #[test]

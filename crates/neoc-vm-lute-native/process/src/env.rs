@@ -63,13 +63,14 @@ fn ordinal_upper(name: &[u8]) -> Vec<u16> {
 }
 
 /// The value of the variable `name` (bytes as C reads them), as `getenv` would give it after the script's changes.
+///
+/// A name the script changed answers from its record. Any other name is the system's own lookup (`getenv` on Unix,
+/// `GetEnvironmentVariableW` on Windows, as libuv's `uv_os_getenv` asks), whatever it holds: glibc finds `x` under
+/// `A=B` when `A` is `B=x`, Apple's C library reads such a name up to its `=`, as each does for Lute. That lookup sees
+/// the environment the program started with, so a name holding `=` does not see a change the script made to `A`.
 pub fn get(name: &[u8]) -> Option<Vec<u8>> {
     if let Some((_, value)) = changes().iter().find(|(key, _)| same_name(key, name)) {
         return value.clone();
-    }
-    // `getenv` finds nothing under a name that no variable can have
-    if name.is_empty() || name.contains(&b'=') {
-        return None;
     }
     std::env::var_os(os_string(name.to_vec())).map(|value| os_bytes(&value))
 }

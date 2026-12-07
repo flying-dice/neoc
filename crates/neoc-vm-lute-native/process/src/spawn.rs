@@ -149,14 +149,18 @@ fn start_system(lua: &Lua, args: MultiValue) -> LuteResult<Started> {
     let (variable, fallback, flag) = ("COMSPEC", "cmd.exe", "/c");
     #[cfg(not(windows))]
     let (variable, fallback, flag) = ("SHELL", "/bin/sh", "-c");
-    let shell = match &options.shell {
-        Some(shell) if !shell.is_empty() => shell.clone(),
-        // `uv_os_getenv` into Lute's 1024-byte buffer: a longer value does not fit, and the fallback is used
-        _ => env::get(variable.as_bytes())
-            .filter(|shell| shell.len() < 1024)
-            .unwrap_or_else(|| fallback.into()),
-    };
+    let shell = shell(options.shell.as_deref(), env::get(variable.as_bytes()), fallback);
     start(lua, shell, vec![flag.into(), command], &options)
+}
+
+/// The shell `system` runs: the options' `system` when it is not empty, else the variable's value (`SHELL`,
+/// `COMSPEC`) as `uv_os_getenv` reads it into Lute's 1024-byte buffer, where a longer value does not fit and counts as
+/// none, else the fallback.
+fn shell(named: Option<&[u8]>, variable: Option<Vec<u8>>, fallback: &str) -> Vec<u8> {
+    match named {
+        Some(named) if !named.is_empty() => named.to_vec(),
+        _ => variable.filter(|value| value.len() < 1024).unwrap_or_else(|| fallback.into()),
+    }
 }
 
 /// `executionHelper`, up to the wait: starts `program` with `args` as `options` say and registers it with the engine
@@ -186,15 +190,28 @@ fn start(lua: &Lua, program: Vec<u8>, args: Vec<Vec<u8>>, options: &Options) -> 
         }
         Some(kind) => return located(format!("Invalid stdio kind: {}", String::from_utf8_lossy(kind))),
     };
-    // what modules wrote through Rust's streams goes out before what the process writes to a stream it shares
-    // (`print` writes through C's `stdout`, buffered as in Lute)
-    flush();
+    #[cfg(unix)]
+    keep_children_for_the_wait();
     let child =
         command.spawn().or_else(|error| located(format!("Failed to spawn process: {}", strerror(&error))))?;
     let started = Started::new(child, captured);
     neoc_vm_std::process::track(&started.live);
     Life::of(lua).on_shutdown_with(&started.live, |live| live.kill());
     Ok(started)
+}
+
+/// As libuv's `uv_spawn` does before it starts a child on Linux (`uv_signal_start(&loop->child_watcher, uv__chld,
+/// SIGCHLD)`): `SIGCHLD` gets a handler, once. With `SIGCHLD` ignored, a disposition neoc inherits from whoever started
+/// it, Linux reaps each child the moment it ends and the wait finds nothing to reap (`ECHILD`); with a handler the
+/// system keeps the child for the wait, as it does for Lute. The handler does nothing, and a program neoc starts begins
+/// with the default disposition (`exec` resets a handled signal), as libuv's children do. A handler that cannot be
+/// installed is no error, as in libuv: the wait then says what it finds.
+#[cfg(unix)]
+fn keep_children_for_the_wait() {
+    static HANDLED: std::sync::Once = std::sync::Once::new();
+    HANDLED.call_once(|| {
+        let _ = signal_hook::flag::register(signal_hook::consts::SIGCHLD, Arc::new(AtomicBool::new(false)));
+    });
 }
 
 /// How a process ended and what it wrote.
@@ -232,14 +249,9 @@ impl Live {
     fn wait(&self) -> io::Result<ExitStatus> {
         #[cfg(unix)]
         {
-            use rustix::io::Errno;
-            use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
-            let pid = Pid::from_child(&lock(&self.child));
-            // Until it ended, or was reaped already by a kill that found it ended (`ECHILD`): the reap below says
-            // how. `waitid` fails otherwise only on arguments these are not (`EINVAL`), and then the reap says why.
+            use rustix::process::{WaitId, WaitIdOptions, waitid};
             let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
-            while matches!(waitid(WaitId::Pid(pid), options), Err(Errno::INTR)) {}
-            lock(&self.child).wait()
+            self.wait_until(|pid| waitid(WaitId::Pid(pid), options).map(drop))
         }
         #[cfg(not(unix))]
         {
@@ -252,6 +264,32 @@ impl Live {
                 pause = (pause * 2).min(Duration::from_millis(20));
             }
         }
+    }
+}
+
+/// The wait on Unix: blocks in `ended` (the system's `waitid` without reaping) outside the lock until the process
+/// ended, then reaps it under the lock.
+#[cfg(unix)]
+impl Live {
+    fn wait_until(
+        &self,
+        mut ended: impl FnMut(rustix::process::Pid) -> rustix::io::Result<()>,
+    ) -> io::Result<ExitStatus> {
+        use rustix::io::Errno;
+        let pid = rustix::process::Pid::from_child(&lock(&self.child));
+        loop {
+            match ended(pid) {
+                // ended, or reaped already by a kill that found it ended: the reap says how
+                Ok(()) | Err(Errno::CHILD) => break,
+                // coverage-unit-only: a signal handler ran and the call was not restarted; the handlers neoc installs
+                // ask for the restart (`SA_RESTART`)
+                Err(Errno::INTR) => {}
+                // coverage-unit-only: the system refused the call (a sandbox's policy); said before the lock is taken,
+                // so a kill never waits behind a reap that would block
+                Err(error) => return Err(error.into()),
+            }
+        }
+        lock(&self.child).wait()
     }
 }
 
@@ -306,8 +344,8 @@ impl Started {
     fn finish(mut self) -> LuteResult<Ended> {
         let status = match self.live.wait() {
             Ok(status) => status,
-            // coverage-excluded: the reap fails only for a process that is not this program's child, which `Child`
-            // rules out
+            // coverage-unit-only: only a child reaped behind the wait's back fails the reap (with `SIGCHLD` ignored,
+            // before neoc handled it), and neoc handles `SIGCHLD` before its first child starts
             Err(error) => return Err(LuteError::Plain(format!("Process error: {}", strerror(&error)))),
         };
         drop(self.stdin.take());
@@ -371,9 +409,10 @@ impl Reader {
                     Ok(Some(0)) => break None,
                     Ok(Some(n)) => lock(&into).extend_from_slice(&chunk[..n]),
                     Ok(None) => {}
-                    // coverage-excluded: a signal handler interrupted the read; no test can aim one at this thread
+                    // coverage-unit-only: a signal handler interrupted the wait for the pipe, which no scenario can
+                    // aim at this thread
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                    // coverage-excluded: the system failed the read (an I/O error), which no test can cause
+                    // coverage-unit-only: the system failed the read (an I/O error), which no scenario can cause
                     Err(error) => break Some(error),
                 }
             };
@@ -390,7 +429,7 @@ impl Reader {
     fn take(&self, stream: &str) -> LuteResult<Vec<u8>> {
         let failed = lock(&self.failed);
         let Some(error) = failed.as_ref() else { return Ok(std::mem::take(&mut *lock(&self.buffer))) };
-        // coverage-excluded: only a pipe that failed reaches this (see `Reader::start`)
+        // coverage-unit-only: only a pipe that failed reaches this (see `Reader::start`)
         Err(LuteError::Plain(format!("Process error: {stream} read error: {}", strerror(error))))
     }
 }
@@ -466,13 +505,6 @@ fn crlf_to_lf(bytes: &[u8]) -> Vec<u8> {
         out.push(*byte);
     }
     out
-}
-
-/// Writes out what Rust's standard streams hold.
-fn flush() {
-    use std::io::Write as _;
-    let _ = std::io::stdout().flush();
-    let _ = std::io::stderr().flush();
 }
 
 #[cfg(test)]
