@@ -171,7 +171,16 @@ fn request(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteR
     };
     let spawn = spawner(lua);
     Ok(async move {
-        let failed = |error: NetError| LuteError::Plain(format!("network request failed: {error}"));
+        let failed = |error: NetError| {
+            // curl's own words for a chain of redirects that does not end
+            let why = match error {
+                NetError::TooManyRedirects { max_redirects } => {
+                    format!("Maximum ({max_redirects}) redirects followed")
+                }
+                other => other.to_string(),
+            };
+            LuteError::Plain(format!("network request failed: {why}"))
+        };
         let response = plan.send(url, &spawn).await.map_err(failed)?;
         let status = response.status;
         let headers = response.headers;

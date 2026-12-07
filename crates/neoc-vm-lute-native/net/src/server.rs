@@ -425,14 +425,24 @@ fn response_of(lua: &Lua, ok: bool, value: &Value) -> mlua::Result<hyper::Respon
     let text = |value: &Value| -> mlua::Result<Option<Vec<u8>>> {
         string_of(lua, value).map_err(|_| mlua::Error::runtime("the handler's result cannot be read"))
     };
+    // `std::string s = lua_tostring(...)`: Lute copies a string result, an error and a header as a C string, which
+    // ends at the first NUL (a response table's `body` is copied with its length)
+    let c_text = |value: &Value| -> mlua::Result<Option<Vec<u8>>> {
+        Ok(text(value)?.map(|mut bytes| {
+            if let Some(end) = bytes.iter().position(|byte| *byte == 0) {
+                bytes.truncate(end);
+            }
+            bytes
+        }))
+    };
     if !ok {
-        let message = text(value)?.unwrap_or_else(|| b"Server error".to_vec());
+        let message = c_text(value)?.unwrap_or_else(|| b"Server error".to_vec());
         return Ok(plain(
             StatusCode::INTERNAL_SERVER_ERROR,
             [b"Server error: ".as_slice(), &message].concat(),
         ));
     }
-    if let Some(body) = text(value)? {
+    if let Some(body) = c_text(value)? {
         let mut response = plain(StatusCode::OK, body);
         response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("text/html"));
         return Ok(response);
@@ -462,7 +472,7 @@ fn response_of(lua: &Lua, ok: bool, value: &Value) -> mlua::Result<hyper::Respon
     if let Value::Table(headers) = table.get::<Value>("headers")? {
         for pair in headers.pairs::<Value, Value>() {
             let (name, value) = pair?;
-            if let (Some(name), Some(value)) = (text(&name)?, text(&value)?)
+            if let (Some(name), Some(value)) = (c_text(&name)?, c_text(&value)?)
                 && let (Ok(name), Ok(value)) =
                     (HeaderName::from_bytes(&name), HeaderValue::from_bytes(&value))
             {
@@ -476,6 +486,10 @@ fn response_of(lua: &Lua, ok: bool, value: &Value) -> mlua::Result<hyper::Respon
 /// The value of the query's `key`, as uWebSockets' `getDecodedQueryValue` finds it: the first `key=value` with that
 /// key, `+` as a space and `%xx` as its byte; nothing when a `%` has not two characters after it.
 fn query_value(query: &[u8], key: &[u8]) -> Vec<u8> {
+    // uWebSockets finds nothing for a key with no name, whatever `=value` the query holds for it
+    if key.is_empty() {
+        return Vec::new();
+    }
     for statement in query.split(|byte| *byte == b'&') {
         let Some(equal) = statement.iter().position(|byte| *byte == b'=') else {
             continue;
@@ -492,7 +506,8 @@ fn query_value(query: &[u8], key: &[u8]) -> Vec<u8> {
                     if i + 2 >= value.len() {
                         return Vec::new();
                     }
-                    decoded.push(hex(value[i + 1]) * 16 + hex(value[i + 2]));
+                    // `unsigned char` arithmetic: a byte that is no hex digit can carry out of the byte
+                    decoded.push(hex(value[i + 1]).wrapping_mul(16).wrapping_add(hex(value[i + 2])));
                     i += 2;
                 }
                 b'+' => decoded.push(b' '),
@@ -505,13 +520,16 @@ fn query_value(query: &[u8], key: &[u8]) -> Vec<u8> {
     Vec::new()
 }
 
-/// uWebSockets' `hexValue`: a hex digit's value (anything else as it falls out of the arithmetic).
+/// uWebSockets' `hexValue`: a hex digit's value, and for a byte that is none the number the same arithmetic gives
+/// (read off the pinned Lute for every printable byte, so `%zz` decodes to the byte Lute decodes it to): `c - '0'` up
+/// to `'9'`, then `c - 87` where bits 4 and 5 differ (`a`-`f` among them) and `c - 55` elsewhere (`A`-`F` among them).
 fn hex(digit: u8) -> u8 {
-    match digit {
-        b'0'..=b'9' => digit - b'0',
-        b'a'..=b'f' => digit - b'a' + 10,
-        b'A'..=b'F' => digit - b'A' + 10,
-        _ => digit.wrapping_sub(b'0') & 0x0f,
+    if digit <= b'9' {
+        digit.wrapping_sub(b'0')
+    } else if (digit >> 4 ^ digit >> 5) & 1 == 1 {
+        digit.wrapping_sub(b'a' - 10)
+    } else {
+        digit.wrapping_sub(b'A' - 10)
     }
 }
 
@@ -648,8 +666,14 @@ fn accept_websocket(
     headers.insert(UPGRADE, HeaderValue::from_static("websocket"));
     headers.insert(CONNECTION, HeaderValue::from_static("Upgrade"));
     headers.insert(SEC_WEBSOCKET_ACCEPT, accept);
-    // uWebSockets answers with the protocols the client offered, as they came
-    if let Some(protocol) = protocol.filter(|protocol| !protocol.is_empty()) {
+    // uWebSockets answers with the offer as it came, a list included, which is no protocol a client can have chosen
+    // (RFC 6455 names one) and which a client that checks the answer, as neoc's does, refuses: the first is answered
+    let first = protocol
+        .as_ref()
+        .and_then(|protocol| protocol.to_str().ok())
+        .and_then(|offer| offer.split(',').map(str::trim).find(|name| !name.is_empty()))
+        .and_then(|name| HeaderValue::from_str(name).ok());
+    if let Some(protocol) = first {
         headers.insert(SEC_WEBSOCKET_PROTOCOL, protocol);
     }
     response

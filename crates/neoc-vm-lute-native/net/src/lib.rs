@@ -56,6 +56,8 @@ pub(crate) fn type_name(value: Option<&Value>) -> &'static str {
     match value {
         None => "no value",
         Some(Value::UserData(_) | Value::LightUserData(_)) => "userdata",
+        // Luau has one number type; `integer` is mlua's own name for a number with no fraction
+        Some(Value::Integer(_) | Value::Number(_)) => "number",
         Some(value) => value.type_name(),
     }
 }
