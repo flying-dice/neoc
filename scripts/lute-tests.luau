@@ -600,9 +600,9 @@ local function main()
 		local token = `lute-tests-run-{runId}-{runs}`
 		-- Lute has no permission model, so every `@lute/*` module is there for a script as it is under `lute test`; neoc
 		-- asks its policy about each one by its `@lute/<module>` name, and `NEOC_ALLOW` grants them all, to this run and to
-		-- every `neoc` a test starts (Lute's own tests run `process.execPath()` on files they write). No built-in `std:*` or
-		-- `lib:*` module is named, but this is effectively full trust: `@lute/process` runs any program and reads and writes
-		-- the environment, as `std:process` does (decision 031). `--no-prompt` keeps a run from waiting on a terminal.
+		-- every `neoc` a test starts (Lute's own tests run `process.execPath()` on files they write). No built-in `@neoc/*`
+		-- module is named, but this is effectively full trust: `@lute/process` runs any program and reads and writes
+		-- the environment, as `@neoc/process` does (decision 031). `--no-prompt` keeps a run from waiting on a terminal.
 		local outcome: { ok: boolean, value: any }? = nil
 		local runner = task.spawn(function()
 			local ok, value = pcall(process.run, { neoc, "run", "--no-prompt", "-e", driver(file, token) }, {

@@ -5,7 +5,7 @@ status: DONE
 
 # Native modules live in their own repositories
 
-neoc carries two namespaces of built-in modules, `std:` and `lib:` ([catalogue](006-built-in-module-catalogue.md)).
+neoc's built-in modules are `@neoc/*` ([catalogue](006-built-in-module-catalogue.md); `std:` and `lib:` until story 030's M5).
 Every other Rust crate a script uses is a **native module**: a library in its own repository, built and released
 there, distributed separately from neoc and NeoCloud, and loaded by bare name from `package.cpath`
 ([native module contract](004-native-module-contract.md)).
@@ -31,7 +31,7 @@ user, 2026-12-06):
 
 - The workspace has no `crates/neoc-vm-vnd` folder and `.gitmodules` names no vendor repository.
 - No crate, test, script, benchmark case, catalogue entry or NeoCloud manifest names a `vnd:` module.
-- The [built-in module story](../stories/018-use-built-in-modules.md) and the catalogue list the `std:` and `lib:`
+- The [built-in module story](../stories/018-use-built-in-modules.md) and the catalogue list the `@neoc/*`
   modules only, and the spec checks the released binary against that list.
 
 ## How a native module is made

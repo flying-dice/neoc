@@ -9,7 +9,7 @@ As an operator, I want an app to have no module until I grant it, so that a mist
 
 ## Acceptance criteria
 
-- An app with no grants can run pure Luau and nothing else: `require` of any `neocloud:`, `lib:` or `std:` module fails with a message saying to declare it in `apis` and grant it.
+- An app with no grants can run pure Luau and nothing else: `require` of any `neocloud:` or `@neoc/` module fails with a message saying to declare it in `apis` and grant it.
 - An app can use a module when it is granted. A module it declares but is not granted stays pending and its `require` fails.
 - A grant belongs to the app and stays across revisions.
 - A grant is for one module; there is no grant for a group of modules or for everything.

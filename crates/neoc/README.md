@@ -1,7 +1,7 @@
 # neoc
 
-`neoc run` runs Lua (Luau) scripts on the neoc runtime: a curated standard library behind `require("std:fs")` and
-`require("lib:http")`, and native modules (Rust crates built and distributed separately, on `package.cpath`). Unsafe
+`neoc run` runs Lua (Luau) scripts on the neoc runtime: a curated standard library behind `require("@neoc/fs")` and
+`require("@neoc/http")`, and native modules (Rust crates built and distributed separately, on `package.cpath`). Unsafe
 Lua globals are stripped, and, as under Deno, a script loads **only the modules it was allowed**. Pure Luau needs
 nothing.
 
@@ -69,7 +69,7 @@ else, by git, at the revision that `neoc` was built from.
 ### `neoc compile`
 
 `neoc compile [dir] [--entry main.luau] [-o file]` makes one executable, `./<folder name>` by default, from pieces that are
-already built. It runs no cargo. The executable is a copy of this neoc with a payload appended (the trailer `lib:compile`
+already built. It runs no cargo. The executable is a copy of this neoc with a payload appended (the trailer `@neoc/compile`
 writes): the app as a bundle (the entry and **every** Luau file it requires, as `neoc bundle` writes it), the modules
 `neoc.json` allows, and the **native libraries** among them (the bare names in `allow`), found on `package.cpath` (the
 `LUA_CPATH` of the run, and the templates the app's own Luau assigns to `package.cpath`) where your own
@@ -80,16 +80,16 @@ beside it, and never asks to widen its modules; an executable built before nativ
 
 ## Permissions
 
-Permission is per module (`lib:http`, `std:fs`, ...). Allowing a module trusts the script with everything that module
-can do (`std:fs` reaches every file the user can); this is not an operating system sandbox.
+Permission is per module (`@neoc/http`, `@neoc/fs`, ...). Allowing a module trusts the script with everything that module
+can do (`@neoc/fs` reaches every file the user can); this is not an operating system sandbox.
 
 ### The prompt
 
 When stdin and stderr are both terminals, the first `require` of a module that is not allowed pauses the script and asks:
 
 ```
-⚠ neoc wants to load lib:http
-  at scripts/fetch.lua:12   local http = require("lib:http")
+⚠ neoc wants to load @neoc/http
+  at scripts/fetch.lua:12   local http = require("@neoc/http")
 Allow? [n]o / allow [o]nce / allow [a]lways (writes neoc.json) ›
 ```
 
@@ -115,27 +115,27 @@ for:
 
 ```
 ⚠ app.zip asks to load these modules:
-    lib:json
-    std:time
+    @neoc/json
+    @neoc/time
 Allow? [n]o / allow [o]nce / allow [a]lways (writes ~/.config/neoc/trust/<sha256>.json) ›
 ```
 
 `n` grants none of them (each is then asked about when it is required), `o` grants them for this run, `a` also records them in
 the trust store, so the same package does not ask again: an archive's file is named for its hash (a changed archive asks
 again), a directory's for the hash of its path. `--allow` and `-A` answer as usual. With no terminal, or with `--no-prompt`,
-a package that asks for modules nobody allowed is refused before it runs, with the list and the fix: `--allow lib:json,std:time`,
+a package that asks for modules nobody allowed is refused before it runs, with the list and the fix: `--allow @neoc/json,@neoc/time`,
 or run it once at a terminal and accept. The working directory's `neoc.json` plays no part.
 
 ### `neoc.json`
 
 ```json
-{ "allow": ["lib:http", "std:fs"] }
+{ "allow": ["@neoc/http", "@neoc/fs"] }
 ```
 
 neoc looks for `neoc.json` in the current directory and then in each directory above it, as Deno does for `deno.json`.
 "Allow always" updates the file it found, or creates `neoc.json` in the current directory when there is none. It keeps
 the file's other keys as they are and keeps `allow` sorted. A file that is not valid JSON, or whose `allow` is not an
-array of strings, stops the run with an error naming the file. A namespaced module name that does not exist (`lib:jsn`), in
+array of strings, stops the run with an error naming the file. A namespaced module name that does not exist (`@neoc/jsn`), in
 the file or in a flag, is an error that lists the closest names. A bare name is a native module, which is looked for only
 when it is required, so a misspelt one is not caught earlier.
 
@@ -148,28 +148,28 @@ They come before the script (or `-e`): an argument after it is the script's, not
 
 | Flag | Effect |
 | --- | --- |
-| `--allow <module>` | Allow a module for this run. Repeat it or separate names with commas: `--allow lib:http,std:fs`. |
+| `--allow <module>` | Allow a module for this run. Repeat it or separate names with commas: `--allow @neoc/http,@neoc/fs`. |
 | `-A`, `--allow-all` | Allow every module, without asking. |
 | `--no-prompt` | Never ask, even at a terminal: a module that is not allowed is refused. |
-| `NEOC_ALLOW=<modules>` | An environment variable, written as `--allow` takes its names (`NEOC_ALLOW=lib:http,std:fs`), that allows them alongside the flags and `neoc.json` ([decision 030](requirements/decisions/030-environment-variables-configure-the-allow-list.md)). A process the script starts inherits it: a `neoc` that a script runs (through `std:process` or `@lute/process`) is allowed the same modules, unasked. |
+| `NEOC_ALLOW=<modules>` | An environment variable, written as `--allow` takes its names (`NEOC_ALLOW=@neoc/http,@neoc/fs`), that allows them alongside the flags and `neoc.json` ([decision 030](requirements/decisions/030-environment-variables-configure-the-allow-list.md)). A process the script starts inherits it: a `neoc` that a script runs (through `@neoc/process` or `@lute/process`) is allowed the same modules, unasked. |
 
 ### Scripts, CI and pipes
 
 With no terminal (CI, a pipe, a redirect) or with `--no-prompt`, a module that is not allowed is refused with an error
-that shows the call site and the three fixes: add it to `neoc.json`, pass `--allow lib:http`, or pass `-A`.
+that shows the call site and the three fixes: add it to `neoc.json`, pass `--allow @neoc/http`, or pass `-A`.
 
 ```
-  × require: permission denied for module "lib:http"
+  × require: permission denied for module "@neoc/http"
    ╭─[scripts/fetch.lua:12:14]
-12 │ local http = require("lib:http")
+12 │ local http = require("@neoc/http")
    ·              ─────────┬─────────
    ·                       ╰── loaded here
-  help: not allowed. Add "lib:http" to "allow" in neoc.json, run with --allow lib:http, or run with -A
+  help: not allowed. Add "@neoc/http" to "allow" in neoc.json, run with --allow @neoc/http, or run with -A
 ```
 
 ### Compiled executables
 
-`lib:compile` builds a single-file executable from a script (and `neoc compile` one from an app, above). The executable carries the modules the building script
+`@neoc/compile` builds a single-file executable from a script (and `neoc compile` one from an app, above). The executable carries the modules the building script
 had been granted (`neoc.json`, `--allow` and "allow always" answers; never an "allow once" answer) and never
 prompts: any other module is refused, with an error saying it was built without it. Rebuild with the module allowed.
 Building under `-A`, or with an executable built before permissions existed, gives an executable that loads any module.
@@ -190,8 +190,9 @@ module 'x' not found:
 	no file './x.so'
 ```
 
-- **Built-in modules** (`std:`, `lib:`) are entries of `package.preload`. The permission policy is asked when an
-  entry loads (the first `require`), never when a name is only looked up.
+- **Built-in modules** are `@neoc/<name>`, a mount of Luau's require-by-string that a project's own `neoc` alias never
+  shadows, granted by that name. The permission policy is asked when one loads (the first `require`), never when a
+  name is only looked up. The former names (`std:fs`, `lib:json`) are gone: requiring one says the new name.
 - **Luau files** are found by `package.path`, templates tried in order, where `?` is the name with `.` as `/`
   (`require("a.b")` is `a/b.luau`). It starts as `LUA_PATH` (a `;;` in it stands for the default), else `./?.luau;./?.lua;./?/init.luau;./?/init.lua`;
   the extensions are the only change from Lua's default. A script may assign `package.path` and the loader uses whatever
@@ -211,7 +212,7 @@ module 'x' not found:
   (`neoc-module/… luau/… mlua/…`) and says to rebuild against the matching `neoc-module` with `mlua` pinned to this neoc's. Not on Windows.
 - **Configuring** is the environment, as in Lua: `LUA_PATH` and `LUA_CPATH`, and assigning `package.path` / `package.cpath`
   in the script (`package.cpath = "./target/release/lib?.so;" .. package.cpath`). `neoc.json` is not a search path: it holds `allow` (above), and a package's entry. An
-  executable from `lib:compile` embeds only its script and resolves files and libraries at run time; `neoc compile` embeds them (above).
+  executable from `@neoc/compile` embeds only its script and resolves files and libraries at run time; `neoc compile` embeds them (above).
 
 ### Packages and bundles
 
@@ -226,8 +227,8 @@ A package is a project's files as one thing to hand on, read by the `neoc-packag
   and 2,000 entries (a directory too); links and hidden files are skipped, and a path that is absolute or has `..` refuses the package.
 - `neoc bundle main.luau -o app.luau` writes one `.luau` file holding the script and every Luau file it requires (found by
   `package.path`, from literal `require("name")`s). `neoc run app.luau` runs it as any script: each of those files is an
-  entry of `package.preload`, so `require` inside a bundle is the engine's own, and `std:`, `lib:` and native
-  requires go to the loaders as always. The header comment carries the
+  entry of `package.preload`, so `require` inside a bundle is the engine's own, and `@neoc/*` and native
+  requires go where they always do. The header comment carries the
   project's manifest (`neoc.json`'s `allow`, and a `neocloud.json` beside the script), which NeoCloud reads when the file is
   deployed. Native libraries are never inside a bundle. A `require` whose name is computed (`require(name)`,
   `require("mod_" .. kind)`) can't be followed: `neoc bundle` and `neoc compile` warn on stderr, naming the file and line,
