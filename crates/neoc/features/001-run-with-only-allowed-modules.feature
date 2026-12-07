@@ -38,7 +38,7 @@ Feature: Run a script with only the modules it was allowed
       fs.write("made.txt", "hi")
       print((fs.read("made.txt")))
       """
-    When I run neoc run main.luau --allow std:fs
+    When I run neoc run --allow std:fs main.luau
     Then it exits with status 0
     And stdout is `hi`
     And the file `made.txt` contains `hi`
@@ -136,7 +136,7 @@ Feature: Run a script with only the modules it was allowed
       require("lib:json")
       print("json ok")
       """
-    When I run neoc run main.luau --allow lib:http
+    When I run neoc run --allow lib:http main.luau
     Then it exits with status 1
     And stdout contains `http ok`
     And stdout does not contain `json ok`
@@ -172,7 +172,7 @@ Feature: Run a script with only the modules it was allowed
       assert(again() == first)
       print("same")
       """
-    When I run neoc run main.luau --allow std:fs --no-prompt
+    When I run neoc run --allow std:fs --no-prompt main.luau
     Then it exits with status 0
     And stdout is `same`
 
@@ -202,7 +202,7 @@ Feature: Run a script with only the modules it was allowed
       local row, rowErr = csv.rows("a,b\n1,2\n"):next()
       print("first row " .. tostring(row and row[1]) .. " " .. tostring(rowErr))
       """
-    When I run neoc run main.luau --allow std:task,@lute/task,@lute/vm,lib:csv --no-prompt
+    When I run neoc run --allow std:task,@lute/task,@lute/vm,lib:csv --no-prompt main.luau
     Then it exits with status 0
     And stdout is:
       """

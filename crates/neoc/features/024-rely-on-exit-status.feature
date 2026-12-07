@@ -14,7 +14,7 @@ Feature: Rely on the exit status and a clean shutdown
       task.defer(function() error("the feed went away") end)
       task.defer(function() print("still runs") end)
       """
-    When I run neoc run main.luau --allow @lute/task
+    When I run neoc run --allow @lute/task main.luau
     Then it exits with status 1
     And stdout is `still runs`
     And stderr says `the feed went away`
@@ -33,7 +33,7 @@ Feature: Rely on the exit status and a clean shutdown
       end)
       print("main")
       """
-    When I run neoc run main.luau --allow @lute/task
+    When I run neoc run --allow @lute/task main.luau
     Then it exits with status 0
     And stdout is:
       """
@@ -55,7 +55,7 @@ Feature: Rely on the exit status and a clean shutdown
       end)
       print("returned")
       """
-    When I run neoc run main.luau --allow std:task
+    When I run neoc run --allow std:task main.luau
     Then it exits with status 0
     And stdout is:
       """
@@ -71,7 +71,7 @@ Feature: Rely on the exit status and a clean shutdown
       task.delay(30, function() print("never") end)
       error("stopped")
       """
-    When I run neoc run main.luau --allow @lute/task
+    When I run neoc run --allow @lute/task main.luau
     Then it exits with status 1
     And stderr says `stopped`
     And stdout does not contain `never`
@@ -84,7 +84,7 @@ Feature: Rely on the exit status and a clean shutdown
       task.spawn(function() error("the feed went away") end)
       task.delay(0.5, function() print("later") end)
       """
-    When I start neoc run main.luau --allow std:task
+    When I start neoc run --allow std:task main.luau
     And it says on stderr `the feed went away`
     And it prints `later`
     Then it ends within 10 seconds
@@ -99,7 +99,7 @@ Feature: Rely on the exit status and a clean shutdown
       task.delay(30, function() print("late") end)
       require("@lute/io").write("ready\n")
       """
-    When I start neoc run main.luau --allow @lute/task,@lute/io
+    When I start neoc run --allow @lute/task,@lute/io main.luau
     And it prints `ready`
     And I send it SIGINT
     Then it ends within 10 seconds
@@ -116,7 +116,7 @@ Feature: Rely on the exit status and a clean shutdown
       end)
       require("@lute/io").write("ready\n")
       """
-    When I start neoc run main.luau --allow std:task,@lute/io
+    When I start neoc run --allow std:task,@lute/io main.luau
     And it prints `ready`
     And I send it SIGTERM
     Then it ends within 10 seconds
@@ -129,7 +129,7 @@ Feature: Rely on the exit status and a clean shutdown
       require("@lute/io").write("ready\n")
       while true do end
       """
-    When I start neoc run main.luau --allow @lute/io
+    When I start neoc run --allow @lute/io main.luau
     And it prints `ready`
     And I send it SIGTERM
     Then it ends within 10 seconds
@@ -148,7 +148,7 @@ Feature: Rely on the exit status and a clean shutdown
       require("@lute/io").write("ready\n")
       while true do end
       """
-    When I start neoc run main.luau --allow std:workers,std:task,@lute/io
+    When I start neoc run --allow std:workers,std:task,@lute/io main.luau
     And it prints `ready`
     And I send it SIGINT
     And it is still running after 1 second
@@ -168,7 +168,7 @@ Feature: Rely on the exit status and a clean shutdown
       workers.on_shutdown():wait()
       print("cleaned up")
       """
-    When I start neoc run main.luau --allow std:workers,std:task,@lute/io
+    When I start neoc run --allow std:workers,std:task,@lute/io main.luau
     And it prints `ready`
     And I send it SIGINT
     Then it ends within 10 seconds
@@ -188,7 +188,7 @@ Feature: Rely on the exit status and a clean shutdown
       task.wait(30)
       print("cleaned up")
       """
-    When I start neoc run main.luau --allow std:workers,std:task,@lute/io
+    When I start neoc run --allow std:workers,std:task,@lute/io main.luau
     And it prints `ready`
     And I send it SIGINT
     And it prints `cleaning up`

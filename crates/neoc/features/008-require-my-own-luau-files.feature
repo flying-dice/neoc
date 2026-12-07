@@ -182,7 +182,7 @@ Feature: Require my own Luau files
       """
       print(require("local_mod"))
       """
-    When I run neoc run main.luau --no-prompt
+    When I run neoc run --no-prompt main.luau
     Then it exits with status 0
     And stdout is `local`
 
@@ -212,7 +212,7 @@ Feature: Require my own Luau files
       """
       print(require("local_mod"))
       """
-    When I run neoc run main.luau --allow std:fs
+    When I run neoc run --allow std:fs main.luau
     Then it exits with status 0
     And stdout is `local`
 
@@ -280,7 +280,7 @@ Feature: Require my own Luau files
       fs.write("broken_syntax.luau", "return 'fixed'")
       print("fixed:" .. require("broken_syntax"))
       """
-    When I run neoc run main.luau --allow std:fs
+    When I run neoc run --allow std:fs main.luau
     Then stdout is:
       """
       first:false
