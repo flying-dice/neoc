@@ -1,0 +1,113 @@
+Feature: Watch a folder for changes
+  As a script author
+  I want to be told when something in a folder or a file changes
+  So that a script reacts to the files other programs make
+
+  Reference: Lute v1.0.0 `lute/fs/src/fs.cpp` `fs_watch`: libuv's `uv_fs_event_start` on a path, with the callback run
+  on the script's own thread as `callback(filename, { rename, change })`. A new entry in a folder is a rename, a
+  change to its bytes a change, and `filename` is the entry's name alone. A watch keeps the run alive until it is closed
+  (its handle's `close`, which may be called again). Each scenario waits for the event it is about, up to ten seconds,
+  and fails when it does not come. Where Lute calls back once for an event, neoc may call back for it more than once
+  on macOS (story 030, `.issues/notify/an-fsevents-record-becomes-one-event-per-flag.md`), so a scenario looks for the
+  call it is about and closes the watch at it. The pinned macOS Lute misses a change made at once after `watch`
+  returns (`.issues/lute/fs-watch-can-miss-a-change-made-right-after-it-returns.md`); neoc does not, so these scenarios
+  are neoc's and are not compared with Lute.
+
+  Scenario: A file made in a watched folder is reported by name as a rename, and the run ends when the watch is closed
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      local task = require("@lute/task")
+      fs.mkdir("w")
+      local seen
+      local handle
+      handle = fs.watch("w", function(name, event)
+          if seen == nil and name == "ready.txt" then
+              seen = event
+              handle:close()
+              handle:close()
+          end
+      end)
+      print(typeof(handle))
+      fs.close(fs.open("w/ready.txt", "w"))
+      for _ = 1, 200 do
+          if seen then
+              break
+          end
+          task.wait(0.05)
+      end
+      assert(seen, "no event for ready.txt")
+      print("ready.txt", seen.rename, seen.change)
+      """
+    When I run neoc run --allow @lute/fs --allow @lute/task main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      WatchHandle
+      ready.txt	true	false
+      """
+
+  Scenario: A change to a file in a watched folder is reported as a change
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      local task = require("@lute/task")
+      fs.mkdir("w")
+      local handle = fs.open("w/notes.txt", "w")
+      fs.write(handle, "one")
+      fs.close(handle)
+      local seen
+      local watch
+      watch = fs.watch("w", function(name, event)
+          if seen == nil and name == "notes.txt" and event.change then
+              seen = event
+              watch:close()
+          end
+      end)
+      local more = fs.open("w/notes.txt", "a")
+      fs.write(more, "two")
+      fs.close(more)
+      for _ = 1, 200 do
+          if seen then
+              break
+          end
+          task.wait(0.05)
+      end
+      assert(seen, "no change to notes.txt")
+      print("notes.txt", seen.change)
+      """
+    When I run neoc run --allow @lute/fs --allow @lute/task main.luau
+    Then it exits with status 0
+    And stdout is `notes.txt	true`
+
+  Scenario: A watch on a file reports the file by its own name
+    Given a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      local task = require("@lute/task")
+      local handle = fs.open("notes.txt", "w")
+      fs.write(handle, "one")
+      fs.close(handle)
+      local seen
+      local watch
+      watch = fs.watch("notes.txt", function(name, event)
+          if seen == nil and event.change then
+              seen = name
+              watch:close()
+          end
+      end)
+      local more = fs.open("notes.txt", "a")
+      fs.write(more, "two")
+      fs.close(more)
+      for _ = 1, 200 do
+          if seen then
+              break
+          end
+          task.wait(0.05)
+      end
+      assert(seen, "no change to notes.txt")
+      print(seen)
+      """
+    When I run neoc run --allow @lute/fs --allow @lute/task main.luau
+    Then it exits with status 0
+    And stdout is `notes.txt`
