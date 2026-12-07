@@ -168,15 +168,18 @@ async fn a_signal_not_taken_over_is_never_received() {
 /// Which scenario a child process of [`real_signals_end_the_run_as_a_shell_reports_them`] runs.
 const CHILD: &str = "NEOC_SIGNALS_TEST_CHILD";
 
-/// The real handlers, in a child process: the test runs itself again with only
-/// [`child_installs_the_real_handlers`], sends it SIGINT or SIGTERM, and reads how it ended. With nothing waiting on
-/// the shutdown signal, the first signal ends it: 130 for SIGINT, 143 for SIGTERM. With something waiting, the first
+/// The real handlers, in a child process: the test runs itself again in the child (which [`child`] is when
+/// [`CHILD`] names its scenario), sends it SIGINT or SIGTERM, and reads how it ended. With nothing waiting on the
+/// shutdown signal, the first signal ends it: 130 for SIGINT, 143 for SIGTERM. With something waiting, the first
 /// fires the signal and the second ends it.
 #[cfg(unix)]
 #[test]
 fn real_signals_end_the_run_as_a_shell_reports_them() {
     use std::io::BufRead as _;
 
+    if let Ok(scenario) = std::env::var(CHILD) {
+        child(&scenario);
+    }
     for (scenario, signals, status) in [
         ("plain", &["INT"][..], 130),
         ("plain", &["TERM"][..], 143),
@@ -185,8 +188,7 @@ fn real_signals_end_the_run_as_a_shell_reports_them() {
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "signals::tests::child_installs_the_real_handlers",
-                "--ignored",
+                "signals::tests::real_signals_end_the_run_as_a_shell_reports_them",
                 "--nocapture",
             ])
             .args(["--test-threads", "1"])
@@ -226,13 +228,9 @@ fn real_signals_end_the_run_as_a_shell_reports_them() {
 /// The child process of [`real_signals_end_the_run_as_a_shell_reports_them`]: installs the real handlers (after
 /// starting a wait on the shutdown signal, for `cleaning`), says `ready`, and waits to be ended by a signal.
 #[cfg(unix)]
-#[test]
-#[ignore = "run in a child process by real_signals_end_the_run_as_a_shell_reports_them"]
-fn child_installs_the_real_handlers() {
+fn child(scenario: &str) -> ! {
     use std::io::Write as _;
 
-    let scenario =
-        std::env::var(CHILD).expect("run by real_signals_end_the_run_as_a_shell_reports_them");
     if scenario == "cleaning" {
         std::thread::spawn(|| {
             runtime()

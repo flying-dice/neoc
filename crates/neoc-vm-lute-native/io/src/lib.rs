@@ -763,19 +763,18 @@ mod tests {
     const CHILD: &str = "NEOC_LUTE_IO_TEST_CHILD";
 
     /// The real standard streams, in a child process (the test reads its own standard input nowhere else): the test
-    /// runs itself again with only [`child_reads_and_writes_the_standard_streams`], writes a line to its standard
-    /// input and closes it, and reads what the child wrote: the line one read gave, then `end of file`.
+    /// runs itself again in the child (which [`child`] is when [`CHILD`] is set), writes a line to its standard input
+    /// and closes it, and reads what the child wrote: the line one read gave, then `end of file`.
     #[test]
     fn the_real_standard_streams_are_read_and_written() {
         use std::io::{Read as _, Write as _};
 
+        if std::env::var_os(CHILD).is_some() {
+            child();
+            return;
+        }
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "tests::child_reads_and_writes_the_standard_streams",
-                "--ignored",
-                "--nocapture",
-            ])
+            .args(["--exact", "tests::the_real_standard_streams_are_read_and_written", "--nocapture"])
             .args(["--test-threads", "1"])
             .env(CHILD, "1")
             .stdin(std::process::Stdio::piped())
@@ -792,10 +791,7 @@ mod tests {
 
     /// The child process of [`the_real_standard_streams_are_read_and_written`]: reads its standard input twice through
     /// `@lute/io`, and writes what each read gave.
-    #[test]
-    #[ignore = "run in a child process by the_real_standard_streams_are_read_and_written"]
-    fn child_reads_and_writes_the_standard_streams() {
-        assert!(std::env::var_os(CHILD).is_some(), "run by the_real_standard_streams_are_read_and_written");
+    fn child() {
         let lua = neoc_vm_core::make_engine().unwrap();
         lua.globals().set("io", open(&lua).unwrap()).unwrap();
         let main = lua

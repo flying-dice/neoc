@@ -681,7 +681,8 @@ mod tests {
     #[test]
     fn a_threads_status_is_named_as_coroutine_status_names_it() {
         let lua = Lua::new();
-        let suspended = lua.create_thread(lua.load("coroutine.yield()").into_function().expect("f")).expect("t");
+        let suspended =
+            lua.create_thread(lua.load("coroutine.yield()").into_function().expect("f")).expect("t");
         suspended.resume::<()>(()).expect("yielded");
         assert_eq!(super::status_name(&suspended), "suspended");
         let dead = lua.create_thread(lua.load("return 1").into_function().expect("f")).expect("t");
