@@ -536,6 +536,101 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same, non-empty stdout
     And both print the same stderr
 
+  # An init.luau is its folder, as Lute's ModulePath has it: `@self` is the folder and `./` its parent
+
+  @ac-3 @needs-docker
+  Scenario: A required folder's init.luau finds ./ beside the folder and @self inside it, as under Lute
+    Given a file `main.luau` containing:
+      """
+      print(require("./lib"))
+      """
+    And a file `lib/init.luau` containing:
+      """
+      return require("./x") .. " | " .. require("@self/y")
+      """
+    And a file `x.luau` containing:
+      """
+      return "x beside lib"
+      """
+    And a file `lib/x.luau` containing:
+      """
+      return "x inside lib"
+      """
+    And a file `lib/y.luau` containing:
+      """
+      return "y inside lib"
+      """
+    And a file `y.luau` containing:
+      """
+      return "y beside lib"
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: An init.luau run as the script is its folder, so ./ reaches the folder above, as under Lute
+    Given a file `run/init.luau` containing:
+      """
+      for _, path in { "./helper", "@self/helper", "./run/helper", "@cfg" } do
+      	local ok, result = pcall(require, path)
+      	print(path, ok, result)
+      end
+      """
+    And a file `run/helper.luau` containing:
+      """
+      return "helper beside init.luau"
+      """
+    And a file `run/.luaurc` containing:
+      """
+      {"aliases": {"cfg": "./helper"}}
+      """
+    And a file `helper.luau` containing:
+      """
+      return "helper in the folder above"
+      """
+    And I am in the folder `run`
+    When I compare the script `init.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: An init folder inside a required init folder finds ./ and @self from its own folder, as under Lute
+    Given a file `main.luau` containing:
+      """
+      print(require("./outer"))
+      """
+    And a file `outer/init.luau` containing:
+      """
+      return "outer[" .. require("@self/inner") .. "]"
+      """
+    And a file `outer/inner/init.luau` containing:
+      """
+      return require("./z") .. " | " .. require("@self/w")
+      """
+    And a file `outer/z.luau` containing:
+      """
+      return "z beside inner"
+      """
+    And a file `outer/inner/z.luau` containing:
+      """
+      return "z inside inner"
+      """
+    And a file `outer/inner/w.luau` containing:
+      """
+      return "w inside inner"
+      """
+    And a file `outer/w.luau` containing:
+      """
+      return "w beside inner"
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
   # A known difference from Lute (story 030): neoc does not yet resolve a script path's leading `..` from an absolute
   # working folder, so a require cannot climb above it, and says so in its own words
   @ac-3
@@ -557,6 +652,31 @@ Feature: Run my Lute project on neoc unchanged
     When I run neoc run --no-prompt ../project/main.luau
     Then it exits with status 1
     And stdout is `sibling`
+    And stderr says `could not get parent of "..": neoc does not resolve a path above its leading ".." yet`
+
+  @ac-3
+  Scenario: An alias whose value climbs above the leading .. of the script's path says so too
+    Given a file `.luaurc` containing:
+      """
+      {"aliases": {"shared": "../shared", "near": "./project/near"}}
+      """
+    And a file `project/near.luau` containing:
+      """
+      return "near"
+      """
+    And a file `project/main.luau` containing:
+      """
+      print(require("@near"))
+      require("@shared")
+      """
+    And a file `cwd/shared.luau` containing:
+      """
+      return "the working folder"
+      """
+    And I am in the folder `cwd`
+    When I run neoc run --no-prompt ../project/main.luau
+    Then it exits with status 1
+    And stdout is `near`
     And stderr says `could not get parent of "..": neoc does not resolve a path above its leading ".." yet`
 
   # AC 3, module by module: the output Lute v1.0.0 gives for the same script, recorded when the scenario was written
