@@ -26,7 +26,7 @@ Feature: Run my Lute project on neoc unchanged
 
   Where the two runtimes differ, the example is not rewritten to hide it. Step 13 of story 030 closed the differences
   found so far (the naming of a script run by a bare name, `@batteries` from a script, the uncaught error's report,
-  the `@lute/net`, `@lute/vm`, `@lute/crypto` and `@lute/time` wordings, an unreadable module, a script's arguments
+  the `@lute/net`, `@lute/vm`, `@lute/crypto` and `@lute/time` wordings, a script's arguments
   after its path); each has a scenario below that compares the whole of stdout and stderr with Lute's image. Those
   left, kept out of the rows and scripts, are story 030's known differences:
   - a ciphertext shorter than its tag fails with `memory allocation error: block too big` on Lute (its C++ computes
@@ -34,7 +34,9 @@ Feature: Run my Lute project on neoc unchanged
   - in an uncaught error's stacktrace, a native function of a `@lute` module that raised is `[C]` on neoc, where Lute
     names it (`[C] function open`);
   - `@lute/net`: how many milliseconds a refused connection took is the machine's, so that scenario compares the
-    message with the number taken out.
+    message with the number taken out;
+  - a module file that cannot be read: Lute reads it as empty and complains of its return value, neoc says it could not
+    read the module and why (`.issues/lute/an-unreadable-module-is-read-as-empty.md`).
 
   # AC 1: one command runs the test files and says which pass, with the count
 
@@ -395,8 +397,11 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same, non-empty stdout
     And both print the same stderr
 
-  @ac-3 @needs-docker @unix
-  Scenario: A module file that cannot be read is not found, as under Lute
+  # Lute reads a module file it may not read as empty and then complains that it returned nothing; neoc says it could not
+  # read the module, and why, and does not call it missing. Not compared with Lute: see
+  # `.issues/lute/an-unreadable-module-is-read-as-empty.md`.
+  @ac-3 @unix
+  Scenario: A module file that cannot be read is named, with the reason, and is not called missing
     Given a file `secret.luau` containing:
       """
       return "secret"
@@ -406,10 +411,9 @@ Feature: Run my Lute project on neoc unchanged
       """
       print(pcall(function() return require("./secret") end))
       """
-    When I compare the script `main.luau` under neoc and under Lute with arguments ``
-    Then both exit with status 0
-    And both print the same, non-empty stdout
-    And both print the same stderr
+    When I run neoc run main.luau
+    Then it exits with status 0
+    And stdout is `false	could not read module "./secret.luau": permission denied`
 
   @ac-3 @needs-docker
   Scenario: A function of a child VM answers with its arguments and then its results, as under Lute

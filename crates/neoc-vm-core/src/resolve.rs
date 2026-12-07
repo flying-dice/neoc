@@ -37,10 +37,10 @@ pub trait ModuleSource: Send + Sync {
         self.read(path).is_some()
     }
 
-    /// Whether there is a file at `path` that can be read: what `require` by path finds, as Lute's resolver passes
-    /// over a file it may not read. A source whose files can all be read answers [`exists`](Self::exists).
-    fn readable(&self, path: &str) -> bool {
-        self.exists(path)
+    /// Why the file at `path`, which is there, cannot be read, in the operating system's words (`permission denied`);
+    /// `None` when it can be, or the source has no reason to give.
+    fn unreadable(&self, _path: &str) -> Option<String> {
+        None
     }
 
     /// Whether there is a folder at `path` (`""` is the source's root). A source that cannot tell says no, so only a
@@ -63,9 +63,9 @@ impl ModuleSource for FsSource {
         Path::new(path).is_file()
     }
 
-    fn readable(&self, path: &str) -> bool {
-        // a regular file only, so opening it never waits (a named pipe would wait for a writer)
-        self.exists(path) && ::std::fs::File::open(path).is_ok()
+    fn unreadable(&self, path: &str) -> Option<String> {
+        // only asked of a regular file (`require` finds no other), so opening it never waits for a writer
+        ::std::fs::File::open(path).err().map(|error| error.kind().to_string())
     }
 
     fn is_dir(&self, path: &str) -> bool {
@@ -203,29 +203,30 @@ pub fn luaopen_symbol(name: &str) -> String {
 mod tests {
     use super::*;
 
-    /// A file is readable when it is a regular file that opens; a folder or nothing is not; a source whose files can all
-    /// be read answers whether the file is there.
+    /// A file that cannot be opened is unreadable for the reason the operating system gives; one that opens, and a
+    /// source with no reason to give, are not.
     #[test]
-    fn a_readable_file_is_one_that_opens() {
-        let dir = std::env::temp_dir().join(format!("neoc-readable-{}", std::process::id()));
+    fn an_unreadable_file_is_given_the_operating_systems_reason() {
+        let dir = std::env::temp_dir().join(format!("neoc-unreadable-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("x.luau");
         std::fs::write(&file, "return 1").unwrap();
         let path = |p: &::std::path::Path| p.to_string_lossy().into_owned();
-        assert!(FsSource.readable(&path(&file)));
-        assert!(!FsSource.readable(&path(&dir)));
-        assert!(!FsSource.readable(&path(&dir.join("missing.luau"))));
+        assert_eq!(FsSource.unreadable(&path(&file)), None);
+        assert_eq!(
+            FsSource.unreadable(&path(&dir.join("missing.luau"))).as_deref(),
+            Some("entity not found")
+        );
         #[cfg(unix)]
         {
             use ::std::os::unix::fs::PermissionsExt as _;
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
             // root reads it anyway
-            let root = std::fs::File::open(&file).is_ok();
-            assert_eq!(FsSource.readable(&path(&file)), root);
+            let expected = std::fs::File::open(&file).is_err().then(|| "permission denied".to_owned());
+            assert_eq!(FsSource.unreadable(&path(&file)), expected);
         }
         let _ = std::fs::remove_dir_all(&dir);
-        let memory = MemorySource::new([("a.luau".to_owned(), b"x".to_vec())]);
-        assert!(memory.readable("a.luau") && !memory.readable("b.luau"));
+        assert_eq!(MemorySource::new([("a.luau".to_owned(), b"x".to_vec())]).unreadable("a.luau"), None);
     }
 
     #[test]
