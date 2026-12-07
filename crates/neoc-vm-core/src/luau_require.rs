@@ -178,11 +178,12 @@ impl LuteRequirer {
     }
 
     /// The chunk name a module file runs under, as Lute names it (`RequireVfs::getChunkname`): `@` and its path for the
-    /// script's files, so an error reads `lib/a.luau:3:`, and `@@std/...` / `@@batteries/...` / `@@lute/...` for Lute's,
-    /// so it reads `@std/test/init.luau:3:` and is never taken for a file of the script.
+    /// script's files as Luau's `normalizePath` writes it ([`lute_path`](crate::resolve::lute_path)), so an error reads
+    /// `./lib/a.luau:3:`, and `@@std/...` / `@@batteries/...` / `@@lute/...` for Lute's, so it reads
+    /// `@std/test/init.luau:3:` and is never taken for a file of the script.
     fn chunk_name(&self, file: &str) -> String {
         match self.root {
-            Root::Source => format!("@{file}"),
+            Root::Source => format!("@{}", crate::resolve::lute_path(file)),
             Root::Mount(mount) => format!("@@{mount}/{file}"),
             Root::Native => format!("@@{}/{file}", crate::lute::ALIAS),
         }
@@ -582,7 +583,7 @@ mod tests {
             .set("require", lua.create_require_function(LuteRequirer::new(Arc::new(Unreadable))).unwrap())
             .unwrap();
         let error = lua.load("return require('./x')").set_name("main.luau").eval::<String>().unwrap_err();
-        assert!(error.to_string().contains("could not read file '@x.luau'"), "{error}");
+        assert!(error.to_string().contains("could not read file '@./x.luau'"), "{error}");
     }
 
     #[test]

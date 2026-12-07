@@ -197,7 +197,7 @@ Feature: Run a script with only the modules it was allowed
       print("awaited " .. tostring(value) .. " " .. tostring(err))
       lute.wait(0)
       print("lute waited")
-      print("child doubled " .. tostring(vm.create("./child").double(21)))
+      print("child doubled " .. tostring(select(2, vm.create("./child").double(21))))
       local csv = require("lib:csv")
       local row, rowErr = csv.rows("a,b\n1,2\n"):next()
       print("first row " .. tostring(row and row[1]) .. " " .. tostring(rowErr))

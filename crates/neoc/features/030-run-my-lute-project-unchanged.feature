@@ -228,6 +228,31 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same stderr
 
   @ac-3 @needs-docker
+  Scenario: A script run by a bare name, and the files it requires, are named as Lute names them
+    Given a file `sub/mod.luau` containing:
+      """
+      return {
+      	where = function()
+      		return debug.info(1, "s")
+      	end,
+      	fail = function()
+      		error("failed here")
+      	end,
+      }
+      """
+    And a file `main.luau` containing:
+      """
+      local sub = require("./sub/mod")
+      print(debug.info(1, "s"), sub.where())
+      print(pcall(sub.fail))
+      print(pcall(function() error("in main") end))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
   Scenario: @batteries is not a valid alias for a script, as under Lute, unless its configuration defines it
     Given a file `main.luau` containing:
       """

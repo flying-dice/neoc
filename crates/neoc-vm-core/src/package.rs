@@ -923,7 +923,7 @@ mod tests {
             .expect("script");
         assert_eq!(
             said,
-            "module 'm.luau' was not loaded: the thread loading it was closed or cancelled | loaded | \
+            "module './m.luau' was not loaded: the thread loading it was closed or cancelled | loaded | \
              module 'named' was not loaded: the thread loading it was closed or cancelled | loaded"
         );
         assert_eq!(runs, 4);
@@ -961,7 +961,7 @@ mod tests {
             .expect("script");
         assert_eq!(
             said,
-            "loop or previous error loading module 'a.luau' | loop or previous error loading module 'a.luau' | \
+            "loop or previous error loading module './a.luau' | loop or previous error loading module './a.luau' | \
              loop or previous error loading module 'na' | loop or previous error loading module 'na'"
         );
     }

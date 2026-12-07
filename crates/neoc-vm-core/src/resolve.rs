@@ -144,6 +144,20 @@ pub fn normalize(path: &str) -> String {
     if absolute { format!("/{joined}") } else { joined }
 }
 
+/// `path` as Lute names a file (Luau's `normalizePath`): normalised, and a relative path that does not climb starts
+/// with `./` (`main.luau` and `lib/../main.luau` are `./main.luau`); an absolute path, or one that climbs (`../x`),
+/// is left as it is normalised. What an error, `debug.info` and a stack trace call a script's files.
+#[must_use]
+pub fn lute_path(path: &str) -> String {
+    let normalized = normalize(path);
+    let absolute = normalized.starts_with('/') || normalized.as_bytes().get(1) == Some(&b':');
+    if absolute || normalized == ".." || normalized.starts_with("../") {
+        normalized
+    } else {
+        format!("./{normalized}")
+    }
+}
+
 /// The initial `package.path` / `package.cpath`: the environment variable's value when it is set, with every `;;` in it
 /// replaced by `default` (manual §5.3), else `default`.
 #[must_use]
@@ -181,6 +195,16 @@ pub fn luaopen_symbol(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_is_named_as_lute_names_a_file() {
+        assert_eq!(lute_path("main.luau"), "./main.luau");
+        assert_eq!(lute_path("./main.luau"), "./main.luau");
+        assert_eq!(lute_path("lib/../sub/./a.luau"), "./sub/a.luau");
+        assert_eq!(lute_path("../x/a.luau"), "../x/a.luau");
+        assert_eq!(lute_path("/abs/./a.luau"), "/abs/a.luau");
+        assert_eq!(lute_path("C:/x/a.luau"), "C:/x/a.luau");
+    }
 
     #[test]
     fn paths_are_normalised_lexically() {

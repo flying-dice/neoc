@@ -246,7 +246,9 @@ async fn run(paths: &[String], user_args: &[String], config: &PackageConfig) {
         });
 
         let engine = engine_with_args(path, user_args, config);
-        run_script(&engine, source.as_bytes(), path, &|chunk| {
+        // named as Lute names the file it runs (`./main.luau`), in errors, `debug.info` and stack traces
+        let name = neoc_vm::resolve::lute_path(path);
+        run_script(&engine, source.as_bytes(), &name, &|chunk| {
             fs::read_to_string(chunk).ok()
         })
         .await;
