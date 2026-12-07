@@ -108,6 +108,7 @@ Bring the supply chain inside the runtime: a rich library of modules backed by p
 - [Type definitions are one `.luau` file per module](decisions/035-type-definitions-are-one-luau-file-per-module.md) (decided by the product owner, 2026-12-06)
 - [External modules move to the new process after `lute` lands, as v0.3.0](decisions/036-external-modules-move-after-lute-lands-as-v0-3-0.md) (decided by the product owner, 2026-12-06)
 - [Every argument after the script is the script's, and NeoCloud keeps full frames](decisions/037-arguments-after-the-script-are-the-scripts.md) (decided by the coordinator, approved by the overnight supervisor, 2026-12-07)
+- [`collectgarbage` is offered beyond Lute, with Luau's own options](decisions/038-collectgarbage-is-offered-beyond-lute.md) (decided by the user, 2026-12-07)
 
 ## Scope
 

@@ -605,3 +605,55 @@ Feature: Talk over a WebSocket, from the client and from the server
       false	websocket connect failed: tcp connect error: <refused>
       false	websocket connect failed: not a url: relative URL without a base
       """
+
+  # `collectgarbage` is neoc's, beyond Lute (decision 038 of neoc's requirements): Lute v1.0.0 has none, so this cannot
+  # be compared with Lute
+  @neoc-only
+  Scenario: A connection whose handle the script let go of still delivers what the server sends
+    Given a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      local task = require("@lute/task")
+      local function wait(condition)
+      	local deadline = os.clock() + 10
+      	while not condition() do
+      		assert(os.clock() < deadline, "timed out")
+      		task.deferSelf()
+      	end
+      end
+      local peer
+      local server = net.server.serve({
+      	port = 0,
+      	handler = function(req, instance)
+      		instance:upgrade(req)
+      		return nil
+      	end,
+      	websocket = {
+      		open = function(ws)
+      			peer = ws
+      		end,
+      	},
+      })
+      local got = {}
+      local ws = net.client.websocket(`ws://127.0.0.1:{server.port}/`, {
+      	onmessage = function(message)
+      		table.insert(got, message)
+      	end,
+      })
+      wait(function()
+      	return peer ~= nil
+      end)
+      ws = nil
+      collectgarbage()
+      collectgarbage()
+      peer:send("late greeting")
+      wait(function()
+      	return #got == 1
+      end)
+      print(got[1])
+      peer:close()
+      server.close()
+      """
+    When I run neoc run --allow @lute/net --allow @lute/task main.luau
+    Then it exits with status 0
+    And stdout is `late greeting`

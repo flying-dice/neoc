@@ -1820,7 +1820,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let lua = engine();
-            // The sandbox strips `collectgarbage`; expose a full GC for the test.
+            // Two full collections in one call, so the handle the filter lets go of is finalized inside `render`.
             let gc = lua
                 .create_function(|lua, ()| {
                     lua.gc_collect()?;

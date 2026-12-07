@@ -673,7 +673,7 @@ async fn a_handle_that_is_collected_ends_its_process() {
     let lua = make_engine().expect("engine");
     let pid: u32 = run_in(&lua, "return sleeper():id()").await;
     assert!(alive(pid));
-    // the script is over and kept nothing: the handle is garbage (a script has no `collectgarbage` of its own)
+    // the script is over and kept nothing: the handle is garbage, collected here as a script's `collectgarbage()` would
     lua.gc_collect().expect("collect");
     lua.gc_collect().expect("collect");
     gone(pid).await;

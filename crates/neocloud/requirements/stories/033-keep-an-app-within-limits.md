@@ -16,8 +16,9 @@ As an operator, I want each app to run within time and memory budgets, so that o
 - A request body over 8 MiB is refused with 413, and one revision's Luau and `public/` files over 8 MiB are refused at deploy.
 - A CPU-bound HTTP handler yields at Luau interrupt points so another app can serve on the same host worker before the busy handler completes. The handler keeps its admission slot, its original timeout, and the return values of script-managed coroutines.
 - A revision may declare `http_concurrency` from 1 to 32 in its manifest to overlap suspended HTTP handlers per VM. The default is one. Each admitted request has its own deadline. Queue, cron and export calls keep exclusive VM access. Concurrent handlers share the app heap and must tolerate interleaving across yields. In both modes, an HTTP handler resumes when its upstream operation becomes ready, including when readiness coincides with the end of its CPU slice. A handler waiting for more input remains parked.
+- An app reads its heap's size with `collectgarbage("count")` (whole KiB, a number) but cannot run a full collection, which the time budget cannot interrupt: `collectgarbage()` and `collectgarbage("collect")` raise `collectgarbage must be called with 'count'` ([neoc's decision 038](../../../neoc/requirements/decisions/038-collectgarbage-is-offered-beyond-lute.md)). An app starts no workers (`@neoc/thread` is not offered), so there is no worker to hold to the same rule.
 
-**Status today:** criteria 1–7 met.
+**Status today:** criteria 1–8 met. Criterion 8 is checked by `features/033-keep-an-app-within-limits.feature` against an app deployed to a running node, and by the sandbox test `a_deployed_app_counts_its_heap_but_cannot_collect`, which loads an app as a node does (`Vm::load`).
 
 Evidence from the code: (1) `time budget exceeded (<n> ms)` answers 500, for a busy loop and for a call stuck waiting alike; the app keeps serving. (4) the call budget has a floor of 100 ms and the heap runs from 8 MiB to 4 GiB.
 
@@ -33,4 +34,5 @@ From the code: the entry module's first run (the load) is under the same call bu
 
 - Design: [Console: Cluster](../designs/006-console-cluster.md)
 - Decision: [Set fixed default limits for a call, memory and size](../decisions/028-set-fixed-default-limits.md)
+- Decision (neoc): [`collectgarbage` is offered beyond Lute](../../../neoc/requirements/decisions/038-collectgarbage-is-offered-beyond-lute.md)
 - Design: [Command line and node settings](../designs/009-command-line-and-node-settings.md)
