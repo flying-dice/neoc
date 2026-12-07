@@ -11,7 +11,7 @@ On macOS, neoc gives you the same names as Lute, but more callbacks for each cha
 - One write of a new file can call back three times on neoc: once as a rename and twice as a change. Lute usually calls back once, as a rename (49 of 50 runs in the probe; the other called back twice). Either runtime can deliver a change more than once, and neoc does so more often.
 - On both runtimes, the first name can be the watched folder's own name. This happens when the folder was made just before the watch began.
 
-On Lute, a change made right after `fs.watch` returns can be missed on macOS: libuv starts the FSEvents stream on a thread of its own, a moment later. With 8 copies at once of a version of the example below that wrote its file only once, straight after the watch, one copy on Lute never saw the file ([issue](../../.issues/lute/fs-watch-can-miss-a-change-made-right-after-it-returns.md)). neoc's watch covers changes from the moment `fs.watch` is called, so it does not have that startup race ([journal](log/2026-12-07-watch-calls-back-more-often-on-macos.md)). That is not a promise of every change: under heavy load FSEvents can drop records and send only a notice that the folder must be rescanned, and neither runtime rescans it. So bound any wait for an event.
+On Lute, a change made right after `fs.watch` returns can be missed on macOS: libuv starts the FSEvents stream on a thread of its own, a moment later. With 8 copies at once of a version of the example below that wrote its file only once, straight after the watch, one copy on Lute never saw the file ([issue](../../.issues/lute/fs-watch-can-miss-a-change-made-right-after-it-returns.md)). neoc's FSEvents stream has started by the time `fs.watch` returns, so it avoids that race after the return ([journal](log/2026-12-07-watch-calls-back-more-often-on-macos.md)); a change made while `fs.watch` is still setting up can be missed on either runtime. Nor is this a promise of every change: under heavy load FSEvents can drop records and send only a notice that the folder must be rescanned, and neither runtime rescans it. So bound any wait for an event.
 
 To write a watcher that works on both runtimes, act on the name, once. Ignore any name you are not waiting for. Do not count callbacks, and do not treat `rename` and `change` as exclusive. On neoc a callback can still run after `close` for changes that were already queued, so keep a flag. If the change you wait for may come at once, keep making it until the callback has seen it, and give up after a deadline:
 
@@ -43,11 +43,11 @@ handle = fs.watch(dir, function(name, event)
 	print("saw " .. name)
 end)
 
--- the watch may start a moment late on Lute: write until the callback has seen the file, for up to 5 s
-for _ = 1, 50 do
-	if done then
-		break
-	end
+-- the watch may start a moment late on Lute: write until the callback has seen the file, for about 5 s
+-- (os.clock is a monotonic clock in Luau; the limit is checked between attempts, so it does not cut short a
+-- file call that is itself slow)
+local deadline = os.clock() + 5
+while not done and os.clock() < deadline do
 	local file = fs.open(dir .. "/ready.txt", "w")
 	fs.write(file, "done")
 	fs.close(file)

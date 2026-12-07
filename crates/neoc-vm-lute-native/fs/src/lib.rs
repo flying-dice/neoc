@@ -1226,6 +1226,17 @@ mod tests {
         Some(lua.app_data_ref::<neoc_vm_core::scheduler::Scheduler>().unwrap().had_task_errors())
     }
 
+    /// [`run_scheduled_within`]'s deadline fires: a run a watch keeps open for good (nothing in the folder changes,
+    /// and the callback never closes it) is reported once the deadline passes, so a stalled test fails, not hangs.
+    #[test]
+    fn a_scheduled_run_that_never_ends_is_reported_at_its_deadline() {
+        let (lua, dir) = scheduled("never-ends");
+        let held = "held = fs.watch(dir, function() end)";
+        assert_eq!(run_scheduled_within(&lua, held, std::time::Duration::from_millis(200)), None);
+        lua.load("held:close()").exec().unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     /// A run stopped while a call is blocked in the system is reported, not waited for as dropping the runtime
     /// would. The script reads a FIFO to its end; a writer thread opens it (retrying a non-blocking open until a
     /// reader is there), then writes 4 MiB, far more than a pipe holds, so the read is under way in the blocking
