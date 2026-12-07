@@ -57,15 +57,29 @@ case "$only" in
     ;;
 esac
 # The out-dir is the script's own (see above), and holds one scope's reports: a crate's, or the Lute-wide run's
-# ("lute"). Its reports have shared names (white.lcov, black.lcov), so the scope is written into the mark when the
-# folder is claimed, and a run of another scope there, `summary` included, is refused before anything is read or
-# written. A folder must be new or empty to be claimed (one that cannot be listed is refused: its emptiness cannot be
-# shown); a mark with no scope line, from before this rule, is refused (give a new folder). One run claims a folder at
-# a time: two runs claiming the same new folder at once are not supported (the mark is made with noclobber, so neither
-# overwrites the other, but the later one may be refused); start the first, then run gates of its scope beside it.
+# ("lute"). Its reports have shared names (white.lcov, black.lcov), so the scope is written into the mark when a gate
+# run claims the folder (after its package is known to exist: a mistyped name claims nothing), and a run of another
+# scope there, `summary` included, is refused before anything is read or written. `summary` claims nothing. A folder
+# must be new or empty to be claimed (one that cannot be listed is refused: its emptiness cannot be shown); a mark
+# with no scope line, from before this rule, is refused (give a new folder). Runs that share an out-dir are not
+# supported at the same time (they share its lists and reports): run one gate after another.
 want="${package:-lute}"
 mark="$out/.lute-coverage"
+if [ -n "$package" ] && [ "$only" != summary ]; then
+  # the crate's folder, from cargo's id for it: path+file:///<dir>#<name>@<version>, saved for `summary`
+  if ! id="$(cargo pkgid -p "$package")"; then
+    echo "lute-coverage.sh: no package $package in this workspace" >&2
+    exit 2
+  fi
+  dir="${id#path+file://}"
+  dir="${dir%%#*}"
+  crate="${dir#"$PWD"/}"
+fi
 if [ ! -e "$mark" ]; then
+  if [ "$only" = summary ]; then
+    echo "lute-coverage.sh: no gate run has written into $out (it has no .lute-coverage mark): run a gate first" >&2
+    exit 1
+  fi
   if [ -e "$out" ] && { ! listing="$(ls -A "$out" 2>/dev/null)" || [ -n "$listing" ]; }; then
     echo "lute-coverage.sh: refusing to write into $out: it holds files this script did not make (it has no" >&2
     echo ".lute-coverage mark); give a new or empty folder" >&2
@@ -100,7 +114,6 @@ esac
 
 # package.tsv: the crate's folder, as a gate run found it, for `summary` (which runs no Cargo)
 if [ -n "$package" ] && [ "$only" = summary ]; then
-  # the crate's folder, as the gate run saved it (summary runs no Cargo)
   crate="$(awk -F'\t' -v p="$package" '$1 == p { print $2 }' "$out/package.tsv" 2>/dev/null || true)"
   if [ -z "$crate" ]; then
     echo "no saved folder for $package in $out/package.tsv: run a gate for it first" >&2
@@ -109,11 +122,6 @@ if [ -n "$package" ] && [ "$only" = summary ]; then
   scope="${crate}/src/"
   packages=("$package")
 elif [ -n "$package" ]; then
-  # the crate's folder, from cargo's id for it: path+file:///<dir>#<name>@<version>, saved for `summary`
-  id="$(cargo pkgid -p "$package")"
-  dir="${id#path+file://}"
-  dir="${dir%%#*}"
-  crate="${dir#"$PWD"/}"
   if ! printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv.$$" || ! mv "$out/package.tsv.$$" "$out/package.tsv"; then
     echo "lute-coverage.sh: could not save $package's folder in $out/package.tsv; no gate is run" >&2
     exit 2

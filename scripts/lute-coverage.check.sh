@@ -203,6 +203,37 @@ if [ "$(id -u)" != 0 ]; then
   expect "a gate that cannot save its crate's folder stops" 2 "could not save fixture's folder"
 fi
 
+# a summary claims nothing: on a fresh folder it says no gate ran, and leaves no mark
+fixture summary-claims-nothing '' 'DA:3,1'
+set +e
+output="$(cd "$root" && PATH="$tools" bash scripts/lute-coverage.sh fresh summary 2>&1)"
+status=$?
+set -e
+expect "a summary of a fresh folder says no gate has written there" 1 "no gate run has written into fresh"
+if [ ! -e "$root/fresh/.lute-coverage" ]; then
+  echo "ok    the summary left no mark"
+else
+  echo "FAIL  a summary claimed a fresh folder"
+  failures=$((failures + 1))
+fi
+
+# a mistyped package claims nothing: cargo knows no such package, and no mark is made
+fixture unknown-package '' 'DA:3,1'
+mkdir -p "$tmp/fake-cargo-none"
+printf '%s\n' '#!/bin/sh' 'exit 101' >"$tmp/fake-cargo-none/cargo"
+chmod +x "$tmp/fake-cargo-none/cargo"
+set +e
+output="$(cd "$root" && PATH="$tmp/fake-cargo-none:$tools" bash scripts/lute-coverage.sh fresh white no-such-crate 2>&1)"
+status=$?
+set -e
+expect "a gate of a package cargo does not know stops" 2 "no package no-such-crate"
+if [ ! -e "$root/fresh/.lute-coverage" ]; then
+  echo "ok    the mistyped gate left no mark"
+else
+  echo "FAIL  a mistyped package claimed a folder"
+  failures=$((failures + 1))
+fi
+
 # a crate whose markers no longer name a test keeps no list from an earlier run for `summary` to accept names from
 fixture stale-list '' 'DA:3,1'
 gate_of_fixture stale-list
