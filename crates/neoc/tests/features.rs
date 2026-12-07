@@ -851,12 +851,10 @@ fn compare_with_lute(cli: &mut Cli, script: String, arguments: String) {
         "--rm".into(),
         "--user".into(),
         format!("{}:{}", id("-u"), id("-g")),
-        // the whole scratch folder, run from the scenario's folder in it, so that what is above that folder (a script
-        // run as `init.luau` requiring `./x` reaches its parent) is there for Lute as for neoc
         "-v".into(),
-        format!("{}:/work", cli.work().display()),
+        format!("{}:/work", cli.work().join(&cli.folder).display()),
         "-w".into(),
-        format!("/work/{}", cli.folder.display()),
+        "/work".into(),
         LUTE_IMAGE.into(),
         "run".into(),
         script,

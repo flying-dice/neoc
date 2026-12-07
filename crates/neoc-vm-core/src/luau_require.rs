@@ -452,19 +452,11 @@ impl Require for LuteRequirer {
             return Ok(());
         }
         let root = self.style(self.root).root(&self.path);
-        if root == Some(self.path.as_str()) {
-            // The root an absolute path is below (`/`; on Windows `C:/` or a network share): Luau stops looking for
-            // configuration here, and a path cannot climb above it.
+        if self.path.is_empty() || root == Some(self.path.as_str()) {
+            // The source's root (for the file system the folder neoc runs in, which a path does not climb above: story
+            // 031), or the root an absolute path is below (`/`; on Windows `C:/` or a network share): Luau stops
+            // looking for configuration here, and a path cannot climb above it.
             return Err(NavigateError::NotFound);
-        }
-        if self.path.is_empty() {
-            // The source's root: for the file system the folder neoc runs in, whose parent is `..` (as Lute, which
-            // resolves from the absolute path, climbs above it); a source of its own names has nothing there, and
-            // Lute's library nothing above its mount.
-            return match self.root {
-                Root::Source => self.go(Root::Source, "..".to_owned()),
-                Root::Mount(_) | Root::Native => Err(NavigateError::NotFound),
-            };
         }
         if self.path.rsplit('/').next() == Some("..") {
             // A path that ends in `..` stands above the source's root: what is above it is not known from the path.
@@ -957,24 +949,35 @@ mod tests {
     /// A script that is an `init` file is its folder, as in Lute (`ModulePath` drops `/init.luau` from the absolute path,
     /// `lute/require/src/modulepath.cpp:18-37`), wherever that folder is: `@self` is the folder and `./` its parent, and
     /// the configuration search starts at the parent, so the folder's own `.luaurc` is not read (Lute v1.0.0, checked
-    /// with its binary). Run as `init.luau` where neoc runs, `./helper` is `../helper.luau`.
+    /// with its binary). Run as `run/init.luau`, `./helper` is `helper.luau` and `@self/helper` `run/helper.luau`, as
+    /// in Lute. Run as `init.luau` where neoc runs, `@self/helper` is the `helper.luau` beside it, as in Lute; its `./`,
+    /// the folder above the one neoc runs in, is where a path does not climb (story 031), which Lute reaches.
     #[test]
     fn an_init_file_the_script_runs_is_its_folder_as_in_lute() {
         let files = [
             ("init.luau", "return 'init'"),
             ("helper.luau", "return debug.info(1, 's')"),
-            ("../helper.luau", "return debug.info(1, 's')"),
-            (".luaurc", r#"{"aliases": {"cfg": "./helper"}}"#),
+            ("run/init.luau", "return 'init'"),
+            ("run/helper.luau", "return debug.info(1, 's')"),
+            ("run/.luaurc", r#"{"aliases": {"cfg": "./helper"}}"#),
         ];
         let sources: [(&str, Arc<dyn crate::resolve::ModuleSource>); 2] =
             [("posix", ExactSource::new(&files)), ("windows", ExactSource::windows(&files))];
         for (name, source) in sources {
             let script = "return require('./helper') .. ', ' .. require('@self/helper')";
-            let answer = run_from(source.clone(), "@init.luau", script);
-            assert_eq!(answer.as_deref(), Ok("../helper.luau, ./helper.luau"), "{name}");
-            let answer = run_from(source, "@init.luau", "local ok, e = pcall(require, '@cfg') return e");
+            let answer = run_from(source.clone(), "@run/init.luau", script);
+            assert_eq!(answer.as_deref(), Ok("./helper.luau, ./run/helper.luau"), "{name}");
+            let answer =
+                run_from(source.clone(), "@run/init.luau", "local ok, e = pcall(require, '@cfg') return e");
             assert!(
                 answer.as_ref().is_ok_and(|e| e.ends_with("@cfg is not a valid alias")),
+                "{name}: {answer:?}"
+            );
+            let answer = run_from(source.clone(), "@init.luau", "return require('@self/helper')");
+            assert_eq!(answer.as_deref(), Ok("./helper.luau"), "{name}");
+            let answer = run_from(source, "@init.luau", "local ok, e = pcall(require, './helper') return e");
+            assert!(
+                answer.as_ref().is_ok_and(|e| e.ends_with("could not get parent of requiring context")),
                 "{name}: {answer:?}"
             );
         }

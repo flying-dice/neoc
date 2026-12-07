@@ -570,7 +570,7 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same stderr
 
   @ac-3 @needs-docker
-  Scenario: An init.luau run as the script is its folder, so ./ reaches the folder above, as under Lute
+  Scenario: An init.luau run as the script is its folder, so ./ reaches the folder above it, as under Lute
     Given a file `run/init.luau` containing:
       """
       for _, path in { "./helper", "@self/helper", "./run/helper", "@cfg" } do
@@ -590,11 +590,31 @@ Feature: Run my Lute project on neoc unchanged
       """
       return "helper in the folder above"
       """
-    And I am in the folder `run`
-    When I compare the script `init.luau` under neoc and under Lute with arguments ``
+    When I compare the script `run/init.luau` under neoc and under Lute with arguments ``
     Then both exit with status 0
     And both print the same, non-empty stdout
     And both print the same stderr
+
+  # A known difference from Lute (story 030): an init.luau run where neoc runs is that folder, so its ./ is the folder
+  # above, which a path does not climb to (story 031); Lute, from the absolute path, reaches it
+  @ac-3
+  Scenario: An init.luau run where neoc runs finds @self beside it, and its ./ is above the folder neoc runs in
+    Given a file `init.luau` containing:
+      """
+      print(require("@self/helper"))
+      print(pcall(require, "./helper"))
+      """
+    And a file `helper.luau` containing:
+      """
+      return "helper beside init.luau"
+      """
+    When I run neoc run --no-prompt init.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      helper beside init.luau
+      false	error requiring module "./helper": could not get parent of requiring context
+      """
 
   @ac-3 @needs-docker
   Scenario: An init folder inside a required init folder finds ./ and @self from its own folder, as under Lute
