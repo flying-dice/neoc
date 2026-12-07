@@ -329,9 +329,16 @@ enum Stage<R> {
 /// Whether the thread polling a host call in `lua` waits by yielding to its resumer, as Lute's coroutines do: a
 /// coroutine the script resumed itself inside a thread the scheduler runs, or, at the call (`check_host`), in an
 /// engine whose main chunk the embedder drives.
+///
+/// The thread the scheduler is resuming now is one the host resumes, so it polls its call itself, and the record of
+/// the host's threads ([`host_resumes`], a Lua call) is asked only when the scheduler is resuming no thread: it was
+/// asked on every async call a scheduler thread made, the larger part of a `@neoc/task` `Task:await` that answers at
+/// once (NEOC-711).
 fn waits_yielding(lua: &Lua, check_host: bool) -> bool {
-    crate::scheduler::nested(lua)
-        || (check_host && host_resumes(lua) == Some(false) && crate::scheduler::installed(lua))
+    match crate::scheduler::stepped(lua) {
+        Some(nested) => nested,
+        None => check_host && host_resumes(lua) == Some(false) && crate::scheduler::installed(lua),
+    }
 }
 
 /// Run an async host function's body as a leaf, the one way each runs:
@@ -461,11 +468,19 @@ pub(crate) fn record_host_threads(lua: &Lua) {
     });
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Tests only: how many times [`host_resumes`] was asked on this OS thread.
+    pub(crate) static HOST_RESUMES_ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Whether the host resumes the thread that is running now ([`record_host_threads`]): `Some(true)` for one it has
 /// resumed, `Some(false)` for one it never has (a coroutine the script resumes itself), `None` when the engine keeps
 /// no record. Call it from a host function, as the script calls it.
 #[must_use]
 pub fn host_resumes(lua: &Lua) -> Option<bool> {
+    #[cfg(test)]
+    HOST_RESUMES_ASKED.with(|asked| asked.set(asked.get() + 1));
     let (threads, running) =
         lua.app_data_ref::<HostThreads>().map(|host| (host.0.clone(), host.1.clone()))?;
     let Ok(Some(thread)) = running.call::<Option<mlua::Thread>>(()) else {

@@ -1963,11 +1963,16 @@ pub fn installed(lua: &Lua) -> bool {
 /// its loop when the wait is over ([`wait_yielding`]).
 #[must_use]
 pub fn nested(lua: &Lua) -> bool {
-    let Ok(shared) = shared(lua) else {
-        return false;
-    };
-    let stepped = shared.state.lock().stepping.last().map(Managed::key);
-    stepped.is_some_and(|stepped| stepped != key(&lua.current_thread()))
+    stepped(lua) == Some(true)
+}
+
+/// Where the calling thread stands to the thread the scheduler is resuming now: `Some(true)` for a coroutine the
+/// script resumed itself inside it ([`nested`]), `Some(false)` for that thread itself, `None` when the scheduler is
+/// resuming no thread (or the engine has no scheduler).
+pub(crate) fn stepped(lua: &Lua) -> Option<bool> {
+    let shared = shared(lua).ok()?;
+    let stepped = shared.state.lock().stepping.last().map(Managed::key)?;
+    Some(stepped != key(&lua.current_thread()))
 }
 
 /// Wait for `work` in the calling thread as Lute waits in a coroutine the script resumed itself (inside a scheduler
