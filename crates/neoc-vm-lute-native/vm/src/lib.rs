@@ -28,7 +28,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use neoc_vm_core::engine::{WorkerEngineFn, worker_engine};
@@ -197,6 +197,7 @@ fn create(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRe
         from_parent,
     }));
     let calls = Arc::new(calls);
+    let stopped = Arc::new(AtomicBool::new(false));
     let lua = lua.clone();
     Ok(async move {
         let names = match started.await {
@@ -209,7 +210,7 @@ fn create(lua: &Lua, args: MultiValue) -> LuteResult<impl Future<Output = LuteRe
         };
         let exports = lua.create_table()?;
         for name in names {
-            exports.raw_set(name.as_str(), forwarder(&lua, name.clone(), calls.clone())?)?;
+            exports.raw_set(name.as_str(), forwarder(&lua, name.clone(), calls.clone(), stopped.clone())?)?;
         }
         Ok(exports)
     })
@@ -220,13 +221,18 @@ fn forwarder(
     lua: &Lua,
     name: String,
     calls: Arc<mpsc::UnboundedSender<Call>>,
+    stopped: Arc<AtomicBool>,
 ) -> mlua::Result<mlua::Function> {
     async_function(lua, move |lua, args: MultiValue| -> LuteResult<_> {
         let copied = pack_all(&args)
             .ok_or_else(|| LuteError::Located("Failed to copy arguments between VMs".to_owned()))?;
         let (reply, answer) = oneshot::channel();
-        let sent = calls.send(Call { name: name.clone(), args: copied, reply }).is_ok();
+        // a call that found the child stopped (its answer was dropped) marked it before it returned, so the next call
+        // refuses here, whether or not the child's receiver has been dropped yet
+        let sent = !stopped.load(Ordering::SeqCst)
+            && calls.send(Call { name: name.clone(), args: copied, reply }).is_ok();
         let lua = lua.clone();
+        let stopped = stopped.clone();
         Ok(async move {
             if !sent {
                 // coverage-unit-only: the child's loop ends only when its engine fails or the registry shuts down, neither of which a script can bring about while it still calls the child. Unit test: `tests::a_child_that_fails_after_it_started_answers_no_more`
@@ -242,7 +248,12 @@ fn forwarder(
                 }
                 Ok(Err(message)) => Err(LuteError::Plain(message)),
                 // coverage-unit-only: a call is dropped unanswered only when the child's engine fails (it refuses memory) or the registry shuts down, neither of which a script can bring about. Unit test: `tests::a_child_that_fails_after_it_started_answers_no_more`
-                Err(_) => Err(LuteError::Plain("the VM stopped before it answered".to_owned())),
+                Err(_) => {
+                    // coverage-unit-only: a call is dropped unanswered only when the child's engine fails (it refuses memory) or the registry shuts down, neither of which a script can bring about. Unit test: `tests::a_child_that_fails_after_it_started_answers_no_more`
+                    stopped.store(true, Ordering::SeqCst);
+                    // coverage-unit-only: a call is dropped unanswered only when the child's engine fails (it refuses memory) or the registry shuts down, neither of which a script can bring about. Unit test: `tests::a_child_that_fails_after_it_started_answers_no_more`
+                    Err(LuteError::Plain("the VM stopped before it answered".to_owned()))
+                }
             }
         })
     })
