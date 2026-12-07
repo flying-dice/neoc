@@ -493,17 +493,16 @@ mod tests {
         assert_eq!(super::type_of(&plain), "Plain");
         assert_eq!(super::type_of(&named), "userdata");
         assert_eq!(super::type_of(&Value::Boolean(true)), "boolean");
-        let message = |error: LuteError| match error {
-            LuteError::Located(message) => message,
-            other => format!("{other:?}"),
-        };
+        // after the caller's position, as `luaL_error` raises it
+        let message =
+            |error: LuteError| if let LuteError::Located(message) = error { Some(message) } else { None };
         assert_eq!(
             message(super::type_error(Some(&Value::Nil), 2, "f", "string")),
-            "invalid argument #2 to 'f' (string expected, got nil)"
+            Some("invalid argument #2 to 'f' (string expected, got nil)".to_owned())
         );
         assert_eq!(
             message(super::type_error(None, 1, "f", "number")),
-            "missing argument #1 to 'f' (number expected)"
+            Some("missing argument #1 to 'f' (number expected)".to_owned())
         );
     }
 
