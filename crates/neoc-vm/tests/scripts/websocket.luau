@@ -1,18 +1,18 @@
 --!strict
--- lib:websocket as a script sees it: its answers (websocket.json), then what it asserts.
+-- @neoc/websocket as a script sees it: its answers (websocket.json), then what it asserts.
 -- These are the module's refusals before anything is sent; a socket's messages, its close and a refused upgrade (a
 -- `status` error) are the crate's own tests (`crates/neoc-vm-lib/websocket/src/tests.rs`). Nothing reaches the
 -- network: the address is a loopback listener that is never answered, and every call here is refused before it
 -- connects.
-local websocket = require("lib:websocket")
-local net = require("std:net")
+local websocket = require("@neoc/websocket")
+local net = require("@neoc/net")
 local out = {}
 
 local listener = assert(net.TcpListener.bind("127.0.0.1:0"))
 local base = "ws://" .. assert(listener:addr())
 
 -- a failure is `(nil, err)` with a kind, and what the kind carries
-local function kind(url: string, opts: lib_websocket_ConnectOptions?): string
+local function kind(url: string, opts: neoc_websocket_ConnectOptions?): string
   local ws, err = websocket.connect(url, opts)
   assert(ws == nil and err ~= nil)
   return err.kind

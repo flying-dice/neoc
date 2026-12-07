@@ -14,10 +14,10 @@ def nonblank(text):
 @pytest.mark.story(*STORY, ac=1)
 def test_a_denied_module_shows_the_module_the_call_site_and_the_three_fixes(sandbox):
     """A denied module shows the module, the call site and the three fixes."""
-    res = sandbox.script('local fs = require("std:fs")')
+    res = sandbox.script('local fs = require("@neoc/fs")')
     err = res.flat_stderr
-    assert 'permission denied for module "std:fs"' in err and "main.luau:1:12" in err
-    assert 'Add "std:fs" to "allow" in neoc.json, run with --allow std:fs, or run with -A' in err
+    assert 'permission denied for module "@neoc/fs"' in err and "main.luau:1:12" in err
+    assert 'Add "@neoc/fs" to "allow" in neoc.json, run with --allow @neoc/fs, or run with -A' in err
 
 
 @pytest.mark.story(*STORY, ac=2)
@@ -35,10 +35,10 @@ def test_a_module_that_cannot_be_found_lists_everything_tried_in_loader_order(sa
 @pytest.mark.story(*STORY, ac=2)
 def test_a_name_that_looks_like_a_builtin_gets_the_closest_names(sandbox):
     """...and the closest built-in names when the name looks like one."""
-    res = sandbox.script('require("lib:jsn")')
-    assert res.returncode == 1 and 'did you mean "lib:json"' in res.flat_stderr, res
-    res = sandbox.script('require("std:fz")')
-    assert res.returncode == 1 and 'did you mean "std:fs"' in res.flat_stderr, res
+    res = sandbox.script('require("@neoc/jsn")')
+    assert res.returncode == 1 and 'did you mean "@neoc/json"' in res.flat_stderr, res
+    res = sandbox.script('require("@neoc/fz")')
+    assert res.returncode == 1 and 'did you mean "@neoc/fs"' in res.flat_stderr, res
 
 
 @pytest.mark.story(*STORY, ac=3)
@@ -70,24 +70,24 @@ def test_a_library_not_built_yet_says_to_run_cargo_build_release_at_run_time_too
 
 
 @pytest.mark.story(*STORY, ac=5)
-@pytest.mark.parametrize("content,what", [("{ nope", "not valid JSON"), ('{ "allow": "lib:json" }', '"allow" must be an array')])
+@pytest.mark.parametrize("content,what", [("{ nope", "not valid JSON"), ('{ "allow": "@neoc/json" }', '"allow" must be an array')])
 def test_an_invalid_neoc_json_names_the_file_what_is_wrong_and_the_expected_shape(sandbox, content, what):
     """A `neoc.json` that is invalid names the file and what is wrong, and shows what the file should look like."""
     sandbox.write("neoc.json", content)
     res = sandbox.script('print(1)')
     err = res.flat_stderr
     assert res.returncode == 1 and "neoc.json" in err and what in err, res
-    assert 'neoc.json is { "allow": ["lib:http", "std:fs"] }' in err
+    assert 'neoc.json is { "allow": ["@neoc/http", "@neoc/fs"] }' in err
 
 
 @pytest.mark.story(*STORY, ac=6)
 def test_an_unknown_module_in_a_flag_or_neoc_json_names_where_it_was_written(sandbox):
     """An unknown module in a flag or `neoc.json` names where it was written and lists the closest names."""
-    flag = sandbox.script('print(1)', "--allow", "std:fz")
-    assert "in --allow" in flag.flat_stderr and 'did you mean "std:fs"' in flag.flat_stderr, flag
-    sandbox.write("neoc.json", '{ "allow": ["std:fz"] }')
+    flag = sandbox.script('print(1)', "--allow", "@neoc/fz")
+    assert "in --allow" in flag.flat_stderr and 'did you mean "@neoc/fs"' in flag.flat_stderr, flag
+    sandbox.write("neoc.json", '{ "allow": ["@neoc/fz"] }')
     cfg = sandbox.run("main.luau")
-    assert "neoc.json" in cfg.flat_stderr and 'did you mean "std:fs"' in cfg.flat_stderr, cfg
+    assert "neoc.json" in cfg.flat_stderr and 'did you mean "@neoc/fs"' in cfg.flat_stderr, cfg
     assert "neoc::E0005" in flag.stderr and "neoc::E0005" in cfg.stderr
 
 
@@ -126,8 +126,8 @@ def test_a_failure_of_the_command_line_itself_is_one_line_starting_error(sandbox
 def test_module_permission_and_configuration_failures_carry_stable_codes(sandbox):
     """Module, permission, configuration and payload failures carry a stable code (`neoc::E0001` module not found, `E0002` corrupt payload, `E0004` permission denied, `E0005` unknown allowed module, `E0006` configuration)."""
     assert "neoc::E0001" in sandbox.script('require("nothing_here")').stderr
-    assert "neoc::E0004" in sandbox.script('require("std:fs")').stderr
-    assert "neoc::E0005" in sandbox.script('print(1)', "--allow", "std:fz").stderr
+    assert "neoc::E0004" in sandbox.script('require("@neoc/fs")').stderr
+    assert "neoc::E0005" in sandbox.script('print(1)', "--allow", "@neoc/fz").stderr
     sandbox.write("neoc.json", "{ bad")
     assert "neoc::E0006" in sandbox.run("main.luau").stderr
     sandbox.path("neoc.json").unlink()

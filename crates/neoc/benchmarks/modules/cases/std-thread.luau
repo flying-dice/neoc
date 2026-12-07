@@ -1,4 +1,4 @@
-local thread = require("std:thread")
+local thread = require("@neoc/thread")
 local source = "local args = ...; return { doubled = args.count * 2 }"
 local arguments = { count = 21 }
 local missing, err = thread.spawn_file("/dev/null/__neoc_benchmark_worker_missing__")

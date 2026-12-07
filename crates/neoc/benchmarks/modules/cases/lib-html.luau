@@ -1,4 +1,4 @@
-local html = require("lib:html")
+local html = require("@neoc/html")
 local plain = string.rep("A café with milk. ", 512)
 local sparse = plain .. "<a>"
 local dense = string.rep("<&\">", 1024)

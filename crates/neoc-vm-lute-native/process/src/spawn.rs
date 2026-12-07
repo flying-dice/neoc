@@ -15,7 +15,7 @@
 //! raised in the call, after the calling line. A call that is abandoned (a worker terminated, an engine shut down)
 //! kills its process.
 //!
-//! **Lifetime.** A process belongs to the script that started it, as `std:process`'s do: it is killed when the call
+//! **Lifetime.** A process belongs to the script that started it, as `@neoc/process`'s do: it is killed when the call
 //! waiting for it is abandoned, when the engine shuts down, and when neoc exits ([`neoc_vm_std::exit`] kills what
 //! [`neoc_vm_std::process::track`] was given). Only the process itself: Lute starts it in neoc's own process group,
 //! so a Ctrl-C at the terminal reaches it as it reaches neoc.

@@ -6,7 +6,7 @@ from harness.runner import PROMPT_END, finish, flat
 
 STORY = ("neoc", "004")
 
-SCRIPT = 'print("before")\nlocal fs = require("std:fs")\nprint("RA" .. "N")'
+SCRIPT = 'print("before")\nlocal fs = require("@neoc/fs")\nprint("RA" .. "N")'
 
 
 def tree(root):
@@ -44,17 +44,17 @@ def test_the_error_names_the_module_the_call_site_and_the_three_fixes(sandbox):
     """The error names the module, shows the file, line and column of the `require` and the source line, and lists three fixes: add the module to `"allow"` in `neoc.json`, run with `--allow <module>`, or run with `-A`."""
     res = sandbox.script(SCRIPT)
     err = res.flat_stderr
-    assert 'permission denied for module "std:fs"' in err
+    assert 'permission denied for module "@neoc/fs"' in err
     assert "main.luau:2:12" in err  # file, line and column of the require
-    assert 'local fs = require("std:fs")' in res.stderr  # the source line
-    assert 'Add "std:fs" to "allow" in neoc.json, run with --allow std:fs, or run with -A' in err
+    assert 'local fs = require("@neoc/fs")' in res.stderr  # the source line
+    assert 'Add "@neoc/fs" to "allow" in neoc.json, run with --allow @neoc/fs, or run with -A' in err
     assert "neoc::E0004" in err
 
 
 @pytest.mark.story(*STORY, ac=3)
 def test_the_framed_snippet_shows_the_file_that_made_the_require(sandbox):
     """...shows the file, line and column of the `require` and the source line (the one in the file that required it)."""
-    sandbox.write("other.luau", 'local fs = require("std:fs") -- text-from-other-file\nreturn fs')
+    sandbox.write("other.luau", 'local fs = require("@neoc/fs") -- text-from-other-file\nreturn fs')
     sandbox.write("main.luau", 'local x = 1 -- text-from-main-file\nlocal o = require("other")')
     res = sandbox.run("main.luau")
     assert res.returncode == 1 and "other.luau:1" in res.stderr
@@ -70,12 +70,12 @@ def test_the_process_exits_with_status_1(sandbox):
 @pytest.mark.story(*STORY, ac=5)
 def test_a_script_that_catches_the_error_with_pcall_reads_the_same_message(sandbox):
     """A script that catches the error with `pcall` can read the same message."""
-    res = sandbox.script('local ok, err = pcall(require, "std:fs")\nprint(ok)\nprint(tostring(err))')
+    res = sandbox.script('local ok, err = pcall(require, "@neoc/fs")\nprint(ok)\nprint(tostring(err))')
     assert res.returncode == 0
     assert res.stdout.startswith("false\n")
     caught = flat(res.stdout)
-    assert 'permission denied for module "std:fs"' in caught
-    assert 'Add "std:fs" to "allow" in neoc.json, run with --allow std:fs, or run with -A' in caught
+    assert 'permission denied for module "@neoc/fs"' in caught
+    assert 'Add "@neoc/fs" to "allow" in neoc.json, run with --allow @neoc/fs, or run with -A' in caught
 
 
 @pytest.mark.story(*STORY, ac=6)

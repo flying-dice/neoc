@@ -15,6 +15,6 @@
 {#snippet narrow(args: Args)}<div class="w-[40rem]"><GrantRequestedNotice {...args} /></div>{/snippet}
 
 <Story name="One module" />
-<Story name="Several modules" args={{ pending: ["neocloud:kv", "neocloud:sql", "lib:http", "lib:websocket"] }} />
-<Story name="After a deploy" args={{ pending: ["neocloud:kv", "lib:http"], message: "Deployed, but the app declares modules it has not been granted. Requiring one fails until you grant it." }} />
+<Story name="Several modules" args={{ pending: ["neocloud:kv", "neocloud:sql", "@neoc/http", "@neoc/websocket"] }} />
+<Story name="After a deploy" args={{ pending: ["neocloud:kv", "@neoc/http"], message: "Deployed, but the app declares modules it has not been granted. Requiring one fails until you grant it." }} />
 <Story name="Granting" args={{ busy: true }} />

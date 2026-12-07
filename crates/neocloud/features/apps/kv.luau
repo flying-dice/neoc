@@ -1,6 +1,6 @@
 local http = require("neocloud:http")
 local kv = require("neocloud:kv")
-local json = require("lib:json")
+local json = require("@neoc/json")
 
 http.on_request(function(req)
   local key = req.path:match("^/get/(.+)$")

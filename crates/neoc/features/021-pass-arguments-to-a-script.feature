@@ -63,7 +63,7 @@ Feature: Pass arguments to a script
     Given a file `main.luau` containing:
       """
       print(table.concat(_NEOC_ARGS, "|"))
-      print((pcall(require, "std:fs")))
+      print((pcall(require, "@neoc/fs")))
       """
     When I run neoc run --no-prompt main.luau <arguments>
     Then it exits with status 0
@@ -75,10 +75,10 @@ Feature: Pass arguments to a script
 
     Examples:
       | arguments                          | printed                              |
-      | --allow std:fs -A                  | --allow\|std:fs\|-A                   |
+      | --allow @neoc/fs -A                  | --allow\|@neoc/fs\|-A                   |
       | -- a                               | --\|a                                |
       | -h --help -e x other.luau          | -h\|--help\|-e\|x\|other.luau          |
-      | --allow=std:fs --no-prompt --eval  | --allow=std:fs\|--no-prompt\|--eval   |
+      | --allow=@neoc/fs --no-prompt --eval  | --allow=@neoc/fs\|--no-prompt\|--eval   |
 
   @ac-5
   Scenario: An inline snippet takes every argument after its source, a path or -- included
@@ -90,9 +90,9 @@ Feature: Pass arguments to a script
   Scenario: neoc's own flags go before the script, in any order among them
     Given a file `main.luau` containing:
       """
-      print(tostring((pcall(require, "std:fs"))) .. "," .. tostring(_NEOC_ARGS == nil))
+      print(tostring((pcall(require, "@neoc/fs"))) .. "," .. tostring(_NEOC_ARGS == nil))
       """
-    When I run neoc run --no-prompt --allow std:fs main.luau
+    When I run neoc run --no-prompt --allow @neoc/fs main.luau
     Then it exits with status 0
     And stdout is `true,true`
 

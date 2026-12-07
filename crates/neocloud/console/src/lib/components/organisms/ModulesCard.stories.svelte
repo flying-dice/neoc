@@ -26,7 +26,7 @@
 {#snippet padded(args: Args)}<div class="max-w-3xl p-4"><ModulesCard {...args} /></div>{/snippet}
 
 <Story name="All requested granted" />
-<Story name="Some granted" args={props({ ...quiet, granted: ["neocloud:http", "neocloud:kv", "lib:json"] })} />
+<Story name="Some granted" args={props({ ...quiet, granted: ["neocloud:http", "neocloud:kv", "@neoc/json"] })} />
 <Story name="Requested pending" args={props(somePending)} />
 <Story name="None" args={props({ ...noneGranted, declared: [] })} />
 <Story name="Saving" args={{ ...props(somePending), busy: true }} />

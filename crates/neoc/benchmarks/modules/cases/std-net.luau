@@ -1,4 +1,4 @@
-local net = require("std:net")
+local net = require("@neoc/net")
 local listener = assert(net.TcpListener.bind("127.0.0.1:0"))
 local address = assert(listener:addr())
 local port = tonumber(address:match("^127%.0%.0%.1:(%d+)$"))

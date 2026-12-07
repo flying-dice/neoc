@@ -29,8 +29,8 @@ def test_deploy_makes_the_app_live_and_prints_its_url(node, tmp_path):
 @pytest.mark.story("neocloud", STORY, ac=2)
 @pytest.mark.parametrize("mf,fragment", [
     ("{ not json", None),
-    (manifest(apis=["neocloud:http", "lib:compile"]), "lib:compile"),
-    (manifest(apis=["lib:json", "lib:json"]), "lib:json"),
+    (manifest(apis=["neocloud:http", "@neoc/compile"]), "@neoc/compile"),
+    (manifest(apis=["@neoc/json", "@neoc/json"]), "@neoc/json"),
 ])
 def test_an_invalid_manifest_or_module_is_refused_with_the_reason(node, tmp_path, mf, fragment):
     """The deploy is refused, with the reason, when the manifest is invalid, names a module NeoCloud does not offer, or

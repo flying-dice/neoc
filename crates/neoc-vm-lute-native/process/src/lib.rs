@@ -207,7 +207,7 @@ mod tests {
             lua.load("return type(require('@lute/process').exit)").set_name("main.luau").eval::<String>()
         };
         assert!(open_with(&[]).is_err());
-        assert!(open_with(&["std:process"]).is_err());
+        assert!(open_with(&["@neoc/process"]).is_err());
         assert_eq!(open_with(&["@lute/process"]).ok().as_deref(), Some("function"));
     }
 
@@ -462,7 +462,7 @@ mod tests {
         );
     }
 
-    /// In the main chunk and in a `std:task` task of an engine as neoc builds it, the call waits without holding the
+    /// In the main chunk and in a `@neoc/task` task of an engine as neoc builds it, the call waits without holding the
     /// VM: a task's process and the main chunk's run at once, and a ticking task ticks while they run.
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
@@ -473,7 +473,7 @@ mod tests {
             .load(
                 r#"
                 local process = require("@lute/process")
-                local task = require("std:task")
+                local task = require("@neoc/task")
                 local ticks = 0
                 task.spawn(function()
                     for _ = 1, 4 do
@@ -586,7 +586,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The process of a `std:task` task that is cancelled, and of a coroutine the script closes, is killed at once,
+    /// The process of a `@neoc/task` task that is cancelled, and of a coroutine the script closes, is killed at once,
     /// while the script runs on (it once lived until the collector got to the thread, or to the end of the run).
     #[cfg(unix)]
     #[tokio::test(flavor = "multi_thread")]
@@ -599,7 +599,7 @@ mod tests {
             .load(format!(
                 r#"
                 local process = require("@lute/process")
-                local task = require("std:task")
+                local task = require("@neoc/task")
                 local t = task.spawn(function()
                     process.system("echo $$ > '{}'; exec sleep 300", {{ system = "/bin/sh" }})
                 end)

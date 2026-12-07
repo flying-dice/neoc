@@ -209,8 +209,8 @@ def test_an_entry_with_an_absolute_path_or_dotdot_refuses_the_whole_package(sand
     assert bad in squash(res.output)
 
 
-REQUEST = {"main.luau": 'require("lib:json")\nrequire("std:time")\nprint("RA" .. "N")',
-           "neoc.json": '{ "allow": ["lib:json", "std:time"] }'}
+REQUEST = {"main.luau": 'require("@neoc/json")\nrequire("@neoc/time")\nprint("RA" .. "N")',
+           "neoc.json": '{ "allow": ["@neoc/json", "@neoc/time"] }'}
 
 
 @pytest.mark.story(*STORY, ac=7)
@@ -222,7 +222,7 @@ def test_a_packages_allow_list_is_one_prompt_listing_the_requested_modules(sandb
     text, status = finish(child)
     assert status == 0 and "RAN" in text
     p = flat(prompt)
-    assert "asks to load these modules" in p and "lib:json" in p and "std:time" in p
+    assert "asks to load these modules" in p and "@neoc/json" in p and "@neoc/time" in p
     assert prompt.count("Allow?") == 1  # one prompt, not one per module
     assert not trust_files(sandbox)  # allow once keeps nothing
 
@@ -261,17 +261,17 @@ def test_without_a_terminal_the_request_is_refused_before_it_runs(sandbox):
     archive = sandbox.make_zip("app.zip", REQUEST)
     res = sandbox.run(archive)
     assert res.returncode == 1 and "RAN" not in res.stdout, res
-    assert "asks to load lib:json, std:time, and there is nobody to ask" in res.flat_stderr
-    assert "--allow lib:json,std:time" in res.flat_stderr
-    ok = sandbox.run("--allow", "lib:json,std:time", archive)
+    assert "asks to load @neoc/json, @neoc/time, and there is nobody to ask" in res.flat_stderr
+    assert "--allow @neoc/json,@neoc/time" in res.flat_stderr
+    ok = sandbox.run("--allow", "@neoc/json,@neoc/time", archive)
     assert ok.returncode == 0 and "RAN" in ok.stdout, ok
 
 
 @pytest.mark.story(*STORY, ac=7)
 def test_the_working_directorys_neoc_json_plays_no_part(sandbox):
     """The working directory's `neoc.json` plays no part."""
-    sandbox.write("neoc.json", '{ "allow": ["std:fs"] }')  # the working directory allows std:fs
-    archive = sandbox.make_zip("app.zip", {"main.luau": 'require("std:fs")\nprint("RA" .. "N")'})
+    sandbox.write("neoc.json", '{ "allow": ["@neoc/fs"] }')  # the working directory allows @neoc/fs
+    archive = sandbox.make_zip("app.zip", {"main.luau": 'require("@neoc/fs")\nprint("RA" .. "N")'})
     res = sandbox.run(archive)
     assert res.returncode == 1 and "RAN" not in res.stdout and "permission denied" in res.output, res
 
@@ -310,12 +310,12 @@ def test_arguments_after_the_package_reach_its_script(sandbox, kind):
 @pytest.mark.story(*STORY, ac=7)
 def test_a_module_allowed_always_at_a_prompt_in_a_folder_is_not_asked_about_again_by_the_request(sandbox):
     """...the accepted answer is kept in the trust store (a module allowed always at a per-module prompt is accepted too)."""
-    sandbox.write("pkg/main.luau", 'require("std:fs")\nprint("RA" .. "N")')
+    sandbox.write("pkg/main.luau", 'require("@neoc/fs")\nprint("RA" .. "N")')
     child = sandbox.spawn("run", "pkg")
     answer_prompt(child, "a")
     text, status = finish(child)
     assert status == 0 and "RAN" in text
-    assert json.loads(sandbox.read("pkg/neoc.json"))["allow"] == ["std:fs"]  # the folder's own request now names it
+    assert json.loads(sandbox.read("pkg/neoc.json"))["allow"] == ["@neoc/fs"]  # the folder's own request now names it
     child = sandbox.spawn("run", "pkg")  # at a terminal: no prompt for the request either
     text, status = finish(child)
     assert status == 0 and "RAN" in text and "Allow?" not in text

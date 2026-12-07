@@ -59,7 +59,7 @@
       },
       "015": {
         "kind": "analogue",
-        "scope": "luastatic builds an executable with LuaJIT. lib:compile measures the single-script case. Bundled grants and native-module packaging differ."
+        "scope": "luastatic builds an executable with LuaJIT. @neoc/compile measures the single-script case. Bundled grants and native-module packaging differ."
       },
       "016": {
         "kind": "product-only",
@@ -619,12 +619,12 @@
     },
     "neoc/028/7": {
       "kind": "documentation",
-      "reason": "Passing std:io readers and writers to a native module is documented for module authors and exercised in module repositories.",
+      "reason": "Passing @neoc/io readers and writers to a native module is documented for module authors and exercised in module repositories.",
       "document": "crates/neoc-module/README.md"
     },
     "neoc/028/8": {
       "kind": "documentation",
-      "reason": "std:time.monotonic_ns is documented for module authors timing loops; its behaviour is a std:time unit test.",
+      "reason": "@neoc/time.monotonic_ns is documented for module authors timing loops; its behaviour is a @neoc/time unit test.",
       "document": "crates/neoc-module/README.md"
     },
     "neoc/028/9": {

@@ -1,4 +1,4 @@
-local tracing = require("lib:tracing")
+local tracing = require("@neoc/tracing")
 local fields = { route = "/jobs", attempts = 2, elapsed_ms = 45 }
 local options = { level = "info" }
 local result = { accepted = 42 }

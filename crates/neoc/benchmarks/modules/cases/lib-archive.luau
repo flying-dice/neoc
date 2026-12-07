@@ -1,4 +1,4 @@
-local archive = require("lib:archive")
+local archive = require("@neoc/archive")
 
 local files = {}
 local data = string.rep("\0\1\xFE\xFF", 256)

@@ -8,7 +8,7 @@ from harness.runner import answer_prompt, finish, flat, squash
 
 STORY = ("neoc", "006")
 
-APP = {"main.luau": 'require("std:fs")\nprint("RA" .. "N")'}
+APP = {"main.luau": 'require("@neoc/fs")\nprint("RA" .. "N")'}
 
 
 def sha(path):
@@ -33,7 +33,7 @@ def test_allow_always_for_an_archive_is_written_to_a_trust_file_keyed_by_its_sha
     archive = (sandbox.make_zip if kind == "zip" else sandbox.make_targz)("app.zip" if kind == "zip" else "app.tar.gz", APP)
     _, text, status = allow_always(sandbox, archive)
     assert status == 0 and "RAN" in text
-    assert json.loads(trust_file(sandbox, archive).read_text()) == {"allow": ["std:fs"]}
+    assert json.loads(trust_file(sandbox, archive).read_text()) == {"allow": ["@neoc/fs"]}
 
 
 @pytest.mark.story(*STORY, ac=1)
@@ -42,7 +42,7 @@ def test_the_trust_file_lives_under_xdg_config_home_when_set(sandbox):
     archive = sandbox.make_zip("app.zip", APP)
     xdg = sandbox.root / "xdg-config"
     allow_always(sandbox, archive, env={"XDG_CONFIG_HOME": str(xdg)})
-    assert json.loads((xdg / "neoc" / "trust" / ("%s.json" % sha(archive))).read_text()) == {"allow": ["std:fs"]}
+    assert json.loads((xdg / "neoc" / "trust" / ("%s.json" % sha(archive))).read_text()) == {"allow": ["@neoc/fs"]}
     assert not sandbox.trust_dir.exists()
 
 
@@ -71,7 +71,7 @@ def test_a_changed_archive_asks_again(sandbox):
     child = sandbox.spawn("run", changed)
     prompt = answer_prompt(child, "n")
     finish(child)
-    assert "neoc wants to load std:fs" in prompt
+    assert "neoc wants to load @neoc/fs" in prompt
 
 
 @pytest.mark.story(*STORY, ac=4)

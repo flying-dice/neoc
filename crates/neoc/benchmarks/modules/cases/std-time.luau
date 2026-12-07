@@ -1,4 +1,4 @@
-local time = require("std:time")
+local time = require("@neoc/time")
 local duration = time.Duration
 local input = "1h30m20s4ms5us6ns"
 local a, b = duration.from_millis(101), duration.from_millis(202)

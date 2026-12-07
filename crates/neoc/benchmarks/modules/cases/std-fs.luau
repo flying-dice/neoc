@@ -1,5 +1,5 @@
-local fs = require("std:fs")
-local tempfile = require("lib:tempfile")
+local fs = require("@neoc/fs")
+local tempfile = require("@neoc/tempfile")
 local dir = assert(tempfile.tempdir())
 local root = dir:path()
 local file = root .. "/data.bin"

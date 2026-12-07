@@ -5,7 +5,7 @@ import pytest
 from neocloud.helpers import HTTP, FakeHosts, app_archive, psql, routed, until
 
 STORY = "038"
-APIS = HTTP + ["neocloud:kv", "neocloud:sql", "neocloud:queue", "neocloud:cache", "neocloud:env", "lib:json"]
+APIS = HTTP + ["neocloud:kv", "neocloud:sql", "neocloud:queue", "neocloud:cache", "neocloud:env", "@neoc/json"]
 
 CODE = routed('''
   if req.path == "/seed" then

@@ -14,7 +14,7 @@ flate2 = "1"
 serde_json = { workspace = true }
 tar = "0.4"
 thiserror = { workspace = true }
-# DEFLATE alone, through the flate2 already here: the same features `lib:archive` uses, so the features unify
+# DEFLATE alone, through the flate2 already here: the same features `@neoc/archive` uses, so the features unify
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]

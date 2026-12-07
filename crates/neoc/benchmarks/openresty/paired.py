@@ -240,7 +240,7 @@ assert(ok, reason)
 TIMERS = {
     'neoc': """
 local iterations = assert(tonumber(_NEOC_ARGS[1]))
-local time = require("std:time")
+local time = require("@neoc/time")
 local begin_time = time.now
 local function elapsed_ns(start) return start:elapsed():as_nanos() end
 """,
@@ -338,7 +338,7 @@ def record(args):
                         path.write_bytes(data)
                         files[side] = (path.name, sha(data))
                         shell('docker','cp',str(path),ids[side]+':/tmp/'+path.name)
-                    grants = ','.join(dict.fromkeys([row['module'], 'std:time', *row['neoc'].get('grants', [])]))
+                    grants = ','.join(dict.fromkeys([row['module'], '@neoc/time', *row['neoc'].get('grants', [])]))
                     resty_flags = ['--main-conf','thread_pool bench threads=2;'] if row.get('worker_thread_pool') else []
                     def sample(side, iterations):
                         cmd = (['/tmp/neoc','run','--no-prompt','--allow',grants,files[side][0]]

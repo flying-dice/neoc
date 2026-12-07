@@ -1,6 +1,6 @@
 --!strict
--- std:task as a script sees it: its answers (task.json), then what it asserts.
-local task = require("std:task")
+-- @neoc/task as a script sees it: its answers (task.json), then what it asserts.
+local task = require("@neoc/task")
 
 local slept = task.wait(0.02)
 
@@ -139,14 +139,14 @@ do
     task.spawn(coroutine.create(function() end) :: any)
   end)
   assert(
-    not ok and tostring(refused):find("std:task.spawn: argument #1 'body': expected a function", 1, true),
+    not ok and tostring(refused):find("@neoc/task.spawn: argument #1 'body': expected a function", 1, true),
     tostring(refused)
   )
   ok, refused = pcall(function()
     task.delay(0, 42 :: any)
   end)
   assert(
-    not ok and tostring(refused):find("std:task.delay: argument #2 'body': expected a function", 1, true),
+    not ok and tostring(refused):find("@neoc/task.delay: argument #2 'body': expected a function", 1, true),
     tostring(refused)
   )
 
@@ -157,15 +157,15 @@ do
     end)
     :await()
   assert(value == nil and err ~= nil)
-  assert(err.kind == "failed" and err.reason:find("boom", 1, true) and err.op == "std:task.Task:await")
-  assert(tostring(err) == "std:task.Task:await: failed: " .. err.message)
+  assert(err.kind == "failed" and err.reason:find("boom", 1, true) and err.op == "@neoc/task.Task:await")
+  assert(tostring(err) == "@neoc/task.Task:await: failed: " .. err.message)
 
   -- a task that was cancelled, by either spelling
   local pending = task.delay(60, function() end)
   assert(pending:cancel() and not task.cancel(pending))
   local gone, cancelled = pending:await()
   assert(gone == nil and cancelled ~= nil and cancelled.kind == "cancelled")
-  assert(tostring(cancelled) == "std:task.Task:await: cancelled: the task was cancelled")
+  assert(tostring(cancelled) == "@neoc/task.Task:await: cancelled: the task was cancelled")
   local waiting = task.spawn(function()
     task.wait(60)
   end)
@@ -176,14 +176,14 @@ do
   ok, refused = pcall(function()
     task.cancel(42 :: any)
   end)
-  assert(not ok and tostring(refused):find("std:task.cancel: argument #1 'task'", 1, true), tostring(refused))
+  assert(not ok and tostring(refused):find("@neoc/task.cancel: argument #1 'task'", 1, true), tostring(refused))
 
   -- a numeric string was a number
   ok, refused = pcall(function()
     task.wait("0.01" :: any)
   end)
   assert(
-    not ok and tostring(refused):find("std:task.wait: argument #1 'secs': expected a number", 1, true),
+    not ok and tostring(refused):find("@neoc/task.wait: argument #1 'secs': expected a number", 1, true),
     tostring(refused)
   )
 

@@ -1,6 +1,6 @@
 --!strict
--- std:time as a script sees it: its answers (time.json), then what it asserts.
-local time = require("std:time")
+-- @neoc/time as a script sees it: its answers (time.json), then what it asserts.
+local time = require("@neoc/time")
 local D = time.Duration
 local out = {}
 
@@ -59,7 +59,7 @@ do
   local _, negative = D.from_secs(1):times(-1)
   assert(negative ~= nil and negative.kind == "invalid_factor")
   local _, zero = D.from_secs(1):divided_by(0)
-  assert(zero ~= nil and zero.kind == "division_by_zero" and zero.op == "std:time.Duration:divided_by")
+  assert(zero ~= nil and zero.kind == "division_by_zero" and zero.op == "@neoc/time.Duration:divided_by")
 
   -- order
   local a, b = D.from_millis(100), D.from_millis(200)
@@ -77,7 +77,7 @@ do
   assert(
     overflow ~= nil
       and overflow.kind == "overflow"
-      and tostring(overflow) == "std:time.Duration.parse: overflow: duration overflow"
+      and tostring(overflow) == "@neoc/time.Duration.parse: overflow: duration overflow"
   )
 
   -- a negative count is refused before the call

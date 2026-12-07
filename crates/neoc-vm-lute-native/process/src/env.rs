@@ -5,7 +5,7 @@
 //! `unsafe` (another thread may be reading the environment), which the workspace forbids, so a write here goes to
 //! this program's own record of changes: reads, walks, `homedir`, `system`'s shell, the processes `run` and
 //! `system` start and `@lute/net`'s proxy variables ([`crate::env_var`]) all see it, as they would see `setenv`'s. What does not: code outside `@lute/process` that reads
-//! the environment itself (`std:env`, the processes `std:process` starts).
+//! the environment itself (`@neoc/env`, the processes `@neoc/process` starts).
 //!
 //! On Windows a variable's name is matched without regard to case, ordinally, as the system and libuv match it
 //! (`Path` and `PATH` are one variable, `STRAßE` and `STRASSE` two), in reads, writes, walks and what the processes

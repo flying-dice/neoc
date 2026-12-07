@@ -1,7 +1,7 @@
 --!strict
--- std:path as a script sees it: its answers, then what it asserts. Paths are the platform's, so the answers are a file
+-- @neoc/path as a script sees it: its answers, then what it asserts. Paths are the platform's, so the answers are a file
 -- per platform (path.unix.json, path.windows.json).
-local path = require("std:path")
+local path = require("@neoc/path")
 local out = {}
 
 -- nil answers are kept apart from strings
@@ -74,7 +74,7 @@ out.strip_prefix = {
 }
 
 -- an absolute path starts where the test runs, which is another folder on every machine: the answer is the rest
-local here = assert(require("std:env").current_dir())
+local here = assert(require("@neoc/env").current_dir())
 out.absolute = {
   maybe(path.strip_prefix(assert(path.absolute("x/./y")), here)),
   maybe(path.strip_prefix(assert(path.absolute(path.join("x", "y"))), here)),
@@ -106,23 +106,23 @@ do
   local ok, not_a_part = pcall(function()
     path.join("a", "b", nil :: any)
   end)
-  assert(not ok and tostring(not_a_part):find("std:path.join: argument #3 'parts': expected a string", 1, true))
+  assert(not ok and tostring(not_a_part):find("@neoc/path.join: argument #3 'parts': expected a string", 1, true))
 
   -- typed errors
   local value, separator = path.with_extension("a/b.txt", "x/y")
   assert(value == nil and separator ~= nil)
-  assert(separator.kind == "separator" and separator.op == "std:path.with_extension")
-  assert(tostring(separator) == "std:path.with_extension: separator: an extension cannot contain a path separator")
+  assert(separator.kind == "separator" and separator.op == "@neoc/path.with_extension")
+  assert(tostring(separator) == "@neoc/path.with_extension: separator: an extension cannot contain a path separator")
   local absolute, empty = path.absolute("")
   assert(absolute == nil and empty ~= nil)
-  assert(empty.kind == "empty_path" and empty.op == "std:path.absolute")
+  assert(empty.kind == "empty_path" and empty.op == "@neoc/path.absolute")
 
   -- a wrong argument is refused with its place
   local refused_ok, refused = pcall(function()
     path.normalize({} :: any)
   end)
   assert(
-    not refused_ok and tostring(refused):find("std:path.normalize: argument #1 'path': expected a string", 1, true)
+    not refused_ok and tostring(refused):find("@neoc/path.normalize: argument #1 'path': expected a string", 1, true)
   )
 end
 

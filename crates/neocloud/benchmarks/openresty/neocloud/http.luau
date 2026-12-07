@@ -1,5 +1,5 @@
 local http = require("neocloud:http")
-local client = require("lib:http")
+local client = require("@neoc/http")
 local env = require("neocloud:env")
 local fields = { "id", "state" }
 local selective = env.get("UPSTREAM_JSON_MODE") == "select"

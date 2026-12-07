@@ -1,6 +1,6 @@
 --!strict
--- lib:cache as a script sees it: its answers (cache.json), then what it asserts.
-local cache = require("lib:cache")
+-- @neoc/cache as a script sees it: its answers (cache.json), then what it asserts.
+local cache = require("@neoc/cache")
 local out = {}
 
 local function new(max_size: number)
@@ -91,7 +91,7 @@ out.tostring = { tostring(s), tostring((new(4))) }
 
 -- what it asserts
 do
-  local time = require("std:time")
+  local time = require("@neoc/time")
 
   -- the size is the first argument
   local c = assert(cache.Cache.new(2))
@@ -104,22 +104,22 @@ do
   -- a size out of range is a typed error
   local none, zero = cache.Cache.new(0)
   assert(none == nil and zero ~= nil and zero.kind == "out_of_range" and zero.max_size == 0 and zero.max == 2 ^ 24)
-  assert(zero.op == "lib:cache.Cache.new")
+  assert(zero.op == "@neoc/cache.Cache.new")
   local _, huge = cache.Cache.new(1000000000)
   assert(huge ~= nil and huge.kind == "out_of_range")
-  assert(tostring(huge) == "lib:cache.Cache.new: out_of_range: max_size must be from 1 to 16777216, got 1000000000")
+  assert(tostring(huge) == "@neoc/cache.Cache.new: out_of_range: max_size must be from 1 to 16777216, got 1000000000")
 
   -- a size that is not a whole number, and the options table that was, are refused as arguments
   for _, size in { -1, 1.5, "8", { max_size = 8 } } :: { any } do -- deliberate refusal test: none is a size
     local ok, refused = pcall(function()
       cache.Cache.new(size)
     end)
-    assert(not ok and tostring(refused):find("lib:cache.Cache.new: argument #1 'max_size'", 1, true))
+    assert(not ok and tostring(refused):find("@neoc/cache.Cache.new: argument #1 'max_size'", 1, true))
   end
   local ok_ttl, refused_ttl = pcall(function()
     cache.Cache.new(8, 60 :: any) -- deliberate refusal test: seconds are not a Duration
   end)
-  assert(not ok_ttl and tostring(refused_ttl):find("lib:cache.Cache.new: argument #2 'ttl'", 1, true))
+  assert(not ok_ttl and tostring(refused_ttl):find("@neoc/cache.Cache.new: argument #2 'ttl'", 1, true))
 
   -- a time to live is a Duration; zero is "never expires"
   local long = assert(cache.Cache.new(8, time.Duration.from_secs(3600)))
@@ -130,7 +130,7 @@ do
   local ok_set, refused_set = pcall(function(): ...unknown
     long:set("k", "v", 60 :: any) -- deliberate refusal test: seconds are not a Duration
   end)
-  assert(not ok_set and tostring(refused_set):find("lib:cache.Cache:set: argument #3 'ttl'", 1, true))
+  assert(not ok_set and tostring(refused_set):find("@neoc/cache.Cache:set: argument #3 'ttl'", 1, true))
 
   -- an entry past its time is dropped when it is seen: a miss and an eviction
   local seen = {}
@@ -161,11 +161,11 @@ do
 
   -- keys and values are refused as arguments, with their place
   local ok_key, refused_key = pcall(c.get, c, {} :: any) -- deliberate refusal test: a table is not a key
-  assert(not ok_key and tostring(refused_key):find("lib:cache.Cache:get: argument #1 'key'", 1, true))
+  assert(not ok_key and tostring(refused_key):find("@neoc/cache.Cache:get: argument #1 'key'", 1, true))
   local ok_nil, refused_nil = pcall(function(): ...unknown
     c:set("k", nil)
   end)
-  assert(not ok_nil and tostring(refused_nil):find("lib:cache.Cache:set: nil_value: ", 1, true))
+  assert(not ok_nil and tostring(refused_nil):find("@neoc/cache.Cache:set: nil_value: ", 1, true))
 end
 
 return out

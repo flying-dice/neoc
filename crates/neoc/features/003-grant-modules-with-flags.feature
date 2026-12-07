@@ -10,12 +10,12 @@ Feature: Grant modules with flags and the environment
   Scenario: NEOC_ALLOW allows the modules it names, written as --allow takes them
     Given a file `main.luau` containing:
       """
-      local fs = require("std:fs")
-      local json = require("lib:json")
+      local fs = require("@neoc/fs")
+      local json = require("@neoc/json")
       fs.write("made.txt", "hi")
       print((fs.read("made.txt")))
       """
-    And the environment variable `NEOC_ALLOW` is `std:fs,lib:json`
+    And the environment variable `NEOC_ALLOW` is `@neoc/fs,@neoc/json`
     When I run neoc run --no-prompt main.luau
     Then it exits with status 0
     And stdout is `hi`
@@ -24,12 +24,12 @@ Feature: Grant modules with flags and the environment
   Scenario: NEOC_ALLOW and --allow are combined, neither replaces the other
     Given a file `main.luau` containing:
       """
-      require("std:fs")
-      require("lib:json")
+      require("@neoc/fs")
+      require("@neoc/json")
       print("both")
       """
-    And the environment variable `NEOC_ALLOW` is `lib:json`
-    When I run neoc run --allow std:fs --no-prompt main.luau
+    And the environment variable `NEOC_ALLOW` is `@neoc/json`
+    When I run neoc run --allow @neoc/fs --no-prompt main.luau
     Then it exits with status 0
     And stdout is `both`
 
@@ -37,30 +37,30 @@ Feature: Grant modules with flags and the environment
   Scenario: NEOC_ALLOW allows one module and not another
     Given a file `main.luau` containing:
       """
-      require("lib:json")
+      require("@neoc/json")
       print("json ok")
-      require("std:fs")
+      require("@neoc/fs")
       print("fs ok")
       """
-    And the environment variable `NEOC_ALLOW` is `lib:json`
+    And the environment variable `NEOC_ALLOW` is `@neoc/json`
     When I run neoc run --no-prompt main.luau
     Then it exits with status 1
     And stdout contains `json ok`
     And stdout does not contain `fs ok`
-    And stderr says `permission denied for module "std:fs"`
+    And stderr says `permission denied for module "@neoc/fs"`
 
   @ac-10
   Scenario: An inline snippet and a package are allowed what NEOC_ALLOW names
     Given a zip archive `app.zip` holding the file `main.luau` containing:
       """
-      require("lib:base64")
+      require("@neoc/base64")
       print("package ok")
       """
-    And the environment variable `NEOC_ALLOW` is `lib:base64`
+    And the environment variable `NEOC_ALLOW` is `@neoc/base64`
     When I run neoc run --no-prompt app.zip
     Then it exits with status 0
     And stdout is `package ok`
-    When I run neoc run --no-prompt -e 'print(require("lib:base64").encode("hello"))'
+    When I run neoc run --no-prompt -e 'print(require("@neoc/base64").encode("hello"))'
     Then it exits with status 0
     And stdout is `aGVsbG8=`
 
@@ -126,18 +126,18 @@ Feature: Grant modules with flags and the environment
       """
       print("started")
       """
-    And the environment variable `NEOC_ALLOW` is `lib:jsn`
+    And the environment variable `NEOC_ALLOW` is `@neoc/jsn`
     When I run neoc run main.luau
     Then it exits with status 1
     And stdout does not contain `started`
-    And stderr says `unknown module "lib:jsn" in NEOC_ALLOW`
-    And stderr says `did you mean "lib:json"?`
+    And stderr says `unknown module "@neoc/jsn" in NEOC_ALLOW`
+    And stderr says `did you mean "@neoc/json"?`
 
   @ac-12
   Scenario: An empty NEOC_ALLOW allows nothing
     Given a file `main.luau` containing:
       """
-      print((pcall(require, "std:fs")))
+      print((pcall(require, "@neoc/fs")))
       """
     And the environment variable `NEOC_ALLOW` is ``
     When I run neoc run --no-prompt main.luau
@@ -149,11 +149,11 @@ Feature: Grant modules with flags and the environment
   Scenario: A compiled executable loads only what it was built with, whatever NEOC_ALLOW says
     Given a file `app/main.luau` containing:
       """
-      require("std:fs")
+      require("@neoc/fs")
       print("loaded")
       """
     And I have run neoc compile app
-    And the environment variable `NEOC_ALLOW` is `std:fs`
+    And the environment variable `NEOC_ALLOW` is `@neoc/fs`
     When I run ./app/app
     Then it exits with status 1
     And stdout does not contain `loaded`

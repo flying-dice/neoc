@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 mlua_ir::unknown_reason!(
     /// Why a handler's result has no declared shape.
-    HandlerResult = "a string (text), a lib:json handle (sent as JSON), an http.response(...), or nil (204)"
+    HandlerResult =
+        "a string (text), a @neoc/json handle (sent as JSON), an http.response(...), or nil (204)"
 );
 
 /// One HTTP request to the app: a handle, read by field and method. The body is read only when asked for.
@@ -78,7 +79,7 @@ impl Request {
         String::from_utf8_lossy(&self.inner.body).into_owned()
     }
 
-    /// The body parsed as JSON: a `lib:json` handle for an object or array, a scalar, or `nil`. Raises for a body
+    /// The body parsed as JSON: a `@neoc/json` handle for an object or array, a scalar, or `nil`. Raises for a body
     /// that is not JSON.
     pub fn json(&self) -> mlua::Result<Option<Node>> {
         let value: Value = serde_json::from_slice(&self.inner.body)
@@ -110,7 +111,7 @@ impl Response {
     }
 }
 
-/// A response body: text, or a `lib:json` handle or plain data (sent as JSON).
+/// A response body: text, or a `@neoc/json` handle or plain data (sent as JSON).
 #[derive(mlua_ir::OneOf)]
 pub enum Body {
     /// Text, sent as it is.
@@ -133,7 +134,7 @@ pub mod api {
     use neoc_vm::mlua::{self, Lua};
     use std::collections::BTreeMap;
 
-    /// Serve the app's HTTP requests: `fn(req)` returns a string (text/plain), a `lib:json` handle (JSON), an
+    /// Serve the app's HTTP requests: `fn(req)` returns a string (text/plain), a `@neoc/json` handle (JSON), an
     /// `http.response(...)`, or `nil` (204). One handler per app; registering again replaces it.
     pub fn on_request(
         lua: &Lua,

@@ -1,4 +1,4 @@
-local crypto = require("lib:crypto")
+local crypto = require("@neoc/crypto")
 
 local key = string.rep("k", 32)
 local nonce = string.rep("n", 12)

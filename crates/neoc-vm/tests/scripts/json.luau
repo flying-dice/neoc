@@ -1,6 +1,6 @@
 --!strict
--- lib:json as a script sees it: its answers (json.json), then what it asserts.
-local json = require("lib:json")
+-- @neoc/json as a script sees it: its answers (json.json), then what it asserts.
+local json = require("@neoc/json")
 local out = {}
 
 local o = json.object()
@@ -18,20 +18,20 @@ out.keys = o:keys()
 out.len = o:len()
 
 -- containers come out as live handles
-local tags = o:get("tags") :: lib_json_Array
+local tags = o:get("tags") :: neoc_json_Array
 tags:push("c")
 tags:set(1, "z")
 out.tags =
-  { tags:len(), tags:get(1), tags:get(3), (o:get("tags") :: lib_json_Array):get(3), tags:get(4) == nil } :: { any }
-local address = o:get("address") :: lib_json_Object
+  { tags:len(), tags:get(1), tags:get(3), (o:get("tags") :: neoc_json_Array):get(3), tags:get(4) == nil } :: { any }
+local address = o:get("address") :: neoc_json_Object
 address:set("city", "Paris")
 out.address = {
-  (o:get("address") :: lib_json_Object):get("city"),
-  (address:get("geo") :: lib_json_Object):get("lat"),
+  (o:get("address") :: neoc_json_Object):get("city"),
+  (address:get("geo") :: neoc_json_Object):get("lat"),
   address:len(),
 }
-(address:get("geo") :: lib_json_Object):set("lon", -0.1)
-out.deep_write = ((o:get("address") :: lib_json_Object):get("geo") :: lib_json_Object):get("lon")
+(address:get("geo") :: neoc_json_Object):set("lon", -0.1)
+out.deep_write = ((o:get("address") :: neoc_json_Object):get("geo") :: neoc_json_Object):get("lon")
 
 -- overwriting changes what a key holds
 o:set("age", "thirty-six")
@@ -43,19 +43,19 @@ inner:push(1)
 local holder = json.object()
 holder:set("inner", inner)
 inner:push(2)
-out.copied = { (holder:get("inner") :: lib_json_Array):len(), inner:len() }
+out.copied = { (holder:get("inner") :: neoc_json_Array):len(), inner:len() }
 
 -- a handle whose place was retyped reads as empty
 local root = json.object()
 root:set("a", json.object())
-local stale = root:get("a") :: lib_json_Object
+local stale = root:get("a") :: neoc_json_Object
 root:set("a", { 10, 20, 30 })
-out.stale = { stale:len(), #stale:keys(), stale:has("x"), (root:get("a") :: lib_json_Array):len() } :: { any }
+out.stale = { stale:len(), #stale:keys(), stale:has("x"), (root:get("a") :: neoc_json_Array):len() } :: { any }
 
 -- plain tables
 local t = o:to_table()
 out.to_table = { t.name, t.tags[1], #t.tags, t.address.geo.lat, t.active }
-local list = (o:get("tags") :: lib_json_Array):to_table()
+local list = (o:get("tags") :: neoc_json_Array):to_table()
 out.list = list
 
 -- an array pads a small gap; an empty table is an object
@@ -64,7 +64,7 @@ a:push(1)
 a:set(3, "x")
 a:push {}
 out.array =
-  { a:len(), a:get(1), a:get(3), (a:get(4) :: lib_json_Object):len(), #(a:get(4) :: lib_json_Object):keys() } :: { any }
+  { a:len(), a:get(1), a:get(3), (a:get(4) :: neoc_json_Object):len(), #(a:get(4) :: neoc_json_Object):keys() } :: { any }
 
 -- refusals: both raise
 local function nested(depth)
@@ -103,7 +103,7 @@ do
   o:set("list", items)
   -- what a read gives is told apart by its type's name
   local list = o:get("list")
-  assert(typeof(list) == "lib_json_Array")
+  assert(typeof(list) == "neoc_json_Array")
   list:push(nil)
   assert(list:len() == 5 and list:get(5) == nil and list:kind(5) == "null" and list:kind(6) == nil)
   assert(list:kind(1) == "number" and list:kind(2) == "string" and list:kind(3) == "bool" and list:kind(4) == "object")
@@ -120,8 +120,8 @@ do
     list:set(0, "x")
   end)
   local zero = json.error_of(caught)
-  assert(zero ~= nil and zero.kind == "zero_index" and zero.op == "lib:json.Array:set")
-  assert(tostring(caught):find("lib:json.Array:set: zero_index:", 1, true))
+  assert(zero ~= nil and zero.kind == "zero_index" and zero.op == "@neoc/json.Array:set")
+  assert(tostring(caught):find("@neoc/json.Array:set: zero_index:", 1, true))
   assert(json.error_of("not ours") == nil)
 
   local _, far_caught = pcall(function(): ...unknown
@@ -148,7 +148,7 @@ do
   local levels = 1
   while pcall(cursor.push, cursor, json.array()) do
     local inner = cursor:get(1)
-    assert(typeof(inner) == "lib_json_Array")
+    assert(typeof(inner) == "neoc_json_Array")
     cursor = inner
     levels += 1
   end
@@ -161,12 +161,12 @@ do
 
   -- arguments are checked by their types
   local refused_ok, refused = pcall(list.get, list, -1)
-  assert(not refused_ok and tostring(refused):find("lib:json.Array:get: argument #1 'index'", 1, true))
+  assert(not refused_ok and tostring(refused):find("@neoc/json.Array:get: argument #1 'index'", 1, true))
   assert(not pcall(list.get, list, 1.5))
   local nested_ok, nested = pcall(function(): ...unknown
     o:set("x", { json.array() })
   end)
-  assert(not nested_ok and tostring(nested):find("lib:json.Object:set: argument #2 'value'", 1, true))
+  assert(not nested_ok and tostring(nested):find("@neoc/json.Object:set: argument #2 'value'", 1, true))
 end
 
 return out

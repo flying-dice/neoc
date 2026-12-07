@@ -62,8 +62,8 @@ The local collector selects standalone CLI captures by runtime identity. For Neo
 Launch the command under Samply to record its process and threads. The capture directory must be new. For a server, drive your workload from another terminal, then shut down the server to finalize the profile. On Linux the host must permit perf events. [Samply](https://github.com/mstange/samply)
 
 ```sh
-"$diag/cpu.sh" /tmp/neoc-hash-profile target/profiling/neoc run --allow lib:hash -e \
-  'local h=require("lib:hash").Hasher.new("sha256"); local s=string.rep("x",65536); for i=1,100000 do h:update(s) end'
+"$diag/cpu.sh" /tmp/neoc-hash-profile target/profiling/neoc run --allow @neoc/hash -e \
+  'local h=require("@neoc/hash").Hasher.new("sha256"); local s=string.rep("x",65536); for i=1,100000 do h:update(s) end'
 samply load /tmp/neoc-hash-profile/cpu.json.gz
 ```
 
@@ -82,8 +82,8 @@ thread backtrace all
 Run a reproducer to completion under the system allocator tools. The capture contains the process footprint and peak, a heap summary, and a memory graph you can reopen in Xcode or read with `heap`. The graph records the heap at exit. Allocation churn that was freed earlier requires a time-series allocation recording. The snapshot suppresses allocation contents.
 
 ```sh
-"$diag/heap-macos.sh" /tmp/neoc-heap target/profiling/neoc run --allow lib:hash -e \
-  'local h=require("lib:hash").Hasher.new("sha256"); for i=1,1000 do h:update(string.rep("x",65536)) end'
+"$diag/heap-macos.sh" /tmp/neoc-heap target/profiling/neoc run --allow @neoc/hash -e \
+  'local h=require("@neoc/hash").Hasher.new("sha256"); for i=1,1000 do h:update(string.rep("x",65536)) end'
 cat /tmp/neoc-heap/heap.txt
 ```
 

@@ -10,7 +10,7 @@ from harness import target
 
 STORY = ("neoc", "024")
 
-STARTS_A_PROCESS = '''local process = require("std:process")
+STARTS_A_PROCESS = '''local process = require("@neoc/process")
 local child = assert(process.spawn({ program = "sh", args = { "-c", "sleep 300 & echo $$ $!; wait" } }))
 local ids = ""
 while not string.find(ids, "\\n", 1, true) do ids = ids .. assert(child:read()) end
@@ -33,19 +33,19 @@ def test_a_successful_run_exits_0(sandbox):
 
 @pytest.mark.story(*STORY, ac=2)
 def test_every_failure_of_a_run_exits_1(sandbox):
-    """Every failure of a run exits 1: a script error, a refused module, an invalid `neoc.json`, an unknown module name, an unreadable package, a failed test, a failed background task started with `std:task`."""
+    """Every failure of a run exits 1: a script error, a refused module, an invalid `neoc.json`, an unknown module name, an unreadable package, a failed test, a failed background task started with `@neoc/task`."""
     sandbox.write("raises.luau", 'error("boom")')
-    sandbox.write("refused.luau", 'require("std:fs")')
+    sandbox.write("refused.luau", 'require("@neoc/fs")')
     sandbox.write("fine.luau", 'print(1)')
-    sandbox.write("bg.luau", 'local task = require("std:task")\ntask.spawn(function() error("bg fail") end)\nprint("main done")')
-    sandbox.write("failing.test.lua", 'local t = require("lib:test")\nt.test("x", function() t.expect(1):toBe(2) end)')
+    sandbox.write("bg.luau", 'local task = require("@neoc/task")\ntask.spawn(function() error("bg fail") end)\nprint("main done")')
+    sandbox.write("failing.test.lua", 'local t = require("@neoc/test")\nt.test("x", function() t.expect(1):toBe(2) end)')
     cases = {
         "script error": (["run", "raises.luau"], None),
         "refused module": (["run", "refused.luau"], None),
-        "unknown module name": (["run", "--allow", "lib:nope", "fine.luau"], None),
+        "unknown module name": (["run", "--allow", "@neoc/nope", "fine.luau"], None),
         "unreadable package": (["run", sandbox.make_zip("bad.zip", {}).with_suffix(".zip").write_bytes(b"not a zip") and "bad.zip"], None),
-        "failed test": (["run", "--allow", "lib:test", "failing.test.lua"], None),
-        "background task": (["run", "--allow", "std:task", "bg.luau"], None),
+        "failed test": (["run", "--allow", "@neoc/test", "failing.test.lua"], None),
+        "background task": (["run", "--allow", "@neoc/task", "bg.luau"], None),
         "missing script": (["run", "nothere.luau"], None),
     }
     for label, (args, _) in cases.items():
@@ -71,8 +71,8 @@ def test_a_mistake_in_the_command_line_exits_2(sandbox, args):
 @pytest.mark.story(*STORY, ac=4)
 def test_a_test_that_hangs_past_its_limit_exits_124(sandbox):
     """A test that hangs past its limit exits 124."""
-    sandbox.write("hang.test.lua", 'local t = require("lib:test")\nt.test("spins", function() while true do end end)')
-    res = sandbox.run("--allow", "lib:test", "hang.test.lua", env={"NEOC_TEST_TIMEOUT_SECS": "1"})
+    sandbox.write("hang.test.lua", 'local t = require("@neoc/test")\nt.test("spins", function() while true do end end)')
+    res = sandbox.run("--allow", "@neoc/test", "hang.test.lua", env={"NEOC_TEST_TIMEOUT_SECS": "1"})
     assert res.returncode == 124, res
 
 
@@ -81,13 +81,13 @@ def test_a_test_that_hangs_past_its_limit_exits_124(sandbox):
 @pytest.mark.parametrize("name,ending,code", [
     ("ends", "", 0),
     ("raises", 'error("boom")', 1),
-    ("fails.test", 'local t = require("lib:test")\nt.test("fails", function() t.expect(1):toBe(2) end)', 1),
-    ("hangs.test", 'local t = require("lib:test")\nt.test("spins", function() while true do end end)', 124),
+    ("fails.test", 'local t = require("@neoc/test")\nt.test("fails", function() t.expect(1):toBe(2) end)', 1),
+    ("hangs.test", 'local t = require("@neoc/test")\nt.test("spins", function() while true do end end)', 124),
 ], ids=["success", "error", "failed-test", "timeout"])
 def test_a_process_the_script_started_does_not_outlive_the_run(sandbox, name, ending, code):
-    """A process the script started with `std:process` does not outlive the run, however the run ends (success, error, failed test, timeout)."""
+    """A process the script started with `@neoc/process` does not outlive the run, however the run ends (success, error, failed test, timeout)."""
     sandbox.write(name + ".lua", STARTS_A_PROCESS + ending + "\n")
-    args = ("run", "--allow", "std:process,lib:test", name + ".lua")
+    args = ("run", "--allow", "@neoc/process,@neoc/test", name + ".lua")
     env = {"NEOC_TEST_TIMEOUT_SECS": "1"}
     if target.is_docker():
         # Keep the container alive after neoc exits and inspect the child IDs in
@@ -129,7 +129,7 @@ exit "$result"
 def start(sandbox, source, name="main.luau"):
     sandbox.write(name, source)
     out = open(str(sandbox.root / "out.txt"), "w")
-    return subprocess.Popen([str(sandbox.neoc_bin), "run", "--allow", "std:workers,std:time,std:fs", name], cwd=str(sandbox.work),
+    return subprocess.Popen([str(sandbox.neoc_bin), "run", "--allow", "@neoc/workers,@neoc/time,@neoc/fs", name], cwd=str(sandbox.work),
                             env=sandbox.env(), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                             universal_newlines=True)
 
@@ -150,8 +150,8 @@ def wait_ready(sandbox, proc, timeout=20):
 @pytest.mark.story(*STORY, ac=6)
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT], ids=["sigterm", "ctrl-c"])
 def test_a_signal_tells_the_script_to_shut_down_and_the_run_ends_when_it_has(sandbox, sig):
-    """Ctrl-C and SIGTERM do not kill the run outright: they tell the script to shut down (what `std:workers` offers as `on_shutdown`), and the run ends when the script and its background work have."""
-    proc = start(sandbox, 'local w = require("std:workers")\nrequire("std:fs").write("ready.txt", "1")\nw.on_shutdown():wait()\nprint("shutting down cleanly")')
+    """Ctrl-C and SIGTERM do not kill the run outright: they tell the script to shut down (what `@neoc/workers` offers as `on_shutdown`), and the run ends when the script and its background work have."""
+    proc = start(sandbox, 'local w = require("@neoc/workers")\nrequire("@neoc/fs").write("ready.txt", "1")\nw.on_shutdown():wait()\nprint("shutting down cleanly")')
     try:
         wait_ready(sandbox, proc)
         proc.send_signal(sig)
@@ -169,7 +169,7 @@ def test_a_signal_tells_the_script_to_shut_down_and_the_run_ends_when_it_has(san
                                        "shutdown signal may not be interruptible")
 def test_a_script_that_never_waits_for_the_signal_is_still_interrupted(sandbox):
     """...(and a script that ignores the shutdown signal still ends when it is sent Ctrl-C)."""
-    proc = start(sandbox, 'local time = require("std:time")\nrequire("std:fs").write("ready.txt", "1")\nwhile true do time.sleep(time.Duration.from_millis(50)) end')
+    proc = start(sandbox, 'local time = require("@neoc/time")\nrequire("@neoc/fs").write("ready.txt", "1")\nwhile true do time.sleep(time.Duration.from_millis(50)) end')
     try:
         wait_ready(sandbox, proc)
         proc.send_signal(signal.SIGINT)

@@ -93,7 +93,9 @@ fn cargo_build_release(crate_dir: &Path, from: &Path, manifest_path: bool) {
 fn an_app_runs_and_its_test_passes() {
     let (_root, dir) = init("app", "my-app");
     assert_eq!(neoc_ok(&dir, &["run", "main.luau"]), "hello from my-app");
-    assert!(neoc_ok(&dir, &["run", "--allow", "lib:test", "greet.test.lua"]).contains("1 passed"));
+    assert!(
+        neoc_ok(&dir, &["run", "--allow", "@neoc/test", "greet.test.lua"]).contains("1 passed")
+    );
 }
 
 #[test]

@@ -1,5 +1,5 @@
 //! What runs a script once the command line is out of the way: the engine, the runtime it is driven on, the
-//! shutdown signal, and the executable that carries its script (`neoc compile`, `lib:compile`).
+//! shutdown signal, and the executable that carries its script (`neoc compile`, `@neoc/compile`).
 
 use std::env;
 use std::sync::{Arc, OnceLock};
@@ -143,7 +143,7 @@ async fn execute(engine: &mlua::Lua, chunk: mlua::chunk::Chunk<'_>) -> mlua::Res
         .await
 }
 
-/// After a run: reports the `std:task` tasks that failed and that nothing awaited, and exits with code 1 if any did,
+/// After a run: reports the `@neoc/task` tasks that failed and that nothing awaited, and exits with code 1 if any did,
 /// or if a thread of `@lute/task` failed (each was reported when it did).
 pub async fn drain_scheduler(engine: &mlua::Lua) {
     if let Some(scheduler) = engine.app_data_ref::<neoc_vm::scheduler::Scheduler>() {
@@ -185,7 +185,7 @@ fn detect_embedded_payload() -> Option<Embedded> {
 /// Runs the in-memory payload bundled into a self-contained executable. It loads the modules it was built with and
 /// never asks for more; an executable built before permissions existed carries no list and loads any module. The
 /// native libraries it carries are extracted to the cache and put first on `package.cpath`. The bundled Luau is in
-/// `package.preload`; any other file is found as for any script, so a script that is not a bundle (`lib:compile`'s)
+/// `package.preload`; any other file is found as for any script, so a script that is not a bundle (`@neoc/compile`'s)
 /// finds the files it requires where it runs.
 async fn run_embedded(embedded: &Embedded) {
     install_shutdown_handler();

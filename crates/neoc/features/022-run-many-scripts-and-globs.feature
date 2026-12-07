@@ -30,9 +30,9 @@ Feature: Run scripts from the command line
       """
       print("ran other")
       """
-    When I run neoc show.luau other.luau --allow std:fs -A
+    When I run neoc show.luau other.luau --allow @neoc/fs -A
     Then it exits with status 0
-    And stdout is `ran show: other.luau|--allow|std:fs|-A`
+    And stdout is `ran show: other.luau|--allow|@neoc/fs|-A`
 
   @ac-8
   Scenario: A subcommand or a flag named first keeps its meaning

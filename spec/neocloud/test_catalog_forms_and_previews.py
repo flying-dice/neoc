@@ -80,7 +80,7 @@ def test_a_held_release_is_stored_as_a_revision_and_can_be_previewed_before_it_i
     app = source_node.unique("hold")
     adopt(source_node, hosts, app, "hold-*")
     source_node.post("/api/apps/%s/source/releases/v1.0.0/accept" % app)
-    hosts.publish("v1.1.0", {"hold-1.1.0.tar.gz": app_archive("v1.1.0", apis=HTTP_ONLY + ["lib:json"])})
+    hosts.publish("v1.1.0", {"hold-1.1.0.tar.gz": app_archive("v1.1.0", apis=HTTP_ONLY + ["@neoc/json"])})
     source_node.post("/api/apps/%s/source/sync" % app)
     r = release_of(view(source_node, app), "v1.1.0")
     assert r["status"] == "needs-approval" and r["revision"], r

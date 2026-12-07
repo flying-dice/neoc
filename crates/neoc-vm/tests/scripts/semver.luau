@@ -1,6 +1,6 @@
 --!strict
--- lib:semver as a script sees it: its answers (semver.json), then what it asserts.
-local semver = require("lib:semver")
+-- @neoc/semver as a script sees it: its answers (semver.json), then what it asserts.
+local semver = require("@neoc/semver")
 local out = {}
 
 local v = assert(semver.Version.parse("1.2.3-beta.1+build.42"))
@@ -148,7 +148,7 @@ do
   local _, refused = pcall(function()
     a:increment("bogus" :: any) -- deliberate refusal test: not a level
   end)
-  assert(tostring(refused):find("lib:semver.Version:increment: argument #1 'level'", 1, true))
+  assert(tostring(refused):find("@neoc/semver.Version:increment: argument #1 'level'", 1, true))
   local module = semver :: any
   assert(module.parse == nil and module.format == nil and module.increment == nil)
 
@@ -159,13 +159,13 @@ do
   local _, version = semver.Version.parse("1.2")
   assert(version ~= nil)
   assert(version.kind == "invalid_version" and version.text == "1.2" and type(version.reason) == "string")
-  assert(version.op == "lib:semver.Version.parse")
-  assert(tostring(version):find('lib:semver.Version.parse: invalid_version: invalid version "1.2": ', 1, true) == 1)
+  assert(version.op == "@neoc/semver.Version.parse")
+  assert(tostring(version):find('@neoc/semver.Version.parse: invalid_version: invalid version "1.2": ', 1, true) == 1)
   local _, range = semver.VersionReq.parse("not-a-range")
   assert(range ~= nil)
-  assert(range.kind == "invalid_range" and range.text == "not-a-range" and range.op == "lib:semver.VersionReq.parse")
+  assert(range.kind == "invalid_range" and range.text == "not-a-range" and range.op == "@neoc/semver.VersionReq.parse")
   local _, bad_range = semver.satisfies("1.0.0", "<<bad>>")
-  assert(bad_range ~= nil and bad_range.kind == "invalid_range" and bad_range.op == "lib:semver.satisfies")
+  assert(bad_range ~= nil and bad_range.kind == "invalid_range" and bad_range.op == "@neoc/semver.satisfies")
   local _, bad_version = semver.satisfies("nope", "^1")
   assert(bad_version ~= nil and bad_version.kind == "invalid_version")
   local _, bad_other = semver.compare("1.0.0", "nope")
@@ -174,7 +174,7 @@ do
   local next, overflow = parse("18446744073709551615.0.0"):increment("major")
   assert(next == nil and overflow ~= nil)
   assert(overflow.kind == "overflow" and overflow.level == "major")
-  assert(overflow.op == "lib:semver.Version:increment")
+  assert(overflow.op == "@neoc/semver.Version:increment")
 end
 
 return out

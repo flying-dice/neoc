@@ -1,6 +1,6 @@
 --!strict
--- lib:hex as a script sees it: its answers (hex.json), then what it asserts.
-local hex = require("lib:hex")
+-- @neoc/hex as a script sees it: its answers (hex.json), then what it asserts.
+local hex = require("@neoc/hex")
 local out = {}
 
 out.encode = { hex.encode("\255\171"), hex.encode_upper("\255\171"), hex.encode(""), hex.encode_upper("") }
@@ -19,8 +19,8 @@ end
 -- what it asserts
 do
   local value, odd = hex.decode("abc")
-  assert(value == nil and odd ~= nil and odd.kind == "odd_length" and odd.op == "lib:hex.decode")
-  assert(tostring(odd):find("^lib:hex%.decode: odd_length: "))
+  assert(value == nil and odd ~= nil and odd.kind == "odd_length" and odd.op == "@neoc/hex.decode")
+  assert(tostring(odd):find("^@neoc/hex%.decode: odd_length: "))
 
   local _, bad = hex.decode("ab  zz")
   assert(bad ~= nil and bad.kind == "invalid_character" and bad.character == "z" and bad.offset == 4)
@@ -29,7 +29,7 @@ do
 
   local ok, refused = pcall(hex.encode, 1 :: any) -- deliberate refusal test: a number is not bytes
   assert(
-    not ok and tostring(refused):find("lib:hex.encode: argument #1 'input': expected a string or a buffer, got 1", 1, true)
+    not ok and tostring(refused):find("@neoc/hex.encode: argument #1 'input': expected a string or a buffer, got 1", 1, true)
   )
 end
 

@@ -1,6 +1,6 @@
 --!strict
--- lib:unicode as a script sees it: its answers (unicode.json), then what it asserts.
-local unicode = require("lib:unicode")
+-- @neoc/unicode as a script sees it: its answers (unicode.json), then what it asserts.
+local unicode = require("@neoc/unicode")
 local out = {}
 
 out.nfc = unicode.normalize("e\u{0301}", "nfc") == "\u{e9}"
@@ -35,7 +35,7 @@ do
   local ok, refused = pcall(unicode.normalize, "x", "NFC" :: any)
   assert(not ok and tostring(refused):find("argument #2 'form'", 1, true))
   local ok2, refused2 = pcall(unicode.normalize, "x", "nfz" :: any)
-  assert(not ok2 and tostring(refused2):find("lib:unicode.normalize: argument #2 'form'", 1, true))
+  assert(not ok2 and tostring(refused2):find("@neoc/unicode.normalize: argument #2 'form'", 1, true))
 
   for _, bad in { "ab", "", "e\u{0301}" } do
     local ok3, why = pcall(unicode.category, bad)
