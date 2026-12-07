@@ -1,6 +1,7 @@
 -- Acceptance check for the scoreboard (scripts/lute-tests.luau) itself, over scripts/lute-tests.fixtures:
 -- it tells a passing file from a failing one, names the first failing case, accepts a file that fails only its expected
--- gap (and nothing else), ends hung runs, and refuses bad usage.
+-- gap (and nothing else), ends hung runs (and sees that they are gone, or fails loudly when they cannot be ended), and
+-- refuses bad usage.
 --
 --   cargo build -p neoc && scripts/lute.sh run scripts/lute-tests.check.luau [--neoc path]
 --
@@ -8,8 +9,12 @@
 -- (`neoc run --allow <the @lute modules> scripts/lute-tests.check.luau -- [--neoc path]`), so the same check proves the
 -- scoreboard on both. `--neoc` is the neoc the scoreboard judges (its own default otherwise: target/debug/neoc).
 
+local fs = require("@std/fs")
 local path = require("@std/path")
 local process = require("@lute/process")
+local system = require("@lute/system")
+
+local windows = string.lower(system.os) == "windows_nt"
 
 local function resolve(...: string): string
 	return path.format(path.resolve(...))
@@ -38,7 +43,8 @@ local function main()
 
 	type Run = { code: number, out: string, err: string, seconds: number }
 
-	local function scoreboard(...: string): Run
+	--- Runs the scoreboard with `env` added to this process's environment.
+	local function scoreboardWith(env: { [string]: string }?, ...: string): Run
 		local argv = if onNeoc
 			then { runtime, "run", "--no-prompt", "--allow", GRANTS, scoreboardScript, "--" }
 			else { runtime, "run", scoreboardScript }
@@ -49,8 +55,59 @@ local function main()
 			table.insert(argv, a)
 		end
 		local started = os.clock()
-		local result = process.run(argv, { cwd = repo })
+		local result = process.run(argv, { cwd = repo, env = env })
 		return { code = result.exitcode, out = result.stdout, err = result.stderr, seconds = os.clock() - started }
+	end
+
+	local function scoreboard(...: string): Run
+		return scoreboardWith(nil, ...)
+	end
+
+	--- A file for the stubborn fixture to append its process id to; `takePids` reads the ids and removes the file.
+	local pidFiles = 0
+	local function pidFile(): string
+		pidFiles += 1
+		local unique = `{os.time()}-{string.match(tostring({}), "%x+$") or ""}-{pidFiles}`
+		return resolve(system.tmpdir(), `lute-tests-check-{unique}.pids`)
+	end
+	local function takePids(file: string): { string }
+		local pids = {}
+		if fs.exists(file) then
+			for pid in string.gmatch(fs.readFileToString(file), "%d+") do
+				table.insert(pids, pid)
+			end
+			fs.remove(file)
+		end
+		return pids
+	end
+
+	--- Whether process `pid` is still running.
+	local function alive(pid: string): boolean
+		local argv = if windows
+			then {
+				"powershell",
+				"-NoProfile",
+				"-NonInteractive",
+				"-Command",
+				`if (Get-Process -Id {pid} -ErrorAction SilentlyContinue) \{ exit 0 } else \{ exit 1 }`,
+			}
+			else { "kill", "-0", pid }
+		return process.run(argv, { stdio = "none" }).exitcode == 0
+	end
+
+	--- The ids among `pids` still running; each is then ended, so a failed check leaves nothing behind.
+	local function survivors(pids: { string }): { string }
+		local left = {}
+		for _, pid in pids do
+			if alive(pid) then
+				table.insert(left, pid)
+				local argv = if windows
+					then { "powershell", "-NoProfile", "-NonInteractive", "-Command", `Stop-Process -Id {pid} -Force` }
+					else { "kill", "-KILL", pid }
+				pcall(process.run, argv, { stdio = "none" })
+			end
+		end
+		return left
 	end
 
 	local function has(text: string, part: string): boolean
@@ -162,15 +219,60 @@ local function main()
 	check("a selection matching no file exits 2 and says so", none.code == 2 and has(none.err, "matches"), none)
 
 	local hang = scoreboard("--root", fixtures, "--timeout", "1", "hang")
-	check("a file that never ends is FAIL at its timeout", hang.code == 1 and has(hang.out, "timed out after 1s"), hang)
-
-	local stubborn =
-		scoreboard("--root", fixtures, "--neoc", resolve(fixtures, "stubborn-neoc.sh"), "--timeout", "1", "hang")
 	check(
-		`a run that ignores SIGTERM and leaves its pipes held still ends ({string.format("%.1f", stubborn.seconds)}s)`,
-		stubborn.code == 1 and has(stubborn.out, "timed out after 1s") and stubborn.seconds < 10,
+		"a file that never ends is FAIL at its timeout, and is ended",
+		hang.code == 1 and has(hang.out, "timed out after 1s") and not has(hang.err, "could not stop"),
+		hang
+	)
+
+	local stubbornPids = pidFile()
+	local stubborn = scoreboardWith(
+		{ LUTE_TESTS_STUBBORN_PIDS = stubbornPids },
+		"--root",
+		fixtures,
+		"--neoc",
+		resolve(fixtures, "stubborn-neoc.sh"),
+		"--timeout",
+		"1",
+		"hang"
+	)
+	local started = takePids(stubbornPids)
+	local left = survivors(started)
+	check(
+		"a run that ignores SIGTERM and leaves its pipes held is ended, and the scoreboard returns within its bound",
+		stubborn.code == 1
+			and has(stubborn.out, "timed out after 1s")
+			and not has(stubborn.err, "could not stop")
+			and stubborn.seconds < 10
+			and #started == 1
+			and #left == 0,
 		stubborn
 	)
+	if #started ~= 1 or #left > 0 then
+		print(
+			`      the run's processes: {table.concat(started, ", ")}; still running after the scoreboard: {table.concat(left, ", ")}`
+		)
+	end
+
+	-- A kill that fails (no pkill, or process lookup denied) must not pass for one that worked. Unix only: there the
+	-- scoreboard finds `pkill` on PATH, so a broken one can be put first.
+	if not windows then
+		local brokenPids = pidFile()
+		local broken = scoreboardWith({
+			PATH = `{resolve(fixtures, "broken-kill")}:{process.env.PATH or ""}`,
+			LUTE_TESTS_STUBBORN_PIDS = brokenPids,
+		}, "--root", fixtures, "--neoc", resolve(fixtures, "stubborn-neoc.sh"), "--timeout", "1", "hang")
+		survivors(takePids(brokenPids))
+		check(
+			"a run the kill cannot end is reported on stderr, with what the kill said, and fails the scoreboard",
+			broken.code == 1
+				and has(broken.err, "could not stop lute/hang.test.luau after it timed out")
+				and has(broken.err, "still carries it")
+				and has(broken.err, "pkill -TERM exited 3")
+				and not has(broken.out, "Passing:"),
+			broken
+		)
+	end
 
 	for _, case in
 		{

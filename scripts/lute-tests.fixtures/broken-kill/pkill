@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for a `pkill` that cannot signal (as where process lookup is denied): first on PATH, it must make the
+# scoreboard report the run it could not stop and fail, not carry on as if the run had ended.
+echo "pkill: cannot signal: operation not permitted" >&2
+exit 3

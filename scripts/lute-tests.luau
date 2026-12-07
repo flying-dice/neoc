@@ -30,9 +30,13 @@
 -- pass or any file fails (a GAP that turns FAIL included): a regression from the recorded count fails, and more
 -- passing is welcome (raise the floor with it).
 -- A file that outlives `--timeout` gets SIGTERM (neoc's graceful shutdown), then SIGKILL after a grace, and is given up
--- on a grace after that, so nothing holds the run past timeout + 2 x GRACE. Lute v1.0.0's `process.run` returns no
--- process id and cannot kill, so each run's driver carries a unique token in a trailing comment and the signal is
--- sent to the process whose command line holds it (`pkill -f` on Unix, `Stop-Process` through PowerShell on Windows).
+-- on a grace after that, once no process is seen to carry its run's token (looked for up to one grace more), so nothing
+-- holds the run past timeout + 3 x GRACE. Lute v1.0.0's `process.run` returns no process id, cannot kill, and leaves the
+-- child running when the task waiting on it is cancelled, so each run's driver carries a unique token in a trailing
+-- comment, the signal is sent to the process whose command line holds it (`pkill -f` on Unix, `Stop-Process` through
+-- PowerShell on Windows), and the run is then looked for the same way (`pgrep -f`, CIM). A run that cannot be seen to
+-- have gone (still there, or the lookup itself fails) is reported on stderr with what the kill said, and the scoreboard
+-- stops there and exits 1.
 -- Lute v1.0.0 cannot write to stderr either, so the few messages that go there are written by a child shell.
 -- Its own acceptance check is scripts/lute-tests.check.luau, over the fixtures in scripts/lute-tests.fixtures.
 
@@ -54,8 +58,13 @@ local function resolve(...: string): string
 	return path.format(path.resolve(...))
 end
 
+--- `to` relative to `from`, or `to` itself (absolute) when there is no relative path between them: `@std/path`
+--- raises for paths on different Windows drives.
 local function relative(from: string, to: string): string
-	return slashes(path.format(path.relative(from, to)))
+	local ok, rel = pcall(function()
+		return path.format(path.relative(from, to))
+	end)
+	return slashes(if ok then rel else to)
 end
 
 -- The script's own path is args[1] under both `lute run` and `neoc run`.
@@ -257,6 +266,10 @@ local function main()
 		timedOut: boolean,
 		--- The cases the reporter listed as failed, in its order.
 		failedCases: { string },
+		--- Why a run that timed out may still be running: it could not be seen to end.
+		stuck: string?,
+		--- The token the run's command line holds.
+		token: string,
 	}
 	local results: { Result } = {}
 
@@ -409,32 +422,114 @@ local function main()
 		return table.find(list, item) ~= nil
 	end
 
-	--- Sends `signal` (TERM or KILL) to the run whose command line holds `token`.
-	local function signal(token: string, which: string)
-		local argv = if windows
-			then {
-				"powershell",
-				"-NoProfile",
-				"-NonInteractive",
-				"-Command",
-				"Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*"
-					.. token
-					.. "*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
-			}
-			else { "pkill", `-{which}`, "-f", token }
-		pcall(process.run, argv, { stdio = "none" })
+	--- A helper command's exit code and output, or why it did not run to an exit (`code` is nil then).
+	type Ran = { code: number?, out: string, why: string? }
+
+	--- Runs a helper command (one that finds or signals a run); never raises.
+	local function command(argv: { string }, env: { [string]: string }?): Ran
+		local ok, result = pcall(process.run, argv, { env = env })
+		if not ok then
+			return { out = "", why = `{argv[1]} could not be started: {tostring(result)}` }
+		end
+		local out = trim(`{result.stdout}\n{result.stderr}`)
+		if result.signal then
+			return { out = out, why = `{argv[1]} was ended by {result.signal}` }
+		end
+		return { code = result.exitcode, out = out }
 	end
 
-	--- Waits until `done()` or `seconds` pass; whether it is done.
-	local function within(done: () -> boolean, seconds: number): boolean
+	-- On Windows, PowerShell finds a run by its command line through CIM. The token is handed over in the environment,
+	-- not on PowerShell's own command line, so PowerShell never finds itself. Each script exits as `pkill` and `pgrep`
+	-- do: the kill 0 when every process it found was stopped (or had already gone), 3 when one could not be; the probe
+	-- 0 when a process still carries the token (printing its ids), 1 when none does, 2 when it cannot tell.
+	local FIND_RUN = "@(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains($env:LUTE_TESTS_TOKEN) })"
+	local WINDOWS_KILL = "$ErrorActionPreference = 'Stop'; try { $failed = 0; foreach ($p in "
+		.. FIND_RUN
+		.. ") { try { Stop-Process -Id $p.ProcessId -Force } catch { if (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue) { [Console]::Error.WriteLine($_.Exception.Message); $failed = 1 } } }; if ($failed) { exit 3 } else { exit 0 } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 3 }"
+	local WINDOWS_PROBE = "$ErrorActionPreference = 'Stop'; try { $found = "
+		.. FIND_RUN
+		.. "; if ($found.Count -gt 0) { ($found | ForEach-Object { $_.ProcessId }) -join ' '; exit 0 } else { exit 1 } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 2 }"
+
+	local function powershell(script: string, token: string): Ran
+		return command(
+			{ "powershell", "-NoProfile", "-NonInteractive", "-Command", script },
+			{ LUTE_TESTS_TOKEN = token }
+		)
+	end
+
+	--- Sends `which` (TERM or KILL; on Windows both stop the process) to the run whose command line holds `token`. Nil
+	--- when it was sent or no such process is left, else why it could not be sent.
+	local function signal(token: string, which: string): string?
+		local tool = if windows then "Stop-Process" else `pkill -{which}`
+		local r = if windows then powershell(WINDOWS_KILL, token) else command({ "pkill", `-{which}`, "-f", token })
+		if r.why then
+			return `{tool}: {r.why}`
+		end
+		-- 0: signalled; 1: no process matched (it has gone).
+		if r.code == 0 or r.code == 1 then
+			return nil
+		end
+		return `{tool} exited {r.code}{if r.out ~= "" then `: {r.out}` else ""}`
+	end
+
+	--- Whether a process still carries `token` (true, with the ids found), none does (false), or that cannot be told
+	--- (nil, with why).
+	local function running(token: string): (boolean?, string)
+		local tool = if windows then "Get-CimInstance" else "pgrep -f"
+		local r = if windows then powershell(WINDOWS_PROBE, token) else command({ "pgrep", "-f", token })
+		if r.why then
+			return nil, `{tool}: {r.why}`
+		elseif r.code == 0 then
+			return true, `process {string.gsub(r.out, "%s+", ", ")}`
+		elseif r.code == 1 then
+			return false, ""
+		end
+		return nil, `{tool} exited {r.code}{if r.out ~= "" then `: {r.out}` else ""}`
+	end
+
+	--- Waits until `done()` or `seconds` pass, looking every `every` seconds (POLL by default); whether it is done.
+	local function within(done: () -> boolean, seconds: number, every: number?): boolean
 		local started = os.clock()
 		while not done() do
 			if os.clock() - started >= seconds then
 				return false
 			end
-			task.wait(POLL)
+			task.wait(every or POLL)
 		end
 		return true
+	end
+
+	--- Ends the run named by `token`, which outlived its timeout: SIGTERM (neoc's graceful shutdown), SIGKILL after a
+	--- grace, given up on a grace after that; then waits up to a grace more for no process to carry the token. Nil when
+	--- the run is seen to be gone, else what is known about why it may still be running. Lute's `process.run` does not
+	--- end the child when the task waiting on it is cancelled, so a run is never given up on until this says it is gone.
+	local function stop(token: string, finished: () -> boolean): string?
+		local problems: { string } = {}
+		local function send(which: string)
+			local why = signal(token, which)
+			if why then
+				table.insert(problems, why)
+			end
+		end
+		send("TERM")
+		if not within(finished, GRACE) then
+			send("KILL")
+			within(finished, GRACE)
+		end
+		local state: boolean?, detail = true, ""
+		within(function()
+			state, detail = running(token)
+			return state == false
+		end, GRACE, 0.1)
+		if state == false then
+			return nil
+		end
+		if state then
+			table.insert(problems, 1, `{detail} still carries it`)
+		else
+			table.insert(problems, 1, `whether it still runs cannot be told ({detail})`)
+		end
+		return table.concat(problems, "; ")
 	end
 
 	local runs = 0
@@ -462,13 +557,10 @@ local function main()
 		end
 
 		local timedOut = false
+		local stuck: string? = nil
 		if not within(finished, timeoutS) then
 			timedOut = true
-			signal(token, "TERM")
-			if not within(finished, GRACE) then
-				signal(token, "KILL")
-				within(finished, GRACE)
-			end
+			stuck = stop(token, finished)
 		end
 		if not outcome then
 			pcall(task.cancel, runner)
@@ -512,6 +604,8 @@ local function main()
 			exit = if timedOut then nil else code,
 			timedOut = timedOut,
 			failedCases = failed or {},
+			stuck = stuck,
+			token = token,
 		}
 	end
 
@@ -538,6 +632,16 @@ local function main()
 		local passed = stale(result)
 		if #passed > 0 then
 			print(`      stale gap: remove from {relative(repo, gapsPath)}, these now pass: {table.concat(passed, ", ")}`)
+		end
+		if result.stuck then
+			-- A run left behind can hold files, ports or the machine and change what the next file sees: stop here.
+			local how = if windows
+				then "Stop-Process on the process whose command line holds that token"
+				else `pkill -KILL -f {result.token}`
+			eprint(
+				`scripts/lute-tests.luau: could not stop {file} after it timed out: {result.stuck}. Its command line holds the token {result.token}; stop it by hand ({how}). The scoreboard stops here and fails.`
+			)
+			process.exit(1)
 		end
 	end
 
