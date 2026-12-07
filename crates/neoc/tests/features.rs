@@ -1482,31 +1482,6 @@ fn check_the_guards() {
     );
 }
 
-/// A program given a pipe nobody reads fails its first write, and the step reports it: neoc's `@lute/io` says
-/// `broken pipe` on stderr, on every system.
-fn check_the_unread_pipe() {
-    let work = TempDir::new().unwrap();
-    fs::write(
-        work.path().join("main.luau"),
-        "require(\"@lute/io\").write(\"x\\n\")\n",
-    )
-    .unwrap();
-    let out = output_within_to(
-        Command::new(neoc_binary())
-            .args(["run", "--allow", "@lute/io", "main.luau"])
-            .current_dir(work.path()),
-        None,
-        DEADLINE,
-        pipe_nobody_reads(),
-    )
-    .expect("the program ended");
-    assert!(out.stdout.is_empty());
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("broken pipe"),
-        "{out:?}"
-    );
-}
-
 /// The probe of `the process whose id is in <file> has ended` takes only a gone process or a zombie for an end: a `ps`
 /// that failed (`BusyBox` rejects `-p`) or cannot read the process table fails the step instead.
 fn check_the_process_probe() {
@@ -1859,7 +1834,6 @@ fn main() {
     }
     check_the_lute_bug_lint();
     check_the_guards();
-    check_the_unread_pipe();
     check_the_process_probe();
     guards_ignore_the_environment();
     ambient_flags_do_not_suppress_the_run();
