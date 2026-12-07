@@ -37,6 +37,7 @@ def test_a_name_that_looks_like_a_builtin_gets_the_closest_names(sandbox):
     """...and the closest built-in names when the name looks like one."""
     res = sandbox.script('require("@neoc/jsn")')
     assert res.returncode == 1 and 'did you mean "@neoc/json"' in res.flat_stderr, res
+    assert "neoc::E0001" in res.stderr and "module '@neoc/jsn' not found" in res.flat_stderr, res
     res = sandbox.script('require("@neoc/fz")')
     assert res.returncode == 1 and 'did you mean "@neoc/fs"' in res.flat_stderr, res
 

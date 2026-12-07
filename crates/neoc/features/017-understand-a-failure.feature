@@ -44,3 +44,18 @@ Feature: Understand a failure from its message
     When I run neoc run -e 'local t = nil; print(t.field)'
     Then it exits with status 1
     And stderr says `<eval>:1: attempt to index nil with 'field'`
+
+  @ac-2 @ac-10
+  Scenario: A misspelt built-in is a module not found at its require, with the closest name
+    Given a file `main.luau` containing:
+      """
+      local x = 1
+      local json = require("@neoc/jsn")
+      """
+    When I run neoc run main.luau
+    Then it exits with status 1
+    And stderr says `neoc::E0001`
+    And stderr says `module '@neoc/jsn' not found`
+    And stderr says `main.luau:2`
+    And stderr says `did you mean "@neoc/json"?`
+    And stderr does not contain `stacktrace:`

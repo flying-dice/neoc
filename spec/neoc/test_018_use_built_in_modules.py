@@ -109,3 +109,4 @@ def test_a_builtin_that_does_not_exist_lists_the_closest_names(sandbox):
     for wrong, near in (("@neoc/jsn", "@neoc/json"), ("@neoc/fz", "@neoc/fs"), ("@neoc/regx", "@neoc/regex")):
         res = sandbox.script('require("%s")' % wrong)
         assert res.returncode == 1 and 'did you mean "%s"' % near in res.flat_stderr, res
+        assert "neoc::E0001" in res.stderr, res

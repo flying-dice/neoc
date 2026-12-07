@@ -123,11 +123,9 @@ pub fn extract_require_error(
     files: &dyn Fn(&str) -> Option<String>,
 ) -> Option<NeocError> {
     let msg = format!("{error}");
-    let start = msg[..msg.find("' not found:")?].rfind("module '")?;
-    // what `require` says ends where the traceback starts
-    let said = msg[start..].split("\nstack traceback:").next()?;
+    let (said, message) = not_found_in(&msg)?;
     let mut lines = said.lines();
-    let message = lines.next()?.trim_end_matches(':').to_string();
+    lines.next();
 
     let (suggestion, available) = parse_require_message(said);
     let mut help_parts: Vec<String> = suggestion.into_iter().chain(available).collect();
@@ -151,6 +149,26 @@ pub fn extract_require_error(
     })
 }
 
+/// What `require` said of a module it did not find, up to the traceback, and the diagnostic's message for it. It is
+/// said one of two ways:
+/// - by `package.loaders`, for a name looked up there: `module 'x' not found:` and a line from each loader;
+/// - by the resolver, for a name below a mount that is no module there (`@neoc/jsn`): `require: unknown module
+///   "@neoc/jsn"` and the closest names, on one line. It is the same failure, so it is told the same way.
+fn not_found_in(msg: &str) -> Option<(&str, String)> {
+    const UNKNOWN: &str = "require: unknown module \"";
+    if let Some(at) = msg.find("' not found:") {
+        let start = msg[..at].rfind("module '")?;
+        // what `require` says ends where the traceback starts
+        let said = msg[start..].split("\nstack traceback:").next()?;
+        let message = said.lines().next()?.trim_end_matches(':').to_string();
+        return Some((said, message));
+    }
+    let start = msg.find(UNKNOWN)?;
+    let said = msg[start..].lines().next()?;
+    let name = said[UNKNOWN.len()..].split_once('"')?.0;
+    Some((said, format!("module '{name}' not found")))
+}
+
 fn parse_require_message(msg: &str) -> (Option<String>, Option<String>) {
     let suggestion = msg
         .find("did you mean ")
@@ -169,7 +187,7 @@ fn parse_require_message(msg: &str) -> (Option<String>, Option<String>) {
     (suggestion, available)
 }
 
-/// What a former built-in name is called now, as `require` says it (`... — @neoc/fs is now @neoc/fs`).
+/// What a former built-in name is called now, as `require` says it (`... — std:fs is now @neoc/fs`).
 fn renamed_in(msg: &str) -> Option<String> {
     let line = msg.lines().find(|line| line.contains(" is now "))?;
     let said = line.rsplit_once(" — ").map_or(line, |(_, said)| said);
@@ -350,6 +368,36 @@ mod tests {
             &src[span.offset()..span.offset() + span.len()],
             r#"require("jsn")"#
         );
+    }
+
+    #[test]
+    fn a_name_below_a_mount_that_is_no_module_there_is_a_module_not_found() {
+        let raw = "require: unknown module \"@neoc/jsn\" — did you mean \"@neoc/json\"? available: @neoc/base64, \
+                   @neoc/json\nstack traceback:\n\t[C]: in function 'proxyrequire'\n\t__mlua_require:22: in function \
+                   <__mlua_require:11>\n\t./t.luau:2: in main chunk";
+        let err = mlua::Error::external(raw);
+        let src = "local x = 1\nlocal json = require(\"@neoc/jsn\")\n";
+        let Some(NeocError::ModuleNotFound {
+            message,
+            suggestion,
+            span,
+            ..
+        }) = extract_require_error(&err, src, "./t.luau", &|_| None)
+        else {
+            panic!("expected ModuleNotFound");
+        };
+        assert_eq!(message, "module '@neoc/jsn' not found");
+        assert_eq!(
+            suggestion.as_deref(),
+            Some("did you mean \"@neoc/json\"?\navailable: @neoc/base64, @neoc/json")
+        );
+        assert_eq!(
+            &src[span.offset()..span.offset() + span.len()],
+            r#"require("@neoc/jsn")"#
+        );
+        // a quote the name cannot end at is no unknown-module message
+        let unended = mlua::Error::external("require: unknown module \"@neoc/jsn");
+        assert!(extract_require_error(&unended, src, "./t.luau", &|_| None).is_none());
     }
 
     #[test]
