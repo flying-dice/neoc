@@ -36,7 +36,7 @@ The question goes to stderr and is asked only when stdin is a terminal; it takes
 | Kind | Files | Then |
 |---|---|---|
 | `app` | `main.luau`, `greet.luau`, `greet.test.lua`, `neoc.json` (`{ "allow": [] }`), `.luaurc` (strict), `README.md` | `neoc run main.luau` |
-| `luau-lib` | `<module>.luau`, `example.luau`, `<module>.test.lua`, `neoc.json` (`{ "allow": ["lib:test"] }`), `.luaurc`, `README.md` | `neoc run example.luau` |
+| `luau-lib` | `<module>.luau`, `example.luau`, `<module>.test.lua`, `neoc.json` (`{ "allow": ["@neoc/test"] }`), `.luaurc`, `README.md` | `neoc run example.luau` |
 | `rust-lib` | `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml`, `.gitignore`, `neoc.json` (the module), `example.luau`, `README.md` | `cargo build --release`, then `neoc run example.luau` |
 | `app-rust` | `main.luau`, `neoc.json` (the module), `.cargo/config.toml`, `README.md`, and the crate in `rust/` (`Cargo.toml`, `src/lib.rs`, `.gitignore`) | `cargo build --release --manifest-path rust/Cargo.toml`, then `neoc run main.luau` or `neoc compile` |
 

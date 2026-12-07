@@ -18,7 +18,7 @@ type: design
 ### Example
 
 ```json
-{ "allow": ["lib:http", "my_lib", "std:fs"] }
+{ "allow": ["@neoc/http", "my_lib", "@neoc/fs"] }
 ```
 
 ### Rules
@@ -32,7 +32,7 @@ type: design
 | Directory package | Its own `neoc.json`, created if absent. Its `allow` is a request confirmed once, the answer kept in the trust store under the hash of the directory's path. A module allowed always at a per-module prompt is written to the directory's own `neoc.json` and recorded as accepted in the trust store too, so the request it has become does not ask about it again. |
 | Archive | The trust file keyed by the archive's SHA-256, added to the archive's own `neoc.json`. A changed archive has a new key. |
 | Invalid JSON, not an object, or `allow` not an array of strings | The run stops with an error naming the file and showing the expected shape. |
-| Unknown namespaced module name (`lib:jsn`) | An error naming the file or flag and listing the closest names. |
+| Unknown built-in module name (`@neoc/jsn`, `@lute/proces`) | An error naming the file or flag and listing the closest names. |
 | Bare name (a native library) | Never checked when read; it is looked for only when required. |
 | `HOME` and the XDG variable both missing | An archive run stops: `cannot tell where to keep neoc's files`. A folder or an executable that needs neither the trust store nor the cache runs. |
 
