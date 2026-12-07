@@ -13,7 +13,7 @@ neoc is becoming a drop-in replacement for [Lute](https://github.com/luau-lang/l
 | --- | --- |
 | Goal, plan (numbered steps), decisions made along the way, scoreboard history | `crates/neoc/requirements/stories/030-run-my-lute-project-unchanged.md` |
 | Product decisions (025-032 are the Lute ones) | `crates/neoc/requirements/decisions/` |
-| Defects and limits found in Lute (an internal log; we do not file upstream) | `crates/neoc/requirements/lute-issues.md` |
+| Defects and limits found in Lute, Luau, mlua and other external projects (an internal log; we do not file upstream) | `crates/neoc/requirements/external-issues.md` |
 | Lute, pinned (the reference: read, never edit) | submodule `crates/neoc-vm-lute/lute` (v1.0.0) |
 | Lute's Luau library, embedded unchanged | `crates/neoc-vm-lute` |
 | Native `@lute/*` modules, one crate each | `crates/neoc-vm-lute-native/<module>` (`neoc-vm-lute-<module>`), registered through `neoc_vm_core::lute`, linked from `crates/neoc-vm/src/modules/mod.rs` |
