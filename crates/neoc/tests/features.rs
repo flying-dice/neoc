@@ -735,13 +735,24 @@ fn example_script(cli: &mut Cli, name: String) {
 
 #[when(regex = r"^I compare the script `([^`]+)` under neoc and under Lute with arguments `(.*)`$")]
 fn run_under_both(cli: &mut Cli, script: String, arguments: String) {
+    compare_with_lute(cli, script, &arguments, true);
+}
+
+/// The arguments right after the script, with no `--`, as `lute run <script> <arguments>` is given them.
+#[when(regex = r"^I compare the script `([^`]+)` under neoc and under Lute with arguments `(.*)` as lute run takes them$")]
+fn run_under_both_as_lute(cli: &mut Cli, script: String, arguments: String) {
+    compare_with_lute(cli, script, &arguments, false);
+}
+
+/// `neoc run --no-prompt <script> [--] <arguments>`, then `lute run <script> <arguments>` in Lute's image.
+fn compare_with_lute(cli: &mut Cli, script: String, arguments: &str, separated: bool) {
     ensure_lute_image();
-    let arguments = words(&arguments);
+    let arguments = words(arguments);
     let mut neoc = vec!["run".to_string(), "--no-prompt".into(), script.clone()];
-    if !arguments.is_empty() {
+    if !arguments.is_empty() && separated {
         neoc.push("--".into());
-        neoc.extend(arguments.iter().cloned());
     }
+    neoc.extend(arguments.iter().cloned());
     cli.run("neoc", &neoc);
     let neoc_run = cli.run.take();
     // The container runs as the caller, so what it writes to the scratch folder can be removed with it.

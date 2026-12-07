@@ -46,7 +46,9 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Commands {
     /// Run one or more Lua scripts (globs expand internally), or evaluate an
-    /// inline snippet with `--eval`. Pass script arguments after `--`.
+    /// inline snippet with `--eval`. Pass script arguments after `--`; after
+    /// the script, a flag that is not neoc's begins them, as `lute run` takes it
+    /// (`neoc run s.luau --verbose a`).
     Run {
         /// Script files or globs (for example `tests/**/*.test.lua`).
         #[arg(required_unless_present = "eval", conflicts_with = "eval")]
@@ -57,7 +59,8 @@ enum Commands {
         eval: Option<String>,
         #[command(flatten)]
         permissions: PermissionFlags,
-        /// Arguments passed through to the script(s) as `_NEOC_ARGS`.
+        /// The script's arguments (after `--`, or from the first flag after the script that is not neoc's), as
+        /// `...`, `_NEOC_ARGS` and `@lute/process.args` give them.
         #[arg(last = true)]
         args: Vec<String>,
     },
@@ -407,8 +410,58 @@ fn command_line(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
         args.insert(1, OsString::from("run"));
         args.push(OsString::from("--"));
         args.extend(rest);
+        return args;
+    }
+    if args.get(1).is_some_and(|first| first == "run") {
+        separate_script_arguments(&mut args);
     }
     args
+}
+
+/// `neoc run`'s own flags that take a value, written as the next argument (`--allow std:fs`) unless joined with `=`.
+const RUN_VALUE_FLAGS: &[&str] = &["--allow", "-e", "--eval"];
+
+/// `neoc run`'s own flags that take none.
+const RUN_FLAGS: &[&str] = &["-A", "--allow-all", "--no-prompt", "-h", "--help"];
+
+/// Whether `arg` is one of `neoc run`'s own flags, and whether its value is the next argument.
+fn run_flag(arg: &str) -> Option<bool> {
+    if RUN_VALUE_FLAGS.contains(&arg) {
+        return Some(true);
+    }
+    let joined = RUN_VALUE_FLAGS.iter().any(|flag| arg.strip_prefix(flag).is_some_and(|rest| rest.starts_with('=')));
+    (joined || RUN_FLAGS.contains(&arg)).then_some(false)
+}
+
+/// `neoc run <script> --flag a b`, as `lute run` takes it: once the script is named, the first argument that is not one
+/// of neoc's own flags and starts with `-` begins the script's arguments, and it and everything after it are the
+/// script's (Lute's `handleRunCommand` hands the script every argument after its path). A `--` is put before it, so
+/// clap reads the rest as the script's arguments. neoc's own flags (`--allow`, `-A`, `--no-prompt`) and further
+/// script paths before it keep their meaning (decided for neoc: see story 030's known differences), and a `--`
+/// already written is left as it is.
+fn separate_script_arguments(args: &mut Vec<OsString>) {
+    let mut index = 2;
+    let mut script = false;
+    while let Some(arg) = args.get(index) {
+        let arg = arg.to_string_lossy();
+        if arg == "--" {
+            return;
+        }
+        match run_flag(&arg) {
+            Some(true) => index += 2,
+            Some(false) => index += 1,
+            None if arg.starts_with('-') => {
+                if script {
+                    args.insert(index, OsString::from("--"));
+                }
+                return;
+            }
+            None => {
+                script = true;
+                index += 1;
+            }
+        }
+    }
 }
 
 fn main() {
@@ -495,6 +548,29 @@ mod tests {
             &["neoc"],
             &["neoc", "bogus"],
             &["neoc", "build", "x"],
+        ] {
+            assert_eq!(line(kept), kept, "{kept:?}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_flag_after_the_script_of_run_begins_the_scripts_arguments() {
+        assert_eq!(
+            line(&["neoc", "run", "s.luau", "--flag", "a", "-A"]),
+            ["neoc", "run", "s.luau", "--", "--flag", "a", "-A"]
+        );
+        assert_eq!(
+            line(&["neoc", "run", "--allow", "std:fs", "s.luau", "-A", "--allow=x", "b.luau", "-v"]),
+            ["neoc", "run", "--allow", "std:fs", "s.luau", "-A", "--allow=x", "b.luau", "--", "-v"]
+        );
+        for kept in [
+            &["neoc", "run", "s.luau"][..],
+            &["neoc", "run", "s.luau", "--", "--flag"],
+            &["neoc", "run", "s.luau", "--allow", "std:fs", "--no-prompt"],
+            &["neoc", "run", "a.luau", "b.luau"],
+            &["neoc", "run", "--flag", "s.luau"],
+            &["neoc", "run", "-e", "print(1)", "--", "a"],
+            &["neoc", "run"],
         ] {
             assert_eq!(line(kept), kept, "{kept:?}");
         }

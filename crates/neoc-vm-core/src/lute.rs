@@ -49,6 +49,32 @@ pub fn invocation(lua: &Lua) -> Option<Vec<String>> {
     lua.app_data_ref::<Invocation>().map(|invocation| invocation.0.clone())
 }
 
+/// The chunk name of what calls a script's main chunk with its arguments ([`with_invocation`]): one of the engine's
+/// own frames, which a stack trace leaves out.
+pub const MAIN_CHUNK: &str = "=__neoc_main";
+
+/// Calls the main chunk with what `...` holds, given as a table with its count.
+const MAIN: &str = r"
+local main, args, unpack = ...
+return function()
+    return main(unpack(args, 1, args.n))
+end
+";
+
+/// `main` called as Lute calls a script's main chunk: `...` is the invocation [`set_invocation`] recorded, what is run as
+/// it was given and then its arguments (`lute run s.luau a b` gives `s.luau`, `a`, `b`). `main` itself when nothing was
+/// recorded.
+///
+/// # Errors
+/// Fails when the engine cannot allocate the function.
+pub fn with_invocation(lua: &Lua, main: Function) -> mlua::Result<Function> {
+    let Some(invocation) = invocation(lua) else { return Ok(main) };
+    let args = lua.create_sequence_from(invocation.iter().map(String::as_str))?;
+    args.raw_set("n", invocation.len())?;
+    let unpack: Function = crate::engine::built_ins(lua)?.get::<Table>("table")?.get("unpack")?;
+    lua.load(MAIN).set_name(MAIN_CHUNK).call((main, args, unpack))
+}
+
 /// What a native Lute function raises, as Lute's C++ raises it.
 #[derive(Debug)]
 pub enum LuteError {

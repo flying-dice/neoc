@@ -215,6 +215,19 @@ Feature: Run my Lute project on neoc unchanged
     And both report `./uncaught-error.luau:2: boom` on stderr
 
   @ac-3 @needs-docker
+  Scenario: Every argument after the script, flags included, is the script's own, in ... and in process.args, as under Lute
+    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    And a file `main.luau` containing:
+      """
+      print(select("#", ...), ...)
+      print(table.concat(require("@lute/process").args, "|"))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments `--flag a -A --allow b.luau` as lute run takes them
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
   Scenario: A function of a child VM answers with its arguments and then its results, as under Lute
     Given the environment variable `NEOC_ALLOW` is `@lute/vm`
     And a file `child.luau` containing:
