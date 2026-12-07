@@ -76,8 +76,15 @@ FULL = [
 # Paths that touch an image or a benchmark and no Rust package, even when they sit inside a package's directory.
 IMAGE_FILES = ["Dockerfile", ".dockerignore", "crates/neocloud/Dockerfile", "crates/neocloud/compose.yaml", "crates/neocloud/nginx.conf"]
 BENCH = ["crates/neocloud/benchmarks/*", "crates/neoc/benchmarks/*"]
-# Installers are shipped, not built or tested here.
-INERT = ["scripts/install.sh", "scripts/install.ps1", "scripts/check-neoc.sh", "scripts/check-slow.sh", "STATUS.md"]
+# Installers are shipped, not built or tested here; the coverage tool is run by hand, never by CI.
+INERT = [
+    "scripts/install.sh",
+    "scripts/install.ps1",
+    "scripts/check-neoc.sh",
+    "scripts/check-slow.sh",
+    "scripts/lute-coverage.sh",
+    "STATUS.md",
+]
 
 KIT = "tooling/module-kit/"
 CONSOLE = "crates/neocloud/console/"

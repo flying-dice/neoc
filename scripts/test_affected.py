@@ -168,8 +168,9 @@ class Selector(unittest.TestCase):
         self.assertTrue(run(full="nightly")["lute"])
 
     def test_inert_script_runs_nothing(self):
-        r = run("scripts/install.sh")
-        self.assertFalse(r["rust"] or r["full"] or r["images"])
+        for path in ("scripts/install.sh", "scripts/lute-coverage.sh"):
+            r = run(path)
+            self.assertFalse(r["rust"] or r["full"] or r["images"] or r["lute"], path)
 
     def test_unknown_base_is_full(self):
         self.assertIsNone(affected.git_files("0" * 40, "HEAD", False))
