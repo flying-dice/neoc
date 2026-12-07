@@ -686,7 +686,10 @@ fn exec_path_of_a_deleted_program_is_as_libuv_gives_it() {
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(status, Some(0), "{stdout}");
     if cfg!(target_vendor = "apple") {
-        assert!(stdout.contains("[false|Failed to get executable path: no such file or directory]"), "{stdout}");
+        assert!(
+            stdout.contains("[false|Failed to get executable path: no such file or directory]"),
+            "{stdout}"
+        );
     } else {
         assert!(stdout.contains(&format!("[true|{}/copy (deleted)]", dir.display())), "{stdout}");
     }
