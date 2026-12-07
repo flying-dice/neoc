@@ -1215,18 +1215,32 @@ mod tests {
         Some(lua.app_data_ref::<neoc_vm_core::scheduler::Scheduler>().unwrap().had_task_errors())
     }
 
-    /// A run that has not ended by its deadline is reported, even while a call is blocked in the system for good (a
-    /// FIFO opened to read that no writer opens), rather than hanging the test as dropping the runtime would.
+    /// A run that has not ended by its deadline is reported, even while a call is blocked in the system (a FIFO
+    /// opened to read that no writer opens), rather than waited for as dropping the runtime would. A watchdog thread
+    /// opens the FIFO to write once the run is reported, or after 10 s whatever happens, so the blocked call is always
+    /// let go: a run that waited for it fails the test, it does not hang it.
     #[cfg(unix)]
     #[test]
     fn a_scheduled_run_past_its_deadline_is_reported_not_waited_for() {
+        use std::os::unix::fs::OpenOptionsExt as _;
         let (lua, dir) = scheduled("deadline");
         let pipe = dir.join("pipe");
         assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        let (reported, report) = std::sync::mpsc::channel::<()>();
+        let writer = pipe.clone();
+        let watchdog = std::thread::spawn(move || {
+            let waited_out = report.recv_timeout(std::time::Duration::from_secs(10)).is_err();
+            // without blocking: lets a reader still waiting go, and fails harmlessly when there is none
+            let nonblock = i32::try_from(rustix::fs::OFlags::NONBLOCK.bits()).unwrap();
+            drop(std::fs::OpenOptions::new().write(true).custom_flags(nonblock).open(&writer));
+            waited_out
+        });
         let code = r#"fs.open(dir .. "/pipe", "r")"#;
-        assert_eq!(run_scheduled_within(&lua, code, std::time::Duration::from_millis(200)), None);
-        // the open is still blocked on the runtime's abandoned thread: a writer lets it go
-        drop(std::fs::OpenOptions::new().write(true).open(&pipe).unwrap());
+        let ended = run_scheduled_within(&lua, code, std::time::Duration::from_millis(200));
+        let _ = reported.send(());
+        let waited_out = watchdog.join().unwrap();
+        assert_eq!(ended, None);
+        assert!(!waited_out, "the run was reported only once the watchdog let the blocked open go");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

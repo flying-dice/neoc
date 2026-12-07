@@ -11,6 +11,8 @@ On macOS, `@lute/fs`'s `watch` gives a script the same names as Lute v1.0.0 does
 
 With a 2 s pause between making the folder and watching it, Lute printed `watched.txt:R` alone in 20 of 20 runs.
 
+A single callback for the file is typical of Lute, not guaranteed: in 1 of the 50 runs it called back twice, because FSEvents delivered two records. Either runtime can deliver a change more than once; neoc does so more often.
+
 **Conditions.** macOS (FSEvents), seen on macOS 27.0.1, arm64, on a loaded machine (load average 15 to 80). Lute calls back once for each FSEvents record (libuv 1.50), as a rename when the record says something was created, removed or renamed, and as a change otherwise. neoc reads FSEvents through notify 9, which turns one record into one event for each flag it carries, and neoc calls back once for each of those events. notify also asks FSEvents for no delay where libuv asks for 0.05 s, so neoc gets more records. Both runtimes report the folder's own creation when the folder was made just before the watch began. Linux and Windows were not compared.
 
 **Consequence.** A watcher that acts on the name it is given behaves the same on both runtimes. A watcher that counts callbacks, treats `rename` and `change` as exclusive, or takes the first name as the file's, behaves differently on neoc, or fails on both. Act on the name, once, and ignore any other name ([guide](../neoc.md)).
