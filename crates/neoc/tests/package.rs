@@ -170,7 +170,7 @@ fn a_directory_a_zip_and_a_tar_gz_run_the_same_entry() {
         assert_eq!(
             stdout(&neoc(
                 elsewhere.path(),
-                &["run", target, "--allow", "lib:json"]
+                &["run", "--allow", "lib:json", target]
             )),
             EXPECTED,
             "{target}"
