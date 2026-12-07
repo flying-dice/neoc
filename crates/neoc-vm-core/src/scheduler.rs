@@ -685,6 +685,10 @@ fn release(parked: Option<Parked>) {
     }
 }
 
+/// Tests only: what [`Shared::reserved`] runs.
+#[cfg(test)]
+type Reserved = Box<dyn FnOnce(&Shared) + Send>;
+
 /// What the scheduler of an engine shares with the wakers, timers and handles that outlive a call.
 struct Shared {
     /// The scheduler's state. **Lock order: the engine, then the state.** The engine's lock (mlua's VM mutex) may be
@@ -715,6 +719,12 @@ struct Shared {
     /// ([`told_when_pending`]).
     #[cfg(test)]
     idle: Mutex<Option<std::sync::mpsc::Sender<()>>>,
+    /// Tests only: run once by [`ensure_driven`] between publishing a loop's reservation and keeping its abort handle.
+    #[cfg(test)]
+    reserved: Mutex<Option<Reserved>>,
+    /// Tests only: each driver that went on to a step of a loop ([`drive`]).
+    #[cfg(test)]
+    stepped: Mutex<Vec<Driver>>,
 }
 
 impl Shared {
@@ -911,13 +921,19 @@ struct YieldGlobals(mlua::Table);
 /// script that shadows `coroutine` changes nothing, and a call that goes pending where the thread may not yield is let
 /// go of ([`refused`]).
 ///
+/// An embedder's state that mlua sandboxed (`Lua::sandbox(true)`) refuses a swap of its globals: there `make` runs on
+/// the globals as they are, as it always did ([`on_built_ins`](crate::engine::on_built_ins)), and a refused yield's
+/// call is let go of only when the collector frees it.
+///
 /// # Errors
 /// What `make` fails with; the engine has no `coroutine` library, cannot allocate the table, or its globals cannot be
-/// swapped.
+/// put back.
 pub(crate) fn on_refusable_yield<T>(lua: &Lua, make: impl FnOnce() -> mlua::Result<T>) -> mlua::Result<T> {
     let globals = yield_globals(lua)?;
     let own = lua.globals();
-    lua.set_globals(globals)?;
+    if lua.set_globals(globals).is_err() {
+        return crate::engine::on_built_ins(lua, make);
+    }
     let result = make();
     lua.set_globals(own)?;
     result
@@ -1070,6 +1086,10 @@ impl Scheduler {
                 lua: OnceLock::new(),
                 #[cfg(test)]
                 idle: Mutex::new(None),
+                #[cfg(test)]
+                reserved: Mutex::new(None),
+                #[cfg(test)]
+                stepped: Mutex::new(Vec::new()),
             }),
         }
     }
@@ -1112,8 +1132,10 @@ impl Scheduler {
         let closed = shared.life.closed();
         tokio::pin!(closed);
         loop {
-            let stepped = panics::caught_sync(|| step.call::<bool>(()))
-                .unwrap_or_else(|message| Err(panics::error(&message)))?;
+            // a run is never refused a step (`None` is only for a loop)
+            let stepped = panics::caught_sync(|| step.call::<Option<bool>>(()))
+                .unwrap_or_else(|message| Err(panics::error(&message)))?
+                .unwrap_or(false);
             let main = shared.state.lock().main.take();
             match main {
                 Some(Main::Failed(error)) => return Err(error),
@@ -1272,15 +1294,25 @@ fn let_go(lua: &Lua, shared: &Shared, thread: &Thread) {
     forget(lua, shared, thread);
 }
 
-/// The function that runs one [`step`] with the VM locked (made once per engine).
+/// The function that runs one [`step`] with the VM locked (made once per engine): called with nothing by a run, and
+/// with its id by a loop ([`drive`]), which steps only while it is still the driver, checked in the same locked call as
+/// the step, so a loop the embedder stopped never steps again, however its start and the stop interleave. Whether a
+/// thread was ready; `None` to a loop that is no longer the driver.
 fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
     if let Some(step) = shared.step.get() {
         return Ok(step.clone());
     }
     let weak = Arc::downgrade(shared);
-    let step = lua.create_function(move |lua, ()| match weak.upgrade() {
-        Some(shared) => step(lua, &shared),
-        None => Ok(false),
+    let step = lua.create_function(move |lua, looping: Option<u64>| match weak.upgrade() {
+        Some(shared) => {
+            if let Some(id) = looping
+                && shared.state.lock().driver != Some(Driver::Loop(id))
+            {
+                return Ok(None);
+            }
+            step(lua, &shared).map(Some)
+        }
+        None => Ok(Some(false)),
     })?;
     let _ = shared.step.set(step.clone());
     Ok(step)
@@ -1306,21 +1338,37 @@ fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<()> {
     let weak_lua = lua.weak();
     let weak = Arc::downgrade(shared);
     let handle = shared.life.spawn(drive(weak_lua, weak, step, driving)).abort_handle();
+    // the embedder may stop the loop here, before its abort handle is kept: the loop then never steps ([`drive`])
+    #[cfg(test)]
+    {
+        let reserved = shared.reserved.lock().take();
+        if let Some(reserved) = reserved {
+            reserved(shared);
+        }
+    }
     shared.keep(handle);
     Ok(())
 }
 
 /// The loop of an engine the embedder drives: step while threads are ready, wait for a continuation or the next timer
-/// when none is. It drives the threads for as long as it holds `_driving`.
-async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, _driving: Driving) {
+/// when none is. It drives the threads for as long as `driving` is the engine's driver: each step checks it, under the
+/// lock its reservation and its stop take, so a loop the embedder stopped ends, even one whose abort handle was not
+/// kept yet when it was stopped.
+async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving: Driving) {
+    let (Driver::Loop(id) | Driver::Run(id)) = driving.driver;
     loop {
         let Some(shared) = shared.upgrade() else { return };
         let stepped = {
             if lua.try_upgrade().is_none() {
                 return;
             }
-            match panics::caught_sync(|| step.call::<bool>(())) {
-                Ok(Ok(stepped)) => stepped,
+            match panics::caught_sync(|| step.call::<Option<bool>>(id)) {
+                Ok(Ok(None)) => return,
+                Ok(Ok(Some(stepped))) => {
+                    #[cfg(test)]
+                    shared.stepped.lock().push(driving.driver);
+                    stepped
+                }
                 Ok(Err(error)) => {
                     eprintln!("error in the task scheduler: {error}");
                     false

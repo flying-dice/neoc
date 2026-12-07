@@ -862,7 +862,11 @@ fn the_loop_ends_once_the_engine_or_its_scheduler_is_gone() {
     );
     let weak = Arc::downgrade(&scheduler.shared);
     drop(scheduler);
-    assert!(!step.call::<bool>(()).expect("step"), "a step of a scheduler that is gone ran");
+    assert_eq!(
+        step.call::<Option<bool>>(()).expect("step"),
+        Some(false),
+        "a step of a scheduler that is gone ran"
+    );
     runtime().block_on(async {
         let gone_driving = Driving { shared: weak.clone(), driver: Driver::Loop(1) };
         tokio::time::timeout(Duration::from_secs(5), drive(lua.weak(), weak, step.clone(), gone_driving))
@@ -1590,6 +1594,96 @@ fn a_wait_after_a_run_has_ended_is_driven() {
     assert_eq!(shared_of(&lua).state.lock().driver, None, "the stopped loop still counts as driving");
     call_and_wait();
     assert_eq!(log(&lua), ["ran", "waited", "waited"]);
+}
+
+/// A loop the embedder stops (`wait_all`) after the loop's reservation is published and before its abort handle is
+/// kept never steps, and the loop the next wait starts is the only one that drives. The stop once found no handle to
+/// abort and cleared the reservation anyway: the first loop went on, and the next wait started a second loop on the
+/// same queue.
+#[test]
+fn a_loop_stopped_before_its_abort_handle_was_kept_never_steps() {
+    let lua = engine();
+    let shared = shared_of(&lua);
+    *shared.reserved.lock() = Some(Box::new(|shared: &Shared| shared.abort_own()));
+    // the driver while the runtime that runs the loops is still there
+    let driver = runtime().block_on(async {
+        lua.load(
+            r"
+            log = {}
+            -- the first defer starts a loop, which the embedder stops before its abort handle is kept
+            local a = defer(function() table.insert(log, 'a') end)
+            -- the next starts another
+            local b = defer(function() table.insert(log, 'b') end)
+            await(a)
+            await(b)
+            ",
+        )
+        .exec_async()
+        .await
+        .expect("exec");
+        shared.state.lock().driver
+    });
+    assert_eq!(log(&lua), ["a", "b"]);
+    let stepped = shared.stepped.lock().clone();
+    assert!(matches!(driver, Some(Driver::Loop(_))), "{driver:?}");
+    assert!(!stepped.is_empty() && stepped.iter().all(|by| Some(*by) == driver), "{stepped:?} {driver:?}");
+}
+
+/// mlua's async wrapper is the chunk the refusable yield takes the name of ([`ASYNC_WRAPPER`]), and a thread
+/// suspended in a call through that yield is one mlua knows: dropping the embedder's call to it drops the host call's
+/// future at once (mlua's `AsyncThread::drop` finds the thread by that name). An mlua that renames its wrapper fails here.
+#[test]
+fn mlua_knows_a_call_suspended_through_the_refusable_yield() {
+    let lua = engine();
+    let seen = Arc::new(parking_lot::Mutex::new(None::<String>));
+    let saw = seen.clone();
+    let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = dropped.clone();
+    let suspend = crate::lifecycle::async_function(&lua, Role::Wait, move |lua, ()| {
+        // level 0 is the native function that polls the call, level 1 the Luau function that called it
+        *saw.lock() =
+            lua.inspect_stack(1, |debug| debug.source().source.map(std::borrow::Cow::into_owned)).flatten();
+        let guard = DropFlag(flag.clone());
+        async move {
+            let _guard = guard;
+            std::future::pending::<()>().await;
+            Ok(())
+        }
+    })
+    .expect("suspend");
+    runtime().block_on(async {
+        let mut call = Box::pin(suspend.call_async::<()>(()));
+        let waker = futures::task::noop_waker();
+        assert!(call.as_mut().poll(&mut Context::from_waker(&waker)).is_pending());
+        assert!(!dropped.load(std::sync::atomic::Ordering::SeqCst));
+        drop(call);
+    });
+    assert_eq!(seen.lock().as_deref(), Some(ASYNC_WRAPPER), "mlua's async wrapper has another name");
+    assert!(dropped.load(std::sync::atomic::Ordering::SeqCst), "the call's future outlived the dropped call");
+}
+
+/// Sets its flag when dropped.
+struct DropFlag(Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for DropFlag {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// An embedder's own state that mlua sandboxed (`Lua::sandbox(true)`), whose globals cannot be swapped, still makes
+/// async functions, which wait and answer: the refusable yield once needed the swap, and the function was refused.
+#[test]
+fn an_embedders_sandboxed_state_makes_async_functions_that_wait() {
+    let lua = Lua::new();
+    lua.sandbox(true).expect("sandbox");
+    let pause = crate::lifecycle::async_function(&lua, Role::Timer, |_, ms: u64| async move {
+        tokio::time::sleep(Duration::from_millis(ms)).await;
+        Ok(ms * 2)
+    })
+    .expect("an async function on a sandboxed state");
+    let answer: u64 = runtime().block_on(pause.call_async(5)).expect("pause");
+    assert_eq!(answer, 10);
 }
 
 /// A run started while the engine's own loop drives its threads leaves the loop in charge when it ends.
