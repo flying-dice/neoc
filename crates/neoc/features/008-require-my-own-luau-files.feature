@@ -308,7 +308,7 @@ Feature: Require my own Luau files
   Scenario: A module that raises a typed error table hands that table to the caller's pcall
     Given a file `config.luau` containing:
       """
-      local fs = require("std:fs")
+      local fs = require("@neoc/fs")
       return assert(fs.read("missing.json"))
       """
     And a file `main.luau` containing:
@@ -316,7 +316,7 @@ Feature: Require my own Luau files
       local ok, err = pcall(require, "./config")
       print(ok, type(err), type(err) == "table" and err.kind)
       """
-    When I run neoc run --allow std:fs main.luau
+    When I run neoc run --allow @neoc/fs main.luau
     Then it exits with status 0
     And stdout is `false	table	not_found`
 
