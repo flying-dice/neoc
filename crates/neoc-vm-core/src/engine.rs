@@ -14,8 +14,9 @@ use crate::scheduler::Scheduler;
 /// nothing more (Lute opens every Luau library, then removes `getfenv` and `setfenv`: `luaL_openlibs` and
 /// `setupState` in Lute's `runtime.cpp`). Each removed global is one Lute does not have: runtime code loading
 /// (`loadstring`, which mlua adds to Luau, and Lua 5.1's `load`, `dofile`, `loadfile`), environment tampering
-/// (`getfenv`, `setfenv`), GC control (`collectgarbage`, which mlua adds; Luau's VM has none), mlua's file-system
-/// `require` (the engine's own is installed by [`package::install`](crate::package::install)) and `string.dump`.
+/// (`getfenv`, `setfenv`), mlua's GC control (`collectgarbage`, which mlua adds with Lua 5.1's options; Luau's VM has
+/// none, and neoc installs its own, [`install_collect_garbage`]), mlua's file-system `require` (the engine's own is
+/// installed by [`package::install`](crate::package::install)) and `string.dump`.
 /// The `io` and `package` libraries are not opened either and stay on the list so a library a future mlua opens by
 /// default is removed. Paths are dotted; the last segment is the key removed from its parent table.
 ///
@@ -131,6 +132,7 @@ pub fn make_bare_engine() -> mlua::Result<Lua> {
     lua.set_compiler(mlua::chunk::Compiler::new().set_optimization_level(2).set_debug_level(2));
     publish_array_metatable(&lua)?;
     strip_unsafe_globals(&lua)?;
+    install_collect_garbage(&lua)?;
     lock_string_metatable(&lua)?;
     install_assert(&lua)?;
     keep_built_ins(&lua)?;
@@ -308,6 +310,78 @@ fn install_assert(lua: &Lua) -> mlua::Result<()> {
     lua.globals().raw_set("assert", assert)
 }
 
+/// What `collectgarbage` says to an option it does not have, in an engine that collects ([`allow_collection`]): the
+/// words of Luau's command line (`CLI/src/Repl.cpp`).
+const COLLECT_OR_COUNT: &str = "collectgarbage must be called with 'count' or 'collect'";
+
+/// What `collectgarbage` says to any option but `count` in an engine that only counts.
+const COUNT_ONLY: &str = "collectgarbage must be called with 'count'";
+
+/// Marks an engine whose `collectgarbage` runs a collection ([`allow_collection`]).
+struct Collects;
+
+/// Installs `collectgarbage`, which Lute does not have (decision 038 of neoc's requirements), with the options of
+/// Luau's command line, the only `collectgarbage` Luau has: `"collect"` (the default) runs a full collection and
+/// returns nothing, `"count"` returns the heap's size in whole KiB (`lua_gc(L, LUA_GCCOUNT, 0)`, as `gcinfo` gives
+/// it). Until [`allow_collection`] is called the engine only counts, so an embedder that builds its own engine from
+/// [`make_bare_engine`] (a `NeoCloud` app) lets no script run a collection, which no time budget can interrupt.
+fn install_collect_garbage(lua: &Lua) -> mlua::Result<()> {
+    // Luau's own `gcinfo` is `lua_gc(L, LUA_GCCOUNT, 0)`, the count Luau's command line gives (mlua's
+    // `used_memory` counts its allocator's bytes, which is more)
+    let gcinfo: mlua::Function = lua.globals().raw_get("gcinfo")?;
+    let collect =
+        crate::lute::function(lua, move |lua, option: Value| collect_garbage(lua, &gcinfo, &option))?;
+    lua.globals().raw_set("collectgarbage", collect)
+}
+
+/// `collectgarbage(option)`: the option read as `luaL_optstring` reads it (nil is `"collect"`, a number is its string
+/// form, which is never an option, and a string ends at its first NUL, as C compares it).
+fn collect_garbage(
+    lua: &Lua,
+    gcinfo: &mlua::Function,
+    option: &Value,
+) -> crate::lute::LuteResult<mlua::Variadic<f64>> {
+    let collects = lua.app_data_ref::<Collects>().is_some();
+    let refused = if collects { COLLECT_OR_COUNT } else { COUNT_ONLY };
+    let option = match option {
+        Value::Nil => b"collect".to_vec(),
+        Value::String(option) => {
+            option.as_bytes().split(|&byte| byte == 0).next().unwrap_or_default().to_vec()
+        }
+        Value::Integer(_) | Value::Number(_) => Vec::new(),
+        other => return Err(crate::lute::type_error(Some(other), 1, "collectgarbage", "string")),
+    };
+    match option.as_slice() {
+        b"count" => Ok(mlua::Variadic::from_iter([gcinfo.call::<f64>(())?])),
+        b"collect" if collects => {
+            lua.gc_collect()?;
+            Ok(mlua::Variadic::new())
+        }
+        _ => Err(crate::lute::LuteError::Located(refused.to_owned())),
+    }
+}
+
+/// Lets this engine's `collectgarbage` run a collection, and the engine of each `@neoc/thread` worker it starts
+/// (decision 038). [`package::make_engine`](crate::package::make_engine) calls it: `neoc run`, its workers and the
+/// engine an executable runs collect. An engine built from [`make_bare_engine`] alone only counts. Call it once the
+/// worker factory is set ([`set_worker_engine`]); calling it again does nothing.
+pub fn allow_collection(lua: &Lua) {
+    if lua.app_data_ref::<Collects>().is_some() {
+        return;
+    }
+    lua.set_app_data(Collects);
+    if let Some(factory) = worker_engine(lua) {
+        set_worker_engine(
+            lua,
+            Arc::new(move |life| {
+                let worker = factory(life)?;
+                allow_collection(&worker);
+                Ok(worker)
+            }),
+        );
+    }
+}
+
 /// Publishes mlua's array metatable under [`neoc_abi::ARRAY_METATABLE`]. A native module links its own mlua, whose
 /// array metatable is another table, so without this an empty array the host built (a JSON `[]`) reaches the module
 /// as an empty table it cannot tell from `{}`.
@@ -442,7 +516,7 @@ mod tests {
                     if _G[name] ~= nil then table.insert(present, name) end
                 end
                 for _, name in { "load", "loadstring", "dofile", "loadfile", "getfenv", "setfenv", "module",
-                    "collectgarbage", "io" } do
+                    "io" } do
                     if _G[name] ~= nil then table.insert(absent, name) end
                 end
                 if string.dump ~= nil then table.insert(absent, "string.dump") end
@@ -453,6 +527,8 @@ mod tests {
             .expect("script");
         assert_eq!(present, "os,debug,vector,integer,utf8,buffer,bit32,gcinfo,newproxy,typeof");
         assert_eq!(absent, "", "Lute has none of these");
+        let collect: String = lua.load("return typeof(collectgarbage)").eval().expect("script");
+        assert_eq!(collect, "function", "neoc's own, beyond Lute (decision 038)");
 
         let (clock, traceback, length, kilobytes): (f64, String, f64, f64) = lua
             .load(
@@ -463,6 +539,85 @@ mod tests {
         assert!(clock >= 0.0 && kilobytes > 0.0);
         assert!(traceback.starts_with("here"), "{traceback}");
         assert!((length - 5.0).abs() < 1e-6);
+    }
+
+    /// `collectgarbage` of `neoc run`'s engine has Luau's command-line options (decision 038): a collection by default
+    /// and for `"collect"`, returning nothing; the heap in whole KiB for `"count"`; anything else refused in its words.
+    #[test]
+    fn collectgarbage_collects_and_counts() {
+        let lua = make_engine().expect("engine");
+        let (none, collected, count, gcinfo): (usize, usize, f64, f64) = lua
+            .load(
+                "return select('#', collectgarbage()), select('#', collectgarbage('collect')), collectgarbage('count'), gcinfo()",
+            )
+            .eval()
+            .expect("script");
+        assert_eq!((none, collected), (0, 0));
+        assert!(
+            count > 0.0 && count.fract() == 0.0 && (count - gcinfo).abs() <= 1.0,
+            "{count} KiB, gcinfo {gcinfo}"
+        );
+        let refused: Vec<String> = lua
+            .load(
+                r#"
+                local said = {}
+                for _, option in { "step", 1, 2.5, true, {}, "count\0more", "collect\0more", "" } do
+                    local ok, err = pcall(collectgarbage, option)
+                    table.insert(said, if ok then "ok" else err)
+                end
+                return said
+                "#,
+            )
+            .eval()
+            .expect("script");
+        let wrong = "collectgarbage must be called with 'count' or 'collect'";
+        assert_eq!(
+            refused,
+            [
+                wrong,
+                wrong,
+                wrong,
+                "invalid argument #1 to 'collectgarbage' (string expected, got boolean)",
+                "invalid argument #1 to 'collectgarbage' (string expected, got table)",
+                "ok",
+                "ok",
+                wrong,
+            ]
+        );
+    }
+
+    /// An engine built from [`make_bare_engine`] alone (a `NeoCloud` app) only counts, and so do its workers; one
+    /// [`allow_collection`] allowed collects, and so do the workers it starts (decision 038).
+    #[test]
+    fn a_bare_engine_only_counts_until_collection_is_allowed() {
+        let lua = make_bare_engine().expect("engine");
+        let said = |lua: &Lua| -> (bool, String, f64) {
+            lua.load(
+                r"
+                local ok, err = pcall(collectgarbage)
+                local okc, errc = pcall(collectgarbage, 'collect')
+                assert(ok == okc and err == errc)
+                return ok, if ok then '' else err, collectgarbage('count')
+                ",
+            )
+            .eval()
+            .expect("script")
+        };
+        let (ok, err, count) = said(&lua);
+        assert!(!ok && count > 0.0);
+        assert_eq!(err, "collectgarbage must be called with 'count'");
+
+        let worker_of = |lua: &Lua| worker_engine(lua).expect("factory")(Life::new()).expect("worker");
+        set_worker_engine(&lua, Arc::new(|_| make_bare_engine()));
+        assert!(!said(&worker_of(&lua)).0, "a worker of a counting engine only counts");
+        allow_collection(&lua);
+        allow_collection(&lua);
+        assert!(said(&lua).0, "allowed, it collects");
+        assert!(said(&worker_of(&lua)).0, "and so do its workers");
+
+        let unset = make_bare_engine().expect("engine");
+        allow_collection(&unset);
+        assert!(said(&unset).0 && worker_engine(&unset).is_none(), "no factory to pass it on to");
     }
 
     /// As in Lute: a library field or `_G` refuses a write, a script's own global shadows the built-in, and the host

@@ -44,11 +44,10 @@ Feature: Run a script with only the modules it was allowed
     And the file `made.txt` contains `hi`
 
   @ac-3
-  Scenario: The globals Lute does not offer are absent and the ones it offers are there
+  Scenario: The globals Lute does not offer are absent and the ones it offers are there, with neoc's collectgarbage
     Given a file `main.luau` containing:
       """
-      local removed = { "load", "loadstring", "dofile", "loadfile", "getfenv", "setfenv", "module",
-        "collectgarbage", "io" }
+      local removed = { "load", "loadstring", "dofile", "loadfile", "getfenv", "setfenv", "module", "io" }
       local present = {}
       for _, name in ipairs(removed) do
         if _G[name] ~= nil then present[#present + 1] = name end
@@ -57,7 +56,7 @@ Feature: Run a script with only the modules it was allowed
       print("present:" .. table.concat(present, ","))
       local missing = {}
       for _, name in ipairs({ "coroutine", "table", "string", "math", "bit32", "buffer", "utf8", "os", "debug",
-        "vector", "integer", "gcinfo", "newproxy", "require", "package", "print", "pcall" }) do
+        "vector", "integer", "gcinfo", "newproxy", "require", "package", "print", "pcall", "collectgarbage" }) do
         if _G[name] == nil then missing[#missing + 1] = name end
       end
       if coroutine.close == nil then missing[#missing + 1] = "coroutine.close" end

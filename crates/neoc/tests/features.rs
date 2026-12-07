@@ -983,6 +983,13 @@ fn pinned_lute() -> PathBuf {
     })
 }
 
+/// `lute run <script>` with the pinned Lute ([`pinned_lute`]), in the scenario's folder, as `I run neoc run` runs neoc,
+/// for a `@needs-lute` scenario that pins what Lute itself answers.
+#[when(regex = r"^the pinned Lute runs `([^`]+)`$")]
+fn run_pinned_lute(cli: &mut Cli, script: String) {
+    cli.run_path(pinned_lute(), &["run".to_string(), script]);
+}
+
 /// The modules the scoreboard itself loads, granted when neoc runs it (Lute has no permission model).
 const SCOREBOARD_GRANTS: &str = "@lute/fs,@lute/process,@lute/system,@lute/task";
 
