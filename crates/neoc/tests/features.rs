@@ -1602,7 +1602,25 @@ fn check_the_guards() {
 /// path or the working directory's, so where the repository sits cannot fail a run that is otherwise valid. The inputs
 /// are lexical paths, as a person types them. What the parser returns is lexical for a glob and canonical for a path (on
 /// Windows, canonical is the verbatim `\\?\D:\...`), so both sides are canonicalized before they are compared.
+///
+/// A failing probe is reported and never aborts the run: the paths it builds (a checkout or temp folder with glob
+/// characters in its name) are the machine's, and the requested selection is what the person asked for.
 fn check_the_input() {
+    if let Err(why) = std::panic::catch_unwind(probe_the_input) {
+        let why = why
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| why.downcast_ref::<&str>().copied())
+            .unwrap_or("a panic");
+        eprintln!(
+            "warning: the `--input` probe failed, and the run goes on to the requested selection: {why} (working directory {}, temp folder {})",
+            std::env::current_dir().map_or_else(|e| e.to_string(), |d| d.display().to_string()),
+            std::env::temp_dir().display()
+        );
+    }
+}
+
+fn probe_the_input() {
     let canonical = |path: &std::path::Path| path.canonicalize().unwrap();
     let feature = "Feature: f\n  Scenario: s\n    Given a step\n";
     // the relative form is made inside the working directory, so it holds wherever the test starts; a read-only
