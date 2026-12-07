@@ -281,9 +281,31 @@ impl Plan {
             max_body: u64::MAX,
         };
         let proxy = self.proxies.proxy_for(url)?;
+        let direct = proxy.is_none();
         let prepared = Prepared::new(&method, url.to_string(), body, &options)?.through(proxy);
-        neoc_net::send(prepared, spawn).await
+        let started = std::time::Instant::now();
+        match neoc_net::send(prepared, spawn).await {
+            Err(NetError::Connect { reason }) if direct => {
+                Err(NetError::Connect { reason: curl_connect_error(url, &reason, started.elapsed()) })
+            }
+            other => other,
+        }
     }
+}
+
+/// What curl's error buffer says when no connection could be made to `url` (Lute's message after `network request
+/// failed: `): `Could not resolve host: <host>` for a name that did not resolve, and otherwise `Failed to connect to
+/// <host> port <port> after <n> ms: Could not connect to server`, the time being how long the attempt took. `reason` is
+/// the transport's own words, which tell the two apart.
+fn curl_connect_error(url: &url::Url, reason: &str, took: std::time::Duration) -> String {
+    let host = url.host_str().unwrap_or_default();
+    // curl names an IPv6 address without its brackets
+    let host = host.strip_prefix('[').and_then(|host| host.strip_suffix(']')).unwrap_or(host);
+    if reason.starts_with("dns error") {
+        return format!("Could not resolve host: {host}");
+    }
+    let port = url.port_or_known_default().unwrap_or_default();
+    format!("Failed to connect to {host} port {port} after {} ms: Could not connect to server", took.as_millis())
 }
 
 // ---- Proxies ----

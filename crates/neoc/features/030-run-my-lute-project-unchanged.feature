@@ -215,6 +215,77 @@ Feature: Run my Lute project on neoc unchanged
     And both report `./uncaught-error.luau:2: boom` on stderr
 
   @ac-3 @needs-docker
+  Scenario: A function of a child VM answers with its arguments and then its results, as under Lute
+    Given the environment variable `NEOC_ALLOW` is `@lute/vm`
+    And a file `child.luau` containing:
+      """
+      return {
+      	add = function(a, b)
+      		return a + b
+      	end,
+      	bump = function(t)
+      		t.n += 1
+      		return "bumped"
+      	end,
+      	none = function() end,
+      }
+      """
+    And a file `main.luau` containing:
+      """
+      local vm = require("@lute/vm")
+      local child = vm.create("./child")
+      print(child.add(2, 3))
+      local given, said = child.bump({ n = 1 })
+      print(given.n, said)
+      print(select("#", child.none(7, 8)), select("#", child.none()))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: @lute/vm refuses a module it cannot require, and a call it has no script to require from, as Lute does
+    Given the environment variable `NEOC_ALLOW` is `@lute/vm`
+    And a file `child.luau` containing:
+      """
+      return { ok = function() return true end }
+      """
+    And a file `main.luau` containing:
+      """
+      local vm = require("@lute/vm")
+      print(pcall(function() return vm.create("./missing") end))
+      print(pcall(function() return vm.create("./child.luau") end))
+      print(pcall(vm.create, "./child"))
+      print(pcall(vm.create))
+      print(vm.create("./child").ok())
+      """
+    When I compare the script `./main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: @lute/net words a refused connection and a name that does not resolve as Lute's curl does
+    Given the environment variable `NEOC_ALLOW` is `@lute/net`
+    And a file `main.luau` containing:
+      """
+      local net = require("@lute/net")
+      -- how long the attempt took differs from run to run: the shape of the message is compared
+      local function shape(ok, message)
+      	return ok, (string.gsub(message, "after %d+ ms", "after <n> ms"))
+      end
+      print(shape(pcall(net.client.request, "http://127.0.0.1:1/")))
+      print(shape(pcall(net.client.request, "http://localhost:1/path")))
+      print(shape(pcall(net.client.request, "127.0.0.1:1")))
+      print(shape(pcall(net.client.request, "http://nothere.invalid/")))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
   Scenario: @lute/crypto takes a number where it takes a string, as its string form, as under Lute
     Given the environment variable `NEOC_ALLOW` is `@lute/crypto`
     And a file `main.luau` containing:
