@@ -940,7 +940,9 @@ fn a_destination_that_refuses_truncation_fails_the_fill() {
 /// entry; the entries read before the failure are not given.
 #[test]
 fn a_folder_that_fails_to_read_is_a_listing_error() {
-    let entries = vec![Ok(1), Err(std::io::Error::from_raw_os_error(1)), Ok(3)];
+    // `operation not permitted` on each system: EPERM on Unix, ERROR_ACCESS_DENIED (5) on Windows
+    let denied = if cfg!(windows) { 5 } else { 1 };
+    let entries = vec![Ok(1), Err(std::io::Error::from_raw_os_error(denied)), Ok(3)];
     let error =
         super::collect_entries(b"d", entries.into_iter(), |n: usize| (vec![b'x'; n], "file")).unwrap_err();
     assert!(
