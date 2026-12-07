@@ -20,7 +20,7 @@ use crate::scheduler::Scheduler;
 /// default is removed. Paths are dotted; the last segment is the key removed from its parent table.
 ///
 /// `coroutine.close` stays, as in Lute: an engine with a scheduler makes it tell the scheduler
-/// ([`install_runtime_state`]), so a `std:task` task whose thread is closed ends as cancelled.
+/// ([`install_runtime_state`]), so a `@neoc/task` task whose thread is closed ends as cancelled.
 const STRIPPED_GLOBALS: &[&str] = &[
     "load",
     "loadstring",
@@ -48,7 +48,7 @@ pub fn make_engine() -> mlua::Result<Lua> {
 }
 
 /// [`make_engine`] whose spawned work (tasks, workers) registers with `life`: an embedder that unloads the script
-/// calls [`Life::shutdown`], and a `std:thread` worker joins the registry of the engine that started it.
+/// calls [`Life::shutdown`], and a `@neoc/thread` worker joins the registry of the engine that started it.
 ///
 /// # Errors
 /// Fails when the engine or a module cannot be set up.
@@ -56,7 +56,7 @@ pub fn make_engine_in(life: Life) -> mlua::Result<Lua> {
     crate::package::make_engine(life, &PackageConfig::default())
 }
 
-/// How an embedder builds the engine of a `std:thread` worker its script starts: given the script's [`Life`] (the
+/// How an embedder builds the engine of a `@neoc/thread` worker its script starts: given the script's [`Life`] (the
 /// worker's tasks and workers join it), the engine, offered what the embedder offers its scripts.
 pub type WorkerEngineFn = Arc<dyn Fn(Life) -> mlua::Result<Lua> + Send + Sync>;
 
@@ -64,21 +64,21 @@ struct WorkerEngine(WorkerEngineFn);
 
 /// Install the [`WorkerEngineFn`] of this engine's scripts. [`package::install`](crate::package::install) installs one that
 /// builds an engine like it. A bare engine ([`make_bare_engine`])
-/// has none, and `std:thread` refuses to start a worker on it until this is called: a worker is never offered more
+/// has none, and `@neoc/thread` refuses to start a worker on it until this is called: a worker is never offered more
 /// than its parent without the embedder saying so. An embedder that replaces the `require` of a [`make_engine_in`]
 /// engine with a narrower one must call this too.
 pub fn set_worker_engine(lua: &Lua, factory: WorkerEngineFn) {
     lua.set_app_data(WorkerEngine(factory));
 }
 
-/// How `std:thread` builds a worker's engine for the script that runs in `lua`, or `None` when the engine has no
+/// How `@neoc/thread` builds a worker's engine for the script that runs in `lua`, or `None` when the engine has no
 /// [`WorkerEngineFn`] (a bare engine whose embedder did not say how).
 #[must_use]
 pub fn worker_engine(lua: &Lua) -> Option<WorkerEngineFn> {
     lua.app_data_ref::<WorkerEngine>().map(|factory| factory.0.clone())
 }
 
-/// What the modules keep per engine: the registry of what the script spawns and the `std:task` scheduler over it.
+/// What the modules keep per engine: the registry of what the script spawns and the `@neoc/task` scheduler over it.
 /// [`make_engine_in`] sets it; an embedder that builds its own engine from [`make_bare_engine`] and offers the modules
 /// itself calls this first.
 ///
@@ -94,7 +94,7 @@ pub fn install_runtime_state(lua: &Lua, life: Life) {
 
 /// An engine with the curated standard library and nothing else: no modules, no scheduler and no `require`. For an
 /// embedder that offers some of the modules itself ([`modules::build`](crate::modules::build), after [`install_runtime_state`]). A
-/// script on it cannot start a `std:thread` worker until the embedder says how to build one ([`set_worker_engine`],
+/// script on it cannot start a `@neoc/thread` worker until the embedder says how to build one ([`set_worker_engine`],
 /// which [`package::install`](crate::package::install) calls). Its built-ins are still writable: an embedder that
 /// wants them read-only as Lute has them calls [`make_read_only`] once it has set the engine up.
 ///
@@ -201,7 +201,7 @@ pub fn on_built_ins<T>(lua: &Lua, make: impl FnOnce() -> mlua::Result<T>) -> mlu
 /// - the string metatable is read-only, and `getmetatable("")` gives it, as in Lute (it no longer answers `"locked"`);
 /// - `package` stays writable (Lute has no `package`; Lua's `package.path` and `package.preload` are the script's to
 ///   change). The tables inside a library (`package.loaded`) were never frozen;
-/// - a `std:thread` worker the script starts is made read-only too, whatever builds it ([`set_worker_engine`] before
+/// - a `@neoc/thread` worker the script starts is made read-only too, whatever builds it ([`set_worker_engine`] before
 ///   this call): an engine that never calls this keeps writable built-ins in its workers as in itself.
 ///
 /// Call it last, on an engine no script has run in yet: a global the host sets afterwards (`lua.globals().set`) lands

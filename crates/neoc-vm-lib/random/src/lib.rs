@@ -118,7 +118,7 @@ fn zeroed(len: usize) -> Result<Vec<u8>, usize> {
     Ok(buf)
 }
 
-#[mlua_ir::module("lib:random")]
+#[mlua_ir::module("@neoc/random")]
 pub mod random {
     use ::base64::Engine as _;
     use ::base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -302,7 +302,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:random")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/random")"#).eval().unwrap();
         lua.globals().set("rng", m).unwrap();
         lua
     }
@@ -352,7 +352,9 @@ mod tests {
     fn a_negative_count_is_refused_with_its_place() {
         let err = refused("return rng.random_bytes(-1)");
         assert!(
-            err.contains("lib:random.random_bytes: argument #1 'n_bytes': expected a whole number from 0 to"),
+            err.contains(
+                "@neoc/random.random_bytes: argument #1 'n_bytes': expected a whole number from 0 to"
+            ),
             "{err}"
         );
     }
@@ -360,8 +362,8 @@ mod tests {
     #[test]
     fn a_count_beyond_the_limit_is_a_typed_error() {
         let (kind, op, text) = failure("return rng.random_bytes(2 ^ 30 + 1)");
-        assert_eq!((kind.as_str(), op.as_str()), ("too_large", "lib:random.random_bytes"));
-        assert!(text.starts_with("lib:random.random_bytes: too_large:"), "{text}");
+        assert_eq!((kind.as_str(), op.as_str()), ("too_large", "@neoc/random.random_bytes"));
+        assert!(text.starts_with("@neoc/random.random_bytes: too_large:"), "{text}");
         let (requested, max): (u32, u32) =
             eval("local _, e = rng.token_urlsafe(2 ^ 30 + 5) return e.requested, e.max");
         assert_eq!((requested, max), ((1 << 30) + 5, 1 << 30));
@@ -409,7 +411,7 @@ mod tests {
     #[test]
     fn random_int_min_greater_than_max_is_a_typed_error() {
         let (kind, op, _) = failure("return rng.random_int(10, 5)");
-        assert_eq!((kind.as_str(), op.as_str()), ("empty_range", "lib:random.random_int"));
+        assert_eq!((kind.as_str(), op.as_str()), ("empty_range", "@neoc/random.random_int"));
         let (min, max): (i64, i64) = eval("local _, e = rng.random_int(10, 5) return e.min, e.max");
         assert_eq!((min, max), (10, 5));
     }
@@ -500,7 +502,7 @@ mod tests {
     #[test]
     fn random_string_invalid_utf8_alphabet_is_refused_with_its_place() {
         let err = refused(r#"return rng.random_string(8, "\xff\xfe")"#);
-        assert!(err.contains("lib:random.random_string: argument #2 'alphabet'"), "{err}");
+        assert!(err.contains("@neoc/random.random_string: argument #2 'alphabet'"), "{err}");
     }
 
     #[test]
@@ -511,13 +513,13 @@ mod tests {
     #[test]
     fn random_string_empty_alphabet_is_a_typed_error() {
         let (kind, op, _) = failure(r#"return rng.random_string(8, "")"#);
-        assert_eq!((kind.as_str(), op.as_str()), ("empty_alphabet", "lib:random.random_string"));
+        assert_eq!((kind.as_str(), op.as_str()), ("empty_alphabet", "@neoc/random.random_string"));
     }
 
     #[test]
     fn random_string_negative_length_is_refused() {
         let err = refused("return rng.random_string(-1)");
-        assert!(err.contains("lib:random.random_string: argument #1 'n'"), "{err}");
+        assert!(err.contains("@neoc/random.random_string: argument #1 'n'"), "{err}");
     }
 
     // token_urlsafe ---------------------------------------------------------
@@ -539,7 +541,7 @@ mod tests {
     #[test]
     fn token_urlsafe_negative_is_refused() {
         let err = refused("return rng.token_urlsafe(-1)");
-        assert!(err.contains("lib:random.token_urlsafe: argument #1 'n_bytes'"), "{err}");
+        assert!(err.contains("@neoc/random.token_urlsafe: argument #1 'n_bytes'"), "{err}");
     }
 
     // UUIDs -----------------------------------------------------------------
@@ -590,14 +592,14 @@ mod tests {
     #[test]
     fn uuid_parse_invalid_is_a_typed_error() {
         let (kind, op, text) = failure(r#"return rng.uuid_parse("not-a-uuid")"#);
-        assert_eq!((kind.as_str(), op.as_str()), ("invalid_uuid", "lib:random.uuid_parse"));
-        assert!(text.starts_with("lib:random.uuid_parse: invalid_uuid:"), "{text}");
+        assert_eq!((kind.as_str(), op.as_str()), ("invalid_uuid", "@neoc/random.uuid_parse"));
+        assert!(text.starts_with("@neoc/random.uuid_parse: invalid_uuid:"), "{text}");
     }
 
     #[test]
     fn uuid_format_wrong_length_is_a_typed_error() {
         let (kind, op, text) = failure(r#"return rng.uuid_format("too short")"#);
-        assert_eq!((kind.as_str(), op.as_str()), ("wrong_length", "lib:random.uuid_format"));
+        assert_eq!((kind.as_str(), op.as_str()), ("wrong_length", "@neoc/random.uuid_format"));
         assert!(text.contains("expected 16 bytes, got 9"), "{text}");
         assert_eq!(eval::<u32>(r#"local _, e = rng.uuid_format("too short") return e.length"#), 9);
     }

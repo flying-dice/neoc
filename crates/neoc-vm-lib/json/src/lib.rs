@@ -1,4 +1,4 @@
-//! JSON documents as live handles: `lib:json`.
+//! JSON documents as live handles: `@neoc/json`.
 //!
 //! A document is one `serde_json::Value` tree in Rust memory; a script holds `Object` and `Array` handles into it
 //! (the shared root and a path). Reading a 100 KiB body allocates one Rust tree, not ten thousand Lua tables, and a
@@ -111,7 +111,7 @@ fn wide(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-#[mlua_ir::module("lib:json")]
+#[mlua_ir::module("@neoc/json")]
 pub mod json {
     use mlua_ir::{Caught, LuaError, Object as LuaObject, OneOf, Raise, Raised, Shape, Unknown};
     use serde::{Deserialize, Serialize};
@@ -232,18 +232,18 @@ pub mod json {
 
     /// A JSON object in a document: a live handle. Keys are read in sorted order.
     #[derive(Debug, Clone, LuaObject)]
-    // named by hand: `#[module]` tags only a derive spelt `Object`, and a module that returns a handle (lib:http's
+    // named by hand: `#[module]` tags only a derive spelt `Object`, and a module that returns a handle (@neoc/http's
     // `json()`) would otherwise name it
-    #[shape(module = "lib:json")]
+    #[shape(module = "@neoc/json")]
     pub struct Object {
         place: Place,
     }
 
     /// A JSON array in a document: a live handle. Indices count from 1.
     #[derive(Debug, Clone, LuaObject)]
-    // named by hand: `#[module]` tags only a derive spelt `Object`, and a module that returns a handle (lib:http's
+    // named by hand: `#[module]` tags only a derive spelt `Object`, and a module that returns a handle (@neoc/http's
     // `json()`) would otherwise name it
-    #[shape(module = "lib:json")]
+    #[shape(module = "@neoc/json")]
     pub struct Array {
         place: Place,
     }
@@ -568,7 +568,7 @@ pub mod json {
     /// ```luau
     /// local o = json.object()
     /// o:set("tags", { "a", "b" })
-    /// local tags = o:get("tags") :: lib_json_Array
+    /// local tags = o:get("tags") :: neoc_json_Array
     /// tags:push("c")
     /// assert(tags:len() == 3 and o:at({ "tags", 3 }) == "c")
     /// ```
@@ -602,7 +602,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:json")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/json")"#).eval().unwrap();
         lua.globals().set("json", m).unwrap();
         lua
     }
@@ -708,7 +708,7 @@ mod tests {
             local ok128, caught = pcall(a.push, a, nested(128))
             assert(not ok128)
             local err = json.error_of(caught)
-            assert(err.max_depth == json.MAX_DEPTH and err.op == "lib:json.Array:push")
+            assert(err.max_depth == json.MAX_DEPTH and err.op == "@neoc/json.Array:push")
             return ok127, err.kind
             "#,
         );
@@ -766,7 +766,7 @@ mod tests {
             );
         assert_eq!((object_len, keys, has, array_len), (0, 0, false, 0));
         assert_eq!(object_err, "object");
-        assert!(array_err.starts_with("lib:json.Array:push: stale:"), "{array_err}");
+        assert!(array_err.starts_with("@neoc/json.Array:push: stale:"), "{array_err}");
     }
 
     #[test]
@@ -920,8 +920,8 @@ mod tests {
             return tostring(zero), tostring(bad)
             "#,
         );
-        assert!(zero.starts_with("lib:json.Array:get: zero_index: array indices start at 1"), "{zero}");
-        assert!(bad.contains("lib:json.Array:get: argument #1 'index'"), "{bad}");
+        assert!(zero.starts_with("@neoc/json.Array:get: zero_index: array indices start at 1"), "{zero}");
+        assert!(bad.contains("@neoc/json.Array:get: argument #1 'index'"), "{bad}");
     }
 
     #[test]
@@ -936,7 +936,7 @@ mod tests {
             return tostring(e)
             "#,
         );
-        assert!(refused.contains("lib:json.Object:set: argument #2 'value'"), "{refused}");
+        assert!(refused.contains("@neoc/json.Object:set: argument #2 'value'"), "{refused}");
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! What a script starts, and how its async host functions run.
 //!
-//! A script can start work that outlives the call that started it: `std:task` coroutines, a `lib:http`
-//! static server's accept loop and connections, `std:thread` workers, a `std:fs` watcher's operating-system watch, a
-//! `std:process` child. **[`Life`]** is the per-VM registry of everything the script spawned. The host calls
+//! A script can start work that outlives the call that started it: `@neoc/task` coroutines, a `@neoc/http`
+//! static server's accept loop and connections, `@neoc/thread` workers, a `@neoc/fs` watcher's operating-system watch, a
+//! `@neoc/process` child. **[`Life`]** is the per-VM registry of everything the script spawned. The host calls
 //! [`Life::shutdown`] when the script ends or is unloaded: every registered task is aborted (which drops the
 //! listeners, pools and Lua threads it held), and nothing registers after that.
 //!
@@ -15,7 +15,7 @@
 
 /// The stack size of every thread that polls a VM: the runtime's workers and its blocking pool (build the runtime
 /// with `.thread_stack_size(VM_THREAD_STACK)`), the thread that `block_on`s the top-level future (run that future on a
-/// worker instead, with `tokio::spawn`), and any thread of the embedder's own that calls into Lua. `std:thread`
+/// worker instead, with `tokio::spawn`), and any thread of the embedder's own that calls into Lua. `@neoc/thread`
 /// workers need nothing of their own: they are tasks on the embedder's runtime.
 ///
 /// Luau stops a recursion that goes through a C function or a metamethod at 200 C levels with an ordinary error
@@ -27,9 +27,9 @@
 /// | recursion through | debug | release |
 /// |---|---|---|
 /// | `Mutex:with_lock` nested | 4608 | 640 |
-/// | `lib:test` `describe` nested | 4096 | 640 |
-/// | `lib:cache` `on_evict` re-entering the cache | 3072 | 768 |
-/// | a `std:thread` spawn, or a `lib:http` `serve_static`, whose options table recurses | 1024 | 640 |
+/// | `@neoc/test` `describe` nested | 4096 | 640 |
+/// | `@neoc/cache` `on_evict` re-entering the cache | 3072 | 768 |
+/// | a `@neoc/thread` spawn, or a `@neoc/http` `serve_static`, whose options table recurses | 1024 | 640 |
 /// | a `__tostring` that resumes a failing coroutine through mlua | 768 | under 256 |
 /// | a `string.gsub` callback | 384 | 384 |
 ///
@@ -58,7 +58,7 @@ use tokio::{sync::watch, task::AbortHandle};
 
 /// The tasks a script spawned, abortable together. Cheap to clone: every clone is the same registry.
 ///
-/// Aborting is cooperative: a task is stopped at its next `.await`, so a `std:thread` worker in a loop that never
+/// Aborting is cooperative: a task is stopped at its next `.await`, so a `@neoc/thread` worker in a loop that never
 /// yields to the executor (`while true do end`) keeps its VM and a runtime thread after [`Life::shutdown`].
 #[derive(Clone)]
 pub struct Life {
@@ -196,8 +196,8 @@ impl Life {
 
     /// Abort everything registered and run the releases, but stay open: the script keeps running and may start
     /// new work. A replacement version that wants the old one's port is loaded after this. That covers what the
-    /// script started (tasks, workers, `std:net` listeners, `std:fs` watchers) and a
-    /// `lib:http` static server it is blocked in (see [`Life::stopped`]).
+    /// script started (tasks, workers, `@neoc/net` listeners, `@neoc/fs` watchers) and a
+    /// `@neoc/http` static server it is blocked in (see [`Life::stopped`]).
     pub fn stop_background(&self) {
         let (tasks, releases) = {
             let mut tasks = self.inner.tasks.lock();
@@ -256,7 +256,7 @@ pub enum Role {
     Vm,
     /// It waits for something that does not use the VM (a socket, a worker).
     Wait,
-    /// A [`Role::Wait`] whose whole body is a timer (`task.wait`, a `std:time` sleep).
+    /// A [`Role::Wait`] whose whole body is a timer (`task.wait`, a `@neoc/time` sleep).
     Timer,
     /// It does both in turns, and marks its waits with [`idle`] (`Mutex:with_lock` waits for the lock, then runs Lua).
     Mixed,
@@ -411,7 +411,7 @@ struct HostThreads(Table, Function);
 
 /// Records, from now on, the coroutines the host resumes, as the keys of a table whose keys are weak: those mlua
 /// resumes for it (`Thread::resume`, and the async calls that drive a coroutine: the main chunk, a scheduler thread, a
-/// `std:thread` worker). A coroutine the script resumes itself (`coroutine.resume`, `coroutine.wrap`) is not one.
+/// `@neoc/thread` worker). A coroutine the script resumes itself (`coroutine.resume`, `coroutine.wrap`) is not one.
 /// [`host_resumes`] answers from the record; [`lute::async_function`](crate::lute::async_function) asks it how a call
 /// that waits should wait.
 ///

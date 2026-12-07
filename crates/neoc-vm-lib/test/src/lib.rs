@@ -1,7 +1,7 @@
-//! The test runner of Luau test scripts: `lib:test`, after Bun's and Jest's.
+//! The test runner of Luau test scripts: `@neoc/test`, after Bun's and Jest's.
 //!
 //! ```luau
-//! local t = require("lib:test")
+//! local t = require("@neoc/test")
 //!
 //! t.describe("base64", function()
 //!     t.test("encodes", function()
@@ -23,7 +23,7 @@
 //! - A matcher is a typed object and its assertions are methods: `expect(x):toBe(y)`. The names are Jest's.
 //! - A failed expectation raises a typed `ExpectError` (`not_equal`, `not_nil`, `not_truthy`, `not_falsy`,
 //!   `not_contained`, `not_a_container`, `did_not_throw`, `not_a_function`) that carries both values as text; a failed
-//!   test's line shows it whole (`lib:test.Matcher:toBe: not_equal: expected 1 to be 2`).
+//!   test's line shows it whole (`@neoc/test.Matcher:toBe: not_equal: expected 1 to be 2`).
 //! - Suites nest: a test under `describe("a")` under `describe("b")` is `b > a > name`, and a test after an inner suite
 //!   is still in the outer one.
 //! - `toContain` with an empty string holds for every string.
@@ -170,7 +170,7 @@ fn extract_message(e: &mlua::Error) -> String {
 // A matcher's methods are Jest's (`toBe`, `toBeNil`), not snake case: the names a test author knows, and the ones
 // the same test reads with in TypeScript (`expect(x).toBe(y)`).
 #[allow(non_snake_case)]
-#[mlua_ir::module("lib:test")]
+#[mlua_ir::module("@neoc/test")]
 pub mod test {
     use mlua::{Lua, Value};
     use mlua_ir::{Callback, Live, LuaError, Object, Raise, unknown_reason};
@@ -395,7 +395,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:test")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/test")"#).eval().unwrap();
         lua.globals().set("test", m).unwrap();
         lua
     }
@@ -446,13 +446,13 @@ mod tests {
         );
         assert_eq!(returned, (0, 0));
         for (code, place) in [
-            (r#"test.test("t")"#, "lib:test.test: argument #2 'body'"),
-            (r#"test.test("t", "body")"#, "lib:test.test: argument #2 'body'"),
-            (r"test.test(function() end)", "lib:test.test: argument #1 'name'"),
-            (r#"test.describe("d", {})"#, "lib:test.describe: argument #2 'body'"),
-            (r#"test.describe("d", function() end, 1)"#, "lib:test.describe: takes 2 arguments, got more"),
-            (r"test.expect(1, 2)", "lib:test.expect: takes 1 argument, got more"),
-            (r"test.expect(1):toBeNil(1)", "lib:test.Matcher:toBeNil: takes 0 arguments, got more"),
+            (r#"test.test("t")"#, "@neoc/test.test: argument #2 'body'"),
+            (r#"test.test("t", "body")"#, "@neoc/test.test: argument #2 'body'"),
+            (r"test.test(function() end)", "@neoc/test.test: argument #1 'name'"),
+            (r#"test.describe("d", {})"#, "@neoc/test.describe: argument #2 'body'"),
+            (r#"test.describe("d", function() end, 1)"#, "@neoc/test.describe: takes 2 arguments, got more"),
+            (r"test.expect(1, 2)", "@neoc/test.expect: takes 1 argument, got more"),
+            (r"test.expect(1):toBeNil(1)", "@neoc/test.Matcher:toBeNil: takes 0 arguments, got more"),
         ] {
             let err = runtime_error(&lua, code);
             assert!(err.contains(place), "{code}: {err}");
@@ -516,7 +516,7 @@ mod tests {
         let order: String = run(
             &lua,
             r#"
-            local time = require("std:time")
+            local time = require("@neoc/time")
             local order = {}
             test.describe("waits", function()
                 time.sleep(time.Duration.from_millis(1))
@@ -559,47 +559,53 @@ mod tests {
         .unwrap();
 
         for (code, text) in [
-            ("test.expect(1):toBe(2)", "lib:test.Matcher:toBe: not_equal: expected 1 to be 2"),
-            (r#"test.expect("a"):toBe("b")"#, r#"lib:test.Matcher:toBe: not_equal: expected "a" to be "b""#),
-            (r#"test.expect("1"):toBe(1)"#, r#"lib:test.Matcher:toBe: not_equal: expected "1" to be 1"#),
-            ("test.expect({}):toBe({})", "lib:test.Matcher:toBe: not_equal: expected <table> to be <table>"),
-            ("test.expect(nil):toBe(false)", "lib:test.Matcher:toBe: not_equal: expected nil to be false"),
+            ("test.expect(1):toBe(2)", "@neoc/test.Matcher:toBe: not_equal: expected 1 to be 2"),
+            (
+                r#"test.expect("a"):toBe("b")"#,
+                r#"@neoc/test.Matcher:toBe: not_equal: expected "a" to be "b""#,
+            ),
+            (r#"test.expect("1"):toBe(1)"#, r#"@neoc/test.Matcher:toBe: not_equal: expected "1" to be 1"#),
+            (
+                "test.expect({}):toBe({})",
+                "@neoc/test.Matcher:toBe: not_equal: expected <table> to be <table>",
+            ),
+            ("test.expect(nil):toBe(false)", "@neoc/test.Matcher:toBe: not_equal: expected nil to be false"),
             (
                 "test.expect(print):toBe(1.5)",
-                "lib:test.Matcher:toBe: not_equal: expected <function> to be 1.5",
+                "@neoc/test.Matcher:toBe: not_equal: expected <function> to be 1.5",
             ),
             (
                 r#"test.expect("\255"):toBe(1)"#,
-                "lib:test.Matcher:toBe: not_equal: expected <binary 1 bytes> to be 1",
+                "@neoc/test.Matcher:toBe: not_equal: expected <binary 1 bytes> to be 1",
             ),
-            ("test.expect(false):toBeNil()", "lib:test.Matcher:toBeNil: not_nil: expected nil, got false"),
+            ("test.expect(false):toBeNil()", "@neoc/test.Matcher:toBeNil: not_nil: expected nil, got false"),
             (
                 "test.expect(nil):toBeTruthy()",
-                "lib:test.Matcher:toBeTruthy: not_truthy: expected truthy, got nil",
+                "@neoc/test.Matcher:toBeTruthy: not_truthy: expected truthy, got nil",
             ),
             (
                 "test.expect(false):toBeTruthy()",
-                "lib:test.Matcher:toBeTruthy: not_truthy: expected truthy, got false",
+                "@neoc/test.Matcher:toBeTruthy: not_truthy: expected truthy, got false",
             ),
-            ("test.expect(0):toBeFalsy()", "lib:test.Matcher:toBeFalsy: not_falsy: expected falsy, got 0"),
+            ("test.expect(0):toBeFalsy()", "@neoc/test.Matcher:toBeFalsy: not_falsy: expected falsy, got 0"),
             (
                 r#"test.expect("abc"):toContain("d")"#,
-                r#"lib:test.Matcher:toContain: not_contained: "abc" does not contain "d""#,
+                r#"@neoc/test.Matcher:toContain: not_contained: "abc" does not contain "d""#,
             ),
             (r#"test.expect({ "a" }):toContain("b")"#, r#"table does not contain "b""#),
             (r"test.expect({ 1 }):toContain({})", "table does not contain <table>"),
             (
                 r#"test.expect("abc"):toContain(1)"#,
-                "lib:test.Matcher:toContain: not_a_container: toContain requires a string or table value",
+                "@neoc/test.Matcher:toContain: not_a_container: toContain requires a string or table value",
             ),
             (r"test.expect(5):toContain(5)", "toContain requires a string or table value"),
             (
                 "test.expect(function() end):toThrow()",
-                "lib:test.Matcher:toThrow: did_not_throw: expected function to throw, but it returned normally",
+                "@neoc/test.Matcher:toThrow: did_not_throw: expected function to throw, but it returned normally",
             ),
             (
                 "test.expect(5):toThrow()",
-                "lib:test.Matcher:toThrow: not_a_function: toThrow requires a function value",
+                "@neoc/test.Matcher:toThrow: not_a_function: toThrow requires a function value",
             ),
         ] {
             let err = raised(&lua, code);
@@ -685,7 +691,7 @@ mod tests {
     fn a_failure_is_shown_without_its_traceback() {
         let lua = engine();
         let err = lua.load("test.expect(1):toBe(2)").exec().expect_err("raised");
-        assert_eq!(extract_message(&err), "lib:test.Matcher:toBe: not_equal: expected 1 to be 2");
+        assert_eq!(extract_message(&err), "@neoc/test.Matcher:toBe: not_equal: expected 1 to be 2");
         let err = lua.load("error('plain', 0)").exec().expect_err("raised");
         assert!(
             extract_message(&err).starts_with(
@@ -702,10 +708,12 @@ stack traceback:"
     #[test]
     fn an_embedder_can_leave_it_out() {
         let lua = neoc_vm_core::make_bare_engine().expect("engine");
-        let allowed: Vec<&str> = neoc_vm_core::modules::names().filter(|name| *name != "lib:test").collect();
+        let allowed: Vec<&str> =
+            neoc_vm_core::modules::names().filter(|name| *name != "@neoc/test").collect();
         neoc_vm_core::package::install(&lua, &neoc_vm_core::PackageConfig::default().allowing(&allowed))
             .expect("install");
-        let err = lua.load(r#"return require("lib:test")"#).eval::<Value>().expect_err("refused").to_string();
-        assert!(err.contains("module 'lib:test' not found"), "{err}");
+        let err =
+            lua.load(r#"return require("@neoc/test")"#).eval::<Value>().expect_err("refused").to_string();
+        assert!(err.contains(r#"unknown module "@neoc/test""#), "{err}");
     }
 }

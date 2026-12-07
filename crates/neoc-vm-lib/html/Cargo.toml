@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-html"
-description = "lib:html"
+description = "@neoc/html"
 version.workspace = true
 edition.workspace = true
 publish = false

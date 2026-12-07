@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-args"
-description = "lib:args"
+description = "@neoc/args"
 version.workspace = true
 edition.workspace = true
 publish = false
@@ -18,7 +18,7 @@ mlua-ir = { workspace = true }
 mlua = { workspace = true, features = ["async", "send", "macros"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
-# `lib:args`: clap's builder as a run-time argument parser (no derive: that is a binary's concern).
+# `@neoc/args`: clap's builder as a run-time argument parser (no derive: that is a binary's concern).
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context", "string"] }
 
 [dev-dependencies]

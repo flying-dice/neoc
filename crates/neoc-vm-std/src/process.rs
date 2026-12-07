@@ -1,8 +1,8 @@
-//! Child processes: `std:process` (mirrors `std::process`: a command, the child it starts, its three standard
+//! Child processes: `@neoc/process` (mirrors `std::process`: a command, the child it starts, its three standard
 //! streams and its exit status).
 //!
 //! ```lua
-//! local process = require("std:process")
+//! local process = require("@neoc/process")
 //!
 //! -- a long-lived helper that speaks a protocol over its standard streams
 //! local agent = assert(process.spawn({ program = "agent", args = { "--stdio" }, env = { NO_COLOR = "1" } }))
@@ -20,7 +20,7 @@
 //!
 //! **Streams.** Each of `stdin`, `stdout` and `stderr` is `"piped"` (the default: a pipe to the script), `"null"`
 //! (nothing) or `"inherit"` (the engine's own stream). Bytes pass as they are: nothing is decoded, echoed or
-//! joined, and a read returns what has arrived, which may end in the middle of a line. They are not `std:io`'s
+//! joined, and a read returns what has arrived, which may end in the middle of a line. They are not `@neoc/io`'s
 //! `Reader` and `Writer`: those block the script while they read and write, and a pipe is waited for.
 //!
 //! **Errors.** A call returns `(value, nil)` or `(nil, err)`, where `err` is a
@@ -37,7 +37,7 @@
 //! starts.
 //!
 //! **What starting a process means.** The process runs as the user the engine runs as: it can do what that user
-//! can. Nothing here narrows that, as nothing narrows `std:fs`: a script that is given this module is trusted with
+//! can. Nothing here narrows that, as nothing narrows `@neoc/fs`: a script that is given this module is trusted with
 //! the machine.
 //!
 //! **Lifetime.** A process belongs to the script that started it. `close()`, the handle being collected and the
@@ -76,7 +76,7 @@ pub fn track<K: Kill + 'static>(process: &Arc<K>) {
 }
 
 /// Kill every process any script of this program started and that still runs, at once and without waiting: those
-/// of `std:process` and those given to [`track`]. For a program that is about to end by `std::process::exit`, which
+/// of `@neoc/process` and those given to [`track`]. For a program that is about to end by `std::process::exit`, which
 /// runs no destructor and no task. See [`crate::exit`].
 pub fn kill_all() {
     child::kill_all();
@@ -89,7 +89,7 @@ pub fn kill_all() {
 #[cfg(test)]
 mod tests;
 
-#[mlua_ir::module("std:process")]
+#[mlua_ir::module("@neoc/process")]
 pub mod process {
     use std::collections::BTreeMap;
     use std::sync::Arc;
@@ -425,7 +425,7 @@ pub mod process {
         if life.is_closed() {
             return Err(ENGINE_CLOSED);
         }
-        // Do nothing on the first poll (see `std:fs`'s `blocking`): where Luau refuses the yield, the call is
+        // Do nothing on the first poll (see `@neoc/fs`'s `blocking`): where Luau refuses the yield, the call is
         // dropped after that poll, and a process started now would run although the script was told the call
         // failed.
         tokio::task::yield_now().await;

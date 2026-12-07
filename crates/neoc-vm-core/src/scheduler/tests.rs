@@ -1,4 +1,4 @@
-//! The scheduler's unit tests: scripts on an engine whose globals reach the scheduler directly, as `std:task`
+//! The scheduler's unit tests: scripts on an engine whose globals reach the scheduler directly, as `@neoc/task`
 //! (`spawn`, `defer`, `delay`, `await`) and `@lute/task` (`lute_spawn`, `lute_defer`, `lute_delay`, `wait`,
 //! `defer_self`) reach it, with a few looks inside (`queued`, `records`, `parked`).
 
@@ -10,7 +10,7 @@ use mlua::{AnyUserData, Function, Lua, MultiValue, Thread, UserData, UserDataMet
 use super::*;
 use crate::lifecycle::Role;
 
-/// A `std:task` task, as a script holds it: `t:cancel()`, `t:done()`.
+/// A `@neoc/task` task, as a script holds it: `t:cancel()`, `t:done()`.
 struct Task(TaskHandle);
 
 impl UserData for Task {

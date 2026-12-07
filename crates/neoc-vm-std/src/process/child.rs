@@ -20,7 +20,7 @@
 //! terminated.
 //!
 //! The group is not the foreground group of the engine's terminal. A Ctrl-C typed there reaches the engine and not
-//! the process, so a script that should end on one ends its processes itself (`std:workers`' shutdown signal). And a
+//! the process, so a script that should end on one ends its processes itself (`@neoc/workers`' shutdown signal). And a
 //! process that reads an inherited standard input which is that terminal is stopped by the terminal (`SIGTTIN`), as
 //! every background job is: an inherited input is for an engine whose own input is a pipe or a file.
 //!

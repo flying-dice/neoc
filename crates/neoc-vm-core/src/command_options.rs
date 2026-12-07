@@ -1,4 +1,4 @@
-//! What a command may be made of: a program, its arguments, a directory, environment variables. What `std:process`
+//! What a command may be made of: a program, its arguments, a directory, environment variables. What `@neoc/process`
 //! checks.
 //!
 //! The shape of a command is its module's own typed table, read by mlua-ir: a field of the wrong type never gets

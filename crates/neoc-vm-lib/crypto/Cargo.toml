@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-crypto"
-description = "lib:crypto"
+description = "@neoc/crypto"
 version.workspace = true
 edition.workspace = true
 publish = false

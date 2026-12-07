@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-compile"
-description = "lib:compile"
+description = "@neoc/compile"
 version.workspace = true
 edition.workspace = true
 publish = false

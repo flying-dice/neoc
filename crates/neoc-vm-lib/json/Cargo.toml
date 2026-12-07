@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-json"
-description = "lib:json"
+description = "@neoc/json"
 version.workspace = true
 edition.workspace = true
 publish = false

@@ -1,10 +1,10 @@
-//! `lib:http`: an HTTP client modelled on the clients of Swift (`URLSession`), Node and Bun, and a glob-scoped
+//! `@neoc/http`: an HTTP client modelled on the clients of Swift (`URLSession`), Node and Bun, and a glob-scoped
 //! static file server.
 //!
 //! ## Client
 //!
 //! ```lua
-//! local http = require("lib:http")
+//! local http = require("@neoc/http")
 //! local res = assert(http.fetch("https://example.com/items", { headers = { accept = "application/json" } }))
 //! if res.ok then
 //!     local items = assert(res:json())
@@ -34,7 +34,7 @@
 //! ## Static server
 //!
 //! ```lua
-//! local http = require("lib:http")
+//! local http = require("@neoc/http")
 //! -- serves ./screenshots/**/*.png with an index page at /, until Ctrl-C
 //! assert(http.serve_static("screenshots/**/*.png", { host = "127.0.0.1", port = 8080 }))
 //! ```
@@ -525,7 +525,7 @@ fn days_to_ymd(days: u64) -> (u32, u32, u32) {
     (year as u32, month as u32, day as u32)
 }
 
-#[mlua_ir::module("lib:http")]
+#[mlua_ir::module("@neoc/http")]
 pub mod http {
     use std::collections::BTreeMap;
     use std::sync::Arc;
@@ -989,7 +989,7 @@ pub mod http {
             }
         }
 
-        /// The rest of the body parsed as JSON: a `lib:json` handle for an object or an array, a Lua value for a
+        /// The rest of the body parsed as JSON: a `@neoc/json` handle for an object or an array, a Lua value for a
         /// string, a number or a boolean, `nil` for `null`. A body that is not JSON is `bad_response`.
         pub async fn json(&self) -> Result<Option<Node>, FetchError> {
             let bytes = self.json_body().await?;
@@ -998,7 +998,7 @@ pub mod http {
             Ok(Node::root(value))
         }
 
-        /// Read selected top-level fields from a JSON object into one lib:json handle. Missing keys are omitted.
+        /// Read selected top-level fields from a JSON object into one @neoc/json handle. Missing keys are omitted.
         /// The entire body is validated and counts toward `max_body`. Unselected values are not retained.
         pub async fn json_fields(&self, fields: Vec<String>) -> Result<JsonObject, FetchError> {
             let bytes = self.json_body().await?;
@@ -1559,7 +1559,7 @@ mod tests {
             let serving = tokio::spawn(
                 lua.load(
                     r#"
-                    local served, err = require("lib:http").serve_static(pattern, { host = "127.0.0.1", port = port })
+                    local served, err = require("@neoc/http").serve_static(pattern, { host = "127.0.0.1", port = port })
                     return served == true and err == nil
                     "#,
                 )
@@ -1593,10 +1593,10 @@ mod tests {
         lua.globals().set("taken", taken.local_addr().unwrap().port()).unwrap();
         lua.load(
             r#"
-            local http = require("lib:http")
+            local http = require("@neoc/http")
             local served, err = http.serve_static(dir .. "/a[")
             assert(served == nil and err.kind == "invalid_glob" and err.pattern == dir .. "/a[", tostring(err))
-            assert(err.op == "lib:http.serve_static" and err.message == err.pattern .. ": " .. err.reason)
+            assert(err.op == "@neoc/http.serve_static" and err.message == err.pattern .. ": " .. err.reason)
 
             served, err = http.serve_static(dir .. "/nope/**/*.png")
             assert(served == nil and err.kind == "walk" and type(err.path) == "string", tostring(err))
@@ -1605,15 +1605,15 @@ mod tests {
             served, err = http.serve_static(dir .. "/**/*.png", { host = "127.0.0.1", port = taken })
             assert(served == nil and err.kind == "bind" and err.cause == "addr_in_use", tostring(err))
             assert(err.addr == "127.0.0.1:" .. taken)
-            assert(tostring(err) == "lib:http.serve_static: bind: bind " .. err.addr .. ": " .. err.reason)
+            assert(tostring(err) == "@neoc/http.serve_static: bind: bind " .. err.addr .. ": " .. err.reason)
 
             -- an option that is misspelt or of the wrong type is refused, not ignored
             for _, opts in { { prot = 1 }, { port = "8080" }, { port = 70000 }, { port = -1 }, { host = 1 }, "8080" } do
                 local ok, refused = pcall(http.serve_static, dir .. "/**/*.png", opts)
-                assert(not ok and tostring(refused):find("lib:http.serve_static: argument #2 'opts'", 1, true), tostring(refused))
+                assert(not ok and tostring(refused):find("@neoc/http.serve_static: argument #2 'opts'", 1, true), tostring(refused))
             end
             local ok, refused = pcall(http.serve_static)
-            assert(not ok and tostring(refused):find("lib:http.serve_static: argument #1 'glob_pattern'", 1, true))
+            assert(not ok and tostring(refused):find("@neoc/http.serve_static: argument #1 'glob_pattern'", 1, true))
             "#,
         )
         .exec_async()

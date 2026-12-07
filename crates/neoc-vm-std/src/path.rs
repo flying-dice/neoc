@@ -1,4 +1,4 @@
-//! Path manipulation: `std:path` (mirrors `std::path`).
+//! Path manipulation: `@neoc/path` (mirrors `std::path`).
 //!
 //! Text operations on paths: none looks at the files. They follow the platform's own rules (`/` on Unix, `\` and
 //! `/` plus drive prefixes on Windows), so `join`, `parent` and the rest behave as the operating system's paths do;
@@ -30,7 +30,7 @@ fn normalized(path: &Path) -> PathBuf {
     if parts.is_empty() { PathBuf::from(".") } else { parts.into_iter().collect() }
 }
 
-#[mlua_ir::module("std:path")]
+#[mlua_ir::module("@neoc/path")]
 pub mod path {
     use mlua_ir::{LuaError, Variadic};
     use serde::Serialize;
@@ -184,7 +184,7 @@ mod tests {
     /// Evaluates a Lua expression with `path` bound to the module.
     fn eval<T: mlua::FromLuaMulti>(source: &str) -> T {
         let lua = make_engine().unwrap();
-        lua.load(format!("local path = require('std:path'); return {source}")).eval().unwrap()
+        lua.load(format!("local path = require('@neoc/path'); return {source}")).eval().unwrap()
     }
 
     fn text(source: &str) -> String {
@@ -276,7 +276,7 @@ mod tests {
             assert_eq!(kind, "separator", "{extension}");
             assert_eq!(
                 shown,
-                "std:path.with_extension: separator: an extension cannot contain a path separator"
+                "@neoc/path.with_extension: separator: an extension cannot contain a path separator"
             );
         }
     }
@@ -315,7 +315,7 @@ mod tests {
         assert_eq!(text("path.absolute('x/./y')"), cwd.join("x").join("y").to_str().unwrap());
         let (value, kind, op): (Option<String>, String, String) =
             eval("(function() local value, err = path.absolute(''); return value, err.kind, err.op end)()");
-        assert_eq!((value, kind.as_str(), op.as_str()), (None, "empty_path", "std:path.absolute"));
+        assert_eq!((value, kind.as_str(), op.as_str()), (None, "empty_path", "@neoc/path.absolute"));
     }
 
     #[cfg(unix)]
@@ -339,8 +339,9 @@ mod tests {
             "(function() local ok, err = pcall(path.join, 'a', '\\255\\254'); assert(not ok); return tostring(err) end)()",
         );
         assert!(
-            refused
-                .contains("std:path.join: argument #2 'parts': a path must be valid UTF-8 on this platform"),
+            refused.contains(
+                "@neoc/path.join: argument #2 'parts': a path must be valid UTF-8 on this platform"
+            ),
             "got: {refused}"
         );
     }
@@ -358,7 +359,7 @@ mod tests {
             ["join()", "join('a', nil)", "join('a', 'b', 5)", "normalize({})", "parent(1)", "components(nil)"]
         {
             let outcome: mlua::Result<mlua::Value> =
-                lua.load(format!("return require('std:path').{source}")).eval();
+                lua.load(format!("return require('@neoc/path').{source}")).eval();
             assert!(outcome.is_err(), "{source}");
         }
     }

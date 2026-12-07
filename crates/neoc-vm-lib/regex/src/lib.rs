@@ -1,4 +1,4 @@
-//! Regular expressions: `lib:regex`.
+//! Regular expressions: `@neoc/regex`.
 //!
 //! A compiled, reusable `Pattern` plus flat convenience functions (`is_match`, `find`, `find_all`, `replace`,
 //! `replace_all`, `split`, `escape`) that compile on every call. Backed by the `regex` crate: **linear-time, no
@@ -27,7 +27,7 @@ fn span(start: usize, end: usize) -> (u64, u64) {
     (start as u64 + 1, end as u64)
 }
 
-#[mlua_ir::module("lib:regex")]
+#[mlua_ir::module("@neoc/regex")]
 pub mod regex {
     use std::collections::BTreeMap;
 
@@ -295,7 +295,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:regex")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/regex")"#).eval().unwrap();
         lua.globals().set("regex", m).unwrap();
         lua
     }
@@ -319,8 +319,8 @@ mod tests {
         let (val, kind, op, text): (Option<bool>, String, String, String) =
             eval(r#"local v, e = regex.is_match("(abc", "anything") return v, e.kind, e.op, tostring(e)"#);
         assert!(val.is_none());
-        assert_eq!((kind.as_str(), op.as_str()), ("syntax", "lib:regex.is_match"));
-        assert!(text.starts_with("lib:regex.is_match: syntax:"), "{text}");
+        assert_eq!((kind.as_str(), op.as_str()), ("syntax", "@neoc/regex.is_match"));
+        assert!(text.starts_with("@neoc/regex.is_match: syntax:"), "{text}");
     }
 
     #[test]
@@ -478,7 +478,7 @@ mod tests {
     #[test]
     fn an_unknown_flag_is_refused_as_an_argument() {
         let err = refused(r#"return regex.is_match("a", "a", { ignore_case = true })"#);
-        assert!(err.contains("lib:regex.is_match: argument #3 'flags'"), "{err}");
+        assert!(err.contains("@neoc/regex.is_match: argument #3 'flags'"), "{err}");
     }
 
     #[test]
@@ -515,9 +515,9 @@ mod tests {
     #[test]
     fn a_negative_split_limit_is_refused_as_an_argument() {
         let err = refused(r#"return regex.split(",", "a,b", -1)"#);
-        assert!(err.contains("lib:regex.split: argument #3 'limit'"), "{err}");
+        assert!(err.contains("@neoc/regex.split: argument #3 'limit'"), "{err}");
         let err = refused(r#"return regex.Pattern.new(","):split("a,b", -1)"#);
-        assert!(err.contains("lib:regex.Pattern:split: argument #2 'limit'"), "{err}");
+        assert!(err.contains("@neoc/regex.Pattern:split: argument #2 'limit'"), "{err}");
     }
 
     #[test]
@@ -555,7 +555,7 @@ mod tests {
         let (val, kind, op): (mlua::Value, String, String) =
             eval(r#"local v, e = regex.Pattern.new("(abc") return v, e.kind, e.op"#);
         assert!(val.is_nil());
-        assert_eq!((kind.as_str(), op.as_str()), ("syntax", "lib:regex.Pattern.new"));
+        assert_eq!((kind.as_str(), op.as_str()), ("syntax", "@neoc/regex.Pattern.new"));
     }
 
     #[test]

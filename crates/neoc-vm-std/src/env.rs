@@ -1,9 +1,9 @@
-//! Environment, platform constants and well-known directories: `std:env` (mirrors `std::env`).
+//! Environment, platform constants and well-known directories: `@neoc/env` (mirrors `std::env`).
 //!
 //! Every failure is a typed error (`var` tells an unset variable from one that is not Unicode, `current_dir` says why),
 //! and a malformed `_NEOC_ARGS` raises a typed error.
 
-#[mlua_ir::module("std:env")]
+#[mlua_ir::module("@neoc/env")]
 pub mod env {
     use std::collections::BTreeMap;
 
@@ -160,7 +160,7 @@ pub mod env {
 mod tests {
     fn eval<T: mlua::FromLuaMulti>(code: &str) -> T {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("std:env")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/env")"#).eval().unwrap();
         lua.globals().set("env", m).unwrap();
         lua.load(code).eval().unwrap()
     }
@@ -196,14 +196,14 @@ mod tests {
         let (kind, name, text): (String, String, String) = eval(
             r#"
             local value, err = env.var("_NEOC_DEFINITELY_MISSING_VAR_XYZ")
-            assert(value == nil and err.op == "std:env.var")
+            assert(value == nil and err.op == "@neoc/env.var")
             return err.kind, err.name, tostring(err)
             "#,
         );
         assert_eq!((kind.as_str(), name.as_str()), ("not_present", "_NEOC_DEFINITELY_MISSING_VAR_XYZ"));
         assert_eq!(
             text,
-            "std:env.var: not_present: _NEOC_DEFINITELY_MISSING_VAR_XYZ: environment variable not found"
+            "@neoc/env.var: not_present: _NEOC_DEFINITELY_MISSING_VAR_XYZ: environment variable not found"
         );
         // a name no variable can have is unset, not a panic
         let odd: String = eval(r#"local _, err = env.var("a=b\0"); return err.kind"#);
@@ -251,9 +251,9 @@ mod tests {
         assert!(none.is_empty());
         assert_eq!(some, ["hello", "world"]);
         assert!(
-            refused.contains("std:env.args: malformed: _NEOC_ARGS: expected array of strings"),
+            refused.contains("@neoc/env.args: malformed: _NEOC_ARGS: expected array of strings"),
             "got: {refused}"
         );
-        assert!(not_strings.contains("std:env.args: malformed"), "got: {not_strings}");
+        assert!(not_strings.contains("@neoc/env.args: malformed"), "got: {not_strings}");
     }
 }

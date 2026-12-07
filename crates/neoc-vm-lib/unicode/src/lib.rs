@@ -1,4 +1,4 @@
-//! Unicode normalisation, case-folding, grapheme segmentation and codepoint properties: `lib:unicode`.
+//! Unicode normalisation, case-folding, grapheme segmentation and codepoint properties: `@neoc/unicode`.
 //!
 //! Backed by the unicode-rs family: `unicode-normalization` (NFC/NFD/NFKC/NFKD), `caseless` (default case fold and
 //! canonical caseless match), `unicode-segmentation` (extended grapheme clusters), `unicode-properties`
@@ -34,7 +34,7 @@ fn one_codepoint(text: &str) -> Result<(), String> {
     }
 }
 
-#[mlua_ir::module("lib:unicode")]
+#[mlua_ir::module("@neoc/unicode")]
 pub mod unicode {
     use caseless::{canonical_caseless_match_str, default_case_fold_str};
     use mlua_ir::{Shape, Text};
@@ -286,7 +286,7 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:unicode")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/unicode")"#).eval().unwrap();
         lua.globals().set("uni", m).unwrap();
         lua
     }
@@ -408,6 +408,6 @@ mod tests {
 
     #[test]
     fn invalid_utf8_is_refused_with_its_place() {
-        assert!(refused(r#"return uni.fold("a\255")"#).contains("lib:unicode.fold: argument #1 's'"));
+        assert!(refused(r#"return uni.fold("a\255")"#).contains("@neoc/unicode.fold: argument #1 's'"));
     }
 }

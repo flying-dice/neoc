@@ -1,4 +1,4 @@
-//! HTML escape and unescape: `lib:html`.
+//! HTML escape and unescape: `@neoc/html`.
 //!
 //! `escape` writes the five entities (`&amp;` `&lt;` `&gt;` `&quot;` `&apos;`); `unescape` reads them back, and
 //! numeric character references (`&#65;`, `&#x41;`). An entity that is not one of the five and a malformed
@@ -92,7 +92,7 @@ fn decode_numeric(body: &str) -> Option<char> {
     }
 }
 
-#[mlua_ir::module("lib:html")]
+#[mlua_ir::module("@neoc/html")]
 pub mod html {
     use super::{escape_str, unescape_str};
 
@@ -123,7 +123,7 @@ mod tests {
 
     fn eval<T: mlua::FromLuaMulti>(code: &str) -> T {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:html")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/html")"#).eval().unwrap();
         lua.globals().set("html", m).unwrap();
         lua.load(code).eval().unwrap()
     }
@@ -251,10 +251,10 @@ mod tests {
             "#,
         );
         assert!(
-            options.contains("lib:html.escape") && options.contains("takes 1 argument"),
+            options.contains("@neoc/html.escape") && options.contains("takes 1 argument"),
             "got: {options}"
         );
-        assert!(number.contains("lib:html.escape: argument #1 'text'"), "got: {number}");
-        assert!(bytes.contains("lib:html.unescape: argument #1 'text'"), "got: {bytes}");
+        assert!(number.contains("@neoc/html.escape: argument #1 'text'"), "got: {number}");
+        assert!(bytes.contains("@neoc/html.unescape: argument #1 'text'"), "got: {bytes}");
     }
 }

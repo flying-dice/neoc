@@ -184,7 +184,7 @@ pub fn expand(template: &str, name: &str) -> String {
 }
 
 /// Whether `name` cannot be looked up as a file: it is empty, or has a path separator or NUL. A module name is dotted
-/// identifiers (`a.b` is `a/b`), never a path; `:` is left to the runtime's own namespaces (`lib:json`), which are
+/// identifiers (`a.b` is `a/b`), never a path; `:` is left to namespaced module names (`neocloud:http`), which are
 /// preloaded and never files.
 #[must_use]
 pub fn not_a_file_name(name: &str) -> bool {

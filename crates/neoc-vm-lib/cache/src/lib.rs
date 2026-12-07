@@ -1,4 +1,4 @@
-//! A bounded in-memory cache: `lib:cache` (the `lru` crate).
+//! A bounded in-memory cache: `@neoc/cache` (the `lru` crate).
 //!
 //! A `Cache` holds at most `max_size` entries, drops the least recently used one to make room, and can give each
 //! entry a time to live. It is for memoisation, request deduplication and hot lookups: where a plain table would
@@ -16,7 +16,7 @@
 //!
 //! The API's rules:
 //! - `Cache.new(max_size, ttl?, on_evict?)`: the size is required and so is not an option, and each part has its type.
-//! - A time to live is a `std:time` `Duration`. `Duration.zero()` is "never expires".
+//! - A time to live is a `@neoc/time` `Duration`. `Duration.zero()` is "never expires".
 //! - A size that is not a whole number from 0 up is refused as an argument; 0 and a size past the limit are the typed
 //!   `NewError` (`out_of_range`). A key that is not a string, a number or a boolean is refused as an argument.
 //! - Storing `nil` raises the typed `SetError` (`nil_value`).
@@ -154,7 +154,7 @@ impl CacheState {
     }
 }
 
-#[mlua_ir::module("lib:cache")]
+#[mlua_ir::module("@neoc/cache")]
 pub mod cache {
     use std::num::NonZeroUsize;
     use std::sync::Arc;
@@ -331,7 +331,7 @@ pub mod cache {
         /// not a value.
         ///
         /// ```luau
-        /// local time = require("std:time")
+        /// local time = require("@neoc/time")
         /// local c = assert(cache.Cache.new(100, time.Duration.from_secs(60)))
         /// c:set("session", { user = "ada" }) -- lives a minute
         /// c:set("config", { debug = false }, time.Duration.zero()) -- does not expire
@@ -401,7 +401,7 @@ mod tests {
 
     use neoc_vm_core::make_engine;
 
-    const PRELUDE: &str = "local cache = require(\"lib:cache\")\nlocal time = require(\"std:time\")\n";
+    const PRELUDE: &str = "local cache = require(\"@neoc/cache\")\nlocal time = require(\"@neoc/time\")\n";
 
     fn engine() -> Lua {
         make_engine().unwrap()
@@ -738,11 +738,11 @@ mod tests {
         let lua = engine();
         for arguments in ["", "{}", "-1", "1.5", "'8'"] {
             let err = lua
-                .load(format!(r#"return require("lib:cache").Cache.new({arguments})"#))
+                .load(format!(r#"return require("@neoc/cache").Cache.new({arguments})"#))
                 .eval::<mlua::Value>()
                 .expect_err(arguments)
                 .to_string();
-            assert!(err.contains("lib:cache.Cache.new: argument #1 'max_size'"), "{arguments}: {err}");
+            assert!(err.contains("@neoc/cache.Cache.new: argument #1 'max_size'"), "{arguments}: {err}");
         }
     }
 
@@ -760,7 +760,7 @@ mod tests {
         assert_eq!((kind.as_str(), huge.as_str(), max), ("out_of_range", "out_of_range", 1 << 24));
         assert_eq!(
             text,
-            "lib:cache.Cache.new: out_of_range: max_size must be from 1 to 16777216, got 1000000000"
+            "@neoc/cache.Cache.new: out_of_range: max_size must be from 1 to 16777216, got 1000000000"
         );
     }
 
@@ -768,9 +768,9 @@ mod tests {
     fn a_key_that_is_not_a_scalar_is_refused() {
         let lua = engine();
         for (call, place) in [
-            ("c:get({})", "lib:cache.Cache:get: argument #1 'key'"),
-            ("c:set(function() end, 1)", "lib:cache.Cache:set: argument #1 'key'"),
-            ("c:delete(nil)", "lib:cache.Cache:delete: argument #1 'key'"),
+            ("c:get({})", "@neoc/cache.Cache:get: argument #1 'key'"),
+            ("c:set(function() end, 1)", "@neoc/cache.Cache:set: argument #1 'key'"),
+            ("c:delete(nil)", "@neoc/cache.Cache:delete: argument #1 'key'"),
         ] {
             let err = lua
                 .load(format!("{PRELUDE}local c = assert(cache.Cache.new(8))\nreturn {call}"))
@@ -791,7 +791,7 @@ mod tests {
         "#,
         );
         assert!(!ok);
-        assert!(text.contains("lib:cache.Cache:set: nil_value: the value must not be nil"), "{text}");
+        assert!(text.contains("@neoc/cache.Cache:set: nil_value: the value must not be nil"), "{text}");
         assert_eq!(len, 0);
     }
 

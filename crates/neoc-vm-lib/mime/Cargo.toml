@@ -1,6 +1,6 @@
 [package]
 name = "neoc-vm-lib-mime"
-description = "lib:mime"
+description = "@neoc/mime"
 version.workspace = true
 edition.workspace = true
 publish = false

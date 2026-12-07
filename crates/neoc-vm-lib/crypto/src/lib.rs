@@ -4,7 +4,7 @@
 //! error rather than plaintext when the tag does not verify. There is no raw CBC or CTR.
 //!
 //! The nonce is the caller's, never derived: GCM and ChaCha20-Poly1305 are catastrophic under nonce reuse, and
-//! the way to be sure a script thinks about it is to make it pass one. `lib:random`'s `random_bytes(nonce_size(algorithm))`
+//! the way to be sure a script thinks about it is to make it pass one. `@neoc/random`'s `random_bytes(nonce_size(algorithm))`
 //! makes a fresh one. The ciphertext is the encrypted message followed by the 16-byte tag.
 //!
 //! A failed tag check is one generic error (`decryption_failed`): which of the key, the nonce, the AAD or the
@@ -102,7 +102,7 @@ impl Cipher {
     }
 }
 
-#[mlua_ir::module("lib:crypto")]
+#[mlua_ir::module("@neoc/crypto")]
 pub mod crypto {
     use mlua_ir::{Bytes, LuaError, Shape};
     use serde::{Deserialize, Serialize};
@@ -178,7 +178,7 @@ pub mod crypto {
     /// out is the same as an empty one.
     ///
     /// ```luau
-    /// local random = require("lib:random")
+    /// local random = require("@neoc/random")
     /// local key = assert(random.random_bytes(crypto.key_size("aes_256_gcm")))
     /// local nonce = assert(random.random_bytes(crypto.nonce_size("aes_256_gcm")))
     /// local sealed = assert(crypto.encrypt("aes_256_gcm", key, nonce, "attack at dawn", "header"))
@@ -243,9 +243,9 @@ mod tests {
 
     fn engine() -> Lua {
         let lua = neoc_vm_core::make_engine().expect("engine");
-        let m: mlua::Table = lua.load(r#"return require("lib:crypto")"#).eval().unwrap();
+        let m: mlua::Table = lua.load(r#"return require("@neoc/crypto")"#).eval().unwrap();
         lua.globals().set("crypto", m).unwrap();
-        let hex: mlua::Table = lua.load(r#"return require("lib:hex")"#).eval().unwrap();
+        let hex: mlua::Table = lua.load(r#"return require("@neoc/hex")"#).eval().unwrap();
         lua.globals().set("hex", hex).unwrap();
         // `hex.decode` returns (bytes, nil): one value, so it can sit in the middle of an argument list
         lua.load(r"function unhex(text) return (hex.decode(text)) end").exec().unwrap();
@@ -342,8 +342,8 @@ mod tests {
             return crypto.decrypt("aes_256_gcm", key, nonce, ct, "header-b")
             "#,
         );
-        assert_eq!((kind.as_str(), op.as_str()), ("decryption_failed", "lib:crypto.decrypt"));
-        assert!(text.starts_with("lib:crypto.decrypt: decryption_failed:"), "{text}");
+        assert_eq!((kind.as_str(), op.as_str()), ("decryption_failed", "@neoc/crypto.decrypt"));
+        assert!(text.starts_with("@neoc/crypto.decrypt: decryption_failed:"), "{text}");
     }
 
     #[test]
@@ -390,7 +390,7 @@ mod tests {
     fn wrong_key_length_is_a_typed_error() {
         let (kind, op, text) =
             failure(r#"return crypto.encrypt("aes_256_gcm", "short", ("n"):rep(12), "msg")"#);
-        assert_eq!((kind.as_str(), op.as_str()), ("invalid_key_length", "lib:crypto.encrypt"));
+        assert_eq!((kind.as_str(), op.as_str()), ("invalid_key_length", "@neoc/crypto.encrypt"));
         assert!(text.contains("expected 32-byte key, got 5"), "{text}");
         let (expected, got): (u32, u32) = eval(
             r#"local _, e = crypto.encrypt("aes_256_gcm", "short", ("n"):rep(12), "msg") return e.expected, e.got"#,
@@ -425,9 +425,9 @@ mod tests {
         for (code, place) in [
             (
                 r#"return crypto.encrypt("aes_512_gcm", "", "", "")"#,
-                "lib:crypto.encrypt: argument #1 'algorithm'",
+                "@neoc/crypto.encrypt: argument #1 'algorithm'",
             ),
-            (r#"return crypto.key_size("aes_512_gcm")"#, "lib:crypto.key_size: argument #1 'algorithm'"),
+            (r#"return crypto.key_size("aes_512_gcm")"#, "@neoc/crypto.key_size: argument #1 'algorithm'"),
             (r#"return crypto.nonce_size("aes_512_gcm")"#, "argument #1 'algorithm'"),
             (r#"return crypto.tag_size("aes_512_gcm")"#, "argument #1 'algorithm'"),
         ] {
