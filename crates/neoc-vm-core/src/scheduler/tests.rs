@@ -126,7 +126,11 @@ fn install(lua: &Lua) {
     set(
         "wait",
         crate::lifecycle::async_function(lua, Role::Timer, |lua, secs: Option<f64>| {
-            sleep(&lua, Duration::from_secs_f64(secs.unwrap_or(0.0)))
+            let timer = sleep(&lua, Duration::from_secs_f64(secs.unwrap_or(0.0)));
+            async move {
+                timer.await;
+                Ok(())
+            }
         }),
     );
     let queue = lua.create_function(|lua, ()| defer_current(lua)).expect("queue");
@@ -591,7 +595,7 @@ fn a_wait_without_a_scheduler_is_tokios_sleep() {
     let lua = crate::engine::make_bare_engine().expect("engine");
     assert!(!installed(&lua));
     let started = std::time::Instant::now();
-    runtime().block_on(async { sleep(&lua, Duration::from_millis(20)).await }).expect("tokio's sleep");
+    runtime().block_on(async { sleep(&lua, Duration::from_millis(20)).await });
     assert!(started.elapsed() >= Duration::from_millis(20));
 }
 
@@ -1922,37 +1926,32 @@ fn a_drained_vm_is_driven_by_the_next_runtime_after_the_first_is_dropped() {
     assert_eq!(log(&lua), ["deferred", "waited"]);
 }
 
-/// A loop that cannot be started (its step function cannot be allocated, under a memory limit) fails what needed it,
-/// and leaves nothing behind for a loop that may never come: a wait raises and takes its timer out, a watcher's
-/// handle is let go of, and a wait in a coroutine the script resumed takes its entry out. The first wait once dropped
-/// the error and left its timer pending with no driver, so it never ended.
+/// The loop's step function is made when the scheduler is installed: an engine that cannot allocate it fails to set
+/// up, before any script runs, and on an engine that is set up no scheduling call needs an allocation to start a loop.
+/// It was made when the first loop started, after a defer or a wait had queued its work: a failure then left a queued
+/// thread to run later, or a timer that a second caller had seen a driver for, undriven.
 #[test]
-fn a_loop_that_cannot_start_fails_what_needed_it_and_leaves_nothing_behind() {
+fn the_loops_step_function_is_made_when_the_scheduler_is_installed() {
+    let failing = crate::engine::make_bare_engine().expect("engine");
+    NO_STEP.with(|no_step| no_step.set(true));
+    let error =
+        crate::install_runtime_state(&failing, Life::new()).expect_err("the step function was not made");
+    assert!(error.to_string().contains("not enough memory"), "{error}");
     let lua = engine();
-    let _given = with_hold(&lua);
-    with_never(&lua);
-    let shared = shared_of(&lua);
-    let rt = runtime();
-    let fails = |source: &str| {
-        shared.no_step.store(true, std::sync::atomic::Ordering::SeqCst);
-        let call = lua.load(source).into_function().expect("call");
-        let error = rt
-            .block_on(async {
-                tokio::time::timeout(Duration::from_secs(10), call.call_async::<()>(())).await
-            })
-            .expect("it failed at once, not left waiting")
-            .expect_err("the loop's failure was dropped");
-        assert!(error.to_string().contains("not enough memory"), "{source}: {error}");
-        let state = shared.state.lock();
-        assert!(state.timers.is_empty(), "{source}: a timer was left pending");
-        assert_eq!((state.holds, state.parked.len(), state.driver), (0, 0, None), "{source}");
-    };
-    fails("wait(0.01)");
-    fails("watch(function() end)");
-    fails("local co = coroutine.wrap(function() never() end) co()");
-    let waits = lua.load("wait(0.01) return 'waited'").into_function().expect("waits");
-    let waited: String = rt.block_on(waits.call_async(())).expect("a wait once the loop can start");
-    assert_eq!(waited, "waited");
+    assert!(shared_of(&lua).step.get().is_some(), "the step function waits for the first loop");
+    // with the flag set, nothing a script does to start a loop fails or leaves work undriven
+    NO_STEP.with(|no_step| no_step.set(true));
+    runtime().block_on(async {
+        lua.load(
+            "log = {} defer(function() table.insert(log, 'deferred') end) lute_defer(function() table.insert(log, 'lute') end) wait(0.01) table.insert(log, 'waited')",
+        )
+        .exec_async()
+        .await
+        .expect("scheduling calls");
+    });
+    NO_STEP.with(|no_step| no_step.set(false));
+    assert_eq!(log(&lua), ["deferred", "lute", "waited"]);
+    assert!(shared_of(&lua).state.lock().timers.is_empty());
 }
 
 /// A loop the embedder stopped while it waited, idle, for its next event, before its abort handle was kept, does not
@@ -1981,7 +1980,7 @@ fn a_stopped_loop_passes_on_a_wake_meant_for_its_replacement() {
         drop(std::mem::take(&mut shared.handles.lock().items));
         shared.abort_own();
         assert_eq!(shared.state.lock().driver, None);
-        ensure_driven(&lua, &shared).expect("a new loop");
+        ensure_driven(&lua, &shared);
         tokio::time::timeout(Duration::from_secs(10), until_idle()).await.expect("the new loop waits");
         callbacks.call(word("after"));
         tokio::time::timeout(Duration::from_secs(10), async {

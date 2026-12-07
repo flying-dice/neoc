@@ -598,7 +598,7 @@ mod tests {
     #[test]
     fn a_library_file_in_a_writable_engine_reads_and_writes_the_engines_globals() {
         let lua = crate::engine::make_bare_engine().unwrap();
-        crate::engine::install_runtime_state(&lua, crate::Life::new());
+        crate::engine::install_runtime_state(&lua, crate::Life::new()).unwrap();
         crate::package::install(&lua, &crate::package::PackageConfig::default()).unwrap();
         lua.globals().set("seen", "engine's").unwrap();
         let globals = library_environment(&lua).unwrap();

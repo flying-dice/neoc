@@ -36,8 +36,12 @@
 //!   from one runtime at a time. A second runtime driving the same VM is unsupported and may hang (a loop started on a
 //!   runtime the embedder leaves idle, once its `block_on` has returned, is never polled again, and a wait from
 //!   another runtime waits on it). Runtimes used one after another work only once the VM is drained (no task, timer,
-//!   watcher or server left): a dropped runtime drops its loop, and the next wait starts another, but work left behind
-//!   by a dropped runtime is not carried over (a parked `@neoc/time.sleep` still holds the old runtime's timer).
+//!   watcher or server left): a dropped runtime drops its loop, and the next wait starts another. Work a dropped
+//!   runtime leaves behind is unsupported: what the scheduler holds may stay queued and run under the next runtime,
+//!   while what the old runtime held (a parked `@neoc/time.sleep`'s timer) fails when resumed.
+//! - **The loop's step function is made when the scheduler is installed** ([`install_step`]): a loop that starts later
+//!   allocates nothing in the engine, so starting one cannot fail, and a driver is never published for a loop that
+//!   would not start.
 //!
 //! A thread a script closes (`coroutine.close`), or a `@neoc/task` task it cancels, leaves the scheduler and lets go of
 //! what it waited on at once, whether it was parked or a wake had queued it: the in-flight host call's future is
@@ -731,9 +735,6 @@ struct Shared {
     /// Tests only: each driver that went on to a step of a loop ([`drive`]).
     #[cfg(test)]
     stepped: Mutex<Vec<Driver>>,
-    /// Tests only: the next step function cannot be made, as under a memory limit ([`step_function`]).
-    #[cfg(test)]
-    no_step: AtomicBool,
 }
 
 impl Shared {
@@ -1179,8 +1180,6 @@ impl Scheduler {
                 reserved: Mutex::new(None),
                 #[cfg(test)]
                 stepped: Mutex::new(Vec::new()),
-                #[cfg(test)]
-                no_step: AtomicBool::new(false),
             }),
         }
     }
@@ -1385,6 +1384,12 @@ fn let_go(lua: &Lua, shared: &Shared, thread: &Thread) {
     forget(lua, shared, thread);
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Tests only: the next step function made on this thread cannot be made, as under a memory limit.
+    pub(crate) static NO_STEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// The function that runs one [`step`] with the VM locked (made once per engine): called with nothing by a run, and
 /// with its id by a loop ([`drive`]), which steps only while it is still the driver, checked in the same locked call as
 /// the step, so a loop the embedder stopped never steps again, however its start and the stop interleave. Whether a
@@ -1394,7 +1399,7 @@ fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
         return Ok(step.clone());
     }
     #[cfg(test)]
-    if shared.no_step.swap(false, Ordering::SeqCst) {
+    if NO_STEP.with(std::cell::Cell::take) {
         return Err(mlua::Error::MemoryError("not enough memory".to_owned()));
     }
     let weak = Arc::downgrade(shared);
@@ -1418,18 +1423,19 @@ fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
 ///
 /// Nothing is started while there is nothing to drive (a task that ended in its first slice), nor outside a tokio
 /// runtime (a script run with `exec`): a later call starts the loop once there is work and a runtime.
-fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<()> {
+fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) {
+    // made when the scheduler was installed ([`install_step`]): a scheduler set up some other way starts no loop
+    let Some(step) = shared.step.get().cloned() else { return };
     let driving = {
         let mut state = shared.state.lock();
         if state.driver.is_some() || !state.has_work() || tokio::runtime::Handle::try_current().is_err() {
-            return Ok(());
+            return;
         }
         state.next_id += 1;
         let driver = Driver::Loop(state.next_id);
         state.driver = Some(driver);
         Driving { shared: Arc::downgrade(shared), driver }
     };
-    let step = step_function(lua, shared)?;
     let weak_lua = lua.weak();
     let weak = Arc::downgrade(shared);
     let handle = shared.life.spawn(drive(weak_lua, weak, step, driving)).abort_handle();
@@ -1442,7 +1448,16 @@ fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<()> {
         }
     }
     shared.keep(handle);
-    Ok(())
+}
+
+/// Make the loop's step function of `lua`'s scheduler, as the scheduler is installed
+/// ([`install_runtime_state`](crate::install_runtime_state)): starting a loop then only reuses it, so a loop never
+/// fails to start for want of memory, after a script has queued work for it.
+///
+/// # Errors
+/// The engine has no scheduler, or cannot allocate the function (a memory limit).
+pub(crate) fn install_step(lua: &Lua) -> mlua::Result<()> {
+    step_function(lua, &shared(lua)?).map(drop)
 }
 
 /// The loop of an engine the embedder drives: step while threads are ready, wait for a continuation or the next timer
@@ -1752,7 +1767,8 @@ pub fn resume_now(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result<(
     let shared = shared(lua)?;
     let managed = managed_for(&shared, thread);
     resume(lua, &shared, managed, args, None);
-    ensure_driven(lua, &shared)
+    ensure_driven(lua, &shared);
+    Ok(())
 }
 
 /// Put `thread` at the back of the FIFO, to be resumed with `args` in its turn: `task.defer`.
@@ -1763,7 +1779,8 @@ pub fn defer_thread(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result
     let shared = shared(lua)?;
     let managed = managed_for(&shared, thread);
     shared.queue(Ready::new(managed, args));
-    ensure_driven(lua, &shared)
+    ensure_driven(lua, &shared);
+    Ok(())
 }
 
 /// Resume `thread` with `args` once `after` has passed (at the back of the FIFO then): `task.delay`. Each call is a
@@ -1777,7 +1794,8 @@ pub fn delay_thread(lua: &Lua, after: Duration, thread: Thread, args: MultiValue
     let managed = managed_for(&shared, thread);
     shared.state.lock().add_timer(after, Timer::Resume(Ready::new(managed, args)));
     shared.wake.notify_one();
-    ensure_driven(lua, &shared)
+    ensure_driven(lua, &shared);
+    Ok(())
 }
 
 /// A wait for the scheduler's next turn: pending once, its waker woken at once, so the waiting thread goes to the back
@@ -1803,10 +1821,7 @@ pub fn next_turn() -> impl Future<Output = ()> + Send {
 /// handler) is woken when its wait's place in the queue has its turn ([`Turn::Host`]); the embedder resumes it then,
 /// so threads queued after that place may run before it does. Dropping the wait takes its timer out. In an engine with
 /// no scheduler, tokio's sleep.
-///
-/// The wait fails, and its timer is taken out, when the loop that would fire it cannot be started (the engine cannot
-/// allocate its step function, under a memory limit).
-pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = mlua::Result<()>> + Send + use<> {
+pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = ()> + Send + use<> {
     let Ok(shared) = shared(lua) else {
         return Sleep::Tokio(Box::pin(tokio::time::sleep(after)));
     };
@@ -1815,11 +1830,7 @@ pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = mlua::Result<()
     let at = shared.state.lock().add_timer(after, timer);
     shared.wake.notify_one();
     // a loop to fire it, in an engine the embedder drives
-    if let Err(error) = ensure_driven(lua, &shared) {
-        let removed = shared.state.lock().timers.remove(&at);
-        drop(removed);
-        return Sleep::Failed(Some(error));
-    }
+    ensure_driven(lua, &shared);
     Sleep::Timer { shared: Arc::downgrade(&shared), at: Some(at) }
 }
 
@@ -1841,19 +1852,16 @@ enum Sleep {
         at: Option<TimerKey>,
     },
     Tokio(Pin<Box<tokio::time::Sleep>>),
-    /// Failed before it began: no loop could be started to fire its timer.
-    Failed(Option<mlua::Error>),
 }
 
 impl Future for Sleep {
-    type Output = mlua::Result<()>;
+    type Output = ();
 
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<mlua::Result<()>> {
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
         match &mut *self {
-            Self::Tokio(sleep) => sleep.as_mut().poll(cx).map(Ok),
-            Self::Failed(error) => Poll::Ready(error.take().map_or(Ok(()), Err)),
+            Self::Tokio(sleep) => sleep.as_mut().poll(cx),
             Self::Timer { shared, at } => {
-                let (Some(shared), Some(key)) = (shared.upgrade(), *at) else { return Poll::Ready(Ok(())) };
+                let (Some(shared), Some(key)) = (shared.upgrade(), *at) else { return Poll::Ready(()) };
                 let mut state = shared.state.lock();
                 if let Some(Timer::Waker(waker) | Timer::Host(waker)) = state.timers.get_mut(&key) {
                     waker.clone_from(cx.waker());
@@ -1866,7 +1874,7 @@ impl Future for Sleep {
                 }
                 drop(state);
                 *at = None;
-                Poll::Ready(Ok(()))
+                Poll::Ready(())
             }
         }
     }
@@ -1934,12 +1942,7 @@ pub(crate) async fn wait_yielding<F: Future>(
             (generation, old)
         };
         drop(old);
-        if let Err(error) = ensure_driven(&lua, &shared) {
-            // no loop will resume the coroutine: its entry goes, so a later wake cannot resume it where it is then
-            let gone = shared.state.lock().take_parked(key, generation);
-            drop(gone);
-            return Err(error);
-        }
+        ensure_driven(&lua, &shared);
         let waker = Waker::from(Arc::new(ThreadWaker { shared: Arc::downgrade(&shared), key, generation }));
         if let Poll::Ready(done) = work.as_mut().poll(&mut Context::from_waker(&waker)) {
             let gone = shared.state.lock().take_parked(key, generation);
@@ -1971,7 +1974,7 @@ pub fn defer_current(lua: &Lua) -> mlua::Result<bool> {
     // the main chunk of an engine the embedder drives)
     let managed = managed_for(&shared, current);
     shared.queue(Ready::new(managed, MultiValue::new()));
-    ensure_driven(lua, &shared)?;
+    ensure_driven(lua, &shared);
     Ok(true)
 }
 
@@ -1988,10 +1991,8 @@ pub fn hold(lua: &Lua, callback: Function) -> mlua::Result<(Hold, Callbacks)> {
         state.holds += 1;
         state.callbacks.insert(id, callback);
     }
-    let hold = Hold { shared: Arc::downgrade(&shared), id };
-    // with no loop started, the handle is let go of (dropped here), and a run is not kept going by it
-    ensure_driven(lua, &shared)?;
-    Ok((hold, Callbacks { shared: Arc::downgrade(&shared), id }))
+    ensure_driven(lua, &shared);
+    Ok((Hold { shared: Arc::downgrade(&shared), id }, Callbacks { shared: Arc::downgrade(&shared), id }))
 }
 
 /// Park `managed` on a timer of `after`, then queue it with `args`.
@@ -2048,7 +2049,7 @@ pub fn spawn(lua: &Lua, body: Function, args: MultiValue) -> mlua::Result<TaskHa
         Err(cancelled) => return Ok(cancelled),
     };
     resume(lua, &shared, managed, args, None);
-    ensure_driven(lua, &shared)?;
+    ensure_driven(lua, &shared);
     Ok(handle)
 }
 
@@ -2063,7 +2064,7 @@ pub fn defer(lua: &Lua, body: Function, args: MultiValue) -> mlua::Result<TaskHa
         Err(cancelled) => return Ok(cancelled),
     };
     shared.queue(Ready::new(managed, args));
-    ensure_driven(lua, &shared)?;
+    ensure_driven(lua, &shared);
     Ok(handle)
 }
 
@@ -2077,7 +2078,7 @@ pub fn delay(lua: &Lua, after: Duration, body: Function, args: MultiValue) -> ml
         Err(cancelled) => return Ok(cancelled),
     };
     park_for(&shared, managed, args, after);
-    ensure_driven(lua, &shared)?;
+    ensure_driven(lua, &shared);
     Ok(handle)
 }
 
