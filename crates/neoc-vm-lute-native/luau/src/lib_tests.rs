@@ -302,23 +302,27 @@ fn spans_order_by_where_they_begin_then_where_they_end() -> mlua::Result<()> {
 
 #[test]
 fn compile_levels_default_and_error_per_field() -> mlua::Result<()> {
-    let text = run(r"local source = 'local function f(a) return a * 2 end\nreturn f(21)'
-        local plain = luau.compile(source).bytecode
-        local same = luau.compile(source, { optimizationlevel = 1, debuglevel = 1, coveragelevel = 0 }).bytecode
-        local covered = luau.compile(source, {}).bytecode
-        local tuned = luau.compile(source, { optimizationlevel = 2, debuglevel = 2, coveragelevel = 0 }).bytecode
-        local out = { tostring(plain == same), tostring(plain == tuned), tostring(plain == covered) }
+    let text = run(r"local source = 'local function f(a) local b = a * 2 return b end\nreturn f(21)'
+        local baseline = luau.compile(source, { optimizationlevel = 1, debuglevel = 1, coveragelevel = 0 }).bytecode
+        local out = { tostring(luau.compile(source).bytecode == baseline), tostring(luau.compile(source, {}).bytecode == baseline) }
+        -- one field at a time from the baseline: each changes the bytecode, and the results stay the same
+        for _, case in { { 'optimizationlevel', 0 }, { 'optimizationlevel', 2 }, { 'debuglevel', 0 }, { 'debuglevel', 2 },
+            { 'coveragelevel', 1 }, { 'coveragelevel', 2 } } do
+            local options = { optimizationlevel = 1, debuglevel = 1, coveragelevel = 0 }
+            options[case[1]] = case[2]
+            local compiled = luau.compile(source, options)
+            table.insert(out, tostring(compiled.bytecode == baseline) .. tostring(luau.load(compiled, '=f')()))
+        end
         for _, field in { 'optimizationlevel', 'debuglevel', 'coveragelevel' } do
             local ok, e = pcall(luau.compile, source, { [field] = 'high' })
             table.insert(out, e)
         end
-        table.insert(out, tostring(luau.load(luau.compile(source, { optimizationlevel = 2 }), '=f')()))
         table.insert(out, tostring(typeof(luau.compile('x = = 1'))))
         return table.concat(out, '|')")?;
     assert_eq!(
         text,
-        "true|false|false|Expected number for field \"optimizationlevel\"|Expected number for field \"debuglevel\"|\
-         Expected number for field \"coveragelevel\"|42|CompileResult"
+        "true|false|false42|false42|false42|false42|false42|false42|Expected number for field \"optimizationlevel\"|\
+         Expected number for field \"debuglevel\"|Expected number for field \"coveragelevel\"|CompileResult"
     );
     Ok(())
 }

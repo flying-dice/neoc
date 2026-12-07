@@ -1501,12 +1501,100 @@ fn run_the_suite() -> usize {
     ran
 }
 
+/// The scenarios of `text` tagged `@lute-bug` that do not cite a `.issues/lute/<file>.md` that `exists`: a scenario
+/// that pins neoc where Lute is buggy must point at the log of that bug, in a comment or in its own text. A scenario
+/// runs from its tag line to the next scenario's tag line.
+fn uncited_lute_bugs(text: &str, exists: impl Fn(&str) -> bool) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let starts: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].trim_start().starts_with("Scenario"))
+        .map(|i| {
+            let mut first = i;
+            while first > 0
+                && matches!(
+                    lines[first - 1].trim_start().chars().next(),
+                    Some('@' | '#')
+                )
+            {
+                first -= 1;
+            }
+            first
+        })
+        .collect();
+    let mut problems = Vec::new();
+    for (n, &first) in starts.iter().enumerate() {
+        let end = starts.get(n + 1).copied().unwrap_or(lines.len());
+        let chunk = &lines[first..end];
+        if !chunk
+            .iter()
+            .take_while(|line| !line.trim_start().starts_with("Scenario"))
+            .filter(|line| line.trim_start().starts_with('@'))
+            .any(|line| line.split_whitespace().any(|tag| tag == "@lute-bug"))
+        {
+            continue;
+        }
+        let name = chunk
+            .iter()
+            .find(|line| line.trim_start().starts_with("Scenario"))
+            .map_or("", |line| line.trim());
+        let cited: Vec<&str> = chunk
+            .iter()
+            .flat_map(|line| line.split(".issues/lute/").skip(1))
+            .filter_map(|rest| rest.split_once(".md").map(|(file, _)| file))
+            .collect();
+        if cited.is_empty() {
+            problems.push(format!("{name}: cites no .issues/lute/<file>.md"));
+        }
+        for file in cited {
+            if !exists(&format!("{file}.md")) {
+                problems.push(format!("{name}: .issues/lute/{file}.md does not exist"));
+            }
+        }
+    }
+    problems
+}
+
+/// Every `@lute-bug` scenario of every crate's features cites a bug logged in `.issues/lute/`, and the lint itself is
+/// seen to catch a scenario that cites none, or a file that is not there.
+fn check_lute_bug_citations() {
+    let sample = "@lute-bug\nScenario: a\n  Given x\n\n@lute-bug\nScenario: b\n  See `.issues/lute/real.md`.\n\n\
+                  @neoc-only\nScenario: c\n\n@lute-bug\n# `.issues/lute/gone.md`\nScenario: d\n";
+    assert_eq!(
+        uncited_lute_bugs(sample, |file| file == "real.md"),
+        [
+            "Scenario: a: cites no .issues/lute/<file>.md".to_string(),
+            "Scenario: d: .issues/lute/gone.md does not exist".to_string(),
+        ],
+        "the @lute-bug lint must catch a missing citation and a missing file"
+    );
+    let exists = |file: &str| {
+        PathBuf::from(REPO)
+            .join(".issues/lute")
+            .join(file)
+            .is_file()
+    };
+    for folder in feature_folders() {
+        for entry in fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|ext| ext == "feature") {
+                let problems = uncited_lute_bugs(&fs::read_to_string(&path).unwrap(), exists);
+                assert!(
+                    problems.is_empty(),
+                    "{}: every @lute-bug scenario must cite its issue: {problems:?}",
+                    path.display()
+                );
+            }
+        }
+    }
+}
+
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some(CHILD_GUARDS) => return check_the_guards(),
         Some(CHILD_RUN) => return println!("{} scenarios ran", run_the_suite()),
         _ => {}
     }
+    check_lute_bug_citations();
     check_the_guards();
     check_the_process_probe();
     guards_ignore_the_environment();

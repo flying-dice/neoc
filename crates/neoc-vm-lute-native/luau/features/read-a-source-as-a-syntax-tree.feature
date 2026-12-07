@@ -103,6 +103,10 @@ Feature: Read a source as a syntax tree
 
   @lute-bug
   Scenario: A multi-line block string type ends on the line where it ends
+    The same Lute bug as above (`.issues/lute/a-block-string-type-corrupts-the-tree-and-crashes.md`): Lute's tree
+    for such a type is wrong, so there are no positions of Lute's to compare; neoc's end on the line where the string
+    ends.
+
     Given a file `main.luau` containing:
       """
       local luau = require("@lute/luau")
@@ -168,3 +172,4 @@ Feature: Read a source as a syntax tree
     When I compare the script `main.luau` under neoc and under Lute in Lute's image
     Then both exit with status 0
     And both print the same, non-empty stdout
+    And both print the same stderr

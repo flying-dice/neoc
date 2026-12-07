@@ -120,3 +120,4 @@ Feature: Run compiled code in an environment of my own
     When I compare the script `main.luau` under neoc and under Lute in Lute's image
     Then both exit with status 0
     And both print the same, non-empty stdout
+    And both print the same stderr
