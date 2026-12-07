@@ -1191,19 +1191,24 @@ mod tests {
         (lua, dir)
     }
 
-    /// Run `code` as `neoc run` runs a script: on the scheduler, until no work is left.
+    /// Run `code` as `neoc run` runs a script: on the scheduler, until no work is left. A run still going after a
+    /// minute fails the test rather than hanging it (each of these runs ends in well under a second).
     fn run_scheduled(lua: &mlua::Lua, code: &str) {
         let main = lua.load(code).set_name("@main.luau").into_function().unwrap();
+        let run = neoc_vm_core::scheduler::Scheduler::run(lua, main);
         let ran = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .unwrap()
-            .block_on(neoc_vm_core::scheduler::Scheduler::run(lua, main));
-        ran.unwrap();
+            .block_on(async { tokio::time::timeout(std::time::Duration::from_secs(60), run).await });
+        ran.expect("the run ended within a minute").unwrap();
     }
 
     /// `watch` calls its callback on a thread of its own with the entry's name and what happened, and keeps the run
-    /// alive until it is closed.
+    /// alive until it is closed. The callback closes the watch when it is told of the file it waits for; the only
+    /// other name it may be given is the watched folder's own: on macOS, `FSEvents` can report the folder's creation,
+    /// made just before the watch began, and Lute (libuv's `FSEvents` backend) passes that on under the folder's name
+    /// as neoc does (`.issues/macos/fsevents-reports-a-folder-made-just-before-it-is-watched.md`).
     #[test]
     fn a_watcher_calls_back_until_it_is_closed() {
         let (lua, dir) = scheduled("watch");
@@ -1216,14 +1221,16 @@ mod tests {
                 table.insert(seen, name)
                 assert(type(event.change) == "boolean" and type(event.rename) == "boolean")
                 assert(event.change or event.rename)
-                handle:close()
+                if name == "watched.txt" then handle:close() end
             end)
             assert(typeof(handle) == "WatchHandle")
             local h = fs.open(dir .. "/watched.txt", "w") fs.write(h, "hi") fs.close(h)
             "#,
         );
         let seen: Vec<String> = lua.load("return seen").eval().unwrap();
-        assert_eq!(seen.first().map(String::as_str), Some("watched.txt"), "{seen:?}");
+        let folder = dir.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(seen.iter().any(|name| name == "watched.txt"), "{seen:?}");
+        assert!(seen.iter().all(|name| name == "watched.txt" || *name == folder), "{folder}: {seen:?}");
         let e: String = lua.load("local ok, e = pcall(fs.watch, dir) return e").eval().unwrap();
         assert_eq!(e, "missing argument #2 to 'watch' (function expected)");
         std::fs::remove_dir_all(dir).unwrap();
