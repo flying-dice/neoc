@@ -95,15 +95,18 @@ const UV_TEXT_HERE: &[(rustix::io::Errno, &str)] = {
 #[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
 const UV_TEXT_HERE: &[(rustix::io::Errno, &str)] = &[];
 
-/// libuv's text for the error number `errno`: `Unknown system error <errno>` for one it has no name for, as
-/// `uv_strerror` words it.
+/// libuv's text for the error number `errno`: `Unknown system error <code>` for one it has no name for, as
+/// `uv_strerror` words it, where `<code>` is libuv's own (negative) error code, `-errno`.
 pub fn strerror(errno: i32) -> String {
     let key = rustix::io::Errno::from_raw_os_error(errno);
-    UV_TEXT
-        .iter()
-        .chain(UV_TEXT_HERE)
-        .find(|(code, _)| *code == key)
-        .map_or_else(|| format!("Unknown system error {errno}"), |(_, text)| (*text).to_owned())
+    let named = UV_TEXT.iter().chain(UV_TEXT_HERE).find(|(code, _)| *code == key);
+    let Some((_, text)) = named else {
+        // coverage-unit-only: the calls this module makes fail with errors libuv names (a sandbox's `EPERM`), and no
+        // condition set up from outside makes one fail with a number it does not. Unit test:
+        // `uv::tests::an_error_number_libuv_has_no_name_for_is_unknown_system_error_n`
+        return format!("Unknown system error {}", -i64::from(errno));
+    };
+    (*text).to_owned()
 }
 
 #[cfg(test)]
