@@ -1,0 +1,108 @@
+Feature: Run a program and read what it wrote
+  As a script author
+  I want to run a program and read how it ended and what it wrote
+  So that my script can use the tools already on the machine
+
+  Reference: Lute v1.0.0 `process.run` (`definitions/process.luau`, `lute/process/src/process.cpp`). Each expected
+  output is what Lute v1.0.0 prints for the same script.
+
+  @unix
+  Scenario: run gives how the program ended and what it wrote to each stream
+    Given a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      local r = process.run({ "sh", "-c", "echo out; echo err 1>&2; exit 4" })
+      print(r.ok, r.exitcode, r.signal, (r.stdout:gsub("\n", "|")), (r.stderr:gsub("\n", "|")))
+      r = process.run({ "true" })
+      print(r.ok, r.exitcode, r.signal, "[" .. r.stdout .. "]", "[" .. r.stderr .. "]")
+      """
+    When I run neoc run --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	4	nil	out|	err|
+      true	0	nil	[]	[]
+      """
+
+  @unix
+  Scenario: The arguments reach the program as they are, with no shell between
+    Given a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(process.run({ "printf", "[%s]", "two words", "$HOME", "*", 42, 1.5 }).stdout)
+      """
+    When I run neoc run --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is `[two words][$HOME][*][42][1.5]`
+
+  @unix
+  Scenario: A program that a signal ended says which signal, with exit code 0
+    Given a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      local r = process.run({ "sh", "-c", "kill -9 $$" })
+      print(r.ok, r.exitcode, r.signal, typeof(r.signal))
+      """
+    When I run neoc run --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is `false	0	9	string`
+
+  @unix
+  Scenario: Windows line ends in what the program wrote are read as plain line ends
+    Given a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      local r = process.run({ "printf", "one\\r\\ntwo\\rthree" })
+      print((r.stdout:gsub("\r", "<CR>")))
+      """
+    When I run neoc run --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      one
+      two<CR>three
+      """
+
+  @unix
+  Scenario: run returns when the program ends, though a helper it left running still holds its output
+    Given a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      local started = os.time()
+      local r = process.system("echo done; sleep 30 & echo $! > helper.pid")
+      print(r.ok, (r.stdout:gsub("\n", "|")), os.time() - started < 10)
+      process.system("kill $(cat helper.pid)")
+      """
+    When I run neoc run --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is `true	done|	true`
+
+  @unix
+  Scenario: A program that cannot be found is refused in Lute's words
+    Given a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(pcall(process.run, { "neoc-no-such-program" }))
+      """
+    When I run neoc run --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is `false	Failed to spawn process: no such file or directory`
+
+  Scenario: run refuses what is not a non-empty list of strings, in Lute's words
+    Given a file `main.luau` containing:
+      """
+      local process = require("@lute/process")
+      print(pcall(process.run, "echo hi"))
+      print(pcall(process.run, {}))
+      print(pcall(process.run, { "" }))
+      print(pcall(process.run, { "echo", {} }))
+      """
+    When I run neoc run --allow @lute/process main.luau
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	process.run expects a table of arguments as the first parameter
+      false	process.run requires a non-empty table of arguments
+      false	process.run requires a non-empty command as the first argument
+      false	invalid argument #-1 to 'run' (string expected, got table)
+      """
