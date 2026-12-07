@@ -47,6 +47,7 @@ Feature: Store and check a password
     When I compare the script `main.luau` under neoc and under Lute in Lute's image
     Then both exit with status 0
     And both print the same, non-empty stdout
+    And both print the same stderr
     And stdout is `false	hash: hit memory limit for password hashing`
 
   Scenario: A wrong password does not verify, and a number is taken as its string form
