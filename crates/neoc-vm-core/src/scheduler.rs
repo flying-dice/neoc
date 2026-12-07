@@ -32,11 +32,11 @@
 //!   first thread and stopped with its [`Life`]: the script's own code runs where the embedder drives it, its threads
 //!   here. One thing drives an engine's threads at a time ([`Driver`]), and only while it runs: once a run has ended,
 //!   or the embedder has stopped the loop ([`Scheduler::wait_all`]), the next thread that waits starts a loop again.
-//! - **One tokio runtime per VM** (an embedder limit, decided 2026-12-07): the runtime the driver runs on owns the VM
-//!   while the driver lasts, and a scheduler call (`task.wait`, `task.defer`, a watcher, ...) made from another
-//!   runtime meanwhile fails at once with [`OTHER_RUNTIME`], rather than wait for a runtime that may never be polled
-//!   again. Ownership ends with the driver (a run that has ended, a loop the embedder stopped or whose runtime was
-//!   dropped), so an embedder that uses one runtime after another keeps working.
+//! - **One tokio runtime per VM** is an embedder rule (decided 2026-12-07), documented, not checked: drive each VM
+//!   from one runtime at a time. A second runtime driving the same VM is unsupported and may hang (a loop started on a
+//!   runtime the embedder leaves idle, once its `block_on` has returned, is never polled again, and a wait from
+//!   another runtime waits on it). Runtimes used one after another, each dropped before the next, are fine: a dropped
+//!   runtime drops its loop, and the next wait starts another.
 //!
 //! A thread a script closes (`coroutine.close`), or a `@neoc/task` task it cancels, leaves the scheduler and lets go of
 //! what it waited on at once, whether it was parked or a wake had queued it: the in-flight host call's future is
@@ -585,8 +585,6 @@ struct State {
     callbacks: HashMap<u64, Function>,
     /// What drives these threads now, if anything: a [`Scheduler::run`], or the loop of an engine the embedder drives.
     driver: Option<Driver>,
-    /// The tokio runtime the driver runs on: the one runtime that owns the VM while the driver lasts.
-    owner: Option<tokio::runtime::Id>,
     main: Option<Main>,
 }
 
@@ -601,7 +599,7 @@ enum Driver {
 
 /// A driver's hold on the engine's threads, let go of when the driver ends however it ends (a run returns, fails or
 /// is dropped; a loop ends, or its task is aborted or dropped with its runtime), so the next thread that waits starts
-/// a loop ([`claim`]). A hold that is no longer the driver (the embedder stopped its loop and another started)
+/// a loop ([`ensure_driven`]). A hold that is no longer the driver (the embedder stopped its loop and another started)
 /// changes nothing.
 struct Driving {
     shared: Weak<Shared>,
@@ -614,7 +612,6 @@ impl Drop for Driving {
             let mut state = shared.state.lock();
             if state.driver == Some(self.driver) {
                 state.driver = None;
-                state.owner = None;
             }
         }
     }
@@ -727,21 +724,12 @@ struct Shared {
     /// ([`told_when_pending`]).
     #[cfg(test)]
     idle: Mutex<Option<std::sync::mpsc::Sender<()>>>,
-    /// Tests only: run once by [`claim`] between publishing a loop's reservation and keeping its abort handle.
+    /// Tests only: run once by [`ensure_driven`] between publishing a loop's reservation and keeping its abort handle.
     #[cfg(test)]
     reserved: Mutex<Option<Reserved>>,
     /// Tests only: each driver that went on to a step of a loop ([`drive`]).
     #[cfg(test)]
     stepped: Mutex<Vec<Driver>>,
-    /// Tests only: run as a run is about to check and claim the VM.
-    #[cfg(test)]
-    claiming: Mutex<Option<Claiming>>,
-    /// Tests only: run once by a wait for the next event between listening and looking ([`wait_for_event`]).
-    #[cfg(test)]
-    before_wait: Mutex<Option<Reserved>>,
-    /// Tests only: run once by [`sleep`] between its claim and its timer.
-    #[cfg(test)]
-    admitting: Mutex<Option<Reserved>>,
 }
 
 impl Shared {
@@ -799,16 +787,15 @@ impl Shared {
         for handle in std::mem::take(&mut self.handles.lock().items) {
             handle.abort();
         }
-        {
-            let mut state = self.state.lock();
-            if matches!(state.driver, Some(Driver::Loop(_))) {
-                state.driver = None;
-                state.owner = None;
-            }
+        let mut state = self.state.lock();
+        if matches!(state.driver, Some(Driver::Loop(_))) {
+            state.driver = None;
         }
-        // an aborted loop's task is dropped only when its runtime next runs, which may be never (a runtime left
-        // idle): until then it waits on the `Notify`, the oldest waiter, and would take the next driver's wake
-        self.wake.notify_waiters();
+    }
+
+    /// The deadline of the next timer, if any.
+    fn next_deadline(&self) -> Option<Instant> {
+        self.state.lock().timers.next_deadline()
     }
 
     /// Fire the timers that are due, in their order: each puts its continuation behind those that came before it.
@@ -951,7 +938,8 @@ struct YieldGlobals {
 ///
 /// The whole of it, from reading the script's globals to putting them back, holds the engine's lock (`Lua::scope`):
 /// each step takes the lock on its own, so a registration on another OS thread could otherwise read this one's
-/// temporary table as the globals and put it back last, leaving the engine with nothing but a `coroutine`.
+/// temporary table as the globals and put it back last, leaving the engine with nothing but a `coroutine`. The
+/// script's globals are put back however the registration ends, a panic included ([`Restore`]).
 ///
 /// # Errors
 /// What `make` fails with; any other failure to set the yield up (an embedder's interrupt, no memory); the script's
@@ -966,12 +954,36 @@ pub(crate) fn on_refusable_yield<T>(lua: &Lua, make: impl FnOnce() -> mlua::Resu
             sandboxed(error)?;
             return crate::engine::on_built_ins(lua, make);
         }
+        let restore = Restore { lua, own: Some(own) };
         #[cfg(test)]
         swapped(lua);
         let result = make();
-        lua.set_globals(own)?;
+        restore.finish()?;
         result
     })
+}
+
+/// The script's globals while a registration's temporary ones are in place ([`on_refusable_yield`]): put back by
+/// [`Restore::finish`], or when dropped, so a registration that panics (an embedder's interrupt callback, say) does
+/// not leave the temporary table as the engine's globals.
+struct Restore<'lua> {
+    lua: &'lua Lua,
+    own: Option<mlua::Table>,
+}
+
+impl Restore<'_> {
+    /// Put the script's globals back, saying whether that failed.
+    fn finish(mut self) -> mlua::Result<()> {
+        self.own.take().map_or(Ok(()), |own| self.lua.set_globals(own))
+    }
+}
+
+impl Drop for Restore<'_> {
+    fn drop(&mut self) {
+        if let Some(own) = self.own.take() {
+            let _ = self.lua.set_globals(own);
+        }
+    }
 }
 
 /// Tests only: what runs while a registration's temporary globals are in place ([`on_refusable_yield`]).
@@ -1097,8 +1109,8 @@ impl Drop for Scheduler {
 }
 
 /// Wait for a continuation, or for the next timer's deadline if there is one.
-async fn next_event(shared: &Shared, driving: Option<Driver>) {
-    let event = wait_for_event(shared, driving);
+async fn next_event(shared: &Shared) {
+    let event = wait_for_event(shared);
     #[cfg(test)]
     let event = told_when_pending(shared, event);
     event.await;
@@ -1123,37 +1135,16 @@ async fn told_when_pending(shared: &Shared, event: impl Future<Output = ()>) {
     .await;
 }
 
-/// The wait of [`next_event`]: of a run (`None`), or of the loop that is `driving`. A loop listens before it looks
-/// whether it still drives: a stop (`wait_all`) between its last step and its wait either is seen by the look or wakes
-/// the listener (`notify_waiters`), so a stopped loop never waits on the `Notify` (on a runtime left idle it would wait
-/// there for good, the oldest waiter, and take the next driver's wake).
-async fn wait_for_event(shared: &Shared, driving: Option<Driver>) {
-    let notified = shared.wake.notified();
-    tokio::pin!(notified);
-    notified.as_mut().enable();
-    // the gap a stop may fall into: between listening and looking
-    #[cfg(test)]
-    {
-        let before_wait = shared.before_wait.lock().take();
-        if let Some(before_wait) = before_wait {
-            before_wait(shared);
-        }
-    }
-    let deadline = {
-        let state = shared.state.lock();
-        if driving.is_some_and(|driver| state.driver != Some(driver)) {
-            return;
-        }
-        state.timers.next_deadline()
-    };
-    match deadline {
+/// The wait of [`next_event`].
+async fn wait_for_event(shared: &Shared) {
+    match shared.next_deadline() {
         Some(at) => {
             tokio::select! {
-                () = notified => {}
+                () = shared.wake.notified() => {}
                 () = tokio::time::sleep_until(at) => {}
             }
         }
-        None => notified.await,
+        None => shared.wake.notified().await,
     }
 }
 
@@ -1184,12 +1175,6 @@ impl Scheduler {
                 reserved: Mutex::new(None),
                 #[cfg(test)]
                 stepped: Mutex::new(Vec::new()),
-                #[cfg(test)]
-                claiming: Mutex::new(None),
-                #[cfg(test)]
-                before_wait: Mutex::new(None),
-                #[cfg(test)]
-                admitting: Mutex::new(None),
             }),
         }
     }
@@ -1216,22 +1201,14 @@ impl Scheduler {
         let step = step_function(lua, &shared)?;
         // the main thread's record (and its key) is made before the state is locked: making it enters the engine
         let main = Ready::new(Managed::new(thread, Kind::Main), args);
-        // a run polled outside any tokio runtime (`futures::executor::block_on` of a chunk that never waits) has no
-        // runtime to check or claim
-        let runtime = tokio::runtime::Handle::try_current().ok().map(|handle| handle.id());
-        #[cfg(test)]
-        claiming(&shared);
-        // the run drives the threads until it ends, unless the engine's loop already does; the owner is checked and
-        // claimed under one lock, so two runtimes entering an unowned VM cannot both pass the check
+        // the run drives the threads until it ends, unless the engine's loop already does
         let _driving = {
             let mut state = shared.state.lock();
-            foreign(&state, runtime)?;
             state.next_id += 1;
             let driver = Driver::Run(state.next_id);
             let owned = state.driver.is_none();
             if owned {
                 state.driver = Some(driver);
-                state.owner = runtime;
             }
             state.main = Some(Main::Running);
             state.ready.push_back(main);
@@ -1257,7 +1234,7 @@ impl Scheduler {
                 return Ok(());
             }
             tokio::select! {
-                () = next_event(&shared, None) => {}
+                () = next_event(&shared) => {}
                 () = &mut closed => return Ok(()),
             }
         }
@@ -1426,47 +1403,22 @@ fn step_function(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<Function> {
     Ok(step)
 }
 
-/// A scheduler entry's hold on the VM from its check to its work ([`claim`]): the reservation of a loop for the
-/// calling runtime when nothing drove the VM, let go of when dropped unused.
-struct Claim(Option<Driving>);
-
-/// Check, for a scheduler entry (a wait, a defer, a watcher, ...), that the calling runtime may use the VM, and claim
-/// the VM for it when nothing drives it, under one acquisition of the state lock: the entry then adds its work, and
-/// no other runtime can claim the VM in between (it would be refused). A check alone, with the claim left to a later
-/// lock, let another runtime start its driver in between, and the work waited on that runtime's loop, which might never
-/// run again. Nothing is claimed outside a tokio runtime (a script run with `exec`), or while a driver drives.
+/// Make sure something drives the threads of `lua`'s scheduler: an engine nothing [`Scheduler::run`]s gets a loop of
+/// its own, a task registered with its [`Life`], started once.
 ///
-/// # Errors
-/// [`OTHER_RUNTIME`]: another runtime owns the VM.
-fn claim(shared: &Arc<Shared>) -> mlua::Result<Claim> {
-    let here = tokio::runtime::Handle::try_current().ok().map(|handle| handle.id());
-    let mut state = shared.state.lock();
-    foreign(&state, here)?;
-    if state.driver.is_some() || here.is_none() {
-        return Ok(Claim(None));
-    }
-    state.next_id += 1;
-    let driver = Driver::Loop(state.next_id);
-    state.driver = Some(driver);
-    state.owner = here;
-    Ok(Claim(Some(Driving { shared: Arc::downgrade(shared), driver })))
-}
-
-impl Claim {
-    /// The entry's work is in: start the loop the claim reserved, a task registered with the engine's [`Life`], when
-    /// there is work to drive; with none (a task that ended in its first slice) the reservation is let go of, and the
-    /// VM with it.
-    fn drive(self, lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<()> {
-        let Some(driving) = self.0 else { return Ok(()) };
-        if !shared.state.lock().has_work() {
+/// Nothing is started while there is nothing to drive (a task that ended in its first slice), nor outside a tokio
+/// runtime (a script run with `exec`): a later call starts the loop once there is work and a runtime.
+fn ensure_driven(lua: &Lua, shared: &Arc<Shared>) -> mlua::Result<()> {
+    let driving = {
+        let mut state = shared.state.lock();
+        if state.driver.is_some() || !state.has_work() || tokio::runtime::Handle::try_current().is_err() {
             return Ok(());
         }
-        start_loop(lua, shared, driving)
-    }
-}
-
-/// Start the loop `driving` reserved: the engine's own driver, for an engine nothing [`Scheduler::run`]s.
-fn start_loop(lua: &Lua, shared: &Arc<Shared>, driving: Driving) -> mlua::Result<()> {
+        state.next_id += 1;
+        let driver = Driver::Loop(state.next_id);
+        state.driver = Some(driver);
+        Driving { shared: Arc::downgrade(shared), driver }
+    };
     let step = step_function(lua, shared)?;
     let weak_lua = lua.weak();
     let weak = Arc::downgrade(shared);
@@ -1481,44 +1433,6 @@ fn start_loop(lua: &Lua, shared: &Arc<Shared>, driving: Driving) -> mlua::Result
     }
     shared.keep(handle);
     Ok(())
-}
-
-/// The error of a scheduler call made from a tokio runtime other than the one that drives the VM.
-pub const OTHER_RUNTIME: &str = "this VM is driven by another tokio runtime; drive each VM from one runtime";
-
-/// [`OTHER_RUNTIME`] when `here`, the runtime calling, is not the one that owns the VM.
-fn foreign(state: &State, here: Option<tokio::runtime::Id>) -> mlua::Result<()> {
-    match (state.owner, here) {
-        (Some(owner), Some(here)) if owner != here => Err(mlua::Error::runtime(OTHER_RUNTIME)),
-        _ => Ok(()),
-    }
-}
-
-/// Fails with [`OTHER_RUNTIME`] when another tokio runtime drives `lua`'s scheduler now (one runtime per VM: that
-/// runtime may never be polled again, and a call would wait for it for ever): the early check a native module makes
-/// before work a refused call must not leave behind (a socket bound for a server whose callbacks would be refused).
-/// Only a check: the entry that admits the work ([`hold`]) checks again as it claims the VM. Nothing is refused in an
-/// engine with no scheduler, outside any runtime, or while nothing drives the VM.
-///
-/// # Errors
-/// [`OTHER_RUNTIME`].
-pub fn driven_here(lua: &Lua) -> mlua::Result<()> {
-    let Ok(shared) = shared(lua) else { return Ok(()) };
-    let here = tokio::runtime::Handle::try_current().ok().map(|handle| handle.id());
-    foreign(&shared.state.lock(), here)
-}
-
-/// Tests only: what runs as a run is about to check and claim the VM ([`Scheduler::run`]).
-#[cfg(test)]
-pub(crate) struct Claiming(pub(crate) Arc<dyn Fn() + Send + Sync>);
-
-/// Tests only: run the engine's [`Claiming`], if it has one.
-#[cfg(test)]
-fn claiming(shared: &Shared) {
-    let hook = shared.claiming.lock().as_ref().map(|hook| hook.0.clone());
-    if let Some(hook) = hook {
-        hook();
-    }
 }
 
 /// The loop of an engine the embedder drives: step while threads are ready, wait for a continuation or the next timer
@@ -1559,7 +1473,7 @@ async fn drive(lua: mlua::WeakLua, shared: Weak<Shared>, step: Function, driving
         if stepped {
             tokio::task::yield_now().await;
         } else {
-            next_event(&shared, Some(driving.driver)).await;
+            next_event(&shared).await;
         }
     }
 }
@@ -1826,10 +1740,9 @@ fn managed_for(shared: &Shared, thread: Thread) -> Managed {
 /// The engine has no scheduler.
 pub fn resume_now(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result<()> {
     let shared = shared(lua)?;
-    let claim = claim(&shared)?;
     let managed = managed_for(&shared, thread);
     resume(lua, &shared, managed, args, None);
-    claim.drive(lua, &shared)
+    ensure_driven(lua, &shared)
 }
 
 /// Put `thread` at the back of the FIFO, to be resumed with `args` in its turn: `task.defer`.
@@ -1838,10 +1751,9 @@ pub fn resume_now(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result<(
 /// The engine has no scheduler.
 pub fn defer_thread(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result<()> {
     let shared = shared(lua)?;
-    let claim = claim(&shared)?;
     let managed = managed_for(&shared, thread);
     shared.queue(Ready::new(managed, args));
-    claim.drive(lua, &shared)
+    ensure_driven(lua, &shared)
 }
 
 /// Resume `thread` with `args` once `after` has passed (at the back of the FIFO then): `task.delay`. Each call is a
@@ -1852,11 +1764,10 @@ pub fn defer_thread(lua: &Lua, thread: Thread, args: MultiValue) -> mlua::Result
 /// The engine has no scheduler.
 pub fn delay_thread(lua: &Lua, after: Duration, thread: Thread, args: MultiValue) -> mlua::Result<()> {
     let shared = shared(lua)?;
-    let claim = claim(&shared)?;
     let managed = managed_for(&shared, thread);
     shared.state.lock().add_timer(after, Timer::Resume(Ready::new(managed, args)));
     shared.wake.notify_one();
-    claim.drive(lua, &shared)
+    ensure_driven(lua, &shared)
 }
 
 /// A wait for the scheduler's next turn: pending once, its waker woken at once, so the waiting thread goes to the back
@@ -1882,30 +1793,16 @@ pub fn next_turn() -> impl Future<Output = ()> + Send {
 /// handler) is woken when its wait's place in the queue has its turn ([`Turn::Host`]); the embedder resumes it then,
 /// so threads queued after that place may run before it does. Dropping the wait takes its timer out. In an engine with
 /// no scheduler, tokio's sleep.
-///
-/// The wait fails with [`OTHER_RUNTIME`] when another tokio runtime drives the VM.
-pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = mlua::Result<()>> + Send + use<> {
+pub fn sleep(lua: &Lua, after: Duration) -> impl Future<Output = ()> + Send + use<> {
     let Ok(shared) = shared(lua) else {
         return Sleep::Tokio(Box::pin(tokio::time::sleep(after)));
     };
-    let claim = match claim(&shared) {
-        Ok(claim) => claim,
-        Err(error) => return Sleep::Refused(Some(error)),
-    };
-    // the gap a claim closes: between the check and the work
-    #[cfg(test)]
-    {
-        let admitting = shared.admitting.lock().take();
-        if let Some(admitting) = admitting {
-            admitting(&shared);
-        }
-    }
     let waker = futures::task::noop_waker();
     let timer = if host_waits(lua, &shared) { Timer::Host(waker) } else { Timer::Waker(waker) };
     let at = shared.state.lock().add_timer(after, timer);
     shared.wake.notify_one();
     // a loop to fire it, in an engine the embedder drives
-    let _ = claim.drive(lua, &shared);
+    let _ = ensure_driven(lua, &shared);
     Sleep::Timer { shared: Arc::downgrade(&shared), at: Some(at) }
 }
 
@@ -1927,19 +1824,16 @@ enum Sleep {
         at: Option<TimerKey>,
     },
     Tokio(Pin<Box<tokio::time::Sleep>>),
-    /// Refused before it began ([`claim`]).
-    Refused(Option<mlua::Error>),
 }
 
 impl Future for Sleep {
-    type Output = mlua::Result<()>;
+    type Output = ();
 
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<mlua::Result<()>> {
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
         match &mut *self {
-            Self::Tokio(sleep) => sleep.as_mut().poll(cx).map(Ok),
-            Self::Refused(error) => Poll::Ready(error.take().map_or(Ok(()), Err)),
+            Self::Tokio(sleep) => sleep.as_mut().poll(cx),
             Self::Timer { shared, at } => {
-                let (Some(shared), Some(key)) = (shared.upgrade(), *at) else { return Poll::Ready(Ok(())) };
+                let (Some(shared), Some(key)) = (shared.upgrade(), *at) else { return Poll::Ready(()) };
                 let mut state = shared.state.lock();
                 if let Some(Timer::Waker(waker) | Timer::Host(waker)) = state.timers.get_mut(&key) {
                     waker.clone_from(cx.waker());
@@ -1952,7 +1846,7 @@ impl Future for Sleep {
                 }
                 drop(state);
                 *at = None;
-                Poll::Ready(Ok(()))
+                Poll::Ready(())
             }
         }
     }
@@ -2011,7 +1905,6 @@ pub(crate) async fn wait_yielding<F: Future>(
     let thread = lua.current_thread();
     let key = key(&thread);
     loop {
-        let claim = claim(&shared)?;
         let (generation, old) = {
             let mut state = shared.state.lock();
             let generation = state.next_generation();
@@ -2021,7 +1914,7 @@ pub(crate) async fn wait_yielding<F: Future>(
             (generation, old)
         };
         drop(old);
-        claim.drive(&lua, &shared)?;
+        ensure_driven(&lua, &shared)?;
         let waker = Waker::from(Arc::new(ThreadWaker { shared: Arc::downgrade(&shared), key, generation }));
         if let Poll::Ready(done) = work.as_mut().poll(&mut Context::from_waker(&waker)) {
             let gone = shared.state.lock().take_parked(key, generation);
@@ -2044,7 +1937,6 @@ pub(crate) async fn wait_yielding<F: Future>(
 /// The engine has no scheduler.
 pub fn defer_current(lua: &Lua) -> mlua::Result<bool> {
     let shared = shared(lua)?;
-    let claim = claim(&shared)?;
     let current = lua.current_thread();
     let stepping = !shared.state.lock().stepping.is_empty();
     if !stepping && crate::lifecycle::host_resumes(lua) != Some(false) {
@@ -2054,7 +1946,7 @@ pub fn defer_current(lua: &Lua) -> mlua::Result<bool> {
     // the main chunk of an engine the embedder drives)
     let managed = managed_for(&shared, current);
     shared.queue(Ready::new(managed, MultiValue::new()));
-    claim.drive(lua, &shared)?;
+    ensure_driven(lua, &shared)?;
     Ok(true)
 }
 
@@ -2065,14 +1957,13 @@ pub fn defer_current(lua: &Lua) -> mlua::Result<bool> {
 /// The engine has no scheduler.
 pub fn hold(lua: &Lua, callback: Function) -> mlua::Result<(Hold, Callbacks)> {
     let shared = shared(lua)?;
-    let claim = claim(&shared)?;
     let id = shared.new_id();
     {
         let mut state = shared.state.lock();
         state.holds += 1;
         state.callbacks.insert(id, callback);
     }
-    claim.drive(lua, &shared)?;
+    ensure_driven(lua, &shared)?;
     Ok((Hold { shared: Arc::downgrade(&shared), id }, Callbacks { shared: Arc::downgrade(&shared), id }))
 }
 
@@ -2095,14 +1986,12 @@ struct Admitted {
     shared: Arc<Shared>,
     managed: Managed,
     handle: TaskHandle,
-    claim: Claim,
 }
 
 /// A `@neoc/task` task that is not running yet, in the span that is current now; `Err` holds the handle of a task that
 /// was cancelled on the spot because the script was shut down.
 fn admit(lua: &Lua, body: Function) -> mlua::Result<Result<Admitted, TaskHandle>> {
     let shared = shared(lua)?;
-    let claim = claim(&shared)?;
     let inner = Arc::new(TaskInner::new(log_sink(lua)));
     if shared.life.is_closed() {
         inner.complete(&shared, Outcome::Cancelled);
@@ -2118,7 +2007,7 @@ fn admit(lua: &Lua, body: Function) -> mlua::Result<Result<Admitted, TaskHandle>
     let managed = Managed::keyed(thread, key, Kind::Task(inner));
     let replaced = shared.state.lock().task_threads.insert(managed.key(), managed.clone());
     drop(replaced);
-    Ok(Ok(Admitted { shared, managed, handle, claim }))
+    Ok(Ok(Admitted { shared, managed, handle }))
 }
 
 /// Start `body` as a task, called with `args`. Its first slice runs inside this call; when it stops at a wait or a
@@ -2127,12 +2016,12 @@ fn admit(lua: &Lua, body: Function) -> mlua::Result<Result<Admitted, TaskHandle>
 /// # Errors
 /// The engine has no scheduler.
 pub fn spawn(lua: &Lua, body: Function, args: MultiValue) -> mlua::Result<TaskHandle> {
-    let Admitted { shared, managed, handle, claim } = match admit(lua, body)? {
+    let Admitted { shared, managed, handle } = match admit(lua, body)? {
         Ok(admitted) => admitted,
         Err(cancelled) => return Ok(cancelled),
     };
     resume(lua, &shared, managed, args, None);
-    claim.drive(lua, &shared)?;
+    ensure_driven(lua, &shared)?;
     Ok(handle)
 }
 
@@ -2142,12 +2031,12 @@ pub fn spawn(lua: &Lua, body: Function, args: MultiValue) -> mlua::Result<TaskHa
 /// # Errors
 /// As [`spawn`].
 pub fn defer(lua: &Lua, body: Function, args: MultiValue) -> mlua::Result<TaskHandle> {
-    let Admitted { shared, managed, handle, claim } = match admit(lua, body)? {
+    let Admitted { shared, managed, handle } = match admit(lua, body)? {
         Ok(admitted) => admitted,
         Err(cancelled) => return Ok(cancelled),
     };
     shared.queue(Ready::new(managed, args));
-    claim.drive(lua, &shared)?;
+    ensure_driven(lua, &shared)?;
     Ok(handle)
 }
 
@@ -2156,12 +2045,12 @@ pub fn defer(lua: &Lua, body: Function, args: MultiValue) -> mlua::Result<TaskHa
 /// # Errors
 /// As [`spawn`].
 pub fn delay(lua: &Lua, after: Duration, body: Function, args: MultiValue) -> mlua::Result<TaskHandle> {
-    let Admitted { shared, managed, handle, claim } = match admit(lua, body)? {
+    let Admitted { shared, managed, handle } = match admit(lua, body)? {
         Ok(admitted) => admitted,
         Err(cancelled) => return Ok(cancelled),
     };
     park_for(&shared, managed, args, after);
-    claim.drive(lua, &shared)?;
+    ensure_driven(lua, &shared)?;
     Ok(handle)
 }
 

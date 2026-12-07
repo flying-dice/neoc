@@ -259,33 +259,12 @@ fn listen(hostname: &str, port: i64, reuseport: bool) -> Option<TcpListener> {
     socket.listen(BACKLOG).ok()
 }
 
-/// The listener of a server `serve` has not started yet: closed when dropped (`serve` failed), unless taken out.
-struct Unstarted(Option<Listener>);
-
-impl Drop for Unstarted {
-    fn drop(&mut self) {
-        if let Some(listener) = self.0.take() {
-            let socket = listener.lock().unwrap_or_else(PoisonError::into_inner).take();
-            drop(socket);
-        }
-    }
-}
-
-#[cfg(test)]
-thread_local! {
-    /// Tests only: the next `serve` on this thread is refused by the scheduler after its bind, as when another
-    /// runtime claims the VM between `driven_here` and `hold`.
-    pub(crate) static REFUSE_HOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
 /// `serve(handler | config)`: the running server.
 fn serve(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
     let config = config(lua, &args)?;
     if tokio::runtime::Handle::try_current().is_err() {
         return fail("serve needs the engine's runtime: this engine runs no event loop");
     }
-    // refused before the bind: a server whose callbacks another runtime drives would leave its port bound for nothing
-    scheduler::driven_here(lua)?;
     let Some(listener) = listen(&config.hostname, config.port, config.reuseport) else {
         return fail(format!(
             "failed to listen on port {}, is it already in use? consider the reuseport option",
@@ -296,9 +275,6 @@ fn serve(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
 
     let (stop_tx, stop) = watch::channel(false);
     let listener: Listener = Arc::new(Mutex::new(Some(listener)));
-    // until the server runs, a failure (a late refusal by the scheduler, another runtime having claimed the VM since
-    // the check above) closes the socket now, not when the collector frees the server's closures
-    let mut unstarted = Unstarted(Some(listener.clone()));
     let entry = Arc::new(Entry { hold: Mutex::new(None), stop: stop_tx, listener: listener.clone() });
     let instance = lua.create_table_with_capacity(0, 4)?;
     instance.raw_set("hostname", config.hostname.as_str())?;
@@ -318,13 +294,8 @@ fn serve(lua: &Lua, args: MultiValue) -> LuteResult<Table> {
         lua.load(DISPATCH).set_name("=serve").set_environment(neoc_vm_core::engine::built_ins(lua)?).call(
             (config.handler.clone(), open, message, close, instance.clone(), respond, yielded, upgrade_key()),
         )?;
-    #[cfg(test)]
-    if REFUSE_HOLD.with(std::cell::Cell::take) {
-        return Err(mlua::Error::runtime(scheduler::OTHER_RUNTIME).into());
-    }
     let (hold, callbacks) = scheduler::hold(lua, dispatch)?;
     *entry.hold.lock().unwrap_or_else(PoisonError::into_inner) = Some(hold);
-    unstarted.0 = None;
 
     let life = Life::of(lua);
     let server = Arc::new(Server {
