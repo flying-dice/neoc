@@ -41,9 +41,23 @@ PR 21, the suspect named in the revisit log, is not the cause: its step is withi
 
 ## Paired measurements
 
-Baseline `339b1a2b` (`main`). Candidate: the same commit with this change, built from the working tree with the same toolchain and profile; its `build.json` names the diff's digest. Host: Intel Xeon @ 2.30 GHz, 4 vCPUs, a shared cloud VM. The settings were a 100 ms calibration target and a cap of 1,000,000 iterations per sample, with no additional grants.
+### On the committed change
 
-The identical-binary control scored stable (spawn-await +0.53 %, defer-await +2.11 %).
+Baseline `339b1a2b` (`main` when this branched, and the change's parent). Candidate `33e82ca2`, the committed change, built by `run.py build` from a clean worktree at that commit with the same toolchain (Rust 1.100.0) and profile; `run.py` checks that the settings match. Host: Intel Xeon @ 2.30 GHz, 4 vCPUs, a shared cloud VM. The settings were a 100 ms calibration target and a cap of 1,000,000 iterations per sample, with no additional grants. All five attempts used one fresh identical-binary control of the baseline on this host, which scored stable (spawn-await −1.10 %, defer-await +1.61 %; [control](committed-head/control.json)).
+
+| Attempt | Decision | spawn-await: baseline → candidate µs/call (median) | Median paired reduction | Faster pairs | Guard (defer-await) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [1](committed-head/comparison-1.json) | keep | 3.308 → 2.923 | +10.09 % | 7/7 | +1.52 % |
+| [2](committed-head/comparison-2.json) | keep | 3.171 → 2.841 | +10.53 % | 7/7 | +8.73 % |
+| [3](committed-head/comparison-3.json) | review | 3.208 → 2.874 | +9.33 % | 5/7 | +4.10 % |
+| [4](committed-head/comparison-4.json) | keep | 3.311 → 2.978 | +8.70 % | 7/7 | +1.72 % |
+| [5](committed-head/comparison-5.json) | keep | 3.292 → 2.978 | +9.06 % | 7/7 | +5.86 % |
+
+Four of five attempts scored `keep`. Attempt 3 is `review` only because two pairs were slower (6 of 7 faster are needed). In each of those two pairs the candidate's sample held a spike: 116.7 and 113.3 ms, against 85 to 86 ms in its other pairs. In all, 33 of 35 pairs were faster, the median reduction was 8.7 to 10.5 % in every attempt, and the guard was never slower.
+
+### First runs, from the working tree
+
+These came before the change was committed, so the candidate was built from the working tree on `339b1a2b`; its `build.json` names the diff's digest. The source is the same as `33e82ca2`'s. The settings and host match the runs above. The identical-binary control scored stable (spawn-await +0.53 %, defer-await +2.11 %).
 
 | Attempt | Decision | spawn-await: baseline → candidate µs/call (median) | Median paired reduction | Faster pairs | Guard (defer-await) |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -63,6 +77,10 @@ Every pair in which the candidate was slower held a 3.4 to 4.7 µs spike on one 
 - Under load (a `yes` per core):
   - 200 runs of the `scheduler` and `lifecycle` tests: no failures.
   - 720 whole-crate runs in 8 parallel loops: no failures except `package::tests::closing_the_thread_that_loads_a_module_wakes_its_waiters_and_lets_it_load_again`, which orders on a `pause(10)` and fails as often on unmodified `main` (3 of 400 runs each, and 0 of 960 each when run alone).
+
+## Not measured
+
+The Docker daemon does not run on this worker, so the Docker-based reference comparisons (Lute, and the hosted reference runner's image) were not run. Every number above comes from neoc's own builds. The hosted ratio will be known once the reference runner measures this change.
 
 ## What remains, and why it is not in this change
 

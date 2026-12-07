@@ -21,7 +21,7 @@
 | v0.3.0 | 3,212 |
 | v0.3.0 with the fix | 2,888 |
 
-The fix: an `await`, or any async call, made in a thread the scheduler is resuming asked a per-engine record (a Lua call) whether the host resumes that thread. The answer is always yes, and the scheduler already knows it, so the record is no longer asked there. Paired against v0.3.0, the median reduction was 10.3 to 10.9% in three comparisons (17 of 21 pairs faster). The `defer`-and-await workload stayed within 5%. What tasks compute, and the order in which they run, are unchanged.
+The fix: an `await`, or any async call, made in a thread the scheduler is resuming asked a per-engine record (a Lua call) whether the host resumes that thread. The answer is always yes, and the scheduler already knows it, so the record is no longer asked there. The committed change was paired against v0.3.0 in five comparisons. Four scored `keep`, and the fifth fell one faster pair short. The median reduction was 8.7 to 10.5% in each, and 33 of 35 pairs were faster. The `defer`-and-await workload was never slower. What tasks compute, and the order in which they run, are unchanged.
 
 ## Consequence
 
