@@ -1,4 +1,6 @@
-//! Runs `features/*.feature`, the executable specification of the `neoc` command line, with cucumber-rs.
+//! Runs `features/*.feature`, the executable specification of the `neoc` command line, with cucumber-rs, and the
+//! `features/` folder of each runtime crate (`crates/neoc-vm*`: a module's capabilities, as stories);
+//! `-- --input "$PWD/<crate>/features/*.feature"` runs one crate's alone.
 //!
 //! Each scenario drives the built `neoc` binary as a user would: it runs it in a scratch folder with a home of its own
 //! and a clean environment, and reads what it printed and how it ended. The scenarios never reach into the source.
@@ -72,6 +74,17 @@ struct Cli {
     deadline: Duration,
     /// A program started and still running, which the scenario signals and waits for.
     started: Option<Started>,
+    /// How the containers of Lute's image a scenario runs neoc and Lute in are set up.
+    container: Container,
+}
+
+/// How a scenario's containers run (`in Lute's image`): further `docker create` options, the system calls their
+/// system refuses, and the variables their programs start without.
+#[derive(Debug, Default)]
+struct Container {
+    options: Vec<String>,
+    refused: Vec<String>,
+    unset: Vec<String>,
 }
 
 /// A program running in the background, and what it has printed so far.
@@ -106,6 +119,7 @@ impl Cli {
             stdin: None,
             deadline: DEADLINE,
             started: None,
+            container: Container::default(),
         }
     }
 
@@ -384,6 +398,37 @@ fn a_zip(cli: &mut Cli, archive: String, path: String, step: &Step) {
     zip.finish().unwrap();
 }
 
+#[given(regex = r"^a copy of neoc at `([^`]+)`$")]
+fn a_copy_of_neoc(cli: &mut Cli, path: String) {
+    let copy = cli.work().join(path);
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    // the copy keeps the original's permissions, so it can be run
+    fs::copy(neoc_binary(), &copy).unwrap();
+    // Linux refuses to start a program while its file is open for writing anywhere (`ETXTBSY`), and a program another
+    // scenario started while the copy was written holds that write open until its own `exec`. Run the copy until it
+    // starts: once it has, nothing holds the file open for writing again, so the scenario's run of it cannot be refused.
+    let started = Instant::now();
+    loop {
+        let ran = Command::new(&copy)
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        match ran {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && started.elapsed() < Duration::from_secs(10) =>
+            {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            ran => {
+                assert!(ran.unwrap().success(), "the copy of neoc does not run");
+                break;
+            }
+        }
+    }
+}
+
 #[given(regex = r"^the environment variable `([^`]+)` is `([^`]*)`$")]
 fn environment_variable(cli: &mut Cli, name: String, value: String) {
     cli.env.push((name, value));
@@ -546,6 +591,76 @@ fn stderr_says(cli: &mut Cli, text: String) {
 #[then(regex = r"^stderr does not contain `(.+)`$")]
 fn stderr_lacks(cli: &mut Cli, text: String) {
     assert!(!cli.last().stderr.contains(&text), "{:?}", cli.last());
+}
+
+#[then(regex = r"^stdout is the resolved path of the neoc under test$")]
+fn stdout_is_neoc(cli: &mut Cli) {
+    let neoc = fs::canonicalize(neoc_binary()).unwrap();
+    assert_eq!(
+        cli.last().stdout.trim(),
+        neoc.to_string_lossy(),
+        "{:?}",
+        cli.last()
+    );
+}
+
+/// What `ps -o stat= -p <pid>` printed: its standard output and its errors.
+fn ps_state(pid: &str) -> (String, String) {
+    let out = Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output()
+        .unwrap_or_else(|why| panic!("ps could not be started: {why}"));
+    (
+        String::from_utf8_lossy(&out.stdout).trim().to_owned(),
+        String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+    )
+}
+
+/// Whether a process still runs, from what `ps -o stat= -p <pid>` printed (`stdout`, `stderr`): `Ok(false)` for the two
+/// answers of a process that ended, gone (no state, and nothing said) or a zombie (state `Z`); `Ok(true)` for any other
+/// state. `ps` that says something on its errors (`BusyBox` has no `-p`) or prints no state for a process that surely
+/// runs (`own`: what it prints for this program itself) cannot tell, and that is an error, never an end.
+fn still_runs(stdout: &str, stderr: &str, own: impl FnOnce() -> String) -> Result<bool, String> {
+    if !stderr.is_empty() {
+        return Err(format!("ps failed: {stderr}"));
+    }
+    if stdout.is_empty() {
+        if own().is_empty() {
+            return Err(
+                "ps prints no state even for this program: it cannot read the process table".into(),
+            );
+        }
+        return Ok(false);
+    }
+    Ok(!stdout.starts_with('Z'))
+}
+
+/// A process the scenario's program started, named by the id it wrote to a file: it has ended (been killed, or exited)
+/// within a few seconds. Unix: `ps` gives its state; one that is gone, or a zombie (ended, and not reaped: an orphan
+/// in a container whose first process reaps none), has ended; a `ps` that cannot tell fails the step.
+#[then(regex = r"^the process whose id is in `([^`]+)` has ended$")]
+fn process_has_ended(cli: &mut Cli, path: String) {
+    let pid = fs::read_to_string(cli.work().join(&path)).unwrap();
+    let pid = pid.trim();
+    assert!(
+        pid.parse::<u32>().is_ok(),
+        "{path} holds no process id: {pid:?}"
+    );
+    let runs = || {
+        let (stdout, stderr) = ps_state(pid);
+        still_runs(&stdout, &stderr, || {
+            ps_state(&std::process::id().to_string()).0
+        })
+        .unwrap_or_else(|why| panic!("whether the process {pid} (from {path}) ended: {why}"))
+    };
+    let started = Instant::now();
+    while runs() {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "the process {pid} (from {path}) is still running"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[then(regex = r"^the file `([^`]+)` does not exist$")]
@@ -875,6 +990,175 @@ fn compare_with_lute(cli: &mut Cli, script: String, arguments: String) {
     cli.run = neoc_run;
 }
 
+#[given(regex = r"^the container runs as the user `([^`]+)`$")]
+fn container_user(cli: &mut Cli, user: String) {
+    cli.container.options.extend(["--user".into(), user]);
+}
+
+#[given(regex = r"^the container's programs start without `([^`]+)`$")]
+fn container_unset(cli: &mut Cli, name: String) {
+    cli.container.unset.push(name);
+}
+
+/// A seccomp filter refuses the call with `EPERM`, as a sandbox's policy does.
+#[given(regex = r"^the container's system refuses the call `([^`]+)`$")]
+fn container_refuses(cli: &mut Cli, call: String) {
+    cli.container.refused.push(call);
+}
+
+/// `neoc run --no-prompt <script>` and `lute run <script>`, each in a container of Lute's image set up as the scenario
+/// says: the neoc under test, a Linux build, is copied into its container, so this runs on Linux hosts alone.
+#[when(regex = r"^I compare the script `([^`]+)` under neoc and under Lute in Lute's image$")]
+fn compare_in_lute_image(cli: &mut Cli, script: String) {
+    ensure_lute_image();
+    let neoc = ["neoc", "run", "--no-prompt", &script].map(String::from);
+    cli.run = Some(in_lute_image(cli, Some(neoc_binary()), &neoc));
+    cli.lute = Some(in_lute_image(
+        cli,
+        None,
+        &["lute", "run", &script].map(String::from),
+    ));
+}
+
+/// `neoc run --no-prompt <script>` alone, in a container of Lute's image set up as the scenario says: for a case where
+/// Lute has a bug of its own (logged in `.issues/lute/`), so the scenario checks neoc's answer and compares nothing.
+#[when(regex = r"^neoc runs the script `([^`]+)` in Lute's image$")]
+fn run_in_lute_image(cli: &mut Cli, script: String) {
+    ensure_lute_image();
+    let neoc = ["neoc", "run", "--no-prompt", &script].map(String::from);
+    cli.run = Some(in_lute_image(cli, Some(neoc_binary()), &neoc));
+}
+
+/// The seccomp filter of the scenario's containers, when it refuses calls: a profile, outside the scenario's folder,
+/// that allows every call but those, which it answers with `EPERM`.
+fn seccomp_filter(cli: &Cli) -> Option<PathBuf> {
+    if cli.container.refused.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = cli
+        .container
+        .refused
+        .iter()
+        .map(|name| format!("\"{name}\""))
+        .collect();
+    let filter = cli.root.path().join("seccomp.json");
+    fs::write(
+        &filter,
+        format!(
+            r#"{{"defaultAction":"SCMP_ACT_ALLOW","syscalls":[{{"names":[{}],"action":"SCMP_ACT_ERRNO","errnoRet":1}}]}}"#,
+            names.join(",")
+        ),
+    )
+    .unwrap();
+    Some(filter)
+}
+
+/// Runs `command` in a new container of Lute's image, set up as [`Cli::container`] says, in `/tmp/work`, which holds a
+/// copy of the scenario's folder, with the scenario's environment variables, and with `neoc` copied in as
+/// `/usr/local/bin/neoc` when given. Files go in and out with `docker cp`, which works wherever the Docker client runs
+/// (in a container too), where a mount names a path on the daemon's side. An instrumented neoc writes its profile in
+/// the container, and it is copied back beside the profiles of the neoc runs on the host, so the black box counts it.
+fn in_lute_image(cli: &Cli, neoc: Option<PathBuf>, command: &[String]) -> Run {
+    let docker = |args: &[String]| {
+        Command::new("docker")
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap_or_else(|why| panic!("Docker could not be started: {why}"))
+    };
+    let mut create: Vec<String> = ["create", "--entrypoint", "env", "-w", "/tmp/work"]
+        .map(String::from)
+        .into();
+    create.extend(cli.container.options.iter().cloned());
+    if let Some(filter) = seccomp_filter(cli) {
+        create.extend([
+            "--security-opt".into(),
+            format!("seccomp={}", filter.display()),
+        ]);
+    }
+    for (name, value) in &cli.env {
+        create.extend(["-e".into(), format!("{name}={value}")]);
+    }
+    let profile = std::env::var_os("LLVM_PROFILE_FILE")
+        .map(PathBuf::from)
+        .filter(|_| neoc.is_some());
+    if let Some(file) = &profile {
+        // neoc is process 1 in every container, so the pattern's `%p` alone would give each run the same name, and
+        // each copy back would replace the last: the name says which run of this suite it is
+        static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let run = RUN.fetch_add(1, Ordering::SeqCst);
+        let name = file.file_name().unwrap().to_string_lossy();
+        create.extend([
+            "-e".into(),
+            format!(
+                "LLVM_PROFILE_FILE=/tmp/neoc-profile/container-{}-{run}-{name}",
+                std::process::id()
+            ),
+        ]);
+    }
+    create.push(LUTE_IMAGE.into());
+    for name in &cli.container.unset {
+        create.extend(["-u".into(), name.clone()]);
+    }
+    create.extend(command.iter().cloned());
+    let created = docker(&create);
+    assert!(
+        created.status.success(),
+        "docker create: {}",
+        String::from_utf8_lossy(&created.stderr)
+    );
+    let id = String::from_utf8_lossy(&created.stdout).trim().to_owned();
+    let copy = |from: String, to: String| {
+        let copied = docker(&["cp".into(), "-q".into(), from.clone(), to]);
+        assert!(
+            copied.status.success(),
+            "docker cp {from}: {}",
+            String::from_utf8_lossy(&copied.stderr)
+        );
+    };
+    copy(
+        format!("{}/.", cli.work().join(&cli.folder).display()),
+        format!("{id}:/tmp/work"),
+    );
+    if let Some(neoc) = &neoc {
+        copy(
+            neoc.display().to_string(),
+            format!("{id}:/usr/local/bin/neoc"),
+        );
+    }
+    let ran = output_within(
+        Command::new("docker").args(["start", "-a", &id]),
+        None,
+        cli.deadline,
+    );
+    if let Some(dir) = profile.as_ref().and_then(|file| file.parent()) {
+        // none when the profile could not be written: the report then misses the lines, which the gate shows
+        let _ = docker(&[
+            "cp".into(),
+            "-q".into(),
+            format!("{id}:/tmp/neoc-profile/."),
+            dir.display().to_string(),
+        ]);
+    }
+    let _ = docker(&["rm".into(), "-f".into(), id]);
+    let out = ran.unwrap_or_else(|why| {
+        panic!(
+            "scenario \"{}\": {why}: {command:?} in Lute's image",
+            cli.scenario
+        )
+    });
+    Run {
+        status: out.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+    }
+}
+
+#[then(regex = r"^Lute exits with status (\d+)$")]
+fn lute_exits_with(cli: &mut Cli, status: i32) {
+    assert_eq!(lute_run(cli).status, status, "Lute: {:?}", lute_run(cli));
+}
+
 fn lute_run(cli: &Cli) -> &Run {
     cli.lute
         .as_ref()
@@ -916,6 +1200,72 @@ fn both_report_on_stderr(cli: &mut Cli, text: String) {
             run.stderr.contains(&text),
             "{who} did not report `{text}`: {run:?}"
         );
+    }
+}
+
+/// The folders this suite runs: neoc's own `features/`, then the `features/` folder of each runtime crate (every crate
+/// under `crates/neoc-vm*`, found by its `Cargo.toml`: the engine, `std:*`, `lib:*` and `@lute/*`, which this binary
+/// links). A runtime crate's features document its module's capabilities as user stories and run here, against the
+/// built binary, like any other; nothing but the folder itself decides that they run. The `features/` folders of other
+/// crates belong to other runners (Karate, the module kit).
+fn feature_folders() -> Vec<PathBuf> {
+    let crates = PathBuf::from(REPO).join("crates");
+    let children = |dir: &std::path::Path| -> Vec<PathBuf> {
+        fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_dir())
+            .collect()
+    };
+    let mut pending: Vec<PathBuf> = children(&crates)
+        .into_iter()
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("neoc-vm"))
+        })
+        .collect();
+    let mut folders = Vec::new();
+    while let Some(dir) = pending.pop() {
+        if dir.join("Cargo.toml").is_file() {
+            if dir.join("features").is_dir() {
+                folders.push(dir.join("features"));
+            }
+        } else {
+            // a group of crates, one per folder (`neoc-vm-lib/<m>`, `neoc-vm-lute-native/<m>`)
+            pending.extend(children(&dir));
+        }
+    }
+    folders.sort();
+    folders.insert(
+        0,
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("features"),
+    );
+    folders
+}
+
+/// cucumber's own parser over each of [`feature_folders`], in turn. An `--input <glob>` on the command line replaces
+/// them, as it replaces the one folder of the stock parser: an absolute glob runs one crate's features alone.
+struct Folders;
+
+impl cucumber::Parser<Vec<PathBuf>> for Folders {
+    type Cli = cucumber::parser::basic::Cli;
+    type Output = futures::stream::Iter<
+        std::vec::IntoIter<cucumber::parser::Result<cucumber::gherkin::Feature>>,
+    >;
+
+    fn parse(self, folders: Vec<PathBuf>, cli: Self::Cli) -> Self::Output {
+        if cli.features.is_some() {
+            return cucumber::parser::Basic::new().parse(PathBuf::new(), cli);
+        }
+        let features = folders
+            .into_iter()
+            .flat_map(|folder| {
+                cucumber::parser::Basic::new()
+                    .parse(folder, Self::Cli::default())
+                    .into_inner()
+            })
+            .collect::<Vec<_>>();
+        futures::stream::iter(features)
     }
 }
 
@@ -970,7 +1320,8 @@ where
             })
     };
     let writer = futures::executor::block_on(
-        Cli::cucumber()
+        Cli::cucumber::<PathBuf>()
+            .with_parser(Folders)
             .fail_on_skipped()
             .before(|_, _, scenario, cli| {
                 STARTED.fetch_add(1, Ordering::SeqCst);
@@ -981,7 +1332,7 @@ where
                 async {}.boxed_local()
             })
             .with_cli(options)
-            .filter_run(concat!(env!("CARGO_MANIFEST_DIR"), "/features"), selected),
+            .filter_run(feature_folders(), selected),
     );
     (
         STARTED.load(Ordering::SeqCst),
@@ -1044,6 +1395,28 @@ fn check_the_guards() {
     );
 }
 
+/// The probe of `the process whose id is in <file> has ended` takes only a gone process or a zombie for an end: a `ps`
+/// that failed (`BusyBox` rejects `-p`) or cannot read the process table fails the step instead.
+fn check_the_process_probe() {
+    let own = || String::from("Ss");
+    assert_eq!(still_runs("S", "", own), Ok(true));
+    assert_eq!(still_runs("R+", "", own), Ok(true));
+    assert_eq!(still_runs("Z+", "", own), Ok(false), "a zombie has ended");
+    assert_eq!(
+        still_runs("", "", own),
+        Ok(false),
+        "a process gone has ended"
+    );
+    assert!(
+        still_runs("", "ps: unrecognized option: p", own).is_err(),
+        "a ps that rejected its options cannot tell"
+    );
+    assert!(
+        still_runs("", "", String::new).is_err(),
+        "a ps that sees no process, not even this one, cannot tell"
+    );
+}
+
 /// At least one scenario ran.
 fn selection_is_valid(ran: usize) -> bool {
     ran > 0
@@ -1103,13 +1476,22 @@ fn run_the_suite() -> usize {
     // `@needs-docker` scenarios run Lute's Linux image, so they run where Docker runs Linux containers: Unix hosts.
     // They and the `@needs-lute` ones (the pinned Lute, fetched by `scripts/lute.sh`) fail when their tool is missing;
     // a lane without it leaves them out by tag (`CUCUMBER_FILTER_TAGS='not @needs-docker'` in CI's macOS lane,
-    // `'not @needs-docker and not @needs-lute'` in its Windows lane).
+    // `'not @needs-docker and not @needs-lute'` in its Windows lane). `@macos` and `@linux` scenarios check what only
+    // that system answers (how it names a program deleted while it runs), and run on it alone. A tag on the Feature or
+    // the Rule counts for each scenario under it, as it does in a `--tags` expression.
     let unix = cfg!(unix);
-    let (ran, failed) = run_features(None, move |_, _, scenario| {
-        unix || !scenario
+    let (ran, failed) = run_features(None, move |feature, rule, scenario| {
+        feature
             .tags
             .iter()
-            .any(|tag| tag == "unix" || tag == "needs-docker")
+            .chain(rule.iter().flat_map(|rule| &rule.tags))
+            .chain(&scenario.tags)
+            .all(|tag| match tag.as_str() {
+                "unix" | "needs-docker" => unix,
+                "macos" => cfg!(target_os = "macos"),
+                "linux" => cfg!(target_os = "linux"),
+                _ => true,
+            })
     });
     assert!(!failed, "the features failed");
     assert!(
@@ -1126,6 +1508,7 @@ fn main() {
         _ => {}
     }
     check_the_guards();
+    check_the_process_probe();
     guards_ignore_the_environment();
     ambient_flags_do_not_suppress_the_run();
     println!("{} scenarios ran", run_the_suite());

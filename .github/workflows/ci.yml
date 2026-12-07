@@ -94,6 +94,9 @@ jobs:
       # the selector decides what every other job runs: its own tests run on every change
       - name: Test the change selector
         run: python3 -m unittest discover -s scripts
+      # the coverage script's own rules (marker test names, its out-dir), on fixtures: no Cargo, no Rust build
+      - name: Check the coverage script's rules
+        run: scripts/lute-coverage.check.sh
       # the selector's black-box spec (Gherkin, run by behave as fd-build names for a Python CLI): it drives the entry point on temporary Git repositories
       - name: Spec the change selector (behave)
         run: pipx run --spec behave==1.3.3 behave scripts/features

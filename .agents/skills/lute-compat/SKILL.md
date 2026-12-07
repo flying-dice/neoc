@@ -30,11 +30,134 @@ A step is done when its gates pass. Run them from the repository root.
 | Scoreboard | `cargo build -p neoc && scripts/lute.sh run scripts/lute-tests.luau --at-least "$(cat scripts/lute-tests.floor)"` (add `--neoc "$CARGO_TARGET_DIR/debug/neoc"` when the target directory is elsewhere) | Lute's own test files pass on neoc, run as `lute test` runs them; the floor only rises |
 | Scoreboard self-check | `scripts/lute.sh run scripts/lute-tests.check.luau` (same `--neoc`) | the scoreboard tells passing from failing |
 | Executable spec | `cargo test -p neoc --test features` (Docker running for `@needs-docker`, the network once for `@needs-lute`, which fetches the pinned Lute; CI runs `@needs-docker` on Linux and `@needs-lute` on Linux and macOS) | each story criterion as Gherkin against the built neoc; feature 030 compares scripts with Lute's own image |
-| Coverage | `scripts/lute-coverage.sh` | both gates (white box, black box) over the Lute code; read missed lines as missing scenarios or dead code; exits 1 while any line is missed |
+| Coverage | `scripts/lute-coverage.sh`; one crate: `scripts/lute-coverage.sh <out> both <package>` | both gates (white box, black box) over the Lute code, or over one crate's source driven by its own features ([below](#per-crate-features-and-coverage)); read missed lines as missing scenarios or dead code; exits 1 while any line is missed. `<out>` must be a new or empty folder (the script marks it, and refuses a folder holding anything else, or one it cannot list), and holds one scope's reports: a crate's, or the Lute-wide run's. The scope is written into the mark when the folder is claimed; a run of another scope there, `summary` included, is refused, and so is a mark with no scope (an out-dir from before the rule: give a new one). A gate run claims the folder (`summary` claims nothing), and runs that share a folder go one after another, never at once. The script's own rules (marker test names, the out-dir) are checked on fixtures by `scripts/lute-coverage.check.sh`, which CI's `lint` job runs |
 | Performance against Lute | `crates/neoc/benchmarks/lute/bench.sh` | Lute's library (`@std`, `@batteries`) and `@lute/*` on neoc, paired against a release build of the pinned Lute (the published arm64 binary is unoptimised); the only performance reference for the Lute work |
 | Rust | `cargo fmt --check`, `cargo clippy -p <crate> --all-targets -- -D warnings`, `cargo test -p <crate>` for each crate touched; `cargo deny check` | house lints (no `unsafe_code` outside a documented FFI crate, no `unwrap`/`expect`/`panic`) and the dependency policy |
 
 Measurements are local evidence (Docker on the developer's machine); label them so.
+
+## Per-crate features and coverage
+
+Every runtime crate (`crates/neoc-vm*`: each `@lute/*` module, the engine, `std:*`, `lib:*`) carries its own
+specification and is held to both coverage gates on its own source. `crates/neoc-vm-lute-native/process` is the
+template; copy its shape.
+
+- **Layout.** `README.md` at the crate root (what the module is, its Lute reference: the `definitions/*.luau` file and
+  the C++, how to run its tests) and `features/*.feature` beside it. One feature per capability, written as a user
+  story ("As a script author I want to run a program and read what it wrote"). Each expected output is what the pinned
+  Lute prints for the same script: check it against Lute's image (`ghcr.io/luau-lang/lute:1.0.0`, digest in
+  `crates/neoc/tests/features.rs`) when writing the scenario, and on macOS against the pinned Lute
+  (`scripts/lute.sh`), and say so in the feature's description. Where neoc differs on purpose, the feature says so and
+  story 030 records it.
+- **Errors in the features, variants in the units.** The rule is that edge variants (each number format, each field,
+  each index an error names) belong to the unit tests. The black-box gate pulls the other way: every error line must
+  be reached by a scenario. Settle it so: one capability-level "refused in Lute's words" scenario per entry point, with
+  one example of each documented error class, and no two of the same class (`process options must be a table`,
+  `Invalid stdio kind`, `process option 'env' must be a table`, one `string expected`). Every other variant is a unit
+  test.
+- **The runner.** The features run against the built `neoc` binary, as a user runs it, in `neoc`'s cucumber suite
+  (`crates/neoc/tests/features.rs`), which finds the `features/` folder of every crate under `crates/neoc-vm*` by its
+  `Cargo.toml` (a README edit cannot switch a suite off). No test target in the crate, no `neoc-vm` dev-dependency (it
+  would build the crate twice). A scenario writes a script, runs `neoc run --allow <module> main.luau` (grants as a
+  user gives them) and checks stdout, stderr and the exit status. Reuse the suite's steps; add a generic step there
+  only when none fits, and keep it generic (`a copy of neoc at`, `the process whose id is in <file> has ended`). Tags,
+  on a scenario or on the whole Feature: `@unix` for anything that runs `sh` or `perl`, `@macos`/`@linux` for a
+  platform's own answer, `@needs-docker` for a live comparison with Lute's image. Short loop: `cargo test -p neoc
+  --test features -- --input "$PWD/<crate>/features/*.feature"`.
+- **Scenarios own their environment.** The runner keeps the caller's environment apart from `HOME` and neoc's own
+  variables, so a scenario sets what its script depends on: `SHELL=/bin/sh` for POSIX command lines (a `Background`
+  does it for a whole feature), every proxy variable a client reads when it tests proxies (empty counts as unset). A
+  process counts as ended once `ps` shows it gone or a zombie, since a container's first process may reap no orphan;
+  a `ps` that fails (BusyBox has no `-p`) or sees no process at all is an error, never an end, and a script that asks
+  `ps` itself treats its silence the same way. A scenario that checks something happened while the script ran asserts
+  it from inside the script, after it has seen the thing it acts on (a resume that succeeded, a live process id),
+  since the end of the run would pass for it.
+- **The black box first, in a container.** What the system does to neoc from outside a scenario can often set up in a
+  container of Lute's image, with neoc and Lute side by side (`@linux @needs-docker`: the neoc under test, a Linux
+  build, is copied in): `the container runs as the user <uid:gid>` (no entry in the password database), `the
+  container's programs start without <VAR>`, `the container's system refuses the call <name>` (a seccomp filter that
+  answers `EPERM`), then `I compare the script <file> under neoc and under Lute in Lute's image`. Files go in and out
+  with `docker cp`, so the step works where the Docker client itself runs in a container, and an instrumented neoc's
+  profile is copied back, so the Linux black box counts those lines.
+- **Unit tests** live beside the code in `<file>_tests.rs` (`#[cfg(test)] #[path = "<file>_tests.rs"] mod tests;`),
+  not counted by either gate. What would end or change the test program (an exit, the working folder, its environment,
+  its own binary, a signal disposition) runs in a child: the test re-runs its binary on an `#[ignore]`d child test,
+  with the environment it needs set on the child (see `in_a_child` in `process/src/lib_tests.rs`). A child run from
+  another name of the binary uses a hard link, not a copy: Linux refuses to start a file that some process holds open
+  for writing (`ETXTBSY`), and a sibling test that forks while the copy is written holds it so. Where a copy cannot be
+  avoided (another file system), run it until it starts before the test uses it. A test that only sets variables and
+  starts the test binary runs on every system; one that asserts what the C library answers names each library it
+  asserts (`target_env = "gnu"`, `"musl"`, `target_vendor = "apple"`) and is compiled for those alone. A test of a
+  cleanup checks the code under test cleaned up (the process is reaped: `waitpid` finds no such child), never cleans
+  up itself first.
+- **Coverage, both gates, 100% of the crate's `src/` lines**: `scripts/lute-coverage.sh <out> both <package>`.
+  White box is `cargo llvm-cov -p <package> --lib` (unit tests alone). Black box is the instrumented `neoc` (`cargo
+  llvm-cov show-env`) driven by that crate's features alone (`--child-run-only --input <crate>/features/*.feature`, so
+  neither the scoreboard nor another crate's scenarios count). Report each gate's per-file table before and after.
+  The gate is run by hand for each local pull request; CI does not run it.
+- **A seam, not a marker.** An error path that is awkward to reach gets a test. When only the system can fail it,
+  reach it through a seam a unit test substitutes:
+  - **A generic reader.** `Reader::start` takes `impl Pipe`; the test passes a pipe whose reads fail.
+  - **The system call as a closure.** `until_ended` takes the `waitid`, and `Live::wait_until` the wait that blocks;
+    the test passes one that is interrupted or refused.
+  - **A lookup passed in.** `home_from` takes the account lookup; the test passes one that finds nothing.
+  - **The real failure, made by the test.** The test reaps a child behind the wait's back, as the kernel does under an
+    ignored `SIGCHLD`.
+
+  A seam costs nothing and never changes what production does: a generic parameter or a function pointer, a trait
+  with one production implementation, or `cfg(test)`. Never a runtime flag or an environment variable that a
+  production path reads.
+
+  Before calling a path unreachable, try to reach it from outside, and compare what neoc and Lute do there. Each of
+  this crate's former exclusions could be reached, and two hid parity bugs: an ignored `SIGCHLD` broke `run` on Linux,
+  and so did a sandbox that refuses `waitid` (Lute never calls it). Three of its unit-only lines are reached from
+  outside on Linux, in a container: no `HOME` and no account, a refused `waitid`, a refused `wait4`; and so is a line
+  only macOS had reached, `execPath` failing, under a filter that refuses to read `/proc/self/exe`. Run the gate on
+  Linux too (in a `rust` container with the Docker socket and CLI): a line one system never takes shows only there.
+- **Markers**, each with its reason, at the end of the line or on comment lines just above it. The coverage script
+  drops the marked lines from the gate the marker names, lists each one with its reason and unit test, and counts each
+  crate's markers for each system (`excluded`; `unit-only`: out of the black box there; `black-box`: an `except`
+  marker that names it) in a table and in `<out>/markers.tsv`, one line per crate and system, so that the counts of
+  several crates add up.
+  - `// coverage-unit-only: <reason>` leaves the line out of the black box only. The reason names the system
+    condition the built binary cannot be put in from outside, and why not ("hard to set up" is no reason), and ends
+    with ``Unit test: `<path::to::test>` ``, the full name the test harness gives the test that reaches the line
+    through a seam and asserts it (`spawn::tests::...`; the run fails unless `cargo test -p <package> --lib -- --list`
+    lists exactly that name, so a stale path or a helper's name fails). The name is checked on each system that needs
+    the test: one that compiles the line (it has a line record in that run's reports) and leaves it out of the black
+    box (its `except` list does not name the system). There the test must reach the line, so it must be compiled
+    there too. On any other system the name is listed as "not checked here": a line under `cfg(unix)` is not
+    compiled on Windows, and neither is its `#[cfg(unix)]` test. A line compiled on a system whose unit tests cannot
+    reach it there (a Unix-only seam) fails that system's white box anyway, and its name check fails with it. The
+    list of tests, and the crate's folder, are written by a gate run and kept under `<out>` (`unit-tests/`,
+    `package.tsv`), so `summary` reads them and runs no Cargo.
+  - `// coverage-unit-only except linux[, windows]: <reason>` is the same where the black box reaches the line on the
+    systems named (a container on Linux) and counts it there; the reason says why the others cannot. After a
+    black-box run the script checks each line whose marker names that system: one the black box there does not hit,
+    or a marker on a line with no code, fails the run. The other systems' lines are listed as not checked. No CI lane
+    produces black-box coverage yet: the gate runs locally on macOS and in a Linux container (below), so until a lane
+    does, the reviewer runs it in the container and keeps the check for `except linux` (and for `except windows`, by
+    reading, until a Windows run produces coverage).
+  - **The Linux container run**: a `rust:<toolchain>-bookworm` container with the Docker socket mounted, a Docker
+    CLI that has `docker cp -q` (Docker 27, for example copied out of the `docker:27` image; bookworm's `docker.io`
+    is 20.10 and has not), `llvm-tools-preview` and `cargo-llvm-cov`, the worktree mounted and the target
+    folder in a named volume (removed after), runs `scripts/lute-coverage.sh <out> both <package>`; its
+    `@linux @needs-docker` scenarios start containers of Lute's image beside it.
+  - `// coverage-excluded: <reason>` leaves the line out of both gates. Use it for what no test can reach: a
+    platform's branch, an abort or OOM path, a task join that fails only on a panic the code cannot raise.
+
+  A line no test reaches and no reason excuses is a missing story or dead code. Delete dead code. Data, such as a
+  table of libuv's error texts, is a table, not a `match`.
+- **No coverage gaming.** Every test asserts what it runs. A covered line whose breakage no test catches is a gap.
+  Check doubtful lines by mutation: break the line, see a test fail, revert. In the pilot, eight covered lines
+  survived:
+  - A filter with no test at its boundary: the 1024-byte `SHELL`, an empty `cwd`.
+  - A conversion applied at a call site no test exercises: NUL truncation, CRLF on stderr.
+  - A guard that did what the platform already does, and was wrong on glibc.
+  - Two `flush()` calls with no effect: `std::process::exit` already writes Rust's and C's buffers out, and no module
+    leaves a partial line in Rust's `stdout`. They were deleted.
+
+  Neither shape code only to hide an unreached branch from the line count, nor fold an error path onto a covered line.
 
 ## The loop
 

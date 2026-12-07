@@ -68,127 +68,56 @@ pub fn os_bytes(text: &std::ffi::OsStr) -> Vec<u8> {
     }
 }
 
-/// libuv's text for an I/O error (`uv_strerror`), for the errors starting and reading a process can meet.
+/// libuv's text (`uv_strerror`) for each error number that finding a folder or a program, and starting and reading a
+/// process, can meet. A table, not a `match`: it is data, read by one lookup.
+#[cfg(unix)]
+const UV_TEXT: [(rustix::io::Errno, &str); 19] = {
+    use rustix::io::Errno;
+    [
+        (Errno::ACCESS, "permission denied"),
+        (Errno::PERM, "operation not permitted"),
+        (Errno::NOENT, "no such file or directory"),
+        (Errno::NOTDIR, "not a directory"),
+        (Errno::ISDIR, "illegal operation on a directory"),
+        (Errno::INVAL, "invalid argument"),
+        (Errno::BADF, "bad file descriptor"),
+        (Errno::LOOP, "too many symbolic links encountered"),
+        (Errno::NAMETOOLONG, "name too long"),
+        (Errno::NOMEM, "not enough memory"),
+        (Errno::TXTBSY, "text file is busy"),
+        (Errno::NOEXEC, "exec format error"),
+        (Errno::TOOBIG, "argument list too long"),
+        (Errno::MFILE, "too many open files"),
+        (Errno::NFILE, "file table overflow"),
+        (Errno::AGAIN, "resource temporarily unavailable"),
+        (Errno::PIPE, "broken pipe"),
+        (Errno::IO, "i/o error"),
+        (Errno::FAULT, "bad address in system call argument"),
+    ]
+};
+
+/// libuv's text for each kind of error the system's codes map to elsewhere (Windows, `uv_translate_sys_error`).
+#[cfg(not(unix))]
+const UV_TEXT: [(io::ErrorKind, &str); 6] = [
+    (io::ErrorKind::NotFound, "no such file or directory"),
+    (io::ErrorKind::PermissionDenied, "permission denied"),
+    (io::ErrorKind::InvalidInput, "invalid argument"),
+    (io::ErrorKind::NotADirectory, "not a directory"),
+    (io::ErrorKind::BrokenPipe, "broken pipe"),
+    (io::ErrorKind::OutOfMemory, "not enough memory"),
+];
+
+/// libuv's text for an I/O error (`uv_strerror`): on Unix by its error number (an error that carries none has no
+/// libuv code, and is an unknown error), elsewhere by its kind.
 pub fn strerror(error: &io::Error) -> String {
     #[cfg(unix)]
-    if let Some(code) = error.raw_os_error() {
-        use rustix::io::Errno;
-        let text = match Errno::from_raw_os_error(code) {
-            Errno::ACCESS => "permission denied",
-            Errno::PERM => "operation not permitted",
-            Errno::NOENT => "no such file or directory",
-            Errno::NOTDIR => "not a directory",
-            Errno::ISDIR => "illegal operation on a directory",
-            Errno::INVAL => "invalid argument",
-            Errno::BADF => "bad file descriptor",
-            Errno::LOOP => "too many symbolic links encountered",
-            Errno::NAMETOOLONG => "name too long",
-            Errno::NOMEM => "not enough memory",
-            Errno::TXTBSY => "text file is busy",
-            Errno::NOEXEC => "exec format error",
-            Errno::TOOBIG => "argument list too long",
-            Errno::MFILE => "too many open files",
-            Errno::NFILE => "file table overflow",
-            Errno::AGAIN => "resource temporarily unavailable",
-            Errno::PIPE => "broken pipe",
-            Errno::IO => "i/o error",
-            Errno::FAULT => "bad address in system call argument",
-            _ => "unknown error",
-        };
-        return text.to_owned();
-    }
-    // Elsewhere (Windows) by kind, as libuv maps the system's codes (`uv_translate_sys_error`).
-    match error.kind() {
-        io::ErrorKind::NotFound => "no such file or directory",
-        io::ErrorKind::PermissionDenied => "permission denied",
-        io::ErrorKind::InvalidInput => "invalid argument",
-        io::ErrorKind::NotADirectory => "not a directory",
-        io::ErrorKind::BrokenPipe => "broken pipe",
-        io::ErrorKind::OutOfMemory => "not enough memory",
-        _ => "unknown error",
-    }
-    .to_owned()
+    let key = error.raw_os_error().map(rustix::io::Errno::from_raw_os_error);
+    #[cfg(not(unix))]
+    let key = Some(error.kind());
+    let known = UV_TEXT.iter().find(|(code, _)| Some(*code) == key);
+    known.map_or("unknown error", |(_, text)| text).to_owned()
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{c_str, check_arg, check_string, os_bytes, os_string, strerror};
-
-    #[test]
-    fn a_string_ends_at_its_first_nul_as_c_reads_it() {
-        assert_eq!(c_str(b"a\0b".to_vec()), b"a");
-        assert_eq!(c_str(b"ab".to_vec()), b"ab");
-    }
-
-    #[test]
-    fn arguments_are_read_as_luau_check_string_reads_them() {
-        use neoc_vm_core::mlua::{Lua, Value};
-        let lua = Lua::new();
-        let text = |value: Value| check_string(&lua, value, 2, "f");
-        assert_eq!(text(Value::String(lua.create_string("a\0b").unwrap())).unwrap(), b"a\0b");
-        assert_eq!(text(Value::Integer(12)).unwrap(), b"12");
-        assert_eq!(text(Value::Number(1.5)).unwrap(), b"1.5");
-        let refused = |value: Value| match text(value) {
-            Err(neoc_vm_core::lute::LuteError::Located(message)) => message,
-            _ => String::from("not refused"),
-        };
-        assert_eq!(refused(Value::Nil), "invalid argument #2 to 'f' (string expected, got nil)");
-        assert_eq!(
-            refused(Value::Boolean(true)),
-            "invalid argument #2 to 'f' (string expected, got boolean)"
-        );
-        let args = [Value::Integer(7)];
-        assert_eq!(check_arg(&lua, &args, 1, "g").unwrap(), b"7");
-        let missing = match check_arg(&lua, &args, 2, "g") {
-            Err(neoc_vm_core::lute::LuteError::Located(message)) => message,
-            _ => String::from("not refused"),
-        };
-        assert_eq!(missing, "missing argument #2 to 'g' (string expected)");
-    }
-
-    #[test]
-    fn system_strings_round_trip_as_bytes() {
-        let bytes = b"caf\xc3\xa9".to_vec();
-        assert_eq!(os_bytes(&os_string(bytes.clone())), bytes);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn every_error_number_has_libuvs_wording() {
-        use rustix::io::Errno;
-        for (errno, text) in [
-            (Errno::ACCESS, "permission denied"),
-            (Errno::PERM, "operation not permitted"),
-            (Errno::NOENT, "no such file or directory"),
-            (Errno::NOTDIR, "not a directory"),
-            (Errno::ISDIR, "illegal operation on a directory"),
-            (Errno::INVAL, "invalid argument"),
-            (Errno::BADF, "bad file descriptor"),
-            (Errno::LOOP, "too many symbolic links encountered"),
-            (Errno::NAMETOOLONG, "name too long"),
-            (Errno::NOMEM, "not enough memory"),
-            (Errno::TXTBSY, "text file is busy"),
-            (Errno::NOEXEC, "exec format error"),
-            (Errno::TOOBIG, "argument list too long"),
-            (Errno::MFILE, "too many open files"),
-            (Errno::NFILE, "file table overflow"),
-            (Errno::AGAIN, "resource temporarily unavailable"),
-            (Errno::PIPE, "broken pipe"),
-            (Errno::IO, "i/o error"),
-            (Errno::FAULT, "bad address in system call argument"),
-            (Errno::DOM, "unknown error"),
-        ] {
-            assert_eq!(strerror(&std::io::Error::from_raw_os_error(errno.raw_os_error())), text);
-        }
-    }
-
-    #[test]
-    fn system_errors_are_worded_as_libuv_words_them() {
-        assert_eq!(
-            strerror(&std::io::Error::from(std::io::ErrorKind::NotFound)),
-            "no such file or directory"
-        );
-        #[cfg(unix)]
-        assert_eq!(strerror(&std::io::Error::from_raw_os_error(2)), "no such file or directory");
-    }
-}
+#[path = "uv_tests.rs"]
+mod tests;
