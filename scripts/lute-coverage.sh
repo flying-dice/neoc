@@ -16,7 +16,7 @@
 # The reason names the system condition, and a unit-only reason names its unit test by its full name: "Unit test:
 # `<path::to::test>`" (the run fails unless `cargo test -p <package> --lib -- --list` lists exactly that name, on a
 # system that compiles the line and leaves it out of the black box; elsewhere the name is listed as not checked here).
-# The list is written by a gate run and kept under <out-dir>/tests, so `summary` builds nothing.
+# The list is written by a gate run and kept under <out-dir>/unit-tests, so `summary` builds nothing.
 # A marker at the end of a line marks that line; on lines of its own (the reason may run on over further comment lines)
 # it marks the first code line after it. Each marked line is listed with its reason and test, and each crate's markers
 # are counted for each system (`excluded`; `unit-only`: out of the black box there; `black-box`: unit-only elsewhere,
@@ -29,7 +29,11 @@
 #   scripts/lute-coverage.sh [out-dir] [white|black|both|summary] [package]
 #
 # Default out-dir target/lute-coverage; with no second argument (or `both`) both gates run (a cold build takes a long
-# while). `summary` only prints the tables of the lcov files an earlier run left.
+# while). `summary` only prints the tables of the lcov files an earlier run left, and runs no Cargo: the crate's folder
+# and its unit tests come from what the gate run saved beside them.
+# The out-dir is the script's own: it must be new or empty, and the script marks it (`.lute-coverage`) and from then on
+# replaces only the files it writes there. A folder that holds anything else, and no mark, is refused (exit 2), so a
+# mistyped out-dir (`crates/neoc`) loses nothing.
 # With a package (`neoc-vm-lute-process`), one crate's gates, scoped to its src/: white box is its unit tests alone
 # (`cargo llvm-cov -p <package> --lib`); black box is the instrumented neoc driven by that crate's own features/ only
 # (no scoreboard, none of the other features), so each crate's stories are seen to reach each of its lines.
@@ -52,7 +56,16 @@ case "$only" in
     exit 2
     ;;
 esac
-mkdir -p "$out"
+# the out-dir is the script's own (see above): new or empty, then marked; or marked by an earlier run
+if [ ! -f "$out/.lute-coverage" ]; then
+  if [ -e "$out" ] && [ -n "$(ls -A "$out")" ]; then
+    echo "lute-coverage.sh: refusing to write into $out: it holds files this script did not make (it has no" >&2
+    echo ".lute-coverage mark); give a new or empty folder" >&2
+    exit 2
+  fi
+  mkdir -p "$out"
+  echo "made by scripts/lute-coverage.sh, which replaces the files it writes here" >"$out/.lute-coverage"
+fi
 # where the instrumented builds go: llvm-cov-target under the target folder, as cargo-llvm-cov puts them (a relative
 # CARGO_TARGET_DIR is cargo's relative to here, the workspace root; made absolute, as the feature runner starts neoc
 # from each scenario's own folder)
@@ -62,12 +75,22 @@ case "$base" in
   *) base="$PWD/$base" ;;
 esac
 
-if [ -n "$package" ]; then
-  # the crate's folder, from cargo's id for it: path+file:///<dir>#<name>@<version>
+if [ -n "$package" ] && [ "$only" = summary ]; then
+  # the crate's folder, as the gate run saved it (summary runs no Cargo)
+  crate="$(awk -F'\t' -v p="$package" '$1 == p { print $2 }' "$out/package.tsv" 2>/dev/null || true)"
+  if [ -z "$crate" ]; then
+    echo "no saved folder for $package in $out/package.tsv: run a gate for it first" >&2
+    exit 1
+  fi
+  scope="${crate}/src/"
+  packages=("$package")
+elif [ -n "$package" ]; then
+  # the crate's folder, from cargo's id for it: path+file:///<dir>#<name>@<version>, saved for `summary`
   id="$(cargo pkgid -p "$package")"
   dir="${id#path+file://}"
   dir="${dir%%#*}"
   crate="${dir#"$PWD"/}"
+  printf '%s\t%s\n' "$package" "$crate" >"$out/package.tsv"
   scope="${crate}/src/"
   packages=("$package")
 else
@@ -178,7 +201,7 @@ marker_rows() {
 # The file that holds a crate's unit tests, by their full names (`spawn::tests::name`), one per line: the inventory the
 # markers' named tests are checked against.
 inventory_of() {
-  echo "$out/tests/$(echo "$1" | tr / _).txt"
+  echo "$out/unit-tests/$(echo "$1" | tr / _).txt"
 }
 
 # Lists each crate's unit tests, as the test harness names them (`cargo test -p <package> --lib -- --list`), into its
@@ -187,7 +210,7 @@ inventory_of() {
 # builds nothing.
 list_unit_tests() {
   local crate package
-  mkdir -p "$out/tests"
+  mkdir -p "$out/unit-tests"
   while read -r crate; do
     [ -n "$crate" ] || continue
     package="$(awk -F'"' '/^\[package\]/ { p = 1; next } /^\[/ { p = 0 } p && /^name *=/ { print $2; exit }' "$crate/Cargo.toml")"
@@ -237,7 +260,7 @@ report_markers() {
     elif ! grep -qxF "$at" "$out/compiled.txt"; then
       echo "      unit test: $test (not checked here: $os does not compile the line)"
     elif [ ! -f "$(inventory_of "$crate")" ]; then
-      echo "      unit test: $test (not checked: no list of $crate's unit tests in $out/tests; a gate run writes it)"
+      echo "      unit test: $test (not checked: no list of $crate's unit tests in $out/unit-tests; a gate run writes it)"
       failed=1
     elif grep -qxF "$test" "$(inventory_of "$crate")"; then
       echo "      unit test: $test"
@@ -310,7 +333,7 @@ gates=()
 # the markers, read once (the source does not change during the run), and the unit tests they may name
 markers="$(marker_rows)"
 if [ "$only" != summary ]; then
-  rm -rf "$out/tests"
+  # each crate's list replaced file by file (a list that cannot be written again is left empty, and its names fail)
   list_unit_tests
 fi
 
