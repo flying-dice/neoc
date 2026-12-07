@@ -126,8 +126,9 @@ cargo build --release --locked
 mkdir -p mods && cp target/release/libmy_lib.dylib mods/my_lib.dylib     # .so on Linux
 ./neoc module check mods/my_lib.dylib       # reads the file, runs nothing: prints the ABI, or what is wrong (exit 1)
 echo '{ "aliases": { "my_lib": "./mods/my_lib" } }' > .luaurc      # tests: local my_lib = require("@my_lib")
-for t in tests/*.luau; do      # one script per run: neoc's flags first, then the script
-  ./neoc run --no-prompt --allow my_lib,@neoc/io,@neoc/time "$t" || exit 1
+for t in tests/*.luau tests/*.test.lua; do      # one script per run: neoc's flags first, then the script
+  [ -e "$t" ] || continue                       # a pattern that matched nothing
+  ./neoc run --no-prompt --allow my_lib,@neoc/io,@neoc/time,@neoc/test "$t" || exit 1
 done
 ```
 
