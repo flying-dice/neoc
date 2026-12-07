@@ -295,6 +295,12 @@ gate = ["encode_ints"]          # the operations this reference gates (default a
   lists it with a `nil` `fn`, or leaves it out): it is reported `n/a: not provided`, is not gated for that reference
   (`gated: false` in `bench.json`), and the bench does not fail. Offer it and raise: a gated operation fails
   (`FAIL: raised ...`), an ungated one is reported `not gated: raised ...`.
+- **A side must finish.** `harness.run` prints a last line, `done`, when it has run every requested operation, and
+  every side (neoc, LuaJIT, Lute) must print it and write nothing to stderr, or the bench fails naming the side. An
+  exit status cannot say so: Lute v1.0.0 exits 0 after an uncaught error that follows a wait
+  ([`.issues/lute/an-uncaught-error-after-a-wait-exits-0.md`](../../.issues/lute/an-uncaught-error-after-a-wait-exits-0.md)),
+  which would otherwise leave no rows and read as `n/a: not provided`. "Not provided" is only for an operation the
+  script lists with a `nil` `fn` or leaves out, from a side that still finishes.
 - **The run.** `lute run <script> runtime=lute key=value...`, pinned to one CPU with its data memory capped like every
   side, in rotated trials. Every side is told its runtime (`runtime=neoc`, `runtime=lute`, `runtime=luajit`): the
   harness never guesses it from what the runtime has loaded, which neoc with `@lute/process` granted would fool.

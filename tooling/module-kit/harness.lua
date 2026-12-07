@@ -6,6 +6,10 @@
 -- Nothing is guessed from what the runtime has loaded (neoc with @lute/process granted has what Lute has).
 -- Run by hand without it, a script on LuaJIT (the `jit` global is LuaJIT's own) is luajit, any other neoc.
 --
+-- When it has run every requested operation the harness prints a last line, `done`. A side that exits without it has
+-- not finished, whatever its exit status (Lute v1.0.0 exits 0 after an uncaught error that follows a wait), and the
+-- kit fails it. An operation a side does not offer is `unsupported` or left out, and the side still prints `done`.
+--
 -- Script arguments (after the script, on neoc as on LuaJIT) are key=value options, read from `_NEOC_ARGS` (neoc)
 -- or `arg` (LuaJIT). Lute has neither: a Lute script hands its arguments over, `harness.run(operations, process.args)`
 -- with `local process = require("@lute/process")`. The options:
@@ -168,6 +172,7 @@ function harness.run(operations, args)
   if not found then
     error("no operation named " .. tostring(options.only))
   end
+  print("done")
 end
 
 return harness

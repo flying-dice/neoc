@@ -62,8 +62,13 @@ def runtime(path, output, version="1.0.0", record=None):
 
 
 def lines(**operations):
-    """What the harness prints for operations given as name=(seconds, check)."""
-    return "\n".join(f"time {name} {seconds}\ncheck {name} {check}" for name, (seconds, check) in operations.items())
+    """What the harness prints for operations given as name=(seconds, check), and its last line, `done`."""
+    return finished("\n".join(f"time {name} {seconds}\ncheck {name} {check}" for name, (seconds, check) in operations.items()))
+
+
+def finished(output):
+    """`output` and the last line the harness prints when it has run every operation."""
+    return output + "\ndone" if output else "done"
 
 
 def real_neoc():
@@ -843,7 +848,7 @@ class LuteBench(FakeRuntimes):
             os.environ["GITHUB_STEP_SUMMARY"] = str(module.root / "summary.md")
         self.linux(module.root)
         self.patch(kit, "NEOC", str(neoc))
-        self.patch(kit, "LUAJIT", str(runtime(module.root / "luajit", "", version="LuaJIT 2.1", record=module.root / "luajit.calls")))
+        self.patch(kit, "LUAJIT", str(runtime(module.root / "luajit", finished(""), version="LuaJIT 2.1", record=module.root / "luajit.calls")))
         self.patch(kit, "CACHE", module.root / "cache")
         self.patch(kit, "KIT", HERE)
         self.patch(kit, "kit", return_value=STUB)
@@ -895,7 +900,7 @@ class LuteBench(FakeRuntimes):
         self.assertEqual(self.entry(report)["result"], "not gated: slower than 1.5×")
 
     def test_a_gated_operation_that_raises_on_lute_fails(self):
-        code, report, table, _ = self.run_bench(lines(op=(0.001, "same")), "error op attempt to call a nil value")
+        code, report, table, _ = self.run_bench(lines(op=(0.001, "same")), finished("error op attempt to call a nil value"))
         self.assertEqual(code, 1)
         entry = self.entry(report)
         self.assertEqual(entry["result"], "FAIL: raised `attempt to call a nil value`")
@@ -903,12 +908,12 @@ class LuteBench(FakeRuntimes):
         self.assertIn("FAIL: raised", table)
 
     def test_an_ungated_operation_that_raises_on_lute_does_not_fail(self):
-        code, report, _, _ = self.run_bench(lines(op=(0.001, "same")), "error op boom", "gate = []")
+        code, report, _, _ = self.run_bench(lines(op=(0.001, "same")), finished("error op boom"), "gate = []")
         self.assertEqual(code, 0)
         self.assertEqual(self.entry(report)["result"], "not gated: raised `boom`")
 
     def test_an_operation_lute_reports_as_unsupported_is_not_gated(self):
-        code, report, _, _ = self.run_bench(lines(op=(0.002, "same")), "unsupported op")
+        code, report, _, _ = self.run_bench(lines(op=(0.002, "same")), finished("unsupported op"))
         self.assertEqual(code, 0)
         entry = self.entry(report)
         self.assertEqual((entry["result"], entry["gated"], entry["provided"]), ("n/a: not provided", False, False))
@@ -940,6 +945,66 @@ class LuteBench(FakeRuntimes):
         self.assertIn("::warning title=neoc module kit bench::reference lute-json NOT MEASURED", table)
         self.assertTrue((self.module.root / "summary.md").read_text().startswith("> **NOT MEASURED"))
         self.assertFalse(self.lute_calls.exists())   # the Lute side never ran
+
+    def crashed(self, stdout="", stderr="uncaught error after a wait", code=0):
+        """A stand-in Lute script that raises after a wait: Lute v1.0.0 prints the error and exits 0
+        (.issues/lute/an-uncaught-error-after-a-wait-exits-0.md), and never reaches the harness's last line."""
+        out = f"cat <<'EOF'\n{stdout}\nEOF\n" if stdout else ""
+        return f'#!/bin/sh\ncase "$1" in --version|-v) echo "1.0.0"; exit 0;; esac\n{out}echo "{stderr}" >&2\nexit {code}\n'
+
+    def bench_with_crashed_lute(self, **crash):
+        """`bench` against a Lute stand-in that crashed after a wait (a missing fixture read after yielding)."""
+        module = Module(self, MODULE.format(name="m", extra="") + "[bench]\nmax_ratio = 1.5\ntrials = 2\n"
+                        + LUTE_REFERENCE.format(extra=""),
+                        {"bench/bench.lua": "-- neoc side\n", "bench/bench.lute.luau": "-- lute side\n"})
+        cfg = module.config()
+        neoc = runtime(module.root / "neoc", lines(op=(0.002, "same")), version="neoc 0.0.0")
+        lute = module.root / "lute"
+        lute.write_text(self.crashed(**crash))
+        lute.chmod(0o755)
+        os.environ["LUTE"] = str(lute)
+        self.linux(module.root)
+        self.patch(kit, "NEOC", str(neoc))
+        self.patch(kit, "CACHE", module.root / "cache")
+        self.patch(kit, "KIT", HERE)
+        self.patch(kit, "kit", return_value=STUB)
+        self.patch(kit, "build_module", return_value={})
+        args = SimpleNamespace(unconstrained=True, trials=2, cpu=None, memory=1 << 30)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                kit.bench(cfg, args)
+        return str(raised.exception), cfg
+
+    def test_a_lute_script_that_raises_after_a_wait_and_exits_0_fails_the_bench(self):
+        # without a completion signal the crash left no rows, read as "not provided", and the gate passed
+        message, cfg = self.bench_with_crashed_lute()
+        self.assertIn("the lute-json side", message)
+        self.assertIn("exited with 0 but did not finish", message)
+        self.assertIn("uncaught error after a wait", message)
+        self.assertFalse((cfg.out / "bench.json").exists())
+
+    def test_a_lute_script_that_crashes_after_timing_some_operations_fails_the_bench(self):
+        message, _ = self.bench_with_crashed_lute(stdout=lines(op=(0.002, "same")).removesuffix("\ndone"))
+        self.assertIn("did not finish", message)
+
+    def test_a_side_that_wrote_to_stderr_has_not_finished_even_with_the_last_line(self):
+        message, _ = self.bench_with_crashed_lute(stdout=lines(op=(0.002, "same")))
+        self.assertIn("did not finish", message)
+        self.assertIn("uncaught error after a wait", message)
+
+    def test_a_side_that_exits_nonzero_is_refused_with_its_status(self):
+        message, _ = self.bench_with_crashed_lute(code=3)
+        self.assertIn("the lute-json side of the bench script exited with 3", message)
+
+    def test_a_side_that_prints_the_last_line_and_nothing_to_stderr_has_finished(self):
+        root = Path(tempfile.mkdtemp(prefix="neoc-kit-test-"))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        side = program(root / "side", "time op 0.1\ncheck op done\ndone\n")
+        self.assertEqual(kit.run_side("neoc", [str(side)]), "time op 0.1\ncheck op done\ndone\n\n")
+        # a result that ends in the word is not the last line
+        word = program(root / "word", "time op 0.1\ncheck op done")
+        with self.assertRaises(SystemExit):
+            kit.run_side("neoc", [str(word)])
 
     def test_a_wrong_lute_version_refuses_the_bench(self):
         with self.assertRaises(kit.Drift):
@@ -976,8 +1041,8 @@ class LuteBench(FakeRuntimes):
 
     def test_an_openresty_reference_is_benched_on_luajit_told_its_runtime(self):
         code, report, _, _ = self.run_bench(
-            lines(op=(0.002, "same")), "", reference='[[reference]]\nname = "cjson"\nkind = "openresty"\n{extra}\n')
-        # the stand-in LuaJIT prints nothing, so it does not provide the operation: n/a, and not gated
+            lines(op=(0.002, "same")), finished(""), reference='[[reference]]\nname = "cjson"\nkind = "openresty"\n{extra}\n')
+        # the stand-in LuaJIT finishes without timing the operation, so it does not provide it: n/a, and not gated
         self.assertEqual(code, 0)
         self.assertEqual(report["operations"]["op"]["cjson"]["result"], "n/a: not provided")
         self.assertIn("bench.lua runtime=luajit", (self.module.root / "luajit.calls").read_text())
@@ -1302,6 +1367,30 @@ class Resolver(Isolated):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("runtime lute", done.stdout)
         self.assertIn("check op 2", done.stdout)
+
+    def test_the_harness_prints_done_last_when_it_has_run_every_operation_and_not_when_it_raised(self):
+        neoc = real_neoc()
+        root = Path(tempfile.mkdtemp(prefix="neoc-kit-test-"))
+        self.addCleanup(lambda: shutil.rmtree(root, ignore_errors=True))
+        shutil.copy2(HERE / "harness.lua", root / "harness.lua")
+        (root / "b.lua").write_text('require("harness").run {\n'
+                                    '  { name = "op", fn = function(x) return x end, input = 1 },\n'
+                                    '  { name = "missing" },\n'
+                                    '  { name = "bad", fn = function() error("boom") end },\n}\n')
+
+        def run(*options):
+            return subprocess.run([neoc, "run", "--no-prompt", "--allow", "std:time", "b.lua", "runtime=neoc", *options],
+                                  cwd=root, capture_output=True, text=True)
+
+        done = run()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines()[-1], "done")
+        self.assertIn("unsupported missing", done.stdout)   # an operation a side does not offer, and it finished
+        self.assertEqual(done.stdout.count("done"), 1)
+        self.assertEqual(run("only=op").stdout.splitlines()[-1], "done")
+        refused = run("only=nope")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertNotIn("done", refused.stdout)
 
     def test_a_neoc_without_std_time_names_the_fix(self):
         neoc = real_neoc()
