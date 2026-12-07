@@ -440,6 +440,44 @@ mod tests {
         assert_eq!(log(&lua), ["w1", "1", "d1", "1", "d2", "other", "w2", "dead dead"]);
     }
 
+    /// `spawn_task(f)`: a `std:task` task (the scheduler's own), and a function that cancels it.
+    fn with_std_tasks(lua: &Lua) {
+        let spawn_task = lua
+            .create_function(|lua, body: mlua::Function| {
+                let task = neoc_vm_core::scheduler::spawn(lua, body, mlua::MultiValue::new())?;
+                lua.create_function(move |_, ()| Ok(task.cancel()))
+            })
+            .expect("spawn_task");
+        lua.globals().set("spawn_task", spawn_task).expect("global");
+    }
+
+    /// A cancelled `std:task` task never runs again, even when the script resumes its thread itself (`task.resume`)
+    /// before the scheduler's next turn lets it go: it once ran on, and took what its wait got (a chunk of standard
+    /// input meant for the next reader).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_cancelled_task_resumed_by_the_script_does_not_run_on() {
+        let lua = lua();
+        with_std_tasks(&lua);
+        run(
+            &lua,
+            r#"
+            log = {}
+            local th
+            local cancel = spawn_task(function()
+                th = coroutine.running()
+                coroutine.yield()
+                table.insert(log, "ran after its cancel")
+            end)
+            assert(cancel())
+            task.resume(th)
+            table.insert(log, coroutine.status(th))
+            "#,
+        )
+        .await
+        .expect("run");
+        assert_eq!(log(&lua), ["dead"]);
+    }
+
     /// Wrong arguments are refused as Lute refuses them, as plain strings after the calling line; a thread that is
     /// not suspended cannot be resumed.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

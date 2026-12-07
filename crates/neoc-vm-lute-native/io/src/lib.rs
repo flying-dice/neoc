@@ -12,9 +12,10 @@
 //! run meanwhile. Each stream has a thread of its own, as each of Lute's has a libuv stream:
 //! - writes are queued, in the order of the calls, before the calling thread yields, and written in that order, as
 //!   Lute's `uv_write` queues them;
-//! - a read asks the input's thread for one chunk. A read given up (its coroutine closed) leaves nothing behind that
-//!   keeps the program alive: the input's thread is not one tokio waits for at the end of a run, and what it reads for
-//!   a read given up goes to the next read.
+//! - a read asks the input's thread for one chunk, and the chunks go to the reads in the order they were called: each
+//!   to the oldest read still waiting. A read given up (its coroutine closed, its task cancelled) leaves nothing behind
+//!   that keeps the program alive: the input's thread is not one tokio waits for at the end of a run, and what it reads
+//!   for a read given up goes to the next read.
 //!
 //! Known difference: Lute refuses a standard stream that is neither a terminal, a pipe nor a file (a socket:
 //! `Unsupported stdout type`); neoc reads and writes whatever it is.
@@ -24,10 +25,12 @@
 use std::collections::VecDeque;
 use std::future::Future;
 use std::io;
+use std::pin::Pin;
 use std::sync::mpsc;
 use std::sync::{Mutex, OnceLock};
+use std::task::{Context, Poll, Waker};
 
-use tokio::sync::{Notify, oneshot};
+use tokio::sync::oneshot;
 
 use neoc_vm_core::lute::{LuteError, LuteResult, async_function};
 use neoc_vm_core::mlua::{self, Lua, MultiValue, Table, Value};
@@ -96,12 +99,12 @@ type Write = (Vec<u8>, oneshot::Sender<io::Result<()>>);
 type Chunk = io::Result<Option<Vec<u8>>>;
 
 /// The input: its thread reads one chunk for each request, and the chunks wait here, in the order they were read,
-/// until a read that is still wanted takes one. A chunk leaves the queue only in the poll that returns it to its
-/// reader, so a read given up (its coroutine closed) loses nothing: what was read for it goes to the next read.
+/// for the reads. Each read takes its place in line when it is called, and a chunk goes to the oldest read still
+/// waiting: a read the script gave up (its coroutine closed, its task cancelled: its future is dropped) leaves the
+/// line, and what was read for it goes to the next read. A chunk leaves the queue only in the poll that returns it to
+/// its reader, so nothing read is lost.
 struct Input {
     state: Mutex<InputState>,
-    /// Told whenever a chunk arrives.
-    arrived: Notify,
     /// Asks the input's thread for one more chunk.
     requests: mpsc::Sender<()>,
 }
@@ -110,66 +113,107 @@ struct Input {
 struct InputState {
     /// The chunks read and not yet taken.
     chunks: VecDeque<Chunk>,
-    /// The reads waiting for a chunk now.
-    waiting: usize,
+    /// The reads waiting for a chunk, oldest first: only the oldest takes one.
+    readers: VecDeque<Reader>,
+    /// The number of the last read made.
+    last_reader: u64,
     /// The chunks asked of the input's thread and not yet read.
     asked: usize,
 }
 
-impl Input {
-    fn lock(&self) -> std::sync::MutexGuard<'_, InputState> {
-        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
+/// A read in line: its number, and the waker of the thread waiting in it once it has been polled.
+struct Reader {
+    id: u64,
+    waker: Option<Waker>,
+}
 
-    /// The next chunk: one read already, or one the input's thread is asked for (once per read waiting, so it reads
-    /// only when asked).
-    async fn next(&self) -> LuteResult<Chunk> {
-        let mut waiting: Option<Waiting<'_>> = None;
-        loop {
-            // the listener is enabled before the queue is read, so a chunk that arrives between the two is not missed
-            let arrived = self.arrived.notified();
-            tokio::pin!(arrived);
-            arrived.as_mut().enable();
-            {
-                let mut state = self.lock();
-                if let Some(chunk) = state.chunks.pop_front() {
-                    if let Some(waiting) = waiting.take() {
-                        waiting.done(&mut state);
-                    }
-                    return Ok(chunk);
-                }
-                if waiting.is_none() {
-                    state.waiting += 1;
-                    waiting = Some(Waiting(self, true));
-                }
-                if state.asked < state.waiting {
-                    self.requests
-                        .send(())
-                        .map_err(|_| LuteError::Plain(strerror(&io::ErrorKind::BrokenPipe.into())))?;
-                    state.asked += 1;
-                }
-            }
-            arrived.await;
+impl InputState {
+    /// Wake the oldest read if a chunk is there for it.
+    fn wake_oldest(&mut self) {
+        if !self.chunks.is_empty()
+            && let Some(waker) = self.readers.front_mut().and_then(|reader| reader.waker.take())
+        {
+            waker.wake();
         }
     }
 }
 
-/// A read waiting for a chunk: counted in [`InputState::waiting`] until it takes one or is given up.
-struct Waiting<'a>(&'a Input, bool);
+impl Input {
+    fn new(requests: mpsc::Sender<()>) -> Self {
+        Self { state: Mutex::new(InputState::default()), requests }
+    }
 
-impl Waiting<'_> {
-    /// It took a chunk (the state is locked by the caller): it waits no more.
-    fn done(mut self, state: &mut InputState) {
-        state.waiting = state.waiting.saturating_sub(1);
-        self.1 = false;
+    fn lock(&self) -> std::sync::MutexGuard<'_, InputState> {
+        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// A read, in line from now. The input's thread is asked for one more chunk unless one is read or asked for it
+    /// already, so it reads only when asked.
+    fn read(&self) -> LuteResult<Read<'_>> {
+        let mut state = self.lock();
+        if state.chunks.len() + state.asked <= state.readers.len() {
+            self.requests
+                .send(())
+                .map_err(|_| LuteError::Plain(strerror(&io::ErrorKind::BrokenPipe.into())))?;
+            state.asked += 1;
+        }
+        state.last_reader += 1;
+        let id = state.last_reader;
+        state.readers.push_back(Reader { id, waker: None });
+        Ok(Read { input: self, id, done: false })
+    }
+
+    /// A chunk the input's thread read: it waits for the oldest read.
+    fn arrive(&self, chunk: Chunk) {
+        let mut state = self.lock();
+        state.asked = state.asked.saturating_sub(1);
+        state.chunks.push_back(chunk);
+        state.wake_oldest();
     }
 }
 
-impl Drop for Waiting<'_> {
+/// The future of a read: the next chunk, once this read is the oldest in line.
+struct Read<'a> {
+    input: &'a Input,
+    id: u64,
+    /// It took its chunk: it is out of the line.
+    done: bool,
+}
+
+impl Future for Read<'_> {
+    type Output = Chunk;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Chunk> {
+        let id = self.id;
+        let mut state = self.input.lock();
+        if state.readers.front().is_some_and(|reader| reader.id == id)
+            && let Some(chunk) = state.chunks.pop_front()
+        {
+            state.readers.pop_front();
+            state.wake_oldest();
+            drop(state);
+            self.done = true;
+            return Poll::Ready(chunk);
+        }
+        if let Some(reader) = state.readers.iter_mut().find(|reader| reader.id == id) {
+            reader.waker = Some(cx.waker().clone());
+        }
+        Poll::Pending
+    }
+}
+
+impl Drop for Read<'_> {
+    /// A read given up leaves the line; the chunk that waited for it goes to the next.
     fn drop(&mut self) {
-        if self.1 {
-            let mut state = self.0.lock();
-            state.waiting = state.waiting.saturating_sub(1);
+        if self.done {
+            return;
+        }
+        let mut state = self.input.lock();
+        if let Some(place) = state.readers.iter().position(|reader| reader.id == self.id) {
+            state.readers.remove(place);
+            if place == 0 {
+                state.wake_oldest();
+            }
         }
     }
 }
@@ -204,19 +248,11 @@ fn input() -> LuteResult<&'static Input> {
         for () in requests {
             let chunk = read_once(&mut io::stdin().lock());
             if let Some(input) = INPUT.get() {
-                let mut state = input.lock();
-                state.asked = state.asked.saturating_sub(1);
-                state.chunks.push_back(chunk);
-                drop(state);
-                input.arrived.notify_waiters();
+                input.arrive(chunk);
             }
         }
     })?;
-    Ok(INPUT.get_or_init(|| Input {
-        state: Mutex::new(InputState::default()),
-        arrived: Notify::new(),
-        requests: requests.clone(),
-    }))
+    Ok(INPUT.get_or_init(|| Input::new(requests.clone())))
 }
 
 /// The sender of the stream thread kept in `slot`, started on first use with `work` over what it receives. The thread
@@ -256,10 +292,19 @@ fn write_all(out: &mut impl io::Write, text: &[u8]) -> io::Result<()> {
 
 /// `read()`: what one read of standard input gives. At the end of the input, `end of file`.
 fn read(lua: &Lua, _: MultiValue) -> LuteResult<impl Future<Output = LuteResult<mlua::LuaString>> + use<>> {
-    let input = input()?;
+    read_from(lua, input()?)
+}
+
+/// `read` of `input`: the read takes its place in line in the call, so reads get their chunks in the order of the
+/// calls.
+fn read_from(
+    lua: &Lua,
+    input: &'static Input,
+) -> LuteResult<impl Future<Output = LuteResult<mlua::LuaString>> + use<>> {
+    let reading = input.read()?;
     let lua = lua.clone();
     Ok(async move {
-        match input.next().await?.map_err(|error| LuteError::Plain(strerror(&error)))? {
+        match reading.await.map_err(|error| LuteError::Plain(strerror(&error)))? {
             Some(data) => Ok(lua.create_string(data)?),
             None => Err(LuteError::Plain("end of file".to_owned())),
         }
@@ -314,7 +359,168 @@ fn strerror(error: &io::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{mlua, open, read_once, strerror, write_all};
+    use super::{Input, mlua, open, read_from, read_once, strerror, write_all};
+    use std::future::Future;
+    use std::pin::pin;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::task::{Context, Poll, Wake, Waker};
+
+    /// A waker that counts its wakes.
+    struct Counting(AtomicUsize);
+
+    impl Wake for Counting {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    fn counting() -> (Arc<Counting>, Waker) {
+        let count = Arc::new(Counting(AtomicUsize::new(0)));
+        (count.clone(), Waker::from(count))
+    }
+
+    /// An input fed by the test, and the requests its thread would get.
+    fn fed() -> (Input, std::sync::mpsc::Receiver<()>) {
+        let (requests, asked) = std::sync::mpsc::channel();
+        (Input::new(requests), asked)
+    }
+
+    fn chunk(text: &str) -> Vec<u8> {
+        text.as_bytes().to_vec()
+    }
+
+    fn taken(polled: Poll<super::Chunk>) -> Option<Vec<u8>> {
+        match polled {
+            Poll::Ready(Ok(Some(data))) => Some(data),
+            _ => None,
+        }
+    }
+
+    /// Each chunk goes to the oldest read still waiting, whichever thread is resumed first, and only the oldest read
+    /// is woken for it (several readers once raced for each chunk, and a newer one could take it).
+    #[test]
+    fn each_chunk_goes_to_the_oldest_read_still_waiting() {
+        let (input, asked) = fed();
+        let (first_woken, first_waker) = counting();
+        let (second_woken, second_waker) = counting();
+        let mut first = pin!(input.read().unwrap());
+        let mut second = pin!(input.read().unwrap());
+        assert!(first.as_mut().poll(&mut Context::from_waker(&first_waker)).is_pending());
+        assert!(second.as_mut().poll(&mut Context::from_waker(&second_waker)).is_pending());
+        assert_eq!(asked.try_iter().count(), 2, "one chunk is asked for each read");
+
+        input.arrive(Ok(Some(chunk("one"))));
+        assert_eq!((first_woken.0.load(Ordering::SeqCst), second_woken.0.load(Ordering::SeqCst)), (1, 0));
+        // the newer read is polled first: the chunk is not its own
+        assert!(second.as_mut().poll(&mut Context::from_waker(&second_waker)).is_pending());
+        assert_eq!(
+            taken(first.as_mut().poll(&mut Context::from_waker(&first_waker))).as_deref(),
+            Some(&b"one"[..])
+        );
+
+        input.arrive(Ok(Some(chunk("two"))));
+        assert_eq!(second_woken.0.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            taken(second.as_mut().poll(&mut Context::from_waker(&second_waker))).as_deref(),
+            Some(&b"two"[..])
+        );
+    }
+
+    /// A read given up (its future dropped: its coroutine closed, its task cancelled) leaves the line: the chunk read
+    /// for it goes to the next read, which is woken for it, and a read made after a chunk is waiting asks for none.
+    #[test]
+    fn a_read_given_up_passes_its_chunk_to_the_next() {
+        let (input, asked) = fed();
+        let (_, first_waker) = counting();
+        let (second_woken, second_waker) = counting();
+        let mut first = Box::pin(input.read().unwrap());
+        let mut second = pin!(input.read().unwrap());
+        assert!(first.as_mut().poll(&mut Context::from_waker(&first_waker)).is_pending());
+        assert!(second.as_mut().poll(&mut Context::from_waker(&second_waker)).is_pending());
+        input.arrive(Ok(Some(chunk("one"))));
+        input.arrive(Ok(Some(chunk("two"))));
+        drop(first);
+        assert_eq!(second_woken.0.load(Ordering::SeqCst), 1, "the next read is woken for the chunk");
+        assert_eq!(
+            taken(second.as_mut().poll(&mut Context::from_waker(&second_waker))).as_deref(),
+            Some(&b"one"[..])
+        );
+        assert_eq!(asked.try_iter().count(), 2);
+        let mut third = pin!(input.read().unwrap());
+        assert_eq!(asked.try_iter().count(), 0, "a chunk waits already");
+        assert_eq!(
+            taken(third.as_mut().poll(&mut Context::from_waker(&second_waker))).as_deref(),
+            Some(&b"two"[..])
+        );
+    }
+
+    /// Through the scheduler, as a script reads: of four threads reading, the first closed and the third a task
+    /// cancelled, the chunks go to the second and the fourth, in that order.
+    #[test]
+    fn a_closed_or_cancelled_reader_gets_no_chunk_and_the_others_get_theirs_in_order() {
+        let (input, asked) = fed();
+        let input: &'static Input = Box::leak(Box::new(input));
+        let lua = neoc_vm_core::make_engine().unwrap();
+        let read =
+            neoc_vm_core::lute::async_function(&lua, move |lua, _: mlua::MultiValue| read_from(lua, input))
+                .unwrap();
+        let arrive = lua
+            .create_function(move |_, text: String| {
+                input.arrive(Ok(Some(chunk(&text))));
+                Ok(())
+            })
+            .unwrap();
+        let spawn = lua
+            .create_function(|lua, body: mlua::Function| {
+                let thread = lua.create_thread(body)?;
+                neoc_vm_core::scheduler::resume_now(lua, thread.clone(), mlua::MultiValue::new())?;
+                Ok(thread)
+            })
+            .unwrap();
+        let spawn_task = lua
+            .create_function(|lua, body: mlua::Function| {
+                let task = neoc_vm_core::scheduler::spawn(lua, body, mlua::MultiValue::new())?;
+                lua.create_function(move |_, ()| Ok(task.cancel()))
+            })
+            .unwrap();
+        let globals = lua.globals();
+        globals.set("read", read).unwrap();
+        globals.set("arrive", arrive).unwrap();
+        globals.set("spawn", spawn).unwrap();
+        globals.set("spawn_task", spawn_task).unwrap();
+        let main = lua
+            .load(
+                r#"
+                log = {}
+                local a = spawn(function() table.insert(log, "a " .. read()) end)
+                spawn(function() table.insert(log, "b " .. read()) end)
+                local cancel_c = spawn_task(function() table.insert(log, "c " .. read()) end)
+                spawn(function() table.insert(log, "d " .. read()) end)
+                coroutine.close(a)
+                assert(cancel_c())
+                arrive("one")
+                arrive("two")
+                "#,
+            )
+            .set_name("@main.luau")
+            .into_function()
+            .unwrap();
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        runtime
+            .block_on(async {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(10),
+                    neoc_vm_core::scheduler::Scheduler::run(&lua, main),
+                )
+                .await
+            })
+            .expect("the run ended")
+            .unwrap();
+        let log: Vec<String> = lua.load("return log").eval().unwrap();
+        assert_eq!(log, ["b one", "d two"]);
+        assert_eq!(asked.try_iter().count(), 4);
+    }
 
     #[test]
     fn the_table_is_read_only_and_holds_write_and_read() {

@@ -1071,6 +1071,15 @@ fn poll_once(thread: &Thread, args: MultiValue, waker: &Waker) -> Resumed {
 /// it parks again if it still waits.
 fn resume(lua: &Lua, shared: &Arc<Shared>, managed: Managed, args: MultiValue) {
     let key = managed.key();
+    if managed.cancelled() {
+        // a cancelled task never runs again, whoever resumes it (`task.resume` before the scheduler's next turn has let
+        // it go), so it takes nothing its wait got (a chunk of input meant for the next reader): what it waited on is
+        // let go of, and its thread closed
+        let parked = shared.state.lock().unpark(key);
+        release(parked);
+        close(lua, shared, &managed.thread);
+        return;
+    }
     let generation = {
         let mut state = shared.state.lock();
         // what it waited on is what it waits on again (the same call) or is over; its timer, if any, is superseded
