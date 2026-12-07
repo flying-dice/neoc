@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Line coverage of the Lute compatibility code against fd-build's two gates (each 100% of lines):
 #   white box: the unit tests beside the code (cargo test of the scoped crates);
-#   black box: the built `neoc` through the real host, driven by the Lute scoreboard (scripts/lute-tests.ts) and the
+#   black box: the built `neoc` through the real host, driven by the Lute scoreboard (scripts/lute-tests.luau) and the
 #              cucumber features (cargo test -p neoc --test features, which takes the binary from $NEOC).
 # Prints, for each, the per-file line coverage of the scoped source only (a file's test module, the `mod` that follows
 # its top-level `#[cfg(test)]`, is not counted; other `#[cfg(test)]` items are) and the lines that are missed. Each gate
@@ -12,7 +12,8 @@
 # Default out-dir target/lute-coverage; with no second argument both gates run (a cold build takes a long while).
 # `summary` only prints the tables of the lcov files an earlier run left.
 # Exit status: 0 when every gate run (or, for `summary`, every table printed) covers every line and none of its tests or
-# scoreboard files failed; 1 otherwise, after the reports are written. Needs cargo-llvm-cov, llvm-tools and bun:
+# scoreboard files failed; 1 otherwise, after the reports are written. Needs cargo-llvm-cov and llvm-tools (the pinned
+# Lute that runs the scoreboard is fetched by scripts/lute.sh):
 #   cargo install cargo-llvm-cov --locked && rustup component add llvm-tools-preview
 # The instrumented build lives in target/llvm-cov-target (several GB): delete it when done.
 set -euo pipefail
@@ -93,7 +94,7 @@ if [ "$only" = both ] || [ "$only" = black ]; then
   export CARGO_TARGET_DIR="$target"
   cargo build -p neoc
   neoc="$target/debug/neoc"
-  if ! bun scripts/lute-tests.ts --neoc "$neoc"; then
+  if ! scripts/lute.sh run scripts/lute-tests.luau --neoc "$neoc"; then
     echo "(scoreboard reported failures; coverage is still collected)"
     failed=1
   fi
