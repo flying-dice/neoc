@@ -111,7 +111,9 @@ grep " neoc-$target\$" SHA256SUMS | shasum -a 256 -c - && chmod +x "neoc-$target
 cargo build --release --locked
 mkdir -p mods && cp target/release/libmy_lib.dylib mods/my_lib.dylib     # .so on Linux
 ./neoc module check mods/my_lib.dylib       # reads the file, runs nothing: prints the ABI, or what is wrong (exit 1)
-LUA_CPATH="$PWD/mods/?.dylib" ./neoc run 'tests/*.luau' --no-prompt --allow my_lib,std:io,std:time
+for t in tests/*.luau; do      # one script per run: neoc's flags first, then the script
+  LUA_CPATH="$PWD/mods/?.dylib" ./neoc run --no-prompt --allow my_lib,std:io,std:time "$t" || exit 1
+done
 ```
 
 A test is a Luau script that fails by raising: `assert`, `error`, or `lib:test` in a file named `*.test.lua` (a

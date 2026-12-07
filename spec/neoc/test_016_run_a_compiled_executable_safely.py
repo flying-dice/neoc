@@ -24,7 +24,7 @@ def lib_compile(sandbox, allow_flags, build_extra="", name="built"):
     """Build an executable from main.luau with a script that uses lib:compile (what a platform script does)."""
     sandbox.write("main.luau", PROBE)
     sandbox.write("build.luau", 'local c = require("lib:compile")\n%s\nassert(c.bundle({ entrypoint = "main.luau", output = "%s" }))' % (build_extra, name))
-    res = sandbox.run("build.luau", "--allow", "lib:compile," + allow_flags if allow_flags else "lib:compile")
+    res = sandbox.run("--allow", "lib:compile," + allow_flags if allow_flags else "lib:compile", "build.luau")
     assert res.returncode == 0, res
     return sandbox.work / name
 
@@ -52,7 +52,7 @@ def test_a_lib_compile_build_carries_the_allow_always_answers(sandbox):
     """...and the allow always answers present at build time."""
     sandbox.write("main.luau", PROBE)
     sandbox.write("build.luau", 'require("lib:json")\nlocal c = require("lib:compile")\nassert(c.bundle({ entrypoint = "main.luau", output = "built" }))')
-    child = sandbox.spawn("run", "build.luau", "--allow", "lib:compile")
+    child = sandbox.spawn("run", "--allow", "lib:compile", "build.luau")
     answer_prompt(child, "a")  # lib:json: allow always
     assert finish(child)[1] == 0
     assert run_exe(sandbox, sandbox.work / "built").stdout.split() == ["true", "false", "false"]
@@ -63,7 +63,7 @@ def test_the_executable_never_carries_an_allow_once_answer(sandbox):
     """The executable never carries an allow once answer."""
     sandbox.write("main.luau", PROBE)
     sandbox.write("build.luau", 'require("lib:json")\nlocal c = require("lib:compile")\nassert(c.bundle({ entrypoint = "main.luau", output = "built" }))')
-    child = sandbox.spawn("run", "build.luau", "--allow", "lib:compile")
+    child = sandbox.spawn("run", "--allow", "lib:compile", "build.luau")
     answer_prompt(child, "o")  # lib:json: allow once
     assert finish(child)[1] == 0
     assert run_exe(sandbox, sandbox.work / "built").stdout.split() == ["false", "false", "false"]

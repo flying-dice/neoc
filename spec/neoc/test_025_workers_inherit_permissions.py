@@ -17,7 +17,7 @@ def test_a_worker_can_load_exactly_the_modules_the_run_allowed(sandbox):
     sandbox.write("neoc.json", '{ "allow": ["lib:text"] }')
     worker = ('for _, m in ipairs({"lib:json", "lib:text", "std:fs"}) do print("worker", m, (pcall(require, m))) end')
     sandbox.write("main.luau", spawn_script(worker))
-    res = sandbox.run("main.luau", "--allow", "std:thread,lib:json")
+    res = sandbox.run("--allow", "std:thread,lib:json", "main.luau")
     assert res.returncode == 0, res
     assert res.stdout.splitlines() == ["worker\tlib:json\ttrue", "worker\tlib:text\ttrue", "worker\tstd:fs\tfalse"], res
 
@@ -27,13 +27,13 @@ def test_a_module_a_worker_requires_unallowed_is_refused_with_the_call_site(sand
     """A module a worker requires that is not allowed is asked about or refused as for the script, with the call site."""
     worker = 'local ok, err = pcall(require, "std:fs")\nprint(tostring(err))'
     sandbox.write("main.luau", spawn_script(worker))
-    res = sandbox.run("main.luau", "--allow", "std:thread")
+    res = sandbox.run("--allow", "std:thread", "main.luau")
     assert res.returncode == 0, res
     out = flat(res.stdout)
     assert 'permission denied for module "std:fs"' in out and "Add" in out and "--allow std:fs" in out
     # at a terminal it asks, naming the module and the worker's call site
     sandbox.write("main2.luau", spawn_script('local fs = require("std:fs")\nprint("worker loaded")'))
-    child = sandbox.spawn("run", "main2.luau", "--allow", "std:thread")
+    child = sandbox.spawn("run", "--allow", "std:thread", "main2.luau")
     prompt = answer_prompt(child, "o")
     text, status = finish(child)
     assert "neoc wants to load std:fs" in prompt and "thread:worker:1" in prompt  # the worker's chunk and line
@@ -50,7 +50,7 @@ def test_an_answer_given_for_a_worker_holds_for_the_script_and_other_workers(san
                                'local b = thread.spawn([[ print("second worker", (pcall(require, "std:fs"))) ]])\n'
                                'b:await()\n'
                                'print("script", (pcall(require, "std:fs")))')
-    child = sandbox.spawn("run", "main.luau", "--allow", "std:thread")
+    child = sandbox.spawn("run", "--allow", "std:thread", "main.luau")
     answer_prompt(child, answer)
     text, status = finish(child)  # a second prompt would stall here
     assert PROMPT_END not in text and status == 0, text
@@ -66,7 +66,7 @@ def test_a_worker_finds_luau_files_as_its_parent_does_and_has_the_same_globals_r
               'print(load, loadstring, dofile, loadfile, getfenv, setfenv, newproxy, module, collectgarbage, gcinfo, io, os, debug, utf8, string.dump, coroutine.close)\n'
               'print(package.path)')
     sandbox.write("main.luau", spawn_script(worker))
-    res = sandbox.run("main.luau", "--allow", "std:thread", env={"LUA_PATH": "./?.luau"})
+    res = sandbox.run("--allow", "std:thread", "main.luau", env={"LUA_PATH": "./?.luau"})
     lines = res.stdout.splitlines()
     assert res.returncode == 0 and lines[0] == "found by the worker", res
     assert lines[1].split("\t") == ["nil"] * 16, res
@@ -80,7 +80,7 @@ def test_a_worker_finds_native_libraries_as_its_parent_does(sandbox, native_libs
     sandbox.put_native(native_libs.good)
     worker = 'print(require("hello_native").add(2, 2))'
     sandbox.write("main.luau", spawn_script(worker))
-    res = sandbox.run("main.luau", "--allow", "std:thread,hello_native")
+    res = sandbox.run("--allow", "std:thread,hello_native", "main.luau")
     assert res.returncode == 0 and res.stdout.strip() == "4", res
 
 

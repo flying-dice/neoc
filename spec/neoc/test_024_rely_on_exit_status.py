@@ -42,10 +42,10 @@ def test_every_failure_of_a_run_exits_1(sandbox):
     cases = {
         "script error": (["run", "raises.luau"], None),
         "refused module": (["run", "refused.luau"], None),
-        "unknown module name": (["run", "fine.luau", "--allow", "lib:nope"], None),
+        "unknown module name": (["run", "--allow", "lib:nope", "fine.luau"], None),
         "unreadable package": (["run", sandbox.make_zip("bad.zip", {}).with_suffix(".zip").write_bytes(b"not a zip") and "bad.zip"], None),
-        "failed test": (["run", "failing.test.lua", "--allow", "lib:test"], None),
-        "background task": (["run", "bg.luau", "--allow", "std:task"], None),
+        "failed test": (["run", "--allow", "lib:test", "failing.test.lua"], None),
+        "background task": (["run", "--allow", "std:task", "bg.luau"], None),
         "missing script": (["run", "nothere.luau"], None),
     }
     for label, (args, _) in cases.items():
@@ -56,13 +56,13 @@ def test_every_failure_of_a_run_exits_1(sandbox):
 
 
 @pytest.mark.story(*STORY, ac=3)
-@pytest.mark.parametrize("args", [["bogus"], ["run", "--nope", "x.luau"], ["run", "-e", "print(1)", "x.luau"], ["run", "--lua", "x.luau"],
+@pytest.mark.parametrize("args", [["bogus"], ["run", "--nope", "x.luau"], ["run", "--lua", "x.luau"],
                                   ["build", "x.luau"], ["check", "x.luau"], ["fmt"], ["lsp"], ["run", "--neoc", "x.luau"],
                                   ["run"]],
-                         ids=["unknown-subcommand", "unknown-flag", "eval-with-paths", "removed-flag-lua", "removed-build",
+                         ids=["unknown-subcommand", "unknown-flag", "removed-flag-lua", "removed-build",
                               "removed-check", "removed-fmt", "removed-lsp", "removed-flag-neoc", "no-paths"])
 def test_a_mistake_in_the_command_line_exits_2(sandbox, args):
-    """A mistake in the command line (an unknown subcommand or flag, `-e` with paths, a removed flag) exits 2."""
+    """A mistake in the command line (an unknown subcommand or flag, a removed flag) exits 2. (`-e` with a path is no longer a mistake: the path is the snippet's argument, decision 037.)"""
     sandbox.write("x.luau", 'print("never")')
     res = sandbox.neoc(*args)
     assert res.returncode == 2 and "never" not in res.stdout, res
@@ -72,7 +72,7 @@ def test_a_mistake_in_the_command_line_exits_2(sandbox, args):
 def test_a_test_that_hangs_past_its_limit_exits_124(sandbox):
     """A test that hangs past its limit exits 124."""
     sandbox.write("hang.test.lua", 'local t = require("lib:test")\nt.test("spins", function() while true do end end)')
-    res = sandbox.run("hang.test.lua", "--allow", "lib:test", env={"NEOC_TEST_TIMEOUT_SECS": "1"})
+    res = sandbox.run("--allow", "lib:test", "hang.test.lua", env={"NEOC_TEST_TIMEOUT_SECS": "1"})
     assert res.returncode == 124, res
 
 
@@ -87,7 +87,7 @@ def test_a_test_that_hangs_past_its_limit_exits_124(sandbox):
 def test_a_process_the_script_started_does_not_outlive_the_run(sandbox, name, ending, code):
     """A process the script started with `std:process` does not outlive the run, however the run ends (success, error, failed test, timeout)."""
     sandbox.write(name + ".lua", STARTS_A_PROCESS + ending + "\n")
-    args = ("run", name + ".lua", "--allow", "std:process,lib:test")
+    args = ("run", "--allow", "std:process,lib:test", name + ".lua")
     env = {"NEOC_TEST_TIMEOUT_SECS": "1"}
     if target.is_docker():
         # Keep the container alive after neoc exits and inspect the child IDs in
@@ -129,7 +129,7 @@ exit "$result"
 def start(sandbox, source, name="main.luau"):
     sandbox.write(name, source)
     out = open(str(sandbox.root / "out.txt"), "w")
-    return subprocess.Popen([str(sandbox.neoc_bin), "run", name, "--allow", "std:workers,std:time,std:fs"], cwd=str(sandbox.work),
+    return subprocess.Popen([str(sandbox.neoc_bin), "run", "--allow", "std:workers,std:time,std:fs", name], cwd=str(sandbox.work),
                             env=sandbox.env(), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                             universal_newlines=True)
 

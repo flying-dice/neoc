@@ -78,7 +78,7 @@ What runs where:
 ## Layout
 
 - `conftest.py`: fixtures (`neoc_bin`, `sandbox`, `native_libs`, `multi_library`, `ctor_library`, `panic_library`, `neoc_abi`, `checkout_dir`).
-- `harness/runner.py`: `Sandbox` (write files, build zip/tar.gz, `neoc(...)`, `run(...)`, `eval(...)`, `script(...)`, `spawn(...)` under a pty with pexpect), `Result`, `flat()` (whitespace and frame bars collapsed, since neoc wraps its messages).
+- `harness/runner.py`: `Sandbox` (write files, build zip/tar.gz, `neoc(...)`, `run(...)`, `eval(...)`, `script(source, *flags, args=...)` (`neoc run <flags> main.luau <args>`: neoc's flags go before the script, as every argument after it is the script's), `spawn(...)` under a pty with pexpect), `Result`, `flat()` (whitespace and frame bars collapsed, since neoc wraps its messages).
 - `harness/traceability.py`: the plugin below. `harness/native.py`: native fixtures.
 - `harness/target.py`: `--target local|docker` and the image references; `harness/dockerrun.py`: the `docker run` argv for neoc and the neocloud CLI;
   `harness/stack.py`: a node's Compose stack; `harness/embedding.py`: the embedding fixture (story 019, skips unless

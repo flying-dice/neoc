@@ -19,6 +19,6 @@ neoc run --no-prompt -e 'print(type(math), type(os), type(io), pcall(function() 
 # table   table   nil   false   ...attempt to modify a readonly table
 ```
 
-Arguments after `--` appear in `_NEOC_ARGS`, indexed from 1. With no arguments that global is nil, so use `local args = _NEOC_ARGS or {}` when you want to iterate over it. Put CLI flags before the separator.
+Every argument after the script appears in `_NEOC_ARGS`, indexed from 1, as written: `neoc run main.luau a --allow b` gives `a`, `--allow`, `b`, as `lute run` does. With no arguments that global is nil, so use `local args = _NEOC_ARGS or {}` when you want to iterate over it. Put neoc's flags before the script ([decision 037](../../crates/neoc/requirements/decisions/037-arguments-after-the-script-are-the-scripts.md)).
 
 [Journal: threads in Lute's order](log/2026-12-06-threads-run-in-lutes-order.md) · [Journal: Lute's built-ins, read-only](log/2026-12-06-lutes-built-ins-read-only.md) (superseded on `coroutine.close`) · [Journal: what the host supplies](log/2026-12-04-what-the-host-supplies.md) (superseded on `os`) · [Script environment contract](../../crates/neoc/requirements/stories/001-run-with-only-allowed-modules.md)

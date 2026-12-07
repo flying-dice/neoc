@@ -8,7 +8,7 @@ too, so the app loads no `std:fs`.
 
 ```sh
 cargo build --release --manifest-path rust/Cargo.toml     # (run from this folder) rust/target/release/libhash_tool.dylib (.so on Linux)
-neoc run main.luau -- main.luau                           # <sha256>  main.luau   (the line `shasum -a 256` prints)
+neoc run main.luau main.luau                              # <sha256>  main.luau   (the line `shasum -a 256` prints)
 neoc compile                                              # ./hash-tool: one executable
 ./hash-tool main.luau
 ```
@@ -21,8 +21,8 @@ neoc compile                                              # ./hash-tool: one exe
   cargo's output, so there is no copy step (`LUA_CPATH` would do the same from outside). `neoc.json` is only
   `"allow": ["hash_tool"]`: it names the native module by its bare name (it has the process's full power). Running the
   script allows it; running the folder or a zip of it asks you once to confirm that request.
-- `neoc run main.luau` (or `neoc run .`, or a zip of the folder with the built library inside) runs it; arguments after `--`
-  arrive as `_NEOC_ARGS`.
+- `neoc run main.luau` (or `neoc run .`, or a zip of the folder with the built library inside) runs it; every argument after it
+  arrives as `_NEOC_ARGS`.
 - **`neoc compile [dir] [--entry main.luau] [-o file]`** makes one executable from pieces already built; it runs no cargo.
   It is a copy of neoc with a payload: the app (the entry and every Luau file it requires), the modules `neoc.json`
   allows, and the native libraries among them, found on `package.cpath` (`LUA_CPATH` plus the templates the app's own

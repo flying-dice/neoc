@@ -776,7 +776,8 @@ def commands(cfg, envs, options):
     sides = {}
     for side, env in envs.items():
         if side == "neoc":
-            sides[side] = ([NEOC, "run", "--no-prompt", "--allow", allow, cfg.script, "--", *options], env)
+            # every argument after the script is the script's (the kit's neoc is built from the same commit as this file)
+            sides[side] = ([NEOC, "run", "--no-prompt", "--allow", allow, cfg.script, *options], env)
         else:
             sides[side] = ([LUAJIT, cfg.script, *options], env)
     return sides

@@ -22,19 +22,28 @@ def test_allow_allows_that_module_for_this_run_and_nothing_else(sandbox):
 def test_allow_can_be_repeated_or_comma_separated(sandbox):
     """`--allow` can be repeated or given comma-separated names (`--allow lib:http,std:fs`) with the same result."""
     sandbox.write("main.luau", TWO)
-    repeated = sandbox.run("main.luau", "--allow", "lib:http", "--allow", "std:fs")
-    comma = sandbox.run("main.luau", "--allow", "lib:http,std:fs")
+    repeated = sandbox.run("--allow", "lib:http", "--allow", "std:fs", "main.luau")
+    comma = sandbox.run("--allow", "lib:http,std:fs", "main.luau")
     assert repeated.stdout.split() == comma.stdout.split() == ["true", "false", "true"], (repeated, comma)
 
 
 @pytest.mark.story(*STORY, ac=3)
 def test_allow_adds_to_neoc_json_and_flag_order_does_not_matter(sandbox):
-    """`--allow` adds to what `neoc.json` allows; the order of flags does not matter."""
+    """`--allow` adds to what `neoc.json` allows; the order of neoc's flags does not matter. neoc's flags come before the script: every argument after the script is the script's, so `neoc run main.luau --allow x` gives the script `--allow` and `x` and grants nothing, as `lute run` hands them over ([decision 037](../decisions/037-arguments-after-the-script-are-the-scripts.md))."""
     sandbox.write("neoc.json", '{ "allow": ["lib:json"] }')
     sandbox.write("main.luau", TWO)
-    a = sandbox.run("main.luau", "--allow", "lib:http", "--allow", "std:fs")
-    b = sandbox.run("--allow", "std:fs", "main.luau", "--allow", "lib:http")
+    a = sandbox.run("--allow", "lib:http", "--no-prompt", "--allow", "std:fs", "main.luau")
+    b = sandbox.run("--no-prompt", "--allow", "std:fs", "--allow", "lib:http", "main.luau")
     assert a.stdout.split() == b.stdout.split() == ["true", "true", "true"], (a, b)
+
+
+@pytest.mark.story(*STORY, ac=3)
+@pytest.mark.story("neoc", "021", ac=5)
+def test_an_allow_after_the_script_is_the_scripts_argument_and_grants_nothing(sandbox):
+    """`--allow` adds to what `neoc.json` allows; the order of neoc's flags does not matter. neoc's flags come before the script: every argument after the script is the script's, so `neoc run main.luau --allow x` gives the script `--allow` and `x` and grants nothing, as `lute run` hands them over ([decision 037](../decisions/037-arguments-after-the-script-are-the-scripts.md))."""
+    res = sandbox.script('print(table.concat(_NEOC_ARGS, "|"))\nprint((pcall(require, "std:fs")))', "--no-prompt",
+                         args=["--allow", "std:fs"])
+    assert res.returncode == 0 and res.stdout.splitlines() == ["--allow|std:fs", "false"], res
 
 
 @pytest.mark.story(*STORY, ac=4)
@@ -42,9 +51,9 @@ def test_allow_all_allows_every_module_without_asking(sandbox):
     """`-A` (`--allow-all`) allows every module for the run without asking."""
     sandbox.write("main.luau", TWO)
     for flag in ("-A", "--allow-all"):
-        res = sandbox.run("main.luau", flag)
+        res = sandbox.run(flag, "main.luau")
         assert res.stdout.split() == ["true", "true", "true"], res
-    child = sandbox.spawn("run", "main.luau", "-A")
+    child = sandbox.spawn("run", "-A", "main.luau")
     text, status = finish(child)
     assert PROMPT_END not in text and status == 0
 
@@ -53,7 +62,7 @@ def test_allow_all_allows_every_module_without_asking(sandbox):
 def test_no_prompt_refuses_even_at_a_terminal(sandbox):
     """`--no-prompt` makes an unallowed module a refusal even at a terminal."""
     sandbox.write("main.luau", 'require("std:fs")\nprint("RA" .. "N")')
-    child = sandbox.spawn("run", "main.luau", "--no-prompt")
+    child = sandbox.spawn("run", "--no-prompt", "main.luau")
     text, status = finish(child)  # would stall on a prompt
     assert PROMPT_END not in text and "RAN" not in text and status == 1
     assert "permission denied" in flat(text)
@@ -84,7 +93,7 @@ def test_allow_by_bare_name_allows_a_native_library(sandbox, native_libs):
     sandbox.write("main.luau", 'local m = require("hello_native")\nprint(m.add(2, 3))')
     denied = sandbox.run("main.luau")
     assert denied.returncode == 1 and "permission denied" in denied.output, denied
-    allowed = sandbox.run("main.luau", "--allow", "hello_native")
+    allowed = sandbox.run("--allow", "hello_native", "main.luau")
     assert allowed.returncode == 0 and allowed.stdout.strip() == "5", allowed
 
 

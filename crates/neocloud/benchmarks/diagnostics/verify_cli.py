@@ -28,7 +28,7 @@ if _NEOC_ARGS[2] == "fail" then error("{marker}") end
         service = "neoc-cli-" + uuid.uuid4().hex
         out = folder / ("bridge" if bridge else "phases")
         out.mkdir()
-        command = [str(binary), "run", "--allow", "std:task,lib:tracing", str(script), "--", marker,
+        command = [str(binary), "run", "--allow", "std:task,lib:tracing", str(script), marker,
                    "fail" if fail else "pass"]
         env = os.environ.copy()
         env.pop("NEOC_TRACE_ENDPOINT", None)
