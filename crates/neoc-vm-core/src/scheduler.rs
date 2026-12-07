@@ -1148,14 +1148,19 @@ fn work_left(lua: &Lua, shared: &Shared) -> bool {
         .iter()
         .map(|(key, parked)| (*key, parked.managed.thread.clone()))
         .collect();
-    for (key, thread) in parked {
-        if thread.status() != ThreadStatus::Resumable {
-            let gone = shared.state.lock().unpark(key);
-            if let Some(parked) = &gone {
-                ended_unrun(lua, shared, &parked.managed);
-            }
-            release(gone);
-        }
+    // a thread's status is read without the state locked (it locks the engine)
+    let ended: Vec<Key> = parked
+        .into_iter()
+        .filter(|(_, thread)| thread.status() != ThreadStatus::Resumable)
+        .map(|(key, _)| key)
+        .collect();
+    let gone: Vec<Parked> = {
+        let mut state = shared.state.lock();
+        ended.into_iter().filter_map(|key| state.unpark(key)).collect()
+    };
+    for parked in gone {
+        ended_unrun(lua, shared, &parked.managed);
+        release(Some(parked));
     }
     shared.state.lock().has_work()
 }

@@ -705,9 +705,7 @@ fn fill(source: &mut File, metadata: &std::fs::Metadata, dest: &mut File) -> io:
     if (metadata.dev(), metadata.ino()) == (existing.dev(), existing.ino()) {
         return Ok(());
     }
-    if let Err(error) = dest.set_len(0)
-        && truncation_refused(&error, existing.len())
-    {
+    if let Some(error) = dest.set_len(0).err().filter(|error| truncation_refused(error, existing.len())) {
         // excluded from coverage on macOS: a test reaches it only on Linux (a FIFO cannot be truncated there);
         // macOS truncates anything this open can open for writing
         return Err(error);
