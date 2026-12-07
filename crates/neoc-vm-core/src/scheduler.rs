@@ -962,9 +962,11 @@ fn yield_globals(lua: &Lua) -> mlua::Result<Option<mlua::Table>> {
         return Ok(Some(globals.0.clone()));
     }
     let built_ins = crate::engine::built_ins(lua)?;
-    let Value::Table(coroutine) = built_ins.get::<Value>("coroutine")? else { return Ok(None) };
+    // looked up raw: an embedder's table may raise from `__index` for what it does not offer, and mlua needs only
+    // `yield`, which it reads itself
+    let Value::Table(coroutine) = built_ins.raw_get::<Value>("coroutine")? else { return Ok(None) };
     let (Value::Function(yield_), Value::Function(isyieldable)) =
-        (coroutine.get::<Value>("yield")?, coroutine.get::<Value>("isyieldable")?)
+        (coroutine.raw_get::<Value>("yield")?, coroutine.raw_get::<Value>("isyieldable")?)
     else {
         return Ok(None);
     };

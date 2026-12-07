@@ -1730,6 +1730,37 @@ fn only_a_missing_coroutine_or_a_sandboxed_state_falls_back() {
     runtime().block_on(fallback.call_async::<()>(())).expect("call");
     assert!(partial.app_data_ref::<YieldGlobals>().is_none());
 
+    // a state, sandboxed or not, whose `coroutine` offers `yield` through an `__index` that raises for anything else:
+    // the probe reads raw, finds nothing, and falls back; mlua reads `yield` through the handler itself
+    for sandbox in [true, false] {
+        let strict = Lua::new();
+        strict
+            .load(
+                r#"
+                local yield = coroutine.yield
+                coroutine = setmetatable({}, { __index = function(_, name)
+                    if name == "yield" then return yield end
+                    error("coroutine." .. tostring(name) .. " is not offered here")
+                end })
+                "#,
+            )
+            .exec()
+            .expect("a strict coroutine");
+        strict.sandbox(sandbox).expect("sandbox");
+        let fallback = make(&strict).expect("a strict coroutine falls back");
+        runtime().block_on(fallback.call_async::<()>(())).expect("call");
+        assert!(strict.app_data_ref::<YieldGlobals>().is_none(), "sandboxed: {sandbox}");
+    }
+
+    // a sandboxed state whose own globals hold `coroutine` (set after the sandbox): the yield is set up, mlua refuses
+    // the swap of globals, and that refusal falls back
+    let own = Lua::new();
+    own.sandbox(true).expect("sandbox");
+    own.load("coroutine = coroutine").exec().expect("coroutine among the state's own globals");
+    let fallback = make(&own).expect("the refused swap falls back");
+    runtime().block_on(fallback.call_async::<()>(())).expect("call");
+    assert!(own.app_data_ref::<YieldGlobals>().is_some(), "the yield was not set up before the swap");
+
     assert!(sandboxed(mlua::Error::runtime(SANDBOXED)).is_ok());
     assert!(sandboxed(mlua::Error::runtime("out of memory")).is_err());
 }
