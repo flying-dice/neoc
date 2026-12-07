@@ -64,8 +64,15 @@ class Selector(unittest.TestCase):
         self.assertIn("neoc-vm-lib-json", run("crates/neoc-vm-lib/json/features/parse.feature")["packages"])
 
     def test_documentation_only(self):
-        r = run("README.md", "crates/neoc/requirements/designs/a.md", "_docs/x/neoc.md", ".issues/lute/a.md")
+        r = run("README.md", "crates/neoc/requirements/designs/a.md", "_docs/x/neoc.md", ".issues/README.md", ".issues/mlua/a.md")
         self.assertTrue(r["docs_only"] and not r["rust"] and not r["images"] and not r["spec_neoc"] and not r["full"])
+
+    def test_a_change_to_the_log_of_lutes_bugs_runs_neocs_features(self):
+        # feature files cite `.issues/lute/<file>.md`, and the features suite (neoc's test target) checks the file is there
+        for path in (".issues/lute/a-bug.md", ".issues/lute/new-bug.md"):
+            r = run(path)
+            self.assertIn("neoc", r["packages"], path)
+            self.assertTrue(r["rust"] and not r["docs_only"] and not r["full"], path)
 
     def test_a_readme_in_a_crate_selects_no_rust(self):
         self.assertFalse(run("crates/neoc-vm-lib/json/README.md")["rust"])

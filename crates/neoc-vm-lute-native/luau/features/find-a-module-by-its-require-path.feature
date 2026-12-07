@@ -115,7 +115,7 @@ Feature: Find a module by its require path
 
   @neoc-only
   Scenario: A configuration file that never ends is stopped after two seconds
-    Luau's own `require` gives a `.config.luau` two seconds to finish; Lute v1.0.0 sets no limit and never returns.
+    Luau's own `require` gives a `.config.luau` two seconds to finish; Lute v1.0.0 sets no limit and never returns. The call is timed with `os.clock`, a monotonic clock in Luau, so the scenario tells 2 s from 1 s or 4 s.
     neoc stops it, so a tool that resolves a path cannot be hung by a folder's configuration (story 030's known
     differences).
 
@@ -132,10 +132,10 @@ Feature: Find a module by its require path
       """
       local luau = require("@lute/luau")
       local base = (require("@lute/process").cwd():gsub("\\", "/"))
-      local started = os.time()
+      local started = os.clock()
       local ok, message = pcall(luau.resolveModule, "@anything/thing", "@" .. base .. "/loop/main.luau")
-      local took = os.time() - started
-      print(ok, message, took >= 1, took < 5)
+      local took = os.clock() - started
+      print(ok, message, took >= 1.7, took < 3.5)
       """
     When I run neoc run --allow @lute/luau,@lute/process run.luau
     Then it exits with status 0
