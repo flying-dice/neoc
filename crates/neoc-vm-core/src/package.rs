@@ -960,8 +960,8 @@ mod tests {
         // A raises; the loader catches it and loads B, which raises the same table, before the waiter runs again
         loader.resume::<()>(())?;
         let Err(error) = waiter.resume::<()>(()) else { panic!("the waiter did not fail") };
-        crate::report::thread_failed(&lua, &waiter, &error);
-        let report = crate::report::lute_report_in(&lua, &error);
+        let error = crate::report::thread_failed(&lua, &waiter, error);
+        let report = crate::report::lute_report(&error);
         assert!(report.contains("./a.luau:2") && !report.contains("./b.luau"), "{report}");
         Ok(())
     }
@@ -990,8 +990,8 @@ mod tests {
         assert_eq!(waiter.resume::<String>(())?, "waiting");
         for thread in [&loader, &waiter] {
             let Err(error) = thread.resume::<()>(()) else { panic!("the thread did not fail") };
-            crate::report::thread_failed(&lua, thread, &error);
-            let report = crate::report::lute_report_in(&lua, &error);
+            let error = crate::report::thread_failed(&lua, thread, error);
+            let report = crate::report::lute_report(&error);
             assert!(report.contains("\n[C] function error\n./config.luau:2\n\nstacktrace:"), "{report}");
         }
         Ok(())
@@ -1017,8 +1017,8 @@ mod tests {
             )
             .eval()?;
         let Err(error) = thread.resume::<()>(()) else { panic!("the thread did not fail") };
-        crate::report::thread_failed(&lua, &thread, &error);
-        assert_eq!(crate::report::lute_report_in(&lua, &error), crate::report::lute_report(&error));
+        let reported = crate::report::thread_failed(&lua, &thread, error.clone());
+        assert_eq!(crate::report::lute_report(&reported), crate::report::lute_report(&error));
         Ok(())
     }
 
@@ -1029,8 +1029,8 @@ mod tests {
         let thread: mlua::Thread =
             lua.load("coroutine.create(function() once('path:config', nil, 'config', config) end)").eval()?;
         let error = thread.resume::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
-        crate::report::thread_failed(lua, &thread, &error);
-        Ok(crate::report::lute_report_in(lua, &error))
+        let error = crate::report::thread_failed(lua, &thread, error);
+        Ok(crate::report::lute_report(&error))
     }
 
     /// The report reads a thread's frames with the `debug.info` there was when `require` was made, never one a script
@@ -1043,11 +1043,14 @@ mod tests {
         let report = config_failure(&lua)?;
         assert!(report.contains("[C] function error\n./config.luau:2\n"), "{report}");
         assert_eq!(lua.globals().get::<Option<bool>>("called")?, None, "the script's debug.info was called");
-        let bare = Lua::new();
-        bare.globals().set("debug", Value::Nil)?;
-        once_by_hand(&bare)?;
-        let report = config_failure(&bare)?;
-        assert!(!report.contains("config.luau"), "{report}");
+        // a `debug` of any other shape: `require` still installs, and its failures name no module
+        for debug in ["nil", "false", "{ info = 1 }", "{ info = print }"] {
+            let bare = Lua::new();
+            bare.load(format!("debug = {debug}")).exec()?;
+            once_by_hand(&bare)?;
+            let report = config_failure(&bare)?;
+            assert!(!report.contains("config.luau"), "{debug}: {report}");
+        }
         Ok(())
     }
 
@@ -1078,8 +1081,8 @@ mod tests {
         let thread: mlua::Thread =
             lua.load("coroutine.create(function() once('path:config', nil, 'config', config) end)").eval()?;
         let Err(error) = thread.resume::<()>(()) else { panic!("the thread did not fail") };
-        crate::report::thread_failed(&lua, &thread, &error);
-        let report = crate::report::lute_report_in(&lua, &error);
+        let error = crate::report::thread_failed(&lua, &thread, error);
+        let report = crate::report::lute_report(&error);
         assert!(report.contains("./config.luau"), "{report}");
         Ok(())
     }

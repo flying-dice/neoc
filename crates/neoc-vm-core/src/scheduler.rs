@@ -891,9 +891,8 @@ impl Scheduler {
             let main = shared.state.lock().main.take();
             match main {
                 Some(Main::Failed(error)) => {
-                    // what the engine's `require` raised to it, for the report of an error nothing caught
-                    crate::report::thread_failed(lua, &main_thread, &error);
-                    return Err(error);
+                    // with the frames of a module whose table the engine's `require` raised to it, for the report
+                    return Err(crate::report::thread_failed(lua, &main_thread, error));
                 }
                 other => shared.state.lock().main = other,
             }

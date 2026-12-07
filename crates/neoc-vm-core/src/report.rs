@@ -19,9 +19,6 @@ use mlua::{Function, Lua, Table, Thread, Value};
 /// raised (`value`, held weakly) and the frames of the modules that raised it (`trace`, [`module_error`]) ([`kept`]).
 const KEPT: &str = "__neoc_module_traces";
 
-/// Where [`thread_failed`] sets aside the frames of the load whose failure a run's main thread raised and did not catch.
-const FAILED: &str = "__neoc_failed_require";
-
 /// Where the engine keeps the one function its `require` raises every error through (`FAIL` in the `package` module,
 /// [`raiser`]), out of a script's reach.
 const RAISER: &str = "__neoc_require_raiser";
@@ -207,30 +204,52 @@ fn lute_lines(frames: &[Frame], skipped: usize) -> Vec<String> {
 /// An error the script did not catch, as Lute's `Runtime::reportError` writes it to stderr: the message (empty when
 /// the error is not a string), `stacktrace:`, and one line per frame, each ending its line. A caller that prints it
 /// with `eprintln!` ends it with the empty line Lute's reporter leaves.
+///
+/// When a run's main thread did not catch a table that a module's top level raised and `require` passed through
+/// ([`module_error`]), the run's error carries the frames of the modules that raised it ([`ModuleFailure`]): they
+/// follow the message (the table's `tostring`), innermost first, as a string error's do.
 #[must_use]
 pub fn lute_report(error: &mlua::Error) -> String {
-    write_report(error, "")
+    match error.downcast_ref::<ModuleFailure>() {
+        Some(failure) => write_report(&failure.error, &format!("\n{}", failure.frames)),
+        None => write_report(error, ""),
+    }
 }
 
-/// [`lute_report`] for an error the main thread of `lua`'s run raised and did not catch: when it is a table that a
-/// module's top level raised and `require` passed through ([`module_error`]), the frames of the modules that raised it,
-/// innermost first, follow its message (the table's `tostring`), as a string error's do. They are the frames kept with
-/// the very load whose failure the thread raised ([`thread_failed`]). Any other error is reported as [`lute_report`]
-/// does.
-///
-/// Which raise the thread died of is decided where it stood ([`thread_failed`]), never from the message, a name a
-/// script could give its own code, or by running script code. The frames set aside go with the error they were set
-/// aside for (the very error the run returned, as mlua wrote it), and are read once: a later failure on the same engine
-/// (a script that does not compile, which never reaches a run) gets none of them.
-#[must_use]
-pub fn lute_report_in(lua: &Lua, error: &mlua::Error) -> String {
-    let failed = lua.named_registry_value::<Option<Table>>(FAILED).ok().flatten();
-    let _taken = lua.set_named_registry_value(FAILED, Value::Nil);
-    let kept = failed
-        .filter(|failed| failed.raw_get::<String>("error").is_ok_and(|text| text == error.to_string()))
-        .and_then(|failed| failed.raw_get::<String>("trace").ok())
-        .map(|trace| format!("\n{trace}"));
-    write_report(error, kept.as_deref().unwrap_or(""))
+/// The error a run's main thread raised and did not catch, when it was a table a module raised and the engine's
+/// `require` passed through: that error, as mlua made it, and the frames of the modules that raised it, set aside where
+/// the thread died ([`thread_failed`]). It reads (`Display`) exactly as the error does, so a caller that writes or
+/// matches the text sees what it would have seen; [`lute_report`] adds the frames.
+#[derive(Debug, Clone)]
+pub struct ModuleFailure {
+    error: mlua::Error,
+    frames: String,
+}
+
+impl ModuleFailure {
+    /// The error the thread raised, as mlua made it.
+    #[must_use]
+    pub fn error(&self) -> &mlua::Error {
+        &self.error
+    }
+
+    /// The frames of the modules that raised it, innermost first, each ending its line.
+    #[must_use]
+    pub fn frames(&self) -> &str {
+        &self.frames
+    }
+}
+
+impl std::fmt::Display for ModuleFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.error.fmt(formatter)
+    }
+}
+
+impl std::error::Error for ModuleFailure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.error)
+    }
 }
 
 /// The report of `error`, with `module_frames` (already ending their lines) between its message and `stacktrace:`.
@@ -321,45 +340,51 @@ pub(crate) fn raiser(lua: &Lua, make: impl FnOnce() -> mlua::Result<Function>) -
         return Ok(raiser);
     }
     let raiser = make()?;
-    let info = match crate::engine::built_ins(lua)?.raw_get::<Option<Table>>("debug")? {
-        Some(debug) => debug.raw_get::<Option<Function>>("info")?,
-        None => None,
-    };
-    let info = info.filter(|info| {
-        let about = info.info();
-        about.what == "C" && about.name.as_deref() == Some("info")
-    });
-    lua.set_named_registry_value(FRAME_INFO, info)?;
+    lua.set_named_registry_value(FRAME_INFO, frame_info(lua)?)?;
     lua.set_named_registry_value(RAISER, &raiser)?;
     Ok(raiser)
 }
 
+/// Luau's own `debug.info` in `lua`'s built-ins, if it is there: the native function of that name, read as plain values
+/// so that a `debug` of any other shape (missing, `false`, a table whose `info` is not a function) is simply no frame
+/// reader.
+fn frame_info(lua: &Lua) -> mlua::Result<Option<Function>> {
+    let Value::Table(debug) = crate::engine::built_ins(lua)?.raw_get::<Value>("debug")? else {
+        return Ok(None);
+    };
+    let Value::Function(info) = debug.raw_get::<Value>("info")? else {
+        return Ok(None);
+    };
+    let about = info.info();
+    Ok((about.what == "C" && about.name.as_deref() == Some("info")).then_some(info))
+}
+
 /// `thread`, the main thread of a run, raised `error` and did not catch it: when it raised it from the engine's
-/// `require` ([`raiser`]), the frames of the load that failed ([`kept`]) are set aside for the report of that error
-/// ([`lute_report_in`]); otherwise nothing is.
+/// `require` ([`raiser`]) a table the load that failed kept frames for ([`kept`]), the run's error is `error` carrying
+/// those frames ([`ModuleFailure`], which reads exactly as `error` does); otherwise it is `error` as it is.
 ///
 /// mlua hands the host only the text of the error a thread raised (its `tostring` and a traceback), never the value,
 /// but the dead thread still holds its frames: when the function at its level 1 (level 0 is `error`) is the engine's
 /// own raising function, by identity, the thread died of the very raise that wrote its record just before. That is
 /// proof a script cannot forge, as it could a chunk's or a function's name, and it needs no debug information: a
 /// thread that caught the failure and raised anything else gets no module frames. When the engine cannot read the
-/// thread or reach its registry nothing is set aside, and the run fails as it would anyway.
-pub(crate) fn thread_failed(lua: &Lua, thread: &Thread, error: &mlua::Error) {
-    let failed = raised_by_require(lua, thread)
+/// thread or reach its registry, the error goes as it is.
+pub(crate) fn thread_failed(lua: &Lua, thread: &Thread, error: mlua::Error) -> mlua::Error {
+    let frames = raised_by_require(lua, thread)
         .and_then(|raised| {
             if !raised {
                 return Ok(None);
             }
-            let Some(record) = kept(lua)?.raw_get::<Option<Table>>(thread)? else {
-                return Ok(None);
-            };
-            let failed = lua.create_table()?;
-            failed.raw_set("trace", record.raw_get::<Value>("trace")?)?;
-            failed.raw_set("error", error.to_string())?;
-            Ok(Some(failed))
+            match kept(lua)?.raw_get::<Option<Table>>(thread)? {
+                Some(record) => record.raw_get::<Option<String>>("trace"),
+                None => Ok(None),
+            }
         })
         .unwrap_or(None);
-    let _set = lua.set_named_registry_value(FAILED, failed);
+    match frames {
+        Some(frames) => mlua::Error::external(ModuleFailure { error, frames }),
+        None => error,
+    }
 }
 
 /// Whether the dead `thread` raised its error from the engine's `require`: the function at its level 1 is the one
@@ -444,7 +469,7 @@ pub fn module_error(
 
 #[cfg(test)]
 mod tests {
-    use super::{lute_report, lute_report_in, module_error};
+    use super::{ModuleFailure, lute_report, module_error};
 
     fn report(text: &str) -> String {
         lute_report(&mlua::Error::RuntimeError(text.to_owned()))
@@ -673,7 +698,7 @@ mod tests {
         lua.globals().set("fail", fail)?;
         let thread: mlua::Thread = lua.load(format!("coroutine.create(function() {body} end)")).eval()?;
         let failed = thread.resume::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
-        super::thread_failed(lua, &thread, &failed);
+        let failed = super::thread_failed(lua, &thread, failed);
         Ok(failed)
     }
 
@@ -695,7 +720,7 @@ mod tests {
             [("plain", format!("table: {:p}", plain.to_pointer())), ("named", "config not found".to_owned())]
         {
             let error = failed_thread(&lua, &format!("fail(coroutine.running(), {raised}, frames)"))?;
-            let report = lute_report_in(&lua, &error);
+            let report = lute_report(&error);
             assert!(
                 report
                     .starts_with(&format!("{message}\n[C] function error\n./config.luau:3\n\nstacktrace:\n")),
@@ -709,14 +734,50 @@ mod tests {
             "fail(coroutine.running(), 'loop or previous error loading module')",
         ] {
             let error = failed_thread(&lua, body)?;
-            assert_eq!(lute_report_in(&lua, &error), lute_report(&error), "{body}");
+            assert!(error.downcast_ref::<ModuleFailure>().is_none(), "{body}");
         }
         // an engine with no `require` of its own has no raise to know, whatever its main thread died of
         let bare = mlua::Lua::new();
         let thread: mlua::Thread = bare.load("coroutine.create(function() error({}) end)").eval()?;
         let error = thread.resume::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
-        super::thread_failed(&bare, &thread, &error);
-        assert_eq!(lute_report_in(&bare, &error), lute_report(&error));
+        let error = super::thread_failed(&bare, &thread, error);
+        assert!(error.downcast_ref::<ModuleFailure>().is_none());
+        Ok(())
+    }
+
+    /// Two runs on one engine that failed with module tables, reported later in the order they ran, each carry their
+    /// own module's frames, even when both errors read the same; a run's error reads exactly as the thread's did.
+    #[test]
+    fn each_failed_run_carries_its_own_modules_frames() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        lua.load(
+            "named = function() return setmetatable({}, { __tostring = function() return 'config not found' end }) end",
+        )
+        .exec()?;
+        let runs = ["./a.luau", "./b.luau"].map(|module| {
+            failed_thread(
+                &lua,
+                &format!("fail(coroutine.running(), named(), '[C] function error\\n{module}:1\\n')"),
+            )
+        });
+        let [first, second] = runs;
+        let (first, second) = (first?, second?);
+        assert_eq!(first.to_string(), second.to_string(), "the two errors should read the same");
+        for (error, own, other) in [(&first, "./a.luau", "./b.luau"), (&second, "./b.luau", "./a.luau")] {
+            let failure =
+                error.downcast_ref::<ModuleFailure>().ok_or_else(|| mlua::Error::runtime("no frames"))?;
+            assert_eq!(error.to_string(), failure.error().to_string());
+            let source = std::error::Error::source(failure).map(ToString::to_string);
+            assert_eq!(source, Some(failure.error().to_string()));
+            assert_eq!(failure.frames(), format!("[C] function error\n{own}:1\n"));
+            let report = lute_report(error);
+            assert!(
+                report
+                    .starts_with(&format!("config not found\n[C] function error\n{own}:1\n\nstacktrace:\n")),
+                "{report}"
+            );
+            assert!(!report.contains(other), "{report}");
+        }
         Ok(())
     }
 
