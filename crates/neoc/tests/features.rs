@@ -343,14 +343,24 @@ fn a_file(cli: &mut Cli, path: String, step: &Step) {
     cli.write(&path, &format!("{}\n", docstring(step)));
 }
 
-/// Takes away every permission on a file the scenario wrote (Unix), so that whoever is not root may not read it.
+/// Takes away every permission on a file the scenario wrote (Unix), so that whoever is not root may not read it. A user
+/// who bypasses file modes (root, as in many Linux containers) reads it anyway, and then the scenario cannot show what
+/// it is about: it fails here, saying so, rather than pass or fail for another reason. (The harness does not skip a
+/// scenario at run time: a skipped step fails the run.) GitHub's Ubuntu runners are not root, so CI runs it.
 #[given(regex = r"^the file `([^`]+)` cannot be read$")]
 fn unreadable_file(cli: &mut Cli, path: String) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
         let file = cli.work().join(path);
-        fs::set_permissions(file, fs::Permissions::from_mode(0o000)).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(
+            fs::File::open(&file).is_err(),
+            "this scenario needs a file its user cannot read, and {} can still read {} after its permissions were \
+             removed (root, or a file system that ignores file modes, does): run it as a user without that privilege",
+            std::env::var("USER").unwrap_or_else(|_| "the user running the tests".to_owned()),
+            file.display()
+        );
     }
     #[cfg(not(unix))]
     let _ = (cli, path);

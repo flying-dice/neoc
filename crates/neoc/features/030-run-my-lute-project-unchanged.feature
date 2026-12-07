@@ -399,7 +399,9 @@ Feature: Run my Lute project on neoc unchanged
 
   # Lute reads a module file it may not read as empty and then complains that it returned nothing; neoc says it could not
   # read the module, and why, and does not call it missing. Not compared with Lute: see
-  # `.issues/lute/an-unreadable-module-is-read-as-empty.md`.
+  # `.issues/lute/an-unreadable-module-is-read-as-empty.md`. The file is made unreadable by removing its permissions, so
+  # a user who bypasses file modes (root, as in many Linux containers) fails the "cannot be read" step with a message
+  # saying so; GitHub's Ubuntu runner is not root, so CI runs it.
   @ac-3 @unix
   Scenario: A module file that cannot be read is named, with the reason, and is not called missing
     Given a file `secret.luau` containing:
