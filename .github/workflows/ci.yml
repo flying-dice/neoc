@@ -206,9 +206,14 @@ jobs:
         with:
           path: .tools/lute-1.0.0-*
           key: pinned-lute-1.0.0-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lute.sh') }}
+      # Then the launcher's cache is checked in throwaway copies (the real .tools is left alone): five concurrent first
+      # runs against an empty cache all succeed (the install takes no lock), a modified binary in the cache is replaced
+      # and never run, and an unwritable .tools fails at once.
       - name: Pinned Lute
         if: env.ARGS != '' && matrix.os != 'windows-latest' && needs.changes.outputs.lute == 'true'
-        run: scripts/lute.sh --version
+        run: |
+          scripts/lute.sh --version
+          scripts/lute-tests.cache-check.sh
       # the affected crates' tests: the runtime (`neoc-*`, with the `neoc` binary's CLI integration tests and Gherkin
       # spec) and NeoCloud (its store tests that need NEOCLOUD_TEST_DATABASE_URL are ignored without one).
       # Add a step with `if: env.ARGS != ''` for anything that is not a cargo test target.

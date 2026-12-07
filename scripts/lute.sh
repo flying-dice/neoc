@@ -12,9 +12,12 @@
 # the `lute` binary is taken from the archive, which is unpacked into a fresh, empty folder.
 #
 # Every run checks the cached binary against this host's pinned binary digest, so a binary that changed, or one cached
-# for another platform or another pin, is a miss and is fetched again. Installs are serialised by a lock (a directory,
-# which `mkdir` creates atomically), the cache is checked again once the lock is held, and the binary is put in place
-# by a rename on the same file system, so concurrent runs never see, or delete, each other's half-done install.
+# for another platform or another pin, is a miss and is fetched again, and the modified one is never run. There is no
+# lock: each installer downloads, unpacks and verifies in a unique folder of its own inside .tools, then puts the
+# binary in place with one rename over the final path (atomic on one file system; a run already executing the old file
+# keeps it). Concurrent installers all verify the same pinned digest, so they put byte-identical files there and
+# whichever rename lands last is still correct. A file system error (an unwritable .tools, a full disk) stops the run
+# at once, naming the path, and nothing waits on anything. scripts/lute-tests.cache-check.sh proves all of this.
 set -eu
 
 VERSION=1.0.0
@@ -64,9 +67,6 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 tools="$repo/.tools"
 dir="$tools/lute-$VERSION-$platform"
 bin="$dir/$exe"
-lock="$tools/lute-$VERSION-$platform.lock"
-# A lock older than this (minutes) is taken to be left behind by a run that died without removing it.
-STALE_MINUTES=10
 
 digest() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -81,91 +81,55 @@ cached() {
   [ -f "$bin" ] && [ "$(digest "$bin")" = "$binsha" ]
 }
 
-held=
 work=
 cleanup() {
   if [ -n "$work" ]; then rm -rf "$work"; fi
-  if [ -n "$held" ]; then rm -rf "$lock"; fi
 }
 trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Whether the lock was left behind: the run that took it is gone, or it has been held longer than any install takes.
-stale() {
-  owner=$(cat "$lock/pid" 2>/dev/null) || owner=
-  if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
-    return 0
-  fi
-  [ -n "$(find "$lock" -maxdepth 0 -mmin +"$STALE_MINUTES" 2>/dev/null)" ]
+# Stops at once, saying what could not be done.
+fail() {
+  echo "scripts/lute.sh: $*" >&2
+  exit 1
 }
 
-acquire() {
-  mkdir -p "$tools"
-  said=
-  while ! mkdir "$lock" 2>/dev/null; do
-    if stale; then
-      # Moved aside before it is removed: a rename is atomic, so of several runs that find it stale only one removes it.
-      if mv "$lock" "$lock.stale.$$" 2>/dev/null; then
-        rm -rf "$lock.stale.$$"
-      fi
-      continue
-    fi
-    if [ -z "$said" ]; then
-      echo "scripts/lute.sh: waiting for another run to install Lute v$VERSION (lock $lock)" >&2
-      said=1
-    fi
-    sleep 1
-  done
-  held=1
-  echo $$ >"$lock/pid"
-}
-
-release() {
-  rm -rf "$lock"
-  held=
-}
-
-# Fetches, checks and installs the binary; called with the lock held.
+# Fetches, checks and installs the binary, in a folder of this run's own.
 fetch() {
-  work=$(mktemp -d "$tools/.lute-$VERSION-$platform.XXXXXX")
+  mkdir -p "$tools" || fail "cannot create $tools to cache Lute v$VERSION in"
+  work=$(mktemp -d "$tools/.lute-$VERSION-$platform.XXXXXX") ||
+    fail "cannot write to $tools to cache Lute v$VERSION (is it writable?)"
   echo "scripts/lute.sh: fetching Lute v$VERSION ($asset)" >&2
   if ! curl --fail --silent --show-error --location --retry 3 --output "$work/$asset" "$BASE/$asset"; then
-    echo "scripts/lute.sh: could not fetch $BASE/$asset" >&2
-    exit 1
+    fail "could not fetch $BASE/$asset"
   fi
   got=$(digest "$work/$asset")
   if [ "$got" != "$sha" ]; then
-    echo "scripts/lute.sh: refusing to run $asset: its SHA-256 is $got, the pinned digest is $sha" >&2
-    exit 1
+    fail "refusing to run $asset: its SHA-256 is $got, the pinned digest is $sha"
   fi
-  mkdir "$work/unpacked"
-  unzip -q "$work/$asset" -d "$work/unpacked"
+  mkdir "$work/unpacked" || fail "cannot create $work/unpacked"
+  unzip -q "$work/$asset" -d "$work/unpacked" || fail "cannot unpack $asset into $work/unpacked"
   if [ ! -f "$work/unpacked/$exe" ]; then
-    echo "scripts/lute.sh: $asset has no $exe at its top level" >&2
-    exit 1
+    fail "$asset has no $exe at its top level"
   fi
   got=$(digest "$work/unpacked/$exe")
   if [ "$got" != "$binsha" ]; then
-    echo "scripts/lute.sh: refusing to run $exe from $asset: its SHA-256 is $got, the pinned digest is $binsha" >&2
-    exit 1
+    fail "refusing to run $exe from $asset: its SHA-256 is $got, the pinned digest is $binsha"
   fi
-  chmod +x "$work/unpacked/$exe"
-  mkdir -p "$dir"
-  # The work folder is inside .tools, on the same file system, so this is a rename: atomic, replacing any binary there.
-  mv -f "$work/unpacked/$exe" "$bin"
+  chmod +x "$work/unpacked/$exe" || fail "cannot make $work/unpacked/$exe executable"
+  mkdir -p "$dir" || fail "cannot create $dir"
+  # The work folder is inside .tools, on the same file system, so this is a rename(2): atomic, replacing any binary
+  # there, and a run already executing the old file keeps it. A concurrent installer's rename may land after this one;
+  # both files are the pinned binary, byte for byte.
+  mv -f "$work/unpacked/$exe" "$bin" || fail "cannot install $bin"
   rm -rf "$work"
   work=
 }
 
 if ! cached; then
-  acquire
-  # Another run may have installed it while this one waited.
-  if ! cached; then
-    fetch
-  fi
-  release
+  fetch
 fi
 
 if [ "${1-}" = --path ]; then
