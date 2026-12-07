@@ -13,7 +13,7 @@ dependency (normal, dev or build) on a workspace member, is one. Members are mat
 
     --root <dir>                   the repository to look in (default: the one this script is in)
 
-Stdlib only (Python 3.9+; the manifests are read through `cargo metadata`, not parsed); `scripts/test_lockfiles.py` covers the rules. CI runs `check` in the lint job; the images workflow
+Stdlib only, and Python 3.9+, the same exception as `scripts/affected.py` in AGENTS.md ( the manifests are read through `cargo metadata`, not parsed); `scripts/test_lockfiles.py` covers the rules. CI runs `check` in the lint job; the images workflow
 refreshes the listed projects after it stamps a tag's version.
 """
 

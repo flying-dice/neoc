@@ -1629,14 +1629,14 @@ fn check_the_input() {
                 .collect()
         };
         // a glob is written with `/`, which every platform takes as a separator, where a `\` can be read as an escape;
-        // the glob's own characters in the folder's name are escaped, as a person writing it for that folder would
+        // the glob's own characters in the folder's name are each put in a character class, never behind a `\`, which Windows reads as a separator
         let escaped = folder
             .to_string_lossy()
             .replace('\\', "/")
             .chars()
-            .flat_map(|c| {
-                let special = matches!(c, '{' | '}' | '[' | ']' | '*' | '?');
-                special.then_some('\\').into_iter().chain([c])
+            .map(|c| match c {
+                '{' | '}' | '[' | ']' | '*' | '?' => format!("[{c}]"),
+                _ => c.to_string(),
             })
             .collect::<String>();
         let pattern = |glob: &str| format!("{escaped}/{glob}");
