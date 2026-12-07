@@ -262,15 +262,18 @@ local function main()
 		local function marker(): string
 			return pidFile() .. ".marker"
 		end
-		local function brokenKill(exitCode: string?): (Run, { string }, string)
+		--- Runs the scoreboard over both hang files (the filter `hang` selects them, the stuck one first) with the
+		--- fixture folder `broken` first on PATH and `extra` added to the environment; the run, the stuck run's process
+		--- ids, and whether the file after it "ran" or "never started".
+		local function stuckRun(broken: string, extra: { [string]: string }?): (Run, { string }, string)
 			local brokenPids, nextMarker = pidFile(), marker()
 			local env: { [string]: string } = {
-				PATH = `{resolve(fixtures, "broken-kill")}:{process.env.PATH or ""}`,
+				PATH = `{resolve(fixtures, broken)}:{process.env.PATH or ""}`,
 				LUTE_TESTS_STUBBORN_PIDS = brokenPids,
 				LUTE_TESTS_NEXT_MARKER = nextMarker,
 			}
-			if exitCode then
-				env.LUTE_TESTS_BROKEN_KILL_EXIT = exitCode
+			for k, v in extra or {} do
+				env[k] = v
 			end
 			local run = scoreboardWith(
 				env,
@@ -289,6 +292,9 @@ local function main()
 				fs.remove(nextMarker)
 			end
 			return run, started, if nextRan then "ran" else "never started"
+		end
+		local function brokenKill(exitCode: string?): (Run, { string }, string)
+			return stuckRun("broken-kill", if exitCode then { LUTE_TESTS_BROKEN_KILL_EXIT = exitCode } else nil)
 		end
 
 		local broken, brokenStarted, brokenNext = brokenKill(nil)
@@ -323,13 +329,9 @@ local function main()
 		)
 
 		-- A lookup that never answers (here a `pgrep` that sleeps) must not hold the scoreboard past its bound: it counts
-		-- as not knowing, which fails loudly as a survivor does. The kill is the real one, so the run itself is ended.
-		local hungPids = pidFile()
-		local hung = scoreboardWith({
-			PATH = `{resolve(fixtures, "hung-lookup")}:{process.env.PATH or ""}`,
-			LUTE_TESTS_STUBBORN_PIDS = hungPids,
-		}, "--root", fixtures, "--neoc", resolve(fixtures, "stubborn-neoc.sh"), "--timeout", "1", "hang.test")
-		survivors(takePids(hungPids))
+		-- as not knowing, which fails loudly as a survivor does, and stops the file after it, as a survivor does. The
+		-- kill is the real one, so the run itself is ended.
+		local hung, hungStarted, hungNext = stuckRun("hung-lookup")
 		check(
 			"a process lookup that never answers is given up on within its grace and fails the scoreboard",
 			hung.code == 1
@@ -337,6 +339,29 @@ local function main()
 				and has(hung.err, "whether it still runs cannot be told (pgrep -f: pgrep did not answer within")
 				and hung.seconds < 12,
 			hung
+		)
+		check(
+			"a process lookup that never answers stops the scoreboard: the file after it never starts",
+			#hungStarted == 1 and hungNext == "never started" and not has(hung.out, "hang_next"),
+			hung
+		)
+
+		-- A slow lookup that reports a survivor late in the grace (here a first `pgrep` that takes 1.6 s of the 2 s and
+		-- names a process) must not settle it: the next lookup gets what is left of the grace, sees the run gone (the
+		-- kill was the real one), and the scoreboard carries on to the file after it.
+		local slowState = pidFile()
+		local slow, slowStarted, slowNext = stuckRun("slow-lookup", { LUTE_TESTS_SLOW_LOOKUP_STATE = slowState })
+		if fs.exists(slowState) then
+			fs.remove(slowState)
+		end
+		check(
+			"a survivor seen late in the grace is looked for again in what is left of it, and the run is seen to be gone",
+			slow.code == 1
+				and has(slow.out, "timed out after 1s")
+				and not has(slow.err, "could not stop")
+				and #slowStarted == 1
+				and slowNext == "ran",
+			slow
 		)
 	end
 

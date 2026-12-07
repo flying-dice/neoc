@@ -30,7 +30,8 @@
 -- pass or any file fails (a GAP that turns FAIL included): a regression from the recorded count fails, and more
 -- passing is welcome (raise the floor with it).
 -- A file that outlives `--timeout` gets SIGTERM (neoc's graceful shutdown), then SIGKILL after a grace, and is given up
--- on a grace after that, once no process is seen to carry its run's token (looked for up to one grace more), so nothing
+-- on a grace after that, once no process is seen to carry its run's token (looked for up to one grace more, each lookup
+-- given whatever is left of it, so a survivor seen late can still be seen to go), so nothing
 -- holds the run past timeout + 3 x GRACE. Lute v1.0.0's `process.run` returns no process id, cannot kill, and leaves the
 -- child running when the task waiting on it is cancelled, so each run's driver carries a unique token in a trailing
 -- comment, the signal is sent to the process whose command line holds it (`pkill -f` on Unix, `Stop-Process` through
@@ -142,8 +143,6 @@ local function main()
 
 	--- How long a file gets after SIGTERM before SIGKILL, and after SIGKILL before it is given up on, in seconds.
 	local GRACE = 2
-	--- The least time left in a grace that a new process lookup is started in, in seconds.
-	local LOOKUP_MIN = 0.5
 	--- How often a running file is looked at, in seconds.
 	local POLL = 0.01
 
@@ -550,15 +549,23 @@ local function main()
 			send("KILL")
 		end
 		local state: boolean?, detail = true, ""
+		local answered = false
 		local deadline = os.clock() + GRACE
 		within(function()
-			-- Each lookup gets what is left of the grace; too little left to be fair to one, and the last answer stands.
+			-- Each lookup gets whatever is left of the grace, however much that is: a survivor seen a moment ago may have
+			-- gone since, and a late lookup that answers is worth more than the earlier observation. Less than one poll
+			-- left is no time to ask in, and the last answer stands.
 			local left = deadline - os.clock()
-			if left < LOOKUP_MIN then
+			if left <= POLL then
 				return true
 			end
-			local expired: boolean
-			state, detail, expired = running(token, left)
+			local seen: boolean?, why: string, expired: boolean = running(token, left)
+			if expired and answered then
+				-- A late lookup that did not answer does not take back what an earlier one said.
+				return true
+			end
+			state, detail = seen, why
+			answered = answered or not expired
 			-- A lookup that did not answer is not asked again: another would stall the same way.
 			return state == false or expired
 		end, GRACE, 0.1)
