@@ -1140,6 +1140,7 @@ def spec(cfg, args):
     library = cfg.lib / "module" / f"neoc-{cfg.name}.so"
     env = dict(os.environ, NEOC=shutil.which(NEOC) or NEOC, SPEC_LIBRARY=str(library), SPEC_CONFIG=str(cfg.path),
                SPEC_MODULE=cfg.name)
+    env.pop("SPEC_BENCH_REPORT", None)   # an inherited report is some other run's: only this run's is passed on
     benched = 0
     if args.no_bench and args.coverage:
         check_pins(cfg)
@@ -1503,6 +1504,8 @@ def luau_table(tokens, at):
             raise ValueError(f"{value!r} is not a literal")
         if tokens[at:at + 1] in ([("punct", ",")], [("punct", ";")]):
             at += 1
+        elif tokens[at:at + 1] not in ([("punct", "}")], []):   # [] is the unclosed table, refused above
+            raise ValueError("a field separator (',' or ';') is missing before the next field")
     return table, at + 1
 
 
@@ -1547,6 +1550,9 @@ def builtin_grant(grant):
         return "unknown"
     env = {key: value for key, value in os.environ.items() if key != "NEOC_ALLOW"}
     with tempfile.TemporaryDirectory(prefix="neoc-kit-grant-") as empty:
+        # neoc reads the nearest neoc.json in the folder or above it: an empty one here stops it at this folder, so a
+        # TMPDIR inside a project that grants the module cannot answer for the built-in.
+        (Path(empty) / "neoc.json").write_text("{}\n")
         try:
             done = subprocess.run([NEOC, "run", "--no-prompt", "--eval", f'require("{grant}")'], cwd=empty, env=env,
                                   capture_output=True, text=True, timeout=60)

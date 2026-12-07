@@ -333,6 +333,24 @@ class ConfigLuauParsing(unittest.TestCase):
             self.assertEqual(names, [], text)
             self.assertIn("cannot read its aliases", problem, text)
 
+    def test_a_missing_field_separator_is_refused_as_neoc_does(self):
+        # neoc: Expected ',' after table constructor element
+        for text in ('return { luau = { aliases = { std = "./s" lute = "./l" } } }',
+                     'return { luau = { aliases = { std = "./s" ["lute"] = "./l" } } }',
+                     'return { luau = { aliases = { "a" "b" } } }',
+                     'return { luau = { aliases = { a = { b = "c" } d = "e" } } }',
+                     'return { aliases = { std = "./s" } luau = {} }'):
+            names, problem = self.aliases(text)
+            self.assertEqual(names, [], text)
+            self.assertIn("cannot read its aliases", problem, text)
+            self.assertIn("separator", problem, text)
+
+    def test_the_last_field_needs_no_separator(self):
+        self.assertEqual(self.aliases('return { luau = { aliases = { std = "./s", lute = "./l" } } }'),
+                         (["std", "lute"], None))
+        self.assertEqual(self.aliases('return { luau = { aliases = { std = "./s"; lute = "./l"; } } }'),
+                         (["std", "lute"], None))
+
     def test_a_trailing_semicolon_is_allowed(self):
         self.assertEqual(self.aliases("return { aliases = { std = 'x' } };"), (["std"], None))
 
@@ -367,6 +385,16 @@ class BuiltinGrants(Isolated):
         self.patch(kit, "NEOC", str(self.neoc()))
         os.environ["NEOC_ALLOW"] = "@lute/process"   # a person's own environment must not change the answer
         self.assertEqual(kit.builtin_grant("@lute/process"), "grantable")
+
+    def test_the_probe_runs_in_a_folder_with_an_empty_neoc_json_that_stops_the_upward_lookup(self):
+        seen = Path(tempfile.mkdtemp(prefix="neoc-kit-test-")) / "seen"
+        self.addCleanup(lambda: shutil.rmtree(seen.parent, ignore_errors=True))
+        script = seen.parent / "neoc"
+        script.write_text(f'#!/bin/sh\ncat neoc.json > "{seen}"\nexit 0\n')
+        script.chmod(0o755)
+        self.patch(kit, "NEOC", str(script))
+        self.assertEqual(kit.builtin_grant("@lute/fs"), "library")
+        self.assertEqual(json.loads(seen.read_text()), {})
 
     def test_a_module_of_lutes_library_is_not_a_grant_and_any_other_is_unknown(self):
         self.patch(kit, "NEOC", str(self.neoc()))
@@ -1009,6 +1037,17 @@ class SpecRun(Isolated):
         self.assertNotIn("SPEC_BENCH_REPORT", self.cargo_env())
         self.assertIn("op against lute-json", str(kit.log.call_args_list))
 
+    def test_an_inherited_bench_report_never_reaches_the_spec(self):
+        os.environ["SPEC_BENCH_REPORT"] = "/elsewhere/bench.json"
+        self.assertEqual(self.run_spec(report={"result": "n/a: not provided", "gated": False}), 0)
+        self.assertNotIn("SPEC_BENCH_REPORT", self.cargo_env())
+        self.calls.clear()
+        self.assertEqual(self.run_spec(no_bench=True), 0)
+        self.assertNotIn("SPEC_BENCH_REPORT", self.cargo_env())
+        self.calls.clear()
+        self.assertEqual(self.run_spec(), 0)   # this run's own report replaces it
+        self.assertEqual(self.cargo_env()["SPEC_BENCH_REPORT"], str(self.cfg.out / "bench.json"))
+
     def test_a_failed_bench_fails_the_spec_even_when_the_cucumber_spec_passes(self):
         self.assertEqual(self.run_spec(bench_code=1), 1)
         self.assertIn("the bench failed a gate", str(kit.log.call_args_list))
@@ -1200,6 +1239,16 @@ class Resolver(Isolated):
         self.assertEqual(kit.builtin_grant("@batteries/glob"), "library")
         for grant in ("@lute/nope", "@simd_json", "@neoc/fs", "@lute"):
             self.assertEqual(kit.builtin_grant(grant), "unknown", grant)
+
+    def test_a_parent_neoc_json_that_grants_the_built_in_does_not_change_the_answer(self):
+        # TMPDIR inside a project whose neoc.json allows @lute/fs: neoc's upward lookup would find that grant
+        self.patch(kit, "NEOC", real_neoc())
+        project = Path(tempfile.mkdtemp(prefix="neoc-kit-test-"))
+        self.addCleanup(lambda: shutil.rmtree(project, ignore_errors=True))
+        (project / "neoc.json").write_text('{ "allow": ["@lute/fs"] }')
+        (project / "tmp").mkdir()
+        self.patch(tempfile, "tempdir", str(project / "tmp"))
+        self.assertEqual(kit.builtin_grant("@lute/fs"), "grantable")
 
     def test_every_built_in_lute_module_neoc_registers_is_grantable(self):
         self.patch(kit, "NEOC", real_neoc())
