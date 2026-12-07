@@ -123,18 +123,15 @@ pub fn extract_require_error(
     files: &dyn Fn(&str) -> Option<String>,
 ) -> Option<NeocError> {
     let raised = raised_by_require(error)?;
-    let (said, message) = not_found_in(&raised)?;
+    let NotFound {
+        message,
+        said,
+        tried,
+    } = not_found_in(&raised)?;
     let msg = format!("{error}");
-    let mut lines = said.lines();
-    lines.next();
 
     let (suggestion, available) = parse_require_message(said);
     let mut help_parts: Vec<String> = suggestion.into_iter().chain(available).collect();
-    // what the loaders after the preload one said: the places looked for a file or library, or why not
-    let tried: Vec<&str> = lines
-        .map(str::trim)
-        .filter(|line| !line.starts_with("no field"))
-        .collect();
     if !tried.is_empty() {
         help_parts.push(format!("tried:\n  {}", tried.join("\n  ")));
     }
@@ -166,23 +163,46 @@ fn raised_by_require(error: &mlua::Error) -> Option<String> {
     }
 }
 
-/// What `require` said of a module it did not find, and the diagnostic's message for it, when `raised` is that and
-/// nothing else. It is said one of two ways:
-/// - by `package.loaders`, for a name looked up there: `module 'x' not found:` and a line from each loader;
+/// What `require` said of a module it did not find.
+struct NotFound<'a> {
+    /// The diagnostic's message: `module 'x' not found`.
+    message: String,
+    /// Where the closest names (`did you mean`, `available:`) are said.
+    said: &'a str,
+    /// What each loader after the preload one said: the places looked for a file or library, or why not.
+    tried: Vec<&'a str>,
+}
+
+/// What `require` said of a module it did not find, when `raised` is that and nothing else. It is said one of two ways:
+/// - by `package.loaders`, for a name looked up there: `module 'x' not found:` and what each loader said, one after
+///   another as it said it (neoc's own loaders start each with a line break; a script's own loader may not, so its
+///   words can follow the colon on the same line);
 /// - by the resolver, for a name below a mount that is no module there (`@neoc/jsn`): `require: unknown module
 ///   "@neoc/jsn"` and the closest names, on one line. It is the same failure, so it is told the same way.
-fn not_found_in(raised: &str) -> Option<(&str, String)> {
+fn not_found_in(raised: &str) -> Option<NotFound<'_>> {
     const UNKNOWN: &str = "require: unknown module \"";
+    const NOT_FOUND: &str = "' not found:";
     if raised.starts_with("module '") {
-        let first = raised.lines().next()?;
-        let message = first
-            .strip_suffix(':')
-            .filter(|line| line.ends_with("' not found"))?;
-        return Some((raised, message.to_owned()));
+        let at = raised.lines().next()?.find(NOT_FOUND)?;
+        let said = &raised[at + NOT_FOUND.len()..];
+        let tried = said
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with("no field"))
+            .collect();
+        return Some(NotFound {
+            message: raised[..at + NOT_FOUND.len() - 1].to_owned(),
+            said,
+            tried,
+        });
     }
     let said = raised.strip_prefix(UNKNOWN)?.lines().next()?;
     let name = said.split_once('"')?.0;
-    Some((raised.lines().next()?, format!("module '{name}' not found")))
+    Some(NotFound {
+        message: format!("module '{name}' not found"),
+        said: raised.lines().next()?,
+        tried: Vec::new(),
+    })
 }
 
 fn parse_require_message(msg: &str) -> (Option<String>, Option<String>) {
@@ -468,6 +488,47 @@ mod tests {
             "stack traceback:",
         );
         assert!(extract_require_error(&unended, src, "./t.luau", &|_| None).is_none());
+    }
+
+    #[test]
+    fn a_loaders_text_on_the_line_of_not_found_is_one_of_the_places_tried() {
+        // a loader of the script's own, first in `package.loaders`, says something with no leading line break
+        let raw = "module 'plug' not found:no matching plugin\n\tno field package.preload['plug'] available: \
+                   @neoc/<name>\n\tno file './plug.luau'";
+        let err = failed_require(
+            mlua::Error::RuntimeError(raw.to_owned()),
+            "stack traceback:\n\t[C]: in ?\n\t./t.luau:2: in main chunk",
+        );
+        let src = "local x = 1\nlocal p = require(\"plug\")\n";
+        let Some(NeocError::ModuleNotFound {
+            message,
+            suggestion,
+            span,
+            ..
+        }) = extract_require_error(&err, src, "./t.luau", &|_| None)
+        else {
+            panic!("expected ModuleNotFound");
+        };
+        assert_eq!(message, "module 'plug' not found");
+        assert_eq!(
+            suggestion.as_deref(),
+            Some("available: @neoc/<name>\ntried:\n  no matching plugin\n  no file './plug.luau'")
+        );
+        assert_eq!(
+            &src[span.offset()..span.offset() + span.len()],
+            r#"require("plug")"#
+        );
+        // a first line that only starts like one is not the loaders' message
+        for first in ["module 'plug' is not here:", "module 'plug' not found"] {
+            let other = failed_require(
+                mlua::Error::RuntimeError(first.to_owned()),
+                "stack traceback:",
+            );
+            assert!(
+                extract_require_error(&other, src, "./t.luau", &|_| None).is_none(),
+                "{first}"
+            );
+        }
     }
 
     #[test]

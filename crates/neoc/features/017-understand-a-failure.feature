@@ -60,6 +60,22 @@ Feature: Understand a failure from its message
     And stderr says `did you mean "@neoc/json"?`
     And stderr does not contain `stacktrace:`
 
+  @ac-2 @ac-10
+  Scenario: A module no loader found is a module not found, whatever a loader of the script's own says
+    Given a file `main.luau` containing:
+      """
+      table.insert(package.loaders, 1, function(name) return "no matching plugin" end)
+      local plugin = require("plugin_thing")
+      """
+    When I run neoc run main.luau
+    Then it exits with status 1
+    And stderr says `neoc::E0001`
+    And stderr says `module 'plugin_thing' not found`
+    And stderr says `main.luau:2`
+    And stderr says `no matching plugin`
+    And stderr says `no file './plugin_thing.luau'`
+    And stderr does not contain `stacktrace:`
+
   @ac-2 @ac-8
   Scenario Outline: A script's own error that quotes a failed require keeps its message and Lute's report
     Given a file `main.luau` containing:
