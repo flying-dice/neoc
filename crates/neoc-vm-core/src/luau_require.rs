@@ -805,7 +805,8 @@ mod tests {
         let error = run_on(config(), &[], "return require('@neoc/neoctest/deeper')").unwrap_err().to_string();
         assert!(error.contains(r#"unknown module "@neoc/neoctest/deeper""#), "{error}");
         // the mount itself is a folder, not a module
-        assert!(run_on(config(), &[], "return require('@neoc')").is_err());
+        let error = run_on(config(), &[], "return require('@neoc')").unwrap_err().to_string();
+        assert!(error.contains("no module present at resolved path"), "{error}");
     }
 
     #[test]
@@ -813,7 +814,11 @@ mod tests {
         let script = "return tostring(require('@neoc/neoctest').answer())";
         let refused = run_offering(&[], script).unwrap_err().to_string();
         assert!(refused.contains(r#"unknown module "@neoc/neoctest""#), "{refused}");
-        assert!(run_offering(&["@lute/neoc-test/answer", "neoctest", "lib:neoctest"], script).is_err());
+        // offered under any other name, it is not offered under its own
+        let refused = run_offering(&["@lute/neoc-test/answer", "neoctest", "lib:neoctest"], script)
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains(r#"unknown module "@neoc/neoctest""#), "{refused}");
         assert_eq!(run_offering(&["@neoc/neoctest"], script).ok().as_deref(), Some("42"));
         // a requirer an embedder made without the engine's `package` has no built-in module to hand over
         let refused = run(&[], script).unwrap_err().to_string();

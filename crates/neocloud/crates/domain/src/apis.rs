@@ -110,9 +110,14 @@ pub fn exceeding(declared: &[String], granted: &BTreeSet<String>) -> Vec<String>
     declared.iter().filter(|name| !granted.contains(*name)).cloned().collect()
 }
 
-/// The offered modules a Luau source `require`s by literal name (see [`neoc_package::literal_requires`]).
+/// The offered modules a Luau source `require`s by literal name (see [`neoc_package::literal_requires`]), named as
+/// they load: `require("@NEOC/json")` needs `@neoc/json` ([`neoc_vm_core::modules::canonical`]).
 pub fn required_in(source: &str) -> BTreeSet<String> {
-    neoc_package::literal_requires(source).into_iter().filter(|name| is_offered(name)).collect()
+    neoc_package::literal_requires(source)
+        .iter()
+        .map(|name| neoc_vm_core::modules::canonical(name).into_owned())
+        .filter(|name| is_offered(name))
+        .collect()
 }
 
 /// The offered modules any Luau file of a bundle requires: what an app that predates grants is given.
@@ -197,5 +202,17 @@ local field = obj.require("@neoc/hex")
         .map(|(p, s)| ((*p).to_owned(), (*s).to_owned()))
         .collect();
         assert_eq!(required_by(&files), set(&["neocloud:kv", "@neoc/json"]));
+    }
+
+    #[test]
+    fn a_scope_written_in_another_case_is_the_module_it_loads() {
+        // Luau takes `@NEOC/json` as `@neoc/json`, so the scan must too
+        let source = r#"local json = require("@NEOC/json"); local time = require("@Neoc/time"); require("@NEOC/compile")"#;
+        assert_eq!(required_in(source), set(&["@neoc/json", "@neoc/time"]));
+        // a revision written so, rolled back after `@neoc/time` was revoked, needs it again: it is held, not activated
+        let files: BTreeMap<String, String> =
+            [("main.luau".to_owned(), r#"return require("@Neoc/time")"#.to_owned())].into_iter().collect();
+        let needed: Vec<String> = required_by(&files).into_iter().collect();
+        assert_eq!(exceeding(&needed, &set(&["@neoc/json"])), ["@neoc/time"]);
     }
 }

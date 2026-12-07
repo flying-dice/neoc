@@ -249,8 +249,10 @@ fn explain_ungranted(lua: &Lua, app: &str, granted: &[&str]) -> mlua::Result<()>
     let require: mlua::Function = lua.globals().get("require")?;
     let (app, granted): (String, BTreeSet<String>) =
         (app.to_owned(), granted.iter().map(|name| (*name).to_owned()).collect());
-    let check = lua.create_function(move |_, name: String| {
-        if apis::is_offered(&name) && !granted.contains(&name) {
+    let check = lua.create_function(move |_, written: String| {
+        // named as it loads: `@NEOC/time` is `@neoc/time`
+        let name = neoc_vm::modules::canonical(&written);
+        if apis::is_offered(&name) && !granted.contains(name.as_ref()) {
             return Err(mlua::Error::runtime(format!(
                 "{name} isn't granted to {app}: declare it in neocloud.json \"apis\" and grant it (console: Environment)"
             )));
@@ -824,6 +826,11 @@ mod tests {
             refused.contains(r#"@neoc/time isn't granted to notes: declare it in neocloud.json "apis" and grant it (console: Environment)"#),
             "{refused}"
         );
+        // the scope in another case is the same module, granted or not, as Luau loads it
+        assert!(lua.load(r#"return require("@NEOC/json") == require("@neoc/json")"#).eval::<bool>().unwrap());
+        let refused =
+            lua.load(r#"return require("@Neoc/time")"#).eval::<mlua::Table>().unwrap_err().to_string();
+        assert!(refused.contains("@neoc/time isn't granted to notes"), "{refused}");
         let never =
             lua.load(r#"return require("@neoc/compile")"#).eval::<mlua::Table>().unwrap_err().to_string();
         assert!(never.contains(r#"unknown module "@neoc/compile""#), "{never}");

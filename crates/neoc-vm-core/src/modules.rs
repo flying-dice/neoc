@@ -9,6 +9,7 @@
 //! (the macro submits it to `mlua_ir::modules()`), wherever the crate that declares it is, as long as the program
 //! links that crate. `neoc-vm` links every module of the runtime.
 
+use ::std::borrow::Cow;
 use ::std::cmp::max;
 use ::std::sync::Arc;
 use std::fmt::Write as _;
@@ -50,7 +51,22 @@ pub fn is_scoped(name: &str) -> bool {
     name.starts_with('@')
 }
 
-/// The name that took the place of a former built-in name: `@neoc/fs` and `@neoc/json` are `@neoc/fs` and `@neoc/json`
+/// A name as the policy, the grants and an embedder's scans of a script know it. Luau's require-by-string takes an
+/// alias in any case, so `require("@NEOC/json")` loads `@neoc/json`: the `@neoc` scope in any case is `@neoc`. The
+/// module's own name keeps its case, and any other name is as given. Every check of a required name goes through this
+/// first, so what loads is what is granted.
+#[must_use]
+pub fn canonical(name: &str) -> Cow<'_, str> {
+    let scope = format!("@{ALIAS}/");
+    match name.get(..scope.len()) {
+        Some(written) if written != scope && written.eq_ignore_ascii_case(&scope) => {
+            Cow::Owned(format!("{scope}{}", &name[scope.len()..]))
+        }
+        _ => Cow::Borrowed(name),
+    }
+}
+
+/// The name that took the place of a former built-in name: `std:fs` and `lib:json` are `@neoc/fs` and `@neoc/json`
 /// now, when the program carries that module. `None` for any other name.
 #[must_use]
 pub fn renamed(name: &str) -> Option<String> {
@@ -158,15 +174,16 @@ fn find_closest<'a>(requested: &str, candidates: &[&'a str], threshold: usize) -
         .map(|(c, _)| c)
 }
 
-/// `"json"` matches `"@neoc/json"`: the shortest candidate with that suffix, ties broken alphabetically.
+/// `"json"` matches `"@neoc/json"`, and `"kv"` an embedder's namespaced `"neocloud:kv"`: the shortest candidate whose
+/// last part, after its scope's `/` or its namespace's `:`, is `name`, ties broken alphabetically.
 fn find_by_suffix<'a>(name: &str, candidates: &[&'a str]) -> Option<&'a str> {
     if name.is_empty() {
         return None;
     }
-    let suffix = format!("/{name}");
+    let (scoped, namespaced) = (format!("/{name}"), format!(":{name}"));
     candidates
         .iter()
-        .filter(|c| c.ends_with(&suffix))
+        .filter(|c| c.ends_with(&scoped) || c.ends_with(&namespaced))
         .min_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)))
         .copied()
 }
@@ -290,6 +307,9 @@ mod tests {
             r#" — did you mean "neocloud:http"? available: neocloud:http"#
         );
         assert_eq!(hint("json", &known), r#" — did you mean "@neoc/json"?"#);
+        // a bare name is matched on the last part of an embedder's namespaced module too (`require("kv")` in NeoCloud)
+        assert_eq!(hint("kv", &["neocloud:kv", "@neoc/json"]), r#" — did you mean "neocloud:kv"?"#);
+        assert_eq!(hint("http", &["neocloud:http", "@neoc/http"]), r#" — did you mean "@neoc/http"?"#);
         assert_eq!(hint("nothing", &known), " available: @neoc/<name>");
         assert_eq!(hint("", &known), " available: @neoc/<name>");
     }
@@ -298,6 +318,16 @@ mod tests {
     fn a_scoped_name_is_a_built_in_grant_and_a_bare_one_a_native_library() {
         assert!(is_scoped("@neoc/fs") && is_scoped("@lute/process"));
         assert!(!is_scoped("simd_json") && !is_scoped("std:fs"));
+    }
+
+    #[test]
+    fn the_neoc_scope_in_any_case_is_neoc_and_the_module_keeps_its_case() {
+        assert_eq!(canonical("@NEOC/json"), "@neoc/json");
+        assert_eq!(canonical("@Neoc/Json"), "@neoc/Json");
+        assert!(matches!(canonical("@neoc/json"), Cow::Borrowed("@neoc/json")));
+        for other in ["@lute/fs", "@LUTE/fs", "@neocx/json", "@NEOC", "neocloud:kv", "json", "", "@né/x"] {
+            assert!(matches!(canonical(other), Cow::Borrowed(same) if same == other), "{other}");
+        }
     }
 
     #[test]

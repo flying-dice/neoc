@@ -305,8 +305,8 @@ fn lua_loader(lua: &Lua, package: &Table, source: Arc<dyn ModuleSource>) -> mlua
     })
 }
 
-/// What a loader says of a name that cannot be a file: nothing for a scoped or a former built-in name (`@neoc/fs`), and for a
-/// path, that a module name is not one.
+/// What a loader says of a name that cannot be a file: nothing for a former built-in name (`std:fs`), and for a path (a
+/// name with a slash, `@neoc/fs` included), that a module name is not one.
 fn not_a_file(lua: &Lua, name: &str) -> mlua::Result<Value> {
     if name.contains(['/', '\\']) {
         return message(
@@ -791,13 +791,13 @@ pub fn install_yielding_require(lua: &Lua) -> mlua::Result<()> {
 /// asks the policy), or the mount's error for a name below `@neoc` that is no module offered. `None` for any other name.
 fn built_in_by_name(lua: &Lua, name: &str) -> Option<mlua::Result<Value>> {
     let prefix = format!("@{}/", crate::modules::ALIAS);
-    // the alias in any case, as Luau's navigator takes it
-    let module = name
-        .get(prefix.len()..)
-        .filter(|_| name.get(..prefix.len()).is_some_and(|scope| scope.eq_ignore_ascii_case(&prefix)))?;
-    let name = format!("{prefix}{module}");
+    // the alias in any case, as Luau's navigator takes it, and as an embedder's grant checks take it
+    let name = crate::modules::canonical(name);
+    if !name.starts_with(&prefix) {
+        return None;
+    }
     if let Some(loader) = built_in(lua, &name) {
-        return Some(loader.call::<Value>(name.as_str()));
+        return Some(loader.call::<Value>(name.as_ref()));
     }
     let mut known: Vec<String> =
         lua.named_registry_value::<Option<Table>>(BUILT_INS).ok().flatten().map_or_default(|offered| {
