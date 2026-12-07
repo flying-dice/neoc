@@ -1,0 +1,91 @@
+# Writing, testing and shipping a native module
+
+Start here if you want to give Luau a Rust library neoc does not carry: a parser, a codec, a driver. A native module is a shared library (`.so` on Linux, `.dylib` on macOS) built against one neoc release. It lives in its own repository, ships separately from neoc, and a script loads it with `require` once it is granted the library's name. Nothing is linked into neoc.
+
+The steps, each below: **scaffold, build, load and grant, test, distribute**. Two checks protect users along the way: the [ABI check](#the-abi-check) and the [grant](#load-it-and-grant-it).
+
+## 1. Scaffold
+
+You need neoc (a release binary), a Rust toolchain and crates.io access. In a new folder:
+
+```sh
+neoc init hello_native --kind rust-lib
+cd hello_native
+```
+
+This writes `Cargo.toml`, `src/lib.rs`, `.cargo/config.toml` (the macOS link setting), `.gitignore`, `neoc.json`, `example.luau` and `README.md`. The library's name, the crate's `[lib]` name and the name in `neoc_module::module!(hello_native, api)` are one identifier; keep them in agreement. `neoc.json` already grants it.
+
+The one dependency on neoc is `neoc-module`, which brings the mlua and mlua-ir this neoc was built with. Do not add an `mlua` of your own.
+
+**What the scaffold pins.** `neoc-module` is pinned to the neoc that scaffolded it, so the module is built against the neoc that tests it:
+
+| neoc | the pin in `Cargo.toml` |
+| --- | --- |
+| a release (`neoc --version` prints `0.3.0`) | `git = "https://github.com/flying-dice/neoc", tag = "v0.3.0"`: a published tag, so a fresh checkout builds |
+| a development build | `git = ..., rev = "<the commit it was built from>"`. `neoc init` says so, and that the commit must be pushed to the repository before `cargo build` can fetch it |
+| a development build, inside a checkout of neoc | `path = "../../crates/neoc-module"`, relative to your crate |
+
+Use a release binary for a module you will publish. A module tested at one neoc version is tested at that version: pin one version for `neoc-module`, `neoc-module-spec`, the kit image and the workflows (see [one version](#distribute-it)).
+
+## 2. Build
+
+```sh
+cargo build --release          # target/release/libhello_native.dylib (.so on Linux)
+```
+
+Plain cargo, nothing from neoc: neoc runs no build.
+
+## 3. Load it and grant it
+
+A native library is a module of `require`-by-string. It resolves where a `.luau` file would. Map an alias to it in `.luaurc`, or require it by relative path. Cargo names the file `libhello_native.<ext>`, so name it, or copy it to `hello_native.<ext>`:
+
+```sh
+echo '{ "aliases": { "libs": "./target/release", "mine": "./target/release/libhello_native" } }' > .luaurc
+echo 'print(require("@libs/libhello_native") == require("@mine"), require("@mine").greet("alias"))' > main.luau
+neoc run --no-prompt main.luau
+# true	hello, alias
+```
+
+`require("./target/release/libhello_native")` reaches the same file. The same lines work on Linux and macOS: the extension is the system's own, and a library of the other system left beside it is not looked at. A library beside a `.luau` of the same name is ambiguous, as two Luau files would be.
+
+**Grant by the library's name.** The name is the file's name up to its first dot, without a leading `lib`: `hello_native`, however the file was reached. The scaffold's `neoc.json` allows it; on the command line it is `neoc run --allow hello_native main.luau`, or `NEOC_ALLOW=hello_native`. An alias is never a grant: `--allow mine` is refused. A grant trusts everything the module can do, so say in your README what a script can do once it holds it.
+
+Without a grant, `--no-prompt` makes the require a refusal (`permission denied for module "hello_native"`), and the library is never opened.
+
+## The ABI check
+
+A library is bound to the neoc that loads it. `neoc --version` prints the module ABI that neoc loads (`neoc-module/1 luau/... mlua/...`). Every library carries the one it was built for, and neoc compares the two strings before any of the library's code runs: through an alias, a path or `package.cpath`.
+
+```sh
+neoc module check target/release/libhello_native.dylib    # .so on Linux
+```
+
+reads the file without running it, prints the ABI it was built for, and reports an ABI mismatch (exit 1) when the strings differ, naming both. The fix is always to rebuild against the neoc you run: pin `neoc-module` to that release's tag.
+
+## 4. Test
+
+A module needs no test host of its own: the release `neoc` is the host that loads it in production.
+
+- **Spec.** `neoc-module-spec` (a dev-dependency, pinned like `neoc-module`) runs the standard features for every module, `require`, `types` and `performance`, then your own features in Gherkin, one `.feature` file per story. It needs a module repository, not the bare `neoc init` scaffold: a `bench/kit.toml`, a `tests/spec.rs` ending in `neoc_module_spec::run(...)` (a `[[test]]` target named `spec` with `harness = false`), and the rest of the layout. Start from [neoc-module-template](https://github.com/flying-dice/neoc-module-template), made from the reference module [neoc-vnd-simd-json](https://github.com/flying-dice/neoc-vnd-simd-json), and rename what its README says. Then, from the root of that configured repository, the [module kit image](../../tooling/module-kit/README.md) runs it: `docker run --rm -v "$PWD:/work" -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.3.0 spec` builds the library, checks its ABI, benches it against a reference and runs the spec. `doctor --strict` checks the pins and the repository's layout first.
+- **Plain scripts.** A test is a Luau script that fails by raising, run once per script with neoc's flags before it: `neoc run --no-prompt --allow hello_native tests/codec.luau` (the script requires the library through your `.luaurc` alias). `@neoc/io` streams (`io.from_string`, `io.buffer`) can be passed to a module's reader and writer arguments, and `@neoc/time.monotonic_ns()` times loops. Also check the refusal, which needs every grant gone. Set the scaffold's `neoc.json` to `{ "allow": [] }` for the check (its `allow` is a grant too, and the nearest `neoc.json` is the one that counts, so an empty list also hides a parent folder's), leave `NEOC_ALLOW` unset, and run the `main.luau` from step 3: `neoc run --no-prompt main.luau`. It exits 1 with `permission denied for module "hello_native"`, and the library is never opened. Put the grant back afterwards.
+
+[How-to in the crate's README](../../crates/neoc-module/README.md) · [Journal: the released neoc as test host](../extending-vm/log/2026-12-05-test-native-modules-with-the-released-neoc.md)
+
+## 5. Distribute
+
+Ship the module from its own repository, never inside neoc or an app's release archive. The reusable `native-module-release.yml` workflow builds each supported system and publishes an archive with the library, its ABI and a checksum. Per module:
+
+- **One neoc version everywhere.** `neoc-module` and `neoc-module-spec` at tag `vX.Y.Z`, the kit image `:X.Y.Z`, the workflows at `@vX.Y.Z`. The kit refuses a mismatch and says the fix.
+- **One library per system and architecture, per neoc release.** The runtime compares only the ABI string, so two releases can share one and a library built for either loads under both; a library with a different string is refused as an ABI mismatch, naming both strings. Publish against one release anyway: the pins and the kit enforce that policy, and the ABI string only decides loading. Windows is not supported yet.
+- **Tell users how to load it.** The README shows the `.luaurc` line, where to put the library, and the grant: for a module named `simd_json`, `{ "aliases": { "simd_json": "./native/simd_json" } }`, `require("@simd_json")` and `--allow simd_json`.
+- **Names.** Never name a module `@neoc`, `@lute`, `@std` or `@batteries`: they are reserved, and the kit's `doctor` refuses them. A module is named for its library (`simd_json`), with no `@`.
+- Anyone who can replace the file at the path can run code with the module's grant, because a native grant follows the name across rebuilds. Tell users to trust the source of the file.
+
+The skill for module authors, [neoc-module-dev](https://github.com/flying-dice/neoc-module-dev-skill), carries these rules for coding agents. To install a module on a NeoCloud node, see [installing a native module](../extending-vm/neocloud.md).
+
+## What still works, and what does not yet
+
+- **`package.cpath` and a bare name are deprecated.** `require("hello_native")` with `package.cpath` or `LUA_CPATH` set still works in v0.3.0 and is retired after it, because neoc has no search path of its own: move to an alias or a path. The scaffold's `example.luau` still uses it, and works for now.
+- **Libraries inside packages are not reachable through an alias yet.** `neoc run app.zip` never looks outside itself for a library, and a library inside a package or compiled executable is extracted to neoc's cache and found by `package.cpath` for now. Reaching it through an alias comes after v0.3.0.
+
+[Journal: native libraries through aliases](../require-uri/log/2026-12-07-native-libraries-are-required-through-aliases.md) · [Module names and lookup](../require-uri/neoc.md) · [Building a native module](../extending-vm/neoc.md) · [Native module contract](../../crates/neoc/requirements/designs/004-native-module-contract.md) · [Native modules live in their own repositories](../../crates/neoc/requirements/designs/007-vendored-native-plugins.md)

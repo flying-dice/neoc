@@ -57,6 +57,14 @@ Keep the cache volume (`-v neoc-kit-cache:/cache`): it holds cargo's registry an
 
 ## One NeoC version, checked
 
+How the kit knows what to tell you to pin: the image's version (`NEOC_KIT_VERSION`, the tag it was built from) says
+whether it is a release, and the neoc it carries (`neoc --version`) says its commit. A release image (`0.3.0`, or a
+prerelease such as `0.3.0-rc.1`) always offers the published tag, `neoc-module = { git = "https://github.com/flying-dice/neoc",
+tag = "v0.3.0" }`, never a commit. A development image (`edge`, `pr-N`, `dev`) offers its commit as `rev`, and says the
+commit must be pushed to that repository first or a fresh checkout cannot fetch it. `neoc init` makes the same choice
+when it scaffolds a module: the release tag its release workflow stamps (`NEOC_RELEASE_TAG`) else its commit, with the
+same note.
+
 A module repository pins one NeoC version in three places: this image's tag, its `neoc-module` and
 `neoc-module-spec` dependencies and the reusable workflows' ref. mlua and mlua-ir come with `neoc-module` (re-exported
 as `neoc_module::mlua` and `neoc_module::mlua_ir`; mlua-ir's macros find themselves through it), so they are not pinned

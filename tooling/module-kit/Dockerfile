@@ -14,6 +14,8 @@
 
 ARG VERSION=dev
 ARG REVISION=unknown
+# the git tag a release image is built from (v0.3.0), empty otherwise: `neoc init` pins a module to it, not to REVISION
+ARG RELEASE_TAG=
 ARG OPENRESTY_IMAGE=openresty/openresty:1.31.9.1-bookworm@sha256:1c4ced6df732a7c7fdf8a53b9608827768d8c76590daa29f52d4e063a5667d35
 
 # neoc, built as the root Dockerfile builds it (same toolchain pin, same command), from the same checkout: the kit
@@ -21,11 +23,12 @@ ARG OPENRESTY_IMAGE=openresty/openresty:1.31.9.1-bookworm@sha256:1c4ced6df732a7c
 # Toolchain pin: must match rust-toolchain.toml (checked by scripts/check-toolchain-pin.sh).
 FROM rust:1.100.0-bookworm AS neoc
 ARG REVISION
+ARG RELEASE_TAG
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    NEOC_GIT_REV="${REVISION#unknown}" cargo build --release --bin neoc \
+    NEOC_GIT_REV="${REVISION#unknown}" NEOC_RELEASE_TAG="${RELEASE_TAG}" cargo build --release --bin neoc \
     && cp target/release/neoc /usr/local/bin/neoc \
     && strip /usr/local/bin/neoc
 

@@ -12,10 +12,13 @@
 
 ARG VERSION=dev
 ARG REVISION=unknown
+# the git tag a release image is built from (v0.3.0), empty otherwise: `neoc init` pins a module to it, not to REVISION
+ARG RELEASE_TAG=
 
 # Toolchain pin: must match rust-toolchain.toml (checked by scripts/check-toolchain-pin.sh).
 FROM rust:1.100.0-bookworm AS builder
 ARG REVISION
+ARG RELEASE_TAG
 WORKDIR /src
 
 # The whole workspace is needed: the `neoc` bin pulls neoc-vm, and neoc-abi's build script reads Cargo.lock.
@@ -26,7 +29,7 @@ WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    NEOC_GIT_REV="${REVISION#unknown}" cargo build --release --bin neoc \
+    NEOC_GIT_REV="${REVISION#unknown}" NEOC_RELEASE_TAG="${RELEASE_TAG}" cargo build --release --bin neoc \
     && cp target/release/neoc /usr/local/bin/neoc \
     && strip /usr/local/bin/neoc
 

@@ -22,8 +22,10 @@ module = ["neoc-module/module"]   # mlua's module mode for the shipped library; 
 
 [dependencies]
 # the one pin: the release of neoc you test with (the same tag as the binary), which brings its mlua and mlua-ir
-neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.2.0" }
+neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.3.0" }
 ```
+
+After changing the pin, record it with `cargo update -p neoc-module` and commit `Cargo.lock`: the kit builds `--locked`. The examples on this page, the walkthrough below included, need the v0.3.0 release.
 
 ```rust
 // src/lib.rs
@@ -72,7 +74,7 @@ fn main() {
 }
 ```
 
-`neoc-module` needs Rust 1.85 or later (edition 2024), whatever toolchain neoc itself is built with.
+`neoc-module` needs Rust 1.88 or later (edition 2024; mlua 0.12 declares 1.88, and so do cucumber and gungraun, which a module repository's spec and unit benches use), whatever toolchain neoc itself is built with.
 
 ## Build and use it
 
@@ -80,19 +82,30 @@ fn main() {
 cargo build --release          # target/release/libmy_lib.dylib (.so on Linux)
 ```
 
+Map an alias to the library in `.luaurc` (or require it by relative path), and grant it by its own name:
+
+```json
+{ "aliases": { "my_lib": "./target/release/libmy_lib" } }
+```
+
 ```lua
-package.cpath = "./target/release/lib?.dylib;./target/release/lib?.so;" .. package.cpath
-local my_lib = require("my_lib")
+local my_lib = require("@my_lib")   -- or require("./target/release/libmy_lib")
 ```
 
 ```json
 { "allow": ["my_lib"] }
 ```
 
-`?` is the module name, so `require("my_lib")` opens `./target/release/libmy_lib.dylib` (or set `LUA_CPATH`, as in Lua). A module is allowed by its bare
-name (`"allow"`, `--allow my_lib`, or "allow always" at the prompt): it has the process's full power. `neoc compile`
-packs the libraries an app allows into its executable, and `neoc run app.zip` extracts those in an archive (which you confirm, as for any package's `allow`); both write
-them to `~/.cache/neoc/native/<sha256>/` first.
+A native library resolves where a `.luau` file would: `<name>.so` on Linux, `<name>.dylib` on macOS, so the same alias
+works on both; cargo's own `lib<name>` file is reached by naming it, as above. A module is allowed by the library's
+name (`"allow"`, `--allow my_lib`, or "allow always" at the prompt), never by the alias: it has the process's full
+power. The older bare-name lookup (`require("my_lib")` with `package.cpath` or `LUA_CPATH`) still works in v0.3.0, is
+deprecated and is retired after it. `neoc compile` packs the libraries an app allows into its executable, and
+`neoc run app.zip` extracts those in an archive (which you confirm, as for any package's `allow`); both write them to
+`~/.cache/neoc/native/<sha256>/` first, and reach them by `package.cpath` for now: a library inside a package is not yet
+reachable through an alias.
+
+[The end-to-end guide for module authors](../../_docs/native-modules/neoc.md)
 
 ## Test it with a released neoc
 
@@ -100,9 +113,10 @@ A module's repository needs no test host: the `neoc` binary of a release is the 
 module in production. Each release (`https://github.com/flying-dice/neoc/releases/tag/vX.Y.Z`) has
 `neoc-x86_64-unknown-linux-gnu`, `neoc-aarch64-unknown-linux-gnu`, `neoc-aarch64-apple-darwin`,
 `neoc-x86_64-apple-darwin`, `SHA256SUMS` and `neoc-module-abi.txt`. Pin `neoc-module` at the same tag as the binary.
+The example uses v0.3.0, the first release that loads a library through a `.luaurc` alias and has the `@neoc/*` modules; v0.2.0 predates both, so with it a test requires the library by bare name through `LUA_CPATH` and imports `std:io` and `std:time`.
 
 ```sh
-v=v0.2.0 target=aarch64-apple-darwin
+v=v0.3.0 target=aarch64-apple-darwin
 curl -fsSLO "https://github.com/flying-dice/neoc/releases/download/$v/neoc-$target"
 curl -fsSLO "https://github.com/flying-dice/neoc/releases/download/$v/SHA256SUMS"
 grep " neoc-$target\$" SHA256SUMS | shasum -a 256 -c - && chmod +x "neoc-$target" && mv "neoc-$target" neoc
@@ -111,8 +125,10 @@ grep " neoc-$target\$" SHA256SUMS | shasum -a 256 -c - && chmod +x "neoc-$target
 cargo build --release --locked
 mkdir -p mods && cp target/release/libmy_lib.dylib mods/my_lib.dylib     # .so on Linux
 ./neoc module check mods/my_lib.dylib       # reads the file, runs nothing: prints the ABI, or what is wrong (exit 1)
-for t in tests/*.luau; do      # one script per run: neoc's flags first, then the script
-  LUA_CPATH="$PWD/mods/?.dylib" ./neoc run --no-prompt --allow my_lib,@neoc/io,@neoc/time "$t" || exit 1
+echo '{ "aliases": { "my_lib": "./mods/my_lib" } }' > .luaurc      # tests: local my_lib = require("@my_lib")
+for t in tests/*.luau tests/*.test.lua; do      # one script per run: neoc's flags first, then the script
+  [ -e "$t" ] || continue                       # a pattern that matched nothing
+  ./neoc run --no-prompt --allow my_lib,@neoc/io,@neoc/time,@neoc/test "$t" || exit 1
 done
 ```
 
@@ -196,10 +212,10 @@ default = ["module"]
 module = ["neoc-module/module"]          # mlua's module mode, for the shipped library
 
 [dependencies]
-neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.2.0", features = ["serde"] }
+neoc-module = { git = "https://github.com/flying-dice/neoc", tag = "v0.3.0", features = ["serde"] }
 
 [dev-dependencies]
-neoc-module-spec = { git = "https://github.com/flying-dice/neoc", tag = "v0.2.0" }
+neoc-module-spec = { git = "https://github.com/flying-dice/neoc", tag = "v0.3.0" }
 cucumber = "0.23"
 gungraun = "=0.20.1"
 ```
@@ -266,11 +282,11 @@ fn main() {
 
 Each repository pins one NeoC version in three places, and the tools refuse a mismatch with the fix in the message:
 
-| | a release (`0.2.0`) | edge (`develop`) |
+| | a release (`0.3.0`) | edge (`develop`) |
 |---|---|---|
-| `neoc-module`, `neoc-module-spec` in Cargo.toml | `{ git = "https://github.com/flying-dice/neoc", tag = "v0.2.0" }` | `{ git = "https://github.com/flying-dice/neoc", rev = "<develop commit>" }` |
-| kit image | `ghcr.io/flying-dice/neoc-module-kit:0.2.0` | `ghcr.io/flying-dice/neoc-module-kit:edge` |
-| workflows | `uses: …@v0.2.0` with `neoc: 0.2.0` | `uses: …@develop` with `neoc: edge` |
+| `neoc-module`, `neoc-module-spec` in Cargo.toml | `{ git = "https://github.com/flying-dice/neoc", tag = "v0.3.0" }` | `{ git = "https://github.com/flying-dice/neoc", rev = "<develop commit>" }` |
+| kit image | `ghcr.io/flying-dice/neoc-module-kit:0.3.0` | `ghcr.io/flying-dice/neoc-module-kit:edge` |
+| workflows | `uses: …@v0.3.0` with `neoc: 0.3.0` | `uses: …@develop` with `neoc: edge` |
 
 - The kit (every command, and the workflows' first job, `neoc-kit doctor --strict`) reads Cargo.lock. Under a release kit,
   `neoc-module` and `neoc-module-spec` must be at that release's tag or its commit. Under edge, a `tag` pin is
@@ -286,7 +302,7 @@ Each repository pins one NeoC version in three places, and the tools refuse a mi
 ### The kit
 
 ```sh
-kit="docker run --rm -v $PWD:/work -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.2.0"
+kit="docker run --rm -v $PWD:/work -v neoc-kit-cache:/cache ghcr.io/flying-dice/neoc-module-kit:0.3.0"
 $kit spec                    # build, check, bench, then the spec (fails on a spec failure or a bench gate)
 $kit spec --coverage --no-bench   # the spec against an instrumented library: 100% of src/ lines or fail
 $kit coverage-units          # the unit tests under cargo llvm-cov: 100% of src/ lines or fail
@@ -312,9 +328,9 @@ permissions:
   actions: read          # lets the workflow check its own ref against `neoc`
 jobs:
   ci:
-    uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@v0.2.0
+    uses: flying-dice/neoc/.github/workflows/native-module-ci.yml@v0.3.0
     with:
-      neoc: 0.2.0
+      neoc: 0.3.0
 ```
 
 First `doctor --strict`: the pins and the [DRY rules](../../tooling/module-kit/README.md#dry-rules). Then on Linux
@@ -326,7 +342,7 @@ and the kit's `bench/out` is uploaded as `bench-<name>-linux-<arch>`. On macOS a
 
 | input | default | |
 |---|---|---|
-| `neoc` | required | `edge` or a NeoC release such as `0.2.0` (`v0.2.0` is accepted) |
+| `neoc` | required | `edge` or a NeoC release such as `0.3.0` (`v0.3.0` is accepted) |
 | `config` | `bench/kit.toml` | the module's kit.toml: its name, crate path, library name, features and spec test |
 | `spec-args` | `""` | extra arguments to `spec` on Linux, such as `--trials 12` |
 | `units` | `true` | run the gungraun unit benches |
@@ -351,9 +367,9 @@ jobs:
     permissions:
       contents: write    # attach to the release (on a tag only, but the grant is checked on every run)
       actions: read
-    uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.2.0
+    uses: flying-dice/neoc/.github/workflows/native-module-release.yml@v0.3.0
     with:
-      neoc: 0.2.0
+      neoc: 0.3.0
 ```
 
 For each of `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` (on ubuntu-22.04 and ubuntu-22.04-arm, so
@@ -366,7 +382,7 @@ is unpacked and its library loaded, refused without its grant, and put through t
 
 | input | default | |
 |---|---|---|
-| `neoc` | required | a NeoC release such as `0.2.0`; edge is refused |
+| `neoc` | required | a NeoC release such as `0.3.0`; edge is refused |
 | `config` | `bench/kit.toml` | the module's kit.toml |
 | `types` | `types/<name>.d.luau` | the declarations shipped in the archive |
 | `spec` | `true` | run the spec against each unpacked library |
