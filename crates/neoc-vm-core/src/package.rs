@@ -263,26 +263,39 @@ fn message(lua: &Lua, text: &str) -> mlua::Result<Value> {
     Ok(Value::String(lua.create_string(text)?))
 }
 
-/// The hint the preload loader gave with its last answer, for `require` to carry into its [`NotFound`]: worked out once,
-/// from the one read of `package.preload` the answer came from.
-struct PreloadHint {
-    name: String,
-    hint: Hint,
+/// What the preload loader answers for a name, from one read of `package.preload` (a `package` whose `__index` gives
+/// `preload` may give something else the next time).
+struct PreloadAnswer {
+    /// The entry, or the loader's own line saying there is none.
+    value: Value,
+    /// When the answer is no module (no entry, or a string saying why not): what was meant and what exists, from the same
+    /// read, for `require` to carry into its [`NotFound`] with this answer.
+    hint: Option<Hint>,
+    /// Whether `value` is the loader's own line (`no field package.preload['x']` and the hint), which a [`NotFound`]
+    /// tells as its hint rather than as a place tried.
+    own: bool,
+}
+
+fn preload_answer(lua: &Lua, package: &Table, name: &str) -> mlua::Result<PreloadAnswer> {
+    let preload = table_of(package, "preload")?;
+    let entry: Value = preload.get(name)?;
+    match entry {
+        Value::Nil => {
+            let hint = preload_hint(lua, preload, name)?;
+            let value = message(lua, &format!("\n\tno field package.preload['{name}']{hint}"))?;
+            Ok(PreloadAnswer { value, hint: Some(hint), own: true })
+        }
+        Value::String(_) => {
+            Ok(PreloadAnswer { value: entry, hint: Some(preload_hint(lua, preload, name)?), own: false })
+        }
+        entry => Ok(PreloadAnswer { value: entry, hint: None, own: false }),
+    }
 }
 
 fn preload_loader(lua: &Lua, package: &Table) -> mlua::Result<Function> {
     let package = package.clone();
     lua.create_function(move |lua, name: String| {
-        // read once: a `package` whose `__index` gives `preload` may give something else the next time
-        let preload = table_of(&package, "preload")?;
-        let entry: Value = preload.get(name.as_str())?;
-        if !entry.is_nil() {
-            return Ok(entry);
-        }
-        let hint = preload_hint(lua, preload, &name)?;
-        let said = format!("\n\tno field package.preload['{name}']{hint}");
-        lua.set_app_data(PreloadHint { name, hint });
-        message(lua, &said)
+        preload_answer(lua, &package, &name).map(|answer| answer.value)
     })
 }
 
@@ -848,23 +861,33 @@ fn find_loader(lua: &Lua, package: &Table, name: &str) -> mlua::Result<Function>
                 }
                 return Err(mlua::Error::external(NotFound::searched(name, hint, tried, said)));
             }
-            Value::Function(loader) => match loader.call::<Value>(name)? {
-                Value::Function(module) => return Ok(module),
-                Value::String(text) => {
-                    let text = text.to_string_lossy();
-                    if preload.as_ref() == Some(&loader) {
-                        // the hint that loader gave with this answer
-                        let given = lua.remove_app_data::<PreloadHint>().filter(|given| given.name == name);
-                        hint = given.map_or_default(|given| given.hint);
-                    } else {
-                        tried.extend(
-                            text.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned),
-                        );
+            Value::Function(loader) => {
+                // neoc's own preload loader is asked directly, so its hint comes with its answer
+                let answer = if preload.as_ref() == Some(&loader) {
+                    preload_answer(lua, package, name)?
+                } else {
+                    PreloadAnswer { value: loader.call::<Value>(name)?, hint: None, own: false }
+                };
+                match answer.value {
+                    Value::Function(module) => return Ok(module),
+                    Value::String(text) => {
+                        let text = text.to_string_lossy();
+                        if let Some(given) = answer.hint {
+                            hint = given;
+                        }
+                        if !answer.own {
+                            tried.extend(
+                                text.lines()
+                                    .map(str::trim)
+                                    .filter(|line| !line.is_empty())
+                                    .map(str::to_owned),
+                            );
+                        }
+                        said.push_str(&text);
                     }
-                    said.push_str(&text);
+                    _ => {}
                 }
-                _ => {}
-            },
+            }
             _ => return Err(mlua::Error::runtime(format!("'package.loaders[{index}]' must be a function"))),
         }
         index += 1;
@@ -1361,6 +1384,43 @@ mod tests {
             hint,
             Some(Hint { meant: Some("lib:neoctest is now @neoc/neoctest".to_owned()), available: None })
         );
+    }
+
+    /// What an embedder keeps in the engine's app data and holds while it runs a script.
+    struct Held;
+
+    #[test]
+    fn a_require_writes_no_app_data_so_an_embedder_may_hold_its_own() {
+        let lua = engine(&config(&[("local_mod.luau", "return 'from the file'")]));
+        lua.set_app_data(Held);
+        let held = lua.app_data_ref::<Held>();
+        // a preload miss, then the file: nothing on the way borrows the app data mutably
+        let found = lua.load("return require('local_mod')").eval::<String>();
+        drop(held);
+        assert_eq!(found.ok().as_deref(), Some("from the file"));
+    }
+
+    #[test]
+    fn a_preload_answer_that_is_a_string_carries_the_hint_of_that_read_alone() {
+        let config = config(&[]);
+        // a string in `package.preload` says why the module is not there; a former name still says its new one
+        let error =
+            run(&config, "package.preload['lib:neoctest'] = 'kept elsewhere' return require('lib:neoctest')")
+                .unwrap_err();
+        let Some(not_found) = error.downcast_ref::<NotFound>() else {
+            panic!("not a NotFound: {error:?}");
+        };
+        assert_eq!(not_found.hint.meant.as_deref(), Some("lib:neoctest is now @neoc/neoctest"));
+        assert_eq!(not_found.tried.first().map(String::as_str), Some("kept elsewhere"));
+        // the hint of an earlier answer, to a direct call when `acme:json` was there, is not this one's
+        let script = "package.preload['acme:json'] = function() end \
+                      local earlier = package.loaders[1]('acme:jsn') \
+                      package.preload['acme:json'] = nil \
+                      package.preload['acme:jsn'] = 'offline' \
+                      return require('acme:jsn')";
+        let error = run(&config, script).unwrap_err();
+        let hint = error.downcast_ref::<NotFound>().map(|not_found| not_found.hint.clone());
+        assert_eq!(hint, Some(Hint { meant: None, available: Some("acme:jsn".to_owned()) }));
     }
 
     #[test]
