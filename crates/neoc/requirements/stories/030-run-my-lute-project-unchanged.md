@@ -123,6 +123,7 @@ Bringing module authoring into line with the pivot (decisions 033-036), so exist
 
 Follow-ups after v0.3.0 (not blocking it):
 
+- **Deferred from the module kit's last review round in PR 11 (P2; supervisor decision 7, tooling: each fails a bench loudly, none passes one wrongly):** a reference's fixture log after the completion record's prefix (`time spent loading fixture: 2 ms`) reaches `parse()` and aborts a valid comparison (give measurement records an explicit marker too); an operation that succeeds on its first call but raises on a later warm-up or timed call escapes the harness before the completion record, so `spec` cannot write reports or run the functional tests (report those as operation failures).
 - **Port `neoc-kit` to Luau.** It is a shipped tool (module authors run it inside the kit image) written in Python, so the
   image carries a Python runtime only for it; written in Luau it would run on neoc, the runtime it serves, and the image
   would need no Python.
