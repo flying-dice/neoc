@@ -184,8 +184,10 @@ async fn run(path: &str, user_args: &[String], config: &PackageConfig) -> Result
     }
     let source = fs::read_to_string(path).map_err(|e| format!("error: {path}: {e}"))?;
     let engine = engine_with_args(path, user_args, config);
-    // named as Lute names the file it runs (`./main.luau`), in errors, `debug.info` and stack traces
+    // named as Lute names the file it runs (`./main.luau`), in errors, `debug.info` and stack traces; a call site in it
+    // is told the file it was read from, which the name may not be (`a\b.lua` is named `./a/b.lua`, as `a/b.lua` is)
     let name = neoc_vm::resolve::lute_path(path);
+    neoc_vm::luau_require::note_script(&engine, path).map_err(|e| format!("error: {path}: {e}"))?;
     let files = |chunk: &str| fs::read_to_string(chunk).ok();
     try_run_script(&engine, source.as_bytes(), &name, &files).await?;
     drain_scheduler(&engine).await;
@@ -673,10 +675,11 @@ mod tests {
         )
         .unwrap();
         let failed = run(&path("fails.luau"), &[], &config).await.unwrap_err();
+        // named as Lute names it: with `/` for every separator, a Windows path's too
         assert!(
             failed.starts_with(&format!(
                 "{}:2: boom nil\nstacktrace:\n",
-                path("fails.luau")
+                path("fails.luau").replace('\\', "/")
             )),
             "{failed}"
         );
@@ -692,6 +695,50 @@ mod tests {
         assert!(inner.contains("require('nothere')"), "{inner}");
         let retired = run(&path("old.neoc"), &[], &config).await.unwrap_err();
         assert!(retired.contains("no longer supported"), "{retired}");
+    }
+
+    /// Story 002: a `require` the person is asked about shows its line from the file its code was read from, the
+    /// script run or a module it requires, though both are named `.../a/b.lua` where `\` is no separator: the script
+    /// is `a\b.lua`, the module `a/b.lua`.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_prompt_shows_the_line_from_the_file_the_require_is_in() {
+        use std::sync::Mutex;
+        struct Shown(Arc<Mutex<Vec<Option<String>>>>);
+        impl permissions::Prompter for Shown {
+            fn ask(&mut self, request: &permissions::Request<'_>) -> permissions::Answer {
+                let line = request
+                    .line_text
+                    .map(|line| format!("{}: {line}", request.module));
+                self.0.lock().unwrap().push(line);
+                permissions::Answer::Once
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("a")).unwrap();
+        let script = dir.path().join("a\\b.lua").to_string_lossy().into_owned();
+        fs::write(
+            &script,
+            "local x = 1\nlocal json = require('@neoc/json')\nreturn require('./b')",
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("a/b.lua"),
+            "-- the module\nlocal http = require('@neoc/http')\nreturn http",
+        )
+        .unwrap();
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let policy = Permissions::new([], false, Context::Run, dir.path().to_path_buf())
+            .with_prompter(Box::new(Shown(shown.clone())));
+        let config = fs_package_config(Some(Arc::new(policy)));
+        assert_eq!(run(&script, &[], &config).await, Ok(()));
+        assert_eq!(
+            *shown.lock().unwrap(),
+            [
+                Some("@neoc/json: local json = require('@neoc/json')".to_owned()),
+                Some("@neoc/http: local http = require('@neoc/http')".to_owned())
+            ]
+        );
     }
 
     /// `neoc run` once clap has read it: a package, a script file or `--eval`, and what stderr gets when it fails.

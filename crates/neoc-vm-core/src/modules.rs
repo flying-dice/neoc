@@ -82,6 +82,10 @@ pub struct CallSite {
     pub chunk: String,
     /// The 1-based line of the `require`; `0` when unknown.
     pub line: usize,
+    /// The file the chunk's code was read from, by the path its source read it (`a\b.lua`, which Lute names
+    /// `./a/b.lua`, as it names `a/b.lua`), when it is known ([`file_of`](crate::luau_require::file_of)): where the line
+    /// is. `None` otherwise, when `chunk` is all there is to go by.
+    pub file: Option<String>,
 }
 
 impl ::std::fmt::Display for CallSite {
@@ -153,11 +157,12 @@ pub(crate) fn call_site(lua: &Lua) -> CallSite {
                     return None;
                 }
                 let chunk = chunk.strip_prefix(['=', '@']).unwrap_or(chunk);
-                Some(CallSite { chunk: chunk.to_owned(), line })
+                let file = crate::luau_require::file_of(lua, &debug.function(), chunk);
+                Some(CallSite { chunk: chunk.to_owned(), line, file })
             })
             .flatten()
         })
-        .unwrap_or(CallSite { chunk: "?".to_owned(), line: 0 })
+        .unwrap_or(CallSite { chunk: "?".to_owned(), line: 0, file: None })
 }
 
 pub(crate) fn permission_denied(module: &str, site: &CallSite, reason: &str) -> mlua::Error {
@@ -322,20 +327,20 @@ mod tests {
         lua.globals().set("here", here).unwrap();
         let seen: String = lua.load(source).set_name(chunk).eval().unwrap();
         let (chunk, line) = seen.rsplit_once(':').unwrap();
-        CallSite { chunk: chunk.to_owned(), line: line.parse().unwrap() }
+        CallSite { chunk: chunk.to_owned(), line: line.parse().unwrap(), file: None }
     }
 
     #[test]
     fn the_call_site_is_the_line_of_the_script_that_called() {
         let site = site_seen_from("scripts/a.lua", "local x = 1\n\nreturn here()");
-        assert_eq!(site, CallSite { chunk: "scripts/a.lua".into(), line: 3 });
+        assert_eq!(site, CallSite { chunk: "scripts/a.lua".into(), line: 3, file: None });
         assert_eq!(site.to_string(), "scripts/a.lua:3");
     }
 
     #[test]
     fn a_host_function_between_the_script_and_the_loader_is_looked_through() {
         let site = site_seen_from("<eval>", "local x = 1\nlocal _, seen = pcall(here)\nreturn seen");
-        assert_eq!(site, CallSite { chunk: "<eval>".into(), line: 2 });
+        assert_eq!(site, CallSite { chunk: "<eval>".into(), line: 2, file: None });
     }
 
     struct Deny;
@@ -348,7 +353,8 @@ mod tests {
 
     #[test]
     fn a_policy_is_kept_with_the_engine_and_a_refusal_names_the_site() {
-        let error = permission_denied("@neoc/x", &CallSite { chunk: "a.lua".into(), line: 4 }, "no");
+        let error =
+            permission_denied("@neoc/x", &CallSite { chunk: "a.lua".into(), line: 4, file: None }, "no");
         assert_eq!(error.to_string(), "require: permission denied for module \"@neoc/x\" at a.lua:4 — no");
         let lua = Lua::new();
         assert!(policy(&lua).is_none());

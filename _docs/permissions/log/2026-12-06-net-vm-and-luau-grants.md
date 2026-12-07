@@ -15,3 +15,5 @@ neoc run --no-prompt --allow @lute/luau \
 ```
 
 In practice, `@lute/net` is a network grant and `@lute/vm` multiplies whatever else is granted. `@lute/luau` is safe for parsing and formatting tools, but it lets a script map which files exist on the machine. NeoCloud offers none of the three to apps. [Module docs: @lute/net client](../../../crates/neoc-vm-lute-native/net/src/client.rs) · [@lute/vm](../../../crates/neoc-vm-lute-native/vm/src/lib.rs) · [@lute/luau](../../../crates/neoc-vm-lute-native/luau/src/lib.rs) · [Sandbox check](../../../crates/neocloud/crates/sandbox/tests/lute_modules.rs) · [Story 030](../../../crates/neoc/requirements/stories/030-run-my-lute-project-unchanged.md)
+
+Superseded in part on 2026-12-07: a script run by an absolute path can climb to the file system's root, so `require` is not confined to its folder. [An absolute path climbs to its root](../../require-uri/log/2026-12-07-an-absolute-path-climbs-to-its-root.md)

@@ -197,3 +197,57 @@ fn a_bundle_names_a_cycle_and_leaves_unknown_names_to_the_loaders() {
         run_bundle(&[("main.luau", "return require('nothing')")], "main.luau").unwrap_err().to_string();
     assert!(unknown.contains("module 'nothing' not found:"), "{unknown}");
 }
+
+/// `script` run as the chunk `chunk` in an engine whose `require` reads from `source`: what it returns, or the error.
+fn run_reading(source: Arc<dyn neoc_vm_core::resolve::ModuleSource>, chunk: &str, script: &str) -> String {
+    let config = neoc_vm_core::PackageConfig::default().reading(source);
+    let lua = neoc_vm_core::package::make_engine(neoc_vm_core::Life::new(), &config).unwrap();
+    lua.load(script).set_name(chunk).eval::<String>().unwrap_or_else(|e| e.to_string())
+}
+
+/// A package's `require` sees only the package's files (decision 014): a file outside it, there on disk and reached
+/// by the same routes from a loose script, is not found from inside the package by an absolute alias the package
+/// carries, by an alias to the file's own file-system root, by `..` past the package's root, by an absolute name, or by
+/// an absolute `package.path`.
+#[test]
+fn a_package_reaches_no_file_on_disk_outside_its_root() {
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("outside.luau"), "return 'outside'").unwrap();
+    let folder = outside.path().to_string_lossy().replace('\\', "/");
+    // the folder's file-system root as this system reads it (`/`, a drive's `C:/`, a network share's `//server/share`)
+    // and the rest of its path below that root
+    let root = neoc_vm_core::resolve::PathStyle::NATIVE.root(&folder).unwrap();
+    let below = folder[root.len()..].trim_start_matches('/');
+    let config = format!(r#"{{"aliases": {{"outside": "{folder}", "root": "{root}"}}}}"#);
+    let files = [("main.luau", "return 'main'"), (".luaurc", config.as_str())];
+    // each route, whether a loose script reaches the file by it, and what a package is told instead
+    let routes = [
+        ("return require('@outside/outside')".to_owned(), true, "could not jump to alias"),
+        (format!("return require('@root/{below}/outside')"), true, "could not jump to alias"),
+        ("return require('../outside')".to_owned(), true, "could not get parent"),
+        // a name with a separator is no file name in any source (Lua 5.1's loaders)
+        (format!("return require('{folder}/outside')"), false, "not found"),
+        (format!("package.path = '{folder}/?.luau' return require('outside')"), true, "not found"),
+    ];
+
+    // the file is there, and a loose script beside it reaches it by every route that can name a file
+    let project = outside.path().join("project");
+    std::fs::create_dir(&project).unwrap();
+    for (path, text) in files {
+        std::fs::write(project.join(path), text).unwrap();
+    }
+    let on_disk = Arc::new(neoc_vm_core::resolve::FsSource);
+    let loose = format!("@{folder}/project/main.luau");
+    for (script, reaches, _) in &routes {
+        let answer = run_reading(on_disk.clone(), &loose, script);
+        assert_eq!(answer == "outside", *reaches, "{script}: {answer}");
+    }
+
+    // the same files as a package reach nothing outside it
+    let package = Package::from_files(files.iter().map(|(p, s)| ((*p).to_owned(), s.as_bytes().to_vec())));
+    let package: Arc<dyn neoc_vm_core::resolve::ModuleSource> = Arc::new(package);
+    for (script, _, refusal) in &routes {
+        let answer = run_reading(package.clone(), "@main.luau", script);
+        assert!(answer.contains(refusal), "{script}: {answer}");
+    }
+}

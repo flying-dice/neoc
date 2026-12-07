@@ -10,7 +10,8 @@
 //! [`FsSource`], the package's root for a package, an app's root for an app. Loading a native library is not here: it
 //! is a [`NativeLoader`] the embedder may supply (`neoc-native`), and a host that forbids native code supplies none.
 //!
-//! Paths are strings with `/` separators, normalised lexically ([`normalize`]).
+//! Paths are strings with `/` separators, normalised lexically ([`normalize`]) as the source's [`PathStyle`] reads
+//! them: whether `\` separates, and what a leading `//` is, depend on the system the files are on, not on the string.
 
 use ::std::collections::HashMap;
 use ::std::path::Path;
@@ -66,6 +67,94 @@ pub trait ModuleSource: Send + Sync {
     fn is_dir(&self, _path: &str) -> bool {
         false
     }
+
+    /// How the source reads a path: which characters separate its parts, and what a leading `//` is. A source of its
+    /// own `/`-separated names (an archive, files in memory) is [`PathStyle::Posix`], the default; the file system is
+    /// the style of the system the program runs on ([`PathStyle::NATIVE`]).
+    fn path_style(&self) -> PathStyle {
+        PathStyle::Posix
+    }
+}
+
+/// How a source reads a path, which resolving a module, keying it and finding a root go by. What a file is called
+/// ([`lute_path`]) does not: Lute names a file the same way on every system.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathStyle {
+    /// Linux and macOS, and a source of its own names: only `/` separates, so `\` is a character of a name (`a\b.luau`
+    /// is one file, beside the folder `a`), and `//opt/x` is `/opt/x`.
+    Posix,
+    /// Windows: `\` separates as `/` does (`a\b.luau` is `a/b.luau`), `//server/share` (`\\server\share`) is a network
+    /// root that `..` does not climb above, and `/` is the current drive's root.
+    Windows,
+}
+
+impl PathStyle {
+    /// The style of the system this program runs on.
+    pub const NATIVE: Self = if cfg!(windows) { Self::Windows } else { Self::Posix };
+
+    /// `path` [normalised](normalize) as this style reads it, so that one file has one path: on Windows written with
+    /// `/` for every separator, its root kept against `..`, a drive's (`C:/`) as a network share's
+    /// ([`normalize_rooted`]).
+    #[must_use]
+    pub fn normalize(self, path: &str) -> String {
+        match self {
+            Self::Posix => normalize(path),
+            Self::Windows => {
+                let path = path.replace('\\', "/");
+                match drive_root(&path) {
+                    // `C:` before the rest, which starts with the `/` that `normalize` keeps
+                    Some(_) => format!("{}{}", &path[..2], normalize(&path[2..])),
+                    None => normalize_rooted(&path),
+                }
+            }
+        }
+    }
+
+    /// `path` normalised as Lute resolves a requiring chunk's name or an alias's path: with `\` for a separator on
+    /// every system (Luau's `normalizePath`, through `FileVfs::doReset`), then as this style reads it, so a leading
+    /// `//` is a network root only on Windows.
+    #[must_use]
+    pub fn lute_normalize(self, path: &str) -> String {
+        self.normalize(&path.replace('\\', "/"))
+    }
+
+    /// The root `path` (normalised) is below, when it is absolute: `/`, and on Windows also a drive's (`C:/`) and a
+    /// network share's (`//server/share`, or `//server` alone). `None` for a relative path, which is below the
+    /// source's own root. A path cannot climb above its root, and the root is the parent of the folders in it.
+    #[must_use]
+    pub fn root(self, path: &str) -> Option<&str> {
+        match self {
+            Self::Windows => network_root(path).map(|(root, _)| root).or_else(|| drive_root(path)),
+            Self::Posix => None,
+        }
+        .or_else(|| path.starts_with('/').then_some("/"))
+    }
+
+    /// `path` (normalised) and `name` joined ([`child`]), normalised.
+    #[must_use]
+    pub fn join(self, path: &str, name: &str) -> String {
+        self.normalize(&child(path, name))
+    }
+}
+
+/// `name` below `path`, as Luau's navigator steps into a child (Lute's `ModulePath::toChild`): appended after one `/`,
+/// neither split nor normalised, so a `\` in `name` stays in its one component on every system and a `..` after it
+/// removes it whole. A path that ends with its separator (a root: `/`, `C:/`) is given no other, so `/` and `tools`
+/// are `/tools`, not the network path `//tools`.
+#[must_use]
+pub fn child(path: &str, name: &str) -> String {
+    match path {
+        "" => name.to_owned(),
+        root if root.ends_with('/') => format!("{root}{name}"),
+        path => format!("{path}/{name}"),
+    }
+}
+
+/// The Windows drive root (`C:/`) that `path`, written with `/`, starts with.
+fn drive_root(path: &str) -> Option<&str> {
+    let bytes = path.as_bytes();
+    let drive = bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/';
+    drive.then(|| &path[..3])
 }
 
 /// The file system: `path` is handed to the operating system as it is.
@@ -87,6 +176,10 @@ impl ModuleSource for FsSource {
 
     fn is_dir(&self, path: &str) -> bool {
         Path::new(if path.is_empty() { "." } else { path }).is_dir()
+    }
+
+    fn path_style(&self) -> PathStyle {
+        PathStyle::NATIVE
     }
 }
 
@@ -121,13 +214,15 @@ impl ModuleSource for MemorySource {
     }
 }
 
-/// Whether `path` is a folder of a source holding the files `paths` (normalised): the root is when it holds any file.
+/// Whether `path` is a folder of a source holding the files `paths` (normalised): the source's root is when it holds
+/// any file, and `/` when it holds a file by an absolute name (an embedder's `/project/main.luau`).
 pub fn is_folder_of<'a>(mut paths: impl Iterator<Item = &'a String>, path: &str) -> bool {
     let path = normalize(path);
     if path.is_empty() {
         return paths.next().is_some();
     }
-    let prefix = format!("{path}/");
+    // a folder's files start with its name and one separator, which the root `/` already ends with
+    let prefix = if path.ends_with('/') { path } else { format!("{path}/") };
     paths.any(|file| file.starts_with(&prefix))
 }
 
@@ -170,19 +265,45 @@ pub fn normalize(path: &str) -> String {
     if absolute { format!("/{joined}") } else { joined }
 }
 
-/// `path` as Lute names a file (Luau's `normalizePath`): normalised, and a relative path that does not climb starts
-/// with `./` (`main.luau` and `lib/../main.luau` are `./main.luau`); an absolute path, or one that climbs (`../x`),
-/// is left as it is normalised. A Windows network path keeps its root (`//server/share/a.luau`,
-/// `\\server\share\a.luau`), as the file it names is opened from it. What an error, `debug.info` and a stack trace
-/// call a script's files.
+/// `path`, written with `/`, split after its Windows network root (`//server/share`), when it has one: two separators
+/// then a name (three separators are an absolute path's), and the share after the server, when there is one.
+#[must_use]
+pub fn network_root(path: &str) -> Option<(&str, &str)> {
+    let rest = path.strip_prefix("//").filter(|rest| !rest.starts_with('/'))?;
+    let end = rest.match_indices('/').nth(1).map_or(rest.len(), |(at, _)| at);
+    Some(path.split_at(2 + end))
+}
+
+/// `path` [normalised](normalize), with a Windows network root (`//server/share`) kept as it is: `..` does not climb
+/// above the share, as Windows has it. Only `/` is a separator, so a `\` in a component stays in the file's name.
+#[must_use]
+pub fn normalize_rooted(path: &str) -> String {
+    match network_root(path) {
+        Some((root, rest)) => match normalize(&format!("/{rest}")).as_str() {
+            "/" => root.to_owned(),
+            rest => format!("{root}{rest}"),
+        },
+        None => normalize(path),
+    }
+}
+
+/// `path` [normalised](normalize_rooted) with `\` taken for a separator as `/` is, on every system, as Luau's
+/// `normalizePath` splits a path (`splitPath` splits at either, and the parts are joined with `/`): `C:\a\..\b.luau` is
+/// `C:/b.luau`, and a network root is kept (`\\server\share\a` is `//server/share/a`). How a file is named
+/// ([`lute_path`]) on every system; how a path is resolved depends on the source ([`PathStyle::lute_normalize`]).
+#[must_use]
+pub fn lute_normalize(path: &str) -> String {
+    normalize_rooted(&path.replace('\\', "/"))
+}
+
+/// `path` as Lute names a file (Luau's `normalizePath`): [normalised as Lute normalises](lute_normalize), so every
+/// separator is `/`, and a relative path that does not climb starts with `./` (`main.luau` and `lib/../main.luau` are
+/// `./main.luau`); an absolute path, or one that climbs (`../x`), is left as it is normalised. A Windows network path
+/// keeps its root (`//server/share/a.luau`, and `\\server\share\a.luau` is `//server/share/a.luau`), as the file it
+/// names is opened from it. What an error, `debug.info` and a stack trace call a script's files.
 #[must_use]
 pub fn lute_path(path: &str) -> String {
-    for root in ["//", "\\\\"] {
-        if let Some(rest) = path.strip_prefix(root).filter(|rest| !rest.starts_with(['/', '\\'])) {
-            return format!("{root}{}", normalize(rest));
-        }
-    }
-    let normalized = normalize(path);
+    let normalized = lute_normalize(path);
     let absolute = normalized.starts_with('/') || normalized.as_bytes().get(1) == Some(&b':');
     if absolute || normalized == ".." || normalized.starts_with("../") {
         normalized
@@ -290,11 +411,129 @@ mod tests {
         assert_eq!(lute_path("../x/a.luau"), "../x/a.luau");
         assert_eq!(lute_path("/abs/./a.luau"), "/abs/a.luau");
         assert_eq!(lute_path("C:/x/a.luau"), "C:/x/a.luau");
-        // a Windows network path keeps its root, written either way
+        // a Windows network path keeps its root, written either way, with Lute's separators
         assert_eq!(lute_path("//server/share/./main.luau"), "//server/share/main.luau");
-        assert_eq!(lute_path(r"\\server\share\main.luau"), r"\\server\share\main.luau");
+        assert_eq!(lute_path(r"\\server\share\main.luau"), "//server/share/main.luau");
         // three separators are no network root: the path is absolute
         assert_eq!(lute_path("///x/a.luau"), "/x/a.luau");
+        assert_eq!(lute_path(r"\\\x\a.luau"), "/x/a.luau");
+    }
+
+    /// Every `\` is a separator, as Luau's `splitPath` has it on every system, and the name Lute gives is written
+    /// with `/` (what Lute's `std/test` test expects of a Windows path: `path:gsub("\\", "/")`).
+    #[test]
+    fn a_backslash_is_a_separator_as_lute_has_it() {
+        assert_eq!(
+            lute_path(r"C:\Users\RUNNER~1\AppData\Local\Temp\nil_field_access_test.test.luau"),
+            "C:/Users/RUNNER~1/AppData/Local/Temp/nil_field_access_test.test.luau"
+        );
+        assert_eq!(lute_path(r"C:\x\..\y\.\a.luau"), "C:/y/a.luau");
+        assert_eq!(lute_path(r"lib\a.luau"), "./lib/a.luau");
+        assert_eq!(lute_path(r"..\x\a.luau"), "../x/a.luau");
+        assert_eq!(lute_path(r"\abs\a.luau"), "/abs/a.luau");
+        assert_eq!(lute_path(r"C:/x\a.luau"), "C:/x/a.luau");
+        assert_eq!(lute_normalize(r"C:\a\..\b.luau"), "C:/b.luau");
+        assert_eq!(lute_normalize(r"\a\\b\.\c"), "/a/b/c");
+        assert_eq!(lute_normalize("lib/a.luau"), "lib/a.luau");
+    }
+
+    /// A Windows network root (`\\server\share`) is kept through normalising, written `//server/share`, and `..` does
+    /// not climb above the share, as Windows has it; three separators are an absolute path, not a network root.
+    #[test]
+    fn a_network_root_is_kept() {
+        assert_eq!(lute_normalize(r"\\server\share\util"), "//server/share/util");
+        assert_eq!(lute_normalize(r"\\server\share\a\..\.\b.luau"), "//server/share/b.luau");
+        assert_eq!(lute_normalize("//server/share/../../x"), "//server/share/x");
+        assert_eq!(lute_normalize("//server/share/.."), "//server/share");
+        assert_eq!(lute_normalize("//server"), "//server");
+        assert_eq!(lute_normalize("///server/share"), "/server/share");
+        assert_eq!(normalize_rooted(r"//server/share/a\b/../c"), "//server/share/c");
+        assert_eq!(normalize_rooted(r"lib/a\b"), r"lib/a\b");
+        assert_eq!(lute_path(r"\\server\share\..\main.luau"), "//server/share/main.luau");
+    }
+
+    /// Where `\` is no separator (Linux, macOS, a source of its own names) it stays in a name, and `//x` is `/x`; on
+    /// Windows `\` separates and `//server/share` is a root `..` stops at. Lute's normalising takes `\` for a separator
+    /// everywhere, and the root is still the style's.
+    #[test]
+    fn a_path_is_normalised_as_its_style_reads_it() {
+        use PathStyle::{Posix, Windows};
+        assert_eq!(Posix.normalize(r"a\b/../c\d.luau"), r"c\d.luau");
+        assert_eq!(Windows.normalize(r"a\b\..\c\d.luau"), "a/c/d.luau");
+        assert_eq!(Posix.normalize("//opt/project/../x"), "/opt/x");
+        assert_eq!(Windows.normalize("//server/share/../x"), "//server/share/x");
+        assert_eq!(Posix.lute_normalize(r"\\server\share\..\x"), "/server/x");
+        assert_eq!(Windows.lute_normalize(r"\\server\share\..\x"), "//server/share/x");
+        assert_eq!(FsSource.path_style(), PathStyle::NATIVE);
+        assert_eq!(PathStyle::NATIVE == Windows, cfg!(windows));
+        assert_eq!(MemorySource::default().path_style(), Posix);
+    }
+
+    /// A join gives a root no second separator (`/` and `tools` are `/tools`, not the network path `//tools`), and
+    /// normalises as the style reads paths.
+    #[test]
+    fn a_join_keeps_a_roots_one_separator() {
+        use PathStyle::{Posix, Windows};
+        for style in [Posix, Windows] {
+            assert_eq!(style.join("/", "tools"), "/tools");
+            assert_eq!(style.join("", "a.luau"), "a.luau");
+            assert_eq!(style.join("lib", "a.luau"), "lib/a.luau");
+            assert_eq!(
+                style.join("//server/share", "a"),
+                if style == Windows { "//server/share/a" } else { "/server/share/a" }
+            );
+        }
+        assert_eq!(Posix.join("lib", r"a\b"), r"lib/a\b");
+        assert_eq!(Windows.join("lib", r"a\b"), "lib/a/b");
+        assert_eq!(Windows.join("C:/", "tools"), "C:/tools");
+    }
+
+    /// Files held by absolute names (an embedder's, an archive's) are below the folder `/`, whose files' names start
+    /// with its one separator; a source of relative names has no `/`.
+    #[test]
+    fn the_root_is_a_folder_of_absolute_names() {
+        let absolute = MemorySource::new([("/project/main.luau".to_owned(), b"x".to_vec())]);
+        assert!(absolute.is_dir("/") && absolute.is_dir("/project") && absolute.is_dir(""));
+        assert!(!absolute.is_dir("/main.luau") && !absolute.is_dir("/proj"));
+        let relative = MemorySource::new([("project/main.luau".to_owned(), b"x".to_vec())]);
+        assert!(!relative.is_dir("/") && relative.is_dir("project"));
+    }
+
+    /// A child is its component appended after one `/`, never split or normalised, as Luau's navigator steps into it:
+    /// `a\b` stays one component, and `..` in it stays for the file system to read.
+    #[test]
+    fn a_child_is_appended_as_the_navigator_names_it() {
+        assert_eq!(child("", "a"), "a");
+        assert_eq!(child("lib", r"a\b"), r"lib/a\b");
+        assert_eq!(child("lib", r"a\..\b"), r"lib/a\..\b");
+        assert_eq!(child("/", "tools"), "/tools");
+        assert_eq!(child("C:/", "tools"), "C:/tools");
+        assert_eq!(child("//server/share", "a"), "//server/share/a");
+    }
+
+    /// An absolute path's root is `/`, and on Windows also a drive's (`C:/`) and a network share's; a relative path has
+    /// none. On Windows `..` does not climb above a drive's root either.
+    #[test]
+    fn an_absolute_path_is_below_its_root() {
+        use PathStyle::{Posix, Windows};
+        for style in [Posix, Windows] {
+            assert_eq!(style.root("/tools/x"), Some("/"), "{style:?}");
+            assert_eq!(style.root("/"), Some("/"), "{style:?}");
+            assert_eq!(style.root("tools/x"), None, "{style:?}");
+            assert_eq!(style.root(""), None, "{style:?}");
+        }
+        assert_eq!(Windows.root("C:/tools"), Some("C:/"));
+        assert_eq!(Windows.root("C:/"), Some("C:/"));
+        assert_eq!(Windows.root("C:"), None);
+        assert_eq!(Windows.root("C:x"), None);
+        assert_eq!(Windows.root("//server/share/a"), Some("//server/share"));
+        assert_eq!(Windows.root("//server"), Some("//server"));
+        assert_eq!(Posix.root("C:/tools"), None);
+        assert_eq!(Windows.normalize(r"C:\a\..\..\b"), "C:/b");
+        assert_eq!(Windows.normalize(r"C:\"), "C:/");
+        assert_eq!(Windows.normalize("C:/.."), "C:/");
+        assert_eq!(Windows.lute_normalize(r"C:\x\.."), "C:/");
+        assert_eq!(Posix.normalize("C:/.."), "");
     }
 
     #[test]

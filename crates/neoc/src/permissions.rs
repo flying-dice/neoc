@@ -215,11 +215,14 @@ impl Permissions {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// The line of the call site, read from the file its code was read from (the script run or a module it required),
+    /// which its name may not be: `a\b.lua` and `a/b.lua` are both named `./a/b.lua` where `\` is no separator. Only
+    /// code no file was noted for is read from the file its name names.
     fn line_text(&self, site: &CallSite) -> Option<String> {
         let text = if site.chunk == "<eval>" {
             self.eval_source.clone()?
         } else {
-            fs::read_to_string(&site.chunk).ok()?
+            fs::read_to_string(site.file.as_deref().unwrap_or(&site.chunk)).ok()?
         };
         let line = text.lines().nth(site.line.checked_sub(1)?)?.trim();
         (!line.is_empty()).then(|| line.to_owned())
@@ -360,6 +363,7 @@ mod tests {
         CallSite {
             chunk: "a.lua".into(),
             line,
+            file: None,
         }
     }
 
@@ -607,6 +611,56 @@ mod tests {
             ["@neoc/json"]
         );
         assert_eq!(policy.granted().unwrap(), ["@neoc/json"]);
+    }
+
+    /// A prompter that keeps the line each question shows, and allows once.
+    struct Shown(Arc<Mutex<Vec<Option<String>>>>);
+
+    impl Prompter for Shown {
+        fn ask(&mut self, request: &Request<'_>) -> Answer {
+            self.0
+                .lock()
+                .unwrap()
+                .push(request.line_text.map(str::to_owned));
+            Answer::Once
+        }
+    }
+
+    /// Story 002: the prompt shows the source line of the `require`, read from the file the call site's code was read
+    /// from when that is known, as its chunk's name may name another file (`a\b.lua` and `a/b.lua` are both `./a/b.lua`
+    /// where `\` is no separator); from the file the name names otherwise.
+    #[test]
+    fn the_line_shown_is_read_from_the_file_the_code_was_read_from() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        fs::write(
+            path("read.lua"),
+            "local x = 1\nlocal http = require(\"@neoc/http\")\n",
+        )
+        .unwrap();
+        fs::write(
+            path("named.lua"),
+            "-- another file\nlocal json = require(\"@neoc/json\")\n",
+        )
+        .unwrap();
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let policy = Permissions::new([], false, Context::Run, dir.path().to_path_buf())
+            .with_prompter(Box::new(Shown(shown.clone())));
+        let read = CallSite {
+            chunk: path("named.lua"),
+            line: 2,
+            file: Some(path("read.lua")),
+        };
+        assert!(policy.permit("@neoc/http", &read).is_ok());
+        let named = CallSite { file: None, ..read };
+        assert!(policy.permit("@neoc/json", &named).is_ok());
+        assert_eq!(
+            *shown.lock().unwrap(),
+            [
+                Some("local http = require(\"@neoc/http\")".to_owned()),
+                Some("local json = require(\"@neoc/json\")".to_owned())
+            ]
+        );
     }
 
     fn line_prompt(input: &str) -> (Answer, String) {
