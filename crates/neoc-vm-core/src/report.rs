@@ -136,25 +136,41 @@ fn split(error: &mlua::Error) -> (String, Vec<Parsed>) {
             },
         },
         mlua::Error::CallbackError { traceback, cause } => {
-            // the deepest callback's traceback that has one: the stack where the failure was, which holds the Luau
-            // frames between a native function and one it called through Luau that the outer traceback has lost
-            let (mut root, mut deepest) = (cause, traceback);
+            let (mut root, mut tracebacks) = (cause, vec![traceback.as_str()]);
             while let mlua::Error::CallbackError { traceback, cause } = &**root {
-                if !traceback.is_empty() {
-                    deepest = traceback;
-                }
+                tracebacks.push(traceback);
                 root = cause;
             }
             let message = match carried(root) {
                 mlua::Error::RuntimeError(text) => text.clone(),
                 other => other.to_string(),
             };
-            (message, deepest.clone())
+            (message, merged(&tracebacks))
         }
         other => (other.to_string(), String::new()),
     };
     let frames = traceback.lines().skip(1).filter_map(parse_line).collect();
     (message, frames)
+}
+
+/// One traceback from those of nested callback errors, outermost first: the deepest that has frames (the stack where
+/// the failure was, with the Luau frames between a native function and one it called through Luau), then, from each
+/// outer one, the frames it holds that the deeper ones do not. A synchronous call shares the bottom of the stack, so
+/// the frames where the two end alike are written once; a call that ran on a coroutine of its own (`in_scope`) shares
+/// none, so the caller's frames follow in full.
+fn merged(tracebacks: &[&str]) -> String {
+    let mut lines: Vec<&str> = Vec::new();
+    for traceback in tracebacks.iter().rev().filter(|traceback| !traceback.is_empty()) {
+        let outer: Vec<&str> = traceback.lines().skip(1).collect();
+        let shared =
+            lines.iter().rev().zip(outer.iter().rev()).take_while(|(inner, outer)| inner == outer).count();
+        lines.truncate(lines.len() - shared);
+        lines.extend(outer);
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!("stack traceback:\n{}", lines.join("\n"))
 }
 
 /// The error a [`ModuleFailure`] carries, when `error` is one; otherwise `error`.
@@ -597,11 +613,24 @@ mod tests {
         let main = lua.load("outer()").set_name("@./main.luau").into_function()?;
         let error = main.call::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
         let report = lute_report(&error);
-        assert!(report.starts_with("inner failed\nstacktrace:\n"), "{report}");
-        assert!(report.contains("[C] function inner\n./middle.luau:3"), "{report}");
-        assert!(report.contains("./main.luau:1\n"), "{report}");
+        assert_eq!(
+            report,
+            "inner failed\nstacktrace:\n[C] function inner\n./middle.luau:3 function middle\n[C] function outer\n\
+             ./main.luau:1\n",
+            "the frames the two traces share are written once"
+        );
         let with_context = mlua::ErrorContext::context(error.clone(), "job 7");
         assert_eq!(lute_report(&with_context), format!("job 7\n{report}"));
+        // the inner function called on a coroutine of its own: its stack holds none of the caller's frames, which follow
+        let on_its_own = lua.create_function(|lua, ()| {
+            lua.create_thread(lua.globals().get::<mlua::Function>("middle")?)?.resume::<()>(())
+        })?;
+        globals.set("on_its_own", on_its_own)?;
+        let main = lua.load("\non_its_own()").set_name("@./main.luau").into_function()?;
+        let error = main.call::<()>(()).err().ok_or_else(|| mlua::Error::runtime("it did not fail"))?;
+        let report = lute_report(&error);
+        assert!(report.contains("[C] function inner\n./middle.luau:3"), "{report}");
+        assert!(report.ends_with("./main.luau:2\n"), "{report}");
         Ok(())
     }
 
