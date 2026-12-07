@@ -268,15 +268,65 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same stderr
 
   @ac-3 @needs-docker
-  Scenario: Every argument after the script, flags included, is the script's own, in ... and in process.args, as under Lute
+  Scenario: Every argument after the script, neoc's flags and -- included, is the script's own, in ... and in process.args, as under Lute
     Given the environment variable `NEOC_ALLOW` is `@lute/process`
     And a file `main.luau` containing:
       """
       print(select("#", ...), ...)
       print(table.concat(require("@lute/process").args, "|"))
       """
-    When I compare the script `main.luau` under neoc and under Lute with arguments `--flag a -A --allow b.luau` as lute run takes them
+    When I compare the script `main.luau` under neoc and under Lute with arguments `--flag a -A --allow b.luau -h -- --help -e x --no-prompt`
     Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A script sees no frame of neoc's below its main chunk, as under Lute
+    Given a file `main.luau` containing:
+      """
+      local function check(x) if not x then error("bad arg", 2) end end
+      local function use() check(false) end
+      print(pcall(use))
+      print(pcall(function() error("top level", 2) end))
+      print(debug.traceback("tb"))
+      print("L2", debug.info(2, "sl"))
+      local function depth(n) return if debug.info(n, "l") then depth(n + 1) else n end
+      print("levels", depth(1))
+      check(false)
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A stack overflow in the main script lists as many frames as under Lute
+    Given a file `main.luau` containing:
+      """
+      local function deeper(n)
+      	return deeper(n + 1) + 1
+      end
+      print("start")
+      deeper(1)
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: A failed assert carries the caller's position, as Luau's does
+    Given a file `main.luau` containing:
+      """
+      local function check(v) assert(v, "assertion msg") end
+      print(pcall(check, false))
+      print(pcall(assert, false))
+      print(pcall(function() assert(false, 42) end))
+      print(pcall(function() assert(nil) end))
+      assert(false)
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 1
     And both print the same, non-empty stdout
     And both print the same stderr
 
@@ -330,6 +380,21 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same, non-empty stdout
     And both print the same stderr
 
+  @ac-3 @needs-docker
+  Scenario: Code that only names itself after Lute's library cannot reach @batteries, as under Lute
+    Given the environment variable `NEOC_ALLOW` is `@lute/luau`
+    And a file `main.luau` containing:
+      """
+      local luau = require("@lute/luau")
+      local code = luau.compile("return require('@batteries/base64')")
+      print(pcall(luau.load(code, "@@std/x")))
+      print(pcall(luau.load(code, "@@batteries/x")))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
   @ac-3 @needs-docker @unix
   Scenario: A module file that cannot be read is not found, as under Lute
     Given a file `secret.luau` containing:
@@ -369,6 +434,9 @@ Feature: Run my Lute project on neoc unchanged
       print(child.add(2, 3))
       local given, said = child.bump({ n = 1 })
       print(given.n, said)
+      local t = setmetatable({ n = 1 }, { __index = { kind = "mine" } })
+      local same, again = child.bump(t)
+      print(rawequal(same, t), same.kind, t.n, again)
       print(select("#", child.none(7, 8)), select("#", child.none()))
       """
     When I compare the script `main.luau` under neoc and under Lute with arguments ``
