@@ -17,6 +17,7 @@ use neoc_vm::modules::lib::compile::{Allowed, Native, pack};
 use neoc_vm::resolve::{expand, templates};
 
 use crate::config::FILE_NAME;
+use crate::errors::NeocError;
 use crate::package::Project;
 
 /// `neoc compile`.
@@ -51,12 +52,51 @@ fn library(cpath: &str, name: &str) -> Result<Native, String> {
     Ok(Native { file, bytes })
 }
 
+/// Why `neoc compile` wrote no executable.
+#[derive(Debug)]
+pub enum Failure {
+    /// `neoc.json` grants a module neoc has no such name for (`lib:json`, `@neoc/jsn`): refused as `neoc run` refuses
+    /// it (`neoc::E0005`).
+    Refused(Box<NeocError>),
+    /// Anything else, in a line.
+    Error(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Error(message)
+    }
+}
+
+impl Failure {
+    /// What stderr gets: the refusal as its diagnostic, anything else as `error: <what>`.
+    pub fn report(self) -> String {
+        match self {
+            Self::Refused(refusal) => format!("{:?}", miette::Report::new(*refusal)),
+            Self::Error(message) => format!("error: {message}"),
+        }
+    }
+}
+
+/// The grants of `allow` that are native libraries to find and bundle: the bare names. A built-in grant carries its
+/// scope (`@neoc/time`, `@lute/system`) and is in neoc already. A scoped or namespaced name that is no module of neoc's,
+/// a former built-in name (`lib:json`) included, is refused first, as `neoc run` refuses it, so it is never looked for
+/// as a library that is "not built".
+fn native_grants<'a>(allow: &'a [String], origin: &str) -> Result<Vec<&'a str>, Box<NeocError>> {
+    crate::check_known(allow, origin)?;
+    Ok(allow
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !neoc_vm::modules::is_scoped(name))
+        .collect())
+}
+
 /// Writes the executable and returns where.
 ///
 /// # Errors
-/// `neoc.json` or the entry cannot be read, a native module it allows is not built (or was built for another neoc), or
-/// the executable cannot be written.
-pub fn run(args: &Compile) -> Result<PathBuf, String> {
+/// `neoc.json` or the entry cannot be read, `neoc.json` grants a module neoc has no such name for, a native module it
+/// allows is not built (or was built for another neoc), or the executable cannot be written.
+pub fn run(args: &Compile) -> Result<PathBuf, Failure> {
     // an output given relative is relative to where the person is, not to the app
     let output = match &args.output {
         Some(output) => output.clone(),
@@ -68,25 +108,22 @@ pub fn run(args: &Compile) -> Result<PathBuf, String> {
     let project = Project::open()?;
     let entry = Path::new(&args.entry);
     if !entry.is_file() {
-        return Err(format!(
+        return Err(Failure::Error(format!(
             "{}: there is no script to run (--entry)",
             entry.display()
-        ));
+        )));
     }
     let source = project.bundle(entry)?;
-    let allow = project
-        .config
-        .as_ref()
-        .map_or_default(|config| config.allow.clone());
-    // a bare name is a native module; the built-in ones carry their namespace. Where it is built is where the app
-    // points `package.cpath` (the bundle holds every script), then `LUA_CPATH`.
+    let (allow, origin) = project.config.as_ref().map_or_else(
+        || (Vec::new(), FILE_NAME.to_owned()),
+        |config| (config.allow.clone(), config.path.display().to_string()),
+    );
+    // Where a native library is built is where the app points `package.cpath` (the bundle holds every script), then
+    // `LUA_CPATH`.
     let cpath =
         literal_cpath_templates(&source).join(";") + ";" + &PackageConfig::default().cpath();
     let mut natives = Vec::new();
-    for name in allow
-        .iter()
-        .filter(|name| !neoc_vm::modules::is_scoped(name))
-    {
+    for name in native_grants(&allow, &origin).map_err(Failure::Refused)? {
         natives.push(library(&cpath, name)?);
     }
     let stub = std::env::current_exe().map_err(|e| format!("cannot find neoc itself: {e}"))?;
@@ -101,4 +138,63 @@ pub fn run(args: &Compile) -> Result<PathBuf, String> {
     )
     .map_err(|e| e.to_string())?;
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grants(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn only_a_bare_grant_is_a_native_library_to_bundle() {
+        let allow = grants(&["@neoc/time", "@lute/system", "my_lib"]);
+        assert_eq!(
+            native_grants(&allow, "neoc.json").map_err(|e| e.to_string()),
+            Ok(vec!["my_lib"])
+        );
+        assert_eq!(
+            native_grants(&[], "neoc.json").map_err(|e| e.to_string()),
+            Ok(Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_former_built_in_name_is_refused_with_its_new_name_not_looked_for_as_a_library() {
+        let Err(refused) = native_grants(&grants(&["my_lib", "lib:json"]), "neoc.json") else {
+            panic!("lib:json was taken for a library");
+        };
+        let report = Failure::Refused(refused).report();
+        assert!(report.contains("neoc::E0005"), "{report}");
+        assert!(
+            report.contains(r#"unknown module "lib:json" in neoc.json"#),
+            "{report}"
+        );
+        assert!(report.contains("lib:json is now @neoc/json"), "{report}");
+        assert!(!report.contains("not built"), "{report}");
+    }
+
+    #[test]
+    fn an_unknown_scoped_or_namespaced_grant_is_refused() {
+        for name in ["@neoc/jsn", "@acme/x", "neocloud:kv"] {
+            let allow = grants(&[name]);
+            let refused = native_grants(&allow, "neoc.json").map_err(|e| *e);
+            assert!(
+                matches!(&refused, Err(NeocError::UnknownAllowed { message, .. })
+                    if message == &format!("unknown module {name:?} in neoc.json")),
+                "{name}: {refused:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn any_other_failure_is_reported_as_an_error_line() {
+        let failure = Failure::from("main.luau: there is no script to run (--entry)".to_owned());
+        assert_eq!(
+            failure.report(),
+            "error: main.luau: there is no script to run (--entry)"
+        );
+    }
 }

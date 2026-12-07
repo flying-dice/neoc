@@ -454,7 +454,8 @@ fn main() {
     match Cli::parse_from(command_line(env::args_os())).command {
         Commands::Init(args) => ok_or_exit(init::run(&args)),
         Commands::Compile(args) => {
-            let output = ok_or_exit(compile::run(&args));
+            let output =
+                compile::run(&args).unwrap_or_else(|failure| host::fail(&failure.report()));
             println!("built {}", output.display());
         }
         Commands::Bundle(args) => {

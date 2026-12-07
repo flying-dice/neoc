@@ -519,6 +519,31 @@ fn a_compiled_executable_carries_scoped_grants_without_looking_for_a_library() {
     );
 }
 
+/// `neoc compile` refuses a former built-in name in `neoc.json` as `neoc run` does (E0005, with the new name), and never
+/// looks for it as a native library that is "not built".
+#[test]
+fn compile_refuses_a_former_built_in_name_with_its_new_name() {
+    let dir = tempdir().unwrap();
+    let app_dir = dir.path().join("old");
+    fs::create_dir(&app_dir).unwrap();
+    fs::write(app_dir.join("neoc.json"), r#"{ "allow": ["lib:json"] }"#).unwrap();
+    fs::write(
+        app_dir.join("main.luau"),
+        "print(require('@neoc/json') ~= nil)",
+    )
+    .unwrap();
+    let built = neoc(dir.path(), &["compile", "old"]);
+    let stderr = String::from_utf8_lossy(&built.stderr);
+    assert_eq!(built.status.code(), Some(1), "stderr: {stderr}");
+    assert!(stderr.contains("neoc::E0005"), "stderr: {stderr}");
+    assert!(
+        stderr.contains("lib:json is now @neoc/json"),
+        "stderr: {stderr}"
+    );
+    assert!(!stderr.contains("not built"), "stderr: {stderr}");
+    assert!(!app_dir.join("old").exists());
+}
+
 /// A compiled executable runs each bundled file as a chunk named for it, so an error says `main.luau:<line>` as
 /// `neoc run` does, for the entry and for a module it requires.
 #[test]
