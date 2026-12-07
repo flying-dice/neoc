@@ -691,13 +691,20 @@ fn require(
         for level in 2..64 {
             let frame = lua.inspect_stack(level, |debug| {
                 let source = debug.source();
-                (source.what != "C").then(|| source.source.map(std::borrow::Cow::into_owned))
+                (source.what != "C")
+                    .then(|| (source.source.map(std::borrow::Cow::into_owned), debug.function()))
             });
             match frame {
                 None => break,
                 Some(None) => {}
-                Some(Some(source)) => {
-                    found = source;
+                Some(Some((source, function))) => {
+                    found = match source {
+                        Some(chunk) => {
+                            let library = crate::luau_require::is_library_code(lua, &function)?;
+                            Some(crate::luau_require::Noted { chunk, library })
+                        }
+                        None => None,
+                    };
                     break;
                 }
             }
