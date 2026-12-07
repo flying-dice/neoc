@@ -3,6 +3,9 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/lute.ps1 --path            print the binary's path
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/lute.ps1 <lute args...>    run it
 #
+# $env:LUTE_ARCHIVE = 'C:\path\to\lute-windows-x86_64.zip' makes an install read the zip from that path instead of
+# downloading it (checked against the same pinned digests, as scripts/lute.sh's LUTE_ARCHIVE is); a path that is not a
+# file stops the run.
 # Nothing but the pinned asset is fetched; a digest mismatch refuses to run, and only `lute.exe` is taken from the
 # archive, which is unpacked into a fresh, empty folder. Every run checks the cached binary, in
 # .tools/lute-1.0.0-windows-x86_64, against the pinned digest of the binary itself, so a binary that changed, or one
@@ -45,13 +48,22 @@ function Install-Lute {
     $work = Join-Path $tools (".lute-$Version-$Platform." + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
     try {
-        [Console]::Error.WriteLine("scripts/lute.ps1: fetching Lute v$Version ($Asset)")
-        $zip = Join-Path $work $Asset
-        try {
-            Invoke-WebRequest -UseBasicParsing -Uri "$Base/$Asset" -OutFile $zip
-        } catch {
-            [Console]::Error.WriteLine("scripts/lute.ps1: could not fetch $Base/${Asset}: $($_.Exception.Message)")
-            exit 1
+        if ($env:LUTE_ARCHIVE) {
+            $zip = $env:LUTE_ARCHIVE
+            if (-not (Test-Path -LiteralPath $zip -PathType Leaf)) {
+                [Console]::Error.WriteLine("scripts/lute.ps1: LUTE_ARCHIVE is $zip, which is not a file")
+                exit 1
+            }
+            [Console]::Error.WriteLine("scripts/lute.ps1: unpacking Lute v$Version ($Asset) from $zip")
+        } else {
+            [Console]::Error.WriteLine("scripts/lute.ps1: fetching Lute v$Version ($Asset)")
+            $zip = Join-Path $work $Asset
+            try {
+                Invoke-WebRequest -UseBasicParsing -Uri "$Base/$Asset" -OutFile $zip
+            } catch {
+                [Console]::Error.WriteLine("scripts/lute.ps1: could not fetch $Base/${Asset}: $($_.Exception.Message)")
+                exit 1
+            }
         }
         $got = Get-Digest $zip
         if ($got -ne $Sha) {

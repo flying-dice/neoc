@@ -5,9 +5,15 @@
 # and that an unwritable .tools fails at once with a message naming it.
 #
 #   scripts/lute-tests.cache-check.sh          (CI runs it after the "Pinned Lute" fetch)
+#   LUTE_ARCHIVE=$(scripts/lute.sh --archive) scripts/lute-tests.cache-check.sh
 #
 # Each check runs a copy of scripts/lute.sh in a throwaway repository layout under a temporary folder, so the real
-# .tools cache is never touched. The first two fetch the host's pinned release asset (nothing else is fetched).
+# .tools cache is never touched. Every install in it reads the pinned release zip from one local copy (scripts/lute.sh's
+# LUTE_ARCHIVE override), so the check makes no request however many installers it runs: with LUTE_ARCHIVE set (CI
+# passes the zip its cache restored) it downloads nothing at all; without it, the zip is downloaded once, before the
+# checked rounds, into the temporary folder. The launcher still checks that zip against the pinned zip digest and the
+# binary inside it against the pinned binary digest on every install, so both checks are exercised. Nothing but the
+# host's pinned release asset is ever fetched.
 # LUTE_CACHE_CHECK_ROUNDS (default 2) sets how many rounds of concurrent installers run; each round runs five.
 set -u
 
@@ -29,6 +35,17 @@ trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# The one local copy of the pinned zip every installer below reads: the caller's, or one download made now.
+if [ -z "${LUTE_ARCHIVE:-}" ]; then
+  mkdir -p "$top/download/scripts"
+  cp "$here/lute.sh" "$top/download/scripts/lute.sh"
+  LUTE_ARCHIVE=$(sh "$top/download/scripts/lute.sh" --archive) || {
+    echo "scripts/lute-tests.cache-check.sh: could not obtain the pinned Lute release zip" >&2
+    exit 1
+  }
+fi
+export LUTE_ARCHIVE
 
 failures=0
 # check <name> <command...>: ok when the command succeeds.
@@ -60,6 +77,15 @@ fresh() {
 }
 
 all_succeeded() { [ "$1" -eq 0 ]; }
+# Every concurrent installer's stderr (err.1 .. err.N) says it unpacked the local zip, and none says it fetched.
+installed_each() {
+  i=1
+  while [ "$i" -le "$CONCURRENT" ]; do
+    installed "$1/err.$i" || return 1
+    i=$((i + 1))
+  done
+  downloaded_nothing "$1"/err.*
+}
 each_printed() { # a folder holding out.1 .. out.N
   i=1
   while [ "$i" -le "$CONCURRENT" ]; do
@@ -67,7 +93,10 @@ each_printed() { # a folder holding out.1 .. out.N
     i=$((i + 1))
   done
 }
-fetched_nothing() { ! grep -q fetching "$1"; }
+# An install that read the local zip says "unpacking"; one that downloaded says "fetching", which must never appear.
+installed() { grep -q unpacking "$1"; }
+installed_nothing() { ! grep -q unpacking "$1" && ! grep -q fetching "$1"; }
+downloaded_nothing() { ! cat "$@" | grep -q fetching; }
 no_work_folder_left() { [ -z "$(find "$1/.tools" -maxdepth 1 -name '.lute-*')" ]; }
 
 # ---- concurrent installers against an empty cache ----
@@ -92,10 +121,11 @@ while [ "$round" -le "$rounds" ]; do
     cat "$repo"/err.* | sed 's/^/      | /'
   fi
   check "round $round: each of them ran Lute (printed its version)" each_printed "$repo"
-  # Cached now: a further run fetches nothing, so what was renamed into place is the pinned binary.
+  check "round $round: each of them installed from the local zip, none downloaded" installed_each "$repo"
+  # Cached now: a further run installs nothing, so what was renamed into place is the pinned binary.
   sh "$launcher" --version >/dev/null 2>"$repo/again.err"
-  check "round $round: the binary left in the cache is the pinned one (a further run fetches nothing)" \
-    fetched_nothing "$repo/again.err"
+  check "round $round: the binary left in the cache is the pinned one (a further run installs nothing)" \
+    installed_nothing "$repo/again.err"
   check "round $round: no installer left its work folder behind" no_work_folder_left "$repo"
   round=$((round + 1))
 done
@@ -107,27 +137,41 @@ printed_not() { case "$1" in *"$2"*) return 1 ;; *) return 0 ;; esac; }
 if [ -n "$last" ]; then
   repo="$last"
   launcher="$repo/scripts/lute.sh"
-  bin=$(sh "$launcher" --path 2>/dev/null)
-  marker="$repo/the-modified-binary-ran"
-  rm -f "$marker"
-  cat >"$bin.new" <<EOF
+  # The launcher's own answer, trusted only if it succeeded and names a file inside this check's temporary cache: an
+  # empty or foreign path would send the fixture below (and its .sha256) into the caller's working directory.
+  bin=$(sh "$launcher" --path 2>"$repo/path.err") || bin=
+  case "$bin" in
+    *..*) bin= ;;
+    "$repo"/.tools/*) ;;
+    *) bin= ;;
+  esac
+  if [ -z "$bin" ] || [ ! -f "$bin" ]; then
+    echo "FAIL  the launcher gave no cached binary inside $repo/.tools to modify, so the modified-binary check cannot run"
+    sed 's/^/      | /' "$repo/path.err"
+    failures=$((failures + 1))
+  else
+    marker="$repo/the-modified-binary-ran"
+    rm -f "$marker"
+    cat >"$bin.new" <<EOF
 #!/bin/sh
 echo ran >"$marker"
 echo "a modified binary"
 EOF
-  chmod +x "$bin.new"
-  mv -f "$bin.new" "$bin"
-  # A checksum file beside it that agrees with the modified binary, as the layout before the pinned digests kept.
-  digest "$bin" >"$bin.sha256"
-  fake=$(digest "$bin")
-  out=$(sh "$launcher" --version 2>"$repo/swap.err")
-  status=$?
-  check "a modified cached binary, with a matching checksum file beside it, is replaced and Lute then runs" \
-    all_succeeded "$status"
-  check "the modified binary was never run" absent "$marker"
-  check "the cached binary is no longer the modified one" swapped "$bin" "$fake"
-  check "the launcher's output is Lute's, not the modified binary's" printed_not "$out" "a modified binary"
-  check "the launcher fetched the pinned binary again" grep -q fetching "$repo/swap.err"
+    chmod +x "$bin.new"
+    mv -f "$bin.new" "$bin"
+    # A checksum file beside it that agrees with the modified binary, as the layout before the pinned digests kept.
+    digest "$bin" >"$bin.sha256"
+    fake=$(digest "$bin")
+    out=$(sh "$launcher" --version 2>"$repo/swap.err")
+    status=$?
+    check "a modified cached binary, with a matching checksum file beside it, is replaced and Lute then runs" \
+      all_succeeded "$status"
+    check "the modified binary was never run" absent "$marker"
+    check "the cached binary is no longer the modified one" swapped "$bin" "$fake"
+    check "the launcher's output is Lute's, not the modified binary's" printed_not "$out" "a modified binary"
+    check "the launcher installed the pinned binary again, from the local zip" installed "$repo/swap.err"
+    check "and downloaded nothing" downloaded_nothing "$repo/swap.err"
+  fi
 fi
 
 # ---- an unwritable .tools fails fast, naming it ----

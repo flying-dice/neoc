@@ -5,6 +5,14 @@
 #
 #   scripts/lute.sh --path            print the cached binary's path (fetching it first if needed)
 #   scripts/lute.sh <lute args...>    run it: scripts/lute.sh run scripts/lute-tests.luau --at-least 25
+#   scripts/lute.sh --archive         print the path of the pinned release zip, kept beside the binary in .tools as
+#                                     lute-1.0.0-<os>-<arch>.zip (fetching and checking it first if needed)
+#
+# LUTE_ARCHIVE=/path/to/lute-<os>-<arch>.zip makes an install read the zip from that path instead of downloading it, so
+# one local copy (what --archive prints, which CI caches) can feed any number of installs without touching the network.
+# The override only changes where the zip comes from: it is still checked against the pinned zip digest, and the binary
+# inside it against the pinned binary digest, exactly as a downloaded one is, and a path that is not a file stops the
+# run. scripts/lute-tests.cache-check.sh uses it, so a cache check on a restored cache downloads nothing.
 #
 # Lute stays the independent runner for any gate that judges neoc, so a broken neoc cannot pass itself; the tooling is
 # written to run unchanged on neoc too (story 030, "Decisions made along the way"). scripts/lute.ps1 is the same for
@@ -18,6 +26,7 @@
 # keeps it). Concurrent installers all verify the same pinned digest, so they put byte-identical files there and
 # whichever rename lands last is still correct. A file system error (an unwritable .tools, a full disk) stops the run
 # at once, naming the path, and nothing waits on anything. scripts/lute-tests.cache-check.sh proves all of this.
+# An install says "fetching" on stderr when it downloads the zip and "unpacking" when it reads the one LUTE_ARCHIVE names.
 set -eu
 
 VERSION=1.0.0
@@ -67,6 +76,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 tools="$repo/.tools"
 dir="$tools/lute-$VERSION-$platform"
 bin="$dir/$exe"
+kept="$tools/lute-$VERSION-$platform.zip"
 
 digest() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -96,21 +106,48 @@ fail() {
   exit 1
 }
 
-# Fetches, checks and installs the binary, in a folder of this run's own.
-fetch() {
-  mkdir -p "$tools" || fail "cannot create $tools to cache Lute v$VERSION in"
-  work=$(mktemp -d "$tools/.lute-$VERSION-$platform.XXXXXX") ||
-    fail "cannot write to $tools to cache Lute v$VERSION (is it writable?)"
+# Downloads the release zip to $1 and refuses it unless it is the pinned one.
+download() {
   echo "scripts/lute.sh: fetching Lute v$VERSION ($asset)" >&2
-  if ! curl --fail --silent --show-error --location --retry 3 --output "$work/$asset" "$BASE/$asset"; then
+  if ! curl --fail --silent --show-error --location --retry 3 --output "$1" "$BASE/$asset"; then
     fail "could not fetch $BASE/$asset"
   fi
-  got=$(digest "$work/$asset")
+  got=$(digest "$1")
   if [ "$got" != "$sha" ]; then
     fail "refusing to run $asset: its SHA-256 is $got, the pinned digest is $sha"
   fi
+}
+
+# Makes a folder of this run's own inside .tools, and sets $work to it.
+workfolder() {
+  mkdir -p "$tools" || fail "cannot create $tools to cache Lute v$VERSION in"
+  work=$(mktemp -d "$tools/.lute-$VERSION-$platform.XXXXXX") ||
+    fail "cannot write to $tools to cache Lute v$VERSION (is it writable?)"
+}
+
+# Stops unless LUTE_ARCHIVE names a file that is the pinned zip.
+check_override() {
+  [ -f "$LUTE_ARCHIVE" ] || fail "LUTE_ARCHIVE is $LUTE_ARCHIVE, which is not a file"
+  got=$(digest "$LUTE_ARCHIVE")
+  if [ "$got" != "$sha" ]; then
+    fail "refusing to run $LUTE_ARCHIVE: its SHA-256 is $got, the pinned digest is $sha"
+  fi
+}
+
+# Fetches, checks and installs the binary, in a folder of this run's own. The zip is downloaded or, with LUTE_ARCHIVE
+# set, read from that path; either way it is checked against the same pinned digest, and so is the binary inside it.
+fetch() {
+  workfolder
+  if [ -n "${LUTE_ARCHIVE-}" ]; then
+    echo "scripts/lute.sh: unpacking Lute v$VERSION ($asset) from $LUTE_ARCHIVE" >&2
+    check_override
+    zip=$LUTE_ARCHIVE
+  else
+    zip="$work/$asset"
+    download "$zip"
+  fi
   mkdir "$work/unpacked" || fail "cannot create $work/unpacked"
-  unzip -q "$work/$asset" -d "$work/unpacked" || fail "cannot unpack $asset into $work/unpacked"
+  unzip -q "$zip" -d "$work/unpacked" || fail "cannot unpack $zip into $work/unpacked"
   if [ ! -f "$work/unpacked/$exe" ]; then
     fail "$asset has no $exe at its top level"
   fi
@@ -127,6 +164,29 @@ fetch() {
   rm -rf "$work"
   work=
 }
+
+# Prints the path of the pinned zip: LUTE_ARCHIVE's, once checked, or the one kept in .tools, downloaded and kept (by
+# one rename of the checked file) when it is absent or is not the pinned one.
+archive() {
+  if [ -n "${LUTE_ARCHIVE-}" ]; then
+    check_override
+    echo "$LUTE_ARCHIVE"
+    return
+  fi
+  if [ ! -f "$kept" ] || [ "$(digest "$kept")" != "$sha" ]; then
+    workfolder
+    download "$work/$asset"
+    mv -f "$work/$asset" "$kept" || fail "cannot keep $kept"
+    rm -rf "$work"
+    work=
+  fi
+  echo "$kept"
+}
+
+if [ "${1-}" = --archive ]; then
+  archive
+  exit 0
+fi
 
 if ! cached; then
   fetch
