@@ -114,8 +114,21 @@ Bringing module authoring into line with the pivot (decisions 033-036), so exist
 | M4 | mlua-ir: Luau-worded argument errors as strings, raised error tables, the one-`.luau`-per-module definitions generator (decision 035) | `mlua-ir` `lute` | [ ] |
 | M5 | Rename the 45 `std:`/`lib:` modules to `@neoc/*` (decision 029) | neoc | [ ] |
 | M6 | Native modules load through Luau aliases (decision 033): how a library file is named and found where a `.luau` would resolve, how its entry point and ABI check work then, granted by library name; `neoc-module-spec`'s standard `require.feature` updated | neoc, `crates/neoc-module*` | [ ] |
-| M7 | Module kit: a `lute` benchmark reference kind; `kit doctor` rejects reserved (`@neoc`, `@lute`, `@std`, `@batteries`) and `@`-prefixed grant names | neoc `tooling/module-kit` | [ ] |
+| M7 | Module kit: a `lute` benchmark reference kind (the pinned Lute v1.0.0 release binary; the published arm64 binaries, which are unoptimised, are refused for benchmarking and reported NOT MEASURED in CI; the harness is told its runtime explicitly); `kit doctor` rejects reserved (`@neoc`, `@lute`, `@std`, `@batteries`) names, in `kit.toml`, `.luaurc` and `.config.luau`, and an `@` grant that is not a built-in module of the neoc it carries (a built-in is granted by its own name, `@lute/fs`; a third-party module by its library name) | neoc `tooling/module-kit` | [x] |
 | M8 | Merge `lute` into `develop`, cut v0.3.0; move the skill's pins, the template and the `neoc-vnd-*` repositories together (regenerate `neoc-vnd-serde-json` and `neoc-vnd-toml` from the template first) | all | [ ] |
+
+Follow-ups after v0.3.0 (not blocking it):
+
+- **Port `neoc-kit` to Luau.** It is a shipped tool (module authors run it inside the kit image) written in Python, so the
+  image carries a Python runtime only for it; written in Luau it would run on neoc, the runtime it serves, and the image
+  would need no Python.
+- `neoc-module-spec`'s generated performance scenarios demand a ratio for every operation a reference gates in
+  `kit.toml`, so the kit withholds them (and says so) when a reference does not provide an operation or was not measured;
+  have `neoc-module-spec` skip a pair whose `bench.json` entry has `gated: false` instead.
+- Deferred from M7's last review round (P2; each refuses wrongly, never passes wrongly): `stage()` resolves harness
+  destinations before it recreates the scratch tree, so a symlink a previous run left can reject a valid script or misplace
+  the harness; and `kit profile --side neoc` still validates every Lute reference's path, so an out-of-tree path on an
+  unused reference aborts a neoc-only profile (story 029). Fix by recreating the tree first and staging only the selected sides.
 
 ## How the work is done
 
