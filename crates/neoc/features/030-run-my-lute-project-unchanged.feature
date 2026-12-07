@@ -214,6 +214,50 @@ Feature: Run my Lute project on neoc unchanged
     And both print the same, non-empty stdout
     And both report `./uncaught-error.luau:2: boom` on stderr
 
+  @ac-3 @needs-docker
+  Scenario: @lute/crypto takes a number where it takes a string, as its string form, as under Lute
+    Given the environment variable `NEOC_ALLOW` is `@lute/crypto`
+    And a file `main.luau` containing:
+      """
+      local crypto = require("@lute/crypto")
+      local function hex(b)
+      	local out = {}
+      	for i = 0, buffer.len(b) - 1 do
+      		table.insert(out, string.format("%02x", buffer.readu8(b, i)))
+      	end
+      	return table.concat(out)
+      end
+      print(pcall(function() return hex(crypto.digest(crypto.hash.md5, 1)) end))
+      print(pcall(function() return hex(crypto.digest(crypto.hash.sha256, 1.5)) end))
+      print(pcall(function() return buffer.tostring(crypto.secretbox.open(crypto.secretbox.seal(12))) end))
+      print(pcall(crypto.password.verify, buffer.create(128), 7))
+      print(pcall(crypto.digest, crypto.hash.md5, true))
+      """
+    When I compare the script `main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
+  @ac-3 @needs-docker
+  Scenario: @lute/time words a missing argument and a wrong one as Lute does
+    Given the environment variable `NEOC_ALLOW` is `@lute/time`
+    And a file `main.luau` containing:
+      """
+      local time = require("@lute/time")
+      local duration = time.duration
+      print(pcall(duration.minutes))
+      print(pcall(duration.create, 1))
+      print(pcall(time.since))
+      print(pcall(time.since, duration.seconds(1)))
+      print(pcall(duration.seconds, time.now()))
+      print(pcall(function() return duration.seconds(1) * duration.seconds(1) end))
+      print(pcall(function() return time.now() - duration.seconds(1) end))
+      """
+    When I compare the script `./main.luau` under neoc and under Lute with arguments ``
+    Then both exit with status 0
+    And both print the same, non-empty stdout
+    And both print the same stderr
+
   # AC 3, module by module: the output Lute v1.0.0 gives for the same script, recorded when the scenario was written
 
   @ac-3

@@ -71,6 +71,34 @@ impl From<mlua::Error> for LuteError {
 /// What a native Lute function returns: its values, or the error it raises as Lute does.
 pub type LuteResult<T> = Result<T, LuteError>;
 
+/// What Luau's `typeof` says `value` is (`luaT_objtypename`): a userdata's `__type` (`duration`), `number` for every
+/// number, `userdata` for a light userdata.
+#[must_use]
+pub fn type_of(value: &Value) -> String {
+    match value {
+        Value::Integer(_) | Value::Number(_) => "number".to_owned(),
+        Value::LightUserData(_) => "userdata".to_owned(),
+        Value::UserData(data) => {
+            data.type_name().map_or_else(|_| "userdata".to_owned(), |name| name.to_string_lossy())
+        }
+        other => other.type_name().to_owned(),
+    }
+}
+
+/// `luaL_typeerrorL`, the message of a wrong argument as Luau words it: `invalid argument #<n> to '<function>'
+/// (<expected> expected, got <typeof>)`, or `missing argument #<n> to '<function>' (<expected> expected)` when the call
+/// gave no argument there (`value` is `None`), raised after the caller's position.
+#[must_use]
+pub fn type_error(value: Option<&Value>, index: usize, function: &str, expected: &str) -> LuteError {
+    LuteError::Located(match value {
+        Some(value) => format!(
+            "invalid argument #{index} to '{function}' ({expected} expected, got {})",
+            type_of(value)
+        ),
+        None => format!("missing argument #{index} to '{function}' ({expected} expected)"),
+    })
+}
+
 /// The Luau that raises what a native function reports: given the Rust function, a function that calls it and, when
 /// it reports a message, raises it with `error(message, 0)`, a plain string.
 const RAISE: &str = r"
