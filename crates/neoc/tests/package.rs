@@ -484,6 +484,41 @@ fn allow_always_for_a_package_goes_to_its_own_neoc_json_or_the_trust_store() {
     assert_eq!(stdout(&again), "true\n");
 }
 
+/// `neoc compile` carries a built-in grant (`@neoc/time`, `@lute/system`) as it is, and looks for a native library only
+/// for a bare name: a scoped one is never taken for a library to bundle.
+#[test]
+fn a_compiled_executable_carries_scoped_grants_without_looking_for_a_library() {
+    let dir = tempdir().unwrap();
+    let app_dir = dir.path().join("timed");
+    fs::create_dir(&app_dir).unwrap();
+    fs::write(
+        app_dir.join("neoc.json"),
+        r#"{ "allow": ["@neoc/time", "@lute/system"] }"#,
+    )
+    .unwrap();
+    fs::write(
+        app_dir.join("main.luau"),
+        "print(type(require('@neoc/time')), type(require('@lute/system')))",
+    )
+    .unwrap();
+    let built = neoc(dir.path(), &["compile", "timed"]);
+    assert!(
+        built.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let run = Command::new(app_dir.join("timed"))
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "table\ttable\n",
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+}
+
 /// A compiled executable runs each bundled file as a chunk named for it, so an error says `main.luau:<line>` as
 /// `neoc run` does, for the entry and for a module it requires.
 #[test]
