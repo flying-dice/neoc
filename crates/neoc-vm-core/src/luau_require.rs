@@ -623,8 +623,19 @@ mod tests {
         }
     }
 
+    /// Files in memory, by their names (normalised).
+    fn memory(files: &[(&str, &str)]) -> Arc<MemorySource> {
+        Arc::new(MemorySource::new(
+            files.iter().map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec())),
+        ))
+    }
+
     /// `script` run as the chunk `chunk`, requiring from `source`: its answer, or the error's text.
-    fn run_from(source: Arc<ExactSource>, chunk: &str, script: &str) -> Result<String, String> {
+    fn run_from(
+        source: Arc<dyn crate::resolve::ModuleSource>,
+        chunk: &str,
+        script: &str,
+    ) -> Result<String, String> {
         let lua = mlua::Lua::new();
         let require = lua.create_require_function(LuteRequirer::new(source)).map_err(|e| e.to_string())?;
         lua.globals().set("require", require).map_err(|e| e.to_string())?;
@@ -726,15 +737,17 @@ mod tests {
             ("//server/share/tools/x.luau", "return 'x'"),
             ("//server/share/helper.luau", "return debug.info(1, 's')"),
         ];
-        for source in [ExactSource::new(&files), ExactSource::windows(&files)] {
-            let style = source.1;
+        // files in memory with absolute names, as an embedder may hold them, have the root `/` too
+        let sources: [(&str, Arc<dyn crate::resolve::ModuleSource>); 3] = [
+            ("posix", ExactSource::new(&files)),
+            ("windows", ExactSource::windows(&files)),
+            ("memory", memory(&files)),
+        ];
+        for (name, source) in sources {
             let answer = run_from(source.clone(), "main.luau", "return require('@root/tools/../helper')");
-            assert_eq!(answer.as_deref(), Ok("/helper.luau"), "{style:?}");
+            assert_eq!(answer.as_deref(), Ok("/helper.luau"), "{name}");
             let answer = run_from(source, "main.luau", "return require('@root/../helper')");
-            assert!(
-                answer.as_ref().is_err_and(|e| e.contains("could not get parent")),
-                "{style:?}: {answer:?}"
-            );
+            assert!(answer.as_ref().is_err_and(|e| e.contains("could not get parent")), "{name}: {answer:?}");
         }
         let windows = ExactSource::windows(&files);
         for (alias, file) in [("drive", "C:/helper.luau"), ("share", "//server/share/helper.luau")] {
@@ -763,10 +776,14 @@ mod tests {
             ("C:/project/main.luau", "return 'main'"),
             ("C:/lib/util.luau", "return debug.info(1, 's')"),
         ];
-        for source in [ExactSource::new(&files), ExactSource::windows(&files)] {
-            let style = source.1;
+        let sources: [(&str, Arc<dyn crate::resolve::ModuleSource>); 3] = [
+            ("posix", ExactSource::new(&files)),
+            ("windows", ExactSource::windows(&files)),
+            ("memory", memory(&files)),
+        ];
+        for (name, source) in sources {
             let answer = run_from(source, "@/project/main.luau", "return require('@util')");
-            assert_eq!(answer.as_deref(), Ok("/lib/util.luau"), "{style:?}");
+            assert_eq!(answer.as_deref(), Ok("/lib/util.luau"), "{name}");
         }
         let answer =
             run_from(ExactSource::windows(&files), r"@C:\project\main.luau", "return require('@util')");

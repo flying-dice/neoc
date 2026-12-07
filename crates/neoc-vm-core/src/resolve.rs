@@ -188,13 +188,15 @@ impl ModuleSource for MemorySource {
     }
 }
 
-/// Whether `path` is a folder of a source holding the files `paths` (normalised): the root is when it holds any file.
+/// Whether `path` is a folder of a source holding the files `paths` (normalised): the source's root is when it holds
+/// any file, and `/` when it holds a file by an absolute name (an embedder's `/project/main.luau`).
 pub fn is_folder_of<'a>(mut paths: impl Iterator<Item = &'a String>, path: &str) -> bool {
     let path = normalize(path);
     if path.is_empty() {
         return paths.next().is_some();
     }
-    let prefix = format!("{path}/");
+    // a folder's files start with its name and one separator, which the root `/` already ends with
+    let prefix = if path.ends_with('/') { path } else { format!("{path}/") };
     paths.any(|file| file.starts_with(&prefix))
 }
 
@@ -430,6 +432,17 @@ mod tests {
         assert_eq!(Posix.join("lib", r"a\b"), r"lib/a\b");
         assert_eq!(Windows.join("lib", r"a\b"), "lib/a/b");
         assert_eq!(Windows.join("C:/", "tools"), "C:/tools");
+    }
+
+    /// Files held by absolute names (an embedder's, an archive's) are below the folder `/`, whose files' names start
+    /// with its one separator; a source of relative names has no `/`.
+    #[test]
+    fn the_root_is_a_folder_of_absolute_names() {
+        let absolute = MemorySource::new([("/project/main.luau".to_owned(), b"x".to_vec())]);
+        assert!(absolute.is_dir("/") && absolute.is_dir("/project") && absolute.is_dir(""));
+        assert!(!absolute.is_dir("/main.luau") && !absolute.is_dir("/proj"));
+        let relative = MemorySource::new([("project/main.luau".to_owned(), b"x".to_vec())]);
+        assert!(!relative.is_dir("/") && relative.is_dir("project"));
     }
 
     /// A child is its component appended after one `/`, never split or normalised, as Luau's navigator steps into it:
