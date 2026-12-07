@@ -238,12 +238,12 @@ struct Live {
 }
 
 impl Live {
-    /// Kill the process if it still runs. One that has just ended is no error: the wait says how it ended. The kill
+    /// Kill the process unless it was reaped. One that has just ended is no error: the wait says how it ended. The kill
     /// does not wait for the reap: it runs where a run is being stopped (a signal, the engine's shutdown, an exit), and
     /// the wait, or the drop of [`Started`], reaps.
     fn kill(&self) {
         let mut child = lock(&self.child);
-        if matches!(child.try_wait(), Ok(None)) {
+        if may_signal(&child.try_wait()) {
             let _ = child.kill();
         }
     }
@@ -258,49 +258,76 @@ impl Live {
             move || until_ended(|| waitid(WaitId::Pid(pid), options).map(drop))
         };
         #[cfg(not(unix))]
-        let blocked = || false;
+        let blocked = || {};
         self.wait_until(blocked)
     }
 
-    /// The wait: looks under the lock whether the process has ended, and reaps it once it has. Until then it waits
-    /// outside the lock, so a kill is never kept waiting: in `blocked`, which blocks until the process ended and says
-    /// whether it could, else for a pause that doubles from 1 ms to 20 ms.
-    fn wait_until(&self, mut blocked: impl FnMut() -> bool) -> io::Result<ExitStatus> {
+    /// The wait: blocks outside the lock, so a kill is never kept waiting, in `blocked`, which returns once the process
+    /// ended (or at once, where it cannot block); then looks under the lock whether the process has ended, and reaps it
+    /// once it has. A look that finds the process still running (the wait could not block) is made again after a pause
+    /// that doubles from 1 ms to 20 ms. The wait blocks before it looks, so a look the system refuses (`wait4`, under a
+    /// sandbox that allows `waitid`) comes once the process has ended, and the call that fails leaves nothing running.
+    fn wait_until(&self, mut blocked: impl FnMut()) -> io::Result<ExitStatus> {
         let mut pause = Duration::from_millis(1);
         loop {
-            if let Some(status) = lock(&self.child).try_wait()? {
-                return Ok(status);
-            }
-            if !blocked() {
-                // coverage-unit-only except linux, windows: the wait cannot block (Unix: the system refuses `waitid`,
-                // as a seccomp filter makes it). Linux's black box runs neoc under such a filter; macOS has none.
-                // Unit test: `spawn::tests::a_refused_wait_looks_for_the_end_instead_and_reaps_the_process`
-                std::thread::sleep(pause);
-                // coverage-unit-only except linux, windows: the wait cannot block, as above. Unit test:
+            blocked();
+            // the look takes the lock and lets it go before the pause (a guard in the `match` would hold it there)
+            let looked = lock(&self.child).try_wait()?;
+            match looked {
+                Some(status) => return Ok(status),
+                // coverage-unit-only except linux, windows: the process runs on after the wait only where the wait
+                // cannot block (Unix: the system refuses `waitid`, as a seccomp filter makes it). Linux's black box
+                // runs neoc under such a filter; macOS has none. Unit test:
                 // `spawn::tests::a_refused_wait_looks_for_the_end_instead_and_reaps_the_process`
-                pause = (pause * 2).min(Duration::from_millis(20));
+                None => std::thread::sleep(pause),
             }
+            // coverage-unit-only except linux, windows: the wait cannot block, as above. Unit test:
+            // `spawn::tests::a_refused_wait_looks_for_the_end_instead_and_reaps_the_process`
+            pause = (pause * 2).min(Duration::from_millis(20));
         }
     }
 }
 
-/// Blocks in `ended` (the system's `waitid` without reaping) until the process ended, and says whether it could: a
-/// call a signal handler interrupted is made again, one the system refuses (a sandbox's policy) cannot block.
+/// The error number of a look at a process that is no longer this program's child to reap (`ECHILD`); none elsewhere,
+/// where the process's handle keeps it this program's until the handle is closed.
 #[cfg(unix)]
-fn until_ended(mut ended: impl FnMut() -> rustix::io::Result<()>) -> bool {
+const REAPED_ELSEWHERE: Option<i32> = Some(rustix::io::Errno::CHILD.raw_os_error());
+/// The error number of a look at a process that is no longer this program's to reap: none here, where the process's
+/// handle keeps it this program's until the handle is closed.
+#[cfg(not(unix))]
+const REAPED_ELSEWHERE: Option<i32> = None;
+
+/// Whether a kill may signal the process, from what the look under the lock (`try_wait`) found: not once it was reaped,
+/// by the wait or behind its back ([`REAPED_ELSEWHERE`]: Linux reaps each child itself under an ignored `SIGCHLD`),
+/// since its id is then the system's to give to another; otherwise yes, a look the system refuses included (a sandbox
+/// that refuses `wait4`), since nothing else could reap the process meanwhile and it may still run.
+fn may_signal(looked: &io::Result<Option<ExitStatus>>) -> bool {
+    match looked {
+        Ok(None) => true,
+        Ok(Some(_)) => false,
+        // coverage-unit-only except linux: the look fails only where the system refuses `wait4` (a seccomp filter) or
+        // the process was reaped behind the wait's back (which neoc's `SIGCHLD` handler prevents). Linux's black box
+        // runs neoc under such a filter; macOS has none. Unit test:
+        // `spawn::tests::a_kill_signals_unless_the_process_was_reaped`
+        Err(error) => REAPED_ELSEWHERE.is_none_or(|child| error.raw_os_error() != Some(child)),
+    }
+}
+
+/// Blocks in `ended` (the system's `waitid` without reaping) until the process ended: a call a signal handler
+/// interrupted is made again; one the system refuses (a sandbox's policy) cannot block, and returns at once, leaving
+/// the wait to look for the end between pauses.
+#[cfg(unix)]
+fn until_ended(mut ended: impl FnMut() -> rustix::io::Result<()>) {
     use rustix::io::Errno;
     loop {
         match ended() {
-            // ended, or reaped already by a kill that found it ended: the look under the lock says how
-            Ok(()) | Err(Errno::CHILD) => return true,
             // coverage-unit-only: `waitid` fails with `EINTR` only when a handler without `SA_RESTART` runs on this
             // thread while it blocks, and every handler neoc installs asks for `SA_RESTART`, so no signal sent from
             // outside can. Unit test: `spawn::tests::an_interrupted_wait_is_tried_again`
             Err(Errno::INTR) => {}
-            // coverage-unit-only except linux: the system refuses `waitid` (a seccomp filter). Linux's black box runs
-            // neoc under such a filter; macOS has none. Unit test:
-            // `spawn::tests::a_refused_wait_looks_for_the_end_instead_and_reaps_the_process`
-            Err(_) => return false,
+            // ended; reaped already, behind the wait's back (`ECHILD`); or refused (a sandbox's policy), so this wait
+            // cannot block: the look under the lock says which
+            _ => return,
         }
     }
 }
@@ -385,7 +412,9 @@ impl Started {
 impl Drop for Started {
     /// A process whose wait never ran or never ended (the call failed, or was abandoned) is killed, and reaped, since
     /// nothing waits for it any more: no zombie is left. After `SIGKILL` the reap comes at once; after the wait, the
-    /// process was reaped already and the wait gives what it found. A wait the system refuses leaves nothing to do.
+    /// process was reaped already and the wait gives what it found. Where the system refuses the wait (`wait4`), the
+    /// kill still reaches the process, so none runs on after its call; it stays a zombie, which has ended, until neoc
+    /// does.
     fn drop(&mut self) {
         self.live.kill();
         let _ = self.live.wait();

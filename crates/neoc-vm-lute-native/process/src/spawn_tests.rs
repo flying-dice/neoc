@@ -97,27 +97,28 @@ fn live(program: &str, args: &[&str]) -> super::Live {
     super::Live { child: std::sync::Mutex::new(child) }
 }
 
-/// What `until_ended` makes of the answers of a `waitid`, given in turn, and how many it asked for.
+/// How many `waitid`s `until_ended` asks for before it returns, given their answers in turn (a call past the answers
+/// fails the test).
 #[cfg(unix)]
-fn until_ended_with(answers: &[rustix::io::Result<()>]) -> (bool, usize) {
+fn until_ended_with(answers: &[rustix::io::Result<()>]) -> usize {
     let mut calls = 0;
-    let blocked = super::until_ended(|| {
+    super::until_ended(|| {
         calls += 1;
         answers[calls - 1]
     });
-    (blocked, calls)
+    calls
 }
 
-/// A `waitid` a signal handler interrupted is called again; one that says the process ended, or that it was reaped
-/// already (by a kill), has blocked until the end; one the system refuses could not block.
+/// A `waitid` a signal handler interrupted is called again; one that says the process ended, that it was reaped
+/// already, or that the system refuses the call (it cannot block) ends the wait in it.
 #[cfg(unix)]
 #[test]
 fn an_interrupted_wait_is_tried_again() {
     use rustix::io::Errno;
-    assert_eq!(until_ended_with(&[Err(Errno::INTR), Ok(())]), (true, 2));
-    assert_eq!(until_ended_with(&[Err(Errno::INTR), Err(Errno::CHILD)]), (true, 2));
-    assert_eq!(until_ended_with(&[Err(Errno::INTR), Err(Errno::PERM)]), (false, 2));
-    assert_eq!(until_ended_with(&[Err(Errno::NOSYS)]), (false, 1));
+    assert_eq!(until_ended_with(&[Err(Errno::INTR), Ok(())]), 2);
+    assert_eq!(until_ended_with(&[Err(Errno::INTR), Err(Errno::CHILD)]), 2);
+    assert_eq!(until_ended_with(&[Err(Errno::INTR), Err(Errno::PERM)]), 2);
+    assert_eq!(until_ended_with(&[Err(Errno::NOSYS)]), 1);
 }
 
 /// The wait of a process blocks in `waitid` until it ended, and then reaps it: the result is how it ended.
@@ -193,4 +194,45 @@ fn a_process_reaped_behind_the_waits_back_fails_the_call() {
         panic!("a reap that found nothing was not reported as a plain error");
     };
     assert_eq!(message, "Process error: unknown error");
+}
+
+/// A kill signals the process unless the look under the lock found it reaped, by the wait (a status) or behind the
+/// wait's back (`ECHILD`), when its id may be another program's. A look the system refuses (`EPERM`, from a sandbox
+/// that refuses `wait4`) leaves a process that may still run and that nothing else can reap, so the kill signals it.
+#[cfg(unix)]
+#[test]
+fn a_kill_signals_unless_the_process_was_reaped() {
+    use rustix::io::Errno;
+    use std::os::unix::process::ExitStatusExt as _;
+    let failed = |errno: Errno| Err(std::io::Error::from_raw_os_error(errno.raw_os_error()));
+    assert!(super::may_signal(&Ok(None)), "a process still running is signalled");
+    let reaped = Ok(Some(std::process::ExitStatus::from_raw(0)));
+    assert!(!super::may_signal(&reaped), "a process the wait reaped is not signalled");
+    assert!(super::may_signal(&failed(Errno::PERM)), "a process whose look was refused is signalled");
+    assert!(
+        !super::may_signal(&failed(Errno::CHILD)),
+        "a process reaped behind the wait's back is not signalled"
+    );
+}
+
+/// The wait blocks before it looks, even for a process that has already ended, so a look the system refuses (`wait4`,
+/// under a sandbox that allows `waitid`) comes only once the process has ended, and the failed call leaves nothing
+/// running.
+#[cfg(unix)]
+#[test]
+fn the_wait_blocks_before_it_looks() {
+    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+    let process = live("true", &[]);
+    let pid = Pid::from_child(&super::lock(&process.child));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let mut blocked = 0;
+    let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+    let status = process
+        .wait_until(|| {
+            blocked += 1;
+            super::until_ended(|| waitid(WaitId::Pid(pid), options).map(drop));
+        })
+        .unwrap();
+    assert!(status.success());
+    assert_eq!(blocked, 1, "the wait looked before it blocked");
 }

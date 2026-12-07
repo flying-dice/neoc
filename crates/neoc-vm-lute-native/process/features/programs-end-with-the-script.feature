@@ -72,6 +72,9 @@ Feature: The programs a script started end with it
 
   @unix
   Scenario: Interrupting the run ends the program it waits for
+    A regression test: when the kill waited for the reap, inside the engine's shutdown, the waiting call saw the
+    program end and the script finished first, and the interrupted run exited 0, not 130.
+
     Given a file `main.luau` containing:
       """
       local process = require("@lute/process")

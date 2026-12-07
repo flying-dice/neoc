@@ -131,23 +131,101 @@ Feature: Run a program and read what it wrote
     And stdout is `false	3	hi`
 
   @linux @needs-docker
-  Scenario: A program whose end the system will not report fails the call, where Lute crashes
+  Scenario: A program whose end the system will not report fails the call once it has ended
     A sandbox that refuses the ordinary wait for a child (`wait4`) leaves no way to read how a program ended. neoc
-    fails the call in Lute's `Process error` words, with libuv's text for the refusal; Lute v1.0.0 crashes (libuv
-    aborts when that wait fails), with status 133 in its image. Both run in Lute's image under a seccomp filter that
-    refuses the call.
+    waits in `waitid` until the program has ended, then fails the call in Lute's `Process error` words, with libuv's
+    text for the refusal, so no program runs on behind the failed call (story 024). The script looks at once, so a
+    call that returned while the program still ran would show it running. Lute v1.0.0 crashes here instead (status 133
+    in its image), a Lute bug: `.issues/lute/a-refused-wait4-crashes-process-run.md`. So neoc runs alone, in Lute's
+    image, under a seccomp filter that refuses the call, and nothing is compared with Lute.
 
-    Given the environment variable `NEOC_ALLOW` is `@lute/process`
+    Given the environment variable `NEOC_ALLOW` is `@lute/process,@lute/fs`
     And the container's system refuses the call `wait4`
     And a file `main.luau` containing:
       """
+      local fs = require("@lute/fs")
       local process = require("@lute/process")
-      print(pcall(process.run, { "true" }))
+      -- how many programs besides neoc, the container's first process, still run (a zombie has ended)
+      local function running()
+      	local count = 0
+      	for _, entry in fs.listdir("/proc") do
+      		if string.match(entry.name, "^%d+$") and entry.name ~= "1" then
+      			local read, stat = pcall(function()
+      				local file = fs.open("/proc/" .. entry.name .. "/stat")
+      				local text = fs.read(file)
+      				fs.close(file)
+      				return text
+      			end)
+      			if read and string.match(stat, "%) (%a)") ~= "Z" then
+      				count += 1
+      			end
+      		end
+      	end
+      	return count
+      end
+      print("running before:", running())
+      print(pcall(process.run, { "sh", "-c", "sleep 1" }))
+      print("running after:", running())
       """
-    When I compare the script `main.luau` under neoc and under Lute in Lute's image
+    When neoc runs the script `main.luau` in Lute's image
     Then it exits with status 0
-    And stdout is `false	Process error: operation not permitted`
-    And Lute exits with status 133
+    And stdout is:
+      """
+      running before:	0
+      false	Process error: operation not permitted
+      running after:	0
+      """
+
+  @linux @needs-docker
+  Scenario: A program whose end the system will neither report nor wait for is killed when the call fails
+    Where the sandbox refuses `waitid` too, neoc cannot wait for the program to end: the call fails at once, in the
+    same words, and neoc kills the program, so it does not run on behind the failed call (story 024). Lute crashes
+    here too (`.issues/lute/a-refused-wait4-crashes-process-run.md`), so neoc runs alone.
+
+    Given the environment variable `NEOC_ALLOW` is `@lute/process,@lute/fs,@lute/task`
+    And the container's system refuses the call `wait4`
+    And the container's system refuses the call `waitid`
+    And a file `main.luau` containing:
+      """
+      local fs = require("@lute/fs")
+      local process = require("@lute/process")
+      local task = require("@lute/task")
+      -- how many programs besides neoc, the container's first process, still run (a zombie has ended)
+      local function running()
+      	local count = 0
+      	for _, entry in fs.listdir("/proc") do
+      		if string.match(entry.name, "^%d+$") and entry.name ~= "1" then
+      			local read, stat = pcall(function()
+      				local file = fs.open("/proc/" .. entry.name .. "/stat")
+      				local text = fs.read(file)
+      				fs.close(file)
+      				return text
+      			end)
+      			if read and string.match(stat, "%) (%a)") ~= "Z" then
+      				count += 1
+      			end
+      		end
+      	end
+      	return count
+      end
+      print(pcall(process.run, { "sleep", "300" }))
+      local left = running()
+      for _ = 1, 100 do
+      	if left == 0 then
+      		break
+      	end
+      	task.wait(0.05)
+      	left = running()
+      end
+      print("running after:", left)
+      """
+    When neoc runs the script `main.luau` in Lute's image
+    Then it exits with status 0
+    And stdout is:
+      """
+      false	Process error: operation not permitted
+      running after:	0
+      """
 
   Scenario: run refuses what is not a non-empty list of strings, in Lute's words
     Given a file `main.luau` containing:

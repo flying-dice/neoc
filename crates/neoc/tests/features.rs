@@ -1020,6 +1020,15 @@ fn compare_in_lute_image(cli: &mut Cli, script: String) {
     ));
 }
 
+/// `neoc run --no-prompt <script>` alone, in a container of Lute's image set up as the scenario says: for a case where
+/// Lute has a bug of its own (logged in `.issues/lute/`), so the scenario checks neoc's answer and compares nothing.
+#[when(regex = r"^neoc runs the script `([^`]+)` in Lute's image$")]
+fn run_in_lute_image(cli: &mut Cli, script: String) {
+    ensure_lute_image();
+    let neoc = ["neoc", "run", "--no-prompt", &script].map(String::from);
+    cli.run = Some(in_lute_image(cli, Some(neoc_binary()), &neoc));
+}
+
 /// The seccomp filter of the scenario's containers, when it refuses calls: a profile, outside the scenario's folder,
 /// that allows every call but those, which it answers with `EPERM`.
 fn seccomp_filter(cli: &Cli) -> Option<PathBuf> {
