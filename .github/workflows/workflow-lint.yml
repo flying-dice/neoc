@@ -1,0 +1,26 @@
+# Lints every workflow (syntax, expressions, and the shell in run blocks) with actionlint.
+#
+# It is its own minimal workflow, not a step of ci.yml: GitHub refuses to start a malformed workflow without failing
+# any job, so a check inside ci.yml could never report a malformed ci.yml.
+name: Workflow lint
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint workflows (actionlint 1.7.12, pinned by digest)
+        run: >-
+          docker run --rm -v "$PWD:/repo" --workdir /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color

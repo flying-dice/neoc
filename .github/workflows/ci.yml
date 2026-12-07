@@ -100,10 +100,6 @@ jobs:
       # pyflakes rules over the executable spec: unused imports, dead locals, undefined names
       - name: Lint spec (ruff)
         run: pipx run ruff==0.17.6 check --select F spec
-      # workflow syntax and the shell in run blocks: GitHub refuses to start a malformed workflow (a duplicated key)
-      # without failing any job, so every workflow is checked here
-      - name: Lint workflows (actionlint)
-        run: docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
       - name: Install pinned toolchain
         if: env.ARGS != ''
         run: rustup show
