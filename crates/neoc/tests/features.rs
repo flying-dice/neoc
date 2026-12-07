@@ -1078,6 +1078,12 @@ fn container_address_space(cli: &mut Cli, kib: u64) {
     cli.container.address_space = Some(kib);
 }
 
+/// Options `docker create` takes (`--cpus=2`, `-v /dev/null:/proc/uptime:ro`), for a limit or a mount the system sets.
+#[given(regex = r"^the container is created with the options `([^`]+)`$")]
+fn container_options(cli: &mut Cli, options: String) {
+    cli.container.options.extend(words(&options));
+}
+
 /// A seccomp filter refuses the call with `EPERM`, as a sandbox's policy does.
 #[given(regex = r"^the container's system refuses the call `([^`]+)`$")]
 fn container_refuses(cli: &mut Cli, call: String) {

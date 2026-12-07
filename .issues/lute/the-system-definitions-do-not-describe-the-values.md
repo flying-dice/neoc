@@ -1,0 +1,6 @@
+# The `@lute/system` definitions do not describe the values
+
+- **What:** `definitions/system.luau` in Lute v1.0.0 documents `system.os` as `"linux"`, `"macos"` or `"windows"`, `system.arch` as `"x64"` or `"arm64"`, and `totalMemory` and `freeMemory` as bytes. The C++ it documents (`lute/system/src/system.cpp`) gives libuv's `uv_os_uname` (`sysname` and `machine`: `Darwin` and `arm64`, `Linux` and `x86_64`, `Windows_NT`) and divides both memory counts by `BYTES_PER_MB`, so they are MiB. A script written to the definitions compares against strings that never occur and sizes memory by a factor of 1048576.
+- **See it:** `scripts/lute.sh run` of `local system = require("@lute/system"); print(system.os, system.arch, system.totalMemory())` prints `Darwin	arm64	<MiB>` on an Apple-silicon Mac; the features `name-the-system-and-the-machine.feature` and `read-the-memory.feature` in `crates/neoc-vm-lute-native/system/features` check each value against the system's own (`uname`, `sysctl -n hw.memsize`, `/proc/meminfo`).
+- **neoc:** gives the values Lute's C++ gives, not the definitions' ([story 030](../../crates/neoc/requirements/stories/030-run-my-lute-project-unchanged.md), known differences from the definitions); a project that runs under Lute runs unchanged.
+- **Found:** 2026-12-07, bringing `neoc-vm-lute-system` up to the per-crate features and coverage standard.
