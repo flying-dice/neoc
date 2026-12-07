@@ -68,6 +68,14 @@ pub trait ModuleSource: Send + Sync {
         false
     }
 
+    /// Whether a native library at a path of this source (`<name>.so`, `<name>.dylib`) may be found by `require` of a
+    /// path or an alias (decision 033). Only a source whose paths are the file system's own says yes: the native
+    /// loader opens files of the file system, so for an archive or files in memory it would probe the working
+    /// directory for what the source does not hold.
+    fn finds_libraries(&self) -> bool {
+        false
+    }
+
     /// How the source reads a path: which characters separate its parts, and what a leading `//` is. A source of its
     /// own `/`-separated names (an archive, files in memory) is [`PathStyle::Posix`], the default; the file system is
     /// the style of the system the program runs on ([`PathStyle::NATIVE`]).
@@ -168,6 +176,10 @@ impl ModuleSource for FsSource {
 
     fn exists(&self, path: &str) -> bool {
         Path::new(path).is_file()
+    }
+
+    fn finds_libraries(&self) -> bool {
+        true
     }
 
     fn read_or_why(&self, path: &str) -> Result<Vec<u8>, String> {
@@ -324,6 +336,17 @@ pub fn templates(path: &str) -> impl Iterator<Item = &str> {
     path.split(';').filter(|template| !template.is_empty())
 }
 
+/// The extension of a native library on this platform, which `require` of a path or an alias looks for: `dylib` on
+/// macOS, `dll` on Windows (reserved: no module loads there), `so` elsewhere. One, so a leftover library of another
+/// system is never mistaken for a second candidate. (The legacy `package.cpath` keeps its own list, [`DEFAULT_CPATH`].)
+pub const NATIVE_EXTENSION: &str = if cfg!(target_os = "macos") {
+    "dylib"
+} else if cfg!(windows) {
+    "dll"
+} else {
+    "so"
+};
+
 /// The file `template` names for the module `name`: every `?` is the name with `.` turned into `/`.
 #[must_use]
 pub fn expand(template: &str, name: &str) -> String {
@@ -352,6 +375,13 @@ mod tests {
 
     /// A file that is read gives its bytes; one that cannot be opened gives the operating system's reason; one that
     /// opens and then fails to read (a folder, on Unix) gives the reason of the read itself, not of a second open.
+    #[test]
+    fn a_library_has_one_extension_on_this_platform() {
+        assert!(DEFAULT_CPATH.contains(&format!("?.{NATIVE_EXTENSION}")));
+        assert!(!FsSource.exists("no/such/file") && FsSource.finds_libraries());
+        assert!(!MemorySource::new(Vec::new()).finds_libraries());
+    }
+
     #[test]
     fn a_file_that_cannot_be_read_is_given_the_operating_systems_reason() {
         let dir = std::env::temp_dir().join(format!("neoc-read-or-why-{}", std::process::id()));

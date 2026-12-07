@@ -246,6 +246,24 @@ class ReservedNames(Isolated):
         self.assertEqual(len(found), 3)
 
 
+class StandardSteps(unittest.TestCase):
+    """The steps of require.feature, which a module's own feature must not repeat, both for the `LUA_CPATH` scenarios
+    and for those through an alias (decision 033)."""
+
+    def test_every_step_of_the_standard_require_feature_is_known(self):
+        feature = CHECKOUT / "crates/neoc-module-spec/features/require.feature"
+        if not feature.is_file():
+            self.skipTest("not a NeoC checkout")
+        steps = [line for line in feature.read_text().splitlines()
+                 if re.match(r"^\s*(Given|When|Then|And|But)\s", line)]
+        self.assertGreater(len(steps), 20)
+        unknown = [line.strip() for line in steps if not kit.STANDARD_STEPS.match(line.replace("{module}", "m"))]
+        self.assertEqual(unknown, [])
+
+    def test_an_ordinary_step_is_not_taken_for_one(self):
+        self.assertIsNone(kit.STANDARD_STEPS.match("    When I call m.encode({})"))
+
+
 class LuaurcParsing(unittest.TestCase):
     def aliases(self, text):
         path = Path(tempfile.mkdtemp(prefix="neoc-kit-test-")) / ".luaurc"

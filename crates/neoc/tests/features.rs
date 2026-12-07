@@ -382,6 +382,69 @@ fn a_file(cli: &mut Cli, path: String, step: &Step) {
 /// who bypasses file modes (root, as in many Linux containers) reads it anyway, and then the scenario cannot show what
 /// it is about: it fails here, saying so, rather than pass or fail for another reason. (The harness does not skip a
 /// scenario at run time: a skipped step fails the run.) GitHub's Ubuntu runners are not root, so CI runs it.
+/// The native fixture module (`crates/neoc-module/tests/fixture`), built once per variant (`features` picks one the
+/// loader must refuse), and its library. Built from its own folder, as a user builds a module, and without the test
+/// run's RUSTFLAGS, which would replace the macOS link setting its `.cargo/config.toml` carries.
+fn native_fixture(features: &str) -> PathBuf {
+    static BUILD: Mutex<()> = Mutex::new(());
+    let _one_at_a_time = BUILD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let target = workspace
+        .join("target/native-fixture")
+        .join(if features.is_empty() { "ok" } else { features });
+    let mut build = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+    build.args(["build", "--target-dir"]).arg(&target);
+    build
+        .env_remove("RUSTFLAGS")
+        .env_remove("CARGO_ENCODED_RUSTFLAGS");
+    if !features.is_empty() {
+        build.args(["--features", features]);
+    }
+    let status = build
+        .current_dir(workspace.join("crates/neoc-module/tests/fixture"))
+        .status()
+        .unwrap();
+    assert!(status.success(), "building the native fixture");
+    let extension = if cfg!(target_os = "macos") {
+        "dylib"
+    } else {
+        "so"
+    };
+    target
+        .join("debug")
+        .join(format!("libhello_native.{extension}"))
+}
+
+/// Puts the fixture variant at `path` under the scenario's `work/`; `LIB` in the path is this platform's library
+/// extension.
+fn place_native_fixture(cli: &Cli, features: &str, path: &str) {
+    let extension = if cfg!(target_os = "macos") {
+        "dylib"
+    } else {
+        "so"
+    };
+    let target = cli.work().join(path.replace("LIB", extension));
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::copy(native_fixture(features), target).unwrap();
+}
+
+#[given(regex = r"^the native fixture module is at `([^`]+)`$")]
+fn native_fixture_at(cli: &mut Cli, path: String) {
+    place_native_fixture(cli, "", &path);
+}
+
+#[given(regex = r"^the native fixture module built for another neoc is at `([^`]+)`$")]
+fn stale_native_fixture_at(cli: &mut Cli, path: String) {
+    place_native_fixture(cli, "stale-abi", &path);
+}
+
+#[given(regex = r"^the native fixture module with no ABI is at `([^`]+)`$")]
+fn bare_native_fixture_at(cli: &mut Cli, path: String) {
+    place_native_fixture(cli, "no-abi", &path);
+}
+
 #[given(regex = r"^the file `([^`]+)` cannot be read$")]
 fn unreadable_file(cli: &mut Cli, path: String) {
     #[cfg(unix)]
@@ -1455,7 +1518,10 @@ fn check_the_guards() {
         ran >= 1 && !failed && selection_is_valid(ran),
         "a valid --name should run its scenarios and pass"
     );
-    let (ran, failed) = run_features(Some(&["features", "--tags", "@ac-10"]), |_, _, _| true);
+    let (ran, failed) = run_features(
+        Some(&["features", "--tags", "@ac-10"]),
+        runs_on_this_platform,
+    );
     assert!(
         ran >= 1 && !failed && selection_is_valid(ran),
         "a valid --tags should run its scenarios and pass"
@@ -1557,6 +1623,27 @@ fn ambient_flags_do_not_suppress_the_run() {
     );
 }
 
+/// Whether the platform's tags let a scenario run here (`@unix`, `@macos`, `@linux`, `@windows`, `@needs-docker`).
+fn runs_on_this_platform(
+    feature: &cucumber::gherkin::Feature,
+    rule: Option<&cucumber::gherkin::Rule>,
+    scenario: &Scenario,
+) -> bool {
+    let unix = cfg!(unix);
+    feature
+        .tags
+        .iter()
+        .chain(rule.iter().flat_map(|rule| &rule.tags))
+        .chain(&scenario.tags)
+        .all(|tag| match tag.as_str() {
+            "unix" | "needs-docker" => unix,
+            "macos" => cfg!(target_os = "macos"),
+            "linux" => cfg!(target_os = "linux"),
+            "windows" => cfg!(windows),
+            _ => true,
+        })
+}
+
 /// Runs the features this process was asked for, on top of the platform filter: how many scenarios ran.
 fn run_the_suite() -> usize {
     // `@unix` scenarios use what only Unix has (file names with a colon, `.so` paths, the compiled executable's name).
@@ -1566,21 +1653,9 @@ fn run_the_suite() -> usize {
     // `'not @needs-docker and not @needs-lute'` in its Windows lane). `@macos`, `@linux` and `@windows` scenarios check what only
     // that system answers (how it names a program deleted while it runs), and run on it alone. A tag on the Feature or
     // the Rule counts for each scenario under it, as it does in a `--tags` expression.
-    let unix = cfg!(unix);
     let (ran, failed) = run_features(None, move |feature, rule, scenario| {
         check_lute_bug_scenario(feature, rule, scenario);
-        feature
-            .tags
-            .iter()
-            .chain(rule.iter().flat_map(|rule| &rule.tags))
-            .chain(&scenario.tags)
-            .all(|tag| match tag.as_str() {
-                "unix" | "needs-docker" => unix,
-                "macos" => cfg!(target_os = "macos"),
-                "linux" => cfg!(target_os = "linux"),
-                "windows" => cfg!(windows),
-                _ => true,
-            })
+        runs_on_this_platform(feature, rule, scenario)
     });
     let problems = LUTE_BUG_PROBLEMS.lock().unwrap();
     assert!(

@@ -1,0 +1,159 @@
+@unix
+@story-010
+Feature: Use a native module
+  As a core engineer
+  I want to require a Rust library through a Luau alias or a relative path
+  So that a native module is found as any module is under require-by-string
+
+  Story: [010 Use a native module](../requirements/stories/010-use-a-native-module.md)
+
+  Background:
+    Given the native fixture module is at `native/hello_native.LIB`
+
+  @ac-8
+  Scenario: An alias to a folder reaches a library in it, granted by its name
+    Given a file `.luaurc` containing:
+      """
+      { "aliases": { "libs": "./native" } }
+      """
+    And a file `main.luau` containing:
+      """
+      local n = require("@libs/hello_native")
+      print(n.greet("neoc"), n.add(2, 3), require("@libs/hello_native") == n)
+      """
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 0
+    And stdout contains `5	true`
+
+  @ac-8
+  Scenario: An alias to the library file reaches it with no extension named
+    Given a file `.luaurc` containing:
+      """
+      { "aliases": { "mine": "./native/hello_native" } }
+      """
+    And a file `main.luau` containing:
+      """
+      print(require("@mine").add(1, 1))
+      """
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 0
+    And stdout is `2`
+
+  @ac-8
+  Scenario: Two aliases to one library are one module
+    Given a file `.luaurc` containing:
+      """
+      { "aliases": { "libs": "./native", "mine": "./native/hello_native" } }
+      """
+    And a file `main.luau` containing:
+      """
+      print(require("@libs/hello_native") == require("@mine"))
+      """
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 0
+    And stdout is `true`
+
+  @ac-9
+  Scenario: A relative path reaches a library as it reaches a Luau file
+    Given a file `main.luau` containing:
+      """
+      print(require("./native/hello_native").add(4, 4))
+      """
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 0
+    And stdout is `8`
+
+  @ac-9
+  Scenario: A relative path is relative to the requiring file
+    Given a file `app/main.luau` containing:
+      """
+      print(require("../native/hello_native").add(4, 5))
+      """
+    When I run neoc run --no-prompt --allow hello_native app/main.luau
+    Then it exits with status 0
+    And stdout is `9`
+
+  @ac-10
+  Scenario: The grant is the library's name, not the alias that reached it
+    Given a file `.luaurc` containing:
+      """
+      { "aliases": { "mine": "./native/hello_native" } }
+      """
+    And a file `main.luau` containing:
+      """
+      print(require("@mine").add(1, 1))
+      """
+    When I run neoc run --no-prompt --allow mine main.luau
+    Then it exits with status 1
+    And stderr says `permission denied for module "hello_native"`
+
+  @ac-10
+  Scenario: A script without the grant is refused, naming the library
+    Given a file `main.luau` containing:
+      """
+      print(require("./native/hello_native").add(1, 1))
+      """
+    When I run neoc run --no-prompt main.luau
+    Then it exits with status 1
+    And stderr says `permission denied for module "hello_native"`
+    And stdout does not contain `2`
+
+  @ac-11
+  Scenario: A library the alias does not lead to is not found, and the script stops
+    Given a file `.luaurc` containing:
+      """
+      { "aliases": { "libs": "./native" } }
+      """
+    And a file `main.luau` containing:
+      """
+      print("before")
+      require("@libs/absent")
+      print("after")
+      """
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 1
+    And stdout contains `before`
+    And stdout does not contain `after`
+    And stderr says `could not resolve child component "absent"`
+    And stderr does not contain `(ambiguous)`
+
+  @ac-12
+  Scenario: A library built for another neoc is refused through an alias, with both ABI strings
+    Given the native fixture module built for another neoc is at `stale/hello_native.LIB`
+    And a file `.luaurc` containing:
+      """
+      { "aliases": { "old": "./stale" } }
+      """
+    And a file `main.luau` containing:
+      """
+      require("@old/hello_native")
+      """
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 1
+    And stderr says `was built for`
+    And stderr says `Rebuild it against the neoc-module crate that matches this neoc`
+
+  @ac-12
+  Scenario: A library with no neoc_module_abi is refused through an alias
+    Given the native fixture module with no ABI is at `bare/hello_native.LIB`
+    And a file `main.luau` containing:
+      """
+      require("./bare/hello_native")
+      """
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 1
+    And stderr says `is not a neoc module`
+
+  @ac-13
+  Scenario: A name a Luau file and a library both answer is ambiguous
+    Given a file `native/hello_native.luau` containing:
+      """
+      return { who = "luau" }
+      """
+    And a file `main.luau` containing:
+      """
+      require("./native/hello_native")
+      """
+    When I run neoc run --no-prompt --allow hello_native main.luau
+    Then it exits with status 1
+    And stderr says `ambiguous`

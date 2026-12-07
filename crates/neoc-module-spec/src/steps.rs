@@ -5,7 +5,7 @@ use std::process::Output;
 
 use cucumber::{given, then, when};
 
-use crate::{Spec, config, run_script, run_script_as};
+use crate::{Placement, Reach, Spec, config, run_in_project, run_script, run_script_as};
 
 fn the_module(name: &str) {
     let module = &config().module;
@@ -83,6 +83,36 @@ fn require(world: &mut Spec, name: String) {
     world.output = Some(run_script_as(&script, world.installed, world.allowed));
 }
 
+#[given(regex = r"^(\S+) is installed in a folder an alias names$")]
+fn installed_at_alias(world: &mut Spec, name: String) {
+    the_module(&name);
+    world.placement = Placement::Installed;
+}
+
+#[given(regex = r"^(\S+) is not in the folder an alias names$")]
+fn missing_at_alias(world: &mut Spec, name: String) {
+    the_module(&name);
+    world.placement = Placement::Missing;
+}
+
+#[given(regex = r"^a copy of (\S+) built for another neoc is in the folder an alias names$")]
+fn other_neoc_at_alias(world: &mut Spec, name: String) {
+    the_module(&name);
+    world.placement = Placement::OtherNeoc;
+}
+
+#[when(regex = r"^the script requires (\S+) through the alias$")]
+fn require_through_alias(world: &mut Spec, name: String) {
+    the_module(&name);
+    world.output = Some(run_in_project(Reach::Alias, world.placement, world.allowed));
+}
+
+#[when(regex = r"^the script requires (\S+) by a relative path$")]
+fn require_by_path(world: &mut Spec, name: String) {
+    the_module(&name);
+    world.output = Some(run_in_project(Reach::Relative, world.placement, world.allowed));
+}
+
 fn required(world: &Spec) -> (&Output, String) {
     let output = world.output.as_ref().expect("the script ran");
     (output, String::from_utf8_lossy(&output.stderr).into_owned())
@@ -115,6 +145,24 @@ fn not_found(world: &mut Spec) {
         stderr.contains("not found") && stderr.contains(&format!("neoc-{}", config().module)),
         "{stderr}"
     );
+}
+
+#[then(regex = r"^neoc reports no library of that name where the alias leads$")]
+fn not_found_at_alias(world: &mut Spec) {
+    let (output, stderr) = required(world);
+    assert!(!output.status.success(), "the script ran: {}", String::from_utf8_lossy(&output.stdout));
+    // Luau's own diagnostic for a child that is not there: the library's file stem, as the script wrote it
+    let missing = format!("could not resolve child component \"lib{}\"", config().module);
+    assert!(stderr.contains(&missing), "{missing} not in {stderr}");
+    // Luau appends " (ambiguous)" to the same text when two files answer: that is not a missing library
+    assert!(!stderr.contains("(ambiguous)"), "the library is ambiguous, not missing: {stderr}");
+}
+
+#[then(regex = r"^neoc refuses the library as built for another neoc$")]
+fn refused_as_other_neoc(world: &mut Spec) {
+    let (output, stderr) = required(world);
+    assert!(!output.status.success(), "the script ran: {}", String::from_utf8_lossy(&output.stdout));
+    assert!(stderr.contains("was built for") && stderr.contains("Rebuild it against"), "{stderr}");
 }
 
 // ---------------------------------------------------------------- declarations

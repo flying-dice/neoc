@@ -198,6 +198,7 @@ pub fn install(lua: &Lua, config: &PackageConfig) -> mlua::Result<()> {
     let caller = crate::luau_require::Caller::default();
     let by_path = lua.create_require_function(
         crate::luau_require::LuteRequirer::new(config.source.clone())
+            .finding_libraries(natives.clone())
             .offering(config.allowed.as_deref())
             .noting(caller.clone()),
     )?;
@@ -368,12 +369,36 @@ fn not_a_file(lua: &Lua, name: &str) -> mlua::Result<Value> {
 }
 
 /// What the C loaders and `loadlib` open libraries with, and who may.
-struct Natives {
+pub(crate) struct Natives {
     native: Option<Arc<dyn NativeLoader>>,
     policy: Option<Arc<dyn RequirePolicy>>,
 }
 
 impl Natives {
+    /// Whether the library file `file` is there for the native loader to open: nothing is, where there is no loader.
+    pub(crate) fn has_library(&self, file: &str) -> bool {
+        self.native.as_ref().is_some_and(|native| native.exists(file))
+    }
+
+    /// The loader of the library `file` that require-by-string found by a path or an alias: the permission for the
+    /// library's name ([`module_of_file`]) and the native loader's opening (the ABI check) come first, then the
+    /// module's own `luaopen_<name>` is called with that name. What it returns is the value of the `require`.
+    pub(crate) fn library_loader(self: &Arc<Self>, lua: &Lua, file: &str) -> mlua::Result<Function> {
+        let (natives, file) = (self.clone(), file.to_owned());
+        lua.create_function(move |lua, _: MultiValue| {
+            let name = module_of_file(&file);
+            natives.permit(lua, name, &file)?;
+            let native = natives
+                .native
+                .as_ref()
+                .ok_or_else(|| mlua::Error::runtime("native libraries are not available here"))?;
+            match native.open(lua, &file, &luaopen_symbol(name))? {
+                Some(entry) => entry.call::<Value>(name),
+                None => Err(mlua::Error::runtime(format!("no module '{name}' in file '{file}'"))),
+            }
+        })
+    }
+
     /// The first library `cpath` names for `name`, or the lines saying where there was none.
     fn find(&self, cpath: &str, name: &str) -> Result<String, String> {
         let mut tried = String::new();
@@ -1867,6 +1892,160 @@ mod tests {
         let error =
             run(&config(&[]), "package.cpath = 'lib/?.so' return require('x')").unwrap_err().to_string();
         assert!(error.contains("no file 'lib/x.so'"), "{error}");
+    }
+
+    /// The library file `lib/<stem>` as this platform names it.
+    fn library_file(stem: &str) -> &'static str {
+        Box::leak(format!("lib/{stem}.{}", crate::resolve::NATIVE_EXTENSION).into_boxed_str())
+    }
+
+    /// Files in memory that, like the file system, are where libraries are found by path.
+    struct FileSystemLike(Arc<dyn ModuleSource>);
+
+    impl ModuleSource for FileSystemLike {
+        fn read(&self, path: &str) -> Option<Vec<u8>> {
+            self.0.read(path)
+        }
+
+        fn exists(&self, path: &str) -> bool {
+            self.0.exists(path)
+        }
+
+        fn is_dir(&self, path: &str) -> bool {
+            self.0.is_dir(path)
+        }
+
+        fn finds_libraries(&self) -> bool {
+            true
+        }
+    }
+
+    /// A configuration whose files are `source`, found like the file system's, and whose libraries are `libraries`
+    /// (see [`Fake`]).
+    fn with_libraries(
+        source: &[(&str, &str)],
+        libraries: Vec<(&'static str, &'static [&'static str])>,
+    ) -> PackageConfig {
+        config(source)
+            .reading(Arc::new(FileSystemLike(files(source))))
+            .loading_native(Arc::new(Fake(libraries)))
+    }
+
+    /// A package run installs the file system's native loader, but its files are an archive's: a library of the same
+    /// name beside the archive is never probed, so it neither makes the name ambiguous nor loads.
+    #[test]
+    fn a_library_outside_an_archive_is_never_probed_by_a_path_inside_it() {
+        let outside = library_file("codec");
+        let config = config(&[("lib/codec.luau", "return 'luau'")])
+            .loading_native(Arc::new(Fake(vec![(outside, &["luaopen_codec"])])));
+        assert_eq!(run(&config, "return require('./lib/codec')").unwrap(), "luau");
+        let error = run(&config, "return require('./lib/other')").unwrap_err().to_string();
+        assert!(!error.contains("luaopen"), "{error}");
+        // and a library with no file of the archive's name is not found at all
+        let config = super::tests::config(&[("lib/x.luau", "")])
+            .loading_native(Arc::new(Fake(vec![(outside, &["luaopen_codec"])])));
+        assert!(run(&config, "return require('./lib/codec')").is_err());
+    }
+
+    #[test]
+    fn a_library_is_required_by_path_and_by_alias_and_is_called_by_its_name() {
+        let fast = library_file("fast");
+        let config = with_libraries(
+            &[
+                (".luaurc", r#"{ "aliases": { "libs": "./lib", "mine": "./lib/fast" } }"#),
+                ("lib/other.luau", ""),
+            ],
+            vec![(fast, &["luaopen_fast"])],
+        );
+        let expected = format!("{fast}:luaopen_fast(fast)");
+        assert_eq!(run(&config, "return require('./lib/fast')").unwrap(), expected);
+        assert_eq!(run(&config, "return require('@libs/fast')").unwrap(), expected);
+        assert_eq!(run(&config, "return require('@mine')").unwrap(), expected);
+        // one file is one module, whichever way it was reached
+        assert_eq!(
+            run(&config, "return tostring(require('@mine') == require('./lib/fast'))").unwrap(),
+            "true"
+        );
+    }
+
+    #[test]
+    fn a_library_through_a_path_is_asked_about_by_its_own_name_never_the_alias() {
+        struct Records(Arc<Mutex<Vec<String>>>);
+        impl RequirePolicy for Records {
+            fn permit(&self, _: &str, _: &CallSite) -> Result<(), String> {
+                Ok(())
+            }
+
+            fn permit_native(&self, module: &str, file: &str, _: &CallSite) -> Result<(), String> {
+                self.0.lock().unwrap().push(format!("{module} ({file})"));
+                Err("refused".to_owned())
+            }
+        }
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let libmy = library_file("libmy_lib");
+        let config = with_libraries(
+            &[(".luaurc", r#"{ "aliases": { "other": "./lib/libmy_lib" } }"#), ("lib/x.luau", "")],
+            vec![(libmy, &["luaopen_my_lib"])],
+        )
+        .policed(Arc::new(Records(asked.clone())));
+        let error = run(&config, "return require('@other')").unwrap_err().to_string();
+        assert!(error.contains("permission denied for module \"my_lib\""), "{error}");
+        assert_eq!(asked.lock().unwrap().as_slice(), [format!("my_lib ({libmy})")]);
+    }
+
+    #[test]
+    fn a_library_through_a_path_follows_the_hyphen_rule_and_may_have_no_entry() {
+        let (hyphen, bare) = (library_file("v2-my"), library_file("bare"));
+        let config = with_libraries(&[("lib/x.luau", "")], vec![(hyphen, &["luaopen_my"]), (bare, &[])]);
+        assert_eq!(
+            run(&config, "return require('./lib/v2-my')").unwrap(),
+            format!("{hyphen}:luaopen_my(v2-my)")
+        );
+        let error = run(&config, "return require('./lib/bare')").unwrap_err().to_string();
+        assert!(error.contains("no module 'bare' in file"), "{error}");
+    }
+
+    #[test]
+    fn a_library_the_loader_refuses_is_refused_through_a_path_with_its_reason() {
+        struct Refuses;
+        impl NativeLoader for Refuses {
+            fn exists(&self, path: &str) -> bool {
+                path == library_file("old")
+            }
+
+            fn open(&self, _: &Lua, path: &str, _: &str) -> mlua::Result<Option<Function>> {
+                Err(mlua::Error::external(format!("native module x ({path}) was built for another neoc")))
+            }
+
+            fn link(&self, _: &str) -> mlua::Result<()> {
+                Ok(())
+            }
+        }
+        let config = config(&[("lib/x.luau", "")])
+            .reading(Arc::new(FileSystemLike(files(&[("lib/x.luau", "")]))))
+            .loading_native(Arc::new(Refuses));
+        let error = run(&config, "return require('./lib/old')").unwrap_err().to_string();
+        assert!(error.contains("was built for another neoc"), "{error}");
+    }
+
+    #[test]
+    fn a_name_a_luau_file_and_a_library_both_answer_is_ambiguous() {
+        let fast = library_file("fast");
+        let config = with_libraries(&[("lib/fast.luau", "return 1")], vec![(fast, &["luaopen_fast"])]);
+        let error = run(&config, "return require('./lib/fast')").unwrap_err().to_string();
+        assert!(error.contains("ambiguous"), "{error}");
+    }
+
+    #[test]
+    fn no_library_is_found_without_a_loader_or_without_a_library_extension() {
+        // the engine has no native loader: the library is not looked for
+        let error =
+            run(&config(&[("lib/x.luau", "")]), "return require('./lib/fast')").unwrap_err().to_string();
+        assert!(error.contains("fast"), "{error}");
+        // the loader knows a file, but it has no library extension
+        let config = with_libraries(&[("lib/x.luau", "")], vec![("lib/odd.luau", &["luaopen_odd"])]);
+        let error = run(&config, "return require('./lib/odd')").unwrap_err().to_string();
+        assert!(error.contains("odd"), "{error}");
     }
 
     #[test]
