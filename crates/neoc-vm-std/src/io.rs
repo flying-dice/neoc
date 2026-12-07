@@ -29,7 +29,7 @@ const READ_CHUNK_MAX: u64 = 16 << 20;
 
 #[mlua_ir::module("@neoc/io")]
 pub mod io {
-    use std::io::{BufRead, Read, Write};
+    use std::io::{BufRead, Cursor, Read, Write};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -109,8 +109,44 @@ pub mod io {
     /// A source of bytes, read front to back. Copies of the handle read the same source.
     #[derive(Clone, Object)]
     pub struct Reader {
-        source: Arc<Mutex<Box<dyn BufRead + Send>>>,
+        source: Arc<Mutex<Source>>,
         claimed: Arc<AtomicBool>,
+    }
+
+    /// Where a reader's bytes come from: a string's, held in memory (`from_string`), or any other source.
+    enum Source {
+        Memory(Cursor<Vec<u8>>),
+        Stream(Box<dyn BufRead + Send>),
+    }
+
+    impl Source {
+        fn get(&mut self) -> &mut dyn BufRead {
+            match self {
+                Source::Memory(cursor) => cursor,
+                Source::Stream(stream) => stream,
+            }
+        }
+    }
+
+    impl Read for Source {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.get().read(buf)
+        }
+
+        // the source's own: for a string, one copy of what is left
+        fn read_to_end(&mut self, buf: &mut Vec<u8>) -> std::io::Result<usize> {
+            self.get().read_to_end(buf)
+        }
+    }
+
+    impl BufRead for Source {
+        fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+            self.get().fill_buf()
+        }
+
+        fn consume(&mut self, amount: usize) {
+            self.get().consume(amount);
+        }
     }
 
     /// A [`Reader`] claimed by one streaming consumer (a CSV reader, say); dropping it lets the next one claim.
@@ -127,7 +163,7 @@ pub mod io {
     /// A [`Reader`]'s source as a `Read` that takes the lock for each read, for a consumer that outlives the call
     /// it was made in.
     pub struct Locking {
-        source: Arc<Mutex<Box<dyn BufRead + Send>>>,
+        source: Arc<Mutex<Source>>,
     }
 
     impl Read for Locking {
@@ -139,7 +175,11 @@ pub mod io {
     impl Reader {
         /// A handle on `source`, for the module that opens it (`@neoc/fs` for a file).
         pub fn of<R: BufRead + Send + 'static>(source: R) -> Self {
-            Self { source: Arc::new(Mutex::new(Box::new(source))), claimed: Arc::new(AtomicBool::new(false)) }
+            Self::over(Source::Stream(Box::new(source)))
+        }
+
+        fn over(source: Source) -> Self {
+            Self { source: Arc::new(Mutex::new(source)), claimed: Arc::new(AtomicBool::new(false)) }
         }
 
         /// Claims the reader for one streaming consumer, which keeps the claim for as long as it reads; `None`
@@ -161,6 +201,16 @@ pub mod io {
             let mut bytes = Vec::new();
             self.source.lock().read_to_end(&mut bytes)?;
             Ok(bytes)
+        }
+
+        /// The capacity a string reader still holds (zero for any other source), for the test that `read_all`
+        /// releases it.
+        #[cfg(test)]
+        pub(crate) fn held_capacity(&self) -> usize {
+            match &*self.source.lock() {
+                Source::Memory(cursor) => cursor.get_ref().capacity(),
+                Source::Stream(_) => 0,
+            }
         }
     }
 
@@ -206,7 +256,19 @@ pub mod io {
 
         /// Everything left in the source, as one string.
         pub fn read_all(&self) -> Result<Bytes, IoError> {
-            Ok(Bytes(self.remaining()?))
+            let mut source = self.source.lock();
+            if let Source::Memory(cursor) = &mut *source {
+                // A string reader's rest is moved out, not copied, and the reader holds nothing after: the bytes go
+                // once the string is made, not when the collector gets to the reader (Luau does not count them).
+                let read = usize::try_from(cursor.position()).unwrap_or(usize::MAX);
+                let mut bytes = std::mem::take(cursor.get_mut());
+                cursor.set_position(0);
+                bytes.drain(..read.min(bytes.len()));
+                return Ok(Bytes(bytes));
+            }
+            let mut bytes = Vec::new();
+            source.read_to_end(&mut bytes)?;
+            Ok(Bytes(bytes))
         }
     }
 
@@ -294,7 +356,7 @@ pub mod io {
     /// assert(io.from_string("hello"):read_all() == "hello")
     /// ```
     pub fn from_string(data: Bytes) -> Reader {
-        Reader::of(std::io::Cursor::new(data.0))
+        Reader::over(Source::Memory(Cursor::new(data.0)))
     }
 
     /// Copy everything left in `reader` to `writer`; how many bytes that was.
@@ -494,6 +556,63 @@ mod tests {
             "#,
         );
         assert!(ok);
+    }
+
+    /// A string reader's rest is moved out of it, and the reader holds nothing after; any other source's is read.
+    #[test]
+    fn read_all_moves_a_string_readers_rest_out_and_reads_any_other() {
+        let lua = engine("@neoc/io", "io").0;
+        let reader: mlua::AnyUserData = lua.load(r#"return io.from_string("hello world")"#).eval().unwrap();
+        let reader = reader.borrow::<Reader>().unwrap().clone();
+        assert_eq!(reader.read(6).unwrap().map(|b| b.0), Some(b"hello ".to_vec()));
+        assert!(reader.held_capacity() >= 11);
+        assert_eq!(reader.read_all().unwrap().0, b"world");
+        assert_eq!(reader.held_capacity(), 0, "the reader still holds its backing allocation");
+        assert_eq!(reader.read_all().unwrap().0, b"");
+        assert_eq!(reader.read(1).unwrap(), None);
+
+        let stream = Reader::of(std::io::Cursor::new(b"from a stream".to_vec()));
+        assert_eq!(stream.read_all().unwrap().0, b"from a stream");
+        assert_eq!(stream.read_all().unwrap().0, b"");
+        let ok: bool = eval(
+            r#"
+            local text = string.rep("neoc\0\255\n", 8192)
+            local reader = io.from_string(text)
+            assert(reader:read_line() == "neoc\0\255")
+            assert(reader:read_all() == string.sub(text, 8) and reader:read(1) == nil)
+            return io.from_string(buffer.fromstring(text)):read_all() == text
+            "#,
+        );
+        assert!(ok);
+    }
+
+    /// With no memory for the string, `read_all` raises, and the reader has been read to the end, whatever its
+    /// source: a string reader keeps the contract every reader has.
+    #[test]
+    fn read_all_without_memory_for_the_string_raises_and_leaves_any_reader_read() {
+        let lua = engine("@neoc/io", "io").0;
+        let stream = Reader::of(std::io::Cursor::new(vec![0u8; 1 << 20]));
+        lua.globals().set("stream", lua.create_userdata(stream).unwrap()).unwrap();
+        lua.load(r"memory = io.from_string(buffer.create(1024 * 1024))").exec().unwrap();
+        let attempt = lua
+            .load(
+                r"
+                local returned = {}
+                for _, reader in { memory, stream } do
+                    table.insert(returned, (pcall(reader.read_all, reader)))
+                end
+                return returned
+                ",
+            )
+            .into_function()
+            .unwrap();
+        lua.set_memory_limit(lua.used_memory() + 64 * 1024).unwrap();
+        let returned: Vec<bool> = attempt.call(()).unwrap();
+        lua.set_memory_limit(0).unwrap();
+        assert_eq!(returned, [false, false], "both raised");
+        let after: (Option<String>, Option<String>) =
+            lua.load("return memory:read(1), stream:read(1)").eval().unwrap();
+        assert_eq!(after, (None, None), "both were read to the end");
     }
 
     #[test]
