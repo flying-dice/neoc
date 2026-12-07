@@ -37,6 +37,7 @@ DOCS = [
     "_docs/*",
     ".claude/*",
     ".agents/*",
+    ".issues/*",
     ".gitmodules",
     ".gitignore",
     "CODEOWNERS",

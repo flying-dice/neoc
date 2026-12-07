@@ -22,6 +22,10 @@ In the same change, revise each affected product guide to reflect the latest sup
 
 For cross-runtime benchmarks and GitHub regression evidence, follow the [performance-baseline skill](.agents/skills/performance-baseline/SKILL.md). Keep the capability matrix current when adding a library or product feature.
 
+## External issues
+
+Log a defect or limit found in an external project (Lute, Luau, mlua, any other) in `.issues/<project>/`, one file per issue, as [.issues/README.md](.issues/README.md) describes; we do not file upstream. Link the decision record that settles neoc's response when there is one.
+
 ## Lute compatibility
 
 For any step of making neoc a drop-in replacement for Lute (story 030 in `crates/neoc/requirements/`), use the repository's [lute-compat skill](.agents/skills/lute-compat/SKILL.md): the local pull-request process, the worker brief, the gates and the review.
@@ -61,7 +65,7 @@ How it selects:
   fans out to nearly everything; one to a `lib` crate is the crate, `neoc-vm`, `neoc` and whatever else uses it.
 - Products come from that set: `neoc` / `neocloud` (a binary is affected), `console`, `kit`, `images`, `spec_neoc` /
   `spec_neocloud` (the executable spec), `bench`, `deps` (a manifest or `Cargo.lock` changed: `cargo deny`).
-- Documentation-only changes (`*.md`, `requirements/`, `_docs/`, `.claude/`, `.agents/`) select no Rust, no images and
+- Documentation-only changes (`*.md`, `requirements/`, `_docs/`, `.claude/`, `.agents/`, `.issues/`) select no Rust, no images and
   no spec. An example project's README is spec input and does select the spec.
 - A path the selector does not know selects everything: add it to the tables at the top of the script.
 
