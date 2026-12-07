@@ -146,9 +146,16 @@ pub fn normalize(path: &str) -> String {
 
 /// `path` as Lute names a file (Luau's `normalizePath`): normalised, and a relative path that does not climb starts
 /// with `./` (`main.luau` and `lib/../main.luau` are `./main.luau`); an absolute path, or one that climbs (`../x`),
-/// is left as it is normalised. What an error, `debug.info` and a stack trace call a script's files.
+/// is left as it is normalised. A Windows network path keeps its root (`//server/share/a.luau`,
+/// `\\server\share\a.luau`), as the file it names is opened from it. What an error, `debug.info` and a stack trace
+/// call a script's files.
 #[must_use]
 pub fn lute_path(path: &str) -> String {
+    for root in ["//", "\\\\"] {
+        if let Some(rest) = path.strip_prefix(root).filter(|rest| !rest.starts_with(['/', '\\'])) {
+            return format!("{root}{}", normalize(rest));
+        }
+    }
     let normalized = normalize(path);
     let absolute = normalized.starts_with('/') || normalized.as_bytes().get(1) == Some(&b':');
     if absolute || normalized == ".." || normalized.starts_with("../") {
@@ -229,6 +236,11 @@ mod tests {
         assert_eq!(lute_path("../x/a.luau"), "../x/a.luau");
         assert_eq!(lute_path("/abs/./a.luau"), "/abs/a.luau");
         assert_eq!(lute_path("C:/x/a.luau"), "C:/x/a.luau");
+        // a Windows network path keeps its root, written either way
+        assert_eq!(lute_path("//server/share/./main.luau"), "//server/share/main.luau");
+        assert_eq!(lute_path(r"\\server\share\main.luau"), r"\\server\share\main.luau");
+        // three separators are no network root: the path is absolute
+        assert_eq!(lute_path("///x/a.luau"), "/x/a.luau");
     }
 
     #[test]
