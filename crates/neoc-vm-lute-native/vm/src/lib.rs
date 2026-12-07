@@ -294,6 +294,8 @@ end
 ///
 /// - A path must start `./`, `../` or `@`, as Lute's resolver demands (neoc's own `require` also searches
 ///   `package.path` for a bare name).
+/// - Backslashes are read as slashes before the check, as Lute does, and the resolver's message names the path the
+///   script gave.
 /// - A message follows `stacktrace:` and nothing: Lute's `lua_spawn` adds the stack of the child's main state after
 ///   its `lua_pcall` has unwound it, which is empty.
 /// - An error value that is a table (or any non-string) reads `unknown error while running module`, as Lute's `require`
@@ -310,6 +312,11 @@ else
     ok, result = false, `error requiring module "{path}": require path must start with a valid prefix: ./, ../, or @`
 end
 if not ok then
+    -- the resolver names the path it was given, which is the normalised one: name the one the script gave
+    local named = `error requiring module "{normalized}"`
+    if type(result) == "string" and string.sub(result, 1, #named) == named then
+        result = `error requiring module "{path}"` .. string.sub(result, #named + 1)
+    end
     if type(result) == "userdata" then
         result = string.gsub(string.gsub(tostring(result), "^syntax error: ", ""), "\nstack traceback:.*$", "")
     elseif type(result) ~= "string" then

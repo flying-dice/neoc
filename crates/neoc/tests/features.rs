@@ -273,13 +273,24 @@ fn output_within(
     stdin: Option<&str>,
     deadline: Duration,
 ) -> Result<Output, String> {
+    output_within_to(command, stdin, deadline, Stdio::piped())
+}
+
+/// [`output_within`] with the program's standard output `stdout`: a piped one is collected, any other leaves
+/// `Output::stdout` empty.
+fn output_within_to(
+    command: &mut Command,
+    stdin: Option<&str>,
+    deadline: Duration,
+    stdout: Stdio,
+) -> Result<Output, String> {
     let mut child = command
         .stdin(if stdin.is_some() {
             Stdio::piped()
         } else {
             Stdio::null()
         })
-        .stdout(Stdio::piped())
+        .stdout(stdout)
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("could not start: {error}"))?;
@@ -288,7 +299,7 @@ fn output_within(
         let text = text.to_owned();
         std::thread::spawn(move || pipe.write_all(text.as_bytes()));
     }
-    let stdout = drain(child.stdout.take().unwrap());
+    let stdout = child.stdout.take().map(drain);
     let stderr = drain(child.stderr.take().unwrap());
     let started = Instant::now();
     let status = loop {
@@ -308,9 +319,17 @@ fn output_within(
     };
     Ok(Output {
         status,
-        stdout: stdout.join().unwrap_or_default(),
+        stdout: stdout.map_or_else(Vec::new, |reader| reader.join().unwrap_or_default()),
         stderr: stderr.join().unwrap_or_default(),
     })
+}
+
+/// A pipe whose read end is already closed, as the standard output of a program: a write to it fails, with no
+/// race against a reader that is still going away.
+fn pipe_nobody_reads() -> Stdio {
+    let (reader, writer) = std::io::pipe().expect("a pipe");
+    drop(reader);
+    Stdio::from(writer)
 }
 
 /// The words of `line` as a shell would split them, `'single'` and `"double"` quotes keeping spaces together.
@@ -455,6 +474,19 @@ fn have_run(cli: &mut Cli, args: String) {
 #[when(regex = r"^I run (\S+)(?: (.*))?$")]
 fn run(cli: &mut Cli, program: String, args: String) {
     cli.run(&program, &words(&args));
+}
+
+/// Runs neoc with its standard output a pipe whose read end is closed before it starts, so the first write to it fails.
+#[when(regex = r"^neoc runs `([^`]*)` with its standard output a pipe nobody reads$")]
+fn run_with_an_unread_pipe(cli: &mut Cli, args: String) {
+    let mut command = cli.command("neoc", &words(&args));
+    let out = output_within_to(&mut command, None, cli.deadline, pipe_nobody_reads())
+        .unwrap_or_else(|why| panic!("scenario \"{}\": {why}: neoc {args}", cli.scenario));
+    cli.run = Some(Run {
+        status: out.status.code().unwrap_or(-1),
+        stdout: String::new(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+    });
 }
 
 #[when(regex = r"^I start (\S+)(?: (.*))?$")]
@@ -1531,7 +1563,7 @@ fn run_the_suite() -> usize {
     // `@needs-docker` scenarios run Lute's Linux image, so they run where Docker runs Linux containers: Unix hosts.
     // They and the `@needs-lute` ones (the pinned Lute, fetched by `scripts/lute.sh`) fail when their tool is missing;
     // a lane without it leaves them out by tag (`CUCUMBER_FILTER_TAGS='not @needs-docker'` in CI's macOS lane,
-    // `'not @needs-docker and not @needs-lute'` in its Windows lane). `@macos` and `@linux` scenarios check what only
+    // `'not @needs-docker and not @needs-lute'` in its Windows lane). `@macos`, `@linux` and `@windows` scenarios check what only
     // that system answers (how it names a program deleted while it runs), and run on it alone. A tag on the Feature or
     // the Rule counts for each scenario under it, as it does in a `--tags` expression.
     let unix = cfg!(unix);
@@ -1546,6 +1578,7 @@ fn run_the_suite() -> usize {
                 "unix" | "needs-docker" => unix,
                 "macos" => cfg!(target_os = "macos"),
                 "linux" => cfg!(target_os = "linux"),
+                "windows" => cfg!(windows),
                 _ => true,
             })
     });

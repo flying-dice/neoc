@@ -573,11 +573,36 @@ async fn a_path_is_normalised_before_its_prefix_is_checked() {
 /// A load diagnostic that is not UTF-8 is kept, its stray byte replaced, not turned into a conversion error.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_load_diagnostic_that_is_not_utf8_is_kept() {
+    // an alias whose target holds a byte that is not UTF-8: the resolver's own error names the component it could not
+    // resolve, byte for byte, so the byte reaches `load_module` (the module's own raised errors are made valid first)
     let out = run(
-        &[("bad.luau", "error('broke \\255 here', 0)")],
-        r#"return select(2, pcall(function() return require("@lute/vm").create("./bad") end))"#,
+        &[
+            ("main.luau", ""),
+            (".config.luau", r#"return { luau = { aliases = { odd = "./a\255b" } } }"#),
+            ("child.luau", ECHO),
+        ],
+        r#"return select(2, pcall(function() return require("@lute/vm").create("@odd/child") end))"#,
     )
     .await
     .unwrap();
-    assert!(out.contains("target module error: broke \u{FFFD} here"), "{out}");
+    assert!(out.contains("target module error: "), "{out}");
+    assert!(out.contains('\u{FFFD}'), "{out}");
+}
+
+/// The resolver's message names the path the script gave, whatever separators it used.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_module_is_named_as_the_script_wrote_it() {
+    let out = run(
+        &[("child.luau", ECHO)],
+        r#"local out = {}
+        for _, path in { ".\\missing", ".\\lib\\missing", "./missing" } do
+            table.insert(out, select(2, pcall(function() return require("@lute/vm").create(path) end)))
+        end
+        return table.concat(out, "|")"#,
+    )
+    .await
+    .unwrap();
+    for path in [".\\missing", ".\\lib\\missing", "./missing"] {
+        assert!(out.contains(&format!("error requiring module \"{path}\": could not resolve")), "{out}");
+    }
 }
