@@ -424,16 +424,17 @@ mod tests {
     /// `@batteries` is Lute's own: its library reaches it, a script does not, unless its configuration defines it.
     #[test]
     fn batteries_is_an_alias_of_lutes_library_alone() {
+        use mlua::luau::Require;
         let refused = run(&[], "return require('@batteries/base64')").unwrap_err().to_string();
         assert!(refused.contains("@batteries is not a valid alias"), "{refused}");
         // a file of Lute's library (`@std/fs` requires `@batteries/collections/deque`)
-        use mlua::luau::Require;
         let mut requirer = LuteRequirer::new(Arc::new(MemorySource::default()));
         assert!(requirer.reset("@@std/fs.luau").is_ok());
         assert!(requirer.to_alias_override("batteries").is_ok());
         assert!(requirer.reset("@main.luau").is_ok());
         assert!(requirer.to_alias_override("batteries").is_err());
-        let files = [(".luaurc", r#"{"aliases": {"batteries": "./mine"}}"#), ("mine/base64.luau", "return 'mine'")];
+        let files =
+            [(".luaurc", r#"{"aliases": {"batteries": "./mine"}}"#), ("mine/base64.luau", "return 'mine'")];
         assert_eq!(run(&files, "return require('@batteries/base64')").ok().as_deref(), Some("mine"));
     }
 

@@ -145,10 +145,9 @@ fn position(lua: &Lua, level: usize) -> String {
 fn path_argument(lua: &Lua, args: &MultiValue) -> LuteResult<String> {
     match args.front() {
         Some(Value::String(text)) => Ok(text.to_string_lossy()),
-        Some(number @ (Value::Integer(_) | Value::Number(_))) => Ok(lua
-            .coerce_string(number.clone())?
-            .map(|text| text.to_string_lossy())
-            .unwrap_or_default()),
+        Some(number @ (Value::Integer(_) | Value::Number(_))) => {
+            Ok(lua.coerce_string(number.clone())?.map_or_else(String::new, |text| text.to_string_lossy()))
+        }
         other => Err(type_error(other, 1, "create", "string")),
     }
 }

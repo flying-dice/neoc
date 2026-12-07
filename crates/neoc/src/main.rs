@@ -431,7 +431,10 @@ fn run_flag(arg: &str) -> Option<bool> {
     if RUN_VALUE_FLAGS.contains(&arg) {
         return Some(true);
     }
-    let joined = RUN_VALUE_FLAGS.iter().any(|flag| arg.strip_prefix(flag).is_some_and(|rest| rest.starts_with('=')));
+    let joined = RUN_VALUE_FLAGS.iter().any(|flag| {
+        arg.strip_prefix(flag)
+            .is_some_and(|rest| rest.starts_with('='))
+    });
     (joined || RUN_FLAGS.contains(&arg)).then_some(false)
 }
 
@@ -562,8 +565,29 @@ mod tests {
             ["neoc", "run", "s.luau", "--", "--flag", "a", "-A"]
         );
         assert_eq!(
-            line(&["neoc", "run", "--allow", "std:fs", "s.luau", "-A", "--allow=x", "b.luau", "-v"]),
-            ["neoc", "run", "--allow", "std:fs", "s.luau", "-A", "--allow=x", "b.luau", "--", "-v"]
+            line(&[
+                "neoc",
+                "run",
+                "--allow",
+                "std:fs",
+                "s.luau",
+                "-A",
+                "--allow=x",
+                "b.luau",
+                "-v"
+            ]),
+            [
+                "neoc",
+                "run",
+                "--allow",
+                "std:fs",
+                "s.luau",
+                "-A",
+                "--allow=x",
+                "b.luau",
+                "--",
+                "-v"
+            ]
         );
         for kept in [
             &["neoc", "run", "s.luau"][..],

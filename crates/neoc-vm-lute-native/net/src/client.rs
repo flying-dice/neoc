@@ -305,7 +305,10 @@ fn curl_connect_error(url: &url::Url, reason: &str, took: std::time::Duration) -
         return format!("Could not resolve host: {host}");
     }
     let port = url.port_or_known_default().unwrap_or_default();
-    format!("Failed to connect to {host} port {port} after {} ms: Could not connect to server", took.as_millis())
+    format!(
+        "Failed to connect to {host} port {port} after {} ms: Could not connect to server",
+        took.as_millis()
+    )
 }
 
 // ---- Proxies ----

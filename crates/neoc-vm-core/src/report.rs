@@ -14,21 +14,31 @@
 
 use mlua::{Lua, Value};
 
-/// The engine's own chunks, by the name a stack trace gives them, and the C function Lute has in their place (`None`:
-/// nothing, or a native function whose name is not known here).
-const INTERNAL: &[(&str, Option<&str>)] = &[
-    ("__neoc_require", Some("require")),
-    ("__mlua_require", Some("require")),
-    ("assert", Some("assert")),
-    ("coroutine.close", Some("close")),
-    ("lute", Some("")),
-    ("__mlua_async_poll", Some("")),
-    ("__neoc_main", None),
-    ("__mlua_bind", None),
-    ("task.deferSelf", None),
-    ("websocket", None),
-    ("serve", None),
-    ("NeoCloud require", None),
+/// What Lute has where the engine runs Luau of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StandsFor {
+    /// Nothing: the frames are left out.
+    Nothing,
+    /// A native function whose name is not known here (`[C]`).
+    Unnamed,
+    /// The native function of that name (`[C] function require`).
+    Named(&'static str),
+}
+
+/// The engine's own chunks, by the name a stack trace gives them, and what Lute has in their place.
+const INTERNAL: &[(&str, StandsFor)] = &[
+    ("__neoc_require", StandsFor::Named("require")),
+    ("__mlua_require", StandsFor::Named("require")),
+    ("assert", StandsFor::Named("assert")),
+    ("coroutine.close", StandsFor::Named("close")),
+    ("lute", StandsFor::Unnamed),
+    ("__mlua_async_poll", StandsFor::Unnamed),
+    ("__neoc_main", StandsFor::Nothing),
+    ("__mlua_bind", StandsFor::Nothing),
+    ("task.deferSelf", StandsFor::Nothing),
+    ("websocket", StandsFor::Nothing),
+    ("serve", StandsFor::Nothing),
+    ("NeoCloud require", StandsFor::Nothing),
 ];
 
 /// Lute's `lua_debugtrace` lists at most this many frames from each end of a deeper stack.
@@ -50,8 +60,8 @@ impl Frame {
         self.place == "[C]"
     }
 
-    /// What Lute has in place of this frame, when it is one of the engine's own: `Some(None)` for nothing.
-    fn internal(&self) -> Option<Option<&'static str>> {
+    /// What Lute has in place of this frame, when it is one of the engine's own.
+    fn internal(&self) -> Option<StandsFor> {
         INTERNAL.iter().find(|(chunk, _)| *chunk == self.place).map(|(_, stands_for)| *stands_for)
     }
 
@@ -59,7 +69,8 @@ impl Frame {
     fn line_text(&self) -> String {
         let mut text = self.place.clone();
         if let Some(line) = self.line.filter(|line| *line > 0) {
-            text.push_str(&format!(":{line}"));
+            text.push(':');
+            text.push_str(&line.to_string());
         }
         if let Some(name) = &self.name {
             text.push_str(" function ");
@@ -139,29 +150,33 @@ fn lute_lines(frames: &[Frame], skipped: usize) -> Vec<String> {
             out.pop();
         }
         // the run: the engine's frames, and native functions that one of them calls
-        let mut stands_for = None;
+        let mut stands_for = StandsFor::Nothing;
         while let Some(frame) = frames.get(index) {
             match frame.internal() {
                 Some(this) => {
-                    stands_for = match (stands_for, this) {
-                        // `require` names the run whatever else is in it
-                        (Some(Some("require")), _) | (_, None) => stands_for,
-                        (_, this) => Some(this),
-                    };
+                    // `require` names the run whatever else is in it
+                    if stands_for != StandsFor::Named("require") && this != StandsFor::Nothing {
+                        stands_for = this;
+                    }
                     index += 1;
                 }
                 None if frame.native()
-                    && frames[index..].iter().find(|next| !next.native()).is_some_and(|next| next.internal().is_some()) =>
+                    && frames[index..]
+                        .iter()
+                        .find(|next| !next.native())
+                        .is_some_and(|next| next.internal().is_some()) =>
                 {
                     index += 1;
                 }
                 None => break,
             }
         }
-        if let Some(Some(name)) = stands_for {
-            let name = (!name.is_empty()).then(|| name.to_owned());
-            out.push(Frame { place: "[C]".to_owned(), line: None, name });
-        }
+        let name = match stands_for {
+            StandsFor::Nothing => continue,
+            StandsFor::Unnamed => None,
+            StandsFor::Named(name) => Some(name.to_owned()),
+        };
+        out.push(Frame { place: "[C]".to_owned(), line: None, name });
     }
     let total = out.len() + skipped;
     let lines: Vec<String> = out.iter().map(Frame::line_text).collect();
@@ -215,8 +230,9 @@ pub fn module_trace(lua: &Lua, level: usize) -> String {
             }
         });
         let Some(frame) = frame else { break };
-        let required = frames.last().is_some_and(|last| last.native() && last.name.as_deref() == Some("xpcall"))
-            && frame.internal() == Some(Some("require"));
+        let required =
+            frames.last().is_some_and(|last| last.native() && last.name.as_deref() == Some("xpcall"))
+                && frame.internal() == Some(StandsFor::Named("require"));
         if required {
             frames.pop();
             break;
@@ -237,13 +253,14 @@ pub fn module_trace(lua: &Lua, level: usize) -> String {
 ///
 /// # Errors
 /// Fails when the engine cannot allocate the string.
+#[allow(clippy::needless_pass_by_value)] // mlua hands a function its arguments by value
 pub fn module_error(lua: &Lua, error: Value) -> mlua::Result<Value> {
     // level 0 is this handler; 1 is what raised
     let trace = module_trace(lua, 1);
     let message = match &error {
         Value::String(text) => text.to_string_lossy(),
         Value::Integer(_) | Value::Number(_) => {
-            lua.coerce_string(error.clone())?.map(|text| text.to_string_lossy()).unwrap_or_default()
+            lua.coerce_string(error.clone())?.map_or_else(String::new, |text| text.to_string_lossy())
         }
         _ => "unknown error while running module\n".to_owned(),
     };
@@ -293,14 +310,12 @@ mod tests {
 
     #[test]
     fn a_deep_stack_keeps_ten_frames_at_each_end() {
-        let mut raw = "deep\nstack traceback:".to_owned();
-        for line in 1..=10 {
-            raw.push_str(&format!("\n\t./a.luau:{line}: in function 'f'"));
-        }
-        raw.push_str("\n\t...\t(skipping 5 levels)");
-        for line in 21..=30 {
-            raw.push_str(&format!("\n\t./a.luau:{line}: in function 'f'"));
-        }
+        let frame = |line: usize| format!("\t./a.luau:{line}: in function 'f'");
+        let mut raw = vec!["deep".to_owned(), "stack traceback:".to_owned()];
+        raw.extend((1..=10).map(frame));
+        raw.push("\t...\t(skipping 5 levels)".to_owned());
+        raw.extend((21..=30).map(frame));
+        let raw = raw.join("\n");
         let lines: Vec<String> = report(&raw).lines().map(str::to_owned).collect();
         assert_eq!(lines.len(), 2 + 21);
         assert_eq!(lines[12], "... (+5 frames)");
@@ -310,7 +325,10 @@ mod tests {
     #[test]
     fn a_message_with_no_traceback_has_an_empty_one() {
         assert_eq!(report("plain"), "plain\nstacktrace:\n");
-        assert_eq!(lute_report(&mlua::Error::MemoryError("out".to_owned())), "memory error: out\nstacktrace:\n");
+        assert_eq!(
+            lute_report(&mlua::Error::MemoryError("out".to_owned())),
+            "memory error: out\nstacktrace:\n"
+        );
     }
 
     #[test]
@@ -329,7 +347,10 @@ mod tests {
             "./mod.luau:1: top[C] function error\n./mod.luau:1 function fail\n./mod.luau:2\n[C] function xpcall\n"
         );
         let (_, message): (bool, String) = xpcall.call((table, handler))?;
-        assert_eq!(message, "unknown error while running module\n[C] function error\n./t.luau:1\n[C] function xpcall\n");
+        assert_eq!(
+            message,
+            "unknown error while running module\n[C] function error\n./t.luau:1\n[C] function xpcall\n"
+        );
         Ok(())
     }
 }

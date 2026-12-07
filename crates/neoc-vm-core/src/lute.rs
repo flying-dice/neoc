@@ -117,10 +117,9 @@ pub fn type_of(value: &Value) -> String {
 #[must_use]
 pub fn type_error(value: Option<&Value>, index: usize, function: &str, expected: &str) -> LuteError {
     LuteError::Located(match value {
-        Some(value) => format!(
-            "invalid argument #{index} to '{function}' ({expected} expected, got {})",
-            type_of(value)
-        ),
+        Some(value) => {
+            format!("invalid argument #{index} to '{function}' ({expected} expected, got {})", type_of(value))
+        }
         None => format!("missing argument #{index} to '{function}' ({expected} expected)"),
     })
 }

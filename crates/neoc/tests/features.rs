@@ -752,7 +752,9 @@ fn run_under_both(cli: &mut Cli, script: String, arguments: String) {
 }
 
 /// The arguments right after the script, with no `--`, as `lute run <script> <arguments>` is given them.
-#[when(regex = r"^I compare the script `([^`]+)` under neoc and under Lute with arguments `(.*)` as lute run takes them$")]
+#[when(
+    regex = r"^I compare the script `([^`]+)` under neoc and under Lute with arguments `(.*)` as lute run takes them$"
+)]
 fn run_under_both_as_lute(cli: &mut Cli, script: String, arguments: String) {
     compare_with_lute(cli, script, &arguments, false);
 }
