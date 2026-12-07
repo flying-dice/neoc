@@ -1,5 +1,5 @@
 //! Runs `features/*.feature`, the executable specification of the `neoc` command line, with cucumber-rs, and the
-//! `features/` folder beside the README of each runtime crate (`crates/neoc-vm*`: a module's capabilities, as stories);
+//! `features/` folder of each runtime crate (`crates/neoc-vm*`: a module's capabilities, as stories);
 //! `-- --input "$PWD/<crate>/features/*.feature"` runs one crate's alone.
 //!
 //! Each scenario drives the built `neoc` binary as a user would: it runs it in a scratch folder with a home of its own
@@ -368,7 +368,30 @@ fn a_copy_of_neoc(cli: &mut Cli, path: String) {
     let copy = cli.work().join(path);
     fs::create_dir_all(copy.parent().unwrap()).unwrap();
     // the copy keeps the original's permissions, so it can be run
-    fs::copy(neoc_binary(), copy).unwrap();
+    fs::copy(neoc_binary(), &copy).unwrap();
+    // Linux refuses to start a program while its file is open for writing anywhere (`ETXTBSY`), and a program another
+    // scenario started while the copy was written holds that write open until its own `exec`. Run the copy until it
+    // starts: once it has, nothing holds the file open for writing again, so the scenario's run of it cannot be refused.
+    let started = Instant::now();
+    loop {
+        let ran = Command::new(&copy)
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        match ran {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && started.elapsed() < Duration::from_secs(10) =>
+            {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            ran => {
+                assert!(ran.unwrap().success(), "the copy of neoc does not run");
+                break;
+            }
+        }
+    }
 }
 
 #[given(regex = r"^the environment variable `([^`]+)` is `([^`]*)`$")]
@@ -547,19 +570,27 @@ fn stdout_is_neoc(cli: &mut Cli) {
 }
 
 /// A process the scenario's program started, named by the id it wrote to a file: it has ended (been killed, or exited)
-/// within a few seconds. Unix: `kill -0` asks whether the process is there.
+/// within a few seconds. Unix: `ps` gives its state; one that is gone, or a zombie (ended, and not reaped: an orphan
+/// in a container whose first process reaps none), has ended.
 #[then(regex = r"^the process whose id is in `([^`]+)` has ended$")]
 fn process_has_ended(cli: &mut Cli, path: String) {
     let pid = fs::read_to_string(cli.work().join(&path)).unwrap();
     let pid = pid.trim();
+    assert!(
+        pid.parse::<u32>().is_ok(),
+        "{path} holds no process id: {pid:?}"
+    );
+    let runs = || {
+        let out = Command::new("ps")
+            .args(["-o", "stat=", "-p", pid])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&out.stdout);
+        let state = state.trim();
+        !state.is_empty() && !state.starts_with('Z')
+    };
     let started = Instant::now();
-    while Command::new("kill")
-        .args(["-0", pid])
-        .stderr(Stdio::null())
-        .status()
-        .unwrap()
-        .success()
-    {
+    while runs() {
         assert!(
             started.elapsed() < Duration::from_secs(5),
             "the process {pid} (from {path}) is still running"
@@ -941,10 +972,11 @@ fn both_report_on_stderr(cli: &mut Cli, text: String) {
     }
 }
 
-/// The folders this suite runs: neoc's own `features/`, then the `features/` folder next to the README of each runtime
-/// crate (every crate under `crates/neoc-vm*`: the engine, `std:*`, `lib:*` and `@lute/*`, which this binary links).
-/// A runtime crate's features document its module's capabilities as user stories and run here, against the built
-/// binary, like any other. The `features/` folders of other crates belong to other runners (Karate, the module kit).
+/// The folders this suite runs: neoc's own `features/`, then the `features/` folder of each runtime crate (every crate
+/// under `crates/neoc-vm*`, found by its `Cargo.toml`: the engine, `std:*`, `lib:*` and `@lute/*`, which this binary
+/// links). A runtime crate's features document its module's capabilities as user stories and run here, against the
+/// built binary, like any other; nothing but the folder itself decides that they run. The `features/` folders of other
+/// crates belong to other runners (Karate, the module kit).
 fn feature_folders() -> Vec<PathBuf> {
     let crates = PathBuf::from(REPO).join("crates");
     let children = |dir: &std::path::Path| -> Vec<PathBuf> {
@@ -964,7 +996,7 @@ fn feature_folders() -> Vec<PathBuf> {
     let mut folders = Vec::new();
     while let Some(dir) = pending.pop() {
         if dir.join("Cargo.toml").is_file() {
-            if dir.join("README.md").is_file() && dir.join("features").is_dir() {
+            if dir.join("features").is_dir() {
                 folders.push(dir.join("features"));
             }
         } else {
@@ -1192,15 +1224,21 @@ fn run_the_suite() -> usize {
     // They and the `@needs-lute` ones (the pinned Lute, fetched by `scripts/lute.sh`) fail when their tool is missing;
     // a lane without it leaves them out by tag (`CUCUMBER_FILTER_TAGS='not @needs-docker'` in CI's macOS lane,
     // `'not @needs-docker and not @needs-lute'` in its Windows lane). `@macos` and `@linux` scenarios check what only
-    // that system answers (how it names a program deleted while it runs), and run on it alone.
+    // that system answers (how it names a program deleted while it runs), and run on it alone. A tag on the Feature or
+    // the Rule counts for each scenario under it, as it does in a `--tags` expression.
     let unix = cfg!(unix);
-    let (ran, failed) = run_features(None, move |_, _, scenario| {
-        scenario.tags.iter().all(|tag| match tag.as_str() {
-            "unix" | "needs-docker" => unix,
-            "macos" => cfg!(target_os = "macos"),
-            "linux" => cfg!(target_os = "linux"),
-            _ => true,
-        })
+    let (ran, failed) = run_features(None, move |feature, rule, scenario| {
+        feature
+            .tags
+            .iter()
+            .chain(rule.iter().flat_map(|rule| &rule.tags))
+            .chain(&scenario.tags)
+            .all(|tag| match tag.as_str() {
+                "unix" | "needs-docker" => unix,
+                "macos" => cfg!(target_os = "macos"),
+                "linux" => cfg!(target_os = "linux"),
+                _ => true,
+            })
     });
     assert!(!failed, "the features failed");
     assert!(
