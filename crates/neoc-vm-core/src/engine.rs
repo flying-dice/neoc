@@ -363,23 +363,22 @@ fn collect_garbage(
 
 /// Lets this engine's `collectgarbage` run a collection, and the engine of each `@neoc/thread` worker it starts
 /// (decision 038). [`package::make_engine`](crate::package::make_engine) calls it: `neoc run`, its workers and the
-/// engine an executable runs collect. An engine built from [`make_bare_engine`] alone only counts. Call it once the
-/// worker factory is set ([`set_worker_engine`]); calling it again does nothing.
+/// engine an executable runs collect. An engine built from [`make_bare_engine`] alone only counts. Call it once, after
+/// the worker factory is set ([`set_worker_engine`]).
 pub fn allow_collection(lua: &Lua) {
-    if lua.app_data_ref::<Collects>().is_some() {
-        return;
-    }
     lua.set_app_data(Collects);
-    if let Some(factory) = worker_engine(lua) {
-        set_worker_engine(
-            lua,
-            Arc::new(move |life| {
-                let worker = factory(life)?;
-                allow_collection(&worker);
-                Ok(worker)
-            }),
-        );
-    }
+    let Some(factory) = worker_engine(lua) else {
+        // coverage-unit-only: only an embedder's own engine has no worker factory here; every engine the neoc binary builds has one (`package::install` sets it before `package::make_engine` calls this). Unit test: `engine::tests::a_bare_engine_only_counts_until_collection_is_allowed`
+        return;
+    };
+    set_worker_engine(
+        lua,
+        Arc::new(move |life| {
+            let worker = factory(life)?;
+            allow_collection(&worker);
+            Ok(worker)
+        }),
+    );
 }
 
 /// Publishes mlua's array metatable under [`neoc_abi::ARRAY_METATABLE`]. A native module links its own mlua, whose
@@ -610,7 +609,6 @@ mod tests {
         let worker_of = |lua: &Lua| worker_engine(lua).expect("factory")(Life::new()).expect("worker");
         set_worker_engine(&lua, Arc::new(|_| make_bare_engine()));
         assert!(!said(&worker_of(&lua)).0, "a worker of a counting engine only counts");
-        allow_collection(&lua);
         allow_collection(&lua);
         assert!(said(&lua).0, "allowed, it collects");
         assert!(said(&worker_of(&lua)).0, "and so do its workers");
