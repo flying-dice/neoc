@@ -1,8 +1,11 @@
 name: Native module CI
 
 # A native module repository's CI, at one NeoC version. On Linux x86-64 and arm64 the neoc module kit image of that
-# version (ghcr.io/flying-dice/neoc-module-kit:<neoc>) builds the module, checks it loads, benches it against its OpenResty
-# references, runs its spec and its gungraun unit benches, lints it, and holds two coverage gates, each 100% of the lines of the
+# version (ghcr.io/flying-dice/neoc-module-kit:<neoc>) builds the module, checks it loads, benches it against its references
+# (Lute, and OpenResty where the module's job is OpenResty's: on linux/amd64 the pinned Lute v1.0.0 release binary, fetched and
+# digest-checked here, is the Lute; on linux/arm64 Lute's published binary is unoptimised, so a `lute` reference is reported
+# NOT MEASURED, with the reason, and never as a pass), runs its spec and its gungraun unit benches, lints it, and holds two
+# coverage gates, each 100% of the lines of the
 # module's src/: the spec against an instrumented library (black box) and the Rust unit tests (white box). On macOS arm64 and x86-64 the neoc release binary of that
 # version runs the spec against the release library (no bench). Call it at the version you give as `neoc`, which is
 # also the version the module's neoc-module is pinned to:
@@ -75,6 +78,7 @@ jobs:
       features: ${{ steps.resolve.outputs.features }}
       spec-test: ${{ steps.resolve.outputs.spec-test }}
       out: ${{ steps.resolve.outputs.out }}
+      lute: ${{ steps.resolve.outputs.lute }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -116,6 +120,9 @@ jobs:
                          features=",".join(module.get("features", [])),
                          out=posixpath.normpath(posixpath.join(folder, "out")))
           outputs["spec-test"] = data.get("spec", {}).get("test", "spec")
+          references = data.get("reference", [])
+          references = [references] if isinstance(references, dict) else references
+          outputs["lute"] = "true" if any(r.get("kind") == "lute" for r in references) else "false"
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.writelines(f"{key}={value}\n" for key, value in outputs.items())
           print("\n".join(f"{key}: {value}" for key, value in outputs.items()))
@@ -197,13 +204,39 @@ jobs:
           restore-keys: neoc-module-kit-${{ needs.pins.outputs.version }}-${{ matrix.arch }}-
       - name: Pull the kit
         run: docker pull "$IMAGE"
+      # Lute v1.0.0's own release binary for linux/x86_64, the only Lute fetched, checked against the digests of the
+      # release asset and of the binary in it (the pins of scripts/lute.sh in NeoC). It is an optimised build.
+      - name: The pinned Lute for the module's Lute references (linux/amd64)
+        if: needs.pins.outputs.lute == 'true' && matrix.arch == 'amd64'
+        run: |
+          base=https://github.com/luau-lang/lute/releases/download/v1.0.0
+          dir="$RUNNER_TEMP/lute"
+          rm -rf "$dir"
+          mkdir -p "$dir/unpacked"
+          curl --retry 3 -fsSL "$base/lute-linux-x86_64.zip" -o "$dir/lute.zip"
+          echo "de7a6dab06b21df572c49257ec24a4cf1ecd54fb854de856aa377a1188255c95  $dir/lute.zip" | sha256sum -c -
+          unzip -q -j "$dir/lute.zip" lute -d "$dir/unpacked"
+          echo "93a37a76e9419079c65f2f5934537520041b201c934ad386eb4087311e32bf57  $dir/unpacked/lute" | sha256sum -c -
+          chmod +x "$dir/unpacked/lute"
+          echo "LUTE_BIN=$dir/unpacked/lute" >> "$GITHUB_ENV"
+      # Lute v1.0.0's published arm64 binary is unoptimised (.issues/lute/the-arm64-release-binary-is-unoptimised.md in
+      # NeoC): a benchmark against it would flatter neoc, and the kit refuses it. The references are reported NOT MEASURED.
+      - name: Lute references are not measured on arm64
+        if: needs.pins.outputs.lute == 'true' && matrix.arch == 'arm64'
+        run: |
+          reason="Lute v1.0.0's published linux/arm64 binary is unoptimised (4-5x slower than a release build), so neoc is not compared with Lute on arm64; the linux/amd64 job measures it"
+          echo "KIT_LUTE_NOT_MEASURED=$reason" >> "$GITHUB_ENV"
+          echo "::warning title=Lute references NOT MEASURED (linux/arm64)::$reason"
       # builds the release library, checks it loads in the kit's neoc, benches it, then runs the spec against it;
       # fails when the spec fails or the bench fails a gate
       - name: Spec and bench
         run: |
           read -r -a args <<< "$SPEC_ARGS"
+          lute=()
+          [ -z "${LUTE_BIN:-}" ] || lute+=(-v "$LUTE_BIN:/usr/local/bin/lute:ro" -e LUTE=/usr/local/bin/lute)
+          [ -z "${KIT_LUTE_NOT_MEASURED:-}" ] || lute+=(-e KIT_LUTE_NOT_MEASURED)
           docker run --rm -v "$GITHUB_WORKSPACE:/work" -v "$RUNNER_TEMP/neoc-kit-cache:/cache" -e KIT_CONFIG \
-            "$IMAGE" spec "${args[@]}"
+            ${lute[@]+"${lute[@]}"} "$IMAGE" spec "${args[@]}"
       - name: Feature coverage (the spec, instrumented library)
         if: ${{ !cancelled() && inputs.coverage }}
         run: docker run --rm -v "$GITHUB_WORKSPACE:/work" -v "$RUNNER_TEMP/neoc-kit-cache:/cache" -e KIT_CONFIG "$IMAGE" spec --coverage --no-bench
