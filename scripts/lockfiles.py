@@ -76,7 +76,10 @@ def workspace_dependencies(root: str, lockfile: str, members: dict[str, tuple[st
             continue
         visited.add(folder)
         for package in cargo_metadata(manifest)["packages"]:
-            visited.add(os.path.realpath(os.path.dirname(package["manifest_path"])))
+            # every member belongs to the scan only in the project's own workspace; of a dependency's, the package
+            # followed alone does (its siblings are not in the project's resolution)
+            if manifest != start and os.path.realpath(package["manifest_path"]) != os.path.realpath(manifest):
+                continue
             for dependency in package["dependencies"]:
                 # Cargo locks dev-dependencies of the project's own members only, never of a dependency's
                 if not dependency.get("path") or (dependency.get("kind") == "dev" and manifest != start):
@@ -133,10 +136,13 @@ def check(root: str) -> int:
         return 1
     failures = []
     for lockfile, dependencies in found.items():
-        with open(os.path.join(root, lockfile), encoding="utf-8") as f:
-            messages = stale(lockfile, f.read(), dependencies)
-        # a stale version says what to do; cargo, which would refuse it too, is only asked about the rest
-        failure = "\n".join(messages) if messages else cargo_refuses(root, lockfile)
+        # cargo decides: a lockfile its locked resolution accepts is current, whatever the versions suggest; when it
+        # refuses, a stale version says what to do, and cargo's own complaint is given when none can be named
+        failure = cargo_refuses(root, lockfile)
+        if failure:
+            with open(os.path.join(root, lockfile), encoding="utf-8") as f:
+                messages = stale(lockfile, f.read(), dependencies)
+            failure = "\n".join(messages) if messages else failure
         if failure:
             failures.append(failure)
         else:

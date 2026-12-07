@@ -176,6 +176,28 @@ class Cli(unittest.TestCase):
         self.assertIn("examples/ok/Cargo.lock: current", run.stdout)
         self.assertNotIn("examples/app", run.stdout + run.stderr)
 
+    def test_an_unrelated_sibling_in_a_dependencys_workspace_does_not_fail_a_healthy_lockfile(self):
+        self.write("examples/helper/Cargo.toml",
+                   '[package]\nname = "helper"\nversion = "0.1.0"\nedition = "2021"\n\n[workspace]\nmembers = ["sibling"]\n')
+        self.write("examples/helper/src/lib.rs", "")
+        self.write("examples/helper/sibling/Cargo.toml",
+                   '[package]\nname = "sibling"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\n'
+                   'neoc-module = { path = "../../../crates/neoc-module" }\n')
+        self.write("examples/helper/sibling/src/lib.rs", "")
+        # the project itself is a `neoc-module` at 0.1.0, which Cargo locks; the sibling's 0.3.0 is not in its resolution
+        self.crate("examples/app", "neoc-module", "0.1.0", 'helper = { path = "../helper" }\n')
+        self.lockfile("examples/app")
+        self.crate("examples/ok", "ok", "0.1.0", 'neoc-module = { path = "../../crates/neoc-module" }\n')
+        self.lockfile("examples/ok")
+        run = self.check()
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertNotIn("records neoc-module", run.stdout + run.stderr)
+
+    def test_cargo_decides_a_lockfile_it_accepts_is_current(self):
+        self.crate("examples/ok", "ok", "0.1.0", 'neoc-module = { path = "../../crates/neoc-module" }\n')
+        self.lockfile("examples/ok")
+        self.assertEqual(self.check().returncode, 0)
+
     def test_a_cycle_of_local_crates_ends(self):
         self.crate("examples/a", "a", "0.1.0", 'b = { path = "../b" }\n')
         self.crate("examples/b", "b", "0.1.0", 'a = { path = "../a" }\nneoc-module = { path = "../../crates/neoc-module" }\n')
