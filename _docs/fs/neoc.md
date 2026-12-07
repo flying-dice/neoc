@@ -59,7 +59,10 @@ if not done then
 	handle:close()
 	print("no event came within 5 s")
 end
-fs.remove(dir .. "/ready.txt")
+-- no write ran if the run was held up past the deadline before the first one
+if fs.exists(dir .. "/ready.txt") then
+	fs.remove(dir .. "/ready.txt")
+end
 fs.rmdir(dir)
 ```
 

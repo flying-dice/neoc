@@ -1226,13 +1226,27 @@ mod tests {
         Some(lua.app_data_ref::<neoc_vm_core::scheduler::Scheduler>().unwrap().had_task_errors())
     }
 
-    /// [`run_scheduled_within`]'s deadline fires: a run a watch keeps open for good (nothing in the folder changes,
-    /// and the callback never closes it) is reported once the deadline passes, so a stalled test fails, not hangs.
+    /// [`run_scheduled_within`]'s deadline fires, and not before: a run a watch keeps open for good (nothing in the
+    /// folder changes, and the callback never closes it) is reported once the deadline has passed, so a stalled test
+    /// fails, not hangs. Should the deadline never fire, a watchdog shuts the engine down after 10 s, which ends the
+    /// run as finished, and the test fails.
     #[test]
     fn a_scheduled_run_that_never_ends_is_reported_at_its_deadline() {
         let (lua, dir) = scheduled("never-ends");
-        let held = "held = fs.watch(dir, function() end)";
-        assert_eq!(run_scheduled_within(&lua, held, std::time::Duration::from_millis(200)), None);
+        let life = neoc_vm_core::Life::of(&lua);
+        let (reported, report) = std::sync::mpsc::channel::<()>();
+        let watchdog = std::thread::spawn(move || {
+            let waited_out = report.recv_timeout(std::time::Duration::from_secs(10)).is_err();
+            waited_out.then(|| life.shutdown()).is_some()
+        });
+        let deadline = std::time::Duration::from_millis(200);
+        let started = std::time::Instant::now();
+        let ended = run_scheduled_within(&lua, "held = fs.watch(dir, function() end)", deadline);
+        let took = started.elapsed();
+        let _ = reported.send(());
+        assert!(!watchdog.join().unwrap(), "the deadline never fired: the watchdog ended the run");
+        assert_eq!(ended, None);
+        assert!(took >= deadline, "the run was reported after {took:?}, before its {deadline:?} deadline");
         lua.load("held:close()").exec().unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
