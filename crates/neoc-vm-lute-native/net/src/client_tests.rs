@@ -300,9 +300,10 @@ fn a_connections_handle_and_options_are_checked() {
 enum Peer {
     /// A ping, then a text message, then it waits for the client's close frame.
     Pings,
-    /// It resets the connection at once.
-    Resets,
-    /// It reads nothing and resets the connection once the script says so (while a large send is in flight).
+    /// It reads nothing and resets the connection once the script says so with `go()`, which the script does only after
+    /// `websocket` has returned, so the client has read the whole upgrade answer first. (A reset sent before that
+    /// fails the connect on Windows, where an RST discards what the client had not yet read; macOS and Linux deliver
+    /// the answer first.) The script may also have a large send in flight.
     ResetsWhenTold(Arc<std::sync::atomic::AtomicBool>),
     /// It sends a greeting after a moment and waits for the close.
     GreetsLater,
@@ -318,12 +319,14 @@ fn outside_peer(peer: Peer) -> (u16, std::thread::JoinHandle<()>) {
         runtime.block_on(async move {
             let listener = tokio::net::TcpListener::from_std(listener).unwrap();
             let (socket, _) = listener.accept().await.unwrap();
-            // an abortive close (RST) is what the tests need; the deprecation is about blocking on drop, which a test thread may
-            #[allow(deprecated)]
-            socket.set_linger(Some(Duration::ZERO)).unwrap();
+            if matches!(peer, Peer::ResetsWhenTold(_)) {
+                // an abortive close (RST) is what the resetting peer needs; the deprecation is about blocking on drop,
+                // which a test thread may
+                #[allow(deprecated)]
+                socket.set_linger(Some(Duration::ZERO)).unwrap();
+            }
             let mut ws = tokio_tungstenite::accept_async(socket).await.unwrap();
             match peer {
-                Peer::Resets => {}
                 Peer::ResetsWhenTold(told) => {
                     while !told.load(std::sync::atomic::Ordering::SeqCst) {
                         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -353,6 +356,20 @@ fn outside_peer(peer: Peer) -> (u16, std::thread::JoinHandle<()>) {
     (port, thread)
 }
 
+/// A peer that resets once the script says so, and the `go()` the script says it with.
+fn resetting_peer(lua: &mlua::Lua) -> (u16, std::thread::JoinHandle<()>) {
+    let told = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let found = outside_peer(Peer::ResetsWhenTold(told.clone()));
+    let go = lua
+        .create_function(move |_, ()| {
+            told.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        })
+        .unwrap();
+    lua.globals().set("go", go).unwrap();
+    found
+}
+
 /// A ping from the peer is answered by the library and is no message; the text after it arrives.
 #[test]
 fn a_ping_is_no_message() {
@@ -376,8 +393,8 @@ fn a_ping_is_no_message() {
 /// A connection the peer resets is reported to `onerror`, then `onclose(1006)`.
 #[test]
 fn a_reset_connection_is_an_error_then_a_close() {
-    let (port, peer) = outside_peer(Peer::Resets);
     let lua = lua();
+    let (port, peer) = resetting_peer(&lua);
     run(
         &lua,
         &format!(
@@ -387,6 +404,7 @@ fn a_reset_connection_is_an_error_then_a_close() {
                 onerror = function() table.insert(log, "error") end,
                 onclose = function(code, reason) table.insert(log, `close {{code}}`) end,
             }})
+            go()
             while #log < 2 do pass() end
             "#
         ),
@@ -398,16 +416,8 @@ fn a_reset_connection_is_an_error_then_a_close() {
 /// A send that fails after the script closed the connection ends it quietly: `onclose(1000)` came with the close.
 #[test]
 fn a_send_the_peer_resets_fails_without_a_second_close() {
-    let told = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let (port, peer) = outside_peer(Peer::ResetsWhenTold(told.clone()));
     let lua = lua();
-    let go = lua
-        .create_function(move |_, ()| {
-            told.store(true, std::sync::atomic::Ordering::SeqCst);
-            Ok(())
-        })
-        .unwrap();
-    lua.globals().set("go", go).unwrap();
+    let (port, peer) = resetting_peer(&lua);
     run(
         &lua,
         &format!(
@@ -624,7 +634,7 @@ fn a_connection_without_callbacks_ends_quietly() {
         instance.close()
         "#,
     );
-    let (port, peer) = outside_peer(Peer::Resets);
-    run(&lua, &format!(r#"client.websocket("ws://127.0.0.1:{port}")"#));
+    let (port, peer) = resetting_peer(&lua);
+    run(&lua, &format!(r#"client.websocket("ws://127.0.0.1:{port}") go()"#));
     peer.join().unwrap();
 }
